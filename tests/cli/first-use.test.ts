@@ -36,7 +36,7 @@ async function run(
 ) {
   const child = Bun.spawn(program, {
     cwd: root,
-    env: { HOME: at, PATH: USEFUL, ...env },
+    env: { HOME: at, USERPROFILE: at, PATH: USEFUL, ...env },
     stdin: new Blob([input]),
     stdout: "pipe",
     stderr: "pipe",

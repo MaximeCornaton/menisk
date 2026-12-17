@@ -29,7 +29,9 @@ describe("architecture", () => {
         // The version has one home, read by the one file that tells it.
         expect(name).toBe("cli/version.ts");
       } else if (target.startsWith(".")) {
-        const imported = normalize(join(dirname(name), target)).split("/")[0];
+        const imported = normalize(join(dirname(name), target))
+          .replaceAll("\\", "/")
+          .split("/")[0];
         expect([layer, ...allowed.layers]).toContain(imported ?? "");
       } else {
         expect({ target, allowed: allowed.runtime }).toEqual({ target, allowed: true });

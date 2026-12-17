@@ -23,7 +23,7 @@ afterEach(() => rmSync(root, { recursive: true }));
 async function run(program: string[], input = "", env: Record<string, string> = {}) {
   const child = Bun.spawn(program, {
     cwd: root,
-    env: { HOME: home, PATH: "/usr/bin:/bin", ...env },
+    env: { HOME: home, USERPROFILE: home, PATH: "/usr/bin:/bin", ...env },
     stdin: new Blob([input]),
     stdout: "pipe",
     stderr: "pipe",

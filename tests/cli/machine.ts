@@ -51,6 +51,7 @@ export class TestMachine {
         ...process.env,
         ...SET_BY_A_JOB,
         HOME: this.home,
+        USERPROFILE: this.home,
         LOG: this.log,
         ...given.env,
       },
