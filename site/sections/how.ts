@@ -14,6 +14,8 @@ const TYPED: Record<Command, string> = {
   jest: "npx jest",
   eslint: "npx eslint .",
 };
+/** What each step of the path shows, live: the newest command, from its agent to its run. */
+const PICTURES = ["asks", "sent", "weighed", "waits", "enters"];
 /** The agents live this many times faster than the reader. */
 const SPEED = 8;
 
@@ -27,19 +29,19 @@ let words: Words | undefined;
 
 export function showHow(spoken: Words): void {
   words = spoken;
-  const { title, lead, steps, note } = words.how;
+  const { title, lead, steps, note, path } = words.how;
   const sea = make("div.sea");
-  const pictures = ["div.picture.weighed", "div.picture.waits", "div.picture.enters"];
   find("how").replaceChildren(
     make(
       "div.page",
       heading(title, lead),
       make("div.stage", sea, make("div.agents"), make("div.queue-window")),
       make("p.small.note", note),
+      make("h3.path", path),
       make(
         "ol",
         ...steps.map(([name = "", what = ""], index) =>
-          make("li", make(pictures[index] ?? "div"), make("h3", name), make("p", what)),
+          make("li", make(`div.picture.${PICTURES[index]}`), make("h3", name), make("p", what)),
         ),
       ),
     ),
@@ -73,6 +75,9 @@ function refresh(): void {
   const newest = agents.map(({ job }) => job).sort((a, b) => b.id - a.id)[0];
   const running = agents.filter(({ state }) => state === "running").map(({ job }) => job);
   if (newest) {
+    const typed = TYPED[newest.command];
+    show(".asks", make("div.chip", make("code", typed)));
+    show(".sent", make("div.chip.dark", make("code", "menisk run --"), make("code", typed)));
     const weight = make("span.measure", words.gigabytes(newest.cost));
     show(".weighed", make("div", cubeAlone(newest.command, sideOf(newest.cost), true), weight));
   }

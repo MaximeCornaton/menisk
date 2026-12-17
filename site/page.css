@@ -336,12 +336,55 @@ nav a:hover {
   margin-top: calc(var(--space-5) + var(--space-3));
   text-align: center;
 }
-#how ol {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--space-5);
-  margin-top: var(--space-5);
+.path {
+  margin-top: var(--space-6);
   text-align: center;
+}
+#how ol {
+  --between: 34px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: var(--between);
+  text-align: center;
+}
+#how li {
+  position: relative;
+}
+/* The arrow from one step to the next, at the height of the pictures */
+#how li + li::before {
+  content: "";
+  position: absolute;
+  top: 112px;
+  left: calc(-1 * var(--between) / 2 - 5px);
+  width: 8px;
+  height: 8px;
+  border: solid var(--soft);
+  border-width: 2px 2px 0 0;
+  rotate: 45deg;
+}
+#how li h3 {
+  font: var(--text-step);
+}
+/* What somebody types */
+.chip {
+  display: grid;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--round-2);
+  box-shadow: var(--shadow);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  white-space: nowrap;
+}
+.picture .chip {
+  justify-items: start;
+  gap: 0;
+  margin-bottom: 12px;
+}
+.chip.dark {
+  --paper: var(--abyss);
+  --ink: var(--on-cube);
 }
 #how li p {
   margin-top: var(--space-1);
@@ -370,9 +413,11 @@ nav a:hover {
   align-items: end;
 }
 .waits svg {
+  width: auto;
   rotate: 8deg;
 }
-.picture svg {
+.picture svg,
+.picture .chip {
   animation: land var(--settle);
 }
 .enters > div {
@@ -748,6 +793,21 @@ footer p {
 
 /* Where the two columns no longer fit */
 @media (max-width: 1120px) {
+  #how ol {
+    margin-top: var(--space-4);
+    grid-template-columns: minmax(0, 400px);
+    justify-content: center;
+    gap: var(--space-5);
+  }
+  #how li + li::before {
+    top: calc(-1 * var(--space-5) / 2 - 8px);
+    left: calc(50% - 4px);
+    rotate: 135deg;
+  }
+  .picture {
+    height: auto;
+    margin-bottom: var(--space-3);
+  }
   #hero {
     grid-template-columns: minmax(0, 1fr);
     padding-top: var(--space-3);
@@ -762,7 +822,6 @@ footer p {
   }
 }
 @media (max-width: 700px) {
-  #how ol,
   .agents {
     grid-template-columns: minmax(0, 1fr);
   }
