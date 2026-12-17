@@ -90,7 +90,7 @@ test("so does a command its own runs have measured small, and one inside a job",
   expect(await reasonFor("npx tsc")).toContain("4.0 GB");
   const store = new QueueStore(queue);
   const { task } = await knownCommand(["npx", "tsc"], machine.repository, []);
-  for (let run = 0; run < 3; run++) store.saveRun(task, { peak: 1, passed: true });
+  for (let run = 0; run < 3; run++) store.saveRun(task, { peak: 0.5, passed: true });
   store.close();
   expect(await hook(call("npx tsc"))).toEqual(PASSED);
 });

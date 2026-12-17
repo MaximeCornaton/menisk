@@ -10,8 +10,13 @@ import {
   type WaitingJob,
 } from "../../src/domain/queue.ts";
 
-/** 10 GB for large jobs, three at once; two small ones. */
-const CAPACITY = capacityOf({ memory: 16, cores: 10 });
+/** The one of no Mac: a limit written in the code instead of asked to the machine fails here. */
+const CAPACITY: Capacity = {
+  large: { memory: 20, jobs: 4 },
+  small: { memory: 0.5, jobs: 3 },
+  threads: 1,
+  workers: 1,
+};
 
 /** A job for a test: only what the test is about is written in it. */
 const jobOn =
@@ -30,7 +35,7 @@ const jobOn =
     };
   };
 const job = jobOn(CAPACITY);
-const small = (id: number, given: Partial<WaitingJob> = {}) => job(id, { cost: 1, ...given });
+const small = (id: number, given: Partial<WaitingJob> = {}) => job(id, { cost: 0.5, ...given });
 
 const ids = (jobs: readonly Job[]) => jobs.map((one) => one.id);
 const MACHINE: Machine = { capacity: CAPACITY, pressure: "normal" };
@@ -91,7 +96,7 @@ describe("inOrder", () => {
 });
 
 test("the lane follows from the memory a job needs", () => {
-  const lanes = [0, 1.5, 1.6, 40].map((cost) => laneOf(cost, CAPACITY));
+  const lanes = [0, 0.5, 0.6, 40].map((cost) => laneOf(cost, CAPACITY));
   expect(lanes).toEqual(["small", "small", "large", "large"]);
 });
 
@@ -102,9 +107,9 @@ describe("admit", () => {
 
   test("large jobs share the budget, to the last GB", () => {
     expect(admitted([job(2)], [job(1)])).toBe(2);
-    expect(admitted([job(2, { cost: 6 })], [job(1)])).toBe(2);
-    expect(admitted([job(2, { cost: 6.1 })], [job(1)])).toBeUndefined();
-    expect(admitted([job(3)], [job(1), job(2)])).toBeUndefined();
+    expect(admitted([job(2, { cost: 16 })], [job(1)])).toBe(2);
+    expect(admitted([job(2, { cost: 16.1 })], [job(1)])).toBeUndefined();
+    expect(admitted([job(3, { cost: 8 })], [job(1), job(2, { cost: 9 })])).toBeUndefined();
   });
 
   test("a job larger than the budget runs, alone among the large ones", () => {
@@ -116,27 +121,27 @@ describe("admit", () => {
 
   test("large jobs are counted too: light ones do not take every core", () => {
     const light = (id: number) => job(id, { cost: 2 });
-    expect(admitted([light(3)], [light(1), light(2)])).toBe(3);
-    expect(admitted([light(4)], [light(1), light(2), light(3)])).toBeUndefined();
+    expect(admitted([light(4)], [light(1), light(2), light(3)])).toBe(4);
+    expect(admitted([light(5)], [light(1), light(2), light(3), light(4)])).toBeUndefined();
   });
 
   test("the head of a lane is never overtaken, even by a job that fits", () => {
-    expect(admitted([job(2, { cost: 9 }), job(3, { cost: 2 })], [job(1)])).toBeUndefined();
+    expect(admitted([job(2, { cost: 17 }), job(3, { cost: 2 })], [job(1)])).toBeUndefined();
   });
 
   test("the head is the one of the order, not the oldest", () => {
     expect(admitted([job(1, { servedAt: 50 }), job(2)], [])).toBe(2);
   });
 
-  test("two small jobs at once", () => {
-    expect(admitted([small(2)], [small(1)])).toBe(2);
-    expect(admitted([small(3)], [small(1), small(2)])).toBeUndefined();
+  test("small jobs are counted", () => {
+    expect(admitted([small(3)], [small(1), small(2)])).toBe(3);
+    expect(admitted([small(4)], [small(1), small(2), small(3)])).toBeUndefined();
   });
 
   test("the lanes do not wait for each other", () => {
     expect(admitted([small(3)], [job(1, { cost: 40 })])).toBe(3);
-    expect(admitted([job(2, { cost: 9 }), small(3)], [job(1)])).toBe(3);
-    expect(admitted([job(4), small(3)], [small(1), small(2)])).toBe(4);
+    expect(admitted([job(2, { cost: 17 }), small(3)], [job(1)])).toBe(3);
+    expect(admitted([job(5), small(4)], [small(1), small(2), small(3)])).toBe(5);
   });
 
   test("short of memory, large jobs run one at a time and small ones go on", () => {
@@ -193,7 +198,7 @@ describe("nobody waits for ever", () => {
       return id;
     };
     for (let n = 0; n < OTHERS; n++) {
-      arrive(-1, { cost: 1 });
+      arrive(-1, { cost: 0.5 });
       arrive(-1, { cost: 4 });
     }
     const last = jobs.map((one) => arrive(0, one)).at(-1);
@@ -212,7 +217,7 @@ describe("nobody waits for ever", () => {
     return END;
   }
 
-  const small = { cost: 1 };
+  const small = { cost: 0.5 };
   const large = { cost: 4 };
   const before = { session: SERVED_BEFORE };
   const machines: Hardware[] = [

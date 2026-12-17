@@ -45,6 +45,14 @@ describe("what passes through", () => {
   });
 });
 
+test("jest is told the workers this Mac allows", async () => {
+  const jest = join(machine.repository, "jest");
+  writeFileSync(jest, '#!/bin/sh\necho "$@"\n', { mode: 0o755 });
+  expect((await run("--", jest, "a.test.ts")).output).toBe(
+    `a.test.ts --maxWorkers=${readCapacity().workers}\n`,
+  );
+});
+
 describe("what stops a job", () => {
   test("the time limit gives 124", async () => {
     const { code, errors } = await run("--timeout", "0.01", ...sh("sleep 60"));

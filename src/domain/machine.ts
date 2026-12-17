@@ -29,23 +29,23 @@ export interface Capacity {
 
 /** The rest is for the system, the editors, the agents and the small jobs. */
 const SHARE_OF_LARGE_JOBS = 5 / 8;
-/** With two small jobs at once, they take half of what large ones leave. */
+/** Two small jobs at once take half of what large ones leave. */
 const SHARE_OF_A_SMALL_JOB = 1 / 4;
 /** However large the machine: they are not weighed, so they stay light. */
 const SMALL_AT_MOST = 1.5;
 
 export function capacityOf({ memory, cores }: Hardware): Capacity {
   const forLarge = memory * SHARE_OF_LARGE_JOBS;
-  // As many jobs as each has threads: together, they fill the cores once.
-  const side = Math.max(1, Math.round(Math.sqrt(cores)));
+  // About as many jobs as each has threads, so that together they fill the cores once.
+  const threads = Math.round(Math.sqrt(cores));
   return {
-    large: { memory: forLarge, jobs: side },
+    large: { memory: forLarge, jobs: Math.round(cores / threads) },
     small: {
       memory: Math.min(SMALL_AT_MOST, (memory - forLarge) * SHARE_OF_A_SMALL_JOB),
       jobs: Math.max(2, Math.floor(cores / 5)),
     },
-    threads: side,
+    threads,
     // The process that hands them the files takes a thread too.
-    workers: Math.max(1, side - 1),
+    workers: Math.max(1, threads - 1),
   };
 }

@@ -1,6 +1,13 @@
 import { expect, test } from "bun:test";
-import { readMachine } from "../../src/adapters/machine.ts";
+import { readCapacity, readMachine } from "../../src/adapters/machine.ts";
 import { processes, startTimes } from "../../src/adapters/processes.ts";
+import { capacityOf } from "../../src/domain/machine.ts";
+
+test("the capacity is the one of this Mac: its memory and its physical cores", () => {
+  const asked = Bun.spawnSync(["/usr/sbin/sysctl", "-n", "hw.memsize", "hw.physicalcpu"]);
+  const [bytes = 0, cores = 0] = asked.stdout.toString().trim().split("\n").map(Number);
+  expect(readCapacity()).toEqual(capacityOf({ memory: bytes / 1024 ** 3, cores }));
+});
 
 test("the machine answers every time it is asked", () => {
   for (let poll = 0; poll < 200; poll++) {

@@ -25,9 +25,9 @@ machine. The same test looks for the words listed in `~/.menisk/private-words.tx
   memory it needs. Small jobs are counted. Large jobs are counted and weighed, and one that needs more than
   they may use together runs alone. Only the head of a lane may start, so a large job is never overtaken for ever.
 - What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
-  and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory, and there are
-  as many at once as each has threads (the square root of the cores), so together they fill the cores once. A
-  small job needs at most a quarter of the rest, never more than 1.5 GB. A 16 GB Mac with 10 cores runs three
+  and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as
+  many threads as the square root of the cores, and there are as many at once as fill the cores about once. A
+  small job needs at most a quarter of the rest of the memory, never more than 1.5 GB. A 16 GB Mac with 10 cores runs three
   large jobs within 10 GB, with 3 threads each, beside two small ones. `menisk status` shows the limits,
   `tests/domain/machine.test.ts` those of real Macs.
 - Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session

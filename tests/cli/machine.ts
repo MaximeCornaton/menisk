@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readCapacity } from "../../src/adapters/machine.ts";
 import type { QueueStatus } from "../../src/app/queue-status.ts";
+import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
@@ -20,6 +22,14 @@ if (does === "wait") while (!existsSync(log + ".gate")) await Bun.sleep(50);
 process.exit(does === "fail" || existsSync(log + ".broken") ? 3 : 0);
 `;
 
+/** What an outer job sets: these tests may run inside one of the real queue. */
+const SET_BY_A_JOB = Object.fromEntries(
+  ["MENISK_JOB", ...Object.keys(limitedEnvironment({}, readCapacity()))].map((name) => [
+    name,
+    undefined,
+  ]),
+);
+
 /** A temporary home with its own queue and rules, and a repository to work in. */
 export class TestMachine {
   readonly home = mkdtempSync(join(tmpdir(), "menisk-home-"));
@@ -37,10 +47,9 @@ export class TestMachine {
   start(program: string[], given: { env?: Record<string, string>; input?: string } = {}) {
     const child = Bun.spawn(program, {
       cwd: this.repository,
-      // These tests may run inside a job of the real queue.
       env: {
         ...process.env,
-        MENISK_JOB: undefined,
+        ...SET_BY_A_JOB,
         HOME: this.home,
         LOG: this.log,
         ...given.env,

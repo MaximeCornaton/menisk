@@ -1,6 +1,7 @@
 import { readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import type { NewJob, QueueStore } from "../adapters/queue-store.ts";
+import type { Capacity } from "../domain/machine.ts";
 import { admit, inLane, inOrder, type Machine } from "../domain/queue.ts";
 import { freePlaces, stopLeftBehind } from "./end-places.ts";
 import { queueState } from "./queue-state.ts";
@@ -25,8 +26,8 @@ export interface Waiting {
 
 /** `inside` runs in the place of its parent, and has none of its own. */
 export type Turn =
-  | { outcome: "started"; id: number }
-  | { outcome: "inside" }
+  | { outcome: "started"; id: number; capacity: Capacity }
+  | { outcome: "inside"; capacity: Capacity }
   | { outcome: "passed" }
   | { outcome: "stopped" };
 
@@ -83,7 +84,9 @@ async function orUnanswered(ask: () => Promise<Step>): Promise<Step> {
 function arrive({ job, parent, fresh }: Arrival, store: QueueStore, machine: Machine): Step {
   const shared = fresh ? null : job.content;
   if (shared !== null && store.hasPassed(shared, Date.now())) return { outcome: "passed" };
-  if (store.running().some((other) => other.id === parent)) return { outcome: "inside" };
+  if (store.running().some((other) => other.id === parent)) {
+    return { outcome: "inside", capacity: machine.capacity };
+  }
   const same = shared !== null && store.jobs().find((other) => other.content === shared);
   if (same) {
     const reason = `the same check is already in the queue for this content (pid ${same.pid}), waiting for its result`;
@@ -97,7 +100,7 @@ function askForTurn(id: number, store: QueueStore, machine: Machine): Step {
   const next = admit(waiting, running, machine);
   if (next?.id === id) {
     store.start(id, next.lane, next.cost, Date.now());
-    return { outcome: "started", id };
+    return { outcome: "started", id, capacity: machine.capacity };
   }
   const lane = waiting.find((job) => job.id === id)?.lane ?? "small";
   const order = inOrder(inLane(waiting, lane)).map((job) => job.id);

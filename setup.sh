@@ -47,7 +47,8 @@ items() {
 }
 
 # Only a Claude settings.local.json has secrets, and the engine alone installs none.
-secrets_missing() { [ ! -f "$SECRETS" ] && items | grep -q '^settings'; }
+# No grep -q: it leaves at the first match, and pipefail then counts the broken pipe as "no".
+secrets_missing() { [ ! -f "$SECRETS" ] && items | grep '^settings' >/dev/null; }
 
 backup() { [ -e "$1" ] || [ -L "$1" ] || return 0; mkdir -p "$BACKUP$(dirname "$1")"; cp -pR "$1" "$BACKUP$1"; }
 act() { if [ -n "$yes" ]; then "$@"; fi; }
@@ -175,9 +176,9 @@ doctor)
     esac
   done
   need() { command -v "$1" >/dev/null || echo "TOOL MISSING $1 ($2)"; }
-  need git "brew bundle --file $R/Brewfile"
   need bun "brew bundle --file $R/Brewfile"
-  need python3 "xcode-select --install"
+  # git and python3 always exist: without the developer tools, they only offer to install them.
+  xcode-select -p >/dev/null 2>&1 || echo "TOOLS MISSING git and python3 (xcode-select --install)"
   need claude "https://claude.com/claude-code"
   # The hook tells agents to call menisk by its name.
   command -v menisk >/dev/null || echo "NOT IN PATH menisk (add $HOME/.local/bin to PATH in your shell profile)"
