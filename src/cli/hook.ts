@@ -4,17 +4,19 @@ import { JOB_VARIABLE } from "../domain/queue.ts";
 import { simpleCommands } from "../domain/shell-line.ts";
 
 export const HOOK_HELP = `menisk hook
-  For Claude Code, before each Bash command: refuses one that must go through the queue.`;
+  For Claude Code and Codex, before each Bash command: refuses one that must go through the queue.`;
 
 /**
- * Claude Code lets the command pass on any exit code but 2, so a failure here is 1: work never stops
+ * Claude Code and Codex let the command pass on any exit code but 2, so a failure here is 1: work never stops
  * because Menisk is broken.
  */
 export async function hook(): Promise<number> {
   try {
     // What a job starts is already under the queue.
     if (process.env[JOB_VARIABLE]) return 0;
-    const { cwd, tool_input } = await Bun.stdin.json();
+    const { cwd, tool_name, tool_input } = await Bun.stdin.json();
+    // Codex also sends the patches it applies, with the patch in `command`: only a shell command is read.
+    if (tool_name !== undefined && tool_name !== "Bash") return 0;
     const commands = simpleCommands(tool_input.command, cwd)
       .map(({ words, folder }) => ({ words: withoutWrappers(words), folder }))
       .filter(({ words }) => isDirect(words));
