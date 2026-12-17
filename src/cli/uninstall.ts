@@ -35,14 +35,15 @@ export function uninstall(args: string[]): string {
       }[done.status],
     ];
   });
-  const copies = AGENTS.flatMap((agent) =>
+  const kept = AGENTS.flatMap((agent) =>
     existsSync(dirname(hooksFile(agent))) ? copiesOf(hooksFile(agent)) : [],
-  ).map((copy) => tilde(copy, home));
+  );
+  const copies = kept.map((copy) => tilde(copy, home));
   const keptCopies =
     copies.length > 0
       ? [
           `Copies of your settings kept by Menisk, as the files were (secrets included): ${copies.join(", ")}`,
-          `To delete them: rm ${copies.join(" ")}`,
+          `To delete them: rm ${kept.map(quoted).join(" ")}`,
         ]
       : [];
   return [
@@ -51,4 +52,9 @@ export function uninstall(args: string[]): string {
     "To delete the program: rm ~/.local/bin/menisk",
     "To delete its queue, history and rules: rm -r ~/.menisk",
   ].join("\n");
+}
+
+/** One word for a shell, whatever the path holds (a space in CLAUDE_CONFIG_DIR). */
+function quoted(path: string): string {
+  return `'${path.replaceAll("'", "'\\''")}'`;
 }

@@ -173,7 +173,7 @@ describe("menisk uninstall", () => {
         /^Copies of your settings kept by Menisk, as the files were \(secrets included\): ~\/.claude\/settings.json.menisk-\d+, ~\/.claude\/settings.json.menisk-\d+$/,
       ),
       expect.stringMatching(
-        /^To delete them: rm ~\/.claude\/settings.json.menisk-\d+ ~\/.claude\/settings.json.menisk-\d+$/,
+        /^To delete them: rm '[^']+\/.claude\/settings.json.menisk-\d+' '[^']+\/.claude\/settings.json.menisk-\d+'$/,
       ),
       "To delete the program: rm ~/.local/bin/menisk",
       "To delete its queue, history and rules: rm -r ~/.menisk",
