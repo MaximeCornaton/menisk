@@ -34,7 +34,7 @@ own rules. The same test looks for the words listed in `~/.menisk/private-words.
   of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
   `tests/domain/machine.test.ts` those of real Macs.
 - Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session
-  is one Claude Code process: its agents share its turns. One never served counts as served when its job
+  is one Claude Code or Codex process: its agents share its turns. One never served counts as served when its job
   arrived, so new sessions do not pass before an old one for ever. When one place is left for both lanes,
   the priority job has it, then the oldest. `tests/domain/queue.test.ts` simulates a machine that never
   catches up, at each level of pressure: every job starts after a bounded number of turns. Priority jobs
