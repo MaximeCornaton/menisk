@@ -11,7 +11,10 @@ export function linksTo(sections: Words["nav"]): HTMLElement[] {
 }
 
 export function showHeader(words: Words): void {
-  find("nav").replaceChildren(...linksTo(words.nav));
+  const links = linksTo(words.nav);
+  // What every reader comes for: the last link is a button.
+  links.at(-1)?.classList.add("act");
+  find("nav").replaceChildren(...links);
   follow();
 }
 
