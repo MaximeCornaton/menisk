@@ -72,7 +72,11 @@ function lastServed(job: WaitingJob): number {
 /**
  * The one job that may start now. Only the head of a lane may, so a large job is never overtaken
  * for ever by others that fit; the lanes do not wait for each other. When one place is left for
- * both, the priority job has it, then the oldest: a stream of small jobs never holds a large one.
+ * both, the priority job has it, then the oldest.
+ *
+ * Small jobs may use what large ones leave of their share, while no large job waits and the
+ * system is at ease. Once one waits nothing more is lent, so it waits at most for the loans that
+ * run: a stream of small jobs never holds it.
  */
 export function admit<J extends WaitingJob>(
   waiting: readonly J[],
@@ -80,21 +84,39 @@ export function admit<J extends WaitingJob>(
   machine: Machine,
 ): J | undefined {
   if (machine.pressure === "critical" && running.length > 0) return undefined;
+  const lending = machine.pressure === "normal" && inLane(waiting, "large").length === 0;
   return LANES.flatMap((lane) => inOrder(inLane(waiting, lane)).slice(0, 1))
     .sort(byPriorityThenAge)
-    .find((head) => fits(head, running, machine));
+    .find((head) => fits(head, running, machine, lending));
 }
 
 export function inLane<J extends Job>(jobs: readonly J[], lane: Lane): J[] {
   return jobs.filter((job) => job.lane === lane);
 }
 
-function fits(job: Job, running: readonly Job[], { capacity, pressure }: Machine): boolean {
+function weigh(jobs: readonly Job[]): number {
+  return jobs.reduce((sum, job) => sum + job.cost, 0);
+}
+
+function fits(
+  job: Job,
+  running: readonly Job[],
+  { capacity, pressure }: Machine,
+  lending: boolean,
+): boolean {
   const { memory, jobs } = capacity[job.lane];
   const beside = inLane(running, job.lane);
-  // Alone, a job always fits: one that needs more than the budget would otherwise never run.
+  // Both lanes together never pass the two shares, which is where a loan is paid back.
+  const left = capacity.large.memory + capacity.small.memory - weigh(running);
+  if (job.lane === "large") {
+    // Alone in its lane, a job always runs: one that needs more than its share would otherwise never
+    // run. It is counted at the share, so it waits for the loans to end and for nothing else.
+    if (beside.length === 0) return left >= Math.min(job.cost, memory);
+    if (pressure !== "normal") return false;
+    return beside.length < jobs && weigh(beside) + job.cost <= memory && left >= job.cost;
+  }
   if (beside.length === 0) return true;
-  if (job.lane === "large" && pressure !== "normal") return false;
-  const together = beside.reduce((sum, other) => sum + other.cost, job.cost);
-  return beside.length < jobs && together <= memory;
+  return (
+    beside.length < jobs && (weigh(beside) + job.cost <= memory || (lending && left >= job.cost))
+  );
 }

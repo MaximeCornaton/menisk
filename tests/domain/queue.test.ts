@@ -135,10 +135,12 @@ describe("admit", () => {
 
   test("small jobs are weighed and counted too", () => {
     const light = (id: number) => small(id, { cost: 0.1 });
-    expect(admitted([small(2)], [small(1)])).toBe(2);
-    expect(admitted([small(3)], [small(1), small(2)])).toBeUndefined();
-    expect(admitted([light(3)], [small(1), small(2)])).toBe(3);
-    expect(admitted([light(4)], [light(1), light(2), light(3)])).toBeUndefined();
+    // The large lane is full, so there is nothing to lend.
+    const fullOfLarge = job(0, { cost: 20 });
+    expect(admitted([small(2)], [fullOfLarge, small(1)])).toBe(2);
+    expect(admitted([small(3)], [fullOfLarge, small(1), small(2)])).toBeUndefined();
+    expect(admitted([light(3)], [fullOfLarge, small(1), small(2)])).toBe(3);
+    expect(admitted([light(4)], [fullOfLarge, light(1), light(2), light(3)])).toBeUndefined();
   });
 
   test("the lanes do not wait for each other", () => {
@@ -167,6 +169,67 @@ describe("admit", () => {
     expect(admitted([job(1), small(2)], [], full)).toBe(1);
     expect(admitted([job(2), small(1)], [], full)).toBe(1);
     expect(admitted([job(2, { priority: true }), small(1)], [], full)).toBe(2);
+  });
+});
+
+describe("small jobs borrow what large ones leave", () => {
+  // Shares of 20 and 1 GB, 21 together, and room for eight small jobs.
+  const WIDE: Capacity = { ...CAPACITY, small: { memory: 1, jobs: 8, each: 0.5 } };
+  const wide: Machine = { capacity: WIDE, pressure: "normal" };
+  const big = jobOn(WIDE);
+  const light = (id: number, cost = 0.5) => big(id, { cost });
+  const smalls = (count: number, cost = 0.5) =>
+    Array.from({ length: count }, (_, n) => light(n + 1, cost));
+  const startable = (waiting: WaitingJob[], running: Job[], machine = wide) =>
+    admit(waiting, running, machine)?.id;
+
+  test("beyond their share, while no large job waits", () => {
+    expect(startable([light(9)], smalls(2))).toBe(9);
+    expect(startable([light(9)], smalls(5))).toBe(9);
+  });
+
+  test("not beyond what the large ones leave of the two shares", () => {
+    const leaving = (cost: number) => [big(7, { cost }), ...smalls(2)];
+    expect(startable([light(9)], leaving(19.5))).toBe(9);
+    expect(startable([light(9)], leaving(20))).toBeUndefined();
+  });
+
+  test("never more than capacityOf says", () => {
+    expect(startable([light(9)], smalls(8, 0.1))).toBeUndefined();
+    expect(startable([light(9)], smalls(7, 0.1))).toBe(9);
+  });
+
+  test("not while a large job waits", () => {
+    const lent = smalls(4);
+    expect(startable([light(9), big(10, { cost: 2 })], lent)).toBe(10);
+    expect(startable([light(9), big(10, { cost: 21 })], lent)).toBeUndefined();
+  });
+
+  test("not under pressure", () => {
+    for (const pressure of ["warning", "critical"] as const) {
+      expect(startable([light(9)], smalls(2), { ...wide, pressure })).toBeUndefined();
+    }
+  });
+
+  test("a large job counts what is lent: both lanes and itself fit in the shares", () => {
+    const lent = smalls(6);
+    expect(startable([big(9, { cost: 18 })], lent)).toBe(9);
+    expect(startable([big(9, { cost: 18.5 })], lent)).toBeUndefined();
+    expect(startable([big(9, { cost: 8 })], [big(7, { cost: 10 }), ...lent])).toBe(9);
+    expect(startable([big(9, { cost: 8.5 })], [big(7, { cost: 10 }), ...lent])).toBeUndefined();
+  });
+
+  test("a large job too big for its share runs alone in its lane once the loans are paid back", () => {
+    const huge = big(9, { cost: 40 });
+    expect(startable([huge], smalls(6))).toBeUndefined();
+    expect(startable([huge], smalls(2))).toBe(9);
+    expect(startable([huge], [big(7, { cost: 2 })])).toBeUndefined();
+  });
+
+  test("a large job waits for the loans that run, whatever small jobs arrive", () => {
+    const waiting = (turn: number) => [big(5, { cost: 18.5 }), light(turn)];
+    expect(startable(waiting(8), smalls(6))).toBeUndefined();
+    expect(startable(waiting(8), smalls(5))).toBe(5);
   });
 });
 

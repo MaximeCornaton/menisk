@@ -21,9 +21,16 @@ machine. The same test looks for the words listed in `~/.menisk/private-words.tx
 - No daemon. Each `menisk run` decides for itself inside one exclusive transaction on
   `~/.menisk/queue.db`, with one pure function: `admit(waiting, running, machine)` in
   `src/domain/queue.ts`. Nothing else starts a job. A process asks again every 2 seconds.
-- Two lanes, which do not wait for each other. The lane of a job is never declared: it follows from the
+- Two lanes, which wait for each other only for a loan (below). The lane of a job is never declared: it follows from the
   memory it needs. The jobs of a lane are counted and weighed together, and one that needs more than its lane
   may use runs alone in it. Only the head of a lane may start, so a large job is never overtaken for ever.
+- Small jobs borrow what large ones leave: beyond their share, as long as every job that runs plus the one
+  that starts fit in the two shares added, only while no large job waits and the pressure is normal. They stay
+  as many as `capacityOf` says. A large job counts everything that runs, loans included, so it waits for them
+  and for no small job that comes later: nothing more is lent once it waits, and the loans end by themselves.
+  One that needs more than its share, alone in its lane, is counted at the share. A process of an older
+  version does not know the loan and counts the large lane only, so while both versions share `queue.db` the
+  machine can pass the two shares by what is lent, which pressure then stops.
 - What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
   and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as many
   threads as the square root of the cores, and there are as many at once as fill the cores about once. Small jobs
