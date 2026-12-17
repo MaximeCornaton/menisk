@@ -5,7 +5,15 @@ import { type Finished, HISTORY_LIFE, USUAL_RUNS, usual } from "../domain/histor
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane } from "../domain/queue.ts";
-import { fileIdOf, isBusy, isDeleted, openDatabase, readDatabase } from "./database.ts";
+import {
+  asUnsupported,
+  fileIdOf,
+  isBusy,
+  isDeleted,
+  openDatabase,
+  readDatabase,
+  refuseUnwritable,
+} from "./database.ts";
 import { NoAnswer } from "./no-answer.ts";
 
 const SCHEMA = `
@@ -302,10 +310,15 @@ export class QueueStore {
  * history, as on a new machine where nothing has run yet: the first `menisk run` makes it.
  */
 export function readRuns(path: string, task: string): Run[] {
-  if (!existsSync(path)) return [];
+  if (!existsSync(path)) {
+    refuseUnwritable(path);
+    return [];
+  }
   const db = readDatabase(path);
   try {
     return runsIn(db, task);
+  } catch (error) {
+    throw asUnsupported(error);
   } finally {
     db.close();
   }

@@ -191,6 +191,10 @@ its own: `heavyCommands` asks the queue's rules and history.
 - In doubt the command passes. Claude Code ignores every exit code but 2, so
   the setting turns any failure into 1, also that of an older or a broken binary. The
   database is opened for reading and waited for 50 ms, and Claude Code gives up after 2 seconds.
+- A store that cannot be written or read is a system that cannot answer. A folder that is read-only
+  (the sandbox of an agent), a file that is not a database or is corrupt, raise `Unsupported`
+  (`src/adapters/database.ts`): the hook lets everything pass, and `menisk run` runs the command beside
+  the queue with one line that says why. A busy database is not that: it is asked again.
 - It runs before every Bash call, so code is loaded only by the command that needs it (`src/cli/main.ts`, and
   `--splitting` in the `build` script): about 15 ms for most lines, 40 ms for one that holds a direct command.
 
