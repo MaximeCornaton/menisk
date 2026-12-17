@@ -174,7 +174,11 @@ doctor)
       binary) if [ ! -e "$dst" ]; then echo "MISSING  $dst"; elif outdated "$dst"; then echo "OUTDATED $dst (older than its sources: apply)"; fi ;;
     esac
   done
-  for t in git bun python3 claude; do command -v "$t" >/dev/null || echo "TOOL MISSING $t (brew bundle --file $R/Brewfile)"; done
+  need() { command -v "$1" >/dev/null || echo "TOOL MISSING $1 ($2)"; }
+  need git "brew bundle --file $R/Brewfile"
+  need bun "brew bundle --file $R/Brewfile"
+  need python3 "xcode-select --install"
+  need claude "https://claude.com/claude-code"
   # The hook tells agents to call menisk by its name.
   command -v menisk >/dev/null || echo "NOT IN PATH menisk (add $HOME/.local/bin to PATH in your shell profile)"
   if secrets_missing; then echo "SECRETS MISSING $SECRETS"; fi
