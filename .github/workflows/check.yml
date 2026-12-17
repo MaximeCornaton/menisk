@@ -5,13 +5,13 @@ on:
   pull_request:
 jobs:
   check:
-    # The queue reads the processes and the memory pressure of macOS.
-    # Both processors: Menisk reads structures of the system that a compiler lays out.
+    # The queue asks the system for its processes, its memory and its pressure: macOS and Linux answer
+    # differently. Both processors: on macOS Menisk reads structures that a compiler lays out.
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-latest, macos-15-intel]
-    runs-on: ${{ matrix.mac }}
+        machine: [macos-latest, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -19,4 +19,18 @@ jobs:
         with:
           bun-version: 1.3.14
       - run: bun install --frozen-lockfile
+      - run: bun run check
+
+  # A container with less than its machine: its limits count, not the hardware under it.
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: oven/bun:1.3.14
+      options: --memory 4g --cpus 2
+    steps:
+      - run: apt-get update && apt-get install -y git procps
+      - uses: actions/checkout@v4
+      - run: bun install --frozen-lockfile
+      - run: bun src/cli/main.ts status
       - run: bun run check

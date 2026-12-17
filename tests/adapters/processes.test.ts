@@ -39,7 +39,7 @@ async function ps() {
   });
 }
 
-describe("what macOS tells is what ps tells", () => {
+describe("what the system tells is what ps tells", () => {
   test("the processes, their parents and their start", async () => {
     const list = () => new Map(processes().map(({ pid, parent }) => [pid, parent]));
     const before = list();
@@ -49,12 +49,14 @@ describe("what macOS tells is what ps tells", () => {
     // A process that came, left or changed parent in between says nothing. Pid 0 is the kernel,
     // which ps leaves out.
     const lasting = [...after.keys()].filter((pid) => pid && before.get(pid) === after.get(pid));
-    expect(lasting.length).toBeGreaterThan(50);
+    expect(lasting.length).toBeGreaterThan(3);
 
     const byPid = new Map(told.map((one) => [one.pid, one]));
     expect(lasting.map((pid) => ({ pid, parent: after.get(pid) }))).toEqual(
       lasting.map((pid) => ({ pid, parent: byPid.get(pid)?.parent })),
     );
+    // Linux counts a start in ticks of its boot, which ps turns into a date: only macOS gives one.
+    if (process.platform !== "darwin") return;
     const mine = lasting.filter((pid) => byPid.get(pid)?.user === process.getuid?.());
     expect(mine.map((pid) => ({ pid, start: Math.floor(Number(born.get(pid)) / 1e6) }))).toEqual(
       mine.map((pid) => ({ pid, start: byPid.get(pid)?.start ?? 0 })),

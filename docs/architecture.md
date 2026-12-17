@@ -7,11 +7,11 @@ Menisk fills one machine and one Claude subscription to the limit, and never ove
 | Folder | Holds | May import |
 | --- | --- | --- |
 | `src/domain` | The rules: prices, cache rebuilds, usage; what a command is, the order of the queue, who may start. Pure functions, no file, no clock. | nothing |
-| `src/adapters` | The outside world, one file each: Claude Code transcripts, the SQLite databases, processes, the machine, git, the rules file. | domain |
+| `src/adapters` | The outside world, one file each: Claude Code transcripts, the SQLite databases, processes, the machine, git, the rules file. Beside them, `macos/` and `linux/` hold the two ways to answer what the system is asked. | domain |
 | `src/app` | One file per use case. | domain, adapters |
 | `src/cli` | Arguments in, text out. | all of them |
 
-`tests/architecture.test.ts` enforces the table, and that nothing here names what belongs to a profile.
+`tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that nothing here names what belongs to a profile.
 
 Nothing in the repository names a company, a repository or a person: those are facts of a profile, which stays on the
 machine. The same test looks for the words listed in `~/.menisk/private-words.txt`, when the machine has one.
@@ -40,15 +40,15 @@ machine. The same test looks for the words listed in `~/.menisk/private-words.tx
   same folder of the same repository (its worktrees share their history). Until 3 of them passed, they may
   raise what its rule says and never lower it: a run that fails early needed little. A job stopped on
   request is not counted.
-- Memory is measured. The wrapper reads the footprint of the process tree of its command at once, then
-  every 250 ms. The footprint counts what macOS compressed or swapped; the resident size does not, and
+- Memory is measured. The wrapper reads the memory of the process tree of its command at once, then
+  every 250 ms. It counts what was compressed or swapped; the resident size does not, and
   showed 0.3 GB for a type-check that needed 4 on a full machine.
-- macOS has the last word. Short of memory, it lets large jobs run one at a time. Out of memory, a job starts
+- The system has the last word. Short of memory, large jobs run one at a time. Out of memory, a job starts
   only when none runs.
-- Processes and memory are read by calls to macOS (`src/adapters/libproc.ts`, `machine.ts`), never by
-  starting `ps` or `sysctl`: a poll costs a few ms on a full machine, and a synchronous subprocess
-  sometimes loses its output. Git is the only subprocess, asynchronous and outside of any transaction. An
-  answer that is missing is an error (`NoAnswer`), never "nothing runs" or "nothing changed".
+- Processes, memory and pressure are read from the system itself, never by starting `ps` or `sysctl`: a poll
+  costs a few ms on a full machine, and a synchronous subprocess sometimes loses its output. Git is the only
+  subprocess, asynchronous and outside of any transaction. An answer that is missing is an error
+  (`NoAnswer`), never "nothing runs" or "nothing changed".
 - A job that waits is not lost for one missing answer or a busy database: it asks again at the next turn.
   When its row is gone, alone or with the whole `queue.db`, it arrives again. Ids start at the time the
   database was created, so one from a deleted database never names a job of the next.
@@ -75,6 +75,36 @@ machine. The same test looks for the words listed in `~/.menisk/private-words.tx
   edit of the sources reaches the agents on the next `setup.sh apply`, and `setup.sh doctor` says when the
   binary is older. It is signed, checked and run once before it replaces the one in place, and it is the first
   item of `manifest.tsv`: when it does not build, nothing after it changes.
+
+### Two systems, one port
+
+The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container). Everything it
+asks of the system is the port `System` of `src/domain/system.ts`: every pid, and for a pid its parent, its start,
+its program and its memory; for the machine its memory, its physical cores and its memory pressure. Nothing else
+differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
+
+- macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows.
+- Linux (`adapters/linux`): files of `/proc` and `/sys/fs/cgroup`. `parse.ts` is pure and tested on text as the
+  kernel writes it (`tests/adapters/linux-parse.test.ts`); `system.ts` reads the files.
+  - A zombie has ended: the state of `/proc/<pid>/stat` (Z, X) is read as no process. The name of the program is
+    between parentheses and may hold both, so the fields are counted after the last `)` (proc(5)).
+  - A process is its pid and its start, which Linux counts in ticks after the boot. The boot id comes first
+    (`<boot_id>:<ticks>`): the same pid and ticks after a reboot is not the same process.
+  - Memory is `Pss` plus `SwapPss` of `smaps_rollup`: a shared page counts once in all, and swapped memory counts.
+    When it cannot be read (another user, a sandbox, an old kernel), `VmRSS` plus `VmSwap` of `status` replaces it:
+    it counts a shared page for each process that maps it, so it never says less.
+  - A container's limits count more than its hardware: the smallest `memory.max` and `cpu.max` of the cgroup
+    and of every one above it, cgroup v2 only (on v1 the hardware is taken). The cores are physical: the cpus the
+    process may run on, with the threads of one core counted once (`thread_siblings_list`; a machine that does not
+    describe its topology counts each cpu as a core).
+  - Pressure comes from PSI (`memory.pressure`), of the cgroup that holds the memory back, else of the machine.
+    Warning from 10% of the last 10 seconds in which some task waited for memory (less is the noise of ordinary
+    reclaim), critical from 10% in which every task waited at once (the machine thrashes); the average over 10
+    seconds moves within the 2 seconds a waiting job asks again. Without PSI, `MemAvailable`: warning under a
+    tenth of the memory, critical under a twentieth. Under a container limit and without PSI, `MemAvailable` is the
+    machine's, so the pressure stays normal.
+  - `/usr/bin/nice -n 10` and the signals (`TERM`, then `KILL`) are the same on both: they need no port.
+- The cost of one reading is measured by `tests/adapters/linux-live.test.ts`, which prints it on the machines of GitHub.
 
 ### What runs beside the queue
 

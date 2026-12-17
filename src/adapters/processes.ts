@@ -2,33 +2,34 @@ import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { descendantsOf } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
 import type { Environment } from "../domain/workers.ts";
-import { allPids, footprintOf, parentOf, pathOf, startOf } from "./libproc.ts";
 import { NoAnswer } from "./no-answer.ts";
+import { system } from "./system.ts";
 
 const RECHECK = 200;
 const BYTES_PER_GB = 1024 ** 3;
 
 /** Every process that lives. */
 export function processes(): Process[] {
-  return Array.from(allPids()).flatMap((pid) => {
-    const parent = parentOf(pid);
+  return system.pids().flatMap((pid) => {
+    const parent = system.parentOf(pid);
     return parent === undefined ? [] : [{ pid, parent }];
   });
 }
 
 /** Every process that lives, with its program. */
 export function namedProcesses(): NamedProcess[] {
-  return processes().map((process) => ({ ...process, path: pathOf(process.pid) }));
+  return processes().map((process) => ({ ...process, path: system.pathOf(process.pid) }));
 }
 
 /** When each of these processes started; one that has ended has no entry. */
 export function startTimes(pids: readonly number[]): Map<number, string> {
-  // Read as "they all ended", a macOS that does not answer would start every waiting job at once.
-  if (startOf(process.pid) === undefined) throw new NoAnswer("macOS does not describe processes");
+  // Read as "they all ended", a system that does not answer would start every waiting job at once.
+  if (system.startOf(process.pid) === undefined)
+    throw new NoAnswer("the system does not describe processes");
   return new Map(
     pids.flatMap((pid) => {
-      const start = startOf(pid);
-      return start === undefined ? [] : [[pid, String(start)]];
+      const start = system.startOf(pid);
+      return start === undefined ? [] : [[pid, start]];
     }),
   );
 }
@@ -45,12 +46,12 @@ export function identityOf(pid: number): ProcessIdentity | undefined {
 }
 
 /**
- * The memory a process and all those below it need, in GB. The resident size leaves out what macOS
- * compressed or swapped, so it falls just when the machine is full; the footprint does not.
+ * The memory a process and all those below it need, in GB. The resident size leaves out what was
+ * compressed or swapped, so it falls just when the machine is full; the system's own count does not.
  */
 export function memoryOf(processes: readonly Process[], root: number): number {
   const tree = [root, ...descendantsOf(processes, root).map((process) => process.pid)];
-  return tree.reduce((sum, pid) => sum + footprintOf(pid), 0) / BYTES_PER_GB;
+  return tree.reduce((sum, pid) => sum + system.memoryOf(pid), 0) / BYTES_PER_GB;
 }
 
 /** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */

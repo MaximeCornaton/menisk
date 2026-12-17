@@ -24,7 +24,7 @@ export interface WaitingJob extends Job {
   servedAt: number | null;
 }
 
-/** What macOS says of its own memory. */
+/** What the system says of its own memory. */
 export type Pressure = "normal" | "warning" | "critical";
 
 export interface Machine {

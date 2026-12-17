@@ -10,7 +10,7 @@
 #   link      folder symlinked (memory, skills): edits land in the repo directly
 #   settings  a Claude settings.local.json: the repo holds everything but "env"; "env" comes from
 #             secrets.local.json (never committed, mode 600), under the item's name
-#   launchd   a launch agent plist, rendered then (re)loaded
+#   launchd   a launch agent plist, rendered then (re)loaded; skipped on a system that is not macOS
 #   binary    a program compiled from its entry file: it needs no bun in PATH, and an edit of src/
 #             reaches it on the next apply only
 # Items are applied in order, and the first that fails stops the rest: what others need comes first.
@@ -58,13 +58,14 @@ outdated() { [ ! -f "$1" ] || [ -L "$1" ] || [ -n "$(find "$R/src" -newer "$1" -
 # A job must see the variables of its caller, not the .env or the bunfig.toml of the folder it runs in.
 # Split, the binary loads only the code of the command it runs: half the time of `menisk hook`.
 compile() { bun build --compile --splitting --no-compile-autoload-dotenv --no-compile-autoload-bunfig "$1" --outfile "$2" >/dev/null; }
-# macOS kills a program whose signature does not match its content: signed here, then proven by running it.
-sign() { codesign --force --sign - "$1" 2>/dev/null && codesign -v "$1" && "$1" --help >/dev/null; }
+macos() { [ "$(uname -s)" = Darwin ]; }
+# macOS kills a program whose signature does not match its content: signed there. Everywhere it is proven by running it.
+prove() { { ! macos || { codesign --force --sign - "$1" 2>/dev/null && codesign -v "$1"; }; } && "$1" --help >/dev/null; }
 # Built beside its target, then renamed into place: a build that fails changes nothing, and the jobs that run
 # now keep the file they started from.
 install_binary() {
   local built=$2.menisk.tmp
-  if compile "$1" "$built" && sign "$built"; then mv "$built" "$2"; return; fi
+  if compile "$1" "$built" && prove "$built"; then mv "$built" "$2"; return; fi
   rm -f "$built"; echo "setup: $1 does not build or does not run, nothing after it is applied" >&2; return 1
 }
 
@@ -95,7 +96,7 @@ apply)
         if [ -d "$dst" ] && [ ! -L "$dst" ]; then
           # A live folder that is not ours yet: its files join the repo copy (repo wins on a clash).
           act backup "$dst"
-          if [ -n "$yes" ]; then mkdir -p "$src"; cp -pRn "$dst"/. "$src"/; rm -rf "$dst"; fi
+          if [ -n "$yes" ]; then mkdir -p "$src"; cp -pRn "$dst"/. "$src"/ || true; rm -rf "$dst"; fi
         fi
         act mkdir -p "$(dirname "$dst")"; act ln -sfn "$src" "$dst" ;;
       settings)
@@ -106,6 +107,7 @@ apply)
         if [ -n "$yes" ]; then (umask 077; settings_render "$src" "$name" > "$dst.menisk.tmp"); mv "$dst.menisk.tmp" "$dst"; fi ;;
       launchd)
         label=$(basename "$dst" .plist)
+        macos || { echo "skipped  $label (launchd is macOS only)"; continue; }
         if [ -f "$dst" ] && render "$src" | cmp -s - "$dst"; then continue; fi
         echo "launchd  $label"
         act backup "$dst"
@@ -168,6 +170,7 @@ doctor)
   items | while IFS=$'\t' read -r mode src dst; do
     case "$mode" in
       copy|launchd)
+         [ "$mode" = launchd ] && ! macos && continue
          if [ "$mode" = launchd ] && ! launchctl print "gui/$(id -u)/$(basename "$dst" .plist)" >/dev/null 2>&1; then echo "JOB NOT LOADED $(basename "$dst" .plist)"; fi
          if [ ! -f "$dst" ]; then echo "MISSING  $dst"; elif ! render "$src" | cmp -s - "$dst"; then echo "DIFFERS  $dst (apply, or capture if the machine is right)"; fi ;;
       link) [ "$(readlink "$dst" 2>/dev/null)" = "$src" ] || echo "NOT LINKED $dst" ;;
@@ -176,9 +179,15 @@ doctor)
     esac
   done
   need() { command -v "$1" >/dev/null || echo "TOOL MISSING $1 ($2)"; }
-  need bun "brew bundle --file $R/Brewfile"
-  # git and python3 always exist: without the developer tools, they only offer to install them.
-  xcode-select -p >/dev/null 2>&1 || echo "TOOLS MISSING git and python3 (xcode-select --install)"
+  if macos; then
+    need bun "brew bundle --file $R/Brewfile"
+    # git and python3 always exist: without the developer tools, they only offer to install them.
+    xcode-select -p >/dev/null 2>&1 || echo "TOOLS MISSING git and python3 (xcode-select --install)"
+  else
+    need bun "https://bun.sh"
+    need git "your package manager"
+    need python3 "your package manager"
+  fi
   need claude "https://claude.com/claude-code"
   # The hook tells agents to call menisk by its name.
   command -v menisk >/dev/null || echo "NOT IN PATH menisk (add $HOME/.local/bin to PATH in your shell profile)"
