@@ -1,0 +1,31 @@
+import { find } from "../dom.ts";
+import { type Command, drawCube, poseOf } from "../draw/cube.ts";
+import { set } from "../draw/svg.ts";
+import { drawWater } from "../draw/water.ts";
+
+/** Where it floats, as a part of the width, and its side. */
+const FLOATING: [command: Command, at: number, side: number][] = [
+  ["tsc", 0.17, 84],
+  ["build", 0.72, 116],
+  ["jest", 0.81, 70],
+];
+const NARROW = 700;
+
+/** Where the page goes under water: cubes follow the waves, half under. */
+export function drawSurface(): void {
+  drawWater(find("water"), (svg) => {
+    const cubes = FLOATING.map(([command, at, side]) => {
+      const node = drawCube(command, { x: 0, y: 0, side }, svg);
+      return { node, at, side };
+    });
+    return (levelAt, width) => {
+      for (const { node, at, side } of cubes) {
+        const x = at * width;
+        const size = width < NARROW ? side * 0.6 : side;
+        const slope = (levelAt(x + 20) - levelAt(x - 20)) / 40;
+        const turn = Math.atan(slope) * (180 / Math.PI) * 2;
+        set(node, { transform: poseOf({ x, y: levelAt(x) - size * 0.14, side: size, turn }) });
+      }
+    };
+  });
+}

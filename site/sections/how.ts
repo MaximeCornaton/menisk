@@ -1,0 +1,156 @@
+import { inOrder } from "../../src/domain/queue.ts";
+import { find, heading, make, terminal, whileSeen } from "../dom.ts";
+import { type Command, cubeAlone, hueOf, sideOf } from "../draw/cube.ts";
+import { drawWater } from "../draw/water.ts";
+import { type Job, memoryOf } from "../queue.ts";
+import { type Agent, simulate } from "../simulation.ts";
+import type { Words } from "../text/words.ts";
+
+/** What an agent types for each command. */
+const TYPED: Record<Command, string> = {
+  build: "npm run build",
+  tsc: "npx tsc --noEmit",
+  vitest: "npx vitest run",
+  jest: "npx jest",
+  eslint: "npx eslint .",
+};
+/** The agents live this many times faster than the reader. */
+const SPEED = 8;
+
+/** Seconds lived before the page opens: some run, some wait. */
+const OPENS_AT = 234;
+
+const simulation = simulate({ memory: 16, cores: 10 });
+// The page opens on agents already at work.
+simulation.advance(OPENS_AT);
+let words: Words | undefined;
+
+export function showHow(spoken: Words): void {
+  words = spoken;
+  const { title, lead, steps, note } = words.how;
+  const sea = make("div.sea");
+  const pictures = ["div.picture.weighed", "div.picture.waits", "div.picture.enters"];
+  find("how").replaceChildren(
+    make(
+      "div.page",
+      heading(title, lead),
+      make("div.stage", sea, make("div.agents"), make("div.queue-window")),
+      make("p.small.note", note),
+      make(
+        "ol",
+        ...steps.map(([name = "", what = ""], index) =>
+          make("li", make(pictures[index] ?? "div"), make("h3", name), make("p", what)),
+        ),
+      ),
+    ),
+  );
+  drawWater(sea);
+  refresh();
+}
+
+whileSeen(find("how"), (elapsed) => {
+  simulation.advance((elapsed / 1000) * SPEED);
+  refresh();
+});
+
+function refresh(): void {
+  if (!words) return;
+  const { agents, capacity } = simulation;
+  const waiting = inOrder(agents.filter(({ state }) => state === "waiting").map(({ job }) => job));
+  const places = new Map(waiting.map((job, index) => [job, index + 1]));
+  const placeOf = (agent: Agent) => places.get(agent.job) ?? 0;
+  show(".agents", ...agents.map((agent, index) => agentWindow(agent, index, placeOf(agent))));
+  show(
+    ".queue-window",
+    queueWindow(
+      agents
+        .filter(({ state }) => state !== "thinking")
+        .sort((a, b) => placeOf(a) - placeOf(b) || a.job.id - b.job.id),
+    ),
+  );
+
+  // The same moment again, told step by step.
+  const newest = agents.map(({ job }) => job).sort((a, b) => b.id - a.id)[0];
+  const running = agents.filter(({ state }) => state === "running").map(({ job }) => job);
+  if (newest) {
+    const weight = make("span.measure", words.gigabytes(newest.cost));
+    show(".weighed", make("div", cubeAlone(newest.command, sideOf(newest.cost), true), weight));
+  }
+  show(
+    ".waits",
+    waiting.length
+      ? make("div", ...waiting.map(({ command, cost }) => cubeAlone(command, sideOf(cost), true)))
+      : make("p.small", words.how.nobody),
+  );
+  show(".enters", gauge(running, capacity.large.memory, words));
+}
+
+/** What the running commands take of the memory kept for the big ones. */
+function gauge(running: Job[], memory: number, { gigabytes }: Words): HTMLElement {
+  const parts = running.map(({ command, cost }) => {
+    const part = make("i");
+    part.style.width = `${(cost / memory) * 100}%`;
+    part.style.background = hueOf(command);
+    return part;
+  });
+  const amount = `${gigabytes(memoryOf(running))} / ${gigabytes(memory)}`;
+  return make("div", make("div.gauge", ...parts), make("span.measure", amount));
+}
+
+/** Puts the new content in, and only when it says something else: the page stays still otherwise. */
+function show(place: string, ...content: HTMLElement[]): void {
+  const box = find("how").querySelector(place);
+  content.forEach((fresh, index) => {
+    const old = box?.children[index];
+    if (!old) box?.append(fresh);
+    else if (old.outerHTML !== fresh.outerHTML) old.replaceWith(fresh);
+  });
+}
+
+function agentWindow(
+  { folder, state, since, job }: Agent,
+  index: number,
+  place: number,
+): HTMLElement {
+  const says =
+    state === "waiting"
+      ? `menisk: waiting with the large jobs, place ${place}`
+      : state === "running"
+        ? `Running\u2026 ${clock(since)}`
+        : (words?.how.done ?? "");
+  const call = make("p", make("b", "Bash"), `(menisk run -- ${TYPED[job.command]})`);
+  const window = terminal(`${words?.how.agent} ${index + 1}`, folder, call, make("p.says", says));
+  window.classList.add(state);
+  window.append(cubeAlone(job.command, 33 * Math.sqrt(job.cost), true));
+  return window;
+}
+
+/** What `menisk status` prints. */
+function queueWindow(agents: Agent[]): HTMLElement {
+  const { jobs, memory } = simulation.capacity.large;
+  const head = make(
+    "tr",
+    ...["", "RAN", "WAITED", "NEEDS", "COMMAND"].map((name) => make("th", name)),
+  );
+  const rows = agents.map(({ state, since, waited, job, folder }) => {
+    const command = make("td", cubeAlone(job.command, 15, false), TYPED[job.command]);
+    command.append(make("span", ` [${folder}]`));
+    const runs = state === "running";
+    const cells = [runs ? "RUN" : "WAIT", runs ? clock(since) : "", clock(waited)];
+    const row = make("tr", ...cells.map((cell) => make("td", cell)));
+    row.classList.add(state);
+    row.append(make("td", `${job.cost.toFixed(1)} GB`), command);
+    return row;
+  });
+  const window = terminal(
+    words?.how.queue ?? "",
+    "menisk status",
+    make("p", `large jobs, ${jobs} at once, ${memory.toFixed(1)} GB together`),
+    make("table", make("thead", head), make("tbody", ...rows)),
+  );
+  window.classList.add("dark");
+  return window;
+}
+
+const clock = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
