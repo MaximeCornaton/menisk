@@ -11,7 +11,7 @@ export const en = {
   hero: {
     /** Where the memory goes, then the words that have their own colour. */
     title: (machine: Machine) =>
-      `Your ${{ mac: "Mac", linux: "machine", windows: "PC" }[machine]} has #.\nYour *AI agents* don’t know that.`,
+      `Your ${{ mac: "Mac", linux: "machine", windows: "PC", phone: "computer" }[machine]} has #.\nYour *AI agents* don’t know that.`,
     lead: "Menisk weighs every command and starts it when there is room. Otherwise, it waits.",
     where: "For Claude Code, on macOS and Linux.",
     notYet: "Not on Windows yet.",
