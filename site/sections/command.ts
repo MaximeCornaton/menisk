@@ -24,5 +24,9 @@ export function showCommand(box: Element, words: Words): void {
       button.textContent = words.copy;
     }, COPIED_FOR);
   });
+  // The whole line is the call to act: a click anywhere on it copies it.
+  box.addEventListener("click", (event) => {
+    if (event.target !== button) button.click();
+  });
   box.replaceChildren(line, button);
 }
