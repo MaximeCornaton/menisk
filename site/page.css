@@ -265,7 +265,8 @@ nav a:hover {
 /* The surface of water, over the box it fills */
 .surface {
   position: absolute;
-  bottom: calc(100% - 1px);
+  /* A little over the box: no seam, whatever the zoom. */
+  bottom: calc(100% - 4px);
   width: 100%;
   /* What floats shows above the water, never under it. */
   clip-path: inset(-100px 0 0);
