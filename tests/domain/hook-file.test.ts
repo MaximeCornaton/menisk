@@ -1,12 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { addHook, flatShape, groupedShape, removeHook } from "../../src/domain/hook-file.ts";
+import {
+  addHook,
+  flatShape,
+  groupedShape,
+  holdsOnlyTop,
+  removeHook,
+} from "../../src/domain/hook-file.ts";
 
 /** The shape of an agent that reads `PreToolUse` groups: this file tests the rules, not an agent. */
 const SHAPE = groupedShape({
   event: "PreToolUse",
   tool: "Bash",
   field: "command",
-  failure: "pass-on-any-failure",
   extra: { timeout: 2 },
 });
 const COMMAND = SHAPE.line;
@@ -36,8 +41,8 @@ function added(settings: unknown) {
 }
 
 describe("the hook is the line the settings of Menisk always had", () => {
-  test("it runs the program of ~/.local/bin, written with no path, and lets everything pass on a failure", () => {
-    expect(COMMAND).toBe('"$HOME/.local/bin/menisk" hook || exit 1');
+  test("it runs the program of ~/.local/bin, written with no path, and ends on `|| exit 0`: a failure of the program is a silent pass for every agent", () => {
+    expect(COMMAND).toBe('"$HOME/.local/bin/menisk" hook || exit 0');
     expect(OURS).toEqual({ type: "command", command: COMMAND, timeout: 2 });
   });
 });
@@ -46,7 +51,6 @@ describe("addHook", () => {
   test("empty settings get the hook and nothing else", () => {
     expect(added({})).toEqual({
       status: "added",
-      hooksOff: false,
       settings: { hooks: { PreToolUse: [MINE] } },
     });
   });
@@ -75,11 +79,15 @@ describe("addHook", () => {
   test("with our hook already there, nothing changes, and it is the same object", () => {
     const first = added(SETTINGS).settings;
     const second = addHook(SHAPE, first);
-    expect(second).toEqual({ status: "already", settings: first, hooksOff: false });
+    expect(second).toEqual({ status: "already", settings: first });
     expect(second.status === "already" && second.settings === first).toBe(true);
   });
 
   test.each([
+    [
+      "the line of the earlier versions, ending on exit 1",
+      '"$HOME/.local/bin/menisk" hook || exit 1',
+    ],
     ["without the exit", "/home/ann/.local/bin/menisk hook"],
     ["by its name", "menisk hook"],
     ["from another folder", "/old/place/bin/menisk hook || exit 1"],
@@ -145,11 +153,6 @@ describe("addHook", () => {
       expect(added(settings).status).toBe("added");
     },
   );
-
-  test("settings that turn every hook off are told, so success is not said of a hook that cannot run", () => {
-    expect(added({ disableAllHooks: true }).hooksOff).toBe(true);
-    expect(added({ disableAllHooks: false }).hooksOff).toBe(false);
-  });
 
   test("a command that only ends like ours is not ours", () => {
     const wrapped = { type: "command", command: "nice menisk hook" };
@@ -248,7 +251,6 @@ describe("a flat file, a list of entries with a version on top", () => {
   const FLAT = flatShape({
     event: "beforeShellExecution",
     field: "command",
-    failure: "pass-on-any-failure",
     extra: { timeout: 2 },
     top: { version: 1 },
   });
@@ -300,15 +302,26 @@ describe("a flat file, a list of entries with a version on top", () => {
     });
   });
 
-  test("removal takes ours, and a file that holds only the version goes back to empty", () => {
+  test("removal takes ours and leaves the version where it was: the file may be the person's", () => {
     const first = addHook(FLAT, {});
     if (first.status === "unusable") throw new Error("unusable");
-    expect(removeHook(FLAT, first.settings)).toEqual({ status: "removed", settings: {} });
+    expect(removeHook(FLAT, first.settings)).toEqual({
+      status: "removed",
+      settings: { version: 1 },
+    });
     const hers = { version: 1, hooks: { beforeShellExecution: [OTHERS, FLAT.entry] } };
     expect(removeHook(FLAT, hers)).toEqual({
       status: "removed",
       settings: { version: 1, hooks: { beforeShellExecution: [OTHERS] } },
     });
+  });
+
+  test("a file holds nothing of the person's when it is empty or has only the keys install puts on top", () => {
+    expect(holdsOnlyTop(FLAT, {})).toBe(true);
+    expect(holdsOnlyTop(FLAT, { version: 1 })).toBe(true);
+    expect(holdsOnlyTop(FLAT, { version: 1, disableAllHooks: false })).toBe(false);
+    expect(holdsOnlyTop(FLAT, { version: 2 })).toBe(false);
+    expect(holdsOnlyTop(SHAPE, { version: 1 })).toBe(false);
   });
 
   test("entries that are not objects are left to their owner", () => {

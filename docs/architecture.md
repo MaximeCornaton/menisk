@@ -146,20 +146,22 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
   short runs nothing. `MENISK_BASE_URL` points it at another folder: for its tests only.
 - `menisk install` and `menisk uninstall` add and take back one hook, before the shell command, in the file of each
   coding agent whose folder exists. `src/adapters/agents/` holds one file per agent (`claude.ts`, `codex.ts`,
-  `gemini.ts`, `cursor.ts`, `copilot.ts`), each with everything about it: its folder and file, the shape of its
+  `gemini.ts`, `copilot.ts`), each with everything about it: its folder and file, the shape of its
   hook (`groupedShape` or `flatShape`, where `event`, shell tool, timeout in its unit, and whether a failing hook
   refuses decide the line), how its question is read (`ask`, which returns nothing for what it does not send),
   how a refusal is answered (`answer`), its process, and what the person must still do. `index.ts` lists them, and no
   file outside that folder names an agent (a test reads every source file for it, but the files that read Claude Code
-  transcripts). A new agent is a file there and a line in that list. The rules for the file are shared and pure, in
+  transcripts). A file that only Menisk writes (`own`, Copilot's) is deleted by uninstall, after a copy, once nothing else is in it. A new agent is a file there and a line in that list. The rules for the file are shared and pure, in
   `src/domain/hook-file.ts`, and take the shape as an argument.
-  The stored line holds no path, so no home can break it: `"$HOME/.local/bin/menisk" hook || exit 1`. "Ours" is an
-  exact set of forms Menisk wrote (that line, and older ones: one program path, ` hook`, optional ` || exit 1`);
+  The stored line holds no path, so no home can break it: `"$HOME/.local/bin/menisk" hook || exit 0` (the same for every agent: a failure is a
+  silent pass, exit 0 and nothing on stdout). "Ours" is an exact set of forms Menisk wrote (that line, the line of
+  the versions before it that ended on `|| exit 1`, and older ones: one program path, ` hook`, optional
+  ` || exit 1`), and install rewrites each of them to the line and says it updated it;
   anything else, such as a guard line of the person that also calls `menisk hook`, is theirs and is never changed or
   removed. Our hook counts as present only under a matcher that covers the shell tool (a flat entry with a matcher does not count). Uninstall removes only what install may
   have added: an empty `hooks` or `PreToolUse` that holds nothing of ours stays. Settings come back unchanged as the
   same object, so nothing is written. `adapters/hook-file.ts` reads and writes: no folder means no agent;
-  a link (the folder or the file), a file that is not strict UTF-8 JSON, or one that does not give back the same
+  a link (the folder, a folder on the way to the file, or the file), a file that is not strict UTF-8 JSON, or one that does not give back the same
   values in the same order is left alone, as is any file-system error, and the message says what to add by hand.
   A write goes through a unique temporary file created exclusively with the mode of the old file, always removed;
   before the rename the bytes must still be those read (else a few re-reads, then the file is left); the copy
@@ -191,8 +193,8 @@ its own: `heavyCommands` asks the queue's rules and history.
   quotes, substitutions and here-documents. A line it cannot read holds no command. After a `cd` to a folder
   only the shell can tell, general rules apply, without those of a repository nor any history.
 - In doubt the command passes. Claude Code ignores every exit code but 2, so
-  the setting turns any failure into 1, also that of an older or a broken binary (GitHub Copilot CLI refuses the tool
-  when a hook fails with any code, so its line turns a failure into 0). The
+  the setting once turned any failure into 1. GitHub Copilot CLI refuses the tool when a hook fails with any code, and
+  other agents read the hooks of Claude Code too, so the line now turns every failure into 0, with nothing on stdout. The
   database is opened for reading and waited for 50 ms, and Claude Code gives up after 2 seconds.
 - It runs before every Bash call, so code is loaded only by the command that needs it (`src/cli/main.ts`, and
   `--splitting` in the `build` script): about 15 ms for most lines, 40 ms for one that holds a direct command.

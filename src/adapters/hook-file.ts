@@ -9,17 +9,17 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 
 /** The file as it was read: the bytes a copy and a later comparison need, and how it is laid out. */
-export interface SettingsFile {
+interface SettingsFile {
   bytes: Buffer;
   text: string;
   mode: number;
 }
 
 /** What the hooks file of an agent is, and whether Menisk may change it. */
-export type Found =
+type Found =
   | { kind: "no-agent" }
   /** Not Menisk's to write: `because` is the reason, in words. */
   | { kind: "left"; because: string }
@@ -34,9 +34,10 @@ export const isFileSystemError = (error: unknown): error is NodeJS.ErrnoExceptio
 export function readHookFile(path: string, agentFolder = dirname(path)): Found {
   const folder = lstatOrNothing(agentFolder);
   if (!folder) return { kind: "no-agent" };
-  // A link belongs to whoever keeps what it points to (a folder of dotfiles): never written through.
+  // A link belongs to whoever keeps what it points to (a folder of dotfiles): never written through,
+  // wherever it is on the way from the folder of the agent to the file.
   const stat = lstatOrNothing(path);
-  if (folder.isSymbolicLink() || stat?.isSymbolicLink()) {
+  if (folder.isSymbolicLink() || isThroughLink(agentFolder, path)) {
     return { kind: "left", because: "it is a link" };
   }
   if (stat && !stat.isFile()) return { kind: "left", because: "it is not a file" };
@@ -61,6 +62,16 @@ export function readHookFile(path: string, agentFolder = dirname(path)): Found {
   return { kind: "readable", settings, file: { bytes, text, mode: stat.mode & 0o777 } };
 }
 
+/** Whether the file, or a folder between the folder of the agent and it, is a link. */
+function isThroughLink(agentFolder: string, path: string): boolean {
+  let at = agentFolder;
+  for (const part of relative(agentFolder, path).split(sep)) {
+    at = join(at, part);
+    if (lstatOrNothing(at)?.isSymbolicLink()) return true;
+  }
+  return false;
+}
+
 const lstatOrNothing = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 
 /**
@@ -72,7 +83,7 @@ const withoutSpacing = (text: string) =>
     string === undefined ? "" : JSON.stringify(JSON.parse(string)),
   );
 
-export type Written = { kind: "written"; copy: string | undefined } | { kind: "moved" };
+type Written = { kind: "written"; copy: string | undefined } | { kind: "moved" };
 
 /**
  * Writes the new text to a file of its own, made here and removed whatever happens, saves a copy of
@@ -117,6 +128,21 @@ export function writeHookFile(
   } finally {
     rmSync(temporary, { force: true });
   }
+}
+
+/**
+ * Deletes a file that is Menisk's own, after saving a copy of the bytes that were read, and only when it
+ * is still what was read.
+ */
+export function deleteHookFile(path: string, file: SettingsFile): Written {
+  const copy = `${path}.menisk-${stamp()}`;
+  writeFileSync(copy, file.bytes, { flag: "wx", mode: file.mode });
+  if (!isStill(path, file)) {
+    rmSync(copy, { force: true });
+    return { kind: "moved" };
+  }
+  rmSync(path);
+  return { kind: "written", copy };
 }
 
 function isStill(path: string, file: SettingsFile | undefined): boolean {

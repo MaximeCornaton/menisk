@@ -1,4 +1,4 @@
-import { AGENTS, type Agent } from "../adapters/agents/index.ts";
+import { askedBy } from "../adapters/agents/index.ts";
 import { Unsupported } from "../adapters/no-answer.ts";
 import { isDirect, withoutWrappers } from "../domain/command-line.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
@@ -9,24 +9,17 @@ export const HOOK_HELP = `menisk hook
 
 /**
  * The agent is the one that recognises what it was sent, never a flag: each speaks in its own words, and
- * is answered in them. The hook line sets what a failure here means to the agent (`|| exit 1` where any
- * code but 2 lets the command pass, `|| exit 0` where a failure refuses it): work never stops because
- * Menisk is broken.
+ * is answered in them. Anything else passes in silence (exit 0, nothing on stdout), as a failure does: the
+ * hook line ends `|| exit 0`, so work never stops because Menisk is broken, whichever way an agent reads
+ * an exit code.
  */
-export const hook = () => hookOf(AGENTS);
-
-export async function hookOf(agents: readonly Agent[]): Promise<number> {
+export async function hook(): Promise<number> {
   try {
     // What a job starts is already under the queue.
     if (process.env[JOB_VARIABLE]) return 0;
-    const input = await Bun.stdin.json();
-    const asked = agents.flatMap((agent) => {
-      const question = agent.ask(input);
-      return question ? [{ agent, question }] : [];
-    })[0];
-    if (!asked) throw new Error("this is not what any coding agent known sends");
-    // Not a shell command: nothing to say.
-    if (asked.question.command === undefined) return 0;
+    const asked = askedBy(await Bun.stdin.json());
+    // Not what any agent known sends, or not a shell command: nothing to say.
+    if (!asked || asked.question.command === undefined) return 0;
     const commands = simpleCommands(asked.question.command, asked.question.cwd)
       .map(({ words, folder }) => ({ words: withoutWrappers(words), folder }))
       .filter(({ words }) => isDirect(words));

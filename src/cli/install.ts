@@ -44,10 +44,9 @@ function installIn(agent: Agent, home: string): string | undefined {
     updated: `Updated the Menisk hook in ${file}${copyKept(done.copy, home)}.`,
     already: `The Menisk hook is already in ${file}.`,
   }[done.status];
-  const hooksOff =
-    done.hooksOff && agent.disableAllHooks
-      ? ` Your ${agent.name} settings turn every hook off (disableAllHooks): it will not run until you turn them on.`
-      : "";
+  const hooksOff = done.off
+    ? ` Your ${agent.name} settings turn every hook off (${done.off}): it will not run until you turn them on.`
+    : "";
   const step = done.status === "already" || !agent.afterInstall ? "" : ` ${agent.afterInstall}`;
   return said + hooksOff + step;
 }

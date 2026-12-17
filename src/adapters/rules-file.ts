@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { isObject } from "../domain/json.ts";
 import { LONGEST_TIMEOUT, type Rule } from "../domain/rule.ts";
 
 /** The rules file is wrong: its message is for the person who wrote it. */
@@ -87,10 +88,6 @@ function problemOf(rule: unknown): string | undefined {
     if (!check(rule[name])) return `"${name}" must be ${expected}`;
   }
   return undefined;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isPattern(value: unknown): boolean {

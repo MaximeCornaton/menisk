@@ -1,8 +1,18 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { AGENTS } from "../../src/adapters/agents/index.ts";
+import { AGENTS, askedBy } from "../../src/adapters/agents/index.ts";
+import { hookByHand } from "../../src/cli/hook-words.ts";
 import { MAIN } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -22,15 +32,17 @@ interface Documented {
   file: string;
   /** The documented question for a shell command, and for another tool. */
   shell: (cwd: string, command: string) => unknown;
-  other?: (cwd: string) => unknown;
+  other: (cwd: string) => unknown;
   /** The line of our hook, read from the file the agent reads. */
   lineIn: (file: Json) => string;
   /** What the file holds once installed on an empty file. */
   installed: (line: string) => unknown;
+  /** The file is Menisk's own: uninstall deletes it. */
+  own: boolean;
+  /** A file of the person's that turns every hook off, and the setting the message names. */
+  off: { file: unknown; setting: string };
   /** The reason the agent gives the model, read from the answer. */
   reasonOf: (answer: Json) => string;
-  /** The exit code of the line when Menisk itself fails. */
-  failure: number;
 }
 
 const DOCUMENTED: Documented[] = [
@@ -56,6 +68,8 @@ const DOCUMENTED: Documented[] = [
       tool_name: "write_file",
       tool_input: { command: "pnpm type-check", file_path: "a.txt" },
     }),
+    own: false,
+    off: { file: { hooksConfig: { enabled: false } }, setting: "hooksConfig.enabled" },
     lineIn: (file) => file.hooks.BeforeTool[0].hooks[0].command,
     installed: (line) => ({
       hooks: {
@@ -71,25 +85,6 @@ const DOCUMENTED: Documented[] = [
       expect(answer.decision).toBe("deny");
       return answer.reason;
     },
-    failure: 1,
-  },
-  {
-    name: "Cursor",
-    folder: ".cursor",
-    file: "hooks.json",
-    shell: (cwd, command) => ({ command, cwd, sandbox: false }),
-    // Cursor sends other tools to other events, never to this one.
-    lineIn: (file) => file.hooks.beforeShellExecution[0].command,
-    installed: (line) => ({
-      version: 1,
-      hooks: { beforeShellExecution: [{ command: line, timeout: 2 }] },
-    }),
-    reasonOf: (answer) => {
-      expect(answer.permission).toBe("deny");
-      expect(answer.user_message).toBe(answer.agent_message);
-      return answer.agent_message;
-    },
-    failure: 1,
   },
   {
     name: "GitHub Copilot CLI",
@@ -109,6 +104,8 @@ const DOCUMENTED: Documented[] = [
       toolName: "edit",
       toolArgs: { command: "pnpm type-check", path: "a.txt" },
     }),
+    own: true,
+    off: { file: { version: 1, disableAllHooks: true }, setting: "disableAllHooks" },
     lineIn: (file) => file.hooks.preToolUse[0].bash,
     installed: (line) => ({
       version: 1,
@@ -118,8 +115,6 @@ const DOCUMENTED: Documented[] = [
       expect(answer.permissionDecision).toBe("deny");
       return answer.permissionDecisionReason;
     },
-    // A command hook that fails, with any code, refuses the tool: Menisk's failure must be 0.
-    failure: 0,
   },
 ];
 
@@ -158,10 +153,16 @@ describe.each(DOCUMENTED)("$name", (agent) => {
   const folder = () => mkdirSync(join(home, agent.folder), { recursive: true });
   const path = () => join(home, agent.folder, agent.file);
   const read = () => JSON.parse(readFileSync(path(), "utf8"));
+  const copies = () => readdirSync(dirname(path())).filter((name) => name.includes(".menisk-"));
   const installed = async () => {
     folder();
     await menisk("install");
     return read();
+  };
+  const shapeOf = () => {
+    const found = AGENTS.find((one) => one.name === agent.name);
+    if (!found) throw new Error(`no agent ${agent.name}`);
+    return found.shape;
   };
 
   test("install writes the shape its documentation gives, in a file that did not exist", async () => {
@@ -169,29 +170,30 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     const { output, errors, code } = await menisk("install");
     expect([errors, code]).toEqual(["", 0]);
     expect(output.split("\n")[0]).toStartWith(
-      `Added the Menisk hook to ~/${agent.folder}/${agent.file.replace("\\", "/")}`,
+      `Added the Menisk hook to ~/${agent.folder}/${agent.file}`,
     );
     const file = read();
     expect(file).toEqual(agent.installed(agent.lineIn(file)));
-    expect(agent.lineIn(file)).toEndWith(` hook || exit ${agent.failure}`);
-    expect(agent.lineIn(file)).toStartWith('"$HOME/.local/bin/menisk"');
+    expect(agent.lineIn(file)).toBe('"$HOME/.local/bin/menisk" hook || exit 0');
     // Run twice, nothing changes.
     const before = readFileSync(path(), "utf8");
     expect((await menisk("install")).output).toContain("is already in");
     expect(readFileSync(path(), "utf8")).toBe(before);
   });
 
+  test("the line of the earlier versions, ending on exit 1, is rewritten and said to be updated", async () => {
+    folder();
+    mkdirSync(dirname(path()), { recursive: true });
+    const old = JSON.stringify(agent.installed('"$HOME/.local/bin/menisk" hook || exit 1'));
+    writeFileSync(path(), old);
+    const { output } = await menisk("install");
+    expect(output.split("\n")[0]).toStartWith("Updated the Menisk hook in ");
+    expect(agent.lineIn(read())).toEndWith("hook || exit 0");
+  });
+
   test("a home without this agent gets nothing of it", async () => {
     await menisk("install");
     expect(readdirSync(home)).toEqual([".local"]);
-  });
-
-  test("uninstall takes back its hook and nothing of the person's", async () => {
-    folder();
-    await menisk("install");
-    const { output } = await menisk("uninstall");
-    expect(output.split("\n")[0]).toStartWith("Removed the Menisk hook from ~/");
-    expect(read()).toEqual({});
   });
 
   test("a file that is not JSON is left as it is, with what to add by hand", async () => {
@@ -200,10 +202,43 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     writeFileSync(path(), "{ nope");
     const { output } = await menisk("install");
     expect(output.split("\n")[0]).toContain("as it is, because it is not valid JSON.");
-    expect(output.split("\n")[0]).toContain(
-      `${agent.lineIn(agent.installed('X"'))}`.length > 0 ? "hooks" : "",
-    );
+    expect(output.split("\n")[0]).toContain(hookByHand(shapeOf()));
     expect(readFileSync(path(), "utf8")).toBe("{ nope");
+  });
+
+  test("a setting of the person's that turns every hook off is said, like Claude Code's", async () => {
+    folder();
+    mkdirSync(dirname(path()), { recursive: true });
+    writeFileSync(path(), JSON.stringify(agent.off.file));
+    const { output } = await menisk("install");
+    expect(output.split("\n")[0]).toContain(`(${agent.off.setting}): it will not run`);
+  });
+
+  test("uninstall takes back its hook and nothing of the person's", async () => {
+    folder();
+    await menisk("install");
+    const { output } = await menisk("uninstall");
+    expect(output.split("\n")[0]).toStartWith("Removed the Menisk hook from ~/");
+    if (agent.own) {
+      // A file that install made is deleted whole, after a copy.
+      expect(existsSync(path())).toBe(false);
+      expect(copies()).toHaveLength(1);
+    } else {
+      expect(read()).toEqual({});
+    }
+  });
+
+  test("uninstall keeps a file of its own that holds something of the person's, version included", async () => {
+    folder();
+    const mine = agent.installed('"$HOME/.local/bin/menisk" hook || exit 0') as Record<
+      string,
+      unknown
+    >;
+    mkdirSync(dirname(path()), { recursive: true });
+    writeFileSync(path(), JSON.stringify({ ...mine, note: "mine" }));
+    await menisk("uninstall");
+    const { hooks: _, ...left } = mine;
+    expect(read()).toEqual({ ...left, note: "mine" });
   });
 
   describe("its hook line, run as the agent runs it, from a home where nothing has run", () => {
@@ -219,7 +254,7 @@ describe.each(DOCUMENTED)("$name", (agent) => {
 
     test("says nothing of a light command, nor of another tool whose text looks heavy", async () => {
       const line = agent.lineIn(await installed());
-      for (const call of [agent.shell(root, "ls"), ...(agent.other ? [agent.other(root)] : [])]) {
+      for (const call of [agent.shell(root, "ls"), agent.other(root)]) {
         expect(await run(["/bin/sh", "-c", line], JSON.stringify(call))).toEqual({
           output: "",
           errors: "",
@@ -228,18 +263,87 @@ describe.each(DOCUMENTED)("$name", (agent) => {
       }
     });
 
-    test(`when Menisk itself fails the line exits ${agent.failure}`, async () => {
+    // Whatever goes wrong must look to every agent like a silent pass: exit 0, nothing on stdout.
+    const silent = async (line: string, input: unknown) => {
+      const { output, code } = await run(
+        ["/bin/sh", "-c", line],
+        typeof input === "string" ? input : JSON.stringify(input),
+      );
+      expect([output, code]).toEqual(["", 0]);
+    };
+    const program = (body: string) =>
+      writeFileSync(join(home, ".local", "bin", "menisk"), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+
+    test("a missing program, a program that fails or crashes: a silent pass", async () => {
       const line = agent.lineIn(await installed());
-      const { output, code } = await run(["/bin/sh", "-c", line], "not json");
-      expect([output, code]).toEqual(["", agent.failure]);
+      const call = agent.shell(root, "pnpm type-check");
+      program("exit 1");
+      await silent(line, call);
+      program("exit 2");
+      await silent(line, call);
+      program("kill -SEGV $$");
+      await silent(line, call);
+      rmSync(join(home, ".local"), { recursive: true });
+      await silent(line, call);
     });
 
-    test("a missing program is a failure of the same kind", async () => {
+    test("input that is not JSON, or a question no agent known asks: a silent pass", async () => {
       const line = agent.lineIn(await installed());
-      rmSync(join(home, ".local"), { recursive: true });
-      const { code } = await run(["/bin/sh", "-c", line], JSON.stringify(agent.shell(root, "ls")));
-      expect(code).toBe(agent.failure);
+      await silent(line, "not json");
+      await silent(line, "");
+      await silent(line, {});
+      // What Cursor sends to a hook before a shell command.
+      await silent(line, { command: "pnpm type-check", cwd: root, sandbox: false });
+      // What Copilot sends in the VS Code form (PascalCase), for a command that is light.
+      await silent(line, {
+        session_id: "s1",
+        hook_event_name: "PreToolUse",
+        cwd: root,
+        tool_name: "Bash",
+        tool_input: { command: "ls" },
+      });
     });
+
+    test("a database that is corrupt, or rules that are not JSON: a silent pass", async () => {
+      const line = agent.lineIn(await installed());
+      mkdirSync(join(home, ".menisk"), { recursive: true });
+      writeFileSync(join(home, ".menisk", "queue.db"), "this is not a database");
+      writeFileSync(join(home, ".menisk", "rules.json"), "{");
+      await silent(line, agent.shell(root, "pnpm type-check"));
+    });
+  });
+});
+
+describe("the folder of an agent follows the variable it documents", () => {
+  test("Gemini CLI: GEMINI_CLI_HOME holds .gemini, in place of the home", async () => {
+    const elsewhere = join(root, "elsewhere");
+    mkdirSync(join(elsewhere, ".gemini"), { recursive: true });
+    const { output } = await menisk("install", { GEMINI_CLI_HOME: elsewhere });
+    expect(output).toStartWith(`Added the Menisk hook to ${elsewhere}/.gemini/settings.json`);
+    expect(readdirSync(join(elsewhere, ".gemini"))).toEqual(["settings.json"]);
+    expect(readdirSync(home)).toEqual([".local"]);
+  });
+
+  test("GitHub Copilot CLI: COPILOT_HOME replaces ~/.copilot", async () => {
+    const elsewhere = join(root, "copilot-elsewhere");
+    mkdirSync(elsewhere);
+    await menisk("install", { COPILOT_HOME: elsewhere });
+    expect(readdirSync(join(elsewhere, "hooks"))).toEqual(["menisk.json"]);
+    expect(readdirSync(home)).toEqual([".local"]);
+  });
+});
+
+describe("no link on the way from the folder of an agent to its file", () => {
+  test("a hooks folder of Copilot that is a link is left alone, and so is what it points to", async () => {
+    const real = join(root, "dotfiles-hooks");
+    mkdirSync(real);
+    mkdirSync(join(home, ".copilot"));
+    symlinkSync(real, join(home, ".copilot", "hooks"));
+    const { output } = await menisk("install");
+    expect(output.split("\n")[0]).toStartWith(
+      "Left ~/.copilot/hooks/menisk.json as it is, because it is a link.",
+    );
+    expect(readdirSync(real)).toEqual([]);
   });
 });
 
@@ -262,15 +366,30 @@ describe("the agents recognise what they are sent, never a flag", () => {
     }
   });
 
-  test("garbage is read by none", () => {
-    for (const call of [null, 3, "x", [], {}, { command: 3 }, { tool_input: "ls" }]) {
+  test("what Copilot sends in the VS Code form is read as the form of Claude Code and Codex, not as its own", () => {
+    const pascal = {
+      session_id: "s1",
+      cwd: "/",
+      hook_event_name: "PreToolUse",
+      tool_name: "Bash",
+      tool_input: { command: "ls" },
+    };
+    expect(AGENTS.filter((agent) => agent.ask(pascal)).map((agent) => agent.name)).toEqual([
+      "Claude Code",
+      "Codex",
+    ]);
+  });
+
+  test("garbage, and what Cursor sends, are read by none", () => {
+    const cursor = { command: "ls", cwd: "/", sandbox: false };
+    for (const call of [null, 3, "x", [], {}, { command: 3 }, { tool_input: "ls" }, cursor]) {
       expect(AGENTS.filter((agent) => agent.ask(call))).toEqual([]);
     }
   });
 });
 
 describe("a third agent is a file of agents/ and a line of its index", () => {
-  test("a made-up agent installs, answers and uninstalls with no other change", async () => {
+  test("a made-up agent installs, is asked, answers and uninstalls with no other change", async () => {
     const { flatShape } = await import("../../src/domain/hook-file.ts");
     const { install } = await import("../../src/cli/install.ts");
     const { uninstall } = await import("../../src/cli/uninstall.ts");
@@ -280,14 +399,21 @@ describe("a third agent is a file of agents/ and a line of its index", () => {
       name: "Made-up",
       folder: () => folder,
       file: "rules.json",
-      shape: flatShape({ event: "before", field: "run", failure: "deny-on-failure", extra: {} }),
+      shape: flatShape({ event: "before", field: "run", extra: {} }),
       processes: /\/made-up$/,
-      ask: () => undefined,
+      ask: (input: unknown) =>
+        typeof input === "object" && input !== null && "made-up" in input
+          ? { command: String(input["made-up"]), cwd: "/" }
+          : undefined,
       answer: (reason: string) => ({ no: reason }),
     };
     expect(install([], [fake])).toContain(`Added the Menisk hook to ${folder}/rules.json`);
     const file = JSON.parse(readFileSync(join(folder, "rules.json"), "utf8"));
     expect(file.hooks.before[0].run).toEndWith("hook || exit 0");
+    const asked = askedBy({ "made-up": "pnpm test" }, [fake, ...AGENTS]);
+    expect(asked?.question).toEqual({ command: "pnpm test", cwd: "/" });
+    expect(asked?.agent.answer("why")).toEqual({ no: "why" });
+    expect(askedBy({ "made-up": "ls" })).toBeUndefined();
     expect(uninstall([], [fake])).toContain("Removed the Menisk hook");
     expect(JSON.parse(readFileSync(join(folder, "rules.json"), "utf8"))).toEqual({});
   });

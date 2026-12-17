@@ -104,16 +104,24 @@ test("so does a command its own runs have measured small, and one inside a job",
   expect(await hook(call("npx tsc"))).toEqual(PASSED);
 });
 
-test("Menisk broken blocks nothing: Claude Code ignores any code but 2", async () => {
+test("Menisk broken says why on stderr and exits 1: the hook line turns that into a silent pass", async () => {
   const broken = async (input: string) => {
     const { output, errors, code } = await hook(input);
     expect([output, code]).toEqual(["", 1]);
     expect(errors).toStartWith("menisk: ");
   };
   await broken("not json");
-  await broken("{}");
   writeFileSync(join(machine.home, ".menisk", "rules.json"), "{");
   await broken(call("npx tsc"));
+});
+
+test("a question that no agent known asks passes in silence", async () => {
+  for (const input of [
+    "{}",
+    JSON.stringify({ command: "pnpm type-check", cwd: "/", sandbox: false }),
+  ]) {
+    expect(await hook(input)).toEqual({ output: "", errors: "", code: 0 });
+  }
 });
 
 describe("the settings of Claude Code", () => {
@@ -144,7 +152,7 @@ describe("the settings of Claude Code", () => {
     ["that does not know the hook", "echo unknown; exit 2"],
     ["that crashes", "kill -SEGV $$"],
     ["that is missing", undefined],
-  ])("block nothing with a program %s", async (_, script) => {
-    expect((await withProgram(script)).code).toBe(1);
+  ])("block nothing with a program %s: exit 0", async (_, script) => {
+    expect((await withProgram(script)).code).toBe(0);
   });
 });

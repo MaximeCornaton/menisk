@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readHookFile, writeHookFile } from "../../src/adapters/hook-file.ts";
+import { deleteHookFile, readHookFile, writeHookFile } from "../../src/adapters/hook-file.ts";
 
 let root: string;
 let folder: string;
@@ -227,5 +227,42 @@ describe("an agent whose file is in a folder of its own", () => {
     const own = join(folder, "hooks", "menisk.json");
     expect(writeHookFile(own, { a: 1 }, undefined).kind).toBe("written");
     expect(JSON.parse(readFileSync(own, "utf8"))).toEqual({ a: 1 });
+  });
+});
+
+describe("a folder between the folder of the agent and the file", () => {
+  test("a link there is left alone, whatever is under it", () => {
+    mkdirSync(folder);
+    const real = join(root, "real-hooks");
+    mkdirSync(real);
+    symlinkSync(real, join(folder, "hooks"));
+    expect(readHookFile(join(folder, "hooks", "menisk.json"), folder)).toEqual({
+      kind: "left",
+      because: "it is a link",
+    });
+  });
+});
+
+describe("deleteHookFile", () => {
+  const own = () => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path, '{"version":1}');
+    const found = readHookFile(path);
+    if (found.kind !== "readable" || !found.file) throw new Error("not readable");
+    return found.file;
+  };
+
+  test("deletes the file and keeps a copy of what it held", () => {
+    const written = deleteHookFile(path, own());
+    expect(written.kind).toBe("written");
+    expect(files().filter((name) => name.includes(".menisk-"))).toHaveLength(1);
+    expect(files()).not.toContain("settings.json");
+  });
+
+  test("a file that changed meanwhile stays, and no copy is left", () => {
+    const file = own();
+    writeFileSync(path, '{"version":1,"mine":true}');
+    expect(deleteHookFile(path, file)).toEqual({ kind: "moved" });
+    expect(files()).toEqual(["settings.json"]);
   });
 });

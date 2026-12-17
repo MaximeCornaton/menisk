@@ -1,16 +1,15 @@
 import { groupedShape } from "../../domain/hook-file.ts";
-import { isObject, type Question } from "./agent.ts";
+import { isObject } from "../../domain/json.ts";
+import type { Question } from "./agent.ts";
 
 /**
  * Claude Code and Codex speak the same way: `PreToolUse`, the tool `Bash`, the command in `tool_input`
  * (Codex also sends the patches it applies, with the patch in `command`: only `Bash` is a shell command).
- * A command passes on any exit code but 2, so a failure of Menisk is 1.
  */
 export const preToolUseShape = groupedShape({
   event: "PreToolUse",
   tool: "Bash",
   field: "command",
-  failure: "pass-on-any-failure",
   extra: { timeout: 2 },
 });
 

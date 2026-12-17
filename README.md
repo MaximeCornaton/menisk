@@ -2,7 +2,7 @@
 
 Menisk queues the heavy commands of your coding agents (type-checks, test suites, builds) so that the memory of your
 machine never overflows, and shows where your Claude Code tokens go. It starts a command when the memory it needs is
-free; one hook, in Claude Code, Codex, Gemini CLI, Cursor and GitHub Copilot CLI, tells the agent to put `menisk run --` before a heavy command.
+free; one hook, in Claude Code, Codex, Gemini CLI and GitHub Copilot CLI, tells the agent to put `menisk run --` before a heavy command.
 
 ## Install
 
@@ -11,8 +11,8 @@ macOS (Apple silicon or Intel) and Linux (x64 or arm64). Nothing else is needed:
     curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh
 
 It downloads the program for your machine, checks its sha256 against the one published with the release, puts it in
-`~/.local/bin`, adds the hook to each of those agents you have (a copy is kept) and asks for no password. It prints four
-lines at most:
+`~/.local/bin`, adds the hook to each of those agents you have (a copy is kept) and asks for no password. It prints one line for the program, one for each agent it hooks, and two
+more (your PATH, a first command to try):
 
     menisk 0.1.0 (darwin arm64, checksum verified) is in ~/.local/bin
     Added the Menisk hook to ~/.claude/settings.json (copy kept as ~/.claude/settings.json.menisk-20261217192947006).

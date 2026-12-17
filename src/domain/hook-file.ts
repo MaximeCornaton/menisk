@@ -4,21 +4,19 @@
  * Nothing here names an agent.
  */
 
-type Entry = Record<string, unknown>;
+import { isObject } from "./json.ts";
 
-const isObject = (value: unknown): value is Entry =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+type Entry = Record<string, unknown>;
 
 /**
  * No path is written into the line: the shell reads $HOME, in quotes, whatever characters it holds.
- * An agent that lets a command pass on any exit code but 2 takes `|| exit 1` (a failure of the program,
- * an older one, a missing one, passes: work never stops because Menisk is broken); one that denies on any
- * failure takes `|| exit 0`.
+ * A failure of the program (a missing one, an older one, a crash) must look like a silent pass to every
+ * agent, whichever way it reads an exit code: so the line always ends `|| exit 0`.
  */
 export const PROGRAM = '"$HOME/.local/bin/menisk"';
-export type OnFailure = "pass-on-any-failure" | "deny-on-failure";
-export const lineFor = (failure: OnFailure) =>
-  `${PROGRAM} hook || exit ${failure === "pass-on-any-failure" ? 1 : 0}`;
+const LINE = `${PROGRAM} hook || exit 0`;
+/** The line of the versions before, which ended on `exit 1`. */
+const PREVIOUS = `${PROGRAM} hook || exit 1`;
 
 export interface HookShape {
   /** The event before a shell command, as the file names it. */
@@ -37,22 +35,18 @@ export interface HookShape {
   top?: Entry;
 }
 
-export interface Described {
+interface Described {
   event: string;
   /** Grouped only. */
   tool?: string;
   field: string;
-  failure: OnFailure;
   /** What an entry holds besides `type: "command"` and the line: its timeout, in its unit. */
   extra: Entry;
   top?: Entry;
 }
 
-const make = (
-  grouped: boolean,
-  { event, tool, field, failure, extra, top }: Described,
-): HookShape => {
-  const line = lineFor(failure);
+const make = (grouped: boolean, { event, tool, field, extra, top }: Described): HookShape => {
+  const line = LINE;
   const entry = { ...(grouped ? { type: "command" } : {}), [field]: line, ...extra };
   return { event, grouped, tool: tool ?? "", field, line, entry, ...(top ? { top } : {}) };
 };
@@ -61,7 +55,7 @@ export const flatShape = (description: Described) => make(false, description);
 
 /**
  * What Menisk has written, and nothing else: the line, and the older ones, which held the path of the
- * program as it was then (no space, no character a shell reads), with or without `|| exit 1`.
+ * program as it was then (no space, no character a shell reads), with `|| exit 1` or with no end (every one of them is rewritten to the line when install runs).
  * Any other line, even one that ends like ours, is the person's.
  */
 const EARLIER = /^(?:[\w.@%+=:,~-]*\/)*menisk hook(?: \|\| exit [01])?$/;
@@ -69,7 +63,9 @@ const isOurs = (shape: HookShape, hook: unknown): hook is Entry =>
   isObject(hook) &&
   (!shape.grouped || hook.type === "command") &&
   typeof hook[shape.field] === "string" &&
-  (hook[shape.field] === shape.line || EARLIER.test(hook[shape.field] as string));
+  (hook[shape.field] === shape.line ||
+    hook[shape.field] === PREVIOUS ||
+    EARLIER.test(hook[shape.field] as string));
 
 const same = (a: Entry, b: Entry) =>
   Object.keys(a).length === Object.keys(b).length &&
@@ -107,12 +103,10 @@ function listOf(shape: HookShape, settings: unknown): { hooks: Entry; list: Entr
   return Array.isArray(list) && list.every(wellFormed) ? { hooks, list } : undefined;
 }
 
-export type Added =
+type Added =
   | {
       status: "added" | "updated" | "already";
       settings: Settings;
-      /** The settings turn every hook off: ours is there and does not run. */
-      hooksOff: boolean;
     }
   | Unusable;
 
@@ -142,8 +136,7 @@ export function addHook(shape: HookShape, settings: unknown): Added {
   });
   if (!present) list.push(shape.grouped ? { matcher: shape.tool, hooks: [entry] } : entry);
   const status = !present ? "added" : changed ? "updated" : "already";
-  const hooksOff = settings.disableAllHooks === true;
-  if (status === "already") return { status, settings, hooksOff };
+  if (status === "already") return { status, settings };
   const missing = Object.fromEntries(
     Object.entries(shape.top ?? {}).filter(([key]) => !(key in settings)),
   );
@@ -151,15 +144,15 @@ export function addHook(shape: HookShape, settings: unknown): Added {
   return {
     status,
     settings: { ...base, hooks: { ...found.hooks, [shape.event]: list } },
-    hooksOff,
   };
 }
 
-export type Removed = { status: "removed" | "absent"; settings: Settings } | Unusable;
+type Removed = { status: "removed" | "absent"; settings: Settings } | Unusable;
 
 /**
  * Takes back every form of our hook, and the entry or key that holds nothing else once it is gone:
- * what install may have added, never what was there before. Without our hook, nothing changes.
+ * what install may have added, never what was there before (the keys on top stay: a file of the person's
+ * keeps them, and one made by install is deleted whole). Without our hook, nothing changes.
  */
 export function removeHook(shape: HookShape, settings: unknown): Removed {
   const found = listOf(shape, settings);
@@ -182,7 +175,9 @@ export function removeHook(shape: HookShape, settings: unknown): Removed {
   const hooks = list.length > 0 ? { ...found.hooks, [shape.event]: list } : otherEvents;
   const { hooks: __, ...others } = settings;
   const left = Object.keys(hooks).length > 0 ? { ...settings, hooks } : others;
-  // A file that holds only what install gave it on top has nothing of the person's.
-  const onlyTop = shape.top && same(left, shape.top);
-  return { status: "removed", settings: onlyTop ? {} : left };
+  return { status: "removed", settings: left };
 }
+
+/** Nothing of the person's is in a file that is empty or holds only the keys install puts on top. */
+export const holdsOnlyTop = (shape: HookShape, settings: Settings) =>
+  Object.keys(settings).length === 0 || (shape.top !== undefined && same(settings, shape.top));

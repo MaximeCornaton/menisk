@@ -84,10 +84,10 @@ describe("the line of the settings, whatever the home is called", () => {
     },
   );
 
-  test("a program that fails or is missing lets the command pass, never a 2", async () => {
+  test("a program that fails or is missing is a silent pass for every agent: exit 0", async () => {
     put(join(root, "failing"), "exit 2");
-    expect((await sh(preToolUseShape.line, { at: join(root, "failing") })).code).toBe(1);
-    expect((await sh(preToolUseShape.line, { at: join(root, "nobody") })).code).toBe(1);
+    expect((await sh(preToolUseShape.line, { at: join(root, "failing") })).code).toBe(0);
+    expect((await sh(preToolUseShape.line, { at: join(root, "nobody") })).code).toBe(0);
   });
 });
 

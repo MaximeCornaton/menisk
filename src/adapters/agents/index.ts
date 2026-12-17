@@ -1,12 +1,23 @@
-import type { Agent } from "./agent.ts";
+import type { Agent, Question } from "./agent.ts";
 import { CLAUDE_CODE } from "./claude.ts";
 import { CODEX } from "./codex.ts";
 import { COPILOT } from "./copilot.ts";
-import { CURSOR } from "./cursor.ts";
 import { GEMINI } from "./gemini.ts";
 
-export type { Agent, Question } from "./agent.ts";
+export type { Agent } from "./agent.ts";
 export { hooksFile } from "./agent.ts";
 
 /** One line for each agent: a new one is a file of this folder, and its line here. */
-export const AGENTS: readonly Agent[] = [CLAUDE_CODE, CODEX, GEMINI, CURSOR, COPILOT];
+export const AGENTS: readonly Agent[] = [CLAUDE_CODE, CODEX, GEMINI, COPILOT];
+
+/** The agent that recognises what it was sent, and what it asks: never chosen by a flag. */
+export function askedBy(
+  input: unknown,
+  agents: readonly Agent[] = AGENTS,
+): { agent: Agent; question: Question } | undefined {
+  for (const agent of agents) {
+    const question = agent.ask(input);
+    if (question) return { agent, question };
+  }
+  return undefined;
+}

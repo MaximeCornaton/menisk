@@ -61,7 +61,6 @@ describe("the process of each agent, by the name of its program (from the docume
     ["Claude Code", "/usr/local/bin/claude"],
     ["Codex", "/opt/homebrew/bin/codex"],
     ["Gemini CLI", "/usr/local/bin/gemini"],
-    ["Cursor", "/Users/ann/.local/bin/cursor-agent"],
     ["GitHub Copilot CLI", "/usr/local/bin/copilot"],
   ])("%s: %s", (name, path) => {
     expect(AGENTS.filter((agent) => agent.processes.test(path)).map((agent) => agent.name)).toEqual(
