@@ -115,6 +115,7 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
   store.remember(
     {
       task: "task",
+      session: 1,
       class: "other",
       lane: "large",
       outcome: "passed",
