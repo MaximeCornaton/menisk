@@ -1,5 +1,5 @@
 import { Database, SQLiteError } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 
 /** Opens a local database, shared by several processes and readable by its owner only. */
@@ -25,9 +25,19 @@ export function isBusy(error: unknown): boolean {
   return codeOf(error).startsWith("SQLITE_BUSY");
 }
 
+/** Which file lies at this path now, undefined when none does: another one after a delete and a create. */
+export function fileIdOf(path: string): string | undefined {
+  try {
+    return String(statSync(path, { bigint: true }).ino);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * The file of an open database was deleted. A writer is told at once, a reader when macOS has told
- * SQLite, a few milliseconds later.
+ * The file of an open database was deleted, said by SQLite. A writer is told at once, a reader when
+ * macOS has told SQLite, a few milliseconds later. On Linux a transaction that only reads is told
+ * nothing: `fileIdOf` tells.
  */
 export function isDeleted(error: unknown): boolean {
   return ["SQLITE_READONLY_DBMOVED", "SQLITE_IOERR_VNODE"].includes(codeOf(error));

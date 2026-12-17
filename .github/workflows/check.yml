@@ -5,13 +5,13 @@ on:
   pull_request:
 jobs:
   check:
-    # The queue reads the processes and the memory pressure of macOS.
-    # Both processors: Menisk reads structures of the system that a compiler lays out.
+    # The queue asks the system for its processes, its memory and its pressure: macOS and Linux answer
+    # differently. Both processors: on macOS Menisk reads structures that a compiler lays out.
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-latest, macos-15-intel]
-    runs-on: ${{ matrix.mac }}
+        machine: [macos-latest, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -20,3 +20,33 @@ jobs:
           bun-version: 1.3.14
       - run: bun install --frozen-lockfile
       - run: bun run check
+
+  # A container with less than its machine: its limits count, not the hardware under it. As a user
+  # that is not root, like an agent: a file it cannot read is one it cannot read.
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: oven/bun:1.3.14
+      options: --memory 6g --cpus 1
+    steps:
+      - run: apt-get update && apt-get install -y git procps
+      - uses: actions/checkout@v4
+      - run: chown -R bun .
+      - run: su bun -s /bin/sh -c "bun install --frozen-lockfile && bun src/cli/main.ts status && bun run check"
+
+  # A container that is nearly full says so, though nothing waits yet: no swap, so the kernel kills before.
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container:
+      image: oven/bun:1.3.14
+      options: --memory 2g --memory-swap 2g
+    steps:
+      - uses: actions/checkout@v4
+      - name: status says critical when 94% of the container is held
+        run: |
+          bun -e "globalThis.held = Buffer.alloc(1.88 * 1024 ** 3, 1); await Bun.sleep(20000)" &
+          sleep 8
+          bun src/cli/main.ts status
+          bun src/cli/main.ts status --json | grep -F '"pressure":"critical"'

@@ -1,4 +1,4 @@
-/** What a machine is made of, as macOS tells it. */
+/** What a machine is made of, as its system tells it: a container's limits count, not the hardware under it. */
 export interface Hardware {
   /** Memory in GB. */
   memory: number;
@@ -6,20 +6,20 @@ export interface Hardware {
   cores: number;
 }
 
+/** What the jobs of one lane may take. */
+export interface Share {
+  /** GB they may use together. */
+  memory: number;
+  /** How many may run at once, however little they weigh. */
+  jobs: number;
+}
+
 /** What a machine can take. Every limit of Menisk is here, and follows from its hardware. */
 export interface Capacity {
-  /** Large jobs are weighed. */
-  large: {
-    /** GB they may use together. */
-    memory: number;
-    /** How many may run at once, however little they weigh. */
-    jobs: number;
-  };
-  /** Small jobs are counted. */
-  small: {
-    /** GB one of them needs at most. */
-    memory: number;
-    jobs: number;
+  large: Share;
+  small: Share & {
+    /** GB one small job needs at most: above, it is a large one. */
+    each: number;
   };
   /** Threads one job may use. */
   threads: number;
@@ -29,20 +29,24 @@ export interface Capacity {
 
 /** The rest is for the system, the editors, the agents and the small jobs. */
 const SHARE_OF_LARGE_JOBS = 5 / 8;
-/** Two small jobs at once take half of what large ones leave. */
-const SHARE_OF_A_SMALL_JOB = 1 / 4;
-/** However large the machine: they are not weighed, so they stay light. */
+/** Of what large jobs leave. */
+const SHARE_OF_SMALL_JOBS = 1 / 2;
+/** Even the heaviest small job leaves room for another one. */
+const SMALL_AT_ONCE = 2;
+/** However large the machine: the small lane waits for nothing long, so nothing heavy enters it. */
 const SMALL_AT_MOST = 1.5;
 
 export function capacityOf({ memory, cores }: Hardware): Capacity {
   const forLarge = memory * SHARE_OF_LARGE_JOBS;
+  const forSmall = (memory - forLarge) * SHARE_OF_SMALL_JOBS;
   // About as many jobs as each has threads, so that together they fill the cores once.
   const threads = Math.round(Math.sqrt(cores));
   return {
     large: { memory: forLarge, jobs: Math.round(cores / threads) },
     small: {
-      memory: Math.min(SMALL_AT_MOST, (memory - forLarge) * SHARE_OF_A_SMALL_JOB),
-      jobs: Math.max(2, Math.floor(cores / 5)),
+      memory: forSmall,
+      jobs: Math.max(SMALL_AT_ONCE, cores),
+      each: Math.min(SMALL_AT_MOST, forSmall / SMALL_AT_ONCE),
     },
     threads,
     // The process that hands them the files takes a thread too.

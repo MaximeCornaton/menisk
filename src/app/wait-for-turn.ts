@@ -140,7 +140,7 @@ function askForTurn(id: number, store: QueueStore, machine: Machine): Step {
   }
   const lane = waiting.find((job) => job.id === id)?.lane ?? "small";
   const order = inOrder(inLane(waiting, lane)).map((job) => job.id);
-  const pressure = machine.pressure === "normal" ? "" : ", macOS is short of memory";
+  const pressure = machine.pressure === "normal" ? "" : ", the machine is short of memory";
   const reason = `waiting with the ${lane} jobs, place ${order.indexOf(id) + 1}${pressure} (menisk status shows the queue)`;
   return { outcome: "queued", id, reason };
 }

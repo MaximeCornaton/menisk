@@ -24,7 +24,7 @@ export interface WaitingJob extends Job {
   servedAt: number | null;
 }
 
-/** What macOS says of its own memory. */
+/** What the system says of its own memory. */
 export type Pressure = "normal" | "warning" | "critical";
 
 export interface Machine {
@@ -34,7 +34,7 @@ export interface Machine {
 
 /** The lane of a job is not declared, it follows from the memory it needs. */
 export function laneOf(cost: number, { small }: Capacity): Lane {
-  return cost <= small.memory ? "small" : "large";
+  return cost <= small.each ? "small" : "large";
 }
 
 /**
@@ -90,11 +90,11 @@ export function inLane<J extends Job>(jobs: readonly J[], lane: Lane): J[] {
 }
 
 function fits(job: Job, running: readonly Job[], { capacity, pressure }: Machine): boolean {
-  const { large, small } = capacity;
+  const { memory, jobs } = capacity[job.lane];
   const beside = inLane(running, job.lane);
-  if (job.lane === "small") return beside.length < small.jobs;
   // Alone, a job always fits: one that needs more than the budget would otherwise never run.
   if (beside.length === 0) return true;
+  if (job.lane === "large" && pressure !== "normal") return false;
   const together = beside.reduce((sum, other) => sum + other.cost, job.cost);
-  return pressure === "normal" && beside.length < large.jobs && together <= large.memory;
+  return beside.length < jobs && together <= memory;
 }

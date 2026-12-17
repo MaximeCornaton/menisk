@@ -1,0 +1,140 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { linuxAt } from "../../src/adapters/linux/system.ts";
+import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import type { Pressure } from "../../src/domain/queue.ts";
+
+// A Linux that is a folder: what the system reads, and what it decides of it.
+const GB = 1024 ** 3;
+let root: string;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "menisk-linux-"));
+});
+afterEach(() => rmSync(root, { recursive: true }));
+
+const psi = (some: number, full: number) =>
+  `some avg10=${some.toFixed(2)} avg60=0.00 avg300=0.00 total=1\nfull avg10=${full.toFixed(2)} avg60=0.00 avg300=0.00 total=1\n`;
+const meminfo = (total: number, available: number) =>
+  `MemTotal: ${Math.round((total * GB) / 1024)} kB\nMemFree: 1 kB\nMemAvailable: ${Math.round((available * GB) / 1024)} kB\n`;
+
+function machine(files: Record<string, string>) {
+  const all = {
+    "/proc/self/status": "Cpus_allowed_list:\t0-7\n",
+    "/proc/self/cgroup": "0::/\n",
+    "/sys/fs/cgroup/cgroup.controllers": "memory cpu\n",
+    ...files,
+  };
+  for (const [name, text] of Object.entries(all)) {
+    mkdirSync(join(root, dirname(name)), { recursive: true });
+    writeFileSync(join(root, name), text);
+  }
+  return linuxAt(root);
+}
+
+const CASES: [string, Record<string, string>, Pressure][] = [
+  [
+    "16 GB with 2% available and a quiet PSI",
+    { "/proc/meminfo": meminfo(16, 0.3), "/proc/pressure/memory": psi(0, 0) },
+    "critical",
+  ],
+  ["16 GB with 2% available and no PSI", { "/proc/meminfo": meminfo(16, 0.3) }, "critical"],
+  ["8 GB of 16 GB available and no PSI", { "/proc/meminfo": meminfo(16, 8) }, "normal"],
+  [
+    "a container at 15.9 of 16 GB, its machine at ease",
+    {
+      "/proc/meminfo": meminfo(64, 40),
+      "/proc/pressure/memory": psi(0, 0),
+      "/sys/fs/cgroup/memory.max": `${16 * GB}\n`,
+      "/sys/fs/cgroup/memory.current": `${Math.round(15.9 * GB)}\n`,
+      "/sys/fs/cgroup/memory.pressure": psi(0, 0),
+    },
+    "critical",
+  ],
+  [
+    "a container at 15.9 of 16 GB that can drop 4 GB of files",
+    {
+      "/proc/meminfo": meminfo(64, 40),
+      "/sys/fs/cgroup/memory.max": `${16 * GB}\n`,
+      "/sys/fs/cgroup/memory.current": `${Math.round(15.9 * GB)}\n`,
+      "/sys/fs/cgroup/memory.stat": `inactive_file ${4 * GB}\n`,
+    },
+    "normal",
+  ],
+  [
+    "memory.high of 8 GB below a machine of 64, its own cgroup stalling",
+    {
+      "/proc/self/cgroup": "0::/user.slice/run.scope\n",
+      "/proc/meminfo": meminfo(64, 40),
+      "/proc/pressure/memory": psi(0, 0),
+      "/sys/fs/cgroup/user.slice/run.scope/memory.max": "max\n",
+      "/sys/fs/cgroup/user.slice/run.scope/memory.high": `${8 * GB}\n`,
+      "/sys/fs/cgroup/user.slice/run.scope/memory.pressure": psi(80, 60),
+    },
+    "critical",
+  ],
+  [
+    "a container without a limit whose own cgroup stalls, its machine quiet",
+    {
+      "/proc/meminfo": meminfo(64, 40),
+      "/proc/pressure/memory": psi(0, 0),
+      "/sys/fs/cgroup/memory.max": "max\n",
+      "/sys/fs/cgroup/memory.pressure": psi(80, 60),
+    },
+    "critical",
+  ],
+];
+
+test.each(CASES)("pressure of %s", (_, files, pressure) => {
+  expect(machine(files).pressure()).toBe(pressure);
+});
+
+test("the machine's PSI counts when the own cgroup has none", () => {
+  const files = { "/proc/meminfo": meminfo(16, 8), "/proc/pressure/memory": psi(30, 0) };
+  expect(machine(files).pressure()).toBe("warning");
+});
+
+test("an unreadable PSI is no stall, an unreadable MemAvailable is no answer", () => {
+  expect(machine({ "/proc/meminfo": meminfo(16, 8), "/proc/pressure/memory": "" }).pressure()).toBe(
+    "normal",
+  );
+  expect(() => machine({ "/proc/meminfo": "MemTotal: 1 kB\n" }).pressure()).toThrow(NoAnswer);
+});
+
+test("the memory is the smallest limit of the cgroup and of every one above it, memory.high included", () => {
+  const system = machine({
+    "/proc/self/cgroup": "0::/a/b\n",
+    "/proc/meminfo": meminfo(64, 40),
+    "/sys/fs/cgroup/a/memory.max": `${12 * GB}\n`,
+    "/sys/fs/cgroup/a/b/memory.max": "max\n",
+    "/sys/fs/cgroup/a/b/memory.high": `${10 * GB}\n`,
+  });
+  expect(system.hardware().memory).toBe(10);
+});
+
+test("the cores are physical and a quota takes from them, at least one", () => {
+  const siblings = Object.fromEntries(
+    [0, 1, 2, 3].map((cpu) => [
+      `/sys/devices/system/cpu/cpu${cpu}/topology/thread_siblings_list`,
+      `${cpu % 2 ? cpu - 1 : cpu},${cpu % 2 ? cpu : cpu + 1}\n`,
+    ]),
+  );
+  const files = {
+    ...siblings,
+    "/proc/self/status": "Cpus_allowed_list:\t0-3\n",
+    "/proc/meminfo": meminfo(16, 8),
+  };
+  expect(machine(files).hardware().cores).toBe(2);
+  expect(machine({ ...files, "/sys/fs/cgroup/cpu.max": "50000 100000\n" }).hardware().cores).toBe(
+    1,
+  );
+  expect(machine({ ...files, "/sys/fs/cgroup/cpu.max": "max 100000\n" }).hardware().cores).toBe(2);
+});
+
+test("without cgroup v2 the limits are unknown: neither memory nor pressure is guessed", () => {
+  const system = machine({ "/proc/meminfo": meminfo(16, 8) });
+  rmSync(join(root, "sys"), { recursive: true });
+  expect(() => system.hardware()).toThrow(NoAnswer);
+  expect(() => system.pressure()).toThrow(NoAnswer);
+});
