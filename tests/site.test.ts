@@ -18,12 +18,16 @@ describe("site", () => {
   );
 
   // The page shows what the program does because it runs its rules; it depends on nothing else.
-  test.each(files)("$name imports only the site and the domain", ({ name, source }) => {
-    for (const [, target = ""] of source.matchAll(/\bfrom "([^"]+)"/g)) {
-      const path = normalize(join("site", dirname(name), target));
-      expect(target.startsWith(".") && /^(site|src\/domain)\//.test(path)).toBe(true);
-    }
-  });
+  // The build script runs on Bun beside the page, it is not part of it.
+  test.each(files.filter(({ name }) => name !== "build.ts"))(
+    "$name imports only the site and the domain",
+    ({ name, source }) => {
+      for (const [, target = ""] of source.matchAll(/\bfrom "([^"]+)"/g)) {
+        const path = normalize(join("site", dirname(name), target));
+        expect(target.startsWith(".") && /^(site|src\/domain)\//.test(path)).toBe(true);
+      }
+    },
+  );
 
   test("every section has its link, in the order of the page", () => {
     const page = files.find(({ name }) => name === "index.html")?.source ?? "";

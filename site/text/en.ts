@@ -108,6 +108,11 @@ export const en = {
     ],
     remove: "To remove it:",
   },
+  lost: {
+    title: "This page fell out of the glass.",
+    lead: "Nothing is at this address. The rest of Menisk is where it was.",
+    back: "Back to Menisk",
+  },
   footer:
     "The hundred cubes follow 4,042 real commands measured on one Mac. The rest runs on Menisk’s own code.",
 };

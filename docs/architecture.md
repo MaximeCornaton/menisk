@@ -4,12 +4,12 @@ Menisk fills one machine and one Claude subscription to the limit, and never ove
 
 ## Layers
 
-| Folder | Holds | May import |
-| --- | --- | --- |
-| `src/domain` | The rules: prices, cache rebuilds, usage; what a command is, the order of the queue, who may start. Pure functions, no file, no clock. | nothing |
-| `src/adapters` | The outside world, one file each: Claude Code transcripts, the SQLite databases, processes, the machine, git, the rules file. Beside them, `macos/` and `linux/` hold the two ways to answer what the system is asked. | domain |
-| `src/app` | One file per use case. | domain, adapters |
-| `src/cli` | Arguments in, text out. | all of them |
+| Folder         | Holds                                                                                                                                                                                                                  | May import       |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `src/domain`   | The rules: prices, cache rebuilds, usage; what a command is, the order of the queue, who may start. Pure functions, no file, no clock.                                                                                 | nothing          |
+| `src/adapters` | The outside world, one file each: Claude Code transcripts, the SQLite databases, processes, the machine, git, the rules file. Beside them, `macos/` and `linux/` hold the two ways to answer what the system is asked. | domain           |
+| `src/app`      | One file per use case.                                                                                                                                                                                                 | domain, adapters |
+| `src/cli`      | Arguments in, text out.                                                                                                                                                                                                | all of them      |
 
 `tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that no word of a private list appears in the repository.
 
@@ -234,17 +234,17 @@ The files must still be the same at the end. The key does not hold what git igno
 `{"caller": "...", "rules": [...]}`. The rules are tried in order. `caller` is optional: what the hook tells agents
 to put before a heavy command, `menisk run --` by default.
 
-| Field | Meaning |
-| --- | --- |
-| `class` | Its name, shown by `menisk explain` and `menisk status`. |
-| `why` | The reason, shown by `menisk explain` and when the command is refused. |
-| `match` | A regular expression on the command line. |
-| `onlyFiles` | Optional. Applies only when the targets, after what `match` found, are all files, at least one matching this expression. |
-| `repositoryHas` | Optional. Applies only in a repository whose top folder holds this path. |
-| `cost` | GB, until the command has been measured enough. |
-| `timeout` | Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped. |
-| `cached` | Whether it is a check, whose pass is kept when the command is direct. |
-| `refused` | Optional. `unless-allowed` (`--allow-refused` runs it) or `always`. |
+| Field           | Meaning                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `class`         | Its name, shown by `menisk explain` and `menisk status`.                                                                 |
+| `why`           | The reason, shown by `menisk explain` and when the command is refused.                                                   |
+| `match`         | A regular expression on the command line.                                                                                |
+| `onlyFiles`     | Optional. Applies only when the targets, after what `match` found, are all files, at least one matching this expression. |
+| `repositoryHas` | Optional. Applies only in a repository whose top folder holds this path.                                                 |
+| `cost`          | GB, until the command has been measured enough.                                                                          |
+| `timeout`       | Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped.                                        |
+| `cached`        | Whether it is a check, whose pass is kept when the command is direct.                                                    |
+| `refused`       | Optional. `unless-allowed` (`--allow-refused` runs it) or `always`.                                                      |
 
 ## Tokens
 
@@ -266,9 +266,9 @@ to put before a heavy command, `menisk run --` by default.
     1,300 names weighed 9,400 tokens on every call.
   - `omitClaudeMd: true`, and a prompt that says which rules to read before touching a repository. The rules and
     the memory index weighed 13,000 tokens on every call, useful or not.
-  An agent started at 49,000 tokens on average in the week to 17 Dec 2026. The first two settings, replayed on
-  that week, take general-purpose agents from $3,658 to $2,285. A replay assumes that a compacted agent needs no
-  extra work: compare with `menisk tokens --by type`.
+    An agent started at 49,000 tokens on average in the week to 17 Dec 2026. The first two settings, replayed on
+    that week, take general-purpose agents from $3,658 to $2,285. A replay assumes that a compacted agent needs no
+    extra work: compare with `menisk tokens --by type`.
 
 ## Site
 
