@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 10
     container:
       image: oven/bun:1.3.14
-      options: --memory 8g --cpus 2
+      options: --memory 6g --cpus 1
     steps:
       - run: apt-get update && apt-get install -y git procps
       - uses: actions/checkout@v4

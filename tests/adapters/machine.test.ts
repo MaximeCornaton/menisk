@@ -24,13 +24,15 @@ function limit(file: string): string[] {
 }
 
 test.if(process.platform === "linux")(
-  "the capacity never exceeds the hardware nor the limits of a container",
+  "the capacity follows the smaller of the hardware and the limits of a container",
   () => {
     const { large, threads } = readCapacity();
-    expect(large.memory).toBeLessThanOrEqual((totalmem() / 1024 ** 3) * (5 / 8));
     const [memory = ""] = limit("memory.max");
-    if (/^\d+$/.test(memory))
-      expect(large.memory).toBeLessThanOrEqual((Number(memory) / 1024 ** 3) * (5 / 8));
+    const bound = Math.min(
+      totalmem(),
+      /^\d+$/.test(memory) ? Number(memory) : Number.POSITIVE_INFINITY,
+    );
+    expect(large.memory).toBeCloseTo((bound / 1024 ** 3) * (5 / 8));
     const [quota = "", period = ""] = limit("cpu.max");
     if (/^\d+$/.test(quota)) {
       expect(threads).toBeLessThanOrEqual(
