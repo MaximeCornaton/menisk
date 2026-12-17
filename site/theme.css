@@ -100,6 +100,7 @@
   --round-3: 28px;
 
   --quick: 0.15s ease-out;
+  --line-draws: 0.25s ease-out;
   --settle: 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
   /* Between two things that arrive one after the other */
   --stagger: 10ms;
@@ -146,6 +147,7 @@
   --soft: #bcd6f2;
   --line: #2b6aa6;
   --far-wave: var(--water);
+  --accent: var(--sky);
 }
 .deeper {
   --paper: var(--abyss);
@@ -170,6 +172,7 @@
 @media (prefers-reduced-motion: reduce) {
   :root {
     --quick: 0s;
+    --line-draws: 0s;
     --settle: 0s;
     --stagger: 0s;
   }
