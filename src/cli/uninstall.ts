@@ -1,5 +1,8 @@
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { dirname } from "node:path";
 import { AGENTS, hooksFile } from "../adapters/agents.ts";
+import { copiesOf } from "../adapters/claude-settings.ts";
 import { uninstallHook } from "../app/uninstall-hook.ts";
 import { noArguments } from "./arguments.ts";
 import { tilde } from "./format.ts";
@@ -32,8 +35,19 @@ export function uninstall(args: string[]): string {
       }[done.status],
     ];
   });
+  const copies = AGENTS.flatMap((agent) =>
+    existsSync(dirname(hooksFile(agent))) ? copiesOf(hooksFile(agent)) : [],
+  ).map((copy) => tilde(copy, home));
+  const keptCopies =
+    copies.length > 0
+      ? [
+          `Copies of your settings kept by Menisk, as the files were (secrets included): ${copies.join(", ")}`,
+          `To delete them: rm ${copies.join(" ")}`,
+        ]
+      : [];
   return [
     ...(lines.length > 0 ? lines : ["No coding agent was found: there is no hook to take back."]),
+    ...keptCopies,
     "To delete the program: rm ~/.local/bin/menisk",
     "To delete its queue, history and rules: rm -r ~/.menisk",
   ].join("\n");

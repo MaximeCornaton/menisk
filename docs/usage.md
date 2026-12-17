@@ -8,7 +8,7 @@ The short version is in the [README](../README.md). This page has the rest.
 - `~/.claude/settings.json` (Claude Code) and `~/.codex/hooks.json` (Codex), each only when its folder exists: one hook, a `PreToolUse` hook on `Bash`, added to what is there. Every other setting
   and hook keeps its value and its order (spacing, indentation and line ends are kept too, but only the values and
   their order are promised). The hook is counted as present only when its group matches `Bash`; if your settings turn
-  all hooks off (`disableAllHooks`), the message says so. A copy of the file is saved beside it first (`settings.json.menisk-<time>`),
+  all hooks off (`disableAllHooks`), the message says so. A copy of the file is saved beside it first (`settings.json.menisk-<time>`; it keeps the file's mode, and holds what the file held, `env` secrets included),
   and running `menisk install` again changes nothing. A file that is not valid JSON or not UTF-8, that cannot be written back with the same values, that is a link or that
   sits in a linked folder, is left alone, and the message says what to add by hand. Without either agent, the hook is skipped and the queue still works.
 - `~/.menisk/`: the queue, the history, an index of your token usage, and your rules if you write some. Created when
@@ -20,7 +20,7 @@ there. Running the install line again replaces the program in one step, and jobs
 ## What the removal does
 
 `menisk uninstall` takes back exactly that hook, after saving a copy of the settings, and tells you how to delete the
-rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no data by itself.
+copies it kept (it lists them, with the `rm` line) and the rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no data by itself.
 
 ## The commands, in detail
 

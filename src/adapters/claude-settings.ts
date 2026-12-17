@@ -3,13 +3,14 @@ import {
   chmodSync,
   linkSync,
   lstatSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 /** The folder Claude Code reads its settings from: the one it is told to, else `~/.claude`. */
 export const claudeFolder = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
@@ -143,6 +144,15 @@ function indentOf(text: string | undefined): string | number {
   const body = text.trim();
   if (body !== "{}" && !body.includes("\n")) return "";
   return text.match(/^\{\r?\n([ \t]+)"/)?.[1] ?? 2;
+}
+
+/** The copies that install and uninstall kept beside a settings file (not the files of a write in progress). */
+export function copiesOf(path: string): string[] {
+  const prefix = `${basename(path)}.menisk-`;
+  const names = readdirSync(dirname(path), { withFileTypes: true }).filter(
+    (entry) => entry.isFile() && entry.name.startsWith(prefix) && !entry.name.endsWith(".tmp"),
+  );
+  return names.map((entry) => join(dirname(path), entry.name)).sort();
 }
 
 const stamp = () => new Date().toISOString().replace(/[-:.TZ]/g, "");
