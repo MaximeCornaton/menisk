@@ -514,7 +514,7 @@ nav a:focus-visible {
 .machine {
   position: relative;
   max-width: var(--wide);
-  margin: var(--space-4) auto 0;
+  margin: var(--space-5) auto 0;
 }
 .balance svg {
   width: 100%;
@@ -563,16 +563,16 @@ nav a:focus-visible {
 /* Graduated like the glass: from one mark to the next, one gigabyte */
 .memory-bar {
   position: relative;
-  height: 54px;
+  height: 34px;
   overflow: hidden;
-  border-radius: var(--round-2);
+  border-radius: var(--round-1);
   background: var(--glass);
 }
 .memory-bar::after {
   content: "";
   position: absolute;
   inset: auto 0 0;
-  height: 13px;
+  height: 7px;
   background: repeating-linear-gradient(
     90deg,
     transparent 0 calc(100% / var(--cells) - 2px),
@@ -605,17 +605,18 @@ nav a:focus-visible {
 }
 .jobs span {
   display: block;
-  padding: 15px 12px;
+  padding: 7px 10px;
   color: var(--on-cube);
-  font: var(--text-button);
+  font: var(--text-small);
+  font-weight: 700;
   font-style: normal;
 }
 .machine dl {
-  margin-top: var(--space-2);
+  margin-top: var(--space-1);
   column-gap: 2px;
 }
 .machine .figure {
-  font: var(--text-name);
+  font: var(--text-step);
 }
 .machine dd {
   padding-right: var(--space-2);
