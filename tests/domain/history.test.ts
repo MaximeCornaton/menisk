@@ -104,6 +104,9 @@ test("the usual run time is the median, and the estimate of runs that showed the
     job({ outcome: "stopped", estimate: 9, ran: 300 }),
     job({ outcome: "stopped", estimate: 9, ran: 300 }),
     job({ outcome: "stopped", estimate: 9, ran: 300 }),
+    job({ outcome: "stopped", estimate: 9, ran: 300 }),
+    job({ outcome: "stopped", estimate: 9, ran: 300 }),
+    job({ outcome: "stopped", estimate: 9, ran: 300 }),
   ]);
   expect(day.total.ran.median).toBe(300);
   expect(day.total.estimate.median).toBe(0.5);
