@@ -48,4 +48,4 @@ yourself: `rm ~/.local/bin/menisk` and `rm -r ~/.menisk`.
 
 ## Licence
 
-[Apache 2.0](LICENSE). The name and the logo stay with the project; the fonts of the site keep their own licence.
+[Apache 2.0](LICENSE), copyright 2026 the Menisk authors. The name and the logo stay with the project; the fonts of the site keep their own licence.
