@@ -46,6 +46,11 @@ yourself: `rm ~/.local/bin/menisk` and `rm -r ~/.menisk`.
 - [docs/architecture.md](docs/architecture.md): how it is built and why.
 - [CLAUDE.md](CLAUDE.md): the rules for changing the code (`bun install`, then `bun run check`).
 
+## Contributing
+
+Bug reports and ideas are welcome in the issues. Code from outside is not accepted for now: see
+[CONTRIBUTING.md](CONTRIBUTING.md). Security problems: [SECURITY.md](SECURITY.md).
+
 ## Licence
 
-[Apache 2.0](LICENSE), copyright 2026 the Menisk authors. The name and the logo stay with the project; the fonts of the site keep their own licence.
+[Apache 2.0](LICENSE), copyright 2026 the Menisk authors. The licence covers the code, not the name or the logo; the fonts of the site keep their own licence.
