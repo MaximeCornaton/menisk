@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -21,7 +28,7 @@ const claude = (text: string) => {
   writeFileSync(settings, text);
 };
 const copies = () => readdirSync(dirname(settings)).filter((name) => name.includes(".menisk-"));
-const COMMAND = (home: string) => `${home}/.local/bin/menisk hook || exit 1`;
+const COMMAND = '"$HOME/.local/bin/menisk" hook || exit 1';
 
 describe("menisk install", () => {
   test("adds the hook, keeps the rest and a copy, and says it in three lines", async () => {
@@ -42,7 +49,7 @@ describe("menisk install", () => {
       PreToolUse: [
         {
           matcher: "Bash",
-          hooks: [{ type: "command", command: COMMAND(machine.home), timeout: 2 }],
+          hooks: [{ type: "command", command: COMMAND, timeout: 2 }],
         },
       ],
     });
@@ -88,7 +95,7 @@ describe("menisk install", () => {
     expect(code).toBe(0);
     const first = output.split("\n")[0] ?? "";
     expect(first).toStartWith("Left ~/.claude/settings.json as it is, because it ");
-    expect(first).toContain(JSON.stringify(COMMAND(machine.home)));
+    expect(first).toContain(JSON.stringify(COMMAND));
     expect(readdirSync(dirname(settings))).toEqual(["settings.json"]);
     expect(readFileSync(settings, "utf8")).toBe(text ?? "{}");
   });
@@ -99,6 +106,50 @@ describe("menisk install", () => {
     expect(output).toStartWith("Claude Code was not found (no ~/.claude)");
     expect(readdirSync(machine.home)).not.toContain(".claude");
     expect((await menisk("--version")).output).toStartWith("menisk ");
+  });
+
+  test("Claude Code reads CLAUDE_CONFIG_DIR when it is set, and so does the hook", async () => {
+    const elsewhere = join(machine.home, "config");
+    mkdirSync(elsewhere);
+    const asked = machine.start([process.execPath, MAIN, "install"], {
+      env: { CLAUDE_CONFIG_DIR: elsewhere },
+    });
+    const { output } = await machine.result(asked);
+    expect(output).toStartWith("Added the Menisk hook to ~/config/settings.json");
+    expect(JSON.parse(readFileSync(join(elsewhere, "settings.json"), "utf8")).hooks).toBeDefined();
+    expect(readdirSync(machine.home)).not.toContain(".claude");
+  });
+
+  test("success is not said of a hook that cannot run: settings that turn every hook off", async () => {
+    claude('{"disableAllHooks": true}');
+    const { output } = await menisk("install");
+    expect(output.split("\n")[0]).toContain("disableAllHooks");
+    expect(output.split("\n")[0]).toContain("will not run");
+  });
+
+  test("a folder it may not write is left alone, with what to add by hand, and the exit is 0", async () => {
+    if (process.getuid?.() === 0) return;
+    claude("{}\n");
+    chmodSync(dirname(settings), 0o500);
+    try {
+      const { output, errors, code } = await menisk("install");
+      expect([errors, code]).toEqual(["", 0]);
+      expect(output.split("\n")[0]).toStartWith(
+        "Left ~/.claude/settings.json as it is, because the system refuses it (EACCES). To use the hook, add this to it by hand: ",
+      );
+    } finally {
+      chmodSync(dirname(settings), 0o755);
+    }
+    expect(readFileSync(settings, "utf8")).toBe("{}\n");
+  });
+
+  test("a ~/.claude that is a link is left alone like a settings file that is one", async () => {
+    mkdirSync(join(machine.home, "dotfiles"));
+    writeFileSync(join(machine.home, "dotfiles", "settings.json"), "{}");
+    symlinkSync(join(machine.home, "dotfiles"), join(machine.home, ".claude"));
+    const { output } = await menisk("install");
+    expect(output).toStartWith("Left ~/.claude/settings.json as it is, because it is a link.");
+    expect(readFileSync(join(machine.home, "dotfiles", "settings.json"), "utf8")).toBe("{}");
   });
 
   test("takes no argument", async () => {
@@ -139,6 +190,16 @@ describe("menisk uninstall", () => {
     const { output } = await menisk("uninstall");
     expect(output).toStartWith("The Menisk hook was not in ~/.claude/settings.json.");
     expect([readFileSync(settings, "utf8"), copies()]).toEqual(['{"model":"x"}', []]);
+  });
+
+  test("takes back its hook from a settings file it left alone, only when it is the person's call", async () => {
+    claude(
+      '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"log-it.sh && /x/menisk hook || exit 1"}]}]}}',
+    );
+    const before = readFileSync(settings, "utf8");
+    const { output } = await menisk("uninstall");
+    expect(output).toStartWith("The Menisk hook was not in ~/.claude/settings.json.");
+    expect(readFileSync(settings, "utf8")).toBe(before);
   });
 
   test("settings that are not JSON stay, with what to delete by hand", async () => {

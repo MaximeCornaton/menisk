@@ -145,14 +145,25 @@ Nobody's file is ever replaced: the engine holds no preference of its owner (tho
   `~/.local/bin` (downloaded beside its place, so the rename is on one disk and a running job keeps the file it
   started from), then runs `menisk install`. It is a set of functions started by its last line, so a download cut
   short runs nothing. `MENISK_BASE_URL` points it at another folder: for its tests only.
-- `menisk install` and `menisk uninstall` add and take back the one PreToolUse hook on Bash in
-  `~/.claude/settings.json`. The rules are one pure function each in `src/domain/claude-hook.ts`: every other key,
-  hook and the order stay; our hook is a group of its own after the others, an older form of it (another folder,
-  without `|| exit 1`) is rewritten where it stands, and the same settings come back unchanged (same object, so
-  nothing is written, no copy made). Settings whose `hooks` are in a shape Claude Code does not write are left
-  alone. `adapters/claude-settings.ts` reads and writes: no `~/.claude` means no Claude Code, a link or a file that
-  is not JSON is never written, a change saves the file as `settings.json.menisk-<time>` and renames a new one into
-  place, with the indentation and the mode of the old.
+- `menisk install` and `menisk uninstall` add and take back the one PreToolUse hook on Bash in `settings.json` of
+  `CLAUDE_CONFIG_DIR`, else of `~/.claude`. The rules are one pure function each in `src/domain/claude-hook.ts`.
+  The stored line holds no path, so no home can break it: `"$HOME/.local/bin/menisk" hook || exit 1`. "Ours" is an
+  exact set of forms Menisk wrote (that line, and older ones: one program path, ` hook`, optional ` || exit 1`);
+  anything else, such as a guard line of the person that also calls `menisk hook`, is theirs and is never changed or
+  removed. Our hook counts as present only under a matcher that covers Bash. Uninstall removes only what install may
+  have added: an empty `hooks` or `PreToolUse` that holds nothing of ours stays. Settings come back unchanged as the
+  same object, so nothing is written. `adapters/claude-settings.ts` reads and writes: no folder means no Claude Code;
+  a link (the folder or the file), a file that is not strict UTF-8 JSON, or one that does not give back the same
+  values in the same order is left alone, as is any file-system error, and the message says what to add by hand.
+  A write goes through a unique temporary file created exclusively with the mode of the old file, always removed;
+  before the rename the bytes must still be those read (else a few re-reads, then the file is left); the copy
+  `settings.json.menisk-<time>` is made from the bytes read; indentation, CRLF and the last newline stay.
+- The hook refuses with a command that works from where it is said: `menisk run --` when the hook's PATH finds
+  `menisk`, else the installed path, quoted. A command written with that path counts as already queued. A profile's
+  own `caller` wins.
+- An absent `queue.db` is "no history", not a failure; an absent git is "not a repository". A system that can never
+  answer (Linux without cgroup v2, `Unsupported` in `adapters/no-answer.ts`, not the retryable `NoAnswer`) makes
+  `menisk run` start the command at once beside the queue with one line saying so, and the hook let everything pass.
 - The version is `version` in `package.json`, told by `menisk --version` (`cli/version.ts` is the one file that
   reads it). The release workflow (`.github/workflows/release.yml`), on a tag `v*`, builds each program on its own
   system (macOS arm64 and Intel, Linux x64 and arm64), signs the macOS ones ad hoc, checks that the tag says the

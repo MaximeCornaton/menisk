@@ -87,13 +87,21 @@ function hidesFiles(change: string): boolean {
   return /^\S+ \S+ S(?!\.\.\.)/.test(change);
 }
 
-/** Undefined when git refuses. Takes no lock: other agents work in the same repository. */
+/**
+ * Undefined when git refuses, and when there is no git: a machine without it has no repository.
+ * Takes no lock: other agents work in the same repository.
+ */
 async function git(folder: string, ...args: string[]): Promise<string | undefined> {
-  const child = Bun.spawn(["git", "--no-optional-locks", "-C", folder, ...args], {
-    stdin: "ignore",
-    stdout: "pipe",
-    stderr: "ignore",
-  });
+  let child: Bun.Subprocess<"ignore", "pipe", "ignore">;
+  try {
+    child = Bun.spawn(["git", "--no-optional-locks", "-C", folder, ...args], {
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+  } catch {
+    return undefined;
+  }
   const [answer, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
   if (code !== 0) return undefined;
   // Every question asked here has an answer: nothing must not read as "no change".

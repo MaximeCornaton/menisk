@@ -140,6 +140,23 @@ describe("install.sh", () => {
     expect(existsSync(placed())).toBe(false);
   });
 
+  test("a folder where the program goes stops it before anything is replaced", async () => {
+    mkdirSync(join(home, ".local", "bin", "menisk"), { recursive: true });
+    const { output, errors, code } = await install();
+    expect([output, code]).toEqual(["", 1]);
+    expect(errors).toContain("is a folder");
+    expect(readdirSync(join(home, ".local", "bin"))).toEqual(["menisk"]);
+    expect(readdirSync(join(home, ".local", "bin", "menisk"))).toEqual([]);
+  });
+
+  test("every download is limited to https, and file only for the test address", () => {
+    const script = readFileSync(SCRIPT, "utf8");
+    expect(script).toContain("--proto");
+    expect(script).toContain("--proto-redir '=https'");
+    expect(script).toContain("PROTOCOLS='=https'");
+    expect(script.match(/^\s+curl /gm)?.length).toBe(1);
+  });
+
   test("a release that is not there says what could not be downloaded", async () => {
     rmSync(join(release, "menisk-linux-x64"));
     const { errors, code } = await install();

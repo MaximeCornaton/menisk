@@ -1,8 +1,8 @@
 import { homedir } from "node:os";
-import { claudeSettingsPath } from "../adapters/claude-settings.ts";
+import { claudeFolder, claudeSettingsPath } from "../adapters/claude-settings.ts";
 import { uninstallHook } from "../app/uninstall-hook.ts";
 import { noArguments } from "./arguments.ts";
-import { copyKept, notDone } from "./claude-hook-words.ts";
+import { copyKept, HOOK_LINE, notDone } from "./claude-hook-words.ts";
 import { tilde } from "./format.ts";
 
 export const UNINSTALL_HELP = `menisk uninstall
@@ -19,8 +19,8 @@ export function uninstall(args: string[]): string {
       ? notDone(
           done,
           file,
-          "To take the hook back, delete by hand the entry whose command ends with: menisk hook || exit 1",
-          "Claude Code was not found (no ~/.claude): there is no hook to take back.",
+          `To take the hook back, delete by hand the entry whose command is: ${HOOK_LINE}`,
+          `Claude Code was not found (no ${tilde(claudeFolder(), home)}): there is no hook to take back.`,
         )
       : {
           removed: `Removed the Menisk hook from ${file}${copyKept(done.copy, home)}.`,

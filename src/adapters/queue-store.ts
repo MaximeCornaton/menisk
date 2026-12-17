@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
 import { REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, USUAL_RUNS, usual } from "../domain/history.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
@@ -284,8 +285,12 @@ export class QueueStore {
   }
 }
 
-/** The last runs of a task, for who must not wait: it fails when the queue is busy or has no file. */
+/**
+ * The last runs of a task, for who must not wait: it fails when the queue is busy. No file is no
+ * history, as on a new machine where nothing has run yet: the first `menisk run` makes it.
+ */
 export function readRuns(path: string, task: string): Run[] {
+  if (!existsSync(path)) return [];
   const db = readDatabase(path);
   try {
     return runsIn(db, task);

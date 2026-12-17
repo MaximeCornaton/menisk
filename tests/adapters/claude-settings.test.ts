@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -14,14 +15,33 @@ import { join } from "node:path";
 import { readClaudeSettings, writeClaudeSettings } from "../../src/adapters/claude-settings.ts";
 
 let root: string;
+let folder: string;
 let path: string;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "menisk-claude-"));
-  path = join(root, ".claude", "settings.json");
+  folder = join(root, ".claude");
+  path = join(folder, "settings.json");
 });
-afterEach(() => rmSync(root, { recursive: true }));
+afterEach(() => {
+  if (readdirSync(root).includes(".claude")) chmodSync(folder, 0o755);
+  rmSync(root, { recursive: true });
+});
 
-const folder = () => readdirSync(join(root, ".claude")).sort();
+const files = () => readdirSync(folder).sort();
+const claude = (text: string | Uint8Array) => {
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(path, text);
+};
+const readThe = (text: string | Uint8Array) => {
+  claude(text);
+  return readClaudeSettings(path);
+};
+function readable(text?: string | Uint8Array) {
+  if (text !== undefined) claude(text);
+  const found = readClaudeSettings(path);
+  if (found.kind !== "readable") throw new Error(`not readable: ${JSON.stringify(found)}`);
+  return found;
+}
 
 test("without a .claude folder there is no Claude Code, and none is made", () => {
   expect(readClaudeSettings(path)).toEqual({ kind: "no-claude" });
@@ -29,37 +49,120 @@ test("without a .claude folder there is no Claude Code, and none is made", () =>
 });
 
 test("a .claude folder without settings reads as empty settings", () => {
-  mkdirSync(join(root, ".claude"));
+  mkdirSync(folder);
   expect(readClaudeSettings(path)).toEqual({ kind: "readable", settings: {}, file: undefined });
 });
 
-test("a file that is not JSON, and a link, are told apart from settings", () => {
-  mkdirSync(join(root, ".claude"));
-  writeFileSync(path, '{ "hooks": ');
-  expect(readClaudeSettings(path)).toEqual({ kind: "not-json" });
-  rmSync(path);
-  writeFileSync(join(root, "dotfiles.json"), "{}");
-  symlinkSync(join(root, "dotfiles.json"), path);
-  expect(readClaudeSettings(path)).toEqual({ kind: "link" });
+describe("what is left alone, because it is not the person's plain settings file", () => {
+  test("a file that is not JSON", () => {
+    claude('{ "hooks": ');
+    expect(readClaudeSettings(path)).toEqual({ kind: "left", because: "it is not valid JSON" });
+  });
+
+  test("a link to the file", () => {
+    mkdirSync(folder);
+    writeFileSync(join(root, "dotfiles.json"), "{}");
+    symlinkSync(join(root, "dotfiles.json"), path);
+    expect(readClaudeSettings(path)).toEqual({ kind: "left", because: "it is a link" });
+  });
+
+  test("a link in place of the folder: its real place is what counts, not the last part", () => {
+    mkdirSync(join(root, "dotfiles"));
+    writeFileSync(join(root, "dotfiles", "settings.json"), "{}");
+    symlinkSync(join(root, "dotfiles"), folder);
+    expect(readClaudeSettings(path)).toEqual({ kind: "left", because: "it is a link" });
+  });
+
+  test("bytes that are not UTF-8, or a byte order mark", () => {
+    expect(readThe(new Uint8Array([123, 34, 97, 34, 58, 34, 255, 34, 125]))).toEqual({
+      kind: "left",
+      because: "it is not valid UTF-8",
+    });
+    claude(`﻿{"a":1}`);
+    expect(readClaudeSettings(path)).toMatchObject({ kind: "left" });
+  });
+
+  // Reading then writing must give back the same values in the same order, or nothing is written.
+  test.each([
+    ["a number too large for a double", '{"n": 12345678901234567890}'],
+    ["a number written as 1.0", '{"n": 1.0}'],
+    ["a key twice", '{"a": 1, "a": 2}'],
+    ["number-like keys, which JSON reorders", '{"2": "b", "1": "a"}'],
+  ])("%s", (_, text) => {
+    expect(readThe(text)).toEqual({
+      kind: "left",
+      because: "it holds what JSON cannot give back unchanged (a large number, a key twice)",
+    });
+  });
+
+  test("settings that JSON gives back as they are are read, whatever their spacing", () => {
+    for (const text of [
+      '{"a":"é \\" \\\\ \\n","b":[1,2.5,-300,true,null],"c":{}}',
+      '{\r\n\t"a" : 1\r\n}\r\n',
+    ]) {
+      expect(readable(text).settings).toEqual(JSON.parse(text));
+    }
+  });
 });
 
-test("a change saves the file as it was, keeps its indentation and mode, and leaves nothing else", () => {
-  mkdirSync(join(root, ".claude"));
-  const before = '{\n    "model": "sonnet"\n}\n';
-  writeFileSync(path, before, { mode: 0o640 });
-  const found = readClaudeSettings(path);
-  if (found.kind !== "readable") throw new Error("not readable");
-  const copy = writeClaudeSettings(path, { model: "sonnet", hooks: {} }, found.file);
-  expect(readFileSync(copy ?? "", "utf8")).toBe(before);
-  expect(readFileSync(path, "utf8")).toBe('{\n    "model": "sonnet",\n    "hooks": {}\n}\n');
-  expect(statSync(path).mode & 0o777).toBe(0o640);
-  expect(folder()).toHaveLength(2);
-});
+describe("writing", () => {
+  test("saves the bytes that were read, keeps the indentation and the mode, leaves nothing else", () => {
+    const before = '{\n    "model": "sonnet"\n}\n';
+    claude(before);
+    chmodSync(path, 0o640);
+    const { file } = readable();
+    const written = writeClaudeSettings(path, { model: "sonnet", hooks: {} }, file);
+    expect(written.kind === "written" && readFileSync(written.copy ?? "", "utf8")).toBe(before);
+    expect(readFileSync(path, "utf8")).toBe('{\n    "model": "sonnet",\n    "hooks": {}\n}\n');
+    expect(statSync(path).mode & 0o777).toBe(0o640);
+    expect(files()).toHaveLength(2);
+  });
 
-test("a settings file made here is private and has no copy", () => {
-  mkdirSync(join(root, ".claude"));
-  expect(writeClaudeSettings(path, { a: 1 }, undefined)).toBeUndefined();
-  expect(readFileSync(path, "utf8")).toBe('{\n  "a": 1\n}\n');
-  expect(statSync(path).mode & 0o777).toBe(0o600);
-  expect(folder()).toEqual(["settings.json"]);
+  test.each([
+    ["tabs", '{\n\t"a": 1\n}\n', '{\n\t"a": 1,\n\t"b": 2\n}\n'],
+    ["CRLF line ends", '{\r\n  "a": 1\r\n}\r\n', '{\r\n  "a": 1,\r\n  "b": 2\r\n}\r\n'],
+    ["no last newline", '{\n  "a": 1\n}', '{\n  "a": 1,\n  "b": 2\n}'],
+    ["one line", '{"a":1}', '{"a":1,"b":2}'],
+  ])("the file's own style stays: %s", (_, before, after) => {
+    const { file } = readable(before);
+    writeClaudeSettings(path, { a: 1, b: 2 }, file);
+    expect(readFileSync(path, "utf8")).toBe(after);
+  });
+
+  test("a settings file made here is private and has no copy", () => {
+    mkdirSync(folder);
+    expect(writeClaudeSettings(path, { a: 1 }, undefined)).toEqual({
+      kind: "written",
+      copy: undefined,
+    });
+    expect(readFileSync(path, "utf8")).toBe('{\n  "a": 1\n}\n');
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(files()).toEqual(["settings.json"]);
+  });
+
+  test("a file that someone else wrote since it was read is not replaced, and nothing is left", () => {
+    const { file } = readable('{"mine": 1}');
+    writeFileSync(path, '{"theirs": 2}');
+    expect(writeClaudeSettings(path, { mine: 1, hooks: {} }, file)).toEqual({ kind: "moved" });
+    expect(readFileSync(path, "utf8")).toBe('{"theirs": 2}');
+    expect(files()).toEqual(["settings.json"]);
+  });
+
+  test("a file that appeared since there was none is not replaced either", () => {
+    mkdirSync(folder);
+    const { file } = readable();
+    writeFileSync(path, '{"theirs": 2}');
+    expect(writeClaudeSettings(path, { hooks: {} }, file)).toEqual({ kind: "moved" });
+    expect(readFileSync(path, "utf8")).toBe('{"theirs": 2}');
+    expect(files()).toEqual(["settings.json"]);
+  });
+
+  test("each write has a temporary file of its own, and a failed one leaves none", () => {
+    const { file } = readable('{"a": 1}');
+    chmodSync(folder, 0o500);
+    if (process.getuid?.() !== 0) {
+      expect(() => writeClaudeSettings(path, { a: 2 }, file)).toThrow();
+      expect(files()).toEqual(["settings.json"]);
+    }
+  });
 });

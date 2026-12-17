@@ -9,6 +9,12 @@ set -eu
 
 # The tests of this script point MENISK_BASE_URL at a folder of their own.
 BASE=${MENISK_BASE_URL:-https://github.com/MaximeCornaton/menisk/releases/latest/download}
+# Only https, redirects included, unless the tests give a folder of their own.
+if [ -n "${MENISK_BASE_URL:-}" ]; then PROTOCOLS='=https,file'; else PROTOCOLS='=https'; fi
+
+download() {
+  curl -fsSL --proto "$PROTOCOLS" --proto-redir '=https' -o "$2" "$1"
+}
 
 fail() {
   echo "menisk install: $1" >&2
@@ -30,12 +36,13 @@ main() {
   # Downloaded beside its place, so that the last step is a rename on the same disk.
   dir=$HOME/.local/bin
   mkdir -p "$dir"
+  [ ! -d "$dir/menisk" ] || fail "$dir/menisk is a folder: move it away, then run this again"
   work=$(mktemp -d "$dir/.menisk.XXXXXX")
   trap 'rm -rf "$work"' EXIT
   trap 'exit 1' HUP INT TERM
 
-  curl -fsSL -o "$work/menisk" "$BASE/$asset" || fail "could not download $BASE/$asset"
-  curl -fsSL -o "$work/SHA256SUMS" "$BASE/SHA256SUMS" || fail "could not download $BASE/SHA256SUMS"
+  download "$BASE/$asset" "$work/menisk" || fail "could not download $BASE/$asset"
+  download "$BASE/SHA256SUMS" "$work/SHA256SUMS" || fail "could not download $BASE/SHA256SUMS"
   want=$(awk -v name="$asset" '$2 == name || $2 == "*" name { print $1 }' "$work/SHA256SUMS")
   [ -n "$want" ] || fail "SHA256SUMS does not list $asset"
   [ "$(sha256 "$work/menisk")" = "$want" ] || fail "the checksum of $asset is not the one published: nothing was installed"

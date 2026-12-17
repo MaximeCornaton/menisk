@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { addHook, hookCommand, hookEntry, removeHook } from "../../src/domain/claude-hook.ts";
+import { addHook, HOOK_COMMAND, hookEntry, removeHook } from "../../src/domain/claude-hook.ts";
 
-const COMMAND = hookCommand("/home/ann");
-const OURS = hookEntry(COMMAND);
+const COMMAND = HOOK_COMMAND;
+const OURS = hookEntry();
 const OTHER = { type: "command", command: "/home/ann/bin/audit-bash", timeout: 5 };
 const HERS = { matcher: "Bash", hooks: [OTHER] };
 const MINE = { matcher: "Bash", hooks: [OURS] };
@@ -22,14 +22,14 @@ const SETTINGS = {
 const text = (value: unknown) => JSON.stringify(value);
 
 function added(settings: unknown) {
-  const done = addHook(settings, COMMAND);
+  const done = addHook(settings);
   if (done.status === "unusable") throw new Error("unusable");
   return done;
 }
 
 describe("the hook is the line the settings of Menisk always had", () => {
-  test("it runs the program of ~/.local/bin and lets everything pass on a failure", () => {
-    expect(COMMAND).toBe("/home/ann/.local/bin/menisk hook || exit 1");
+  test("it runs the program of ~/.local/bin, written with no path, and lets everything pass on a failure", () => {
+    expect(COMMAND).toBe('"$HOME/.local/bin/menisk" hook || exit 1');
     expect(OURS).toEqual({ type: "command", command: COMMAND, timeout: 2 });
   });
 });
@@ -38,6 +38,7 @@ describe("addHook", () => {
   test("empty settings get the hook and nothing else", () => {
     expect(added({})).toEqual({
       status: "added",
+      hooksOff: false,
       settings: { hooks: { PreToolUse: [MINE] } },
     });
   });
@@ -65,8 +66,8 @@ describe("addHook", () => {
 
   test("with our hook already there, nothing changes, and it is the same object", () => {
     const first = added(SETTINGS).settings;
-    const second = addHook(first, COMMAND);
-    expect(second).toEqual({ status: "already", settings: first });
+    const second = addHook(first);
+    expect(second).toEqual({ status: "already", settings: first, hooksOff: false });
     expect(second.status === "already" && second.settings === first).toBe(true);
   });
 
@@ -74,6 +75,7 @@ describe("addHook", () => {
     ["without the exit", "/home/ann/.local/bin/menisk hook"],
     ["by its name", "menisk hook"],
     ["from another folder", "/old/place/bin/menisk hook || exit 1"],
+    ["with a path of the time", "/Users/ann.b/.local/bin/menisk hook || exit 1"],
   ])("an older form, %s, is rewritten where it stands", (_, command) => {
     const old = { type: "command", command, timeout: 5, other: true };
     const settings = { hooks: { PreToolUse: [HERS, { matcher: "Bash", hooks: [OTHER, old] }] } };
@@ -82,6 +84,48 @@ describe("addHook", () => {
     expect(done.settings).toEqual({
       hooks: { PreToolUse: [HERS, { matcher: "Bash", hooks: [OTHER, OURS] }] },
     });
+  });
+
+  // What the person wrote is theirs: a guard before our line must survive an install and an uninstall.
+  test.each([
+    "log-it.sh && /x/menisk hook || exit 1",
+    "nice menisk hook",
+    "/home/ann smith/bin/menisk hook",
+    "/x/menisk hook; rm -rf y",
+    "$(evil)/menisk hook",
+    "menisk hook || exit 1 # mine",
+    "other-menisk hook",
+  ])("%s is the person's, not ours", (command) => {
+    const theirs = { type: "command", command };
+    const settings = { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [theirs] }] } };
+    const done = added(settings);
+    expect([done.status, done.settings.hooks]).toEqual([
+      "added",
+      { PreToolUse: [{ matcher: "Bash", hooks: [theirs] }, MINE] },
+    ]);
+    expect(removeHook(settings)).toEqual({ status: "absent", settings });
+  });
+
+  test("our line under a matcher that does not cover Bash does nothing, so a new one is added", () => {
+    const elsewhere = { matcher: "Edit", hooks: [OURS] };
+    const done = added({ hooks: { PreToolUse: [elsewhere] } });
+    expect([done.status, done.settings.hooks]).toEqual([
+      "added",
+      { PreToolUse: [elsewhere, MINE] },
+    ]);
+  });
+
+  test.each([["Bash|Edit"], ["*"], [""], ["Ba.*"]])(
+    "a matcher %p covers Bash: our line there is the hook",
+    (matcher) => {
+      const settings = { hooks: { PreToolUse: [{ matcher, hooks: [OURS] }] } };
+      expect(added(settings).status).toBe("already");
+    },
+  );
+
+  test("settings that turn every hook off are told, so success is not said of a hook that cannot run", () => {
+    expect(added({ disableAllHooks: true }).hooksOff).toBe(true);
+    expect(added({ disableAllHooks: false }).hooksOff).toBe(false);
   });
 
   test("a command that only ends like ours is not ours", () => {
@@ -111,7 +155,7 @@ describe("addHook", () => {
       { hooks: { PreToolUse: [{ matcher: "Bash", hooks: 1 }] } },
     ],
   ])("%s are left alone", (_, settings) => {
-    expect(addHook(settings, COMMAND)).toEqual({ status: "unusable" });
+    expect(addHook(settings)).toEqual({ status: "unusable" });
   });
 });
 
@@ -144,6 +188,15 @@ describe("removeHook", () => {
       status: "removed",
       settings: { model: "x", hooks: { PreToolUse: [HERS] } },
     });
+  });
+
+  test("what install may have added goes, what was there stays: empty hooks of the person remain", () => {
+    expect(removeHook({ model: "x", hooks: { PostToolUse: [], PreToolUse: [MINE] } })).toEqual({
+      status: "removed",
+      settings: { model: "x", hooks: { PostToolUse: [] } },
+    });
+    const empty = { hooks: { PreToolUse: [] } };
+    expect(removeHook(empty)).toEqual({ status: "absent", settings: empty });
   });
 
   test("without our hook, nothing changes, and it is the same object", () => {

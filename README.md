@@ -6,12 +6,12 @@ free, and tells the agent, through one Claude Code hook, to put `menisk run --` 
 
 ## Install
 
-macOS (Apple silicon or Intel) and Linux (x64 or arm64). Nothing else is needed: no Bun, no Homebrew, no git.
+macOS (Apple silicon or Intel) and Linux (x64 or arm64). Nothing else is needed: no Bun, no Homebrew. Git is used only when it is there.
 
     curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh
 
 It downloads the program for your machine, checks its sha256 against the one published with the release, puts it in
-`~/.local/bin` and runs `menisk install`. It asks for no password. It ends with three lines at most:
+`~/.local/bin` and runs `menisk install`. It asks for no password. It ends with four lines at most:
 
     menisk 0.1.0 (darwin arm64, checksum verified) is in ~/.local/bin
     Added the Menisk hook to ~/.claude/settings.json (copy kept as ~/.claude/settings.json.menisk-20261217192947006).
@@ -23,10 +23,12 @@ To update, run the same line again: the program is replaced in one step, and job
 ## What it changes on your machine
 
 - `~/.local/bin/menisk`: the program, one file.
-- `~/.claude/settings.json`: one hook, a `PreToolUse` hook on `Bash`, added to what is there. Every other setting,
-  hook and the order of the file stay. A copy of the file is saved beside it first (`settings.json.menisk-<time>`),
-  and running `menisk install` again changes nothing. A file that is not valid JSON, or that is a link, is left
-  alone, and the message says what to add by hand. Without Claude Code, the hook is skipped and the queue still works.
+- `~/.claude/settings.json`: one hook, a `PreToolUse` hook on `Bash`, added to what is there. Every other setting
+  and hook keeps its value and its order (spacing, indentation and line ends are kept too, but only the values and
+  their order are promised). The hook is counted as present only when its group matches `Bash`; if your settings turn
+  all hooks off (`disableAllHooks`), the message says so. A copy of the file is saved beside it first (`settings.json.menisk-<time>`),
+  and running `menisk install` again changes nothing. A file that is not valid JSON or not UTF-8, that cannot be written back with the same values, that is a link or that
+  sits in a linked folder, is left alone, and the message says what to add by hand. Without Claude Code, the hook is skipped and the queue still works.
 - `~/.menisk/`: the queue, the history, an index of your token usage, and your rules if you write some. Created when
   first used.
 
@@ -120,7 +122,12 @@ A rule file that is wrong stops every job with a message that names the rule.
 - A job started inside a job uses the place of its parent, and one left in the background outlives it.
 - The program is not signed with a developer certificate: the macOS one is signed ad hoc, which is enough to run it
   when it comes from the install line.
-- Claude Code settings are read at `~/.claude/settings.json`; a different `CLAUDE_CONFIG_DIR` is not followed.
+- Claude Code settings are read in `CLAUDE_CONFIG_DIR` when it is set, else in `~/.claude`.
+- Claude Code strips only a fixed set of wrappers (`timeout`, `time`, `nice`, `nohup`, `stdbuf`) before it matches a
+  permission rule, and `menisk` is not one of them: a rule such as `Bash(npm test *)` does not match
+  `menisk run -- npm test`. Write a rule that includes the runner, for example `Bash(menisk run -- npm test *)`.
+- On a Linux without cgroup v2 the limits of a container cannot be known: `menisk run` starts the command at once
+  beside the queue and says so, and the hook lets everything pass.
 - Musl Linux (Alpine) is not supported.
 - `menisk tokens` counts API prices, not your bill: on a subscription it measures consumption.
 
