@@ -7,7 +7,6 @@ import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane } from "../domain/queue.ts";
 import {
   asUnsupported,
-  asUnusable,
   fileIdOf,
   isBusy,
   isDeleted,
@@ -145,7 +144,7 @@ export class QueueStore {
       return this.#db.transaction(work).exclusive();
     } catch (error) {
       if (isBusy(error)) throw new NoAnswer("the queue is busy", { cause: error });
-      if (!isDeleted(error)) throw asUnusable(error);
+      if (!isDeleted(error)) throw asUnsupported(error);
       return this.#lost(error);
     }
   }

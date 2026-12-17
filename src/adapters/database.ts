@@ -25,12 +25,6 @@ export function asUnsupported(error: unknown): unknown {
   return unusable(error) ? new Unsupported(`the queue cannot be used (${codeOf(error)})`) : error;
 }
 
-/** Any error of the database itself that is not a busy one or a deleted file: it will not pass by waiting. */
-export function asUnusable(error: unknown): unknown {
-  if (!(error instanceof SQLiteError) || isBusy(error) || isDeleted(error)) return error;
-  return new Unsupported(`the queue cannot be used (${codeOf(error)})`, { cause: error });
-}
-
 /** No history to read yet, but none can be written either: the first `menisk run` would fail. */
 export function refuseUnwritable(path: string): void {
   try {
@@ -47,7 +41,7 @@ export function refuseUnwritable(path: string): void {
  */
 function unusable(error: unknown): boolean {
   if (isDeleted(error)) return false;
-  return /^(SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH)|EACCES|EROFS|EPERM)/.test(
+  return /^(SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH|IOERR|FULL)|EACCES|EROFS|EPERM)/.test(
     codeOf(error),
   );
 }
