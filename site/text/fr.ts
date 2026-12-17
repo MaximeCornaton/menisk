@@ -124,6 +124,11 @@ export const fr: Text = {
     ],
     remove: "Pour l’enlever\u00a0:",
   },
+  lost: {
+    title: "Cette page est tombée du verre.",
+    lead: "Il n’y a rien à cette adresse. Le reste de Menisk est toujours là.",
+    back: "Retour à Menisk",
+  },
   footer:
     "Les cent cubes suivent 4\u00a0042 vraies commandes mesurées sur un Mac. Le reste tourne avec le code de Menisk lui-même.",
 };

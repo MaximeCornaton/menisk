@@ -823,6 +823,35 @@ footer p {
   text-underline-offset: 5px;
 }
 
+/* The page of an address where nothing is */
+#lost {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 100vh;
+  padding-block: var(--space-6);
+  text-align: center;
+}
+#fallen {
+  width: min(460px, 90vw);
+}
+#lost h1 {
+  margin-top: var(--space-4);
+  font: var(--text-heading);
+}
+#lost p {
+  margin-top: var(--space-2);
+  color: var(--soft);
+}
+#lost .act {
+  margin-top: var(--space-5);
+  padding: 12px var(--space-4);
+  border-radius: var(--round-1);
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+}
+
 /* Where the two columns no longer fit */
 @media (max-width: 1120px) {
   #how ol {
