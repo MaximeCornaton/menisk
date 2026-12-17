@@ -109,7 +109,11 @@ differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the
     a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
   - `nice -n 10`, found in the path (without one, the command runs at its own priority), and the signals
     (`TERM`, then `KILL`) are the same on both: they need no port.
-- The cost of one reading is measured by `tests/adapters/linux-live.test.ts`, which prints it on the machines of GitHub.
+- The cost of one reading of `smaps_rollup`, measured by `tests/adapters/linux-live.test.ts` on the machines of GitHub:
+  0.4 to 1.6 ms for a small process, 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, because the kernel walks its
+  page tables. A tree of large processes can then take more than the 250 ms between two readings. Should it show,
+  the next step is to read the large ones less often (the memory of a process changes slowly), not to read `status`,
+  which counts shared pages twice.
 
 ### What runs beside the queue
 
