@@ -1,7 +1,7 @@
 export interface NamedProcess {
   pid: number;
   parent: number;
-  /** The file of its program, empty when macOS does not tell. */
+  /** The file of its program, empty when the system does not tell. */
   path: string;
 }
 

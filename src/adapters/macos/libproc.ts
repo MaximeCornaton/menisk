@@ -1,5 +1,5 @@
 import { dlopen, FFIType } from "bun:ffi";
-import { NoAnswer } from "./no-answer.ts";
+import { NoAnswer } from "../no-answer.ts";
 
 const { i32, u32, u64, ptr } = FFIType;
 const { symbols: libproc } = dlopen("/usr/lib/libproc.dylib", {

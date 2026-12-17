@@ -1,4 +1,4 @@
-/** What a machine is made of, as macOS tells it. */
+/** What a machine is made of, as its system tells it: a container's limits count, not the hardware under it. */
 export interface Hardware {
   /** Memory in GB. */
   memory: number;
