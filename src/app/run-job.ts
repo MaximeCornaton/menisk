@@ -1,16 +1,21 @@
 import { contentOf } from "../adapters/git.ts";
 import { identityOf, launch, thisProcess } from "../adapters/processes.ts";
+import type { NewJob, Remembered } from "../adapters/queue-store.ts";
+import { elapsed, measured, outcomeOf } from "../domain/history.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { knownCommand } from "./known-command.ts";
+import { remember } from "./remember.ts";
 import { type Supervised, supervise } from "./supervise.ts";
-import { type Waiting, waitForTurn } from "./wait-for-turn.ts";
+import { type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
 
 /** The exit codes a shell gives for a refused command, a time limit and a stop. */
 const REFUSED = 2;
 const TOO_LONG = 124;
 const STOPPED = 143;
+
+type Started = Extract<Turn, { outcome: "started" }>;
 
 export interface JobRequest {
   command: readonly string[];
@@ -77,22 +82,45 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     if (id !== undefined && identity) store.transaction(() => store.holdFor(id, identity));
   });
   const result = await supervise(child, job.timeout, stopped);
+  const endedAt = Date.now();
+  const peak = measured(result.peak);
   await record(say, async () => {
-    const run = { peak: result.peak, passed: hasPassed(result) };
+    const passed = hasPassed(result);
     // Files changed during the wait or the run: the pass says nothing of what was asked.
-    const proven = run.passed && content && (await readContent())?.key === content.key;
+    const proven = passed && content && (await readContent())?.key === content.key;
     store.transaction(() => {
       if (id !== undefined) store.remove(id);
       // Stopped on request, a job has not shown what it needs.
-      if (result.end !== "stopped" && run.peak > 0) store.saveRun(task, run);
+      if (result.end !== "stopped" && peak !== null) store.saveRun(task, { peak, passed });
       if (proven) store.savePass(content.key, Date.now());
       if (content && hasFailed(result)) store.forgetPass(content.key);
     });
   });
+  if (turn.outcome === "started") {
+    remember(store, remembered(job, turn, result, endedAt), say);
+  }
   if (result.end === "exited") return result.exitCode;
   if (result.end === "stopped") return STOPPED;
   say(`stopped after ${job.timeout} min (--timeout allows more): ${line}`);
   return TOO_LONG;
+}
+
+export function remembered(
+  job: NewJob,
+  turn: Started,
+  result: Supervised,
+  endedAt: number,
+): Remembered {
+  return {
+    task: job.task,
+    class: job.class,
+    lane: turn.lane,
+    outcome: outcomeOf(result),
+    waited: elapsed(job.queuedAt, turn.startedAt),
+    ran: elapsed(turn.startedAt, endedAt),
+    peak: measured(result.peak),
+    estimate: turn.cost,
+  };
 }
 
 /** Once the command runs, its own result is what the caller gets, whatever the queue does. */

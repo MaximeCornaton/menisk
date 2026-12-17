@@ -39,7 +39,13 @@ Without a profile, general rules apply.
     menisk run -- pnpm type-check        # waits for its turn; input, output and exit code pass through
     menisk run --timeout 60 -- ...       # also: --cost GB, --priority, --allow-refused, --fresh
     menisk status                        # what runs, what waits, in order (--json for a script)
+    menisk history                       # the last 24 hours: waits, run times, estimates (--days up to 7, --json)
     menisk explain -- pnpm type-check    # its class, the memory it needs; runs nothing
+
+`menisk history` answers three questions: does the queue cost time (how long jobs waited, in the median and for 9
+in 10), where (by lane and by class), and are the estimates right (the estimate against the peak, and the runs
+that needed more). Commands not run because a pass answered are counted with the run time they saved. It keeps
+7 days.
 
 A job starts when the memory it needs is free. What it needs is measured on the past runs of the same
 command in the same place. A check that passed is not run again on the same files for a day (`--fresh` runs

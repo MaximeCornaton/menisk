@@ -75,6 +75,23 @@ machine. The same test looks for the words listed in `~/.menisk/private-words.tx
   its own, on purpose: see the known limits.
 - Once the command runs, its own exit code is what the caller gets. A queue that cannot record it says so on
   stderr.
+- What a job lived is kept in `history` (`src/domain/history.ts`), apart from `run`: one row for each job that
+  ended (passed, failed, time limit, stopped) with its class, lane, wait, run time, peak (none when it ended
+  before its first measure) and estimate, and one for each command not run because a pass answered it, with the
+  time that command usually takes (the median of its last 10 passes) and how long it waited for the run it
+  followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
+  the largest peak, the runs that needed more than the estimate, the machine time passes saved.
+  Rows older than 7 days are deleted by the insert of the next one.
+- The history is written in a transaction of its own, after the one that decides or ends a job, and its table is
+  created there. What decides, frees a place, teaches an estimate or keeps a pass never depends on it: on a full
+  disk the queue says it has not recorded the job, and the command, its estimate and its pass are as without a
+  history. `menisk hook` never touches it.
+- A job inside a job that runs has no row: its parent's place holds its time. One answered by a pass has a `kept`
+  row like any other. Times are never below 0 when the clock is set back.
+- `queue.db` is shared by the installed binary and a newer one for as long as old processes live. So a change
+  of schema only adds: a table the old one does not know, and never a column, a constraint or a statement
+  that the old one runs on a table it knows. `tests/adapters/coexistence.test.ts` runs the frozen schema and
+  statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions.
 - A job gets the environment of its caller, plus `MENISK_JOB` and a limit on the threads and the workers of
   test runners and linters, which start one per core by default. The installed command is a binary compiled by `setup.sh`, without the `.env` of the folder; an
   edit of the sources reaches the agents on the next `setup.sh apply`, and `setup.sh doctor` says when the
@@ -166,7 +183,12 @@ The files must still be the same at the end. The key does not hold what git igno
 - A priority job that asks for a check already in the queue waits for that run, at the place it has.
 - The hook does not see a heavy command behind `bash -c`, a script or a variable. It is there
   for habit, not against a wish to go around it: memory pressure still holds the queue back.
-- The `run` table keeps 10 runs of every command ever run, and never forgets a command: it grows slowly.
+- The `run` table keeps 10 runs of every command ever run, and never forgets a command: it grows slowly (2,916
+  rows for 1,600 commands on 17 Dec 2026). It has no date, and the binary installed before `history` still writes
+  to it, so only the next change of schema, once that one is gone, can give it an age and let it forget.
+- The sleep of the Mac counts in the waits and run times of `menisk history`; only the time limit leaves it out.
+- The history of a job that died with its wrapper, or was freed after its time limit by another process, is not
+  written: only the process that ended a job knows how it ended.
 
 ### A rule of `rules.json`
 

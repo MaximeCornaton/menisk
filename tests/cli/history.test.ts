@@ -1,0 +1,194 @@
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { join } from "node:path";
+import type { Day } from "../../src/domain/history.ts";
+import { until } from "../until.ts";
+import { TestMachine } from "./machine.ts";
+
+setDefaultTimeout(60_000);
+
+const RULE = { why: "reason", cost: 1, timeout: 5, cached: false };
+const RULES = [
+  { ...RULE, class: "check", match: "check\\.js", cached: true },
+  { ...RULE, class: "plain", match: "^/bin/sh" },
+];
+
+let machine: TestMachine;
+beforeEach(() => {
+  machine = new TestMachine(RULES);
+});
+afterEach(() => machine.stop());
+
+const run = (...args: string[]) => machine.result(machine.menisk("run", ...args));
+const sh = (script: string) => ["--", "/bin/sh", "-c", script];
+/** Holds 60 MB for a second: long enough to be measured, whatever the load. */
+const HOLDS = `${process.execPath} -e 'globalThis.h = Buffer.alloc(60 * 1024 ** 2, 1); await Bun.sleep(1000)'`;
+const day = async (...args: string[]): Promise<Day> =>
+  JSON.parse((await machine.result(machine.menisk("history", "--json", ...args))).output);
+const queueDb = () => join(machine.home, ".menisk", "queue.db");
+const table = <T>(query: string, write = false): T[] => {
+  const db = new Database(queueDb(), write ? undefined : { readonly: true });
+  try {
+    return db.query(query).all() as T[];
+  } finally {
+    db.close();
+  }
+};
+/** Cancels the whole transaction that writes it, as a full disk does. */
+const refuseHistory = () => {
+  const db = new Database(queueDb());
+  db.run(
+    "create trigger refuse before insert on history begin select raise(rollback, 'database or disk is full'); end",
+  );
+  db.close();
+};
+
+describe("what a finished job leaves", () => {
+  test("the whole row of a job: class, lane, wait, run time, peak, estimate, end", async () => {
+    await run("--cost", "0.2", ...sh(HOLDS));
+    const [row] = table<Record<string, number | string>>("select * from history");
+    expect(row).toMatchObject({ class: "plain", lane: "small", outcome: "passed", estimate: 0.2 });
+    expect(row?.ran).toBeGreaterThanOrEqual(1000);
+    expect(row?.ran).toBeLessThan(5000);
+    expect(row?.peak).toBeGreaterThan(0.05);
+    expect(row?.waited).toBeLessThan(5000);
+    expect(row?.at).toBeGreaterThan(Date.now() - 20_000);
+    expect(Object.keys(row ?? {})).not.toContain("queued_at");
+  });
+
+  test("how it ended, whatever its exit code or its end", async () => {
+    // 0.1 GB is a small job on any machine.
+    await run("--cost", "0.1", ...sh("exit 0"));
+    await run("--cost", "0.1", ...sh("exit 3"));
+    await run("--cost", "0.1", "--timeout", "0.01", ...sh("sleep 60"));
+    expect(table("select outcome, lane, estimate from history order by id")).toMatchObject([
+      { outcome: "passed", lane: "small", estimate: 0.1 },
+      { outcome: "failed", lane: "small" },
+      { outcome: "time limit", lane: "small" },
+    ]);
+    // A job that ended before its first measure has shown no peak: never a peak of 0.
+    expect(table("select count(*) as n from history where peak = 0")).toEqual([{ n: 0 }]);
+  });
+
+  test("how long it waited behind another, which is not how long it ran", async () => {
+    const holder = machine.menisk("run", "--cost", "1000", ...sh("sleep 2"));
+    await until(async () => (await machine.status()).lanes[1]?.running.length === 1);
+    await run("--cost", "1000", ...sh("sleep 0.5"));
+    await holder.exited;
+    const [waiter] = table<{ waited: number; ran: number }>(
+      "select waited, ran from history order by id desc limit 1",
+    );
+    expect(waiter?.waited).toBeGreaterThan(800);
+    expect(waiter?.ran).toBeGreaterThanOrEqual(500);
+    expect(waiter?.ran).toBeLessThan((waiter?.waited ?? 0) + 500);
+    expect(waiter?.ran).toBeLessThan(2500);
+  });
+
+  test("a stop on request is remembered as a stop", async () => {
+    const stopped = machine.menisk("run", ...sh("echo start >> $LOG; sleep 60"));
+    await until(() => machine.logged().length === 1);
+    stopped.kill("SIGTERM");
+    await stopped.exited;
+    expect(table("select outcome from history")).toEqual([{ outcome: "stopped" }]);
+  });
+
+  test("a pass that answered is counted, with the time the check usually takes", async () => {
+    const check = ["--", "bun", "check.js", "pass"];
+    await run(...check);
+    await run(...check);
+    const { total, classes } = await day();
+    expect(total).toMatchObject({ runs: 1, kept: 1 });
+    expect(total.saved).toBeGreaterThan(0);
+    expect(classes).toMatchObject([{ class: "check", runs: 1, kept: 1 }]);
+  });
+});
+
+describe("a history that cannot be written, as on a full disk", () => {
+  beforeEach(async () => {
+    await run(...sh("exit 0"));
+    refuseHistory();
+  });
+
+  test("a check answered by a pass still exits 0, and says so", async () => {
+    const check = ["--", "bun", "check.js", "pass"];
+    const first = await run(...check);
+    const again = await run(...check);
+    expect([first.code, again.code]).toEqual([0, 0]);
+    expect(first.errors).toContain("not recorded this job in its history");
+    expect(again.errors).toContain("already passed on this content");
+    expect(again.errors).toContain("not recorded this job in its history");
+    expect(machine.logged()).toHaveLength(1);
+  });
+
+  test("the end of a job still frees its place and teaches its estimate", async () => {
+    const { code, errors } = await run(...sh(`${HOLDS}; exit 4`));
+    expect(code).toBe(4);
+    expect(errors).toContain("not recorded this job in its history");
+    const { lanes } = await machine.status();
+    expect(lanes.flatMap((lane) => [...lane.running, ...lane.waiting])).toEqual([]);
+    expect(table("select passed from run where passed = 0")).toEqual([{ passed: 0 }]);
+  });
+});
+
+describe("menisk history", () => {
+  test("says there is nothing before anything ran", async () => {
+    const { output, code } = await machine.result(machine.menisk("history"));
+    expect({ output, code }).toEqual({ output: "No command in the last 24 hours.\n", code: 0 });
+    expect(table("select name from sqlite_master where name = 'history'")).toHaveLength(1);
+  });
+
+  test("answers in text a person reads", async () => {
+    await run(...sh("exit 0"));
+    const { output } = await machine.result(machine.menisk("history"));
+    expect(output).toContain("Last 24 hours: 1 commands ran, 0 not run because they had passed");
+    expect(output).toContain("waited 0:00 in the median");
+    expect(output).toMatch(/LANE\s+RUNS\s+WAIT 50%/);
+    expect(output).toMatch(/plain\s+1/);
+  });
+
+  test("tells what the passes saved and how long they waited, in machine time", async () => {
+    const check = ["--", "bun", "check.js", "pass"];
+    await run(...check);
+    await run(...check);
+    const { output } = await machine.result(machine.menisk("history"));
+    expect(output).toMatch(
+      /1 not run because they had passed, about \d+:\d\d of machine time saved/,
+    );
+    expect(output).toContain("passes answered after 0:00 in the median");
+  });
+
+  test("--days reaches back as far as asked, and no farther", async () => {
+    await run(...sh("exit 0"));
+    table(
+      `insert into history (at, task, class, lane, outcome, waited, ran, peak, estimate)
+       values (${Date.now() - 30 * 3_600_000}, 't', 'old', 'small', 'passed', 0, 1, 0.1, 0.1)`,
+      true,
+    );
+    const classes = async (...args: string[]) =>
+      (await day(...args)).classes.map((one) => one.class).sort();
+    expect(await classes()).toEqual(["plain"]);
+    expect(await classes("--days", "2")).toEqual(["old", "plain"]);
+  });
+
+  test("asks for no more than what is kept", async () => {
+    const { errors, code } = await machine.result(machine.menisk("history", "--days", "8"));
+    expect({ code, errors }).toEqual({
+      code: 2,
+      errors: "menisk: --days takes at most 7, what is kept\n",
+    });
+  });
+
+  test("on a busy database, says so in a line", async () => {
+    const holder = new Database(queueDb(), { create: true });
+    holder.run("pragma journal_mode = wal");
+    holder.run("begin exclusive");
+    try {
+      const { errors, code } = await machine.result(machine.menisk("history"));
+      expect(errors).not.toContain("at ");
+      expect({ code, errors }).toEqual({ code: 2, errors: "menisk: the queue is busy\n" });
+    } finally {
+      holder.run("rollback");
+      holder.close();
+    }
+  });
+});

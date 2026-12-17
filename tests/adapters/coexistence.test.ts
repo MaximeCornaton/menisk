@@ -1,0 +1,115 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
+import { OldMenisk } from "./queue-store-v1.ts";
+
+// The installed menisk is replaced one process at a time: dozens of the old one and the new one
+// use the same ~/.menisk/queue.db, in both directions, for as long as the old ones live.
+
+let folder: string;
+let path: string;
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  path = join(folder, "queue.db");
+});
+afterEach(() => rmSync(folder, { recursive: true }));
+
+const job = (task: string): NewJob => ({
+  pid: 1,
+  born: "then",
+  session: 100,
+  class: "tests",
+  task,
+  line: "run",
+  folder: "/",
+  content: null,
+  priority: false,
+  defaultCost: 1,
+  givenCost: null,
+  timeout: 30,
+  queuedAt: 10,
+});
+
+const ended = (task: string) => ({
+  task,
+  class: "tests",
+  lane: "small" as const,
+  outcome: "passed" as const,
+  waited: 5,
+  ran: 100,
+  peak: 0.4,
+  estimate: 0.5,
+});
+
+test("an old process writes after the new one changed the file", () => {
+  const old = new OldMenisk(path);
+  const id = old.queue("old task", 10);
+  old.start(id, 20);
+
+  const fresh = new QueueStore(path);
+  fresh.transaction(() => fresh.remember(ended("new task"), Date.now()));
+  // The old schema runs again on a file that holds a table it does not know.
+  const later = new OldMenisk(path);
+  later.finish(id, "old task", 2, true, "content");
+  later.finish(later.queue("old task", 30), "old task", 2, true);
+
+  expect(fresh.transaction(() => fresh.runs("old task"))).toEqual([
+    { peak: 2, passed: true },
+    { peak: 2, passed: true },
+  ]);
+  expect(fresh.transaction(() => fresh.hasPassed("content", 6))).toBe(true);
+  expect(fresh.finishedSince(0)).toHaveLength(1);
+  for (const one of [old, later]) one.close();
+  fresh.close();
+});
+
+test("a job queued by the old one is started and finished by the new one, and the reverse", () => {
+  const old = new OldMenisk(path);
+  const fresh = new QueueStore(path);
+  const byOld = old.queue("by old", 10);
+  const byNew = fresh.add(job("by new"));
+
+  expect(fresh.transaction(() => fresh.waiting().map((one) => one.task))).toEqual([
+    "by old",
+    "by new",
+  ]);
+  expect(old.waiting().map((one) => one.task)).toEqual(["by old", "by new"]);
+  fresh.transaction(() => fresh.start(byOld, "small", 1, 20));
+  old.start(byNew, 21);
+  expect(old.running().map((one) => one.id)).toEqual([byOld, byNew]);
+  expect(fresh.transaction(() => fresh.running().map((one) => one.id))).toEqual([byOld, byNew]);
+
+  fresh.transaction(() => {
+    fresh.remove(byOld);
+    fresh.saveRun("by old", { peak: 1, passed: true });
+    fresh.remember(ended("by old"), Date.now());
+  });
+  old.finish(byNew, "by new", 2, true);
+  expect(old.runs("by old")).toEqual([{ peak: 1, passed: 1 }]);
+  expect(fresh.transaction(() => fresh.runs("by new"))).toEqual([{ peak: 2, passed: true }]);
+  expect(fresh.jobs()).toEqual([]);
+  old.close();
+  fresh.close();
+});
+
+test("the old one still keeps 10 runs per command, and the new one does not lose its history to it", () => {
+  const fresh = new QueueStore(path);
+  fresh.transaction(() => fresh.remember(ended("task"), Date.now()));
+  const old = new OldMenisk(path);
+  for (let n = 0; n < 12; n++) old.finish(old.queue("task", n), "task", n, true);
+  expect(old.runs("task")).toHaveLength(10);
+  expect(fresh.finishedSince(0)).toHaveLength(1);
+  old.close();
+  fresh.close();
+});
+
+test("a new file opened by the new one is read by the old one", () => {
+  const fresh = new QueueStore(path);
+  fresh.transaction(() => fresh.remember(ended("task"), Date.now()));
+  fresh.close();
+  const old = new OldMenisk(path);
+  expect(old.waiting()).toEqual([]);
+  old.close();
+});

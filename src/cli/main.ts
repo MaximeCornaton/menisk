@@ -22,6 +22,7 @@ const help: Load = async () => printed((await import("./help.ts")).help);
 const COMMANDS: Record<string, Load> = {
   run: async () => (await import("./run.ts")).run,
   status: async () => printed((await import("./status.ts")).status),
+  history: async () => printed((await import("./history.ts")).history),
   explain: async () => printed((await import("./explain.ts")).explain),
   tokens: async () => printed((await import("./tokens.ts")).tokens),
   hook: async () => (await import("./hook.ts")).hook,
