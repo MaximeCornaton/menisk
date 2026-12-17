@@ -20,7 +20,7 @@ describe("site", () => {
   // The page shows what the program does because it runs its rules; it depends on nothing else.
   test.each(files)("$name imports only the site and the domain", ({ name, source }) => {
     for (const [, target = ""] of source.matchAll(/\bfrom "([^"]+)"/g)) {
-      const path = normalize(join("site", dirname(name), target));
+      const path = normalize(join("site", dirname(name), target)).replaceAll("\\", "/");
       expect(target.startsWith(".") && /^(site|src\/domain)\//.test(path)).toBe(true);
     }
   });

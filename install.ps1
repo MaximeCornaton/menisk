@@ -41,7 +41,7 @@ function Get-Sha256($Path) {
 
 function Install-Menisk {
   $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
-  if ($cpu -ne 'AMD64') { Stop-Install "there is no program for Windows on $cpu: Menisk runs on Windows x64" }
+  if ($cpu -ne 'AMD64') { Stop-Install "there is no program for Windows on ${cpu}: Menisk runs on Windows x64" }
   if (-not $env:MENISK_BASE_URL -and -not $Base.StartsWith('https://')) { Stop-Install 'the address of the program is not https' }
 
   # Downloaded beside its place, so that the last step is a rename on the same disk.
