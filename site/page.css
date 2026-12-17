@@ -152,28 +152,24 @@ header .page {
   font: var(--text-brand);
 }
 nav {
-  --around: 12px;
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
-  /* The words are on the edges of the page, not the light around them */
-  margin-inline: calc(-1 * var(--around));
+  gap: 0 var(--space-4);
   font: var(--text-small);
   color: var(--soft);
 }
-/* Under the pointer, the light of the glass rises behind the word */
+/* Under the pointer, a line draws itself under the word */
 nav a {
-  padding: 8px var(--around);
-  border-radius: var(--round-1);
-  background: linear-gradient(var(--glass), var(--glass)) bottom / 100% 0 no-repeat;
+  padding-block: var(--space-2);
+  background: linear-gradient(var(--accent), var(--accent)) 0 calc(100% - 6px) / 0 2px no-repeat;
   white-space: nowrap;
   transition:
     color var(--quick),
-    background-size var(--quick);
+    background-size var(--line-draws);
 }
 nav a:hover,
 nav a:focus-visible {
-  background-size: 100% 100%;
+  background-size: 100% 2px;
   color: var(--ink);
 }
 
