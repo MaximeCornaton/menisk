@@ -11,7 +11,7 @@ interface Group {
 }
 
 /** Measured on 4,042 commands, for a hundred of them. */
-export const BIG: Group[] = [
+const BIG: Group[] = [
   { cubes: 1, memory: 7.1, rows: 1 },
   { cubes: 1, memory: 4.1, rows: 1 },
   { cubes: 3, memory: 1.9, rows: 2 },
@@ -20,7 +20,7 @@ const SMALL: Group[] = [
   { cubes: 11, memory: 0.83, rows: 3 },
   { cubes: 84, memory: 0.09, rows: 7 },
 ];
-export const BIG_NAMES: Command[] = ["build", "tsc", "jest", "vitest", "eslint"];
+const BIG_NAMES: Command[] = ["build", "tsc", "jest", "vitest", "eslint"];
 
 /** Units of the drawing. */
 const WIDTH = 1100;

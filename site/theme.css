@@ -31,11 +31,6 @@
   --night: #004885;
   --abyss: #032648;
 
-  /* The body of a Mac */
-  --bezel: #010f1e;
-  --metal: #c9d4e1;
-  --metal-edge: #9aa9bc;
-
   /* Cubes: the face, its edge in the shade, its reflection */
   --violet: #8a72f7;
   --violet-edge: #6649ca;
@@ -62,6 +57,7 @@
   --text-heading: 700 46px / 50px var(--display);
   --text-figure: 700 34px / 42px var(--display);
   --text-name: 700 22px / 28px var(--display);
+  --text-step: 700 19px / 25px var(--display);
   --text-brand: 700 26px / 1 var(--display);
   --text-lead: 500 20px / 32px var(--sans);
   --text-body: 500 18px / 29px var(--sans);
@@ -101,7 +97,6 @@
   --soft: #a9c3de;
   --line: #1f4a76;
   --glass: #0c3761;
-  --free: #1b4f82;
   --far-wave: var(--water);
 }
 
