@@ -29,7 +29,6 @@ dd {
 }
 h1 {
   font: var(--text-title);
-  letter-spacing: -0.01em;
   white-space: pre-line;
 }
 h2 {
@@ -37,6 +36,10 @@ h2 {
 }
 h3 {
   font: var(--text-name);
+}
+h1,
+h2 {
+  letter-spacing: -0.02em;
 }
 h1,
 h2,
@@ -175,7 +178,7 @@ nav a:hover,
 /* First screen */
 #hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 500px;
+  grid-template-columns: minmax(0, 1fr) 580px;
   gap: var(--space-4);
   align-items: center;
   padding-top: var(--space-6);
@@ -188,6 +191,10 @@ nav a:hover,
 }
 #hero .command {
   margin-top: var(--space-5);
+}
+#hero p.small {
+  margin-top: var(--space-3);
+  font: var(--text-small);
 }
 .command {
   display: flex;
@@ -206,7 +213,8 @@ nav a:hover,
 #hero .command code {
   width: 49ch;
 }
-.command button {
+.command button,
+.typed button {
   flex: none;
   min-height: 44px;
   padding-inline: var(--space-3);
@@ -215,27 +223,118 @@ nav a:hover,
   color: var(--paper);
 }
 
-/* How it works: one scene on one ground */
+/* A terminal */
+.terminal {
+  position: relative;
+  border-radius: var(--round-2);
+  background: var(--paper);
+  color: var(--ink);
+  font: var(--text-code);
+  box-shadow: var(--shadow);
+}
+.terminal .bar {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  color: var(--soft);
+}
+.terminal .lines {
+  padding: var(--space-3);
+}
+.terminal p {
+  text-wrap: wrap;
+}
+
+/* How it works: agents at work, and the queue over them */
+.stage {
+  position: relative;
+  margin-top: var(--space-6);
+  padding: var(--space-5) var(--space-5) 0;
+  border-radius: 28px;
+  background: var(--glass);
+}
+.sea {
+  position: absolute;
+  inset: 58% 0 0;
+  border-radius: 0 0 28px 28px;
+  background: var(--glass-3);
+}
+.sea .meniscus {
+  height: 56px;
+  fill: var(--glass-3);
+}
+.agents {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+.agents .terminal svg {
+  position: absolute;
+  right: var(--space-4);
+  top: -20px;
+  transition: rotate var(--settle);
+}
+.agents .waiting svg {
+  rotate: 12deg;
+}
+.agents .thinking svg {
+  opacity: 0;
+}
+.agents .says {
+  padding-left: 2ch;
+  color: var(--soft);
+}
+.agents .waiting .says {
+  color: var(--waits);
+}
+.queue-window {
+  position: relative;
+  width: min(760px, 100%);
+  margin: var(--space-4) auto 0;
+  translate: 0 var(--space-5);
+}
+.queue-window .lines {
+  min-height: 208px;
+}
+.queue-window table {
+  width: 100%;
+  margin-top: var(--space-2);
+  border-spacing: 0;
+  text-align: left;
+}
+.queue-window th {
+  font-weight: 500;
+  color: var(--soft);
+}
+.queue-window td {
+  padding-block: 3px;
+}
+.queue-window td:first-child {
+  width: 9ch;
+  color: var(--runs);
+}
+.queue-window .waiting td:first-child {
+  color: var(--waits);
+}
+.queue-window td svg {
+  display: inline-block;
+  margin-right: 1ch;
+  vertical-align: -4px;
+}
+.queue-window span {
+  color: var(--soft);
+}
+#how .note {
+  margin-top: calc(var(--space-5) + var(--space-3));
+  text-align: center;
+}
 #how ol {
   display: grid;
-  grid-template: auto auto auto / var(--columns);
-  margin-top: var(--space-6);
-}
-/* Drawings end on one ground, names start on one line. */
-#how li {
-  display: grid;
-  grid-template-rows: subgrid;
-  grid-row: span 3;
-}
-#how li svg {
-  align-self: end;
-  width: 100%;
-}
-#how h3 {
-  margin-top: var(--space-4);
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-5);
+  margin-top: var(--space-5);
 }
 #how li p {
-  max-width: 31ch;
   margin-top: var(--space-1);
   color: var(--soft);
   font: var(--text-note);
@@ -341,8 +440,25 @@ nav a:hover,
 }
 
 /* Install */
-#install .command {
-  margin-top: var(--space-5);
+#install .terminal {
+  margin-top: var(--space-6);
+}
+.typed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+.typed code::before {
+  content: "$ ";
+  color: var(--soft);
+}
+.typed code {
+  overflow-wrap: anywhere;
+}
+#install .terminal p {
+  color: var(--soft);
 }
 #install ul {
   display: grid;
@@ -380,9 +496,6 @@ footer p {
     width: min(400px, 100%);
     margin-inline: auto;
   }
-  #how li p {
-    padding-right: var(--space-3);
-  }
   #install ul {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -400,14 +513,21 @@ footer p {
     gap: var(--space-5);
   }
   #how ol,
-  #how li {
-    display: block;
+  .agents {
+    grid-template-columns: minmax(0, 1fr);
   }
-  #how li + li {
-    margin-top: var(--space-6);
+  /* Room for the longest answer: a window never grows under the reader. */
+  .agents .says {
+    min-height: 2lh;
   }
-  #how li svg {
-    width: min(100%, var(--width));
+  .stage {
+    padding: var(--space-4) var(--space-2) 0;
+    border-radius: var(--round-2);
+  }
+  .queue-window th:nth-child(3),
+  .queue-window td:nth-child(3),
+  .queue-window span {
+    display: none;
   }
   nav a:not(:last-child) {
     display: none;

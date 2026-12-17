@@ -11,9 +11,13 @@ export const en = {
   hero: {
     title: "Your Mac has 16 GB.\nYour agents don’t know that.",
     lead: "Menisk weighs every command and starts it when there is room. Otherwise, it waits.",
+    where: "For Claude Code, on macOS and Linux.",
   },
   how: {
     title: "Menisk queues them for you.",
+    lead: "Four agents, one Mac of 16 GB. Each command goes through the queue, and the queue answers the agent where it works.",
+    note: "Made-up commands, the real rules of Menisk, eight times faster than life.",
+    done: "Done",
     steps: [
       ["It weighs", "It remembers the most memory each command needed lately."],
       ["It makes them wait", "Big ones form one queue. Small ones have their own."],
@@ -42,7 +46,7 @@ export const en = {
   },
   install: {
     title: "Install it.",
-    lead: "macOS and Linux. No account, nothing else to install first.",
+    lead: "No account, and nothing else to install first. This is what it prints.",
     facts: [
       ["It adds one line", "to your Claude Code settings. Nothing else is touched."],
       ["Nothing runs in the background.", "Each command checks the queue, then leaves."],

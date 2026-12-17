@@ -1,3 +1,4 @@
+import { whileSeen } from "../dom.ts";
 import { type Command, drawCube, MEMORY, type Pose, sideOf } from "../draw/cube.ts";
 import { draw, ink, set } from "../draw/svg.ts";
 import { CENTRE, drawGlass, FOOT, halfAt, levelOf, RIM, RIM_HALF } from "./glass.ts";
@@ -274,28 +275,4 @@ export function playScene(svg: Element): (written: (memory: number) => string) =
     glass.read(written);
     paint();
   };
-}
-
-/** Calls `frame` while the element is on the screen and the reader accepts movement. */
-function whileSeen(element: Element, frame: (elapsed: number) => void): void {
-  const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  let seen = false;
-  let asked = 0;
-  let last = 0;
-  const ask = () => {
-    if (!asked && seen && !calm.matches) asked = requestAnimationFrame(run);
-  };
-  const run = (time: number) => {
-    asked = 0;
-    // A tab that comes back does not play what it missed.
-    frame(Math.min(50, time - last));
-    last = time;
-    ask();
-  };
-  calm.addEventListener("change", ask);
-  new IntersectionObserver(([entry]) => {
-    seen = entry?.isIntersecting ?? false;
-    last = performance.now();
-    ask();
-  }).observe(element);
 }

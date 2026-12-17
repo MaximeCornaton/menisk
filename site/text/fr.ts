@@ -17,9 +17,13 @@ export const fr: Text = {
   hero: {
     title: "Votre Mac a 16\u00a0Go.\nVos agents ne le savent pas.",
     lead: "Menisk pèse chaque commande et la lance quand il y a la place. Sinon, elle attend.",
+    where: "Pour Claude Code, sur macOS et Linux.",
   },
   how: {
     title: "Menisk fait la queue à leur place.",
+    lead: "Quatre agents, un Mac de 16\u00a0Go. Chaque commande passe par la file, et la file répond à l’agent là où il travaille.",
+    note: "Commandes inventées, vraies règles de Menisk, huit fois plus vite que la réalité.",
+    done: "Fini",
     steps: [
       ["Il pèse", "Il retient le maximum de mémoire que chaque commande a pris récemment."],
       ["Il fait attendre", "Les grosses forment une file. Les petites ont la leur."],
@@ -47,7 +51,7 @@ export const fr: Text = {
   },
   install: {
     title: "Installez-le.",
-    lead: "macOS et Linux. Pas de compte, rien d’autre à installer avant.",
+    lead: "Pas de compte, rien d’autre à installer avant. Voici ce qu’il affiche.",
     facts: [
       ["Il ajoute une ligne", "à vos réglages Claude Code. Rien d’autre n’est touché."],
       ["Rien ne tourne en arrière-plan.", "Chaque commande regarde la file, puis s’en va."],

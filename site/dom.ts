@@ -36,3 +36,32 @@ export function offer(
   box.replaceChildren(...buttons);
   choose(chosen);
 }
+
+/** Calls `frame` while the element is on the screen and the reader accepts movement. */
+export function whileSeen(element: Element, frame: (elapsed: number) => void): void {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  let seen = false;
+  let asked = 0;
+  let last = 0;
+  const ask = () => {
+    if (!asked && seen && !calm.matches) asked = requestAnimationFrame(run);
+  };
+  const run = (time: number) => {
+    asked = 0;
+    // A tab that comes back does not play what it missed.
+    frame(Math.min(50, time - last));
+    last = time;
+    ask();
+  };
+  calm.addEventListener("change", ask);
+  new IntersectionObserver(([entry]) => {
+    seen = entry?.isIntersecting ?? false;
+    last = performance.now();
+    ask();
+  }).observe(element);
+}
+
+/** A window of a terminal: its name, then its lines. */
+export function terminal(name: string, ...lines: Node[]): HTMLElement {
+  return make("div.terminal", make("div.bar", name), make("div.lines", ...lines));
+}

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import { simulate } from "../site/simulation.ts";
 import { en } from "../site/text/en.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -28,5 +29,18 @@ describe("site", () => {
     const page = files.find(({ name }) => name === "index.html")?.source ?? "";
     const sections = [...page.matchAll(/<section id="([^"]+)"/g)].map((one) => one[1]);
     expect(Object.keys(en.nav)).toEqual(sections.map(String));
+  });
+
+  test("its agents stay within the machine, and each of them gets its turn", () => {
+    const { agents, capacity, advance } = simulate({ memory: 16, cores: 10 });
+    const ran = new Set<string>();
+    for (let second = 0; second < 3600; second++) {
+      advance(1);
+      const running = agents.filter(({ state }) => state === "running");
+      const used = running.reduce((sum, { job }) => sum + job.cost, 0);
+      expect(used).toBeLessThanOrEqual(capacity.large.memory);
+      for (const { folder, job } of running) ran.add(`${folder} ${job.command}`);
+    }
+    expect(ran.size).toBe(10);
   });
 });
