@@ -24,8 +24,10 @@ const BIG_NAMES: Command[] = ["build", "tsc", "jest", "vitest", "eslint"];
 
 /** Units of the drawing. */
 const WIDTH = 1100;
-const HEIGHT = 440;
-const PIVOT = { x: WIDTH / 2, y: 322 };
+const HEIGHT = 404;
+/** Nothing stands higher: only what falls comes from above. */
+const TOP = 40;
+const PIVOT = { x: WIDTH / 2, y: 306 };
 const ARM = 290;
 /** Top of both plates when they weigh the same. */
 const PLATE = 236;
@@ -85,7 +87,7 @@ function pile(
 
 /** Five commands on one side, ninety-five on the other: the beam leans by what each side weighs. */
 export function drawBalance(): SVGSVGElement {
-  const svg = draw("svg", { viewBox: `0 0 ${WIDTH} ${HEIGHT}`, "aria-hidden": "true" });
+  const svg = draw("svg", { viewBox: `0 ${TOP} ${WIDTH} ${HEIGHT - TOP}`, "aria-hidden": "true" });
   const floor = HEIGHT - 22;
   draw("ellipse", { cx: PIVOT.x, cy: floor + 8, rx: 190, ry: 11, fill: ink("glass") }, svg);
 
@@ -109,7 +111,7 @@ export function drawBalance(): SVGSVGElement {
 
   const plates = ([-1, 1] as const).map((way) => {
     const plate = draw("g", {}, svg);
-    draw("rect", { x: -7, y: 6, width: 14, height: 84, rx: 4, fill: ink("glass-3") }, plate);
+    draw("rect", { x: -7, y: 6, width: 14, height: 68, rx: 4, fill: ink("glass-3") }, plate);
     const dish = { x: -PLATE_HALF, width: 2 * PLATE_HALF, height: 16, rx: 8 };
     draw("rect", { ...dish, y: 5, fill: ink("glass-3") }, plate);
     draw("rect", { ...dish, y: 0, fill: ink("glass-2") }, plate);

@@ -271,7 +271,8 @@ to put before a heavy command, `menisk run --` by default.
 - It runs the rules it shows. The agents of "How it works" and the machine of "Your memory" go through the program's
   own `admit` and `capacityOf`: the site imports `src/domain` and nothing else of the program, so a rule that changes
   there changes on the page.
-- `site/theme.css` is the only file that names a colour, a size of text, a distance or a duration. The colours of the
+- `site/theme.css` is the only file that names a colour, a size of text, a distance or a duration. A colour with two
+  values has them side by side, `light-dark(day, night)`: the page follows the system, or the choice made in the footer. The colours of the
   logo are in `logo.svg`, which is also the icon of the tab and cannot read the theme.
 - The area of a cube is the memory of its command. The hundred cubes on the balance are measured, the commands
   elsewhere are made up, and the page says so.

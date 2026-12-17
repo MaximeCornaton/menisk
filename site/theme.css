@@ -12,24 +12,33 @@
   src: url("./fonts/nunito.woff2") format("woff2");
 }
 
+/* Two values mean by day and by night. The page follows the system, or what the reader chose. */
 :root {
+  color-scheme: light dark;
+
   /* Text and paper */
-  --paper: #fff;
-  --ink: #14213d;
-  --soft: #53607a;
-  --line: #e3e8f0;
-  --mist: #f3f7fc;
+  --paper: light-dark(#fff, #07172a);
+  --ink: light-dark(#14213d, #eaf2fb);
+  --soft: light-dark(#53607a, #9db3cc);
+  --line: light-dark(#e3e8f0, #1b3552);
+  --mist: light-dark(#f3f7fc, #0d2239);
 
   /* Glass and water, from the lightest to the darkest: one hue, even steps */
-  --glass: #e1eefe;
-  --glass-2: #c5dffd;
-  --glass-3: #a1c8f4;
-  --sky: #8dc2fe;
-  --water: #51a2f8;
-  --deep: #1d85e5;
+  --glass: light-dark(#e1eefe, #123253);
+  --glass-2: light-dark(#c5dffd, #3a6ea8);
+  --glass-3: light-dark(#a1c8f4, #234d7c);
+  --sky: light-dark(#8dc2fe, #6db0f7);
+  --water: light-dark(#51a2f8, #2f86e2);
+  --deep: light-dark(#1d85e5, #1565b5);
   --brand: #036ec5;
   --night: #004885;
   --abyss: #032648;
+
+  /* A reflection, a box in a drawing and its edge, the memory of the system */
+  --shine: #fff;
+  --card: light-dark(#fff, #17375a);
+  --card-edge: light-dark(#c5dffd, #0a1f37);
+  --system: light-dark(#14213d, #56708f);
 
   /* Cubes: the face, its edge in the shade, its reflection */
   --violet: #8a72f7;
@@ -78,7 +87,9 @@
   --margin: 28px;
 
   /* The shadow of a window, from a light above the page */
-  --shadow: 0 1px 2px rgb(3 38 72 / 0.12), 0 12px 32px -8px rgb(3 38 72 / 0.28);
+  --shadow:
+    0 1px 2px light-dark(rgb(3 38 72 / 0.12), rgb(0 0 0 / 0.4)),
+    0 12px 32px -8px light-dark(rgb(3 38 72 / 0.28), rgb(0 0 0 / 0.6));
 
   --round-1: 9px;
   --round-2: 14px;
@@ -88,6 +99,13 @@
   --settle: 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
   /* Between two things that arrive one after the other */
   --stagger: 10ms;
+}
+
+[data-light="day"] {
+  color-scheme: light;
+}
+[data-light="night"] {
+  color-scheme: dark;
 }
 
 /* The same names under water: what is inside needs to know nothing of it. */
@@ -102,15 +120,15 @@
 
 /* A window is paper, even under water. The one of Menisk is dark, even on paper. */
 .terminal {
-  --paper: #fff;
-  --ink: #14213d;
-  --soft: #64728c;
-  --line: #e6ebf2;
-  --waits: #b84a00;
-  --runs: #04794e;
+  --paper: light-dark(#fff, #1d4268);
+  --ink: light-dark(#14213d, #eaf2fb);
+  --soft: light-dark(#64728c, #aec4dc);
+  --line: light-dark(#e6ebf2, #2f5a86);
+  --waits: light-dark(#b84a00, #ffb454);
+  --runs: light-dark(#04794e, #3ddc9f);
 }
 .terminal.dark {
-  --paper: #0a2038;
+  --paper: light-dark(#0a2038, #030d19);
   --ink: #e8f1fb;
   --soft: #8fabc9;
   --line: #1d3a59;

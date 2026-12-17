@@ -45,10 +45,10 @@ export interface Glass {
 function drawMarks(marks: number[], numbered: boolean, svg: Element, scale = 1): void {
   for (const mark of marks) {
     const [x, y] = [CENTRE - halfAt(levelOf(mark)) + WALL + 8, levelOf(mark)];
-    const fine = { stroke: ink("night"), "stroke-width": 1.5, opacity: 0.5 };
+    const fine = { stroke: ink("ink"), "stroke-width": 1.5, opacity: 0.5 };
     draw("path", { d: `M${x} ${y}h12`, ...fine }, svg);
     if (!numbered) continue;
-    const number = { x: x + 17, y: y + 4.5, "font-size": 13, fill: ink("night"), opacity: 0.6 };
+    const number = { x: x + 17, y: y + 4.5, "font-size": 13, fill: ink("ink"), opacity: 0.7 };
     draw("text", number, svg).textContent = String(mark * scale);
   }
 }
@@ -79,7 +79,7 @@ export function drawGlass(svg: Element, scale: number): Glass {
   draw("path", { d: side, fill: ink("glass-3") }, svg);
   const [outer, inner] = [RIM_HALF, RIM_HALF - WALL];
   const front = `M${CENTRE - outer} ${RIM}A${outer} 20 0 0 0 ${CENTRE + outer} ${RIM}L${CENTRE + inner} ${RIM}A${inner} 14 0 0 1 ${CENTRE - inner} ${RIM}Z`;
-  draw("path", { d: front, fill: ink("paper"), opacity: 0.85 }, svg);
+  draw("path", { d: front, fill: ink("shine"), opacity: 0.85 }, svg);
   const outside = draw("g", {}, svg);
   const pointer = draw("path", { stroke: ink("ink"), "stroke-width": 1.5 }, svg);
   const reading = draw("text", { x: -54, "font-size": 19, fill: ink("ink") }, svg);

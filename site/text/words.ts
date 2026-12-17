@@ -1,3 +1,4 @@
+import { kept } from "../kept.ts";
 import { en } from "./en.ts";
 import { fr } from "./fr.ts";
 
@@ -15,7 +16,6 @@ export interface Words extends Text {
 const TEXTS: Record<Language, Text> = { en, fr };
 /** Each language by its own name. */
 export const LANGUAGES: Record<Language, string> = { en: "English", fr: "Français" };
-const KEPT = "menisk-language";
 
 export function wordsIn(language: Language): Words {
   const percent = new Intl.NumberFormat(language, { style: "percent" });
@@ -32,20 +32,7 @@ export function wordsIn(language: Language): Words {
 
 /** What the reader chose, else what the browser speaks. */
 export function firstLanguage(): Language {
-  const kept = storage()?.getItem(KEPT);
-  if (kept === "en" || kept === "fr") return kept;
+  const chosen = kept("language");
+  if (chosen === "en" || chosen === "fr") return chosen;
   return navigator.language.startsWith("fr") ? "fr" : "en";
-}
-
-export function keepLanguage(language: Language): void {
-  storage()?.setItem(KEPT, language);
-}
-
-/** A browser that refuses cookies throws on the mere name of it. */
-function storage(): Storage | undefined {
-  try {
-    return localStorage;
-  } catch {
-    return undefined;
-  }
 }

@@ -1,12 +1,13 @@
 name: release
 
 # A tag v1.2.3 builds the four programs, tries each on its own system and prepares a DRAFT release:
-# nothing is public until a person publishes it. Every pull request builds and tries the same way,
-# and publishes nothing.
+# nothing is public until a person publishes it. A pull request that changes the install builds and tries the
+# same way, and publishes nothing.
 on:
   push:
     tags: ["v*"]
   pull_request:
+    paths: [install.sh, .github/workflows/release.yml]
 
 permissions:
   contents: read

@@ -9,3 +9,13 @@ export function memoryOfVisitor(): number {
   const { deviceMemory = 0 } = navigator as { deviceMemory?: number };
   return deviceMemory > 8 ? deviceMemory : USUAL_MEMORY;
 }
+
+export type Machine = "mac" | "linux" | "windows";
+
+/** What the reader is on, as the browser says; a phone, or a browser that says nothing, is taken for a Mac. */
+export function machineOfVisitor(): Machine {
+  const { userAgent } = navigator;
+  if (/Windows/.test(userAgent)) return "windows";
+  if (/Linux|X11/.test(userAgent) && !/Android/.test(userAgent)) return "linux";
+  return "mac";
+}

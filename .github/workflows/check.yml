@@ -1,8 +1,12 @@
 name: check
+# A pull request is checked on one Linux, and only when it touches the program: on GitHub a minute of a Mac
+# counts for ten. The four systems are checked before a release, or when somebody asks for it.
 on:
-  push:
-    branches: [main]
   pull_request:
+    paths-ignore: ["site/**", "docs/**", "**.md"]
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
 jobs:
   check:
     # The queue asks the system for its processes, its memory and its pressure: macOS and Linux answer
@@ -10,7 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-latest, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
+        machine: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]'
+          || '["macos-latest", "macos-15-intel", "ubuntu-latest", "ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 10
     steps:
