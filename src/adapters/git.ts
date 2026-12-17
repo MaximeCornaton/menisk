@@ -1,0 +1,130 @@
+import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import type { Place } from "../domain/rule.ts";
+import type { Location } from "../domain/task.ts";
+import { NoAnswer } from "./no-answer.ts";
+
+/** Above this, reading the files costs more than it saves. */
+const MOST_FILES = 200;
+/** The header line of `git status` that names the commit. */
+const COMMIT = "# branch.oid ";
+const NO_COMMIT = "(initial)";
+
+/** The folder a command runs in. */
+export interface Folder extends Location {
+  /** The top of its worktree, undefined outside of a repository. */
+  top: string | undefined;
+  place: Place;
+}
+
+/** What a check says something about: a command, on one state of the files. */
+export interface Content {
+  key: string;
+  /** For a person: the commit, and whether the files differ from it. */
+  name: string;
+}
+
+export async function readFolder(path: string): Promise<Folder> {
+  const answer = await git(
+    path,
+    ...["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
+    "--show-prefix",
+  );
+  const [top, repository, inside = ""] = answer?.split("\n") ?? [];
+  return {
+    top,
+    repository,
+    folder: top === undefined ? path : inside,
+    place: {
+      isFolder: (name) => isFolder(resolve(path, name)),
+      repositoryHas: (name) => top !== undefined && existsSync(join(top, name)),
+    },
+  };
+}
+
+/**
+ * Undefined when the files cannot be told: no commit yet, too many of them changed, one that cannot
+ * be read, or another repository inside this one that is not at the commit this one names.
+ */
+export async function contentOf(task: string, top: string): Promise<Content | undefined> {
+  const status = await git(
+    top,
+    ...["status", "--porcelain=v2", "--branch", "-z"],
+    ...["--untracked-files=all", "--ignore-submodules=none", "--no-renames"],
+  );
+  const lines = status?.split("\0") ?? [];
+  const commit = lines.find((line) => line.startsWith(COMMIT))?.slice(COMMIT.length);
+  const changes = lines.filter((line) => line !== "" && !line.startsWith("#"));
+  if (commit === undefined || commit === NO_COMMIT) return undefined;
+  if (changes.length > MOST_FILES || changes.some(hidesFiles)) return undefined;
+
+  const files: (string | Buffer)[] = [];
+  for (const change of changes) {
+    const file = fileAt(join(top, pathOf(change)));
+    if (!file) return undefined;
+    files.push(change, ...file);
+  }
+  const state = changes.length === 0 ? "clean" : `working copy ${hash(...files).slice(0, 8)}`;
+  return { key: hash(task, commit, ...files), name: `${commit.slice(0, 10)}, ${state}` };
+}
+
+/**
+ * A line of `git status --porcelain=v2`: `? <path>` for an untracked file, else fields and a path:
+ * 8 of them when it changed (`1 ...`), 10 when a merge left it in conflict (`u ...`).
+ */
+function pathOf(change: string): string {
+  const fields = { "?": 1, "1": 8, u: 10 }[change[0] ?? ""];
+  if (fields === undefined) throw new Error(`unknown line of git status: ${change}`);
+  return change.split(" ").slice(fields).join(" ");
+}
+
+/**
+ * Another repository, whose own files git does not list: untracked (it ends with a slash), or a
+ * submodule (`S...` in the third field) with another commit, changes or new files.
+ */
+function hidesFiles(change: string): boolean {
+  if (change.startsWith("?")) return change.endsWith("/");
+  return /^\S+ \S+ S(?!\.\.\.)/.test(change);
+}
+
+/** Undefined when git refuses. Takes no lock: other agents work in the same repository. */
+async function git(folder: string, ...args: string[]): Promise<string | undefined> {
+  const child = Bun.spawn(["git", "--no-optional-locks", "-C", folder, ...args], {
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "ignore",
+  });
+  const [answer, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+  if (code !== 0) return undefined;
+  // Every question asked here has an answer: nothing must not read as "no change".
+  if (answer === "") throw new NoAnswer(`git ${args[0]} answered nothing`);
+  return answer;
+}
+
+/** Its mode and what it holds, undefined when it is not for us to read or leaves meanwhile. */
+function fileAt(path: string): (string | Buffer)[] | undefined {
+  try {
+    const file = lstatSync(path, { throwIfNoEntry: false });
+    if (!file) return ["gone"];
+    if (file.isSymbolicLink()) return ["link", readlinkSync(path)];
+    return [file.mode.toString(8), file.isFile() ? readFileSync(path) : ""];
+  } catch {
+    return undefined;
+  }
+}
+
+/** The length of each part is in the hash: moving text from one part to the next changes it. */
+function hash(...parts: (string | Buffer)[]): string {
+  const hasher = new Bun.CryptoHasher("sha256");
+  for (const part of parts) hasher.update(`${part.length}:`).update(part);
+  return hasher.digest("hex");
+}
+
+/** Any word of a command may be asked about, even one that cannot be a path. */
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}

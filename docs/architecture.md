@@ -1,0 +1,162 @@
+# Architecture
+
+Menisk fills one machine and one Claude subscription to the limit, and never over it.
+
+## Layers
+
+| Folder | Holds | May import |
+| --- | --- | --- |
+| `src/domain` | The rules: prices, cache rebuilds, usage; what a command is, the order of the queue, who may start. Pure functions, no file, no clock. | nothing |
+| `src/adapters` | The outside world, one file each: Claude Code transcripts, the SQLite databases, processes, the machine, git, the rules file. | domain |
+| `src/app` | One file per use case. | domain, adapters |
+| `src/cli` | Arguments in, text out. | all of them |
+
+`tests/architecture.test.ts` enforces the table, and that nothing here names what belongs to a profile.
+
+Nothing in the repository names a company, a repository or a person: those are facts of a profile, which stays on the
+machine. The same test looks for the words listed in `~/.menisk/private-words.txt`, when the machine has one.
+
+## Queue
+
+- No daemon. Each `menisk run` decides for itself inside one exclusive transaction on
+  `~/.menisk/queue.db`, with one pure function: `admit(waiting, running, machine)` in
+  `src/domain/queue.ts`. Nothing else starts a job. A process asks again every 2 seconds.
+- Two lanes, which do not wait for each other. The lane of a job is never declared: it follows from the
+  memory it needs. Small jobs (up to 1.5 GB) are counted, two at once. Large jobs are weighed: together
+  they use at most the memory of the machine minus 6 GB, and one that needs more runs alone. Only the head
+  of a lane may start, so a large job is never overtaken for ever.
+- Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session
+  is one Claude Code process: its agents share its turns. One never served counts as served when its job
+  arrived, so new sessions do not pass before an old one for ever. When one place is left for both lanes,
+  the priority job has it, then the oldest. `tests/domain/queue.test.ts` simulates a machine that never
+  catches up, at each level of pressure: every job starts after a bounded number of turns. Priority jobs
+  are the exception, they pass as long as they come.
+- A job is expected to need the highest peak of the last 10 runs of the same command, word by word, in the
+  same folder of the same repository (its worktrees share their history). Until 3 of them passed, they may
+  raise what its rule says and never lower it: a run that fails early needed little. A job stopped on
+  request is not counted.
+- Memory is measured. The wrapper reads the footprint of the process tree of its command at once, then
+  every 250 ms. The footprint counts what macOS compressed or swapped; the resident size does not, and
+  showed 0.3 GB for a type-check that needed 4 on a full machine.
+- macOS has the last word. Short of memory, it lets large jobs run one at a time. Out of memory, a job starts
+  only when none runs.
+- Processes and memory are read by calls to macOS (`src/adapters/libproc.ts`, `machine.ts`), never by
+  starting `ps` or `sysctl`: a poll costs a few ms on a full machine, and a synchronous subprocess
+  sometimes loses its output. Git is the only subprocess, asynchronous and outside of any transaction. An
+  answer that is missing is an error (`NoAnswer`), never "nothing runs" or "nothing changed".
+- A job that waits is not lost for one missing answer or a busy database: it asks again at the next turn.
+  When its row is gone, alone or with the whole `queue.db`, it arrives again. Ids start at the time the
+  database was created, so one from a deleted database never names a job of the next.
+- What a command is comes from rules, the first that applies: those of `~/.menisk/rules.json`, then the
+  general ones of `src/domain/default-rules.ts`. The file comes from the profile, and a wrong one stops
+  every job with a message that names the rule. `status` and `explain` say when there is none.
+- A place belongs to the wrapper and to the command it started: each row carries the pid and the start time
+  of both, and a row whose two processes have ended is dropped in the same transaction as the decision. So
+  a wrapper killed outright does not free the memory its command still uses.
+- A place always ends (`src/domain/end-of-place.ts`). While the wrapper lives, its own timer rules, which
+  does not count the sleep of the Mac: at the limit it stops the process tree of its command, TERM then
+  KILL, waits 30 seconds at most for the end, and leaves. Once the wrapper is gone, the next `menisk run` that
+  waits, or `menisk status`, does the same when the limit has passed on the clock. It is the only case where a
+  process stops something that is not its own child: a command this queue started, named by its pid and its
+  start time. Its place is free 30 seconds after the limit even if something survives: macOS still counts
+  that memory, and holds new jobs back.
+- A job inside a job uses the place of its parent. `MENISK_JOB` in its environment names the parent; while
+  that one runs, the inner job starts at once, with its own rule, refusals and time limit. It has no place of
+  its own, on purpose: see the known limits.
+- Once the command runs, its own exit code is what the caller gets. A queue that cannot record it says so on
+  stderr.
+- A job gets the environment of its caller, plus `MENISK_JOB` and a limit on the workers of test runners and
+  linters. The installed command is a binary compiled by `setup.sh`, without the `.env` of the folder; an
+  edit of the sources reaches the agents on the next `setup.sh apply`, and `setup.sh doctor` says when the
+  binary is older. It is signed, checked and run once before it replaces the one in place, and it is the first
+  item of `manifest.tsv`: when it does not build, nothing after it changes.
+
+### What runs beside the queue
+
+`menisk hook` is the PreToolUse hook of Claude Code on Bash, for sessions and their subagents. It has no list of
+its own: `heavyCommands` asks the queue's rules and history.
+
+- It refuses a command that is direct (`isDirect`) and that the queue would run as a large job, or refuse. It
+  never allows and never rewrites: without an answer, Claude Code decides as if there were no hook. Small jobs
+  stay free. A command no rule describes is refused only once its own runs have measured it large.
+- `nice` and `timeout` in front of a command do not hide it, and the reason leaves them out: the queue gives a job
+  its priority and its limit. What only the shell can compute (`$f`) is taken for one test file, the cheapest.
+- The reason is all an agent needs to go on: what the command needs, and what to put before it (`caller`).
+- A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`,
+  quotes, substitutions and here-documents. A line it cannot read holds no command. After a `cd` to a folder
+  only the shell can tell, general rules apply, without those of a repository nor any history.
+- In doubt the command passes. Claude Code ignores every exit code but 2, so
+  the setting turns any failure into 1, also that of an older or a broken binary. The
+  database is opened for reading and waited for 50 ms, and Claude Code gives up after 2 seconds.
+- It runs before every Bash call, so code is loaded only by the command that needs it (`src/cli/main.ts`, and
+  `--splitting` in `setup.sh`): about 15 ms for most lines, 40 ms for one that holds a direct command.
+
+### What a pass is worth
+
+The same check on the same content runs once: a second caller waits for the first, and a pass is kept for one
+day. `--fresh` runs it anyway, and a check that fails takes its pass back. Three conditions, all allow lists:
+
+- Its rule says it is a check (`cached`). The general rules look at the command, never at any other word of
+  the line: `pnpm lint` is a check, `pnpm lint-prod-db`, `bun scripts/lint.ts` and `vitest run src/lint` are
+  not. `tsc` and `tsgo` are checks with `--noEmit` only: otherwise they write files.
+- The command is direct (`isDirect` in `src/domain/command-line.ts`): a known checker or script runner, with or
+  without `env`, no shell anywhere, no option that moves it (`-C`, `--cwd`, `--dir`, `--prefix`), no path
+  outside of where it runs, no argument that holds a whole command. Anything else runs each time.
+- The files can be told (`contentOf` in `src/adapters/git.ts`): the commit, then every changed or untracked
+  file with its mode and its text. They cannot when a submodule differs from its commit, when another
+  repository lies untracked inside this one, when a changed file cannot be read, or when more than 200 files
+  changed. The command then runs, and nothing is kept.
+
+The files must still be the same at the end. The key does not hold what git ignores (installed dependencies,
+`.env`), nor the variables of the caller: this is why a pass lives one day only.
+
+### Known limits
+
+- A job inside a job that is left in the background outlives the place of its parent, and several inside the
+  same parent are not counted. Memory pressure still holds back new jobs.
+- A job that ran while `queue.db` was deleted is not counted until it ends. Memory pressure covers it too.
+- A priority job that asks for a check already in the queue waits for that run, at the place it has.
+- The hook does not see a heavy command behind `bash -c`, a script or a variable. It is there
+  for habit, not against a wish to go around it: memory pressure still holds the queue back.
+- The `run` table keeps 10 runs of every command ever run, and never forgets a command: it grows slowly.
+
+### A rule of `rules.json`
+
+`{"caller": "...", "rules": [...]}`. The rules are tried in order. `caller` is optional: what the hook tells agents
+to put before a heavy command, `menisk run --` by default.
+
+| Field | Meaning |
+| --- | --- |
+| `class` | Its name, shown by `menisk explain` and `menisk status`. |
+| `why` | The reason, shown by `menisk explain` and when the command is refused. |
+| `match` | A regular expression on the command line. |
+| `onlyFiles` | Optional. Applies only when the targets, after what `match` found, are all files, at least one matching this expression. |
+| `repositoryHas` | Optional. Applies only in a repository whose top folder holds this path. |
+| `cost` | GB, until the command has been measured enough. |
+| `timeout` | Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped. |
+| `cached` | Whether it is a check, whose pass is kept when the command is direct. |
+| `refused` | Optional. `unless-allowed` (`--allow-refused` runs it) or `always`. |
+
+## Tokens
+
+- One unit: dollars at API prices (`src/domain/prices.ts`), so models can be compared. On a subscription
+  it measures consumption, not a bill. A model without a known price is counted apart, never as free.
+  The 1.1x price of US-only inference is not applied.
+- Transcripts stay the source of truth. `~/.menisk/usage.db` is an index of counts and titles, built by
+  reading only what was added since the last run. Deleting it loses nothing that the transcripts still hold.
+- A rebuild is context the cache already held and that is paid again at the write price, 25 to 40 times
+  the read price on the current Opus and Sonnet. A subagent's cache lives 5 minutes, a main session's
+  one hour, so an agent that waits longer than its cache pays its whole context again.
+- Settings of Claude Code answer most of it, so Menisk adds no mechanism of its own. They are in the definition
+  of each type of agent, in the profile, because the best values depend on the agent and on the workspace:
+  - `autoCompactWindow: 250000`. Each call reads the whole context again, and without a ceiling an agent
+    grew to a million tokens: 62% of what subagents cost came from calls above 200k.
+  - `experimental.cacheTtl: 1h`. Writing the cache then costs 2x the input price instead of 1.25x, which pays
+    only for agents that wait between 5 minutes and an hour. Agents that build do, reviewers do not.
+  - `disallowedTools` with the MCP servers an agent does not use: the names of their tools leave its context.
+    1,300 names weighed 9,400 tokens on every call.
+  - `omitClaudeMd: true`, and a prompt that says which rules to read before touching a repository. The rules and
+    the memory index weighed 13,000 tokens on every call, useful or not.
+  An agent started at 49,000 tokens on average in the week to 17 Dec 2026. The first two settings, replayed on
+  that week, take general-purpose agents from $3,658 to $2,285. A replay assumes that a compacted agent needs no
+  extra work: compare with `menisk tokens --by type`.

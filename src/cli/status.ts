@@ -1,0 +1,72 @@
+import { parseArgs } from "node:util";
+import { QueueStore } from "../adapters/queue-store.ts";
+import {
+  type JobStatus,
+  type LaneStatus,
+  type QueueStatus,
+  queueStatus,
+} from "../app/queue-status.ts";
+import { type Pressure, SMALL_JOBS } from "../domain/queue.ts";
+import { duration, gigabytes } from "./format.ts";
+import { rulesNotice } from "./machine-rules.ts";
+import { meniskFile } from "./menisk-file.ts";
+
+const LINE_WIDTH = 140;
+
+export const STATUS_HELP = `menisk status [--json]
+  What runs and what waits, in the order it will be served.`;
+
+export async function status(args: string[]): Promise<string> {
+  const { values } = parseArgs({ args, options: { json: { type: "boolean", default: false } } });
+  const store = new QueueStore(meniskFile("queue.db"));
+  try {
+    const report = await queueStatus(store);
+    const notice = rulesNotice();
+    if (values.json) return JSON.stringify({ ...report, notice });
+    return [render(report), notice].filter(Boolean).join("\n");
+  } finally {
+    store.close();
+  }
+}
+
+const PRESSURE: Record<Pressure, string[]> = {
+  normal: [],
+  warning: ["macOS is short of memory: large jobs run one at a time"],
+  critical: ["macOS is out of memory: a job starts only when none runs"],
+};
+
+export function render({ budget, pressure, lanes }: QueueStatus): string {
+  const limits = { small: String(SMALL_JOBS), large: gigabytes(budget) };
+  const lines = lanes.flatMap(({ lane, running, waiting }) => [
+    `${lane} jobs, ${limits[lane]} at once`,
+    ...laneRows({ lane, running, waiting }),
+  ]);
+  return [...lines, ...PRESSURE[pressure]].join("\n");
+}
+
+function laneRows({ running, waiting }: LaneStatus): string[] {
+  if (running.length + waiting.length === 0) return ["  empty"];
+  return [
+    row("", "RAN", "WAITED", "NEEDS", "USES", "SESSION", "COMMAND"),
+    ...running.map((job) => jobRow("RUN", duration(job.ran), gigabytes(job.used), job)),
+    ...waiting.map((job) => jobRow("WAIT", "", "", job)),
+  ];
+}
+
+function jobRow(state: string, ran: string, used: string, job: JobStatus): string {
+  const line = job.line.replaceAll(/\s+/g, " ").slice(0, LINE_WIDTH);
+  const command = `${job.priority ? "(priority) " : ""}${line}  [${job.folder}]`;
+  const needs = gigabytes(job.estimate);
+  return row(state, ran, duration(job.waited), needs, used, String(job.session), command);
+}
+
+const row = (
+  state: string,
+  ran: string,
+  waited: string,
+  needs: string,
+  used: string,
+  session: string,
+  command: string,
+) =>
+  `  ${state.padEnd(4)} ${ran.padStart(8)} ${waited.padStart(8)} ${needs.padStart(8)} ${used.padStart(8)} ${session.padStart(8)}  ${command}`;

@@ -1,0 +1,98 @@
+import { expect, setDefaultTimeout, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import { thisProcess } from "../../src/adapters/processes.ts";
+import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
+import { waitForTurn } from "../../src/app/wait-for-turn.ts";
+import { until } from "../until.ts";
+
+// A turn is asked every 2 seconds.
+setDefaultTimeout(30_000);
+
+/** Fails the first time it is asked, as a busy database does. */
+class FailsOnce extends QueueStore {
+  #problem: Error | undefined;
+
+  constructor(problem: Error) {
+    super(":memory:");
+    this.#problem = problem;
+  }
+
+  override transaction<T>(work: () => T): T {
+    const problem = this.#problem;
+    this.#problem = undefined;
+    if (problem) throw problem;
+    return super.transaction(work);
+  }
+}
+
+const job = (given: Partial<NewJob> = {}): NewJob => ({
+  ...thisProcess(),
+  session: 1,
+  class: "other",
+  task: "task",
+  line: "true",
+  folder: "/",
+  content: null,
+  priority: false,
+  defaultCost: 1,
+  givenCost: null,
+  timeout: 1,
+  queuedAt: Date.now(),
+  ...given,
+});
+
+function wait(store: QueueStore, said: string[], stopped = new Promise<void>(() => {})) {
+  const waiting = { store, stopped, say: (text: string) => said.push(text) };
+  return waitForTurn({ job: job(), parent: undefined, fresh: false }, waiting);
+}
+
+test("a turn without an answer is said, then asked again", async () => {
+  const said: string[] = [];
+  const turn = await wait(new FailsOnce(new NoAnswer("the queue is busy")), said);
+  expect(turn.outcome).toBe("started");
+  expect(said).toEqual(["the queue is busy, trying again"]);
+});
+
+test.each(["its row", "the whole database"])("a waiter arrives again without %s", async (lost) => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const path = join(folder, "queue.db");
+  const other = new QueueStore(path);
+  // Neither fits beside the other.
+  const large = job({ defaultCost: 1000 });
+  other.transaction(() => other.start(other.add(large), "large", 1000, Date.now()));
+
+  const store = new QueueStore(path);
+  const said: string[] = [];
+  const turn = waitForTurn(
+    { job: large, parent: undefined, fresh: false },
+    { store, stopped: new Promise(() => {}), say: (text) => said.push(text) },
+  );
+  await until(() => said.length === 1);
+  const [first] = other.transaction(() => other.waiting());
+  if (lost === "its row") {
+    other.transaction(() => {
+      for (const { id } of other.jobs()) other.remove(id);
+    });
+  } else {
+    rmSync(path);
+  }
+
+  expect(await turn).toMatchObject({ outcome: "started" });
+  const running = store.transaction(() => store.running());
+  expect(running).toMatchObject([{ startedAt: expect.any(Number), cost: 1000 }]);
+  expect(running[0]?.id).toBeGreaterThan(first?.id ?? Number.POSITIVE_INFINITY);
+  for (const one of [store, other]) one.close();
+  rmSync(folder, { recursive: true });
+});
+
+test("a stop is heard while nothing answers", async () => {
+  const store = new FailsOnce(new NoAnswer("the queue is busy"));
+  expect(await wait(store, [], Promise.resolve())).toEqual({ outcome: "stopped" });
+});
+
+test("a bug is not waited out", async () => {
+  expect(wait(new FailsOnce(new Error("bug")), [])).rejects.toThrow("bug");
+});

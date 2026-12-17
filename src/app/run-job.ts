@@ -1,0 +1,108 @@
+import { contentOf } from "../adapters/git.ts";
+import { identityOf, launch, thisProcess } from "../adapters/processes.ts";
+import { JOB_VARIABLE } from "../domain/queue.ts";
+import { isRefused, type Rule } from "../domain/rule.ts";
+import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
+import { knownCommand } from "./known-command.ts";
+import { type Supervised, supervise } from "./supervise.ts";
+import { type Waiting, waitForTurn } from "./wait-for-turn.ts";
+
+/** The exit codes a shell gives for a refused command, a time limit and a stop. */
+const REFUSED = 2;
+const TOO_LONG = 124;
+const STOPPED = 143;
+
+export interface JobRequest {
+  command: readonly string[];
+  folder: string;
+  env: Environment;
+  session: number;
+  priority: boolean;
+  allowRefused: boolean;
+  /** Runs even when a pass is kept. */
+  fresh: boolean;
+  /** GB, in place of the estimate. */
+  cost: number | undefined;
+  /** Minutes, in place of the limit of its rule. */
+  timeout: number | undefined;
+}
+
+export interface Queue extends Waiting {
+  rules: readonly Rule[];
+}
+
+/** Runs a command when the machine has room for it, and gives its exit code. */
+export async function runJob(request: JobRequest, queue: Queue): Promise<number> {
+  const { command, env } = request;
+  const { store, stopped, say } = queue;
+  const { rule, task, checks } = await knownCommand(command, request.folder, queue.rules);
+  if (isRefused(rule, request.allowRefused)) {
+    say(`refused, ${rule.why}`);
+    return REFUSED;
+  }
+
+  const readContent = async () => (checks === undefined ? undefined : contentOf(task, checks));
+  const content = await readContent();
+  const line = command.join(" ");
+  const job = {
+    ...thisProcess(),
+    session: request.session,
+    class: rule.class,
+    task,
+    line,
+    folder: request.folder,
+    content: content?.key ?? null,
+    priority: request.priority,
+    defaultCost: rule.cost,
+    givenCost: request.cost ?? null,
+    timeout: request.timeout ?? rule.timeout,
+    queuedAt: Date.now(),
+  };
+  const parent = env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined;
+  const turn = await waitForTurn({ job, parent, fresh: request.fresh }, queue);
+  if (turn.outcome === "stopped") return STOPPED;
+  if (turn.outcome === "passed") {
+    say(`already passed on this content (${content?.name}), not run again (--fresh runs it)`);
+    return 0;
+  }
+  const id = turn.outcome === "started" ? turn.id : undefined;
+
+  const child = launch(limitedCommand(command), {
+    ...limitedEnvironment(env),
+    [JOB_VARIABLE]: String(id ?? parent),
+  });
+  // Before anything else: killed in between, this process would leave a command without a place.
+  await record(say, () => {
+    const identity = identityOf(child.pid);
+    if (id !== undefined && identity) store.transaction(() => store.holdFor(id, identity));
+  });
+  const result = await supervise(child, job.timeout, stopped);
+  await record(say, async () => {
+    const run = { peak: result.peak, passed: hasPassed(result) };
+    // Files changed during the wait or the run: the pass says nothing of what was asked.
+    const proven = run.passed && content && (await readContent())?.key === content.key;
+    store.transaction(() => {
+      if (id !== undefined) store.remove(id);
+      // Stopped on request, a job has not shown what it needs.
+      if (result.end !== "stopped" && run.peak > 0) store.saveRun(task, run);
+      if (proven) store.savePass(content.key, Date.now());
+      if (content && hasFailed(result)) store.forgetPass(content.key);
+    });
+  });
+  if (result.end === "exited") return result.exitCode;
+  if (result.end === "stopped") return STOPPED;
+  say(`stopped after ${job.timeout} min (--timeout allows more): ${line}`);
+  return TOO_LONG;
+}
+
+/** Once the command runs, its own result is what the caller gets, whatever the queue does. */
+async function record(say: Queue["say"], work: () => void | Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch (error) {
+    say(`the queue has not recorded this job: ${error instanceof Error ? error.message : error}`);
+  }
+}
+
+const hasPassed = (result: Supervised) => result.end === "exited" && result.exitCode === 0;
+const hasFailed = (result: Supervised) => result.end === "exited" && result.exitCode !== 0;

@@ -1,0 +1,32 @@
+# Menisk
+
+Fills one machine and one Claude subscription to the limit, never over it. Read `docs/architecture.md`
+before changing anything: it holds the layers, the decisions and their reasons.
+
+## Before adding anything
+
+1. **Measure first.** A change starts from a figure and ends with the same figure measured again.
+2. **The cheapest thing that works wins:** a setting of Claude Code or macOS, then less code, then code. Never a
+   second mechanism for something that has one.
+3. Every byte an agent reads and every millisecond of a command that runs on each call is a cost. Messages to
+   agents are one line.
+
+## Code
+
+- One rule has one home and one test. Before writing a rule, look for it in `src/domain`.
+- `src/domain` is pure: no file, no clock, no process. The outside world is in `src/adapters`, one file each.
+  `tests/architecture.test.ts` enforces the layers; a new kind of mistake gets a new guard there.
+- Nothing names a company or a repository: those facts are data of the profile.
+- Nothing is tuned for one Mac: a limit is computed from what macOS says of the machine (memory, cores, pressure).
+- Small files with one job, names that say what things are. A comment gives a reason the code cannot show.
+- No switch, no option nobody asked for, no dead code, no runtime dependency.
+- A fix that opens a new hole means the design is wrong: change the design.
+- In doubt, Menisk lets the work pass: a bug here must never block an agent.
+
+## Before merging
+
+- `bun run check` is green (lint, types, tests). A fixed bug has a test that fails without the fix.
+- What decides who runs, stops a process or skips a check is attacked by a reviewer with a fresh context first.
+- `docs/architecture.md` and `README.md` say what is true now.
+- Install with `setup.sh apply` (dry run), then `--yes`. `setup.sh capture` copies the machine over the repository:
+  read `git diff` after it.

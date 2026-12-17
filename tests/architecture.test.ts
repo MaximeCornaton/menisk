@@ -1,0 +1,60 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, normalize } from "node:path";
+
+const SRC = join(import.meta.dir, "..", "src");
+const files = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+  .filter((name) => name.endsWith(".ts"))
+  .map((name) => ({ name, source: readFileSync(join(SRC, name), "utf8") }));
+
+/** What each layer may import, besides itself. The domain holds the rules and touches nothing. */
+const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
+  domain: { layers: [], runtime: false },
+  adapters: { layers: ["domain"], runtime: true },
+  app: { layers: ["domain", "adapters"], runtime: false },
+  cli: { layers: ["domain", "adapters", "app"], runtime: true },
+};
+
+describe("architecture", () => {
+  test.each(files)("$name imports only the layers below it", ({ name, source }) => {
+    const layer = name.split("/")[0] ?? "";
+    const allowed = ALLOWED[layer];
+    if (!allowed) throw new Error(`${layer} is not a layer`);
+    for (const [, target = ""] of source.matchAll(/\b(?:from |import\()"([^"]+)"/g)) {
+      if (target.startsWith(".")) {
+        const imported = normalize(join(dirname(name), target)).split("/")[0];
+        expect([layer, ...allowed.layers]).toContain(imported ?? "");
+      } else {
+        expect({ target, allowed: allowed.runtime }).toEqual({ target, allowed: true });
+      }
+    }
+  });
+
+  // Bun.spawnSync loses the output of a command now and then, and blocks the process it runs in.
+  test.each(files)("$name starts no process synchronously", ({ source }) => {
+    expect(source).not.toMatch(/(spawn|exec|execFile)Sync/);
+  });
+
+  // What to look for is itself private: the list is on the machine, never here.
+  test("nothing names what belongs to a profile", async () => {
+    const list = join(homedir(), ".menisk", "private-words.txt");
+    if (!existsSync(list)) return;
+    const words = readFileSync(list, "utf8").split("\n").filter(Boolean);
+    const ROOT = join(SRC, "..");
+    const tracked = await new Response(
+      Bun.spawn(["git", "-C", ROOT, "ls-files", "-z"], { stdout: "pipe" }).stdout,
+    ).text();
+    const author = await new Response(
+      Bun.spawn(["git", "-C", ROOT, "config", "user.email"], { stdout: "pipe" }).stdout,
+    ).text();
+    const texts = tracked
+      .split("\0")
+      .filter((name) => name && existsSync(join(ROOT, name)))
+      .map((name) => [name, `${name}\n${readFileSync(join(ROOT, name), "utf8")}`] as const);
+    const named = [...texts, ["the author of the commits", author] as const].filter(([, text]) =>
+      words.some((word) => text.toLowerCase().includes(word.toLowerCase())),
+    );
+    expect(named.map(([name]) => name)).toEqual([]);
+  });
+});

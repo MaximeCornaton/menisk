@@ -1,0 +1,236 @@
+import type { Database } from "bun:sqlite";
+import { REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
+import { PASS_LIFE } from "../domain/pass.ts";
+import type { ProcessIdentity } from "../domain/processes.ts";
+import type { Lane } from "../domain/queue.ts";
+import { isBusy, isDeleted, openDatabase, readDatabase } from "./database.ts";
+import { NoAnswer } from "./no-answer.ts";
+
+const SCHEMA = `
+  create table if not exists job (
+    id integer primary key autoincrement, pid integer not null, born text not null,
+    session integer not null, class text not null, task text not null, line text not null,
+    folder text not null, content text, priority integer not null, default_cost real not null,
+    given_cost real, timeout real not null, queued_at integer not null, started_at integer, cost real,
+    command_pid integer, command_born text
+  ) strict;
+  -- An id names one job for ever, also when the file is deleted while jobs wait and run: those of
+  -- the next database start above, at the time of its creation.
+  insert into sqlite_sequence (name, seq)
+    select 'job', cast(unixepoch('subsec') * 1000 as integer)
+    where not exists (select 1 from sqlite_sequence where name = 'job');
+  create table if not exists served (
+    lane text not null, session integer not null, at integer not null, primary key (lane, session)
+  ) strict;
+  create table if not exists run (
+    id integer primary key autoincrement, task text not null, peak real not null,
+    passed integer not null
+  ) strict;
+  create index if not exists run_task on run (task);
+  create table if not exists pass (content text primary key, at integer not null) strict;
+`;
+
+const JOB_COLUMNS = `
+  id, pid, born, session, class, task, line, folder, content, priority,
+  default_cost as defaultCost, given_cost as givenCost, timeout, queued_at as queuedAt,
+  started_at as startedAt, command_pid as commandPid, command_born as commandBorn`;
+
+/** Its own identity is the one of the `menisk run` that waits for it. */
+export interface NewJob extends ProcessIdentity {
+  session: number;
+  class: string;
+  /** Jobs of one task share their memory history. */
+  task: string;
+  line: string;
+  folder: string;
+  /** What a pass of this job would prove, null when a pass is not kept. */
+  content: string | null;
+  priority: boolean;
+  defaultCost: number;
+  givenCost: number | null;
+  /** Minutes of run time. */
+  timeout: number;
+  queuedAt: number;
+}
+
+export interface StoredJob extends NewJob {
+  id: number;
+  /** Epoch milliseconds, null while it waits. */
+  startedAt: number | null;
+  /** The command itself, null until it is started. */
+  command: ProcessIdentity | null;
+}
+
+export interface StoredRunningJob extends StoredJob {
+  startedAt: number;
+  cost: number;
+}
+
+type Row<J extends StoredJob> = Omit<J, "priority" | "command"> & {
+  priority: number;
+  commandPid: number | null;
+  commandBorn: string | null;
+};
+
+function jobOf<J extends StoredJob>({ priority, commandPid, commandBorn, ...row }: Row<J>) {
+  const command =
+    commandPid === null || commandBorn === null ? null : { pid: commandPid, born: commandBorn };
+  return { ...row, priority: priority === 1, command };
+}
+
+/** The state of the queue: the jobs that live now, and what past ones taught. */
+export class QueueStore {
+  readonly #path: string;
+  #opened: Database | undefined;
+
+  constructor(path: string) {
+    this.#path = path;
+  }
+
+  /** Opened by the first transaction, which says when the database is busy. */
+  get #db(): Database {
+    this.#opened ??= openDatabase(this.#path, SCHEMA);
+    return this.#opened;
+  }
+
+  /**
+   * One process at a time: what is read inside stays true until the end. When the file was deleted,
+   * the next transaction opens a new one.
+   */
+  transaction<T>(work: () => T): T {
+    try {
+      return this.#db.transaction(work).exclusive();
+    } catch (error) {
+      if (isBusy(error)) throw new NoAnswer("the queue is busy", { cause: error });
+      if (!isDeleted(error)) throw error;
+      this.close();
+      throw new NoAnswer("the queue was deleted", { cause: error });
+    }
+  }
+
+  add(job: NewJob): number {
+    const { lastInsertRowid } = this.#db
+      .query(
+        `insert into job (pid, born, session, class, task, line, folder, content, priority,
+           default_cost, given_cost, timeout, queued_at)
+         values ($pid, $born, $session, $class, $task, $line, $folder, $content, $priority,
+           $defaultCost, $givenCost, $timeout, $queuedAt)`,
+      )
+      .run({ ...job, priority: job.priority ? 1 : 0 });
+    return Number(lastInsertRowid);
+  }
+
+  jobs(): StoredJob[] {
+    return this.#db.query<Row<StoredJob>, []>(`select ${JOB_COLUMNS} from job`).all().map(jobOf);
+  }
+
+  waiting(): StoredJob[] {
+    return this.#db
+      .query<Row<StoredJob>, []>(
+        `select ${JOB_COLUMNS} from job where started_at is null order by id`,
+      )
+      .all()
+      .map(jobOf);
+  }
+
+  running(): StoredRunningJob[] {
+    return this.#db
+      .query<Row<StoredRunningJob>, []>(
+        `select ${JOB_COLUMNS}, cost from job where started_at is not null order by id`,
+      )
+      .all()
+      .map(jobOf);
+  }
+
+  isWaiting(id: number): boolean {
+    return this.#db.query("select 1 from job where id = ? and started_at is null").get(id) !== null;
+  }
+
+  start(id: number, lane: Lane, cost: number, at: number): void {
+    this.#db.query("update job set started_at = ?, cost = ? where id = ?").run(at, cost, id);
+    this.#db
+      .query(
+        `insert or replace into served (lane, session, at)
+         select ?, session, started_at from job where id = ?`,
+      )
+      .run(lane, id);
+  }
+
+  /** The place of a job is also the one of its command, which may outlive its `menisk run`. */
+  holdFor(id: number, command: ProcessIdentity): void {
+    this.#db
+      .query("update job set command_pid = ?, command_born = ? where id = ?")
+      .run(command.pid, command.born, id);
+  }
+
+  /** When this lane last started a job of this session, null if it never did. */
+  servedAt(lane: Lane, session: number): number | null {
+    const row = this.#db
+      .query<{ at: number }, [string, number]>(
+        "select at from served where lane = ? and session = ?",
+      )
+      .get(lane, session);
+    return row?.at ?? null;
+  }
+
+  remove(id: number): void {
+    this.#db.query("delete from job where id = ?").run(id);
+  }
+
+  /** The last runs of a task. */
+  runs(task: string): Run[] {
+    return runsIn(this.#db, task);
+  }
+
+  saveRun(task: string, { peak, passed }: Run): void {
+    this.#db
+      .query("insert into run (task, peak, passed) values (?, ?, ?)")
+      .run(task, peak, passed ? 1 : 0);
+    this.#db
+      .query(
+        `delete from run where task = $task and id not in
+           (select id from run where task = $task order by id desc limit $kept)`,
+      )
+      .run({ task, kept: REMEMBERED_RUNS });
+  }
+
+  hasPassed(content: string, now: number): boolean {
+    const pass = this.#db
+      .query("select 1 from pass where content = ? and at > ?")
+      .get(content, now - PASS_LIFE);
+    return pass !== null;
+  }
+
+  savePass(content: string, now: number): void {
+    this.#db.query("insert or replace into pass (content, at) values (?, ?)").run(content, now);
+    this.#db.query("delete from pass where at <= ?").run(now - PASS_LIFE);
+  }
+
+  forgetPass(content: string): void {
+    this.#db.query("delete from pass where content = ?").run(content);
+  }
+
+  close(): void {
+    this.#opened?.close();
+    this.#opened = undefined;
+  }
+}
+
+/** The last runs of a task, for who must not wait: it fails when the queue is busy or has no file. */
+export function readRuns(path: string, task: string): Run[] {
+  const db = readDatabase(path);
+  try {
+    return runsIn(db, task);
+  } finally {
+    db.close();
+  }
+}
+
+function runsIn(db: Database, task: string): Run[] {
+  return db
+    .query<{ peak: number; passed: number }, [string]>(
+      "select peak, passed from run where task = ? order by id",
+    )
+    .all(task)
+    .map(({ peak, passed }) => ({ peak, passed: passed === 1 }));
+}

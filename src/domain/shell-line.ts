@@ -1,0 +1,219 @@
+import { ASSIGNMENT } from "./command-line.ts";
+
+/** One program started by a shell line. */
+export interface SimpleCommand {
+  /** The program and its arguments, as the shell splits them. What it computes is left as written. */
+  words: readonly string[];
+  /** Where it starts, undefined after a `cd` that cannot be told, as in `cd "$x"`. */
+  folder: Folder;
+}
+
+type Folder = string | undefined;
+
+interface Word {
+  text: string;
+  /** Holds something the shell computes: a variable, the output of a command, a home. */
+  computed: boolean;
+}
+
+/** They stand before a command, and are not one. */
+const KEYWORDS = new Set(["if", "then", "elif", "else", "while", "until", "do", "time", "!", "{"]);
+const SPACE = /[ \t]/;
+/** It ends a word, outside of quotes. */
+const ENDS_WORD = /[\s;&|<>()]/;
+
+/**
+ * The commands of a line started in a folder, those inside `( )` and `$( )` included, without their variables and their
+ * redirections. None when the line cannot be read: a quote or a parenthesis without its end.
+ */
+export function simpleCommands(line: string, folder: string): SimpleCommand[] {
+  const reader = new Reader(line);
+  try {
+    reader.list(folder, undefined);
+    return reader.found;
+  } catch (error) {
+    if (error instanceof Unreadable) return [];
+    throw error;
+  }
+}
+
+function folderAfter(folder: Folder, [to, ...others]: readonly Word[]): Folder {
+  if (!to || to.computed || to.text.startsWith("-") || others.length > 0) return undefined;
+  if (to.text.startsWith("/")) return to.text;
+  return folder && `${folder}/${to.text}`;
+}
+
+class Unreadable extends Error {}
+
+class Reader {
+  readonly found: SimpleCommand[] = [];
+  readonly #line: string;
+  #at = 0;
+  /** The ends of the heredocs whose text starts on the next line. */
+  #heredocs: { end: string; indented: boolean }[] = [];
+
+  constructor(line: string) {
+    this.#line = line;
+  }
+
+  /** Reads commands up to `end`. A `cd` inside parentheses holds until they close. */
+  list(start: Folder, end: ")" | undefined): void {
+    let words: Word[] = [];
+    let folder = start;
+    const endCommand = () => {
+      folder = this.#command(words, folder);
+      words = [];
+    };
+    for (;;) {
+      const next = this.#line[this.#at];
+      if (next === end) {
+        endCommand();
+        this.#at++;
+        return;
+      }
+      if (next === undefined || next === ")") throw new Unreadable();
+      if (this.#skip("\\\n")) continue;
+      if (SPACE.test(next)) this.#at++;
+      else if (next === "#") this.#until("\n");
+      else if (next === "\n") {
+        endCommand();
+        this.#at++;
+        this.#skipHeredocs();
+      } else if (next === "<" || next === ">" || this.#sees("&>")) {
+        // The digit of `2>` was read as a word.
+        if (/(^|\s)\d$/.test(this.#line.slice(Math.max(0, this.#at - 2), this.#at))) words.pop();
+        this.#redirection(folder);
+      } else if (";&|".includes(next)) {
+        endCommand();
+        this.#at++;
+      } else if (next === "(") {
+        this.#at++;
+        // After a word, it is a function or a list of values.
+        if (words.length === 0) this.list(folder, ")");
+        else this.#ignored(folder);
+      } else words.push(this.#word(folder));
+    }
+  }
+
+  /** Keeps a command, and tells the folder of the next one. */
+  #command(words: readonly Word[], folder: Folder): Folder {
+    const start = words.findIndex(({ text }) => !KEYWORDS.has(text) && !ASSIGNMENT.test(text));
+    if (start < 0) return folder;
+    const command = words.slice(start);
+    if (command[0]?.text === "cd") return folderAfter(folder, command.slice(1));
+    this.found.push({ words: command.map(({ text }) => text), folder });
+    return folder;
+  }
+
+  #word(folder: Folder): Word {
+    const word = { text: "", computed: this.#line[this.#at] === "~" };
+    for (;;) {
+      const next = this.#line[this.#at];
+      const start = this.#at;
+      if (this.#skip("$'")) {
+        this.#closing("'");
+        word.text += this.#line.slice(start, this.#at);
+      } else if (this.#skip("'")) {
+        word.text += this.#until("'");
+        this.#at++;
+      } else if (next === '"') {
+        this.#at++;
+        this.#quoted(word, folder);
+      } else if (next === "(" && word.text.endsWith("=")) {
+        this.#at++;
+        this.#ignored(folder);
+      } else if (next === undefined || ENDS_WORD.test(next)) return word;
+      else this.#character(word, next, folder);
+    }
+  }
+
+  #quoted(word: Word, folder: Folder): void {
+    for (;;) {
+      const next = this.#line[this.#at];
+      if (next === undefined) throw new Unreadable();
+      if (next === '"') {
+        this.#at++;
+        return;
+      }
+      this.#character(word, next, folder);
+    }
+  }
+
+  /** One character of a word, or what the shell puts in its place. */
+  #character(word: Word, next: string, folder: Folder): void {
+    const start = this.#at;
+    this.#at++;
+    if (next === "\\") {
+      const escaped = this.#line[this.#at++];
+      if (escaped !== "\n") word.text += escaped ?? "";
+      return;
+    }
+    if (next !== "$" && next !== "`") {
+      word.text += next;
+      return;
+    }
+    word.computed = true;
+    if (next === "`") this.#closing("`");
+    else if (this.#skip("(")) this.list(folder, ")");
+    else if (this.#skip("{")) this.#closing("}");
+    word.text += this.#line.slice(start, this.#at);
+  }
+
+  #redirection(folder: Folder): void {
+    const indented = this.#skip("<<-");
+    const heredoc = indented || (!this.#sees("<<<") && this.#skip("<<"));
+    if (!heredoc) while (/[<>&|]/.test(this.#line[this.#at] ?? "")) this.#at++;
+    if (this.#skip("(")) {
+      this.list(folder, ")");
+      return;
+    }
+    while (SPACE.test(this.#line[this.#at] ?? "")) this.#at++;
+    const target = this.#word(folder);
+    if (heredoc) this.#heredocs.push({ end: target.text, indented });
+  }
+
+  #skipHeredocs(): void {
+    for (const { end, indented } of this.#heredocs.splice(0)) {
+      while (this.#at < this.#line.length) {
+        const line = this.#until("\n");
+        this.#at++;
+        if ((indented ? line.replace(/^\t+/, "") : line) === end) break;
+      }
+    }
+  }
+
+  /** Reads up to the end of parentheses, and keeps no command of what they hold. */
+  #ignored(folder: Folder): void {
+    const kept = this.found.length;
+    this.list(folder, ")");
+    this.found.length = kept;
+  }
+
+  /** Passes the next `end` that no backslash hides. */
+  #closing(end: string): void {
+    while (this.#line[this.#at] !== end) {
+      if (this.#at >= this.#line.length) throw new Unreadable();
+      this.#at += this.#line[this.#at] === "\\" ? 2 : 1;
+    }
+    this.#at++;
+  }
+
+  /** What comes before the next `end`, or before the end of the line when it is a line that ends. */
+  #until(end: "'" | "\n"): string {
+    const found = this.#line.indexOf(end, this.#at);
+    if (found < 0 && end === "'") throw new Unreadable();
+    const text = this.#line.slice(this.#at, found < 0 ? undefined : found);
+    this.#at += text.length;
+    return text;
+  }
+
+  #sees(text: string): boolean {
+    return this.#line.startsWith(text, this.#at);
+  }
+
+  #skip(text: string): boolean {
+    const seen = this.#sees(text);
+    if (seen) this.#at += text.length;
+    return seen;
+  }
+}

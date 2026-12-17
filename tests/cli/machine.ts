@@ -1,0 +1,84 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { QueueStatus } from "../../src/app/queue-status.ts";
+import { createRepository } from "../repository.ts";
+
+export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
+
+/**
+ * A check for the tests, run by `bun check.js`. It fails when its first argument says so or while
+ * $LOG.broken exists, waits for $LOG.gate when asked, and may write the file it checks.
+ */
+const CHECK = `
+const { appendFileSync, existsSync, writeFileSync } = require("node:fs");
+const log = process.env.LOG;
+const does = process.argv[2];
+appendFileSync(log, "checked\\n");
+if (does === "fix") writeFileSync("file.txt", "fixed");
+if (does === "wait") while (!existsSync(log + ".gate")) await Bun.sleep(50);
+process.exit(does === "fail" || existsSync(log + ".broken") ? 3 : 0);
+`;
+
+/** A temporary home with its own queue and rules, and a repository to work in. */
+export class TestMachine {
+  readonly home = mkdtempSync(join(tmpdir(), "menisk-home-"));
+  readonly repository = join(this.home, "repository");
+  /** Outside of the repository: what a job writes in it does not change the content it checks. */
+  readonly log = join(this.home, "log");
+  readonly #started: Bun.Subprocess[] = [];
+
+  constructor(rules: object[] = []) {
+    mkdirSync(join(this.home, ".menisk"));
+    writeFileSync(join(this.home, ".menisk", "rules.json"), JSON.stringify({ rules }));
+    createRepository(this.repository, { "file.txt": "one", "check.js": CHECK });
+  }
+
+  start(program: string[], given: { env?: Record<string, string>; input?: string } = {}) {
+    const child = Bun.spawn(program, {
+      cwd: this.repository,
+      // These tests may run inside a job of the real queue.
+      env: {
+        ...process.env,
+        MENISK_JOB: undefined,
+        HOME: this.home,
+        LOG: this.log,
+        ...given.env,
+      },
+      stdin: new Blob([given.input ?? ""]),
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    this.#started.push(child);
+    return child;
+  }
+
+  menisk(...args: string[]) {
+    return this.start([MAIN, ...args]);
+  }
+
+  async result(child: ReturnType<TestMachine["start"]>) {
+    const [output, errors, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    return { output, errors, code };
+  }
+
+  async status(): Promise<QueueStatus> {
+    return JSON.parse((await this.result(this.menisk("status", "--json"))).output);
+  }
+
+  /** The lines the jobs wrote in $LOG. */
+  logged(): string[] {
+    return existsSync(this.log) ? readFileSync(this.log, "utf8").trim().split("\n") : [];
+  }
+
+  /** Asked to stop, a wrapper takes its own children with it. */
+  async stop(): Promise<void> {
+    for (const child of this.#started) child.kill("SIGTERM");
+    await Promise.all(this.#started.map((child) => child.exited));
+    rmSync(this.home, { recursive: true });
+  }
+}

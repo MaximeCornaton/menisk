@@ -1,0 +1,61 @@
+import { dlopen, FFIType } from "bun:ffi";
+import { NoAnswer } from "./no-answer.ts";
+
+const { i32, u32, u64, ptr } = FFIType;
+const { symbols: libproc } = dlopen("/usr/lib/libproc.dylib", {
+  proc_listallpids: { args: [ptr, i32], returns: i32 },
+  proc_pidinfo: { args: [i32, i32, u64, ptr, i32], returns: i32 },
+  proc_pidpath: { args: [i32, ptr, u32], returns: i32 },
+  proc_pid_rusage: { args: [i32, i32, ptr], returns: i32 },
+});
+
+/** `struct proc_bsdshortinfo` of <sys/proc_info.h>: any process, whoever owns it. */
+const SHORT_INFO = { flavor: 13, size: 64, parent: 4 };
+/** `struct proc_bsdinfo` of <sys/proc_info.h>: only the processes of the same user. */
+const FULL_INFO = { flavor: 3, size: 136, startSeconds: 120, startMicroseconds: 128 };
+/** `struct rusage_info_v0` of <sys/resource.h>. */
+const RUSAGE = { flavor: 0, size: 96, footprint: 72 };
+/** PROC_PIDPATHINFO_MAXSIZE of <sys/proc_info.h>. */
+const LONGEST_PATH = 4096;
+const LITTLE_ENDIAN = true;
+
+/** The pid of every process, those that ended and were not read by their parent included. */
+export function allPids(): Int32Array {
+  // Twice what there is now: a full list may have lost its end.
+  const pids = new Int32Array(2 * Math.max(0, libproc.proc_listallpids(null, 0)));
+  const count = libproc.proc_listallpids(pids, pids.byteLength);
+  if (count <= 0 || count === pids.length) throw new NoAnswer("macOS does not list the processes");
+  return pids.subarray(0, count);
+}
+
+/** Undefined for a process that has ended, even when its parent has not read its exit code yet. */
+export function parentOf(pid: number): number | undefined {
+  return infoOf(pid, SHORT_INFO)?.getUint32(SHORT_INFO.parent, LITTLE_ENDIAN);
+}
+
+/** Epoch microseconds; undefined for a process that has ended, or of another user. */
+export function startOf(pid: number): bigint | undefined {
+  const info = infoOf(pid, FULL_INFO);
+  if (!info) return undefined;
+  const seconds = info.getBigUint64(FULL_INFO.startSeconds, LITTLE_ENDIAN);
+  return seconds * 1_000_000n + info.getBigUint64(FULL_INFO.startMicroseconds, LITTLE_ENDIAN);
+}
+
+/** The file of its program, empty when macOS does not tell. */
+export function pathOf(pid: number): string {
+  const path = new Uint8Array(LONGEST_PATH);
+  return new TextDecoder().decode(path.subarray(0, libproc.proc_pidpath(pid, path, path.length)));
+}
+
+/** Bytes: what Activity Monitor shows. 0 for a process that has ended, which needs nothing. */
+export function footprintOf(pid: number): number {
+  const usage = new Uint8Array(RUSAGE.size);
+  if (libproc.proc_pid_rusage(pid, RUSAGE.flavor, usage) !== 0) return 0;
+  return Number(new DataView(usage.buffer).getBigUint64(RUSAGE.footprint, LITTLE_ENDIAN));
+}
+
+function infoOf(pid: number, { flavor, size }: { flavor: number; size: number }) {
+  const info = new Uint8Array(size);
+  const read = libproc.proc_pidinfo(pid, flavor, 0, info, size);
+  return read === size ? new DataView(info.buffer) : undefined;
+}

@@ -1,0 +1,141 @@
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { knownCommand } from "../../src/app/known-command.ts";
+import { MAIN, TestMachine } from "./machine.ts";
+
+// These tests run real processes, on a machine that may be busy.
+setDefaultTimeout(60_000);
+
+const RULES = [
+  {
+    class: "suite",
+    why: "reason",
+    match: "^bun test$",
+    cost: 1,
+    timeout: 5,
+    cached: false,
+    refused: "unless-allowed",
+  },
+];
+
+let machine: TestMachine;
+let queue: string;
+beforeEach(() => {
+  machine = new TestMachine(RULES);
+  queue = join(machine.home, ".menisk", "queue.db");
+  const store = new QueueStore(queue);
+  store.transaction(() => {});
+  store.close();
+});
+afterEach(() => machine.stop());
+
+const hook = (input: string, env: Record<string, string> = {}) =>
+  machine.result(machine.start([MAIN, "hook"], { input, env }));
+const call = (command: string) =>
+  JSON.stringify({ cwd: machine.repository, tool_name: "Bash", tool_input: { command } });
+const PASSED = { output: "", errors: "", code: 0 };
+
+async function reasonFor(command: string): Promise<string> {
+  const { output, code } = await hook(call(command));
+  const { hookSpecificOutput: answer } = JSON.parse(output);
+  expect([code, answer.hookEventName, answer.permissionDecision]).toEqual([
+    0,
+    "PreToolUse",
+    "deny",
+  ]);
+  return answer.permissionDecisionReason;
+}
+
+test("a heavy command is refused, with what to put before it", async () => {
+  expect(await reasonFor("git status && npx tsc --noEmit | tail -3")).toBe(
+    "`npx tsc --noEmit` needs 4.0 GB: put menisk run -- before it",
+  );
+  const path = join(machine.home, ".menisk", "rules.json");
+  writeFileSync(path, JSON.stringify({ caller: "/tools/heavy.sh", rules: RULES }));
+  expect(await reasonFor("cd $W; npx tsc")).toBe(
+    "`npx tsc` needs 4.0 GB: put /tools/heavy.sh before it",
+  );
+});
+
+test("nice and timeout do not hide it, and are left out of the answer", async () => {
+  expect(await reasonFor("nice -n 5 timeout 600 npx tsc")).toBe(
+    "`npx tsc` needs 4.0 GB: put menisk run -- before it",
+  );
+});
+
+test("one the queue refuses is refused with its reason, whatever it needs", async () => {
+  expect(await reasonFor("bun test; npx tsc")).toBe(
+    "`bun test` is refused: reason\n`npx tsc` needs 4.0 GB: put menisk run -- before it",
+  );
+});
+
+test.each([
+  "git status",
+  "tsc --version",
+  "menisk run -- npx tsc",
+  "/tools/heavy.sh npx tsc",
+  "echo 'npx tsc'",
+  "npx tsc 'unfinished",
+  "bun scripts/unknown.ts",
+  "for f in a b; do npx vitest run $f; done",
+  "timeout 900 $H npx tsc",
+])("passes without a word: %s", async (command) => {
+  expect(await hook(call(command))).toEqual(PASSED);
+});
+
+test("so does a command its own runs have measured small, and one inside a job", async () => {
+  expect(await hook(call("npx tsc"), { MENISK_JOB: "1" })).toEqual(PASSED);
+  expect(await reasonFor("npx tsc")).toContain("4.0 GB");
+  const store = new QueueStore(queue);
+  const { task } = await knownCommand(["npx", "tsc"], machine.repository, []);
+  for (let run = 0; run < 3; run++) store.saveRun(task, { peak: 1, passed: true });
+  store.close();
+  expect(await hook(call("npx tsc"))).toEqual(PASSED);
+});
+
+test("Menisk broken blocks nothing: Claude Code ignores any code but 2", async () => {
+  const broken = async (input: string) => {
+    const { output, errors, code } = await hook(input);
+    expect([output, code]).toEqual(["", 1]);
+    expect(errors).toStartWith("menisk: ");
+  };
+  await broken("not json");
+  await broken("{}");
+  rmSync(queue);
+  await broken(call("npx tsc"));
+  writeFileSync(join(machine.home, ".menisk", "rules.json"), "{");
+  await broken(call("npx tsc"));
+});
+
+describe("the settings of Claude Code", () => {
+  const settings = readFileSync(join(import.meta.dir, "../../claude/settings.json"), "utf8");
+  const [{ matcher, hooks }] = JSON.parse(settings).hooks.PreToolUse;
+  const [{ type, command, timeout }] = hooks;
+
+  /** Runs the command of the setting with this program in place of menisk. */
+  async function withProgram(script: string | undefined) {
+    const program = join(machine.home, ".local", "bin", "menisk");
+    if (script !== undefined) {
+      mkdirSync(dirname(program), { recursive: true });
+      writeFileSync(program, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+    }
+    const line = command.replaceAll("@HOME@", machine.home);
+    return machine.result(machine.start(["/bin/sh", "-c", line], { input: call("npx tsc") }));
+  }
+
+  test("call the hook before each Bash command, and wait 2 seconds at most", async () => {
+    expect([matcher, type, timeout]).toEqual(["Bash", "command", 2]);
+    const { output, code } = await withProgram(`exec "${MAIN}" "$@"`);
+    expect([JSON.parse(output).hookSpecificOutput.permissionDecision, code]).toEqual(["deny", 0]);
+  });
+
+  test.each([
+    ["that does not know the hook", "echo unknown; exit 2"],
+    ["that crashes", "kill -SEGV $$"],
+    ["that is missing", undefined],
+  ])("block nothing with a program %s", async (_, script) => {
+    expect((await withProgram(script)).code).toBe(1);
+  });
+});

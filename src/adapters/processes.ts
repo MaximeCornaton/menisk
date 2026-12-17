@@ -1,0 +1,105 @@
+import type { Process, ProcessIdentity } from "../domain/processes.ts";
+import { descendantsOf } from "../domain/processes.ts";
+import type { NamedProcess } from "../domain/session.ts";
+import type { Environment } from "../domain/workers.ts";
+import { allPids, footprintOf, parentOf, pathOf, startOf } from "./libproc.ts";
+import { NoAnswer } from "./no-answer.ts";
+
+const RECHECK = 200;
+const BYTES_PER_GB = 1024 ** 3;
+
+/** Every process that lives. */
+export function processes(): Process[] {
+  return Array.from(allPids()).flatMap((pid) => {
+    const parent = parentOf(pid);
+    return parent === undefined ? [] : [{ pid, parent }];
+  });
+}
+
+/** Every process that lives, with its program. */
+export function namedProcesses(): NamedProcess[] {
+  return processes().map((process) => ({ ...process, path: pathOf(process.pid) }));
+}
+
+/** When each of these processes started; one that has ended has no entry. */
+export function startTimes(pids: readonly number[]): Map<number, string> {
+  // Read as "they all ended", a macOS that does not answer would start every waiting job at once.
+  if (startOf(process.pid) === undefined) throw new NoAnswer("macOS does not describe processes");
+  return new Map(
+    pids.flatMap((pid) => {
+      const start = startOf(pid);
+      return start === undefined ? [] : [[pid, String(start)]];
+    }),
+  );
+}
+
+export function thisProcess(): ProcessIdentity {
+  // startTimes reads this process, or throws.
+  return identityOf(process.pid) as ProcessIdentity;
+}
+
+/** Undefined when the process has ended. */
+export function identityOf(pid: number): ProcessIdentity | undefined {
+  const born = startTimes([pid]).get(pid);
+  return born === undefined ? undefined : { pid, born };
+}
+
+/**
+ * The memory a process and all those below it need, in GB. The resident size leaves out what macOS
+ * compressed or swapped, so it falls just when the machine is full; the footprint does not.
+ */
+export function memoryOf(processes: readonly Process[], root: number): number {
+  const tree = [root, ...descendantsOf(processes, root).map((process) => process.pid)];
+  return tree.reduce((sum, pid) => sum + footprintOf(pid), 0) / BYTES_PER_GB;
+}
+
+/** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
+export function launch(command: readonly string[], env: Environment): Bun.Subprocess {
+  const child = Bun.spawn(["/usr/bin/nice", "-n", "10", ...command], {
+    stdio: ["inherit", "inherit", "inherit"],
+    env,
+  });
+  // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
+  child.unref();
+  return child;
+}
+
+/**
+ * Asks a process and all those below it to stop, then forces what is left after `grace` ms. Does
+ * nothing when the process has ended, even if its pid is now the one of another.
+ */
+export async function stopTree(root: ProcessIdentity, grace: number): Promise<void> {
+  const tree = [...below(root.pid), root.pid];
+  const born = startTimes(tree);
+  if (born.get(root.pid) !== root.born) return;
+  const left = () => {
+    const now = startTimes(tree);
+    return tree.filter((pid) => now.has(pid) && now.get(pid) === born.get(pid));
+  };
+  signal(tree, "SIGTERM");
+  const deadline = Date.now() + grace;
+  while (left().length > 0 && Date.now() < deadline) await Bun.sleep(RECHECK);
+  signal(
+    left().flatMap((pid) => [...below(pid), pid]),
+    "SIGKILL",
+  );
+}
+
+/** The children before their parent. */
+function below(pid: number): number[] {
+  return descendantsOf(processes(), pid)
+    .map((process) => process.pid)
+    .reverse();
+}
+
+function signal(pids: readonly number[], name: NodeJS.Signals): void {
+  for (const pid of pids) {
+    try {
+      process.kill(pid, name);
+    } catch (error) {
+      // It has ended, or it belongs to another user (a command behind sudo).
+      const code = error instanceof Error && "code" in error ? error.code : undefined;
+      if (code !== "ESRCH" && code !== "EPERM") throw error;
+    }
+  }
+}

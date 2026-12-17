@@ -1,0 +1,141 @@
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  statSync,
+} from "node:fs";
+import { basename, join } from "node:path";
+import type { Call } from "../domain/call.ts";
+
+/** The only file that knows how Claude Code stores its transcripts. */
+
+export interface Conversation {
+  id: string;
+  /** The session the conversation belongs to: itself, or the parent of a subagent. */
+  session: string;
+  kind: "session" | "subagent";
+  /** The subagent's type and task; a session is named by its title records. */
+  agentType: string;
+  title: string;
+}
+
+export interface TranscriptFile {
+  path: string;
+  size: number;
+  conversation: Conversation;
+}
+
+export type TranscriptRecord = { call: Omit<Call, "conversation"> } | { title: string };
+
+/** Every transcript under a Claude Code `projects` folder, in a stable order. */
+export function findTranscripts(root: string): TranscriptFile[] {
+  if (!existsSync(root)) return [];
+  return readdirSync(root, { recursive: true, encoding: "utf8" })
+    .filter((name) => name.endsWith(".jsonl"))
+    .sort()
+    .map((name) => {
+      const path = join(root, name);
+      return { path, size: statSync(path).size, conversation: conversationOf(name, path) };
+    });
+}
+
+function conversationOf(name: string, path: string): Conversation {
+  const id = basename(name, ".jsonl");
+  const session = name.match(/([^/]+)\/subagents\//)?.[1];
+  if (!session) return { id, session: id, kind: "session", agentType: "", title: "" };
+  const meta = subagentMeta(path.replace(/\.jsonl$/, ".meta.json"));
+  return { id, session, kind: "subagent", agentType: meta.agentType, title: meta.description };
+}
+
+function subagentMeta(path: string): { agentType: string; description: string } {
+  const meta = existsSync(path) ? parse(readFileSync(path, "utf8")) : undefined;
+  return { agentType: text(meta?.agentType), description: text(meta?.description) };
+}
+
+const CHUNK = 8 * 1024 * 1024;
+const NEWLINE = 10;
+
+/**
+ * Reads the complete lines after `from` and hands over the records they hold. Returns where the next
+ * read starts: a line still being written is left for that read.
+ */
+export function readTranscript(
+  path: string,
+  from: number,
+  onRecord: (record: TranscriptRecord) => void,
+): number {
+  const file = openSync(path, "r");
+  try {
+    let next = from;
+    let size = CHUNK;
+    while (true) {
+      const buffer = Buffer.allocUnsafe(size);
+      const read = readSync(file, buffer, 0, size, next);
+      const end = buffer.subarray(0, read).lastIndexOf(NEWLINE) + 1;
+      if (end === 0) {
+        if (read < size) return next;
+        size *= 2; // one line longer than the chunk
+        continue;
+      }
+      for (const line of buffer.toString("utf8", 0, end).split("\n")) {
+        const record = recordOf(line);
+        if (record) onRecord(record);
+      }
+      next += end;
+      size = CHUNK;
+    }
+  } finally {
+    closeSync(file);
+  }
+}
+
+/** The call or the title a transcript line holds, if any. */
+export function recordOf(line: string): TranscriptRecord | undefined {
+  // Most lines are neither, and some weigh megabytes: they are dismissed before being parsed.
+  if (!line.includes('"usage"') && !line.includes('"aiTitle"')) return undefined;
+  const entry = parse(line);
+  if (entry?.type === "ai-title") return { title: text(entry.aiTitle) };
+  if (entry?.type !== "assistant") return undefined;
+  const message = object(entry.message);
+  const usage = object(message?.usage);
+  const id = text(message?.id);
+  const model = text(message?.model);
+  const at = Date.parse(text(entry.timestamp));
+  // "<synthetic>" is a message Claude Code wrote itself: no call was made.
+  if (!usage || !id || model === "<synthetic>" || Number.isNaN(at)) return undefined;
+  const written = object(usage.cache_creation);
+  const writtenTotal = count(usage.cache_creation_input_tokens);
+  const written1h = count(written?.ephemeral_1h_input_tokens);
+  return {
+    call: {
+      id,
+      model,
+      fast: usage.speed === "fast",
+      at,
+      tokens: {
+        input: count(usage.input_tokens),
+        cacheRead: count(usage.cache_read_input_tokens),
+        cacheWrite5m: writtenTotal - written1h,
+        cacheWrite1h: written1h,
+        output: count(usage.output_tokens),
+      },
+    },
+  };
+}
+
+type Json = Record<string, unknown>;
+
+function parse(source: string): Json | undefined {
+  try {
+    return object(JSON.parse(source));
+  } catch {
+    return undefined;
+  }
+}
+const object = (value: unknown): Json | undefined =>
+  typeof value === "object" && value !== null ? (value as Json) : undefined;
+const text = (value: unknown): string => (typeof value === "string" ? value : "");
+const count = (value: unknown): number => (typeof value === "number" ? value : 0);

@@ -1,0 +1,167 @@
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { contentOf, readFolder } from "../../src/adapters/git.ts";
+import { createRepository, runGit } from "../repository.ts";
+
+// Each content takes a few git commands, on a machine that may be busy.
+setDefaultTimeout(30_000);
+
+let root: string;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "menisk-"));
+  createRepository(root, { "a.txt": "one", "apps/large/b.txt": "two" });
+});
+afterEach(() => rmSync(root, { recursive: true }));
+
+const key = async (task = "check") => (await contentOf(task, root))?.key;
+const gitIn = (folder: string, ...args: string[]) =>
+  runGit(folder, "-c", "protocol.file.allow=always", ...args);
+
+describe("contentOf", () => {
+  test("the same files give the same content", async () => {
+    const clean = await key();
+    expect(clean).toBeString();
+    writeFileSync(join(root, "a.txt"), "changed");
+    const changed = await key();
+    expect(changed).not.toBe(clean);
+    writeFileSync(join(root, "a.txt"), "changed again");
+    expect(await key()).not.toBe(changed);
+    writeFileSync(join(root, "a.txt"), "one");
+    expect(await key()).toBe(clean);
+  });
+
+  test("the task is part of it", async () => {
+    expect(await key("other")).not.toBe(await key());
+  });
+
+  test("a deleted file and a file made executable count", async () => {
+    const seen = new Set([await key()]);
+    chmodSync(join(root, "a.txt"), 0o755);
+    seen.add(await key());
+    rmSync(join(root, "a.txt"));
+    seen.add(await key());
+    expect(seen.size).toBe(3);
+  });
+
+  test("an untracked file counts, by its name, its text or its target", async () => {
+    const seen = new Set([await key()]);
+    writeFileSync(join(root, "new \u00e9.txt"), "1");
+    seen.add(await key());
+    writeFileSync(join(root, "new \u00e9.txt"), "2");
+    seen.add(await key());
+    symlinkSync("apps", join(root, "link"));
+    seen.add(await key());
+    expect(seen.size).toBe(4);
+  });
+
+  test("a file left in conflict by a merge counts by its text", async () => {
+    gitIn(root, "checkout", "-q", "-b", "side");
+    writeFileSync(join(root, "a.txt"), "side");
+    gitIn(root, "commit", "-qam", "side");
+    gitIn(root, "checkout", "-q", "-");
+    writeFileSync(join(root, "a.txt"), "main");
+    gitIn(root, "commit", "-qam", "main");
+    gitIn(root, "merge", "side");
+    const conflict = await key();
+    expect(conflict).toBeString();
+    writeFileSync(join(root, "a.txt"), "solved");
+    expect(await key()).not.toBe(conflict);
+  });
+
+  test("no commit yet, or too many changed files: unknown", async () => {
+    for (let n = 0; n <= 200; n++) writeFileSync(join(root, `${n}.txt`), "");
+    expect(await key()).toBeUndefined();
+    const empty = join(root, "empty");
+    mkdirSync(empty);
+    gitIn(empty, "init", "-q");
+    expect(await contentOf("check", empty)).toBeUndefined();
+  });
+
+  test("a file that cannot be read: unknown", async () => {
+    writeFileSync(join(root, "secret.txt"), "", { mode: 0 });
+    expect(await key()).toBeUndefined();
+  });
+
+  test("an untracked repository inside this one hides its files", async () => {
+    mkdirSync(join(root, "apps", "nested"));
+    gitIn(join(root, "apps", "nested"), "init", "-q");
+    expect(await key()).toBeUndefined();
+  });
+
+  test("a submodule counts by its commit, and hides its files when it differs from it", async () => {
+    const library = join(root, "..", `${basename(root)}-library`);
+    createRepository(library, { "lib.txt": "one" });
+    const before = await key();
+    gitIn(root, "submodule", "--quiet", "add", library, "library");
+    const staged = await key();
+    expect(staged).toBeString();
+    expect(staged).not.toBe(before);
+    gitIn(root, "commit", "-qm", "library");
+    expect(await key()).toBeString();
+
+    writeFileSync(join(root, "library", "lib.txt"), "two");
+    expect(await key()).toBeUndefined();
+    gitIn(join(root, "library"), "commit", "-qam", "two");
+    expect(await key()).toBeUndefined();
+    gitIn(join(root, "library"), "checkout", "-q", "HEAD~1");
+    expect(await key()).toBeString();
+    writeFileSync(join(root, "library", "new.txt"), "");
+    expect(await key()).toBeUndefined();
+    rmSync(library, { recursive: true });
+  });
+});
+
+test("a git that answers nothing is an error, never an unchanged repository", async () => {
+  writeFileSync(join(root, "git"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const source = join(import.meta.dir, "..", "..", "src", "adapters", "git.ts");
+  const script = `
+    const { contentOf, readFolder } = await import(${JSON.stringify(source)});
+    const answers = await Promise.allSettled([contentOf("check", "."), readFolder(".")]);
+    console.log(answers.map((one) => one.reason?.message).join());`;
+  const child = Bun.spawn([process.execPath, "-e", script], { cwd: root, env: { PATH: root } });
+  expect(await new Response(child.stdout).text()).toBe(
+    "git status answered nothing,git rev-parse answered nothing\n",
+  );
+});
+
+describe("readFolder", () => {
+  test("the worktrees of a repository share its name, not their top", async () => {
+    const other = join(root, "..", `${basename(root)}-other`);
+    gitIn(root, "worktree", "add", "-q", "--detach", other);
+    const here = await readFolder(join(root, "apps", "large"));
+    const there = await readFolder(join(other, "apps", "large"));
+    expect(here.folder).toBe("apps/large/");
+    expect([there.repository, there.folder]).toEqual([here.repository, here.folder]);
+    expect(there.top).not.toBe(here.top);
+    rmSync(other, { recursive: true });
+  });
+
+  test("outside of a repository, the folder is all there is", async () => {
+    expect(await readFolder(tmpdir())).toMatchObject({
+      top: undefined,
+      repository: undefined,
+      folder: tmpdir(),
+    });
+  });
+
+  test("what the repository holds is read from its top folder", async () => {
+    const { place } = await readFolder(join(root, "apps"));
+    expect(place.repositoryHas("apps/large")).toBe(true);
+    expect(place.repositoryHas("apps/small")).toBe(false);
+    expect((await readFolder(tmpdir())).place.repositoryHas("apps/large")).toBe(false);
+  });
+
+  test("a folder is read from where the command runs", async () => {
+    const { place } = await readFolder(join(root, "apps"));
+    mkdirSync(join(root, "top"));
+    expect(["large", ".", "top", "large/b.txt", "x".repeat(5000)].map(place.isFolder)).toEqual([
+      true,
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+});

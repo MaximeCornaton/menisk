@@ -1,0 +1,140 @@
+import { ASSIGNS } from "./command-line.ts";
+import type { Rule } from "./rule.ts";
+
+// GB measured on 17 Dec 2026: a typed eslint on named files 3.0, jest or vitest on one file 0.3 to 0.5, tsgo 2.5 to 4.0.
+const QUICK = { timeout: 10 } as const;
+const LONG = { cost: 4, timeout: 30 } as const;
+
+/** Where a command starts: the line, or what a shell runs next. */
+const START = String.raw`(?:^|[;&|] |sh -\w*c )`;
+const TAKES_A_VALUE = "(?:--filter|-F|--package|-p) ";
+/** What may stand before the name of a command: variables, runners and their options. */
+const BEFORE = [
+  String.raw`${ASSIGNS}\S* `,
+  String.raw`(?:env|corepack|npm|npx|pnpm|yarn|bun|bunx|run|exec|dlx|x)(?:@\S+)? `,
+  String.raw`${TAKES_A_VALUE}\S+ `,
+  String.raw`(?!${TAKES_A_VALUE})-\S+ `,
+];
+/** The name is the whole word: `lint` is neither `lint-prod-db` nor a file of that name. */
+const COMMAND = `${START}(?:${BEFORE.join("|")})*`;
+const END = "(?=[ ;&|)]|$)";
+
+/** One of these programs, wherever it is installed, is what runs. */
+const program = (names: string) => String.raw`${COMMAND}(?:\S*/)?(?:${names})(?:@\S+)?${END}`;
+/** One of these scripts of the repository is what runs. */
+const script = (names: string) => `${COMMAND}(?:${names})${END}`;
+const TEST_SCRIPT = script("test(?::\\S+)?");
+
+/** Options, and their values, may stand before the verb: `pnpm --filter app add eslint`. */
+const CHANGES_DEPENDENCIES =
+  /\b(npm|pnpm|yarn|bun)(@\S+)? (-\S+ ([^-\s]\S* )?)*(install|i|ci|add|update|up|upgrade|remove|rm|uninstall|dedupe|rebuild)( |$)/;
+
+/** Loads no program of the repository and runs no test. Alone on its line: no `;`, no `&`. */
+const QUESTIONS = [
+  `.* --(?:version|help|listTests|showConfig|print-config|clearCache)${END}`,
+  `${program("tsc|tsgo")} (?:-v|--init)${END}`,
+  `${program("vitest")} list${END}`,
+  `${program("playwright")} (?:install|show-report|codegen|screenshot)${END}`,
+  String.raw`(?:corepack )?(?:npm|pnpm|yarn)(?:@\S+)? (?:-\S+ )*(?:ls|list)${END}`,
+  `(?=.*${CHANGES_DEPENDENCIES.source}).* --dry-run${END}`,
+];
+
+/**
+ * What any repository has. What writes files and the tests come before the checks: `pnpm add eslint`
+ * is not a lint, and is never skipped because it passed before.
+ */
+export const DEFAULT_RULES: readonly Rule[] = [
+  {
+    class: "question",
+    why: "it loads no program of the repository and runs no test",
+    match: new RegExp(`^(?=[^;&]*$)(?:${QUESTIONS.join("|")})`),
+    cost: 1,
+    ...QUICK,
+    cached: false,
+  },
+  {
+    class: "lint of named files",
+    why: "a lint of named files takes seconds, and loads the program they belong to",
+    match: new RegExp(program("eslint|oxlint")),
+    onlyFiles: /\.tsx?$/,
+    cost: 3,
+    ...QUICK,
+    cached: true,
+  },
+  {
+    class: "install",
+    why: "an install writes thousands of files",
+    match: CHANGES_DEPENDENCIES,
+    ...LONG,
+    cached: false,
+  },
+  {
+    class: "bun test",
+    why: "bun runs test files in one process, in seconds",
+    match: /bun (-\S+ )*test /,
+    cost: 1,
+    ...QUICK,
+    cached: false,
+  },
+  {
+    class: "tests of named files",
+    why: "a test run on named files takes seconds and little memory",
+    match: new RegExp(`${program("vitest|jest")}|${TEST_SCRIPT}`),
+    onlyFiles: /\.(test|spec)\.tsx?$/,
+    cost: 1,
+    ...QUICK,
+    cached: false,
+  },
+  {
+    class: "build",
+    why: "a build loads a whole program in memory",
+    match: /(^|[ :])build($|[ :-])/,
+    ...LONG,
+    cached: false,
+  },
+  {
+    class: "biome",
+    why: "biome takes seconds and little memory",
+    match: new RegExp(program("biome")),
+    cost: 1,
+    ...QUICK,
+    cached: true,
+  },
+  {
+    class: "tests",
+    why: "a test run starts several workers",
+    match: new RegExp(`${program("vitest|jest|playwright")}|${TEST_SCRIPT}`),
+    ...LONG,
+    cached: false,
+  },
+  {
+    class: "type-check",
+    why: "a type-check loads a whole program in memory",
+    match: new RegExp(`${program("tsc|tsgo")}.* --noEmit(?! false)${END}|${script("type-?check")}`),
+    ...LONG,
+    cached: true,
+  },
+  {
+    class: "compile",
+    why: "a compile loads a whole program in memory, and writes files",
+    match: new RegExp(program("tsc|tsgo")),
+    ...LONG,
+    cached: false,
+  },
+  {
+    class: "lint",
+    why: "a lint of a whole folder may load the whole program",
+    match: new RegExp(`${program("eslint|oxlint")}|${script("lint")}`),
+    ...LONG,
+    cached: true,
+  },
+];
+
+/** A command no rule describes. */
+export const ANY_COMMAND: Rule = {
+  class: "other",
+  why: "nothing is known of this command",
+  match: /^/,
+  ...LONG,
+  cached: false,
+};

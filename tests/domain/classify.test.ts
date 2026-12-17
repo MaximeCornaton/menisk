@@ -1,0 +1,152 @@
+import { describe, expect, test } from "bun:test";
+import { ruleFor } from "../../src/domain/classify.ts";
+import { keepsPass } from "../../src/domain/pass.ts";
+import { isRefused, type Place, type Rule } from "../../src/domain/rule.ts";
+
+const place = (given: { folders?: string[]; holds?: string[] } = {}): Place => ({
+  isFolder: (path) => (given.folders ?? ["src", "."]).includes(path),
+  repositoryHas: (path) => (given.holds ?? []).includes(path),
+});
+
+const rule = (given: Partial<Rule>): Rule => ({
+  class: "class",
+  why: "reason",
+  match: /^/,
+  cost: 4,
+  timeout: 30,
+  cached: false,
+  ...given,
+});
+
+const classOf = (line: string, rules: Rule[], where: Place) =>
+  ruleFor(line.split(" "), rules, where).class;
+
+describe("what any repository has", () => {
+  test.each([
+    // One command, its class, its memory before any measure, whether a pass is kept.
+    ["npx eslint src/a.ts", "lint of named files", 3, true],
+    ["npx tsc --version", "question", 1, false],
+    ["npx jest --listTests a|b", "question", 1, false],
+    ["npx jest --clearCache", "question", 1, false],
+    ["npx tsc -v", "question", 1, false],
+    ["npx tsc --init", "question", 1, false],
+    ["pnpm exec vitest list src", "question", 1, false],
+    ["npx playwright install chromium", "question", 1, false],
+    ["npx playwright show-report", "question", 1, false],
+    ["pnpm ls vitest", "question", 1, false],
+    ["npm install --dry-run", "question", 1, false],
+    ["bun scripts/backfill.ts --dry-run", "other", 4, false],
+    ["npx vitest run list", "tests", 4, false],
+    ["bash -c npx tsc --version; npx tsc --noEmit", "type-check", 4, false],
+    ["npx tsc --noEmit --versions", "type-check", 4, true],
+    ["node_modules/.bin/eslint src/a.tsx --max-warnings 0", "lint of named files", 3, true],
+    ["npx oxlint src/a.ts", "lint of named files", 3, true],
+    ["npx eslint src", "lint", 4, true],
+    ["npx eslint src --ext .ts,.tsx", "lint", 4, true],
+    ["pnpm lint", "lint", 4, true],
+    ["bash -c npx eslint src/a.ts | tail", "lint", 4, false],
+    ["pnpm add -D eslint", "install", 4, false],
+    ["pnpm --filter app add @biomejs/biome", "install", 4, false],
+    ["npm i oxlint", "install", 4, false],
+    ["pnpm -w remove eslint", "install", 4, false],
+    ["pnpm --filter eslint-rules build", "build", 4, false],
+    ["pnpm run build:lint", "build", 4, false],
+    ["npx tsc --noEmit -p tsconfig.build.json", "type-check", 4, true],
+    ["npx tsc -p tsconfig.build.json", "compile", 4, false],
+    ["npx tsc --noEmit false", "compile", 4, false],
+    ["env NODE_OPTIONS=--max-old-space-size=8192 npx tsc --noEmit", "type-check", 4, true],
+    ["npx eslint src/build", "lint", 4, true],
+    ["bun test src/build/a.test.ts", "bun test", 1, false],
+    ["npx vitest run src/a.test.ts", "tests of named files", 1, false],
+    ["npx jest -c jest.config.ts src/a.spec.tsx", "tests of named files", 1, false],
+    ["pnpm test src/a.test.ts", "tests of named files", 1, false],
+    ["npm run test:unit -- src/a.test.ts", "tests of named files", 1, false],
+    ["pnpm test src", "tests", 4, false],
+    ["npx vitest run $f", "tests", 4, false],
+    ["npx vitest run", "tests", 4, false],
+    ["npx vitest run src", "tests", 4, false],
+    ["npx jest src/a.ts", "tests", 4, false],
+    ["node_modules/.bin/playwright test", "tests", 4, false],
+    ["npx biome check src", "biome", 1, true],
+    ["bun test tests/a.test.ts", "bun test", 1, false],
+    ["bun --no-env-file test tests/a.test.ts", "bun test", 1, false],
+    ["bun test tests/typecheck.test.ts", "bun test", 1, false],
+    ["npm run typecheck", "type-check", 4, true],
+    ["pnpm type-check", "type-check", 4, true],
+    ["npx tsc --noEmit", "type-check", 4, true],
+    ["npx tsgo", "compile", 4, false],
+    ["npx -p typescript tsc --noEmit", "type-check", 4, true],
+    ["pnpm --filter app type-check", "type-check", 4, true],
+    ["bash -c cd app && pnpm type-check", "type-check", 4, false],
+    // The name of a check in another word does not make a check.
+    ["npx vitest run src/lint", "tests", 4, false],
+    ["npx vitest run src/typecheck src/tsc --noEmit", "tests", 4, false],
+    ["pnpm test:unit lint", "tests", 4, false],
+    ["bun scripts/lint-prod-db.ts", "other", 4, false],
+    ["bun scripts/lint", "other", 4, false],
+    ["pnpm lint-prod-db", "other", 4, false],
+    ["pnpm lint:prod-db", "other", 4, false],
+    ["pnpm typecheck-report", "other", 4, false],
+    ["bun scripts/biome-report.ts", "other", 4, false],
+    ["bun scripts/deploy.ts -c lint", "other", 4, false],
+    ["pnpm --filter lint exec deploy", "other", 4, false],
+    ["npx -p eslint deploy a.ts", "other", 4, false],
+    ["npx eslint src/test", "lint", 4, true],
+    ["npx tsc --noEmit -p tsconfig.test.json", "type-check", 4, true],
+    ["bash -c npm run typecheck; echo $?", "type-check", 4, false],
+    ["pnpm install --frozen-lockfile", "install", 4, false],
+    ["corepack pnpm@10.12.4 install", "install", 4, false],
+    ["npm ci", "install", 4, false],
+    ["pnpm --filter app build", "build", 4, false],
+    ["node scripts/generate.ts", "other", 4, false],
+  ] as const)("%s", (line, className, cost, kept) => {
+    const found = ruleFor(line.split(" "), [], place());
+    expect([found.class, found.cost, keepsPass(found, line.split(" "))]).toEqual([
+      className,
+      cost,
+      kept,
+    ]);
+  });
+});
+
+describe("the rules of the machine", () => {
+  test("come before the general ones, in their order", () => {
+    const rules = [
+      rule({ class: "first", match: /fast/ }),
+      rule({ class: "second", match: /typecheck/ }),
+    ];
+    expect(classOf("bun run typecheck:fast", rules, place())).toBe("first");
+    expect(classOf("bun run typecheck", rules, place())).toBe("second");
+    expect(classOf("bun run lint", rules, place())).toBe("lint");
+  });
+
+  test("a repository is recognised by what it holds", () => {
+    const rules = [rule({ class: "large", match: /type-check/, repositoryHas: "apps/large" })];
+    const large = place({ holds: ["apps/large"] });
+    expect(classOf("pnpm type-check", rules, large)).toBe("large");
+    expect(classOf("pnpm type-check", rules, place())).toBe("type-check");
+  });
+
+  test("a script is not a folder of the same name", () => {
+    const found = classOf("pnpm test src/a.test.ts", [], place({ folders: ["test"] }));
+    expect(found).toBe("tests of named files");
+  });
+
+  test("a rule may ask for named files", () => {
+    const rules = [rule({ class: "named", match: /check/, onlyFiles: /\.ts$/ })];
+    expect(classOf("check src/a.ts", rules, place())).toBe("named");
+    expect(classOf("check src", rules, place())).toBe("other");
+  });
+});
+
+describe("isRefused", () => {
+  test.each([
+    [undefined, false, false],
+    ["unless-allowed", false, true],
+    ["unless-allowed", true, false],
+    ["always", false, true],
+    ["always", true, true],
+  ] as const)("refused %s, allowed %p: %p", (refused, allowed, expected) => {
+    expect(isRefused(rule(refused ? { refused } : {}), allowed)).toBe(expected);
+  });
+});

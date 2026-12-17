@@ -1,0 +1,6 @@
+# Secrets never leave this machine: copy secrets.local.json by hand (AirDrop, USB) to a new machine.
+secrets.local.json
+memory/
+config.env
+.DS_Store
+node_modules/
