@@ -31,6 +31,11 @@
   --night: #004885;
   --abyss: #032648;
 
+  /* The body of a Mac */
+  --bezel: #010f1e;
+  --metal: #c9d4e1;
+  --metal-edge: #9aa9bc;
+
   /* Cubes: the face, its edge in the shade, its reflection */
   --violet: #8a72f7;
   --violet-edge: #6649ca;
@@ -85,21 +90,19 @@
 
   --quick: 0.15s ease-out;
   --settle: 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* Between two things that arrive one after the other */
+  --stagger: 10ms;
 }
 
 /* The same names under water: what is inside needs to know nothing of it. */
-.water {
+.night {
   --paper: var(--abyss);
   --ink: #fff;
   --soft: #a9c3de;
   --line: #1f4a76;
   --glass: #0c3761;
   --free: #1b4f82;
-
-  /* The Mac */
-  --bezel: #010f1e;
-  --metal: #b9c6d6;
-  --metal-edge: #8d9db1;
+  --far-wave: var(--water);
 }
 
 /* A window is paper, even under water. The one of Menisk is dark, even on paper. */
@@ -139,5 +142,6 @@
   :root {
     --quick: 0s;
     --settle: 0s;
+    --stagger: 0s;
   }
 }

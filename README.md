@@ -140,6 +140,7 @@ The details of every rule and the reasons for them are in [docs/architecture.md]
 ## Work on Menisk
 
     bun install
+    bun run site     # the page that presents Menisk, live on this machine
     bun run check    # lint, types, tests; GitHub runs the same on two Macs, two Linux machines and a limited container
 
 The program is TypeScript on Bun, compiled to one file. The rules for changing it are in `CLAUDE.md`. A release is a

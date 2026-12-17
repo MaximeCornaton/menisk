@@ -1,6 +1,7 @@
 import { type Capacity, capacityOf, type Hardware } from "../src/domain/machine.ts";
-import { admit, laneOf, type WaitingJob } from "../src/domain/queue.ts";
+import { admit } from "../src/domain/queue.ts";
 import { type Command, MEMORY } from "./draw/cube.ts";
+import { type Job, jobOf } from "./queue.ts";
 
 /** Seconds a command takes, once it has started. */
 const LASTS: Record<Command, number> = { build: 95, tsc: 52, vitest: 70, jest: 84, eslint: 38 };
@@ -14,10 +15,6 @@ const AGENTS: [folder: string, commands: Command[]][] = [
   ["blog", ["jest", "build", "tsc"]],
   ["docs", ["eslint", "vitest"]],
 ];
-
-export interface Job extends WaitingJob {
-  command: Command;
-}
 
 export interface Agent {
   folder: string;
@@ -41,18 +38,10 @@ export interface Simulation {
 export function simulate(hardware: Hardware): Simulation {
   const capacity = capacityOf(hardware);
   let arrived = 0;
-  const jobOf = (session: number, command: Command): Job => ({
-    id: arrived++,
-    command,
-    cost: MEMORY[command],
-    lane: laneOf(MEMORY[command], capacity),
-    session,
-    priority: false,
-    queuedAt: arrived,
-    servedAt: null,
-  });
+  const ask = (session: number, command: Command) =>
+    jobOf(command, MEMORY[command], arrived++, capacity, session);
   const agents = AGENTS.map(([folder, [first = "build"]], session): Agent => {
-    return { folder, state: "waiting", since: 0, waited: 0, job: jobOf(session, first) };
+    return { folder, state: "waiting", since: 0, waited: 0, job: ask(session, first) };
   });
   const jobsThat = (state: Agent["state"]) =>
     agents.filter((agent) => agent.state === state).map(({ job }) => job);
@@ -69,7 +58,7 @@ export function simulate(hardware: Hardware): Simulation {
       else if (agent.state === "running" && agent.since > LASTS[agent.job.command]) {
         Object.assign(agent, { state: "thinking", since: 0 });
       } else if (agent.state === "thinking" && agent.since > PAUSE) {
-        const job = jobOf(agent.job.session, next(agent));
+        const job = ask(agent.job.session, next(agent));
         Object.assign(agent, { state: "waiting", since: 0, waited: 0, job });
       }
     }

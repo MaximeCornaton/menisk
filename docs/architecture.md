@@ -265,3 +265,17 @@ to put before a heavy command, `menisk run --` by default.
   An agent started at 49,000 tokens on average in the week to 17 Dec 2026. The first two settings, replayed on
   that week, take general-purpose agents from $3,658 to $2,285. A replay assumes that a compacted agent needs no
   extra work: compare with `menisk tokens --by type`.
+
+## Site
+
+`site/` is the page that presents Menisk: one page, English and French, no dependency. Bun serves it
+(`bun run site`) and builds it (`bun run site:build`, into `site/dist`).
+
+- It runs the rules it shows. "Your Mac" calls `capacityOf` and `admit`, and the agents of "How it works" go through
+  the same `admit`: the site imports `src/domain` and nothing else of the program, so a rule that changes there
+  changes on the page.
+- `site/theme.css` is the only file that names a colour, a size of text, a distance or a duration. The colours of the
+  logo are in `logo.svg`, which is also the icon of the tab and cannot read the theme.
+- The area of a cube is the memory of its command. The hundred cubes of "Example" are measured, the commands
+  elsewhere are made up, and the page says so.
+- `tests/site.test.ts` holds the three: the colours, the imports, and one link in the menu for every section.

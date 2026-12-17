@@ -13,6 +13,8 @@ export interface Words extends Text {
 }
 
 const TEXTS: Record<Language, Text> = { en, fr };
+/** Each language by its own name. */
+export const LANGUAGES: Record<Language, string> = { en: "English", fr: "Français" };
 const KEPT = "menisk-language";
 
 export function wordsIn(language: Language): Words {
@@ -21,7 +23,9 @@ export function wordsIn(language: Language): Words {
     ...TEXTS[language],
     language,
     gigabytes: (amount, maximumFractionDigits = 1) =>
-      amount.toLocaleString(language, { style: "unit", unit: "gigabyte", maximumFractionDigits }),
+      amount
+        .toLocaleString(language, { style: "unit", unit: "gigabyte", maximumFractionDigits })
+        .replace(/\s/, "\u00a0"),
     percent: (part) => percent.format(part),
   };
 }

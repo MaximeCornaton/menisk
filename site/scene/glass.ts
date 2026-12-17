@@ -42,18 +42,19 @@ export interface Glass {
 }
 
 /** Graduations, one every 4 GB. Only those under what floats have their number: a cube would hide it. */
-function drawMarks(marks: number[], numbered: boolean, svg: Element): void {
+function drawMarks(marks: number[], numbered: boolean, svg: Element, scale = 1): void {
   for (const mark of marks) {
     const [x, y] = [CENTRE - halfAt(levelOf(mark)) + WALL + 8, levelOf(mark)];
     const fine = { stroke: ink("night"), "stroke-width": 1.5, opacity: 0.5 };
     draw("path", { d: `M${x} ${y}h12`, ...fine }, svg);
     if (!numbered) continue;
     const number = { x: x + 17, y: y + 4.5, "font-size": 13, fill: ink("night"), opacity: 0.6 };
-    draw("text", number, svg).textContent = String(mark);
+    draw("text", number, svg).textContent = String(mark * scale);
   }
 }
 
-export function drawGlass(svg: Element): Glass {
+/** `scale`: how many times 16 GB the glass stands for. */
+export function drawGlass(svg: Element, scale: number): Glass {
   const round = { "stroke-linecap": "round" };
   draw("ellipse", { cx: CENTRE + 10, cy: FOOT + 13, rx: 124, ry: 12, fill: ink("glass") }, svg);
   draw("path", { d: tub(RIM, FOOT, 0, 20, 17), fill: ink("glass-2") }, svg);
@@ -71,7 +72,7 @@ export function drawGlass(svg: Element): Glass {
   const shade = draw("path", { fill: ink("deep"), opacity: 0.5 }, svg);
   const lip = draw("path", { fill: "none", stroke: ink("sky"), "stroke-width": 3, ...round }, svg);
   const bubbles = draw("g", {}, svg);
-  drawMarks([4, 8], true, svg);
+  drawMarks([4, 8], true, svg, scale);
 
   const right = CENTRE + FOOT_HALF;
   const side = `M${CENTRE + RIM_HALF} ${RIM}L${right - 3} ${FOOT - 8}Q${right - 4} ${FOOT + 3} ${right - 20} ${FOOT + 10.5}Q${right - 30} ${FOOT + 14} ${right - 38} ${FOOT + 15}L${right - 34} ${FOOT - 9}Q${right - 16} ${FOOT - 14} ${right - 12} ${FOOT - 28}L${CENTRE + RIM_HALF - WALL} ${RIM}Z`;
@@ -102,7 +103,7 @@ export function drawGlass(svg: Element): Glass {
     });
     set(pointer, { d: `M${READING_END} ${level}H${CENTRE - halfAt(level) - 6}` });
     set(reading, { y: level + 6.5 });
-    reading.textContent = written(memoryAt(level));
+    reading.textContent = written(memoryAt(level) * scale);
     set(ringShape, {
       cy: level,
       rx: Math.max(1, half * ring * 0.92),

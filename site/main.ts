@@ -1,5 +1,5 @@
-import { find } from "./dom.ts";
 import { showExample } from "./sections/example.ts";
+import { showFooter } from "./sections/footer.ts";
 import { showHeader } from "./sections/header.ts";
 import { showHero } from "./sections/hero.ts";
 import { showHow } from "./sections/how.ts";
@@ -11,12 +11,12 @@ import { firstLanguage, keepLanguage, type Language, wordsIn } from "./text/word
 function speak(language: Language): void {
   const words = wordsIn(language);
   document.documentElement.lang = language;
-  showHeader(words, (other) => {
-    keepLanguage(other);
-    speak(other);
+  for (const show of [showHeader, showHero, showHow, showExample, showMac, showInstall])
+    show(words);
+  showFooter(words, (chosen) => {
+    keepLanguage(chosen);
+    speak(chosen);
   });
-  for (const show of [showHero, showHow, showExample, showMac, showInstall]) show(words);
-  find("footer").textContent = words.footer;
 }
 
 drawSurface();

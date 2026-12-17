@@ -1,6 +1,7 @@
 import { whileSeen } from "../dom.ts";
 import { type Command, drawCube, MEMORY, type Pose, sideOf } from "../draw/cube.ts";
 import { draw, ink, set } from "../draw/svg.ts";
+import { USUAL_MEMORY } from "../visitor.ts";
 import { CENTRE, drawGlass, FOOT, halfAt, levelOf, RIM, RIM_HALF } from "./glass.ts";
 
 const ARRIVING: Command[] = ["build", "jest", "tsc", "vitest"];
@@ -65,9 +66,12 @@ const seatTurn = (seat: 0 | 1) => (seat ? 7 : -8);
  * One command ends and leaves, the one on the rim drops in, the next climbs on the rim. Returns what
  * writes the reading of the glass in the language of the page.
  */
-export function playScene(svg: Element): (written: (memory: number) => string) => void {
+export function playScene(
+  svg: Element,
+  memory: number,
+): (written: (memory: number) => string) => void {
   const shadow = draw("ellipse", { cy: FOOT + 13, ry: 9, fill: ink("glass") }, svg);
-  const glass = drawGlass(svg);
+  const glass = drawGlass(svg, memory / USUAL_MEMORY);
   let cubes: Cube[] = [];
   let bits: Bit[] = [];
   let later: { at: number; act: () => void }[] = [];

@@ -61,7 +61,25 @@ export function whileSeen(element: Element, frame: (elapsed: number) => void): v
   }).observe(element);
 }
 
-/** A window of a terminal: its name, then its lines. */
-export function terminal(name: string, ...lines: Node[]): HTMLElement {
-  return make("div.terminal", make("div.bar", name), make("div.lines", ...lines));
+/** A window of a terminal: whose it is, where, then its lines. */
+export function terminal(name: string, place: string, ...lines: Node[]): HTMLElement {
+  return make("div.terminal", make("div.bar", make("b", name), place), make("div.lines", ...lines));
+}
+
+/** What opens a section. */
+export function heading(title: string, lead: string, ...more: Node[]): HTMLElement {
+  return make("div.heading", make("h2", title), make("p.lead", lead), ...more);
+}
+
+/** Adds the class `seen` the first time the element comes on the screen: its animation starts then. */
+export function onceSeen(element: Element): void {
+  const watch = new IntersectionObserver(
+    ([entry]) => {
+      if (!entry?.isIntersecting) return;
+      element.classList.add("seen");
+      watch.disconnect();
+    },
+    { threshold: 0.35 },
+  );
+  watch.observe(element);
 }

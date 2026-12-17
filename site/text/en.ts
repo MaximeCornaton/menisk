@@ -5,11 +5,10 @@ const count = (n: number) => ["None", "One", "Two", "Three", "Four", "Five", "Si
 export const en = {
   title: "Menisk",
   nav: { how: "How it works", example: "Example", mac: "Your Mac", install: "Install" },
-  otherLanguage: "Lire en français",
   copy: "Copy",
   copied: "Copied",
   hero: {
-    title: "Your Mac has 16 GB.\nYour agents don’t know that.",
+    title: (memory: string) => `Your Mac has ${memory}.\nYour agents don’t know that.`,
     lead: "Menisk weighs every command and starts it when there is room. Otherwise, it waits.",
     where: "For Claude Code, on macOS and Linux.",
   },
@@ -18,6 +17,9 @@ export const en = {
     lead: "Four agents, one Mac of 16 GB. Each command goes through the queue, and the queue answers the agent where it works.",
     note: "Made-up commands, the real rules of Menisk, eight times faster than life.",
     done: "Done",
+    agent: "Agent",
+    queue: "The queue",
+    nobody: "Nobody, right now.",
     steps: [
       ["It weighs", "It remembers the most memory each command needed lately."],
       ["It makes them wait", "Big ones form one queue. Small ones have their own."],
@@ -30,6 +32,14 @@ export const en = {
     big: "big commands",
     small: "small ones",
     part: "of the memory",
+    system: "system",
+    limit: (memory: string) => `all the memory: ${memory}`,
+    together: "And if the five start together?",
+    atOnce: "All at once",
+    tooMuch: (memory: string) =>
+      `${memory} too many: the Mac writes to its disk, and everything slows down.`,
+    inTurn: "With Menisk",
+    fits: (turns: number) => `${turns} turns, and memory to spare in each.`,
   },
   mac: {
     title: "It fits your Mac. Nothing to set.",
@@ -39,10 +49,9 @@ export const en = {
     wait: (n: number) => (n === 1 ? "One waits" : `${count(n)} wait`),
     noMemory: (next: Command) => `No memory left for ${next}.`,
     noCore: (cores: number) => `There is memory left, but ${cores} cores have enough to do.`,
-    system: "always left to the system",
-    small: "for small commands, or the system when there are none",
-    large: (jobs: number, threads: number) =>
-      `for big ones: ${jobs} at a time, ${threads} threads each`,
+    system: "kept for the system",
+    small: "for small commands",
+    large: (jobs: number) => `for big ones, ${jobs} at a time`,
   },
   install: {
     title: "Install it.",

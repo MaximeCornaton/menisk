@@ -1,6 +1,8 @@
-import { find, make } from "../dom.ts";
-import { COMMANDS, type Command, drawCube } from "../draw/cube.ts";
+import { capacityOf } from "../../src/domain/machine.ts";
+import { find, heading, make, onceSeen } from "../dom.ts";
+import { COMMANDS, type Command, drawCube, hueOf } from "../draw/cube.ts";
 import { draw } from "../draw/svg.ts";
+import { type Job, jobOf, memoryOf, startTogether } from "../queue.ts";
 import type { Words } from "../text/words.ts";
 
 interface Group {
@@ -35,19 +37,66 @@ const EDGE = 0.15;
 /** A name needs room to be read. */
 const NAMED_FROM = 50;
 
+/** The Mac on which the big ones start, and the end of the ruler they are measured with. */
+const MAC = { memory: 16, cores: 10 };
+const RULER = 20;
+
 export function showExample(words: Words): void {
   const { title, lead, big, small } = words.example;
-  find("example").replaceChildren(
+  const halves = make(
+    "div.halves",
+    half(words, BIG, PART_OF_BIG, big, (index) => BIG_NAMES[index] ?? "build"),
+    half(words, SMALL, 1 - PART_OF_BIG, small, anyCommand),
+  );
+  const together = startedTogether(words);
+  find("example").replaceChildren(make("div.page", heading(title, lead), halves, together));
+  onceSeen(halves);
+  onceSeen(together);
+}
+
+/** The five big ones on a Mac of 16 GB: all at once, then in the turns that the queue gives them. */
+function startedTogether(words: Words): HTMLElement {
+  const { example: text, gigabytes } = words;
+  const capacity = capacityOf(MAC);
+  const system = MAC.memory - capacity.large.memory - capacity.small.memory;
+  const weights = BIG.flatMap(({ cubes, memory }) => Array<number>(cubes).fill(memory));
+  const jobs = weights.map((cost, id) => jobOf(BIG_NAMES[id] ?? "build", cost, id, capacity));
+  const turns: Job[][] = [];
+  for (let left = jobs; left.length > 0; ) {
+    const { running, waiting } = startTogether(left, capacity);
+    turns.push(running);
+    left = waiting;
+  }
+
+  const bar = (running: Job[]) => {
+    const parts = [
+      part(system, "var(--soft)", words.example.system),
+      ...running.map(({ command, cost }) => part(cost, hueOf(command), command)),
+    ];
+    return make("div.bar-of-memory", ...parts);
+  };
+  const limit = make("div.limit", make("span", text.limit(gigabytes(MAC.memory))));
+  limit.style.left = `${(MAC.memory / RULER) * 100}%`;
+  const tooMuch = gigabytes(system + memoryOf(jobs) - MAC.memory);
+  return make(
+    "div.together",
+    make("h3", text.together),
     make(
-      "div.page",
-      make("div.split", make("h2", title), make("p.lead", lead)),
-      make(
-        "div.halves",
-        half(words, BIG, PART_OF_BIG, big, (index) => BIG_NAMES[index] ?? "build"),
-        half(words, SMALL, 1 - PART_OF_BIG, small, anyCommand),
-      ),
+      "div.ruler",
+      limit,
+      make("p", make("b", text.atOnce), text.tooMuch(tooMuch)),
+      bar(jobs),
+      make("p", make("b", text.inTurn), text.fits(turns.length)),
+      ...turns.map(bar),
     ),
   );
+}
+
+function part(memory: number, colour: string, name: string): HTMLElement {
+  const box = make("i", name);
+  box.style.width = `${(memory / RULER) * 100}%`;
+  box.style.background = colour;
+  return box;
 }
 
 /** How many commands, what part of the memory they take, and the commands themselves. */
@@ -74,7 +123,10 @@ function half(
     for (let i = 0; i < cubes; i++) {
       const x = left + Math.floor(i / rows) * pitch + side / 2;
       const y = GROUND - side * EDGE - (i % rows) * pitch - side / 2;
-      drawCube(nameOf(index++), { x, y, side }, picture, side > NAMED_FROM);
+      // One after the other, the big ones more slowly.
+      const turn = (index * 100) / count;
+      const cube = drawCube(nameOf(index++), { x, y, side }, picture, side > NAMED_FROM);
+      cube.style.setProperty("--turn", String(turn));
     }
     const weight = `${cubes > 1 ? `${cubes} × ` : ""}${words.gigabytes(memory, 2)}`;
     draw("text", { x: left, y: GROUND + 34 }, picture).textContent = weight;

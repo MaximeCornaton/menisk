@@ -1,19 +1,17 @@
 import { find, make } from "../dom.ts";
-import type { Language, Words } from "../text/words.ts";
+import type { Words } from "../text/words.ts";
 
 /** One link for every section of the page: a section without a name here does not exist. */
-export function showHeader(words: Words, speak: (language: Language) => void): void {
-  const links = Object.entries(words.nav).map(([id, name]) => {
+export function linksTo(sections: Words["nav"]): HTMLElement[] {
+  return Object.entries(sections).map(([id, name]) => {
     const link = make("a", name);
     link.setAttribute("href", `#${id}`);
     return link;
   });
-  find("nav").replaceChildren(...links);
+}
 
-  const button = find("language");
-  button.title = words.otherLanguage;
-  button.setAttribute("aria-label", words.otherLanguage);
-  button.onclick = () => speak(words.language === "en" ? "fr" : "en");
+export function showHeader(words: Words): void {
+  find("nav").replaceChildren(...linksTo(words.nav));
 }
 
 addEventListener("scroll", () => find("top").classList.toggle("moved", scrollY > 20), {

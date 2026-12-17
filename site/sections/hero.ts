@@ -1,6 +1,7 @@
 import { find, make } from "../dom.ts";
 import { playScene } from "../scene/scene.ts";
 import type { Words } from "../text/words.ts";
+import { memoryOfVisitor } from "../visitor.ts";
 import { showCommand } from "./command.ts";
 
 export function showHero(words: Words): void {
@@ -9,11 +10,12 @@ export function showHero(words: Words): void {
   showCommand(command, words);
   readIn(words.gigabytes);
   find("promise").replaceChildren(
-    make("h1", title),
+    make("h1", title(words.gigabytes(memory))),
     make("p", lead),
     command,
     make("p.small", where),
   );
 }
 
-const readIn = playScene(find("scene"));
+const memory = memoryOfVisitor();
+const readIn = playScene(find("scene"), memory);

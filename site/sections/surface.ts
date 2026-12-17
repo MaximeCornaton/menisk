@@ -1,22 +1,31 @@
 import { find } from "../dom.ts";
-import { type Command, drawCube } from "../draw/cube.ts";
-import { drawMeniscus } from "../draw/meniscus.ts";
-import { draw, ink } from "../draw/svg.ts";
+import { type Command, drawCube, poseOf } from "../draw/cube.ts";
+import { set } from "../draw/svg.ts";
+import { drawWater } from "../draw/water.ts";
 
-const HEIGHT = 220;
-const LEVEL = 130;
-const FLOATING: [command: Command, x: number, side: number, turn: number][] = [
-  ["build", 80, 118, -8],
-  ["jest", 206, 76, 9],
+/** Where it floats, as a part of the width, and its side. */
+const FLOATING: [command: Command, at: number, side: number][] = [
+  ["tsc", 0.17, 84],
+  ["build", 0.72, 116],
+  ["jest", 0.81, 70],
 ];
+const NARROW = 700;
 
-/** What floats where the page goes under water: the logo, at the size of the page. */
+/** Where the page goes under water: cubes follow the waves, half under. */
 export function drawSurface(): void {
-  find("surface").before(drawMeniscus());
-  const svg = draw("svg", { viewBox: `0 0 270 ${HEIGHT}` }, find("surface"));
-  for (const [command, x, side, turn] of FLOATING) {
-    drawCube(command, { x, y: LEVEL - side * 0.2, side, turn }, svg);
-  }
-  const under = { x: 0, y: LEVEL, width: 270, height: HEIGHT - LEVEL };
-  draw("rect", { ...under, fill: ink("paper"), opacity: 0.88 }, svg);
+  drawWater(find("water"), (svg) => {
+    const cubes = FLOATING.map(([command, at, side]) => {
+      const node = drawCube(command, { x: 0, y: 0, side }, svg);
+      return { node, at, side };
+    });
+    return (levelAt, width) => {
+      for (const { node, at, side } of cubes) {
+        const x = at * width;
+        const size = width < NARROW ? side * 0.6 : side;
+        const slope = (levelAt(x + 20) - levelAt(x - 20)) / 40;
+        const turn = Math.atan(slope) * (180 / Math.PI) * 2;
+        set(node, { transform: poseOf({ x, y: levelAt(x) - size * 0.14, side: size, turn }) });
+      }
+    };
+  });
 }
