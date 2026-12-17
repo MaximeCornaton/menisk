@@ -145,7 +145,10 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
   started from), then runs `menisk install`. It is a set of functions started by its last line, so a download cut
   short runs nothing. `MENISK_BASE_URL` points it at another folder: for its tests only.
 - `menisk install` and `menisk uninstall` add and take back the one PreToolUse hook on Bash in `settings.json` of
-  `CLAUDE_CONFIG_DIR`, else of `~/.claude`. The rules are one pure function each in `src/domain/claude-hook.ts`.
+  `CLAUDE_CONFIG_DIR`, else of `~/.claude`. The rules are one pure function each in `src/domain/claude-hook.ts`. Codex keeps its hooks in the same shape, in
+  `hooks.json` of `CODEX_HOME`, else of `~/.codex`: `src/adapters/agents.ts` holds one description per agent (name,
+  folder, file, what the person must still do), `install` and `uninstall` go through that list and set up the agents
+  whose folder exists, and everything else is shared. A new agent with the same shape is one more description.
   The stored line holds no path, so no home can break it: `"$HOME/.local/bin/menisk" hook || exit 1`. "Ours" is an
   exact set of forms Menisk wrote (that line, and older ones: one program path, ` hook`, optional ` || exit 1`);
   anything else, such as a guard line of the person that also calls `menisk hook`, is theirs and is never changed or
@@ -171,7 +174,7 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
 
 ### What runs beside the queue
 
-`menisk hook` is the PreToolUse hook of Claude Code on Bash, for sessions and their subagents. It has no list of
+`menisk hook` is the PreToolUse hook of Claude Code and of Codex on Bash (it lets pass any call whose `tool_name` is not `Bash`), for sessions and their subagents. It has no list of
 its own: `heavyCommands` asks the queue's rules and history.
 
 - It refuses a command that is direct (`isDirect`) and that the queue would run as a large job, or refuse. It

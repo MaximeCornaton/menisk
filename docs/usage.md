@@ -5,12 +5,12 @@ The short version is in the [README](../README.md). This page has the rest.
 ## What the install changes
 
 - `~/.local/bin/menisk`: the program, one file.
-- `~/.claude/settings.json`: one hook, a `PreToolUse` hook on `Bash`, added to what is there. Every other setting
+- `~/.claude/settings.json` (Claude Code) and `~/.codex/hooks.json` (Codex), each only when its folder exists: one hook, a `PreToolUse` hook on `Bash`, added to what is there. Every other setting
   and hook keeps its value and its order (spacing, indentation and line ends are kept too, but only the values and
   their order are promised). The hook is counted as present only when its group matches `Bash`; if your settings turn
   all hooks off (`disableAllHooks`), the message says so. A copy of the file is saved beside it first (`settings.json.menisk-<time>`),
   and running `menisk install` again changes nothing. A file that is not valid JSON or not UTF-8, that cannot be written back with the same values, that is a link or that
-  sits in a linked folder, is left alone, and the message says what to add by hand. Without Claude Code, the hook is skipped and the queue still works.
+  sits in a linked folder, is left alone, and the message says what to add by hand. Without either agent, the hook is skipped and the queue still works.
 - `~/.menisk/`: the queue, the history, an index of your token usage, and your rules if you write some. Created when
   first used.
 
@@ -99,7 +99,14 @@ A rule file that is wrong stops every job with a message that names the rule.
 - A job started inside a job uses the place of its parent, and one left in the background outlives it.
 - The program is not signed with a developer certificate: the macOS one is signed ad hoc, which is enough to run it
   when it comes from the install line.
-- Claude Code settings are read in `CLAUDE_CONFIG_DIR` when it is set, else in `~/.claude`.
+- The hooks are read in `CLAUDE_CONFIG_DIR` when it is set, else in `~/.claude`; for Codex in `CODEX_HOME`, else in
+  `~/.codex`. Codex runs a new hook only once you trust it: open `/hooks` in Codex (`menisk install` says so).
+- What is tried on the real program and what is only written from documentation: Claude Code is used every day. The
+  Codex support (file, shape, the answer that refuses, the trust step, the default timeout) is written from its hooks
+  page and run only against a hook line fed with the fields that page lists; Menisk was never run inside Codex. Codex
+  says a hook that fails or times out can let the command run, so the hook is a reminder there as well. The process
+  `codex` is recognised by its name, which no page states. Cursor is not supported: the address of its hooks page
+  leads to a page about another product, so nothing is written from it.
 - Claude Code matches a permission rule on the text of the command, after stripping a fixed set of wrappers
   (`timeout`, `time`, `nice`, `nohup`, `stdbuf`); `menisk` is not one of them. So a rule such as `Bash(npm test *)`
   does not match `menisk run -- npm test`, the form Menisk tells the agent to write, and this holds for `allow`,

@@ -31,6 +31,7 @@ describe("sessionOf", () => {
 
   test.each([
     "/usr/local/bin/claude",
+    "/opt/homebrew/bin/codex",
     "/x/native-binary/claude",
     "/x/share/claude/versions/2.1.290",
   ])("the Claude Code process above: %s", (path) => {
