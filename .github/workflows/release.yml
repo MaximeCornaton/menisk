@@ -96,7 +96,7 @@ jobs:
           $env:USERPROFILE = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "try")).FullName
           Run ".\$env:ASSET" --help
           Run ".\$env:ASSET" status
-          Run ".\$env:ASSET" run -- cmd /c exit 0
+          Run ".\$env:ASSET" run "--" cmd /c exit 0
       - name: Checksum, then install.ps1 twice and uninstall, in a home of its own
         run: |
           function Run($exe) { & $exe @args; if ($LASTEXITCODE -ne 0) { throw "failed: $exe $args" } }
