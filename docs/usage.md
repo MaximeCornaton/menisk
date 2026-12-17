@@ -115,7 +115,7 @@ A rule file that is wrong stops every job with a message that names the rule.
 ## Work on Menisk
 
     bun install
-    bun run check    # lint, types, tests; GitHub runs the same on two Macs, two Linux machines and a limited container
+    bun run check    # lint, types, tests; GitHub runs the same on Linux for a pull request, on four systems for a release
     bun run build --outfile menisk   # the compiled program, the same build as a release
     bun run site     # the page that presents Menisk, live on this machine
 
