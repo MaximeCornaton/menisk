@@ -175,6 +175,16 @@ nav a:hover {
   align-items: center;
   padding-top: var(--space-5);
 }
+/* Water in the letters, between the foot of the digits and their top */
+.amount {
+  --at: calc(84% - 66% * var(--filled));
+  background: linear-gradient(var(--ink) var(--at), var(--accent) var(--at));
+  background-clip: text;
+  color: transparent;
+}
+#hero p b {
+  color: var(--ink);
+}
 #hero p {
   max-width: 34ch;
   margin-top: var(--space-4);

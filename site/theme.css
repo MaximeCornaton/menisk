@@ -40,6 +40,9 @@
   --card-edge: light-dark(#c5dffd, #0a1f37);
   --system: light-dark(#14213d, #56708f);
 
+  /* The one touch of colour in the text */
+  --accent: light-dark(#1d85e5, #51a2f8);
+
   /* Cubes: the face, its edge in the shade, its reflection */
   --violet: #8a72f7;
   --violet-edge: #6649ca;
