@@ -1,7 +1,8 @@
 import { inOrder } from "../../src/domain/queue.ts";
 import { find, heading, make, terminal, whileSeen } from "../dom.ts";
-import { type Command, cubeAlone } from "../draw/cube.ts";
+import { type Command, cubeAlone, hueOf, sideOf } from "../draw/cube.ts";
 import { drawWater } from "../draw/water.ts";
+import { type Job, memoryOf } from "../queue.ts";
 import { type Agent, simulate } from "../simulation.ts";
 import type { Words } from "../text/words.ts";
 
@@ -13,6 +14,8 @@ const TYPED: Record<Command, string> = {
   jest: "npx jest",
   eslint: "npx eslint .",
 };
+/** What each step of the path shows, live: the newest command, from its agent to its run. */
+const PICTURES = ["asks", "sent", "weighed", "waits", "enters"];
 /** The agents live this many times faster than the reader. */
 const SPEED = 8;
 
@@ -26,7 +29,7 @@ let words: Words | undefined;
 
 export function showHow(spoken: Words): void {
   words = spoken;
-  const { title, lead, note } = words.how;
+  const { title, lead, steps, note, path } = words.how;
   const sea = make("div.sea");
   find("how").replaceChildren(
     make(
@@ -34,6 +37,13 @@ export function showHow(spoken: Words): void {
       heading(title, lead),
       make("div.stage", sea, make("div.agents"), make("div.queue-window")),
       make("p.small.note", note),
+      make("h3.path", path),
+      make(
+        "ol",
+        ...steps.map(([name = "", what = ""], index) =>
+          make("li", make(`div.picture.${PICTURES[index]}`), make("h3", name), make("p", what)),
+        ),
+      ),
     ),
   );
   drawWater(sea);
@@ -47,7 +57,7 @@ whileSeen(find("how"), (elapsed) => {
 
 function refresh(): void {
   if (!words) return;
-  const { agents } = simulation;
+  const { agents, capacity } = simulation;
   const waiting = inOrder(agents.filter(({ state }) => state === "waiting").map(({ job }) => job));
   const places = new Map(waiting.map((job, index) => [job, index + 1]));
   const placeOf = (agent: Agent) => places.get(agent.job) ?? 0;
@@ -60,6 +70,36 @@ function refresh(): void {
         .sort((a, b) => placeOf(a) - placeOf(b) || a.job.id - b.job.id),
     ),
   );
+
+  // The same moment again, told step by step.
+  const newest = agents.map(({ job }) => job).sort((a, b) => b.id - a.id)[0];
+  const running = agents.filter(({ state }) => state === "running").map(({ job }) => job);
+  if (newest) {
+    const typed = TYPED[newest.command];
+    show(".asks", make("div.chip", make("code", typed)));
+    show(".sent", make("div.chip.dark", make("code", "menisk run --"), make("code", typed)));
+    const weight = make("span.measure", words.gigabytes(newest.cost));
+    show(".weighed", make("div", cubeAlone(newest.command, sideOf(newest.cost), true), weight));
+  }
+  show(
+    ".waits",
+    waiting.length
+      ? make("div", ...waiting.map(({ command, cost }) => cubeAlone(command, sideOf(cost), true)))
+      : make("p.small", words.how.nobody),
+  );
+  show(".enters", gauge(running, capacity.large.memory, words));
+}
+
+/** What the running commands take of the memory kept for the big ones. */
+function gauge(running: Job[], memory: number, { gigabytes }: Words): HTMLElement {
+  const parts = running.map(({ command, cost }) => {
+    const part = make("i");
+    part.style.width = `${(cost / memory) * 100}%`;
+    part.style.background = hueOf(command);
+    return part;
+  });
+  const amount = `${gigabytes(memoryOf(running))} / ${gigabytes(memory)}`;
+  return make("div", make("div.gauge", ...parts), make("span.measure", amount));
 }
 
 /** Puts the new content in, and only when it says something else: the page stays still otherwise. */

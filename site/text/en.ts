@@ -17,6 +17,18 @@ export const en = {
     done: "Done",
     agent: "Agent",
     queue: "The queue",
+    nobody: "Nobody, right now.",
+    path: "What happens to a command",
+    steps: [
+      [
+        "Your agent asks",
+        "Claude Code calls Menisk before each command. It is one line in its settings.",
+      ],
+      ["Menisk sends it", "Too big to start alone: it goes through the queue. Small ones pass."],
+      ["It weighs", "It remembers the most memory each command needed lately."],
+      ["It makes them wait", "Big ones form one queue, and each agent gets its turn."],
+      ["It lets them in", "As soon as there is room. The output comes back to the agent as usual."],
+    ],
   },
   memory: {
     title: "Five commands in a hundred take half the memory.",

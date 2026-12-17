@@ -25,6 +25,24 @@ export const fr: Text = {
     done: "Fini",
     agent: "Agent",
     queue: "La file",
+    nobody: "Personne pour l’instant.",
+    path: "Le trajet d’une commande",
+    steps: [
+      [
+        "L’agent demande",
+        "Claude Code appelle Menisk avant chaque commande. C’est une ligne dans ses réglages.",
+      ],
+      [
+        "Menisk l’oriente",
+        "Trop grosse pour partir seule, elle passe par la file. Les petites passent.",
+      ],
+      ["Il pèse", "Il retient le maximum de mémoire que chaque commande a pris récemment."],
+      ["Il fait attendre", "Les grosses forment une file, et chaque agent a son tour."],
+      [
+        "Il laisse entrer",
+        "Dès qu’il y a la place. Le résultat revient à l’agent, comme d’habitude.",
+      ],
+    ],
   },
   memory: {
     title: "Cinq commandes sur cent prennent la moitié de la mémoire.",
