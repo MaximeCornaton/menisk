@@ -9,9 +9,10 @@ export const en = {
   copy: "Copy",
   copied: "Copied",
   hero: {
-    title: (machine: Machine, memory: string) =>
-      `Your ${{ mac: "Mac", linux: "machine", windows: "PC" }[machine]} has ${memory}.\nYour agents don’t know that.`,
-    lead: "Menisk *weighs* every command and starts it when there is room. Otherwise, it *waits*.",
+    /** Where the memory goes, then the words that have their own colour. */
+    title: (machine: Machine) =>
+      `Your ${{ mac: "Mac", linux: "machine", windows: "PC" }[machine]} has #.\nYour *AI agents* don’t know that.`,
+    lead: "Menisk weighs every command and starts it when there is room. Otherwise, it waits.",
     where: "For Claude Code, on macOS and Linux.",
     notYet: "Not on Windows yet.",
   },

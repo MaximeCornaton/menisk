@@ -42,6 +42,7 @@
 
   /* The one touch of colour in the text */
   --accent: light-dark(#1d85e5, #51a2f8);
+  --agents: light-dark(#e8502b, #ff8a66);
 
   /* Cubes: the face, its edge in the shade, its reflection */
   --violet: #8a72f7;

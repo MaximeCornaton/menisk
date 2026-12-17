@@ -175,15 +175,39 @@ nav a:hover {
   align-items: center;
   padding-top: var(--space-5);
 }
-/* Water in the letters, between the foot of the digits and their top */
+/* Calm water in the digits: a level that stays, under small waves that drift slowly */
+@keyframes drift {
+  to {
+    background-position-x: var(--wave), 0;
+  }
+}
 .amount {
-  --at: calc(84% - 66% * var(--filled));
-  background: linear-gradient(var(--ink) var(--at), var(--accent) var(--at));
+  --wave: 0.74em;
+  --level: 0.52em;
+  /* Tight letters end a little after their box: room for the last one */
+  margin-right: -0.04em;
+  padding-right: 0.04em;
+  background-image:
+    radial-gradient(50% 100% at 50% 100%, var(--accent) 96%, transparent),
+    linear-gradient(var(--ink) var(--level), var(--accent) var(--level));
+  background-position:
+    0 calc(var(--level) - 0.07em),
+    0 0;
+  background-size:
+    var(--wave) 0.11em,
+    100% 100%;
+  background-repeat: repeat-x, no-repeat;
   background-clip: text;
   color: transparent;
+  animation: drift 9s linear infinite;
 }
-#hero p b {
-  color: var(--ink);
+@media (prefers-reduced-motion: reduce) {
+  .amount {
+    animation: none;
+  }
+}
+.agents-word {
+  color: var(--agents);
 }
 #hero p {
   max-width: 34ch;
