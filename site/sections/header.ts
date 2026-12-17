@@ -23,23 +23,21 @@ const READING = 0.4;
 
 /**
  * The link of the section being read is underlined as far as the reader has gone in it; the others are not.
- * At the foot of the page, the last section is read to its end.
  */
 function follow(): void {
   find("top").classList.toggle("moved", scrollY > 20);
   const line = innerHeight * READING;
-  const atTheEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
-  const links = [...find("nav").querySelectorAll("a")];
-  links.forEach((link, index) => {
+  // The button is not a place in the reading: it keeps its own look wherever the reader is.
+  const links = [...find("nav").querySelectorAll<HTMLAnchorElement>("a:not(.act)")];
+  for (const link of links) {
     const section = document.getElementById(link.hash.slice(1));
-    if (!section) return;
+    if (!section) continue;
     const { top, height } = section.getBoundingClientRect();
     const inside = line >= top && line < top + height;
-    const last = index === links.length - 1;
-    const read = atTheEnd ? (last ? 1 : 0) : inside ? (line - top) / height : 0;
+    const read = inside ? (line - top) / height : 0;
     link.style.setProperty("--read", read.toFixed(3));
     link.toggleAttribute("aria-current", read > 0);
-  });
+  }
 }
 
 /** At most one measure per frame, however fast the reader scrolls. */
