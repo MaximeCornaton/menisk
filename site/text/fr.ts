@@ -33,9 +33,9 @@ export const fr: Text = {
   example: {
     title: "Cinq commandes sur cent prennent la moitié de la mémoire.",
     lead: "Voici cent commandes lancées par des agents. La surface d’un cube est la mémoire qu’elle prend. Menisk met les grosses dans une file. Les petites passent, presque sans attendre.",
-    crowd: "Cent cubes rangés par poids\u00a0: 5 gros, 11 moyens, 84 minuscules.",
-    big: "de la mémoire, pour 5 commandes",
-    small: "pour les 95 autres",
+    big: "grosses commandes",
+    small: "petites",
+    part: "de la mémoire",
   },
   mac: {
     title: "Il s’adapte à votre Mac, sans réglage.",

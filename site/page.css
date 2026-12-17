@@ -249,13 +249,13 @@ nav a:hover,
   position: relative;
   margin-top: var(--space-6);
   padding: var(--space-5) var(--space-5) 0;
-  border-radius: 28px;
+  border-radius: var(--round-3);
   background: var(--glass);
 }
 .sea {
   position: absolute;
   inset: 58% 0 0;
-  border-radius: 0 0 28px 28px;
+  border-radius: 0 0 var(--round-3) var(--round-3);
   background: var(--glass-3);
 }
 .sea .meniscus {
@@ -340,14 +340,37 @@ nav a:hover,
   font: var(--text-note);
 }
 
-/* Example: a hundred cubes */
-.crowd {
+/* Example: a hundred commands in two halves */
+.halves {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
   margin-top: var(--space-6);
 }
-.shares {
-  display: grid;
-  grid-template-columns: var(--big, 1fr) 1fr;
-  gap: 36px;
+.half {
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  border-radius: var(--round-3);
+  background: var(--mist);
+}
+.half b {
+  margin-right: 0.35em;
+  font: var(--text-figure);
+  color: var(--ink);
+}
+.half p {
+  color: var(--soft);
+}
+.half svg {
+  width: 100%;
+  margin-block: var(--space-5) var(--space-3);
+}
+.half svg > text {
+  font-size: 14px;
+  fill: var(--soft);
+}
+.part {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
 }
 
 /* Under water */
@@ -400,11 +423,56 @@ nav a:hover,
   background: var(--ink);
   color: var(--paper);
 }
+/* A Mac, its screen on */
+.laptop {
+  margin-top: var(--space-6);
+}
+.screen {
+  position: relative;
+  display: grid;
+  align-content: center;
+  /* A screen keeps its size, whatever it shows. */
+  aspect-ratio: 2;
+  width: 88%;
+  margin-inline: auto;
+  padding: var(--space-6) var(--space-5) var(--space-5);
+  border: 12px solid var(--bezel);
+  border-bottom-width: 20px;
+  border-radius: var(--round-3) var(--round-3) 0 0;
+  outline: 2px solid var(--metal);
+  background: var(--glass);
+}
+.screen::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 104px;
+  height: 14px;
+  translate: -50%;
+  border-radius: 0 0 8px 8px;
+  background: var(--bezel);
+}
+.base {
+  position: relative;
+  height: 18px;
+  border-radius: 3px 3px 18px 18px;
+  background: var(--metal);
+}
+.base::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 150px;
+  height: 8px;
+  translate: -50%;
+  border-radius: 0 0 8px 8px;
+  background: var(--metal-edge);
+}
 .squares {
   display: grid;
   grid-template-columns: repeat(16, minmax(0, 1fr));
   gap: clamp(3px, 0.5vw, 6px);
-  margin-top: var(--space-6);
 }
 .squares i {
   aspect-ratio: 1;
@@ -513,7 +581,8 @@ footer p {
     gap: var(--space-5);
   }
   #how ol,
-  .agents {
+  .agents,
+  .halves {
     grid-template-columns: minmax(0, 1fr);
   }
   /* Room for the longest answer: a window never grows under the reader. */
@@ -531,6 +600,18 @@ footer p {
   }
   nav a:not(:last-child) {
     display: none;
+  }
+  .half {
+    padding: var(--space-4);
+  }
+  .half svg > text {
+    font-size: 21px;
+  }
+  .screen {
+    width: 96%;
+    aspect-ratio: auto;
+    padding: var(--space-5) var(--space-3) var(--space-4);
+    border-width: 7px 7px 12px;
   }
   .squares {
     grid-template-columns: repeat(8, minmax(0, 1fr));

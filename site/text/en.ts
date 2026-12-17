@@ -27,9 +27,9 @@ export const en = {
   example: {
     title: "Five commands in a hundred take half the memory.",
     lead: "Here are a hundred commands run by coding agents. The area of a cube is the memory it takes. Menisk queues the big ones. The small ones go by, almost without waiting.",
-    crowd: "A hundred cubes sorted by weight: 5 large ones, 11 medium ones, 84 tiny ones.",
-    big: "of the memory, for 5 commands",
-    small: "for the other 95",
+    big: "big commands",
+    small: "small ones",
+    part: "of the memory",
   },
   mac: {
     title: "It fits your Mac. Nothing to set.",

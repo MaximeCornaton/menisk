@@ -80,17 +80,19 @@ function describe(mac: Hardware, words: Words): HTMLElement[] {
       : text.noCore(mac.cores);
 
   return [
-    squares(mac.memory, [
-      [system, ink("deep")],
-      [small.memory, ink("glass-3")],
-      ...running.map((job): Part => [job.cost, hueOf(job.command)]),
-      [large.memory - used, ink("glass")],
-    ]),
-    make(
-      "dl",
-      fact(gigabytes(system), text.system, "deep"),
-      fact(gigabytes(small.memory), text.small, "glass-3"),
-      fact(gigabytes(large.memory), text.large(large.jobs, threads), "ink"),
+    laptop(
+      squares(mac.memory, [
+        [system, ink("deep")],
+        [small.memory, ink("glass-3")],
+        ...running.map((job): Part => [job.cost, hueOf(job.command)]),
+        [large.memory - used, ink("free")],
+      ]),
+      make(
+        "dl",
+        fact(gigabytes(system), text.system, "deep"),
+        fact(gigabytes(small.memory), text.small, "glass-3"),
+        fact(gigabytes(large.memory), text.large(large.jobs, threads), "ink"),
+      ),
     ),
     make(
       "div.queue",
@@ -98,6 +100,11 @@ function describe(mac: Hardware, words: Words): HTMLElement[] {
       group(text.wait(waiting.length), waiting, why),
     ),
   ];
+}
+
+/** The Mac: what it holds is on its screen. */
+function laptop(...content: HTMLElement[]): HTMLElement {
+  return make("div.laptop", make("div.screen", ...content), make("div.base"));
 }
 
 /** GB, and their colour. */

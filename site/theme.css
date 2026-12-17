@@ -18,6 +18,7 @@
   --ink: #14213d;
   --soft: #53607a;
   --line: #e3e8f0;
+  --mist: #f3f7fc;
 
   /* Glass and water, from the lightest to the darkest: one hue, even steps */
   --glass: #e1eefe;
@@ -80,6 +81,7 @@
 
   --round-1: 9px;
   --round-2: 14px;
+  --round-3: 28px;
 
   --quick: 0.15s ease-out;
   --settle: 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -92,6 +94,12 @@
   --soft: #a9c3de;
   --line: #1f4a76;
   --glass: #0c3761;
+  --free: #1b4f82;
+
+  /* The Mac */
+  --bezel: #010f1e;
+  --metal: #b9c6d6;
+  --metal-edge: #8d9db1;
 }
 
 /* A window is paper, even under water. The one of Menisk is dark, even on paper. */
