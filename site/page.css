@@ -336,199 +336,27 @@ nav a:hover {
   margin-top: calc(var(--space-5) + var(--space-3));
   text-align: center;
 }
-.path {
-  margin-top: var(--space-6);
-  text-align: center;
-}
-#how ol {
-  --between: 34px;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: var(--between);
-  text-align: center;
-}
-#how li {
-  position: relative;
-}
-/* The arrow from one step to the next, at the height of the pictures */
-#how li + li::before {
-  content: "";
-  position: absolute;
-  top: 112px;
-  left: calc(-1 * var(--between) / 2 - 5px);
-  width: 8px;
-  height: 8px;
-  border: solid var(--soft);
-  border-width: 2px 2px 0 0;
-  rotate: 45deg;
-}
-#how li h3 {
-  font: var(--text-step);
-}
-/* What somebody types */
-.chip {
-  display: grid;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--round-2);
-  box-shadow: var(--shadow);
-  background: var(--paper);
-  color: var(--ink);
-  text-align: left;
-  white-space: nowrap;
-}
-.picture .chip {
-  justify-items: start;
-  gap: 0;
-  margin-bottom: 12px;
-}
-.chip.dark {
-  --paper: var(--abyss);
-  --ink: var(--on-cube);
-}
-#how li p {
-  margin-top: var(--space-1);
-  color: var(--soft);
-  font: var(--text-note);
-}
-/* The same moment as the windows above, one step at a time */
-.picture {
-  display: grid;
-  place-items: end center;
-  height: 150px;
-  margin-bottom: var(--space-4);
-}
-.picture > div {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-2);
-}
-.picture .measure {
-  width: 100%;
-  padding-top: 14px;
-  white-space: nowrap;
-}
-.waits > div {
-  grid-auto-flow: column;
-  align-items: end;
-}
-.waits svg {
-  width: auto;
-  rotate: 8deg;
-}
-.picture svg,
-.picture .chip {
-  animation: land var(--settle);
-}
-.enters > div {
-  width: min(280px, 100%);
-}
-.gauge {
-  display: flex;
-  width: 100%;
-  height: 44px;
-  overflow: hidden;
-  border-radius: var(--round-2);
-  background: var(--glass);
-}
-.gauge i {
-  transition: width var(--settle);
-}
-
-/* Example: a hundred commands on a balance */
+/* The balance, and under it the machine: what is on a plate has its share below */
 .balance {
-  margin-top: var(--space-5);
+  position: relative;
+  max-width: 760px;
+  margin: var(--space-3) auto 0;
 }
 .balance svg {
   width: 100%;
 }
 .sides {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  margin-top: calc(-1 * var(--space-6));
+  display: flex;
+  justify-content: space-between;
+  margin-top: calc(-1 * var(--space-6) + 2px);
+  padding-inline: 4%;
   text-align: center;
   color: var(--soft);
-}
-.sides p {
-  padding-inline: var(--space-2);
-}
-.sides p:first-child {
-  margin-right: 12%;
-}
-.sides p:last-child {
-  margin-left: 12%;
 }
 .sides b {
   display: block;
   color: var(--ink);
 }
-.sides .figure {
-  display: inline;
-}
-
-.together {
-  max-width: 900px;
-  margin: var(--space-6) auto 0;
-}
-.together h3 {
-  text-align: center;
-}
-.ruler {
-  position: relative;
-  display: grid;
-  gap: var(--space-2);
-  margin-top: var(--space-5);
-}
-.ruler p {
-  color: var(--soft);
-}
-.ruler p b {
-  margin-right: 0.6em;
-  color: var(--ink);
-}
-.ruler p:not(:first-of-type) {
-  margin-top: var(--space-4);
-}
-.bar-of-memory {
-  display: flex;
-  gap: 3px;
-}
-.bar-of-memory i {
-  min-width: 0;
-  padding: 10px;
-  overflow: hidden;
-  border-radius: var(--round-1);
-  color: var(--on-cube);
-  font: var(--text-button);
-  font-style: normal;
-}
-.seen .bar-of-memory {
-  animation: pour 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) backwards;
-}
-@keyframes pour {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0);
-  }
-}
-/* Where the memory of the Mac ends */
-.limit {
-  position: absolute;
-  inset: 36px auto 0;
-  z-index: 1;
-  border-left: 2px dashed var(--ink);
-}
-.limit span {
-  position: absolute;
-  bottom: 0;
-  left: var(--space-2);
-  width: 12ch;
-  font: var(--text-small);
-  color: var(--ink);
-}
-
 .choice {
   display: flex;
   width: fit-content;
@@ -551,120 +379,133 @@ nav a:hover {
   background: var(--ink);
   color: var(--paper);
 }
-/* A Mac, its screen on */
-.laptop {
-  max-width: 900px;
-  margin: var(--space-5) auto 0;
+.machine {
+  margin-top: var(--space-3);
 }
-.screen {
-  position: relative;
+.memory-bar,
+.machine dl {
   display: grid;
-  align-content: center;
-  gap: var(--space-3);
-  /* A screen keeps its size, whatever it shows. */
-  aspect-ratio: 1.66;
-  width: 88%;
-  margin-inline: auto;
-  padding: var(--space-4) var(--space-5) var(--space-3);
-  color: var(--ink);
-  border: 12px solid var(--bezel);
-  border-bottom-width: 20px;
-  border-radius: var(--round-3) var(--round-3) 0 0;
-  outline: 2px solid var(--metal);
-  background: var(--paper);
+  grid-template-columns: var(--shares);
 }
-.screen::before {
+/* One cell is one gigabyte: the paper shows between them */
+.memory-bar {
+  position: relative;
+  height: 64px;
+  overflow: hidden;
+  border-radius: var(--round-2);
+  background: var(--glass);
+}
+.memory-bar::after {
   content: "";
   position: absolute;
-  top: 0;
-  left: 50%;
-  width: 104px;
-  height: 14px;
-  translate: -50%;
-  border-radius: 0 0 8px 8px;
-  background: var(--bezel);
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(100% / var(--cells) - 2px),
+    var(--paper) calc(100% / var(--cells) - 2px) calc(100% / var(--cells))
+  );
 }
-.base {
-  position: relative;
-  height: 18px;
-  border-radius: 3px 3px 18px 18px;
-  background: var(--metal);
+.jobs {
+  display: flex;
+  min-width: 0;
 }
-.base::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  width: 150px;
-  height: 8px;
-  translate: -50%;
-  border-radius: 0 0 8px 8px;
-  background: var(--metal-edge);
+.small-share {
+  background: var(--glass-3);
 }
-.squares {
-  display: grid;
-  grid-template-columns: repeat(16, minmax(0, 1fr));
-  gap: clamp(3px, 0.5vw, 6px);
+.system-share {
+  background: var(--ink);
 }
-/* Memory fills from the left, then the commands take their place. */
-@keyframes land {
+@keyframes open {
   from {
-    opacity: 0;
-    translate: 0 -14px;
+    width: 0;
   }
 }
-.squares i {
-  animation: land var(--settle) calc(var(--turn) * var(--stagger)) backwards;
-  aspect-ratio: 1;
-  border-radius: 28%;
-  background: var(--fill);
+.jobs i {
+  width: var(--part);
+  overflow: hidden;
+  animation: open var(--settle);
+  transition: width var(--settle);
 }
-#mac dl {
-  display: grid;
-  /* The shares of a Mac, whatever its memory: on 16 GB each one is under its squares. */
-  grid-template-columns: 3fr 3fr 10fr;
-  gap: clamp(3px, 0.5vw, 6px);
+.jobs .ended {
+  width: 0;
 }
-#mac dd {
-  text-wrap: pretty;
-  padding-right: var(--space-3);
-}
-.queue {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--space-4);
-}
-.queue b {
-  display: block;
-}
-.queue p {
-  min-height: 1lh;
-}
-/* Cubes that run, then cubes that wait, on one line */
-.line {
+.jobs span {
   position: relative;
-  height: 84px;
+  z-index: 1;
+  display: block;
+  width: fit-content;
+  margin: 18px 6px;
+  padding: 6px;
+  /* Over the line between two cells */
+  background: inherit;
+  color: var(--on-cube);
+  font: var(--text-button);
+  font-style: normal;
 }
-.line svg {
+.machine dl {
+  margin-top: var(--space-2);
+  column-gap: 2px;
+}
+.machine dd {
+  padding-right: var(--space-2);
+}
+
+/* Under the hood: one command on its way */
+#hood figure {
+  position: relative;
+  max-width: 1010px;
+  margin: var(--space-4) auto 0;
+}
+#hood figure svg {
+  width: 100%;
+}
+.step {
+  cursor: pointer;
+}
+/* Small words in a drawing are text, not titles */
+#hood svg .note {
+  font-family: var(--sans);
+  font-weight: 600;
+}
+.arrow {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  transition: stroke var(--quick);
+}
+.number circle {
+  fill: var(--ink);
+  transition: fill var(--quick);
+}
+.number text {
+  fill: var(--paper);
+}
+.step.now .arrow {
+  stroke: var(--orange);
+  stroke-width: 2.6;
+}
+.step.now .number circle {
+  fill: var(--orange);
+}
+/* What the step does, in the corner the drawing leaves free */
+figcaption {
   position: absolute;
   bottom: 0;
-  transition:
-    left var(--settle),
-    translate var(--settle),
-    rotate var(--settle),
-    opacity var(--settle);
-  animation: land var(--settle);
+  left: 0;
+  width: 25%;
+  height: 18%;
 }
-.line .runs,
-.line .done {
-  left: var(--left);
+figcaption p {
+  font: var(--text-small);
+  color: var(--soft);
 }
-.line .waits-there {
-  left: calc(50% + var(--left));
-  rotate: 8deg;
+figcaption b {
+  display: block;
+  color: var(--ink);
 }
-.line .done {
-  translate: 0 -36px;
-  opacity: 0;
+/* The same steps as a list, where the drawing would be too small to read */
+#hood ol {
+  display: none;
 }
 
 /* Install */
@@ -793,21 +634,6 @@ footer p {
 
 /* Where the two columns no longer fit */
 @media (max-width: 1120px) {
-  #how ol {
-    margin-top: var(--space-4);
-    grid-template-columns: minmax(0, 400px);
-    justify-content: center;
-    gap: var(--space-5);
-  }
-  #how li + li::before {
-    top: calc(-1 * var(--space-5) / 2 - 8px);
-    left: calc(50% - 4px);
-    rotate: 135deg;
-  }
-  .picture {
-    height: auto;
-    margin-bottom: var(--space-3);
-  }
   #hero {
     grid-template-columns: minmax(0, 1fr);
     padding-top: var(--space-3);
@@ -822,6 +648,9 @@ footer p {
   }
 }
 @media (max-width: 700px) {
+  #nav a:not(:last-child) {
+    display: none;
+  }
   .agents {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -833,70 +662,21 @@ footer p {
     padding: var(--space-4) var(--space-2) 0;
     border-radius: var(--round-2);
   }
+  .queue-window .lines {
+    padding-inline: var(--space-2);
+  }
   .queue-window th:nth-child(3),
   .queue-window td:nth-child(3),
   .queue-window span {
     display: none;
   }
-  #nav a:not(:last-child) {
-    display: none;
-  }
-  /* Text stays left of the end of the memory */
-  .ruler p {
-    padding-right: 22%;
-  }
-  .limit span {
-    right: var(--space-2);
-    left: auto;
-    text-align: right;
-  }
-  .queue-window .lines {
-    padding-inline: var(--space-2);
-  }
   .queue-window td:first-child {
     width: 6ch;
   }
-  /* Two lines: those that run, and under them those that wait */
-  .line {
-    height: 140px;
-  }
-  .line svg {
-    bottom: 72px;
-    scale: 0.75;
-    transform-origin: 0 100%;
-  }
-  .line .runs,
-  .line .done {
-    left: calc(var(--left) * 0.75);
-  }
-  .line .waits-there {
-    bottom: 0;
-    left: calc(var(--left) * 0.75);
-  }
   .sides {
     margin-top: var(--space-2);
-  }
-  .sides p:first-child,
-  .sides p:last-child {
-    margin-inline: 0;
-  }
-  .bar-of-memory i {
-    padding: 8px 5px;
+    padding-inline: 0;
     font: var(--text-small);
-  }
-  .screen {
-    width: 96%;
-    aspect-ratio: auto;
-    padding: var(--space-5) var(--space-3) var(--space-4);
-    border-width: 7px 7px 12px;
-  }
-  .squares {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-  }
-  #mac dl,
-  #install ul {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
   }
   .choice {
     width: 100%;
@@ -905,6 +685,46 @@ footer p {
     flex: 1;
     padding-inline: 0;
     font: var(--text-small);
+  }
+  .jobs span {
+    margin-inline: 2px;
+    padding-inline: 4px;
+    font: var(--text-small);
+  }
+  .machine dl {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-3);
+  }
+  #hood figure {
+    display: none;
+  }
+  #hood ol {
+    display: grid;
+    gap: var(--space-3);
+    margin-top: var(--space-5);
+  }
+  #hood li button {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0;
+  }
+  #hood li b {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--orange);
+    color: var(--on-cube);
+  }
+  #hood li p {
+    padding-left: calc(28px + var(--space-2));
+    color: var(--soft);
+  }
+  #install ul {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
   }
   .command {
     flex-direction: column;

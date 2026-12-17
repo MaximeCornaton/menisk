@@ -1,10 +1,8 @@
-import type { Command } from "../draw/cube.ts";
-
 const count = (n: number) => ["None", "One", "Two", "Three", "Four", "Five", "Six"][n] ?? String(n);
 
 export const en = {
   title: "Menisk",
-  nav: { how: "How it works", example: "Example", mac: "Your Mac", install: "Install" },
+  nav: { how: "How it works", memory: "Your memory", hood: "Under the hood", install: "Install" },
   copy: "Copy",
   copied: "Copied",
   hero: {
@@ -19,45 +17,64 @@ export const en = {
     done: "Done",
     agent: "Agent",
     queue: "The queue",
-    nobody: "Nobody, right now.",
-    path: "What happens to a command",
+  },
+  memory: {
+    title: "Five commands in a hundred take half the memory.",
+    lead: "So Menisk splits yours: a share for the big ones, a share for the small ones, the rest for the system. Mac or Linux, it works out the sizes itself.",
+    big: "big commands",
+    few: "small ones",
+    part: "of the memory",
+    choose: "Memory of the machine",
+    run: (n: number) => (n === 1 ? "One runs" : `${count(n)} run`),
+    wait: (n: number) => (n === 1 ? "one waits" : `${count(n).toLowerCase()} wait`),
+    system: "for the system",
+    small: "for the small ones",
+    large: (jobs: number) => `for the big ones, ${jobs} at a time`,
+  },
+  hood: {
+    title: "Under the hood.",
+    lead: "Menisk plugs into one line of your Claude Code settings. Here is one command, from your agent to its result.",
+    claude: "one line in its settings",
+    menisk: "one program, nothing in the background",
+    machine: "Your machine",
+    systems: "Mac or Linux",
+    agent: "Your agent",
+    hook: ["looks at every command,", "small ones go straight through"],
+    run: ["one for each big command,", "it stays as long as it runs"],
+    system: "The system",
+    reads: ["memory, cores,", "how full it is"],
+    command: "Your command",
+    queue: ["who runs, who waits, past weights"],
+    rules: ["your own, if you want"],
     steps: [
       [
-        "Your agent asks",
-        "Claude Code calls Menisk before each command. It is one line in its settings.",
+        "before it runs",
+        "Claude Code shows every command to the hook first. It takes 15 to 40 thousandths of a second.",
       ],
-      ["Menisk sends it", "Too big to start alone: it goes through the queue. Small ones pass."],
-      ["It weighs", "It remembers the most memory each command needed lately."],
-      ["It makes them wait", "Big ones form one queue, and each agent gets its turn."],
-      ["It lets them in", "As soon as there is room. The output comes back to the agent as usual."],
+      [
+        "too big: queue it",
+        "A small command goes straight through. A big one comes back with what to put before it.",
+      ],
+      ["menisk run -- …", "The agent sends the same command again, through Menisk this time."],
+      [
+        "how big? my turn?",
+        "Menisk looks at what this command needed the last ten times, and at who came before. It asks again every two seconds.",
+      ],
+      [
+        "is there room?",
+        "It reads the memory, the cores and the pressure. Short of memory, big ones go one at a time.",
+      ],
+      ["start", "The command starts as usual, with a fair number of threads."],
+      ["how much it takes", "While it runs, its memory is measured four times a second."],
+      [
+        "output and result",
+        "The agent gets what the command printed and how it ended, as if nothing was in between.",
+      ],
+      [
+        "for next time",
+        "Its heaviest moment is written down, so the next estimate is right. A check that passed is not run again on the same files for a day.",
+      ],
     ],
-  },
-  example: {
-    title: "Five commands in a hundred take half the memory.",
-    lead: "Here are a hundred commands run by coding agents. The area of a cube is the memory it takes. Menisk queues the big ones. The small ones go by, almost without waiting.",
-    big: "big commands",
-    small: "small ones",
-    part: "of the memory",
-    system: "system",
-    limit: (memory: string) => `all the memory: ${memory}`,
-    together: "And if the five start together?",
-    atOnce: "All at once",
-    tooMuch: (memory: string) =>
-      `${memory} too many: the Mac writes to its disk, and everything slows down.`,
-    inTurn: "With Menisk",
-    fits: (turns: number) => `${turns} turns, and memory to spare in each.`,
-  },
-  mac: {
-    title: "It fits your Mac. Nothing to set.",
-    lead: "One square is one gigabyte. Menisk reads the memory and the cores, and works out the rest.",
-    choose: "Memory of the Mac",
-    run: (n: number) => (n === 1 ? "One runs" : `${count(n)} run`),
-    wait: (n: number) => (n === 1 ? "One waits" : `${count(n)} wait`),
-    noMemory: (next: Command) => `No memory left for ${next}.`,
-    noCore: (cores: number) => `There is memory left, but ${cores} cores have enough to do.`,
-    system: "kept for the system",
-    small: "for small commands",
-    large: (jobs: number) => `for big ones, ${jobs} at a time`,
   },
   install: {
     title: "Install it.",
@@ -70,5 +87,5 @@ export const en = {
     remove: "To remove it:",
   },
   footer:
-    "The hundred cubes follow 4,042 real commands measured on one Mac. The squares are worked out by Menisk’s own code.",
+    "The hundred cubes follow 4,042 real commands measured on one Mac. The rest runs on Menisk’s own code.",
 };
