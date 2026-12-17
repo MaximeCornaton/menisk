@@ -40,7 +40,12 @@ const withMenisk = () => {
   return `${bin}:${process.env.PATH}`;
 };
 const hook = (input: string, env: Record<string, string> = {}) =>
-  machine.result(machine.start([MAIN, "hook"], { input, env: { PATH: withMenisk(), ...env } }));
+  machine.result(
+    machine.start([process.execPath, "--no-env-file", MAIN, "hook"], {
+      input,
+      env: { PATH: withMenisk(), ...env },
+    }),
+  );
 const call = (command: string) =>
   JSON.stringify({ cwd: machine.repository, tool_name: "Bash", tool_input: { command } });
 const PASSED = { output: "", errors: "", code: 0 };

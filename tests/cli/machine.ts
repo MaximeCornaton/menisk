@@ -63,7 +63,7 @@ export class TestMachine {
   }
 
   menisk(...args: string[]) {
-    return this.start([MAIN, ...args]);
+    return this.start([process.execPath, "--no-env-file", MAIN, ...args]);
   }
 
   async result(child: ReturnType<TestMachine["start"]>) {

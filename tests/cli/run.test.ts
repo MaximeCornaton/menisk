@@ -27,9 +27,12 @@ const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid)
 
 describe("what passes through", () => {
   test("the input, the two outputs and the exit code", async () => {
-    const child = machine.start([MAIN, "run", ...sh("cat; echo problem >&2; exit 7")], {
-      input: "hello",
-    });
+    const child = machine.start(
+      [process.execPath, "--no-env-file", MAIN, "run", ...sh("cat; echo problem >&2; exit 7")],
+      {
+        input: "hello",
+      },
+    );
     expect(await machine.result(child)).toEqual({ output: "hello", errors: "problem\n", code: 7 });
   });
 
@@ -140,7 +143,15 @@ describe("the place of a job", () => {
 });
 
 describe("a job inside a job", () => {
-  const inside = (...args: string[]) => [MAIN, "run", "--cost", "1000", ...args];
+  const inside = (...args: string[]) => [
+    process.execPath,
+    "--no-env-file",
+    MAIN,
+    "run",
+    "--cost",
+    "1000",
+    ...args,
+  ];
 
   test("runs at once in the place of its parent, at every depth", async () => {
     const nested = inside("--", ...inside(...sh("echo in >> $LOG; exit 6")));
@@ -166,7 +177,16 @@ describe("a job inside a job", () => {
 
   test("does not wait for the same check, which may be its parent", async () => {
     const check = ["bun", "check.js"];
-    const parent = [MAIN, "run", "--timeout", "0.5", "--", ...check];
+    const parent = [
+      process.execPath,
+      "--no-env-file",
+      MAIN,
+      "run",
+      "--timeout",
+      "0.5",
+      "--",
+      ...check,
+    ];
     // The content of both is the same: the parent is this very check, wrapped in itself.
     writeFileSync(
       join(machine.repository, "check.js"),

@@ -6,7 +6,10 @@ import { dirname, join, normalize } from "node:path";
 const SRC = join(import.meta.dir, "..", "src");
 const files = readdirSync(SRC, { recursive: true, encoding: "utf8" })
   .filter((name) => name.endsWith(".ts"))
-  .map((raw) => ({ name: raw.replaceAll("\\", "/"), source: readFileSync(join(SRC, raw), "utf8") }));
+  .map((raw) => ({
+    name: raw.replaceAll("\\", "/"),
+    source: readFileSync(join(SRC, raw), "utf8"),
+  }));
 
 /** What each layer may import, besides itself. The domain holds the rules and touches nothing. */
 const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
