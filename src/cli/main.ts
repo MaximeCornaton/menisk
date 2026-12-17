@@ -1,7 +1,7 @@
 #!/usr/bin/env -S bun --no-env-file --config=/dev/null
 // Run from the sources. Without these two flags, bun would load the .env and the bunfig.toml of the
-// folder it is called from, and a job would get variables its caller never set. The installed
-// binary has the same two in setup.sh.
+// folder it is called from, and a job would get variables its caller never set. The compiled
+// program has the same two, in the `build` script of package.json.
 //
 // It imports nothing itself, and each command loads its own code only: `menisk hook` runs before
 // every Bash command of every agent.

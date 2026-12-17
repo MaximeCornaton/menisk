@@ -17,8 +17,8 @@ before changing anything: it holds the layers, the decisions and their reasons.
 - `src/domain` is pure: no file, no clock, no process. The outside world is in `src/adapters`, one file each.
   `tests/architecture.test.ts` enforces the layers; a new kind of mistake gets a new guard there.
 - No install replaces a file of the person: Menisk adds its own lines to their settings and takes back only those.
-  What its owner prefers is in his profile, never here.
-- Nothing names a company or a repository: those facts are data of the profile.
+  What a person prefers is theirs to keep, never here.
+- Nothing names a company or a repository: those facts are data of the people who use it.
 - Nothing is tuned for one Mac: a limit is computed from what macOS says of the machine (memory, cores, pressure).
 - Small files with one job, names that say what things are. A comment gives a reason the code cannot show.
 - No switch, no option nobody asked for, no dead code, no runtime dependency.
@@ -30,5 +30,4 @@ before changing anything: it holds the layers, the decisions and their reasons.
 - `bun run check` is green (lint, types, tests). A fixed bug has a test that fails without the fix.
 - What decides who runs, stops a process or skips a check is attacked by a reviewer with a fresh context first.
 - `docs/architecture.md` and `README.md` say what is true now.
-- Install with `setup.sh apply` (dry run), then `--yes`. `setup.sh capture` copies the machine over the repository:
-  read `git diff` after it.
+- `bun run build --outfile <path>` makes the compiled program; the release workflow uses the same script.
