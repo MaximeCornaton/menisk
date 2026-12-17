@@ -123,6 +123,18 @@
   --runs: #3ddc9f;
 }
 
+/* The water of the last section is blue, and the footer lies under it. */
+#water {
+  --paper: var(--night);
+  --soft: #bcd6f2;
+  --line: #2b6aa6;
+  --far-wave: var(--water);
+}
+.deeper {
+  --paper: var(--abyss);
+  --far-wave: #00376a;
+}
+
 @media (max-width: 1120px) {
   :root {
     --text-title: 700 42px / 45px var(--display);

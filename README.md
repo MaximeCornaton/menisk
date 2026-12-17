@@ -155,3 +155,8 @@ run, `setup.sh apply --yes` applies, `setup.sh capture` brings the machine back 
 `setup.sh doctor` lists what differs. The engine installs only the program (`manifest.tsv`), from the sources, with Bun
 and git; the profile lists everything else in its own `manifest.tsv`, and may put its own settings and instructions
 in `~/.claude`.
+
+## Licence
+
+[Apache 2.0](LICENSE): use it, change it, sell what you build with it. The name and the logo stay with the project.
+The fonts of the site keep their own licence (SIL Open Font License, beside them in `site/fonts`).

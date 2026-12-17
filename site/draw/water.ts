@@ -21,25 +21,27 @@ function surfaceOf(width: number, time: number, phase: number): LevelAt {
   };
 }
 
-/** Deeper than the drawing, so that its lower edge never shows. */
 function under(levelAt: LevelAt, width: number): string {
   const points: string[] = [];
   for (let x = 0; x < width + STEP; x += STEP) {
     const at = Math.min(x, width);
     points.push(`${at} ${levelAt(at).toFixed(1)}`);
   }
-  return `M${points.join("L")}V${HEIGHT * 2}H0Z`;
+  return `M${points.join("L")}V${HEIGHT}H0Z`;
 }
 
 /** Water that fills a box and moves at its surface; `float` places what is in it, at every step. */
 export function drawWater(
   box: HTMLElement,
-  float?: (svg: SVGSVGElement) => (levelAt: LevelAt, width: number) => void,
+  float?: (behind: SVGGElement) => (levelAt: LevelAt, width: number) => void,
 ): void {
   const svg = draw("svg", { "aria-hidden": "true", height: HEIGHT });
   svg.classList.add("surface");
-  const far = draw("path", { fill: ink("far-wave") }, svg);
-  const place = float?.(svg);
+  // The far wave and what floats end above the lower edge: only the near wave joins the box.
+  const window = { y: -HEIGHT, width: "100%", height: 2 * HEIGHT - 8, style: "overflow: hidden" };
+  const behind = draw("g", { transform: `translate(0 ${HEIGHT})` }, draw("svg", window, svg));
+  const far = draw("path", { fill: ink("far-wave") }, behind);
+  const place = float?.(behind);
   const near = draw("path", { fill: ink("paper") }, svg);
   box.prepend(svg);
 

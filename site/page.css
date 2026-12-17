@@ -154,7 +154,7 @@ header .page {
 nav {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-4);
+  gap: 0 var(--space-4);
   font: var(--text-small);
   color: var(--soft);
 }
@@ -268,8 +268,6 @@ nav a:hover {
   /* A little over the box: no seam, whatever the zoom. */
   bottom: calc(100% - 4px);
   width: 100%;
-  /* What floats shows above the water, never under it. */
-  clip-path: inset(-100px 0 0);
 }
 .agents {
   position: relative;
@@ -392,52 +390,40 @@ nav a:hover {
   transition: width var(--settle);
 }
 
-/* Example: a hundred commands in two halves */
-.halves {
+/* Example: a hundred commands on a balance */
+.balance {
+  margin-top: var(--space-5);
+}
+.balance svg {
+  width: 100%;
+}
+.sides {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-4);
-  margin-top: var(--space-6);
-}
-.half {
-  padding: var(--space-4) var(--space-5) var(--space-5);
-  border-radius: var(--round-3);
-  background: var(--mist);
-}
-.half b {
-  margin-right: 0.35em;
-  font: var(--text-figure);
-  color: var(--ink);
-}
-.half p {
+  margin-top: calc(-1 * var(--space-6));
+  text-align: center;
   color: var(--soft);
 }
-.half svg {
-  width: 100%;
-  margin-block: var(--space-5) var(--space-3);
+.sides p {
+  padding-inline: var(--space-2);
 }
-.half svg > text {
-  font-size: 14px;
-  fill: var(--soft);
+.sides p:first-child {
+  margin-right: 12%;
 }
-/* Commands arrive one by one, once the reader is there */
-.halves svg > g {
-  opacity: 0;
+.sides p:last-child {
+  margin-left: 12%;
 }
-.halves.seen svg > g {
-  opacity: 1;
-  animation: land var(--settle) calc(var(--turn) * 1.4 * var(--stagger)) backwards;
+.sides b {
+  display: block;
+  color: var(--ink);
 }
-.part {
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--line);
+.sides .figure {
+  display: inline;
 }
 
 .together {
-  margin-top: var(--space-4);
-  padding: var(--space-5);
-  border-radius: var(--round-3);
-  background: var(--mist);
+  max-width: 900px;
+  margin: var(--space-6) auto 0;
 }
 .together h3 {
   text-align: center;
@@ -604,20 +590,36 @@ nav a:hover {
 }
 .queue b {
   display: block;
-  margin-top: var(--space-2);
-}
-.cubes svg {
-  animation: land var(--settle) calc(var(--turn) * 6 * var(--stagger)) backwards;
 }
 .queue p {
   min-height: 1lh;
 }
-.cubes {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: var(--space-2);
-  min-height: 74px;
+/* Cubes that run, then cubes that wait, on one line */
+.line {
+  position: relative;
+  height: 84px;
+}
+.line svg {
+  position: absolute;
+  bottom: 0;
+  transition:
+    left var(--settle),
+    translate var(--settle),
+    rotate var(--settle),
+    opacity var(--settle);
+  animation: land var(--settle);
+}
+.line .runs,
+.line .done {
+  left: var(--left);
+}
+.line .waits-there {
+  left: calc(50% + var(--left));
+  rotate: 8deg;
+}
+.line .done {
+  translate: 0 -36px;
+  opacity: 0;
 }
 
 /* Install */
@@ -641,6 +643,43 @@ nav a:hover {
 #install .terminal p {
   color: var(--soft);
 }
+/* The line types itself, then what it prints comes line by line */
+@keyframes type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes print {
+  from {
+    opacity: 0;
+  }
+}
+#install .seen code {
+  animation: type 1.4s steps(70) backwards;
+}
+#install .seen p {
+  animation: print 0.01s 1.9s backwards;
+}
+#install .seen p:nth-of-type(2) {
+  animation-delay: 2.3s;
+}
+#install .seen p:nth-of-type(3) {
+  animation-delay: 2.6s;
+}
+#install .page {
+  position: relative;
+}
+/* Behind what the water holds */
+.depths {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
 #install ul {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -650,6 +689,9 @@ nav a:hover {
 #install li {
   font: var(--text-small);
   color: var(--soft);
+}
+#install li svg {
+  margin-bottom: var(--space-3);
 }
 #install li b {
   display: block;
@@ -673,7 +715,9 @@ nav a:hover {
   margin-inline: auto;
 }
 footer {
-  margin-top: var(--space-7);
+  position: relative;
+  margin-top: calc(var(--space-7) + 40px);
+  background: var(--paper);
   font: var(--text-small);
   color: var(--soft);
 }
@@ -683,7 +727,6 @@ footer .page {
   align-items: center;
   gap: var(--space-3) var(--space-5);
   padding-block: var(--space-4);
-  border-top: 1px solid var(--line);
 }
 footer .brand {
   color: var(--ink);
@@ -720,8 +763,7 @@ footer p {
 }
 @media (max-width: 700px) {
   #how ol,
-  .agents,
-  .halves {
+  .agents {
     grid-template-columns: minmax(0, 1fr);
   }
   /* Room for the longest answer: a window never grows under the reader. */
@@ -740,11 +782,9 @@ footer p {
   #nav a:not(:last-child) {
     display: none;
   }
-  .half {
-    padding: var(--space-4);
-  }
-  .half svg > text {
-    font-size: 21px;
+  /* Text stays left of the end of the memory */
+  .ruler p {
+    padding-right: 22%;
   }
   .limit span {
     right: var(--space-2);
@@ -757,11 +797,29 @@ footer p {
   .queue-window td:first-child {
     width: 6ch;
   }
-  .queue {
-    grid-template-columns: minmax(0, 1fr);
+  /* Two lines: those that run, and under them those that wait */
+  .line {
+    height: 140px;
   }
-  .together {
-    padding: var(--space-4) var(--space-3);
+  .line svg {
+    bottom: 72px;
+    scale: 0.75;
+    transform-origin: 0 100%;
+  }
+  .line .runs,
+  .line .done {
+    left: calc(var(--left) * 0.75);
+  }
+  .line .waits-there {
+    bottom: 0;
+    left: calc(var(--left) * 0.75);
+  }
+  .sides {
+    margin-top: var(--space-2);
+  }
+  .sides p:first-child,
+  .sides p:last-child {
+    margin-inline: 0;
   }
   .bar-of-memory i {
     padding: 8px 5px;
