@@ -2,6 +2,7 @@
   "name": "menisk",
   "version": "0.1.0",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "check": "biome check src tests site && tsc --noEmit && tsc --noEmit -p site && bun test tests",

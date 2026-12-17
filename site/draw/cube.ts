@@ -43,17 +43,22 @@ export const poseOf = ({ x, y, side, turn = 0 }: Pose) =>
 
 /** A command is a cube, and the area of its face is the memory it takes. */
 export function drawCube(command: Command, pose: Pose, parent: Element, named = true): SVGGElement {
-  const hue = HUES[command];
+  return drawBlock(HUES[command], named ? command : "", pose, parent);
+}
+
+type Hue = (typeof HUES)[Command];
+
+function drawBlock(hue: Hue, label: string, pose: Pose, parent: Element): SVGGElement {
   const cube = draw("g", { transform: poseOf(pose) }, parent);
   draw("path", { d: EDGE, fill: ink(`${hue}-edge`) }, cube);
   draw("rect", { x: -50, y: -50, width: SIDE, height: SIDE, rx: 28, fill: ink(hue) }, cube);
   const shine = { fill: "none", stroke: ink(`${hue}-shine`), "stroke-linecap": "round" };
   draw("path", { d: "M-38-12V-20Q-38-38-20-38H-8", "stroke-width": 6.5, ...shine }, cube);
-  if (named) {
-    const size = command.length > 5 ? 27 : command.length > 4 ? 30 : 34;
+  if (label) {
+    const size = label.length > 5 ? 27 : label.length > 4 ? 30 : label.length > 2 ? 34 : 46;
     const fill = ink(hue === "yellow" ? "on-yellow" : "on-cube");
-    const label = { y: 11, "text-anchor": "middle", "font-size": size, fill };
-    draw("text", label, cube).textContent = command;
+    const text = { y: size / 3, "text-anchor": "middle", "font-size": size, fill };
+    draw("text", text, cube).textContent = label;
   }
   return cube;
 }
@@ -62,5 +67,12 @@ export function drawCube(command: Command, pose: Pose, parent: Element, named = 
 export function cubeAlone(command: Command, side: number, named: boolean): SVGSVGElement {
   const own = draw("svg", { viewBox: "-50 -50 107 116", width: side * 1.07, height: side * 1.16 });
   drawCube(command, { x: 0, y: 0, side: SIDE }, own, named);
+  return own;
+}
+
+/** The same cube with a word of its own. */
+export function blockAlone(hue: Hue, label: string, side: number): SVGSVGElement {
+  const own = draw("svg", { viewBox: "-50 -50 107 116", width: side * 1.07, height: side * 1.16 });
+  drawBlock(hue, label, { x: 0, y: 0, side: SIDE }, own);
   return own;
 }

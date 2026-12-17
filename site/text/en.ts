@@ -45,7 +45,7 @@ export const en = {
     title: "It fits your Mac. Nothing to set.",
     lead: "One square is one gigabyte. Menisk reads the memory and the cores, and works out the rest.",
     choose: "Memory of the Mac",
-    start: (n: number) => (n === 1 ? "One starts" : `${count(n)} start together`),
+    run: (n: number) => (n === 1 ? "One runs" : `${count(n)} run`),
     wait: (n: number) => (n === 1 ? "One waits" : `${count(n)} wait`),
     noMemory: (next: Command) => `No memory left for ${next}.`,
     noCore: (cores: number) => `There is memory left, but ${cores} cores have enough to do.`,

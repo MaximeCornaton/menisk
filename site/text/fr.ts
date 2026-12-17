@@ -50,7 +50,7 @@ export const fr: Text = {
     title: "Il s’adapte à votre Mac, sans réglage.",
     lead: "Un carré vaut un gigaoctet. Menisk lit la mémoire et les cœurs, et calcule le reste.",
     choose: "Mémoire du Mac",
-    start: (n) => (n === 1 ? "Une commande part" : `${count(n)} partent ensemble`),
+    run: (n) => (n === 1 ? "Une tourne" : `${count(n)} tournent`),
     wait: (n) => (n === 1 ? "Une attend" : `${count(n)} attendent`),
     noMemory: (next) => `Plus assez de mémoire pour ${next}.`,
     noCore: (cores) => `Il reste de la mémoire, mais les ${cores} cœurs ont assez à faire.`,
