@@ -36,6 +36,19 @@ describe("architecture", () => {
     expect(source).not.toMatch(/(spawn|exec|execFile)Sync/);
   });
 
+  // One place chooses the system: the rest asks `system` and cannot tell macOS from Linux.
+  test.each(files)(
+    "$name reaches into a system only through adapters/system.ts",
+    ({ name, source }) => {
+      const own = name.match(/^adapters\/(macos|linux)\//)?.[1];
+      const allowed = name === "adapters/system.ts" ? ["macos", "linux"] : own ? [own] : [];
+      const reached = [...source.matchAll(/\b(?:from |import\()"[^"]*\/(macos|linux)\//g)];
+      expect(
+        reached.map((one) => one[1]).filter((system) => !allowed.includes(system ?? "")),
+      ).toEqual([]);
+    },
+  );
+
   // What to look for is itself private: the list is on the machine, never here.
   test("nothing names what belongs to a profile", async () => {
     const list = join(homedir(), ".menisk", "private-words.txt");

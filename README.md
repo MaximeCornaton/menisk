@@ -1,6 +1,6 @@
 # Menisk
 
-Run many coding agents on one machine, loaded to the limit and never overflowing. Installable on any Mac.
+Run many coding agents on one machine, loaded to the limit and never overflowing. Installable on any Mac, and on Linux (x64 and arm64, a container included).
 
 How each part works, and why: [docs/architecture.md](docs/architecture.md).
 
@@ -8,7 +8,7 @@ How each part works, and why: [docs/architecture.md](docs/architecture.md).
 
 | Path | Holds |
 | --- | --- |
-| `src/` | The program, in four layers: `domain` (the rules), `adapters` (the outside world), `app` (use cases), `cli` |
+| `src/` | The program, in four layers: `domain` (the rules), `adapters` (the outside world, with `macos/` and `linux/`), `app` (use cases), `cli` |
 | `tests/` | The same folders as `src/`, plus the guard of the architecture |
 | `claude/` | What the installer puts in Claude Code |
 | `setup.sh`, `manifest.tsv` | The installer, and the list of what goes where |
@@ -26,7 +26,7 @@ profile on top of it.
 ## A new machine
 
     git clone <this repository> ~/menisk && cd ~/menisk
-    brew bundle
+    brew bundle                          # macOS; on Linux, install bun, git and python3
     cp config.env.example config.env     # where your repositories are, and your profile if you have one
     ./setup.sh apply                     # dry run: what would change
     ./setup.sh apply --yes
@@ -62,7 +62,7 @@ cache, because an agent waited longer than its cache lives. The design is in doc
 ## Work on the engine
 
     bun install
-    bun run check    # lint, types, tests; GitHub runs the same on main
+    bun run check    # lint, types, tests; GitHub runs the same on two Macs, two Linux machines and a limited container
 
 ## Day to day
 

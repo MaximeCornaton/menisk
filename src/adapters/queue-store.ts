@@ -3,7 +3,7 @@ import { REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane } from "../domain/queue.ts";
-import { isBusy, isDeleted, openDatabase, readDatabase } from "./database.ts";
+import { fileIdOf, isBusy, isDeleted, openDatabase, readDatabase } from "./database.ts";
 import { NoAnswer } from "./no-answer.ts";
 
 const SCHEMA = `
@@ -82,6 +82,7 @@ function jobOf<J extends StoredJob>({ priority, commandPid, commandBorn, ...row 
 export class QueueStore {
   readonly #path: string;
   #opened: Database | undefined;
+  #file: string | undefined;
 
   constructor(path: string) {
     this.#path = path;
@@ -89,7 +90,10 @@ export class QueueStore {
 
   /** Opened by the first transaction, which says when the database is busy. */
   get #db(): Database {
-    this.#opened ??= openDatabase(this.#path, SCHEMA);
+    if (!this.#opened) {
+      this.#opened = openDatabase(this.#path, SCHEMA);
+      this.#file = fileIdOf(this.#path);
+    }
     return this.#opened;
   }
 
@@ -98,14 +102,19 @@ export class QueueStore {
    * the next transaction opens a new one.
    */
   transaction<T>(work: () => T): T {
+    if (this.#opened && fileIdOf(this.#path) !== this.#file) this.#lost();
     try {
       return this.#db.transaction(work).exclusive();
     } catch (error) {
       if (isBusy(error)) throw new NoAnswer("the queue is busy", { cause: error });
       if (!isDeleted(error)) throw error;
-      this.close();
-      throw new NoAnswer("the queue was deleted", { cause: error });
+      return this.#lost(error);
     }
+  }
+
+  #lost(cause?: unknown): never {
+    this.close();
+    throw new NoAnswer("the queue was deleted", { cause });
   }
 
   add(job: NewJob): number {
