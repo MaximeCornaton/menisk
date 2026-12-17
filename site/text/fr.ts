@@ -17,7 +17,7 @@ export const fr: Text = {
   hero: {
     title: (machine, memory) =>
       `Votre ${{ mac: "Mac", linux: "machine", windows: "PC" }[machine]} a ${memory}.\nVos agents ne le savent pas.`,
-    lead: "Menisk pèse chaque commande et la lance quand il y a la place. Sinon, elle attend.",
+    lead: "Menisk *pèse* chaque commande et la lance quand il y a la place. Sinon, elle *attend*.",
     where: "Pour Claude Code, sur macOS et Linux.",
     notYet: "Pas encore sur Windows.",
   },
