@@ -103,7 +103,9 @@ describe("menisk install", () => {
   test("without Claude Code it says so, makes no folder, and the rest works", async () => {
     const { output, code } = await menisk("install");
     expect(code).toBe(0);
-    expect(output).toStartWith("No coding agent was found (no ~/.claude, no ~/.codex)");
+    expect(output).toStartWith(
+      "No coding agent was found (no ~/.claude, no ~/.codex, no ~/.gemini, no ~/.cursor, no ~/.copilot)",
+    );
     expect(readdirSync(machine.home)).not.toContain(".claude");
     expect((await menisk("--version")).output).toStartWith("menisk ");
   });

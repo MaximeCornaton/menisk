@@ -144,17 +144,21 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
   `~/.local/bin` (downloaded beside its place, so the rename is on one disk and a running job keeps the file it
   started from), then runs `menisk install`. It is a set of functions started by its last line, so a download cut
   short runs nothing. `MENISK_BASE_URL` points it at another folder: for its tests only.
-- `menisk install` and `menisk uninstall` add and take back the one PreToolUse hook on Bash in `settings.json` of
-  `CLAUDE_CONFIG_DIR`, else of `~/.claude`. The rules are one pure function each in `src/domain/claude-hook.ts`. Codex keeps its hooks in the same shape, in
-  `hooks.json` of `CODEX_HOME`, else of `~/.codex`: `src/adapters/agents.ts` holds one description per agent (name,
-  folder, file, what the person must still do), `install` and `uninstall` go through that list and set up the agents
-  whose folder exists, and everything else is shared. A new agent with the same shape is one more description.
+- `menisk install` and `menisk uninstall` add and take back one hook, before the shell command, in the file of each
+  coding agent whose folder exists. `src/adapters/agents/` holds one file per agent (`claude.ts`, `codex.ts`,
+  `gemini.ts`, `cursor.ts`, `copilot.ts`), each with everything about it: its folder and file, the shape of its
+  hook (`groupedShape` or `flatShape`, where `event`, shell tool, timeout in its unit, and whether a failing hook
+  refuses decide the line), how its question is read (`ask`, which returns nothing for what it does not send),
+  how a refusal is answered (`answer`), its process, and what the person must still do. `index.ts` lists them, and no
+  file outside that folder names an agent (a test reads every source file for it, but the files that read Claude Code
+  transcripts). A new agent is a file there and a line in that list. The rules for the file are shared and pure, in
+  `src/domain/hook-file.ts`, and take the shape as an argument.
   The stored line holds no path, so no home can break it: `"$HOME/.local/bin/menisk" hook || exit 1`. "Ours" is an
   exact set of forms Menisk wrote (that line, and older ones: one program path, ` hook`, optional ` || exit 1`);
   anything else, such as a guard line of the person that also calls `menisk hook`, is theirs and is never changed or
-  removed. Our hook counts as present only under a matcher that covers Bash. Uninstall removes only what install may
+  removed. Our hook counts as present only under a matcher that covers the shell tool (a flat entry with a matcher does not count). Uninstall removes only what install may
   have added: an empty `hooks` or `PreToolUse` that holds nothing of ours stays. Settings come back unchanged as the
-  same object, so nothing is written. `adapters/claude-settings.ts` reads and writes: no folder means no Claude Code;
+  same object, so nothing is written. `adapters/hook-file.ts` reads and writes: no folder means no agent;
   a link (the folder or the file), a file that is not strict UTF-8 JSON, or one that does not give back the same
   values in the same order is left alone, as is any file-system error, and the message says what to add by hand.
   A write goes through a unique temporary file created exclusively with the mode of the old file, always removed;
@@ -174,7 +178,7 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
 
 ### What runs beside the queue
 
-`menisk hook` is the PreToolUse hook of Claude Code and of Codex on Bash (it lets pass any call whose `tool_name` is not `Bash`), for sessions and their subagents. It has no list of
+`menisk hook` is the hook of each agent before a shell command, for sessions and their subagents. It never takes a flag: the agent that recognises what was sent (each reads its own fields, and no two read the same) is the one answered in its words, and a call that is not a shell command passes. What it receives from none of them is an error, which the line turns into a pass. It has no list of
 its own: `heavyCommands` asks the queue's rules and history.
 
 - It refuses a command that is direct (`isDirect`) and that the queue would run as a large job, or refuse. It
@@ -187,7 +191,8 @@ its own: `heavyCommands` asks the queue's rules and history.
   quotes, substitutions and here-documents. A line it cannot read holds no command. After a `cd` to a folder
   only the shell can tell, general rules apply, without those of a repository nor any history.
 - In doubt the command passes. Claude Code ignores every exit code but 2, so
-  the setting turns any failure into 1, also that of an older or a broken binary. The
+  the setting turns any failure into 1, also that of an older or a broken binary (GitHub Copilot CLI refuses the tool
+  when a hook fails with any code, so its line turns a failure into 0). The
   database is opened for reading and waited for 50 ms, and Claude Code gives up after 2 seconds.
 - It runs before every Bash call, so code is loaded only by the command that needs it (`src/cli/main.ts`, and
   `--splitting` in the `build` script): about 15 ms for most lines, 40 ms for one that holds a direct command.

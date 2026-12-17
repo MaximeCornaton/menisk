@@ -1,0 +1,43 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { flatShape } from "../../domain/hook-file.ts";
+import { type Agent, isObject } from "./agent.ts";
+
+/**
+ * GitHub Copilot CLI, from https://docs.github.com/en/copilot/reference/hooks-reference : it reads every
+ * `*.json` of `~/.copilot/hooks/` (`COPILOT_HOME` replaces `~/.copilot`), so the hook has a file of its own
+ * and no file of the person is touched. The event is `preToolUse`, the shell tool `bash`, and a refusal is
+ * `{permissionDecision: "deny", permissionDecisionReason}`. A command hook that fails, with any exit code
+ * (2 too), refuses the tool: a failure of Menisk must be 0.
+ */
+export const COPILOT: Agent = {
+  name: "GitHub Copilot CLI",
+  folder: () => process.env.COPILOT_HOME || join(homedir(), ".copilot"),
+  file: join("hooks", "menisk.json"),
+  shape: flatShape({
+    event: "preToolUse",
+    field: "bash",
+    failure: "deny-on-failure",
+    extra: { type: "command", timeoutSec: 2 },
+    top: { version: 1 },
+  }),
+  processes: /\/copilot$/,
+  ask(input) {
+    if (!isObject(input) || typeof input.toolName !== "string") return undefined;
+    const args = typeof input.toolArgs === "string" ? parse(input.toolArgs) : input.toolArgs;
+    const command = isObject(args) ? args.command : undefined;
+    return {
+      command: input.toolName === "bash" && typeof command === "string" ? command : undefined,
+      cwd: typeof input.cwd === "string" ? input.cwd : "",
+    };
+  },
+  answer: (reason) => ({ permissionDecision: "deny", permissionDecisionReason: reason }),
+};
+
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}

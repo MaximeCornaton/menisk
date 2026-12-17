@@ -1,4 +1,6 @@
-import { addHook } from "../domain/claude-hook.ts";
-import { changeClaudeSettings } from "./change-claude-settings.ts";
+import { type Agent, hooksFile } from "../adapters/agents/index.ts";
+import { addHook } from "../domain/hook-file.ts";
+import { changeHookFile } from "./change-hook-file.ts";
 
-export const installHook = (path: string) => changeClaudeSettings(path, addHook);
+export const installHook = (agent: Agent) =>
+  changeHookFile(hooksFile(agent), agent.folder(), (settings) => addHook(agent.shape, settings));

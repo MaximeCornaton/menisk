@@ -1,25 +1,25 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { AGENTS, type Agent, hooksFile } from "../adapters/agents.ts";
+import { AGENTS, type Agent, hooksFile } from "../adapters/agents/index.ts";
 import { installHook } from "../app/install-hook.ts";
 import { noArguments } from "./arguments.ts";
 import { tilde } from "./format.ts";
-import { copyKept, HOOK_BY_HAND, notDone } from "./hook-words.ts";
+import { copyKept, hookByHand, notDone } from "./hook-words.ts";
 
 export const INSTALL_HELP = `menisk install
-  Adds the hook of Menisk to the hooks of each coding agent it finds (Claude Code, Codex), after saving a copy of the file. Run twice, it changes nothing.`;
+  Adds the hook of Menisk to the hooks of each coding agent it finds (${AGENTS.map((agent) => agent.name).join(", ")}), after saving a copy of the file. Run twice, it changes nothing.`;
 
 /** One line for each agent found, whether menisk is in the PATH, one command to try. */
-export function install(args: string[]): string {
+export function install(args: string[], agents: readonly Agent[] = AGENTS): string {
   noArguments("install", args);
   const home = homedir();
-  const lines = AGENTS.flatMap((agent) => {
+  const lines = agents.flatMap((agent) => {
     const line = installIn(agent, home);
     return line ? [line] : [];
   });
   const inPath = (process.env.PATH ?? "").split(":").includes(join(home, ".local", "bin"));
   return [
-    ...(lines.length > 0 ? lines : [nobody(home)]),
+    ...(lines.length > 0 ? lines : [nobody(agents, home)]),
     inPath
       ? "~/.local/bin is in your PATH."
       : '~/.local/bin is not in your PATH: add this to your shell profile: export PATH="$HOME/.local/bin:$PATH"',
@@ -30,10 +30,14 @@ export function install(args: string[]): string {
 /** Undefined when the agent is not on this machine: it is not mentioned. */
 function installIn(agent: Agent, home: string): string | undefined {
   const file = tilde(hooksFile(agent), home);
-  const done = installHook(hooksFile(agent));
-  if (done.status === "no-claude") return undefined;
+  const done = installHook(agent);
+  if (done.status === "no-agent") return undefined;
   if (done.status === "left") {
-    return notDone(done, file, `To use the hook, add this to it by hand: ${HOOK_BY_HAND}`);
+    return notDone(
+      done,
+      file,
+      `To use the hook, add this to it by hand: ${hookByHand(agent.shape)}`,
+    );
   }
   const said = {
     added: `Added the Menisk hook to ${file}${copyKept(done.copy, home)}.`,
@@ -48,5 +52,5 @@ function installIn(agent: Agent, home: string): string | undefined {
   return said + hooksOff + step;
 }
 
-const nobody = (home: string) =>
-  `No coding agent was found (${AGENTS.map((agent) => `no ${tilde(agent.folder(), home)}`).join(", ")}), so no hook was added. The queue works without it; run menisk install again once ${AGENTS.map((agent) => agent.name).join(" or ")} is there.`;
+const nobody = (agents: readonly Agent[], home: string) =>
+  `No coding agent was found (${agents.map((agent) => `no ${tilde(agent.folder(), home)}`).join(", ")}), so no hook was added. The queue works without it; run menisk install again once one of ${agents.map((agent) => agent.name).join(", ")} is there.`;

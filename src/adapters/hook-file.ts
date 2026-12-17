@@ -3,17 +3,13 @@ import {
   chmodSync,
   linkSync,
   lstatSync,
+  mkdirSync,
   readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-
-/** The folder Claude Code reads its settings from: the one it is told to, else `~/.claude`. */
-export const claudeFolder = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
-export const claudeSettingsPath = () => join(claudeFolder(), "settings.json");
+import { dirname } from "node:path";
 
 /** The file as it was read: the bytes a copy and a later comparison need, and how it is laid out. */
 export interface SettingsFile {
@@ -22,22 +18,22 @@ export interface SettingsFile {
   mode: number;
 }
 
-/** What the settings file of Claude Code is, and whether Menisk may change it. */
+/** What the hooks file of an agent is, and whether Menisk may change it. */
 export type Found =
-  | { kind: "no-claude" }
+  | { kind: "no-agent" }
   /** Not Menisk's to write: `because` is the reason, in words. */
   | { kind: "left"; because: string }
-  /** `file` is undefined when Claude Code has no settings yet. */
+  /** `file` is undefined when the agent has no file yet. */
   | { kind: "readable"; settings: unknown; file: SettingsFile | undefined };
 
 /** A file system error on the person's file: one more reason to leave it alone. */
 export const isFileSystemError = (error: unknown): error is NodeJS.ErrnoException =>
   error instanceof Error && typeof (error as NodeJS.ErrnoException).code === "string";
 
-/** Claude Code leaves its folder behind the first time it runs: without it, there is nobody to hook. */
-export function readClaudeSettings(path: string): Found {
-  const folder = lstatOrNothing(dirname(path));
-  if (!folder) return { kind: "no-claude" };
+/** The agent leaves its folder behind the first time it runs: without it, there is nobody to hook. */
+export function readHookFile(path: string, agentFolder = dirname(path)): Found {
+  const folder = lstatOrNothing(agentFolder);
+  if (!folder) return { kind: "no-agent" };
   // A link belongs to whoever keeps what it points to (a folder of dotfiles): never written through.
   const stat = lstatOrNothing(path);
   if (folder.isSymbolicLink() || stat?.isSymbolicLink()) {
@@ -83,11 +79,12 @@ export type Written = { kind: "written"; copy: string | undefined } | { kind: "m
  * the bytes that were read (removed when its write fails), and puts the new text in place. Just
  * before, the file must still be what was read: written by someone else meanwhile, it is `moved` and nothing is replaced.
  */
-export function writeClaudeSettings(
+export function writeHookFile(
   path: string,
   settings: unknown,
   file: SettingsFile | undefined,
 ): Written {
+  if (!file) mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.menisk-${randomUUID()}.tmp`;
   try {
     // Private while it is written: the settings may hold secrets, and the mode is given at the end.

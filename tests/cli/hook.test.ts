@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { knownCommand } from "../../src/app/known-command.ts";
-import { addHook } from "../../src/domain/claude-hook.ts";
+import { addHook } from "../../src/domain/hook-file.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 // These tests run real processes, on a machine that may be busy.
@@ -116,7 +117,7 @@ test("Menisk broken blocks nothing: Claude Code ignores any code but 2", async (
 });
 
 describe("the settings of Claude Code", () => {
-  const settings = addHook({});
+  const settings = addHook(preToolUseShape, {});
   if (settings.status !== "added") throw new Error("the hook was not added");
   type Group = { matcher: string; hooks: { type: string; command: string; timeout: number }[] };
   const [{ matcher, hooks }] = (settings.settings.hooks as { PreToolUse: [Group] }).PreToolUse;

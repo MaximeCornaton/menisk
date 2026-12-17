@@ -113,7 +113,9 @@ describe("menisk install, with Codex", () => {
 
   test("neither agent: one line says so", async () => {
     const { output } = await menisk("install");
-    expect(output).toStartWith("No coding agent was found (no ~/.claude, no ~/.codex)");
+    expect(output).toStartWith(
+      "No coding agent was found (no ~/.claude, no ~/.codex, no ~/.gemini, no ~/.cursor, no ~/.copilot)",
+    );
   });
 });
 

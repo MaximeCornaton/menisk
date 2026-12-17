@@ -1,14 +1,16 @@
-import type { Change } from "../app/change-claude-settings.ts";
-import { HOOK_COMMAND, hookEntry } from "../domain/claude-hook.ts";
+import type { Change } from "../app/change-hook-file.ts";
+import type { HookShape } from "../domain/hook-file.ts";
 import { tilde } from "./format.ts";
 
 /** What to add to the hooks of an agent by hand, on one line. */
-export const HOOK_BY_HAND = JSON.stringify({
-  hooks: { PreToolUse: [{ matcher: "Bash", hooks: [hookEntry()] }] },
-});
+export const hookByHand = ({ event, grouped, tool, entry, top }: HookShape) =>
+  JSON.stringify({
+    ...top,
+    hooks: { [event]: [grouped ? { matcher: tool, hooks: [entry] } : entry] },
+  });
 
 /** What to delete by hand. */
-export const HOOK_LINE = HOOK_COMMAND;
+export const hookLine = (shape: HookShape) => shape.line;
 
 /** The first line of install and uninstall for what they could not do: the same wherever it came from. */
 export function notDone(
