@@ -23,3 +23,7 @@ export function splitCommand(args: string[]): { options: string[]; command: stri
   if (command.length === 0) throw new UsageError("the command to run comes after --");
   return { options: args.slice(0, at), command };
 }
+
+export function noArguments(command: string, args: string[]): void {
+  if (args.length > 0) throw new UsageError(`${command} takes no argument`);
+}

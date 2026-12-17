@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { knownCommand } from "../../src/app/known-command.ts";
+import { addHook, hookCommand } from "../../src/domain/claude-hook.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 // These tests run real processes, on a machine that may be busy.
@@ -110,9 +111,11 @@ test("Menisk broken blocks nothing: Claude Code ignores any code but 2", async (
 });
 
 describe("the settings of Claude Code", () => {
-  const settings = readFileSync(join(import.meta.dir, "../../claude/settings.json"), "utf8");
-  const [{ matcher, hooks }] = JSON.parse(settings).hooks.PreToolUse;
-  const [{ type, command, timeout }] = hooks;
+  const settings = addHook({}, hookCommand("@HOME@"));
+  if (settings.status !== "added") throw new Error("the hook was not added");
+  type Group = { matcher: string; hooks: { type: string; command: string; timeout: number }[] };
+  const [{ matcher, hooks }] = (settings.settings.hooks as { PreToolUse: [Group] }).PreToolUse;
+  const [{ type, command, timeout }] = hooks as [Group["hooks"][number]];
 
   /** Runs the command of the setting with this program in place of menisk. */
   async function withProgram(script: string | undefined) {

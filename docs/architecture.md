@@ -93,10 +93,11 @@ machine. The same test looks for the words listed in `~/.menisk/private-words.tx
   that the old one runs on a table it knows. `tests/adapters/coexistence.test.ts` runs the frozen schema and
   statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions.
 - A job gets the environment of its caller, plus `MENISK_JOB` and a limit on the threads and the workers of
-  test runners and linters, which start one per core by default. The installed command is a binary compiled by `setup.sh`, without the `.env` of the folder; an
-  edit of the sources reaches the agents on the next `setup.sh apply`, and `setup.sh doctor` says when the
-  binary is older. It is signed, checked and run once before it replaces the one in place, and it is the first
-  item of `manifest.tsv`: when it does not build, nothing after it changes.
+  test runners and linters, which start one per core by default. The installed command is a binary compiled without the `.env` of the folder, by `setup.sh` from the sources
+  or by the release workflow; see Install. With `setup.sh`, an edit of the sources reaches the agents on the next
+  `setup.sh apply`, and `setup.sh doctor` says when the binary is older. It is signed, checked and run once before
+  it replaces the one in place, and it is the first item of `manifest.tsv`: when it does not build, nothing after it
+  changes.
 
 ### Two systems, one port
 
@@ -134,6 +135,29 @@ differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the
   page tables. A tree of large processes can then take more than the 250 ms between two readings. Should it show,
   the next step is to read the large ones less often (the memory of a process changes slowly), not to read `status`,
   which counts shared pages twice.
+
+### Install
+
+Nobody's file is ever replaced: the engine holds no preference of its owner (those are in his profile).
+
+- `install.sh` (POSIX sh) is what a stranger runs. It names the program for the system (`uname`), downloads it and
+  `SHA256SUMS` from the latest release, checks the sha256, runs the program once (`--version`), renames it into
+  `~/.local/bin` (downloaded beside its place, so the rename is on one disk and a running job keeps the file it
+  started from), then runs `menisk install`. It is a set of functions started by its last line, so a download cut
+  short runs nothing. `MENISK_BASE_URL` points it at another folder: for its tests only.
+- `menisk install` and `menisk uninstall` add and take back the one PreToolUse hook on Bash in
+  `~/.claude/settings.json`. The rules are one pure function each in `src/domain/claude-hook.ts`: every other key,
+  hook and the order stay; our hook is a group of its own after the others, an older form of it (another folder,
+  without `|| exit 1`) is rewritten where it stands, and the same settings come back unchanged (same object, so
+  nothing is written, no copy made). Settings whose `hooks` are in a shape Claude Code does not write are left
+  alone. `adapters/claude-settings.ts` reads and writes: no `~/.claude` means no Claude Code, a link or a file that
+  is not JSON is never written, a change saves the file as `settings.json.menisk-<time>` and renames a new one into
+  place, with the indentation and the mode of the old.
+- The version is `version` in `package.json`, told by `menisk --version` (`cli/version.ts` is the one file that
+  reads it). The release workflow (`.github/workflows/release.yml`), on a tag `v*`, builds each program on its own
+  system (macOS arm64 and Intel, Linux x64 and arm64), signs the macOS ones ad hoc, checks that the tag says the
+  version, runs `--help`, `status` and `run -- true`, runs `install.sh` against the file, and only then prepares a
+  draft release with `SHA256SUMS` and `install.sh`. A person publishes it.
 
 ### What runs beside the queue
 
