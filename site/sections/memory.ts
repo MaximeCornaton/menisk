@@ -4,13 +4,13 @@ import { hueOf } from "../draw/cube.ts";
 import { type Job, memoryOf } from "../queue.ts";
 import { simulate, type Work } from "../simulation.ts";
 import type { Words } from "../text/words.ts";
-import { memoryOfVisitor } from "../visitor.ts";
+import { VISITOR } from "../visitor.ts";
 import { drawBalance } from "./balance.ts";
 
 /** Of the memory, measured with the hundred commands of the balance. */
 const PART_OF_BIG = 0.51;
 
-const MACHINES: Hardware[] = [
+const KNOWN: Hardware[] = [
   { memory: 8, cores: 8 },
   { memory: 16, cores: 10 },
   { memory: 24, cores: 12 },
@@ -32,8 +32,13 @@ const SPEED = 14;
 /** Milliseconds, as long as the movement in page.css. */
 const LEAVES_IN = 500;
 
-const mine = memoryOfVisitor();
-let chosen = MACHINES.findLastIndex(({ memory }) => memory <= mine);
+/** The usual sizes, and the reader's own computer among them when its size is not one of them. */
+const MACHINES = KNOWN.some(({ memory }) => memory === VISITOR.memory)
+  ? KNOWN.map((known) =>
+      known.memory === VISITOR.memory ? { ...known, cores: VISITOR.cores } : known,
+    )
+  : [...KNOWN, VISITOR].sort((a, b) => a.memory - b.memory);
+let chosen = MACHINES.findIndex(({ memory }) => memory === VISITOR.memory);
 
 export function showMemory(words: Words): void {
   const { title, lead, big, few, part, choose } = words.memory;

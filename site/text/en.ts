@@ -1,24 +1,28 @@
-import type { Machine } from "../visitor.ts";
-
 const count = (n: number) => ["None", "One", "Two", "Three", "Four", "Five", "Six"][n] ?? String(n);
 
 export const en = {
   title: "Menisk",
   nav: { how: "How it works", memory: "Your memory", hood: "Under the hood", install: "Install" },
   lights: { system: "Auto", day: "Light", night: "Dark" },
+  machines: {
+    mac: { name: "Mac", one: "one Mac" },
+    linux: { name: "machine", one: "one machine" },
+    windows: { name: "PC", one: "one PC" },
+    phone: { name: "computer", one: "one computer" },
+  },
   copy: "Copy",
   copied: "Copied",
   hero: {
     /** Where the memory goes, then the words that have their own colour. */
-    title: (machine: Machine) =>
-      `Your ${{ mac: "Mac", linux: "machine", windows: "PC", phone: "computer" }[machine]} has #.\nYour *AI agents* don’t know that.`,
+    title: (machine: string) => `Your ${machine} has #.\nYour *AI agents* don’t know that.`,
     lead: "Menisk weighs every command and starts it when there is room. Otherwise, it waits.",
-    where: "For Claude Code, on macOS and Linux.",
+    where: "For Claude Code and Codex, on macOS and Linux.",
     notYet: "Not on Windows yet.",
   },
   how: {
     title: "Menisk queues them for you.",
-    lead: "Four agents, one Mac of 16 GB. Each command goes through the queue, and the queue answers the agent where it works.",
+    lead: (machine: string, memory: string) =>
+      `Four agents, ${machine} of ${memory}. Each command goes through the queue, and the queue answers the agent where it works.`,
     note: "Made-up commands, the real rules of Menisk, eight times faster than life.",
     done: "Done",
     agent: "Agent",
