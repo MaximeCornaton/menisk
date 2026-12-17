@@ -1,7 +1,7 @@
 # Contributing
 
-Thank you for your interest. For now, Menisk does not accept code from outside: pull requests are closed
-automatically. This keeps the project small and its direction clear while it is young.
+Thank you for your interest. For now, Menisk does not accept code from outside: only its maintainers can
+open pull requests. This keeps the project small and its direction clear while it is young.
 
 What helps a lot:
 
