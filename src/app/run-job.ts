@@ -1,4 +1,5 @@
 import { contentOf } from "../adapters/git.ts";
+import { Unsupported } from "../adapters/no-answer.ts";
 import { identityOf, launch, thisProcess } from "../adapters/processes.ts";
 import type { NewJob, Remembered } from "../adapters/queue-store.ts";
 import { elapsed, measured, outcomeOf } from "../domain/history.ts";
@@ -64,7 +65,16 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     queuedAt: Date.now(),
   };
   const parent = env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined;
-  const turn = await waitForTurn({ job, parent, fresh: request.fresh }, queue);
+  let turn: Turn;
+  try {
+    turn = await waitForTurn({ job, parent, fresh: request.fresh }, queue);
+  } catch (error) {
+    if (!(error instanceof Unsupported)) throw error;
+    // No queue is possible here: in doubt, the work goes on.
+    say(`${error.message}, so the command runs beside the queue`);
+    const result = await supervise(launch(command, env), job.timeout, stopped);
+    return exitCodeOf(result, say, job.timeout, line);
+  }
   if (turn.outcome === "stopped") return STOPPED;
   if (turn.outcome === "passed") {
     say(`already passed on this content (${content?.name}), not run again (--fresh runs it)`);
@@ -99,9 +109,13 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   if (turn.outcome === "started") {
     remember(store, remembered(job, turn, result, endedAt), say);
   }
+  return exitCodeOf(result, say, job.timeout, line);
+}
+
+function exitCodeOf(result: Supervised, say: Queue["say"], minutes: number, line: string): number {
   if (result.end === "exited") return result.exitCode;
   if (result.end === "stopped") return STOPPED;
-  say(`stopped after ${job.timeout} min (--timeout allows more): ${line}`);
+  say(`stopped after ${minutes} min (--timeout allows more): ${line}`);
   return TOO_LONG;
 }
 

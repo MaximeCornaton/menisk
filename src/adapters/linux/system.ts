@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { System } from "../../domain/system.ts";
-import { NoAnswer } from "../no-answer.ts";
+import { NoAnswer, Unsupported } from "../no-answer.ts";
 import {
   hasEnded,
   parseAllowedCpus,
@@ -65,7 +65,9 @@ export function linuxAt(root: string): System {
   const limits = () => {
     // Without cgroup v2 a container's limits are in other files: they are unknown, not absent.
     if (read(`${CGROUP}/cgroup.controllers`) === undefined) {
-      throw new NoAnswer("Linux without cgroup v2: the limits of a container are unknown");
+      throw new Unsupported(
+        "this Linux has no cgroup v2, so the limits of a container are unknown",
+      );
     }
     const folders = parseCgroup(read("/proc/self/cgroup") ?? "") ?? [];
     const levels = [CGROUP, ...folders.map((_, n) => join(CGROUP, ...folders.slice(0, n + 1)))];

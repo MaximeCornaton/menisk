@@ -9,3 +9,7 @@ export function duration(milliseconds: number): string {
   const end = two(seconds % 60);
   return hours > 0 ? `${hours}:${two(minutes % 60)}:${end}` : `${minutes}:${end}`;
 }
+
+/** A path under the home as people write it: ~/.claude/settings.json. */
+export const tilde = (path: string, home: string) =>
+  path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;

@@ -42,26 +42,26 @@ const FIELDS: Record<keyof Rule, { check: Check; expected: string; optional?: tr
 };
 
 /** {"rules": [...], "caller": "..."}, the caller being optional. No rule without a file. */
-export function readRules(path: string): MachineRules {
+export function readRules(path: string, caller = CALLER): MachineRules {
   let content: string;
   try {
     content = readFileSync(path, "utf8");
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT")
-      return { rules: [], caller: CALLER };
+      return { rules: [], caller };
     throw error;
   }
   try {
-    return parseRules(content);
+    return parseRules(content, caller);
   } catch (error) {
     throw new RulesFileError(`${path}: ${error instanceof Error ? error.message : error}`);
   }
 }
 
-export function parseRules(content: string): MachineRules {
+export function parseRules(content: string, fallback = CALLER): MachineRules {
   const file: unknown = JSON.parse(content);
   if (!isObject(file) || !Array.isArray(file.rules)) throw new Error('"rules" must be a list');
-  const { caller = CALLER } = file;
+  const { caller = fallback } = file;
   if (typeof caller !== "string" || caller === "") throw new Error('"caller" must be a text');
   const rules = file.rules.map((rule: unknown, index) => {
     const problem = problemOf(rule);

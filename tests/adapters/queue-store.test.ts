@@ -92,7 +92,7 @@ test("only the last 10 runs of a task are kept", () => {
 test("the hook reads the runs of a task without creating the queue nor waiting for it", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
-  expect(() => readRuns(path, "tests")).toThrow("unable to open database file");
+  expect(readRuns(path, "tests")).toEqual([]);
   expect(existsSync(path)).toBe(false);
 
   const onDisk = new QueueStore(path);
