@@ -22,14 +22,8 @@ export const fr: Text = {
     title: "Menisk fait la queue à leur place.",
     steps: [
       ["Il pèse", "Il retient le maximum de mémoire que chaque commande a pris récemment."],
-      [
-        "Il fait attendre",
-        "Les grosses entrent quand il y a la place. Les petites ont leur propre file.",
-      ],
-      [
-        "Il ralentit",
-        "Quand le Mac est plein, quelle qu’en soit la raison, les grosses passent une par une.",
-      ],
+      ["Il fait attendre", "Les grosses forment une file. Les petites ont la leur."],
+      ["Il laisse entrer", "Dès qu’il y a la place. Quand macOS manque de mémoire, une par une."],
     ],
   },
   example: {

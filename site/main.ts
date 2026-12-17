@@ -5,6 +5,7 @@ import { showHero } from "./sections/hero.ts";
 import { showHow } from "./sections/how.ts";
 import { showInstall } from "./sections/install.ts";
 import { showMac } from "./sections/mac.ts";
+import { drawSurface } from "./sections/surface.ts";
 import { firstLanguage, keepLanguage, type Language, wordsIn } from "./text/words.ts";
 
 function speak(language: Language): void {
@@ -18,4 +19,5 @@ function speak(language: Language): void {
   find("footer").textContent = words.footer;
 }
 
+drawSurface();
 speak(firstLanguage());

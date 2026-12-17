@@ -16,8 +16,8 @@ export const en = {
     title: "Menisk queues them for you.",
     steps: [
       ["It weighs", "It remembers the most memory each command needed lately."],
-      ["It makes them wait", "Big ones go in when there is room. Small ones have their own queue."],
-      ["It slows down", "When the Mac is full, whatever the reason, big ones go one at a time."],
+      ["It makes them wait", "Big ones form one queue. Small ones have their own."],
+      ["It lets them in", "As soon as there is room. When macOS itself runs short, one at a time."],
     ],
   },
   example: {

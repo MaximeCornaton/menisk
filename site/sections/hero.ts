@@ -7,7 +7,8 @@ export function showHero(words: Words): void {
   const { title, lead } = words.hero;
   const command = make("div.command");
   showCommand(command, words);
+  readIn(words.gigabytes);
   find("promise").replaceChildren(make("h1", title), make("p", lead), command);
 }
 
-playScene(find("scene"));
+const readIn = playScene(find("scene"));

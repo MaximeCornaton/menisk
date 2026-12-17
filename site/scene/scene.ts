@@ -1,20 +1,13 @@
-import { type Command, drawCube, type Pose } from "../draw/cube.ts";
+import { type Command, drawCube, MEMORY, type Pose, sideOf } from "../draw/cube.ts";
 import { draw, ink, set } from "../draw/svg.ts";
-import { CENTRE, drawGlass, FOOT, halfAt, RIM, RIM_HALF } from "./glass.ts";
+import { CENTRE, drawGlass, FOOT, halfAt, levelOf, RIM, RIM_HALF } from "./glass.ts";
 
-/** Order of arrival, and the side of each cube. */
-const ARRIVING: [Command, number][] = [
-  ["build", 90],
-  ["jest", 72],
-  ["tsc", 82],
-  ["vitest", 78],
-];
+const ARRIVING: Command[] = ["build", "jest", "tsc", "vitest"];
+/** GB of the glass that the system takes. */
+export const SYSTEM = 5;
 /** Milliseconds of one step of the movement, and between two arrivals. */
 const STEP = 16.7;
 const BEAT = 3800;
-const EMPTY_LEVEL = 350;
-/** Water rises with the area of what is in it. */
-const RISE = 0.0112;
 
 type Place = "ground" | "rim" | "glass" | "gone";
 type Point = Required<Omit<Pose, "side">>;
@@ -30,6 +23,7 @@ interface Move {
 }
 
 interface Cube extends Point {
+  memory: number;
   side: number;
   place: Place;
   node: SVGGElement;
@@ -66,8 +60,11 @@ const onRim = (side: number): Point => ({
 const seatX = (seat: 0 | 1) => CENTRE + (seat ? 42 : -43);
 const seatTurn = (seat: 0 | 1) => (seat ? 7 : -8);
 
-/** One command ends and leaves, the one on the rim drops in, the next climbs on the rim. */
-export function playScene(svg: Element): void {
+/**
+ * One command ends and leaves, the one on the rim drops in, the next climbs on the rim. Returns what
+ * writes the reading of the glass in the language of the page.
+ */
+export function playScene(svg: Element): (written: (memory: number) => string) => void {
   const shadow = draw("ellipse", { cy: FOOT + 13, ry: 9, fill: ink("glass") }, svg);
   const glass = drawGlass(svg);
   let cubes: Cube[] = [];
@@ -76,15 +73,19 @@ export function playScene(svg: Element): void {
   let arrived = 0;
   let now = 0;
   let sinceBeat = 1200;
-  let level = EMPTY_LEVEL;
+  let level = levelOf(SYSTEM);
   let levelSpeed = 0;
   let ring = 1;
 
   const at = (place: Place) => cubes.filter((cube) => cube.place === place);
+  /** Water rises with the memory of what is in it. */
+  const wanted = () => levelOf(at("glass").reduce((sum, { memory }) => sum + memory, SYSTEM));
   const after = (delay: number, act: () => void) => later.push({ at: now + delay, act });
 
   function arrive(place: Place, pose: (side: number) => Point, seat: 0 | 1 = 0): Cube {
-    const [command, side] = ARRIVING[arrived++ % ARRIVING.length] ?? ["build", 90];
+    const command = ARRIVING[arrived++ % ARRIVING.length] ?? "build";
+    const memory = MEMORY[command];
+    const side = sideOf(memory);
     const point = pose(side);
     const node = drawCube(
       command,
@@ -92,7 +93,7 @@ export function playScene(svg: Element): void {
       place === "glass" ? glass.inside : glass.outside,
     );
     const still = { bob: 0, bobSpeed: 0, turnSpeed: 0, squash: 0, squashSpeed: 0, grow: 1 };
-    const cube: Cube = { ...point, ...still, side, place, node, seat };
+    const cube: Cube = { ...point, ...still, memory, side, place, node, seat };
     cubes.push(cube);
     return cube;
   }
@@ -226,8 +227,7 @@ export function playScene(svg: Element): void {
     later = later.filter((one) => one.at > now);
     for (const { act } of due) act();
 
-    const wanted = EMPTY_LEVEL - at("glass").reduce((sum, { side }) => sum + side * side * RISE, 0);
-    levelSpeed = levelSpeed * 0.88 + (wanted - level) * 0.014;
+    levelSpeed = levelSpeed * 0.88 + (wanted() - level) * 0.014;
     level += levelSpeed;
     ring = Math.min(1, ring + STEP / 900);
 
@@ -263,13 +263,17 @@ export function playScene(svg: Element): void {
   }
   arrive("rim", onRim);
   arrive("ground", onGround);
-  level -= at("glass").reduce((sum, { side }) => sum + side * side * RISE, 0);
+  level = wanted();
   step();
   paint();
   whileSeen(svg, (elapsed) => {
     for (let left = elapsed; left > 0; left -= STEP) step();
     paint();
   });
+  return (written) => {
+    glass.read(written);
+    paint();
+  };
 }
 
 /** Calls `frame` while the element is on the screen and the reader accepts movement. */

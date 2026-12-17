@@ -12,6 +12,19 @@ export type Command = keyof typeof HUES;
 export const COMMANDS = Object.keys(HUES) as Command[];
 export const hueOf = (command: Command) => ink(HUES[command]);
 
+/** GB that the commands of the page need. */
+export const MEMORY: Record<Command, number> = {
+  build: 4.8,
+  tsc: 4,
+  vitest: 3.6,
+  jest: 3.1,
+  eslint: 1.9,
+};
+
+/** Pixels of the side of a cube of one GB, in every drawing at full size. */
+const SIDE_OF_ONE_GB = 41;
+export const sideOf = (memory: number) => SIDE_OF_ONE_GB * Math.sqrt(memory);
+
 /** The face is 100 wide, around the origin; its edge goes down and a little to the right. */
 const SIDE = 100;
 const EDGE =

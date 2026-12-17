@@ -1,6 +1,6 @@
 import { find, make } from "../dom.ts";
 import { COMMANDS, type Command, drawCube } from "../draw/cube.ts";
-import { draw, set } from "../draw/svg.ts";
+import { draw, ink, set } from "../draw/svg.ts";
 import type { Words } from "../text/words.ts";
 
 interface Group {
@@ -27,6 +27,8 @@ const BIG_NAMES: Command[] = ["build", "tsc", "jest", "vitest", "eslint"];
 /** Between cubes, as a part of their side. */
 const AIR = 0.12;
 const NARROW = 700;
+/** Under each group, below the edge of its cubes: what they weigh. */
+const LABEL = 44;
 /** A name needs room to be read. */
 const NAMED_FROM = 50;
 
@@ -39,13 +41,17 @@ export function showExample(words: Words): void {
     share(words.percent(1 - PART_OF_BIG), small),
   );
   const stage = make("div.crowd", picture, shares);
-  find("example").replaceChildren(make("div.page", make("h2", title), make("p.lead", lead), stage));
+  find("example").replaceChildren(
+    make("div.page", make("div.split", make("h2", title), make("p.lead", lead)), stage),
+  );
+  written = words.gigabytes;
   watched.disconnect();
   watched.observe(stage);
 }
 
-const share = (part: string, what: string) => make("div", make("b.figure", part), what);
+const share = (part: string, what: string) => make("div.measure", make("b.figure", part), what);
 
+let written: Words["gigabytes"] = String;
 const watched = new ResizeObserver(([entry]) => {
   if (entry) arrange(entry.target as HTMLElement, entry.contentRect.width);
 });
@@ -59,7 +65,7 @@ function arrange(stage: HTMLElement, width: number): void {
   const picture = stage.querySelector("svg");
   if (!picture) return;
   const narrow = width < NARROW;
-  const gap = narrow ? 16 : 30;
+  const gap = narrow ? 16 : 36;
   const lines = narrow ? [BIG, SMALL] : [[...BIG, ...SMALL]];
   // The edge of the last cube needs a few pixels more.
   const scale = Math.min(
@@ -87,12 +93,14 @@ function arrange(stage: HTMLElement, width: number): void {
         drawCube(command, { x, y, side }, picture, side > NAMED_FROM);
         name++;
       }
+      const weight = `${group.cubes > 1 ? `${group.cubes} × ` : ""}${written(group.memory, 2)}`;
+      const label = { x: left, y: floor + LABEL, "font-size": 14, fill: ink("soft") };
+      draw("text", label, picture).textContent = weight;
       left += widthOf(group) * scale + gap;
     }
-    floor += gap / 2;
+    floor += LABEL + (narrow ? 28 : 18);
   }
-  // Under the last line, the edge of the biggest cube.
-  set(picture, { width, height: floor + Math.sqrt(7.1) * scale * 0.06 });
+  set(picture, { width, height: floor });
   const big = BIG.reduce((sum, group) => sum + widthOf(group) * scale, gap * (BIG.length - 1));
   stage.style.setProperty("--big", narrow ? "1fr" : `${big}px`);
 }

@@ -52,17 +52,17 @@
   /* Text: weight, size / line, family */
   --sans: Nunito, system-ui, sans-serif;
   --display: Gabarito, system-ui, sans-serif;
-  --text-title: 700 57px / 60px var(--display);
-  --text-heading: 700 44px / 49px var(--display);
-  --text-figure: 700 38px / 45px var(--display);
-  --text-name: 700 25px / 31px var(--display);
-  --text-brand: 700 28px / 1 var(--display);
-  --text-lead: 600 21px / 33px var(--sans);
-  --text-body: 600 19px / 30px var(--sans);
-  --text-note: 600 17px / 26px var(--sans);
-  --text-small: 600 15.5px / 23px var(--sans);
-  --text-button: 800 16px / 1 var(--sans);
-  --text-code: 500 14px / 23px ui-monospace, Menlo, monospace;
+  --text-title: 700 60px / 62px var(--display);
+  --text-heading: 700 42px / 47px var(--display);
+  --text-figure: 700 34px / 42px var(--display);
+  --text-name: 700 22px / 28px var(--display);
+  --text-brand: 700 26px / 1 var(--display);
+  --text-lead: 500 20px / 32px var(--sans);
+  --text-body: 500 18px / 29px var(--sans);
+  --text-note: 500 16px / 25px var(--sans);
+  --text-small: 500 15px / 23px var(--sans);
+  --text-button: 700 15px / 1 var(--sans);
+  --text-code: 500 13.5px / 22px ui-monospace, Menlo, monospace;
 
   /* Distances: each about half as much again as the one before */
   --space-1: 6px;
@@ -70,26 +70,25 @@
   --space-3: 16px;
   --space-4: 26px;
   --space-5: 44px;
-  --space-6: 64px;
-  --space-7: 96px;
+  --space-6: 72px;
+  --space-7: 180px;
   --page: 1060px;
   --margin: 28px;
 
-  --round-1: 11px;
-  --round-2: 17px;
-  --round-3: 40px;
+  --round-1: 9px;
+  --round-2: 14px;
 
   --quick: 0.15s ease-out;
   --settle: 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* The same names at night: what is inside needs to know nothing of it. */
-.night {
+/* The same names under water: what is inside needs to know nothing of it. */
+.water {
   --paper: var(--abyss);
   --ink: #fff;
-  --soft: #b4cbe4;
-  --line: #1c4570;
-  --glass: #0b355e;
+  --soft: #a9c3de;
+  --line: #1f4a76;
+  --glass: #0c3761;
 }
 
 @media (max-width: 1120px) {
@@ -102,9 +101,8 @@
     --text-code: 500 13px / 21px ui-monospace, Menlo, monospace;
     --space-5: 34px;
     --space-6: 46px;
-    --space-7: 68px;
+    --space-7: 104px;
     --margin: 20px;
-    --round-3: 26px;
   }
 }
 

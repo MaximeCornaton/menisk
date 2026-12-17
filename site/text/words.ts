@@ -7,7 +7,8 @@ export type Language = "en" | "fr";
 /** Everything a section needs to speak: the text, and numbers written the way the language does. */
 export interface Words extends Text {
   language: Language;
-  gigabytes: (amount: number) => string;
+  /** One decimal, unless the amount needs two to say something. */
+  gigabytes: (amount: number, decimals?: number) => string;
   percent: (part: number) => string;
 }
 
@@ -15,16 +16,12 @@ const TEXTS: Record<Language, Text> = { en, fr };
 const KEPT = "menisk-language";
 
 export function wordsIn(language: Language): Words {
-  const gigabytes = new Intl.NumberFormat(language, {
-    style: "unit",
-    unit: "gigabyte",
-    maximumFractionDigits: 1,
-  });
   const percent = new Intl.NumberFormat(language, { style: "percent" });
   return {
     ...TEXTS[language],
     language,
-    gigabytes: (amount) => gigabytes.format(amount),
+    gigabytes: (amount, maximumFractionDigits = 1) =>
+      amount.toLocaleString(language, { style: "unit", unit: "gigabyte", maximumFractionDigits }),
     percent: (part) => percent.format(part),
   };
 }

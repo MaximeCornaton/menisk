@@ -1,7 +1,7 @@
 import { type Capacity, capacityOf, type Hardware } from "../../src/domain/machine.ts";
 import { admit, inLane, laneOf, type WaitingJob } from "../../src/domain/queue.ts";
 import { find, make, offer } from "../dom.ts";
-import { type Command, cubeAlone, hueOf } from "../draw/cube.ts";
+import { type Command, cubeAlone, hueOf, MEMORY, sideOf } from "../draw/cube.ts";
 import { ink } from "../draw/svg.ts";
 import type { Words } from "../text/words.ts";
 
@@ -13,18 +13,8 @@ const MACS: Hardware[] = [
   { memory: 64, cores: 16 },
 ];
 
-/** Big commands that arrive together, and the GB each needs. */
-const ARRIVING: [Command, number][] = [
-  ["build", 4.1],
-  ["tsc", 3.2],
-  ["jest", 2.4],
-  ["vitest", 1.9],
-  ["eslint", 1.8],
-  ["tsc", 2.8],
-];
-
-/** Pixels of the side of a cube of one GB. */
-const CUBE = 44;
+/** Commands that arrive together. */
+const ARRIVING: Command[] = ["build", "tsc", "jest", "vitest", "eslint"];
 
 let chosen = 1;
 
@@ -37,8 +27,8 @@ export function showMac(words: Words): void {
   result.setAttribute("aria-live", "polite");
   find("mac").replaceChildren(
     make(
-      "div.panel.night",
-      make("div.heading", make("div", make("h2", title), make("p.lead", lead)), picker),
+      "div.page",
+      make("div.split", make("h2", title), make("div", make("p.lead", lead), picker)),
       result,
     ),
   );
@@ -57,11 +47,11 @@ interface Arrived extends WaitingJob {
 /** The queue itself, not a copy of its rules: what Menisk would start when these arrive together. */
 export function start(capacity: Capacity): { running: Arrived[]; waiting: Arrived[] } {
   const running: Arrived[] = [];
-  let waiting = ARRIVING.map(([command, cost], id) => ({
+  let waiting = ARRIVING.map((command, id) => ({
     id,
     command,
-    cost,
-    lane: laneOf(cost, capacity),
+    cost: MEMORY[command],
+    lane: laneOf(MEMORY[command], capacity),
     session: id,
     priority: false,
     queuedAt: id,
@@ -135,12 +125,12 @@ function squares(memory: number, parts: Part[]): HTMLElement {
 }
 
 function group(title: string, jobs: Arrived[], why = ""): HTMLElement {
-  const cubes = jobs.map(({ command, cost }) => cubeAlone(command, CUBE * Math.sqrt(cost), true));
+  const cubes = jobs.map(({ command, cost }) => cubeAlone(command, sideOf(cost), true));
   return make("div", make("h3", title), make("p.small", why), make("div.cubes", ...cubes));
 }
 
 function fact(amount: string, what: string, colour: string): HTMLElement {
-  const box = make("div", make("dt.figure", amount), make("dd", what));
+  const box = make("div.measure", make("dt.figure", amount), make("dd", what));
   box.style.setProperty("--mark", ink(colour));
   return box;
 }

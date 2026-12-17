@@ -1,6 +1,6 @@
 import { draw, ink, set } from "../draw/svg.ts";
 
-/** The glass of the first drawing, seen a little from above. Units of a 424 by 424 drawing. */
+/** The glass, seen a little from above. It is 16 GB of memory, and the water is what is taken. */
 export const CENTRE = 190;
 export const RIM = 154;
 export const FOOT = 390;
@@ -8,6 +8,12 @@ export const RIM_HALF = 124;
 const FOOT_HALF = 96;
 const WALL = 11;
 const FLOOR = FOOT - 20;
+/** Height of one GB. */
+const GB = 12.5;
+export const levelOf = (memory: number) => FLOOR - memory * GB;
+const memoryAt = (level: number) => (FLOOR - level) / GB;
+/** Where the reading is written, left of the glass. */
+const READING_END = 26;
 /** How far water climbs along the glass: the meniscus. */
 const CLIMB = 7;
 
@@ -31,6 +37,20 @@ export interface Glass {
   outside: SVGGElement;
   /** Water up to `level`, and the ring a fall leaves on it: 0 when it is born, 1 when it is gone. */
   pour: (level: number, ring: number) => void;
+  /** Writes the reading in the language of the page. */
+  read: (written: (memory: number) => string) => void;
+}
+
+/** Graduations, one every 4 GB. Only those under what floats have their number: a cube would hide it. */
+function drawMarks(marks: number[], numbered: boolean, svg: Element): void {
+  for (const mark of marks) {
+    const [x, y] = [CENTRE - halfAt(levelOf(mark)) + WALL + 8, levelOf(mark)];
+    const fine = { stroke: ink("night"), "stroke-width": 1.5, opacity: 0.5 };
+    draw("path", { d: `M${x} ${y}h12`, ...fine }, svg);
+    if (!numbered) continue;
+    const number = { x: x + 17, y: y + 4.5, "font-size": 13, fill: ink("night"), opacity: 0.6 };
+    draw("text", number, svg).textContent = String(mark);
+  }
 }
 
 export function drawGlass(svg: Element): Glass {
@@ -45,21 +65,14 @@ export function drawGlass(svg: Element): Glass {
   const surface = draw("path", { fill: ink("sky") }, svg);
   const ripple = { cx: CENTRE, fill: "none", stroke: ink("glass"), "stroke-width": 2.5 };
   const ringShape = draw("ellipse", ripple, svg);
+  drawMarks([12, 16], false, svg);
   const inside = draw("g", {}, svg);
   const water = draw("path", { fill: ink("water"), opacity: 0.78 }, svg);
   const shade = draw("path", { fill: ink("deep"), opacity: 0.5 }, svg);
   const lip = draw("path", { fill: "none", stroke: ink("sky"), "stroke-width": 3, ...round }, svg);
   const bubbles = draw("g", {}, svg);
+  drawMarks([4, 8], true, svg);
 
-  for (const [y, width] of [
-    [206, 12],
-    [252, 20],
-    [298, 12],
-    [344, 20],
-  ] as const) {
-    const d = `M${CENTRE - halfAt(y) + WALL + 9} ${y}h${width}`;
-    draw("path", { d, stroke: ink("paper"), "stroke-width": 4, opacity: 0.8, ...round }, svg);
-  }
   const right = CENTRE + FOOT_HALF;
   const side = `M${CENTRE + RIM_HALF} ${RIM}L${right - 3} ${FOOT - 8}Q${right - 4} ${FOOT + 3} ${right - 20} ${FOOT + 10.5}Q${right - 30} ${FOOT + 14} ${right - 38} ${FOOT + 15}L${right - 34} ${FOOT - 9}Q${right - 16} ${FOOT - 14} ${right - 12} ${FOOT - 28}L${CENTRE + RIM_HALF - WALL} ${RIM}Z`;
   draw("path", { d: side, fill: ink("glass-3") }, svg);
@@ -67,6 +80,9 @@ export function drawGlass(svg: Element): Glass {
   const front = `M${CENTRE - outer} ${RIM}A${outer} 20 0 0 0 ${CENTRE + outer} ${RIM}L${CENTRE + inner} ${RIM}A${inner} 14 0 0 1 ${CENTRE - inner} ${RIM}Z`;
   draw("path", { d: front, fill: ink("paper"), opacity: 0.85 }, svg);
   const outside = draw("g", {}, svg);
+  const pointer = draw("path", { stroke: ink("ink"), "stroke-width": 1.5 }, svg);
+  const reading = draw("text", { x: -54, "font-size": 19, fill: ink("ink") }, svg);
+  let written: (memory: number) => string = String;
 
   function pour(level: number, ring: number): void {
     const half = halfAt(level) - WALL;
@@ -84,6 +100,9 @@ export function drawGlass(svg: Element): Glass {
     set(shade, {
       d: `M${r} ${top}L${floorRight - 3} ${FLOOR - 8}Q${floorRight - 4} ${FLOOR + 3} ${floorRight - 20} ${FLOOR + 8}L${floorRight - 32} ${FLOOR + 10.5}L${r - 36} ${level + 9.5}Q${r - 5} ${level + 5} ${r} ${top}Z`,
     });
+    set(pointer, { d: `M${READING_END} ${level}H${CENTRE - halfAt(level) - 6}` });
+    set(reading, { y: level + 6.5 });
+    reading.textContent = written(memoryAt(level));
     set(ringShape, {
       cy: level,
       rx: Math.max(1, half * ring * 0.92),
@@ -91,5 +110,8 @@ export function drawGlass(svg: Element): Glass {
       opacity: (1 - ring) * 0.9,
     });
   }
-  return { inside, bubbles, outside, pour };
+  const read = (by: (memory: number) => string) => {
+    written = by;
+  };
+  return { inside, bubbles, outside, pour, read };
 }
