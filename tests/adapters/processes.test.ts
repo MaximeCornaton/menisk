@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { realpathSync } from "node:fs";
+import { niced } from "../../src/adapters/nice.ts";
 import {
   identityOf,
   memoryOf,
   namedProcesses,
-  niced,
   processes,
   startTimes,
   stopTree,

@@ -20,7 +20,7 @@ there. Running the install line again replaces the program in one step, and jobs
 ## What the removal does
 
 `menisk uninstall` takes back exactly that hook, after saving a copy of the settings, and tells you how to delete the
-rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no data by itself.
+rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`; on Windows `Remove-Item` on `~\.local\bin\menisk.exe` and `~\.menisk`). It deletes no program and no data by itself.
 
 ## The commands, in detail
 
@@ -117,16 +117,37 @@ A rule file that is wrong stops every job with a message that names the rule.
 - On a Linux without cgroup v2 the limits of a container cannot be known: `menisk run` starts the command at once
   beside the queue and says so, and the hook lets everything pass.
 - Musl Linux (Alpine) is not supported.
+- Windows is written from Microsoft's documentation and **not yet tried**: no Windows machine has run it, and the
+  release workflow has not had a run on `windows-latest` (the one failure there would tell). What is only written:
+  - `install.ps1` (Windows PowerShell 5.1 or 7, x64) puts `menisk.exe` in `%USERPROFILE%\.local\bin`, checked against
+    `SHA256SUMS`, then runs `menisk install`. It prints how to add the folder to your PATH and does not change it.
+  - The hook is the same line as everywhere. Claude Code on Windows runs its Bash tool and its shell-form hooks in Git
+    Bash, so Git for Windows is needed; without it Claude Code has no Bash tool and the hook never fires. Whether Git Bash
+    finds `menisk.exe` for `"$HOME/.local/bin/menisk"` is not proven. Codex documents `%USERPROFILE%\.codex\hooks.json` but not the shell of its hooks on
+    Windows, so Menisk adds none there.
+  - Memory of a process is its private bytes (commit charge), the pressure is the worse of what is left of the physical
+    memory and of the commit limit (under a tenth is a warning, under a twentieth critical: judged, not measured).
+  - A command is stopped with `TerminateProcess` on each process of its tree (Windows has no gentler way for a process
+    without a console), so TERM and KILL are the same. A process whose parent has already ended has left the tree and
+    survives. After `cd /c/x` in Git Bash, only the general rules apply: that path is not mapped to `C:\x`.
+  - Whether `menisk run -- pnpm test` runs `pnpm.cmd` (Claude Code's documentation says the `.cmd` shims cannot be
+    started without a shell) is unknown.
+  - Windows on ARM and the PowerShell tool of Claude Code are not covered.
+- WSL2 is Linux, and the Linux program should already work in it: WSL2 mounts cgroup v2 by default (Microsoft's
+  `wsl.conf` documentation), which is what Menisk reads for the limits of the machine, and the distribution gets half
+  of the memory of Windows unless `.wslconfig` says otherwise. Claude Code and Codex then have to run inside WSL, where
+  they keep their settings in the distribution's `~/.claude` and `~/.codex`, not in `%USERPROFILE%`; `install.sh` finds
+  them there. Unproven until someone runs it, and the cheapest way for a Windows user before the native program is tried.
 - `menisk tokens` counts API prices, not your bill: on a subscription it measures consumption.
 
 ## Work on Menisk
 
     bun install
-    bun run check    # lint, types, tests; GitHub runs the same on Linux for a pull request, on four systems for a release
+    bun run check    # lint, types, tests; GitHub runs the same on Linux for a pull request, on five systems for a release
     bun run build --outfile menisk   # the compiled program, the same build as a release
     bun run site     # the page that presents Menisk, live on this machine
 
 The program is TypeScript on Bun, compiled to one file. The rules for changing it are in [CLAUDE.md](../CLAUDE.md), the
 design in [architecture.md](architecture.md). A release is a tag `v<version>` (the version is the one of `package.json`):
-GitHub builds the four programs, tries each on its own system and prepares a draft release with the checksums, which a
+GitHub builds the five programs, tries each on its own system and prepares a draft release with the checksums, which a
 person then publishes.

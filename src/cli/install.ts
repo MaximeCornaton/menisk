@@ -1,10 +1,10 @@
 import { homedir } from "node:os";
-import { join } from "node:path";
 import { AGENTS, type Agent, hooksFile } from "../adapters/agents.ts";
 import { installHook } from "../app/install-hook.ts";
 import { noArguments } from "./arguments.ts";
 import { tilde } from "./format.ts";
 import { copyKept, HOOK_BY_HAND, notDone } from "./hook-words.ts";
+import { isInPath, PROGRAM_FILE, pathLine } from "./program-words.ts";
 
 export const INSTALL_HELP = `menisk install
   Adds the hook of Menisk to the hooks of each coding agent it finds (Claude Code, Codex), after saving a copy of the file. Run twice, it changes nothing.`;
@@ -17,13 +17,11 @@ export function install(args: string[]): string {
     const line = installIn(agent, home);
     return line ? [line] : [];
   });
-  const inPath = (process.env.PATH ?? "").split(":").includes(join(home, ".local", "bin"));
+  const inPath = isInPath(process.env.PATH, home);
   return [
     ...(lines.length > 0 ? lines : [nobody(home)]),
-    inPath
-      ? "~/.local/bin is in your PATH."
-      : '~/.local/bin is not in your PATH: add this to your shell profile: export PATH="$HOME/.local/bin:$PATH"',
-    `Try: ${inPath ? "menisk" : "~/.local/bin/menisk"} status`,
+    pathLine(inPath),
+    `Try: ${inPath ? "menisk" : PROGRAM_FILE} status`,
   ].join("\n");
 }
 

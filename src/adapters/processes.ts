@@ -56,18 +56,12 @@ export function memoryOf(processes: readonly Process[], root: number): number {
 
 /** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
 export function launch(command: readonly string[], env: Environment): Bun.Subprocess {
-  const child = Bun.spawn(niced(command, Bun.which("nice")), {
-    stdio: ["inherit", "inherit", "inherit"],
-    env,
-  });
+  const child = system.lowPriority(command, (words) =>
+    Bun.spawn([...words], { stdio: ["inherit", "inherit", "inherit"], env }),
+  );
   // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
   child.unref();
   return child;
-}
-
-/** Without a `nice` in the path (a minimal image) the command runs at its own priority: it still runs. */
-export function niced(command: readonly string[], nice: string | null): string[] {
-  return nice ? [nice, "-n", "10", ...command] : [...command];
 }
 
 /**

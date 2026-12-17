@@ -14,6 +14,8 @@ export interface Agent {
   file: string;
   /** What the person must still do for the hook to run, when the agent asks for it. */
   afterInstall?: string;
+  /** Its hooks run in Git Bash on Windows, where the sh line of Menisk holds. Without it, no hook is added there. */
+  runsShOnWindows?: true;
   /** Its settings may turn every hook off with `disableAllHooks`. */
   disableAllHooks?: true;
 }
@@ -23,6 +25,7 @@ const CLAUDE_CODE: Agent = {
   folder: claudeFolder,
   file: "settings.json",
   disableAllHooks: true,
+  runsShOnWindows: true,
 };
 
 /** The folder is `CODEX_HOME` when set, else `~/.codex`; a new hook runs only once the person trusts it. */
@@ -33,6 +36,10 @@ const CODEX: Agent = {
   afterInstall: "Codex runs it once you trust it: open /hooks in Codex.",
 };
 
-export const AGENTS: readonly Agent[] = [CLAUDE_CODE, CODEX];
+/** On Windows only the agents whose hooks run an sh line: the others would be given a line their shell cannot read. */
+export const forSystem = (agents: readonly Agent[], platform: string): readonly Agent[] =>
+  agents.filter((agent) => platform !== "win32" || agent.runsShOnWindows);
+
+export const AGENTS: readonly Agent[] = forSystem([CLAUDE_CODE, CODEX], process.platform);
 
 export const hooksFile = (agent: Agent) => join(agent.folder(), agent.file);

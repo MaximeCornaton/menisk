@@ -4,6 +4,7 @@ import { uninstallHook } from "../app/uninstall-hook.ts";
 import { noArguments } from "./arguments.ts";
 import { tilde } from "./format.ts";
 import { copyKept, HOOK_LINE, notDone } from "./hook-words.ts";
+import { deleteData, deleteProgram } from "./program-words.ts";
 
 export const UNINSTALL_HELP = `menisk uninstall
   Takes the hook of Menisk back out of the hooks of each coding agent, after saving a copy. Deletes no program and no data.`;
@@ -34,7 +35,7 @@ export function uninstall(args: string[]): string {
   });
   return [
     ...(lines.length > 0 ? lines : ["No coding agent was found: there is no hook to take back."]),
-    "To delete the program: rm ~/.local/bin/menisk",
-    "To delete its queue, history and rules: rm -r ~/.menisk",
+    deleteProgram,
+    deleteData,
   ].join("\n");
 }

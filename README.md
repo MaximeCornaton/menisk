@@ -8,6 +8,8 @@ free; one hook, in Claude Code and in Codex, tells the agent to put `menisk run 
 
 macOS (Apple silicon or Intel) and Linux (x64 or arm64). Nothing else is needed: no Bun, no Homebrew.
 
+Windows (x64) is written and **not yet tried**: no one has run it on a Windows machine. In PowerShell, `irm https://github.com/MaximeCornaton/menisk/releases/latest/download/install.ps1 | iex`. Claude Code needs Git for Windows there (its Bash tool, which the hook watches, runs in Git Bash); Codex gets no hook on Windows yet. See [docs/usage.md](docs/usage.md).
+
     curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh
 
 It downloads the program for your machine, checks its sha256 against the one published with the release, puts it in

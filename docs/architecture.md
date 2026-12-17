@@ -7,11 +7,11 @@ Menisk fills one machine and one Claude subscription to the limit, and never ove
 | Folder | Holds | May import |
 | --- | --- | --- |
 | `src/domain` | The rules: prices, cache rebuilds, usage; what a command is, the order of the queue, who may start. Pure functions, no file, no clock. | nothing |
-| `src/adapters` | The outside world, one file each: Claude Code transcripts, the SQLite databases, processes, the machine, git, the rules file. Beside them, `macos/` and `linux/` hold the two ways to answer what the system is asked. | domain |
+| `src/adapters` | The outside world, one file each: Claude Code transcripts, the SQLite databases, processes, the machine, git, the rules file. Beside them, `macos/`, `linux/` and `windows/` hold the three ways to answer what the system is asked. | domain |
 | `src/app` | One file per use case. | domain, adapters |
 | `src/cli` | Arguments in, text out. | all of them |
 
-`tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that no word of a private list appears in the repository.
+`tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/`, `linux/` and `windows/`, and that no word of a private list appears in the repository.
 
 Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their
 own rules. The same test looks for the words listed in `~/.menisk/private-words.txt`, when the machine has one.
@@ -98,11 +98,11 @@ own rules. The same test looks for the words listed in `~/.menisk/private-words.
   test runners and linters, which start one per core by default. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
   `package.json` (the release workflow runs the same one); see Install.
 
-### Two systems, one port
+### Three systems, one port
 
-The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container). Everything it
+The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container), and on Windows x64, which is written and not yet tried. Everything it
 asks of the system is the port `System` of `src/domain/system.ts`: every pid, and for a pid its parent, its start,
-its program and its memory; for the machine its memory, its physical cores and its memory pressure. Nothing else
+its program and its memory; for the machine its memory, its physical cores and its memory pressure; and how to create a process below the screen in priority (`lowPriority`). Nothing else
 differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
 - macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows.
@@ -127,8 +127,29 @@ differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the
     the 2 seconds a waiting job asks again); and what is left, of the machine (`MemAvailable`) and of every
     cgroup with a limit (limit - `memory.current` + `inactive_file`, which the kernel drops first): warning under
     a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
-  - `nice -n 10`, found in the path (without one, the command runs at its own priority), and the signals
-    (`TERM`, then `KILL`) are the same on both: they need no port.
+  - `nice -n 10`, found in the path (without one, the command runs at its own priority), is `lowPriority` for macOS
+    and Linux (`adapters/nice.ts`). The signals (`TERM`, then `KILL`) are the same on both: they need no port.
+- Windows (`adapters/windows`), written from Microsoft Learn and never run: `win32.ts` holds the calls of kernel32 and
+  ntdll through `bun:ffi` (no PowerShell, no subprocess), `parse.ts` is pure and tested on bytes laid out as the
+  documentation says (`tests/adapters/windows-parse.test.ts`), `system.ts` puts them together.
+  - Every pid is `K32EnumProcesses`. A process that ended is read with `WaitForSingleObject(handle, 0)`: its object lives
+    while a handle is open. One that cannot be opened is not ours and reads as no process.
+  - The parent is `InheritedFromUniqueProcessId` of `NtQueryInformationProcess`, which Microsoft says may change; the public
+    snapshot copies every process on each call. Windows reuses pids and never re-parents, so a parent created after its
+    child is read as no parent.
+  - A process is its pid and its creation time (`GetProcessTimes`), a point in time: no boot id is needed.
+  - Memory is private bytes (`PrivateUsage`), the commit charge: memory the system must back in RAM or in the
+    pagefile, shared pages left out. The working set leaves out what was paged out, the failure the other two avoid.
+  - The machine is one call (`K32GetPerformanceInfo`); the cores are the records of `RelationProcessorCore`. Pressure is the
+    worse of the physical memory left and the commit left (`CommitLimit - CommitTotal`), with the rule of Linux
+    (`domain/room.ts`: a tenth is a warning, a twentieth critical, judged). The commit limit is soft while the pagefile can
+    grow. Hard page faults need performance counters and are not read.
+  - A tree is stopped with `process.kill`, which ends a Windows process unconditionally (Node documents it for
+    `SIGINT`, `SIGTERM`, `SIGKILL`), children first by their parent links. Job objects are not used: Bun cannot start a
+    process suspended, and a job closed with its wrapper would kill the commands the queue lets outlive it.
+  - Priority classes are inherited from the creator, so `lowPriority` sets its own class to below normal around the
+    synchronous spawn and restores it. The name of a program is told with `/` and without `.exe`, so the one pattern of
+    `domain/session.ts` finds an agent.
 - The cost of one reading of `smaps_rollup`, measured by `tests/adapters/linux-live.test.ts` on the machines of GitHub:
   0.4 to 1.6 ms for a small process, 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, because the kernel walks its
   page tables. A tree of large processes can then take more than the 250 ms between two readings. Should it show,
@@ -139,6 +160,8 @@ differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the
 
 Nobody's file is ever replaced, and Menisk holds no preference of anyone.
 
+- `install.ps1` is the same on Windows (PowerShell 5.1 or 7, x64): `menisk.exe` in `%USERPROFILE%\.local\bin`, the same
+  checks and steps, `throw` where install.sh `exit`s (`iex` would close the terminal). Written, not yet tried.
 - `install.sh` (POSIX sh) is what a stranger runs. It names the program for the system (`uname`), downloads it and
   `SHA256SUMS` from the latest release, checks the sha256, runs the program once (`--version`), renames it into
   `~/.local/bin` (downloaded beside its place, so the rename is on one disk and a running job keeps the file it
@@ -147,7 +170,7 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
 - `menisk install` and `menisk uninstall` add and take back the one PreToolUse hook on Bash in `settings.json` of
   `CLAUDE_CONFIG_DIR`, else of `~/.claude`. The rules are one pure function each in `src/domain/claude-hook.ts`. Codex keeps its hooks in the same shape, in
   `hooks.json` of `CODEX_HOME`, else of `~/.codex`: `src/adapters/agents.ts` holds one description per agent (name,
-  folder, file, what the person must still do), `install` and `uninstall` go through that list and set up the agents
+  folder, file, what the person must still do, whether its hooks run sh lines on Windows: Claude Code's run in Git Bash, Codex does not say, so it gets none there), `install` and `uninstall` go through that list and set up the agents
   whose folder exists, and everything else is shared. A new agent with the same shape is one more description.
   The stored line holds no path, so no home can break it: `"$HOME/.local/bin/menisk" hook || exit 1`. "Ours" is an
   exact set of forms Menisk wrote (that line, and older ones: one program path, ` hook`, optional ` || exit 1`);
@@ -168,7 +191,7 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
   `menisk run` start the command at once beside the queue with one line saying so, and the hook let everything pass.
 - The version is `version` in `package.json`, told by `menisk --version` (`cli/version.ts` is the one file that
   reads it). The release workflow (`.github/workflows/release.yml`), on a tag `v*`, builds each program on its own
-  system (macOS arm64 and Intel, Linux x64 and arm64), signs the macOS ones ad hoc, checks that the tag says the
+  system (macOS arm64 and Intel, Linux x64 and arm64, Windows x64), signs the macOS ones ad hoc, checks that the tag says the
   version, runs `--help`, `status` and `run -- true`, runs `install.sh` against the file, and only then prepares a
   draft release with `SHA256SUMS` and `install.sh`. A person publishes it.
 
