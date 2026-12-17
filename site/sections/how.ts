@@ -5,6 +5,7 @@ import { drawWater } from "../draw/water.ts";
 import { type Job, memoryOf } from "../queue.ts";
 import { type Agent, simulate } from "../simulation.ts";
 import type { Words } from "../text/words.ts";
+import { VISITOR } from "../visitor.ts";
 
 /** What an agent types for each command. */
 const TYPED: Record<Command, string> = {
@@ -22,7 +23,8 @@ const SPEED = 8;
 /** Seconds lived before the page opens: some run, some wait. */
 const OPENS_AT = 234;
 
-const simulation = simulate({ memory: 16, cores: 10 });
+/** The reader's own computer, with four agents at work on it. */
+const simulation = simulate(VISITOR);
 // The page opens on agents already at work.
 simulation.advance(OPENS_AT);
 let words: Words | undefined;
@@ -34,7 +36,7 @@ export function showHow(spoken: Words): void {
   find("how").replaceChildren(
     make(
       "div.page",
-      heading(title, lead),
+      heading(title, lead(words.machines[VISITOR.machine].one, words.gigabytes(VISITOR.memory))),
       make("div.stage", sea, make("div.agents"), make("div.queue-window")),
       make("p.small.note", note),
       make("h3.path", path),
