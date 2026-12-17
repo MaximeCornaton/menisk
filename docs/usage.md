@@ -52,7 +52,7 @@ rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no
 
 `menisk run` also takes `--timeout MIN`, `--cost GB`, `--priority`, `--allow-refused` and `--fresh`. A job starts when
 the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder, and
-what the machine can take is computed from its memory and its cores: there is nothing to set. A command that passed once, and needed no more than a small job may, is expected to need what it did. A check that passed
+what the machine can take is computed from its memory and its cores: there is nothing to set. A check that passed
 (a type-check, a lint) is not run again on the same files for a day; `--fresh` runs it anyway.
 
 ## Your own rules

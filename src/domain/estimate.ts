@@ -16,21 +16,13 @@ export interface Estimate {
 }
 
 /**
- * The memory a job will need: the highest peak of the last runs of the same command in the same
- * place. Until it has passed three times, or once with a peak a small job may have (`small`, what
- * the machine says), they may raise what its rule says and never lower it.
+ * The memory a job will need: the highest peak of the last runs of the same command in the
+ * same place. Until enough of them passed, they may raise what its rule says and never lower it.
  */
-export function estimate(
-  runs: readonly Run[],
-  fallback: number,
-  given: number | null,
-  small: number,
-): Estimate {
+export function estimate(runs: readonly Run[], fallback: number, given: number | null): Estimate {
   if (given !== null) return { cost: given, from: "given" };
   const highest = Math.max(0, ...runs.map((run) => run.peak));
-  const passes = runs.filter((run) => run.passed);
-  const light = Math.max(...passes.map((run) => run.peak)) <= small;
-  const trusted = passes.length >= PASSES_TO_TRUST || (passes.length > 0 && light);
+  const trusted = runs.filter((run) => run.passed).length >= PASSES_TO_TRUST;
   if (trusted || highest > fallback) return { cost: highest, from: "measured" };
   return { cost: fallback, from: "default" };
 }

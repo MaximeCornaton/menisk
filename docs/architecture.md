@@ -40,11 +40,11 @@ own rules. The same test looks for the words listed in `~/.menisk/private-words.
   catches up, at each level of pressure: every job starts after a bounded number of turns. Priority jobs
   are the exception, they pass as long as they come.
 - A job is expected to need the highest peak of the last 10 runs of the same command, word by word, in the
-  same folder of the same repository (its worktrees share their history). Until 3 of them passed, or one
-  did with a peak that a small job may have (`small.each` of `capacityOf`, handed to `estimate` by the caller
-  so that the domain function needs no machine), they may raise what its rule says and never lower it: a run
-  that fails early needed little. A job stopped on request is not counted. A command of Menisk itself
-  (`menisk status`, not `menisk run`) has a rule of its own, small, so that it never waits behind real work.
+  same folder of the same repository (its worktrees share their history). Until 3 of them passed, they may
+  raise what its rule says and never lower it: a run that fails early needed little. Taking one pass of a
+  light command as enough was replayed on 17 Dec 2026 and does not pay: 2% less total wait at 16 GB, three times more runs above their estimate. A job
+  stopped on request is not counted. A command of Menisk itself (`menisk status`, not `menisk run`) has a
+  rule of its own, small, so that it never waits behind real work.
 - Memory is measured. The wrapper reads the memory of the process tree of its command at once, then
   every 250 ms. It counts what was compressed or swapped; the resident size does not, and
   showed 0.3 GB for a type-check that needed 4 on a full machine.
