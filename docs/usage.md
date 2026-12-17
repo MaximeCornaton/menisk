@@ -38,7 +38,7 @@ copies it kept (it lists them, with the `rm` line) and the rest (`rm ~/.local/bi
     estimate  4.0 GB, from its rule, not measured enough yet
     lane      large
     limit     30 min
-    pass      kept, not run again on the same content
+    pass      not kept
 
     $ menisk history                     # the last 24 hours (--days up to 7): waits, run times, estimates
     Last 24 hours: 3 commands ran, 0 not run because they had passed
