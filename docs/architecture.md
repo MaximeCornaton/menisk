@@ -83,7 +83,9 @@ own rules. The same test looks for the words listed in `~/.menisk/private-words.
   time that command usually takes (the median of its last 10 passes) and how long it waited for the run it
   followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
   the largest peak, the runs that needed more than the estimate, the machine time passes saved.
-  Rows older than 7 days are deleted by the insert of the next one.
+  Rows older than 7 days are deleted by the insert of the next one. The session of each row (the Claude Code
+  or Codex process) is in `history_session`, a table of its own, so that the waits
+  and costs of sessions can be told apart; no decision reads it.
 - The history is written in a transaction of its own, after the one that decides or ends a job, and its table is
   created there. What decides, frees a place, teaches an estimate or keeps a pass never depends on it: on a full
   disk the queue says it has not recorded the job, and the command, its estimate and its pass are as without a
