@@ -141,7 +141,6 @@ describe("history", () => {
   const ended = (given: Partial<Remembered> = {}): Remembered => ({
     task: "run tests here",
     class: "tests",
-    queuedAt: 10,
     lane: "small",
     outcome: "passed",
     waited: 5,
@@ -176,11 +175,15 @@ describe("history", () => {
   });
 
   test("a command usually runs as long as the median of its last 10 passes", () => {
-    expect(store.usualRun("run tests here")).toBeNull();
+    const kept = () => {
+      store.remember(ended({ outcome: "kept", ran: null, peak: null }), 1);
+      return store.finishedSince(0).at(-1)?.ran;
+    };
+    expect(kept()).toBeNull();
     for (const ran of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1000]) store.remember(ended({ ran }), 1);
     store.remember(ended({ outcome: "failed", ran: 99_999 }), 1);
     store.remember(ended({ task: "other", ran: 99_999 }), 1);
-    expect(store.usualRun("run tests here")).toBe(6);
+    expect(kept()).toBe(6);
   });
 
   test("does not touch the runs that estimate a job", () => {

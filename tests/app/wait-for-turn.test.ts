@@ -113,7 +113,6 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
     {
       task: "task",
       class: "other",
-      queuedAt: 1,
       lane: "large",
       outcome: "passed",
       waited: 0,
@@ -159,5 +158,17 @@ test("a history that cannot be written is said, and the pass still answers", asy
   );
   expect(turn).toEqual({ outcome: "passed" });
   expect(said).toEqual(["the queue has not recorded this job in its history: disk full"]);
+  store.close();
+});
+
+test("a clock set back never gives a negative wait", async () => {
+  const store = new QueueStore(":memory:");
+  store.savePass("content", Date.now());
+  const queuedAt = Date.now() + 60_000;
+  await waitForTurn(
+    { job: job({ content: "content", queuedAt }), parent: undefined, fresh: false },
+    { store, stopped: new Promise(() => {}), say: () => {} },
+  );
+  expect(store.finishedSince(0)).toMatchObject([{ outcome: "kept", waited: 0 }]);
   store.close();
 });

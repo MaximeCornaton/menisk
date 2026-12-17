@@ -1,7 +1,7 @@
 import { contentOf } from "../adapters/git.ts";
 import { identityOf, launch, thisProcess } from "../adapters/processes.ts";
 import type { NewJob, Remembered } from "../adapters/queue-store.ts";
-import { outcomeOf } from "../domain/history.ts";
+import { elapsed, outcomeOf } from "../domain/history.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
@@ -82,36 +82,43 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     if (id !== undefined && identity) store.transaction(() => store.holdFor(id, identity));
   });
   const result = await supervise(child, job.timeout, stopped);
+  const endedAt = Date.now();
+  // A peak of 0 is a command that ended before its first measure: it has shown nothing.
+  const peak = result.peak > 0 ? result.peak : null;
   await record(say, async () => {
-    const run = { peak: result.peak, passed: hasPassed(result) };
+    const passed = hasPassed(result);
     // Files changed during the wait or the run: the pass says nothing of what was asked.
-    const proven = run.passed && content && (await readContent())?.key === content.key;
+    const proven = passed && content && (await readContent())?.key === content.key;
     store.transaction(() => {
       if (id !== undefined) store.remove(id);
       // Stopped on request, a job has not shown what it needs.
-      if (result.end !== "stopped" && run.peak > 0) store.saveRun(task, run);
-      if (turn.outcome === "started") remember(store, remembered(job, turn, result), say);
+      if (result.end !== "stopped" && peak !== null) store.saveRun(task, { peak, passed });
       if (proven) store.savePass(content.key, Date.now());
       if (content && hasFailed(result)) store.forgetPass(content.key);
     });
   });
+  if (turn.outcome === "started") {
+    remember(store, remembered(job, turn, { result, peak, endedAt }), say);
+  }
   if (result.end === "exited") return result.exitCode;
   if (result.end === "stopped") return STOPPED;
   say(`stopped after ${job.timeout} min (--timeout allows more): ${line}`);
   return TOO_LONG;
 }
 
-function remembered(job: NewJob, turn: Started, result: Supervised): Remembered {
-  const ended = Date.now();
+function remembered(
+  job: NewJob,
+  turn: Started,
+  { result, peak, endedAt }: { result: Supervised; peak: number | null; endedAt: number },
+): Remembered {
   return {
     task: job.task,
     class: job.class,
-    queuedAt: job.queuedAt,
     lane: turn.lane,
     outcome: outcomeOf(result),
-    waited: turn.startedAt - job.queuedAt,
-    ran: ended - turn.startedAt,
-    peak: result.peak,
+    waited: elapsed(job.queuedAt, turn.startedAt),
+    ran: elapsed(turn.startedAt, endedAt),
+    peak,
     estimate: turn.cost,
   };
 }

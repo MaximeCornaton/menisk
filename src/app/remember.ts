@@ -1,17 +1,13 @@
 import type { QueueStore, Remembered } from "../adapters/queue-store.ts";
 
 /**
- * The history is what the queue knows least of itself: when it cannot be written, the job, its
- * estimate and its pass are still recorded, and the queue says so.
+ * After the transaction that decided or ended the job, never inside it: the history is what the queue
+ * knows least of itself, and when it cannot be written (a full disk) the queue says so and nothing else
+ * changes.
  */
-export function remember(
-  store: QueueStore,
-  job: Remembered,
-  say: (text: string) => void,
-  now = Date.now(),
-): void {
+export function remember(store: QueueStore, job: Remembered, say: (text: string) => void): void {
   try {
-    store.remember(job, now);
+    store.remember(job, Date.now());
   } catch (error) {
     say(
       `the queue has not recorded this job in its history: ${error instanceof Error ? error.message : error}`,

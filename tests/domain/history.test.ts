@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  elapsed,
   type Finished,
   outcomeOf,
   percentile,
@@ -82,4 +83,17 @@ describe("a day", () => {
   test("an empty day is empty, not wrong", () => {
     expect(summarize([]).total).toMatchObject({ runs: 0, kept: 0, peak: { largest: 0 } });
   });
+});
+
+test("a clock set back gives no negative time", () => {
+  expect([elapsed(10, 25), elapsed(25, 10)]).toEqual([15, 0]);
+});
+
+test("the wait of the passes that followed another run is told apart from the waits of runs", () => {
+  const day = summarize([
+    job({ waited: 100 }),
+    job({ outcome: "kept", waited: 4000, ran: null, peak: null }),
+  ]);
+  expect(day.total.keptWaited).toEqual({ median: 4000, ninetieth: 4000 });
+  expect(day.total.waited.ninetieth).toBe(100);
 });

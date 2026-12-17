@@ -13,15 +13,18 @@ export interface Finished {
   /** The lane the command would have taken. */
   lane: Lane;
   outcome: Outcome;
-  /** Milliseconds from its arrival to its start, or to the answer of the pass. */
+  /** Milliseconds from its arrival to its start, or to the answer of the pass (which may wait for another run). */
   waited: number;
   /** Milliseconds of run time. For `kept`, what this command usually takes, null if unknown. */
   ran: number | null;
-  /** GB, null for `kept`. */
+  /** GB, null for `kept` and for a job that ended before its first measure. */
   peak: number | null;
   /** GB the queue expected it to need. */
   estimate: number;
 }
+
+/** Milliseconds between two readings of a clock that may have been set back: never below 0. */
+export const elapsed = (from: number, to: number) => Math.max(0, to - from);
 
 export function outcomeOf(
   result: { end: "exited"; exitCode: number } | { end: "too long" } | { end: "stopped" },
@@ -38,6 +41,8 @@ export interface Digest {
   kept: number;
   /** Milliseconds of run time the passes saved, for the commands whose usual time is known. */
   saved: number;
+  /** Milliseconds passes waited for the run of the same check they follow. */
+  keptWaited: { median: number; ninetieth: number };
   waited: { median: number; ninetieth: number };
   ran: { median: number };
   /** GB. */
@@ -73,6 +78,16 @@ function digest(finished: readonly Finished[]): Digest {
     runs: ended.length,
     kept: kept.length,
     saved: sum(kept.map((job) => job.ran ?? 0)),
+    keptWaited: {
+      median: percentile(
+        kept.map((job) => job.waited),
+        50,
+      ),
+      ninetieth: percentile(
+        kept.map((job) => job.waited),
+        90,
+      ),
+    },
     waited: {
       median: percentile(
         ended.map((job) => job.waited),

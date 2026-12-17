@@ -22,7 +22,7 @@ export async function history(args: string[]): Promise<string> {
   if (days > KEPT_DAYS) throw new UsageError(`--days takes at most ${KEPT_DAYS}, what is kept`);
   const store = new QueueStore(meniskFile("queue.db"));
   try {
-    const report = historyReport(store, Date.now() - days * DAY);
+    const report = store.transaction(() => historyReport(store, Date.now() - days * DAY));
     return values.json ? JSON.stringify({ days, ...report }) : render(report, days);
   } finally {
     store.close();
@@ -45,6 +45,7 @@ export function render({ total, lanes, classes }: Day, days: number): string {
   return [
     `Last ${span}: ${total.runs} commands ran, ${total.kept} not run because they had passed${saved(total)}`,
     `  waited ${duration(total.waited.median)} in the median, ${duration(total.waited.ninetieth)} for 9 in 10`,
+    ...followed(total),
     `  ${wrong(total)}`,
     "",
     row("LANE", heads),
@@ -56,7 +57,14 @@ export function render({ total, lanes, classes }: Day, days: number): string {
 }
 
 const saved = ({ saved: time }: Digest) =>
-  time > 0 ? `, about ${duration(time)} of run time saved` : "";
+  time > 0 ? `, about ${duration(time)} of machine time saved` : "";
+
+const followed = ({ kept, keptWaited }: Digest) =>
+  kept === 0
+    ? []
+    : [
+        `  passes answered after ${duration(keptWaited.median)} in the median, ${duration(keptWaited.ninetieth)} for 9 in 10`,
+      ];
 
 const wrong = ({ runs, under }: Digest) =>
   under === 0

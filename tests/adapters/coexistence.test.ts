@@ -35,7 +35,6 @@ const job = (task: string): NewJob => ({
 const ended = (task: string) => ({
   task,
   class: "tests",
-  queuedAt: 10,
   lane: "small" as const,
   outcome: "passed" as const,
   waited: 5,
@@ -54,11 +53,11 @@ test("an old process writes after the new one changed the file", () => {
   // The old schema runs again on a file that holds a table it does not know.
   const later = new OldMenisk(path);
   later.finish(id, "old task", 2, true, "content");
-  later.finish(later.queue("old task", 30), "old task", 3, true);
+  later.finish(later.queue("old task", 30), "old task", 2, true);
 
   expect(fresh.transaction(() => fresh.runs("old task"))).toEqual([
     { peak: 2, passed: true },
-    { peak: 3, passed: true },
+    { peak: 2, passed: true },
   ]);
   expect(fresh.transaction(() => fresh.hasPassed("content", 6))).toBe(true);
   expect(fresh.finishedSince(0)).toHaveLength(1);

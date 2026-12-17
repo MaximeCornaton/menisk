@@ -1,6 +1,7 @@
 import { readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import type { NewJob, QueueStore } from "../adapters/queue-store.ts";
+import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
+import { elapsed } from "../domain/history.ts";
 import type { Capacity } from "../domain/machine.ts";
 import { admit, inLane, inOrder, type Lane, type Machine } from "../domain/queue.ts";
 import { freePlaces, stopLeftBehind } from "./end-places.ts";
@@ -44,7 +45,8 @@ export type Turn =
  * machine or a database that answers.
  */
 type Step =
-  | Turn
+  | Exclude<Turn, { outcome: "passed" }>
+  | { outcome: "passed"; kept: Remembered }
   | { outcome: "queued"; id: number; reason: string }
   | { outcome: "follows"; reason: string }
   | { outcome: "unanswered"; reason: string };
@@ -62,10 +64,14 @@ export async function waitForTurn(arrival: Arrival, waiting: Waiting): Promise<T
       return store.transaction(() => {
         freePlaces(store);
         // Its row may have been deleted, alone or with the whole database: it arrives again.
-        if (id === undefined || !store.isWaiting(id)) return arrive(arrival, store, machine, say);
+        if (id === undefined || !store.isWaiting(id)) return arrive(arrival, store, machine);
         return askForTurn(id, store, machine);
       });
     });
+    if (step.outcome === "passed") {
+      remember(store, step.kept, say);
+      return { outcome: "passed" };
+    }
     if (!("reason" in step)) return step;
 
     if (step.outcome === "queued") id = step.id;
@@ -89,24 +95,22 @@ async function orUnanswered(ask: () => Promise<Step>): Promise<Step> {
  * The same check on the same content runs once: a pass is read, a run in flight is waited for. A
  * job inside a job waits for nothing, since its parent holds its place until it ends.
  */
-function arrive(
-  { job, parent, fresh }: Arrival,
-  store: QueueStore,
-  machine: Machine,
-  say: Waiting["say"],
-): Step {
+function arrive({ job, parent, fresh }: Arrival, store: QueueStore, machine: Machine): Step {
   const shared = fresh ? null : job.content;
   if (shared !== null && store.hasPassed(shared, Date.now())) {
-    const now = Date.now();
     const { cost, lane } = expectedOf(store, job, machine.capacity);
-    const kept = {
+    const waited = elapsed(job.queuedAt, Date.now());
+    const kept: Remembered = {
+      task: job.task,
+      class: job.class,
+      lane,
       outcome: "kept",
-      waited: now - job.queuedAt,
-      ran: store.usualRun(job.task),
+      waited,
+      ran: null,
       peak: null,
-    } as const;
-    remember(store, { ...job, ...kept, lane, estimate: cost }, say, now);
-    return { outcome: "passed" };
+      estimate: cost,
+    };
+    return { outcome: "passed", kept };
   }
   if (store.running().some((other) => other.id === parent)) {
     return { outcome: "inside", capacity: machine.capacity };
