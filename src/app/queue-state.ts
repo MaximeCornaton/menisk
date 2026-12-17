@@ -11,7 +11,12 @@ export interface QueueState {
 
 /** The memory a job is expected to need now, and so its lane. */
 export function expectedOf(store: QueueStore, job: StoredJob | NewJob, capacity: Capacity) {
-  const { cost } = estimate(store.runs(job.task), job.defaultCost, job.givenCost);
+  const { cost } = estimate(
+    store.runs(job.task),
+    job.defaultCost,
+    job.givenCost,
+    capacity.small.each,
+  );
   return { cost, lane: laneOf(cost, capacity) };
 }
 
