@@ -1,16 +1,21 @@
 import { contentOf } from "../adapters/git.ts";
 import { identityOf, launch, thisProcess } from "../adapters/processes.ts";
+import type { NewJob, Remembered } from "../adapters/queue-store.ts";
+import { outcomeOf } from "../domain/history.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { knownCommand } from "./known-command.ts";
+import { remember } from "./remember.ts";
 import { type Supervised, supervise } from "./supervise.ts";
-import { type Waiting, waitForTurn } from "./wait-for-turn.ts";
+import { type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
 
 /** The exit codes a shell gives for a refused command, a time limit and a stop. */
 const REFUSED = 2;
 const TOO_LONG = 124;
 const STOPPED = 143;
+
+type Started = Extract<Turn, { outcome: "started" }>;
 
 export interface JobRequest {
   command: readonly string[];
@@ -85,6 +90,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
       if (id !== undefined) store.remove(id);
       // Stopped on request, a job has not shown what it needs.
       if (result.end !== "stopped" && run.peak > 0) store.saveRun(task, run);
+      if (turn.outcome === "started") remember(store, remembered(job, turn, result), say);
       if (proven) store.savePass(content.key, Date.now());
       if (content && hasFailed(result)) store.forgetPass(content.key);
     });
@@ -93,6 +99,21 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   if (result.end === "stopped") return STOPPED;
   say(`stopped after ${job.timeout} min (--timeout allows more): ${line}`);
   return TOO_LONG;
+}
+
+function remembered(job: NewJob, turn: Started, result: Supervised): Remembered {
+  const ended = Date.now();
+  return {
+    task: job.task,
+    class: job.class,
+    queuedAt: job.queuedAt,
+    lane: turn.lane,
+    outcome: outcomeOf(result),
+    waited: turn.startedAt - job.queuedAt,
+    ran: ended - turn.startedAt,
+    peak: result.peak,
+    estimate: turn.cost,
+  };
 }
 
 /** Once the command runs, its own result is what the caller gets, whatever the queue does. */

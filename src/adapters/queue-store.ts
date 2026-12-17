@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
+import { type Finished, HISTORY_LIFE, USUAL_RUNS, usual } from "../domain/history.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane } from "../domain/queue.ts";
@@ -28,6 +29,15 @@ const SCHEMA = `
   ) strict;
   create index if not exists run_task on run (task);
   create table if not exists pass (content text primary key, at integer not null) strict;
+  -- What a job lived, for the days. Apart from run, which an older menisk still writes and prunes to
+  -- 10 per command: history is pruned by age, and nothing of it changes how a job is estimated.
+  create table if not exists history (
+    id integer primary key autoincrement, at integer not null, task text not null,
+    class text not null, lane text not null, outcome text not null, queued_at integer not null,
+    waited integer not null, ran integer, peak real, estimate real not null
+  ) strict;
+  create index if not exists history_at on history (at);
+  create index if not exists history_task on history (task);
 `;
 
 const JOB_COLUMNS = `
@@ -50,6 +60,13 @@ export interface NewJob extends ProcessIdentity {
   givenCost: number | null;
   /** Minutes of run time. */
   timeout: number;
+  queuedAt: number;
+}
+
+/** What a finished job leaves. */
+export interface Remembered extends Finished {
+  task: string;
+  /** Epoch milliseconds of its arrival. */
   queuedAt: number;
 }
 
@@ -192,6 +209,37 @@ export class QueueStore {
            (select id from run where task = $task order by id desc limit $kept)`,
       )
       .run({ task, kept: REMEMBERED_RUNS });
+  }
+
+  /** One insert, and the forgetting of what is older than the memory of the days. */
+  remember(job: Remembered, now: number): void {
+    this.#db
+      .query(
+        `insert into history (at, task, class, lane, outcome, queued_at, waited, ran, peak, estimate)
+         values ($now, $task, $class, $lane, $outcome, $queuedAt, $waited, $ran, $peak, $estimate)`,
+      )
+      .run({ ...job, now });
+    this.#db.query("delete from history where at < ?").run(now - HISTORY_LIFE);
+  }
+
+  /** What jobs finished since `since` (epoch milliseconds). */
+  finishedSince(since: number): Finished[] {
+    return this.#db
+      .query<Finished, [number]>(
+        "select class, lane, outcome, waited, ran, peak, estimate from history where at >= ?",
+      )
+      .all(since);
+  }
+
+  /** How long this command usually runs when it passes, null when not known. */
+  usualRun(task: string): number | null {
+    const times = this.#db
+      .query<{ ran: number }, [string, number]>(
+        `select ran from history where task = ? and outcome = 'passed' and ran is not null
+         order by id desc limit ?`,
+      )
+      .all(task, USUAL_RUNS);
+    return usual(times.map(({ ran }) => ran));
   }
 
   hasPassed(content: string, now: number): boolean {

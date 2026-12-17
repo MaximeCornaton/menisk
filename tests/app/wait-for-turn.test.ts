@@ -96,3 +96,68 @@ test("a stop is heard while nothing answers", async () => {
 test("a bug is not waited out", async () => {
   expect(wait(new FailsOnce(new Error("bug")), [])).rejects.toThrow("bug");
 });
+
+test("a started turn says its lane, its estimate and when it started", async () => {
+  const store = new QueueStore(":memory:");
+  const before = Date.now();
+  const turn = await wait(store, []);
+  expect(turn).toMatchObject({ outcome: "started", lane: "small", cost: 1 });
+  expect(turn.outcome === "started" && turn.startedAt).toBeGreaterThanOrEqual(before);
+  store.close();
+});
+
+test("a pass that answers leaves a kept entry in the transaction that reads it", async () => {
+  const store = new QueueStore(":memory:");
+  store.saveRun("task", { peak: 3, passed: true });
+  store.remember(
+    {
+      task: "task",
+      class: "other",
+      queuedAt: 1,
+      lane: "large",
+      outcome: "passed",
+      waited: 0,
+      ran: 40_000,
+      peak: 3,
+      estimate: 3,
+    },
+    Date.now(),
+  );
+  store.savePass("content", Date.now());
+  const queuedAt = Date.now() - 250;
+  const turn = await waitForTurn(
+    { job: job({ content: "content", queuedAt }), parent: undefined, fresh: false },
+    { store, stopped: new Promise(() => {}), say: () => {} },
+  );
+  expect(turn).toEqual({ outcome: "passed" });
+  const [, kept] = store.finishedSince(0);
+  expect(kept).toMatchObject({
+    outcome: "kept",
+    lane: "large",
+    ran: 40_000,
+    peak: null,
+    estimate: 3,
+  });
+  expect(kept?.waited).toBeGreaterThanOrEqual(250);
+  expect(store.jobs()).toEqual([]);
+  store.close();
+});
+
+test("a history that cannot be written is said, and the pass still answers", async () => {
+  const store = new QueueStore(":memory:");
+  store.savePass("content", Date.now());
+  store.transaction(() => store.close);
+  const said: string[] = [];
+  const broken = Object.assign(store, {
+    remember: () => {
+      throw new Error("disk full");
+    },
+  });
+  const turn = await waitForTurn(
+    { job: job({ content: "content" }), parent: undefined, fresh: false },
+    { store: broken, stopped: new Promise(() => {}), say: (text) => said.push(text) },
+  );
+  expect(turn).toEqual({ outcome: "passed" });
+  expect(said).toEqual(["the queue has not recorded this job in its history: disk full"]);
+  store.close();
+});

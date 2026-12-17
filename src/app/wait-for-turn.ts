@@ -2,9 +2,10 @@ import { readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import type { NewJob, QueueStore } from "../adapters/queue-store.ts";
 import type { Capacity } from "../domain/machine.ts";
-import { admit, inLane, inOrder, type Machine } from "../domain/queue.ts";
+import { admit, inLane, inOrder, type Lane, type Machine } from "../domain/queue.ts";
 import { freePlaces, stopLeftBehind } from "./end-places.ts";
-import { queueState } from "./queue-state.ts";
+import { expectedOf, queueState } from "./queue-state.ts";
+import { remember } from "./remember.ts";
 import { within } from "./within.ts";
 
 const POLL = 2000;
@@ -26,7 +27,14 @@ export interface Waiting {
 
 /** `inside` runs in the place of its parent, and has none of its own. */
 export type Turn =
-  | { outcome: "started"; id: number; capacity: Capacity }
+  | {
+      outcome: "started";
+      id: number;
+      capacity: Capacity;
+      lane: Lane;
+      cost: number;
+      startedAt: number;
+    }
   | { outcome: "inside"; capacity: Capacity }
   | { outcome: "passed" }
   | { outcome: "stopped" };
@@ -54,7 +62,7 @@ export async function waitForTurn(arrival: Arrival, waiting: Waiting): Promise<T
       return store.transaction(() => {
         freePlaces(store);
         // Its row may have been deleted, alone or with the whole database: it arrives again.
-        if (id === undefined || !store.isWaiting(id)) return arrive(arrival, store, machine);
+        if (id === undefined || !store.isWaiting(id)) return arrive(arrival, store, machine, say);
         return askForTurn(id, store, machine);
       });
     });
@@ -81,9 +89,25 @@ async function orUnanswered(ask: () => Promise<Step>): Promise<Step> {
  * The same check on the same content runs once: a pass is read, a run in flight is waited for. A
  * job inside a job waits for nothing, since its parent holds its place until it ends.
  */
-function arrive({ job, parent, fresh }: Arrival, store: QueueStore, machine: Machine): Step {
+function arrive(
+  { job, parent, fresh }: Arrival,
+  store: QueueStore,
+  machine: Machine,
+  say: Waiting["say"],
+): Step {
   const shared = fresh ? null : job.content;
-  if (shared !== null && store.hasPassed(shared, Date.now())) return { outcome: "passed" };
+  if (shared !== null && store.hasPassed(shared, Date.now())) {
+    const now = Date.now();
+    const { cost, lane } = expectedOf(store, job, machine.capacity);
+    const kept = {
+      outcome: "kept",
+      waited: now - job.queuedAt,
+      ran: store.usualRun(job.task),
+      peak: null,
+    } as const;
+    remember(store, { ...job, ...kept, lane, estimate: cost }, say, now);
+    return { outcome: "passed" };
+  }
   if (store.running().some((other) => other.id === parent)) {
     return { outcome: "inside", capacity: machine.capacity };
   }
@@ -99,8 +123,16 @@ function askForTurn(id: number, store: QueueStore, machine: Machine): Step {
   const { waiting, running } = queueState(store, machine.capacity);
   const next = admit(waiting, running, machine);
   if (next?.id === id) {
-    store.start(id, next.lane, next.cost, Date.now());
-    return { outcome: "started", id, capacity: machine.capacity };
+    const startedAt = Date.now();
+    store.start(id, next.lane, next.cost, startedAt);
+    return {
+      outcome: "started",
+      id,
+      capacity: machine.capacity,
+      lane: next.lane,
+      cost: next.cost,
+      startedAt,
+    };
   }
   const lane = waiting.find((job) => job.id === id)?.lane ?? "small";
   const order = inOrder(inLane(waiting, lane)).map((job) => job.id);

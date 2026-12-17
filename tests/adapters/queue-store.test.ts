@@ -4,7 +4,12 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
-import { type NewJob, QueueStore, readRuns } from "../../src/adapters/queue-store.ts";
+import {
+  type NewJob,
+  QueueStore,
+  type Remembered,
+  readRuns,
+} from "../../src/adapters/queue-store.ts";
 
 let store: QueueStore;
 beforeEach(() => {
@@ -130,4 +135,57 @@ test("a busy database is no answer; any other problem stays what it is", () => {
   holder.close();
   other.close();
   rmSync(folder, { recursive: true });
+});
+
+describe("history", () => {
+  const ended = (given: Partial<Remembered> = {}): Remembered => ({
+    task: "run tests here",
+    class: "tests",
+    queuedAt: 10,
+    lane: "small",
+    outcome: "passed",
+    waited: 5,
+    ran: 100,
+    peak: 0.4,
+    estimate: 0.5,
+    ...given,
+  });
+  const DAY = 86_400_000;
+
+  test("keeps what a job lived, in one insert", () => {
+    store.remember(ended({ outcome: "failed" }), 1000);
+    expect(store.finishedSince(0)).toEqual([
+      {
+        class: "tests",
+        lane: "small",
+        outcome: "failed",
+        waited: 5,
+        ran: 100,
+        peak: 0.4,
+        estimate: 0.5,
+      },
+    ]);
+    expect(store.finishedSince(1001)).toEqual([]);
+  });
+
+  test("forgets what is older than a week, and only that", () => {
+    store.remember(ended({ class: "old" }), 1000);
+    store.remember(ended({ class: "week" }), 1000 + 7 * DAY - 1);
+    store.remember(ended({ class: "now" }), 1000 + 7 * DAY + 1);
+    expect(store.finishedSince(0).map((one) => one.class)).toEqual(["week", "now"]);
+  });
+
+  test("a command usually runs as long as the median of its last 10 passes", () => {
+    expect(store.usualRun("run tests here")).toBeNull();
+    for (const ran of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1000]) store.remember(ended({ ran }), 1);
+    store.remember(ended({ outcome: "failed", ran: 99_999 }), 1);
+    store.remember(ended({ task: "other", ran: 99_999 }), 1);
+    expect(store.usualRun("run tests here")).toBe(6);
+  });
+
+  test("does not touch the runs that estimate a job", () => {
+    store.saveRun("run tests here", { peak: 1, passed: true });
+    store.remember(ended(), 1);
+    expect(store.runs("run tests here")).toEqual([{ peak: 1, passed: true }]);
+  });
 });
