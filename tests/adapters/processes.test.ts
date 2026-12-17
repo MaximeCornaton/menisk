@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import { niced } from "../../src/adapters/nice.ts";
 import {
   identityOf,
+  launch,
   memoryOf,
   namedProcesses,
   processes,
@@ -144,5 +145,12 @@ describe("niced", () => {
 
   test("without nice in the path it still runs", () => {
     expect(niced(["tsc", "-b"], null)).toEqual(["tsc", "-b"]);
+  });
+});
+
+describe("launch", () => {
+  test("a command that does not exist ends with 127, as a shell says it", async () => {
+    const child = launch(["menisk-no-such-command"], process.env);
+    expect(await child.exited).toBe(127);
   });
 });

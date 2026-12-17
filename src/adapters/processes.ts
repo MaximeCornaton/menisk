@@ -54,11 +54,26 @@ export function memoryOf(processes: readonly Process[], root: number): number {
   return tree.reduce((sum, pid) => sum + system.memoryOf(pid), 0) / BYTES_PER_GB;
 }
 
-/** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
-export function launch(command: readonly string[], env: Environment): Bun.Subprocess {
-  const child = system.lowPriority(command, (words) =>
-    Bun.spawn([...words], { stdio: ["inherit", "inherit", "inherit"], env }),
-  );
+/** What the queue waits for: a started command, or what stands in for one that could not start. */
+export type Launched = Pick<Bun.Subprocess, "pid" | "exited" | "unref">;
+
+/**
+ * Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. One that
+ * does not exist ends with 127, as a shell says it: on macOS and Linux `nice` says it, on Windows nothing
+ * stands between this program and the system.
+ */
+export function launch(command: readonly string[], env: Environment): Launched {
+  let child: Launched;
+  try {
+    child = system.lowPriority(command, (words) =>
+      Bun.spawn([...words], { stdio: ["inherit", "inherit", "inherit"], env }),
+    );
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    process.stderr.write(`menisk: ${command.at(0) ?? ""}: command not found\n`);
+    // No process: its pid belongs to nobody, so that nothing is measured nor stopped under it.
+    child = { pid: -1, exited: Promise.resolve(127), unref: () => {} };
+  }
   // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
   child.unref();
   return child;
