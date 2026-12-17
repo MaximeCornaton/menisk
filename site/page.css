@@ -165,7 +165,9 @@ nav a {
   white-space: nowrap;
 }
 /* The section being read: its link fills as the reader goes down */
-#nav a {
+#nav a,
+#nav a:hover,
+#nav a:focus-visible {
   background-size: calc(var(--read, 0) * 100%) 2px;
 }
 #nav a[aria-current] {
@@ -174,9 +176,9 @@ nav a {
     color var(--quick),
     background-size var(--line-draws);
 }
+/* In the footer, the pointer draws the line; in the header the line belongs to the reading */
 nav a:hover,
-nav a:focus-visible,
-#nav a:hover {
+nav a:focus-visible {
   background-size: 100% 2px;
   color: var(--ink);
 }
