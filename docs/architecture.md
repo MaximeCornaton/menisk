@@ -52,6 +52,7 @@ machine. The same test looks for the words listed in `~/.menisk/private-words.tx
 - A job that waits is not lost for one missing answer or a busy database: it asks again at the next turn.
   When its row is gone, alone or with the whole `queue.db`, it arrives again. Ids start at the time the
   database was created, so one from a deleted database never names a job of the next.
+  SQLite says a deleted file on macOS only: the store also compares the file at its path with the one it opened.
 - What a command is comes from rules, the first that applies: those of `~/.menisk/rules.json`, then the
   general ones of `src/domain/default-rules.ts`. The file comes from the profile, and a wrong one stops
   every job with a message that names the rule. `status` and `explain` say when there is none.
