@@ -251,6 +251,8 @@ nav a:focus-visible {
 }
 #hero p.small {
   margin-top: var(--space-3);
+  /* Under the first letter of the line, not under the edge of its box */
+  padding-left: var(--space-3);
   font: var(--text-small);
 }
 .command {
@@ -260,8 +262,19 @@ nav a:focus-visible {
   width: fit-content;
   max-width: 100%;
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-  border: 1px solid var(--line);
   border-radius: var(--round-2);
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: background var(--quick);
+}
+.command:hover {
+  background: var(--night);
+}
+.command code::before {
+  content: "$ ";
+  opacity: 0.6;
 }
 .command code {
   min-width: 0;
@@ -270,7 +283,14 @@ nav a:focus-visible {
 #hero .command code {
   width: 49ch;
 }
-.command button,
+.command button {
+  flex: none;
+  min-height: 44px;
+  padding-inline: var(--space-3);
+  border-radius: var(--round-1);
+  background: var(--paper);
+  color: var(--ink);
+}
 .typed button {
   flex: none;
   min-height: 44px;
@@ -280,7 +300,6 @@ nav a:focus-visible {
   color: var(--paper);
   transition: background var(--quick);
 }
-.command button:hover,
 .typed button:hover {
   background: var(--brand);
 }
