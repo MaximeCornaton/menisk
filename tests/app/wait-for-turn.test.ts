@@ -100,8 +100,11 @@ test("a bug is not waited out", async () => {
 test("a started turn says its lane, its estimate and when it started", async () => {
   const store = new QueueStore(":memory:");
   const before = Date.now();
-  const turn = await wait(store, []);
-  expect(turn).toMatchObject({ outcome: "started", lane: "small", cost: 1 });
+  const turn = await waitForTurn(
+    { job: job({ defaultCost: 0.1 }), parent: undefined, fresh: false },
+    { store, stopped: new Promise(() => {}), say: () => {} },
+  );
+  expect(turn).toMatchObject({ outcome: "started", lane: "small", cost: 0.1 });
   expect(turn.outcome === "started" && turn.startedAt).toBeGreaterThanOrEqual(before);
   store.close();
 });

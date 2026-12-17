@@ -57,11 +57,12 @@ describe("what a finished job leaves", () => {
   });
 
   test("how it ended, whatever its exit code or its end", async () => {
-    await run(...sh("exit 0"));
-    await run(...sh("exit 3"));
-    await run("--timeout", "0.01", ...sh("sleep 60"));
+    // 0.1 GB is a small job on any machine.
+    await run("--cost", "0.1", ...sh("exit 0"));
+    await run("--cost", "0.1", ...sh("exit 3"));
+    await run("--cost", "0.1", "--timeout", "0.01", ...sh("sleep 60"));
     expect(table("select outcome, lane, estimate from history order by id")).toMatchObject([
-      { outcome: "passed", lane: "small", estimate: 1 },
+      { outcome: "passed", lane: "small", estimate: 0.1 },
       { outcome: "failed", lane: "small" },
       { outcome: "time limit", lane: "small" },
     ]);
