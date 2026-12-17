@@ -1,12 +1,13 @@
 import { whileSeen } from "../dom.ts";
 import { type Command, drawCube, MEMORY, type Pose, sideOf } from "../draw/cube.ts";
 import { draw, ink, set } from "../draw/svg.ts";
-import { USUAL_MEMORY } from "../visitor.ts";
 import { CENTRE, drawGlass, FOOT, halfAt, levelOf, RIM, RIM_HALF } from "./glass.ts";
 
 const ARRIVING: Command[] = ["build", "jest", "tsc", "vitest"];
 /** GB of the glass that the system takes. */
 export const SYSTEM = 5;
+/** The glass is drawn for this many GB; another memory only changes the numbers on it. */
+const DRAWN_FOR = 16;
 /** Milliseconds of one step of the movement, and between two arrivals. */
 const STEP = 16.7;
 const BEAT = 3800;
@@ -71,7 +72,7 @@ export function playScene(
   memory: number,
 ): (written: (memory: number) => string) => void {
   const shadow = draw("ellipse", { cy: FOOT + 13, ry: 9, fill: ink("glass") }, svg);
-  const glass = drawGlass(svg, memory / USUAL_MEMORY);
+  const glass = drawGlass(svg, memory / DRAWN_FOR);
   let cubes: Cube[] = [];
   let bits: Bit[] = [];
   let later: { at: number; act: () => void }[] = [];
