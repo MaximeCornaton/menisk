@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { linuxAt } from "../../src/adapters/linux/system.ts";
-import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 import type { Pressure } from "../../src/domain/queue.ts";
 
 // A Linux that is a folder: what the system reads, and what it decides of it.
@@ -135,6 +135,6 @@ test("the cores are physical and a quota takes from them, at least one", () => {
 test("without cgroup v2 the limits are unknown: neither memory nor pressure is guessed", () => {
   const system = machine({ "/proc/meminfo": meminfo(16, 8) });
   rmSync(join(root, "sys"), { recursive: true });
-  expect(() => system.hardware()).toThrow(NoAnswer);
-  expect(() => system.pressure()).toThrow(NoAnswer);
+  expect(() => system.hardware()).toThrow(Unsupported);
+  expect(() => system.pressure()).toThrow(Unsupported);
 });

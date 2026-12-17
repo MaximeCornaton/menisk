@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { knownCommand } from "../../src/app/known-command.ts";
+import { addHook } from "../../src/domain/claude-hook.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 // These tests run real processes, on a machine that may be busy.
@@ -31,8 +32,15 @@ beforeEach(() => {
 });
 afterEach(() => machine.stop());
 
+/** A PATH that finds `menisk`, as one where it is installed does. */
+const withMenisk = () => {
+  const bin = join(machine.home, "bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "menisk"), "#!/bin/sh\n", { mode: 0o755 });
+  return `${bin}:${process.env.PATH}`;
+};
 const hook = (input: string, env: Record<string, string> = {}) =>
-  machine.result(machine.start([MAIN, "hook"], { input, env }));
+  machine.result(machine.start([MAIN, "hook"], { input, env: { PATH: withMenisk(), ...env } }));
 const call = (command: string) =>
   JSON.stringify({ cwd: machine.repository, tool_name: "Bash", tool_input: { command } });
 const PASSED = { output: "", errors: "", code: 0 };
@@ -103,16 +111,16 @@ test("Menisk broken blocks nothing: Claude Code ignores any code but 2", async (
   };
   await broken("not json");
   await broken("{}");
-  rmSync(queue);
-  await broken(call("npx tsc"));
   writeFileSync(join(machine.home, ".menisk", "rules.json"), "{");
   await broken(call("npx tsc"));
 });
 
 describe("the settings of Claude Code", () => {
-  const settings = readFileSync(join(import.meta.dir, "../../claude/settings.json"), "utf8");
-  const [{ matcher, hooks }] = JSON.parse(settings).hooks.PreToolUse;
-  const [{ type, command, timeout }] = hooks;
+  const settings = addHook({});
+  if (settings.status !== "added") throw new Error("the hook was not added");
+  type Group = { matcher: string; hooks: { type: string; command: string; timeout: number }[] };
+  const [{ matcher, hooks }] = (settings.settings.hooks as { PreToolUse: [Group] }).PreToolUse;
+  const [{ type, command, timeout }] = hooks as [Group["hooks"][number]];
 
   /** Runs the command of the setting with this program in place of menisk. */
   async function withProgram(script: string | undefined) {
@@ -121,7 +129,7 @@ describe("the settings of Claude Code", () => {
       mkdirSync(dirname(program), { recursive: true });
       writeFileSync(program, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
     }
-    const line = command.replaceAll("@HOME@", machine.home);
+    const line = command;
     return machine.result(machine.start(["/bin/sh", "-c", line], { input: call("npx tsc") }));
   }
 

@@ -22,7 +22,10 @@ describe("architecture", () => {
     const allowed = ALLOWED[layer];
     if (!allowed) throw new Error(`${layer} is not a layer`);
     for (const [, target = ""] of source.matchAll(/\b(?:from |import\()"([^"]+)"/g)) {
-      if (target.startsWith(".")) {
+      if (target.endsWith("/package.json")) {
+        // The version has one home, read by the one file that tells it.
+        expect(name).toBe("cli/version.ts");
+      } else if (target.startsWith(".")) {
         const imported = normalize(join(dirname(name), target)).split("/")[0];
         expect([layer, ...allowed.layers]).toContain(imported ?? "");
       } else {

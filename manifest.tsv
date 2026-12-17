@@ -1,6 +1,3 @@
 # mode<TAB>path here<TAB>path on the machine   (@HOME@ = home, @WORKSPACE@ = WORKSPACE_ROOT of config.env)
 # The command line first: the agents call it, and a build that fails stops the apply here
 binary	src/cli/main.ts	@HOME@/.local/bin/menisk
-# Claude Code, global
-copy	claude/CLAUDE.md	@HOME@/.claude/CLAUDE.md
-copy	claude/settings.json	@HOME@/.claude/settings.json

@@ -76,3 +76,12 @@ test("a folder that was copied becomes the link", () => {
   expect(lstatSync(join(home, "memory")).isSymbolicLink()).toBe(true);
   expect(readFileSync(join(root, "engine", "memory", "sub", "note.md"), "utf8")).toBe("mine");
 });
+
+test("the engine installs nothing in the folder of Claude Code: what is there is the person's", () => {
+  const manifest = readFileSync(join(import.meta.dir, "..", "manifest.tsv"), "utf8");
+  const targets = manifest
+    .split("\n")
+    .filter((line) => line && !line.startsWith("#"))
+    .map((line) => line.split("\t")[2]);
+  expect(targets).toEqual(["@HOME@/.local/bin/menisk"]);
+});

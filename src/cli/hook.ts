@@ -1,3 +1,4 @@
+import { Unsupported } from "../adapters/no-answer.ts";
 import { isDirect, withoutWrappers } from "../domain/command-line.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { simpleCommands } from "../domain/shell-line.ts";
@@ -24,6 +25,8 @@ export async function hook(): Promise<number> {
     if (reason) console.log(denied(reason));
     return 0;
   } catch (error) {
+    // A system that cannot tell what a command costs lets every command pass, and says nothing each time.
+    if (error instanceof Unsupported) return 0;
     console.error(`menisk: ${error instanceof Error ? error.message : error}`);
     return 1;
   }
