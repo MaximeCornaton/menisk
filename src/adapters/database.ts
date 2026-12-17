@@ -28,7 +28,7 @@ export function isBusy(error: unknown): boolean {
 /** Which file lies at this path now, undefined when none does: another one after a delete and a create. */
 export function fileIdOf(path: string): string | undefined {
   try {
-    return String(statSync(path).ino);
+    return String(statSync(path, { bigint: true }).ino);
   } catch {
     return undefined;
   }
@@ -36,7 +36,8 @@ export function fileIdOf(path: string): string | undefined {
 
 /**
  * The file of an open database was deleted, said by SQLite. A writer is told at once, a reader when
- * macOS has told SQLite, a few milliseconds later. Linux says nothing in the WAL journal: `fileIdOf`.
+ * macOS has told SQLite, a few milliseconds later. On Linux a transaction that only reads is told
+ * nothing: `fileIdOf` tells.
  */
 export function isDeleted(error: unknown): boolean {
   return ["SQLITE_READONLY_DBMOVED", "SQLITE_IOERR_VNODE"].includes(codeOf(error));

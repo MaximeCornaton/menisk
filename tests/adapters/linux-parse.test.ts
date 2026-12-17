@@ -2,16 +2,18 @@ import { describe, expect, test } from "bun:test";
 import {
   hasEnded,
   parseAllowedCpus,
+  parseBytes,
   parseCgroup,
   parseCpuMax,
+  parseInactiveFile,
   parseMeminfo,
-  parseMemoryMax,
   parseRollup,
   parseStall,
   parseStat,
   parseStatus,
-  pressureOfAvailable,
+  pressureOf,
   pressureOfStall,
+  roomOfCgroup,
 } from "../../src/adapters/linux/parse.ts";
 
 // Text as the kernel writes it (proc(5), the PSI and cgroup v2 documents of the kernel).
@@ -131,9 +133,9 @@ describe("the cgroup", () => {
   });
 
   test("a limit is a number, or max, or nothing", () => {
-    expect(parseMemoryMax("4294967296\n")).toBe(4294967296);
-    expect(parseMemoryMax("max\n")).toBeUndefined();
-    expect(parseMemoryMax("")).toBeUndefined();
+    expect(parseBytes("4294967296\n")).toBe(4294967296);
+    expect(parseBytes("max\n")).toBeUndefined();
+    expect(parseBytes("")).toBeUndefined();
     expect(parseCpuMax("200000 100000\n")).toBe(2);
     expect(parseCpuMax("50000 100000\n")).toBe(0.5);
     expect(parseCpuMax("max 100000\n")).toBeUndefined();
@@ -154,11 +156,36 @@ describe("pressure", () => {
     expect(pressureOfStall({ some: 30, full: 10 })).toBe("critical");
   });
 
-  test("without PSI, under a tenth of the memory available is a warning, a twentieth critical", () => {
-    const of = (available: number) => pressureOfAvailable({ total: 100, available });
+  const room = (size: number, left: number) => ({ size, left });
+  const calm = { some: 0, full: 0 };
+
+  test("what is left counts, with or without a stall: under a tenth warns, under a twentieth is critical", () => {
+    const of = (left: number) => pressureOf({ stalls: [calm], rooms: [room(100, left)] });
     expect(of(10)).toBe("normal");
     expect(of(9)).toBe("warning");
     expect(of(5)).toBe("warning");
     expect(of(4)).toBe("critical");
+    expect(pressureOf({ stalls: [], rooms: [room(100, 4)] })).toBe("critical");
+  });
+
+  test("the worst of the machine, of every limit and of every stall", () => {
+    const wide = room(64, 40);
+    expect(pressureOf({ stalls: [calm, calm], rooms: [wide, room(16, 8)] })).toBe("normal");
+    // A container at 15.9 of 16 GB on a machine that has plenty.
+    expect(pressureOf({ stalls: [calm], rooms: [wide, roomOfCgroup(16, 15.9, 0)] })).toBe(
+      "critical",
+    );
+    // The own cgroup waits while the machine does not.
+    expect(pressureOf({ stalls: [calm, { some: 80, full: 60 }], rooms: [wide] })).toBe("critical");
+    expect(pressureOf({ stalls: [calm, { some: 12, full: 0 }], rooms: [wide] })).toBe("warning");
+    // 16 GB with 2% available and a quiet PSI.
+    expect(pressureOf({ stalls: [calm], rooms: [room(16, 0.32)] })).toBe("critical");
+  });
+
+  test("a cgroup gives back its unused file pages before it is full", () => {
+    expect(roomOfCgroup(16, 15.9, 4)).toEqual({ size: 16, left: 4.1 });
+    expect(roomOfCgroup(16, 17, 0)).toEqual({ size: 16, left: 0 });
+    expect(parseInactiveFile("anon 10\ninactive_file 4096\nactive_file 8\n")).toBe(4096);
+    expect(parseInactiveFile("")).toBeUndefined();
   });
 });

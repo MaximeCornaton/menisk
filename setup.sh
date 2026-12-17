@@ -96,7 +96,13 @@ apply)
         if [ -d "$dst" ] && [ ! -L "$dst" ]; then
           # A live folder that is not ours yet: its files join the repo copy (repo wins on a clash).
           act backup "$dst"
-          if [ -n "$yes" ]; then mkdir -p "$src"; cp -pRn "$dst"/. "$src"/ || true; rm -rf "$dst"; fi
+          if [ -n "$yes" ]; then
+            mkdir -p "$src"; cp -pRn "$dst"/. "$src"/ || true
+            # A name that clashes stays as the repo has it; a file that was not copied must not be lost.
+            missing=$(cd "$dst" && find . -mindepth 1 | while IFS= read -r name; do [ -e "$src/$name" ] || [ -L "$src/$name" ] || echo "$name"; done)
+            [ -z "$missing" ] || { echo "setup: not copied to $src, so $dst stays: $missing" >&2; exit 1; }
+            rm -rf "$dst"
+          fi
         fi
         act mkdir -p "$(dirname "$dst")"; act ln -sfn "$src" "$dst" ;;
       settings)

@@ -75,11 +75,42 @@ export function pressureOfStall({ some, full }: Stall): Pressure {
   return some >= 10 ? "warning" : "normal";
 }
 
-/** Without PSI: warning under a tenth of the memory available, critical under a twentieth. */
-export function pressureOfAvailable({ total, available }: { total: number; available: number }) {
-  const free = available / total;
-  if (free < 0.05) return "critical";
-  return free < 0.1 ? "warning" : "normal";
+/** A memory that is full to the point of killing is not told by waiting alone. */
+const FULL_UNDER = 0.05;
+const SHORT_UNDER = 0.1;
+
+/** The memory of the machine or of a cgroup, and what is left of it before it reclaims or kills. */
+export interface Room {
+  size: number;
+  left: number;
+}
+
+/** Bytes left of a cgroup with a limit: its pages of file that nobody uses are given back first. */
+export function roomOfCgroup(limit: number, current: number, inactiveFile: number): Room {
+  return { size: limit, left: Math.max(0, limit - current + inactiveFile) };
+}
+
+/**
+ * The worst of everything known. PSI tells that tasks wait, not that the memory is full: with no swap
+ * the kernel often kills before it has waited, so what is left counts too, in the machine and in
+ * every cgroup that has a limit (the smaller of its memory.max and memory.high).
+ */
+export function pressureOf({ stalls, rooms }: { stalls: Stall[]; rooms: Room[] }): Pressure {
+  const levels = [
+    ...stalls.map(pressureOfStall),
+    ...rooms.map(({ size, left }) =>
+      left / size < FULL_UNDER ? "critical" : left / size < SHORT_UNDER ? "warning" : "normal",
+    ),
+  ];
+  return LEVELS.find((level) => levels.includes(level)) ?? "normal";
+}
+
+const LEVELS: Pressure[] = ["critical", "warning"];
+
+/** `inactive_file` of memory.stat, in bytes: what the kernel drops first. */
+export function parseInactiveFile(text: string): number | undefined {
+  const found = text.match(/^inactive_file (\d+)$/m)?.[1];
+  return found === undefined ? undefined : Number(found);
 }
 
 /** The cgroup of this process, as the folders from the root of cgroup v2 down to it. */
@@ -88,8 +119,8 @@ export function parseCgroup(text: string): string[] | undefined {
   return line?.slice(3).split("/").filter(Boolean);
 }
 
-/** Bytes of memory.max, undefined for `max`. */
-export function parseMemoryMax(text: string): number | undefined {
+/** Bytes of memory.max, memory.high or memory.current; undefined for `max`. */
+export function parseBytes(text: string): number | undefined {
   return /^\d+$/.test(text.trim()) ? Number(text) : undefined;
 }
 

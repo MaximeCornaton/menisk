@@ -52,7 +52,8 @@ machine. The same test looks for the words listed in `~/.menisk/private-words.tx
 - A job that waits is not lost for one missing answer or a busy database: it asks again at the next turn.
   When its row is gone, alone or with the whole `queue.db`, it arrives again. Ids start at the time the
   database was created, so one from a deleted database never names a job of the next.
-  SQLite says a deleted file on macOS only: the store also compares the file at its path with the one it opened.
+  SQLite tells a writer that the file was deleted, and a transaction that only reads on macOS only: the store
+  also compares the file at its path with the one it opened.
 - What a command is comes from rules, the first that applies: those of `~/.menisk/rules.json`, then the
   general ones of `src/domain/default-rules.ts`. The file comes from the profile, and a wrong one stops
   every job with a message that names the rule. `status` and `explain` say when there is none.
@@ -94,17 +95,20 @@ differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the
   - Memory is `Pss` plus `SwapPss` of `smaps_rollup`: a shared page counts once in all, and swapped memory counts.
     When it cannot be read (another user, a sandbox, an old kernel), `VmRSS` plus `VmSwap` of `status` replaces it:
     it counts a shared page for each process that maps it, so it never says less.
-  - A container's limits count more than its hardware: the smallest `memory.max` and `cpu.max` of the cgroup
-    and of every one above it, cgroup v2 only (on v1 the hardware is taken). The cores are physical: the cpus the
-    process may run on, with the threads of one core counted once (`thread_siblings_list`; a machine that does not
-    describe its topology counts each cpu as a core).
-  - Pressure comes from PSI (`memory.pressure`), of the cgroup that holds the memory back, else of the machine.
-    Warning from 10% of the last 10 seconds in which some task waited for memory (less is the noise of ordinary
-    reclaim), critical from 10% in which every task waited at once (the machine thrashes); the average over 10
-    seconds moves within the 2 seconds a waiting job asks again. Without PSI, `MemAvailable`: warning under a
-    tenth of the memory, critical under a twentieth. Under a container limit and without PSI, `MemAvailable` is the
-    machine's, so the pressure stays normal.
-  - `/usr/bin/nice -n 10` and the signals (`TERM`, then `KILL`) are the same on both: they need no port.
+  - A container's limits count more than its hardware: the smallest `memory.max` or `memory.high` and the
+    smallest `cpu.max` of the cgroup of the process and of every one above it. Without cgroup v2 they are
+    unknown, so the machine says so (`NoAnswer`) rather than take its host's memory for its own. The cores are
+    physical: the cpus the process may run on, with the threads of one core counted once
+    (`thread_siblings_list`; a machine that does not describe its topology counts each cpu as a core).
+  - Pressure is the worst of everything known (`pressureOf` in `parse.ts`). PSI tells that tasks wait, not that
+    the memory is full, and with no swap the kernel often kills before anything waited. So: the PSI of the
+    machine and of the cgroup of the process (warning from 10% of the last 10 seconds in which some task
+    waited, critical from 10% in which every task waited at once; the average over 10 seconds moves within
+    the 2 seconds a waiting job asks again); and what is left, of the machine (`MemAvailable`) and of every
+    cgroup with a limit (limit - `memory.current` + `inactive_file`, which the kernel drops first): warning under
+    a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
+  - `nice -n 10`, found in the path (without one, the command runs at its own priority), and the signals
+    (`TERM`, then `KILL`) are the same on both: they need no port.
 - The cost of one reading is measured by `tests/adapters/linux-live.test.ts`, which prints it on the machines of GitHub.
 
 ### What runs beside the queue
@@ -151,6 +155,7 @@ The files must still be the same at the end. The key does not hold what git igno
 - A job inside a job that is left in the background outlives the place of its parent, and several inside the
   same parent are not counted. Memory pressure still holds back new jobs.
 - A job that ran while `queue.db` was deleted is not counted until it ends. Memory pressure covers it too.
+- Two containers that share one `~/.menisk` each take the other's jobs for ended: a pid and a start mean something in one pid namespace only.
 - A priority job that asks for a check already in the queue waits for that run, at the place it has.
 - The hook does not see a heavy command behind `bash -c`, a script or a variable. It is there
   for habit, not against a wish to go around it: memory pressure still holds the queue back.

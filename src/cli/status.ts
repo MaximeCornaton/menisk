@@ -31,8 +31,8 @@ export async function status(args: string[]): Promise<string> {
 
 const PRESSURE: Record<Pressure, string[]> = {
   normal: [],
-  warning: ["macOS is short of memory: large jobs run one at a time"],
-  critical: ["macOS is out of memory: a job starts only when none runs"],
+  warning: ["the machine is short of memory: large jobs run one at a time"],
+  critical: ["the machine is out of memory: a job starts only when none runs"],
 };
 
 export function render({ capacity: { large, small }, pressure, lanes }: QueueStatus): string {
