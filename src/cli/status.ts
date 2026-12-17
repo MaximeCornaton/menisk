@@ -6,6 +6,7 @@ import {
   type QueueStatus,
   queueStatus,
 } from "../app/queue-status.ts";
+import type { Share } from "../domain/machine.ts";
 import type { Pressure } from "../domain/queue.ts";
 import { duration, gigabytes } from "./format.ts";
 import { rulesNotice } from "./machine-rules.ts";
@@ -37,8 +38,8 @@ const PRESSURE: Record<Pressure, string[]> = {
 
 export function render({ capacity: { large, small }, pressure, lanes }: QueueStatus): string {
   const limits = {
-    small: `${small.jobs} at once`,
-    large: `${large.jobs} at once, ${gigabytes(large.memory)} together`,
+    small: limitOf(small),
+    large: limitOf(large),
   };
   const lines = lanes.flatMap(({ lane, running, waiting }) => [
     `${lane} jobs, ${limits[lane]}`,
@@ -46,6 +47,8 @@ export function render({ capacity: { large, small }, pressure, lanes }: QueueSta
   ]);
   return [...lines, ...PRESSURE[pressure]].join("\n");
 }
+
+const limitOf = ({ jobs, memory }: Share) => `${jobs} at once, ${gigabytes(memory)} together`;
 
 function laneRows({ running, waiting }: LaneStatus): string[] {
   if (running.length + waiting.length === 0) return ["  empty"];
