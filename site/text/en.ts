@@ -1,14 +1,19 @@
+import type { Machine } from "../visitor.ts";
+
 const count = (n: number) => ["None", "One", "Two", "Three", "Four", "Five", "Six"][n] ?? String(n);
 
 export const en = {
   title: "Menisk",
   nav: { how: "How it works", memory: "Your memory", hood: "Under the hood", install: "Install" },
+  lights: { system: "Auto", day: "Light", night: "Dark" },
   copy: "Copy",
   copied: "Copied",
   hero: {
-    title: (memory: string) => `Your Mac has ${memory}.\nYour agents don’t know that.`,
+    title: (machine: Machine, memory: string) =>
+      `Your ${{ mac: "Mac", linux: "machine", windows: "PC" }[machine]} has ${memory}.\nYour agents don’t know that.`,
     lead: "Menisk weighs every command and starts it when there is room. Otherwise, it waits.",
     where: "For Claude Code, on macOS and Linux.",
+    notYet: "Not on Windows yet.",
   },
   how: {
     title: "Menisk queues them for you.",

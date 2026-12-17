@@ -35,8 +35,8 @@ const STEPS: Step[] = [
 const BACK_AND_FORTH = /^(M\d+ \d+V\d+)V\d+$/;
 
 type Look = { fill: string; edge: string; ink?: string; soft?: string };
-const PAPER: Look = { fill: "paper", edge: "glass-2" };
-const MENISK: Look = { fill: "brand", edge: "night", ink: "on-cube", soft: "glass" };
+const PAPER: Look = { fill: "card", edge: "card-edge" };
+const MENISK: Look = { fill: "brand", edge: "night", ink: "on-cube", soft: "on-cube" };
 const COMMAND: Look = { fill: "orange", edge: "orange-edge", ink: "on-cube", soft: "on-cube" };
 
 export function showHood(words: Words): void {

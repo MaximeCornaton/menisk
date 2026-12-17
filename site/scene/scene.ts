@@ -142,7 +142,7 @@ export function playScene(
     for (let i = 0; i < 5; i++) {
       after(120 + i * 90, () => {
         bits.push({
-          node: draw("circle", { fill: ink("paper"), opacity: 0.75 }, glass.bubbles),
+          node: draw("circle", { fill: ink("shine"), opacity: 0.75 }, glass.bubbles),
           x: x - 18 + i * 9,
           y: level + side * 0.9 + (i % 2) * 14,
           radius: 2.5 + (i % 3),

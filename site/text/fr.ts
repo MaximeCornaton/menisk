@@ -11,12 +11,15 @@ export const fr: Text = {
     hood: "Sous le capot",
     install: "Installer",
   },
+  lights: { system: "Auto", day: "Clair", night: "Sombre" },
   copy: "Copier",
   copied: "Copié",
   hero: {
-    title: (memory) => `Votre Mac a ${memory}.\nVos agents ne le savent pas.`,
+    title: (machine, memory) =>
+      `Votre ${{ mac: "Mac", linux: "machine", windows: "PC" }[machine]} a ${memory}.\nVos agents ne le savent pas.`,
     lead: "Menisk pèse chaque commande et la lance quand il y a la place. Sinon, elle attend.",
     where: "Pour Claude Code, sur macOS et Linux.",
+    notYet: "Pas encore sur Windows.",
   },
   how: {
     title: "Menisk fait la queue à leur place.",

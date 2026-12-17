@@ -522,7 +522,7 @@ nav a:hover {
   background: var(--glass-3);
 }
 .system-share {
-  background: var(--ink);
+  background: var(--system);
 }
 @keyframes open {
   from {
@@ -727,12 +727,12 @@ footer p {
   flex-basis: 100%;
   opacity: 0.8;
 }
-#languages button {
+.options button {
   min-height: 40px;
   padding-inline: var(--space-2);
   font: var(--text-small);
 }
-#languages [aria-pressed="true"] {
+.options [aria-pressed="true"] {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 5px;
