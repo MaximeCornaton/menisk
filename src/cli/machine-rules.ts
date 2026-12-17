@@ -4,7 +4,7 @@ import { meniskFile } from "./menisk-file.ts";
 
 /**
  * What an agent puts before a command must work where it is read: `menisk` when this PATH finds it,
- * else the program where the install put it, which the shell expands. A profile's own caller stays.
+ * else the program where the install put it, which the shell expands. A caller in your own rules stays.
  */
 const defaultCaller = () => `${Bun.which("menisk") ? "menisk" : PROGRAM} run --`;
 
