@@ -52,8 +52,8 @@ describe("architecture", () => {
     },
   );
 
-  // What to look for is itself private: the list is on the machine, never here.
-  test("nothing names what belongs to a profile", async () => {
+  // A list of words that must never appear here; the list is on the machine of whoever keeps it.
+  test("no word of the private list appears", async () => {
     const list = join(homedir(), ".menisk", "private-words.txt");
     if (!existsSync(list)) return;
     const words = readFileSync(list, "utf8").split("\n").filter(Boolean);

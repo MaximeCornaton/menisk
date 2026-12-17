@@ -11,10 +11,10 @@ Menisk fills one machine and one Claude subscription to the limit, and never ove
 | `src/app` | One file per use case. | domain, adapters |
 | `src/cli` | Arguments in, text out. | all of them |
 
-`tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that nothing here names what belongs to a profile.
+`tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that no word of a private list appears in the repository.
 
-Nothing in the repository names a company, a repository or a person: those are facts of a profile, which stays on the
-machine. The same test looks for the words listed in `~/.menisk/private-words.txt`, when the machine has one.
+Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their
+own rules. The same test looks for the words listed in `~/.menisk/private-words.txt`, when the machine has one.
 
 ## Queue
 
@@ -58,7 +58,7 @@ machine. The same test looks for the words listed in `~/.menisk/private-words.tx
   SQLite tells a writer that the file was deleted, and a transaction that only reads on macOS only: the store
   also compares the file at its path with the one it opened.
 - What a command is comes from rules, the first that applies: those of `~/.menisk/rules.json`, then the
-  general ones of `src/domain/default-rules.ts`. The file comes from the profile, and a wrong one stops
+  general ones of `src/domain/default-rules.ts`. The file is your own, and a wrong one stops
   every job with a message that names the rule. `status` and `explain` say when there is none.
 - A place belongs to the wrapper and to the command it started: each row carries the pid and the start time
   of both, and a row whose two processes have ended is dropped in the same transaction as the decision. So
@@ -93,11 +93,8 @@ machine. The same test looks for the words listed in `~/.menisk/private-words.tx
   that the old one runs on a table it knows. `tests/adapters/coexistence.test.ts` runs the frozen schema and
   statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions.
 - A job gets the environment of its caller, plus `MENISK_JOB` and a limit on the threads and the workers of
-  test runners and linters, which start one per core by default. The installed command is a binary compiled without the `.env` of the folder, by `setup.sh` from the sources
-  or by the release workflow; see Install. With `setup.sh`, an edit of the sources reaches the agents on the next
-  `setup.sh apply`, and `setup.sh doctor` says when the binary is older. It is signed, checked and run once before
-  it replaces the one in place, and it is the first item of `manifest.tsv`: when it does not build, nothing after it
-  changes.
+  test runners and linters, which start one per core by default. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
+  `package.json` (the release workflow runs the same one); see Install.
 
 ### Two systems, one port
 
@@ -138,7 +135,7 @@ differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the
 
 ### Install
 
-Nobody's file is ever replaced: the engine holds no preference of its owner (those are in his profile).
+Nobody's file is ever replaced, and Menisk holds no preference of anyone.
 
 - `install.sh` (POSIX sh) is what a stranger runs. It names the program for the system (`uname`), downloads it and
   `SHA256SUMS` from the latest release, checks the sha256, runs the program once (`--version`), renames it into
@@ -159,8 +156,8 @@ Nobody's file is ever replaced: the engine holds no preference of its owner (tho
   before the rename the bytes must still be those read (else a few re-reads, then the file is left); the copy
   `settings.json.menisk-<time>` is made from the bytes read; indentation, CRLF and the last newline stay.
 - The hook refuses with a command that works from where it is said: `menisk run --` when the hook's PATH finds
-  `menisk`, else the installed path, quoted. A command written with that path counts as already queued. A profile's
-  own `caller` wins.
+  `menisk`, else the installed path, quoted. A command written with that path counts as already queued. A `caller`
+  in your own rules wins.
 - An absent `queue.db` is "no history", not a failure; an absent git is "not a repository". A system that can never
   answer (Linux without cgroup v2, `Unsupported` in `adapters/no-answer.ts`, not the retryable `NoAnswer`) makes
   `menisk run` start the command at once beside the queue with one line saying so, and the hook let everything pass.
@@ -188,7 +185,7 @@ its own: `heavyCommands` asks the queue's rules and history.
   the setting turns any failure into 1, also that of an older or a broken binary. The
   database is opened for reading and waited for 50 ms, and Claude Code gives up after 2 seconds.
 - It runs before every Bash call, so code is loaded only by the command that needs it (`src/cli/main.ts`, and
-  `--splitting` in `setup.sh`): about 15 ms for most lines, 40 ms for one that holds a direct command.
+  `--splitting` in the `build` script): about 15 ms for most lines, 40 ms for one that holds a direct command.
 
 ### What a pass is worth
 
@@ -253,7 +250,7 @@ to put before a heavy command, `menisk run --` by default.
   the read price on the current Opus and Sonnet. A subagent's cache lives 5 minutes, a main session's
   one hour, so an agent that waits longer than its cache pays its whole context again.
 - Settings of Claude Code answer most of it, so Menisk adds no mechanism of its own. They are in the definition
-  of each type of agent, in the profile, because the best values depend on the agent and on the workspace:
+  of each type of agent, in your own agent files, because the best values depend on the agent and on the workspace:
   - `autoCompactWindow: 250000`. Each call reads the whole context again, and without a ceiling an agent
     grew to a million tokens: 62% of what subagents cost came from calls above 200k.
   - `experimental.cacheTtl: 1h`. Writing the cache then costs 2x the input price instead of 1.25x, which pays
