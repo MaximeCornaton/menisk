@@ -13,7 +13,7 @@ import {
 /** The one of no Mac: a limit written in the code instead of asked to the machine fails here. */
 const CAPACITY: Capacity = {
   large: { memory: 20, jobs: 4 },
-  small: { memory: 0.5, jobs: 3 },
+  small: { memory: 1.2, jobs: 3, each: 0.5 },
   threads: 1,
   workers: 1,
 };
@@ -133,9 +133,12 @@ describe("admit", () => {
     expect(admitted([job(1, { servedAt: 50 }), job(2)], [])).toBe(2);
   });
 
-  test("small jobs are counted", () => {
-    expect(admitted([small(3)], [small(1), small(2)])).toBe(3);
-    expect(admitted([small(4)], [small(1), small(2), small(3)])).toBeUndefined();
+  test("small jobs are weighed and counted too", () => {
+    const light = (id: number) => small(id, { cost: 0.1 });
+    expect(admitted([small(2)], [small(1)])).toBe(2);
+    expect(admitted([small(3)], [small(1), small(2)])).toBeUndefined();
+    expect(admitted([light(3)], [small(1), small(2)])).toBe(3);
+    expect(admitted([light(4)], [light(1), light(2), light(3)])).toBeUndefined();
   });
 
   test("the lanes do not wait for each other", () => {

@@ -22,13 +22,15 @@ machine. The same test looks for the words listed in `~/.menisk/private-words.tx
   `~/.menisk/queue.db`, with one pure function: `admit(waiting, running, machine)` in
   `src/domain/queue.ts`. Nothing else starts a job. A process asks again every 2 seconds.
 - Two lanes, which do not wait for each other. The lane of a job is never declared: it follows from the
-  memory it needs. Small jobs are counted. Large jobs are counted and weighed, and one that needs more than
-  they may use together runs alone. Only the head of a lane may start, so a large job is never overtaken for ever.
+  memory it needs. The jobs of a lane are counted and weighed together, and one that needs more than its lane
+  may use runs alone in it. Only the head of a lane may start, so a large job is never overtaken for ever.
 - What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
   and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as
-  many threads as the square root of the cores, and there are as many at once as fill the cores about once. A
-  small job needs at most a quarter of the rest of the memory, never more than 1.5 GB. A 16 GB Mac with 10 cores runs three
-  large jobs within 10 GB, with 3 threads each, beside two small ones. `menisk status` shows the limits,
+  many threads as the square root of the cores, and there are as many at once as fill the cores about once. Small
+  jobs share half of what is left, at most one for each core; one of them needs at most half of that share, never
+  more than 1.5 GB. A 16 GB Mac with 10 cores runs three large jobs within 10 GB, with 3 threads each, beside small
+  ones within 3 GB. Two small ones at a time, whatever their weight, kept jobs of 0.15 GB waiting 39 s on average
+  beside 3 free GB: replayed on 50 minutes of real work (17 Dec 2026), weighing them brings that to 1 s. `menisk status` shows the limits,
   `tests/domain/machine.test.ts` those of real Macs.
 - Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session
   is one Claude Code process: its agents share its turns. One never served counts as served when its job
