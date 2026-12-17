@@ -27,6 +27,11 @@ const program = (names: string) => String.raw`${COMMAND}(?:\S*/)?(?:${names})(?:
 const script = (names: string) => `${COMMAND}(?:${names})${END}`;
 const TEST_SCRIPT = script("test(?::\\S+)?");
 
+/**
+ * Alone on its line, after at most a `cd`. `run` starts a command of its own, which keeps its own rule.
+ */
+const MENISK = /^(?:cd \S+ (?:&& |; ))?(?=[^;&|]*$)(?:\S*\/)?menisk(?: (?!run(?: |$))|$)/;
+
 /** Options, and their values, may stand before the verb: `pnpm --filter app add eslint`. */
 const CHANGES_DEPENDENCIES =
   /\b(npm|pnpm|yarn|bun)(@\S+)? (-\S+ ([^-\s]\S* )?)*(install|i|ci|add|update|up|upgrade|remove|rm|uninstall|dedupe|rebuild)( |$)/;
@@ -46,6 +51,14 @@ const QUESTIONS = [
  * is not a lint, and is never skipped because it passed before.
  */
 export const DEFAULT_RULES: readonly Rule[] = [
+  {
+    class: "menisk",
+    why: "a command of Menisk reads its own files and starts no other command",
+    match: MENISK,
+    cost: LIGHT,
+    ...QUICK,
+    cached: false,
+  },
   {
     class: "question",
     why: "it loads no program of the repository and runs no test",

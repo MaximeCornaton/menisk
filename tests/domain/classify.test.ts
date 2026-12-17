@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { ruleFor } from "../../src/domain/classify.ts";
 import { keepsPass } from "../../src/domain/pass.ts";
 import { isRefused, type Place, type Rule } from "../../src/domain/rule.ts";
+import { simpleCommands } from "../../src/domain/shell-line.ts";
 
 const place = (given: { folders?: string[]; holds?: string[] } = {}): Place => ({
   isFolder: (path) => (given.folders ?? ["src", "."]).includes(path),
@@ -25,6 +26,18 @@ describe("what any repository has", () => {
   test.each([
     // One command, its class, its memory before any measure, whether a pass is kept.
     ["npx eslint src/a.ts", "lint of named files", 3, true],
+    ["menisk status", "menisk", 0.5, false],
+    ["menisk", "menisk", 0.5, false],
+    ["menisk explain -- npx tsc --noEmit", "menisk", 0.5, false],
+    ["$HOME/.local/bin/menisk status", "menisk", 0.5, false],
+    ["~/.local/bin/menisk history --days 2", "menisk", 0.5, false],
+    ["cd /x && menisk status", "menisk", 0.5, false],
+    // `run` starts a command, which keeps its own rule; a Menisk command beside a heavy one is not light.
+    ["menisk run -- npx tsc --noEmit", "other", 4, false],
+    ["menisk status && npx tsc --noEmit", "type-check", 4, false],
+    ["menisk status; npx jest", "tests", 4, false],
+    ["menisk status | npx jest", "tests", 4, false],
+    ["notmenisk status", "other", 4, false],
     ["npx tsc --version", "question", 0.5, false],
     ["npx jest --listTests a|b", "question", 0.5, false],
     ["npx jest --clearCache", "question", 0.5, false],
@@ -149,4 +162,15 @@ describe("isRefused", () => {
   ] as const)("refused %s, allowed %p: %p", (refused, allowed, expected) => {
     expect(isRefused(rule(refused ? { refused } : {}), allowed)).toBe(expected);
   });
+});
+
+test.each([
+  '"$HOME/.local/bin/menisk" status',
+  "~/.local/bin/menisk explain -- npx tsc --noEmit",
+  "cd ~/code/app && menisk status",
+])("a command of Menisk as an agent writes it is light: %s", (line) => {
+  const classes = simpleCommands(line, "/work").map(
+    ({ words }) => ruleFor(words, [], place()).class,
+  );
+  expect(classes).toEqual(["menisk"]);
 });
