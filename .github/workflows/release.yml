@@ -92,14 +92,14 @@ jobs:
           if ("$(& ".\$env:ASSET" --version)" -ne $want) { throw "the tag says $want" }
       - name: Try it on this system, in a home of its own
         run: |
-          function Run { & @args; if ($LASTEXITCODE -ne 0) { throw "failed: $args" } }
+          function Run($exe) { & $exe @args; if ($LASTEXITCODE -ne 0) { throw "failed: $exe $args" } }
           $env:USERPROFILE = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "try")).FullName
           Run ".\$env:ASSET" --help
           Run ".\$env:ASSET" status
           Run ".\$env:ASSET" run -- cmd /c exit 0
       - name: Checksum, then install.ps1 twice and uninstall, in a home of its own
         run: |
-          function Run { & @args; if ($LASTEXITCODE -ne 0) { throw "failed: $args" } }
+          function Run($exe) { & $exe @args; if ($LASTEXITCODE -ne 0) { throw "failed: $exe $args" } }
           New-Item -ItemType Directory served, sums | Out-Null
           $hash = (Get-FileHash -Algorithm SHA256 $env:ASSET).Hash.ToLowerInvariant()
           "$hash  $env:ASSET" | Out-File -Encoding ascii "sums\$env:ASSET.sha256"

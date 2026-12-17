@@ -9,13 +9,13 @@ on:
   workflow_dispatch:
 jobs:
   check:
-    # The queue asks the system for its processes, its memory and its pressure: macOS and Linux answer
+    # The queue asks the system for its processes, its memory and its pressure: macOS, Linux and Windows answer
     # differently. Both processors: on macOS Menisk reads structures that a compiler lays out.
     strategy:
       fail-fast: false
       matrix:
         machine: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]'
-          || '["macos-latest", "macos-15-intel", "ubuntu-latest", "ubuntu-24.04-arm"]') }}
+          || '["macos-latest", "macos-15-intel", "ubuntu-latest", "ubuntu-24.04-arm", "windows-latest"]') }}
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 10
     steps:
@@ -25,6 +25,7 @@ jobs:
           bun-version: 1.3.14
       - run: bun install --frozen-lockfile
       - run: bun run check
+        shell: bash
 
   # A container with less than its machine: its limits count, not the hardware under it. As a user
   # that is not root, like an agent: a file it cannot read is one it cannot read.
