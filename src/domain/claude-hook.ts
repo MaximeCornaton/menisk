@@ -38,13 +38,19 @@ const same = (a: Entry, b: Entry) =>
   Object.keys(a).length === Object.keys(b).length &&
   Object.keys(a).every((key) => a[key] === b[key]);
 
-/** Claude Code reads a matcher as a pattern on the name of the tool: none, "" and "*" match every tool. */
+/**
+ * Claude Code reads a matcher in three cases, in this order: "*", "" or none is every tool; only letters,
+ * digits, `_`, `-`, spaces, `,` and `|` is a list of exact names; anything else is a regular expression
+ * that is not anchored.
+ */
 function coversBash(group: Entry): boolean {
   const { matcher } = group;
   if (matcher === undefined || matcher === "" || matcher === "*") return true;
   if (typeof matcher !== "string") return false;
+  if (/^[\w\- ,|]+$/.test(matcher))
+    return matcher.split(/[|,]/).some((name) => name.trim() === "Bash");
   try {
-    return new RegExp(`^(?:${matcher})$`).test("Bash");
+    return new RegExp(matcher).test("Bash");
   } catch {
     return false;
   }

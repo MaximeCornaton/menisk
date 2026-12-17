@@ -115,11 +115,26 @@ describe("addHook", () => {
     ]);
   });
 
-  test.each([["Bash|Edit"], ["*"], [""], ["Ba.*"]])(
-    "a matcher %p covers Bash: our line there is the hook",
+  test.each([
+    ["Bash|Edit"],
+    ["Edit, Bash"],
+    ["Edit,Bash"],
+    [" Bash "],
+    ["*"],
+    [""],
+    ["Ba.*"],
+    ["ash$"],
+    ["^B"],
+  ])("a matcher %p covers Bash: our line there is the hook", (matcher) => {
+    const settings = { hooks: { PreToolUse: [{ matcher, hooks: [OURS] }] } };
+    expect(added(settings).status).toBe("already");
+  });
+
+  test.each([["Bas"], ["Bashful"], ["Edit|Write"], ["Edit.*"], ["^Edit$"], ["["]])(
+    "a matcher %p does not cover Bash: our line there is not the hook",
     (matcher) => {
       const settings = { hooks: { PreToolUse: [{ matcher, hooks: [OURS] }] } };
-      expect(added(settings).status).toBe("already");
+      expect(added(settings).status).toBe("added");
     },
   );
 

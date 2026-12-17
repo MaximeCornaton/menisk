@@ -40,9 +40,10 @@ export function readClaudeSettings(path: string): Found {
   if (!folder) return { kind: "no-claude" };
   // A link belongs to whoever keeps what it points to (a folder of dotfiles): never written through.
   const stat = lstatOrNothing(path);
-  if (folder.isSymbolicLink() || stat?.isSymbolicLink() || (stat && !stat.isFile())) {
+  if (folder.isSymbolicLink() || stat?.isSymbolicLink()) {
     return { kind: "left", because: "it is a link" };
   }
+  if (stat && !stat.isFile()) return { kind: "left", because: "it is not a file" };
   if (!stat) return { kind: "readable", settings: {}, file: undefined };
   const bytes = readFileSync(path);
   let text: string;
@@ -66,15 +67,21 @@ export function readClaudeSettings(path: string): Found {
 
 const lstatOrNothing = (path: string) => lstatSync(path, { throwIfNoEntry: false });
 
-/** The text without what lies between its values: the same as what JSON writes, or values were lost. */
-const withoutSpacing = (text: string) => text.replace(/("(?:[^"\\]|\\.)*")|\s+/g, "$1");
+/**
+ * The text without what lies between its values, each string spelled as JSON writes it (escapes are
+ * spelling, not values): the same as what JSON writes, or values were lost.
+ */
+const withoutSpacing = (text: string) =>
+  text.replace(/("(?:[^"\\]|\\.)*")|\s+/g, (_, string?: string) =>
+    string === undefined ? "" : JSON.stringify(JSON.parse(string)),
+  );
 
 export type Written = { kind: "written"; copy: string | undefined } | { kind: "moved" };
 
 /**
- * Saves a copy of the bytes that were read, then writes the new text to a file of its own, made here
- * and removed whatever happens, and puts it in place. Just before, the file must still be what was
- * read: written by someone else meanwhile, it is `moved` and nothing is replaced.
+ * Writes the new text to a file of its own, made here and removed whatever happens, saves a copy of
+ * the bytes that were read (removed when its write fails), and puts the new text in place. Just
+ * before, the file must still be what was read: written by someone else meanwhile, it is `moved` and nothing is replaced.
  */
 export function writeClaudeSettings(
   path: string,
@@ -86,12 +93,29 @@ export function writeClaudeSettings(
     // Private while it is written: the settings may hold secrets, and the mode is given at the end.
     writeFileSync(temporary, render(settings, file?.text), { flag: "wx", mode: 0o600 });
     if (file) chmodSync(temporary, file.mode);
-    if (!isStill(path, file)) return { kind: "moved" };
     const copy = file ? `${path}.menisk-${stamp()}` : undefined;
-    if (copy && file) writeFileSync(copy, file.bytes, { flag: "wx", mode: file.mode });
+    if (copy && file) {
+      try {
+        writeFileSync(copy, file.bytes, { flag: "wx", mode: file.mode });
+      } catch (error) {
+        // A copy that is not whole looks like a good one; one that was there before is not ours to remove.
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") rmSync(copy, { force: true });
+        throw error;
+      }
+    }
+    // The last thing before the rename: whatever changed meanwhile is still in the file.
+    if (!isStill(path, file)) {
+      if (copy) rmSync(copy, { force: true });
+      return { kind: "moved" };
+    }
     // A new file is linked, which fails when one has appeared; an old one is replaced by a rename.
-    if (file) renameSync(temporary, path);
-    else linkSync(temporary, path);
+    try {
+      if (file) renameSync(temporary, path);
+      else linkSync(temporary, path);
+    } catch (error) {
+      if (copy) rmSync(copy, { force: true });
+      throw error;
+    }
     return { kind: "written", copy };
   } finally {
     rmSync(temporary, { force: true });

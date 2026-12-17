@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
@@ -54,6 +54,18 @@ test("a .claude folder without settings reads as empty settings", () => {
 });
 
 describe("what is left alone, because it is not the person's plain settings file", () => {
+  test("settings.json that is a folder is not called a link", () => {
+    mkdirSync(path, { recursive: true });
+    expect(readClaudeSettings(path)).toEqual({ kind: "left", because: "it is not a file" });
+  });
+
+  test.each([
+    ["Python json.dump", '{"a": "\\u00e9 \\ud83d\\ude00"}'],
+    ["Go, HTML safe", '{"a": "\\u0026 \\u003c \\/ \\u001B"}'],
+  ])("escapes are spelling, not values: %s", (_, text) => {
+    expect(readThe(text).kind).toBe("readable");
+  });
+
   test("a file that is not JSON", () => {
     claude('{ "hooks": ');
     expect(readClaudeSettings(path)).toEqual({ kind: "left", because: "it is not valid JSON" });
@@ -155,6 +167,41 @@ describe("writing", () => {
     expect(writeClaudeSettings(path, { hooks: {} }, file)).toEqual({ kind: "moved" });
     expect(readFileSync(path, "utf8")).toBe('{"theirs": 2}');
     expect(files()).toEqual(["settings.json"]);
+  });
+
+  test("the copy is written before the last check: a change made meanwhile stays in the file, and no copy is left", () => {
+    const { file } = readable('{"mine": 1}');
+    const reading = { ...file, mode: file?.mode ?? 0o600 } as {
+      bytes: Buffer;
+      text: string;
+      mode: number;
+    };
+    const bytes = file?.bytes;
+    // The person's editor saves at the moment the copy is made.
+    Object.defineProperty(reading, "bytes", {
+      get() {
+        writeFileSync(path, '{"theirs": 2}');
+        return bytes;
+      },
+    });
+    expect(writeClaudeSettings(path, { mine: 1, hooks: {} }, reading)).toEqual({ kind: "moved" });
+    expect(readFileSync(path, "utf8")).toBe('{"theirs": 2}');
+    expect(files()).toEqual(["settings.json"]);
+  });
+
+  test("a copy that cannot be made leaves the file and no temporary one", () => {
+    const { file } = readable('{"mine": 1}');
+    setSystemTime(new Date("2030-01-02T03:04:05.006Z"));
+    try {
+      const taken = `${path}.menisk-20300102030405006`;
+      writeFileSync(taken, "kept");
+      expect(() => writeClaudeSettings(path, { mine: 2 }, file)).toThrow();
+      expect(readFileSync(taken, "utf8")).toBe("kept");
+      expect(readFileSync(path, "utf8")).toBe('{"mine": 1}');
+      expect(files()).toEqual(["settings.json", "settings.json.menisk-20300102030405006"]);
+    } finally {
+      setSystemTime();
+    }
   });
 
   test("each write has a temporary file of its own, and a failed one leaves none", () => {

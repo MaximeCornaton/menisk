@@ -123,9 +123,13 @@ A rule file that is wrong stops every job with a message that names the rule.
 - The program is not signed with a developer certificate: the macOS one is signed ad hoc, which is enough to run it
   when it comes from the install line.
 - Claude Code settings are read in `CLAUDE_CONFIG_DIR` when it is set, else in `~/.claude`.
-- Claude Code strips only a fixed set of wrappers (`timeout`, `time`, `nice`, `nohup`, `stdbuf`) before it matches a
-  permission rule, and `menisk` is not one of them: a rule such as `Bash(npm test *)` does not match
-  `menisk run -- npm test`. Write a rule that includes the runner, for example `Bash(menisk run -- npm test *)`.
+- Claude Code matches a permission rule on the text of the command, after stripping a fixed set of wrappers
+  (`timeout`, `time`, `nice`, `nohup`, `stdbuf`); `menisk` is not one of them. So a rule such as `Bash(npm test *)`
+  does not match `menisk run -- npm test`, the form Menisk tells the agent to write, and this holds for `allow`,
+  `ask` and `deny` alike: a `deny` or `ask` rule on `Bash(npm install *)` does not stop `menisk run -- npm install x`.
+  Each rule on a heavy command needs a second one that includes the runner, for example
+  `Bash(menisk run -- npm test *)`. The runner is written `menisk run --` when `~/.local/bin` is in the PATH of the
+  hook, and `"$HOME/.local/bin/menisk" run --` when it is not (the refusal says which).
 - On a Linux without cgroup v2 the limits of a container cannot be known: `menisk run` starts the command at once
   beside the queue and says so, and the hook lets everything pass.
 - Musl Linux (Alpine) is not supported.
