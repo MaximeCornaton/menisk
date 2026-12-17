@@ -2,6 +2,8 @@ import { ASSIGNS } from "./command-line.ts";
 import type { Rule } from "./rule.ts";
 
 // GB measured on 17 Dec 2026: a typed eslint on named files 3.0, jest or vitest on one file 0.3 to 0.5, tsgo 2.5 to 4.0.
+/** A small job on every Mac, from 8 GB up. */
+const LIGHT = 0.5;
 const QUICK = { timeout: 10 } as const;
 const LONG = { cost: 4, timeout: 30 } as const;
 
@@ -48,7 +50,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
     class: "question",
     why: "it loads no program of the repository and runs no test",
     match: new RegExp(`^(?=[^;&]*$)(?:${QUESTIONS.join("|")})`),
-    cost: 1,
+    cost: LIGHT,
     ...QUICK,
     cached: false,
   },
@@ -72,7 +74,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
     class: "bun test",
     why: "bun runs test files in one process, in seconds",
     match: /bun (-\S+ )*test /,
-    cost: 1,
+    cost: LIGHT,
     ...QUICK,
     cached: false,
   },
@@ -81,7 +83,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
     why: "a test run on named files takes seconds and little memory",
     match: new RegExp(`${program("vitest|jest")}|${TEST_SCRIPT}`),
     onlyFiles: /\.(test|spec)\.tsx?$/,
-    cost: 1,
+    cost: LIGHT,
     ...QUICK,
     cached: false,
   },
@@ -96,7 +98,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
     class: "biome",
     why: "biome takes seconds and little memory",
     match: new RegExp(program("biome")),
-    cost: 1,
+    cost: LIGHT,
     ...QUICK,
     cached: true,
   },

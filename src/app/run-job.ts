@@ -67,8 +67,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   }
   const id = turn.outcome === "started" ? turn.id : undefined;
 
-  const child = launch(limitedCommand(command), {
-    ...limitedEnvironment(env),
+  const child = launch(limitedCommand(command, turn.capacity), {
+    ...limitedEnvironment(env, turn.capacity),
     [JOB_VARIABLE]: String(id ?? parent),
   });
   // Before anything else: killed in between, this process would leave a command without a place.

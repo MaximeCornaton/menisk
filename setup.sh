@@ -46,6 +46,10 @@ items() {
   done
 }
 
+# Only a Claude settings.local.json has secrets, and the engine alone installs none.
+# No grep -q: it leaves at the first match, and pipefail then counts the broken pipe as "no".
+secrets_missing() { [ ! -f "$SECRETS" ] && items | grep '^settings' >/dev/null; }
+
 backup() { [ -e "$1" ] || [ -L "$1" ] || return 0; mkdir -p "$BACKUP$(dirname "$1")"; cp -pR "$1" "$BACKUP$1"; }
 act() { if [ -n "$yes" ]; then "$@"; fi; }
 
@@ -117,7 +121,7 @@ apply)
         act install_binary "$src" "$dst" ;;
     esac
   done
-  [ -f "$SECRETS" ] || echo "note: $SECRETS is missing: copy it from your other machine (never commit it)."
+  if secrets_missing; then echo "note: $SECRETS is missing: copy it from your other machine (never commit it)."; fi
   [ -n "$yes" ] && [ -d "$BACKUP" ] && echo "previous files saved in $BACKUP"
   exit 0 ;;
 
@@ -171,8 +175,14 @@ doctor)
       binary) if [ ! -e "$dst" ]; then echo "MISSING  $dst"; elif outdated "$dst"; then echo "OUTDATED $dst (older than its sources: apply)"; fi ;;
     esac
   done
-  for t in git bun python3 claude; do command -v "$t" >/dev/null || echo "TOOL MISSING $t (brew bundle --file $R/Brewfile)"; done
-  [ -f "$SECRETS" ] || echo "SECRETS MISSING $SECRETS"
+  need() { command -v "$1" >/dev/null || echo "TOOL MISSING $1 ($2)"; }
+  need bun "brew bundle --file $R/Brewfile"
+  # git and python3 always exist: without the developer tools, they only offer to install them.
+  xcode-select -p >/dev/null 2>&1 || echo "TOOLS MISSING git and python3 (xcode-select --install)"
+  need claude "https://claude.com/claude-code"
+  # The hook tells agents to call menisk by its name.
+  command -v menisk >/dev/null || echo "NOT IN PATH menisk (add $HOME/.local/bin to PATH in your shell profile)"
+  if secrets_missing; then echo "SECRETS MISSING $SECRETS"; fi
   echo "doctor done (no line above = all in place)" ;;
 *) sed -n '2,9p' "$0"; exit 2 ;;
 esac

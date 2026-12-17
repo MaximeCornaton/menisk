@@ -1,7 +1,8 @@
 import { readMachine } from "../adapters/machine.ts";
 import { memoryOf, processes } from "../adapters/processes.ts";
 import type { QueueStore, StoredJob } from "../adapters/queue-store.ts";
-import { budgetOf, inLane, inOrder, LANES, type Lane, type Pressure } from "../domain/queue.ts";
+import type { Capacity } from "../domain/machine.ts";
+import { inLane, inOrder, LANES, type Lane, type Pressure } from "../domain/queue.ts";
 import { freePlaces, stopLeftBehind } from "./end-places.ts";
 import { queueState } from "./queue-state.ts";
 
@@ -32,8 +33,7 @@ export interface LaneStatus {
 }
 
 export interface QueueStatus {
-  /** GB the large jobs may use together. */
-  budget: number;
+  capacity: Capacity;
   pressure: Pressure;
   lanes: LaneStatus[];
 }
@@ -42,11 +42,11 @@ export interface QueueStatus {
 export async function queueStatus(store: QueueStore): Promise<QueueStatus> {
   await stopLeftBehind(store);
   const now = Date.now();
+  const { capacity, pressure } = readMachine();
   const { waiting, running } = store.transaction(() => {
     freePlaces(store);
-    return queueState(store);
+    return queueState(store, capacity);
   });
-  const machine = readMachine();
   const all = processes();
   const lanes = LANES.map((lane) => ({
     lane,
@@ -57,7 +57,7 @@ export async function queueStatus(store: QueueStore): Promise<QueueStatus> {
     })),
     waiting: inOrder(inLane(waiting, lane)).map((job) => statusOf(job, now, job.cost)),
   }));
-  return { budget: budgetOf(machine), pressure: machine.pressure, lanes };
+  return { capacity, pressure, lanes };
 }
 
 function statusOf(job: StoredJob, waitedUntil: number, cost: number): JobStatus {

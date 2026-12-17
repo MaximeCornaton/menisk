@@ -22,9 +22,14 @@ machine. The same test looks for the words listed in `~/.menisk/private-words.tx
   `~/.menisk/queue.db`, with one pure function: `admit(waiting, running, machine)` in
   `src/domain/queue.ts`. Nothing else starts a job. A process asks again every 2 seconds.
 - Two lanes, which do not wait for each other. The lane of a job is never declared: it follows from the
-  memory it needs. Small jobs (up to 1.5 GB) are counted, two at once. Large jobs are weighed: together
-  they use at most the memory of the machine minus 6 GB, and one that needs more runs alone. Only the head
-  of a lane may start, so a large job is never overtaken for ever.
+  memory it needs. Small jobs are counted. Large jobs are counted and weighed, and one that needs more than
+  they may use together runs alone. Only the head of a lane may start, so a large job is never overtaken for ever.
+- What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
+  and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as
+  many threads as the square root of the cores, and there are as many at once as fill the cores about once. A
+  small job needs at most a quarter of the rest of the memory, never more than 1.5 GB. A 16 GB Mac with 10 cores runs three
+  large jobs within 10 GB, with 3 threads each, beside two small ones. `menisk status` shows the limits,
+  `tests/domain/machine.test.ts` those of real Macs.
 - Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session
   is one Claude Code process: its agents share its turns. One never served counts as served when its job
   arrived, so new sessions do not pass before an old one for ever. When one place is left for both lanes,
@@ -65,8 +70,8 @@ machine. The same test looks for the words listed in `~/.menisk/private-words.tx
   its own, on purpose: see the known limits.
 - Once the command runs, its own exit code is what the caller gets. A queue that cannot record it says so on
   stderr.
-- A job gets the environment of its caller, plus `MENISK_JOB` and a limit on the workers of test runners and
-  linters. The installed command is a binary compiled by `setup.sh`, without the `.env` of the folder; an
+- A job gets the environment of its caller, plus `MENISK_JOB` and a limit on the threads and the workers of
+  test runners and linters, which start one per core by default. The installed command is a binary compiled by `setup.sh`, without the `.env` of the folder; an
   edit of the sources reaches the agents on the next `setup.sh apply`, and `setup.sh doctor` says when the
   binary is older. It is signed, checked and run once before it replaces the one in place, and it is the first
   item of `manifest.tsv`: when it does not build, nothing after it changes.

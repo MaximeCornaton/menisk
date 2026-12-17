@@ -1,11 +1,19 @@
 import { expect, test } from "bun:test";
-import { readMachine } from "../../src/adapters/machine.ts";
+import { readCapacity, readMachine } from "../../src/adapters/machine.ts";
 import { processes, startTimes } from "../../src/adapters/processes.ts";
+import { capacityOf } from "../../src/domain/machine.ts";
+
+test("the capacity is the one of this Mac: its memory and its physical cores", () => {
+  const asked = Bun.spawnSync(["/usr/sbin/sysctl", "-n", "hw.memsize", "hw.physicalcpu"]);
+  const [bytes = 0, cores = 0] = asked.stdout.toString().trim().split("\n").map(Number);
+  expect(readCapacity()).toEqual(capacityOf({ memory: bytes / 1024 ** 3, cores }));
+});
 
 test("the machine answers every time it is asked", () => {
   for (let poll = 0; poll < 200; poll++) {
-    const { memory, pressure } = readMachine();
-    expect(memory).toBeGreaterThan(1);
+    const { capacity, pressure } = readMachine();
+    expect(capacity.large.memory).toBeGreaterThan(1);
+    expect(capacity.threads).toBeGreaterThanOrEqual(1);
     expect(["normal", "warning", "critical"]).toContain(pressure);
     expect(processes()).toContainEqual({ pid: process.pid, parent: process.ppid });
     expect(startTimes([process.pid]).size).toBe(1);

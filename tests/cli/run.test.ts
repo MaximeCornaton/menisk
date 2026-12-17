@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { until } from "../until.ts";
 import { MAIN, TestMachine } from "./machine.ts";
@@ -39,8 +40,17 @@ describe("what passes through", () => {
 
   test("the environment of the caller, not the .env of the folder", async () => {
     writeFileSync(join(machine.repository, ".env"), "SECRET=leaked");
-    expect((await run(...sh("echo [$SECRET] $VITEST_MAX_FORKS"))).output).toBe("[] 2\n");
+    const { output } = await run(...sh("echo [$SECRET] $VITEST_MAX_FORKS"));
+    expect(output).toBe(`[] ${readCapacity().workers}\n`);
   });
+});
+
+test("jest is told the workers this Mac allows", async () => {
+  const jest = join(machine.repository, "jest");
+  writeFileSync(jest, '#!/bin/sh\necho "$@"\n', { mode: 0o755 });
+  expect((await run("--", jest, "a.test.ts")).output).toBe(
+    `a.test.ts --maxWorkers=${readCapacity().workers}\n`,
+  );
 });
 
 describe("what stops a job", () => {

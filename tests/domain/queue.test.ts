@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { type Capacity, capacityOf, type Hardware } from "../../src/domain/machine.ts";
 import {
   admit,
-  budgetOf,
   inOrder,
   type Job,
   laneOf,
@@ -10,20 +10,35 @@ import {
   type WaitingJob,
 } from "../../src/domain/queue.ts";
 
+/** The one of no Mac: a limit written in the code instead of asked to the machine fails here. */
+const CAPACITY: Capacity = {
+  large: { memory: 20, jobs: 4 },
+  small: { memory: 0.5, jobs: 3 },
+  threads: 1,
+  workers: 1,
+};
+
 /** A job for a test: only what the test is about is written in it. */
-const job = (id: number, given: Partial<WaitingJob> = {}): WaitingJob => ({
-  id,
-  cost: 4,
-  session: id,
-  priority: false,
-  queuedAt: id,
-  servedAt: null,
-  ...given,
-});
-const small = (id: number, given: Partial<WaitingJob> = {}) => job(id, { cost: 1, ...given });
+const jobOn =
+  (capacity: Capacity) =>
+  (id: number, given: Partial<Omit<WaitingJob, "lane">> = {}): WaitingJob => {
+    const cost = given.cost ?? 4;
+    return {
+      id,
+      cost,
+      lane: laneOf(cost, capacity),
+      session: id,
+      priority: false,
+      queuedAt: id,
+      servedAt: null,
+      ...given,
+    };
+  };
+const job = jobOn(CAPACITY);
+const small = (id: number, given: Partial<WaitingJob> = {}) => job(id, { cost: 0.5, ...given });
 
 const ids = (jobs: readonly Job[]) => jobs.map((one) => one.id);
-const MACHINE: Machine = { memory: 16, pressure: "normal" };
+const MACHINE: Machine = { capacity: CAPACITY, pressure: "normal" };
 const admitted = (waiting: WaitingJob[], running: Job[], machine = MACHINE) =>
   admit(waiting, running, machine)?.id;
 
@@ -81,23 +96,20 @@ describe("inOrder", () => {
 });
 
 test("the lane follows from the memory a job needs", () => {
-  expect([0, 1.5, 1.6, 40].map(laneOf)).toEqual(["small", "small", "large", "large"]);
+  const lanes = [0, 0.5, 0.6, 40].map((cost) => laneOf(cost, CAPACITY));
+  expect(lanes).toEqual(["small", "small", "large", "large"]);
 });
 
 describe("admit", () => {
-  test("the system keeps 6 GB", () => {
-    expect(budgetOf(MACHINE)).toBe(10);
-  });
-
   test("nothing waits, nothing starts", () => {
     expect(admitted([], [])).toBeUndefined();
   });
 
   test("large jobs share the budget, to the last GB", () => {
     expect(admitted([job(2)], [job(1)])).toBe(2);
-    expect(admitted([job(2, { cost: 6 })], [job(1)])).toBe(2);
-    expect(admitted([job(2, { cost: 6.1 })], [job(1)])).toBeUndefined();
-    expect(admitted([job(3)], [job(1), job(2)])).toBeUndefined();
+    expect(admitted([job(2, { cost: 16 })], [job(1)])).toBe(2);
+    expect(admitted([job(2, { cost: 16.1 })], [job(1)])).toBeUndefined();
+    expect(admitted([job(3, { cost: 8 })], [job(1), job(2, { cost: 9 })])).toBeUndefined();
   });
 
   test("a job larger than the budget runs, alone among the large ones", () => {
@@ -107,45 +119,47 @@ describe("admit", () => {
     expect(admitted([job(3, { cost: 2 })], [huge])).toBeUndefined();
   });
 
-  test("a job runs alone on a machine smaller than what the system keeps", () => {
-    expect(admitted([job(1)], [], { memory: 4, pressure: "normal" })).toBe(1);
+  test("large jobs are counted too: light ones do not take every core", () => {
+    const light = (id: number) => job(id, { cost: 2 });
+    expect(admitted([light(4)], [light(1), light(2), light(3)])).toBe(4);
+    expect(admitted([light(5)], [light(1), light(2), light(3), light(4)])).toBeUndefined();
   });
 
   test("the head of a lane is never overtaken, even by a job that fits", () => {
-    expect(admitted([job(2, { cost: 9 }), job(3, { cost: 2 })], [job(1)])).toBeUndefined();
+    expect(admitted([job(2, { cost: 17 }), job(3, { cost: 2 })], [job(1)])).toBeUndefined();
   });
 
   test("the head is the one of the order, not the oldest", () => {
     expect(admitted([job(1, { servedAt: 50 }), job(2)], [])).toBe(2);
   });
 
-  test("two small jobs at once", () => {
-    expect(admitted([small(2)], [small(1)])).toBe(2);
-    expect(admitted([small(3)], [small(1), small(2)])).toBeUndefined();
+  test("small jobs are counted", () => {
+    expect(admitted([small(3)], [small(1), small(2)])).toBe(3);
+    expect(admitted([small(4)], [small(1), small(2), small(3)])).toBeUndefined();
   });
 
   test("the lanes do not wait for each other", () => {
     expect(admitted([small(3)], [job(1, { cost: 40 })])).toBe(3);
-    expect(admitted([job(2, { cost: 9 }), small(3)], [job(1)])).toBe(3);
-    expect(admitted([job(4), small(3)], [small(1), small(2)])).toBe(4);
+    expect(admitted([job(2, { cost: 17 }), small(3)], [job(1)])).toBe(3);
+    expect(admitted([job(5), small(4)], [small(1), small(2), small(3)])).toBe(5);
   });
 
   test("short of memory, large jobs run one at a time and small ones go on", () => {
-    const warned: Machine = { memory: 16, pressure: "warning" };
+    const warned: Machine = { ...MACHINE, pressure: "warning" };
     expect(admitted([job(2)], [job(1)], warned)).toBeUndefined();
     expect(admitted([job(2)], [small(1)], warned)).toBe(2);
     expect(admitted([small(2)], [job(1)], warned)).toBe(2);
   });
 
   test("out of memory, a job starts only when none runs", () => {
-    const full: Machine = { memory: 16, pressure: "critical" };
+    const full: Machine = { ...MACHINE, pressure: "critical" };
     expect(admitted([small(2)], [job(1)], full)).toBeUndefined();
     expect(admitted([job(2)], [small(1)], full)).toBeUndefined();
     expect(admitted([job(1)], [], full)).toBe(1);
   });
 
   test("the only place left goes to the priority job, then to the oldest", () => {
-    const full: Machine = { memory: 16, pressure: "critical" };
+    const full: Machine = { ...MACHINE, pressure: "critical" };
     expect(admitted([job(1), small(2)], [], full)).toBe(1);
     expect(admitted([job(2), small(1)], [], full)).toBe(1);
     expect(admitted([job(2, { priority: true }), small(1)], [], full)).toBe(2);
@@ -164,7 +178,9 @@ describe("nobody waits for ever", () => {
    * How many turns the last of these jobs waits, on a machine that never catches up: others wait
    * in both lanes already, and each job that starts is replaced at once by one of a new session.
    */
-  function turnsOf(jobs: Partial<WaitingJob>[], pressure: Pressure): number {
+  function turnsOf(jobs: Partial<WaitingJob>[], hardware: Hardware, pressure: Pressure): number {
+    const capacity = capacityOf(hardware);
+    const job = jobOn(capacity);
     let waiting: Arrived[] = [];
     let running: (Job & { ends: number })[] = [];
     const served = new Map([
@@ -173,7 +189,7 @@ describe("nobody waits for ever", () => {
     ]);
     const known = (one: Arrived) => ({
       ...one,
-      servedAt: served.get(`${laneOf(one.cost)} ${one.session}`) ?? null,
+      servedAt: served.get(`${one.lane} ${one.session}`) ?? null,
     });
     let id = 0;
     const arrive = (turn: number, given: Partial<WaitingJob>) => {
@@ -182,17 +198,17 @@ describe("nobody waits for ever", () => {
       return id;
     };
     for (let n = 0; n < OTHERS; n++) {
-      arrive(-1, { cost: 1 });
+      arrive(-1, { cost: 0.5 });
       arrive(-1, { cost: 4 });
     }
     const last = jobs.map((one) => arrive(0, one)).at(-1);
     for (let turn = 1; turn < END; turn++) {
       running = running.filter((one) => one.ends > turn);
       for (;;) {
-        const next = admit(waiting.map(known), running, { memory: 16, pressure });
+        const next = admit(waiting.map(known), running, { capacity, pressure });
         if (!next) break;
         if (next.id === last) return turn;
-        served.set(`${laneOf(next.cost)} ${next.session}`, turn);
+        served.set(`${next.lane} ${next.session}`, turn);
         running.push({ ...next, ends: turn + RUNS_FOR });
         waiting = waiting.filter((one) => one.id !== next.id);
         arrive(turn, { cost: next.cost });
@@ -201,20 +217,30 @@ describe("nobody waits for ever", () => {
     return END;
   }
 
-  const small = { cost: 1 };
+  const small = { cost: 0.5 };
   const large = { cost: 4 };
   const before = { session: SERVED_BEFORE };
-  describe.each(["normal", "warning", "critical"] as const)("memory pressure %s", (pressure) => {
+  const machines: Hardware[] = [
+    { memory: 8, cores: 8 },
+    { memory: 16, cores: 10 },
+    { memory: 128, cores: 16 },
+  ];
+  const situations = machines.flatMap((hardware) =>
+    (["normal", "warning", "critical"] as const).map((pressure) => ({ ...hardware, pressure })),
+  );
+  describe.each(situations)("$memory GB, $cores cores, pressure $pressure", (situation) => {
     test.each([
       ["a small job", [small]],
       ["a large job", [large]],
-      ["a job larger than the budget", [{ cost: 40 }]],
+      ["a job larger than the machine", [{ cost: 200 }]],
       ["a small job of a session served before", [{ ...small, ...before }]],
       ["a large job of a session served before", [{ ...large, ...before }]],
       ["the third large job of a session", Array(3).fill({ ...large, ...before })],
     ])("%s starts", (_, jobs) => {
       // At worst one job at a time, and for each job of the session one round of all the others.
-      expect(turnsOf(jobs, pressure)).toBeLessThan((jobs.length + 1) * 2 * (OTHERS + 1) * RUNS_FOR);
+      expect(turnsOf(jobs, situation, situation.pressure)).toBeLessThan(
+        (jobs.length + 1) * 2 * (OTHERS + 1) * RUNS_FOR,
+      );
     });
   });
 });

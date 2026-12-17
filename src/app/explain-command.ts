@@ -1,10 +1,13 @@
 import { type Estimate, estimate, type Run } from "../domain/estimate.ts";
+import type { Capacity } from "../domain/machine.ts";
+import { type Lane, laneOf } from "../domain/queue.ts";
 import type { Rule } from "../domain/rule.ts";
 import { knownCommand } from "./known-command.ts";
 
 export interface Explanation {
   rule: Rule;
   estimate: Estimate;
+  lane: Lane;
   keepsPass: boolean;
 }
 
@@ -14,11 +17,14 @@ export async function explainCommand(
   path: string,
   rules: readonly Rule[],
   runsOf: (task: string) => readonly Run[],
+  capacity: Capacity,
 ): Promise<Explanation> {
   const { rule, task, checks } = await knownCommand(command, path, rules);
+  const expected = estimate(runsOf(task), rule.cost, null);
   return {
     rule,
-    estimate: estimate(runsOf(task), rule.cost, null),
+    estimate: expected,
+    lane: laneOf(expected.cost, capacity),
     keepsPass: checks !== undefined,
   };
 }

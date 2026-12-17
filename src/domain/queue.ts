@@ -1,3 +1,5 @@
+import type { Capacity } from "./machine.ts";
+
 /** The variable that names its job to whatever the job starts. */
 export const JOB_VARIABLE = "MENISK_JOB";
 
@@ -10,6 +12,7 @@ export interface Job {
   id: number;
   /** Memory in GB. */
   cost: number;
+  lane: Lane;
 }
 
 export interface WaitingJob extends Job {
@@ -25,26 +28,13 @@ export interface WaitingJob extends Job {
 export type Pressure = "normal" | "warning" | "critical";
 
 export interface Machine {
-  /** Memory in GB. */
-  memory: number;
+  capacity: Capacity;
   pressure: Pressure;
 }
 
-/** GB left to the system, the editors, the agents and the small jobs. */
-const KEPT_FREE = 6;
-/** The most a small job needs, in GB. */
-const SMALL_MEMORY = 1.5;
-/** Small jobs are counted, not weighed: together they stay well within what is kept free. */
-export const SMALL_JOBS = 2;
-
 /** The lane of a job is not declared, it follows from the memory it needs. */
-export function laneOf(cost: number): Lane {
-  return cost <= SMALL_MEMORY ? "small" : "large";
-}
-
-/** The memory large jobs may use together, in GB. */
-export function budgetOf(machine: Machine): number {
-  return machine.memory - KEPT_FREE;
+export function laneOf(cost: number, { small }: Capacity): Lane {
+  return cost <= small.memory ? "small" : "large";
 }
 
 /**
@@ -96,15 +86,15 @@ export function admit<J extends WaitingJob>(
 }
 
 export function inLane<J extends Job>(jobs: readonly J[], lane: Lane): J[] {
-  return jobs.filter((job) => laneOf(job.cost) === lane);
+  return jobs.filter((job) => job.lane === lane);
 }
 
-function fits(job: Job, running: readonly Job[], machine: Machine): boolean {
-  const lane = laneOf(job.cost);
-  const beside = inLane(running, lane);
-  if (lane === "small") return beside.length < SMALL_JOBS;
+function fits(job: Job, running: readonly Job[], { capacity, pressure }: Machine): boolean {
+  const { large, small } = capacity;
+  const beside = inLane(running, job.lane);
+  if (job.lane === "small") return beside.length < small.jobs;
   // Alone, a job always fits: one that needs more than the budget would otherwise never run.
   if (beside.length === 0) return true;
   const together = beside.reduce((sum, other) => sum + other.cost, job.cost);
-  return machine.pressure === "normal" && together <= budgetOf(machine);
+  return pressure === "normal" && beside.length < large.jobs && together <= large.memory;
 }
