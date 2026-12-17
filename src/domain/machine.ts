@@ -45,7 +45,7 @@ export function capacityOf({ memory, cores }: Hardware): Capacity {
     large: { memory: forLarge, jobs: Math.round(cores / threads) },
     small: {
       memory: forSmall,
-      jobs: cores,
+      jobs: Math.max(SMALL_AT_ONCE, cores),
       each: Math.min(SMALL_AT_MOST, forSmall / SMALL_AT_ONCE),
     },
     threads,

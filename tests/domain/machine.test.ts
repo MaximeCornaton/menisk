@@ -33,7 +33,7 @@ describe.each(MACS)("a Mac of %d GB and %d cores", (memory, cores, ...expected) 
 
   test("runs at least two small jobs at once, and at most one for each core", () => {
     expect(small.each * 2).toBeLessThanOrEqual(small.memory);
-    expect(small.jobs).toBe(cores);
+    expect(small.jobs).toBe(Math.max(2, cores));
   });
 
   test("has its cores filled about once", () => {
@@ -43,9 +43,9 @@ describe.each(MACS)("a Mac of %d GB and %d cores", (memory, cores, ...expected) 
   });
 });
 
-test("the smallest machine still runs one job", () => {
-  const { large, threads, workers } = capacityOf({ memory: 4, cores: 1 });
-  expect([large.jobs, threads, workers]).toEqual([1, 1, 1]);
+test("the smallest machine still runs one large job, and two small ones", () => {
+  const { large, small, threads, workers } = capacityOf({ memory: 4, cores: 1 });
+  expect([large.jobs, small.jobs, threads, workers]).toEqual([1, 2, 1, 1]);
 });
 
 test.each([

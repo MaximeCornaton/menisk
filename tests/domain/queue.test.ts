@@ -151,6 +151,7 @@ describe("admit", () => {
     const warned: Machine = { ...MACHINE, pressure: "warning" };
     expect(admitted([job(2)], [job(1)], warned)).toBeUndefined();
     expect(admitted([job(2)], [small(1)], warned)).toBe(2);
+    expect(admitted([small(2)], [small(1)], warned)).toBe(2);
     expect(admitted([small(2)], [job(1)], warned)).toBe(2);
   });
 
