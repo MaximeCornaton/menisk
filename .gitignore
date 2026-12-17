@@ -4,3 +4,4 @@ memory/
 config.env
 .DS_Store
 node_modules/
+site/dist/

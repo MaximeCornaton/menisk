@@ -1,0 +1,297 @@
+import { type Command, drawCube, type Pose } from "../draw/cube.ts";
+import { draw, ink, set } from "../draw/svg.ts";
+import { CENTRE, drawGlass, FOOT, halfAt, RIM, RIM_HALF } from "./glass.ts";
+
+/** Order of arrival, and the side of each cube. */
+const ARRIVING: [Command, number][] = [
+  ["build", 90],
+  ["jest", 72],
+  ["tsc", 82],
+  ["vitest", 78],
+];
+/** Milliseconds of one step of the movement, and between two arrivals. */
+const STEP = 16.7;
+const BEAT = 3800;
+const EMPTY_LEVEL = 350;
+/** Water rises with the area of what is in it. */
+const RISE = 0.0112;
+
+type Place = "ground" | "rim" | "glass" | "gone";
+type Point = Required<Omit<Pose, "side">>;
+
+interface Move {
+  from: Point;
+  to: Point;
+  /** How high it jumps on the way. */
+  jump: number;
+  lasts: number;
+  done: number;
+  then: () => void;
+}
+
+interface Cube extends Point {
+  side: number;
+  place: Place;
+  node: SVGGElement;
+  /** In the glass: on the left, 0, or on the right, 1. */
+  seat: 0 | 1;
+  /** Above or under where it floats, and how fast that changes. */
+  bob: number;
+  bobSpeed: number;
+  turnSpeed: number;
+  /** Flattened by a landing. */
+  squash: number;
+  squashSpeed: number;
+  grow: number;
+  move?: Move | undefined;
+}
+
+interface Bit {
+  node: SVGCircleElement;
+  x: number;
+  y: number;
+  radius: number;
+  bubble: boolean;
+  speedX: number;
+  speedY: number;
+}
+
+const RIM_TURN = 12;
+const onGround = (side: number): Point => ({ x: 380, y: FOOT + 9 - side * 0.65, turn: 0 });
+const onRim = (side: number): Point => ({
+  x: CENTRE + RIM_HALF - 3,
+  y: RIM - side * 0.58 - 3,
+  turn: RIM_TURN,
+});
+const seatX = (seat: 0 | 1) => CENTRE + (seat ? 42 : -43);
+const seatTurn = (seat: 0 | 1) => (seat ? 7 : -8);
+
+/** One command ends and leaves, the one on the rim drops in, the next climbs on the rim. */
+export function playScene(svg: Element): void {
+  const shadow = draw("ellipse", { cy: FOOT + 13, ry: 9, fill: ink("glass") }, svg);
+  const glass = drawGlass(svg);
+  let cubes: Cube[] = [];
+  let bits: Bit[] = [];
+  let later: { at: number; act: () => void }[] = [];
+  let arrived = 0;
+  let now = 0;
+  let sinceBeat = 1200;
+  let level = EMPTY_LEVEL;
+  let levelSpeed = 0;
+  let ring = 1;
+
+  const at = (place: Place) => cubes.filter((cube) => cube.place === place);
+  const after = (delay: number, act: () => void) => later.push({ at: now + delay, act });
+
+  function arrive(place: Place, pose: (side: number) => Point, seat: 0 | 1 = 0): Cube {
+    const [command, side] = ARRIVING[arrived++ % ARRIVING.length] ?? ["build", 90];
+    const point = pose(side);
+    const node = drawCube(
+      command,
+      { ...point, side },
+      place === "glass" ? glass.inside : glass.outside,
+    );
+    const still = { bob: 0, bobSpeed: 0, turnSpeed: 0, squash: 0, squashSpeed: 0, grow: 1 };
+    const cube: Cube = { ...point, ...still, side, place, node, seat };
+    cubes.push(cube);
+    return cube;
+  }
+
+  function send(cube: Cube, to: Point, jump: number, lasts: number, then: () => void): void {
+    const from = { x: cube.x, y: cube.y, turn: cube.turn };
+    cube.move = { from, to, jump, lasts, done: 0, then };
+  }
+
+  const land = (cube: Cube) => {
+    cube.squashSpeed = 0.045;
+  };
+
+  function dive(cube: Cube): void {
+    cube.seat = at("glass").some((other) => other.seat === 0) ? 1 : 0;
+    const to = { x: seatX(cube.seat), y: level - 4, turn: seatTurn(cube.seat) };
+    send(cube, to, 92, 600, () => {
+      cube.place = "glass";
+      glass.inside.append(cube.node);
+      cube.bobSpeed = 6.5;
+      cube.turnSpeed = cube.seat ? 1.3 : -1.3;
+      levelSpeed += 2.4;
+      splash(cube);
+    });
+  }
+
+  function splash({ x, side }: Cube): void {
+    ring = 0;
+    for (let i = 0; i < 7; i++) {
+      const aside = (i - 3) / 3;
+      bits.push({
+        node: draw("circle", { fill: ink("water") }, glass.outside),
+        x: x + aside * side * 0.5,
+        y: level,
+        radius: 3.2 + (i % 3) * 1.2,
+        bubble: false,
+        speedX: aside * 1.5,
+        speedY: -4.2 - 2 * (1 - Math.abs(aside)) - (i % 2),
+      });
+    }
+    for (let i = 0; i < 5; i++) {
+      after(120 + i * 90, () => {
+        bits.push({
+          node: draw("circle", { fill: ink("paper"), opacity: 0.75 }, glass.bubbles),
+          x: x - 18 + i * 9,
+          y: level + side * 0.9 + (i % 2) * 14,
+          radius: 2.5 + (i % 3),
+          bubble: true,
+          speedX: 0,
+          speedY: -1.3,
+        });
+      });
+    }
+  }
+
+  function beat(): void {
+    const [ended] = at("glass");
+    const [first] = at("rim");
+    const [second] = at("ground");
+    if (ended) {
+      ended.place = "gone";
+      glass.outside.append(ended.node);
+      send(ended, { x: ended.x, y: ended.y - 70, turn: ended.turn }, 0, 460, () => {
+        ended.node.remove();
+        cubes = cubes.filter((cube) => cube !== ended);
+      });
+    }
+    if (first) after(520, () => dive(first));
+    if (second) {
+      after(1120, () => {
+        second.place = "rim";
+        send(second, onRim(second.side), 72, 540, () => {
+          second.turnSpeed = 1.9;
+          land(second);
+        });
+      });
+    }
+    after(1560, () => {
+      const cube = arrive("ground", (side) => ({ ...onGround(side), x: 520 }));
+      send(cube, onGround(cube.side), 30, 560, () => land(cube));
+    });
+  }
+
+  function advance(cube: Cube, move: Move): void {
+    move.done = Math.min(1, move.done + STEP / move.lasts);
+    const { from, to, jump, done } = move;
+    const eased = done < 0.5 ? 2 * done * done : 1 - 2 * (1 - done) ** 2;
+    cube.x = from.x + (to.x - from.x) * eased;
+    cube.y = from.y + (to.y - from.y) * (jump ? done : eased) - jump * 4 * done * (1 - done);
+    cube.turn = from.turn + (to.turn - from.turn) * eased;
+    if (cube.place === "gone") {
+      cube.grow = done < 0.3 ? 1 + done * 0.3 : Math.max(0, 1.09 * (1 - ((done - 0.3) / 0.7) ** 2));
+    }
+    if (done === 1) {
+      cube.move = undefined;
+      move.then();
+    }
+  }
+
+  function settle(cube: Cube): void {
+    if (cube.place === "glass") {
+      cube.bobSpeed = (cube.bobSpeed - cube.bob * 0.016) * 0.95;
+      cube.bob += cube.bobSpeed;
+      cube.y = level - cube.side * 0.18 + cube.bob;
+      cube.turnSpeed = (cube.turnSpeed + (seatTurn(cube.seat) - cube.turn) * 0.014) * 0.96;
+      cube.turn += cube.turnSpeed;
+    } else if (cube.place === "rim") {
+      cube.turnSpeed = (cube.turnSpeed + (RIM_TURN - cube.turn) * 0.012) * 0.985;
+      cube.turn += cube.turnSpeed;
+    }
+  }
+
+  /** Whether the bit is still to be seen. */
+  function fly(bit: Bit): boolean {
+    bit.x += bit.speedX;
+    bit.y += bit.speedY;
+    if (bit.bubble) return bit.y >= level + 8;
+    bit.speedY += 0.34;
+    const back = bit.speedY > 0 && bit.y > level + 4 && Math.abs(bit.x - CENTRE) < halfAt(level);
+    return !back && bit.y <= FOOT;
+  }
+
+  function step(): void {
+    now += STEP;
+    sinceBeat += STEP;
+    if (sinceBeat > BEAT) {
+      sinceBeat = 0;
+      beat();
+    }
+    const due = later.filter((one) => one.at <= now);
+    later = later.filter((one) => one.at > now);
+    for (const { act } of due) act();
+
+    const wanted = EMPTY_LEVEL - at("glass").reduce((sum, { side }) => sum + side * side * RISE, 0);
+    levelSpeed = levelSpeed * 0.88 + (wanted - level) * 0.014;
+    level += levelSpeed;
+    ring = Math.min(1, ring + STEP / 900);
+
+    for (const cube of [...cubes]) {
+      cube.squashSpeed = (cube.squashSpeed - cube.squash * 0.09) * 0.84;
+      cube.squash += cube.squashSpeed;
+      if (cube.move) advance(cube, cube.move);
+      else settle(cube);
+    }
+    bits = bits.filter((bit) => {
+      const seen = fly(bit);
+      if (!seen) bit.node.remove();
+      return seen;
+    });
+  }
+
+  function paint(): void {
+    glass.pour(level, ring);
+    const [ground] = at("ground");
+    set(shadow, { cx: ground ? ground.x + 3 : 0, rx: ground ? ground.side * 0.55 : 0 });
+    for (const { node, x, y, turn, side, squash, grow } of cubes) {
+      const size = (side / 100) * grow;
+      const down = y + squash * side * 0.5;
+      set(node, {
+        transform: `translate(${x.toFixed(2)} ${down.toFixed(2)}) rotate(${turn.toFixed(2)}) scale(${(size * (1 + squash)).toFixed(4)} ${(size * (1 - squash)).toFixed(4)})`,
+      });
+    }
+    for (const { node, x, y, radius } of bits) set(node, { cx: x, cy: y, r: radius });
+  }
+
+  for (const seat of [0, 1] as const) {
+    arrive("glass", () => ({ x: seatX(seat), y: level, turn: seatTurn(seat) }), seat);
+  }
+  arrive("rim", onRim);
+  arrive("ground", onGround);
+  level -= at("glass").reduce((sum, { side }) => sum + side * side * RISE, 0);
+  step();
+  paint();
+  whileSeen(svg, (elapsed) => {
+    for (let left = elapsed; left > 0; left -= STEP) step();
+    paint();
+  });
+}
+
+/** Calls `frame` while the element is on the screen and the reader accepts movement. */
+function whileSeen(element: Element, frame: (elapsed: number) => void): void {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  let seen = false;
+  let asked = 0;
+  let last = 0;
+  const ask = () => {
+    if (!asked && seen && !calm.matches) asked = requestAnimationFrame(run);
+  };
+  const run = (time: number) => {
+    asked = 0;
+    // A tab that comes back does not play what it missed.
+    frame(Math.min(50, time - last));
+    last = time;
+    ask();
+  };
+  calm.addEventListener("change", ask);
+  new IntersectionObserver(([entry]) => {
+    seen = entry?.isIntersecting ?? false;
+    last = performance.now();
+    ask();
+  }).observe(element);
+}

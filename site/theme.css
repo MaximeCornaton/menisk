@@ -1,0 +1,116 @@
+/* The only place that names a colour, a size of text, a distance, a corner or a duration. */
+@font-face {
+  font-family: Gabarito;
+  font-weight: 600 800;
+  font-display: swap;
+  src: url("./fonts/gabarito.woff2") format("woff2");
+}
+@font-face {
+  font-family: Nunito;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url("./fonts/nunito.woff2") format("woff2");
+}
+
+:root {
+  /* Text and paper */
+  --paper: #fff;
+  --ink: #14213d;
+  --soft: #53607a;
+  --line: #e3e8f0;
+
+  /* Glass and water, from the lightest to the darkest: one hue, even steps */
+  --glass: #e1eefe;
+  --glass-2: #c5dffd;
+  --glass-3: #a1c8f4;
+  --sky: #8dc2fe;
+  --water: #51a2f8;
+  --deep: #1d85e5;
+  --brand: #036ec5;
+  --night: #004885;
+  --abyss: #032648;
+
+  /* Cubes: the face, its edge in the shade, its reflection */
+  --violet: #8a72f7;
+  --violet-edge: #6649ca;
+  --violet-shine: #b1a9f7;
+  --orange: #f6623d;
+  --orange-edge: #c83406;
+  --orange-shine: #fea791;
+  --yellow: #fbbc03;
+  --yellow-edge: #c89509;
+  --yellow-shine: #ffe5b1;
+  --pink: #ed5996;
+  --pink-edge: #bf2c70;
+  --pink-shine: #f9a1bf;
+  --green: #02bb7b;
+  --green-edge: #048e5c;
+  --green-shine: #84deaf;
+  --on-cube: #fff;
+  --on-yellow: #5a3c00;
+
+  /* Text: weight, size / line, family */
+  --sans: Nunito, system-ui, sans-serif;
+  --display: Gabarito, system-ui, sans-serif;
+  --text-title: 700 57px / 60px var(--display);
+  --text-heading: 700 44px / 49px var(--display);
+  --text-figure: 700 38px / 45px var(--display);
+  --text-name: 700 25px / 31px var(--display);
+  --text-brand: 700 28px / 1 var(--display);
+  --text-lead: 600 21px / 33px var(--sans);
+  --text-body: 600 19px / 30px var(--sans);
+  --text-note: 600 17px / 26px var(--sans);
+  --text-small: 600 15.5px / 23px var(--sans);
+  --text-button: 800 16px / 1 var(--sans);
+  --text-code: 500 14px / 23px ui-monospace, Menlo, monospace;
+
+  /* Distances: each about half as much again as the one before */
+  --space-1: 6px;
+  --space-2: 10px;
+  --space-3: 16px;
+  --space-4: 26px;
+  --space-5: 44px;
+  --space-6: 64px;
+  --space-7: 96px;
+  --page: 1060px;
+  --margin: 28px;
+
+  --round-1: 11px;
+  --round-2: 17px;
+  --round-3: 40px;
+
+  --quick: 0.15s ease-out;
+  --settle: 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The same names at night: what is inside needs to know nothing of it. */
+.night {
+  --paper: var(--abyss);
+  --ink: #fff;
+  --soft: #b4cbe4;
+  --line: #1c4570;
+  --glass: #0b355e;
+}
+
+@media (max-width: 1120px) {
+  :root {
+    --text-title: 700 42px / 45px var(--display);
+    --text-heading: 700 33px / 38px var(--display);
+    --text-figure: 700 31px / 38px var(--display);
+    --text-lead: 600 18px / 29px var(--sans);
+    --text-body: 600 18px / 28px var(--sans);
+    --text-code: 500 13px / 21px ui-monospace, Menlo, monospace;
+    --space-5: 34px;
+    --space-6: 46px;
+    --space-7: 68px;
+    --margin: 20px;
+    --round-3: 26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --quick: 0s;
+    --settle: 0s;
+  }
+}
