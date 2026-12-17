@@ -21,13 +21,14 @@ function surfaceOf(width: number, time: number, phase: number): LevelAt {
   };
 }
 
+/** Deeper than the drawing, so that its lower edge never shows. */
 function under(levelAt: LevelAt, width: number): string {
   const points: string[] = [];
   for (let x = 0; x < width + STEP; x += STEP) {
     const at = Math.min(x, width);
     points.push(`${at} ${levelAt(at).toFixed(1)}`);
   }
-  return `M${points.join("L")}V${HEIGHT + 1}H0Z`;
+  return `M${points.join("L")}V${HEIGHT * 2}H0Z`;
 }
 
 /** Water that fills a box and moves at its surface; `float` places what is in it, at every step. */
