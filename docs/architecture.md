@@ -199,9 +199,10 @@ its own: `heavyCommands` asks the queue's rules and history.
 The same check on the same content runs once: a second caller waits for the first, and a pass is kept for one
 day. `--fresh` runs it anyway, and a check that fails takes its pass back. Three conditions, all allow lists:
 
-- Its rule says it is a check (`cached`). The general rules look at the command, never at any other word of
-  the line: `pnpm lint` is a check, `pnpm lint-prod-db`, `bun scripts/lint.ts` and `vitest run src/lint` are
-  not. `tsc` and `tsgo` are checks with `--noEmit` only: otherwise they write files.
+- Its rule says it is a check (`cached`). No general rule does, because the key below cannot prove that a check
+  reads nothing else: a stranger's repository never gets a pass it cannot trust. The person's own rules
+  (`~/.menisk/rules.json`) turn it on for a check they know. A rule looks at the command, never at any other
+  word of the line.
 - The command is direct (`isDirect` in `src/domain/command-line.ts`): a known checker or script runner, with or
   without `env`, no shell anywhere, no option that moves it (`-C`, `--cwd`, `--dir`, `--prefix`), no path
   outside of where it runs, no argument that holds a whole command. Anything else runs each time.

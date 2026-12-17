@@ -52,8 +52,9 @@ rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no
 
 `menisk run` also takes `--timeout MIN`, `--cost GB`, `--priority`, `--allow-refused` and `--fresh`. A job starts when
 the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder, and
-what the machine can take is computed from its memory and its cores: there is nothing to set. A check that passed
-(a type-check, a lint) is not run again on the same files for a day; `--fresh` runs it anyway.
+what the machine can take is computed from its memory and its cores: there is nothing to set. A check that your own rule
+marks `cached` and that passed is not run again on the same files for a day; `--fresh` runs it anyway. No general
+rule does: Menisk cannot know what else your check reads (generated files, installed packages, tool versions).
 
 ## Your own rules
 
@@ -84,7 +85,7 @@ before the general ones:
 | `repositoryHas` | Optional. Applies only in a repository whose top folder holds this path. |
 | `cost` | GB the command needs, until it has been measured enough. |
 | `timeout` | Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped. |
-| `cached` | Whether it is a check, whose pass is kept when the command is direct. |
+| `cached` | Whether it is a check, whose pass is kept for a day when the command is direct. Only your rules can say so: the key is what git holds, so say it only of a check that reads nothing else. |
 | `refused` | Optional. `unless-allowed` (`--allow-refused` runs it) or `always`. |
 
 A rule file that is wrong stops every job with a message that names the rule.
