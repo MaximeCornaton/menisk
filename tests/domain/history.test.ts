@@ -97,3 +97,14 @@ test("the wait of the passes that followed another run is told apart from the wa
   expect(day.total.keptWaited).toEqual({ median: 4000, ninetieth: 4000 });
   expect(day.total.waited.ninetieth).toBe(100);
 });
+
+test("the usual run time is the median, and the estimate of runs that showed their peak", () => {
+  const day = summarize([
+    ...[100, 200, 300, 400, 1000].map((ran) => job({ ran })),
+    job({ outcome: "stopped", estimate: 9, ran: 300 }),
+    job({ outcome: "stopped", estimate: 9, ran: 300 }),
+    job({ outcome: "stopped", estimate: 9, ran: 300 }),
+  ]);
+  expect(day.total.ran.median).toBe(300);
+  expect(day.total.estimate.median).toBe(0.5);
+});

@@ -1,7 +1,7 @@
 import { contentOf } from "../adapters/git.ts";
 import { identityOf, launch, thisProcess } from "../adapters/processes.ts";
 import type { NewJob, Remembered } from "../adapters/queue-store.ts";
-import { elapsed, outcomeOf } from "../domain/history.ts";
+import { elapsed, measured, outcomeOf } from "../domain/history.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
@@ -83,8 +83,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   });
   const result = await supervise(child, job.timeout, stopped);
   const endedAt = Date.now();
-  // A peak of 0 is a command that ended before its first measure: it has shown nothing.
-  const peak = result.peak > 0 ? result.peak : null;
+  const peak = measured(result.peak);
   await record(say, async () => {
     const passed = hasPassed(result);
     // Files changed during the wait or the run: the pass says nothing of what was asked.
@@ -98,7 +97,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     });
   });
   if (turn.outcome === "started") {
-    remember(store, remembered(job, turn, { result, peak, endedAt }), say);
+    remember(store, remembered(job, turn, result, endedAt), say);
   }
   if (result.end === "exited") return result.exitCode;
   if (result.end === "stopped") return STOPPED;
@@ -106,10 +105,11 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   return TOO_LONG;
 }
 
-function remembered(
+export function remembered(
   job: NewJob,
   turn: Started,
-  { result, peak, endedAt }: { result: Supervised; peak: number | null; endedAt: number },
+  result: Supervised,
+  endedAt: number,
 ): Remembered {
   return {
     task: job.task,
@@ -118,7 +118,7 @@ function remembered(
     outcome: outcomeOf(result),
     waited: elapsed(job.queuedAt, turn.startedAt),
     ran: elapsed(turn.startedAt, endedAt),
-    peak,
+    peak: measured(result.peak),
     estimate: turn.cost,
   };
 }

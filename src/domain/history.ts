@@ -26,6 +26,9 @@ export interface Finished {
 /** Milliseconds between two readings of a clock that may have been set back: never below 0. */
 export const elapsed = (from: number, to: number) => Math.max(0, to - from);
 
+/** A peak of 0 is a command that ended before its first measure: it has shown nothing. */
+export const measured = (peak: number) => (peak > 0 ? peak : null);
+
 export function outcomeOf(
   result: { end: "exited"; exitCode: number } | { end: "too long" } | { end: "stopped" },
 ): Outcome {
