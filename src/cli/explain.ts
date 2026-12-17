@@ -1,6 +1,6 @@
+import { readCapacity } from "../adapters/machine.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { type Explanation, explainCommand } from "../app/explain-command.ts";
-import { laneOf } from "../domain/queue.ts";
 import { splitCommand } from "./arguments.ts";
 import { gigabytes } from "./format.ts";
 import { machineRules, rulesNotice } from "./machine-rules.ts";
@@ -17,7 +17,7 @@ export async function explain(args: string[]): Promise<string> {
   try {
     const runsOf = (task: string) => store.transaction(() => store.runs(task));
     const { rules } = machineRules();
-    const explanation = await explainCommand(command, process.cwd(), rules, runsOf);
+    const explanation = await explainCommand(command, process.cwd(), rules, runsOf, readCapacity());
     return [render(explanation), rulesNotice()].filter(Boolean).join("\n");
   } finally {
     store.close();
@@ -29,7 +29,7 @@ const REFUSALS = {
   "unless-allowed": "refused, unless --allow-refused",
 };
 
-export function render({ rule, estimate, keepsPass }: Explanation): string {
+export function render({ rule, estimate, lane, keepsPass }: Explanation): string {
   const source =
     estimate.from === "measured"
       ? "highest of its last runs here"
@@ -38,7 +38,7 @@ export function render({ rule, estimate, keepsPass }: Explanation): string {
     `class     ${rule.class}`,
     `why       ${rule.why}`,
     `estimate  ${gigabytes(estimate.cost)}, ${source}`,
-    `lane      ${laneOf(estimate.cost)}`,
+    `lane      ${lane}`,
     `limit     ${rule.timeout} min`,
     `pass      ${keepsPass ? "kept, not run again on the same content" : "not kept"}`,
   ];

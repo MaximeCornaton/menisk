@@ -1,3 +1,4 @@
+import { readCapacity } from "../adapters/machine.ts";
 import { readRuns } from "../adapters/queue-store.ts";
 import { type HeavyCommand, heavyCommands } from "../app/heavy-commands.ts";
 import { isRefused } from "../domain/rule.ts";
@@ -13,7 +14,7 @@ const SHOWN = 60;
 export async function refusalOf(commands: readonly SimpleCommand[]): Promise<string | undefined> {
   const { rules, caller } = machineRules();
   const runsOf = (task: string) => readRuns(meniskFile("queue.db"), task);
-  const heavy = await heavyCommands(commands, rules, runsOf);
+  const heavy = await heavyCommands(commands, rules, runsOf, readCapacity());
   return heavy.map((command) => render(command, caller)).join("\n") || undefined;
 }
 

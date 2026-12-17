@@ -1,4 +1,5 @@
 import { contentOf } from "../adapters/git.ts";
+import { readCapacity } from "../adapters/machine.ts";
 import { identityOf, launch, thisProcess } from "../adapters/processes.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
@@ -35,6 +36,7 @@ export interface Queue extends Waiting {
 export async function runJob(request: JobRequest, queue: Queue): Promise<number> {
   const { command, env } = request;
   const { store, stopped, say } = queue;
+  const capacity = readCapacity();
   const { rule, task, checks } = await knownCommand(command, request.folder, queue.rules);
   if (isRefused(rule, request.allowRefused)) {
     say(`refused, ${rule.why}`);
@@ -67,8 +69,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   }
   const id = turn.outcome === "started" ? turn.id : undefined;
 
-  const child = launch(limitedCommand(command), {
-    ...limitedEnvironment(env),
+  const child = launch(limitedCommand(command, capacity), {
+    ...limitedEnvironment(env, capacity),
     [JOB_VARIABLE]: String(id ?? parent),
   });
   // Before anything else: killed in between, this process would leave a command without a place.

@@ -6,7 +6,12 @@ on:
 jobs:
   check:
     # The queue reads the processes and the memory pressure of macOS.
-    runs-on: macos-latest
+    # Both processors: Menisk reads structures of the system that a compiler lays out.
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4

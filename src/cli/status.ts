@@ -6,7 +6,7 @@ import {
   type QueueStatus,
   queueStatus,
 } from "../app/queue-status.ts";
-import { type Pressure, SMALL_JOBS } from "../domain/queue.ts";
+import type { Pressure } from "../domain/queue.ts";
 import { duration, gigabytes } from "./format.ts";
 import { rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
@@ -35,10 +35,13 @@ const PRESSURE: Record<Pressure, string[]> = {
   critical: ["macOS is out of memory: a job starts only when none runs"],
 };
 
-export function render({ budget, pressure, lanes }: QueueStatus): string {
-  const limits = { small: String(SMALL_JOBS), large: gigabytes(budget) };
+export function render({ capacity: { large, small }, pressure, lanes }: QueueStatus): string {
+  const limits = {
+    small: `${small.jobs} at once`,
+    large: `${large.jobs} at once, ${gigabytes(large.memory)} together`,
+  };
   const lines = lanes.flatMap(({ lane, running, waiting }) => [
-    `${lane} jobs, ${limits[lane]} at once`,
+    `${lane} jobs, ${limits[lane]}`,
     ...laneRows({ lane, running, waiting }),
   ]);
   return [...lines, ...PRESSURE[pressure]].join("\n");

@@ -1,7 +1,7 @@
 import { readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import type { NewJob, QueueStore } from "../adapters/queue-store.ts";
-import { admit, inLane, inOrder, laneOf, type Machine } from "../domain/queue.ts";
+import { admit, inLane, inOrder, type Machine } from "../domain/queue.ts";
 import { freePlaces, stopLeftBehind } from "./end-places.ts";
 import { queueState } from "./queue-state.ts";
 import { within } from "./within.ts";
@@ -93,13 +93,13 @@ function arrive({ job, parent, fresh }: Arrival, store: QueueStore, machine: Mac
 }
 
 function askForTurn(id: number, store: QueueStore, machine: Machine): Step {
-  const { waiting, running } = queueState(store);
+  const { waiting, running } = queueState(store, machine.capacity);
   const next = admit(waiting, running, machine);
   if (next?.id === id) {
-    store.start(id, laneOf(next.cost), next.cost, Date.now());
+    store.start(id, next.lane, next.cost, Date.now());
     return { outcome: "started", id };
   }
-  const lane = laneOf(waiting.find((job) => job.id === id)?.cost ?? 0);
+  const lane = waiting.find((job) => job.id === id)?.lane ?? "small";
   const order = inOrder(inLane(waiting, lane)).map((job) => job.id);
   const pressure = machine.pressure === "normal" ? "" : ", macOS is short of memory";
   const reason = `waiting with the ${lane} jobs, place ${order.indexOf(id) + 1}${pressure} (menisk status shows the queue)`;

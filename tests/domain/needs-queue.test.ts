@@ -5,17 +5,15 @@ import { needsQueue } from "../../src/domain/needs-queue.ts";
 import type { Rule } from "../../src/domain/rule.ts";
 
 const RULE: Rule = { class: "a", why: "b", match: /c/, cost: 4, timeout: 30, cached: false };
-const cost = (value: number, from: Estimate["from"] = "default"): Estimate => ({
-  cost: value,
-  from,
-});
+const DEFAULT: Estimate = { cost: 4, from: "default" };
+const MEASURED: Estimate = { cost: 4, from: "measured" };
 
 test.each([
-  ["a large job", RULE, cost(4), true],
-  ["one measured small", RULE, cost(1.5, "measured"), false],
-  ["a small one that is refused", { ...RULE, refused: "unless-allowed" }, cost(1), true],
-  ["one no rule describes, never measured", ANY_COMMAND, cost(ANY_COMMAND.cost), false],
-  ["one no rule describes, measured large", ANY_COMMAND, cost(4, "measured"), true],
-] as const)("%s", (_, rule, estimate, expected) => {
-  expect(needsQueue(rule, estimate)).toBe(expected);
+  ["a large job", RULE, DEFAULT, "large", true],
+  ["one measured small", RULE, MEASURED, "small", false],
+  ["a small one that is refused", { ...RULE, refused: "unless-allowed" }, DEFAULT, "small", true],
+  ["one no rule describes, never measured", ANY_COMMAND, DEFAULT, "large", false],
+  ["one no rule describes, measured large", ANY_COMMAND, MEASURED, "large", true],
+] as const)("%s", (_, rule, estimate, lane, expected) => {
+  expect(needsQueue(rule, estimate, lane)).toBe(expected);
 });

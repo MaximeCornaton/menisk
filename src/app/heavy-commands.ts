@@ -1,4 +1,5 @@
 import type { Run } from "../domain/estimate.ts";
+import type { Capacity } from "../domain/machine.ts";
 import { needsQueue } from "../domain/needs-queue.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { SimpleCommand } from "../domain/shell-line.ts";
@@ -19,12 +20,13 @@ export async function heavyCommands(
   commands: readonly SimpleCommand[],
   rules: readonly Rule[],
   runsOf: (task: string) => readonly Run[],
+  capacity: Capacity,
 ): Promise<HeavyCommand[]> {
   const explained = await Promise.all(
     commands.map(async ({ words, folder = NOWHERE }) => ({
-      ...(await explainCommand(words.map(cheapest), folder, rules, runsOf)),
+      ...(await explainCommand(words.map(cheapest), folder, rules, runsOf, capacity)),
       words,
     })),
   );
-  return explained.filter(({ rule, estimate }) => needsQueue(rule, estimate));
+  return explained.filter(({ rule, estimate, lane }) => needsQueue(rule, estimate, lane));
 }
