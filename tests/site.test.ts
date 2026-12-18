@@ -32,6 +32,19 @@ describe("site", () => {
     },
   );
 
+  // A media query cannot read a custom property: the widths are named once in the theme, and every
+  // query of the site must be one of them.
+  test("the width of every media query is a breakpoint named in the theme", () => {
+    const theme = files.find(({ name }) => name === "theme.css")?.source ?? "";
+    const named = [...theme.matchAll(/--bp-[a-z]+:\s*(\d+)px/g)].map((one) => one[1]);
+    expect(named.length).toBe(2);
+    for (const { name, source } of files.filter(({ name }) => name.endsWith(".css"))) {
+      for (const [, width] of source.matchAll(/@media \((?:max|min)-width:\s*(\d+)px\)/g)) {
+        expect([name, named]).toEqual([name, expect.arrayContaining([width])]);
+      }
+    }
+  });
+
   test("every section has its link, in the order of the page", () => {
     const page = files.find(({ name }) => name === "index.html")?.source ?? "";
     const sections = [...page.matchAll(/<section id="([^"]+)"/g)].map((one) => one[1]);

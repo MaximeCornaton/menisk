@@ -201,7 +201,7 @@ nav a:focus-visible {
 /* First screen */
 #hero {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 580px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
   align-items: center;
   padding-top: var(--space-6);
@@ -288,7 +288,7 @@ nav a:focus-visible {
   overflow-wrap: anywhere;
 }
 #hero .command code {
-  width: 49ch;
+  max-width: 49ch;
 }
 .command button {
   flex: none;
@@ -773,16 +773,16 @@ figcaption b {
   gap: var(--space-4);
   margin-top: var(--space-5);
 }
-#install li {
+#install ul li {
   max-width: 24ch;
   font: var(--text-small);
   color: var(--soft);
   text-wrap: pretty;
 }
-#install li svg {
+#install ul li svg {
   margin-bottom: var(--space-3);
 }
-#install li b {
+#install ul li b {
   display: block;
   margin-bottom: 2px;
   color: var(--ink);
@@ -873,8 +873,8 @@ footer p {
   font-weight: 700;
 }
 
-/* Where the two columns no longer fit */
-@media (max-width: 1120px) {
+/* Tablet: the first screen stacks, the five steps of a command stand in one column, the facts of the install make two */
+@media (max-width: 880px) {
   #how ol {
     margin-top: var(--space-4);
     grid-template-columns: minmax(0, 400px);
@@ -892,7 +892,13 @@ footer p {
   }
   #hero {
     grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
     padding-top: var(--space-3);
+    text-align: center;
+  }
+  #hero .command,
+  #hero p {
+    margin-inline: auto;
   }
   #scene {
     order: -1;
@@ -900,9 +906,12 @@ footer p {
     margin-inline: auto;
   }
   #install ul {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 24ch));
+    justify-content: space-evenly;
+    row-gap: var(--space-5);
   }
 }
+/* Phone */
 @media (max-width: 700px) {
   #nav a:not(:last-child) {
     display: none;
@@ -1073,7 +1082,7 @@ footer .page {
 #footer-links a:hover {
   color: var(--ink);
 }
-@media (max-width: 760px) {
+@media (max-width: 700px) {
   footer .page {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
@@ -1167,7 +1176,8 @@ footer .page {
 /* The rail and the text start on the same line, right under the band */
 #docs-body {
   display: grid;
-  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  grid-template-columns: var(--rail-width) minmax(0, var(--doc-column));
+  justify-content: center;
   gap: var(--space-5);
   align-items: start;
   padding-top: var(--space-4);
@@ -1573,18 +1583,10 @@ footer .page {
   border-top: 1px solid var(--line);
 }
 
-@media (max-width: 1000px) {
-  #docs-band {
-    padding: var(--space-4);
-  }
-  #docs-crest {
-    height: calc(var(--crest-height) * 0.7);
-  }
-}
-@media (max-width: 900px) {
+@media (max-width: 880px) {
   #docs-body {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
+    grid-template-columns: minmax(0, var(--doc-column));
+    gap: var(--space-4);
   }
   /* The rail becomes a row of pills above the text */
   #docs-rail {
@@ -1639,7 +1641,7 @@ footer .page {
     white-space: normal;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 700px) {
   #docs-band {
     padding: var(--space-3);
     border-radius: var(--round-2);
