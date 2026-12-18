@@ -1,9 +1,9 @@
 import { parseArgs } from "node:util";
-import { AGENTS } from "../adapters/agents/index.ts";
+import { EVERY_AGENT } from "../adapters/agents/index.ts";
 import { namedProcesses } from "../adapters/processes.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { runJob } from "../app/run-job.ts";
-import { sessionOf } from "../domain/session.ts";
+import { type NamedProcess, sessionOf } from "../domain/session.ts";
 import { minutes, positive, splitCommand } from "./arguments.ts";
 import { machineRules } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
@@ -29,7 +29,7 @@ export async function run(args: string[]): Promise<number> {
     command,
     folder: process.cwd(),
     env: process.env,
-    session: session(),
+    session: session(process.env, namedProcesses, process.ppid),
     priority: values.priority,
     allowRefused: values["allow-refused"],
     fresh: values.fresh,
@@ -47,14 +47,21 @@ export async function run(args: string[]): Promise<number> {
   }
 }
 
-/** An agent that gives its pid to its commands keeps it for a detached command; else the nearest agent above. */
-function session(): number {
-  for (const { pidVariable } of AGENTS) {
-    const given = Number(pidVariable && process.env[pidVariable]);
+/**
+ * An agent that gives its pid to its commands keeps it for a detached command; else the nearest agent above.
+ * Every agent counts, whether it has a hook on this system or not: a session without a hook is still a session.
+ */
+export function session(
+  env: NodeJS.ProcessEnv,
+  processes: () => readonly NamedProcess[],
+  parent: number,
+): number {
+  for (const { pidVariable } of EVERY_AGENT) {
+    const given = Number(pidVariable && env[pidVariable]);
     if (given > 0) return given;
   }
-  return sessionOf(namedProcesses(), process.ppid, (path) =>
-    AGENTS.some((agent) => agent.processes.test(path)),
+  return sessionOf(processes(), parent, (path) =>
+    EVERY_AGENT.some((agent) => agent.processes.test(path)),
   );
 }
 

@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
-import { AGENTS, type Agent, hooksFile } from "../adapters/agents/index.ts";
+import { AGENTS } from "../adapters/agents/here.ts";
+import { type Agent, hooksFile } from "../adapters/agents/index.ts";
 import { copiesOf } from "../adapters/hook-file.ts";
 import { uninstallHook } from "../app/uninstall-hook.ts";
 import { noArguments } from "./arguments.ts";

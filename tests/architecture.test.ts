@@ -77,6 +77,12 @@ describe("architecture", () => {
     },
   );
 
+  // Which system this is gets read once, in adapters/system.ts, which tells the rest (platform, onWindows).
+  test.each(files)("$name does not read process.platform", ({ name, source }) => {
+    if (name === "adapters/system.ts") return;
+    expect(source).not.toMatch(/process\.platform/);
+  });
+
   // A list of words that must never appear here; the list is on the machine of whoever keeps it.
   test("no word of the private list appears", async () => {
     const list = join(homedir(), ".menisk", "private-words.txt");
