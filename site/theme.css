@@ -111,8 +111,6 @@
   --page-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --page-shift: 36px;
   --page-rise: 8px;
-  /* A change of language: the old words leave and the new ones come in */
-  --swap-time: 0.15s;
   --rail-width: 190px;
 
   --round-1: 9px;

@@ -57,6 +57,12 @@ describe("site", () => {
     expect(calling.map(({ name }) => name)).toEqual(["transition.ts"]);
   });
 
+  test("a change of language is made at once, with no transition of its own", () => {
+    const own = (name: string) => files.find((one) => one.name === name)?.source ?? "";
+    expect(own("transition.ts")).toContain('INSTANT: readonly Kind[] = ["language"]');
+    expect(own("page.css")).not.toContain('data-change="language"');
+  });
+
   test("a link that leaves the site is made in one place, with its arrow and its own tab", () => {
     // The arrow (`external`) and the tab (`target`) are written in site/dom.ts only.
     const marking = files.filter(

@@ -1718,11 +1718,6 @@ html[data-change="doc"]::view-transition-new(opening) {
   animation: text-in calc(var(--page-time) * 2 / 3) var(--page-ease) calc(var(--page-time) / 3) both;
   mix-blend-mode: normal;
 }
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-}
 @keyframes text-out {
   to {
     opacity: 0;
@@ -1773,21 +1768,6 @@ html[data-change="theme"]::view-transition-new(root) {
   }
 }
 
-/* A language: the old words leave, the new ones come in, where they are. Short. */
-html[data-change="language"]::view-transition-group(*) {
-  animation-duration: var(--swap-time);
-}
-html[data-change="language"]::view-transition-group(root) {
-  animation: none;
-}
-html[data-change="language"]::view-transition-old(root) {
-  animation: text-out calc(var(--swap-time) / 3) ease-in both;
-  mix-blend-mode: normal;
-}
-html[data-change="language"]::view-transition-new(root) {
-  animation: fade-in calc(var(--swap-time) * 2 / 3) ease-out calc(var(--swap-time) / 3) both;
-  mix-blend-mode: normal;
-}
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
