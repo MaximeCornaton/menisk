@@ -31,12 +31,14 @@ if (startTimes([old]).has(old)) {
 const started = Date.now();
 let spawned = 0;
 while (Date.now() - started < SECONDS * 1000) {
-  const wave = Array.from({ length: 32 }, () =>
-    Bun.spawn(["cmd", "/c", COMMAND], { stdout: "ignore", stderr: "ignore" }),
-  );
+  // Each cmd is stopped as soon as it is started (before its first ping ends, so it has no child yet): a few hundred
+  // starts and ends a second, which is what it takes for Windows to come round to the old pid.
+  const wave = Array.from({ length: 64 }, () => Bun.spawn(["cmd", "/c", COMMAND], { stdout: "ignore", stderr: "ignore" }));
   spawned += wave.length;
   const winner = wave.find((child) => child.pid === old);
-  await kill(wave.filter((child) => child !== winner).map((child) => child.pid));
+  const others = wave.filter((child) => child !== winner);
+  for (const child of others) child.kill();
+  await Promise.all(others.map((child) => child.exited));
   if (winner) {
     console.log(`pid ${old} given again after ${spawned} processes, ${Date.now() - started} ms`);
     writeFileSync(ready, `winner ${winner.pid}`);
