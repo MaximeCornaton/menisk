@@ -94,7 +94,7 @@ export const en = {
       ],
       [
         "for next time",
-        "Its heaviest moment is written down, so the next estimate is right. A check that passed is not run again on the same files for a day.",
+        "Its heaviest moment is written down, so the next estimate is right. With your own rules, a check that passed can even be skipped on the same files for a day.",
       ],
     ],
   },

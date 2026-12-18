@@ -8,7 +8,7 @@ The short version is in the [README](../README.md). This page has the rest.
 - `~/.claude/settings.json` (Claude Code) and `~/.codex/hooks.json` (Codex), each only when its folder exists: one hook, a `PreToolUse` hook on `Bash`, added to what is there. Every other setting
   and hook keeps its value and its order (spacing, indentation and line ends are kept too, but only the values and
   their order are promised). The hook is counted as present only when its group matches `Bash`; if your settings turn
-  all hooks off (`disableAllHooks`), the message says so. A copy of the file is saved beside it first (`settings.json.menisk-<time>`),
+  all hooks off (`disableAllHooks`), the message says so. A copy of the file is saved beside it first (`settings.json.menisk-<time>`; it keeps the file's mode, and holds what the file held, `env` secrets included),
   and running `menisk install` again changes nothing. A file that is not valid JSON or not UTF-8, that cannot be written back with the same values, that is a link or that
   sits in a linked folder, is left alone, and the message says what to add by hand. Without either agent, the hook is skipped and the queue still works.
 - `~/.menisk/`: the queue, the history, an index of your token usage, and your rules if you write some. Created when
@@ -20,7 +20,7 @@ there. Running the install line again replaces the program in one step, and jobs
 ## What the removal does
 
 `menisk uninstall` takes back exactly that hook, after saving a copy of the settings, and tells you how to delete the
-rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no data by itself.
+copies it kept (it lists them, with the `rm` line) and the rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no data by itself.
 
 ## The commands, in detail
 
@@ -38,7 +38,7 @@ rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no
     estimate  4.0 GB, from its rule, not measured enough yet
     lane      large
     limit     30 min
-    pass      kept, not run again on the same content
+    pass      not kept
 
     $ menisk history                     # the last 24 hours (--days up to 7): waits, run times, estimates
     Last 24 hours: 3 commands ran, 0 not run because they had passed
@@ -52,8 +52,9 @@ rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no
 
 `menisk run` also takes `--timeout MIN`, `--cost GB`, `--priority`, `--allow-refused` and `--fresh`. A job starts when
 the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder, and
-what the machine can take is computed from its memory and its cores: there is nothing to set. A check that passed
-(a type-check, a lint) is not run again on the same files for a day; `--fresh` runs it anyway.
+what the machine can take is computed from its memory and its cores: there is nothing to set. A check that your own rule
+marks `cached` and that passed is not run again on the same files for a day; `--fresh` runs it anyway. No general
+rule does: Menisk cannot know what else your check reads (generated files, installed packages, tool versions).
 
 ## Your own rules
 
@@ -84,7 +85,7 @@ before the general ones:
 | `repositoryHas` | Optional. Applies only in a repository whose top folder holds this path. |
 | `cost` | GB the command needs, until it has been measured enough. |
 | `timeout` | Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped. |
-| `cached` | Whether it is a check, whose pass is kept when the command is direct. |
+| `cached` | Whether it is a check, whose pass is kept for a day when the command is direct. Only your rules can say so: the key is what git holds, so say it only of a check that reads nothing else. |
 | `refused` | Optional. `unless-allowed` (`--allow-refused` runs it) or `always`. |
 
 A rule file that is wrong stops every job with a message that names the rule.

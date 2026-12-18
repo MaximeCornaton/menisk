@@ -191,6 +191,10 @@ its own: `heavyCommands` asks the queue's rules and history.
 - In doubt the command passes. Claude Code ignores every exit code but 2, so
   the setting turns any failure into 1, also that of an older or a broken binary. The
   database is opened for reading and waited for 50 ms, and Claude Code gives up after 2 seconds.
+- A store that cannot be written or read is a system that cannot answer. A folder that is read-only
+  (the sandbox of an agent), a file that is not a database or is corrupt, raise `Unsupported`
+  (`src/adapters/database.ts`): the hook lets everything pass, and `menisk run` runs the command beside
+  the queue with one line that says why. A busy database is not that: it is asked again.
 - It runs before every Bash call, so code is loaded only by the command that needs it (`src/cli/main.ts`, and
   `--splitting` in the `build` script): about 15 ms for most lines, 40 ms for one that holds a direct command.
 
@@ -199,9 +203,10 @@ its own: `heavyCommands` asks the queue's rules and history.
 The same check on the same content runs once: a second caller waits for the first, and a pass is kept for one
 day. `--fresh` runs it anyway, and a check that fails takes its pass back. Three conditions, all allow lists:
 
-- Its rule says it is a check (`cached`). The general rules look at the command, never at any other word of
-  the line: `pnpm lint` is a check, `pnpm lint-prod-db`, `bun scripts/lint.ts` and `vitest run src/lint` are
-  not. `tsc` and `tsgo` are checks with `--noEmit` only: otherwise they write files.
+- Its rule says it is a check (`cached`). No general rule does, because the key below cannot prove that a check
+  reads nothing else: a stranger's repository never gets a pass it cannot trust. The person's own rules
+  (`~/.menisk/rules.json`) turn it on for a check they know. A rule looks at the command, never at any other
+  word of the line.
 - The command is direct (`isDirect` in `src/domain/command-line.ts`): a known checker or script runner, with or
   without `env`, no shell anywhere, no option that moves it (`-C`, `--cwd`, `--dir`, `--prefix`), no path
   outside of where it runs, no argument that holds a whole command. Anything else runs each time.

@@ -110,7 +110,7 @@ export const fr: Text = {
       ],
       [
         "pour la prochaine",
-        "Son moment le plus lourd est noté, donc la prochaine estimation sera juste. Un contrôle réussi n’est pas relancé sur les mêmes fichiers pendant un jour.",
+        "Son moment le plus lourd est noté, donc la prochaine estimation sera juste. Avec vos propres règles, un contrôle réussi peut même être sauté sur les mêmes fichiers pendant un jour.",
       ],
     ],
   },

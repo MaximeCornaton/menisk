@@ -1,23 +1,63 @@
 import { Database, SQLiteError } from "bun:sqlite";
-import { mkdirSync, statSync } from "node:fs";
+import { accessSync, constants, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
+import { Unsupported } from "./no-answer.ts";
 
 /** Opens a local database, shared by several processes and readable by its owner only. */
 export function openDatabase(path: string, schema: string): Database {
-  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const db = new Database(path, { strict: true });
-  db.run("pragma busy_timeout = 10000");
-  // Exclusive from the start: a lock that has to grow may fail at once instead of waiting. The switch
-  // to the WAL journal is such a lock, so the first two jobs of a new machine could not both open it.
-  db.transaction(() => db.run(schema)).exclusive();
-  return db;
+  let db: Database | undefined;
+  try {
+    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    db = new Database(path, { strict: true });
+    db.run("pragma busy_timeout = 10000");
+    // Exclusive from the start: a lock that has to grow may fail at once instead of waiting. The switch
+    // to the WAL journal is such a lock, so the first two jobs of a new machine could not both open it.
+    db.transaction(() => db?.run(schema)).exclusive();
+    return db;
+  } catch (error) {
+    db?.close();
+    throw asUnsupported(error);
+  }
+}
+
+/** Turns what makes the queue unusable for good into `Unsupported`; any other error stays as it is. */
+export function asUnsupported(error: unknown): unknown {
+  return unusable(error) ? new Unsupported(`the queue cannot be used (${codeOf(error)})`) : error;
+}
+
+/** No history to read yet, but none can be written either: the first `menisk run` would fail. */
+export function refuseUnwritable(path: string): void {
+  try {
+    accessSync(dirname(path), constants.W_OK);
+  } catch (error) {
+    if (codeOf(error) === "ENOENT") return; // a new machine: the first run makes the folder
+    throw asUnsupported(error);
+  }
+}
+
+/**
+ * Not busy, not deleted: this file or folder cannot be written, or is not a database, and will not be
+ * the next time. Whoever asks goes on without the queue, as it does on a system it cannot read.
+ */
+function unusable(error: unknown): boolean {
+  if (isDeleted(error)) return false;
+  return /^(SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH|IOERR|FULL)|EACCES|EROFS|EPERM)/.test(
+    codeOf(error),
+  );
 }
 
 /** Opens it to read only: the file must exist, and nobody waits long for an answer. */
 export function readDatabase(path: string): Database {
-  const db = new Database(path, { readonly: true, strict: true });
-  db.run("pragma busy_timeout = 50");
-  return db;
+  try {
+    // A folder that cannot be written is one where no job can be queued: nothing to read there.
+    accessSync(dirname(path), constants.W_OK);
+    accessSync(path, constants.W_OK);
+    const db = new Database(path, { readonly: true, strict: true });
+    db.run("pragma busy_timeout = 50");
+    return db;
+  } catch (error) {
+    throw asUnsupported(error);
+  }
 }
 
 /** Another process kept the database for longer than this one waits. */
@@ -44,5 +84,6 @@ export function isDeleted(error: unknown): boolean {
 }
 
 function codeOf(error: unknown): string {
-  return error instanceof SQLiteError ? (error.code ?? "") : "";
+  if (error instanceof SQLiteError) return error.code ?? "";
+  return error instanceof Error && "code" in error ? String(error.code) : "";
 }
