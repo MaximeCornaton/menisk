@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { join } from "node:path";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
 setDefaultTimeout(90_000);
@@ -168,6 +168,24 @@ describe("the signals a command is given", () => {
     const { code } = await machine.result(holder);
     expect({ code, log: machine.logged() }).toEqual({ code: 143, log: ["ready", "int", "term"] });
   });
+
+  test.skipIf(!HAS_TERMINAL_TOOL)(
+    "a terminal is told by the terminal, not by what the streams are",
+    async () => {
+      // At a terminal, `menisk run -- x | cat` has a pipe for its output and a terminal still: v0.2.0 way.
+      const line = `${MAIN} run --cost 1000 -- /bin/sh -c 'echo ready >> $LOG; sleep 3' | cat`;
+      const holder = machine.start(
+        ["python3", join(import.meta.dir, "terminal.py"), "/bin/sh", "-c", line],
+        {
+          input: "typed",
+        },
+      );
+      await until(() => machine.logged().length === 1);
+      expect(containers()).toEqual([]);
+      expect(await running()).toEqual(["large"]);
+      await machine.result(holder);
+    },
+  );
 
   test.skipIf(!HAS_TERMINAL_TOOL)("are typed on a terminal, which keeps its own way", async () => {
     const holder = machine.inTerminal("run", ...sh(TRAP));
