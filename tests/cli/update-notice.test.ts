@@ -10,6 +10,10 @@ import { MAIN, TestMachine } from "./machine.ts";
 const NEWER = ((major: string, minor: string) => `${major}.${Number(minor) + 1}.0`)(
   ...(version.split(".") as [string, string]),
 );
+/** A version after NEWER, for a release that came out the next day. */
+const LATER = ((major: string, minor: string) => `${major}.${Number(minor) + 2}.0`)(
+  ...(version.split(".") as [string, string]),
+);
 
 setDefaultTimeout(60_000);
 
@@ -99,12 +103,12 @@ describe("the notice of menisk status, for a person at a terminal", () => {
 
   test("it asks once a day: the second status tells what the first learned, and does not ask", async () => {
     expect((await atTerminal()).output).toContain(LINE(NEWER));
-    say("0.4.0");
+    say(LATER);
     expect((await atTerminal()).output).toContain(LINE(NEWER));
     asked(CHECK_EVERY - 60_000);
     expect((await atTerminal()).output).toContain(LINE(NEWER));
     asked(60_000);
-    expect((await atTerminal()).output).toContain(LINE("0.4.0"));
+    expect((await atTerminal()).output).toContain(LINE(LATER));
   });
 
   test("a question that fails is silent, and is repeated the next day, not at the next status", async () => {
