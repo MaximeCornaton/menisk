@@ -116,17 +116,13 @@ describe("a command in a container", () => {
   });
 
   test("a job inside it does not make a container of its own", async () => {
-    const script = `"$0" run -- /bin/sh -c 'echo in >> $LOG; sleep 60'`;
-    run(
-      "--cost",
-      "1000",
-      "--",
-      "/bin/sh",
-      "-c",
-      script,
-      join(import.meta.dir, "..", "..", "src", "cli", "main.ts"),
-    );
-    await until(() => machine.logged().length === 1);
+    // Its command is started by the `menisk run` of the inner job, not by a guard of its own.
+    const inner = `echo in >> $LOG; ps -o command= -p $PPID >> $LOG; sleep 60`;
+    const script = `"$0" run -- /bin/sh -c '${inner}'`;
+    run("--cost", "1000", "--", "/bin/sh", "-c", script, MAIN);
+    await until(() => machine.logged().length === 2);
+    expect(machine.logged()[1]).not.toContain("__guard");
+    expect(machine.logged()[1]).toContain("run");
     expect(containers()).toHaveLength(1);
   });
 

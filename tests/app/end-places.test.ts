@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, thisProcess } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { freePlaces, stopLeftBehind, watchContainers } from "../../src/app/end-places.ts";
@@ -129,6 +130,14 @@ describe("a job with a container", () => {
     store = new QueueStore(":memory:");
     const id = withContainer(1);
     expect([...(await watchContainers(store)).keys()]).toEqual([id]);
+  });
+
+  test("holds what cannot be read: not told is not none", async () => {
+    const id = withContainer(1);
+    const unreadable = () => {
+      throw new NoAnswer("not told");
+    };
+    expect([...(await watchContainers(store, unreadable)).entries()]).toEqual([[id, true]]);
   });
 
   test("holds its place while it has members, even without the process that watched it", async () => {

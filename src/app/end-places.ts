@@ -31,13 +31,16 @@ export async function stopLeftBehind(store: QueueStore, { grace } = PATIENCE): P
  * Asks each container whose wrapper and guard are both gone what it holds. Nothing is stopped: the one
  * that watched it without a break is gone, and a stop by a number could name a stranger.
  */
-export async function watchContainers(store: QueueStore): Promise<Held> {
+export async function watchContainers(
+  store: QueueStore,
+  members: typeof membersOf = membersOf,
+): Promise<Held> {
   const jobs = store.transaction(() => followed(store, new Map()));
   const held = new Map<number, boolean>();
   for (const { job, alive } of jobs) {
     if (!job.container || alive.wrapper || alive.command) continue;
     try {
-      held.set(job.id, membersOf(job.container, job).length > 0);
+      held.set(job.id, members(job.container, job).length > 0);
     } catch (error) {
       if (!(error instanceof NoAnswer)) throw error;
       // Not told is not "none": its place is held, and asked again at the next sweep.
