@@ -1,6 +1,6 @@
 # Architecture
 
-Menisk fills one machine and one Claude subscription to the limit, and never over it.
+Menisk fills one machine to its limit, never over it, and shows where your tokens go.
 
 > [!NOTE]
 > Read this page before changing anything: it holds the layers, the decisions and their reasons.
