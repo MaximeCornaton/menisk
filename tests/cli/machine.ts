@@ -86,6 +86,8 @@ export class TestMachine {
   rows<T>(sql: string): T[] {
     const db = new Database(join(this.home, ".menisk", "queue.db"), { readonly: true });
     try {
+      // A program writes at the same time: reading waits for it, as a program of Menisk does.
+      db.run("pragma busy_timeout = 5000");
       return db.query<T, []>(sql).all();
     } finally {
       db.close();
