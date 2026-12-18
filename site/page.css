@@ -706,6 +706,168 @@ figcaption b {
   display: none;
 }
 
+/* Trial looks of this section, chosen by ?hood=a|b|c on the page */
+.home #hood .place {
+  transition:
+    translate var(--quick),
+    filter var(--quick);
+}
+.home #hood .badge,
+.home #hood .badge-edge {
+  display: none;
+}
+.home #hood[data-look] .badge,
+.home #hood[data-look] .badge-edge {
+  display: block;
+}
+.home #hood[data-look] .dot {
+  display: none;
+}
+.home #hood .badge {
+  fill: var(--ink);
+  transition: fill var(--quick);
+}
+.home #hood .badge-edge {
+  fill: var(--soft);
+}
+.home #hood .step.now .badge {
+  fill: var(--orange);
+}
+.home #hood .step.now .badge-edge {
+  fill: var(--orange-edge);
+}
+.home #hood[data-look] .place.lit {
+  translate: 0 -4px;
+  filter: drop-shadow(0 8px 14px color-mix(in srgb, var(--orange) 45%, transparent));
+}
+.home #hood[data-look] li b {
+  border-radius: 9px;
+  box-shadow: 0 3px 0 var(--orange-edge);
+}
+
+/* A: alive. What is not on the way is calm; the current line flows; it plays once. */
+@keyframes flow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+.home #hood[data-look="a"] .step:not(.now) {
+  opacity: 0.35;
+}
+.home #hood[data-look="a"] .step.now .arrow {
+  stroke-dasharray: 9 5;
+  animation: flow 0.9s linear infinite;
+}
+.home #hood .replay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--round-2);
+  background: var(--ink);
+  color: var(--paper);
+  font: var(--text-button);
+}
+.home #hood .replay[hidden] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home #hood[data-look="a"] .step.now .arrow {
+    animation: none;
+  }
+}
+
+/* B: night panel. Each column has the colour of a cube. */
+.home #hood[data-look="b"] figure {
+  max-width: 1080px;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--round-3);
+  background: var(--abyss);
+  box-shadow: var(--shadow);
+}
+.home #hood[data-look="b"] figcaption {
+  bottom: var(--space-4);
+  left: var(--space-4);
+}
+.home #hood[data-look="b"] .zone {
+  stroke-width: 1.5;
+}
+.home #hood[data-look="b"] .zone.agent {
+  fill: color-mix(in srgb, var(--violet) 16%, var(--abyss));
+  stroke: var(--violet);
+  filter: drop-shadow(0 0 16px color-mix(in srgb, var(--violet) 40%, transparent));
+}
+.home #hood[data-look="b"] .zone.menisk {
+  fill: color-mix(in srgb, var(--brand) 26%, var(--abyss));
+  stroke: var(--sky);
+  filter: drop-shadow(0 0 16px color-mix(in srgb, var(--brand) 70%, transparent));
+}
+.home #hood[data-look="b"] .zone.machine {
+  fill: color-mix(in srgb, var(--orange) 14%, var(--abyss));
+  stroke: var(--orange);
+  filter: drop-shadow(0 0 16px color-mix(in srgb, var(--orange) 40%, transparent));
+}
+.home #hood[data-look="b"] .zone.files {
+  fill: color-mix(in srgb, var(--night) 40%, var(--abyss));
+  stroke: var(--line);
+}
+.home #hood[data-look="b"] .place .edge {
+  fill: var(--abyss);
+}
+.home #hood[data-look="b"] .place.agent .face {
+  fill: color-mix(in srgb, var(--violet) 32%, var(--abyss));
+}
+.home #hood[data-look="b"] .place.hook .face {
+  fill: color-mix(in srgb, var(--brand) 40%, var(--abyss));
+}
+.home #hood[data-look="b"] .place.system .face {
+  fill: color-mix(in srgb, var(--orange) 26%, var(--abyss));
+}
+.home #hood[data-look="b"] .place.queue .face,
+.home #hood[data-look="b"] .place.rules .face {
+  rx: 35px;
+  fill: var(--abyss);
+  stroke: var(--sky);
+  stroke-dasharray: 5 4;
+}
+.home #hood[data-look="b"] .place.queue .title,
+.home #hood[data-look="b"] .place.rules .title {
+  font-family: ui-monospace, Menlo, monospace;
+}
+.home #hood[data-look="b"] .arrow {
+  stroke: var(--soft);
+}
+.home #hood[data-look="b"] .step.now .arrow {
+  stroke: var(--orange);
+}
+
+/* C: the machine is the glass of the first screen, and its water rises while the command runs. */
+.home #hood[data-look="c"] .zone.machine {
+  fill: color-mix(in srgb, var(--glass) 45%, transparent);
+}
+.home #hood[data-look="c"] .wall {
+  stroke: var(--glass-3);
+  stroke-width: 3;
+}
+.home #hood[data-look="c"] .place.system .face,
+.home #hood[data-look="c"] .place.command .face {
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+.home #hood[data-look="c"] .zone.menisk {
+  fill: var(--glass);
+}
+.home #hood[data-look="c"] .step.now .arrow {
+  stroke: var(--brand);
+}
+.home #hood[data-look="c"] .step.now .badge {
+  fill: var(--brand);
+}
+.home #hood[data-look="c"] .step.now .badge-edge {
+  fill: var(--night);
+}
+
 /* Install */
 .home #install .terminal {
   margin-top: var(--space-6);
