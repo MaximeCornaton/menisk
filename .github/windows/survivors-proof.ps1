@@ -85,8 +85,10 @@ try {
 }
 
 Write-Output '--- 3. a launcher that leaves a child, run to its end: nothing outside the job is stopped'
-& $exe run -- cmd /c 'start "" /b powershell -NoProfile -Command Start-Sleep 602 > nul 2>&1 < nul'
-if ($LASTEXITCODE -ne 0) { throw 'the launcher failed' }
+# Output goes to files: a child that holds a pipe of this step would keep the step open, whatever menisk does.
+$three = Start-Process -PassThru -NoNewWindow -FilePath $exe -ArgumentList 'run', '--', 'cmd', '/c', 'start "" /b powershell -NoProfile -Command Start-Sleep 602' -RedirectStandardOutput (Join-Path $env:RUNNER_TEMP 'three.out') -RedirectStandardError (Join-Path $env:RUNNER_TEMP 'three.err')
+if (-not $three.WaitForExit(60000)) { Stop-Process -Id $three.Id -Force; throw 'menisk run did not end within 60 s after its launcher ended' }
+if ($three.ExitCode -ne 0) { throw 'the launcher failed' }
 Start-Sleep 2
 if ((Processes 'powershell.exe' 'Start-Sleep 602').Count -ne 1) { throw 'the child the launcher left is not alive' }
 if ((Held) -ne 0) { throw 'the place of a command that ended is still held' }
