@@ -25,6 +25,7 @@ export const fr: Text = {
     lead: "Menisk pèse chaque commande et la lance quand il y a la place. Sinon, elle attend.",
     worksWith: "Compatible avec",
     on: "sur",
+    once: "Une seule installation par machine, rien dans vos dépôts.",
     systemNames: ["macOS", "Linux"],
     notYet: "Pas encore sur Windows.",
   },
