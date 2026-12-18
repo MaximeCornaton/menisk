@@ -4,10 +4,13 @@ import { docsAt } from "../menu.ts";
 import type { Words } from "../text/words.ts";
 import { showCommand } from "./command.ts";
 
-/** What the installer prints on a Mac, as the README has it. */
+/** The version of the program, put in by site/build.ts from package.json. */
+declare const MENISK_VERSION: string;
+
+/** What the installer of this version prints on a Mac with Claude Code. */
 const PRINTED = [
-  "menisk 0.1.0 (darwin arm64, checksum verified) is in ~/.local/bin",
-  "Added the Menisk hook to ~/.claude/settings.json (copy kept as ~/.claude/settings.json.menisk-20261217192947006).",
+  `menisk ${MENISK_VERSION} (darwin arm64, checksum verified) is in ~/.local/bin`,
+  "Added the Menisk hook to ~/.claude/settings.json.",
   "Try: ~/.local/bin/menisk status",
 ];
 

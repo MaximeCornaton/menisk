@@ -88,6 +88,7 @@
   --space-6: 72px;
   --space-7: 180px;
   --page: 1180px;
+  --install-width: 1000px;
   --margin: 28px;
   /* The docs: the width of a line to read, and of the contents beside it */
   --doc-width: 720px;

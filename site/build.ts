@@ -11,6 +11,12 @@ const built = await Bun.build({
   entrypoints: ["index.html", "404.html", "docs.html"].map((name) => join(import.meta.dir, name)),
   outdir: OUT,
   minify: true,
+  // The version the site shows is the one of the program, read once here.
+  define: {
+    MENISK_VERSION: JSON.stringify(
+      (await Bun.file(join(import.meta.dir, "..", "package.json")).json()).version,
+    ),
+  },
 });
 if (!built.success) {
   for (const log of built.logs) console.error(log);

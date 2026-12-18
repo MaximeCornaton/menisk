@@ -767,7 +767,7 @@ figcaption b {
 #install ul {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: var(--space-4) var(--space-5);
+  gap: var(--space-4);
   margin-top: var(--space-5);
 }
 #install li {
@@ -794,8 +794,10 @@ figcaption b {
   scroll-margin-top: var(--install-landing);
   padding-top: var(--space-6);
 }
-#install .terminal {
-  max-width: 900px;
+/* One column for the whole section: the terminal, the four facts and the link share its edges */
+#install .terminal,
+#install ul {
+  max-width: var(--install-width);
   margin-inline: auto;
 }
 footer {
