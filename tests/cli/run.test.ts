@@ -79,6 +79,8 @@ describe("what stops a job", () => {
     // A signal ends a process with 128 and its number on macOS and Linux, not on Windows.
     const code = await wrapper.exited;
     if (!WINDOWS) expect(code).toBe(143);
+    // Windows closes the job of the command a moment after its parent has ended.
+    await until(() => alive(pids).length === 0);
     expect(alive(pids)).toEqual([]);
   });
 
