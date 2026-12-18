@@ -17,8 +17,47 @@ The short version is in the [README](../README.md). This page has the rest.
 - `~/.menisk/`: the queue, the history, an index of your token usage, and your rules if you write some. Created when
   first used.
 
-Nothing else: no daemon, no network call after the download, no file of yours replaced. Git is used only when it is
-there. Running the install line again replaces the program in one step, and jobs that are running keep theirs.
+Nothing else: no daemon, no file of yours replaced. Git is used only when it is there. The only network calls are
+the download of the install and the two of [Updating](#updating) below. Replacing the program is one step, and jobs that
+are running keep theirs.
+
+## Updating
+
+    $ menisk update
+    Updating menisk: 0.2.0 -> 0.3.0
+    menisk 0.3.0 (darwin arm64, checksum verified) is in ~/.local/bin
+    ...
+
+`menisk update` asks which release is the latest. When yours is it, it says so and downloads nothing. Otherwise it
+fetches `install.sh` of that release over https and runs it with `sh`, which is what the install line does: the
+download, the sha256 check, the placement in `~/.local/bin` and `menisk install` are done by that script and by
+nothing else, so an update has the guarantees of the first install. When the download or the check fails, the
+installed program is untouched and the exit code is not 0. Running the install line again does the same, also when
+`menisk` is not working any more.
+
+`menisk status` tells you when a newer version is out, in one last line:
+
+    menisk 0.3.0 is out (you have 0.2.0): menisk update
+
+Only `status` does this: never the hook, never `menisk run`. At most once a day it asks GitHub for the latest version,
+and remembers the answer and the time in `~/.menisk/queue.db` (the table `update_check`), so the next days it tells
+what it remembers and asks nothing. The question waits 1.5 seconds at most. When it fails (no network, no answer),
+`status` says nothing and the question is asked again the next day, not at the next `status`. Versions are compared
+as [semver](https://semver.org).
+
+What is sent: one `HEAD` request to `https://github.com/MaximeCornaton/menisk/releases/latest`, which answers with a
+redirect to the page of the latest tag; the program reads that address and follows nothing. It sends the standard
+headers of its runtime (`Host`, `Accept`, `Accept-Encoding`, `Connection` and a `User-Agent` of the form `Bun/<version>`)
+and nothing else: no identifier, no token, no cookie, no version of Menisk, no information about your machine. GitHub
+sees your IP address, as for any request to it. It uses no API and no account.
+
+To turn the notice off, set `MENISK_NO_UPDATE_CHECK` to anything (`export MENISK_NO_UPDATE_CHECK=1` in your shell
+profile): `status` then never asks. It is an environment variable and not a line of `rules.json` because that file
+holds what a command is, and a mistake in it stops every job; a notice must not be able to do that. `menisk update`
+does not read it: you asked for it.
+
+`MENISK_BASE_URL` (an `https://` or `file://` address; `http` is refused) points both `menisk update` and the notice at
+another folder, for tests: the files of a release and a `VERSION` file with its number.
 
 ## What the removal does
 
@@ -43,6 +82,7 @@ rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no
     limit     30 min
     pass      not kept
 
+    $ menisk update                      # brings the program to the latest release, or says it is there
     $ menisk history                     # the last 24 hours (--days up to 7): waits, run times, estimates
     Last 24 hours: 3 commands ran, 0 not run because they had passed
       waited 0:00 in the median, 0:00 for 9 in 10

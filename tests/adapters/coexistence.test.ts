@@ -134,3 +134,33 @@ test("a history written before the session table is completed by the new one, an
   old.close();
   fresh.close();
 });
+
+test("the table of the update check is one the old one does not know, and neither touches the other", () => {
+  const old = new OldMenisk(path);
+  const id = old.queue("old task", 10);
+  const fresh = new QueueStore(path);
+  fresh.transaction(() => fresh.saveUpdateCheck(1000, "0.3.0"));
+  fresh.transaction(() => fresh.saveUpdateCheck(2000, null));
+  // The old one runs all of its statements on a file that holds the table.
+  old.start(id, 20);
+  old.finish(id, "old task", 2, true, "content");
+  old.finish(old.queue("old task", 30), "old task", 2, true);
+  expect(old.runs("old task")).toHaveLength(2);
+  expect(fresh.transaction(() => fresh.updateCheck())).toEqual({ askedAt: 2000, latest: "0.3.0" });
+  expect(fresh.transaction(() => fresh.runs("old task"))).toHaveLength(2);
+  old.close();
+  fresh.close();
+});
+
+test("a queue written by the old one only gets the table when the new one asks for it", () => {
+  const old = new OldMenisk(path);
+  old.finish(old.queue("old task", 10), "old task", 2, true);
+  old.close();
+  const fresh = new QueueStore(path);
+  expect(fresh.transaction(() => fresh.updateCheck())).toBeUndefined();
+  fresh.transaction(() => fresh.saveUpdateCheck(5, "1.0.0"));
+  const again = new OldMenisk(path);
+  expect(again.runs("old task")).toHaveLength(1);
+  again.close();
+  fresh.close();
+});

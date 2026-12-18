@@ -60,6 +60,22 @@ const HISTORY = `
   ) strict;
 `;
 
+/**
+ * When the latest version was last asked for, and what was answered: one row, in a table of its own that
+ * an older menisk does not know. Created by the first read or write, in the same transaction.
+ */
+const UPDATE_CHECK = `
+  create table if not exists update_check (
+    id integer primary key check (id = 1), asked_at integer not null, latest text
+  ) strict;
+`;
+
+/** The last time the latest version was asked for; `latest` is the last answer, null when there was none. */
+export interface UpdateCheck {
+  askedAt: number;
+  latest: string | null;
+}
+
 const JOB_COLUMNS = `
   id, pid, born, session, class, task, line, folder, content, priority,
   default_cost as defaultCost, given_cost as givenCost, timeout, queued_at as queuedAt,
@@ -271,6 +287,28 @@ export class QueueStore {
         "select class, lane, outcome, waited, ran, peak, estimate from history where at >= ?",
       )
       .all(since);
+  }
+
+  /** Inside a transaction. */
+  updateCheck(): UpdateCheck | undefined {
+    this.#db.run(UPDATE_CHECK);
+    return (
+      this.#db
+        .query<UpdateCheck, []>("select asked_at as askedAt, latest from update_check")
+        .get() ?? undefined
+    );
+  }
+
+  /** Inside a transaction. A question without an answer keeps the last answer. */
+  saveUpdateCheck(askedAt: number, latest: string | null): void {
+    this.#db.run(UPDATE_CHECK);
+    this.#db
+      .query(
+        `insert into update_check (id, asked_at, latest) values (1, $askedAt, $latest)
+         on conflict (id) do update set asked_at = excluded.asked_at,
+           latest = coalesce(excluded.latest, latest)`,
+      )
+      .run({ askedAt, latest });
   }
 
   #usualRun(task: string): number | null {

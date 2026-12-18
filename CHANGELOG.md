@@ -2,6 +2,18 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+Updating.
+
+- `menisk update` brings the program to the latest release, or says it is the latest. It runs the `install.sh` of
+  that release, so an update has exactly the guarantees of the first install: nothing is downloaded, checked or
+  placed by Menisk itself.
+- `menisk status` tells you in one line when a newer version is out. It asks GitHub at most once a day, for 1.5 seconds
+  at most, never in the hook nor in `menisk run`, and says nothing when it fails. `MENISK_NO_UPDATE_CHECK=1` turns it
+  off. What is sent is in [docs/usage.md](docs/usage.md#updating).
+- `queue.db` gets one table, `update_check`, which an older Menisk does not know and does not need.
+
 ## v0.2.0
 
 More coding agents.
