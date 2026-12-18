@@ -23,7 +23,9 @@ export const fr: Text = {
   hero: {
     title: (machine) => `Votre ${machine} a #.\nVos *agents IA* ne le savent pas.`,
     lead: "Menisk pèse chaque commande et la lance quand il y a la place. Sinon, elle attend.",
-    where: "Pour Claude Code, Codex, Gemini CLI et Copilot CLI, sur macOS et Linux.",
+    worksWith: "Compatible avec",
+    on: "sur",
+    systemNames: ["macOS", "Linux"],
     notYet: "Pas encore sur Windows.",
   },
   how: {

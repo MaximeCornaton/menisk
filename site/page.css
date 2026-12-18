@@ -204,7 +204,7 @@ nav a:focus-visible {
   grid-template-columns: minmax(0, 1fr) 580px;
   gap: var(--space-4);
   align-items: center;
-  padding-top: var(--space-5);
+  padding-top: var(--space-6);
 }
 /* Calm water in the digits: a level that stays, under small waves that drift slowly */
 @keyframes drift {
@@ -250,6 +250,7 @@ nav a:focus-visible {
   margin-top: var(--space-5);
 }
 #hero p.small {
+  max-width: 50ch;
   margin-top: var(--space-3);
   /* Under the first letter of the line, not under the edge of its box */
   padding-left: var(--space-3);

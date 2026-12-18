@@ -14,6 +14,9 @@ export interface Words extends Text {
 }
 
 const TEXTS: Record<Language, Text> = { en, fr };
+/** The agents Menisk serves, by the names their makers give them: the same in every language. */
+export const AGENT_NAMES = ["Claude Code", "Codex", "Gemini CLI", "Copilot CLI"] as const;
+
 /** Each language by its own name. */
 export const LANGUAGES: Record<Language, string> = { en: "English", fr: "Français" };
 
