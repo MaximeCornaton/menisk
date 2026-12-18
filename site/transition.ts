@@ -5,7 +5,7 @@
  *   page      one page of the site for another (the browser does it, `carryGlass` tells it what is the same on both)
  *   doc       one doc for the other, on the docs page: the band stays, the body slides the way the reader goes
  *   theme     day, night or the system: the new light grows from the switch that was pressed
- *   language  the same page in the other language: the new words fade in over the old ones, in place
+ *   language  the same page in the other language: made at once, with no motion (a dip or two texts at once would show)
  * The header and the switches are not part of the moving: each is its own element for the browser. When the browser
  * cannot, or the reader asks for calm, the change is made at once.
  */
@@ -19,13 +19,15 @@ interface Options {
 }
 
 const quiet = matchMedia("(prefers-reduced-motion: reduce)");
+/** The kinds that are made at once, whatever the browser can do: the scroll still follows what was pressed. */
+export const INSTANT: readonly Kind[] = ["language"];
 let current = 0;
 
 /** Makes `update` happen as a change of `kind`. Resolves when it has been made and its motion is over. */
 export async function change(kind: Kind, update: () => void, options: Options = {}): Promise<void> {
   const root = document.documentElement;
-  if (!document.startViewTransition || quiet.matches) {
-    update();
+  if (!document.startViewTransition || quiet.matches || INSTANT.includes(kind)) {
+    inPlace(update, options.from)();
     return;
   }
   const mine = ++current;

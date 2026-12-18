@@ -1,4 +1,4 @@
-import { find, make, offer } from "../dom.ts";
+import { find, make, offer, outside } from "../dom.ts";
 import { LIGHTS, lightNow, shine } from "../light.ts";
 import { docsAt, menu } from "../menu.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
@@ -8,9 +8,9 @@ import { homeOf } from "./header.ts";
 
 /** A link that stays on the site, and one that leaves it (the arrow is drawn by the page). */
 function link(name: string, href: string, leaves = false): HTMLElement {
+  if (leaves) return outside(name, href);
   const one = make("a", name);
   one.setAttribute("href", href);
-  if (leaves) one.classList.add("external");
   return one;
 }
 

@@ -15,6 +15,18 @@ export function make(name: string, ...content: (Node | string)[]): HTMLElement {
 }
 
 /**
+ * A link that leaves the site: the one place that makes one. It wears the arrow (page.css, `.external`) and opens in
+ * a tab of its own, without giving that tab a hold on this one.
+ */
+export function outside(name: string, href: string): HTMLElement {
+  const link = make("a.external", name);
+  link.setAttribute("href", href);
+  link.setAttribute("target", "_blank");
+  link.setAttribute("rel", "noopener noreferrer");
+  return link;
+}
+
+/**
  * Buttons of which one is pressed. `then` hears the choice, the first one included. A click goes through `around` (the
  * choice is `apply`, `button` the one pressed), which lets it be made as a change of view; by default it is made at once.
  */
