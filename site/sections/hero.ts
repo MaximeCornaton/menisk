@@ -39,7 +39,7 @@ function supports(words: Words): HTMLElement {
   const where = `, ${whole(`${on} ${list.format(systemNames)}.`)}`;
   const today = VISITOR.machine === "windows" ? `${where} ${notYet}` : where;
   const [before = "", stressed = "", after = ""] = once.split("*");
-  return make("p.small", ...agents, today, make("br"), before, make("b", stressed), after);
+  return make("p.small", ...agents, today, make("br"), before, make("u", stressed), after);
 }
 
 const readIn = playScene(find("scene"), VISITOR.memory);
