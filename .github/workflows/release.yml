@@ -151,7 +151,7 @@ jobs:
           for ($i = 0; $i -lt 30 -and (Held) -gt 0; $i++) { Start-Sleep 1 }
           if ((Held) -ne 0) { throw "the place was not freed after the last process ended" }
           Write-Output "the tree ended: the place is free"
-      - name: A certificate of its own, trusted, and a server of this folder over https
+      - name: install.ps1 over https, twice, in PowerShell 7 and in Windows PowerShell 5.1, then the hook line in Git Bash
         run: |
           function Run($exe) { & $exe @args; if ($LASTEXITCODE -ne 0) { throw "failed: $exe $args" } }
           New-Item -ItemType Directory served, sums | Out-Null
@@ -164,16 +164,20 @@ jobs:
           Run $openssl req -x509 -newkey rsa:2048 -nodes -keyout "$PWD\key.pem" -out "$PWD\cert.pem" -subj "/CN=127.0.0.1" -days 1 -addext "subjectAltName=IP:127.0.0.1"
           # The machine store, which the runner (an administrator) may write without a question: the user store asks one.
           Import-Certificate -FilePath "$PWD\cert.pem" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
-          Start-Process -FilePath bun -ArgumentList ".github/windows/serve-https.ts served cert.pem key.pem 8443" -RedirectStandardOutput server.log -RedirectStandardError server.err -NoNewWindow
+          # The server lives as long as this step: the runner ends what a step started.
+          $server = Start-Process -PassThru -FilePath bun -ArgumentList ".github/windows/serve-https.ts served cert.pem key.pem 8443" -RedirectStandardOutput server.log -RedirectStandardError server.err -NoNewWindow
           Start-Sleep 3
           Get-Content server.log, server.err -ErrorAction SilentlyContinue
           # The certificate is trusted and the server answers, or this step says why not before the install does.
-          (Invoke-WebRequest -UseBasicParsing https://127.0.0.1:8443/SHA256SUMS).Content
-      - name: install.ps1 over https, twice, then the hook line in Git Bash (PowerShell 7)
-        run: .github/windows/install-proof.ps1 seven
-      - name: The same under Windows PowerShell 5.1
-        shell: powershell
-        run: .github/windows/install-proof.ps1 five
+          Write-Output "the server answers $((Invoke-WebRequest -UseBasicParsing https://127.0.0.1:8443/SHA256SUMS).StatusCode) over a certificate Windows trusts"
+          try {
+            pwsh -NoProfile -File .github/windows/install-proof.ps1 seven
+            if ($LASTEXITCODE -ne 0) { throw "the proof failed under PowerShell 7" }
+            powershell -NoProfile -ExecutionPolicy Bypass -File .github/windows/install-proof.ps1 five
+            if ($LASTEXITCODE -ne 0) { throw "the proof failed under Windows PowerShell 5.1" }
+          } finally {
+            Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: menisk-windows-x64.exe
