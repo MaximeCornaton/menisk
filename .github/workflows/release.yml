@@ -166,7 +166,9 @@ jobs:
           Import-Certificate -FilePath "$PWD\cert.pem" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
           Start-Process -FilePath bun -ArgumentList ".github/windows/serve-https.ts served cert.pem key.pem 8443" -RedirectStandardOutput server.log -RedirectStandardError server.err -NoNewWindow
           Start-Sleep 3
-          Get-Content server.log
+          Get-Content server.log, server.err -ErrorAction SilentlyContinue
+          # The certificate is trusted and the server answers, or this step says why not before the install does.
+          (Invoke-WebRequest -UseBasicParsing https://127.0.0.1:8443/SHA256SUMS).Content
       - name: install.ps1 over https, twice, then the hook line in Git Bash (PowerShell 7)
         run: .github/windows/install-proof.ps1 seven
       - name: The same under Windows PowerShell 5.1

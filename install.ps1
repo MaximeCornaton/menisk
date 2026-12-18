@@ -59,8 +59,8 @@
     try {
       $program = Join-Path $work 'menisk.exe'
       $sums = Join-Path $work 'SHA256SUMS'
-      try { Get-Download "$Base/$Asset" $program } catch { Stop-Install "could not download $Base/$Asset" }
-      try { Get-Download "$Base/SHA256SUMS" $sums } catch { Stop-Install "could not download $Base/SHA256SUMS" }
+      try { Get-Download "$Base/$Asset" $program } catch { Stop-Install "could not download $Base/$Asset ($($_.Exception.Message))" }
+      try { Get-Download "$Base/SHA256SUMS" $sums } catch { Stop-Install "could not download $Base/SHA256SUMS ($($_.Exception.Message))" }
       $want = Get-Content -LiteralPath $sums | ForEach-Object {
         $fields = $_ -split '\s+'
         if ($fields.Count -ge 2 -and $fields[1].TrimStart('*') -eq $Asset) { $fields[0].ToLowerInvariant() }

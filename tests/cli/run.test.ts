@@ -250,15 +250,15 @@ describe("the memory a command needs", () => {
   });
 
   test("a job stopped on request teaches nothing", async () => {
+    // Made of bun, which ends with its wrapper on every system: a `sleep` left behind would keep the place.
+    const command = bun(`${LOG_PID} ${WAIT}`);
     for (let pass = 1; pass <= 3; pass++) {
-      const stopped = machine.menisk("run", ...sh("echo start >> $LOG; sleep 60"));
+      const stopped = machine.menisk("run", "--", ...command);
       await until(() => machine.logged().length === pass);
       stopped.kill("SIGTERM");
       await stopped.exited;
     }
-    expect(await explained(SH, "-c", "echo start >> $LOG; sleep 60")).toContain(
-      "estimate  4.0 GB, from its rule",
-    );
+    expect(await explained(...command)).toContain("estimate  4.0 GB, from its rule");
   });
 });
 

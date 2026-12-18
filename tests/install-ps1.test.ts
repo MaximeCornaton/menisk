@@ -27,8 +27,8 @@ $functions = @(Get-ChildItem function:).Name
 $mine = 'mine', 'before', 'functions', 'failed', 'changed', 'added', 'Error', '_', 'PSItem', 'StackTrace', 'matches', 'LASTEXITCODE'
 $failed = $false
 try { Get-Content -Raw -LiteralPath $env:SCRIPT | Invoke-Expression } catch { $failed = $true }
-$changed = @(Get-Variable | Where-Object { $_.Name -notin $mine -and $before[$_.Name] -ne "$($_.Value)" }).Name
-$added = @((Get-ChildItem function:).Name | Where-Object { $_ -notin $functions })
+$changed = @(Get-Variable | Where-Object { $_.Name -notin $mine -and $before[$_.Name] -ne "$($_.Value)" } | ForEach-Object { $_.Name })
+$added = @(Get-ChildItem function: | ForEach-Object { $_.Name } | Where-Object { $_ -notin $functions })
 @{ failed = $failed; changed = @($changed); added = @($added) } | ConvertTo-Json -Compress
 `;
 
