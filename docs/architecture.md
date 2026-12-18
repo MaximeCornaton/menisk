@@ -102,7 +102,7 @@ own rules. The same test looks for the words listed in `~/.menisk/private-words.
 
 ### Three systems, one port
 
-The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container), and on Windows x64, which is written and not yet tried. Everything it
+The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container), and on Windows x64, which is proven on a GitHub-hosted runner only. Everything it
 asks of the system is the port `System` of `src/domain/system.ts`: every pid, and for a pid its parent, its start,
 its program and its memory; for the machine its memory, its physical cores and its memory pressure; and how to create a process below the screen in priority (`lowPriority`). Nothing else
 differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
@@ -163,7 +163,7 @@ differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the
 Nobody's file is ever replaced, and Menisk holds no preference of anyone.
 
 - `install.ps1` is the same on Windows (PowerShell 5.1 or 7, x64): `menisk.exe` in `%USERPROFILE%\.local\bin`, the same
-  checks and steps, `throw` where install.sh `exit`s (`iex` would close the terminal). Written, not yet tried.
+  checks and steps, `throw` where install.sh `exit`s (`iex` would close the terminal). Run twice on `windows-latest` by the release job.
 - `install.sh` (POSIX sh) is what a stranger runs. It names the program for the system (`uname`), downloads it and
   `SHA256SUMS` from the latest release, checks the sha256, runs the program once (`--version`), renames it into
   `~/.local/bin` (downloaded beside its place, so the rename is on one disk and a running job keeps the file it

@@ -69,7 +69,7 @@ jobs:
             sums/${{ matrix.asset }}.sha256
           if-no-files-found: error
 
-  # Written, not yet tried: no Windows machine has run it. A first run on windows-latest settles it.
+  # Run on windows-latest: build, status, the figures against what Windows says, install.ps1 twice, uninstall.
   build-windows:
     runs-on: windows-latest
     timeout-minutes: 15

@@ -138,19 +138,26 @@ A rule file that is wrong stops every job with a message that names the rule.
 - On a Linux without cgroup v2 the limits of a container cannot be known: `menisk run` starts the command at once
   beside the queue and says so, and the hook lets everything pass.
 - Musl Linux (Alpine) is not supported.
-- Windows is written from Microsoft's documentation and **not yet tried**: no Windows machine has run it, and the
-  release workflow has not had a run on `windows-latest` (the one failure there would tell). What is only written:
+- Windows (x64) is proven on one machine only: the GitHub-hosted `windows-latest` (2 cores, 16 GB). On it, the CI
+  builds `menisk.exe`, runs `status`, `run` and `history`, installs with `install.ps1` twice and uninstalls, and passes
+  the test suite (POSIX-only tests are skipped there). Its release job also compares the memory and the cores Menisk
+  reads with what `Get-CimInstance` says, and the peak it records for a child that holds 500 MB. **Not tried**: a
+  desktop Windows 10 or 11 with Claude Code running the hook, and what follows from it:
   - `install.ps1` (Windows PowerShell 5.1 or 7, x64) puts `menisk.exe` in `%USERPROFILE%\.local\bin`, checked against
     `SHA256SUMS`, then runs `menisk install`. It prints how to add the folder to your PATH and does not change it.
   - The hook is the same line as everywhere. Claude Code on Windows runs its Bash tool and its shell-form hooks in Git
     Bash, so Git for Windows is needed; without it Claude Code has no Bash tool and the hook never fires. Whether Git Bash
-    finds `menisk.exe` for `"$HOME/.local/bin/menisk"` is not proven. Codex documents `%USERPROFILE%\.codex\hooks.json` but not the shell of its hooks on
-    Windows, so Menisk adds none there.
+    finds `menisk.exe` for `"$HOME/.local/bin/menisk"` is not proven. Codex, Gemini CLI and Copilot CLI get no hook on
+    Windows: their documentation does not say which shell runs it.
   - Memory of a process is its private bytes (commit charge), the pressure is the worse of what is left of the physical
     memory and of the commit limit (under a tenth is a warning, under a twentieth critical: judged, not measured).
-  - A command is stopped with `TerminateProcess` on each process of its tree (Windows has no gentler way for a process
-    without a console), so TERM and KILL are the same. A process whose parent has already ended has left the tree and
-    survives. After `cd /c/x` in Git Bash, only the general rules apply: that path is not mapped to `C:\x`.
+  - A command ends with the `menisk run` that started it: Windows closes the children of a process with it, so there is
+    no command left running beside the queue, as there can be on macOS and Linux. A command is stopped with
+    `TerminateProcess` on each process of its tree (Windows has no gentler way for a process without a console), so TERM
+    and KILL are the same, and a command stopped on request leaves no row in `menisk history`. After `cd /c/x` in Git
+    Bash, only the general rules apply: that path is not mapped to `C:\x`.
+  - NTFS has no executable bit: the key of a file in the cache is the mode the file system reports, the same rule
+    everywhere, so changing only the bit on Windows changes nothing.
   - Whether `menisk run -- pnpm test` runs `pnpm.cmd` (Claude Code's documentation says the `.cmd` shims cannot be
     started without a shell) is unknown.
   - Windows on ARM and the PowerShell tool of Claude Code are not covered.
@@ -158,7 +165,7 @@ A rule file that is wrong stops every job with a message that names the rule.
   `wsl.conf` documentation), which is what Menisk reads for the limits of the machine, and the distribution gets half
   of the memory of Windows unless `.wslconfig` says otherwise. Claude Code and Codex then have to run inside WSL, where
   they keep their settings in the distribution's `~/.claude` and `~/.codex`, not in `%USERPROFILE%`; `install.sh` finds
-  them there. Unproven until someone runs it, and the cheapest way for a Windows user before the native program is tried.
+  them there. Unproven until someone runs it.
 - `menisk tokens` counts API prices, not your bill: on a subscription it measures consumption.
 
 ## Work on Menisk

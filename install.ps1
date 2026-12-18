@@ -3,7 +3,7 @@
 #
 #   irm https://github.com/MaximeCornaton/menisk/releases/latest/download/install.ps1 | iex
 #
-# Written, not yet tried on a Windows machine. Everything is a function and the last line starts it: a
+# Run twice on windows-latest by the release job. Everything is a function and the last line starts it: a
 # download cut short runs nothing. A failure is `throw`, never `exit`: `iex` would close the person's terminal.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
