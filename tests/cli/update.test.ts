@@ -1,5 +1,15 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
+import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -7,12 +17,36 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { version } from "../../package.json";
-import { MAIN } from "./machine.ts";
+
+const ROOT = join(import.meta.dir, "..", "..");
+
+/** The program as a release carries it: compiled, so that it is a file that can be where the installer puts it. */
+let compiled: string;
+beforeAll(async () => {
+  compiled = join(mkdtempSync(join(tmpdir(), "menisk-compiled-")), "menisk");
+  const build = Bun.spawn(
+    [
+      "bun",
+      "build",
+      "--compile",
+      "--splitting",
+      "--no-compile-autoload-dotenv",
+      "--no-compile-autoload-bunfig",
+      join(ROOT, "src", "cli", "main.ts"),
+      "--outfile",
+      compiled,
+    ],
+    { cwd: ROOT, stdout: "ignore", stderr: "inherit" },
+  );
+  expect(await build.exited).toBe(0);
+});
+afterAll(() => rmSync(join(compiled, ".."), { recursive: true }));
 
 setDefaultTimeout(60_000);
 
@@ -31,10 +65,17 @@ beforeEach(() => {
   release = join(root, "release");
   mkdirSync(join(home, ".local", "bin"), { recursive: true });
   mkdirSync(release);
-  writeFileSync(installed(), "the installed program", { mode: 0o755 });
+  put(installed());
   publish("0.3.0");
 });
 afterEach(() => rmSync(root, { recursive: true }));
+
+function put(where: string) {
+  copyFileSync(compiled, where);
+  chmodSync(where, 0o755);
+}
+/** The installed program is the one that was put there, byte for byte. */
+const untouched = () => expect(readFileSync(installed()).equals(readFileSync(compiled))).toBe(true);
 
 const installed = () => join(home, ".local", "bin", "menisk");
 
@@ -53,7 +94,11 @@ async function update(
   env: Record<string, string> = { MENISK_BASE_URL: `file://${release}` },
   ...args: string[]
 ) {
-  const child = Bun.spawn([process.execPath, "--no-env-file", MAIN, "update", ...args], {
+  return updateWith(installed(), env, ...args);
+}
+
+async function updateWith(program: string, env: Record<string, string>, ...args: string[]) {
+  const child = Bun.spawn([program, "update", ...args], {
     cwd: root,
     env: { HOME: home, PATH: process.env.PATH ?? "", ...env },
     stdin: "ignore",
@@ -90,7 +135,7 @@ describe("menisk update", () => {
     for (const name of readdirSync(release)) if (name !== "VERSION") rmSync(join(release, name));
     const { output, errors, code } = await update();
     expect([output, errors, code]).toEqual([`menisk ${version} is the latest version.\n`, "", 0]);
-    expect(readFileSync(installed(), "utf8")).toBe("the installed program");
+    untouched();
   });
 
   test("a release older than this program is not installed over it", async () => {
@@ -100,7 +145,7 @@ describe("menisk update", () => {
       `menisk ${version} is ahead of the latest release (0.0.1): nothing to update.\n`,
       0,
     ]);
-    expect(readFileSync(installed(), "utf8")).toBe("the installed program");
+    untouched();
   });
 
   test("a download that fails leaves the installed program untouched, and the exit code says it", async () => {
@@ -114,7 +159,7 @@ describe("menisk update", () => {
     expect(code).toBe(1);
     expect(errors).toContain("menisk install: could not download file://");
     expect(errors).toContain("the installer stopped");
-    expect(readFileSync(installed(), "utf8")).toBe("the installed program");
+    untouched();
     expect(readdirSync(join(home, ".local", "bin"))).toEqual(["menisk"]);
   });
 
@@ -123,7 +168,7 @@ describe("menisk update", () => {
     const { errors, code } = await update();
     expect(code).toBe(1);
     expect(errors).toContain("is not the one published: nothing was installed");
-    expect(readFileSync(installed(), "utf8")).toBe("the installed program");
+    untouched();
   });
 
   test("http is refused, before anything is asked", async () => {
@@ -132,7 +177,7 @@ describe("menisk update", () => {
     });
     expect([output, code]).toEqual(["", 2]);
     expect(errors).toBe("menisk: MENISK_BASE_URL must be an https or a file address\n");
-    expect(readFileSync(installed(), "utf8")).toBe("the installed program");
+    untouched();
   });
 
   test("a release that cannot be read is told as it is, and nothing changes", async () => {
@@ -142,8 +187,45 @@ describe("menisk update", () => {
     expect(errors).toContain("menisk: could not read file://");
     writeFileSync(join(release, "VERSION"), "soon\n");
     const unreadable = await update();
-    expect(unreadable.errors).toContain("names no version Menisk reads (soon)");
-    expect(readFileSync(installed(), "utf8")).toBe("the installed program");
+    expect(unreadable.errors).toContain("names no version Menisk reads");
+    untouched();
+  });
+
+  test("a copy that is not the one the installer manages does not update, and asks nothing", async () => {
+    const elsewhere = join(root, "elsewhere-menisk");
+    put(elsewhere);
+    const { output, errors, code } = await updateWith(elsewhere, {
+      MENISK_BASE_URL: `file://${release}`,
+    });
+    expect([output, code]).toEqual(["", 1]);
+    expect(errors).toContain("is not the one the installer manages");
+    untouched();
+  });
+
+  test("a link to the installed program is the installed program", async () => {
+    const link = join(root, "link-menisk");
+    symlinkSync(installed(), link);
+    expect((await updateWith(link, { MENISK_BASE_URL: `file://${release}` })).code).toBe(0);
+    expect(readFileSync(installed(), "utf8")).toBe(program("0.3.0"));
+  });
+
+  test("a script that is not the installer is never run", async () => {
+    writeFileSync(join(release, "install.sh"), "#!/bin/sh\ntouch $HOME/ran\n");
+    const { output, errors, code } = await update();
+    expect([output, code]).toEqual([`Updating menisk: ${version} -> 0.3.0\n`, 2]);
+    expect(errors).toContain("is not the script Menisk runs: nothing was run");
+    expect(existsSync(join(home, "ran"))).toBe(false);
+    writeFileSync(join(release, "install.sh"), '<html>not found</html>\nmain "$@"\n');
+    expect((await update()).code).toBe(2);
+    untouched();
+  });
+
+  test("what the network said is never printed: a version made of escape sequences is only refused", async () => {
+    writeFileSync(join(release, "VERSION"), "\u001b[31mred\u001b[0m\nmenisk update\n");
+    const { output, errors, code } = await update();
+    expect([output, code]).toEqual(["", 2]);
+    expect(errors).toBe("menisk: the latest release names no version Menisk reads\n");
+    untouched();
   });
 
   test("it takes no argument", async () => {

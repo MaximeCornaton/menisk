@@ -149,7 +149,8 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
 - `menisk update` has no installer of its own. `adapters/release.ts` asks which release is the latest (a `HEAD` on
   `releases/latest`, whose redirect names the tag: no API, no token, nothing sent but the request) and reads files of
   that release, with every redirect kept on https; `adapters/installer.ts` hands the fetched `install.sh` to `sh` and
-  lets its output through. Nothing else downloads, checks or places: the checksum and the rename stay in `install.sh`,
+  lets its output through, but only a script that starts with `#!/bin/sh` and ends with the installer's last line, and only
+  from the program the installer placed (`isPlacedProgram`). Nothing else downloads, checks or places: the checksum and the rename stay in `install.sh`,
   tested once. Another system adds its installer (a script and the way to run it) in `adapters/installer.ts` only.
   The release is `https://github.com/.../releases/latest`, or the folder `MENISK_BASE_URL` names (https or file),
   with a `VERSION` file where GitHub has the redirect: it is what makes both commands testable offline.
@@ -158,7 +159,9 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
   `src/domain/version.ts`. The time and the last answer are one row of `update_check` in `queue.db`: a table of its own,
   created by the first read or write, as `history` is, so an older menisk is not affected
   (`tests/adapters/coexistence.test.ts`). A question that fails counts as asked and keeps the last answer. The
-  question waits 1.5 s and any failure is silent. `MENISK_NO_UPDATE_CHECK` turns it off, read in `cli/update-notice.ts`
+  question waits 1.5 s and any failure is silent. A person at a terminal gets the line and the question;
+  a pipe (an agent) gets neither, and `--json` only the remembered version, because an agent would read "menisk update" as an
+  order. The day is claimed in the transaction that finds it due, before the question. `MENISK_NO_UPDATE_CHECK` turns it off, read in `cli/update-notice.ts`
   only. `tests/architecture.test.ts` checks that no file but `adapters/release.ts` holds network code, and that
   `menisk hook` and `menisk run` cannot reach it.
 - `menisk install` and `menisk uninstall` add and take back one hook, before the shell command, in the file of each

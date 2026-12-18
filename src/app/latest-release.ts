@@ -5,7 +5,7 @@ import { plainVersion } from "../domain/version.ts";
 export async function latestVersion(release: Release, timeout: number): Promise<string> {
   const said = await release.latestVersion(timeout);
   const version = plainVersion(said);
-  if (!version)
-    throw new ReleaseError(`the latest release names no version Menisk reads (${said})`);
+  // What the release said is not echoed: it comes from the network.
+  if (!version) throw new ReleaseError("the latest release names no version Menisk reads");
   return version;
 }

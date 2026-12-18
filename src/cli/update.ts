@@ -1,4 +1,4 @@
-import { INSTALLER } from "../adapters/installer.ts";
+import { INSTALLER, isPlacedProgram } from "../adapters/installer.ts";
 import { releaseOf } from "../adapters/release.ts";
 import { latestVersion } from "../app/latest-release.ts";
 import { isNewer } from "../domain/version.ts";
@@ -13,6 +13,12 @@ const WAIT = 15_000;
 /** Asks which version is the latest, and only when it is newer hands the installer of that release to the shell. */
 export async function update(args: string[]): Promise<number> {
   noArguments("update", args);
+  if (!isPlacedProgram(INSTALLER, process.execPath)) {
+    console.error(
+      `menisk: this program (${process.execPath}) is not the one the installer manages (${INSTALLER.placed()}): update it the way you installed it.`,
+    );
+    return 1;
+  }
   const release = releaseOf(process.env);
   const latest = await latestVersion(release, WAIT);
   if (!isNewer(latest, versionNumber)) {

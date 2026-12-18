@@ -11,13 +11,13 @@ import type { Pressure } from "../domain/queue.ts";
 import { duration, gigabytes } from "./format.ts";
 import { rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
-import { updateNotice } from "./update-notice.ts";
+import { newerThanThis, noticeOf } from "./update-notice.ts";
 
 const LINE_WIDTH = 140;
 
 export const STATUS_HELP = `menisk status [--json]
-  What runs and what waits, in the order it will be served. Once a day it also asks which version is the
-  latest, and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).`;
+  What runs and what waits, in the order it will be served. At a terminal, once a day, it also asks which
+  version is the latest and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).`;
 
 export async function status(args: string[]): Promise<string> {
   const { values } = parseArgs({ args, options: { json: { type: "boolean", default: false } } });
@@ -25,9 +25,13 @@ export async function status(args: string[]): Promise<string> {
   try {
     const report = await queueStatus(store);
     const notice = rulesNotice();
-    const update = await updateNotice(store);
-    if (values.json) return JSON.stringify({ ...report, notice, update });
-    return [render(report), notice, update].filter(Boolean).join("\n");
+    // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
+    const person = process.stdout.isTTY === true && !values.json;
+    const latest = await newerThanThis(store, person);
+    if (values.json) return JSON.stringify({ ...report, notice, newerVersion: latest ?? null });
+    return [render(report), notice, person && latest ? noticeOf(latest) : undefined]
+      .filter(Boolean)
+      .join("\n");
   } finally {
     store.close();
   }

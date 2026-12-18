@@ -83,6 +83,17 @@ describe("architecture", () => {
     },
   );
 
+  // Other roads to the network, or to a file that the reachability below cannot see.
+  test.each(files)("$name has no other road to the network", ({ source }) => {
+    expect(source.match(/\b(?:curl|wget|ssh|scp|telnet)\b/i)?.[0]).toBeUndefined();
+    expect(source.match(/globalThis\s*(?:\[|\.\s*fetch)/)?.[0]).toBeUndefined();
+    expect(
+      source.match(/\bBun\s*\[|\bBun\.\$|\bnew Function\b|\beval\(|\brequire\(/)?.[0],
+    ).toBeUndefined();
+    // A path that is not written in the code is a file the guard cannot follow.
+    expect(source.match(/\bimport\(\s*(?!")/)?.[0]).toBeUndefined();
+  });
+
   const PATHS = new Map(files.map(({ name, source }) => [name, source]));
   /** Every file a file imports, however deep, by static and dynamic imports alike. */
   function reached(start: string): Set<string> {
@@ -121,6 +132,7 @@ describe("architecture", () => {
       .map(({ name }) => name)
       .sort();
     expect(users).toEqual([
+      "adapters/installer.ts",
       "app/latest-release.ts",
       "app/update-notice.ts",
       "cli/for-the-person.ts",

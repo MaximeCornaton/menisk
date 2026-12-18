@@ -289,9 +289,12 @@ export class QueueStore {
       .all(since);
   }
 
-  /** Inside a transaction. */
+  /** Inside a transaction. Reads only: a store that never asked has no table, and this does not make one. */
   updateCheck(): UpdateCheck | undefined {
-    this.#db.run(UPDATE_CHECK);
+    const made = this.#db
+      .query("select 1 from sqlite_master where type = 'table' and name = 'update_check'")
+      .get();
+    if (made === null) return undefined;
     return (
       this.#db
         .query<UpdateCheck, []>("select asked_at as askedAt, latest from update_check")

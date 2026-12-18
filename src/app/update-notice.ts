@@ -8,20 +8,27 @@ import { latestVersion } from "./latest-release.ts";
 export const NOTICE_TIMEOUT = 1500;
 
 /**
- * The newer version to tell of, if one is known. It asks at most once a day, and a question that failed
- * counts as asked: it is repeated the next day, not at every `status`. Store errors reach the caller.
+ * The newer version to tell of, if one is known. With `ask`, it asks at most once a day, and a question that
+ * failed counts as asked: it is repeated the next day, not at every `status`. The day is claimed in the
+ * transaction that finds it due, so two `status` at that moment ask once. Without `ask` it only tells what
+ * is remembered and writes nothing. Store errors reach the caller.
  */
 export async function newerVersion(
   store: QueueStore,
   release: Release,
   current: string,
-  now = Date.now(),
+  { ask, now = Date.now() }: { ask: boolean; now?: number },
 ): Promise<string | undefined> {
-  const last = store.transaction(() => store.updateCheck());
+  const { last, claimed } = store.transaction(() => {
+    const last = store.updateCheck();
+    const claimed = ask && isDue(last?.askedAt ?? null, now);
+    if (claimed) store.saveUpdateCheck(now, null);
+    return { last, claimed };
+  });
   let known = last?.latest ?? null;
-  if (isDue(last?.askedAt ?? null, now)) {
+  if (claimed) {
     const answer = await latestVersion(release, NOTICE_TIMEOUT).catch(() => null);
-    store.transaction(() => store.saveUpdateCheck(now, answer));
+    if (answer !== null) store.transaction(() => store.saveUpdateCheck(now, answer));
     known = answer ?? known;
   }
   return known !== null && isNewer(known, current) ? known : undefined;

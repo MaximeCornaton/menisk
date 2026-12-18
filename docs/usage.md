@@ -29,30 +29,39 @@ are running keep theirs.
     ...
 
 `menisk update` asks which release is the latest. When yours is it, it says so and downloads nothing. Otherwise it
-fetches `install.sh` of that release over https and runs it with `sh`, which is what the install line does: the
+fetches `install.sh` of that release over https and runs it with `/bin/sh`, which is what the install line does: the
 download, the sha256 check, the placement in `~/.local/bin` and `menisk install` are done by that script and by
-nothing else, so an update has the guarantees of the first install. When the download or the check fails, the
-installed program is untouched and the exit code is not 0. Running the install line again does the same, also when
-`menisk` is not working any more.
+nothing else, so an update has the guarantees of the first install. A file that does not start with `#!/bin/sh` and
+end with the last line of the installer is not run. When the installer fails (a download, a checksum), the installed
+program is untouched and the exit code is 1; when the release cannot be reached or read, nothing runs and it is 2.
+`menisk update` only updates the program that the installer placed, `~/.local/bin/menisk` (a link to it counts): any
+other copy, such as one a package manager put elsewhere, is refused with one line, and is updated the way it was
+installed. Running the install line again does the same, also when `menisk` is not working any more. Behind a
+proxy that intercepts TLS, `menisk update` may not trust its certificate (the program carries its own list of
+authorities, not the one of your system): the install line, which uses `curl` and your system, is the fallback.
 
-`menisk status` tells you when a newer version is out, in one last line:
+`menisk status` tells a person when a newer version is out, in one last line:
 
     menisk 0.3.0 is out (you have 0.2.0): menisk update
 
-Only `status` does this: never the hook, never `menisk run`. At most once a day it asks GitHub for the latest version,
-and remembers the answer and the time in `~/.menisk/queue.db` (the table `update_check`), so the next days it tells
-what it remembers and asks nothing. The question waits 1.5 seconds at most. When it fails (no network, no answer),
-`status` says nothing and the question is asked again the next day, not at the next `status`. Versions are compared
-as [semver](https://semver.org).
+That is for the person at a terminal, who decides to update. When `status` runs through a pipe, as an agent runs it,
+it prints no such line and asks nothing, so that an agent never reads "menisk update" as something to do.
+`menisk status --json` never asks either: its `newerVersion` is the version remembered from an earlier day, or `null`.
+Only `status` does this: never the hook, never `menisk run`. At most once a day, at a terminal, it asks GitHub for the
+latest version, and remembers the answer and the time in `~/.menisk/queue.db` (the table `update_check`; two
+`status` at the same moment ask once), so the other times it tells what it remembers and asks nothing. The question
+waits 1.5 seconds at most. When it fails (no network, no answer), `status` says nothing and the question is asked
+again the next day, not at the next `status`. Versions are compared as [semver](https://semver.org).
 
 What is sent: one `HEAD` request to `https://github.com/MaximeCornaton/menisk/releases/latest`, which answers with a
 redirect to the page of the latest tag; the program reads that address and follows nothing. It sends the standard
 headers of its runtime (`Host`, `Accept`, `Accept-Encoding`, `Connection` and a `User-Agent` of the form `Bun/<version>`)
 and nothing else: no identifier, no token, no cookie, no version of Menisk, no information about your machine. GitHub
-sees your IP address, as for any request to it. It uses no API and no account.
+sees your IP address, as for any request to it. It uses no API and no account. What comes back is never printed: a
+version it does not read is only refused.
 
 To turn the notice off, set `MENISK_NO_UPDATE_CHECK` to anything (`export MENISK_NO_UPDATE_CHECK=1` in your shell
-profile): `status` then never asks. It is an environment variable and not a line of `rules.json` because that file
+profile): `status` then never asks and never tells. It is an environment variable and not a line of `rules.json` because that file
 holds what a command is, and a mistake in it stops every job; a notice must not be able to do that. `menisk update`
 does not read it: you asked for it.
 

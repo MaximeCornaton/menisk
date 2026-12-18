@@ -6,13 +6,19 @@ import { versionNumber } from "./version.ts";
 /** Set to anything but nothing, `menisk status` never asks which version is the latest. */
 export const NO_CHECK = "MENISK_NO_UPDATE_CHECK";
 
-/** One line when a newer version is out. Whatever goes wrong is silent: it is a courtesy. */
-export async function updateNotice(store: QueueStore): Promise<string | undefined> {
+/**
+ * The newer version Menisk knows of, undefined when none is or whatever goes wrong: it is a courtesy.
+ * Only a person at a terminal makes it ask the network; the others read what is remembered.
+ */
+export async function newerThanThis(store: QueueStore, ask: boolean): Promise<string | undefined> {
   if (process.env[NO_CHECK]) return undefined;
   try {
-    const latest = await newerVersion(store, releaseOf(process.env), versionNumber);
-    return latest && `menisk ${latest} is out (you have ${versionNumber}): menisk update`;
+    return await newerVersion(store, releaseOf(process.env), versionNumber, { ask });
   } catch {
     return undefined;
   }
 }
+
+/** The line for a person: they decide to update, so only they are told what to type. */
+export const noticeOf = (latest: string) =>
+  `menisk ${latest} is out (you have ${versionNumber}): menisk update`;

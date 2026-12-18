@@ -1,3 +1,8 @@
+import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { ReleaseError } from "./release.ts";
+
 /**
  * The one installer of this system, which is also what a stranger runs the first time. Menisk downloads,
  * checks and places nothing itself: it hands the script of the latest release to the shell and lets
@@ -7,17 +12,42 @@
 export interface Installer {
   /** The file of a release that holds it. */
   asset: string;
-  /** Runs the script as `curl ... | sh` does, in this environment; its exit code. */
+  /** Where it puts the program. */
+  placed(): string;
+  /** Runs the script as the install line does, in this environment; its exit code. */
   run(script: string): Promise<number>;
 }
 
+/** What install.sh is: its first line and its last, so that a page that is not it is never run. */
+const FIRST_LINE = "#!/bin/sh";
+const LAST_LINE = 'main "$@"';
+
 export const INSTALLER: Installer = {
   asset: "install.sh",
-  run: (script) =>
-    Bun.spawn(["sh"], {
+  placed: () => join(homedir(), ".local", "bin", "menisk"),
+  run: (script) => {
+    const lines = script.trimEnd().split("\n");
+    if (lines[0] !== FIRST_LINE || lines.at(-1) !== LAST_LINE)
+      throw new ReleaseError(
+        "the installer of the release is not the script Menisk runs: nothing was run",
+      );
+    return Bun.spawn(["/bin/sh"], {
       env: process.env,
       stdin: new Blob([script]),
       stdout: "inherit",
       stderr: "inherit",
-    }).exited,
+    }).exited;
+  },
 };
+
+/** Whether the running program is the one the installer places and replaces: a copy elsewhere is not its to touch. */
+export function isPlacedProgram(installer: Installer, running: string): boolean {
+  const real = (path: string) => {
+    try {
+      return realpathSync(path);
+    } catch {
+      return path;
+    }
+  };
+  return real(running) === real(installer.placed());
+}
