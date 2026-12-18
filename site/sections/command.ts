@@ -1,8 +1,8 @@
 import { make } from "../dom.ts";
+import { INSTALL_SCRIPT } from "../repository.ts";
 import type { Words } from "../text/words.ts";
 
-const INSTALL =
-  "curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh";
+const INSTALL = `curl -fsSL ${INSTALL_SCRIPT} | sh`;
 /** It breaks after a slash, never inside a word. */
 const inPieces = () => INSTALL.split(/(?<=[^/]\/)(?!\/)/).flatMap((piece) => [piece, make("wbr")]);
 const COPIED_FOR = 1600;

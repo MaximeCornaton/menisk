@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
 import { outside } from "../site/dom.ts";
 import { docsAt, menu } from "../site/menu.ts";
+import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
 import { simulate } from "../site/simulation.ts";
 import { en } from "../site/text/en.ts";
 import { addressIn, wordsIn } from "../site/text/words.ts";
@@ -149,5 +151,104 @@ describe("site", () => {
       for (const { folder, job } of running) ran.add(`${folder} ${job.command}`);
     }
     expect(ran.size).toBe(10);
+  });
+});
+
+// What crawlers and link previews read: they run no JavaScript, so it is checked in the built HTML.
+describe("site metadata", () => {
+  const DIST = join(ROOT, "site", "dist");
+  // The pages are the ones the build makes now, not the ones a build left behind.
+  const made = Bun.spawnSync(["bun", join(ROOT, "site", "build.ts")], { stderr: "pipe" });
+  if (!made.success) throw new Error(made.stderr.toString());
+  const built = readdirSync(DIST, { recursive: true, encoding: "utf8" }).filter((name) =>
+    name.endsWith("index.html"),
+  );
+  const pages = built.map((name) => {
+    const html = readFileSync(join(DIST, name), "utf8");
+    const one = (pattern: RegExp) => html.match(pattern)?.[1] ?? "";
+    return {
+      name,
+      folder: name.split("/")[0] ?? "",
+      html,
+      lang: one(/<html lang="([^"]+)"/),
+      title: one(/<title>([^<]+)<\/title>/),
+      description: one(/<meta name="description" content="([^"]+)"/),
+      canonical: one(/<link rel="canonical" href="([^"]+)"/),
+      image: one(/<meta property="og:image" content="([^"]+)"/),
+    };
+  });
+
+  test("the build made the pages", () => {
+    expect(pages.length).toBe(allPages().length);
+  });
+
+  test.each(pages)("$name has its language, title, description and canonical address", (page) => {
+    const language = page.folder === "fr" ? "fr" : "en";
+    expect(page.lang).toBe(language);
+    expect(page.title).not.toBe("");
+    expect(page.description).not.toBe("");
+    if (!page.name.includes("docs"))
+      expect(page.description).toBe(wordsIn(language).meta.description);
+    expect(page.canonical.startsWith(SITE)).toBe(true);
+    expect(page.html).toContain(
+      `<meta property="og:locale" content="${language === "fr" ? "fr_FR" : "en_US"}">`,
+    );
+  });
+
+  test.each(pages)("$name names its alternates, its card and its Open Graph fields", (page) => {
+    for (const hreflang of ["en", "fr", "x-default"])
+      expect(page.html).toContain(`<link rel="alternate" hreflang="${hreflang}" href="${SITE}`);
+    expect(page.image).toBe(`${SITE}${IMAGE.file}`);
+    expect(existsSync(join(DIST, IMAGE.file))).toBe(true);
+    for (const field of ["og:title", "og:description", "og:url", "og:image:alt", "og:site_name"])
+      expect(page.html).toContain(`<meta property="${field}" content="`);
+    expect(page.html).toContain('<meta property="og:image:width" content="1280">');
+    expect(page.html).toContain('<meta property="og:image:height" content="640">');
+    expect(page.html).toContain('<meta name="twitter:card" content="summary_large_image">');
+    expect(page.html).toContain('<meta name="twitter:image" content="');
+  });
+
+  test("a title belongs to one page of a language", () => {
+    for (const folder of ["en", "fr"]) {
+      const titles = pages.filter((page) => page.folder === folder).map((page) => page.title);
+      expect(new Set(titles).size).toBe(titles.length);
+    }
+  });
+
+  test("the home pages describe the application in structured data", () => {
+    for (const page of pages.filter(
+      (one) => one.name.endsWith("index.html") && !one.name.includes("docs"),
+    )) {
+      const json =
+        page.html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1] ?? "";
+      expect(JSON.parse(json)).toMatchObject({
+        "@type": "SoftwareApplication",
+        name: "Menisk",
+        operatingSystem: "macOS, Linux",
+        applicationCategory: "DeveloperApplication",
+        offers: { price: 0 },
+        downloadUrl: INSTALL_SCRIPT,
+        codeRepository: SOURCE,
+        url: page.canonical,
+      });
+    }
+  });
+
+  test("the sitemap lists every page and robots.txt points to it", () => {
+    const map = readFileSync(join(DIST, "sitemap.xml"), "utf8");
+    const listed = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map((one) => one[1]);
+    expect(listed.sort()).toEqual(
+      allPages()
+        .map(({ kind, language }) => addressOfPage(kind, language))
+        .sort(),
+    );
+    expect(listed.sort()).toEqual(pages.map((page) => page.canonical).sort());
+    expect(readFileSync(join(DIST, "robots.txt"), "utf8")).toContain(`Sitemap: ${SITE}sitemap.xml`);
+  });
+
+  test("the page of a missing address is not indexed", () => {
+    expect(readFileSync(join(DIST, "404.html"), "utf8")).toContain(
+      '<meta name="robots" content="noindex">',
+    );
   });
 });

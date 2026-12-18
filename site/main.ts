@@ -14,6 +14,7 @@ import { carryGlass } from "./transition.ts";
 function speak(language: Language): void {
   const words = wordsIn(language);
   document.documentElement.lang = language;
+  document.title = words.meta.title;
   for (const show of [showHeader, showHero, showHow, showMemory, showHood, showInstall])
     show(words);
   showFooter(words, words.footer, (chosen) => {
