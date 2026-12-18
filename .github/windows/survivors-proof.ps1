@@ -40,39 +40,48 @@ Processes 'powershell.exe' 'Start-Sleep 600' | ForEach-Object { Stop-Process -Id
 if (-not (Wait-Until 30 { (Held) -eq 0 })) { throw 'the place was not freed after the last process ended' }
 Write-Output 'the tree ended: the place is free'
 
-Write-Output '--- 2. the pid of the ended cmd is given again: the place is still held by powershell, and the newcomer is left alone'
-$run = Start-Tree 601 '--timeout 0.2'
+Write-Output '--- 2. the pid of the ended cmd is held by another process, which has a child of its own: the place is still held, and neither is touched'
+# The limit is 4 minutes: the search for a process that gets the old pid takes as long as Windows needs.
+$run = Start-Tree 601 '--timeout 4'
+$jobStart = Get-Date
 $old = (Processes 'cmd.exe' 'Start-Sleep 601')[0].ProcessId
 Stop-Process -Id $run.Id -Force
-Start-Sleep 3
-if ((Processes 'cmd.exe' 'Start-Sleep 601').Count -ne 0) { throw 'cmd lived on' }
+if (-not (Wait-Until 20 { (Processes 'cmd.exe' 'Start-Sleep 601').Count -eq 0 })) { throw 'cmd lived on' }
 if ((Processes 'powershell.exe' 'Start-Sleep 601').Count -ne 1) { throw 'the grandchild did not outlive menisk.exe' }
-# Processes that live until stopped, started by the thousand until one of them has the pid of the cmd that ended.
-$newcomer = $null
-$batches = 0
-while (-not $newcomer -and $batches -lt 25) {
-  $batch = 1..40 | ForEach-Object { Start-Process -PassThru -WindowStyle Hidden -FilePath cmd -ArgumentList '/c', 'ping -n 900 127.0.0.1 > nul' }
-  $batches++
-  $newcomer = $batch | Where-Object { $_.Id -eq $old } | Select-Object -First 1
-  $others = @($batch | Where-Object { $_.Id -ne $old } | ForEach-Object { '/PID'; $_.Id })
-  & taskkill /F /T @others 2>&1 | Out-Null
-  $batch | ForEach-Object { $_.Dispose() }
+$ready = Join-Path $env:RUNNER_TEMP 'reuse-ready'
+$stop = Join-Path $env:RUNNER_TEMP 'reuse-stop'
+Remove-Item $ready, $stop -ErrorAction SilentlyContinue
+$helper = Start-Process -PassThru -NoNewWindow -FilePath bun -ArgumentList ".github/windows/reuse-pid.ts $old $ready $stop"
+try {
+  if (-not (Wait-Until 170 { Test-Path $ready })) { throw 'the search for the pid did not end' }
+  $said = Get-Content $ready
+  Write-Output "search for pid ${old}: $said"
+  if ($said -eq 'none') { throw "no process was given the pid $old of the ended cmd" }
+  # Another process holds the pid; its own child (powershell, 604) is started three seconds after it.
+  if ($said -like 'winner*' -and -not (Wait-Until 30 { (Processes 'powershell.exe' 'Start-Sleep 604').Count -eq 1 })) { throw 'the newcomer did not start its child' }
+  $holder = Get-CimInstance Win32_Process -Filter "ProcessId = $old"
+  if (-not $holder) { throw "nothing holds the pid $old" }
+  $child = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $old")
+  Write-Output "pid ${old} is held by '$($holder.CommandLine)', which has $($child.Count) child(ren)"
+  $held = Held
+  Write-Output "the place is still held: $held place(s)"
+  if ($held -lt 1) { throw 'the place was freed because the pid of its cmd is another process now: the survivor was dropped' }
+
+  # The limit passes; the next look at the queue stops what the run left behind, which is powershell 601 and no other.
+  $wait = ($jobStart.AddMinutes(4).AddSeconds(5) - (Get-Date)).TotalSeconds
+  if ($wait -gt 0) { Start-Sleep -Seconds ([int][math]::Ceiling($wait)) }
+  & $exe status | Out-Null
+  if (-not (Wait-Until 30 { (Processes 'powershell.exe' 'Start-Sleep 601').Count -eq 0 })) { throw 'what the run left was not stopped at its limit' }
+  if (-not (Wait-Until 30 { (Held) -eq 0 })) { throw 'the place was not freed once the survivor was stopped' }
+  if (-not (Get-CimInstance Win32_Process -Filter "ProcessId = $old")) { throw 'the process that holds the old pid was stopped: it never belonged to the job' }
+  if (@(Get-CimInstance Win32_Process -Filter "ParentProcessId = $old").Count -ne $child.Count) { throw 'a child of the process that holds the old pid was stopped: it never belonged to the job' }
+  if ($said -like 'winner*' -and (Processes 'powershell.exe' 'Start-Sleep 604').Count -ne 1) { throw 'the child of the newcomer was stopped' }
+  Write-Output 'the survivor was stopped at its limit; the process that holds the old pid and its children were not touched'
+} finally {
+  New-Item -ItemType File -Path $stop -Force | Out-Null
+  $helper | Wait-Process -Timeout 20 -ErrorAction SilentlyContinue
+  Processes 'powershell.exe' 'Start-Sleep 604' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
-if (-not $newcomer) { throw "no process was given the pid $old of the ended cmd after $($batches * 40) processes" }
-Write-Output "pid $old given again within $($batches * 40) processes: a new cmd holds it, with its own child"
-if (-not (Wait-Until 20 { (Get-CimInstance Win32_Process -Filter "ParentProcessId = $old" | Measure-Object).Count -ge 1 })) { throw 'the newcomer has no child' }
-$child = (Get-CimInstance Win32_Process -Filter "ParentProcessId = $old")[0].ProcessId
-if ((Held) -lt 1) { throw 'the place was freed because its cmd pid is now another process: the survivor was dropped' }
-Write-Output "the newcomer $old and its child $child live; the place is still held: $(Held) place(s)"
-# The limit (0.2 minute) passes, and the next look at the queue stops what was left behind: powershell, only.
-Start-Sleep 14
-& $exe status | Out-Null
-if (-not (Wait-Until 30 { (Processes 'powershell.exe' 'Start-Sleep 601').Count -eq 0 })) { throw 'what the run left was not stopped at its limit' }
-if (-not (Wait-Until 30 { (Held) -eq 0 })) { throw 'the place was not freed once the survivor was stopped' }
-if (-not (Get-CimInstance Win32_Process -Filter "ProcessId = $old")) { throw 'the newcomer with the old pid was stopped: it never belonged to the job' }
-if (-not (Get-CimInstance Win32_Process -Filter "ProcessId = $child")) { throw "the child $child of the newcomer was stopped: it never belonged to the job" }
-Write-Output 'the survivor was stopped at its limit, the newcomer and its child were not touched'
-& taskkill /F /T /PID $old 2>&1 | Out-Null
 
 Write-Output '--- 3. a launcher that leaves a child, run to its end: nothing outside the job is stopped'
 & $exe run -- cmd /c 'start "" /b powershell -NoProfile -Command Start-Sleep 602'
