@@ -565,11 +565,11 @@ export const architecture: Doc = {
                 },
                 {
                   term: "`disallowedTools`",
-                  text: "Avec les serveurs MCP qu’un agent n’utilise pas : les noms de leurs outils quittent son contexte. 1 300 noms pesaient 9 400 jetons à chaque appel.",
+                  text: "Avec les serveurs MCP qu’un agent n’utilise pas : les noms de leurs outils quittent son contexte. 1 300 noms pesaient 9 400 jetons à chaque appel.",
                 },
                 {
                   term: "`omitClaudeMd: true`",
-                  text: "Et un prompt qui dit quelles règles lire avant de toucher à un dépôt. Les règles et l’index de mémoire pesaient 13 000 jetons à chaque appel.",
+                  text: "Et un prompt qui dit quelles règles lire avant de toucher à un dépôt. Les règles et l’index de mémoire pesaient 13 000 jetons à chaque appel.",
                 },
               ],
             },

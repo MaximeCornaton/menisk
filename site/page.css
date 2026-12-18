@@ -1436,15 +1436,18 @@ footer .page {
 .facts > .lead {
   margin-top: var(--space-1);
 }
+/* One column of names for the whole list, as wide as its longest name: every value starts on the same line */
 .facts dl {
   display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
   gap: var(--space-2);
   margin-top: var(--space-3);
 }
 .facts dl > div {
   display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
-  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line);
@@ -1462,6 +1465,10 @@ footer .page {
 }
 .facts dd code {
   color: var(--ink);
+}
+/* A name is never cut in the middle of a setting */
+.facts dt code {
+  white-space: nowrap;
 }
 
 .chips {
@@ -1501,14 +1508,15 @@ footer .page {
 .more[open] > summary {
   border-bottom: 1px solid var(--line);
 }
-.more > :not(summary) {
+/* The inside of a fold keeps its own margin, whatever block it holds */
+#docs-text .more > :not(summary) {
   margin: var(--space-3);
 }
 .more .facts dl > div {
   border: 0;
   padding: var(--space-1) 0;
 }
-.more .doc-text {
+#docs-text .more .doc-text {
   max-width: none;
 }
 
@@ -1608,9 +1616,16 @@ footer .page {
   .split {
     gap: var(--space-3);
   }
+  .facts dl,
   .facts dl > div {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .facts dl > div {
     gap: var(--space-1);
+  }
+  .facts dt code {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .layers {
     margin-left: var(--space-4);
