@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import {
   chmodSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { slashed } from "../words.ts";
 import { MAIN, TestMachine } from "./machine.ts";
@@ -112,28 +115,37 @@ describe("menisk install", () => {
   });
 
   // git often sets HOME to a folder of its own: Git Bash reads $HOME from it, so the program is looked for there.
+  // `~` is the profile in PowerShell: a folder below it is told with `~`, one outside it is told whole.
   test.skipIf(!WINDOWS)(
-    "the program is looked for in $HOME, which is not the profile",
+    "the program is looked for in $HOME, which is not the profile, and told where it is",
     async () => {
       claude("{}\n");
-      const githome = join(machine.home, "githome");
-      mkdirSync(githome, { recursive: true });
-      const profileFolder = join(machine.home, ".local", "bin");
-      const homeFolder = join(githome, ".local", "bin");
-      const env = { HOME: githome };
-      expect(
-        (await menisk("install", `${homeFolder}${delimiter}${BARE_PATH}`, env)).output,
-      ).toContain(words(machine.home).inPath);
-      const lacking = await menisk("install", `${profileFolder}${delimiter}${BARE_PATH}`, env);
-      expect(lacking.output).toContain("is not in your PATH");
-      expect(lacking.output).toContain(slashed(homeFolder));
-      // `~` is the profile in PowerShell: a folder outside it is printed whole, so that what is printed is where it is.
-      expect(lacking.output).not.toContain("~/.local/bin");
-      expect(lacking.output).toContain(`Try: '${slashed(join(homeFolder, "menisk.exe"))}' status`);
-      const bye = await menisk("uninstall", BARE_PATH, env);
-      expect(bye.output).toContain(
-        `To delete the program: Remove-Item '${slashed(join(homeFolder, "menisk.exe"))}'`,
-      );
+      const inside = join(machine.home, "githome");
+      const outside = mkdtempSync(join(tmpdir(), "menisk-githome-"));
+      try {
+        mkdirSync(inside, { recursive: true });
+        const profileFolder = join(machine.home, ".local", "bin");
+        for (const githome of [inside, outside]) {
+          const homeFolder = join(githome, ".local", "bin");
+          const env = { HOME: githome };
+          const shown = githome === inside ? "~/githome/.local/bin" : `'${slashed(homeFolder)}'`;
+          const program =
+            githome === inside
+              ? "~/githome/.local/bin/menisk.exe"
+              : `'${slashed(join(homeFolder, "menisk.exe"))}'`;
+          expect(
+            (await menisk("install", `${homeFolder}${delimiter}${BARE_PATH}`, env)).output,
+          ).toContain(`${shown} is in your PATH.`);
+          const lacking = await menisk("install", `${profileFolder}${delimiter}${BARE_PATH}`, env);
+          expect(lacking.output).toContain(`${shown} is not in your PATH`);
+          expect(lacking.output).toContain(`Try: ${program} status`);
+          expect(lacking.output).not.toContain("~/.local/bin");
+          const bye = await menisk("uninstall", BARE_PATH, env);
+          expect(bye.output).toContain(`To delete the program: Remove-Item ${program}`);
+        }
+      } finally {
+        rmSync(outside, { recursive: true, force: true });
+      }
     },
   );
 
