@@ -148,8 +148,9 @@ A rule file that is wrong stops every job with a message that names the rule.
     `%USERPROFILE%`. The program is checked against
     `SHA256SUMS`, then runs `menisk install`. It prints how to add the folder to your PATH and does not change it.
   - The hook is the same line as everywhere. Claude Code on Windows runs its Bash tool and its shell-form hooks in Git
-    Bash, so Git for Windows is needed; without it Claude Code has no Bash tool and the hook never fires. Whether Git Bash
-    finds `menisk.exe` for `"$HOME/.local/bin/menisk"` is not proven. Codex, Gemini CLI and Copilot CLI get no hook on
+    Bash, so Git for Windows is needed; without it Claude Code has no Bash tool and the hook never fires. The release job runs the
+    installed hook line through Git Bash on windows-latest (with `HOME` set apart from `USERPROFILE`), and it denies as it
+    should; a real desktop with Claude Code is untried. Codex, Gemini CLI and Copilot CLI get no hook on
     Windows: their documentation does not say which shell runs it.
   - Memory of a process is its private bytes (commit charge), the pressure is the worse of what is left of the physical
     memory and of the commit limit (under a tenth is a warning, under a twentieth critical: judged, not measured).
