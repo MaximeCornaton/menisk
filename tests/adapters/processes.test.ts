@@ -76,6 +76,8 @@ describe("what the system tells is what ps tells", () => {
       (pid) =>
         pid &&
         before.get(pid) === after.get(pid) &&
+        // A parent that cannot be opened (the System process) is told as 0.
+        (process.platform !== "win32" || after.get(pid) !== 0) &&
         (process.platform !== "win32" || byPid.has(byPid.get(pid)?.parent ?? 0)),
     );
     expect(lasting.length).toBeGreaterThan(3);
@@ -114,7 +116,9 @@ describe("what the system tells is what ps tells", () => {
     expect(self).toEqual({
       pid: process.pid,
       parent: process.ppid,
-      path: realpathSync(process.execPath),
+      path: realpathSync(process.execPath)
+        .replaceAll("\\", "/")
+        .replace(/\.exe$/i, ""),
     });
   });
 });
@@ -130,7 +134,8 @@ describe("memoryOf", () => {
       const memory = memoryOf(processes(), root.pid);
       return memory > 0.19 && memory;
     });
-    expect(held).toBeLessThan(0.5);
+    // A bun holds some 200 MB of its own on Windows: what counts is that nothing is counted twice.
+    expect(held).toBeLessThan(1);
     const [holder = 0] = treeOf(root.pid);
     expect(memoryOf(processes(), holder)).toBeGreaterThan(0.19);
     await stopTree(identified(root), 1000);

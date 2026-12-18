@@ -3,7 +3,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
-import { SH } from "../children.ts";
+import { bun, forShell, parentOf, SH, WAIT } from "../children.ts";
 import { until } from "../until.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -24,6 +24,10 @@ afterEach(() => machine.stop());
 
 const run = (...args: string[]) => machine.result(machine.menisk("run", ...args));
 const sh = (script: string) => ["--", SH, "-c", script];
+/** A command made of bun, for what needs no shell: it writes its pid in the log, then waits. */
+const LOG_PID = `require("node:fs").appendFileSync(process.env.LOG, process.pid + "\\n");`;
+const waiting = (...children: string[]) => ["--", ...bun(`${LOG_PID} ${parentOf(...children)}`)];
+const WINDOWS = process.platform === "win32";
 const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid));
 
 describe("what passes through", () => {
@@ -38,7 +42,8 @@ describe("what passes through", () => {
   });
 
   test("the code of a command killed by a signal, and of one that does not exist", async () => {
-    expect((await run(...sh("kill -9 $$"))).code).toBe(137);
+    // Windows has no signal to be killed by, and no code that says so.
+    if (!WINDOWS) expect((await run(...sh("kill -9 $$"))).code).toBe(137);
     expect((await run("--", "no-such-command")).code).toBe(127);
   });
 
@@ -65,12 +70,15 @@ describe("what stops a job", () => {
   });
 
   test("stopping the wrapper stops the whole tree", async () => {
-    const script = "sleep 60 & echo $! >> $LOG; sh -c 'echo $$ >> $LOG; sleep 60; true' & wait";
-    const wrapper = machine.menisk("run", ...sh(script));
-    const pids = await until(() => machine.logged().length === 2 && machine.logged().map(Number));
+    // The command, a child of it, and a child of that child: three that wait.
+    const child = `${LOG_PID} ${parentOf(`${LOG_PID} ${WAIT}`)}`;
+    const wrapper = machine.menisk("run", ...waiting(child));
+    const pids = await until(() => machine.logged().length === 3 && machine.logged().map(Number));
     expect(alive(pids)).toEqual(pids);
     wrapper.kill("SIGTERM");
-    expect(await wrapper.exited).toBe(143);
+    // A signal ends a process with 128 and its number on macOS and Linux, not on Windows.
+    const code = await wrapper.exited;
+    if (!WINDOWS) expect(code).toBe(143);
     expect(alive(pids)).toEqual([]);
   });
 
@@ -114,30 +122,37 @@ describe("the place of a job", () => {
     expect((await large())?.waiting).toEqual([]);
   });
 
+  // On macOS and Linux the command outlives its wrapper, and keeps its place. On Windows it ends
+  // with it: the system that starts a process there puts it in a job that closes with its parent.
+  const place = () =>
+    machine.status().then(({ lanes }) => lanes.find((one) => one.lane === "large"));
+
   test("a wrapper killed outright leaves its place to the command it started", async () => {
-    const holder = machine.menisk("run", "--cost", "1000", ...sh("echo $$ >> $LOG; exec sleep 60"));
+    const holder = machine.menisk("run", "--cost", "1000", ...waiting());
     const [orphan = 0] = await until(() => machine.logged().length === 1 && machine.logged());
-    const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
     // The memory of the command is told once its place is recorded.
-    while (!(await large())?.running[0]?.used) await Bun.sleep(50);
+    while (!(await place())?.running[0]?.used) await Bun.sleep(50);
     holder.kill("SIGKILL");
     await holder.exited;
-    expect(await large()).toMatchObject({ running: [{ estimate: 1000 }] });
-    process.kill(Number(orphan), "SIGKILL");
+    if (WINDOWS) {
+      await until(() => alive([Number(orphan)]).length === 0);
+    } else {
+      expect(await place()).toMatchObject({ running: [{ estimate: 1000 }] });
+      process.kill(Number(orphan), "SIGKILL");
+    }
     expect((await run("--cost", "1000", ...sh("true"))).code).toBe(0);
-    expect(await large()).toMatchObject({ running: [], waiting: [] });
+    expect(await place()).toMatchObject({ running: [], waiting: [] });
   });
 
   test("that command is stopped at its time limit, and the next job starts", async () => {
-    const script = "echo $$ >> $LOG; sleep 60 & echo $! >> $LOG; wait";
-    const holder = machine.menisk("run", "--cost", "1000", "--timeout", "0.05", ...sh(script));
-    const pids = await until(() => machine.logged().length === 2 && machine.logged().map(Number));
+    const holder = machine.menisk("run", "--cost", "1000", "--timeout", "0.05", ...waiting(WAIT));
+    const pids = await until(() => machine.logged().length === 1 && machine.logged().map(Number));
     // Its place is recorded before its memory is told.
     const used = async () => (await machine.status()).lanes[1]?.running[0]?.used;
     while (!(await used())) await Bun.sleep(50);
     holder.kill("SIGKILL");
     await holder.exited;
-    expect(alive(pids)).toEqual(pids);
+    if (!WINDOWS) expect(alive(pids)).toEqual(pids);
     expect((await run("--cost", "1000", ...sh("true"))).code).toBe(0);
     expect(alive(pids)).toEqual([]);
   });
@@ -164,7 +179,7 @@ describe("a job inside a job", () => {
   });
 
   test("does not free the place of its parent", async () => {
-    const script = `"$0" run -- true; echo after >> $LOG; sleep 60`;
+    const script = `"${forShell(process.execPath)}" --no-env-file "$0" run -- true; echo after >> $LOG; sleep 60`;
     machine.menisk("run", "--cost", "1000", "--", SH, "-c", script, MAIN);
     await until(() => machine.logged().length === 1);
     const { lanes } = await machine.status();
@@ -172,7 +187,9 @@ describe("a job inside a job", () => {
   });
 
   test("keeps the refusals and the time limit", async () => {
-    expect((await run("--", MAIN, "run", "--", "suite")).code).toBe(2);
+    expect(
+      (await run("--", process.execPath, "--no-env-file", MAIN, "run", "--", "suite")).code,
+    ).toBe(2);
     expect((await run("--", ...inside("--timeout", "0.01", ...sh("sleep 60")))).code).toBe(124);
   });
 
@@ -285,13 +302,17 @@ describe("the same check on the same content", () => {
     expect(machine.logged()).toHaveLength(2);
   });
 
-  test("a file that cannot be read does not stop the check, whose pass is not kept", async () => {
-    writeFileSync(join(machine.repository, "secret.txt"), "", { mode: 0 });
-    for (let pass = 1; pass <= 2; pass++) {
-      expect(await run(...check())).toEqual({ output: "", errors: "", code: 0 });
-      expect(machine.logged()).toHaveLength(pass);
-    }
-  });
+  // A file the owner cannot read is a POSIX mode: on Windows nothing makes one with the system calls of a test.
+  test.skipIf(WINDOWS)(
+    "a file that cannot be read does not stop the check, whose pass is not kept",
+    async () => {
+      writeFileSync(join(machine.repository, "secret.txt"), "", { mode: 0 });
+      for (let pass = 1; pass <= 2; pass++) {
+        expect(await run(...check())).toEqual({ output: "", errors: "", code: 0 });
+        expect(machine.logged()).toHaveLength(pass);
+      }
+    },
+  );
 
   test("a second caller waits for the run in flight, and takes its pass", async () => {
     const first = run(...check("wait"));

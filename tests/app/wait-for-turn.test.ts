@@ -56,37 +56,41 @@ test("a turn without an answer is said, then asked again", async () => {
   expect(said).toEqual(["the queue is busy, trying again"]);
 });
 
-test.each(["its row", "the whole database"])("a waiter arrives again without %s", async (lost) => {
-  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-  const path = join(folder, "queue.db");
-  const other = new QueueStore(path);
-  // Neither fits beside the other.
-  const large = job({ defaultCost: 1000 });
-  other.transaction(() => other.start(other.add(large), "large", 1000, Date.now()));
+// Windows refuses to delete a file that is open: the database is never lost whole there.
+test.each(process.platform === "win32" ? ["its row"] : ["its row", "the whole database"])(
+  "a waiter arrives again without %s",
+  async (lost) => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const path = join(folder, "queue.db");
+    const other = new QueueStore(path);
+    // Neither fits beside the other.
+    const large = job({ defaultCost: 1000 });
+    other.transaction(() => other.start(other.add(large), "large", 1000, Date.now()));
 
-  const store = new QueueStore(path);
-  const said: string[] = [];
-  const turn = waitForTurn(
-    { job: large, parent: undefined, fresh: false },
-    { store, stopped: new Promise(() => {}), say: (text) => said.push(text) },
-  );
-  await until(() => said.length === 1);
-  const [first] = other.transaction(() => other.waiting());
-  if (lost === "its row") {
-    other.transaction(() => {
-      for (const { id } of other.jobs()) other.remove(id);
-    });
-  } else {
-    rmSync(path);
-  }
+    const store = new QueueStore(path);
+    const said: string[] = [];
+    const turn = waitForTurn(
+      { job: large, parent: undefined, fresh: false },
+      { store, stopped: new Promise(() => {}), say: (text) => said.push(text) },
+    );
+    await until(() => said.length === 1);
+    const [first] = other.transaction(() => other.waiting());
+    if (lost === "its row") {
+      other.transaction(() => {
+        for (const { id } of other.jobs()) other.remove(id);
+      });
+    } else {
+      rmSync(path);
+    }
 
-  expect(await turn).toMatchObject({ outcome: "started" });
-  const running = store.transaction(() => store.running());
-  expect(running).toMatchObject([{ startedAt: expect.any(Number), cost: 1000 }]);
-  expect(running[0]?.id).toBeGreaterThan(first?.id ?? Number.POSITIVE_INFINITY);
-  for (const one of [store, other]) one.close();
-  rmSync(folder, { recursive: true });
-});
+    expect(await turn).toMatchObject({ outcome: "started" });
+    const running = store.transaction(() => store.running());
+    expect(running).toMatchObject([{ startedAt: expect.any(Number), cost: 1000 }]);
+    expect(running[0]?.id).toBeGreaterThan(first?.id ?? Number.POSITIVE_INFINITY);
+    for (const one of [store, other]) one.close();
+    rmSync(folder, { recursive: true });
+  },
+);
 
 test("a stop is heard while nothing answers", async () => {
   const store = new FailsOnce(new NoAnswer("the queue is busy"));

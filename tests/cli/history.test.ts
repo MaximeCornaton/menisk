@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import type { Day } from "../../src/domain/history.ts";
-import { SH } from "../children.ts";
+import { forShell, SH } from "../children.ts";
 import { until } from "../until.ts";
 import { TestMachine } from "./machine.ts";
 
@@ -23,7 +23,7 @@ afterEach(() => machine.stop());
 const run = (...args: string[]) => machine.result(machine.menisk("run", ...args));
 const sh = (script: string) => ["--", SH, "-c", script];
 /** Holds 60 MB for a second: long enough to be measured, whatever the load. */
-const HOLDS = `${process.execPath} -e 'globalThis.h = Buffer.alloc(60 * 1024 ** 2, 1); await Bun.sleep(1000)'`;
+const HOLDS = `"${forShell(process.execPath)}" -e 'globalThis.h = Buffer.alloc(60 * 1024 ** 2, 1); await Bun.sleep(1000)'`;
 const day = async (...args: string[]): Promise<Day> =>
   JSON.parse((await machine.result(machine.menisk("history", "--json", ...args))).output);
 const queueDb = () => join(machine.home, ".menisk", "queue.db");

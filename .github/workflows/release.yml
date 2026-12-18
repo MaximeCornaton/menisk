@@ -97,6 +97,30 @@ jobs:
           Run ".\$env:ASSET" --help
           Run ".\$env:ASSET" status
           Run ".\$env:ASSET" run "--" cmd /c exit 0
+      - name: The figures of the machine, against what Windows itself says
+        run: |
+          function Run($exe) { & $exe @args; if ($LASTEXITCODE -ne 0) { throw "failed: $exe $args" } }
+          $env:USERPROFILE = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "figures")).FullName
+          $json = (& ".\$env:ASSET" status --json) -join "`n"
+          if ($LASTEXITCODE -ne 0) { throw "status --json failed" }
+          Write-Output $json
+          $capacity = ($json | ConvertFrom-Json).capacity
+          $own = bun -e 'import { system } from "./src/adapters/system.ts"; console.log(JSON.stringify(system.hardware()))' | ConvertFrom-Json
+          $windowsMemory = (Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB
+          $windowsCores = (Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfCores -Sum).Sum
+          # The program says what a machine may take; its large lane is 5/8 of the memory (src/domain/machine.ts).
+          $fromStatus = $capacity.large.memory / 0.625
+          Write-Output "Windows says $([math]::Round($windowsMemory, 2)) GB and $windowsCores cores."
+          Write-Output "Menisk says $([math]::Round($own.memory, 2)) GB and $($own.cores) cores; its status implies $([math]::Round($fromStatus, 2)) GB."
+          if ([math]::Abs($own.memory - $windowsMemory) / $windowsMemory -gt 0.05) { throw "the memory differs by more than 5%" }
+          if ([math]::Abs($fromStatus - $windowsMemory) / $windowsMemory -gt 0.05) { throw "the status implies another memory" }
+          if ($own.cores -ne $windowsCores) { throw "the cores differ" }
+          Run ".\$env:ASSET" run "--" bun -e "globalThis.held = Buffer.alloc(500 * 1024 ** 2, 1); await Bun.sleep(4000)"
+          $day = (& ".\$env:ASSET" history --json) -join "`n"
+          Write-Output $day
+          $peak = ($day | ConvertFrom-Json).total.peak.largest
+          Write-Output "The peak Menisk recorded for a child that holds 500 MB: $([math]::Round($peak, 3)) GB."
+          if ($peak -lt 0.45 -or $peak -gt 1.0) { throw "the peak is out of range" }
       - name: Checksum, then install.ps1 twice and uninstall, in a home of its own
         run: |
           function Run($exe) { & $exe @args; if ($LASTEXITCODE -ne 0) { throw "failed: $exe $args" } }

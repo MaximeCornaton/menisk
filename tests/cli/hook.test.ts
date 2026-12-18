@@ -37,7 +37,10 @@ afterEach(() => machine.stop());
 const withMenisk = () => {
   const bin = join(machine.home, "bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "menisk"), "#!/bin/sh\n", { mode: 0o755 });
+  // What the PATH finds on Windows is menisk.exe.
+  writeFileSync(join(bin, process.platform === "win32" ? "menisk.exe" : "menisk"), "#!/bin/sh\n", {
+    mode: 0o755,
+  });
   return `${bin}${delimiter}${process.env.PATH}`;
 };
 const hook = (input: string, env: Record<string, string> = {}) =>

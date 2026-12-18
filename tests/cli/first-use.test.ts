@@ -112,6 +112,8 @@ describe("what a refusal tells an agent to put before the command works from whe
       .hookSpecificOutput.permissionDecisionReason as string;
 
   test("menisk, when the PATH of the hook finds it", async () => {
+    // What the PATH finds on Windows is menisk.exe.
+    if (process.platform === "win32") writeFileSync(join(home, ".local", "bin", "menisk.exe"), "");
     expect(await reason({ PATH: `${join(home, ".local", "bin")}${delimiter}${USEFUL}` })).toEndWith(
       "put menisk run -- before it",
     );

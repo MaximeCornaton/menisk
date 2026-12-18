@@ -81,7 +81,8 @@ describe("contentOf", () => {
     expect(await contentOf("check", empty)).toBeUndefined();
   });
 
-  test("a file that cannot be read: unknown", async () => {
+  // A file the owner cannot read is a POSIX mode: nothing makes one on Windows.
+  test.skipIf(process.platform === "win32")("a file that cannot be read: unknown", async () => {
     writeFileSync(join(root, "secret.txt"), "", { mode: 0 });
     expect(await key()).toBeUndefined();
   });

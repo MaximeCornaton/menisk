@@ -112,7 +112,12 @@ describe("menisk install", () => {
   test("without Claude Code it says so, makes no folder, and the rest works", async () => {
     const { output, code } = await menisk("install");
     expect(code).toBe(0);
-    expect(output).toStartWith("No coding agent was found (no ~/.claude, no ~/.codex)");
+    // Windows has no hook for Codex, so it does not look for it.
+    expect(output).toStartWith(
+      process.platform === "win32"
+        ? "No coding agent was found (no ~/.claude)"
+        : "No coding agent was found (no ~/.claude, no ~/.codex)",
+    );
     expect(readdirSync(machine.home)).not.toContain(".claude");
     expect((await menisk("--version")).output).toStartWith("menisk ");
   });
@@ -136,21 +141,25 @@ describe("menisk install", () => {
     expect(output.split("\n")[0]).toContain("will not run");
   });
 
-  test("a folder it may not write is left alone, with what to add by hand, and the exit is 0", async () => {
-    if (process.getuid?.() === 0) return;
-    claude("{}\n");
-    chmodSync(dirname(settings), 0o500);
-    try {
-      const { output, errors, code } = await menisk("install");
-      expect([errors, code]).toEqual(["", 0]);
-      expect(output.split("\n")[0]).toStartWith(
-        "Left ~/.claude/settings.json as it is, because the system refuses it (EACCES). To use the hook, add this to it by hand: ",
-      );
-    } finally {
-      chmodSync(dirname(settings), 0o755);
-    }
-    expect(readFileSync(settings, "utf8")).toBe("{}\n");
-  });
+  // A folder that nobody may write is a POSIX mode: chmod makes none on Windows.
+  test.skipIf(process.platform === "win32")(
+    "a folder it may not write is left alone, with what to add by hand, and the exit is 0",
+    async () => {
+      if (process.getuid?.() === 0) return;
+      claude("{}\n");
+      chmodSync(dirname(settings), 0o500);
+      try {
+        const { output, errors, code } = await menisk("install");
+        expect([errors, code]).toEqual(["", 0]);
+        expect(output.split("\n")[0]).toStartWith(
+          "Left ~/.claude/settings.json as it is, because the system refuses it (EACCES). To use the hook, add this to it by hand: ",
+        );
+      } finally {
+        chmodSync(dirname(settings), 0o755);
+      }
+      expect(readFileSync(settings, "utf8")).toBe("{}\n");
+    },
+  );
 
   test("a ~/.claude that is a link is left alone like a settings file that is one", async () => {
     mkdirSync(join(machine.home, "dotfiles"));
