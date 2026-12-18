@@ -85,7 +85,7 @@ try {
 }
 
 Write-Output '--- 3. a launcher that leaves a child, run to its end: nothing outside the job is stopped'
-& $exe run -- cmd /c 'start "" /b powershell -NoProfile -Command Start-Sleep 602'
+& $exe run -- cmd /c 'start "" /b powershell -NoProfile -Command Start-Sleep 602 > nul 2>&1 < nul'
 if ($LASTEXITCODE -ne 0) { throw 'the launcher failed' }
 Start-Sleep 2
 if ((Processes 'powershell.exe' 'Start-Sleep 602').Count -ne 1) { throw 'the child the launcher left is not alive' }
