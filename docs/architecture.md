@@ -298,8 +298,7 @@ of `System`).
   Windows. `tests/architecture.test.ts` checks the order in `app/run-job.ts`.
 - The guard does not hold the job's output and errors before it has proved the protocol: it is started through
   `sh -c 'exec ... 4>&1 5>&2 >/dev/null 2>&1'`, so an older menisk that does not know `__guard` prints its help
-  into /dev/null, and the guard gives fds 4 and 5 to the command. If the wrapper has no output or errors open,
-  that start fails and the command runs without a container.
+  into /dev/null, and the guard gives fds 4 and 5 to the command.
 
 ### Known limits
 
