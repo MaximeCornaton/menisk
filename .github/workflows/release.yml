@@ -129,6 +129,36 @@ jobs:
           $peak = ($day | ConvertFrom-Json).total.peak.largest
           Write-Output "The peak Menisk recorded for a child that holds 500 MB: $([math]::Round($peak, 3)) GB."
           if ($peak -lt 0.45 -or $peak -gt 1.2) { throw "the peak is out of range" }
+      - name: The printed PATH advice, run twice on a Path that holds a %VAR% entry
+        run: |
+          $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+          $before = $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+          $kind = if ($null -ne $key.GetValue('Path')) { $key.GetValueKind('Path') } else { 'ExpandString' }
+          try {
+            $home1 = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "pathproof")).FullName
+            $env:USERPROFILE = $home1
+            $env:HOME = $home1
+            $bin = New-Item -ItemType Directory -Path (Join-Path $home1 ".local\bin")
+            Copy-Item ".\$env:ASSET" (Join-Path $bin "menisk.exe")
+            $key.SetValue('Path', 'C:\Tools;%USERPROFILE%\mine', 'ExpandString')
+            $env:PATH = "C:\Windows\System32;C:\Windows"
+            $out = (& (Join-Path $bin "menisk.exe") install) -join "`n"
+            $line = ($out -split "`n" | Where-Object { $_ -match 'new terminal: ' } | Select-Object -First 1)
+            if (-not $line) { throw "no PATH advice was printed: $out" }
+            $advice = $line.Substring($line.IndexOf('new terminal: ') + 'new terminal: '.Length)
+            Write-Output "advice: $advice"
+            1..2 | ForEach-Object { Invoke-Expression $advice }
+            $now = $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+            Write-Output "Path is now: $now"
+            $mine = @($now -split ';' | Where-Object { $_ -like '*.local\bin' })
+            if ($mine.Count -ne 1) { throw "expected one Menisk entry, got $($mine.Count)" }
+            if ($now -notlike '*%USERPROFILE%\mine*') { throw "the %VAR% entry was expanded" }
+            if ($now -notlike '*C:\Tools*') { throw "the other entry was lost" }
+            if ($key.GetValueKind('Path') -ne 'ExpandString') { throw "the Path is not REG_EXPAND_SZ" }
+          } finally {
+            $key.SetValue('Path', $before, $kind)
+            $key.Close()
+          }
       - name: A killed menisk run leaves its tree, and the place stays held until the last process ends
         run: |
           # Windows closes only the first child with its parent: what that child started lives on, outside the queue.
