@@ -83,7 +83,7 @@ describe.each(
       mkdirSync(bin, { recursive: true });
       writeFileSync(join(bin, "menisk"), "#!/bin/sh\n", { mode: 0o755 });
       const passed = await machine.result(
-        machine.start([MAIN, "hook"], {
+        machine.start([process.execPath, "--no-env-file", MAIN, "hook"], {
           input,
           env: { PATH: `${bin}${delimiter}${process.env.PATH}` },
         }),
