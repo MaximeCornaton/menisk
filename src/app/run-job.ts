@@ -2,6 +2,7 @@ import { contentOf } from "../adapters/git.ts";
 import { Unsupported } from "../adapters/no-answer.ts";
 import { identityOf, launch, thisProcess } from "../adapters/processes.ts";
 import type { NewJob, Remembered } from "../adapters/queue-store.ts";
+import { PATIENCE } from "../domain/end-of-place.ts";
 import { elapsed, measured, outcomeOf } from "../domain/history.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
@@ -9,6 +10,7 @@ import { type Environment, limitedCommand, limitedEnvironment } from "../domain/
 import { knownCommand } from "./known-command.ts";
 import { remember } from "./remember.ts";
 import { type Supervised, supervise } from "./supervise.ts";
+import { treeRecorder } from "./tree-recorder.ts";
 import { type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
 
 /** The exit codes a shell gives for a refused command, a time limit and a stop. */
@@ -91,7 +93,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     const identity = identityOf(child.pid);
     if (id !== undefined && identity) store.transaction(() => store.holdFor(id, identity));
   });
-  const result = await supervise(child, job.timeout, stopped);
+  const track = id === undefined ? undefined : treeRecorder(store, id);
+  const result = await supervise(child, job.timeout, stopped, PATIENCE, track);
   const endedAt = Date.now();
   const peak = measured(result.peak);
   await record(say, async () => {

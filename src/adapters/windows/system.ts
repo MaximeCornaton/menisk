@@ -1,14 +1,13 @@
 import { pressureOfRoom, worstOf } from "../../domain/room.ts";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer } from "../no-answer.ts";
-import { coresOf, lowerThan, machineOf, outlivedRoot, programName } from "./parse.ts";
+import { coresOf, lowerThan, machineOf, programName } from "./parse.ts";
 import {
   allPids,
   coreRecords,
   creationTimeOf,
   currentProcess,
   isDenied,
-  namedParentOf,
   parentOf,
   pathOf,
   performance,
@@ -26,21 +25,6 @@ export const windows: System = {
   parentOf,
   // A process that Windows will not open (an elevated command) lives: read as ended, its place would be freed.
   startOf: (pid) => creationTimeOf(pid)?.toString() ?? (isDenied(pid) ? DENIED : undefined),
-  survivorsOf(root) {
-    // Alive, though not ours to read: nothing has ended.
-    // A start that is not a FILETIME names no process of this system.
-    if (!/^\d+$/.test(root.born) || isDenied(root.pid)) return [];
-    const rootBorn = BigInt(root.born);
-    // A process with this pid now is the one that creates its own children, never the root that ended.
-    const holderBorn = creationTimeOf(root.pid);
-    return allPids().filter((pid) => {
-      const named = namedParentOf(pid);
-      return (
-        named !== undefined &&
-        outlivedRoot({ pid: root.pid, born: rootBorn }, holderBorn, named.parent, named.born)
-      );
-    });
-  },
   pathOf: (pid) => programName(pathOf(pid)),
   memoryOf: privateBytesOf,
   lowPriority(command, start) {

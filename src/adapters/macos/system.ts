@@ -13,7 +13,6 @@ export const macos: System = {
   startOf: (pid) => startOf(pid)?.toString(),
   pathOf,
   memoryOf: footprintOf,
-  survivorsOf: () => [],
   lowPriority: lowerWithNice,
   hardware() {
     const cores = sysctlNumber("hw.physicalcpu");

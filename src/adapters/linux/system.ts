@@ -111,7 +111,6 @@ export function linuxAt(root: string): System {
       // count a shared page once for each process that maps it.
       return rollup ?? parseStatus(read(`/proc/${pid}/status`) ?? "");
     },
-    survivorsOf: () => [],
     lowPriority: lowerWithNice,
     hardware() {
       const { memory, cpu } = limits();

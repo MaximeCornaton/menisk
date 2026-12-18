@@ -19,6 +19,15 @@ describe("descendantsOf", () => {
     expect(descendantsOf(TREE, 10).map((one) => one.pid)).toEqual([11, 12, 13]);
   });
 
+  test("a loop, which a parent and a child of one clock tick may form, is followed once", () => {
+    const loop = [
+      { pid: 10, parent: 11 },
+      { pid: 11, parent: 10 },
+      { pid: 12, parent: 11 },
+    ];
+    expect(descendantsOf(loop, 10).map((one) => one.pid)).toEqual([11, 12]);
+  });
+
   test("nothing below a process that is gone", () => {
     expect(descendantsOf(TREE, 99)).toEqual([]);
   });

@@ -50,27 +50,15 @@ export function parentFrom(information: Uint8Array): number {
 
 /**
  * Windows never gives a child to another parent and gives a pid again: the parent a child names is its own
- * only if it was created before it. A parent that cannot be told (ended, or not ours to open) is no parent.
+ * only if it was created before it, or in the same tick of the clock (a child may start as fast as that).
+ * A parent that cannot be told (ended, or not ours to open) is no parent.
  */
 export function parentIfOlder(
   parent: number,
   parentBorn: bigint | undefined,
   born: bigint,
 ): number {
-  return parentBorn !== undefined && parentBorn < born ? parent : 0;
-}
-
-/**
- * A process created by a root that has ended: it names the pid of the root, it started after the root did,
- * and no process holds that pid now (one that does is the creator of its children, never the root).
- */
-export function outlivedRoot(
-  root: { pid: number; born: bigint },
-  holderBorn: bigint | undefined,
-  parent: number,
-  born: bigint,
-): boolean {
-  return holderBorn === undefined && parent === root.pid && born > root.born;
+  return parentBorn !== undefined && parentBorn <= born ? parent : 0;
 }
 
 /** `OpenProcess` fails with this when the process exists and is not ours to open (an elevated one). */

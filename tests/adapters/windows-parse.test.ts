@@ -10,7 +10,6 @@ import {
   MEMORY_COUNTERS,
   machineOf,
   mayBeCut,
-  outlivedRoot,
   PERFORMANCE,
   parentFrom,
   parentIfOlder,
@@ -59,13 +58,13 @@ describe("the parent of a process", () => {
     expect(parentFrom(information)).toBe(4242);
   });
 
-  test("is the parent only if it was created before the child", () => {
+  test("is the parent only if it was created before the child, or in the same tick", () => {
     expect(parentIfOlder(4242, 100n, 200n)).toBe(4242);
+    expect(parentIfOlder(4242, 200n, 200n)).toBe(4242);
   });
 
   test("a pid given again to a later process is no parent", () => {
     expect(parentIfOlder(4242, 300n, 200n)).toBe(0);
-    expect(parentIfOlder(4242, 200n, 200n)).toBe(0);
   });
 
   test("a parent that cannot be told is no parent: it is never taken for one to stop", () => {
@@ -191,25 +190,5 @@ describe("a process that Windows will not open", () => {
     const { system } = await import("../../src/adapters/system.ts");
     expect(system.startOf(4)).toBeDefined();
     expect(system.startOf(2 ** 22 - 4)).toBeUndefined();
-  });
-});
-
-describe("what outlived a root that has ended", () => {
-  const root = { pid: 100, born: 1000n };
-
-  test("is what it created, once the root's pid belongs to nobody", () => {
-    expect(outlivedRoot(root, undefined, 100, 1500n)).toBe(true);
-  });
-
-  test("is not a process that started before the root: the pid was another's then", () => {
-    expect(outlivedRoot(root, undefined, 100, 900n)).toBe(false);
-  });
-
-  test("is not the child of another process that holds the pid now: a pid given again", () => {
-    expect(outlivedRoot(root, 2000n, 100, 2500n)).toBe(false);
-  });
-
-  test("is not a child of another parent", () => {
-    expect(outlivedRoot(root, undefined, 101, 1500n)).toBe(false);
   });
 });

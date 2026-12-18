@@ -38,7 +38,7 @@ describe("jobs", () => {
   test("a job waits, runs, then leaves", () => {
     const id = store.add(job({ priority: true }));
     expect(store.waiting()).toEqual([
-      { ...job({ priority: true }), id, startedAt: null, command: null },
+      { ...job({ priority: true }), id, startedAt: null, command: null, tree: [] },
     ]);
     expect(store.running()).toEqual([]);
 

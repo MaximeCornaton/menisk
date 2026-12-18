@@ -2,15 +2,15 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { realpathSync } from "node:fs";
 import { niced } from "../../src/adapters/nice.ts";
 import {
+  anyLives,
+  identitiesBelow,
   identityOf,
   launch,
   memoryOf,
   namedProcesses,
   processes,
   startTimes,
-  stillRuns,
   stopTree,
-  treeOf as treeOfCommand,
 } from "../../src/adapters/processes.ts";
 import { descendantsOf, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { bun, parentOf, SH, WAIT } from "../children.ts";
@@ -126,13 +126,13 @@ describe("what the system tells is what ps tells", () => {
 });
 
 describe("memoryOf", () => {
-  /** The root allocates 200 MB, has one idle child, and says "ready" once both are in place. */
-  const HOLDER = `Bun.spawn(${JSON.stringify(bun(WAIT))}, { stdout: "ignore" });
-    globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1);
-    console.log("ready");
+  /** The root has one child, which allocates 200 MB and says "ready": its own memory is the root's baseline. */
+  const HOLDER = `Bun.spawn(${JSON.stringify(
+    bun(`globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1); console.log("ready"); ${WAIT}`),
+  )}, { stdout: "inherit" });
     ${WAIT}`;
 
-  test("holds what the whole tree allocates, its root included", async () => {
+  test("holds what the whole tree allocates, below its root too", async () => {
     // What an idle tree of the same shape holds on this system: a bun is some 70 MB, more on Windows.
     const idle = start(parentOf(WAIT));
     await until(() => treeOf(idle.pid).length === 1);
@@ -146,11 +146,11 @@ describe("memoryOf", () => {
     await until(() => treeOf(holder.pid).length === 1);
     await Bun.sleep(500);
     const held = memoryOf(processes(), holder.pid) - baseline;
-    // 200 MB is 0.195 GB, give or take the few MB by which one idle bun differs from another: the root and its
-    // child are each counted once, and nothing else is.
+    // 200 MB is 0.195 GB, give or take the few MB by which one idle bun differs from another. The 200 MB are in
+    // the child: a count of the root alone would find none.
     expect(held).toBeGreaterThan(0.18);
     expect(held).toBeLessThan(0.26);
-    await stopTree(identified(holder), 1000);
+    await stopTree([identified(holder)], 1000);
   });
 
   test("a process that is gone needs nothing", async () => {
@@ -162,29 +162,25 @@ describe("memoryOf", () => {
 
 // Windows closes only the first child with its parent: cmd and powershell are not libuv's, so what they
 // started breaks away from the job and lives on, with a parent that has ended.
-describe.skipIf(process.platform !== "win32")(
-  "a command that has ended and left processes behind",
-  () => {
-    test("still runs, and stopTree reaches what it left", async () => {
-      const root = start(
-        `Bun.spawn(["cmd", "/c", "powershell -NoProfile -Command Start-Sleep 60"], { stdout: "ignore" }); ${WAIT}`,
-      );
-      const [command = 0] = await until(() => {
-        const below = treeOf(root.pid);
-        return below.length >= 2 && below;
-      });
-      const sleeper = treeOf(command)[0] ?? 0;
-      const identity = identified({ pid: command } as Bun.Subprocess);
-      process.kill(root.pid);
-      await until(() => startTimes([command]).size === 0);
-      expect(stillRuns(identity)).toBe(true);
-      expect(treeOfCommand(identity)).toContain(sleeper);
-      await stopTree(identity, 1000);
-      expect(startTimes([sleeper]).size).toBe(0);
-      expect(stillRuns(identity)).toBe(false);
+describe.skipIf(process.platform !== "win32")("what a command that ended leaves", () => {
+  test("is named by pid and start, and stopTree reaches it", async () => {
+    const root = start(
+      `Bun.spawn(["cmd", "/c", "powershell -NoProfile -Command Start-Sleep 60"], { stdout: "ignore" }); ${WAIT}`,
+    );
+    const [command = 0] = await until(() => {
+      const below = treeOf(root.pid);
+      return below.length >= 2 && below;
     });
-  },
-);
+    const sleeper = treeOf(command)[0] ?? 0;
+    const tree = identitiesBelow(processes(), command);
+    process.kill(root.pid);
+    await until(() => startTimes([command]).size === 0);
+    expect(anyLives(tree)).toBe(true);
+    await stopTree(tree, 1000);
+    expect(startTimes([sleeper]).size).toBe(0);
+    expect(anyLives(tree)).toBe(false);
+  });
+});
 
 describe("stopTree", () => {
   test("stops every level", async () => {
@@ -194,7 +190,7 @@ describe("stopTree", () => {
       const below = treeOf(root.pid);
       return below.length === 3 && below;
     });
-    await stopTree(identified(root), 10_000);
+    await stopTree([identified(root)], 10_000);
     expect(startTimes([root.pid, ...tree]).size).toBe(0);
   });
 
@@ -204,7 +200,7 @@ describe("stopTree", () => {
     });
     started.push(root);
     await root.stdout.getReader().read();
-    await stopTree(identified(root), 300);
+    await stopTree([identified(root)], 300);
     const code = await root.exited;
     // A signal ends it on macOS and Linux with 128 and the number of KILL; Windows has no such code.
     if (process.platform !== "win32") expect(code).toBe(137);
@@ -213,7 +209,7 @@ describe("stopTree", () => {
 
   test("never stops another process that was given the same pid", async () => {
     const other = start(WAIT);
-    await stopTree({ pid: other.pid, born: "before" }, 300);
+    await stopTree([{ pid: other.pid, born: "before" }], 300);
     expect(startTimes([other.pid]).size).toBe(1);
   });
 });

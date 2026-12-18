@@ -105,7 +105,7 @@ export function creationTimeOf(pid: number): bigint | undefined {
 }
 
 /** The parent a process names, whether it lives or not, with the time the process was created. One handle serves both. */
-export function namedParentOf(pid: number): { parent: number; born: bigint } | undefined {
+function namedParentOf(pid: number): { parent: number; born: bigint } | undefined {
   return withLive(pid, (handle) => {
     const born = creationOfHandle(handle);
     const information = new Uint8Array(BASIC_INFORMATION.size);

@@ -1,5 +1,12 @@
-import { identityOf, memoryOf, processes, stopTree } from "../adapters/processes.ts";
+import {
+  identitiesBelow,
+  identityOf,
+  memoryOf,
+  processes,
+  stopTree,
+} from "../adapters/processes.ts";
 import { PATIENCE } from "../domain/end-of-place.ts";
+import type { ProcessIdentity } from "../domain/processes.ts";
 import { MINUTE } from "../domain/rule.ts";
 import { within } from "./within.ts";
 
@@ -14,18 +21,22 @@ export type Supervised = End & {
 
 /**
  * Follows a command to its end, or stops its whole process tree at the limit (in minutes) or on
- * request. It always returns, even when the command never ends.
+ * request. It always returns, even when the command never ends. At each look it tells `track` the processes
+ * of the command that live, for the queue to keep: they are what a place belongs to if this one is killed.
  */
 export async function supervise(
   command: Pick<Bun.Subprocess, "pid" | "exited">,
   limit: number,
   stopped: Promise<void>,
   { grace, lastWait } = PATIENCE,
+  track: (tree: readonly ProcessIdentity[]) => void = () => {},
 ): Promise<Supervised> {
   let peak = 0;
   const measure = () => {
     try {
-      peak = Math.max(peak, memoryOf(processes(), command.pid));
+      const all = processes();
+      peak = Math.max(peak, memoryOf(all, command.pid));
+      track(identitiesBelow(all, command.pid));
     } catch {
       // A missed measure is not a reason to lose the job.
     }
@@ -40,7 +51,7 @@ export async function supervise(
     const end = (await within(limit * MINUTE, ends)) ?? { end: "too long" };
     if (end.end !== "exited") {
       const root = identityOf(command.pid);
-      if (root) await stopTree(root, grace);
+      if (root) await stopTree([root], grace);
       await within(lastWait, command.exited);
     }
     return { ...end, peak };
