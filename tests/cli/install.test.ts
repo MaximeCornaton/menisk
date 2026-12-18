@@ -7,7 +7,9 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
+import { deleteData, deleteProgram, PROGRAM_FILE, pathLine } from "../../src/cli/program-words.ts";
+import { slashed } from "../words.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -21,8 +23,12 @@ beforeEach(() => {
 afterEach(() => machine.stop());
 
 const BARE_PATH = "/usr/bin:/bin";
-const menisk = (command: string, path = process.env.PATH ?? BARE_PATH) =>
-  machine.result(machine.start([process.execPath, MAIN, command], { env: { PATH: path } }));
+const menisk = async (command: string, path = process.env.PATH ?? BARE_PATH) => {
+  const done = await machine.result(
+    machine.start([process.execPath, MAIN, command], { env: { PATH: path } }),
+  );
+  return { ...done, output: slashed(done.output), errors: slashed(done.errors) };
+};
 const claude = (text: string) => {
   mkdirSync(dirname(settings), { recursive: true });
   writeFileSync(settings, text);
@@ -36,7 +42,7 @@ describe("menisk install", () => {
     claude(`${before}\n`);
     const { output, errors, code } = await menisk(
       "install",
-      `${machine.home}/.local/bin:${BARE_PATH}`,
+      `${join(machine.home, ".local", "bin")}${delimiter}${BARE_PATH}`,
     );
     const lines = output.trim().split("\n");
     expect([errors, code, lines.length]).toEqual(["", 0, 3]);
@@ -72,14 +78,17 @@ describe("menisk install", () => {
   test("a PATH without ~/.local/bin is told how to add it, and the try uses the full name", async () => {
     claude("{}\n");
     const { output } = await menisk("install", BARE_PATH);
-    expect(output).toContain('export PATH="$HOME/.local/bin:$PATH"');
-    expect(output.trim().split("\n")[2]).toBe("Try: ~/.local/bin/menisk status");
+    expect(output).toContain(slashed(pathLine(false)));
+    expect(output.trim().split("\n")[2]).toBe(slashed(`Try: ${PROGRAM_FILE} status`));
   });
 
   test("a PATH that has it says so", async () => {
     claude("{}\n");
-    const { output } = await menisk("install", `${machine.home}/.local/bin:${BARE_PATH}`);
-    expect(output.split("\n")[1]).toBe("~/.local/bin is in your PATH.");
+    const { output } = await menisk(
+      "install",
+      `${join(machine.home, ".local", "bin")}${delimiter}${BARE_PATH}`,
+    );
+    expect(output.split("\n")[1]).toBe(slashed(pathLine(true)));
   });
 
   test.each([
@@ -169,8 +178,8 @@ describe("menisk uninstall", () => {
       expect.stringMatching(
         /^Removed the Menisk hook from ~\/.claude\/settings.json \(copy kept as /,
       ),
-      "To delete the program: rm ~/.local/bin/menisk",
-      "To delete its queue, history and rules: rm -r ~/.menisk",
+      slashed(deleteProgram),
+      slashed(deleteData),
     ]);
     expect(JSON.parse(readFileSync(settings, "utf8"))).toEqual(JSON.parse(before));
   });

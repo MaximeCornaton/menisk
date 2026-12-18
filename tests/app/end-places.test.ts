@@ -3,6 +3,7 @@ import { identityOf, thisProcess } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { freePlaces, stopLeftBehind } from "../../src/app/end-places.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
+import { bun, WAIT } from "../children.ts";
 import { until } from "../until.ts";
 
 setDefaultTimeout(30_000);
@@ -15,11 +16,9 @@ let command: Bun.Subprocess<"ignore", "pipe">;
 beforeEach(async () => {
   store = new QueueStore(":memory:");
   // Does not stop when asked.
-  command = Bun.spawn([
-    "/bin/sh",
-    "-c",
-    "trap '' TERM; echo ready; while true; do sleep 0.1; done",
-  ]);
+  command = Bun.spawn(bun(`process.on("SIGTERM", () => {}); console.log("ready"); ${WAIT}`), {
+    stdout: "pipe",
+  });
   await command.stdout.getReader().read();
 });
 afterEach(async () => {

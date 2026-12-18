@@ -126,7 +126,8 @@ describe("writing", () => {
     const written = writeClaudeSettings(path, { model: "sonnet", hooks: {} }, file);
     expect(written.kind === "written" && readFileSync(written.copy ?? "", "utf8")).toBe(before);
     expect(readFileSync(path, "utf8")).toBe('{\n    "model": "sonnet",\n    "hooks": {}\n}\n');
-    expect(statSync(path).mode & 0o777).toBe(0o640);
+    // Windows has no permission bits to keep: its files say 666 or 444.
+    if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o640);
     expect(files()).toHaveLength(2);
   });
 
@@ -148,7 +149,7 @@ describe("writing", () => {
       copy: undefined,
     });
     expect(readFileSync(path, "utf8")).toBe('{\n  "a": 1\n}\n');
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(files()).toEqual(["settings.json"]);
   });
 
@@ -207,7 +208,7 @@ describe("writing", () => {
   test("each write has a temporary file of its own, and a failed one leaves none", () => {
     const { file } = readable('{"a": 1}');
     chmodSync(folder, 0o500);
-    if (process.getuid?.() !== 0) {
+    if (process.platform !== "win32" && process.getuid?.() !== 0) {
       expect(() => writeClaudeSettings(path, { a: 2 }, file)).toThrow();
       expect(files()).toEqual(["settings.json"]);
     }

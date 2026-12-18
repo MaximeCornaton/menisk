@@ -3,6 +3,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
+import { SH } from "../children.ts";
 import { until } from "../until.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -22,7 +23,7 @@ beforeEach(() => {
 afterEach(() => machine.stop());
 
 const run = (...args: string[]) => machine.result(machine.menisk("run", ...args));
-const sh = (script: string) => ["--", "/bin/sh", "-c", script];
+const sh = (script: string) => ["--", SH, "-c", script];
 const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid));
 
 describe("what passes through", () => {
@@ -49,9 +50,9 @@ describe("what passes through", () => {
 });
 
 test("jest is told the workers this Mac allows", async () => {
-  const jest = join(machine.repository, "jest");
-  writeFileSync(jest, '#!/bin/sh\necho "$@"\n', { mode: 0o755 });
-  expect((await run("--", jest, "a.test.ts")).output).toBe(
+  const jest = join(machine.repository, "jest.js");
+  writeFileSync(jest, 'console.log(process.argv.slice(2).join(" "));');
+  expect((await run("--", process.execPath, jest, "a.test.ts")).output).toBe(
     `a.test.ts --maxWorkers=${readCapacity().workers}\n`,
   );
 });
@@ -164,7 +165,7 @@ describe("a job inside a job", () => {
 
   test("does not free the place of its parent", async () => {
     const script = `"$0" run -- true; echo after >> $LOG; sleep 60`;
-    machine.menisk("run", "--cost", "1000", "--", "/bin/sh", "-c", script, MAIN);
+    machine.menisk("run", "--cost", "1000", "--", SH, "-c", script, MAIN);
     await until(() => machine.logged().length === 1);
     const { lanes } = await machine.status();
     expect(lanes.map((lane) => lane.running.length)).toEqual([0, 1]);
@@ -230,7 +231,7 @@ describe("the memory a command needs", () => {
       stopped.kill("SIGTERM");
       await stopped.exited;
     }
-    expect(await explained("/bin/sh", "-c", "echo start >> $LOG; sleep 60")).toContain(
+    expect(await explained(SH, "-c", "echo start >> $LOG; sleep 60")).toContain(
       "estimate  4.0 GB, from its rule",
     );
   });

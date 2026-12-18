@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { knownCommand } from "../../src/app/known-command.ts";
 import { addHook } from "../../src/domain/claude-hook.ts";
+import { forShell, SH } from "../children.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 // These tests run real processes, on a machine that may be busy.
@@ -37,7 +38,7 @@ const withMenisk = () => {
   const bin = join(machine.home, "bin");
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, "menisk"), "#!/bin/sh\n", { mode: 0o755 });
-  return `${bin}:${process.env.PATH}`;
+  return `${bin}${delimiter}${process.env.PATH}`;
 };
 const hook = (input: string, env: Record<string, string> = {}) =>
   machine.result(
@@ -135,12 +136,14 @@ describe("the settings of Claude Code", () => {
       writeFileSync(program, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
     }
     const line = command;
-    return machine.result(machine.start(["/bin/sh", "-c", line], { input: call("npx tsc") }));
+    return machine.result(machine.start([SH, "-c", line], { input: call("npx tsc") }));
   }
 
   test("call the hook before each Bash command, and wait 2 seconds at most", async () => {
     expect([matcher, type, timeout]).toEqual(["Bash", "command", 2]);
-    const { output, code } = await withProgram(`exec "${MAIN}" "$@"`);
+    const { output, code } = await withProgram(
+      `exec "${forShell(process.execPath)}" --no-env-file "${forShell(MAIN)}" "$@"`,
+    );
     expect([JSON.parse(output).hookSpecificOutput.permissionDecision, code]).toEqual(["deny", 0]);
   });
 

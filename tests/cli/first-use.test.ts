@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { HOOK_COMMAND } from "../../src/domain/claude-hook.ts";
+import { bun, forShell, SH } from "../children.ts";
 import { MAIN } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -18,14 +19,18 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true }));
 
 /** The program of the install: the sources, started as the installed one is. */
-function put(where: string, program = `exec "${process.execPath}" --no-env-file "${MAIN}" "$@"`) {
+function put(
+  where: string,
+  program = `exec "${forShell(process.execPath)}" --no-env-file "${forShell(MAIN)}" "$@"`,
+) {
   const file = join(where, ".local", "bin", "menisk");
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, `#!/bin/sh\n${program}\n`, { mode: 0o755 });
   mkdirSync(join(where, ".claude"), { recursive: true });
 }
 
-const USEFUL = "/usr/bin:/bin";
+// On Windows the shell is Git Bash, which is found where the PATH says.
+const USEFUL = process.platform === "win32" ? (process.env.PATH ?? "") : "/usr/bin:/bin";
 async function run(
   program: string[],
   {
@@ -50,7 +55,7 @@ async function run(
 }
 const menisk = (args: string[], options = {}) =>
   run([process.execPath, "--no-env-file", MAIN, ...args], options);
-const sh = (line: string, options = {}) => run(["/bin/sh", "-c", line], options);
+const sh = (line: string, options = {}) => run([SH, "-c", line], options);
 const call = (command: string) =>
   JSON.stringify({ cwd: root, tool_name: "Bash", tool_input: { command } });
 const denial = (output: string) => JSON.parse(output).hookSpecificOutput.permissionDecision;
@@ -68,13 +73,23 @@ describe("from the install to the first refusal, on a home where nothing has eve
     const noGit = { PATH: "/nonexistent" };
     const hook = await menisk(["hook"], { input: call("pnpm type-check"), env: noGit });
     expect([hook.errors, hook.code, denial(hook.output)]).toEqual(["", 0, "deny"]);
-    const ran = await menisk(["run", "--", "/bin/echo", "ok"], { env: noGit });
+    const ran = await menisk(["run", "--", ...bun('console.log("ok")')], { env: noGit });
     expect([ran.errors, ran.code, ran.output]).toEqual(["", 0, "ok\n"]);
   });
 });
 
 describe("the line of the settings, whatever the home is called", () => {
-  test.each(["a b", "a'b", 'a"b', "a(b)", "a$b", "a&b", "a;b", "a`b"])(
+  // A double quote cannot be in the name of a folder on Windows.
+  test.each([
+    "a b",
+    "a'b",
+    ...(process.platform === "win32" ? [] : ['a"b']),
+    "a(b)",
+    "a$b",
+    "a&b",
+    "a;b",
+    "a`b",
+  ])(
     "a home named %p: the program is reached, and the line never refuses by itself",
     async (name) => {
       const at = join(root, name);
@@ -97,7 +112,7 @@ describe("what a refusal tells an agent to put before the command works from whe
       .hookSpecificOutput.permissionDecisionReason as string;
 
   test("menisk, when the PATH of the hook finds it", async () => {
-    expect(await reason({ PATH: `${join(home, ".local", "bin")}:${USEFUL}` })).toEndWith(
+    expect(await reason({ PATH: `${join(home, ".local", "bin")}${delimiter}${USEFUL}` })).toEndWith(
       "put menisk run -- before it",
     );
   });
@@ -105,7 +120,7 @@ describe("what a refusal tells an agent to put before the command works from whe
   test("else the program of the install, which the shell expands, and which runs", async () => {
     const said = await reason({});
     expect(said).toEndWith('put "$HOME/.local/bin/menisk" run -- before it');
-    const caller = `"$HOME/.local/bin/menisk" run -- /bin/echo queued`;
+    const caller = `"$HOME/.local/bin/menisk" run -- "${forShell(process.execPath)}" -e 'console.log("queued")'`;
     const ran = await sh(caller);
     expect([ran.errors, ran.code, ran.output]).toEqual(["", 0, "queued\n"]);
   });
@@ -124,13 +139,7 @@ describe("a system that cannot tell what a machine allows (Linux without cgroup 
     run([process.execPath, "--preload", unsupported, "--no-env-file", MAIN, ...args]);
 
   test("the command runs at once, beside the queue, with one line that says so", async () => {
-    const { output, errors, code } = await withIt([
-      "run",
-      "--",
-      "/bin/sh",
-      "-c",
-      "echo ran; exit 3",
-    ]);
+    const { output, errors, code } = await withIt(["run", "--", SH, "-c", "echo ran; exit 3"]);
     expect([output, code]).toEqual(["ran\n", 3]);
     expect(errors).toBe(
       "menisk: this Linux has no cgroup v2, so the limits of a container are unknown, so the command runs beside the queue\n",

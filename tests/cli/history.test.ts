@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import type { Day } from "../../src/domain/history.ts";
+import { SH } from "../children.ts";
 import { until } from "../until.ts";
 import { TestMachine } from "./machine.ts";
 
@@ -10,7 +11,7 @@ setDefaultTimeout(60_000);
 const RULE = { why: "reason", cost: 1, timeout: 5, cached: false };
 const RULES = [
   { ...RULE, class: "check", match: "check\\.js", cached: true },
-  { ...RULE, class: "plain", match: "^/bin/sh" },
+  { ...RULE, class: "plain", match: "^(/bin/)?sh" },
 ];
 
 let machine: TestMachine;
@@ -20,7 +21,7 @@ beforeEach(() => {
 afterEach(() => machine.stop());
 
 const run = (...args: string[]) => machine.result(machine.menisk("run", ...args));
-const sh = (script: string) => ["--", "/bin/sh", "-c", script];
+const sh = (script: string) => ["--", SH, "-c", script];
 /** Holds 60 MB for a second: long enough to be measured, whatever the load. */
 const HOLDS = `${process.execPath} -e 'globalThis.h = Buffer.alloc(60 * 1024 ** 2, 1); await Bun.sleep(1000)'`;
 const day = async (...args: string[]): Promise<Day> =>

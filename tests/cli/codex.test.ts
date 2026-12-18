@@ -58,7 +58,10 @@ const codexCall = (command: string, tool = "Bash") =>
     tool_input: { command },
   });
 
-describe("menisk install, with Codex", () => {
+// On Windows Codex gets no hook: its shell is not documented there, so there is none to test.
+const onlyWhereCodexHasAHook = describe.skipIf(process.platform === "win32");
+
+onlyWhereCodexHasAHook("menisk install, with Codex", () => {
   test("sets up Codex alone in its own file, says to trust the hook, and creates nothing for Claude Code", async () => {
     codex();
     writeFileSync(hooksFile(), '{\n  "description": "mine",\n  "hooks": {}\n}\n');
@@ -117,7 +120,7 @@ describe("menisk install, with Codex", () => {
   });
 });
 
-describe("menisk uninstall, with Codex", () => {
+onlyWhereCodexHasAHook("menisk uninstall, with Codex", () => {
   test("takes back its own hook from each agent, and no other", async () => {
     codex();
     claude();
@@ -138,33 +141,36 @@ describe("menisk uninstall, with Codex", () => {
   });
 });
 
-describe("the hook line of Codex, run as Codex runs it, from a home where nothing has run", () => {
-  const line = async () => {
-    codex();
-    await menisk("install");
-    return read().hooks.PreToolUse[0].hooks[0].command as string;
-  };
+onlyWhereCodexHasAHook(
+  "the hook line of Codex, run as Codex runs it, from a home where nothing has run",
+  () => {
+    const line = async () => {
+      codex();
+      await menisk("install");
+      return read().hooks.PreToolUse[0].hooks[0].command as string;
+    };
 
-  test("refuses a heavy command with a reason the agent reads", async () => {
-    const { output, errors, code } = await run(
-      ["/bin/sh", "-c", await line()],
-      codexCall("pnpm type-check"),
-    );
-    expect([errors, code]).toEqual(["", 0]);
-    const decision = JSON.parse(output).hookSpecificOutput;
-    expect(decision.hookEventName).toBe("PreToolUse");
-    expect(decision.permissionDecision).toBe("deny");
-    expect(decision.permissionDecisionReason).toContain("run --");
-  });
+    test("refuses a heavy command with a reason the agent reads", async () => {
+      const { output, errors, code } = await run(
+        ["/bin/sh", "-c", await line()],
+        codexCall("pnpm type-check"),
+      );
+      expect([errors, code]).toEqual(["", 0]);
+      const decision = JSON.parse(output).hookSpecificOutput;
+      expect(decision.hookEventName).toBe("PreToolUse");
+      expect(decision.permissionDecision).toBe("deny");
+      expect(decision.permissionDecisionReason).toContain("run --");
+    });
 
-  test("says nothing of a light command, and nothing of a patch whose text looks like a heavy one", async () => {
-    const shell = await line();
-    for (const call of [codexCall("ls"), codexCall("pnpm type-check", "apply_patch")]) {
-      expect(await run(["/bin/sh", "-c", shell], call)).toEqual({
-        output: "",
-        errors: "",
-        code: 0,
-      });
-    }
-  });
-});
+    test("says nothing of a light command, and nothing of a patch whose text looks like a heavy one", async () => {
+      const shell = await line();
+      for (const call of [codexCall("ls"), codexCall("pnpm type-check", "apply_patch")]) {
+        expect(await run(["/bin/sh", "-c", shell], call)).toEqual({
+          output: "",
+          errors: "",
+          code: 0,
+        });
+      }
+    });
+  },
+);

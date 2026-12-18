@@ -14,7 +14,7 @@ const workerLimits = ({ threads, workers }: Capacity): Record<string, string> =>
   VITEST_MIN_THREADS: "1",
 });
 
-const JEST = /^(npx |pnpm exec )?jest( |$)|\/jest( |$)/;
+const JEST = /^(npx |pnpm exec )?jest( |$)|[\\/]jest(\.js|\.cmd|\.exe)?( |$)/;
 const SAYS_ITS_WORKERS = /runInBand|maxWorkers| -[iw]( |$)/;
 
 export type Environment = Record<string, string | undefined>;

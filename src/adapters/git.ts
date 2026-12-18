@@ -109,7 +109,12 @@ async function git(folder: string, ...args: string[]): Promise<string | undefine
   return answer;
 }
 
-/** Its mode and what it holds, undefined when it is not for us to read or leaves meanwhile. */
+/**
+ * Its mode and what it holds, undefined when it is not for us to read or leaves meanwhile. The mode is
+ * the one the file system tells, the same rule everywhere: where a system has no executable bit (NTFS,
+ * and git there has core.fileMode false), making a file executable changes nothing, as it changes
+ * nothing in the files themselves.
+ */
 function fileAt(path: string): (string | Buffer)[] | undefined {
   try {
     const file = lstatSync(path, { throwIfNoEntry: false });
