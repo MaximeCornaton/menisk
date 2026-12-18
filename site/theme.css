@@ -106,7 +106,7 @@
   --crest-height: 230px;
   --switch-width: 340px;
   /* Where the link of the install stops: the waves above it show */
-  --install-landing: 250px;
+  --install-landing: 160px;
   /* A change of page: how long, how it eases, how far the content slides */
   --page-time: 0.42s;
   --page-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
