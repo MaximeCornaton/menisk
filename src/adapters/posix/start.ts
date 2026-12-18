@@ -9,14 +9,28 @@ import {
 import type { Environment } from "../../domain/workers.ts";
 import { within } from "../within.ts";
 import { Channel } from "./channel.ts";
-import { endSession, groupsOf, membersOf, type SessionReads, signalGroups } from "./sessions.ts";
+import { endSession, membersOf, Roster, type SessionReads, signalGroups } from "./sessions.ts";
 
 /** Milliseconds a guard has to say it is ready: a compiled one takes about 25 and a busy machine more. */
 const READY_WAIT = 10_000;
+/**
+ * What starts the guard: its output and errors move to 4 and 5, where it finds them to give to the command,
+ * and its own are /dev/null until the protocol is proven. A program that is not a guard (an older menisk
+ * printing its help for a command it does not know) must not write on the job's streams. The shell becomes
+ * the guard by `exec`, so the process is the same.
+ */
+const WITHOUT_THE_JOB_STREAMS = 'exec "$@" 4>&1 5>&2 >/dev/null 2>&1';
 const BYTES_PER_GB = 1024 ** 3;
 
 export interface PosixReads extends SessionReads {
   memoryOf(pid: number): number;
+}
+
+/** GB that the members of a job need, the guard apart. */
+export function memoryOfMembers(reads: PosixReads, container: Container): number {
+  return (
+    membersOf(reads, container).reduce((sum, pid) => sum + reads.memoryOf(pid), 0) / BYTES_PER_GB
+  );
 }
 
 /** True when this program has a controlling terminal: opening it fails where there is none. */
@@ -52,16 +66,29 @@ export async function startInSession(
 ): Promise<Contained> {
   let guard: Bun.Subprocess<"inherit", "inherit", "inherit">;
   try {
-    guard = Bun.spawn([...programOfTheGuard(), "__guard", String(PROTOCOL), "--", ...command], {
-      env,
-      detached: true,
-      // The fourth is a socket pair, whose other end the guard reads and writes as its fd 3.
-      stdio: ["inherit", "inherit", "inherit", "pipe"] as unknown as [
-        "inherit",
-        "inherit",
-        "inherit",
+    guard = Bun.spawn(
+      [
+        "/bin/sh",
+        "-c",
+        WITHOUT_THE_JOB_STREAMS,
+        "menisk",
+        ...programOfTheGuard(),
+        "__guard",
+        String(PROTOCOL),
+        "--",
+        ...command,
       ],
-    });
+      {
+        env,
+        detached: true,
+        // The fourth is a socket pair, whose other end the guard reads and writes as its fd 3.
+        stdio: ["inherit", "inherit", "inherit", "pipe"] as unknown as [
+          "inherit",
+          "inherit",
+          "inherit",
+        ],
+      },
+    );
   } catch (error) {
     throw new NoContainer(`its guard cannot start (${messageOf(error)})`);
   }
@@ -77,12 +104,14 @@ export async function startInSession(
   const container: Container = { kind: "session", id: guard.pid, born };
   const ended = reportOf(channel);
 
+  // What the signals reach: the first one forwarded may end a shell, and the end that follows still names
+  // what the shell had started.
+  const roster = new Roster();
   const running: Running = {
     exited: ended,
-    measure: () =>
-      membersOf(reads, container).reduce((sum, pid) => sum + reads.memoryOf(pid), 0) / BYTES_PER_GB,
-    forward: (signal) => signalGroups(groupsOf(reads, container), signal),
-    stop: (grace) => endSession(reads, container, grace),
+    measure: () => memoryOfMembers(reads, container),
+    forward: (signal) => signalGroups(roster.groups(reads, container), signal),
+    stop: (grace) => endSession(reads, container, grace, undefined, roster),
     detach: () => channel.close(),
   };
   return {

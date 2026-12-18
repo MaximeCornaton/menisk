@@ -1,5 +1,6 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
@@ -66,6 +67,33 @@ test("a heavy command is refused, with what to put before it", async () => {
   expect(await reasonFor("cd $W; npx tsc")).toBe(
     "`npx tsc` needs 4.0 GB: put /tools/heavy.sh before it",
   );
+});
+
+describe("the hook writes nothing", () => {
+  const DENIED = "`npx tsc` needs 4.0 GB: put menisk run -- before it";
+  test.skipIf(globalThis.process.getuid?.() === 0)(
+    "so a queue it cannot write is no reason to stop a command, and is left as it was",
+    async () => {
+      chmodSync(queue, 0o444);
+      const before = readFileSync(queue);
+      expect(await hook(call("npx tsc"))).toEqual(PASSED);
+      expect(readFileSync(queue).equals(before)).toBe(true);
+    },
+  );
+
+  test("so a queue that another process holds for writing still answers, at once", async () => {
+    const db = new Database(queue);
+    db.run("begin immediate");
+    const started = Date.now();
+    try {
+      expect(await reasonFor("npx tsc")).toBe(DENIED);
+    } finally {
+      db.run("rollback");
+      db.close();
+    }
+    // A write would have waited for the lock for seconds.
+    expect(Date.now() - started).toBeLessThan(4_000);
+  });
 });
 
 test("nice and timeout do not hide it, and are left out of the answer", async () => {

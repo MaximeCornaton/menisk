@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { linuxAt } from "../../src/adapters/linux/system.ts";
@@ -15,12 +15,19 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true }));
 
-const process = (pid: number, group: number, session: number, start = 100, state = "S") => {
+const process = (
+  pid: number,
+  group: number,
+  session: number,
+  start = 100,
+  state = "S",
+  parent = 1,
+) => {
   mkdirSync(join(root, "proc", String(pid)), { recursive: true });
   const zeros = Array(15).fill(0).join(" ");
   writeFileSync(
     join(root, "proc", String(pid), "stat"),
-    `${pid} (a b) ${state} 1 ${group} ${session} ${zeros} ${start} 0\n`,
+    `${pid} (a b) ${state} ${parent} ${group} ${session} ${zeros} ${start} 0\n`,
   );
 };
 const LEADER: Container = { kind: "session", id: 50, born: "boot:100" };
@@ -67,5 +74,62 @@ describe("the members of a session", () => {
   test("are still told when the leader has ended and its children live on", () => {
     process(51, 50, 50);
     expect(members()).toEqual([51]);
+  });
+});
+
+describe("the members that left their session", () => {
+  test("are those whose parent is a member and that started after it, whatever they call", () => {
+    process(50, 50, 50);
+    process(51, 50, 50, 110);
+    process(52, 52, 52, 120, "S", 51);
+    process(53, 53, 53, 130, "S", 52);
+    expect(members().sort()).toEqual([51, 52, 53]);
+  });
+
+  test("are not a process that started before the parent it names: that number is a stranger's", () => {
+    process(50, 50, 50);
+    process(51, 50, 50, 200);
+    process(52, 52, 52, 120, "S", 51);
+    expect(members()).toEqual([51]);
+  });
+
+  test("are not a daemon whose parent has ended and was given to init", () => {
+    process(50, 50, 50);
+    process(52, 52, 52, 120, "S", 1);
+    expect(members()).toEqual([]);
+  });
+
+  test("are not told by a fallback when the processes cannot be listed", () => {
+    rmSync(join(root, "proc"), { recursive: true });
+    expect(() => linuxAt(root).containers.members(LEADER, { pid: 1, born: "x" })).toThrow(NoAnswer);
+  });
+});
+
+describe("a /proc that hides the processes of others (hidepid)", () => {
+  const unreadable = (pid: number) => {
+    // A stat that cannot be opened, as the kernel does for another user's process.
+    chmodSync(join(root, "proc", String(pid), "stat"), 0);
+  };
+  // Root reads everything: the refusal cannot be made.
+  const asRoot = globalThis.process.getuid?.() === 0;
+
+  test.skipIf(asRoot)("lets a process of another user be: it is not a member", () => {
+    process(50, 50, 50);
+    process(51, 50, 50);
+    process(60, 60, 60);
+    unreadable(60);
+    const here = statSync(join(root, "proc/60")).uid;
+    const reads = linuxAt(root, here + 1);
+    expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([51]);
+  });
+
+  test.skipIf(asRoot)("does not let one of its own that cannot be read pass as none", () => {
+    process(50, 50, 50);
+    process(60, 60, 60);
+    unreadable(60);
+    const here = statSync(join(root, "proc/60")).uid;
+    expect(() => linuxAt(root, here).containers.members(LEADER, { pid: 1, born: "x" })).toThrow(
+      NoAnswer,
+    );
   });
 });

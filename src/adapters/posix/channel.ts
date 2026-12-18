@@ -1,7 +1,7 @@
 import { writeSync } from "node:fs";
 
 /** What a write to an end that has gone says: nobody is there to read it, which is not a failure to report. */
-const GONE = new Set(["EPIPE", "ECONNRESET", "EBADF", "ENOTCONN"]);
+const GONE = new Set(["EPIPE", "ECONNRESET", "ENOTCONN"]);
 
 /**
  * One socket between a wrapper and its guard, read by lines and written both ways. The end of the

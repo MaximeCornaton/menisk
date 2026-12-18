@@ -117,7 +117,7 @@ describe("a job with a container", () => {
     return id;
   }
 
-  test("is not left behind: nothing stops its processes from here", async () => {
+  test("is not left behind by the sweep of commands: its own stop, below, names its session", async () => {
     withContainer(120_000);
     await stopLeftBehind(store, PATIENCE);
     expect(lives()).toBe(true);
@@ -159,6 +159,31 @@ describe("a job with a container", () => {
     withContainer(120_000);
     freePlaces(store, new Map([[2, true]]));
     expect(store.jobs()).toEqual([]);
+  });
+
+  test("is stopped with what it holds once its limit and the last wait have passed, and its place frees", async () => {
+    withContainer(120_000);
+    const held = await watchContainers(store, undefined, undefined, PATIENCE);
+    // The leader has a session of its own, and ignores TERM: it is forced after the grace.
+    await until(() => !lives());
+    freePlaces(store, held);
+    expect(store.jobs()).toEqual([]);
+  });
+
+  test("is not stopped before that: its limit may be far, its members still serve", async () => {
+    withContainer(70_000);
+    await watchContainers(store, undefined, undefined, PATIENCE);
+    expect(lives()).toBe(true);
+  });
+
+  test("is not stopped when what holds it cannot be read: a stop names only what it saw", async () => {
+    withContainer(120_000);
+    const unreadable = () => {
+      throw new NoAnswer("not told");
+    };
+    const stopped: number[] = [];
+    await watchContainers(store, unreadable, async (one) => void stopped.push(one.id), PATIENCE);
+    expect(stopped).toEqual([]);
     expect(lives()).toBe(true);
   });
 });

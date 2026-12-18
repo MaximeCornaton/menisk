@@ -1,9 +1,17 @@
+import { fstatSync, writeSync } from "node:fs";
 import { type Container, GUARD_GRACE, PROTOCOL } from "../../domain/container.ts";
 import { Channel } from "./channel.ts";
 import { endSession, type SessionReads } from "./sessions.ts";
 
 /** The descriptor of the socket its wrapper gives it (`stdio[3]` of `Bun.spawn`). */
 const CHANNEL = 3;
+/**
+ * Where the wrapper hands the output and the errors of the job: the guard's own are /dev/null until the
+ * protocol is proven, so that a program that is not a guard (an older menisk, which prints its help) never
+ * writes on the job's output. Its input is the job's, which it never reads.
+ */
+export const JOB_OUTPUT = 4;
+export const JOB_ERRORS = 5;
 /** What a shell says of a command it cannot start, and what this process says of a protocol it does not speak. */
 const NOT_FOUND = 127;
 const OTHER_PROTOCOL = 2;
@@ -34,9 +42,11 @@ export async function guard(
 
   let started: Bun.Subprocess;
   try {
-    started = Bun.spawn([...command], { stdio: ["inherit", "inherit", "inherit"] });
+    started = Bun.spawn([...command], {
+      stdio: ["inherit", given(JOB_OUTPUT), given(JOB_ERRORS)] as ["inherit", "ignore", "ignore"],
+    });
   } catch (error) {
-    console.error(`menisk: ${error instanceof Error ? error.message : error}`);
+    say(`menisk: ${error instanceof Error ? error.message : error}\n`);
     channel.tell(`status ${NOT_FOUND}\n`);
     return NOT_FOUND;
   }
@@ -48,9 +58,33 @@ export async function guard(
   const status = await Promise.race([started.exited, wrapperGone]);
   if (status === undefined) {
     const own: Container = { kind: "session", id: process.pid, born: born ?? "" };
-    await endSession(reads, own, GUARD_GRACE, process.pid);
+    try {
+      await endSession(reads, own, GUARD_GRACE, process.pid);
+    } catch {
+      // The processes cannot be read: the whole group is what is left to end.
+      try {
+        process.kill(-process.pid, "SIGKILL");
+      } catch {}
+    }
     return WRAPPER_GONE;
   }
   channel.tell(`status ${status}\n`);
   return status;
+}
+
+/** A descriptor of the job when the wrapper gave one (it had none open otherwise), nothing if not. */
+function given(fd: number): number | "ignore" {
+  try {
+    fstatSync(fd);
+    return fd;
+  } catch {
+    return "ignore";
+  }
+}
+
+/** A line on the job's stderr, when it has one. */
+function say(text: string): void {
+  try {
+    writeSync(JOB_ERRORS, text);
+  } catch {}
 }

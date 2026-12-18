@@ -182,6 +182,32 @@ describe("architecture", () => {
     expect(writers.filter((name) => reached("cli/hook.ts").has(name))).toEqual([]);
   });
 
+  // The queue is read there with `readRuns`, which opens it to read only. No other way in is taken: a
+  // `QueueStore` would write (and wait for a lock another process holds) before every command.
+  test("the hook reads the queue only through readRuns", () => {
+    const own = new Set(["adapters/queue-store.ts", "adapters/database.ts"]);
+    const opening = files
+      .filter(({ name }) => reached("cli/hook.ts").has(name) && !own.has(name))
+      .filter(({ source }) => /\bQueueStore\b|\bopenDatabase\b|bun:sqlite/.test(source))
+      .map(({ name }) => name);
+    expect(opening).toEqual([]);
+    const refusal = files.find(({ name }) => name === "cli/refusal.ts")?.source ?? "";
+    const imported = refusal.match(/import \{([^}]*)\} from "..\/adapters\/queue-store.ts"/)?.[1];
+    expect(imported?.trim()).toBe("readRuns");
+  });
+
+  // `menisk run` joins its container before it starts anything, `git` included: where the job must be
+  // joined first (Windows, later), a process started before is outside of it.
+  test("menisk run enters its container before it starts a process", () => {
+    const source = files.find(({ name }) => name === "app/run-job.ts")?.source ?? "";
+    const entered = source.indexOf("enterContainers()");
+    expect(entered).toBeGreaterThan(0);
+    for (const spawning of ["knownCommand(", "readContent(", "contentOf(", "Bun.spawn"]) {
+      const first = source.indexOf(spawning);
+      if (first >= 0) expect(first).toBeGreaterThan(entered);
+    }
+  });
+
   // A list of words that must never appear here; the list is on the machine of whoever keeps it.
   test("no word of the private list appears", async () => {
     const list = join(homedir(), ".menisk", "private-words.txt");

@@ -60,6 +60,11 @@ export class NoContainer extends Error {}
  * command exists only once it is created starts it suspended and resumes it in `release`.
  */
 export interface Containers {
+  /**
+   * The first thing `menisk run` does, before it starts any process: a system whose jobs must join
+   * something before anything runs joins it here. Nothing on macOS and Linux.
+   */
+  enter(): void;
   /** The program has a controlling terminal, which keeps its own way of reaching a command. */
   hasTerminal(): boolean;
   /** Throws `NoContainer` when this one cannot be made. */
@@ -69,6 +74,10 @@ export interface Containers {
    * `NoAnswer` when the system does not tell, which is never "none".
    */
   members(container: Container, wrapper: ProcessIdentity): number[];
+  /** GB that its members need now, the guard apart: the one measure, for the peak and for `status`. */
+  memory(container: Container, wrapper: ProcessIdentity): number;
+  /** Asks all of it to end, and forces what is left after `grace` ms, for a job that nobody watches. */
+  stop(container: Container, wrapper: ProcessIdentity, grace: number): Promise<void>;
   /**
    * The body of the process that `start` runs behind the command, for a system whose containers need one
    * (a session needs a leader that outlives the wrapper). Gives its exit status.

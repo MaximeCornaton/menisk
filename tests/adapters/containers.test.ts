@@ -87,14 +87,29 @@ describe("a container", () => {
     expect(alive([pid])).toEqual([]);
   });
 
-  test("lets go of a process that started a session of its own, and does not stop it", async () => {
-    const out = file("leaver");
+  test("keeps a child that started a session of its own while its parent is a member, counts it and stops it", async () => {
+    const out = file("setsid-child");
     const one = await run(
-      `perl -MPOSIX -e 'POSIX::setsid(); open F, ">>${out}"; print F "$$\\n"; close F; sleep 60' & wait`,
+      `perl -MPOSIX -e 'POSIX::setsid(); $x = "a" x 300_000_000; open F, ">>${out}"; print F "$$\\n"; close F; sleep 60' & wait`,
+    );
+    const [pid = 0] = await until(pidsIn(out));
+    expect(members(one)).toContain(pid);
+    // The child holds 300 MB and is counted: a browser started by a test runner is what the job needs.
+    expect(containers.memory(one.container, one.command)).toBeGreaterThan(0.25);
+    await one.stop(1000);
+    expect(alive([pid])).toEqual([]);
+  });
+
+  test("lets go of a daemon that left by a double fork, and does not stop it", async () => {
+    const out = file("daemon");
+    const one = await run(
+      `(perl -MPOSIX -e 'POSIX::setsid(); open F, ">>${out}"; print F "$$\\n"; close F; sleep 60' &); sleep 60 & wait`,
     );
     const [pid = 0] = await until(pidsIn(out));
     bystanders.push(pid);
+    // Its parent has ended: nothing links it to the job any more.
     expect(members(one)).not.toContain(pid);
+    expect(containers.memory(one.container, one.command)).toBeLessThan(0.25);
     await one.stop(500);
     expect(alive([pid])).toEqual([pid]);
   });
@@ -138,6 +153,43 @@ describe("a container that cannot be made", () => {
     // The guard of an older or newer menisk answers with its exit status and nothing on the channel.
     program("other-guard.js", "process.exit(2);");
     await expect(containers.start(["true"], process.env)).rejects.toBeInstanceOf(NoContainer);
+  });
+
+  test("leaves the streams of the job clean when the program is an older menisk that prints its help", async () => {
+    // What an older binary does with a command it does not know: its help on the output, and a status.
+    const old = file("old-menisk.js");
+    writeFileSync(
+      old,
+      'for (let line = 0; line < 32; line++) console.log("menisk help line " + line); console.error("usage"); process.exit(1);',
+    );
+    const child = Bun.spawn(["bun", join(import.meta.dir, "..", "cli", "start-only.ts"), "true"], {
+      env: { ...process.env, GUARD_PROGRAM: old },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [output, errors] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    expect({ output, errors }).toEqual({ output: "none NoContainer\n", errors: "" });
+  });
+
+  test("leaves no guard behind and starts nothing when its wrapper dies between ready and go", async () => {
+    const marker = file("started");
+    const child = Bun.spawn(
+      ["bun", join(import.meta.dir, "..", "cli", "start-only.ts"), `touch ${marker}`],
+      {
+        stdout: "pipe",
+      },
+    );
+    const reader = child.stdout.getReader();
+    const said = new TextDecoder().decode((await reader.read()).value);
+    const guard = Number(said.split(" ")[1]);
+    expect(said).toStartWith("ready ");
+    child.kill("SIGKILL");
+    await child.exited;
+    await until(() => alive([guard]).length === 0);
+    expect(() => readFileSync(marker)).toThrow();
   });
 
   test("a guard that is told another protocol does not start the command", async () => {

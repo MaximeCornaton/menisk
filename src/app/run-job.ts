@@ -1,6 +1,7 @@
 import { contentOf } from "../adapters/git.ts";
 import { Busy, Unsupported } from "../adapters/no-answer.ts";
 import {
+  enterContainers,
   hasTerminal,
   identityOf,
   launch,
@@ -52,6 +53,8 @@ export interface Queue extends Waiting {
 export async function runJob(request: JobRequest, queue: Queue): Promise<number> {
   const { command, env } = request;
   const { store, stopped, say } = queue;
+  // Before anything is started, `knownCommand` included: some systems must join the job's container first.
+  enterContainers();
   const { rule, task, checks } = await knownCommand(command, request.folder, queue.rules);
   if (isRefused(rule, request.allowRefused)) {
     say(`refused, ${rule.why}`);

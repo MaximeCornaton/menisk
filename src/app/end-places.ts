@@ -1,7 +1,7 @@
 import { NoAnswer } from "../adapters/no-answer.ts";
-import { membersOf, startTimes, stopTree } from "../adapters/processes.ts";
+import { membersOf, startTimes, stopMembers, stopTree } from "../adapters/processes.ts";
 import type { QueueStore, StoredJob } from "../adapters/queue-store.ts";
-import { type Alive, isFree, isLeftBehind, PATIENCE } from "../domain/end-of-place.ts";
+import { type Alive, isAbandoned, isFree, isLeftBehind, PATIENCE } from "../domain/end-of-place.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 
 /** For each job with a container whose watchers are gone: whether it holds members, or cannot be read. */
@@ -28,19 +28,26 @@ export async function stopLeftBehind(store: QueueStore, { grace } = PATIENCE): P
 }
 
 /**
- * Asks each container whose wrapper and guard are both gone what it holds. Nothing is stopped: the one
- * that watched it without a break is gone, and a stop by a number could name a stranger.
+ * Asks each container whose wrapper and guard are both gone what it holds, and stops the one that is
+ * past its limit and its last wait: nobody else will. Only a container that has no watcher is touched, and
+ * only through its leader's pid and start, so a stranger is never named.
  */
 export async function watchContainers(
   store: QueueStore,
   members: typeof membersOf = membersOf,
+  stop: typeof stopMembers = stopMembers,
+  { grace } = PATIENCE,
 ): Promise<Held> {
   const jobs = store.transaction(() => followed(store, new Map()));
   const held = new Map<number, boolean>();
   for (const { job, alive } of jobs) {
     if (!job.container || alive.wrapper || alive.command) continue;
     try {
-      held.set(job.id, members(job.container, job).length > 0);
+      const holds = members(job.container, job).length > 0;
+      held.set(job.id, holds);
+      if (holds && isAbandoned(job, { ...alive, members: true }, Date.now())) {
+        await stop(job.container, job, grace);
+      }
     } catch (error) {
       if (!(error instanceof NoAnswer)) throw error;
       // Not told is not "none": its place is held, and asked again at the next sweep.

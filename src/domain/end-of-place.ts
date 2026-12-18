@@ -31,10 +31,24 @@ export interface TimedJob {
  * Its command has outlived its limit and the `menisk run` that kept it. One that lives is never
  * judged here: its own timer rules, which does not count the sleep of the machine. A job with a
  * container is never stopped from here: only the process that watched it without a break may stop it
- * (its wrapper, its guard), and when both are gone its place is held until its limit instead.
+ * (its wrapper, its guard). When both are gone, see `isAbandoned`.
  */
 export function isLeftBehind(job: TimedJob, alive: Alive, now: number): boolean {
   return alive.members === undefined && !alive.wrapper && alive.command && isOver(job, now);
+}
+
+/**
+ * Its container still holds members, nobody watches it, and its limit has passed by the last wait: it is
+ * stopped from the sweep, the one that watched it without a break being gone. What stops it names the
+ * session by its leader and its start, so a pid that is another process now is never touched.
+ */
+export function isAbandoned(job: TimedJob, alive: Alive, now: number): boolean {
+  return (
+    alive.members === true &&
+    !alive.wrapper &&
+    !alive.command &&
+    isOver(job, now - PATIENCE.lastWait)
+  );
 }
 
 /** Nothing of the job lives any more, or what is left of it has been waited for long enough. */

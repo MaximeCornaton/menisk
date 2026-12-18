@@ -7,13 +7,17 @@ Each version has its section; the release of a tag takes its notes from here.
 Job containers, on macOS and Linux.
 
 - A command run by an agent (no controlling terminal) now runs in a container: a session led by a small guard
-  process, so that everything the command starts stays with it. When its `menisk run` is killed outright, alone
-  or with its group, the command and what it started are stopped at once and the place is freed, instead of
-  being held until the limit. A daemon that started its own session is not part of the job and is left alone.
+  process, so that what the command starts stays with it: its children and theirs, in any group, and a child that
+  called `setsid` while its parent lived (a browser started by a test runner). When its `menisk run` is killed
+  outright, alone or with its group, they are stopped at once and the place is freed, instead of being held until
+  the limit. Their memory is counted in the peak and in `status`. A daemon that left by a double fork is not part of
+  the job and is left alone.
 - The exit status a caller sees is the same as without Menisk (tested for 11 signals and three statuses). INT, TERM
   and HUP received by the wrapper reach the command first.
-- A sweep never stops a command by its number: when both the wrapper and the guard are gone, the place is held
-  until the limit, then freed.
+- When the wrapper and the guard are both gone, the place is held until the limit plus 30 seconds, then the sweep
+  stops what is left of the job (checked by pid and start) and frees the place, as v0.3.0 did for the command.
+- While an older Menisk shares the queue, its sweep frees at once the place of such a job.
+- `status --json`: `used` is `null` for a job whose memory cannot be read (a container on a system that does not tell).
 - A run from a terminal keeps its previous behaviour. Where no container can be made, one line says so and the
   command runs as before.
 - `queue.db` gets one table, `job_container`, which an older Menisk does not know and does not need.

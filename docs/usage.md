@@ -75,17 +75,24 @@ rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no
 
 ## What happens to a command when its wrapper dies
 
-A command that an agent runs through `menisk run` (Claude Code's Bash tool, Codex's shell tool, anything with no
-controlling terminal) runs in a job container: the processes it starts stay together, whatever their process
-group, and end together. If its `menisk run` is killed, even with `kill -9`, the command and everything it started
-are stopped within seconds and the place is freed. A process that left on purpose with `setsid` (a daemon) is not
-part of the job: it is left alone, and holds no place.
+A command that an agent runs through `menisk run` with no controlling terminal runs in a job container: the
+processes it starts stay together, whatever their process group, and end together. If its `menisk run` is killed,
+even with `kill -9`, the command and what it started (its children, and their children, including one that called
+`setsid` while its parent lived, like a browser started by a test runner) are stopped within seconds and the place
+is freed. A daemon that left by a double fork, once its parent ended, is not part of the job: it is left alone, and
+holds no place.
 
-- A command has no controlling terminal in a container, as in an agent's shell. Run from a terminal, `menisk run`
-  works as before: Ctrl-C, Ctrl-Z and the input reach the command through the terminal.
-- `menisk status` stops nothing in a container. If the wrapper and its guard are both gone (`pkill -9 menisk`), the
-  place is held while the command lives, until its time limit, and freed 30 seconds after; the command is not
-  stopped, because nobody can tell that its number is still its own.
+| How the command is run | Container |
+| --- | --- |
+| Claude Code, Bash tool; Codex, shell tool without a terminal; any agent with no controlling terminal | yes |
+| Codex, unified exec (the command has a pseudo terminal) | no: it keeps the way of v0.2.0, the terminal gives it its signals |
+| A person's terminal | no: Ctrl-C, Ctrl-Z and the input reach the command through the terminal, as before |
+| A job started inside a job | no: it belongs to its parent's |
+| No guard can be started | no: one line says so, and the command runs as before |
+
+- If the wrapper and its guard are both gone (`pkill -9 menisk`), the place is held while the command lives, until
+  its time limit plus 30 seconds. Then the next `menisk run` that waits, or `menisk status`, stops what is left
+  of the job (its session, and the processes below it, each checked by pid and start) and frees the place.
 - If Menisk cannot make a container, it says so in one line and runs the command as before.
 
 ## The commands, in detail

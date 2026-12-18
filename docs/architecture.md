@@ -253,10 +253,16 @@ of `System`).
 
 - On macOS and Linux a container is a session (`adapters/posix/`, one adapter for both systems, loaded only by
   `macos/` and `linux/`). The wrapper starts `menisk __guard <protocol> -- <command>` with `setsid`: the guard
-  leads a new session, and the command is started by it, in the same session. A process is in the container while
-  its session id is the guard's; only `setsid` leaves it. A process that changed its process group stays in it.
-  A daemon that started its own session is not part of the job: it is spared, and holds no place.
-- Members are read by session id: `getsid` through `bun:ffi` on macOS, the fields of `/proc/<pid>/stat` on Linux.
+  leads a new session, and the command is started by it, in the same session. One rule says what belongs to
+  the job (`insideOf`, in `adapters/posix/sessions.ts`): a process is a member when its session is the guard's, or
+  when its parent is a member and it started after that parent (pid and start are both checked). So a child that
+  calls `setsid` while its parent lives (a browser started by a test runner, Node's `detached: true`) is still
+  the job's, and its memory is counted and stopped. A daemon that left by a double fork, whose parent ended, is
+  not part of the job: it is reparented to init, spared, and holds no place. The same list serves the memory
+  of the job (the peak, `status` USES), the signals forwarded, and every stop by a watcher that lives.
+- Members are read from the system: `getsid`, `getpgid` and the parent through `bun:ffi` on macOS, the fields of
+  `/proc/<pid>/stat` on Linux (a process of another user that `hidepid` hides is not one of ours and is skipped;
+  one of ours that cannot be read is `NoAnswer`).
   A number is told again by the system to another process once a session ended, so a container is its leader's
   number and its start, stored as `kind` and `value` (`id:born`) in `job_container`, a table of its own that
   older versions do not know (rows added with the job, deleted with it; a row of a job that an older version
@@ -272,10 +278,11 @@ of `System`).
   session by its members and says so, and nothing is counted as passed or failed.
 - When the wrapper asks to stop (time limit, signal), it first gives the signal it received to the groups of
   the session, then runs the TERM, grace, KILL ladder on every group.
-- Only a process that watched without a break (the wrapper or the guard, alive) stops by identity. When both are
-  gone (`pkill -9 menisk` kills them together) the sweep stops nothing: the place is held while members live,
-  until the limit and the last 30 seconds after it, then freed (`isFree`). Members are read outside the
-  transaction, only for jobs whose two watchers are dead.
+- When both watchers are gone (`pkill -9 menisk` kills them together) the place is held while members live. Past
+  the limit plus the last 30 seconds (`isAbandoned`) the sweep stops the session and its descendants, then
+  frees the place (`isFree`). It names the session by its leader and its start (`insideOf` finds none when the
+  leader is another process now, and a session number is not given again while it has members), so a stranger
+  is never touched. Members are read outside the transaction, only for jobs whose two watchers are dead.
 - One start sequence, with no branch on the system: the guard is ready; the job is recorded (`hold`: the
   place of the guard and its container in one transaction, retried on `SQLITE_BUSY` only, up to a minute); `go`.
   The critical writes (the hold and the end of the job) retry on a busy database (`app/while-busy.ts`); the
@@ -285,8 +292,14 @@ of `System`).
 - The terminal path is unchanged: a wrapper with a controlling terminal (opening `/dev/tty` works) keeps
   the way of v0.2.0, where the terminal itself gives Ctrl-C, Ctrl-Z and the input to the command. A nested job
   (decided on the turn outcome "inside") never makes a container.
-- The seams for Windows: `Containers.members` takes the identity of the wrapper, the port gives facts
-  (a terminal, a container created, the identity of the command) and the application decides.
+- The seams for Windows: the port gives facts (a terminal, a container created, the members, their memory, the
+  identity of the command) and the application decides. `Containers.enter` is the first step of `menisk run`,
+  before anything is started (`knownCommand` runs `git`): nothing on macOS and Linux, the join of the job on
+  Windows. `tests/architecture.test.ts` checks the order in `app/run-job.ts`.
+- The guard does not hold the job's output and errors before it has proved the protocol: it is started through
+  `sh -c 'exec ... 4>&1 5>&2 >/dev/null 2>&1'`, so an older menisk that does not know `__guard` prints its help
+  into /dev/null, and the guard gives fds 4 and 5 to the command. If the wrapper has no output or errors open,
+  that start fails and the command runs without a container.
 
 ### Known limits
 
@@ -300,10 +313,13 @@ of `System`).
 - The `run` table keeps 10 runs of every command ever run, and never forgets a command: it grows slowly (2,916
   rows for 1,600 commands on 17 Dec 2026). It has no date, and the binary installed before `history` still writes
   to it, so only the next change of schema, once that one is gone, can give it an age and let it forget.
-- A job container adds one process (the guard) to each command of an agent: about 25 ms to start compiled, and the
-  memory of one more process, which is not counted in what the job uses.
+- A job container adds one process (the guard) to each command of an agent, and a `sh` that becomes it. The cost is a second start of the program. Medians of `menisk run -- true`, v0.3.0 against this branch, on a Mac under load (load average 11 to 21, which is all that was available): +50 to +110 ms from the sources, and between 0 and +140 ms compiled over three rounds of 30 runs, too noisy to give one figure. It was never measured on an idle machine. The memory of the guard is not counted in what the job uses.
+  `menisk status` reads the members of every running container job (one listing of the processes each).
+- While a v0.2.0 or v0.3.0 `menisk` shares the queue, its sweep frees at once the place of a container job whose two
+  watchers died while members live (it only knows the command it recorded). The place is lost to the count until
+  the processes end; memory pressure still holds new jobs back.
 - `pkill -9 menisk` kills the wrapper and the guard together: the command lives on, its place is held until its limit
-  and freed 30 seconds later, and nothing stops it.
+  plus 30 seconds, then the next sweep stops what is left of the job and frees the place.
 - The sleep of the Mac counts in the waits and run times of `menisk history`; only the time limit leaves it out.
 - The history of a job that died with its wrapper, or was freed after its time limit by another process, is not
   written: only the process that ended a job knows how it ended.

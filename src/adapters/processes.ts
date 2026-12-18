@@ -98,10 +98,23 @@ export function hasTerminal(): boolean {
   return system.containers.hasTerminal();
 }
 
-/** GB that all the members of a container need, the guard apart. */
+/** GB that all the members of a container need, the guard apart. Throws `NoAnswer` when it cannot tell. */
 export function memoryOfMembers(container: Container, wrapper: ProcessIdentity): number {
-  const pids = membersOf(container, wrapper);
-  return pids.reduce((sum, pid) => sum + system.memoryOf(pid), 0) / BYTES_PER_GB;
+  return system.containers.memory(container, wrapper);
+}
+
+/** Asks all of a container to end, for a job that nobody watches any more. */
+export function stopMembers(
+  container: Container,
+  wrapper: ProcessIdentity,
+  grace: number,
+): Promise<void> {
+  return system.containers.stop(container, wrapper, grace);
+}
+
+/** What runs first in `menisk run`, before any process is started: see `Containers.enter`. */
+export function enterContainers(): void {
+  system.containers.enter();
 }
 
 /** Without a `nice` in the path (a minimal image) the command runs at its own priority: it still runs. */

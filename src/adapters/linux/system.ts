@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
@@ -27,7 +27,7 @@ const CPUS = "/sys/devices/system/cpu";
 const NO_LIMIT = Number.POSITIVE_INFINITY;
 
 /** Linux as seen from `root`: the real one is "", a test makes its own. */
-export function linuxAt(root: string): System {
+export function linuxAt(root: string, user: number | undefined = process.getuid?.()): System {
   const path = (name: string) => join(root, name);
   const read = (name: string) => readText(path(name));
 
@@ -102,6 +102,13 @@ export function linuxAt(root: string): System {
     // count a shared page once for each process that maps it.
     return rollup ?? parseStatus(read(`/proc/${pid}/status`) ?? "");
   };
+  const ownedByAnother = (pid: number) => {
+    try {
+      return user !== undefined && statSync(path(`/proc/${pid}`)).uid !== user;
+    } catch {
+      return false;
+    }
+  };
   /** Not the same as ended: a file that exists and cannot be read is a process that is not told. */
   const placeOf = (pid: number): Place | undefined => {
     let text: string;
@@ -110,11 +117,16 @@ export function linuxAt(root: string): System {
     } catch (error) {
       const code = error instanceof Error && "code" in error ? error.code : undefined;
       if (code === "ENOENT" || code === "ESRCH") return undefined;
+      // A /proc that hides what belongs to others (hidepid) lists their processes and refuses their files:
+      // a process of another user is never one of ours, which started them all.
+      if (code === "EACCES" && ownedByAnother(pid)) return undefined;
       throw new NoAnswer(`Linux does not tell the session of process ${pid} (${code})`);
     }
     const stat = parseStat(text);
     if (!stat) throw new NoAnswer(`Linux does not tell the session of process ${pid}`);
-    return hasEnded(stat) ? undefined : { session: stat.session, group: stat.group };
+    return hasEnded(stat)
+      ? undefined
+      : { session: stat.session, group: stat.group, parent: stat.parent };
   };
 
   return {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isFree, isLeftBehind } from "../../src/domain/end-of-place.ts";
+import { isAbandoned, isFree, isLeftBehind } from "../../src/domain/end-of-place.ts";
 
 /** Started at 0 with a limit of one minute. */
 const JOB = { startedAt: 0, timeout: 1 };
@@ -53,5 +53,20 @@ describe("the end of a place with a container", () => {
   test("a guard that lives holds its place, as a wrapper does", () => {
     expect(isFree(JOB, { wrapper: false, command: true, members: false }, 1)).toBe(false);
     expect(isFree(JOB, { wrapper: true, command: false, members: false }, DAYS)).toBe(false);
+  });
+});
+
+describe("a container that nobody watches", () => {
+  const HELD = { wrapper: false, command: false, members: true };
+  test.each([
+    ["before its limit", HELD, 59_999, false],
+    ["at its limit", HELD, 60_000, false],
+    ["when the last wait has ended", HELD, 90_000, true],
+    ["without members", { ...HELD, members: false }, DAYS, false],
+    ["with a wrapper", { ...HELD, wrapper: true }, DAYS, false],
+    ["with a guard", { ...HELD, command: true }, DAYS, false],
+    ["without a container", { wrapper: false, command: false }, DAYS, false],
+  ])("is stopped by the sweep: %s", (_name, alive, now, abandoned) => {
+    expect(isAbandoned(JOB, alive, now)).toBe(abandoned);
   });
 });
