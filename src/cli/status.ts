@@ -61,7 +61,9 @@ function laneRows({ running, waiting }: LaneStatus): string[] {
   if (running.length + waiting.length === 0) return ["  empty"];
   return [
     row("", "RAN", "WAITED", "NEEDS", "USES", "SESSION", "COMMAND"),
-    ...running.map((job) => jobRow("RUN", duration(job.ran), gigabytes(job.used), job)),
+    ...running.map((job) =>
+      jobRow("RUN", duration(job.ran), job.used === null ? "?" : gigabytes(job.used), job),
+    ),
     ...waiting.map((job) => jobRow("WAIT", "", "", job)),
   ];
 }

@@ -38,7 +38,7 @@ describe("jobs", () => {
   test("a job waits, runs, then leaves", () => {
     const id = store.add(job({ priority: true }));
     expect(store.waiting()).toEqual([
-      { ...job({ priority: true }), id, startedAt: null, command: null },
+      { ...job({ priority: true }), id, startedAt: null, command: null, container: null },
     ]);
     expect(store.running()).toEqual([]);
 
@@ -204,5 +204,55 @@ describe("history", () => {
     store.saveRun("run tests here", { peak: 1, passed: true });
     store.remember(ended(), 1);
     expect(store.runs("run tests here")).toEqual([{ peak: 1, passed: true }]);
+  });
+});
+
+describe("the container of a job", () => {
+  const held = (id = 7) => ({
+    container: { kind: "session" as const, id, born: "then" },
+    wrapper: { pid: 1, born: "then" },
+    command: { pid: id, born: "then" },
+    startedAt: 20,
+  });
+
+  test("is kept with the job, and ends with it", () => {
+    const id = store.add(job());
+    store.start(id, "small", 1, 20);
+    store.holdContainer(id, held());
+    expect(store.jobs()[0]?.container).toEqual({ kind: "session", id: 7, born: "then" });
+    expect(store.containers()).toHaveLength(1);
+    store.remove(id);
+    expect(store.containers()).toEqual([]);
+  });
+
+  test("is told again when it is held again, not twice", () => {
+    const id = store.add(job());
+    store.holdContainer(id, held(7));
+    store.holdContainer(id, held(8));
+    expect(store.containers().map((one) => one.value)).toEqual(["8:then"]);
+  });
+
+  test("of a kind this menisk does not know is none, as a job without one", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-kind-"));
+    const file = join(folder, "queue.db");
+    const own = new QueueStore(file);
+    const id = own.add(job());
+    new Database(file).run(
+      `insert into job_container values (${id}, 'job-object', 'handle', 1, 'then', 2, 'then', 20)`,
+    );
+    expect(own.jobs()[0]?.container).toBeNull();
+    own.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a row whose job is gone is forgotten and no other", () => {
+    const kept = store.add(job());
+    const gone = store.add(job({ task: "other" }));
+    store.holdContainer(kept, held(1));
+    store.holdContainer(gone, held(2));
+    store.transaction(() => store.remove(gone));
+    store.holdContainer(gone, held(3));
+    store.forgetOrphanContainers();
+    expect(store.containers().map((one) => one.jobId)).toEqual([kept]);
   });
 });

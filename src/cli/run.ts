@@ -58,8 +58,11 @@ function session(): number {
   );
 }
 
-function stopRequest(): Promise<void> {
+/** Settles with the signal that asked this process to stop: its command is given it before being stopped. */
+function stopRequest(): Promise<NodeJS.Signals> {
   return new Promise((resolve) => {
-    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => resolve());
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+      process.on(signal, () => resolve(signal));
+    }
   });
 }

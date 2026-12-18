@@ -44,7 +44,7 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
   ...given,
 });
 
-function wait(store: QueueStore, said: string[], stopped = new Promise<void>(() => {})) {
+function wait(store: QueueStore, said: string[], stopped = new Promise<NodeJS.Signals>(() => {})) {
   const waiting = { store, stopped, say: (text: string) => said.push(text) };
   return waitForTurn({ job: job(), parent: undefined, fresh: false }, waiting);
 }
@@ -90,7 +90,9 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
 
 test("a stop is heard while nothing answers", async () => {
   const store = new FailsOnce(new NoAnswer("the queue is busy"));
-  expect(await wait(store, [], Promise.resolve())).toEqual({ outcome: "stopped" });
+  expect(await wait(store, [], Promise.resolve<NodeJS.Signals>("SIGTERM"))).toEqual({
+    outcome: "stopped",
+  });
 });
 
 test("a bug is not waited out", async () => {

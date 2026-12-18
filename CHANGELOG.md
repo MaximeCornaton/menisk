@@ -4,6 +4,20 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
+Job containers, on macOS and Linux.
+
+- A command run by an agent (no controlling terminal) now runs in a container: a session led by a small guard
+  process, so that everything the command starts stays with it. When its `menisk run` is killed outright, alone
+  or with its group, the command and what it started are stopped at once and the place is freed, instead of
+  being held until the limit. A daemon that started its own session is not part of the job and is left alone.
+- The exit status a caller sees is the same as without Menisk (tested for 11 signals and three statuses). INT, TERM
+  and HUP received by the wrapper reach the command first.
+- A sweep never stops a command by its number: when both the wrapper and the guard are gone, the place is held
+  until the limit, then freed.
+- A run from a terminal keeps its previous behaviour. Where no container can be made, one line says so and the
+  command runs as before.
+- `queue.db` gets one table, `job_container`, which an older Menisk does not know and does not need.
+
 Updating.
 
 - `menisk update` brings the program to the latest release, or says it is the latest. It runs the `install.sh` of

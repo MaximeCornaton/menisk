@@ -1,7 +1,15 @@
 import { contentOf } from "../adapters/git.ts";
-import { Unsupported } from "../adapters/no-answer.ts";
-import { identityOf, launch, thisProcess } from "../adapters/processes.ts";
-import type { NewJob, Remembered } from "../adapters/queue-store.ts";
+import { Busy, Unsupported } from "../adapters/no-answer.ts";
+import {
+  hasTerminal,
+  identityOf,
+  launch,
+  runningTree,
+  startInContainer,
+  thisProcess,
+} from "../adapters/processes.ts";
+import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
+import { type Contained, NoContainer, type Running } from "../domain/container.ts";
 import { elapsed, measured, outcomeOf } from "../domain/history.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
@@ -10,11 +18,14 @@ import { knownCommand } from "./known-command.ts";
 import { remember } from "./remember.ts";
 import { type Supervised, supervise } from "./supervise.ts";
 import { type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
+import { whileBusy } from "./while-busy.ts";
 
 /** The exit codes a shell gives for a refused command, a time limit and a stop. */
 const REFUSED = 2;
 const TOO_LONG = 124;
 const STOPPED = 143;
+/** A command that nobody saw end: a failure, which says why. */
+const LOST = 1;
 
 type Started = Extract<Turn, { outcome: "started" }>;
 
@@ -72,7 +83,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     if (!(error instanceof Unsupported)) throw error;
     // No queue is possible here: in doubt, the work goes on.
     say(`${error.message}, so the command runs beside the queue`);
-    const result = await supervise(launch(command, env), job.timeout, stopped);
+    const result = await supervise(runningTree(launch(command, env)), job.timeout, stopped);
     return exitCodeOf(result, say, job.timeout, line);
   }
   if (turn.outcome === "stopped") return STOPPED;
@@ -82,29 +93,31 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   }
   const id = turn.outcome === "started" ? turn.id : undefined;
 
-  const child = launch(limitedCommand(command, turn.capacity), {
+  const environment = {
     ...limitedEnvironment(env, turn.capacity),
     [JOB_VARIABLE]: String(id ?? parent),
-  });
-  // Before anything else: killed in between, this process would leave a command without a place.
-  await record(say, () => {
-    const identity = identityOf(child.pid);
-    if (id !== undefined && identity) store.transaction(() => store.holdFor(id, identity));
-  });
-  const result = await supervise(child, job.timeout, stopped);
+  };
+  const argv = limitedCommand(command, turn.capacity);
+  const placed =
+    turn.outcome === "started" ? { id: turn.id, startedAt: turn.startedAt, job } : undefined;
+  const running = await begin(argv, environment, placed, queue);
+  if (running === undefined) return 1;
+  const result = await supervise(running, job.timeout, stopped);
   const endedAt = Date.now();
   const peak = measured(result.peak);
   await record(say, async () => {
     const passed = hasPassed(result);
     // Files changed during the wait or the run: the pass says nothing of what was asked.
     const proven = passed && content && (await readContent())?.key === content.key;
-    store.transaction(() => {
-      if (id !== undefined) store.remove(id);
-      // Stopped on request, a job has not shown what it needs.
-      if (result.end !== "stopped" && peak !== null) store.saveRun(task, { peak, passed });
-      if (proven) store.savePass(content.key, Date.now());
-      if (content && hasFailed(result)) store.forgetPass(content.key);
-    });
+    await whileBusy(() =>
+      store.transaction(() => {
+        if (id !== undefined) store.remove(id);
+        // Stopped on request, or lost from sight, a job has not shown what it needs.
+        if (teaches(result) && peak !== null) store.saveRun(task, { peak, passed });
+        if (proven) store.savePass(content.key, Date.now());
+        if (content && hasFailed(result)) store.forgetPass(content.key);
+      }),
+    );
   });
   if (turn.outcome === "started") {
     remember(store, remembered(job, turn, result, endedAt), say);
@@ -112,9 +125,97 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   return exitCodeOf(result, say, job.timeout, line);
 }
 
+/** A job that has its own place: the one inside another is not placed, and holds nothing. */
+interface Placed {
+  id: number;
+  startedAt: number;
+  /** Its identity is the `menisk run` that waits for it. */
+  job: NewJob;
+}
+
+/**
+ * Starts the command, once the queue knows what holds its place; undefined when it was not allowed to run,
+ * and said why. The sequence is the same everywhere: start, the rows, release. Only a job with its own
+ * place and no terminal gets a container: with one, the terminal reaches the command as it always did; and
+ * a job inside another stays a member of its parent's container.
+ */
+async function begin(
+  argv: string[],
+  env: Environment,
+  placed: Placed | undefined,
+  { store, say }: Queue,
+): Promise<Running | undefined> {
+  const started = placed && !hasTerminal() ? await inContainer(argv, env, say) : undefined;
+  if (started && placed) {
+    if (!(await hold(store, placed, started, say))) {
+      started.abort();
+      say("the queue stayed busy for a minute: the command was not started");
+      return undefined;
+    }
+    started.release();
+    return started;
+  }
+  const child = launch(argv, env);
+  // Before anything else: killed in between, this process would leave a command without a place.
+  await record(say, () => {
+    const identity = identityOf(child.pid);
+    if (placed && identity) store.transaction(() => store.holdFor(placed.id, identity));
+  });
+  return runningTree(child);
+}
+
+async function inContainer(
+  argv: string[],
+  env: Environment,
+  say: Queue["say"],
+): Promise<Contained | undefined> {
+  try {
+    return await startInContainer(argv, env);
+  } catch (error) {
+    if (!(error instanceof NoContainer)) throw error;
+    say(`no container (${error.message}), so the command runs as it did before them`);
+    return undefined;
+  }
+}
+
+/**
+ * The first of the two writes that must be done: what holds the place of the job, and where its
+ * processes are kept. Only a busy database is waited for. False when it stayed busy: the command must not
+ * start untracked. Any other failure is a queue that cannot be used: the command goes on beside it.
+ */
+async function hold(
+  store: QueueStore,
+  { id, startedAt, job }: Placed,
+  started: Contained,
+  say: Queue["say"],
+): Promise<boolean> {
+  const wrapper = { pid: job.pid, born: job.born };
+  try {
+    await whileBusy(() =>
+      store.transaction(() => {
+        store.holdFor(id, started.command);
+        store.holdContainer(id, {
+          container: started.container,
+          wrapper,
+          command: started.command,
+          startedAt,
+        });
+      }),
+    );
+  } catch (error) {
+    if (error instanceof Busy) return false;
+    say(`the queue has not recorded this job: ${error instanceof Error ? error.message : error}`);
+  }
+  return true;
+}
+
 function exitCodeOf(result: Supervised, say: Queue["say"], minutes: number, line: string): number {
   if (result.end === "exited") return result.exitCode;
   if (result.end === "stopped") return STOPPED;
+  if (result.end === "unwatched") {
+    say(`the guard of its container ended without a report, so the command was stopped: ${line}`);
+    return LOST;
+  }
   say(`stopped after ${minutes} min (--timeout allows more): ${line}`);
   return TOO_LONG;
 }
@@ -147,5 +248,7 @@ async function record(say: Queue["say"], work: () => void | Promise<void>): Prom
   }
 }
 
+/** A job that ended by itself, or at its limit, shows what it needs. */
+const teaches = (result: Supervised) => result.end === "exited" || result.end === "too long";
 const hasPassed = (result: Supervised) => result.end === "exited" && result.exitCode === 0;
 const hasFailed = (result: Supervised) => result.end === "exited" && result.exitCode !== 0;

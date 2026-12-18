@@ -73,6 +73,21 @@ another folder, for tests: the files of a release and a `VERSION` file with its 
 `menisk uninstall` takes back exactly that hook, after saving a copy of the settings and tells you how to delete the copies it kept (it lists them, with the `rm` line; the file `~/.copilot/hooks/menisk.json`, which only Menisk writes, is deleted once it holds nothing else, with no copy kept and its leftovers and an empty `hooks/` folder removed), and tells you how to delete the
 rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no data by itself.
 
+## What happens to a command when its wrapper dies
+
+A command that an agent runs through `menisk run` (Claude Code's Bash tool, Codex's shell tool, anything with no
+controlling terminal) runs in a job container: the processes it starts stay together, whatever their process
+group, and end together. If its `menisk run` is killed, even with `kill -9`, the command and everything it started
+are stopped within seconds and the place is freed. A process that left on purpose with `setsid` (a daemon) is not
+part of the job: it is left alone, and holds no place.
+
+- A command has no controlling terminal in a container, as in an agent's shell. Run from a terminal, `menisk run`
+  works as before: Ctrl-C, Ctrl-Z and the input reach the command through the terminal.
+- `menisk status` stops nothing in a container. If the wrapper and its guard are both gone (`pkill -9 menisk`), the
+  place is held while the command lives, until its time limit, and freed 30 seconds after; the command is not
+  stopped, because nobody can tell that its number is still its own.
+- If Menisk cannot make a container, it says so in one line and runs the command as before.
+
 ## The commands, in detail
 
     $ menisk run -- pnpm type-check      # waits for its turn; input, output and exit code pass through

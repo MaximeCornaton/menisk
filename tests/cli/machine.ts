@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +8,9 @@ import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
+const TERMINAL = join(import.meta.dir, "terminal.py");
+/** A terminal for a test is made by python3; where there is none, those tests are skipped. */
+export const HAS_TERMINAL_TOOL = Bun.which("python3") !== null;
 
 /**
  * A check for the tests, run by `bun check.js`. It fails when its first argument says so or while
@@ -44,8 +48,13 @@ export class TestMachine {
     createRepository(this.repository, { "file.txt": "one", "check.js": CHECK });
   }
 
-  start(program: string[], given: { env?: Record<string, string>; input?: string } = {}) {
+  /**
+   * Without a controlling terminal, as an agent's shell tool runs it, whatever terminal the tests run in:
+   * a new session. `terminal` runs it on a pseudo-terminal instead (see `inTerminal`).
+   */
+  start(program: string[], given: { env?: Record<string, string>; input?: string | "typed" } = {}) {
     const child = Bun.spawn(program, {
+      detached: true,
       cwd: this.repository,
       env: {
         ...process.env,
@@ -56,7 +65,7 @@ export class TestMachine {
         MENISK_NO_UPDATE_CHECK: "1",
         ...given.env,
       },
-      stdin: new Blob([given.input ?? ""]),
+      stdin: given.input === "typed" ? "pipe" : new Blob([given.input ?? ""]),
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -66,6 +75,21 @@ export class TestMachine {
 
   menisk(...args: string[]) {
     return this.start([MAIN, ...args]);
+  }
+
+  /** The program with a controlling terminal, as in a person's shell; its first line of output is its pid. */
+  inTerminal(...args: string[]) {
+    return this.start(["python3", TERMINAL, MAIN, ...args], { input: "typed" });
+  }
+
+  /** Reads the queue as it is now, for what the program does not say. */
+  rows<T>(sql: string): T[] {
+    const db = new Database(join(this.home, ".menisk", "queue.db"), { readonly: true });
+    try {
+      return db.query<T, []>(sql).all();
+    } finally {
+      db.close();
+    }
   }
 
   async result(child: ReturnType<TestMachine["start"]>) {

@@ -69,12 +69,24 @@ full avg10=0.00 avg60=0.00 avg300=0.00 total=123
 `;
 
 describe("/proc/<pid>/stat", () => {
-  test("the parent and the start of a process", () => {
-    expect(parseStat(STAT_INIT)).toEqual({ state: "S", parent: 0, start: "22" });
+  test("the parent, the group, the session and the start of a process", () => {
+    expect(parseStat(STAT_INIT)).toEqual({
+      state: "S",
+      parent: 0,
+      group: 1,
+      session: 1,
+      start: "22",
+    });
   });
 
   test("a name with spaces and parentheses does not shift the fields", () => {
-    expect(parseStat(STAT_AWKWARD_NAME)).toEqual({ state: "R", parent: 55, start: "31337" });
+    expect(parseStat(STAT_AWKWARD_NAME)).toEqual({
+      state: "R",
+      parent: 55,
+      group: 777,
+      session: 55,
+      start: "31337",
+    });
   });
 
   test("a zombie has ended, a sleeping process has not", () => {

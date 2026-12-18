@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
+import type { Container } from "../domain/container.ts";
 import { REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, USUAL_RUNS, usual } from "../domain/history.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
@@ -14,7 +15,7 @@ import {
   readDatabase,
   refuseUnwritable,
 } from "./database.ts";
-import { NoAnswer } from "./no-answer.ts";
+import { Busy, NoAnswer } from "./no-answer.ts";
 
 const SCHEMA = `
   create table if not exists job (
@@ -38,6 +39,13 @@ const SCHEMA = `
   ) strict;
   create index if not exists run_task on run (task);
   create table if not exists pass (content text primary key, at integer not null) strict;
+  -- What keeps the processes of a job together, beside the job: an older menisk does not know it and
+  -- never reads or deletes it. No foreign key, so a job that it deletes does not delete this row.
+  create table if not exists job_container (
+    job_id integer primary key, kind text not null, value text not null,
+    wrapper_pid integer not null, wrapper_born text not null,
+    command_pid integer not null, command_born text not null, started_at integer not null
+  ) strict;
 `;
 
 /**
@@ -110,8 +118,19 @@ export interface StoredJob extends NewJob {
   id: number;
   /** Epoch milliseconds, null while it waits. */
   startedAt: number | null;
-  /** The command itself, null until it is started. */
+  /** The command itself (behind its guard, in a container), null until it is started. */
   command: ProcessIdentity | null;
+  /** What keeps its processes together, null for a job that has none: a terminal, or an older menisk. */
+  container: Container | null;
+}
+
+/** What `job_container` keeps of one job. */
+export interface HeldContainer {
+  container: Container;
+  /** The `menisk run` that watches it, whose death tells nothing of its command. */
+  wrapper: ProcessIdentity;
+  command: ProcessIdentity;
+  startedAt: number;
 }
 
 export interface StoredRunningJob extends StoredJob {
@@ -119,7 +138,7 @@ export interface StoredRunningJob extends StoredJob {
   cost: number;
 }
 
-type Row<J extends StoredJob> = Omit<J, "priority" | "command"> & {
+type Row<J extends StoredJob> = Omit<J, "priority" | "command" | "container"> & {
   priority: number;
   commandPid: number | null;
   commandBorn: string | null;
@@ -128,7 +147,25 @@ type Row<J extends StoredJob> = Omit<J, "priority" | "command"> & {
 function jobOf<J extends StoredJob>({ priority, commandPid, commandBorn, ...row }: Row<J>) {
   const command =
     commandPid === null || commandBorn === null ? null : { pid: commandPid, born: commandBorn };
-  return { ...row, priority: priority === 1, command };
+  return { ...row, priority: priority === 1, command, container: null };
+}
+
+interface ContainerRow {
+  jobId: number;
+  kind: string;
+  value: string;
+  wrapperPid: number;
+  wrapperBorn: string;
+  commandPid: number;
+  commandBorn: string;
+  startedAt: number;
+}
+
+/** A kind that this menisk does not know (written by another system's) is no container here. */
+function containerOf({ kind, value }: ContainerRow): Container | null {
+  const at = value.indexOf(":");
+  if (kind !== "session" || at < 1) return null;
+  return { kind, id: Number(value.slice(0, at)), born: value.slice(at + 1) };
 }
 
 /** The state of the queue: the jobs that live now, and what past ones taught. */
@@ -159,7 +196,7 @@ export class QueueStore {
     try {
       return this.#db.transaction(work).exclusive();
     } catch (error) {
-      if (isBusy(error)) throw new NoAnswer("the queue is busy", { cause: error });
+      if (isBusy(error)) throw new Busy("the queue is busy", { cause: error });
       if (!isDeleted(error)) throw asUnsupported(error);
       return this.#lost(error);
     }
@@ -183,25 +220,76 @@ export class QueueStore {
   }
 
   jobs(): StoredJob[] {
-    return this.#db.query<Row<StoredJob>, []>(`select ${JOB_COLUMNS} from job`).all().map(jobOf);
+    return this.#withContainers(
+      this.#db.query<Row<StoredJob>, []>(`select ${JOB_COLUMNS} from job`).all().map(jobOf),
+    );
   }
 
   waiting(): StoredJob[] {
-    return this.#db
-      .query<Row<StoredJob>, []>(
-        `select ${JOB_COLUMNS} from job where started_at is null order by id`,
-      )
-      .all()
-      .map(jobOf);
+    return this.#withContainers(
+      this.#db
+        .query<Row<StoredJob>, []>(
+          `select ${JOB_COLUMNS} from job where started_at is null order by id`,
+        )
+        .all()
+        .map(jobOf),
+    );
   }
 
   running(): StoredRunningJob[] {
+    return this.#withContainers(
+      this.#db
+        .query<Row<StoredRunningJob>, []>(
+          `select ${JOB_COLUMNS}, cost from job where started_at is not null order by id`,
+        )
+        .all()
+        .map(jobOf),
+    );
+  }
+
+  #withContainers<J extends StoredJob>(jobs: J[]): J[] {
+    const held = new Map(this.containers().map((one) => [one.jobId, one]));
+    return jobs.map((job) => {
+      const row = held.get(job.id);
+      return { ...job, container: row ? containerOf(row) : null };
+    });
+  }
+
+  /** Every row of `job_container`, a job that an older menisk deleted included. */
+  containers(): ContainerRow[] {
     return this.#db
-      .query<Row<StoredRunningJob>, []>(
-        `select ${JOB_COLUMNS}, cost from job where started_at is not null order by id`,
+      .query<ContainerRow, []>(
+        `select job_id as jobId, kind, value, wrapper_pid as wrapperPid, wrapper_born as wrapperBorn,
+           command_pid as commandPid, command_born as commandBorn, started_at as startedAt
+         from job_container`,
       )
-      .all()
-      .map(jobOf);
+      .all();
+  }
+
+  /** Where the processes of a job are kept together, for as long as the job is. */
+  holdContainer(id: number, held: HeldContainer): void {
+    const { container, wrapper, command, startedAt } = held;
+    this.#db
+      .query(
+        `insert or replace into job_container
+           (job_id, kind, value, wrapper_pid, wrapper_born, command_pid, command_born, started_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        id,
+        container.kind,
+        `${container.id}:${container.born}`,
+        wrapper.pid,
+        wrapper.born,
+        command.pid,
+        command.born,
+        startedAt,
+      );
+  }
+
+  /** The rows of jobs that an older menisk freed: nothing holds them. */
+  forgetOrphanContainers(): void {
+    this.#db.query("delete from job_container where job_id not in (select id from job)").run();
   }
 
   isWaiting(id: number): boolean {
@@ -237,6 +325,7 @@ export class QueueStore {
 
   remove(id: number): void {
     this.#db.query("delete from job where id = ?").run(id);
+    this.#db.query("delete from job_container where job_id = ?").run(id);
   }
 
   /** The last runs of a task. */

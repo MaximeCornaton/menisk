@@ -28,3 +28,30 @@ describe("the end of a place", () => {
     expect([isFree(waiting, WRAPPER, DAYS), isFree(waiting, NONE, 0)]).toEqual([false, true]);
   });
 });
+
+describe("the end of a place with a container", () => {
+  const NOBODY = { wrapper: false, command: false };
+  const ONE = (members: boolean) => ({ ...NOBODY, members });
+
+  test.each([
+    // Its members, milliseconds since the start, whether its place is free.
+    ["members, before the limit", ONE(true), 59_999, false],
+    ["members, at the limit", ONE(true), 60_000, false],
+    ["members, when the last wait has ended", ONE(true), 90_000, true],
+    ["members, long after", ONE(true), DAYS, true],
+    ["no member, at once", ONE(false), 1, true],
+  ])("%s", (_, alive, now, free) => {
+    expect(isFree(JOB, alive, now)).toBe(free);
+  });
+
+  test("is never left behind, however long: nobody stops it from here", () => {
+    for (const members of [true, false]) {
+      expect(isLeftBehind(JOB, { ...NOBODY, members }, DAYS)).toBe(false);
+    }
+  });
+
+  test("a guard that lives holds its place, as a wrapper does", () => {
+    expect(isFree(JOB, { wrapper: false, command: true, members: false }, 1)).toBe(false);
+    expect(isFree(JOB, { wrapper: true, command: false, members: false }, DAYS)).toBe(false);
+  });
+});

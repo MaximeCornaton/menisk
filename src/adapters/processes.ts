@@ -1,3 +1,4 @@
+import type { Container, Running } from "../domain/container.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { descendantsOf } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
@@ -63,6 +64,44 @@ export function launch(command: readonly string[], env: Environment): Bun.Subpro
   // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
   child.unref();
   return child;
+}
+
+/**
+ * A command started beside the queue, or by a wrapper that has a terminal, as it always was: its whole
+ * process tree is what it needs, and what is stopped. The terminal gives it its signals itself.
+ */
+export function runningTree(child: Bun.Subprocess): Running {
+  return {
+    exited: child.exited,
+    measure: () => memoryOf(processes(), child.pid),
+    forward: () => {},
+    stop: async (grace) => {
+      const root = identityOf(child.pid);
+      if (root) await stopTree(root, grace);
+    },
+    detach: () => {},
+  };
+}
+
+/** The pids in a container now, without its guard. Throws `NoAnswer` when the system does not tell. */
+export function membersOf(container: Container, wrapper: ProcessIdentity): number[] {
+  return system.containers.members(container, wrapper);
+}
+
+/** Starts a command in a container of its own, below the screen in priority. */
+export function startInContainer(command: readonly string[], env: Environment) {
+  return system.containers.start(niced(command, Bun.which("nice")), env);
+}
+
+/** Whether this program has a controlling terminal, which keeps the way v0.2.0 reached its commands. */
+export function hasTerminal(): boolean {
+  return system.containers.hasTerminal();
+}
+
+/** GB that all the members of a container need, the guard apart. */
+export function memoryOfMembers(container: Container, wrapper: ProcessIdentity): number {
+  const pids = membersOf(container, wrapper);
+  return pids.reduce((sum, pid) => sum + system.memoryOf(pid), 0) / BYTES_PER_GB;
 }
 
 /** Without a `nice` in the path (a minimal image) the command runs at its own priority: it still runs. */

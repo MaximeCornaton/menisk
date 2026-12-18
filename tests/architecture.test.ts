@@ -141,6 +141,47 @@ describe("architecture", () => {
     ]);
   });
 
+  // The processes of a job are signalled and counted in the adapters: the rules above them ask, and
+  // never name a process to stop. Only an adapter starts the guard of a container.
+  test.each(files)("$name signals no process, unless it is an adapter", ({ name, source }) => {
+    if (name.startsWith("adapters/")) return;
+    expect(source.match(/\bprocess\.kill\(|\.kill\(/)?.[0]).toBeUndefined();
+    // Only the command line names the hidden command.
+    if (name !== "cli/main.ts" && name !== "cli/guard.ts") {
+      expect(source.match(/__guard/)?.[0]).toBeUndefined();
+    }
+  });
+
+  // What both systems do alike is written once, in adapters/posix/, and only the two systems load it.
+  test.each(files)(
+    "$name loads adapters/posix/ only as a system or as itself",
+    ({ name, source }) => {
+      const loads = [...source.matchAll(/\b(?:from |import\()"[^"]*\/?posix\//g)].length > 0;
+      const allowed = /^adapters\/(macos|linux|posix)\//.test(name);
+      expect({ name, loads: loads && !allowed }).toEqual({ name, loads: false });
+    },
+  );
+
+  // The guard has no access to the queue: it reads one socket and the processes of its session.
+  test("the guard never reaches the queue", () => {
+    expect(
+      ["adapters/queue-store.ts", "adapters/database.ts"].filter((name) =>
+        reached("adapters/posix/guard.ts").has(name),
+      ),
+    ).toEqual([]);
+  });
+
+  // A hook runs before every command of every agent: it reads the queue, and writes nothing to it.
+  test("the hook reaches no code that writes to the queue or ends a place", () => {
+    const writers = [
+      "app/run-job.ts",
+      "app/end-places.ts",
+      "app/wait-for-turn.ts",
+      "app/supervise.ts",
+    ];
+    expect(writers.filter((name) => reached("cli/hook.ts").has(name))).toEqual([]);
+  });
+
   // A list of words that must never appear here; the list is on the machine of whoever keeps it.
   test("no word of the private list appears", async () => {
     const list = join(homedir(), ".menisk", "private-words.txt");

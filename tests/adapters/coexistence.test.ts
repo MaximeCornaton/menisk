@@ -164,3 +164,55 @@ test("a queue written by the old one only gets the table when the new one asks f
   again.close();
   fresh.close();
 });
+
+const held = (command = { pid: 7, born: "then" }) => ({
+  container: { kind: "session" as const, id: 7, born: "then" },
+  wrapper: { pid: 1, born: "then" },
+  command,
+  startedAt: 20,
+});
+
+test("the table of the containers is one the old one does not know, and it works with it beside", () => {
+  const fresh = new QueueStore(path);
+  const id = fresh.add(job("by new"));
+  fresh.transaction(() => {
+    fresh.start(id, "small", 1, 20);
+    fresh.holdContainer(id, held());
+  });
+  const old = new OldMenisk(path);
+  const byOld = old.queue("by old", 30);
+  old.start(byOld, 31);
+  expect(old.running().map((one) => one.id)).toEqual([id, byOld]);
+  old.finish(byOld, "by old", 1, true);
+  expect(fresh.jobs().map((one) => one.container !== null)).toEqual([true]);
+  old.close();
+  fresh.close();
+});
+
+test("a job that the old one ended leaves a row that the new one forgets, and stops nothing", () => {
+  const fresh = new QueueStore(path);
+  const id = fresh.add(job("by new"));
+  fresh.transaction(() => {
+    fresh.start(id, "small", 1, 20);
+    fresh.holdContainer(id, held());
+  });
+  // An old menisk frees the place of a job whose wrapper died, as it did, and knows nothing of the row.
+  const old = new OldMenisk(path);
+  old.finish(id, "by new", 1, false);
+  expect(fresh.jobs()).toEqual([]);
+  expect(fresh.containers()).toHaveLength(1);
+  fresh.transaction(() => fresh.forgetOrphanContainers());
+  expect(fresh.containers()).toEqual([]);
+  old.close();
+  fresh.close();
+});
+
+test("a job that a new one started before the table existed in this one has no container", () => {
+  const old = new OldMenisk(path);
+  const id = old.queue("old", 10);
+  old.start(id, 11);
+  const fresh = new QueueStore(path);
+  expect(fresh.jobs().map((one) => one.container)).toEqual([null]);
+  old.close();
+  fresh.close();
+});

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { until } from "../until.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
 // These tests run real processes, on a machine that may be busy.
 setDefaultTimeout(60_000);
@@ -110,32 +110,56 @@ describe("the place of a job", () => {
     expect((await large())?.waiting).toEqual([]);
   });
 
-  test("a wrapper killed outright leaves its place to the command it started", async () => {
+  test("a wrapper killed outright takes its command with it, and frees the place at once", async () => {
     const holder = machine.menisk("run", "--cost", "1000", ...sh("echo $$ >> $LOG; exec sleep 60"));
-    const [orphan = 0] = await until(() => machine.logged().length === 1 && machine.logged());
+    const [command = 0] = await until(() => machine.logged().length === 1 && machine.logged());
     const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
     // The memory of the command is told once its place is recorded.
     while (!(await large())?.running[0]?.used) await Bun.sleep(50);
     holder.kill("SIGKILL");
     await holder.exited;
-    expect(await large()).toMatchObject({ running: [{ estimate: 1000 }] });
-    process.kill(Number(orphan), "SIGKILL");
+    await until(() => !alive([Number(command)]).length);
     expect((await run("--cost", "1000", ...sh("true"))).code).toBe(0);
     expect(await large()).toMatchObject({ running: [], waiting: [] });
   });
 
-  test("that command is stopped at its time limit, and the next job starts", async () => {
+  test("a command at its time limit is stopped with what it started, and the next job starts", async () => {
     const script = "echo $$ >> $LOG; sleep 60 & echo $! >> $LOG; wait";
     const holder = machine.menisk("run", "--cost", "1000", "--timeout", "0.05", ...sh(script));
     const pids = await until(() => machine.logged().length === 2 && machine.logged().map(Number));
-    // Its place is recorded before its memory is told.
-    const used = async () => (await machine.status()).lanes[1]?.running[0]?.used;
-    while (!(await used())) await Bun.sleep(50);
-    holder.kill("SIGKILL");
-    await holder.exited;
-    expect(alive(pids)).toEqual(pids);
-    expect((await run("--cost", "1000", ...sh("true"))).code).toBe(0);
+    expect((await machine.result(holder)).code).toBe(124);
     expect(alive(pids)).toEqual([]);
+    expect((await run("--cost", "1000", ...sh("true"))).code).toBe(0);
+  });
+});
+
+describe.skipIf(!HAS_TERMINAL_TOOL)("the place of a job run from a terminal", () => {
+  /** The wrapper is the first line of what the terminal program says. */
+  const wrapperOf = async (child: ReturnType<TestMachine["start"]>) => {
+    const reader = child.stdout.getReader();
+    const first = new TextDecoder().decode((await reader.read()).value);
+    return Number(first.split("\n")[0]);
+  };
+
+  test("a wrapper killed outright leaves its place to the command it started", async () => {
+    const holder = machine.inTerminal(
+      "run",
+      "--cost",
+      "1000",
+      // The terminal hangs up when its program dies; this command lives on.
+      ...sh("trap '' HUP; echo $$ >> $LOG; exec sleep 60"),
+    );
+    const wrapper = await wrapperOf(holder);
+    const [orphan = 0] = await until(() => machine.logged().length === 1 && machine.logged());
+    const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
+    while (!(await large())?.running[0]?.used) await Bun.sleep(50);
+    expect(machine.rows("select * from job_container")).toEqual([]);
+    process.kill(wrapper, "SIGKILL");
+    await holder.exited;
+    expect(await large()).toMatchObject({ running: [{ estimate: 1000 }] });
+    process.kill(Number(orphan), "SIGKILL");
+    expect((await run("--cost", "1000", ...sh("true"))).code).toBe(0);
+    expect(await large()).toMatchObject({ running: [], waiting: [] });
   });
 });
 

@@ -1,3 +1,4 @@
+import type { Containers } from "./container.ts";
 import type { Hardware } from "./machine.ts";
 import type { Pressure } from "./queue.ts";
 
@@ -17,4 +18,5 @@ export interface System {
   hardware(): Hardware;
   /** Throws `NoAnswer` when the system does not tell. */
   pressure(): Pressure;
+  containers: Containers;
 }
