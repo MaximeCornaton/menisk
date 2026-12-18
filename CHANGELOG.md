@@ -2,6 +2,18 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## v0.2.0
+
+More coding agents.
+
+- Gemini CLI and GitHub Copilot CLI join Claude Code and Codex: `menisk install` sets up every agent it finds and
+  says which. Their hooks are written from each agent's own documentation and tried through a real shell with the
+  payloads it documents, not yet inside the agents themselves: tell us in an issue how it goes.
+- One hook line for every agent, which lets the command pass whatever happens to Menisk. Installing again updates
+  the line of an earlier version.
+- `menisk uninstall` takes back exactly what install added, in every agent, and leaves anything of yours untouched.
+- Cursor is not supported yet: its hooks may block every command on an answer that means "no opinion".
+
 ## v0.1.1
 
 Safer for everyone, after an audit of the public repository.

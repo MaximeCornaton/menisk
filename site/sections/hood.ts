@@ -133,7 +133,7 @@ function drawPlaces(svg: Element, { hood }: Words): void {
     write(svg, x + width / 2, 40, name, 22, "ink");
     write(svg, x + width / 2, 64, more, 14, "soft");
   };
-  zone(0, 262, "Claude Code", hood.claude, "mist");
+  zone(0, 262, hood.agentTool, hood.claude, "mist");
   zone(456, 312, "Menisk", hood.menisk, "glass");
   zone(920, 260, hood.machine, hood.systems, "mist");
   draw("rect", { x: 330, y: 594, width: 850, height: 96, rx: 28, fill: ink("mist") }, svg);
