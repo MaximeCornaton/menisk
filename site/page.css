@@ -766,13 +766,18 @@ figcaption b {
 }
 #install ul {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* Each column as wide as its words, the first on the left edge, the last ending on the right one:
+     text set to the left would otherwise leave the right side empty and look off centre */
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
   gap: var(--space-4);
   margin-top: var(--space-5);
 }
 #install li {
+  max-width: 24ch;
   font: var(--text-small);
   color: var(--soft);
+  text-wrap: pretty;
 }
 #install li svg {
   margin-bottom: var(--space-3);
