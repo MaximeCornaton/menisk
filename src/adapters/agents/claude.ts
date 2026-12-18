@@ -13,6 +13,7 @@ export const CLAUDE_CODE: Agent = {
   folder: () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"),
   file: "settings.json",
   shape: preToolUseShape,
+  runsShOnWindows: true,
   hooksOff: (settings) => (settings.disableAllHooks === true ? "disableAllHooks" : undefined),
   pidVariable: "CLAUDE_PID",
   processes: /\/claude$|\/claude\/versions\/[^/]+$/,

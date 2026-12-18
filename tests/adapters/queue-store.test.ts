@@ -38,7 +38,7 @@ describe("jobs", () => {
   test("a job waits, runs, then leaves", () => {
     const id = store.add(job({ priority: true }));
     expect(store.waiting()).toEqual([
-      { ...job({ priority: true }), id, startedAt: null, command: null },
+      { ...job({ priority: true }), id, startedAt: null, command: null, tree: [] },
     ]);
     expect(store.running()).toEqual([]);
 
@@ -67,19 +67,23 @@ describe("jobs", () => {
     expect(store.add(job())).toBeGreaterThan(first);
   });
 
-  test("a deleted database is left for the new one, where no id comes again", () => {
-    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-    const onDisk = new QueueStore(join(folder, "queue.db"));
-    const add = () => onDisk.transaction(() => onDisk.add(job()));
-    const before = add();
-    rmSync(join(folder, "queue.db"));
-    expect(add).toThrow(NoAnswer);
-    const after = add();
-    expect(after).toBeGreaterThan(before);
-    expect(onDisk.transaction(() => onDisk.jobs()).map(({ id }) => id)).toEqual([after]);
-    onDisk.close();
-    rmSync(folder, { recursive: true });
-  });
+  // Windows refuses to delete a file that is open, so nobody deletes the database of a queue there.
+  test.skipIf(process.platform === "win32")(
+    "a deleted database is left for the new one, where no id comes again",
+    () => {
+      const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+      const onDisk = new QueueStore(join(folder, "queue.db"));
+      const add = () => onDisk.transaction(() => onDisk.add(job()));
+      const before = add();
+      rmSync(join(folder, "queue.db"));
+      expect(add).toThrow(NoAnswer);
+      const after = add();
+      expect(after).toBeGreaterThan(before);
+      expect(onDisk.transaction(() => onDisk.jobs()).map(({ id }) => id)).toEqual([after]);
+      onDisk.close();
+      rmSync(folder, { recursive: true });
+    },
+  );
 });
 
 test("only the last 10 runs of a task are kept", () => {

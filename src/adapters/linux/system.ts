@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
+import type { Room } from "../../domain/room.ts";
 import type { System } from "../../domain/system.ts";
+import { lowerWithNice } from "../nice.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
 import {
   hasEnded,
@@ -15,7 +17,6 @@ import {
   parseStat,
   parseStatus,
   pressureOf,
-  type Room,
   roomOfCgroup,
 } from "./parse.ts";
 
@@ -110,6 +111,7 @@ export function linuxAt(root: string): System {
       // count a shared page once for each process that maps it.
       return rollup ?? parseStatus(read(`/proc/${pid}/status`) ?? "");
     },
+    lowPriority: lowerWithNice,
     hardware() {
       const { memory, cpu } = limits();
       const bound = Math.min(meminfo().total, ...memory.map(({ limit }) => limit));

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, closeSync, mkdirSync, openSync, writeFileSync, writeSync } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
+import { bun } from "../children.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -44,16 +45,22 @@ const broken = {
 
 /** A job has run: the queue exists, as it does after any earlier use. */
 async function oneJob() {
-  const first = await machine.result(machine.menisk("run", "--", "/bin/echo", "first"));
+  const first = await machine.result(machine.menisk("run", "--", ...bun("console.log('first')")));
   expect([first.output, first.code]).toEqual(["first\n", 0]);
 }
 
-describe.each(Object.entries(broken))("the queue is %s", (name, spoil) => {
+// Windows has no folder mode (a folder cannot be made read-only) and no unreadable file: those two stay on POSIX.
+const POSIX_ONLY = ["a read-only folder", "a read-only file"];
+describe.each(
+  Object.entries(broken).filter(
+    ([name]) => process.platform !== "win32" || !POSIX_ONLY.some((one) => name.startsWith(one)),
+  ),
+)("the queue is %s", (name, spoil) => {
   test("the command runs beside the queue, with one line, and its own code", async () => {
     await oneJob();
     spoil();
     const { output, errors, code } = await machine.result(
-      machine.menisk("run", "--", "/bin/sh", "-c", "echo ran; exit 3"),
+      machine.menisk("run", "--", ...bun("console.log('ran'); process.exit(3)")),
     );
     expect([output, code]).toEqual(["ran\n", 3]);
     expect(errors).toMatch(
@@ -76,7 +83,10 @@ describe.each(Object.entries(broken))("the queue is %s", (name, spoil) => {
       mkdirSync(bin, { recursive: true });
       writeFileSync(join(bin, "menisk"), "#!/bin/sh\n", { mode: 0o755 });
       const passed = await machine.result(
-        machine.start([MAIN, "hook"], { input, env: { PATH: `${bin}:${process.env.PATH}` } }),
+        machine.start([process.execPath, "--no-env-file", MAIN, "hook"], {
+          input,
+          env: { PATH: `${bin}${delimiter}${process.env.PATH}` },
+        }),
       );
       expect(passed).toEqual({ output: "", errors: "", code: 0 });
     },

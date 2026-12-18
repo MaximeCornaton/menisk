@@ -1,10 +1,13 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { AGENTS, type Agent, hooksFile } from "../adapters/agents/index.ts";
+import { AGENTS } from "../adapters/agents/here.ts";
+import { type Agent, hooksFile } from "../adapters/agents/index.ts";
+import { programHome } from "../adapters/program-home.ts";
 import { installHook } from "../app/install-hook.ts";
 import { noArguments } from "./arguments.ts";
 import { tilde } from "./format.ts";
 import { copyKept, hookByHand, notDone } from "./hook-words.ts";
+import { isInPath, pathLine, programFile } from "./program-words.ts";
 
 export const INSTALL_HELP = `menisk install
   Adds the hook of Menisk to the hooks of each coding agent it finds (${AGENTS.map((agent) => agent.name).join(", ")}), after saving a copy of the file. Run twice, it changes nothing.`;
@@ -17,13 +20,13 @@ export function install(args: string[], agents: readonly Agent[] = AGENTS): stri
     const line = installIn(agent, home);
     return line ? [line] : [];
   });
-  const inPath = (process.env.PATH ?? "").split(":").includes(join(home, ".local", "bin"));
+  const where = programHome(process.env, home);
+  const folder = join(where, ".local", "bin");
+  const inPath = isInPath(process.env.PATH, where);
   return [
     ...(lines.length > 0 ? lines : [nobody(agents, home)]),
-    inPath
-      ? "~/.local/bin is in your PATH."
-      : '~/.local/bin is not in your PATH: add this to your shell profile: export PATH="$HOME/.local/bin:$PATH"',
-    `Try: ${inPath ? "menisk" : "~/.local/bin/menisk"} status`,
+    pathLine(inPath, folder, home),
+    `Try: ${inPath ? "menisk" : programFile(folder, home)} status`,
   ].join("\n");
 }
 

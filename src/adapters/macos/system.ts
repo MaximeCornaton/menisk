@@ -1,5 +1,6 @@
 import { totalmem } from "node:os";
 import type { System } from "../../domain/system.ts";
+import { lowerWithNice } from "../nice.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { allPids, footprintOf, parentOf, pathOf, startOf } from "./libproc.ts";
 import { PRESSURE_LEVEL, sysctlNumber } from "./sysctl.ts";
@@ -12,6 +13,7 @@ export const macos: System = {
   startOf: (pid) => startOf(pid)?.toString(),
   pathOf,
   memoryOf: footprintOf,
+  lowPriority: lowerWithNice,
   hardware() {
     const cores = sysctlNumber("hw.physicalcpu");
     if (!cores) throw new NoAnswer("macOS does not tell its number of cores");

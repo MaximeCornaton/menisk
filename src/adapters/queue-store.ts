@@ -29,6 +29,11 @@ const SCHEMA = `
   insert into sqlite_sequence (name, seq)
     select 'job', cast(unixepoch('subsec') * 1000 as integer)
     where not exists (select 1 from sqlite_sequence where name = 'job');
+  -- The processes of a running job that live, as its menisk run last saw them: a table of its own, which an
+  -- older menisk does not know and does not clean (it deletes a job without it): remove does.
+  create table if not exists job_tree (
+    job_id integer not null, pid integer not null, born text not null, primary key (job_id, pid, born)
+  ) strict;
   create table if not exists served (
     lane text not null, session integer not null, at integer not null, primary key (lane, session)
   ) strict;
@@ -96,6 +101,8 @@ export interface StoredJob extends NewJob {
   startedAt: number | null;
   /** The command itself, null until it is started. */
   command: ProcessIdentity | null;
+  /** The processes the job had when its `menisk run` last looked: the command and what was below it. */
+  tree: ProcessIdentity[];
 }
 
 export interface StoredRunningJob extends StoredJob {
@@ -103,16 +110,19 @@ export interface StoredRunningJob extends StoredJob {
   cost: number;
 }
 
-type Row<J extends StoredJob> = Omit<J, "priority" | "command"> & {
+type Row<J extends StoredJob> = Omit<J, "priority" | "command" | "tree"> & {
   priority: number;
   commandPid: number | null;
   commandBorn: string | null;
 };
 
-function jobOf<J extends StoredJob>({ priority, commandPid, commandBorn, ...row }: Row<J>) {
+function jobOf<J extends StoredJob>(
+  { priority, commandPid, commandBorn, ...row }: Row<J>,
+  trees: ReadonlyMap<number, ProcessIdentity[]>,
+) {
   const command =
     commandPid === null || commandBorn === null ? null : { pid: commandPid, born: commandBorn };
-  return { ...row, priority: priority === 1, command };
+  return { ...row, priority: priority === 1, command, tree: trees.get(row.id) ?? [] };
 }
 
 /** The state of the queue: the jobs that live now, and what past ones taught. */
@@ -167,7 +177,11 @@ export class QueueStore {
   }
 
   jobs(): StoredJob[] {
-    return this.#db.query<Row<StoredJob>, []>(`select ${JOB_COLUMNS} from job`).all().map(jobOf);
+    const trees = this.#trees();
+    return this.#db
+      .query<Row<StoredJob>, []>(`select ${JOB_COLUMNS} from job`)
+      .all()
+      .map((row) => jobOf(row, trees));
   }
 
   waiting(): StoredJob[] {
@@ -176,16 +190,30 @@ export class QueueStore {
         `select ${JOB_COLUMNS} from job where started_at is null order by id`,
       )
       .all()
-      .map(jobOf);
+      .map((row) => jobOf(row, new Map()));
   }
 
   running(): StoredRunningJob[] {
+    const trees = this.#trees();
     return this.#db
       .query<Row<StoredRunningJob>, []>(
         `select ${JOB_COLUMNS}, cost from job where started_at is not null order by id`,
       )
       .all()
-      .map(jobOf);
+      .map((row) => jobOf(row, trees));
+  }
+
+  #trees(): Map<number, ProcessIdentity[]> {
+    const rows = this.#db
+      .query<{ jobId: number; pid: number; born: string }, []>(
+        "select job_id as jobId, pid, born from job_tree",
+      )
+      .all();
+    return new Map(
+      Map.groupBy(rows, (row) => row.jobId)
+        .entries()
+        .map(([id, group]) => [id, group.map(({ pid, born }) => ({ pid, born }))]),
+    );
   }
 
   isWaiting(id: number): boolean {
@@ -209,6 +237,15 @@ export class QueueStore {
       .run(command.pid, command.born, id);
   }
 
+  /** Replaces what is known of the processes of a running job: those that live now. */
+  holdTree(id: number, tree: readonly ProcessIdentity[]): void {
+    this.#db.query("delete from job_tree where job_id = ?").run(id);
+    const insert = this.#db.query(
+      "insert or ignore into job_tree (job_id, pid, born) values (?, ?, ?)",
+    );
+    for (const { pid, born } of tree) insert.run(id, pid, born);
+  }
+
   /** When this lane last started a job of this session, null if it never did. */
   servedAt(lane: Lane, session: number): number | null {
     const row = this.#db
@@ -221,6 +258,8 @@ export class QueueStore {
 
   remove(id: number): void {
     this.#db.query("delete from job where id = ?").run(id);
+    // Also what an older menisk left of the jobs it deleted: it does not know this table.
+    this.#db.query("delete from job_tree where job_id not in (select id from job)").run();
   }
 
   /** The last runs of a task. */

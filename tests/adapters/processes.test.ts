@@ -1,22 +1,32 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { realpathSync } from "node:fs";
+import { niced } from "../../src/adapters/nice.ts";
 import {
+  anyLives,
+  identitiesBelow,
   identityOf,
+  launch,
   memoryOf,
   namedProcesses,
-  niced,
   processes,
   startTimes,
   stopTree,
 } from "../../src/adapters/processes.ts";
 import { descendantsOf, type ProcessIdentity } from "../../src/domain/processes.ts";
+import { bun, parentOf, SH, WAIT } from "../children.ts";
 import { until } from "../until.ts";
 
 setDefaultTimeout(30_000);
 
 const started: Bun.Subprocess[] = [];
-const start = (script: string, ...args: string[]) => {
-  const child = Bun.spawn(["/bin/sh", "-c", script, ...args], { stdout: "ignore" });
+const start = (script: string) => {
+  const child = Bun.spawn(bun(script), { stdout: "ignore" });
+  started.push(child);
+  return child;
+};
+/** A shell where there is a zombie to see: on macOS and Linux, a shell that becomes a sleep never reads a code. */
+const startShell = (script: string) => {
+  const child = Bun.spawn([SH, "-c", script], { stdout: "ignore" });
   started.push(child);
   return child;
 };
@@ -29,6 +39,7 @@ const treeOf = (pid: number) => descendantsOf(processes(), pid).map((one) => one
 
 /** What `ps` says of every process, its start in epoch seconds. */
 async function ps() {
+  if (process.platform === "win32") return cim();
   const child = Bun.spawn(["/bin/ps", "-axo", "pid=,ppid=,uid=,stat=,lstart="], {
     env: { LC_ALL: "C", TZ: "UTC" },
   });
@@ -37,6 +48,18 @@ async function ps() {
     const [pid, parent, user, state = "", ...time] = line.trim().split(/\s+/);
     const start = Date.parse(`${time.join(" ")} UTC`) / 1000;
     return { pid: Number(pid), parent: Number(parent), user: Number(user), state, start };
+  });
+}
+
+/** What Windows says of every process, by its own management interface. */
+async function cim() {
+  const list =
+    "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1}' -f $_.ProcessId, $_.ParentProcessId }";
+  const child = Bun.spawn(["powershell", "-NoProfile", "-Command", list], { stdout: "pipe" });
+  const lines = (await new Response(child.stdout).text()).split("\n").filter((line) => line.trim());
+  return lines.map((line) => {
+    const [pid, parent] = line.trim().split(/\s+/).map(Number);
+    return { pid: pid ?? 0, parent: parent ?? 0, user: 0, state: "", start: 0 };
   });
 }
 
@@ -49,10 +72,18 @@ describe("what the system tells is what ps tells", () => {
     const after = list();
     // A process that came, left or changed parent in between says nothing. Pid 0 is the kernel,
     // which ps leaves out.
-    const lasting = [...after.keys()].filter((pid) => pid && before.get(pid) === after.get(pid));
+    const byPid = new Map(told.map((one) => [one.pid, one]));
+    // On Windows a parent that has ended is still named by its child: only a living one is compared.
+    const lasting = [...after.keys()].filter(
+      (pid) =>
+        pid &&
+        before.get(pid) === after.get(pid) &&
+        // A parent that cannot be opened (the System process) is told as 0.
+        (process.platform !== "win32" || after.get(pid) !== 0) &&
+        (process.platform !== "win32" || byPid.has(byPid.get(pid)?.parent ?? 0)),
+    );
     expect(lasting.length).toBeGreaterThan(3);
 
-    const byPid = new Map(told.map((one) => [one.pid, one]));
     expect(lasting.map((pid) => ({ pid, parent: after.get(pid) }))).toEqual(
       lasting.map((pid) => ({ pid, parent: byPid.get(pid)?.parent })),
     );
@@ -65,15 +96,20 @@ describe("what the system tells is what ps tells", () => {
   });
 
   test("a process that has ended has no entry, even before its parent knows", async () => {
-    // The shell becomes a sleep that never reads the exit code of the short one.
-    const parent = start("sleep 0.5 & exec sleep 30");
+    // The parent never reads the exit code of the short one (on Windows it keeps the handle).
+    const parent =
+      process.platform === "win32"
+        ? start(parentOf("await Bun.sleep(500);"))
+        : startShell("sleep 0.5 & exec sleep 30");
     const [zombie = 0] = await until(() => {
       const children = treeOf(parent.pid);
       return children.length > 0 && children;
     });
     expect(startTimes([zombie]).has(zombie)).toBe(true);
     await until(() => !startTimes([zombie]).has(zombie));
-    expect((await ps()).find(({ pid }) => pid === zombie)?.state).toStartWith("Z");
+    if (process.platform !== "win32") {
+      expect((await ps()).find(({ pid }) => pid === zombie)?.state).toStartWith("Z");
+    }
     expect(treeOf(parent.pid)).toEqual([]);
   });
 
@@ -82,57 +118,98 @@ describe("what the system tells is what ps tells", () => {
     expect(self).toEqual({
       pid: process.pid,
       parent: process.ppid,
-      path: realpathSync(process.execPath),
+      path: realpathSync(process.execPath)
+        .replaceAll("\\", "/")
+        .replace(/\.exe$/i, ""),
     });
   });
 });
 
 describe("memoryOf", () => {
-  const HOLD_200_MB =
-    "globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1); await Bun.sleep(60_000);";
+  /** The root has one child, which allocates 200 MB and says "ready": its own memory is the root's baseline. */
+  const HOLDER = `Bun.spawn(${JSON.stringify(
+    bun(`globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1); console.log("ready"); ${WAIT}`),
+  )}, { stdout: "inherit" });
+    ${WAIT}`;
 
-  test("holds what the whole tree allocates, its root included", async () => {
-    // The shell stays above bun, so the memory is one level below the root.
-    const script = `trap 'kill $!' TERM; "$0" -e "$1" & wait`;
-    const root = start(script, process.execPath, HOLD_200_MB);
-    const held = await until(() => {
-      const memory = memoryOf(processes(), root.pid);
-      return memory > 0.19 && memory;
-    });
-    expect(held).toBeLessThan(0.5);
-    const [bun = 0] = treeOf(root.pid);
-    expect(memoryOf(processes(), bun)).toBeGreaterThan(0.19);
-    await stopTree(identified(root), 1000);
+  test("holds what the whole tree allocates, below its root too", async () => {
+    // What an idle tree of the same shape holds on this system: a bun is some 70 MB, more on Windows.
+    const idle = start(parentOf(WAIT));
+    await until(() => treeOf(idle.pid).length === 1);
+    await Bun.sleep(500);
+    const baseline = memoryOf(processes(), idle.pid);
+
+    const holder = Bun.spawn(bun(HOLDER), { stdout: "pipe" });
+    started.push(holder);
+    // After the allocation, not before: the memory is measured when it is held.
+    await holder.stdout.getReader().read();
+    await until(() => treeOf(holder.pid).length === 1);
+    await Bun.sleep(500);
+    const held = memoryOf(processes(), holder.pid) - baseline;
+    // 200 MB is 0.195 GB, give or take the few MB by which one idle bun differs from another. The 200 MB are in
+    // the child: a count of the root alone would find none.
+    expect(held).toBeGreaterThan(0.12);
+    expect(held).toBeLessThan(0.26);
+    await stopTree([identified(holder)], 1000);
   });
 
   test("a process that is gone needs nothing", async () => {
-    const gone = start("true");
+    const gone = start("");
     await gone.exited;
     expect(memoryOf(processes(), gone.pid)).toBe(0);
   });
 });
 
+// Windows closes only the first child with its parent: cmd and powershell are not libuv's, so what they
+// started breaks away from the job and lives on, with a parent that has ended.
+describe.skipIf(process.platform !== "win32")("what a command that ended leaves", () => {
+  test("is named by pid and start, and stopTree reaches it", async () => {
+    const root = start(
+      `Bun.spawn(["cmd", "/c", "powershell -NoProfile -Command Start-Sleep 60"], { stdout: "ignore" }); ${WAIT}`,
+    );
+    const [command = 0] = await until(() => {
+      const below = treeOf(root.pid);
+      return below.length >= 2 && below;
+    });
+    const sleeper = treeOf(command)[0] ?? 0;
+    const tree = identitiesBelow(processes(), command);
+    process.kill(root.pid);
+    await until(() => startTimes([command]).size === 0);
+    expect(anyLives(tree)).toBe(true);
+    await stopTree(tree, 1000);
+    expect(startTimes([sleeper]).size).toBe(0);
+    expect(anyLives(tree)).toBe(false);
+  });
+});
+
 describe("stopTree", () => {
   test("stops every level", async () => {
-    const root = start("sleep 30 & sh -c 'sleep 30 & wait' & wait");
+    // Three below the root: a waiter, and one that has a waiter of its own.
+    const root = start(parentOf(WAIT, parentOf(WAIT)));
     const tree = await until(() => {
       const below = treeOf(root.pid);
       return below.length === 3 && below;
     });
-    await stopTree(identified(root), 10_000);
+    await stopTree([identified(root)], 10_000);
     expect(startTimes([root.pid, ...tree]).size).toBe(0);
   });
 
   test("forces what does not stop when asked", async () => {
-    const root = start("trap '' TERM; while true; do sleep 0.1; done");
-    await until(() => treeOf(root.pid).length > 0);
-    await stopTree(identified(root), 300);
-    expect(await root.exited).toBe(137);
+    const root = Bun.spawn(bun(`process.on("SIGTERM", () => {}); console.log("ready"); ${WAIT}`), {
+      stdout: "pipe",
+    });
+    started.push(root);
+    await root.stdout.getReader().read();
+    await stopTree([identified(root)], 300);
+    const code = await root.exited;
+    // A signal ends it on macOS and Linux with 128 and the number of KILL; Windows has no such code.
+    if (process.platform !== "win32") expect(code).toBe(137);
+    expect(startTimes([root.pid]).size).toBe(0);
   });
 
   test("never stops another process that was given the same pid", async () => {
-    const other = start("sleep 30");
-    await stopTree({ pid: other.pid, born: "before" }, 300);
+    const other = start(WAIT);
+    await stopTree([{ pid: other.pid, born: "before" }], 300);
     expect(startTimes([other.pid]).size).toBe(1);
   });
 });
@@ -144,5 +221,12 @@ describe("niced", () => {
 
   test("without nice in the path it still runs", () => {
     expect(niced(["tsc", "-b"], null)).toEqual(["tsc", "-b"]);
+  });
+});
+
+describe("launch", () => {
+  test("a command that does not exist ends with 127, as a shell says it", async () => {
+    const child = launch(["menisk-no-such-command"], process.env);
+    expect(await child.exited).toBe(127);
   });
 });

@@ -51,6 +51,7 @@ export class TestMachine {
         ...process.env,
         ...SET_BY_A_JOB,
         HOME: this.home,
+        USERPROFILE: this.home,
         LOG: this.log,
         ...given.env,
       },
@@ -63,7 +64,7 @@ export class TestMachine {
   }
 
   menisk(...args: string[]) {
-    return this.start([MAIN, ...args]);
+    return this.start([process.execPath, "--no-env-file", MAIN, ...args]);
   }
 
   async result(child: ReturnType<TestMachine["start"]>) {

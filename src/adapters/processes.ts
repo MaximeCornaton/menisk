@@ -54,30 +54,59 @@ export function memoryOf(processes: readonly Process[], root: number): number {
   return tree.reduce((sum, pid) => sum + system.memoryOf(pid), 0) / BYTES_PER_GB;
 }
 
-/** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
-export function launch(command: readonly string[], env: Environment): Bun.Subprocess {
-  const child = Bun.spawn(niced(command, Bun.which("nice")), {
-    stdio: ["inherit", "inherit", "inherit"],
-    env,
-  });
+/** What the queue waits for: a started command, or what stands in for one that could not start. */
+export type Launched = Pick<Bun.Subprocess, "pid" | "exited" | "unref">;
+
+/**
+ * Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. One that
+ * does not exist ends with 127, as a shell says it: on macOS and Linux `nice` says it, on Windows nothing
+ * stands between this program and the system.
+ */
+export function launch(command: readonly string[], env: Environment): Launched {
+  let child: Launched;
+  try {
+    child = system.lowPriority(command, (words) =>
+      Bun.spawn([...words], { stdio: ["inherit", "inherit", "inherit"], env }),
+    );
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    process.stderr.write(`menisk: ${command.at(0) ?? ""}: command not found\n`);
+    // No process: its pid belongs to nobody, so that nothing is measured nor stopped under it.
+    child = { pid: -1, exited: Promise.resolve(127), unref: () => {} };
+  }
   // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
   child.unref();
   return child;
 }
 
-/** Without a `nice` in the path (a minimal image) the command runs at its own priority: it still runs. */
-export function niced(command: readonly string[], nice: string | null): string[] {
-  return nice ? [nice, "-n", "10", ...command] : [...command];
+/** The command and what is below it, each named by its pid and its start: what the queue keeps of a job. */
+export function identitiesBelow(all: readonly Process[], root: number): ProcessIdentity[] {
+  const below = descendantsOf(all, root);
+  const parents = new Map(below.map((one) => [one.pid, one.parent]));
+  const born = startTimes([root, ...below.map((one) => one.pid)]);
+  return [root, ...below.map((one) => one.pid)].flatMap((pid) => {
+    const start = born.get(pid);
+    // A pid that ended between the list and the start is another process now: it names nobody of the job.
+    const stranger = parents.has(pid) && system.parentOf(pid) !== parents.get(pid);
+    return start === undefined || stranger ? [] : [{ pid, born: start }];
+  });
+}
+
+/** One of these processes lives: a pid that is another process now is not the one named. */
+export function anyLives(identities: readonly ProcessIdentity[]): boolean {
+  const born = startTimes(identities.map(({ pid }) => pid));
+  return identities.some(({ pid, born: start }) => born.get(pid) === start);
 }
 
 /**
- * Asks a process and all those below it to stop, then forces what is left after `grace` ms. Does
- * nothing when the process has ended, even if its pid is now the one of another.
+ * Asks these processes and all those below them to stop, then forces what is left after `grace` ms. Only
+ * those that live with the very start named are stopped, and what is below them: a process that has ended
+ * is not stopped, even if its pid is now the one of another.
  */
-export async function stopTree(root: ProcessIdentity, grace: number): Promise<void> {
-  const tree = [...below(root.pid), root.pid];
+export async function stopTree(roots: readonly ProcessIdentity[], grace: number): Promise<void> {
+  const tree = treeOf(roots);
+  if (tree.length === 0) return;
   const born = startTimes(tree);
-  if (born.get(root.pid) !== root.born) return;
   const left = () => {
     const now = startTimes(tree);
     return tree.filter((pid) => now.has(pid) && now.get(pid) === born.get(pid));
@@ -91,9 +120,18 @@ export async function stopTree(root: ProcessIdentity, grace: number): Promise<vo
   );
 }
 
+/** Every process of these that lives and every process below them, the children before their parent. */
+function treeOf(roots: readonly ProcessIdentity[]): number[] {
+  const born = startTimes(roots.map(({ pid }) => pid));
+  const living = roots.filter(({ pid, born: start }) => born.get(pid) === start);
+  if (living.length === 0) return [];
+  const all = processes();
+  return [...new Set(living.flatMap(({ pid }) => [...below(pid, all), pid]))];
+}
+
 /** The children before their parent. */
-function below(pid: number): number[] {
-  return descendantsOf(processes(), pid)
+function below(pid: number, all: readonly Process[] = processes()): number[] {
+  return descendantsOf(all, pid)
     .map((process) => process.pid)
     .reverse();
 }

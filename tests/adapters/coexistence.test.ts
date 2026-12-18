@@ -134,3 +134,31 @@ test("a history written before the session table is completed by the new one, an
   old.close();
   fresh.close();
 });
+
+test("the processes kept for a job are unknown to the old one, which ends a job without them: the new one cleans up", () => {
+  const fresh = new QueueStore(path);
+  const kept = { pid: 3, born: "start" };
+  const id = fresh.add(job("by new"));
+  fresh.transaction(() => {
+    fresh.start(id, "small", 1, 20);
+    fresh.holdFor(id, { pid: 2, born: "start" });
+    fresh.holdTree(id, [kept]);
+  });
+  const old = new OldMenisk(path);
+  // The old one runs on a file with a table it does not know, and sees the job as it always did.
+  expect(old.running().map((one) => one.id)).toEqual([id]);
+  expect(fresh.transaction(() => fresh.running()[0]?.tree)).toEqual([kept]);
+  old.finish(id, "by new", 2, true);
+
+  const other = fresh.add(job("next"));
+  fresh.transaction(() => {
+    fresh.start(other, "small", 1, 30);
+    fresh.holdTree(other, [kept]);
+    fresh.remove(other);
+  });
+  fresh.close();
+  old.close();
+  const db = new Database(path);
+  expect(db.query("select count(*) as n from job_tree").get()).toEqual({ n: 0 });
+  db.close();
+});

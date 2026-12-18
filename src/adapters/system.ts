@@ -1,7 +1,12 @@
 import type { System } from "../domain/system.ts";
 
-/** The only place that knows which system this is. Each module loads only on its own system: the other would not load. */
-export const system: System =
-  process.platform === "linux"
+/** The only place that reads which system this is (tests/architecture.test.ts holds it): everything else asks here. */
+export const platform: NodeJS.Platform = process.platform;
+export const onWindows = platform === "win32";
+
+/** Each module loads only on its own system: the other would not load. */
+export const system: System = onWindows
+  ? (await import("./windows/system.ts")).windows
+  : platform === "linux"
     ? (await import("./linux/system.ts")).linux
     : (await import("./macos/system.ts")).macos;

@@ -23,7 +23,7 @@ there. Running the install line again replaces the program in one step, and jobs
 ## What the removal does
 
 `menisk uninstall` takes back exactly that hook, after saving a copy of the settings and tells you how to delete the copies it kept (it lists them, with the `rm` line; the file `~/.copilot/hooks/menisk.json`, which only Menisk writes, is deleted once it holds nothing else, with no copy kept and its leftovers and an empty `hooks/` folder removed), and tells you how to delete the
-rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no data by itself.
+rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`; on Windows `Remove-Item` on `~\.local\bin\menisk.exe` and `~\.menisk`). It deletes no program and no data by itself.
 
 ## The commands, in detail
 
@@ -138,16 +138,52 @@ A rule file that is wrong stops every job with a message that names the rule.
 - On a Linux without cgroup v2 the limits of a container cannot be known: `menisk run` starts the command at once
   beside the queue and says so, and the hook lets everything pass.
 - Musl Linux (Alpine) is not supported.
+- Windows (x64) is proven on one machine only: the GitHub-hosted `windows-latest` (2 cores, 16 GB). On it, the CI
+  builds `menisk.exe`, runs `status`, `run` and `history`, installs with `install.ps1` twice and uninstalls, and passes
+  the test suite (POSIX-only tests are skipped there). Its release job also compares the memory and the cores Menisk
+  reads with what `Get-CimInstance` says, and the peak it records for a child that holds 500 MB. **Not tried**: a
+  desktop Windows 10 or 11 with Claude Code running the hook, and what follows from it:
+  - `install.ps1` (Windows PowerShell 5.1 or 7, x64) puts `menisk.exe` in `.local\bin` of the home that Git Bash gives
+    `$HOME`, since the hook line is `"$HOME/.local/bin/menisk"`: `%HOME%` when it is set (git often sets it), else
+    `%HOMEDRIVE%%HOMEPATH%` when that folder exists (a network home), else `%USERPROFILE%`. What it prints names the real
+    folder: `~` is only the profile. The program is checked against
+    `SHA256SUMS`, then runs `menisk install`. It prints how to add the folder to your PATH and does not change it.
+  - The hook is the same line as everywhere. Claude Code on Windows runs its Bash tool and its shell-form hooks in Git
+    Bash, so Git for Windows is needed; without it Claude Code has no Bash tool and the hook never fires. The release job runs the
+    installed hook line through Git Bash on windows-latest, with `HOME` set apart from `USERPROFILE` and again with
+    `HOME` unset and `HOMEDRIVE` and `HOMEPATH` naming another folder, and it denies as it should; a real desktop with Claude Code is untried. Codex, Gemini CLI and Copilot CLI get no hook on
+    Windows: their documentation does not say which shell runs it.
+  - Memory of a process is its private bytes (commit charge), the pressure is the worse of what is left of the physical
+    memory and of the commit limit (under a tenth is a warning, under a twentieth critical: judged, not measured).
+  - Killing `menisk.exe` ends only the command it started: Windows closes the first child of a process with it, and
+    what that command started with another program (`cmd`, `powershell`) breaks away and lives on. The queue follows
+    it, as on macOS and Linux: `menisk run` keeps the processes of its command (pid and start) while it runs, and once it
+    is gone the place is held while one of them lives, and they are stopped at the limit. A process whose pid was
+    given to another is not mistaken for it. A process the run had not seen yet (less than 250 ms old when it was
+    killed) is not followed. A command is stopped with
+    `TerminateProcess` on each process of its tree (Windows has no gentler way for a process without a console), so TERM
+    and KILL are the same, and a command stopped on request leaves no row in `menisk history`. After `cd /c/x` in Git
+    Bash, only the general rules apply: that path is not mapped to `C:\x`.
+  - NTFS has no executable bit: the key of a file in the cache is the mode the file system reports, the same rule
+    everywhere, so changing only the bit on Windows changes nothing.
+  - Whether `menisk run -- pnpm test` runs `pnpm.cmd` (Claude Code's documentation says the `.cmd` shims cannot be
+    started without a shell) is unknown.
+  - Windows on ARM and the PowerShell tool of Claude Code are not covered.
+- WSL2 is Linux, and the Linux program should already work in it: WSL2 mounts cgroup v2 by default (Microsoft's
+  `wsl.conf` documentation), which is what Menisk reads for the limits of the machine, and the distribution gets half
+  of the memory of Windows unless `.wslconfig` says otherwise. Claude Code and Codex then have to run inside WSL, where
+  they keep their settings in the distribution's `~/.claude` and `~/.codex`, not in `%USERPROFILE%`; `install.sh` finds
+  them there. Unproven until someone runs it.
 - `menisk tokens` counts API prices, not your bill: on a subscription it measures consumption.
 
 ## Work on Menisk
 
     bun install
-    bun run check    # lint, types, tests; GitHub runs the same on Linux for a pull request, on four systems for a release
+    bun run check    # lint, types, tests; GitHub runs the same on Linux for a pull request, on five systems for a release
     bun run build --outfile menisk   # the compiled program, the same build as a release
     bun run site     # the page that presents Menisk, live on this machine
 
 The program is TypeScript on Bun, compiled to one file. The rules for changing it are in [CLAUDE.md](../CLAUDE.md), the
 design in [architecture.md](architecture.md). A release is a tag `v<version>` (the version is the one of `package.json`):
-GitHub builds the four programs, tries each on its own system and prepares a draft release with the checksums, which a
+GitHub builds the five programs, tries each on its own system and prepares a draft release with the checksums, which a
 person then publishes.

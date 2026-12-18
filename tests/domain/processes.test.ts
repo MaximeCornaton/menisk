@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { AGENTS } from "../../src/adapters/agents/index.ts";
+import { EVERY_AGENT } from "../../src/adapters/agents/index.ts";
 import { descendantsOf } from "../../src/domain/processes.ts";
 import { sessionOf } from "../../src/domain/session.ts";
 
-const isAgent = (path: string) => AGENTS.some((agent) => agent.processes.test(path));
+const isAgent = (path: string) => EVERY_AGENT.some((agent) => agent.processes.test(path));
 
 const TREE = [
   { pid: 1, parent: 0 },
@@ -17,6 +17,15 @@ const TREE = [
 describe("descendantsOf", () => {
   test("every level below, a parent before its children, never itself", () => {
     expect(descendantsOf(TREE, 10).map((one) => one.pid)).toEqual([11, 12, 13]);
+  });
+
+  test("a loop, which a parent and a child of one clock tick may form, is followed once", () => {
+    const loop = [
+      { pid: 10, parent: 11 },
+      { pid: 11, parent: 10 },
+      { pid: 12, parent: 11 },
+    ];
+    expect(descendantsOf(loop, 10).map((one) => one.pid)).toEqual([11, 12]);
   });
 
   test("nothing below a process that is gone", () => {
@@ -63,9 +72,9 @@ describe("the process of each agent, by the name of its program (from the docume
     ["Gemini CLI", "/usr/local/bin/gemini"],
     ["GitHub Copilot CLI", "/usr/local/bin/copilot"],
   ])("%s: %s", (name, path) => {
-    expect(AGENTS.filter((agent) => agent.processes.test(path)).map((agent) => agent.name)).toEqual(
-      [name],
-    );
+    expect(
+      EVERY_AGENT.filter((agent) => agent.processes.test(path)).map((agent) => agent.name),
+    ).toEqual([name]);
     expect(sessionOf(under(path), 7, isAgent)).toBe(5);
   });
 

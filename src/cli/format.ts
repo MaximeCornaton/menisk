@@ -1,3 +1,4 @@
+import { sep } from "node:path";
 export const gigabytes = (amount: number) => `${amount.toFixed(1)} GB`;
 
 /** 75 s reads 1:15, two hours read 2:00:00. */
@@ -12,4 +13,6 @@ export function duration(milliseconds: number): string {
 
 /** A path under the home as people write it: ~/.claude/settings.json. */
 export const tilde = (path: string, home: string) =>
-  path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
+  path === home || path.startsWith(`${home}/`) || path.startsWith(`${home}${sep}`)
+    ? `~${path.slice(home.length)}`
+    : path;

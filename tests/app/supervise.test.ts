@@ -1,6 +1,7 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { startTimes } from "../../src/adapters/processes.ts";
+import { bun } from "../children.ts";
 
 setDefaultTimeout(30_000);
 
@@ -14,7 +15,7 @@ test.each([
   const script = `
     const { launch } = await import(${JSON.stringify(join(SRC, "adapters", "processes.ts"))});
     const { supervise } = await import(${JSON.stringify(join(SRC, "app", "supervise.ts"))});
-    const child = launch(["/bin/sleep", "20"], process.env);
+    const child = launch(${JSON.stringify(bun("await Bun.sleep(20_000);"))}, process.env);
     const command = { pid: 2 ** 30, exited: child.exited };
     const stopped = ${stops} ? Promise.resolve() : new Promise(() => {});
     const result = await supervise(command, ${limit}, stopped, { grace: 0, lastWait: 100 });
@@ -28,6 +29,9 @@ test.each([
   const told = wrapper.stdout.getReader();
   const [pid, ended] = JSON.parse(new TextDecoder().decode((await told.read()).value));
   expect(ended).toBe(end);
-  expect(startTimes([pid]).has(pid)).toBe(true);
-  process.kill(pid, "SIGKILL");
+  // On macOS and Linux the command outlives a wrapper that could not stop it. On Windows it ends
+  // with the wrapper: the system there closes what a process started when the process ends.
+  const lives = startTimes([pid]).has(pid);
+  expect(lives).toBe(process.platform !== "win32");
+  if (lives) process.kill(pid, "SIGKILL");
 });

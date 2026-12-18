@@ -20,6 +20,8 @@ hook, in Claude Code, Codex, Gemini CLI and GitHub Copilot CLI, tells the agent 
 
 macOS (Apple silicon or Intel) and Linux (x64 or arm64). Nothing else is needed: no Bun, no Homebrew.
 
+Windows (x64) runs on a GitHub-hosted `windows-latest` machine (build, `status`, `run`, install and uninstall, the whole test suite); **not yet tried** on a desktop with Claude Code in it. In PowerShell, `irm https://github.com/MaximeCornaton/menisk/releases/latest/download/install.ps1 | iex`. Claude Code needs Git for Windows there (its Bash tool, which the hook watches, runs in Git Bash); Codex gets no hook on Windows yet. See [docs/usage.md](docs/usage.md).
+
     curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh
 
 It downloads the program for your machine, checks its sha256 against the one published with the release, puts it in
