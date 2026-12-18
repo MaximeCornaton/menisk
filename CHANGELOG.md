@@ -1,0 +1,36 @@
+# Changelog
+
+Each version has its section; the release of a tag takes its notes from here.
+
+## v0.1.1
+
+Safer for everyone, after an audit of the public repository.
+
+- A check is never answered "passed" without running, unless your own rules ask for it: a kept pass could miss a
+  change in a file that git ignores (generated code, an install). Only `cached: true` in `~/.menisk/rules.json`
+  turns it on.
+- When `~/.menisk` cannot be written or its database is damaged, the command runs beside the queue with one line
+  saying why, and the hook lets everything pass. Before, the agent could be stopped from running heavy commands.
+- `menisk tokens` reads the Claude Code folder that `CLAUDE_CONFIG_DIR` names.
+- `menisk uninstall` lists the copies of your settings it kept, with the line to delete them.
+- Each program now carries a build provenance: `gh attestation verify <file> --repo MaximeCornaton/menisk`.
+
+## v0.1.0
+
+The first version.
+
+- A queue for the heavy commands of coding agents (type-checks, test suites, builds): each one starts when the
+  memory it needs is free, so the machine is full and never over it. What a command needs is measured on its past
+  runs; what the machine can take is computed from its memory and its cores. Nothing to set.
+- One hook in Claude Code and in Codex tells the agent to put `menisk run --` before a heavy command. Light commands
+  pass untouched. In doubt, the command passes.
+- `menisk status`, `menisk explain`, `menisk history`, and `menisk tokens` for where the tokens of Claude Code go.
+- macOS (Apple silicon and Intel) and Linux (x64 and arm64). Not Windows yet.
+
+Install:
+
+    curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh
+
+Remove: `menisk uninstall`. The install checks the sha256 of the program against `SHA256SUMS` before running it,
+and each program carries a build provenance that `gh attestation verify <file> --repo MaximeCornaton/menisk`
+checks from v0.1.1 on.

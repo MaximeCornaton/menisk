@@ -83,7 +83,9 @@ own rules. The same test looks for the words listed in `~/.menisk/private-words.
   time that command usually takes (the median of its last 10 passes) and how long it waited for the run it
   followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
   the largest peak, the runs that needed more than the estimate, the machine time passes saved.
-  Rows older than 7 days are deleted by the insert of the next one.
+  Rows older than 7 days are deleted by the insert of the next one. The session of each row (the Claude Code
+  or Codex process) is in `history_session`, a table of its own, so that the waits
+  and costs of sessions can be told apart; no decision reads it.
 - The history is written in a transaction of its own, after the one that decides or ends a job, and its table is
   created there. What decides, frees a place, teaches an estimate or keeps a pass never depends on it: on a full
   disk the queue says it has not recorded the job, and the command, its estimate and its pass are as without a
@@ -196,6 +198,10 @@ its own: `heavyCommands` asks the queue's rules and history.
   the setting once turned any failure into 1. GitHub Copilot CLI refuses the tool when a hook fails with any code, and
   other agents read the hooks of Claude Code too, so the line now turns every failure into 0, with nothing on stdout. The
   database is opened for reading and waited for 50 ms, and Claude Code gives up after 2 seconds.
+- A store that cannot be written or read is a system that cannot answer. A folder that is read-only
+  (the sandbox of an agent), a file that is not a database or is corrupt, raise `Unsupported`
+  (`src/adapters/database.ts`): the hook lets everything pass, and `menisk run` runs the command beside
+  the queue with one line that says why. A busy database is not that: it is asked again.
 - It runs before every Bash call, so code is loaded only by the command that needs it (`src/cli/main.ts`, and
   `--splitting` in the `build` script): about 15 ms for most lines, 40 ms for one that holds a direct command.
 
@@ -204,9 +210,10 @@ its own: `heavyCommands` asks the queue's rules and history.
 The same check on the same content runs once: a second caller waits for the first, and a pass is kept for one
 day. `--fresh` runs it anyway, and a check that fails takes its pass back. Three conditions, all allow lists:
 
-- Its rule says it is a check (`cached`). The general rules look at the command, never at any other word of
-  the line: `pnpm lint` is a check, `pnpm lint-prod-db`, `bun scripts/lint.ts` and `vitest run src/lint` are
-  not. `tsc` and `tsgo` are checks with `--noEmit` only: otherwise they write files.
+- Its rule says it is a check (`cached`). No general rule does, because the key below cannot prove that a check
+  reads nothing else: a stranger's repository never gets a pass it cannot trust. The person's own rules
+  (`~/.menisk/rules.json`) turn it on for a check they know. A rule looks at the command, never at any other
+  word of the line.
 - The command is direct (`isDirect` in `src/domain/command-line.ts`): a known checker or script runner, with or
   without `env`, no shell anywhere, no option that moves it (`-C`, `--cwd`, `--dir`, `--prefix`), no path
   outside of where it runs, no argument that holds a whole command. Anything else runs each time.

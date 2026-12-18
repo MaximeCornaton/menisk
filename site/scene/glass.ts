@@ -101,9 +101,11 @@ export function drawGlass(svg: Element, scale: number): Glass {
     set(shade, {
       d: `M${r} ${top}L${floorRight - 3} ${FLOOR - 8}Q${floorRight - 4} ${FLOOR + 3} ${floorRight - 20} ${FLOOR + 8}L${floorRight - 32} ${FLOOR + 10.5}L${r - 36} ${level + 9.5}Q${r - 5} ${level + 5} ${r} ${top}Z`,
     });
-    set(pointer, { d: `M${READING_END} ${level}H${CENTRE - halfAt(level) - 6}` });
+    // A glass that says nothing of its level draws no line to it either.
+    const said = written(memoryAt(level) * scale);
+    set(pointer, { d: said ? `M${READING_END} ${level}H${CENTRE - halfAt(level) - 6}` : "" });
     set(reading, { y: level + 6.5 });
-    reading.textContent = written(memoryAt(level) * scale);
+    reading.textContent = said;
     set(ringShape, {
       cy: level,
       rx: Math.max(1, half * ring * 0.92),

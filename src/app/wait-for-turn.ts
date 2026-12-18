@@ -102,6 +102,7 @@ function arrive({ job, parent, fresh }: Arrival, store: QueueStore, machine: Mac
     const waited = elapsed(job.queuedAt, Date.now());
     const kept: Remembered = {
       task: job.task,
+      session: job.session,
       class: job.class,
       lane,
       outcome: "kept",

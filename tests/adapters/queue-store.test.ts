@@ -140,6 +140,7 @@ test("a busy database is no answer; any other problem stays what it is", () => {
 describe("history", () => {
   const ended = (given: Partial<Remembered> = {}): Remembered => ({
     task: "run tests here",
+    session: 100,
     class: "tests",
     lane: "small",
     outcome: "passed",
@@ -165,6 +166,19 @@ describe("history", () => {
       },
     ]);
     expect(store.finishedSince(1001)).toEqual([]);
+  });
+
+  test("keeps the session of each row in a table of its own, and forgets it with the row", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "menisk-")), "queue.db");
+    const kept = new QueueStore(file);
+    kept.remember(ended({ session: 7 }), 1000);
+    kept.remember(ended({ session: 8 }), 1000 + 7 * DAY + 1);
+    const read = new Database(file, { readonly: true });
+    expect(read.query("select session from history_session").all()).toEqual([{ session: 8 }]);
+    expect(read.query("select count(*) as n from history").get()).toEqual({ n: 1 });
+    read.close();
+    kept.close();
+    rmSync(join(file, ".."), { recursive: true });
   });
 
   test("forgets what is older than a week, and only that", () => {

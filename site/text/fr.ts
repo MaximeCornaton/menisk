@@ -12,18 +12,24 @@ export const fr: Text = {
     install: "Installer",
   },
   lights: { system: "Auto", day: "Clair", night: "Sombre" },
+  machines: {
+    mac: { name: "Mac", one: "un Mac" },
+    linux: { name: "machine", one: "une machine" },
+    windows: { name: "PC", one: "un PC" },
+    phone: { name: "ordinateur", one: "un ordinateur" },
+  },
   copy: "Copier",
   copied: "Copié",
   hero: {
-    title: (machine) =>
-      `Votre ${{ mac: "Mac", linux: "machine", windows: "PC" }[machine]} a #.\nVos *agents IA* ne le savent pas.`,
+    title: (machine) => `Votre ${machine} a #.\nVos *agents IA* ne le savent pas.`,
     lead: "Menisk pèse chaque commande et la lance quand il y a la place. Sinon, elle attend.",
-    where: "Pour Claude Code, sur macOS et Linux.",
+    where: "Pour Claude Code et Codex, sur macOS et Linux.",
     notYet: "Pas encore sur Windows.",
   },
   how: {
     title: "Menisk fait la queue à leur place.",
-    lead: "Quatre agents, un Mac de 16\u00a0Go. Chaque commande passe par la file, et la file répond à l’agent là où il travaille.",
+    lead: (machine, memory) =>
+      `Quatre agents, ${machine} de ${memory}. Chaque commande passe par la file, et la file répond à l’agent là où il travaille.`,
     note: "Commandes inventées, vraies règles de Menisk, huit fois plus vite que la réalité.",
     done: "Fini",
     agent: "Agent",
@@ -104,7 +110,7 @@ export const fr: Text = {
       ],
       [
         "pour la prochaine",
-        "Son moment le plus lourd est noté, donc la prochaine estimation sera juste. Un contrôle réussi n’est pas relancé sur les mêmes fichiers pendant un jour.",
+        "Son moment le plus lourd est noté, donc la prochaine estimation sera juste. Avec vos propres règles, un contrôle réussi peut même être sauté sur les mêmes fichiers pendant un jour.",
       ],
     ],
   },
@@ -117,6 +123,11 @@ export const fr: Text = {
       ["Rien ne sort de votre machine.", "Ni chiffre, ni nom, ni commande."],
     ],
     remove: "Pour l’enlever\u00a0:",
+  },
+  lost: {
+    title: "Cette page est tombée du verre.",
+    lead: "Il n’y a rien à cette adresse. Le reste de Menisk est toujours là.",
+    back: "Retour à Menisk",
   },
   footer:
     "Les cent cubes suivent 4\u00a0042 vraies commandes mesurées sur un Mac. Le reste tourne avec le code de Menisk lui-même.",

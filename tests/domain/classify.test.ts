@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ruleFor } from "../../src/domain/classify.ts";
+import { DEFAULT_RULES } from "../../src/domain/default-rules.ts";
 import { keepsPass } from "../../src/domain/pass.ts";
 import { isRefused, type Place, type Rule } from "../../src/domain/rule.ts";
 import { simpleCommands } from "../../src/domain/shell-line.ts";
@@ -25,7 +26,7 @@ const classOf = (line: string, rules: Rule[], where: Place) =>
 describe("what any repository has", () => {
   test.each([
     // One command, its class, its memory before any measure, whether a pass is kept.
-    ["npx eslint src/a.ts", "lint of named files", 3, true],
+    ["npx eslint src/a.ts", "lint of named files", 3, false],
     ["menisk status", "menisk", 0.5, false],
     ["menisk", "menisk", 0.5, false],
     ["menisk explain -- npx tsc --noEmit", "menisk", 0.5, false],
@@ -51,12 +52,12 @@ describe("what any repository has", () => {
     ["bun scripts/backfill.ts --dry-run", "other", 4, false],
     ["npx vitest run list", "tests", 4, false],
     ["bash -c npx tsc --version; npx tsc --noEmit", "type-check", 4, false],
-    ["npx tsc --noEmit --versions", "type-check", 4, true],
-    ["node_modules/.bin/eslint src/a.tsx --max-warnings 0", "lint of named files", 3, true],
-    ["npx oxlint src/a.ts", "lint of named files", 3, true],
-    ["npx eslint src", "lint", 4, true],
-    ["npx eslint src --ext .ts,.tsx", "lint", 4, true],
-    ["pnpm lint", "lint", 4, true],
+    ["npx tsc --noEmit --versions", "type-check", 4, false],
+    ["node_modules/.bin/eslint src/a.tsx --max-warnings 0", "lint of named files", 3, false],
+    ["npx oxlint src/a.ts", "lint of named files", 3, false],
+    ["npx eslint src", "lint", 4, false],
+    ["npx eslint src --ext .ts,.tsx", "lint", 4, false],
+    ["pnpm lint", "lint", 4, false],
     ["bash -c npx eslint src/a.ts | tail", "lint", 4, false],
     ["pnpm add -D eslint", "install", 4, false],
     ["pnpm --filter app add @biomejs/biome", "install", 4, false],
@@ -64,11 +65,11 @@ describe("what any repository has", () => {
     ["pnpm -w remove eslint", "install", 4, false],
     ["pnpm --filter eslint-rules build", "build", 4, false],
     ["pnpm run build:lint", "build", 4, false],
-    ["npx tsc --noEmit -p tsconfig.build.json", "type-check", 4, true],
+    ["npx tsc --noEmit -p tsconfig.build.json", "type-check", 4, false],
     ["npx tsc -p tsconfig.build.json", "compile", 4, false],
     ["npx tsc --noEmit false", "compile", 4, false],
-    ["env NODE_OPTIONS=--max-old-space-size=8192 npx tsc --noEmit", "type-check", 4, true],
-    ["npx eslint src/build", "lint", 4, true],
+    ["env NODE_OPTIONS=--max-old-space-size=8192 npx tsc --noEmit", "type-check", 4, false],
+    ["npx eslint src/build", "lint", 4, false],
     ["bun test src/build/a.test.ts", "bun test", 0.5, false],
     ["npx vitest run src/a.test.ts", "tests of named files", 0.5, false],
     ["npx jest -c jest.config.ts src/a.spec.tsx", "tests of named files", 0.5, false],
@@ -80,16 +81,16 @@ describe("what any repository has", () => {
     ["npx vitest run src", "tests", 4, false],
     ["npx jest src/a.ts", "tests", 4, false],
     ["node_modules/.bin/playwright test", "tests", 4, false],
-    ["npx biome check src", "biome", 0.5, true],
+    ["npx biome check src", "biome", 0.5, false],
     ["bun test tests/a.test.ts", "bun test", 0.5, false],
     ["bun --no-env-file test tests/a.test.ts", "bun test", 0.5, false],
     ["bun test tests/typecheck.test.ts", "bun test", 0.5, false],
-    ["npm run typecheck", "type-check", 4, true],
-    ["pnpm type-check", "type-check", 4, true],
-    ["npx tsc --noEmit", "type-check", 4, true],
+    ["npm run typecheck", "type-check", 4, false],
+    ["pnpm type-check", "type-check", 4, false],
+    ["npx tsc --noEmit", "type-check", 4, false],
     ["npx tsgo", "compile", 4, false],
-    ["npx -p typescript tsc --noEmit", "type-check", 4, true],
-    ["pnpm --filter app type-check", "type-check", 4, true],
+    ["npx -p typescript tsc --noEmit", "type-check", 4, false],
+    ["pnpm --filter app type-check", "type-check", 4, false],
     ["bash -c cd app && pnpm type-check", "type-check", 4, false],
     // The name of a check in another word does not make a check.
     ["npx vitest run src/lint", "tests", 4, false],
@@ -104,8 +105,8 @@ describe("what any repository has", () => {
     ["bun scripts/deploy.ts -c lint", "other", 4, false],
     ["pnpm --filter lint exec deploy", "other", 4, false],
     ["npx -p eslint deploy a.ts", "other", 4, false],
-    ["npx eslint src/test", "lint", 4, true],
-    ["npx tsc --noEmit -p tsconfig.test.json", "type-check", 4, true],
+    ["npx eslint src/test", "lint", 4, false],
+    ["npx tsc --noEmit -p tsconfig.test.json", "type-check", 4, false],
     ["bash -c npm run typecheck; echo $?", "type-check", 4, false],
     ["pnpm install --frozen-lockfile", "install", 4, false],
     ["corepack pnpm@10.12.4 install", "install", 4, false],
@@ -173,4 +174,8 @@ test.each([
     ({ words }) => ruleFor(words, [], place()).class,
   );
   expect(classes).toEqual(["menisk"]);
+});
+
+test("no general rule keeps a pass: only the person's own rules may, knowing what their check reads", () => {
+  expect(DEFAULT_RULES.filter((one) => one.cached).map((one) => one.class)).toEqual([]);
 });

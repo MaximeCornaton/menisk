@@ -187,3 +187,12 @@ function indentOf(text: string | undefined): string | number {
 }
 
 const stamp = () => new Date().toISOString().replace(/[-:.TZ]/g, "");
+
+/** The copies that install and uninstall kept beside a hook file (not the files of a write in progress). */
+export function copiesOf(path: string): string[] {
+  const prefix = `${basename(path)}.menisk-`;
+  const names = readdirSync(dirname(path), { withFileTypes: true }).filter(
+    (entry) => entry.isFile() && entry.name.startsWith(prefix) && !entry.name.endsWith(".tmp"),
+  );
+  return names.map((entry) => join(dirname(path), entry.name)).sort();
+}
