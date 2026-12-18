@@ -262,12 +262,6 @@ nav a:focus-visible {
   font-weight: 700;
   color: var(--ink);
 }
-/* What Menisk leaves alone is underlined, in the colour of the water */
-#hero p.small u {
-  color: var(--ink);
-  text-decoration: underline var(--accent) 2px;
-  text-underline-offset: 4px;
-}
 .command {
   display: flex;
   align-items: center;
