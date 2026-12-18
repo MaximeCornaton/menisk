@@ -74,7 +74,8 @@ try {
   if (-not (Wait-Until 30 { (Processes 'powershell.exe' 'Start-Sleep 601').Count -eq 0 })) { throw 'what the run left was not stopped at its limit' }
   if (-not (Wait-Until 30 { (Held) -eq 0 })) { throw 'the place was not freed once the survivor was stopped' }
   if (-not (Get-CimInstance Win32_Process -Filter "ProcessId = $old")) { throw 'the process that holds the old pid was stopped: it never belonged to the job' }
-  if (@(Get-CimInstance Win32_Process -Filter "ParentProcessId = $old").Count -ne $child.Count) { throw 'a child of the process that holds the old pid was stopped: it never belonged to the job' }
+  # The children of the newcomer come and go as its command goes (ping ends, ping starts): the one that lasts is the proof.
+  if ($said -like 'winner*' -and @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $old" | Where-Object { $_.CommandLine -like '*Start-Sleep 604*' }).Count -ne 1) { throw 'the child of the process that holds the old pid was stopped: it never belonged to the job' }
   if ($said -like 'winner*' -and (Processes 'powershell.exe' 'Start-Sleep 604').Count -ne 1) { throw 'the child of the newcomer was stopped' }
   Write-Output 'the survivor was stopped at its limit; the process that holds the old pid and its children were not touched'
 } finally {
