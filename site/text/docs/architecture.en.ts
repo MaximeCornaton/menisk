@@ -347,6 +347,37 @@ export const architecture: Doc = {
         },
         {
           kind: "details",
+          title: "Update and the notice",
+          blocks: [
+            {
+              kind: "facts",
+              items: [
+                {
+                  term: "`menisk update`",
+                  text: "It has no installer of its own. `adapters/release.ts` asks which release is the latest (a `HEAD` on `releases/latest`, whose redirect names the tag: no API, no token) and reads files of that release, with every redirect kept on https. `adapters/installer.ts` hands the fetched `install.sh` to `sh` and lets its output through, but only a script that starts with `#!/bin/sh` and ends with the installer’s last line, and only from the program the installer placed (`isPlacedProgram`). The checksum and the rename stay in `install.sh`, tested once. Another system adds its installer in `adapters/installer.ts` only.",
+                },
+                {
+                  term: "The release",
+                  text: "`https://github.com/.../releases/latest`, or the folder `MENISK_BASE_URL` names (https or file), with a `VERSION` file where GitHub has the redirect: that makes both commands testable offline.",
+                },
+                {
+                  term: "The notice",
+                  text: "`menisk status` ends with a line when a newer version is out (`app/update-notice.ts`). When to ask is one pure function (`isDue`, once in 24 hours, `src/domain/update-check.ts`), and versions are compared by semver in `src/domain/version.ts`. The time and the last answer are one row of `update_check` in `queue.db`, a table of its own created by the first read or write, so an older menisk is not affected. A question that fails counts as asked and keeps the last answer. It waits 1.5 s and any failure is silent.",
+                },
+                {
+                  term: "Who is told",
+                  text: "A person at a terminal gets the line and the question. A pipe (an agent) gets neither, and `--json` only the remembered version, because an agent would read `menisk update` as an order. The day is claimed in the transaction that finds it due, before the question. `MENISK_NO_UPDATE_CHECK` turns it off, read in `cli/update-notice.ts` only.",
+                },
+                {
+                  term: "The guard",
+                  text: "`tests/architecture.test.ts` checks that no file but `adapters/release.ts` holds network code, and that `menisk hook` and `menisk run` cannot reach it.",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          kind: "details",
           title: "The release",
           blocks: [
             {

@@ -40,7 +40,7 @@ export const usage: Doc = {
           text: "Two commands, and an empty queue.",
           lines: [
             "$ menisk --version",
-            "menisk 0.2.0",
+            "menisk 0.3.0",
             "$ menisk status",
             "small jobs, 10 at once, 3.0 GB together",
             "  empty",
@@ -78,7 +78,7 @@ export const usage: Doc = {
             {
               hue: "green",
               title: "Nothing in your repositories",
-              text: "No daemon, no network call after the download, no file of yours replaced. Git is used only when it is there.",
+              text: "No daemon, no file of yours replaced. The only network calls are the download of the install and the two of updating. Git is used only when it is there.",
             },
           ],
         },
@@ -205,6 +205,10 @@ export const usage: Doc = {
             {
               command: "menisk install",
               text: "Adds the hook to each agent. Safe to run twice. `menisk uninstall` takes it back.",
+            },
+            {
+              command: "menisk update",
+              text: "Brings the program to the latest release, or says it is there already.",
             },
           ],
         },
@@ -337,7 +341,7 @@ export const usage: Doc = {
       id: "update",
       title: "Updating and removing.",
       short: "Update",
-      lead: "One line to update. Three to remove.",
+      lead: "One command to update. Three to remove.",
       blocks: [
         {
           kind: "cards",
@@ -345,12 +349,88 @@ export const usage: Doc = {
             {
               hue: "green",
               title: "Update",
-              text: "Run the install line again. It replaces the program in one step, and jobs that are running keep theirs.",
+              text: "`menisk update` brings the program to the latest release, or says it is there already. Jobs that are running keep theirs.",
+            },
+            {
+              hue: "yellow",
+              title: "A notice",
+              text: "`menisk status` tells you when a newer version is out, once a day at most, and only to a person at a terminal.",
             },
             {
               hue: "pink",
               title: "Remove",
               text: "`menisk uninstall` takes back exactly that hook, after saving a copy of the settings, and lists the copies it kept with the `rm` line. It deletes no program and no data by itself.",
+            },
+          ],
+        },
+        {
+          kind: "terminal",
+          name: "zsh",
+          place: "to update",
+          lines: [
+            "$ menisk update",
+            "Updating menisk: 0.2.0 -> 0.3.0",
+            "menisk 0.3.0 (darwin arm64, checksum verified) is in ~/.local/bin",
+          ],
+        },
+        {
+          kind: "facts",
+          title: "What `menisk update` does",
+          items: [
+            {
+              term: "It asks first",
+              text: "When your version is the latest, it says so and downloads nothing.",
+            },
+            {
+              term: "The installer does the work",
+              text: "Otherwise it fetches `install.sh` of that release over https and runs it with `/bin/sh`, as the install line does: the download, the sha256 check, the placement in `~/.local/bin` and `menisk install` are done by that script and nothing else, so an update has the guarantees of the first install. A file that does not start with `#!/bin/sh` and end with the last line of the installer is not run.",
+            },
+            {
+              term: "When it fails",
+              text: "If the installer fails (a download, a checksum), the installed program is untouched and the exit code is 1. If the release cannot be reached or read, nothing runs and the exit code is 2.",
+            },
+            {
+              term: "What it refuses",
+              text: "It updates only the program the installer placed, `~/.local/bin/menisk` (a link to it counts). Any other copy, such as one a package manager put elsewhere, is refused with one line, and is updated the way it was installed.",
+            },
+            {
+              term: "Behind a proxy",
+              text: "A proxy that intercepts TLS may not be trusted by `menisk update`, which carries its own list of authorities, not the one of your system. The install line, which uses `curl` and your system, is the fallback. Running it again also works when `menisk` is not working any more.",
+            },
+          ],
+        },
+        {
+          kind: "details",
+          title: "The notice, what is sent, and how to turn it off",
+          blocks: [
+            {
+              kind: "facts",
+              items: [
+                {
+                  term: "Who gets it",
+                  text: "A person at a terminal: `menisk status` ends with a line like `menisk 0.3.0 is out (you have 0.2.0): menisk update`. Through a pipe, as an agent runs it, `status` prints no such line and asks nothing, so an agent never reads `menisk update` as something to do. `menisk status --json` never asks: its `newerVersion` is the version remembered from an earlier day, or `null`.",
+                },
+                {
+                  term: "Only status",
+                  text: "Never the hook, never `menisk run`. At most once a day it asks GitHub for the latest version, and remembers the answer and the time in `~/.menisk/queue.db` (the table `update_check`; two `status` at the same moment ask once).",
+                },
+                {
+                  term: "When it fails",
+                  text: "The question waits 1.5 seconds at most. With no network or no answer, `status` says nothing, and the question is asked again the next day, not at the next `status`. Versions are compared as semver.",
+                },
+                {
+                  term: "What is sent",
+                  text: "One `HEAD` request to `https://github.com/MaximeCornaton/menisk/releases/latest`, which answers with a redirect to the page of the latest tag. The program reads that address and follows nothing. It sends the standard headers of its runtime (`Host`, `Accept`, `Accept-Encoding`, `Connection` and a `User-Agent` of the form `Bun/<version>`) and nothing else: no identifier, no token, no cookie, no version of Menisk, no information about your machine. GitHub sees your IP address, as for any request to it. No API and no account. What comes back is never printed.",
+                },
+                {
+                  term: "Turn it off",
+                  text: "Set `MENISK_NO_UPDATE_CHECK` to anything, for example `export MENISK_NO_UPDATE_CHECK=1` in your shell profile: `status` then never asks and never tells. It is not a line of `rules.json`, because that file holds what a command is, and a mistake in it stops every job. `menisk update` does not read it: you asked for it.",
+                },
+                {
+                  term: "For tests",
+                  text: "`MENISK_BASE_URL` (an `https://` or `file://` address; `http` is refused) points both `menisk update` and the notice at another folder: the files of a release and a `VERSION` file with its number.",
+                },
+              ],
             },
           ],
         },
@@ -458,7 +538,7 @@ export const usage: Doc = {
             },
             {
               term: "Does it send anything over the network?",
-              text: "No. There is no network call after the download.",
+              text: "Only to update. `menisk update` downloads a release, and `menisk status` asks GitHub which version is the latest, at most once a day and only at a terminal. That is one request with no identifier, and `MENISK_NO_UPDATE_CHECK` turns it off. The hook and `menisk run` never touch the network.",
             },
             {
               term: "Where is my data?",

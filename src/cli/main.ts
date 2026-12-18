@@ -27,6 +27,7 @@ const COMMANDS: Record<string, Load> = {
   tokens: async () => printed((await import("./tokens.ts")).tokens),
   hook: async () => (await import("./hook.ts")).hook,
   install: async () => printed((await import("./install.ts")).install),
+  update: async () => (await import("./update.ts")).update,
   uninstall: async () => printed((await import("./uninstall.ts")).uninstall),
   "--version": async () => printed(async () => (await import("./version.ts")).programVersion()),
   help,

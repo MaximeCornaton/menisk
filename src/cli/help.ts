@@ -6,6 +6,7 @@ import { RUN_HELP } from "./run.ts";
 import { STATUS_HELP } from "./status.ts";
 import { TOKENS_HELP } from "./tokens.ts";
 import { UNINSTALL_HELP } from "./uninstall.ts";
+import { UPDATE_HELP } from "./update.ts";
 import { VERSION_HELP } from "./version.ts";
 
 export const help = () =>
@@ -16,6 +17,7 @@ export const help = () =>
     EXPLAIN_HELP,
     TOKENS_HELP,
     INSTALL_HELP,
+    UPDATE_HELP,
     UNINSTALL_HELP,
     HOOK_HELP,
     VERSION_HELP,

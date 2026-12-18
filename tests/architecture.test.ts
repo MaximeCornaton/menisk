@@ -71,6 +71,76 @@ describe("architecture", () => {
     },
   );
 
+  // The network has one door. Asking which version is the latest and fetching its installer are courtesies
+  // of two commands, and nothing that runs on every call of an agent may wait for them.
+  const NETWORK =
+    /\bfetch\(|node:(?:https?|http2|net|tls|dgram|dns)\b|\bBun\.(?:serve|connect|listen|udpSocket)\b|\bWebSocket\b|XMLHttpRequest/;
+  test.each(files)(
+    "$name has no network code, unless it is the adapter of the releases",
+    ({ name, source }) => {
+      if (name === "adapters/release.ts") return;
+      expect(source.match(NETWORK)?.[0]).toBeUndefined();
+    },
+  );
+
+  // Other roads to the network, or to a file that the reachability below cannot see.
+  test.each(files)("$name has no other road to the network", ({ source }) => {
+    expect(source.match(/\b(?:curl|wget|ssh|scp|telnet)\b/i)?.[0]).toBeUndefined();
+    expect(source.match(/globalThis\s*(?:\[|\.\s*fetch)/)?.[0]).toBeUndefined();
+    expect(
+      source.match(/\bBun\s*\[|\bBun\.\$|\bnew Function\b|\beval\(|\brequire\(/)?.[0],
+    ).toBeUndefined();
+    // A path that is not written in the code is a file the guard cannot follow.
+    expect(source.match(/\bimport\(\s*(?!")/)?.[0]).toBeUndefined();
+  });
+
+  const PATHS = new Map(files.map(({ name, source }) => [name, source]));
+  /** Every file a file imports, however deep, by static and dynamic imports alike. */
+  function reached(start: string): Set<string> {
+    const seen = new Set<string>();
+    const todo = [start];
+    for (let name = todo.pop(); name !== undefined; name = todo.pop()) {
+      if (seen.has(name)) continue;
+      seen.add(name);
+      for (const [, target = ""] of (PATHS.get(name) ?? "").matchAll(
+        /\b(?:from |import\()"(\.[^"]+)"/g,
+      )) {
+        todo.push(normalize(join(dirname(name), target)));
+      }
+    }
+    return seen;
+  }
+
+  const ASKS = [
+    "adapters/release.ts",
+    "adapters/installer.ts",
+    "app/latest-release.ts",
+    "app/update-notice.ts",
+    "cli/update.ts",
+    "cli/update-notice.ts",
+  ];
+
+  test("the hook and the jobs of agents never reach the network", () => {
+    for (const start of ["cli/hook.ts", "cli/run.ts"]) {
+      expect([start, ASKS.filter((name) => reached(start).has(name))]).toEqual([start, []]);
+    }
+  });
+
+  test("only the update and the notice of status use the adapter of the releases", () => {
+    const users = files
+      .filter(({ source }) => /\/release\.ts"/.test(source))
+      .map(({ name }) => name)
+      .sort();
+    expect(users).toEqual([
+      "adapters/installer.ts",
+      "app/latest-release.ts",
+      "app/update-notice.ts",
+      "cli/for-the-person.ts",
+      "cli/update-notice.ts",
+      "cli/update.ts",
+    ]);
+  });
+
   // A list of words that must never appear here; the list is on the machine of whoever keeps it.
   test("no word of the private list appears", async () => {
     const list = join(homedir(), ".menisk", "private-words.txt");

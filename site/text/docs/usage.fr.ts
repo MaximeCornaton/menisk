@@ -43,7 +43,7 @@ export const usage: Doc = {
           text: "Deux commandes, et une file vide.",
           lines: [
             "$ menisk --version",
-            "menisk 0.2.0",
+            "menisk 0.3.0",
             "$ menisk status",
             "small jobs, 10 at once, 3.0 GB together",
             "  empty",
@@ -85,7 +85,7 @@ export const usage: Doc = {
             {
               hue: "green",
               title: "Rien dans vos dépôts",
-              text: "Pas de démon, pas d’appel réseau après le téléchargement, aucun de vos fichiers remplacé. Git n’est utilisé que s’il est là.",
+              text: "Pas de démon, aucun de vos fichiers remplacé. Les seuls appels réseau sont le téléchargement de l’installation et les deux de la mise à jour. Git n’est utilisé que s’il est là.",
             },
           ],
         },
@@ -218,6 +218,10 @@ export const usage: Doc = {
             {
               command: "menisk install",
               text: "Ajoute le crochet à chaque agent. Sans risque si on le lance deux fois. `menisk uninstall` le retire.",
+            },
+            {
+              command: "menisk update",
+              text: "Amène le programme à la dernière version, ou dit qu’il y est déjà.",
             },
           ],
         },
@@ -356,7 +360,7 @@ export const usage: Doc = {
       id: "update",
       title: "Mettre à jour et retirer.",
       short: "Mise à jour",
-      lead: "Une ligne pour mettre à jour. Trois pour tout retirer.",
+      lead: "Une commande pour mettre à jour. Trois pour tout retirer.",
       blocks: [
         {
           kind: "cards",
@@ -364,12 +368,88 @@ export const usage: Doc = {
             {
               hue: "green",
               title: "Mettre à jour",
-              text: "Relancez la ligne d’installation. Elle remplace le programme d’un seul coup, et les travaux en cours gardent le leur.",
+              text: "`menisk update` amène le programme à la dernière version, ou dit qu’il y est déjà. Les travaux en cours gardent le leur.",
+            },
+            {
+              hue: "yellow",
+              title: "Un avis",
+              text: "`menisk status` vous dit quand une version plus récente existe, une fois par jour au plus, et seulement à une personne dans un terminal.",
             },
             {
               hue: "pink",
               title: "Retirer",
-              text: "`menisk uninstall` reprend exactement ce crochet, après avoir enregistré une copie des réglages, et liste les copies gardées avec la ligne `rm`. Il ne supprime ni programme ni donnée de lui-même.",
+              text: "`menisk uninstall` reprend exactement ce crochet, après avoir enregistré une copie des réglages, et liste les copies gardées avec la ligne `rm`. Il ne supprime ni programme ni données de lui-même.",
+            },
+          ],
+        },
+        {
+          kind: "terminal",
+          name: "zsh",
+          place: "pour mettre à jour",
+          lines: [
+            "$ menisk update",
+            "Updating menisk: 0.2.0 -> 0.3.0",
+            "menisk 0.3.0 (darwin arm64, checksum verified) is in ~/.local/bin",
+          ],
+        },
+        {
+          kind: "facts",
+          title: "Ce que fait `menisk update`",
+          items: [
+            {
+              term: "Il demande d’abord",
+              text: "Quand votre version est la dernière, il le dit et ne télécharge rien.",
+            },
+            {
+              term: "L’installeur fait le travail",
+              text: "Sinon il récupère `install.sh` de cette version en https et le lance avec `/bin/sh`, comme la ligne d’installation : le téléchargement, la vérification sha256, la mise en place dans `~/.local/bin` et `menisk install` sont faits par ce script et par rien d’autre, donc une mise à jour a les garanties de la première installation. Un fichier qui ne commence pas par `#!/bin/sh` et ne finit pas par la dernière ligne de l’installeur n’est pas lancé.",
+            },
+            {
+              term: "Quand il échoue",
+              text: "Si l’installeur échoue (un téléchargement, une somme de contrôle), le programme installé n’est pas touché et le code de sortie est 1. Si la version est inaccessible ou illisible, rien n’est lancé et le code de sortie est 2.",
+            },
+            {
+              term: "Ce qu’il refuse",
+              text: "Il ne met à jour que le programme placé par l’installeur, `~/.local/bin/menisk` (un lien vers lui compte). Toute autre copie, par exemple celle qu’un gestionnaire de paquets a mise ailleurs, est refusée en une ligne, et se met à jour comme elle a été installée.",
+            },
+            {
+              term: "Derrière un proxy",
+              text: "Un proxy qui intercepte le TLS peut ne pas être reconnu par `menisk update`, qui porte sa propre liste d’autorités, pas celle de votre système. La ligne d’installation, qui utilise `curl` et votre système, sert de secours. La relancer marche aussi quand `menisk` ne fonctionne plus.",
+            },
+          ],
+        },
+        {
+          kind: "details",
+          title: "L’avis, ce qui est envoyé, et comment le couper",
+          blocks: [
+            {
+              kind: "facts",
+              items: [
+                {
+                  term: "Qui le reçoit",
+                  text: "Une personne dans un terminal : `menisk status` finit par une ligne comme `menisk 0.3.0 is out (you have 0.2.0): menisk update`. Dans un tube, comme le lance un agent, `status` n’imprime pas cette ligne et ne demande rien, pour qu’un agent ne lise jamais `menisk update` comme quelque chose à faire. `menisk status --json` ne demande jamais : son `newerVersion` est la version retenue d’un jour précédent, ou `null`.",
+                },
+                {
+                  term: "Seulement status",
+                  text: "Jamais le crochet, jamais `menisk run`. Au plus une fois par jour, il demande à GitHub la dernière version, et retient la réponse et l’heure dans `~/.menisk/queue.db` (la table `update_check` ; deux `status` au même moment ne demandent qu’une fois).",
+                },
+                {
+                  term: "Quand ça échoue",
+                  text: "La question attend 1,5 seconde au plus. Sans réseau ou sans réponse, `status` ne dit rien, et la question est reposée le lendemain, pas au `status` suivant. Les versions sont comparées en semver.",
+                },
+                {
+                  term: "Ce qui est envoyé",
+                  text: "Une requête `HEAD` vers `https://github.com/MaximeCornaton/menisk/releases/latest`, qui répond par une redirection vers la page du dernier tag. Le programme lit cette adresse et ne suit rien. Il envoie les en-têtes standard de son environnement d’exécution (`Host`, `Accept`, `Accept-Encoding`, `Connection` et un `User-Agent` de la forme `Bun/<version>`) et rien d’autre : pas d’identifiant, pas de jeton, pas de cookie, pas de version de Menisk, aucune information sur votre machine. GitHub voit votre adresse IP, comme pour toute requête vers lui. Pas d’API, pas de compte. Ce qui revient n’est jamais affiché.",
+                },
+                {
+                  term: "Le couper",
+                  text: "Mettez `MENISK_NO_UPDATE_CHECK` à n’importe quoi, par exemple `export MENISK_NO_UPDATE_CHECK=1` dans le profil de votre shell : `status` ne demande plus et ne dit plus rien. Ce n’est pas une ligne de `rules.json`, car ce fichier dit ce qu’est une commande, et une erreur dedans arrête tous les travaux. `menisk update` ne la lit pas : vous l’avez demandé.",
+                },
+                {
+                  term: "Pour les tests",
+                  text: "`MENISK_BASE_URL` (une adresse `https://` ou `file://` ; `http` est refusé) dirige `menisk update` et l’avis vers un autre dossier : les fichiers d’une version et un fichier `VERSION` avec son numéro.",
+                },
+              ],
             },
           ],
         },
@@ -381,7 +461,7 @@ export const usage: Doc = {
         },
         {
           kind: "text",
-          text: "Le fichier `~/.copilot/hooks/menisk.json`, que seul Menisk écrit, est supprimé dès qu’il ne contient plus rien d’autre. Aucune copie n’en est gardée, et un dossier `hooks/` vide est retiré aussi.",
+          text: "Le fichier `~/.copilot/hooks/menisk.json`, que seul Menisk écrit, est supprimé dès qu’il ne contient plus rien d’autre. Aucune copie n’en est gardée, et un dossier `hooks/` vide est supprimé aussi.",
         },
       ],
     },
@@ -477,7 +557,7 @@ export const usage: Doc = {
             },
             {
               term: "Envoie-t-il quelque chose sur le réseau ?",
-              text: "Non. Il n’y a aucun appel réseau après le téléchargement.",
+              text: "Seulement pour mettre à jour. `menisk update` télécharge une version, et `menisk status` demande à GitHub quelle est la dernière, une fois par jour au plus et seulement dans un terminal. C’est une requête sans identifiant, et `MENISK_NO_UPDATE_CHECK` la coupe. Le crochet et `menisk run` ne touchent jamais au réseau.",
             },
             {
               term: "Où sont mes données ?",

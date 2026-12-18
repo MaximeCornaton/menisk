@@ -350,6 +350,37 @@ export const architecture: Doc = {
         },
         {
           kind: "details",
+          title: "La mise à jour et l’avis",
+          blocks: [
+            {
+              kind: "facts",
+              items: [
+                {
+                  term: "`menisk update`",
+                  text: "Il n’a pas d’installeur à lui. `adapters/release.ts` demande quelle version est la dernière (un `HEAD` sur `releases/latest`, dont la redirection nomme le tag : pas d’API, pas de jeton) et lit des fichiers de cette version, chaque redirection restant en https. `adapters/installer.ts` passe l’`install.sh` récupéré à `sh` et laisse sa sortie passer, mais seulement un script qui commence par `#!/bin/sh` et finit par la dernière ligne de l’installeur, et seulement depuis le programme que l’installeur a placé (`isPlacedProgram`). La somme de contrôle et le renommage restent dans `install.sh`, testés une fois. Un autre système ajoute son installeur dans `adapters/installer.ts` seulement.",
+                },
+                {
+                  term: "La version",
+                  text: "`https://github.com/.../releases/latest`, ou le dossier que nomme `MENISK_BASE_URL` (https ou file), avec un fichier `VERSION` là où GitHub a la redirection : cela rend les deux commandes testables hors ligne.",
+                },
+                {
+                  term: "L’avis",
+                  text: "`menisk status` finit par une ligne quand une version plus récente existe (`app/update-notice.ts`). Quand demander est une fonction pure (`isDue`, une fois en 24 heures, `src/domain/update-check.ts`), et les versions sont comparées en semver dans `src/domain/version.ts`. L’heure et la dernière réponse sont une ligne de `update_check` dans `queue.db`, une table à elle créée par la première lecture ou écriture, donc un menisk plus ancien n’est pas touché. Une question qui échoue compte comme posée et garde la dernière réponse. Elle attend 1,5 s et tout échec est silencieux.",
+                },
+                {
+                  term: "Qui est prévenu",
+                  text: "Une personne dans un terminal reçoit la ligne et la question. Un tube (un agent) n’a ni l’une ni l’autre, et `--json` seulement la version retenue, car un agent lirait `menisk update` comme un ordre. Le jour est réservé dans la transaction qui le trouve échu, avant la question. `MENISK_NO_UPDATE_CHECK` le coupe, lu dans `cli/update-notice.ts` seulement.",
+                },
+                {
+                  term: "La garde",
+                  text: "`tests/architecture.test.ts` vérifie qu’aucun fichier hors `adapters/release.ts` ne contient de code réseau, et que `menisk hook` et `menisk run` ne peuvent pas l’atteindre.",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          kind: "details",
           title: "La publication",
           blocks: [
             {
