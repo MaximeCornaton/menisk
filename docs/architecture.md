@@ -282,6 +282,17 @@ to put before a heavy command, `menisk run --` by default.
   that week, take general-purpose agents from $3,658 to $2,285. A replay assumes that a compacted agent needs no
   extra work: compare with `menisk tokens --by type`.
 
+## Working on Menisk
+
+    bun install
+    bun run check    # lint, types, tests; GitHub runs the same on Linux for a pull request, on four systems for a release
+    bun run build --outfile menisk   # the compiled program, the same build as a release
+    bun run site     # the page that presents Menisk, live on this machine
+
+The program is TypeScript on Bun, compiled to one file. The rules for changing it are in [CLAUDE.md](../CLAUDE.md). A
+release is a tag `v<version>` (the version is the one of `package.json`): GitHub builds the four programs, tries each on
+its own system and prepares a draft release with the checksums, which a person then publishes.
+
 ## Site
 
 `site/` is the page that presents Menisk: one page, English and French, no dependency. Bun serves it

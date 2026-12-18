@@ -1,6 +1,6 @@
 import { find, make, offer } from "../dom.ts";
 import { LIGHTS, lightNow, shine } from "../light.ts";
-import { menu } from "../menu.ts";
+import { docsLink, menu } from "../menu.ts";
 import { SOURCE } from "../repository.ts";
 import { LANGUAGES, type Language, type Words } from "../text/words.ts";
 import { homeOf, linksTo } from "./header.ts";
@@ -19,6 +19,9 @@ export function showFooter(words: Words, note: string, speak: (language: Languag
   offer(find("lights"), lights, LIGHTS.indexOf(lightNow()), (index) =>
     shine(LIGHTS[index] ?? "system"),
   );
-  find("footer-links").replaceChildren(...linksTo(menu(words, homeOf())), source);
+  find("footer-links").replaceChildren(
+    ...linksTo([...menu(words, homeOf()), docsLink(words, homeOf())]),
+    source,
+  );
   find("footer").textContent = note;
 }

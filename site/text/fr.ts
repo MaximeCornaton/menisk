@@ -128,10 +128,11 @@ export const fr: Text = {
       ["Rien ne tourne en arrière-plan.", "Chaque commande regarde la file, puis s’en va."],
       ["Rien ne sort de votre machine.", "Ni chiffre, ni nom, ni commande."],
     ],
+    guide: "Guide complet",
     remove: "Pour l’enlever\u00a0:",
   },
   docs: {
-    nav: "Documentation",
+    link: "Documentation",
     contents: "Sur cette page",
     pages: { usage: "Guide d’utilisation", architecture: "Architecture" },
     edit: "Modifier cette page sur GitHub",

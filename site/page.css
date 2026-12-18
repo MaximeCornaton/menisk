@@ -1277,3 +1277,73 @@ footer p {
     padding-top: var(--space-4);
   }
 }
+
+/* From the install, to the guide */
+#install .guide {
+  display: block;
+  width: fit-content;
+  margin: var(--space-5) auto 0;
+  padding-block: var(--space-2);
+  border-bottom: 2px solid var(--accent);
+  font: var(--text-button);
+  color: var(--ink);
+}
+#install .guide::after {
+  content: " \2192";
+}
+
+/* A block of details in the docs: closed, one line, opens on the reader's wish */
+#docs-text details {
+  margin-top: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--round-2);
+}
+#docs-text summary {
+  padding: var(--space-3);
+  font: var(--text-button);
+  color: var(--soft);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  transition: color var(--quick);
+}
+#docs-text summary::-webkit-details-marker {
+  display: none;
+}
+#docs-text summary:hover,
+#docs-text details[open] > summary {
+  color: var(--ink);
+}
+#docs-text summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--space-1);
+  border: solid var(--soft);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+  transition: rotate var(--quick);
+}
+#docs-text details[open] > summary::after {
+  rotate: 225deg;
+}
+#docs-text details > :not(summary) {
+  margin-inline: var(--space-3);
+}
+#docs-text details[open] {
+  padding-bottom: var(--space-3);
+}
+#docs-text details > summary + * {
+  margin-top: 0;
+}
+/* A row of bold questions and their answers */
+#docs-text p strong {
+  color: var(--ink);
+}
+#docs-text h1 + p + h2 {
+  margin-top: var(--space-5);
+}

@@ -1,5 +1,6 @@
 import { find, heading, make, onceSeen, terminal } from "../dom.ts";
 import { blockAlone } from "../draw/cube.ts";
+import { docsLink } from "../menu.ts";
 import type { Words } from "../text/words.ts";
 import { showCommand } from "./command.ts";
 
@@ -31,8 +32,11 @@ export function showInstall(words: Words): void {
     return make("li", blockAlone(hue, count, 52), ...words);
   });
   const window = terminal("zsh", "", command, ...PRINTED.map((line) => make("p", line)));
+  // For the reader who wants more than the page says.
+  const guide = make("a.guide", words.install.guide);
+  guide.setAttribute("href", docsLink(words, "").href);
   find("install").replaceChildren(
-    make("div.page", heading(title, lead), window, make("ul", ...list)),
+    make("div.page", heading(title, lead), window, make("ul", ...list), guide),
   );
   onceSeen(window);
 }

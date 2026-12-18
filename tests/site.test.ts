@@ -3,10 +3,11 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { DOCS, folderOf, HOME } from "../site/build/docs.ts";
 import { renderDoc } from "../site/build/markdown.ts";
-import { menu } from "../site/menu.ts";
+import { docsLink, menu } from "../site/menu.ts";
 import { simulate } from "../site/simulation.ts";
 import { en } from "../site/text/en.ts";
 import { wordsIn } from "../site/text/words.ts";
+import { help } from "../src/cli/help.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8" })
@@ -39,14 +40,15 @@ describe("site", () => {
     expect(Object.keys(en.nav)).toEqual(sections.map(String));
   });
 
-  test("the menu names the docs in both languages, between the sections and the call to act", () => {
+  test("the menu holds only sections; the docs have their link, in both languages", () => {
     for (const language of ["en", "fr"] as const) {
-      const entries = menu(wordsIn(language), "../");
-      const names = entries.map(({ name }) => name);
-      expect(names.at(-2)).toBe(wordsIn(language).docs.nav);
-      expect(wordsIn(language).docs.nav).not.toBe("");
-      expect(entries.at(-2)?.href).toBe("../docs/");
-      expect(names.at(-1)).toBe(wordsIn(language).nav.install);
+      const words = wordsIn(language);
+      expect(menu(words, "").map(({ href }) => href)).toEqual(
+        Object.keys(words.nav).map((id) => `#${id}`),
+      );
+      expect(words.docs.link).not.toBe("");
+      expect(words.install.guide).not.toBe("");
+      expect(docsLink(words, "../").href).toBe("../docs/");
     }
   });
 
@@ -83,6 +85,24 @@ describe("site", () => {
       } else
         expect(href).toMatch(/^https:\/\/github\.com\/MaximeCornaton\/menisk\/(blob|tree)\/main\//);
     }
+  });
+
+  // What `menisk help` shows is what the guide teaches: a command or an option added to one is missing from the other.
+  test("every command and option of `menisk help` is in the user guide", () => {
+    const guide = read("docs/usage.md");
+    const shown = help();
+    const commands = [...shown.matchAll(/^menisk (--?[a-z]+|[a-z]+)/gm)].map((one) => one[1] ?? "");
+    const options = [...shown.matchAll(/--[a-z][a-z-]*/g)].map((one) => one[0]);
+    const values = [...shown.matchAll(/--by ([a-z|]+)/g)].flatMap((one) =>
+      (one[1] ?? "").split("|"),
+    );
+    expect(commands.length).toBeGreaterThan(5);
+    for (const word of commands)
+      expect(guide.includes(`menisk ${word}`), `the guide shows no command menisk ${word}`).toBe(
+        true,
+      );
+    for (const word of new Set([...options, ...values]))
+      expect(guide.includes(word), `the guide shows no ${word}`).toBe(true);
   });
 
   test("a link to a doc that does not exist fails the build", () => {

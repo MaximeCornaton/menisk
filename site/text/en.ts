@@ -112,10 +112,11 @@ export const en = {
       ["Nothing runs in the background.", "Each command checks the queue, then leaves."],
       ["Nothing leaves your machine.", "No figure, no name, no command."],
     ],
+    guide: "Full guide",
     remove: "To remove it:",
   },
   docs: {
-    nav: "Docs",
+    link: "Docs",
     contents: "On this page",
     pages: { usage: "User guide", architecture: "Architecture" },
     edit: "Edit this page on GitHub",
