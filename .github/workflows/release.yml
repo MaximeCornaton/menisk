@@ -7,7 +7,14 @@ on:
   push:
     tags: ["v*"]
   pull_request:
-    paths: [install.sh, install.ps1, .github/workflows/release.yml, .github/windows/**, src/adapters/windows/**, src/adapters/processes.ts, src/app/end-places.ts]
+    paths:
+      - install.sh
+      - install.ps1
+      - .github/workflows/release.yml
+      - ".github/windows/**"
+      - "src/adapters/windows/**"
+      - src/adapters/processes.ts
+      - src/app/end-places.ts
 
 permissions:
   contents: read
@@ -122,7 +129,7 @@ jobs:
           $peak = ($day | ConvertFrom-Json).total.peak.largest
           Write-Output "The peak Menisk recorded for a child that holds 500 MB: $([math]::Round($peak, 3)) GB."
           if ($peak -lt 0.45 -or $peak -gt 1.2) { throw "the peak is out of range" }
-      - name: A killed menisk run leaves its tree: the place stays held until the last process ends
+      - name: A killed menisk run leaves its tree, and the place stays held until the last process ends
         run: |
           # Windows closes only the first child with its parent: what that child started lives on, outside the queue.
           $env:USERPROFILE = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "survivors")).FullName

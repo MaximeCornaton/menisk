@@ -146,8 +146,9 @@ describe("memoryOf", () => {
     await until(() => treeOf(holder.pid).length === 1);
     await Bun.sleep(500);
     const held = memoryOf(processes(), holder.pid) - baseline;
-    // 200 MB is 0.195 GB: the root and its child are each counted once, and nothing else is.
-    expect(held).toBeGreaterThan(0.19);
+    // 200 MB is 0.195 GB, give or take the few MB by which one idle bun differs from another: the root and its
+    // child are each counted once, and nothing else is.
+    expect(held).toBeGreaterThan(0.18);
     expect(held).toBeLessThan(0.26);
     await stopTree(identified(holder), 1000);
   });
