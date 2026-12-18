@@ -18,6 +18,7 @@ export const en = {
     lead: "Menisk weighs every command and starts it when there is room. Otherwise, it waits.",
     worksWith: "Works with",
     on: "on",
+    once: "Installed once per machine, nothing in your repositories.",
     systemNames: ["macOS", "Linux"],
     notYet: "Not on Windows yet.",
   },
