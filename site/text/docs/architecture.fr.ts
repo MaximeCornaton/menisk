@@ -2,7 +2,7 @@ import type { Doc } from "./types.ts";
 
 export const architecture: Doc = {
   title: "Architecture",
-  lead: "Menisk remplit une machine et un abonnement Claude jusqu’à la limite, sans jamais la dépasser.",
+  lead: "Menisk remplit une machine jusqu’à sa limite, sans jamais la dépasser, et montre où partent vos jetons.",
   sections: [
     {
       id: "layers",

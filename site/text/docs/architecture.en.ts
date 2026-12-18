@@ -2,7 +2,7 @@ import type { Doc } from "./types.ts";
 
 export const architecture: Doc = {
   title: "Architecture",
-  lead: "Menisk fills one machine and one Claude subscription to the limit, and never over it.",
+  lead: "Menisk fills one machine to its limit, never over it, and shows where your tokens go.",
   sections: [
     {
       id: "layers",
