@@ -299,7 +299,7 @@ to put before a heavy command, `menisk run --` by default.
     bun run build --outfile menisk   # the compiled program, the same build as a release
     bun run site     # the page that presents Menisk, live on this machine
 
-The program is TypeScript on Bun, compiled to one file. The rules for changing it are in [CLAUDE.md](../CLAUDE.md). A
+The program is TypeScript on Bun, compiled to one file. A
 release is a tag `v<version>` (the version is the one of `package.json`): GitHub builds the four programs, tries each on
 its own system and prepares a draft release with the checksums, which a person then publishes.
 

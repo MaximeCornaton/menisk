@@ -484,8 +484,8 @@ export const usage: Doc = {
               text: "Dans `~/.menisk/`. Supprimez-le pour repartir de zéro.",
             },
             {
-              term: "Puis-je travailler sur Menisk lui-même ?",
-              text: "Oui. Les commandes et les règles pour le modifier sont dans la page d’architecture et dans `CLAUDE.md`.",
+              term: "Comment signaler un problème ou proposer une idée ?",
+              text: "Dans une issue sur GitHub : votre système, `menisk --version`, la commande, ce que vous attendiez et ce qui s’est passé. `menisk status` et `menisk explain` montrent souvent la cause. Un problème de sécurité se signale en privé, avec Report a vulnerability dans l’onglet Security du dépôt, jamais dans une issue publique. Le code venant de l’extérieur n’est pas accepté pour l’instant. La façon dont Menisk est construit est sur la page d’architecture.",
             },
           ],
         },

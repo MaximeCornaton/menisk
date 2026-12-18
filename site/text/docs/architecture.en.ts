@@ -579,8 +579,8 @@ export const architecture: Doc = {
     },
     {
       id: "working",
-      title: "Working on Menisk.",
-      short: "Working on it",
+      title: "How it is built.",
+      short: "Building it",
       lead: "The program is TypeScript on Bun, compiled to one file.",
       blocks: [
         {
@@ -608,7 +608,7 @@ export const architecture: Doc = {
             },
             {
               term: "A release",
-              text: "A tag `v<version>`: GitHub builds the four programs, tries each on its own system and prepares a draft release with the checksums, which a person then publishes. The rules for changing the program are in `CLAUDE.md`.",
+              text: "A tag `v<version>`: GitHub builds the four programs, tries each on its own system and prepares a draft release with the checksums, which a person then publishes.",
             },
           ],
         },

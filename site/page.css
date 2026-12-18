@@ -1071,7 +1071,7 @@ footer .page {
 }
 #docs-band {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-5);
   min-height: calc(var(--crest-height) + 2 * var(--space-4));
@@ -1092,7 +1092,9 @@ footer .page {
   max-width: var(--doc-width);
 }
 #docs-switch {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, var(--switch-width));
   gap: var(--space-1);
   padding: var(--space-1);
   border-radius: var(--round-2);
@@ -1101,7 +1103,8 @@ footer .page {
   color: var(--soft);
 }
 #docs-switch a {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-1);
+  text-align: center;
   border-radius: var(--round-1);
   transition:
     background-color var(--quick),
@@ -1125,6 +1128,7 @@ footer .page {
 }
 #docs-crest {
   flex: none;
+  align-self: center;
   height: var(--crest-height);
   width: auto;
   aspect-ratio: 484 / 424;
@@ -1658,6 +1662,13 @@ header#top {
 /* From one doc to the other the page stays: the band keeps its place, its words cross, and the body slides */
 html[data-direction] #docs-opening {
   view-transition-name: opening;
+}
+html[data-direction] #docs-switch a[aria-current] {
+  view-transition-name: pill;
+}
+::view-transition-group(pill) {
+  animation-duration: var(--page-time);
+  animation-timing-function: var(--page-ease);
 }
 html[data-direction] #docs-body {
   view-transition-name: body;

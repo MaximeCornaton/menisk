@@ -268,5 +268,5 @@ Yes with Claude Code: the extension reads the same settings files as the termina
 **Where is my data?**
 In `~/.menisk/`. Delete it to start from nothing.
 
-**Can I work on Menisk itself?**
-Yes. The commands and the rules for changing it are in the [architecture](architecture.md) and in [CLAUDE.md](../CLAUDE.md). The short version of this page is in the [README](../README.md).
+**How do I report a problem or suggest an idea?**
+In an issue on GitHub: your system, `menisk --version`, the command, what you expected and what happened. `menisk status` and `menisk explain` often show the cause. A security problem is reported privately, with Report a vulnerability in the Security tab of the repository (see [SECURITY.md](../SECURITY.md)), never in a public issue. Code from outside is not accepted for now (see [CONTRIBUTING.md](../CONTRIBUTING.md)). How Menisk is built is in the [architecture](architecture.md). The short version of this page is in the [README](../README.md).

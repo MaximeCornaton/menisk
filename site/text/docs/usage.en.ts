@@ -465,8 +465,8 @@ export const usage: Doc = {
               text: "In `~/.menisk/`. Delete it to start from nothing.",
             },
             {
-              term: "Can I work on Menisk itself?",
-              text: "Yes. The commands and the rules for changing it are in the architecture page and in `CLAUDE.md`.",
+              term: "How do I report a problem or suggest an idea?",
+              text: "In an issue on GitHub: your system, `menisk --version`, the command, what you expected and what happened. `menisk status` and `menisk explain` often show the cause. A security problem is reported privately, with Report a vulnerability in the Security tab of the repository, never in a public issue. Code from outside is not accepted for now. How Menisk is built is on the architecture page.",
             },
           ],
         },

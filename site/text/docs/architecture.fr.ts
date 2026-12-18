@@ -585,8 +585,8 @@ export const architecture: Doc = {
     },
     {
       id: "working",
-      title: "Travailler sur Menisk.",
-      short: "Y travailler",
+      title: "Comment il est construit.",
+      short: "Le construire",
       lead: "Le programme est du TypeScript sur Bun, compilé en un seul fichier.",
       blocks: [
         {
@@ -617,7 +617,7 @@ export const architecture: Doc = {
             },
             {
               term: "Une version",
-              text: "Un tag `v<version>` : GitHub construit les quatre programmes, essaie chacun sur son système et prépare une version en brouillon avec les sommes de contrôle, qu’une personne publie ensuite. Les règles pour modifier le programme sont dans `CLAUDE.md`.",
+              text: "Un tag `v<version>` : GitHub construit les quatre programmes, essaie chacun sur son système et prépare une version en brouillon avec les sommes de contrôle, qu’une personne publie ensuite.",
             },
           ],
         },

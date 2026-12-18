@@ -101,6 +101,7 @@
   /* How much of a hue tints the box of a remark */
   --tint: 12%;
   --crest-height: 230px;
+  --switch-width: 340px;
   /* Where the link of the install stops: the waves above it show */
   --install-landing: 250px;
   /* A change of page: how long, how it eases, how far the content slides */
