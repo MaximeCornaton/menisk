@@ -17,7 +17,8 @@ export const en = {
     title: (machine: string) => `Your ${machine} has #.\nYour *AI agents* don’t know that.`,
     lead: "Menisk weighs every command and starts it when there is room. Otherwise, it waits.",
     on: "on",
-    once: "Installed once per machine, nothing in your repositories.",
+    /** The words between stars stand out, like the agents. */
+    once: "Installed once per machine, *nothing in your repositories*.",
     systemNames: ["macOS", "Linux"],
     notYet: "Not on Windows yet.",
   },
