@@ -4,7 +4,7 @@ import { addressOf, showDoc } from "./sections/contents.ts";
 import { drawCrest } from "./sections/crest.ts";
 import { showFooter } from "./sections/footer.ts";
 import { showHeader } from "./sections/header.ts";
-import { PAGES, type Page } from "./text/docs/index.ts";
+import { PAGES, type Page, SLUGS } from "./text/docs/index.ts";
 import { firstLanguage, type Language, wordsIn } from "./text/words.ts";
 import { carryGlass, change } from "./transition.ts";
 
@@ -12,7 +12,9 @@ const body = document.body;
 let page: Page = PAGES.find((one) => one === body.dataset.page) ?? "usage";
 let language: Language = firstLanguage();
 /** The two docs share one shell: this is the folder of the docs, and the way from it to the home page. */
-const root = () => location.pathname.replace(/architecture\/?$/, "").replace(/\/?$/, "/");
+const SUBPAGES = PAGES.map((one) => SLUGS[one]).filter(Boolean);
+const root = () =>
+  location.pathname.replace(new RegExp(`(${SUBPAGES.join("|")})/?$`), "").replace(/\/?$/, "/");
 const HOME = (body.dataset.home ?? "").slice(page === "usage" ? 0 : 3);
 
 function speak(chosen: Language): void {
@@ -60,8 +62,10 @@ document.addEventListener("click", (event) => {
   go(next, true);
 });
 addEventListener("popstate", () => {
-  const next: Page = /architecture\/?$/.test(location.pathname) ? "architecture" : "usage";
-  go(next, false);
+  const next = PAGES.find(
+    (one) => SLUGS[one] && new RegExp(`${SLUGS[one]}/?$`).test(location.pathname),
+  );
+  go(next ?? "usage", false);
 });
 
 shine(lightNow());

@@ -3,7 +3,9 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { DOCS, folderOf } from "./build/docs.ts";
-import { docIn, type Page } from "./text/docs/index.ts";
+import { headOf, IMAGE, type Kind, LANGUAGES, paperOf, robots, sitemap } from "./build/head.ts";
+import type { Page } from "./text/docs/index.ts";
+import type { Language } from "./text/words.ts";
 
 const OUT = join(import.meta.dir, "dist");
 rmSync(OUT, { recursive: true, force: true });
@@ -22,26 +24,35 @@ if (!built.success) {
   for (const log of built.logs) console.error(log);
   process.exit(1);
 }
-const LANGUAGES = ["en", "fr"];
 /** A page `depth` folders down reaches the files of the site that many steps up. */
 const deeper = (html: string, depth: number) => html.replaceAll('="./', `="${"../".repeat(depth)}`);
 
+const paper = paperOf(await Bun.file(join(import.meta.dir, "theme.css")).text());
+/** The `<title>` of a page becomes the head a crawler and a link preview read, in the language of its folder. */
+const withHead = (html: string, kind: Kind, language: Language | "") =>
+  html
+    .replace(/<title>[^<]*<\/title>/, () => headOf(kind, language, paper))
+    .replace('<html lang="en">', `<html lang="${language || "en"}">`);
+
 const home = await Bun.file(join(OUT, "index.html")).text();
+await Bun.write(join(OUT, "index.html"), withHead(home, "home", ""));
 for (const language of LANGUAGES)
-  await Bun.write(join(OUT, language, "index.html"), deeper(home, 1));
+  await Bun.write(join(OUT, language, "index.html"), deeper(withHead(home, "home", language), 1));
 
 const template = await Bun.file(join(OUT, "docs.html")).text();
 rmSync(join(OUT, "docs.html"));
-for (const language of ["", ...LANGUAGES]) {
+for (const language of ["", ...LANGUAGES] as const) {
   for (const { id, slug } of DOCS) {
-    const own = folderOf({ id, slug, file: "" });
+    const own = folderOf({ id, slug });
     const folder = join(language, own);
-    const page = deeper(template, folder.split("/").length)
-      .replace("%%TITLE%%", () => docIn("en", id as Page).title)
+    const page = deeper(withHead(template, id as Page, language), folder.split("/").length)
       .replace("%%PAGE%%", id)
       // The home page of the language is the folder that holds /docs/.
       .replaceAll("%%HOME%%", "../".repeat(own.split("/").length));
     await Bun.write(join(OUT, folder, "index.html"), page);
   }
 }
+await Bun.write(join(OUT, IMAGE.file), Bun.file(join(import.meta.dir, IMAGE.file)));
+await Bun.write(join(OUT, "robots.txt"), robots());
+await Bun.write(join(OUT, "sitemap.xml"), sitemap());
 console.log(built.outputs.map(({ path }) => path.slice(OUT.length + 1)).join("\n"));

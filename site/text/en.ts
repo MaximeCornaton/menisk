@@ -1,7 +1,14 @@
 const count = (n: number) => ["None", "One", "Two", "Three", "Four", "Five", "Six"][n] ?? String(n);
 
 export const en = {
-  title: "Menisk",
+  /** What a search result and a shared link say of the home page. The image is the card of the site, in English. */
+  meta: {
+    title: "Menisk: a memory-aware queue for your AI coding agents",
+    description:
+      "Menisk weighs each command your AI coding agents run and starts it when there is room, so your machine never runs out of memory. Free and open source.",
+    imageAlt:
+      "Menisk. Heavy commands wait their turn. Cubes named eslint, jest, vitest, tsc and build float on the water line.",
+  },
   nav: { how: "How it works", memory: "Your memory", hood: "Under the hood", install: "Install" },
   lights: { system: "Auto", day: "Light", night: "Dark" },
   machines: {
@@ -128,7 +135,7 @@ export const en = {
   },
   docs: {
     contents: "On this page",
-    pages: { usage: "User guide", architecture: "Architecture" },
+    pages: { usage: "User guide", architecture: "Architecture", legal: "Legal and privacy" },
     edit: "The plain text of this page on GitHub",
     note: "The docs of the repository, drawn for the site. The plain text stays on GitHub.",
     tones: { note: "Note", tip: "Tip", important: "Important", warning: "Warning" },

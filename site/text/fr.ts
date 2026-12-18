@@ -4,7 +4,13 @@ const count = (n: number) =>
   ["Aucune", "Une", "Deux", "Trois", "Quatre", "Cinq", "Six"][n] ?? String(n);
 
 export const fr: Text = {
-  title: "Menisk",
+  meta: {
+    title: "Menisk\u00a0: la file d’attente mémoire de vos agents de code IA",
+    description:
+      "Menisk pèse chaque commande de vos agents de code IA et la lance quand il y a la place, pour que votre machine ne manque jamais de mémoire. Gratuit et open source.",
+    imageAlt:
+      "Carte Menisk : « Heavy commands wait their turn. » Des cubes nommés eslint, jest, vitest, tsc et build flottent sur la ligne d’eau.",
+  },
   nav: {
     how: "Comment ça marche",
     memory: "Votre mémoire",
@@ -144,7 +150,11 @@ export const fr: Text = {
   },
   docs: {
     contents: "Sur cette page",
-    pages: { usage: "Guide d’utilisation", architecture: "Architecture" },
+    pages: {
+      usage: "Guide d’utilisation",
+      architecture: "Architecture",
+      legal: "Mentions légales et confidentialité",
+    },
     edit: "Le texte brut de cette page sur GitHub",
     note: "Les docs du dépôt, mises en page pour le site. Le texte brut reste sur GitHub.",
     tones: { note: "Note", tip: "Astuce", important: "Important", warning: "Attention" },

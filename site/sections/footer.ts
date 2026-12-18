@@ -29,6 +29,8 @@ function columns(words: Words): HTMLElement[] {
     one.dataset.doc = id;
     return one;
   });
+  const legal = link(words.docs.pages.legal, docsAt(path, "legal/"));
+  legal.dataset.doc = "legal";
   return [
     // On the home page these are anchors of the page itself; on a docs page they lead back to it.
     column(
@@ -41,6 +43,7 @@ function columns(words: Words): HTMLElement[] {
       link(releases, `${SOURCE}/releases`, true),
       link(licence, `${SOURCE}/blob/${BRANCH}/LICENSE`, true),
       link(security, `${SOURCE}/blob/${BRANCH}/SECURITY.md`, true),
+      legal,
     ]),
   ];
 }

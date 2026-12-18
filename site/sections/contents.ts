@@ -1,18 +1,18 @@
 import { find, make, outside, readingLine, whenScrolled } from "../dom.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
-import { docIn, PAGES, type Page } from "../text/docs/index.ts";
+import { docIn, PAGES, type Page, SLUGS } from "../text/docs/index.ts";
 import type { Words } from "../text/words.ts";
 import { drawSection, inline } from "./blocks.ts";
 
-/** The plain version of each doc, for GitHub. */
-const FILES: Record<Page, string> = {
+/** The plain version of each doc, for GitHub. The legal page has none: it is written for the site only. */
+const FILES: Partial<Record<Page, string>> = {
   usage: "docs/usage.md",
   architecture: "docs/architecture.md",
 };
 
 /** Where the page of a doc is, from the folder that holds the docs: the user guide is that folder itself. */
 export const addressOf = (root: string, page: Page) =>
-  page === "usage" ? root : `${root}architecture/`;
+  SLUGS[page] ? `${root}${SLUGS[page]}/` : root;
 
 /** The doc of this page in the language of the page: the band, the contents and the text. `root` is the folder of the docs. */
 export function showDoc(words: Words, page: Page, root: string): void {
@@ -40,9 +40,10 @@ export function showDoc(words: Words, page: Page, root: string): void {
     }),
   );
 
-  const edit = outside(words.docs.edit, `${SOURCE}/blob/${BRANCH}/${FILES[page]}`);
-  edit.id = "docs-edit";
-  find("docs-text").replaceChildren(...doc.sections.map((one) => drawSection(one, words)), edit);
+  const file = FILES[page];
+  const edit = file ? [outside(words.docs.edit, `${SOURCE}/blob/${BRANCH}/${file}`)] : [];
+  if (edit[0]) edit[0].id = "docs-edit";
+  find("docs-text").replaceChildren(...doc.sections.map((one) => drawSection(one, words)), ...edit);
   follow();
 }
 
