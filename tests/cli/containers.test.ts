@@ -145,7 +145,7 @@ describe("a command in a container", () => {
     expect(await running()).toEqual([]);
   });
 
-  test("opens a terminal without taking it, on any system", async () => {
+  test.skipIf(!HAS_TERMINAL_TOOL)("opens a terminal without taking it, on any system", async () => {
     const script = `python3 -c "import os; m, s = os.openpty(); os.close(os.open(os.ttyname(s), os.O_RDWR)); print('ok')"`;
     const { output, code } = await machine.result(run(...sh(script)));
     expect({ output, code }).toEqual({ output: "ok\n", code: 0 });
