@@ -145,8 +145,16 @@ describe("the place of a job", () => {
   });
 
   test("that command is stopped at its time limit, and the next job starts", async () => {
-    const holder = machine.menisk("run", "--cost", "1000", "--timeout", "0.05", ...waiting(WAIT));
-    const pids = await until(() => machine.logged().length === 1 && machine.logged().map(Number));
+    const holder = machine.menisk(
+      "run",
+      "--cost",
+      "1000",
+      "--timeout",
+      "0.05",
+      ...waiting(`${LOG_PID} ${WAIT}`),
+    );
+    // The command and the child it started: both write their pid.
+    const pids = await until(() => machine.logged().length === 2 && machine.logged().map(Number));
     // Its place is recorded before its memory is told.
     const used = async () => (await machine.status()).lanes[1]?.running[0]?.used;
     while (!(await used())) await Bun.sleep(50);
