@@ -137,8 +137,10 @@ describe("memoryOf", () => {
     // A bun holds some 200 MB of its own on Windows: what counts is that nothing is counted twice.
     expect(held).toBeLessThan(1);
     const [holder = 0] = treeOf(root.pid);
-    // Windows may have trimmed a part of the 200 MB from the working set by now.
-    expect(memoryOf(processes(), holder)).toBeGreaterThan(0.15);
+    // Windows trims the working set of an idle process: the 200 MB may be partly out of it by now, a bun alone holds some 70 MB.
+    expect(memoryOf(processes(), holder)).toBeGreaterThan(
+      process.platform === "win32" ? 0.05 : 0.19,
+    );
     await stopTree(identified(root), 1000);
   });
 
