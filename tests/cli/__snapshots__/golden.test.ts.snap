@@ -268,7 +268,7 @@ By session
 `;
 
 exports[`what each command says, in every way it is shown help, pipe 1`] = `
-"menisk 0.3.0: a memory-aware queue for the heavy commands of coding agents.
+"menisk 1.0.0: a memory-aware queue for the heavy commands of coding agents.
 Look
 status: What runs and what waits, in the order it will be served. At a terminal, once a day, it also asks which version is the latest and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).
   --json
@@ -292,7 +292,7 @@ MENISK_NO_UPDATE_CHECK=1 turns off the daily check for a newer version. NO_COLOR
 `;
 
 exports[`what each command says, in every way it is shown help, 76 columns 1`] = `
-"\x1B[1mmenisk 0.3.0: a memory-aware queue for the heavy commands of coding agents.\x1B[22m
+"\x1B[1mmenisk 1.0.0: a memory-aware queue for the heavy commands of coding agents.\x1B[22m
 
 \x1B[1mLook\x1B[22m
   \x1B[1mstatus\x1B[22m     What runs and what waits, in the order it will be served. At a
@@ -337,7 +337,7 @@ exports[`what each command says, in every way it is shown help, 76 columns 1`] =
 `;
 
 exports[`what each command says, in every way it is shown help, 100 columns 1`] = `
-"\x1B[1mmenisk 0.3.0: a memory-aware queue for the heavy commands of coding agents.\x1B[22m
+"\x1B[1mmenisk 1.0.0: a memory-aware queue for the heavy commands of coding agents.\x1B[22m
 
 \x1B[1mLook\x1B[22m
   \x1B[1mstatus\x1B[22m     What runs and what waits, in the order it will be served. At a terminal, once a day, it
@@ -376,7 +376,7 @@ exports[`what each command says, in every way it is shown help, 100 columns 1`] 
 `;
 
 exports[`what each command says, in every way it is shown help, 100 columns, NO_COLOR 1`] = `
-"menisk 0.3.0: a memory-aware queue for the heavy commands of coding agents.
+"menisk 1.0.0: a memory-aware queue for the heavy commands of coding agents.
 
 Look
   status     What runs and what waits, in the order it will be served. At a terminal, once a day, it

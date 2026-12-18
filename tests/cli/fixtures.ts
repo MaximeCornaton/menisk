@@ -123,7 +123,7 @@ export const DOCS: Record<string, Doc> = {
     keepsPass: true,
   }),
   tokens: tokensDoc(report, { days: 7, split: "session", top: 10 }),
-  help: helpDoc(),
+  help: helpDoc("1.0.0"),
   "every block and value": [
     b.summary(["Every kind of block, in one place."], "good"),
     b.warning(["Memory is short: new jobs wait."]),
