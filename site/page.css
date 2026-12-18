@@ -766,13 +766,18 @@ figcaption b {
 }
 #install ul {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: var(--space-4) var(--space-5);
+  /* Each column as wide as its words, the first on the left edge, the last ending on the right one:
+     text set to the left would otherwise leave the right side empty and look off centre */
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  gap: var(--space-4);
   margin-top: var(--space-5);
 }
 #install li {
+  max-width: 24ch;
   font: var(--text-small);
   color: var(--soft);
+  text-wrap: pretty;
 }
 #install li svg {
   margin-bottom: var(--space-3);
@@ -791,11 +796,13 @@ figcaption b {
 }
 #install {
   /* Its link shows the waves too. */
-  scroll-margin-top: 130px;
+  scroll-margin-top: var(--install-landing);
   padding-top: var(--space-6);
 }
-#install .terminal {
-  max-width: 900px;
+/* One column for the whole section: the terminal, the four facts and the link share its edges */
+#install .terminal,
+#install ul {
+  max-width: var(--install-width);
   margin-inline: auto;
 }
 footer {
@@ -984,5 +991,787 @@ footer p {
   #hero .command code {
     width: auto;
     padding-inline: var(--space-2);
+  }
+}
+
+/* From the install, to the guide */
+#install .guide {
+  display: block;
+  width: fit-content;
+  margin: var(--space-5) auto 0;
+  padding-block: var(--space-2);
+  border-bottom: 2px solid var(--accent);
+  font: var(--text-button);
+  color: var(--ink);
+  transition: border-color var(--quick);
+}
+#install .guide::after {
+  content: "\2192";
+  display: inline-block;
+  margin-left: var(--space-1);
+  transition: translate var(--quick);
+}
+#install .guide:hover,
+#install .guide:focus-visible {
+  border-color: var(--brand);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #install .guide:hover::after,
+  #install .guide:focus-visible::after {
+    translate: 4px 0;
+  }
+}
+
+/* A link that leaves the site wears an arrow, wherever it stands */
+a.external::after {
+  content: "\00a0\2197";
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+
+/* The footer: the brand and the switches, then links in columns by kind */
+footer .page {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--space-5);
+  padding-block: var(--space-5);
+}
+#about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+#about p {
+  flex-basis: 100%;
+}
+#footer-links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+#footer-links h3 {
+  margin-bottom: var(--space-2);
+  font: var(--text-button);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+}
+#footer-links ul {
+  display: grid;
+  gap: var(--space-1);
+  list-style: none;
+  padding: 0;
+}
+#footer-links a {
+  display: inline-block;
+  padding-block: var(--space-1);
+  color: var(--soft);
+  transition: color var(--quick);
+}
+#footer-links a:hover {
+  color: var(--ink);
+}
+@media (max-width: 760px) {
+  footer .page {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  #footer-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+#footer-links nav {
+  display: block;
+}
+
+/* The docs: a shell of two pages. The band stays; the body is the doc being read. */
+#docs {
+  padding-top: var(--space-5);
+}
+#docs-band {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-5);
+  min-height: calc(var(--crest-height) + 2 * var(--space-4));
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--round-3);
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--violet) var(--tint), transparent),
+      transparent 60%
+    ),
+    var(--mist);
+}
+#docs-intro {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+  max-width: var(--doc-width);
+}
+#docs-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, var(--switch-width));
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--round-2);
+  background: var(--paper);
+  font: var(--text-button);
+  color: var(--soft);
+}
+#docs-switch a {
+  padding: var(--space-2) var(--space-1);
+  text-align: center;
+  border-radius: var(--round-1);
+  transition:
+    background-color var(--quick),
+    color var(--quick);
+}
+/* A segment never draws the line of the links of the menu: the pointer tints it */
+#docs-switch a,
+#docs-switch a:hover,
+#docs-switch a:focus-visible {
+  background-image: none;
+}
+#docs-switch a:hover,
+#docs-switch a:focus-visible {
+  background-color: color-mix(in srgb, var(--ink) var(--hover-tint), transparent);
+  color: var(--ink);
+}
+#docs-switch a[aria-current],
+#docs-switch a[aria-current]:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+#docs-opening h1 {
+  font: var(--text-heading);
+  white-space: normal;
+}
+#docs-opening p {
+  margin-top: var(--space-2);
+  font: var(--text-note);
+  color: var(--soft);
+}
+#docs-crest {
+  flex: none;
+  align-self: center;
+  height: var(--crest-height);
+  width: auto;
+  aspect-ratio: 484 / 424;
+}
+
+/* The rail and the text start on the same line, right under the band */
+#docs-body {
+  display: grid;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+  padding-top: var(--space-4);
+}
+/* The rail is the nav of the home page, standing: the link of the part being read fills as the reader goes down */
+#docs-rail {
+  position: sticky;
+  top: calc(72px + var(--space-4));
+  display: grid;
+  font: var(--text-small);
+  color: var(--soft);
+}
+#docs-rail a {
+  --read: 0;
+  padding: var(--space-1) var(--space-3);
+  border-left: 2px solid var(--line);
+  background:
+    linear-gradient(var(--accent), var(--accent)) 0 0 / 2px calc(var(--read) * 100%) no-repeat;
+  transition:
+    color var(--quick),
+    border-color var(--quick);
+}
+#docs-rail a:hover,
+#docs-rail a:focus-visible {
+  background-size: 2px calc(var(--read) * 100%);
+  border-left-color: var(--soft);
+  color: var(--ink);
+}
+#docs-rail a[aria-current] {
+  color: var(--ink);
+}
+#docs-text {
+  min-width: 0;
+}
+#docs-text .part {
+  padding-top: var(--space-6);
+  scroll-margin-top: calc(var(--space-4) - var(--space-6));
+}
+#docs-text .part:first-child {
+  padding-top: 0;
+}
+#docs-text .heading {
+  max-width: none;
+  margin-inline: 0;
+  text-align: left;
+}
+#docs-text h2 {
+  font: var(--text-heading);
+  white-space: normal;
+}
+#docs-text h3 {
+  font: var(--text-button);
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+#docs-text p:not(.lead):not(.chips):not(.callout-title),
+#docs-text dd {
+  font: var(--text-note);
+}
+#docs-text .doc-text {
+  max-width: 62ch;
+  margin: var(--space-4) 0 0;
+}
+#docs-text code {
+  font: var(--text-code);
+  font-variant-ligatures: none;
+  overflow-wrap: anywhere;
+}
+#docs-text .part > :not(.heading) {
+  margin-top: var(--space-5);
+}
+
+/* The cube of the home page, as a badge: a lit face, a darker edge below */
+.cube {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: var(--space-3);
+  border-radius: 14px;
+  background: var(--hue);
+  box-shadow:
+    inset 0 3px 0 var(--shine),
+    0 5px 0 var(--edge);
+  color: var(--on-cube);
+  font: var(--text-button);
+  font-size: 20px;
+  font-style: normal;
+}
+.cube.orange {
+  --hue: var(--orange);
+  --edge: var(--orange-edge);
+  --shine: var(--orange-shine);
+}
+.cube.violet {
+  --hue: var(--violet);
+  --edge: var(--violet-edge);
+  --shine: var(--violet-shine);
+}
+.cube.yellow {
+  --hue: var(--yellow);
+  --edge: var(--yellow-edge);
+  --shine: var(--yellow-shine);
+  color: var(--on-yellow);
+}
+.cube.green {
+  --hue: var(--green);
+  --edge: var(--green-edge);
+  --shine: var(--green-shine);
+}
+.cube.pink {
+  --hue: var(--pink);
+  --edge: var(--pink-edge);
+  --shine: var(--pink-shine);
+}
+
+/* Steps, cards and commands: the boxes of the home page */
+.steps,
+.cards,
+.commands {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+  padding: 0;
+}
+.steps {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  counter-reset: step;
+}
+.cards,
+.commands {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.steps li,
+.cards li,
+.commands .card {
+  position: relative;
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--round-3);
+  background: var(--mist);
+}
+.steps li:nth-child(n + 4) {
+  margin-top: var(--space-1);
+}
+.steps p,
+.cards p,
+.commands .card > p {
+  margin-top: var(--space-1);
+  font: var(--text-small);
+  color: var(--soft);
+}
+.commands .card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+}
+.commands .terminal {
+  margin-top: var(--space-2);
+  box-shadow: none;
+}
+.commands h3 code {
+  font-size: 15px;
+}
+/* A step points at the next one */
+.steps li:not(:nth-child(3n))::after {
+  content: "\2192";
+  position: absolute;
+  top: var(--space-4);
+  right: calc(-1 * var(--space-3) + 1px);
+  z-index: 1;
+  color: var(--soft);
+}
+.steps li:last-child::after {
+  content: none;
+}
+/* The layers: each rests on the one below, and the arrow says which way imports go */
+.layers {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  margin-left: var(--space-5);
+  list-style: none;
+  padding: 0;
+}
+.layers::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--space-4));
+  width: 2px;
+  background: var(--glass-2);
+}
+.layers::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: calc(-1 * var(--space-4) - 4px);
+  width: 8px;
+  height: 8px;
+  border: solid var(--glass-2);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+.layers li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--round-3);
+  background: var(--mist);
+}
+.layers .cube {
+  margin: 0 0 5px;
+}
+.layers p {
+  margin-top: 2px;
+  font: var(--text-small);
+  color: var(--soft);
+}
+.layers .imports {
+  align-self: start;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--round-3);
+  font: var(--text-small);
+  color: var(--soft);
+  white-space: nowrap;
+}
+
+/* A window of the terminal, alone or beside what it shows */
+.single {
+  max-width: none;
+}
+.split {
+  display: grid;
+  gap: var(--space-3);
+}
+.split > * {
+  min-width: 0;
+}
+.split .lead {
+  margin-top: var(--space-1);
+}
+#docs-text .terminal {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+#docs-text .terminal p {
+  font: var(--text-code);
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#docs-text .terminal .lines {
+  display: grid;
+  gap: 2px;
+}
+
+/* Short facts: a term, and what it says */
+.facts > .lead {
+  margin-top: var(--space-1);
+}
+.facts dl {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.facts dl > div {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--round-2);
+}
+/* Name and value on one line of text: same size, same line height, one baseline */
+.facts dt {
+  font: var(--text-small);
+  font-weight: 700;
+  color: var(--ink);
+}
+.facts dd {
+  font: var(--text-small);
+  color: var(--soft);
+}
+.facts dd code {
+  color: var(--ink);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.chips span {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--round-3);
+  font: var(--text-small);
+  color: var(--soft);
+}
+.chips .quiet {
+  border-style: dashed;
+}
+.chips code {
+  font-size: 0.9em;
+}
+
+/* What the reader opens when they want it */
+.more {
+  border: 1px solid var(--line);
+  border-radius: var(--round-2);
+}
+.more summary:hover {
+  background: color-mix(in srgb, var(--ink) var(--hover-tint), transparent);
+}
+.more summary {
+  transition: background-color var(--quick);
+  padding: var(--space-3);
+  font: var(--text-button);
+  cursor: pointer;
+}
+.more[open] > summary {
+  border-bottom: 1px solid var(--line);
+}
+.more > :not(summary) {
+  margin: var(--space-3);
+}
+.more .facts dl > div {
+  border: 0;
+  padding: var(--space-1) 0;
+}
+.more .doc-text {
+  max-width: none;
+}
+
+/* A remark: one hue says what kind, a word says it again */
+.callout {
+  --hue: var(--violet);
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--hue);
+  border-radius: var(--round-2);
+  background: color-mix(in srgb, var(--hue) var(--tint), transparent);
+}
+.callout.tip {
+  --hue: var(--green);
+}
+.callout.important {
+  --hue: var(--pink);
+}
+.callout.warning {
+  --hue: var(--yellow);
+}
+.callout p + p {
+  margin-top: var(--space-1);
+}
+.callout .callout-title {
+  font: var(--text-button);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+}
+.callout .callout-title::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-2);
+  border-radius: 3px;
+  background: var(--hue);
+}
+
+#docs-edit {
+  display: inline-block;
+  margin-top: var(--space-6);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  font: var(--text-small);
+  color: var(--soft);
+  transition: color var(--quick);
+}
+#docs-edit:hover {
+  color: var(--ink);
+}
+#docs ~ footer {
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 1000px) {
+  #docs-band {
+    padding: var(--space-4);
+  }
+  #docs-crest {
+    height: calc(var(--crest-height) * 0.7);
+  }
+}
+@media (max-width: 900px) {
+  #docs-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+  /* The rail becomes a row of pills above the text */
+  #docs-rail {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  #docs-rail a {
+    border: 1px solid var(--line);
+    border-radius: var(--round-3);
+    background: none;
+  }
+  #docs-rail a[aria-current] {
+    border-color: var(--accent);
+  }
+  .steps,
+  .cards,
+  .commands,
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .steps {
+    gap: var(--space-4);
+  }
+  .steps li:not(:nth-child(3n))::after {
+    content: none;
+  }
+  .split {
+    gap: var(--space-3);
+  }
+  .facts dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+  .layers {
+    margin-left: var(--space-4);
+  }
+  .layers li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .layers .imports {
+    grid-column: 2;
+    justify-self: start;
+    white-space: normal;
+  }
+}
+@media (max-width: 760px) {
+  #docs-band {
+    padding: var(--space-3);
+    border-radius: var(--round-2);
+  }
+  #docs-crest {
+    display: none;
+  }
+}
+
+/* A change of page: the header stays, the glass goes from one page to the other, and the rest slides in */
+@view-transition {
+  navigation: auto;
+}
+header#top {
+  view-transition-name: top;
+}
+#scene,
+#docs-crest {
+  view-transition-name: glass;
+}
+::view-transition-group(glass) {
+  animation-duration: var(--page-time);
+  animation-timing-function: var(--page-ease);
+}
+::view-transition-old(root) {
+  animation: page-out var(--page-time) var(--page-ease) both;
+}
+::view-transition-new(root) {
+  animation: page-in var(--page-time) var(--page-ease) both;
+}
+:root:active-view-transition-type(back)::view-transition-old(root) {
+  animation-name: page-out-back;
+}
+:root:active-view-transition-type(back)::view-transition-new(root) {
+  animation-name: page-in-back;
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+    translate: calc(-0.5 * var(--page-shift)) 0;
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: var(--page-shift) 0;
+  }
+}
+@keyframes page-out-back {
+  to {
+    opacity: 0;
+    translate: calc(0.5 * var(--page-shift)) 0;
+  }
+}
+@keyframes page-in-back {
+  from {
+    opacity: 0;
+    translate: calc(-1 * var(--page-shift)) 0;
+  }
+}
+
+/* The changes inside a page (site/transition.ts): each group moves with the time and the easing of the theme */
+::view-transition-group(*) {
+  animation-duration: var(--page-time);
+  animation-timing-function: var(--page-ease);
+}
+/* The pressed segment of the switch of the docs is a part of its own: it glides from one segment to the other */
+html[data-change="doc"] #docs-switch a[aria-current] {
+  view-transition-name: pill;
+}
+
+/* A doc for the other: the band stays, its words cross, and the body slides the way the reader goes */
+html[data-change="doc"] #docs-opening {
+  view-transition-name: opening;
+}
+html[data-change="doc"] #docs-body {
+  view-transition-name: body;
+}
+html[data-change="doc"]::view-transition-old(root),
+html[data-change="doc"]::view-transition-new(root),
+::view-transition-group(opening),
+::view-transition-group(body) {
+  animation: none;
+}
+html[data-direction="forward"]::view-transition-old(body) {
+  animation: page-out var(--page-time) var(--page-ease) both;
+}
+html[data-direction="forward"]::view-transition-new(body) {
+  animation: page-in var(--page-time) var(--page-ease) both;
+}
+html[data-direction="back"]::view-transition-old(body) {
+  animation: page-out-back var(--page-time) var(--page-ease) both;
+}
+html[data-direction="back"]::view-transition-new(body) {
+  animation: page-in-back var(--page-time) var(--page-ease) both;
+}
+
+/* A theme: the new light grows from the switch that was pressed. The header and the glass are in the light too. */
+html[data-change="theme"] header#top,
+html[data-change="theme"] #scene,
+html[data-change="theme"] #docs-crest {
+  view-transition-name: none;
+}
+html[data-change="theme"]::view-transition-group(root) {
+  animation: none;
+}
+html[data-change="theme"]::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-change="theme"]::view-transition-new(root) {
+  animation: reveal var(--page-time) var(--page-ease) both;
+  mix-blend-mode: normal;
+}
+@keyframes reveal {
+  from {
+    clip-path: circle(0 at var(--reveal-x) var(--reveal-y));
+  }
+  to {
+    clip-path: circle(var(--reveal-radius) at var(--reveal-x) var(--reveal-y));
+  }
+}
+
+/* A language: the new words fade in over the old ones where they are. Short, and nothing moves. */
+html[data-change="language"]::view-transition-group(*) {
+  animation-duration: var(--swap-time);
+}
+html[data-change="language"]::view-transition-group(root) {
+  animation: none;
+}
+html[data-change="language"]::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-change="language"]::view-transition-new(root) {
+  animation: words-in var(--swap-time) ease-out both;
+  mix-blend-mode: normal;
+}
+@keyframes words-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
   }
 }

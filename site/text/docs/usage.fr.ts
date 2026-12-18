@@ -1,0 +1,575 @@
+import type { Doc } from "./types.ts";
+
+export const usage: Doc = {
+  title: "Utiliser Menisk",
+  lead: "Menisk fait passer les commandes lourdes de vos agents de code l’une après l’autre, pour que votre machine soit pleine sans jamais déborder. Cette page prend environ deux minutes.",
+  sections: [
+    {
+      id: "install",
+      title: "Installez-le.",
+      short: "Installer",
+      lead: "Une commande. Ni Bun, ni Homebrew, ni mot de passe.",
+      blocks: [
+        {
+          kind: "terminal",
+          name: "sh",
+          place: "macOS ou Linux",
+          lines: [
+            "$ curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh",
+          ],
+        },
+        {
+          kind: "steps",
+          items: [
+            {
+              title: "Il télécharge",
+              text: "Le programme de votre machine, dont il vérifie la somme de contrôle.",
+            },
+            {
+              title: "Il branche vos agents",
+              text: "Une ligne dans chaque agent de code qu’il trouve.",
+            },
+            {
+              title: "Il vous le dit",
+              text: "Une ligne pour le programme, une par agent, et une aide si `~/.local/bin` n’est pas dans votre PATH.",
+            },
+          ],
+        },
+        {
+          kind: "terminal",
+          name: "zsh",
+          place: "n’importe quel dossier",
+          title: "Vérifiez que ça marche",
+          text: "Deux commandes, et une file vide.",
+          lines: [
+            "$ menisk --version",
+            "menisk 0.3.0",
+            "$ menisk status",
+            "small jobs, 10 at once, 3.0 GB together",
+            "  empty",
+            "large jobs, 3 at once, 10.0 GB together",
+            "  empty",
+          ],
+        },
+        {
+          kind: "chips",
+          items: ["macOS, Apple silicon ou Intel", "Linux, x64 ou arm64"],
+          quiet: ["Pas encore de version Windows"],
+        },
+      ],
+    },
+    {
+      id: "machine",
+      title: "Ce qu’il fait à votre machine.",
+      short: "Sur votre machine",
+      lead: "Quatre choses, et rien d’autre.",
+      blocks: [
+        {
+          kind: "cards",
+          items: [
+            {
+              hue: "orange",
+              title: "Un programme",
+              text: "`~/.local/bin/menisk`, un seul fichier.",
+            },
+            {
+              hue: "violet",
+              title: "Une ligne par agent de code",
+              text: "Un crochet qui s’exécute avant chaque commande du shell, ajouté aux réglages que l’agent a déjà.",
+            },
+            {
+              hue: "yellow",
+              title: "Un dossier de données",
+              text: "`~/.menisk/` contient la file, l’historique, un index de votre usage de jetons et vos règles. Il est créé à la première utilisation.",
+            },
+            {
+              hue: "green",
+              title: "Rien dans vos dépôts",
+              text: "Pas de démon, aucun de vos fichiers remplacé. Les seuls appels réseau sont le téléchargement de l’installation et les deux de la mise à jour. Git n’est utilisé que s’il est là.",
+            },
+          ],
+        },
+        {
+          kind: "facts",
+          title: "Où va le crochet",
+          text: "Un agent n’est branché que si son dossier existe. Sans aucun agent, le crochet est ignoré et la file marche quand même.",
+          items: [
+            { term: "Claude Code", text: "`~/.claude/settings.json`" },
+            { term: "Codex", text: "`~/.codex/hooks.json`" },
+            { term: "Gemini CLI", text: "`~/.gemini/settings.json`" },
+            { term: "GitHub Copilot CLI", text: "`~/.copilot/hooks/menisk.json`" },
+          ],
+        },
+        {
+          kind: "details",
+          title: "Comment vos fichiers de réglages sont gardés",
+          blocks: [
+            {
+              kind: "facts",
+              items: [
+                {
+                  term: "Vos réglages",
+                  text: "Tous les autres réglages et crochets gardent leur valeur et leur ordre.",
+                },
+                {
+                  term: "Une copie d’abord",
+                  text: "Enregistrée à côté du fichier sous le nom `<fichier>.menisk-<heure>`, avec le mode du fichier. Elle contient ce que le fichier contenait, secrets de `env` compris.",
+                },
+                {
+                  term: "Deux fois, c’est une",
+                  text: "Relancer `menisk install` ne change rien.",
+                },
+                {
+                  term: "Copilot",
+                  text: "GitHub Copilot CLI lit chaque fichier `.json` de son dossier de crochets. Menisk y écrit un fichier à lui et ne touche à aucun des vôtres.",
+                },
+                {
+                  term: "Crochets coupés",
+                  text: "Le crochet n’est compté présent que si son groupe correspond à `Bash`. Si vos réglages coupent tous les crochets (`disableAllHooks` pour Claude Code et Copilot, `hooksConfig.enabled` pour Gemini CLI), le message le dit.",
+                },
+                {
+                  term: "Laissé tel quel",
+                  text: "Un fichier est laissé tel quel, et le message dit quoi ajouter à la main, quand ce n’est pas du JSON valide ou de l’UTF-8, quand on ne peut pas le réécrire avec les mêmes valeurs, quand c’est un lien, ou quand il est dans un dossier lié.",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          kind: "details",
+          title: "Où le crochet de chaque agent est lu",
+          blocks: [
+            {
+              kind: "facts",
+              items: [
+                {
+                  term: "Claude Code",
+                  text: "Dans `CLAUDE_CONFIG_DIR` s’il est défini, sinon dans `~/.claude`.",
+                },
+                {
+                  term: "Codex",
+                  text: "Dans `CODEX_HOME`, sinon dans `~/.codex`. Codex n’exécute un nouveau crochet qu’une fois que vous lui faites confiance : ouvrez `/hooks` dans Codex (`menisk install` le dit).",
+                },
+                {
+                  term: "Gemini CLI",
+                  text: "Dans le dossier `.gemini` de `GEMINI_CLI_HOME`, sinon de votre dossier personnel.",
+                },
+                {
+                  term: "GitHub Copilot CLI",
+                  text: "Dans `COPILOT_HOME`, sinon dans `~/.copilot`.",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "commands",
+      title: "Les commandes du quotidien.",
+      short: "Commandes",
+      lead: "Vous les tapez rarement. Votre agent met `menisk run --` devant une commande lourde, et Menisk lui répond.",
+      blocks: [
+        {
+          kind: "commands",
+          items: [
+            {
+              command: "menisk run -- pnpm type-check",
+              text: "Lance la commande quand il y a de la place. Son entrée, sa sortie et son code de sortie passent tels quels, comme si Menisk n’était pas là.",
+            },
+            {
+              command: "menisk status",
+              text: "Ce qui tourne et ce qui attend, dans l’ordre où ce sera servi. Les petites et les grosses commandes ont chacune leur voie.",
+              lines: [
+                "large jobs, 3 at once, 10.0 GB together",
+                "  RAN   NEEDS   COMMAND",
+                "  0:00  4.0 GB  sleep 3  [~/code]",
+              ],
+            },
+            {
+              command: "menisk explain -- pnpm type-check",
+              text: "Sa classe et la mémoire qu’elle demande. Ne lance rien.",
+              lines: [
+                "class     type-check",
+                "estimate  4.0 GB",
+                "lane      large",
+                "limit     30 min",
+                "pass      not kept",
+              ],
+            },
+            {
+              command: "menisk history --days 3",
+              text: "Ce qu’a fait la file : attentes, durées, estimations. `--days` va jusqu’à 7.",
+              lines: [
+                "Last 24 hours: 3 commands ran",
+                "waited 0:00 in the median",
+                "no run needed more memory than expected",
+              ],
+            },
+            {
+              command: "menisk tokens --by agent",
+              text: "Où sont passés les jetons de Claude Code. `--by` répartit par `session`, `agent`, `type` ou `model`, et `--top` limite les lignes. Les chiffres sont des prix d’API, pas votre facture.",
+              lines: [
+                "Last 7 days: $0.22 at API prices",
+                "6 calls, 55k tokens read per call",
+                "cache read 29%, output 44%",
+              ],
+            },
+            {
+              command: "menisk install",
+              text: "Ajoute le crochet à chaque agent. Sans risque si on le lance deux fois. `menisk uninstall` le retire.",
+            },
+            {
+              command: "menisk update",
+              text: "Amène le programme à la dernière version, ou dit qu’il y est déjà.",
+            },
+          ],
+        },
+        {
+          kind: "chips",
+          items: [
+            "`--json` sur `status`, `history` et `tokens` pour un script",
+            "`menisk --version`",
+            "`menisk hook` : c’est l’agent qui l’appelle, pas vous",
+          ],
+        },
+        {
+          kind: "facts",
+          title: "Options de `menisk run`",
+          text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier : rien à régler. Quand il le faut :",
+          items: [
+            { term: "`--cost GB`", text: "Fixe la mémoire dont cette commande a besoin, en Go." },
+            { term: "`--timeout MIN`", text: "Fixe sa limite de temps, en minutes." },
+            { term: "`--priority`", text: "La sert en premier dans sa voie." },
+            {
+              term: "`--allow-refused`",
+              text: "Lance une commande qu’une de vos règles refuse avec `unless-allowed`.",
+            },
+            {
+              term: "`--fresh`",
+              text: "Relance une vérification, même si elle a déjà réussi sur les mêmes fichiers.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "rules",
+      title: "Vos propres règles.",
+      short: "Règles",
+      lead: "Sans règles, les règles générales s’appliquent, et `menisk status` le dit. Écrivez-en une quand vous savez mieux, par exemple pour une suite de tests qui lance toute une appli.",
+      blocks: [
+        {
+          kind: "terminal",
+          name: "rules.json",
+          place: "~/.menisk/rules.json",
+          title: "Une règle",
+          text: "Vos règles sont essayées dans l’ordre, avant les règles générales. Ensuite `menisk explain -- pnpm e2e` répond `class e2e`, `estimate 6.0 GB` et `limit 45 min`.",
+          lines: [
+            "{",
+            '  "rules": [',
+            "    {",
+            '      "class": "e2e",',
+            '      "why": "the browser tests start a whole app",',
+            '      "match": "^pnpm e2e\\\\b",',
+            '      "cost": 6,',
+            '      "timeout": 45,',
+            '      "cached": false',
+            "    }",
+            "  ]",
+            "}",
+          ],
+        },
+        {
+          kind: "facts",
+          title: "Les champs",
+          items: [
+            { term: "`class`", text: "Son nom, montré par `explain` et `status`." },
+            {
+              term: "`why`",
+              text: "La raison, montrée par `explain` et quand la commande est refusée.",
+            },
+            { term: "`match`", text: "Une expression régulière sur la ligne de commande." },
+            {
+              term: "`cost`",
+              text: "Les Go dont la commande a besoin, tant qu’elle n’a pas été assez mesurée.",
+            },
+            {
+              term: "`timeout`",
+              text: "Minutes d’exécution, jusqu’à 1440 (24 heures). À la limite, la commande est arrêtée.",
+            },
+            {
+              term: "`cached`",
+              text: "Si c’est une vérification dont la réussite est gardée un jour.",
+            },
+            {
+              term: "`onlyFiles`",
+              text: "Facultatif. S’applique seulement quand les cibles sont toutes des fichiers, dont au moins un correspond à cette expression.",
+            },
+            {
+              term: "`repositoryHas`",
+              text: "Facultatif. S’applique seulement dans un dépôt dont le dossier racine contient ce chemin.",
+            },
+            {
+              term: "`refused`",
+              text: "Facultatif. `unless-allowed` (`--allow-refused` la lance) ou `always`.",
+            },
+          ],
+        },
+        {
+          kind: "callout",
+          tone: "note",
+          text: "Un fichier de règles faux arrête tous les travaux avec un message qui nomme la règle.",
+        },
+        {
+          kind: "details",
+          title: "Sauter une vérification déjà réussie",
+          blocks: [
+            {
+              kind: "text",
+              text: "Une vérification que votre propre règle marque `cached` n’est pas relancée sur les mêmes fichiers pendant un jour, quand la commande est directe. La clé est ce que git contient : ne dites `cached` que d’une vérification qui ne lit rien d’autre. `--fresh` la lance quand même.",
+            },
+            {
+              kind: "text",
+              text: "Aucune règle générale ne le fait : Menisk ne peut pas savoir ce que lit d’autre votre vérification (fichiers générés, paquets installés, versions d’outils).",
+            },
+          ],
+        },
+        {
+          kind: "details",
+          title: "Règles de permission de Claude Code",
+          blocks: [
+            {
+              kind: "text",
+              text: "Claude Code compare une règle de permission au texte de la commande, après avoir retiré un ensemble fixe d’enveloppes (`timeout`, `time`, `nice`, `nohup`, `stdbuf`). `menisk` n’en fait pas partie.",
+            },
+            {
+              kind: "callout",
+              tone: "warning",
+              text: "Une règle comme `Bash(npm test *)` ne correspond pas à `menisk run -- npm test`, la forme que Menisk dit à l’agent d’écrire. C’est vrai pour `allow`, `ask` et `deny`.",
+            },
+            {
+              kind: "text",
+              text: 'Chaque règle sur une commande lourde en demande une seconde qui inclut le lanceur, par exemple `Bash(menisk run -- npm test *)`. Le lanceur s’écrit `menisk run --` quand `~/.local/bin` est dans le PATH du crochet, et `"$HOME/.local/bin/menisk" run --` sinon (le refus dit lequel).',
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "update",
+      title: "Mettre à jour et retirer.",
+      short: "Mise à jour",
+      lead: "Une commande pour mettre à jour. Trois pour tout retirer.",
+      blocks: [
+        {
+          kind: "cards",
+          items: [
+            {
+              hue: "green",
+              title: "Mettre à jour",
+              text: "`menisk update` amène le programme à la dernière version, ou dit qu’il y est déjà. Les travaux en cours gardent le leur.",
+            },
+            {
+              hue: "yellow",
+              title: "Un avis",
+              text: "`menisk status` vous dit quand une version plus récente existe, une fois par jour au plus, et seulement à une personne dans un terminal.",
+            },
+            {
+              hue: "pink",
+              title: "Retirer",
+              text: "`menisk uninstall` reprend exactement ce crochet, après avoir enregistré une copie des réglages, et liste les copies gardées avec la ligne `rm`. Il ne supprime ni programme ni données de lui-même.",
+            },
+          ],
+        },
+        {
+          kind: "terminal",
+          name: "zsh",
+          place: "pour mettre à jour",
+          lines: [
+            "$ menisk update",
+            "Updating menisk: 0.2.0 -> 0.3.0",
+            "menisk 0.3.0 (darwin arm64, checksum verified) is in ~/.local/bin",
+          ],
+        },
+        {
+          kind: "facts",
+          title: "Ce que fait `menisk update`",
+          items: [
+            {
+              term: "Il demande d’abord",
+              text: "Quand votre version est la dernière, il le dit et ne télécharge rien.",
+            },
+            {
+              term: "L’installeur fait le travail",
+              text: "Sinon il récupère `install.sh` de cette version en https et le lance avec `/bin/sh`, comme la ligne d’installation : le téléchargement, la vérification sha256, la mise en place dans `~/.local/bin` et `menisk install` sont faits par ce script et par rien d’autre, donc une mise à jour a les garanties de la première installation. Un fichier qui ne commence pas par `#!/bin/sh` et ne finit pas par la dernière ligne de l’installeur n’est pas lancé.",
+            },
+            {
+              term: "Quand il échoue",
+              text: "Si l’installeur échoue (un téléchargement, une somme de contrôle), le programme installé n’est pas touché et le code de sortie est 1. Si la version est inaccessible ou illisible, rien n’est lancé et le code de sortie est 2.",
+            },
+            {
+              term: "Ce qu’il refuse",
+              text: "Il ne met à jour que le programme placé par l’installeur, `~/.local/bin/menisk` (un lien vers lui compte). Toute autre copie, par exemple celle qu’un gestionnaire de paquets a mise ailleurs, est refusée en une ligne, et se met à jour comme elle a été installée.",
+            },
+            {
+              term: "Derrière un proxy",
+              text: "Un proxy qui intercepte le TLS peut ne pas être reconnu par `menisk update`, qui porte sa propre liste d’autorités, pas celle de votre système. La ligne d’installation, qui utilise `curl` et votre système, sert de secours. La relancer marche aussi quand `menisk` ne fonctionne plus.",
+            },
+          ],
+        },
+        {
+          kind: "details",
+          title: "L’avis, ce qui est envoyé, et comment le couper",
+          blocks: [
+            {
+              kind: "facts",
+              items: [
+                {
+                  term: "Qui le reçoit",
+                  text: "Une personne dans un terminal : `menisk status` finit par une ligne comme `menisk 0.3.0 is out (you have 0.2.0): menisk update`. Dans un tube, comme le lance un agent, `status` n’imprime pas cette ligne et ne demande rien, pour qu’un agent ne lise jamais `menisk update` comme quelque chose à faire. `menisk status --json` ne demande jamais : son `newerVersion` est la version retenue d’un jour précédent, ou `null`.",
+                },
+                {
+                  term: "Seulement status",
+                  text: "Jamais le crochet, jamais `menisk run`. Au plus une fois par jour, il demande à GitHub la dernière version, et retient la réponse et l’heure dans `~/.menisk/queue.db` (la table `update_check` ; deux `status` au même moment ne demandent qu’une fois).",
+                },
+                {
+                  term: "Quand ça échoue",
+                  text: "La question attend 1,5 seconde au plus. Sans réseau ou sans réponse, `status` ne dit rien, et la question est reposée le lendemain, pas au `status` suivant. Les versions sont comparées en semver.",
+                },
+                {
+                  term: "Ce qui est envoyé",
+                  text: "Une requête `HEAD` vers `https://github.com/MaximeCornaton/menisk/releases/latest`, qui répond par une redirection vers la page du dernier tag. Le programme lit cette adresse et ne suit rien. Il envoie les en-têtes standard de son environnement d’exécution (`Host`, `Accept`, `Accept-Encoding`, `Connection` et un `User-Agent` de la forme `Bun/<version>`) et rien d’autre : pas d’identifiant, pas de jeton, pas de cookie, pas de version de Menisk, aucune information sur votre machine. GitHub voit votre adresse IP, comme pour toute requête vers lui. Pas d’API, pas de compte. Ce qui revient n’est jamais affiché.",
+                },
+                {
+                  term: "Le couper",
+                  text: "Mettez `MENISK_NO_UPDATE_CHECK` à n’importe quoi, par exemple `export MENISK_NO_UPDATE_CHECK=1` dans le profil de votre shell : `status` ne demande plus et ne dit plus rien. Ce n’est pas une ligne de `rules.json`, car ce fichier dit ce qu’est une commande, et une erreur dedans arrête tous les travaux. `menisk update` ne la lit pas : vous l’avez demandé.",
+                },
+                {
+                  term: "Pour les tests",
+                  text: "`MENISK_BASE_URL` (une adresse `https://` ou `file://` ; `http` est refusé) dirige `menisk update` et l’avis vers un autre dossier : les fichiers d’une version et un fichier `VERSION` avec son numéro.",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          kind: "terminal",
+          name: "zsh",
+          place: "pour tout retirer",
+          lines: ["$ menisk uninstall", "$ rm ~/.local/bin/menisk", "$ rm -r ~/.menisk"],
+        },
+        {
+          kind: "text",
+          text: "Le fichier `~/.copilot/hooks/menisk.json`, que seul Menisk écrit, est supprimé dès qu’il ne contient plus rien d’autre. Aucune copie n’en est gardée, et un dossier `hooks/` vide est supprimé aussi.",
+        },
+      ],
+    },
+    {
+      id: "limits",
+      title: "Limites.",
+      short: "Limites",
+      lead: "Menisk est jeune. Voici ce qu’il ne fait pas.",
+      blocks: [
+        {
+          kind: "callout",
+          tone: "warning",
+          text: "Le crochet ne fait que rappeler un agent à l’ordre. Il ne voit pas une commande lourde derrière `bash -c`, un script ou une variable. La pression mémoire retient alors quand même la file. Il est là par habitude, pas contre une envie de le contourner.",
+        },
+        {
+          kind: "facts",
+          items: [
+            {
+              term: "Jeune",
+              text: "Chaque version est construite et lancée une fois sur macOS arm64, macOS Intel, Linux x64 et Linux arm64, mais les chiffres de mémoire ont été réglés sur un seul Mac.",
+            },
+            {
+              term: "Une machine",
+              text: "La file est par machine et par utilisateur. Deux conteneurs qui partagent un même `~/.menisk` prennent les travaux de l’autre pour terminés.",
+            },
+            {
+              term: "Un travail dans un travail",
+              text: "Il utilise la place de son parent, et un travail laissé en arrière-plan lui survit.",
+            },
+            { term: "Non pris en charge", text: "Windows, et Linux Musl (Alpine)." },
+            {
+              term: "Sans cgroup v2",
+              text: "Sur un tel Linux, les limites d’un conteneur ne peuvent pas être connues. `menisk run` lance la commande tout de suite à côté de la file et le dit, et le crochet laisse tout passer.",
+            },
+            {
+              term: "Non signé",
+              text: "Le programme n’est pas signé avec un certificat de développeur. Celui de macOS est signé ad hoc, ce qui suffit pour le lancer quand il vient de la ligne d’installation.",
+            },
+          ],
+        },
+        {
+          kind: "details",
+          title: "Ce qui a été essayé sur le vrai programme",
+          blocks: [
+            {
+              kind: "text",
+              text: "Claude Code est utilisé tous les jours. Rien d’autre n’est installé sur la machine où Menisk est construit. Codex, Gemini CLI et GitHub Copilot CLI sont donc écrits d’après leurs propres pages de documentation : le fichier, sa forme, ce que reçoit le crochet, la réponse qui refuse, le délai. Ils ne sont essayés que contre la ligne de crochet enregistrée, lancée par `sh` depuis un dossier personnel vide avec les champs que listent les pages. Menisk n’a jamais tourné dans aucun d’eux.",
+            },
+            {
+              kind: "text",
+              text: "La ligne enregistrée finit par `|| exit 0` pour chaque agent. Un échec de Menisk (programme absent ou plus ancien, plantage, charge qu’il ne connaît pas) est alors un passage silencieux. Les agents qui laissent la commande s’exécuter quand un crochet échoue ou dépasse son délai font du crochet un simple rappel.",
+            },
+          ],
+        },
+        {
+          kind: "details",
+          title: "Agents non pris en charge",
+          blocks: [
+            {
+              kind: "facts",
+              items: [
+                {
+                  term: "Cursor",
+                  text: "Pour l’instant : un JSON invalide ou une réponse qui ne correspond pas au schéma bloque l’action, et sans vrai Cursor pour vérifier, un crochet pourrait bloquer toutes les commandes. Il lit aussi seul les crochets de Claude Code : qui a les deux fait tourner la ligne Claude de Menisk dans Cursor, sans vérification.",
+                },
+                {
+                  term: "OpenCode et Amp",
+                  text: "Ils n’atteignent leur agent que par des greffons JavaScript, pas par une commande qui refuse.",
+                },
+                { term: "Windsurf", text: "Il n’a pas de page de crochets à lui." },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "questions",
+      title: "Questions.",
+      short: "Questions",
+      lead: "Les réponses courtes.",
+      blocks: [
+        {
+          kind: "facts",
+          items: [
+            {
+              term: "Ça ralentit mon agent ?",
+              text: "Le crochet prend environ 15 ms pour la plupart des commandes et 40 ms pour une qui contient une commande directe. Une petite commande passe tout droit. Une lourde n’attend que si la machine n’a pas de place pour elle.",
+            },
+            {
+              term: "Et si Menisk se trompe ?",
+              text: "Lancez `menisk explain -- <commande>` pour voir ce qu’il pense, et `menisk history` pour voir si les estimations étaient justes. Écrivez ensuite une règle avec le bon `cost` et le bon `timeout`.",
+            },
+            {
+              term: "Envoie-t-il quelque chose sur le réseau ?",
+              text: "Seulement pour mettre à jour. `menisk update` télécharge une version, et `menisk status` demande à GitHub quelle est la dernière, une fois par jour au plus et seulement dans un terminal. C’est une requête sans identifiant, et `MENISK_NO_UPDATE_CHECK` la coupe. Le crochet et `menisk run` ne touchent jamais au réseau.",
+            },
+            {
+              term: "Où sont mes données ?",
+              text: "Dans `~/.menisk/`. Supprimez-le pour repartir de zéro.",
+            },
+            {
+              term: "Comment signaler un problème ou proposer une idée ?",
+              text: "Dans une issue sur GitHub : votre système, `menisk --version`, la commande, ce que vous attendiez et ce qui s’est passé. `menisk status` et `menisk explain` montrent souvent la cause. Un problème de sécurité se signale en privé, avec Report a vulnerability dans l’onglet Security du dépôt, jamais dans une issue publique. Le code venant de l’extérieur n’est pas accepté pour l’instant. La façon dont Menisk est construit est sur la page d’architecture.",
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};

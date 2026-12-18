@@ -112,7 +112,27 @@ export const en = {
       ["Nothing runs in the background.", "Each command checks the queue, then leaves."],
       ["Nothing leaves your machine.", "No figure, no name, no command."],
     ],
+    guide: "Full guide",
     remove: "To remove it:",
+  },
+  /** The columns of the footer: what each leads to. */
+  links: {
+    here: "On this page",
+    home: "Home page",
+    docs: "Docs",
+    project: "Project",
+    source: "GitHub",
+    releases: "Releases",
+    licence: "Licence",
+    security: "Security",
+  },
+  docs: {
+    contents: "On this page",
+    pages: { usage: "User guide", architecture: "Architecture" },
+    edit: "The plain text of this page on GitHub",
+    note: "The docs of the repository, drawn for the site. The plain text stays on GitHub.",
+    tones: { note: "Note", tip: "Tip", important: "Important", warning: "Warning" },
+    imports: "May import",
   },
   lost: {
     title: "This page fell out of the glass.",

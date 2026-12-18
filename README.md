@@ -33,7 +33,7 @@ more (your PATH, a first command to try):
 
 To update, run `menisk update`: it brings the program to the latest release with the same checks as the line above,
 or says that it is there already. Running the line again works too. `menisk status` tells you, once a day at most,
-when a newer version is out ([what is sent, and how to turn it off](docs/usage.md#updating)).
+when a newer version is out ([what is sent, and how to turn it off](docs/usage.md#updating-and-removing)).
 
 ![How a command goes through Menisk](docs/how-it-works.svg)
 
@@ -56,7 +56,8 @@ yourself: `rm ~/.local/bin/menisk` and `rm -r ~/.menisk`.
 
 ## Read more
 
-- [docs/usage.md](docs/usage.md): what the install changes, the commands in detail, your own rules, the limits.
+- [The docs on the site](https://maximecornaton.github.io/menisk/docs/): the two files below, as pages.
+- [docs/usage.md](docs/usage.md): a two-minute guide: install, everyday commands, your own rules, updating, limits, questions.
 - [docs/architecture.md](docs/architecture.md): how it is built and why.
 - [CLAUDE.md](CLAUDE.md): the rules for changing the code (`bun install`, then `bun run check`).
 

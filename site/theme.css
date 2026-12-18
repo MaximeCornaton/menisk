@@ -88,12 +88,31 @@
   --space-6: 72px;
   --space-7: 180px;
   --page: 1180px;
+  --install-width: 1000px;
   --margin: 28px;
+  /* The docs: the width of a line to read, and of the contents beside it */
+  --doc-width: 720px;
+  /* Under this width a table scrolls in its box instead of squeezing its words */
 
   /* The shadow of a window, from a light above the page */
   --shadow:
     0 1px 2px light-dark(rgb(3 38 72 / 0.12), rgb(0 0 0 / 0.4)),
     0 12px 32px -8px light-dark(rgb(3 38 72 / 0.28), rgb(0 0 0 / 0.6));
+
+  /* How much of a hue tints the box of a remark */
+  --tint: 12%;
+  --hover-tint: 7%;
+  --crest-height: 230px;
+  --switch-width: 340px;
+  /* Where the link of the install stops: the waves above it show */
+  --install-landing: 250px;
+  /* A change of page: how long, how it eases, how far the content slides */
+  --page-time: 0.42s;
+  --page-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --page-shift: 36px;
+  /* A change of language: the new words fade in */
+  --swap-time: 0.15s;
+  --rail-width: 190px;
 
   --round-1: 9px;
   --round-2: 14px;
@@ -132,7 +151,8 @@
   --waits: light-dark(#b84a00, #ffb454);
   --runs: light-dark(#04794e, #3ddc9f);
 }
-.terminal.dark {
+.terminal.dark,
+#docs-text pre {
   --paper: light-dark(#0a2038, #030d19);
   --ink: #e8f1fb;
   --soft: #8fabc9;
@@ -175,5 +195,6 @@
     --line-draws: 0s;
     --settle: 0s;
     --stagger: 0s;
+    --page-time: 0s;
   }
 }
