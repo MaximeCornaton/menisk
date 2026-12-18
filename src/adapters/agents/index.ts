@@ -12,10 +12,10 @@ export const forSystem = (agents: readonly Agent[], platform: string): readonly 
   agents.filter((agent) => platform !== "win32" || agent.runsShOnWindows);
 
 /** One line for each agent: a new one is a file of this folder, and its line here. */
-export const AGENTS: readonly Agent[] = forSystem(
-  [CLAUDE_CODE, CODEX, GEMINI, COPILOT],
-  process.platform,
-);
+export const EVERY_AGENT: readonly Agent[] = [CLAUDE_CODE, CODEX, GEMINI, COPILOT];
+
+/** The agents that get the hook on this system: all of them, but on Windows. Every agent is still known by its process. */
+export const AGENTS: readonly Agent[] = forSystem(EVERY_AGENT, process.platform);
 
 /** The agent that recognises what it was sent, and what it asks: never chosen by a flag. */
 export function askedBy(
