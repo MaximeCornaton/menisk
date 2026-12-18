@@ -19,11 +19,26 @@ export interface Arrival {
   fresh: boolean;
 }
 
+/** Where a job that waits stands: what the person or the agent that asked is told. */
+export interface Place {
+  /** From 1, in the order its lane serves. */
+  place: number;
+  /** Jobs waiting in its lane. */
+  of: number;
+  lane: Lane;
+  /** GB it needs. */
+  cost: number;
+  /** The machine is short of memory: that is why it waits. */
+  short: boolean;
+}
+
 export interface Waiting {
   store: QueueStore;
   /** Settles when this process is asked to stop. */
   stopped: Promise<NodeJS.Signals>;
   say: (text: string) => void;
+  /** The words for a place, in the units of whoever reads them. */
+  describe: (place: Place) => string;
 }
 
 /** `inside` runs in the place of its parent, and has none of its own. */
@@ -53,7 +68,7 @@ type Step =
 
 /** Waits until the job may run, or until its check has passed somewhere else. */
 export async function waitForTurn(arrival: Arrival, waiting: Waiting): Promise<Turn> {
-  const { store, stopped, say } = waiting;
+  const { store, stopped, say, describe } = waiting;
   const stopRequest = stopped.then(() => true);
   let id: number | undefined;
   let said: Step["outcome"] | undefined;
@@ -64,8 +79,9 @@ export async function waitForTurn(arrival: Arrival, waiting: Waiting): Promise<T
       return store.transaction(() => {
         freePlaces(store, held);
         // Its row may have been deleted, alone or with the whole database: it arrives again.
-        if (id === undefined || !store.isWaiting(id)) return arrive(arrival, store, machine);
-        return askForTurn(id, store, machine);
+        if (id === undefined || !store.isWaiting(id))
+          return arrive(arrival, store, machine, describe);
+        return askForTurn(id, store, machine, describe);
       });
     });
     if (step.outcome === "passed") {
@@ -95,7 +111,12 @@ async function orUnanswered(ask: () => Promise<Step>): Promise<Step> {
  * The same check on the same content runs once: a pass is read, a run in flight is waited for. A
  * job inside a job waits for nothing, since its parent holds its place until it ends.
  */
-function arrive({ job, parent, fresh }: Arrival, store: QueueStore, machine: Machine): Step {
+function arrive(
+  { job, parent, fresh }: Arrival,
+  store: QueueStore,
+  machine: Machine,
+  describe: Waiting["describe"],
+): Step {
   const shared = fresh ? null : job.content;
   if (shared !== null && store.hasPassed(shared, Date.now())) {
     const { cost, lane } = expectedOf(store, job, machine.capacity);
@@ -121,10 +142,15 @@ function arrive({ job, parent, fresh }: Arrival, store: QueueStore, machine: Mac
     const reason = `the same check is already in the queue for this content (pid ${same.pid}), waiting for its result`;
     return { outcome: "follows", reason };
   }
-  return askForTurn(store.add(job), store, machine);
+  return askForTurn(store.add(job), store, machine, describe);
 }
 
-function askForTurn(id: number, store: QueueStore, machine: Machine): Step {
+function askForTurn(
+  id: number,
+  store: QueueStore,
+  machine: Machine,
+  describe: Waiting["describe"],
+): Step {
   const { waiting, running } = queueState(store, machine.capacity);
   const next = admit(waiting, running, machine);
   if (next?.id === id) {
@@ -139,9 +165,15 @@ function askForTurn(id: number, store: QueueStore, machine: Machine): Step {
       startedAt,
     };
   }
-  const lane = waiting.find((job) => job.id === id)?.lane ?? "small";
+  const mine = waiting.find((job) => job.id === id);
+  const lane = mine?.lane ?? "small";
   const order = inOrder(inLane(waiting, lane)).map((job) => job.id);
-  const pressure = machine.pressure === "normal" ? "" : ", the machine is short of memory";
-  const reason = `waiting with the ${lane} jobs, place ${order.indexOf(id) + 1}${pressure} (menisk status shows the queue)`;
+  const reason = describe({
+    place: order.indexOf(id) + 1,
+    of: order.length,
+    lane,
+    cost: mine?.cost ?? 0,
+    short: machine.pressure !== "normal",
+  });
   return { outcome: "queued", id, reason };
 }

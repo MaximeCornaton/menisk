@@ -1,0 +1,149 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { docIn, PAGES } from "../site/text/docs/index.ts";
+import type { Block } from "../site/text/docs/types.ts";
+import { HELP_GROUPS, help } from "../src/cli/help.ts";
+import { atTerminal, piped } from "./terminal.ts";
+
+const ROOT = join(import.meta.dir, "..");
+const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
+const LONG_DASH = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
+const LANGUAGES = ["en", "fr"] as const;
+
+/** Every string of a value, whatever its depth. */
+const strings = (value: unknown): string[] =>
+  typeof value === "string"
+    ? [value]
+    : value && typeof value === "object"
+      ? Object.values(value).flatMap(strings)
+      : [];
+/** The shape of a block: its kind and, inside, the kinds and the number of items. */
+const shape = (block: Block): unknown => ({
+  kind: block.kind,
+  items: "items" in block ? block.items.length : 0,
+  inside: block.kind === "details" ? block.blocks.map(shape) : [],
+});
+/** The words between backticks, the placeholders in angle brackets set aside. */
+const codes = (text: string) =>
+  [...text.matchAll(/`([^`]+)`/g)].map((one) => (one[1] ?? "").replace(/<[^>]+>/g, "<>"));
+const everything = (page: (typeof PAGES)[number], language: (typeof LANGUAGES)[number]) =>
+  strings(docIn(language, page)).join("\n");
+
+describe("docs", () => {
+  test.each(PAGES)("%s has the same sections and blocks in both languages", (page) => {
+    const [en, fr] = LANGUAGES.map((language) => docIn(language, page));
+    if (!en || !fr) throw new Error("missing language");
+    expect(fr.sections.map(({ id }) => id)).toEqual(en.sections.map(({ id }) => id));
+    expect(fr.sections.map(({ blocks }) => blocks.map(shape))).toEqual(
+      en.sections.map(({ blocks }) => blocks.map(shape)),
+    );
+    for (const doc of [en, fr]) {
+      expect(doc.title).not.toBe("");
+      expect(doc.lead).not.toBe("");
+      for (const section of doc.sections) {
+        expect(section.title).not.toBe("");
+        expect(section.short).not.toBe("");
+        expect(section.lead).not.toBe("");
+        expect(section.blocks.length).toBeGreaterThan(0);
+      }
+    }
+    expect(codes(strings(fr).join("\n"))).toEqual(codes(strings(en).join("\n")));
+  });
+
+  test("the anchors are unique and the text has no long dash", () => {
+    for (const language of LANGUAGES) {
+      for (const page of PAGES) {
+        const ids = docIn(language, page).sections.map(({ id }) => id);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(everything(page, language)).not.toMatch(LONG_DASH);
+      }
+    }
+  });
+
+  test("every path of the repository the docs name exists", () => {
+    for (const page of PAGES)
+      for (const language of LANGUAGES)
+        for (const [, path = ""] of everything(page, language).matchAll(
+          /`((?:src|tests|site|docs|\.github)\/[^`\s]*)`/g,
+        ))
+          expect(
+            existsSync(join(ROOT, path.replace(/[*<].*$/, ""))),
+            `${path} does not exist`,
+          ).toBe(true);
+  });
+
+  // What `menisk help` shows is what the guide teaches: a command or an option added to one is missing from the other.
+  test("every command and option of `menisk help` is in both guides and in docs/usage.md", () => {
+    const shown = atTerminal(help(), { columns: 120, plain: true });
+    // What the page says of the two it does not list: the hook, which the agents call, and the version.
+    expect(shown).toContain("hook");
+    expect(shown).toContain("--version");
+    const commands = [
+      ...HELP_GROUPS.flatMap(({ entries }) => entries.map(({ name }) => name)),
+      "hook",
+      "--version",
+    ];
+    const options = [...shown.matchAll(/--[a-z][a-z-]*/g)].map((one) => one[0]);
+    const values = [...shown.matchAll(/--by ([a-z|]+)/g)].flatMap((one) =>
+      (one[1] ?? "").split("|"),
+    );
+    expect(commands.length).toBeGreaterThan(5);
+    const places = [
+      ["docs/usage.md", read("docs/usage.md")],
+      ...LANGUAGES.map((language) => [`usage ${language}`, everything("usage", language)] as const),
+    ] as const;
+    for (const [name, text] of places) {
+      for (const word of commands)
+        expect(text.includes(`menisk ${word}`), `${name} shows no command menisk ${word}`).toBe(
+          true,
+        );
+      for (const word of new Set([...options, ...values]))
+        expect(text.includes(word), `${name} shows no ${word}`).toBe(true);
+    }
+  });
+
+  // A pipe drops the legend, so a fact in a legend is lost to an agent: the help says the same through a pipe.
+  test("`menisk help` through a pipe still says every command, the hook, the version and the variables", () => {
+    const shown = piped(help());
+    for (const { entries } of HELP_GROUPS)
+      for (const { name } of entries) expect(shown).toContain(name);
+    for (const word of [
+      "hook",
+      "--version",
+      "MENISK_NO_UPDATE_CHECK",
+      "NO_COLOR",
+      "--fresh runs a check again",
+      "Its input, output and exit code pass through",
+    ])
+      expect(shown).toContain(word);
+  });
+
+  test("the fields of a rule and the files of the agents are in the docs", () => {
+    const table =
+      (read("docs/architecture.md").split("### A rule of")[1] ?? "").split("\n#")[0] ?? "";
+    const fields = [...table.matchAll(/^\| `([a-zA-Z]+)`\s*\|/gm)].map((one) => one[1] ?? "");
+    expect(fields.length).toBe(9);
+    const agents = [...read("docs/usage.md").matchAll(/^\| [^|]+\| `([^`]+)`\s*\|/gm)].map(
+      (one) => one[1] ?? "",
+    );
+    expect(agents.length).toBe(4);
+    for (const language of LANGUAGES) {
+      for (const field of fields) {
+        expect(everything("usage", language)).toContain(field);
+        expect(everything("architecture", language)).toContain(field);
+      }
+      for (const file of agents) expect(everything("usage", language)).toContain(file);
+    }
+  });
+
+  const MUST: Record<(typeof PAGES)[number], string[]> = {
+    usage: ["menisk install", "rules.json", "|| exit 0", "menisk uninstall"],
+    architecture: ["src/domain", "src/app", "src/adapters", "src/cli", "|| exit 0", "rules.json"],
+  };
+  test.each(PAGES)("%s still says what it must", (page) => {
+    for (const language of LANGUAGES)
+      for (const word of MUST[page])
+        expect(everything(page, language), `${page} ${language} lacks ${word}`).toContain(word);
+  });
+});

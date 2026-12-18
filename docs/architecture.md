@@ -1,22 +1,32 @@
 # Architecture
 
-Menisk fills one machine and one Claude subscription to the limit, and never over it.
+Menisk fills one machine to its limit, never over it, and shows where your tokens go.
+
+> [!NOTE]
+> Read this page before changing anything: it holds the layers, the decisions and their reasons.
 
 ## Layers
 
-| Folder | Holds | May import |
-| --- | --- | --- |
-| `src/domain` | The rules: prices, cache rebuilds, usage; what a command is, the order of the queue, who may start. Pure functions, no file, no clock. | nothing |
-| `src/adapters` | The outside world, one file each: Claude Code transcripts, the SQLite databases, processes, the machine, git, the rules file. Beside them, `macos/` and `linux/` hold the two ways to answer what the system is asked. | domain |
-| `src/app` | One file per use case. | domain, adapters |
-| `src/cli` | Arguments in, text out. | all of them |
+![The four layers of Menisk: cli, app, adapters, domain. A layer imports only what is below it.](layers.svg)
 
-`tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that no word of a private list appears in the repository.
+| Folder         | Holds                                                                                                                                                                                                                  | May import       |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `src/domain`   | The rules: prices, cache rebuilds, usage; what a command is, the order of the queue, who may start. Pure functions, no file, no clock.                                                                                 | nothing          |
+| `src/adapters` | The outside world, one file each: Claude Code transcripts, the SQLite databases, processes, the machine, git, the rules file. Beside them, `macos/` and `linux/` hold the two ways to answer what the system is asked. | domain           |
+| `src/app`      | One file per use case.                                                                                                                                                                                                 | domain, adapters |
+| `src/cli`      | Arguments in, text out.                                                                                                                                                                                                | all of them      |
+
+> [!IMPORTANT]
+> `tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that no word of a private list appears in the repository.
 
 Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their
 own rules. The same test looks for the words listed in `~/.menisk/private-words.txt`, when the machine has one.
 
 ## Queue
+
+A command goes through six steps. The rest of this section is the detail of each.
+
+![The path of a command: the agent asks, the hook looks, the queue decides, it runs, Menisk measures, it ends.](command-path.svg)
 
 - No daemon. Each `menisk run` decides for itself inside one exclusive transaction on
   `~/.menisk/queue.db`, with one pure function: `admit(waiting, running, machine)` in
@@ -328,17 +338,17 @@ of `System`).
 `{"caller": "...", "rules": [...]}`. The rules are tried in order. `caller` is optional: what the hook tells agents
 to put before a heavy command, `menisk run --` by default.
 
-| Field | Meaning |
-| --- | --- |
-| `class` | Its name, shown by `menisk explain` and `menisk status`. |
-| `why` | The reason, shown by `menisk explain` and when the command is refused. |
-| `match` | A regular expression on the command line. |
-| `onlyFiles` | Optional. Applies only when the targets, after what `match` found, are all files, at least one matching this expression. |
-| `repositoryHas` | Optional. Applies only in a repository whose top folder holds this path. |
-| `cost` | GB, until the command has been measured enough. |
-| `timeout` | Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped. |
-| `cached` | Whether it is a check, whose pass is kept when the command is direct. |
-| `refused` | Optional. `unless-allowed` (`--allow-refused` runs it) or `always`. |
+| Field           | Meaning                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `class`         | Its name, shown by `menisk explain` and `menisk status`.                                                                 |
+| `why`           | The reason, shown by `menisk explain` and when the command is refused.                                                   |
+| `match`         | A regular expression on the command line.                                                                                |
+| `onlyFiles`     | Optional. Applies only when the targets, after what `match` found, are all files, at least one matching this expression. |
+| `repositoryHas` | Optional. Applies only in a repository whose top folder holds this path.                                                 |
+| `cost`          | GB, until the command has been measured enough.                                                                          |
+| `timeout`       | Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped.                                        |
+| `cached`        | Whether it is a check, whose pass is kept when the command is direct.                                                    |
+| `refused`       | Optional. `unless-allowed` (`--allow-refused` runs it) or `always`.                                                      |
 
 ## Tokens
 
@@ -360,14 +370,42 @@ to put before a heavy command, `menisk run --` by default.
     1,300 names weighed 9,400 tokens on every call.
   - `omitClaudeMd: true`, and a prompt that says which rules to read before touching a repository. The rules and
     the memory index weighed 13,000 tokens on every call, useful or not.
-  An agent started at 49,000 tokens on average in the week to 17 Dec 2026. The first two settings, replayed on
-  that week, take general-purpose agents from $3,658 to $2,285. A replay assumes that a compacted agent needs no
-  extra work: compare with `menisk tokens --by type`.
+    An agent started at 49,000 tokens on average in the week to 17 Dec 2026. The first two settings, replayed on
+    that week, take general-purpose agents from $3,658 to $2,285. A replay assumes that a compacted agent needs no
+    extra work: compare with `menisk tokens --by type`.
+
+## Terminal
+
+Every command answers with a `Report`: a `Doc` (a list of blocks of typed values) and, for `--json`, the data it came from. A command never pads, colours, shortens or chooses a unit. `src/cli/terminal/` does, and is the only place that may (`tests/architecture.test.ts` forbids `padStart`, `padEnd`, ANSI escapes, `toFixed` and `toLocale*` anywhere else in `src`).
+
+- `blocks.ts` is the vocabulary: summary, section, facts, table with typed columns, note, warning, legend. A value has a kind (duration, size, money, count, percent, command, folder, path, session, state, name, none), never a string already formatted.
+- `values.ts` is the one home of every unit and number format, in two modes: for a person (`4m 12s`, `4.0 GB`) and for a pipe (`4m12s`, `4.0GB`).
+- `person.ts` draws for a terminal: colour only as meaning, the width of the window, columns dropped in a declared order, a command shortened in its middle, `~` for the home, the name of a project with its parent folder only when two share a name.
+- `pipe.ts` draws for a program: plain text, no padding, no legend, one header line of lowercase words, a table row per line with its cells separated by a tab (the values hold spaces), the folder in full, as few tokens as possible. A legend only explains the look and never carries a fact, because a pipe drops it.
+- `width.ts` measures in cells (graphemes, East Asian wide letters and emoji take two) and cuts without ever splitting a grapheme. `cleaned` (in `values.ts`) takes every control character out of every value before either renderer sees it, so a session name taken from a conversation cannot write an escape sequence.
+- `forAgent` (in `terminal.ts`) draws one line the way the pipe does: every line an agent reads on stderr, the wait line and the refusal of the hook go through it, so their units are the ones of the pipe (`4.0GB`, `30min`).
+- `terminal.ts` reads the surroundings once (a terminal or not, its width, `NO_COLOR`, `--json`) and picks the renderer; `main.ts` calls it, nothing else does.
+
+The sessions shown by `menisk status` are named by the agent when it can say (`Agent.sessionName`, which for Claude Code reads `sessions/<pid>.json` in its folder, a file that is observed and not documented); when it cannot, the pid is shown. A name is shown only for a process proven to be the one that wrote the file (its program is the agent's and its start time, from `ps`, is the one the file records), and only to a person: `--json` and the pipe never read the files. The file is read only when it is a regular file of at most 64 KB. The line an agent reads while its command waits is built in `cli/wait-line.ts` and handed to the queue, which knows places and not units. Tests: `tests/cli/golden.test.ts` pins every command's blocks in the pipe, at 76 and 100 columns, with colour and with `NO_COLOR`.
+
+## Working on Menisk
+
+    bun install
+    bun run check    # lint, types, tests; GitHub runs the same on Linux for a pull request, on four systems for a release
+    bun run build --outfile menisk   # the compiled program, the same build as a release
+    bun run site     # the page that presents Menisk, live on this machine
+
+The program is TypeScript on Bun, compiled to one file. A
+release is a tag `v<version>` (the version is the one of `package.json`): GitHub builds the four programs, tries each on
+its own system and prepares a draft release with the checksums, which a person then publishes.
 
 ## Site
 
 `site/` is the page that presents Menisk: one page, English and French, no dependency. Bun serves it
-(`bun run site`) and builds it (`bun run site:build`, into `site/dist`).
+(`bun run site`) and builds it (`bun run site:build`, into `site/dist`). The docs pages (`/docs/` and `/docs/architecture/`) are one shell: their text is written as blocks (sections,
+steps, cards, terminals, details) in `site/text/docs/`, in English and French, and drawn by `site/sections/blocks.ts`.
+The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts` keeps both in step with what
+`menisk help` shows, the fields of a rule and the files of the repository they name.
 
 - It runs the rules it shows. The agents of "How it works" and the machine of "Your memory" go through the program's
   own `admit` and `capacityOf`: the site imports `src/domain` and nothing else of the program, so a rule that changes
@@ -377,4 +415,5 @@ to put before a heavy command, `menisk run --` by default.
   logo are in `logo.svg`, which is also the icon of the tab and cannot read the theme.
 - The area of a cube is the memory of its command. The hundred cubes on the balance are measured, the commands
   elsewhere are made up, and the page says so.
-- `tests/site.test.ts` holds the three: the colours, the imports, and one link in the menu for every section.
+- `tests/site.test.ts` holds the rules: the colours, the imports, one link in the menu for every section. `tests/docs.test.ts`
+  holds the docs: the same blocks in both languages, the paths they name, and what they must say.

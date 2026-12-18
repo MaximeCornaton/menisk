@@ -27,6 +27,12 @@ export interface Agent {
   hooksOff?: (settings: Settings) => string | undefined;
   /** The variable in which it gives its own pid to its commands, when it does. */
   pidVariable?: string;
+  /**
+   * The name its person gave the session of this pid, or the agent gave it, when the agent keeps one. Not a
+   * documented contract of the agent: it tolerates every absence and never fails or waits. A name is given only
+   * for a process shown to be the one that wrote it.
+   */
+  sessionName?: (pid: number) => Promise<string | undefined>;
   /** The program of its process, as the system names the file; from the documentation or the binary name. */
   processes: RegExp;
   /** Reads what the agent sends to the hook; undefined when this is not what this agent sends. */

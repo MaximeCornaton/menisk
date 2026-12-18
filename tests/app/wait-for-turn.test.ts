@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
-import { waitForTurn } from "../../src/app/wait-for-turn.ts";
+import { type Place, waitForTurn } from "../../src/app/wait-for-turn.ts";
 import { until } from "../until.ts";
 
 // A turn is asked every 2 seconds.
@@ -44,8 +44,11 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
   ...given,
 });
 
+/** What the place of a job is said as: the words are the renderer's, the facts are the queue's. */
+const words = (place: Place) => JSON.stringify(place);
+
 function wait(store: QueueStore, said: string[], stopped = new Promise<NodeJS.Signals>(() => {})) {
-  const waiting = { store, stopped, say: (text: string) => said.push(text) };
+  const waiting = { store, stopped, say: (text: string) => said.push(text), describe: words };
   return waitForTurn({ job: job(), parent: undefined, fresh: false }, waiting);
 }
 
@@ -68,9 +71,10 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
   const said: string[] = [];
   const turn = waitForTurn(
     { job: large, parent: undefined, fresh: false },
-    { store, stopped: new Promise(() => {}), say: (text) => said.push(text) },
+    { store, stopped: new Promise(() => {}), say: (text) => said.push(text), describe: words },
   );
   await until(() => said.length === 1);
+  expect(JSON.parse(said[0] ?? "")).toMatchObject({ place: 1, of: 1, lane: "large", cost: 1000 });
   const [first] = other.transaction(() => other.waiting());
   if (lost === "its row") {
     other.transaction(() => {
@@ -104,7 +108,7 @@ test("a started turn says its lane, its estimate and when it started", async () 
   const before = Date.now();
   const turn = await waitForTurn(
     { job: job({ defaultCost: 0.1 }), parent: undefined, fresh: false },
-    { store, stopped: new Promise(() => {}), say: () => {} },
+    { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
   );
   expect(turn).toMatchObject({ outcome: "started", lane: "small", cost: 0.1 });
   expect(turn.outcome === "started" && turn.startedAt).toBeGreaterThanOrEqual(before);
@@ -132,7 +136,7 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
   const queuedAt = Date.now() - 250;
   const turn = await waitForTurn(
     { job: job({ content: "content", queuedAt }), parent: undefined, fresh: false },
-    { store, stopped: new Promise(() => {}), say: () => {} },
+    { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
   );
   expect(turn).toEqual({ outcome: "passed" });
   const [, kept] = store.finishedSince(0);
@@ -160,7 +164,12 @@ test("a history that cannot be written is said, and the pass still answers", asy
   });
   const turn = await waitForTurn(
     { job: job({ content: "content" }), parent: undefined, fresh: false },
-    { store: broken, stopped: new Promise(() => {}), say: (text) => said.push(text) },
+    {
+      store: broken,
+      stopped: new Promise(() => {}),
+      say: (text) => said.push(text),
+      describe: words,
+    },
   );
   expect(turn).toEqual({ outcome: "passed" });
   expect(said).toEqual(["the queue has not recorded this job in its history: disk full"]);
@@ -173,7 +182,7 @@ test("a clock set back never gives a negative wait", async () => {
   const queuedAt = Date.now() + 60_000;
   await waitForTurn(
     { job: job({ content: "content", queuedAt }), parent: undefined, fresh: false },
-    { store, stopped: new Promise(() => {}), say: () => {} },
+    { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
   );
   expect(store.finishedSince(0)).toMatchObject([{ outcome: "kept", waited: 0 }]);
   store.close();

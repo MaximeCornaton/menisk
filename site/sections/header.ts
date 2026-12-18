@@ -1,32 +1,29 @@
-import { find, make } from "../dom.ts";
+import { find, make, readingLine, whenScrolled } from "../dom.ts";
+import { menu } from "../menu.ts";
 import type { Words } from "../text/words.ts";
 
-/** One link for every section of the page: a section without a name here does not exist. */
-export function linksTo(sections: Words["nav"]): HTMLElement[] {
-  return Object.entries(sections).map(([id, name]) => {
-    const link = make("a", name);
-    link.setAttribute("href", `#${id}`);
-    return link;
-  });
-}
+/** The way to the folder that holds the home page: the docs pages say it, the home page is there. */
+export const homeOf = () => document.body.dataset.home ?? "";
 
 export function showHeader(words: Words): void {
-  const links = linksTo(words.nav);
+  const links = menu(words, homeOf()).map(({ name, href }) => {
+    const link = make("a", name);
+    link.setAttribute("href", href);
+    return link;
+  });
   // What every reader comes for: the last link is a button.
   links.at(-1)?.classList.add("act");
   find("nav").replaceChildren(...links);
   follow();
 }
 
-/** Where the reader reads: this far down the window. */
-const READING = 0.4;
-
 /**
- * The link of the section being read is underlined as far as the reader has gone in it; the others are not.
+ * The link of the section being read is underlined as far as the reader has gone in it; the others are not. The
+ * sections are not on a docs page: nothing is read there.
  */
 function follow(): void {
   find("top").classList.toggle("moved", scrollY > 20);
-  const line = innerHeight * READING;
+  const line = readingLine();
   // The button is not a place in the reading: it keeps its own look wherever the reader is.
   const links = [...find("nav").querySelectorAll<HTMLAnchorElement>("a:not(.act)")];
   for (const link of links) {
@@ -40,18 +37,4 @@ function follow(): void {
   }
 }
 
-/** At most one measure per frame, however fast the reader scrolls. */
-let asked = false;
-addEventListener(
-  "scroll",
-  () => {
-    if (asked) return;
-    asked = true;
-    requestAnimationFrame(() => {
-      asked = false;
-      follow();
-    });
-  },
-  { passive: true },
-);
-addEventListener("resize", follow);
+whenScrolled(follow);

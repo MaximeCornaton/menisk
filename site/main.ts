@@ -1,4 +1,4 @@
-import { keep } from "./kept.ts";
+import { settle } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
 import { showFooter } from "./sections/footer.ts";
 import { showHeader } from "./sections/header.ts";
@@ -9,18 +9,20 @@ import { showInstall } from "./sections/install.ts";
 import { showMemory } from "./sections/memory.ts";
 import { drawSurface } from "./sections/surface.ts";
 import { firstLanguage, type Language, wordsIn } from "./text/words.ts";
+import { carryGlass } from "./transition.ts";
 
 function speak(language: Language): void {
   const words = wordsIn(language);
   document.documentElement.lang = language;
   for (const show of [showHeader, showHero, showHow, showMemory, showHood, showInstall])
     show(words);
-  showFooter(words, (chosen) => {
-    keep("language", chosen);
+  showFooter(words, words.footer, (chosen) => {
+    settle(chosen);
     speak(chosen);
   });
 }
 
 shine(lightNow());
 drawSurface();
+carryGlass("scene");
 speak(firstLanguage());

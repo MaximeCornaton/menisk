@@ -57,7 +57,7 @@ describe("what stops a job", () => {
   test("the time limit gives 124", async () => {
     const { code, errors } = await run("--timeout", "0.01", ...sh("sleep 60"));
     expect(code).toBe(124);
-    expect(errors).toContain("stopped after 0.01 min");
+    expect(errors).toContain("stopped after 0min");
   });
 
   test("stopping the wrapper stops the whole tree", async () => {
@@ -97,8 +97,8 @@ describe("the place of a job", () => {
     await until(() => machine.logged().length === 1);
     const waiter = machine.menisk("run", "--cost", "2", ...sh("true"));
     const reader = waiter.stderr.getReader();
-    expect(new TextDecoder().decode((await reader.read()).value)).toContain(
-      "waiting with the large jobs, place 1",
+    expect(new TextDecoder().decode((await reader.read()).value)).toMatch(
+      /^menisk: waiting, place 1 of 1 in the large jobs, needs about [\d.]+GB(, the machine is short of memory)?\n/,
     );
     const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
     expect(await large()).toMatchObject({
@@ -207,7 +207,7 @@ describe("a job inside a job", () => {
     await until(() => machine.logged().length === 1);
     const late = machine.start(inside(...sh("true")), { env: { MENISK_JOB: "999" } });
     const told = new TextDecoder().decode((await late.stderr.getReader().read()).value);
-    expect(told).toContain("waiting with the large jobs, place 1");
+    expect(told).toContain("waiting, place 1 of 1 in the large jobs");
   });
 });
 
@@ -223,8 +223,10 @@ describe("the memory a command needs", () => {
     ];
     // Shorter than one sample of the past: only the first ones see it.
     for (let pass = 0; pass < 3; pass++) await run("--", ...hold(200));
-    expect(await explained(...hold(200))).toMatch(/estimate {2}0\.[2-4] GB, highest of its last/);
-    expect(await explained(...hold(300))).toContain("estimate  4.0 GB, from its rule");
+    expect(await explained(...hold(200))).toMatch(
+      /memory: about 0\.[2-4]GB, the highest of its last/,
+    );
+    expect(await explained(...hold(300))).toContain("memory: about 4.0GB, from its rule");
   });
 
   test("a job stopped on request teaches nothing", async () => {
@@ -235,7 +237,7 @@ describe("the memory a command needs", () => {
       await stopped.exited;
     }
     expect(await explained("/bin/sh", "-c", "echo start >> $LOG; sleep 60")).toContain(
-      "estimate  4.0 GB, from its rule",
+      "memory: about 4.0GB, from its rule",
     );
   });
 });
@@ -329,11 +331,11 @@ describe("the rules file", () => {
     const { code, errors } = await run("--", "true");
     expect(code).toBe(2);
     expect(errors).toContain('rules.json: rule 1: "class" must be a text');
-    expect(await told("status")).toContain("no new job can start: ");
+    expect(await told("status")).toContain("No new job can start: ");
   });
 
   test("status and explain say when only the general rules apply", async () => {
-    const notice = "only the general rules apply";
+    const notice = "Only the general rules apply";
     expect(await told("status")).not.toContain(notice);
     expect(await told("explain", "--", "true")).not.toContain(notice);
     rmSync(file());

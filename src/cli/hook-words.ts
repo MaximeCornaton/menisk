@@ -1,6 +1,6 @@
 import type { Change } from "../app/change-hook-file.ts";
 import type { HookShape } from "../domain/hook-file.ts";
-import { tilde } from "./format.ts";
+import { type Inline, v } from "./terminal/blocks.ts";
 
 /** What to add to the hooks of an agent by hand, on one line. */
 export const hookByHand = ({ event, grouped, tool, entry, top }: HookShape) =>
@@ -12,23 +12,23 @@ export const hookByHand = ({ event, grouped, tool, entry, top }: HookShape) =>
 /** What to delete by hand. */
 export const hookLine = (shape: HookShape) => shape.line;
 
+type Left = Extract<Change<never>, { status: "left" }>;
+
 /**
- * The first line of install and uninstall for what they could not do: the same wherever it came from.
- * A folder on the way that is a link is named, and the hook is never asked to go to a file that is not there:
- * `byHand` is told where by hand ("it", or the folder the link leads to).
+ * What install and uninstall say of a file they could not change: the same wherever it came from. A folder on
+ * the way that is a link is named, and the hook is never asked to go to a file that is not there: `where` says
+ * where it goes by hand ("it", or the folder the link leads to).
  */
-export function notDone(
-  change: Extract<Change<never>, { status: "left" }>,
-  file: string,
-  byHand: (where: string) => string,
-  home: string,
-): string {
+export function leftAsIs(change: Left, file: string): { path: string; why: Inline; where: Inline } {
   if (change.at) {
-    const link = tilde(change.at, home);
-    return `Left ${link} as it is, because it is a link, so nothing was written through it. ${byHand(`a .json file in the folder ${link} leads to`)}`;
+    return {
+      path: change.at,
+      why: ["Left as it is, because it is a link, so nothing was written through it."],
+      where: ["a .json file in the folder ", v.path(change.at), " leads to"],
+    };
   }
-  return `Left ${file} as it is, because ${change.because}. ${byHand("it")}`;
+  return { path: file, why: [`Left as it is, because ${change.because}.`], where: ["it"] };
 }
 
-export const copyKept = (copy: string | undefined, home: string) =>
-  copy ? ` (copy kept as ${tilde(copy, home)})` : "";
+export const copyKept = (copy: string | undefined): Inline[] =>
+  copy ? [["copy kept as ", v.path(copy)]] : [];

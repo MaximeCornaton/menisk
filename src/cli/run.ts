@@ -5,13 +5,19 @@ import { QueueStore } from "../adapters/queue-store.ts";
 import { runJob } from "../app/run-job.ts";
 import { sessionOf } from "../domain/session.ts";
 import { minutes, positive, splitCommand } from "./arguments.ts";
+import type { HelpEntry } from "./help-entry.ts";
 import { machineRules } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { v } from "./terminal/blocks.ts";
+import { forAgent } from "./terminal/terminal.ts";
+import { waitLine } from "./wait-line.ts";
 
-export const RUN_HELP = `menisk run [--cost GB] [--timeout MIN] [--priority] [--allow-refused] [--fresh]
-           -- <command...>
-  Runs a command when the machine has room for it. Its input, output and exit code pass through.
-  --fresh runs a check again even when it has passed on the same content.`;
+export const RUN_HELP: HelpEntry = {
+  name: "run",
+  about:
+    "Runs a command when the machine has room for it. Its input, output and exit code pass through. --fresh runs a check again even when it has passed on the same content.",
+  options: "--cost GB  --timeout MIN  --priority  --allow-refused  --fresh  -- <command...>",
+};
 
 export async function run(args: string[]): Promise<number> {
   const { options, command } = splitCommand(args);
@@ -40,8 +46,16 @@ export async function run(args: string[]): Promise<number> {
   const stopped = stopRequest();
   const store = new QueueStore(meniskFile("queue.db"));
   try {
-    const say = (text: string) => console.error(`menisk: ${text}`);
-    return await runJob(request, { rules, store, stopped, say });
+    const say = (text: string) => console.error(`menisk: ${forAgent(text)}`);
+    const limit = (n: number) => forAgent([v.minutes(n)]);
+    return await runJob(request, {
+      rules,
+      store,
+      stopped,
+      say,
+      describe: waitLine,
+      minutes: limit,
+    });
   } finally {
     store.close();
   }

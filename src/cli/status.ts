@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { sessionName } from "../adapters/agents/index.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import {
   type JobStatus,
@@ -8,80 +9,133 @@ import {
 } from "../app/queue-status.ts";
 import type { Share } from "../domain/machine.ts";
 import type { Pressure } from "../domain/queue.ts";
-import { duration, gigabytes } from "./format.ts";
+import type { HelpEntry } from "./help-entry.ts";
 import { rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
+import {
+  type Block,
+  b,
+  type Column,
+  type Doc,
+  type Report,
+  type Row,
+  v,
+} from "./terminal/blocks.ts";
+import type { Terminal } from "./terminal/terminal.ts";
 import { newerThanThis, noticeOf } from "./update-notice.ts";
 
-const LINE_WIDTH = 140;
+export const STATUS_HELP: HelpEntry = {
+  name: "status",
+  about:
+    "What runs and what waits, in the order it will be served. At a terminal, once a day, it also asks which version is the latest and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).",
+  options: "--json",
+};
 
-export const STATUS_HELP = `menisk status [--json]
-  What runs and what waits, in the order it will be served. At a terminal, once a day, it also asks which
-  version is the latest and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).`;
-
-export async function status(args: string[]): Promise<string> {
+export async function status(args: string[], terminal: Terminal): Promise<Report> {
   const { values } = parseArgs({ args, options: { json: { type: "boolean", default: false } } });
   const store = new QueueStore(meniskFile("queue.db"));
   try {
     const report = await queueStatus(store);
     const notice = rulesNotice();
     // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
-    const person = process.stdout.isTTY === true && !values.json;
-    const latest = await newerThanThis(store, person);
-    if (values.json) return JSON.stringify({ ...report, notice, newerVersion: latest ?? null });
-    return [render(report), notice, person && latest ? noticeOf(latest) : undefined]
-      .filter(Boolean)
-      .join("\n");
+    const latest = await newerThanThis(store, terminal.person && !values.json);
+    const doc: Doc = [
+      ...statusDoc(report, terminal.person ? await namesOf(report.lanes) : new Map()),
+      ...(notice ? [notice] : []),
+      ...(terminal.person && latest ? [noticeOf(latest)] : []),
+    ];
+    const json = {
+      ...report,
+      notice: notice ? terminal.render([notice]) : undefined,
+      newerVersion: latest ?? null,
+    };
+    return { doc, json };
   } finally {
     store.close();
   }
 }
 
-const PRESSURE: Record<Pressure, string[]> = {
-  normal: [],
-  warning: ["the machine is short of memory: large jobs run one at a time"],
-  critical: ["the machine is out of memory: a job starts only when none runs"],
+const PRESSURE: Record<Pressure, string | undefined> = {
+  normal: undefined,
+  warning: "The machine is short of memory: large jobs run one at a time.",
+  critical: "The machine is out of memory: a job starts only when none runs.",
 };
 
-export function render({ capacity: { large, small }, pressure, lanes }: QueueStatus): string {
-  const limits = {
-    small: limitOf(small),
-    large: limitOf(large),
-  };
-  const lines = lanes.flatMap(({ lane, running, waiting }) => [
-    `${lane} jobs, ${limits[lane]}`,
-    ...laneRows({ lane, running, waiting }),
-  ]);
-  return [...lines, ...PRESSURE[pressure]].join("\n");
-}
+const LANE_TITLE = { small: "Small jobs", large: "Large jobs" };
 
-const limitOf = ({ jobs, memory }: Share) => `${jobs} at once, ${gigabytes(memory)} together`;
+const COLUMNS: readonly Column[] = [
+  { head: "STATE", key: "state", of: "state" },
+  { head: "TIME", key: "time", of: "duration" },
+  { head: "MEMORY", key: "memory", of: "size", drop: 1 },
+  { head: "PROJECT", key: "project", of: "folder", drop: 2 },
+  { head: "SESSION", key: "session", of: "session", drop: 3 },
+  { head: "COMMAND", key: "command", of: "command", flex: true },
+];
 
-function laneRows({ running, waiting }: LaneStatus): string[] {
-  if (running.length + waiting.length === 0) return ["  empty"];
+export function statusDoc(
+  { capacity, pressure, lanes }: QueueStatus,
+  names: ReadonlyMap<number, string>,
+): Doc {
+  const running = lanes.reduce((sum, lane) => sum + lane.running.length, 0);
+  const waiting = lanes.reduce((sum, lane) => sum + lane.waiting.length, 0);
+  const alert = PRESSURE[pressure];
+  const summary =
+    running + waiting === 0
+      ? "Idle. Nothing runs and nothing waits."
+      : `${running} running, ${waiting} waiting.`;
   return [
-    row("", "RAN", "WAITED", "NEEDS", "USES", "SESSION", "COMMAND"),
-    ...running.map((job) =>
-      jobRow("RUN", duration(job.ran), job.used === null ? "?" : gigabytes(job.used), job),
-    ),
-    ...waiting.map((job) => jobRow("WAIT", "", "", job)),
+    b.summary([summary]),
+    ...(alert ? [b.warning([alert])] : []),
+    ...lanes.flatMap((lane) => laneBlocks(lane, capacity[lane.lane], names)),
+    ...(waiting > 0 ? [b.legend(["~ is the memory a waiting job is expected to need."])] : []),
   ];
 }
 
-function jobRow(state: string, ran: string, used: string, job: JobStatus): string {
-  const line = job.line.replaceAll(/\s+/g, " ").slice(0, LINE_WIDTH);
-  const command = `${job.priority ? "(priority) " : ""}${line}  [${job.folder}]`;
-  const needs = gigabytes(job.estimate);
-  return row(state, ran, duration(job.waited), needs, used, String(job.session), command);
+function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, string>): Block[] {
+  const title = LANE_TITLE[lane.lane];
+  const together = [v.size(limit.memory), " together"];
+  if (lane.running.length + lane.waiting.length === 0) {
+    return [b.section(title, [`up to ${limit.jobs} at once, `, ...together])];
+  }
+  const measured = lane.running.filter((job) => typeof job.used === "number");
+  const used = measured.reduce((sum, job) => sum + (job.used as number), 0);
+  const unknown = lane.running.length - measured.length;
+  const session = (job: JobStatus) => v.session(job.session, names.get(job.session));
+  const common = (job: JobStatus): Row => [v.folder(job.folder), session(job), v.command(job.line)];
+  return [
+    b.section(title, [
+      `${lane.running.length} running, ${lane.waiting.length} waiting, `,
+      v.size(used),
+      unknown > 0 ? ` used, ${unknown} unknown, of ` : " used of ",
+      v.size(limit.memory),
+      `, ${limit.jobs} at once at most`,
+    ]),
+    b.table(COLUMNS, [
+      ...lane.running.map((job) => [
+        v.state("running"),
+        v.duration(job.ran),
+        typeof job.used === "number" ? v.size(job.used) : v.unknown(),
+        ...common(job),
+      ]),
+      ...lane.waiting.map((job, at) => [
+        v.state(job.priority ? "priority" : "waiting", at + 1),
+        v.duration(job.waited),
+        v.expected(job.estimate),
+        ...common(job),
+      ]),
+    ]),
+  ];
 }
 
-const row = (
-  state: string,
-  ran: string,
-  waited: string,
-  needs: string,
-  used: string,
-  session: string,
-  command: string,
-) =>
-  `  ${state.padEnd(4)} ${ran.padStart(8)} ${waited.padStart(8)} ${needs.padStart(8)} ${used.padStart(8)} ${session.padStart(8)}  ${command}`;
+/** What each agent calls its sessions, for the sessions that are in the queue. */
+export async function namesOf(lanes: readonly LaneStatus[]): Promise<Map<number, string>> {
+  const names = new Map<number, string>();
+  const sessions = new Set(
+    lanes.flatMap((lane) => [...lane.running, ...lane.waiting]).map((job) => job.session),
+  );
+  for (const session of sessions) {
+    const name = await sessionName(session);
+    if (name) names.set(session, name);
+  }
+  return names;
+}

@@ -65,9 +65,10 @@ describe("menisk install, with Codex", () => {
     const { output, errors, code } = await menisk("install");
     expect([errors, code]).toEqual(["", 0]);
     const lines = output.trim().split("\n");
-    expect(lines[0]).toStartWith("Added the Menisk hook to ~/.codex/hooks.json (copy kept as ");
-    expect(lines[0]).toEndWith("Codex runs it once you trust it: open /hooks in Codex.");
-    expect(lines).toHaveLength(3);
+    expect(lines[0]).toBe("Added the Menisk hook to 1 coding agent.");
+    expect(lines[1]).toBe("Codex: ~/.codex/hooks.json");
+    expect(lines[2]).toStartWith("  copy kept as ~/.codex/hooks.json.menisk-");
+    expect(lines[3]).toBe("  Codex runs it once you trust it: open /hooks in Codex.");
     expect(Object.keys(read())).toEqual(["description", "hooks"]);
     expect(read().hooks.PreToolUse[0].matcher).toBe("Bash");
     expect(readdirSync(home)).not.toContain(".claude");
@@ -78,7 +79,10 @@ describe("menisk install, with Codex", () => {
     await menisk("install");
     const before = readFileSync(hooksFile(), "utf8");
     const { output } = await menisk("install");
-    expect(output.split("\n")[0]).toBe("The Menisk hook is already in ~/.codex/hooks.json.");
+    expect(output).toStartWith(
+      "The Menisk hook was already in 1 coding agent.\nCodex: ~/.codex/hooks.json\n  already there\n",
+    );
+    expect(output).not.toContain("trust");
     expect(readFileSync(hooksFile(), "utf8")).toBe(before);
   });
 
@@ -87,9 +91,9 @@ describe("menisk install, with Codex", () => {
     claude();
     const { output } = await menisk("install");
     const lines = output.trim().split("\n");
-    expect(lines[0]).toContain("~/.claude/settings.json");
-    expect(lines[1]).toContain("~/.codex/hooks.json");
-    expect(lines).toHaveLength(4);
+    expect(lines[0]).toBe("Added the Menisk hook to 2 coding agents.");
+    expect(lines[1]).toBe("Claude Code: ~/.claude/settings.json");
+    expect(lines).toContain("Codex: ~/.codex/hooks.json");
   });
 
   test("CODEX_HOME says where Codex keeps its hooks", async () => {
@@ -105,17 +109,14 @@ describe("menisk install, with Codex", () => {
     codex();
     writeFileSync(hooksFile(), "{ nope");
     const { output } = await menisk("install");
-    expect(output.split("\n")[0]).toStartWith(
-      "Left ~/.codex/hooks.json as it is, because it is not valid JSON.",
-    );
+    expect(output).toStartWith("Left 1 coding agent as it is.\nCodex: ~/.codex/hooks.json\n");
+    expect(output).toContain("  Left as it is, because it is not valid JSON.");
     expect(readFileSync(hooksFile(), "utf8")).toBe("{ nope");
   });
 
   test("neither agent: one line says so", async () => {
     const { output } = await menisk("install");
-    expect(output).toStartWith(
-      "No coding agent was found (no ~/.claude, no ~/.codex, no ~/.gemini, no ~/.copilot)",
-    );
+    expect(output).toStartWith("No coding agent was found, so no hook was added.");
   });
 });
 
@@ -130,8 +131,9 @@ describe("menisk uninstall, with Codex", () => {
     );
     await menisk("install");
     const { output } = await menisk("uninstall");
-    expect(output).toContain("Removed the Menisk hook from ~/.codex/hooks.json");
-    expect(output).toContain("Removed the Menisk hook from ~/.claude/settings.json");
+    expect(output).toStartWith("Removed the Menisk hook from 2 coding agents.");
+    expect(output).toContain("Codex: ~/.codex/hooks.json");
+    expect(output).toContain("Claude Code: ~/.claude/settings.json");
     expect(read()).toEqual({ hooks: { PreToolUse: [{ matcher: "Bash", hooks: [theirs] }] } });
   });
 

@@ -66,8 +66,8 @@
   /* Text: weight, size / line, family */
   --sans: Nunito, system-ui, sans-serif;
   --display: Gabarito, system-ui, sans-serif;
-  --text-title: 700 64px / 66px var(--display);
-  --text-heading: 700 46px / 50px var(--display);
+  --text-title: 700 clamp(42px, 5.4vw, 64px) / 1.05 var(--display);
+  --text-heading: 700 clamp(33px, 4vw, 46px) / 1.1 var(--display);
   --text-figure: 700 34px / 42px var(--display);
   --text-name: 700 22px / 28px var(--display);
   --text-step: 700 19px / 25px var(--display);
@@ -88,12 +88,43 @@
   --space-6: 72px;
   --space-7: 180px;
   --page: 1180px;
-  --margin: 28px;
+  --install-width: 1000px;
+  --margin: clamp(20px, 3.2vw, 28px);
+  /* The docs: the width of a line to read, and of the contents beside it */
+  --doc-width: 720px;
+  --doc-column: 840px;
+  /* Under this width a table scrolls in its box instead of squeezing its words */
 
   /* The shadow of a window, from a light above the page */
   --shadow:
     0 1px 2px light-dark(rgb(3 38 72 / 0.12), rgb(0 0 0 / 0.4)),
     0 12px 32px -8px light-dark(rgb(3 38 72 / 0.28), rgb(0 0 0 / 0.6));
+
+  /* How much of a hue tints the box of a remark */
+  --tint: 12%;
+  --hover-tint: 7%;
+  --crest-height: 230px;
+  --switch-width: 340px;
+  /* Where the link of the install stops: the waves above it show */
+  --install-landing: 250px;
+  /* A change of page: how long, how it eases, how far the content slides */
+  --page-time: 0.42s;
+  --page-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --page-shift: 36px;
+  --page-rise: 8px;
+  --rail-width: 190px;
+
+  /* Breakpoints. A media query cannot read a custom property, so the two widths are written in the
+     queries as well, and a test checks that no query uses another. Titles, headings and the margin
+     do not wait for a breakpoint: they follow the width of the window. Above the tablet width the
+     page keeps its desktop layout and only narrows. */
+  /* Tablet, up to this (a little under 900, so that a window of 900 keeps the desktop): the first
+     screen stacks, the glass above its text; the five steps of a command stand in one column; the
+     facts of the install make two columns; the docs rail becomes a row of pills above the text */
+  --bp-tablet: 880px;
+  /* Phone, up to this: one column everywhere; the header keeps only its install button; drawings
+     that would be too small become lists; the sizes of text and the distances shrink */
+  --bp-phone: 700px;
 
   --round-1: 9px;
   --round-2: 14px;
@@ -132,7 +163,8 @@
   --waits: light-dark(#b84a00, #ffb454);
   --runs: light-dark(#04794e, #3ddc9f);
 }
-.terminal.dark {
+.terminal.dark,
+#docs-text pre {
   --paper: light-dark(#0a2038, #030d19);
   --ink: #e8f1fb;
   --soft: #8fabc9;
@@ -154,10 +186,8 @@
   --far-wave: #00376a;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 700px) {
   :root {
-    --text-title: 700 42px / 45px var(--display);
-    --text-heading: 700 33px / 38px var(--display);
     --text-figure: 700 31px / 38px var(--display);
     --text-lead: 600 18px / 29px var(--sans);
     --text-body: 600 18px / 28px var(--sans);
@@ -165,7 +195,6 @@
     --space-5: 34px;
     --space-6: 46px;
     --space-7: 104px;
-    --margin: 20px;
   }
 }
 
@@ -175,5 +204,6 @@
     --line-draws: 0s;
     --settle: 0s;
     --stagger: 0s;
+    --page-time: 0s;
   }
 }

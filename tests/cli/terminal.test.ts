@@ -1,0 +1,160 @@
+import { describe, expect, test } from "bun:test";
+import { statusDoc } from "../../src/cli/status.ts";
+import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
+import { forAgent } from "../../src/cli/terminal/terminal.ts";
+import { duration, money, size } from "../../src/cli/terminal/values.ts";
+import { cells, head, tail } from "../../src/cli/terminal/width.ts";
+import { atTerminal, piped } from "../terminal.ts";
+import { busy, DOCS, job, names } from "./fixtures.ts";
+import { MAIN } from "./machine.ts";
+
+const ESC = String.fromCharCode(27);
+const BEL = String.fromCharCode(7);
+const ANSI = new RegExp(`${ESC}\\[[0-9;]*m`, "g");
+const lines = (text: string) => text.replace(ANSI, "").split("\n");
+
+/** A status as the worst case writes it: long project, long session name, an emoji in the command. */
+const long = (() => {
+  const folder = `/Users/ana/DEV/${"a-very-long-project-name-".repeat(2).slice(0, 45)}`;
+  const mine = (pid: number, session: number, priority = false) => ({
+    ...job(pid, session, "bun run build 🚀 --watch --verbose --outDir dist/some/where", folder),
+    priority,
+  });
+  const status = {
+    ...busy,
+    lanes: [
+      { lane: "small" as const, running: [], waiting: [] },
+      {
+        lane: "large" as const,
+        running: [{ ...mine(1, 1), ran: 5000, used: 3.2 }],
+        waiting: [mine(2, 2), mine(3, 3, true)],
+      },
+    ],
+  };
+  return statusDoc(
+    status,
+    new Map([
+      [1, "n".repeat(40)],
+      [2, "日本語のセッション名前".repeat(3)],
+    ]),
+  );
+})();
+
+describe("a person line is never wider than the window", () => {
+  const all = { ...DOCS, "worst case": long };
+  for (const columns of [40, 76, 100, 120]) {
+    test.each(Object.entries(all))(`%s, ${columns} columns`, (_, doc) => {
+      for (const line of lines(atTerminal(doc, { columns }))) {
+        expect(cells(line)).toBeLessThanOrEqual(columns);
+      }
+    });
+  }
+
+  test("a session stays when the line fits (100 columns)", () => {
+    const shown = atTerminal(DOCS["status, busy"] as Doc, { columns: 100 });
+    expect(shown).toContain("SESSION");
+    expect(shown).toContain("payment refactor");
+  });
+});
+
+describe("escape sequences from a conversation never reach the screen", () => {
+  const hostile = `${ESC}]0;owned${BEL}tab\there\rcarriage\nline ${ESC}[31mred`;
+  const doc: Doc = [
+    b.summary([hostile]),
+    b.note([v.command(hostile), v.session(1, hostile), v.folder(`/Users/ana/${hostile}`)]),
+    b.table(
+      [
+        { head: "NAME", key: "name", of: "name" },
+        { head: "COMMAND", key: "command", of: "command", flex: true },
+      ],
+      [[v.name(hostile), v.command(hostile)]],
+    ),
+  ];
+  const allowed = (text: string) =>
+    text.replace(ANSI, "").replaceAll("\n", "").replaceAll("\t", "");
+  test("a person", () => {
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: this is the point of the test
+    expect(allowed(atTerminal(doc, { columns: 100 }))).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
+  });
+  test("a pipe", () => {
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: this is the point of the test
+    expect(allowed(piped(doc))).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
+    expect(piped(doc).split("\n").at(-1)?.split("\t")).toHaveLength(2);
+  });
+  test("a line for an agent", () => {
+    expect(forAgent([hostile])).not.toContain(ESC);
+    expect(forAgent([hostile]).split("\n")).toHaveLength(1);
+  });
+});
+
+describe("width counts what is seen", () => {
+  test("emoji, flags, East Asian letters and marks", () => {
+    expect(cells("abc")).toBe(3);
+    expect(cells("🚀")).toBe(2);
+    expect(cells("👨‍👩‍👧")).toBe(2);
+    expect(cells("🇫🇷")).toBe(2);
+    expect(cells("日本")).toBe(4);
+    expect(cells("é")).toBe(1);
+  });
+  test("a cut never lands inside a grapheme", () => {
+    expect(head("a👨‍👩‍👧b", 2)).toBe("a");
+    expect(head("a👨‍👩‍👧b", 3)).toBe("a👨‍👩‍👧");
+    expect(tail("a🇫🇷b", 2)).toBe("b");
+    expect(head("日本語", 3)).toBe("日");
+  });
+});
+
+describe("a pipe table", () => {
+  test("is tab-separated, with the full folder", () => {
+    const rows = piped(DOCS["status, busy"] as Doc)
+      .split("\n")
+      .filter((line) => line.includes("\t"));
+    expect(rows.length).toBeGreaterThan(1);
+    for (const row of rows) expect(row.split("\t")).toHaveLength(6);
+    expect(rows.join("\n")).toContain("/Users/ana/DEV/shop");
+  });
+});
+
+describe("a number that is not one", () => {
+  test("never prints NaN, and money never goes below zero", () => {
+    expect(duration(Number.NaN, "person")).toBe("-");
+    expect(size(Number.NaN, "pipe")).toBe("-");
+    expect(size(Number.POSITIVE_INFINITY, "pipe")).toBe("-");
+    expect(money(-5, "person")).toBe("$0.00");
+    expect(duration(-4000, "pipe")).toBe("0s");
+  });
+});
+
+describe("a job whose memory is not known", () => {
+  test("shows ? and says how many are unknown, never counting them as 0", () => {
+    const unknown = {
+      ...busy,
+      lanes: busy.lanes.map((lane) => ({
+        ...lane,
+        running: lane.running.map((one) => ({ ...one, used: null as unknown as number })),
+      })),
+    };
+    const shown = piped(statusDoc(unknown, names));
+    expect(shown).toContain("0.0GB used, 1 unknown, of");
+    expect(shown).toMatch(/running\t[^\t]*\t\?\t/);
+  });
+});
+
+describe("--json is for the commands that have data", () => {
+  const run = async (...args: string[]) => {
+    const child = Bun.spawn([process.execPath, "--no-env-file", MAIN, ...args], {
+      env: { PATH: "/usr/bin:/bin", HOME: "/nonexistent-menisk-home" },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [output, code] = [await new Response(child.stdout).text(), await child.exited];
+    return { output, code };
+  };
+  test("--version, help and an unknown command print their text", async () => {
+    expect((await run("--version", "--json")).output.trim()).not.toBe("null");
+    expect((await run("help", "--json")).output).toContain("status");
+    const unknown = await run("nope", "--json");
+    expect(unknown.code).toBe(2);
+    expect(unknown.output).not.toContain("null");
+  });
+});

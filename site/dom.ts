@@ -14,12 +14,28 @@ export function make(name: string, ...content: (Node | string)[]): HTMLElement {
   return element;
 }
 
-/** Buttons of which one is pressed. Returns nothing: `then` hears the choice, the first one included. */
+/**
+ * A link that leaves the site: the one place that makes one. It wears the arrow (page.css, `.external`) and opens in
+ * a tab of its own, without giving that tab a hold on this one.
+ */
+export function outside(name: string, href: string): HTMLElement {
+  const link = make("a.external", name);
+  link.setAttribute("href", href);
+  link.setAttribute("target", "_blank");
+  link.setAttribute("rel", "noopener noreferrer");
+  return link;
+}
+
+/**
+ * Buttons of which one is pressed. `then` hears the choice, the first one included. A click goes through `around` (the
+ * choice is `apply`, `button` the one pressed), which lets it be made as a change of view; by default it is made at once.
+ */
 export function offer(
   box: HTMLElement,
   labels: readonly string[],
   chosen: number,
   then: (index: number) => void,
+  around: (apply: () => void, button: HTMLElement) => void = (apply) => apply(),
 ): void {
   const choose = (index: number) => {
     buttons.forEach((button, each) => {
@@ -30,7 +46,7 @@ export function offer(
   const buttons = labels.map((label, index) => {
     const button = make("button", label);
     button.setAttribute("type", "button");
-    button.addEventListener("click", () => choose(index));
+    button.addEventListener("click", () => around(() => choose(index), button));
     return button;
   });
   box.replaceChildren(...buttons);
@@ -82,4 +98,22 @@ export function onceSeen(element: Element): void {
     { threshold: 0.35 },
   );
   watch.observe(element);
+}
+
+/** Where the reader reads: this far down the window. */
+export const readingLine = () => innerHeight * 0.4;
+
+/** Calls `react` at most once per frame while the reader scrolls or the window changes size. */
+export function whenScrolled(react: () => void): void {
+  let asked = false;
+  const ask = () => {
+    if (asked) return;
+    asked = true;
+    requestAnimationFrame(() => {
+      asked = false;
+      react();
+    });
+  };
+  addEventListener("scroll", ask, { passive: true });
+  addEventListener("resize", ask);
 }

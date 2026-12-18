@@ -128,7 +128,27 @@ export const fr: Text = {
       ["Rien ne tourne en arrière-plan.", "Chaque commande regarde la file, puis s’en va."],
       ["Rien ne sort de votre machine.", "Ni chiffre, ni nom, ni commande."],
     ],
+    guide: "Guide complet",
     remove: "Pour l’enlever\u00a0:",
+  },
+  /** The columns of the footer: what each leads to. */
+  links: {
+    here: "Sur cette page",
+    home: "Page d’accueil",
+    docs: "Documentation",
+    project: "Projet",
+    source: "GitHub",
+    releases: "Versions",
+    licence: "Licence",
+    security: "Sécurité",
+  },
+  docs: {
+    contents: "Sur cette page",
+    pages: { usage: "Guide d’utilisation", architecture: "Architecture" },
+    edit: "Le texte brut de cette page sur GitHub",
+    note: "Les docs du dépôt, mises en page pour le site. Le texte brut reste sur GitHub.",
+    tones: { note: "Note", tip: "Astuce", important: "Important", warning: "Attention" },
+    imports: "Peut importer",
   },
   lost: {
     title: "Cette page est tombée du verre.",

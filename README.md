@@ -23,17 +23,21 @@ macOS (Apple silicon or Intel) and Linux (x64 or arm64). Nothing else is needed:
     curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh
 
 It downloads the program for your machine, checks its sha256 against the one published with the release, puts it in
-`~/.local/bin`, adds the hook to each of those agents you have (a copy is kept) and asks for no password. It prints one line for the program, one for each agent it hooks, and two
-more (your PATH, a first command to try):
+`~/.local/bin`, adds the hook to each of those agents you have (a copy is kept) and asks for no password. It prints one line for the program, then what it did for each agent it hooks, your PATH when it is missing there, and a first command to try:
 
     menisk 0.1.0 (darwin arm64, checksum verified) is in ~/.local/bin
-    Added the Menisk hook to ~/.claude/settings.json (copy kept as ~/.claude/settings.json.menisk-20261217192947006).
-    ~/.local/bin is not in your PATH: add this to your shell profile: export PATH="$HOME/.local/bin:$PATH"
-    Try: ~/.local/bin/menisk status
+    Added the Menisk hook to 1 coding agent.
+
+      ✓ Claude Code  ~/.claude/settings.json
+
+    ~/.local/bin is not in your PATH. Add this to your shell profile:
+    export PATH="$HOME/.local/bin:$PATH"
+
+        Next         ~/.local/bin/menisk status
 
 To update, run `menisk update`: it brings the program to the latest release with the same checks as the line above,
 or says that it is there already. Running the line again works too. `menisk status` tells you, once a day at most,
-when a newer version is out ([what is sent, and how to turn it off](docs/usage.md#updating)).
+when a newer version is out ([what is sent, and how to turn it off](docs/usage.md#updating-and-removing)).
 
 ![How a command goes through Menisk](docs/how-it-works.svg)
 
@@ -56,7 +60,8 @@ yourself: `rm ~/.local/bin/menisk` and `rm -r ~/.menisk`.
 
 ## Read more
 
-- [docs/usage.md](docs/usage.md): what the install changes, the commands in detail, your own rules, the limits.
+- [The docs on the site](https://maximecornaton.github.io/menisk/docs/): the two files below, as pages.
+- [docs/usage.md](docs/usage.md): a two-minute guide: install, everyday commands, your own rules, updating, limits, questions.
 - [docs/architecture.md](docs/architecture.md): how it is built and why.
 - [CLAUDE.md](CLAUDE.md): the rules for changing the code (`bun install`, then `bun run check`).
 

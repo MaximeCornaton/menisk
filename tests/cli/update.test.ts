@@ -24,6 +24,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { version } from "../../package.json";
 
+/** A version above the one of this program, whatever it is: the next minor. */
+const NEWER = ((major: string, minor: string) => `${major}.${Number(minor) + 1}.0`)(
+  ...(version.split(".") as [string, string]),
+);
+
 const ROOT = join(import.meta.dir, "..", "..");
 
 /** The program as a release carries it: compiled, so that it is a file that can be where the installer puts it. */
@@ -66,7 +71,7 @@ beforeEach(() => {
   mkdirSync(join(home, ".local", "bin"), { recursive: true });
   mkdirSync(release);
   put(installed());
-  publish("0.3.0");
+  publish(NEWER);
 });
 afterEach(() => rmSync(root, { recursive: true }));
 
@@ -118,14 +123,16 @@ describe("menisk update", () => {
     const { output, errors, code } = await update();
     expect([errors, code]).toEqual(["", 0]);
     expect(output.split("\n")).toEqual([
-      `Updating menisk: ${version} -> 0.3.0`,
+      `Updating menisk from ${version} to ${NEWER}.`,
       expect.stringMatching(
-        /^menisk 0\.3\.0 \((darwin|linux) (arm64|x64), checksum verified\) is in ~\/\.local\/bin$/,
+        new RegExp(
+          `^menisk ${NEWER.replaceAll(".", "\\.")} \\((darwin|linux) (arm64|x64), checksum verified\\) is in ~/\\.local/bin$`,
+        ),
       ),
       `install ran in ${home}`,
       "",
     ]);
-    expect(readFileSync(installed(), "utf8")).toBe(program("0.3.0"));
+    expect(readFileSync(installed(), "utf8")).toBe(program(NEWER));
     expect(readdirSync(join(home, ".local", "bin"))).toEqual(["menisk"]);
   });
 
@@ -206,13 +213,13 @@ describe("menisk update", () => {
     const link = join(root, "link-menisk");
     symlinkSync(installed(), link);
     expect((await updateWith(link, { MENISK_BASE_URL: `file://${release}` })).code).toBe(0);
-    expect(readFileSync(installed(), "utf8")).toBe(program("0.3.0"));
+    expect(readFileSync(installed(), "utf8")).toBe(program(NEWER));
   });
 
   test("a script that is not the installer is never run", async () => {
     writeFileSync(join(release, "install.sh"), "#!/bin/sh\ntouch $HOME/ran\n");
     const { output, errors, code } = await update();
-    expect([output, code]).toEqual([`Updating menisk: ${version} -> 0.3.0\n`, 2]);
+    expect([output, code]).toEqual([`Updating menisk from ${version} to ${NEWER}.\n`, 2]);
     expect(errors).toContain("is not the script Menisk runs: nothing was run");
     expect(existsSync(join(home, "ran"))).toBe(false);
     writeFileSync(join(release, "install.sh"), '<html>not found</html>\nmain "$@"\n');

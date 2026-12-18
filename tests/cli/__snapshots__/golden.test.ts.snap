@@ -1,0 +1,483 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`what each command says, in every way it is shown status, busy, pipe 1`] = `
+"1 running, 2 waiting.
+The machine is short of memory: large jobs run one at a time.
+Small jobs: up to 4 at once, 2.4GB together
+Large jobs: 1 running, 2 waiting, 3.7GB used of 10.0GB, 2 at once at most
+state	time	memory	project	session	command
+running	12m05s	3.7GB	/Users/ana/DEV/shop	48213	bunx tsc --noEmit -p tsconfig.build.json
+waiting#1	4m12s	~4.0GB	/Users/ana/DEV/api	51907	bun test tests/checkout/refund-flow.test.ts tests/checkout
+priority#2	4m12s	~4.0GB	/Users/ana/OTHER/shop	77	pnpm build"
+`;
+
+exports[`what each command says, in every way it is shown status, busy, 76 columns 1`] = `
+"\x1B[1m1 running, 2 waiting.\x1B[22m
+\x1B[33mThe machine is short of memory: large jobs run one at a time.\x1B[39m
+
+\x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m2.4 GB\x1B[22m\x1B[2m together\x1B[22m
+
+\x1B[1mLarge jobs\x1B[22m  \x1B[2m1 running, 2 waiting, \x1B[22m\x1B[2m3.7 GB\x1B[22m\x1B[2m used of \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m, 2 at once at most\x1B[22m
+  \x1B[2mSTATE\x1B[22m          \x1B[2mTIME\x1B[22m   \x1B[2mMEMORY\x1B[22m  \x1B[2mPROJECT\x1B[22m     \x1B[2mCOMMAND\x1B[22m
+  \x1B[32mrunning\x1B[39m     12m 05s   3.7 GB  DEV/shop    bunx tsc --noEmit …ig.build.json
+  waiting 1    4m 12s  \x1B[2m~4.0 GB\x1B[22m  api         bun test tests/che…ests/checkout
+  priority 2   4m 12s  \x1B[2m~4.0 GB\x1B[22m  OTHER/shop  pnpm build
+
+\x1B[2m~ is the memory a waiting job is expected to need.\x1B[22m"
+`;
+
+exports[`what each command says, in every way it is shown status, busy, 100 columns 1`] = `
+"\x1B[1m1 running, 2 waiting.\x1B[22m
+\x1B[33mThe machine is short of memory: large jobs run one at a time.\x1B[39m
+
+\x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m2.4 GB\x1B[22m\x1B[2m together\x1B[22m
+
+\x1B[1mLarge jobs\x1B[22m  \x1B[2m1 running, 2 waiting, \x1B[22m\x1B[2m3.7 GB\x1B[22m\x1B[2m used of \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m, 2 at once at most\x1B[22m
+  \x1B[2mSTATE\x1B[22m          \x1B[2mTIME\x1B[22m   \x1B[2mMEMORY\x1B[22m  \x1B[2mPROJECT\x1B[22m     \x1B[2mSESSION\x1B[22m           \x1B[2mCOMMAND\x1B[22m
+  \x1B[32mrunning\x1B[39m     12m 05s   3.7 GB  DEV/shop    payment refactor  bunx tsc --noEmit -p …onfig.build.json
+  waiting 1    4m 12s  \x1B[2m~4.0 GB\x1B[22m  api         \x1B[2mpid 51907\x1B[22m         bun test tests/checko…s tests/checkout
+  priority 2   4m 12s  \x1B[2m~4.0 GB\x1B[22m  OTHER/shop  \x1B[2mpid 77\x1B[22m            pnpm build
+
+\x1B[2m~ is the memory a waiting job is expected to need.\x1B[22m"
+`;
+
+exports[`what each command says, in every way it is shown status, busy, 100 columns, NO_COLOR 1`] = `
+"1 running, 2 waiting.
+The machine is short of memory: large jobs run one at a time.
+
+Small jobs  up to 4 at once, 2.4 GB together
+
+Large jobs  1 running, 2 waiting, 3.7 GB used of 10.0 GB, 2 at once at most
+  STATE          TIME   MEMORY  PROJECT     SESSION           COMMAND
+  running     12m 05s   3.7 GB  DEV/shop    payment refactor  bunx tsc --noEmit -p …onfig.build.json
+  waiting 1    4m 12s  ~4.0 GB  api         pid 51907         bun test tests/checko…s tests/checkout
+  priority 2   4m 12s  ~4.0 GB  OTHER/shop  pid 77            pnpm build
+
+~ is the memory a waiting job is expected to need."
+`;
+
+exports[`what each command says, in every way it is shown status, idle, pipe 1`] = `
+"Idle. Nothing runs and nothing waits.
+Small jobs: up to 4 at once, 2.4GB together
+Large jobs: up to 2 at once, 10.0GB together"
+`;
+
+exports[`what each command says, in every way it is shown status, idle, 76 columns 1`] = `
+"\x1B[1mIdle. Nothing runs and nothing waits.\x1B[22m
+
+\x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m2.4 GB\x1B[22m\x1B[2m together\x1B[22m
+
+\x1B[1mLarge jobs\x1B[22m  \x1B[2mup to 2 at once, \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m together\x1B[22m"
+`;
+
+exports[`what each command says, in every way it is shown status, idle, 100 columns 1`] = `
+"\x1B[1mIdle. Nothing runs and nothing waits.\x1B[22m
+
+\x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m2.4 GB\x1B[22m\x1B[2m together\x1B[22m
+
+\x1B[1mLarge jobs\x1B[22m  \x1B[2mup to 2 at once, \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m together\x1B[22m"
+`;
+
+exports[`what each command says, in every way it is shown status, idle, 100 columns, NO_COLOR 1`] = `
+"Idle. Nothing runs and nothing waits.
+
+Small jobs  up to 4 at once, 2.4 GB together
+
+Large jobs  up to 2 at once, 10.0 GB together"
+`;
+
+exports[`what each command says, in every way it is shown history, pipe 1`] = `
+"Last 24 hours: 2 commands ran, 1 more passed without running (about 4s saved).
+Wait: half waited 3s or less, 9 in 10 waited 3s or less
+Passes: answered in 3s for half, 3s for 9 in 10
+Memory: 100% of runs needed more than the estimate (2 of 2)
+By lane
+lane	runs	passes	wait	slow	ran	estimate	peak	under	saved
+small	1	1	3s	3s	4s	1.0GB	1.2GB	100%	4s
+large	1	-	3s	3s	1m30s	1.0GB	1.2GB	100%	-
+By class
+class	runs	passes	wait	slow	ran	estimate	peak	under	saved
+lint	1	1	3s	3s	4s	1.0GB	1.2GB	100%	4s
+type-check	1	-	3s	3s	1m30s	1.0GB	1.2GB	100%	-
+The largest peaks and every unrounded figure: menisk history --json."
+`;
+
+exports[`what each command says, in every way it is shown history, 76 columns 1`] = `
+"\x1B[1mLast 24 hours: \x1B[22m\x1B[1m2\x1B[22m\x1B[1m commands ran, \x1B[22m\x1B[1m1\x1B[22m\x1B[1m more passed without running (about \x1B[22m\x1B[1m4s\x1B[22m
+\x1B[1msaved).\x1B[22m
+
+  \x1B[2mWait\x1B[22m    half waited 3s or less, 9 in 10 waited 3s or less
+  \x1B[2mPasses\x1B[22m  answered in 3s for half, 3s for 9 in 10
+  \x1B[2mMemory\x1B[22m  100% of runs needed more than the estimate (2 of 2)
+
+\x1B[1mBy lane\x1B[22m
+  \x1B[2mLANE\x1B[22m        \x1B[2mRUNS\x1B[22m  \x1B[2mWAIT\x1B[22m  \x1B[2mSLOW WAIT\x1B[22m     \x1B[2mRAN\x1B[22m  \x1B[2mESTIMATE\x1B[22m    \x1B[2mPEAK\x1B[22m  \x1B[2mUNDER\x1B[22m  \x1B[2mSAVED\x1B[22m
+  small          1    3s         3s      4s    1.0 GB  1.2 GB   100%     4s
+  large          1    3s         3s  1m 30s    1.0 GB  1.2 GB   100%      \x1B[2m-\x1B[22m
+
+\x1B[1mBy class\x1B[22m
+  \x1B[2mCLASS\x1B[22m       \x1B[2mRUNS\x1B[22m  \x1B[2mWAIT\x1B[22m  \x1B[2mSLOW WAIT\x1B[22m     \x1B[2mRAN\x1B[22m  \x1B[2mESTIMATE\x1B[22m    \x1B[2mPEAK\x1B[22m  \x1B[2mUNDER\x1B[22m  \x1B[2mSAVED\x1B[22m
+  lint           1    3s         3s      4s    1.0 GB  1.2 GB   100%     4s
+  type-check     1    3s         3s  1m 30s    1.0 GB  1.2 GB   100%      \x1B[2m-\x1B[22m
+
+\x1B[2mWAIT, RAN, ESTIMATE and PEAK are medians. SLOW WAIT is what 9 in 10 waited\x1B[22m
+\x1B[2munder. UNDER is the share of runs that needed more memory than estimated.\x1B[22m
+\x1B[2mPASSES did not run; SAVED is their time.\x1B[22m
+
+\x1B[2mThe largest peaks and every unrounded figure: \x1B[22m\x1B[2m\x1B[1mmenisk history --json\x1B[22m\x1B[22m\x1B[2m.\x1B[22m"
+`;
+
+exports[`what each command says, in every way it is shown history, 100 columns 1`] = `
+"\x1B[1mLast 24 hours: \x1B[22m\x1B[1m2\x1B[22m\x1B[1m commands ran, \x1B[22m\x1B[1m1\x1B[22m\x1B[1m more passed without running (about \x1B[22m\x1B[1m4s\x1B[22m\x1B[1m saved).\x1B[22m
+
+  \x1B[2mWait\x1B[22m    half waited 3s or less, 9 in 10 waited 3s or less
+  \x1B[2mPasses\x1B[22m  answered in 3s for half, 3s for 9 in 10
+  \x1B[2mMemory\x1B[22m  100% of runs needed more than the estimate (2 of 2)
+
+\x1B[1mBy lane\x1B[22m
+  \x1B[2mLANE\x1B[22m        \x1B[2mRUNS\x1B[22m  \x1B[2mPASSES\x1B[22m  \x1B[2mWAIT\x1B[22m  \x1B[2mSLOW WAIT\x1B[22m     \x1B[2mRAN\x1B[22m  \x1B[2mESTIMATE\x1B[22m    \x1B[2mPEAK\x1B[22m  \x1B[2mUNDER\x1B[22m  \x1B[2mSAVED\x1B[22m
+  small          1       1    3s         3s      4s    1.0 GB  1.2 GB   100%     4s
+  large          1       \x1B[2m-\x1B[22m    3s         3s  1m 30s    1.0 GB  1.2 GB   100%      \x1B[2m-\x1B[22m
+
+\x1B[1mBy class\x1B[22m
+  \x1B[2mCLASS\x1B[22m       \x1B[2mRUNS\x1B[22m  \x1B[2mPASSES\x1B[22m  \x1B[2mWAIT\x1B[22m  \x1B[2mSLOW WAIT\x1B[22m     \x1B[2mRAN\x1B[22m  \x1B[2mESTIMATE\x1B[22m    \x1B[2mPEAK\x1B[22m  \x1B[2mUNDER\x1B[22m  \x1B[2mSAVED\x1B[22m
+  lint           1       1    3s         3s      4s    1.0 GB  1.2 GB   100%     4s
+  type-check     1       \x1B[2m-\x1B[22m    3s         3s  1m 30s    1.0 GB  1.2 GB   100%      \x1B[2m-\x1B[22m
+
+\x1B[2mWAIT, RAN, ESTIMATE and PEAK are medians. SLOW WAIT is what 9 in 10 waited under. UNDER is the share\x1B[22m
+\x1B[2mof runs that needed more memory than estimated. PASSES did not run; SAVED is their time.\x1B[22m
+
+\x1B[2mThe largest peaks and every unrounded figure: \x1B[22m\x1B[2m\x1B[1mmenisk history --json\x1B[22m\x1B[22m\x1B[2m.\x1B[22m"
+`;
+
+exports[`what each command says, in every way it is shown history, 100 columns, NO_COLOR 1`] = `
+"Last 24 hours: 2 commands ran, 1 more passed without running (about 4s saved).
+
+  Wait    half waited 3s or less, 9 in 10 waited 3s or less
+  Passes  answered in 3s for half, 3s for 9 in 10
+  Memory  100% of runs needed more than the estimate (2 of 2)
+
+By lane
+  LANE        RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
+  small          1       1    3s         3s      4s    1.0 GB  1.2 GB   100%     4s
+  large          1       -    3s         3s  1m 30s    1.0 GB  1.2 GB   100%      -
+
+By class
+  CLASS       RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
+  lint           1       1    3s         3s      4s    1.0 GB  1.2 GB   100%     4s
+  type-check     1       -    3s         3s  1m 30s    1.0 GB  1.2 GB   100%      -
+
+WAIT, RAN, ESTIMATE and PEAK are medians. SLOW WAIT is what 9 in 10 waited under. UNDER is the share
+of runs that needed more memory than estimated. PASSES did not run; SAVED is their time.
+
+The largest peaks and every unrounded figure: menisk history --json."
+`;
+
+exports[`what each command says, in every way it is shown explain, pipe 1`] = `
+"bunx tsc --noEmit goes to the large jobs and needs about 4.0GB.
+class: type-check
+why: a type-check loads a whole program in memory
+memory: about 4.0GB, from its rule: not measured enough yet
+lane: large jobs
+limit: 30min
+pass: kept, not run again on the same content"
+`;
+
+exports[`what each command says, in every way it is shown explain, 76 columns 1`] = `
+"\x1B[1mbunx tsc --noEmit\x1B[22m\x1B[1m goes to the large jobs and needs about \x1B[22m\x1B[1m4.0 GB\x1B[22m\x1B[1m.\x1B[22m
+
+  \x1B[2mclass\x1B[22m   type-check
+  \x1B[2mwhy\x1B[22m     a type-check loads a whole program in memory
+  \x1B[2mmemory\x1B[22m  about 4.0 GB, from its rule: not measured enough yet
+  \x1B[2mlane\x1B[22m    large jobs
+  \x1B[2mlimit\x1B[22m   30 min
+  \x1B[2mpass\x1B[22m    kept, not run again on the same content"
+`;
+
+exports[`what each command says, in every way it is shown explain, 100 columns 1`] = `
+"\x1B[1mbunx tsc --noEmit\x1B[22m\x1B[1m goes to the large jobs and needs about \x1B[22m\x1B[1m4.0 GB\x1B[22m\x1B[1m.\x1B[22m
+
+  \x1B[2mclass\x1B[22m   type-check
+  \x1B[2mwhy\x1B[22m     a type-check loads a whole program in memory
+  \x1B[2mmemory\x1B[22m  about 4.0 GB, from its rule: not measured enough yet
+  \x1B[2mlane\x1B[22m    large jobs
+  \x1B[2mlimit\x1B[22m   30 min
+  \x1B[2mpass\x1B[22m    kept, not run again on the same content"
+`;
+
+exports[`what each command says, in every way it is shown explain, 100 columns, NO_COLOR 1`] = `
+"bunx tsc --noEmit goes to the large jobs and needs about 4.0 GB.
+
+  class   type-check
+  why     a type-check loads a whole program in memory
+  memory  about 4.0 GB, from its rule: not measured enough yet
+  lane    large jobs
+  limit   30 min
+  pass    kept, not run again on the same content"
+`;
+
+exports[`what each command says, in every way it is shown tokens, pipe 1`] = `
+"$50.40 at API prices in the last 7 days.
+Calls: 1200, reading 142k tokens each
+Split: cache read 48%, cache write 24%, output 19%, input 10%
+Paid again: $2.40: $2.40 after an expired cache, $0.00 after a changed context
+By session
+cost	calls	context	again	session
+$32.55	800	142k	$1.55	payment refactor
+$17.85	400	142k	$0.85	f6e5d4c3b2"
+`;
+
+exports[`what each command says, in every way it is shown tokens, 76 columns 1`] = `
+"\x1B[1m$50.40\x1B[22m\x1B[1m at API prices in the last 7 days.\x1B[22m
+
+  \x1B[2mCalls\x1B[22m       1,200, reading 142k tokens each
+  \x1B[2mSplit\x1B[22m       cache read 48%, cache write 24%, output 19%, input 10%
+  \x1B[2mPaid again\x1B[22m  $2.40: $2.40 after an expired cache, $0.00 after a changed
+              context
+
+\x1B[1mBy session\x1B[22m
+    \x1B[2mCOST\x1B[22m  \x1B[2mCALLS\x1B[22m  \x1B[2mCONTEXT\x1B[22m  \x1B[2mPAID AGAIN\x1B[22m  \x1B[2mSESSION\x1B[22m
+  $32.55    800     142k       $1.55  payment refactor
+  $17.85    400     142k       $0.85  f6e5d4c3"
+`;
+
+exports[`what each command says, in every way it is shown tokens, 100 columns 1`] = `
+"\x1B[1m$50.40\x1B[22m\x1B[1m at API prices in the last 7 days.\x1B[22m
+
+  \x1B[2mCalls\x1B[22m       1,200, reading 142k tokens each
+  \x1B[2mSplit\x1B[22m       cache read 48%, cache write 24%, output 19%, input 10%
+  \x1B[2mPaid again\x1B[22m  $2.40: $2.40 after an expired cache, $0.00 after a changed context
+
+\x1B[1mBy session\x1B[22m
+    \x1B[2mCOST\x1B[22m  \x1B[2mCALLS\x1B[22m  \x1B[2mCONTEXT\x1B[22m  \x1B[2mPAID AGAIN\x1B[22m  \x1B[2mSESSION\x1B[22m
+  $32.55    800     142k       $1.55  payment refactor
+  $17.85    400     142k       $0.85  f6e5d4c3"
+`;
+
+exports[`what each command says, in every way it is shown tokens, 100 columns, NO_COLOR 1`] = `
+"$50.40 at API prices in the last 7 days.
+
+  Calls       1,200, reading 142k tokens each
+  Split       cache read 48%, cache write 24%, output 19%, input 10%
+  Paid again  $2.40: $2.40 after an expired cache, $0.00 after a changed context
+
+By session
+    COST  CALLS  CONTEXT  PAID AGAIN  SESSION
+  $32.55    800     142k       $1.55  payment refactor
+  $17.85    400     142k       $0.85  f6e5d4c3"
+`;
+
+exports[`what each command says, in every way it is shown help, pipe 1`] = `
+"menisk 0.3.0: a memory-aware queue for the heavy commands of coding agents.
+Look
+status: What runs and what waits, in the order it will be served. At a terminal, once a day, it also asks which version is the latest and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).
+  --json
+history: What the queue did: how many commands, how long they waited, whether the estimates were right.
+  --days 1  --json
+explain: What the queue knows of a command: its class, the memory it needs, its lane. Runs nothing.
+  -- <command...>
+tokens: What Claude Code consumed on this machine, in dollars at API prices.
+  --days 7  --by session|agent|type|model  --top 10  --json
+Run
+run: Runs a command when the machine has room for it. Its input, output and exit code pass through. --fresh runs a check again even when it has passed on the same content.
+  --cost GB  --timeout MIN  --priority  --allow-refused  --fresh  -- <command...>
+Set up
+install: Adds the hook of Menisk to the hooks of each coding agent it finds (Claude Code, Codex, Gemini CLI, GitHub Copilot CLI), after saving a copy of the file. Run twice, it changes nothing.
+update: Brings this machine to the latest release, as the install line does, or says it is there already.
+uninstall: Takes the hook of Menisk back out of the hooks of each coding agent, after saving a copy. Deletes no program and no data.
+Other
+hook: For each coding agent, before each shell command: refuses one that must go through the queue. Called by the agents, not by you.
+--version: The version of this program.
+MENISK_NO_UPDATE_CHECK=1 turns off the daily check for a newer version. NO_COLOR=1 turns off colour."
+`;
+
+exports[`what each command says, in every way it is shown help, 76 columns 1`] = `
+"\x1B[1mmenisk 0.3.0: a memory-aware queue for the heavy commands of coding agents.\x1B[22m
+
+\x1B[1mLook\x1B[22m
+  \x1B[1mstatus\x1B[22m     What runs and what waits, in the order it will be served. At a
+             terminal, once a day, it also asks which version is the latest
+             and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns
+             that off).
+             \x1B[2m--json\x1B[22m
+  \x1B[1mhistory\x1B[22m    What the queue did: how many commands, how long they waited,
+             whether the estimates were right.
+             \x1B[2m--days 1  --json\x1B[22m
+  \x1B[1mexplain\x1B[22m    What the queue knows of a command: its class, the memory it
+             needs, its lane. Runs nothing.
+             \x1B[2m-- <command...>\x1B[22m
+  \x1B[1mtokens\x1B[22m     What Claude Code consumed on this machine, in dollars at API
+             prices.
+             \x1B[2m--days 7  --by session|agent|type|model  --top 10  --json\x1B[22m
+
+\x1B[1mRun\x1B[22m
+  \x1B[1mrun\x1B[22m        Runs a command when the machine has room for it. Its input,
+             output and exit code pass through. --fresh runs a check again
+             even when it has passed on the same content.
+             \x1B[2m--cost GB  --timeout MIN  --priority  --allow-refused  --fresh \x1B[22m
+             \x1B[2m-- <command...>\x1B[22m
+
+\x1B[1mSet up\x1B[22m
+  \x1B[1minstall\x1B[22m    Adds the hook of Menisk to the hooks of each coding agent it
+             finds (Claude Code, Codex, Gemini CLI, GitHub Copilot CLI),
+             after saving a copy of the file. Run twice, it changes nothing.
+  \x1B[1mupdate\x1B[22m     Brings this machine to the latest release, as the install line
+             does, or says it is there already.
+  \x1B[1muninstall\x1B[22m  Takes the hook of Menisk back out of the hooks of each coding
+             agent, after saving a copy. Deletes no program and no data.
+
+\x1B[1mOther\x1B[22m
+  \x1B[1mhook\x1B[22m       For each coding agent, before each shell command: refuses one
+             that must go through the queue. Called by the agents, not by
+             you.
+  \x1B[1m--version\x1B[22m  The version of this program.
+
+\x1B[2mMENISK_NO_UPDATE_CHECK=1 turns off the daily check for a newer version.\x1B[22m
+\x1B[2mNO_COLOR=1 turns off colour.\x1B[22m"
+`;
+
+exports[`what each command says, in every way it is shown help, 100 columns 1`] = `
+"\x1B[1mmenisk 0.3.0: a memory-aware queue for the heavy commands of coding agents.\x1B[22m
+
+\x1B[1mLook\x1B[22m
+  \x1B[1mstatus\x1B[22m     What runs and what waits, in the order it will be served. At a terminal, once a day, it
+             also asks which version is the latest and says so when yours is older
+             (MENISK_NO_UPDATE_CHECK=1 turns that off).
+             \x1B[2m--json\x1B[22m
+  \x1B[1mhistory\x1B[22m    What the queue did: how many commands, how long they waited, whether the estimates were
+             right.
+             \x1B[2m--days 1  --json\x1B[22m
+  \x1B[1mexplain\x1B[22m    What the queue knows of a command: its class, the memory it needs, its lane. Runs
+             nothing.
+             \x1B[2m-- <command...>\x1B[22m
+  \x1B[1mtokens\x1B[22m     What Claude Code consumed on this machine, in dollars at API prices.
+             \x1B[2m--days 7  --by session|agent|type|model  --top 10  --json\x1B[22m
+
+\x1B[1mRun\x1B[22m
+  \x1B[1mrun\x1B[22m        Runs a command when the machine has room for it. Its input, output and exit code pass
+             through. --fresh runs a check again even when it has passed on the same content.
+             \x1B[2m--cost GB  --timeout MIN  --priority  --allow-refused  --fresh  -- <command...>\x1B[22m
+
+\x1B[1mSet up\x1B[22m
+  \x1B[1minstall\x1B[22m    Adds the hook of Menisk to the hooks of each coding agent it finds (Claude Code, Codex,
+             Gemini CLI, GitHub Copilot CLI), after saving a copy of the file. Run twice, it changes
+             nothing.
+  \x1B[1mupdate\x1B[22m     Brings this machine to the latest release, as the install line does, or says it is
+             there already.
+  \x1B[1muninstall\x1B[22m  Takes the hook of Menisk back out of the hooks of each coding agent, after saving a
+             copy. Deletes no program and no data.
+
+\x1B[1mOther\x1B[22m
+  \x1B[1mhook\x1B[22m       For each coding agent, before each shell command: refuses one that must go through the
+             queue. Called by the agents, not by you.
+  \x1B[1m--version\x1B[22m  The version of this program.
+
+\x1B[2mMENISK_NO_UPDATE_CHECK=1 turns off the daily check for a newer version. NO_COLOR=1 turns off colour.\x1B[22m"
+`;
+
+exports[`what each command says, in every way it is shown help, 100 columns, NO_COLOR 1`] = `
+"menisk 0.3.0: a memory-aware queue for the heavy commands of coding agents.
+
+Look
+  status     What runs and what waits, in the order it will be served. At a terminal, once a day, it
+             also asks which version is the latest and says so when yours is older
+             (MENISK_NO_UPDATE_CHECK=1 turns that off).
+             --json
+  history    What the queue did: how many commands, how long they waited, whether the estimates were
+             right.
+             --days 1  --json
+  explain    What the queue knows of a command: its class, the memory it needs, its lane. Runs
+             nothing.
+             -- <command...>
+  tokens     What Claude Code consumed on this machine, in dollars at API prices.
+             --days 7  --by session|agent|type|model  --top 10  --json
+
+Run
+  run        Runs a command when the machine has room for it. Its input, output and exit code pass
+             through. --fresh runs a check again even when it has passed on the same content.
+             --cost GB  --timeout MIN  --priority  --allow-refused  --fresh  -- <command...>
+
+Set up
+  install    Adds the hook of Menisk to the hooks of each coding agent it finds (Claude Code, Codex,
+             Gemini CLI, GitHub Copilot CLI), after saving a copy of the file. Run twice, it changes
+             nothing.
+  update     Brings this machine to the latest release, as the install line does, or says it is
+             there already.
+  uninstall  Takes the hook of Menisk back out of the hooks of each coding agent, after saving a
+             copy. Deletes no program and no data.
+
+Other
+  hook       For each coding agent, before each shell command: refuses one that must go through the
+             queue. Called by the agents, not by you.
+  --version  The version of this program.
+
+MENISK_NO_UPDATE_CHECK=1 turns off the daily check for a newer version. NO_COLOR=1 turns off colour."
+`;
+
+exports[`what each command says, in every way it is shown every block and value, pipe 1`] = `
+"Every kind of block, in one place.
+Memory is short: new jobs wait.
+Facts: with an aside
+duration: 4m12s and 1h02m
+size: 4.0GB ~4.0GB
+money: $3.46 $1234
+  a detail menisk status
+percent: <1% 50% 99%
+3: 142k 30min 0123456789abcdef
+place: /Users/ana/.claude/settings.json /Users/ana/DEV/shop 1 2 waiting#2 -
+A note under the facts."
+`;
+
+exports[`what each command says, in every way it is shown every block and value, 76 columns 1`] = `
+"\x1B[32mEvery kind of block, in one place.\x1B[39m
+\x1B[33mMemory is short: new jobs wait.\x1B[39m
+
+\x1B[1mFacts\x1B[22m  \x1B[2mwith an aside\x1B[22m
+    \x1B[2mduration\x1B[22m  4m 12s and 1h 02m
+  \x1B[32m✓\x1B[39m \x1B[2msize\x1B[22m      4.0 GB \x1B[2m~4.0 GB\x1B[22m
+  \x1B[33m!\x1B[39m \x1B[2mmoney\x1B[22m     $3.46 $1,234
+              \x1B[2ma detail \x1B[22m\x1B[2m\x1B[1mmenisk status\x1B[22m\x1B[22m
+    \x1B[2mpercent\x1B[22m   <1% 50% 99%
+    3         142k 30 min 01234567
+    \x1B[2mplace\x1B[22m     ~/.claude/settings.json shop \x1B[2mpid 1\x1B[22m named waiting 2 \x1B[2m-\x1B[22m
+
+\x1B[2mA note under the facts.\x1B[22m
+
+\x1B[2mA legend, for people only.\x1B[22m"
+`;
+
+exports[`what each command says, in every way it is shown every block and value, 100 columns 1`] = `
+"\x1B[32mEvery kind of block, in one place.\x1B[39m
+\x1B[33mMemory is short: new jobs wait.\x1B[39m
+
+\x1B[1mFacts\x1B[22m  \x1B[2mwith an aside\x1B[22m
+    \x1B[2mduration\x1B[22m  4m 12s and 1h 02m
+  \x1B[32m✓\x1B[39m \x1B[2msize\x1B[22m      4.0 GB \x1B[2m~4.0 GB\x1B[22m
+  \x1B[33m!\x1B[39m \x1B[2mmoney\x1B[22m     $3.46 $1,234
+              \x1B[2ma detail \x1B[22m\x1B[2m\x1B[1mmenisk status\x1B[22m\x1B[22m
+    \x1B[2mpercent\x1B[22m   <1% 50% 99%
+    3         142k 30 min 01234567
+    \x1B[2mplace\x1B[22m     ~/.claude/settings.json shop \x1B[2mpid 1\x1B[22m named waiting 2 \x1B[2m-\x1B[22m
+
+\x1B[2mA note under the facts.\x1B[22m
+
+\x1B[2mA legend, for people only.\x1B[22m"
+`;
+
+exports[`what each command says, in every way it is shown every block and value, 100 columns, NO_COLOR 1`] = `
+"Every kind of block, in one place.
+Memory is short: new jobs wait.
+
+Facts  with an aside
+    duration  4m 12s and 1h 02m
+  ✓ size      4.0 GB ~4.0 GB
+  ! money     $3.46 $1,234
+              a detail menisk status
+    percent   <1% 50% 99%
+    3         142k 30 min 01234567
+    place     ~/.claude/settings.json shop pid 1 named waiting 2 -
+
+A note under the facts.
+
+A legend, for people only."
+`;

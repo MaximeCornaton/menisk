@@ -1,6 +1,7 @@
 import type { QueueStore } from "../adapters/queue-store.ts";
 import { releaseOf } from "../adapters/release.ts";
 import { newerVersion } from "../app/update-notice.ts";
+import { type Block, b, v } from "./terminal/blocks.ts";
 import { versionNumber } from "./version.ts";
 
 /** Set to anything but nothing, `menisk status` never asks which version is the latest. */
@@ -20,5 +21,5 @@ export async function newerThanThis(store: QueueStore, ask: boolean): Promise<st
 }
 
 /** The line for a person: they decide to update, so only they are told what to type. */
-export const noticeOf = (latest: string) =>
-  `menisk ${latest} is out (you have ${versionNumber}): menisk update`;
+export const noticeOf = (latest: string): Block =>
+  b.note([`menisk ${latest} is out (you have ${versionNumber}): `, v.name("menisk update")]);

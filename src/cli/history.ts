@@ -3,17 +3,22 @@ import { QueueStore } from "../adapters/queue-store.ts";
 import { historyReport } from "../app/history-report.ts";
 import { type Day, type Digest, HISTORY_LIFE } from "../domain/history.ts";
 import { positive } from "./arguments.ts";
-import { duration, gigabytes } from "./format.ts";
+import type { HelpEntry } from "./help-entry.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { b, type Column, type Doc, type Report, type Row, v } from "./terminal/blocks.ts";
 import { UsageError } from "./usage-error.ts";
 
 const DAY = 86_400_000;
 const KEPT_DAYS = HISTORY_LIFE / DAY;
 
-export const HISTORY_HELP = `menisk history [--days 1] [--json]
-  What the queue did: how many commands, how long they waited, whether the estimates were right.`;
+export const HISTORY_HELP: HelpEntry = {
+  name: "history",
+  about:
+    "What the queue did: how many commands, how long they waited, whether the estimates were right.",
+  options: "--days 1  --json",
+};
 
-export async function history(args: string[]): Promise<string> {
+export async function history(args: string[]): Promise<Report> {
   const { values } = parseArgs({
     args,
     options: { days: { type: "string", default: "1" }, json: { type: "boolean", default: false } },
@@ -23,68 +28,119 @@ export async function history(args: string[]): Promise<string> {
   const store = new QueueStore(meniskFile("queue.db"));
   try {
     const report = store.transaction(() => historyReport(store, Date.now() - days * DAY));
-    return values.json ? JSON.stringify({ days, ...report }) : render(report, days);
+    return { doc: historyDoc(report, days), json: { days, ...report } };
   } finally {
     store.close();
   }
 }
 
-export function render({ total, lanes, classes }: Day, days: number): string {
-  const span = days === 1 ? "24 hours" : `${days} days`;
-  if (total.runs + total.kept === 0) return `No command in the last ${span}.`;
-  const heads = [
-    "RUNS",
-    "WAIT 50%",
-    "WAIT 90%",
-    "RAN 50%",
-    "PEAK MAX",
-    "ESTIMATE/PEAK",
-    "UNDER",
-    "SAVED",
-  ];
+const columns = (first: string): Column[] => [
+  { head: first, key: first.toLowerCase(), of: "text", flex: true },
+  { head: "RUNS", key: "runs", of: "count" },
+  { head: "PASSES", key: "passes", of: "count", drop: 3 },
+  { head: "WAIT", key: "wait", of: "duration" },
+  { head: "SLOW WAIT", key: "slow", of: "duration", drop: 2 },
+  { head: "RAN", key: "ran", of: "duration", drop: 1 },
+  { head: "ESTIMATE", key: "estimate", of: "size" },
+  { head: "PEAK", key: "peak", of: "size" },
+  { head: "UNDER", key: "under", of: "percent" },
+  { head: "SAVED", key: "saved", of: "duration" },
+];
+
+function row(name: string, digest: Digest): Row {
+  const { runs, kept, waited, ran, peak, estimate, under, saved } = digest;
+  const ran0 = runs === 0;
   return [
-    `Last ${span}: ${total.runs} commands ran, ${total.kept} not run because they had passed${saved(total)}`,
-    `  waited ${duration(total.waited.median)} in the median, ${duration(total.waited.ninetieth)} for 9 in 10`,
-    ...followed(total),
-    `  ${wrong(total)}`,
-    "",
-    row("LANE", heads),
-    ...lanes.map((lane) => digestRow(lane.lane, lane)),
-    "",
-    row("CLASS", heads),
-    ...classes.map((one) => digestRow(one.class, one)),
-  ].join("\n");
+    v.text(name),
+    v.count(runs),
+    kept ? v.count(kept) : v.none(),
+    ran0 ? v.none() : v.duration(waited.median),
+    ran0 ? v.none() : v.duration(waited.ninetieth),
+    ran0 ? v.none() : v.duration(ran.median),
+    ran0 ? v.none() : v.size(estimate.median),
+    ran0 ? v.none() : v.size(peak.median),
+    under ? v.percent(under, runs) : v.none(),
+    saved ? v.duration(saved) : v.none(),
+  ];
 }
 
-const saved = ({ saved: time }: Digest) =>
-  time > 0 ? `, about ${duration(time)} of machine time saved` : "";
-
-const followed = ({ kept, keptWaited }: Digest) =>
-  kept === 0
-    ? []
-    : [
-        `  passes answered after ${duration(keptWaited.median)} in the median, ${duration(keptWaited.ninetieth)} for 9 in 10`,
-      ];
-
-const wrong = ({ runs, under }: Digest) =>
-  under === 0
-    ? "no run needed more memory than expected"
-    : `${under} of ${runs} runs needed more memory than expected`;
-
-function digestRow(name: string, digest: Digest): string {
-  const { runs, kept, waited, ran, peak, estimate, under } = digest;
-  return row(name, [
-    String(runs),
-    duration(waited.median),
-    duration(waited.ninetieth),
-    duration(ran.median),
-    gigabytes(peak.largest),
-    runs === 0 ? "" : `${gigabytes(estimate.median)}/${gigabytes(peak.median)}`,
-    String(under),
-    kept === 0 ? "" : `${kept} (${duration(digest.saved)})`,
-  ]);
+export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
+  const span = days === 1 ? "24 hours" : `${days} days`;
+  if (total.runs + total.kept === 0) return [b.summary([`No command in the last ${span}.`])];
+  const passed =
+    total.kept === 0
+      ? []
+      : [
+          ", ",
+          v.count(total.kept),
+          " more passed without running",
+          ...(total.saved > 0 ? [" (about ", v.duration(total.saved), " saved)"] : []),
+        ];
+  return [
+    b.summary([
+      `Last ${span}: `,
+      v.count(total.runs),
+      total.runs === 1 ? " command ran" : " commands ran",
+      ...passed,
+      ".",
+    ]),
+    b.facts([
+      {
+        label: "Wait",
+        text: [
+          "half waited ",
+          v.duration(total.waited.median),
+          " or less, 9 in 10 waited ",
+          v.duration(total.waited.ninetieth),
+          " or less",
+        ],
+      },
+      ...(total.kept === 0
+        ? []
+        : [
+            {
+              label: "Passes",
+              text: [
+                "answered in ",
+                v.duration(total.keptWaited.median),
+                " for half, ",
+                v.duration(total.keptWaited.ninetieth),
+                " for 9 in 10",
+              ],
+            },
+          ]),
+      {
+        label: "Memory",
+        text:
+          total.under === 0
+            ? ["no run needed more than the estimate"]
+            : [
+                v.percent(total.under, total.runs),
+                " of runs needed more than the estimate (",
+                v.count(total.under),
+                " of ",
+                v.count(total.runs),
+                ")",
+              ],
+      },
+    ]),
+    b.section("By lane"),
+    b.table(
+      columns("LANE"),
+      lanes.map((lane) => row(lane.lane, lane)),
+    ),
+    b.section("By class"),
+    b.table(
+      columns("CLASS"),
+      classes.map((one) => row(one.class, one)),
+    ),
+    b.legend([
+      "WAIT, RAN, ESTIMATE and PEAK are medians. SLOW WAIT is what 9 in 10 waited under. UNDER is the share of runs that needed more memory than estimated. PASSES did not run; SAVED is their time.",
+    ]),
+    b.note([
+      "The largest peaks and every unrounded figure: ",
+      v.name("menisk history --json"),
+      ".",
+    ]),
+  ];
 }
-
-const WIDTHS = [6, 9, 9, 9, 9, 13, 6, 14];
-const row = (name: string, cells: string[]) =>
-  `${name.slice(0, 24).padEnd(24)} ${cells.map((cell, at) => cell.padStart(WIDTHS[at] ?? 0)).join(" ")}`;
