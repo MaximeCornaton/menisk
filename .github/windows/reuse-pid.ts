@@ -8,7 +8,7 @@ import { startTimes } from "../../src/adapters/processes.ts";
 const [old, ready, stop] = [Number(process.argv[2]), process.argv[3] ?? "", process.argv[4] ?? ""];
 const SECONDS = 150;
 const COMMAND =
-  "ping -n 4 127.0.0.1 > nul & start /b powershell -NoProfile -Command Start-Sleep 604 & ping -n 200 127.0.0.1 > nul";
+  "ping -n 4 127.0.0.1 > nul & start /b powershell -NoProfile -Command Start-Sleep 604 & ping -n 700 127.0.0.1 > nul";
 
 const kill = async (pids: number[]) => {
   if (pids.length === 0) return;
