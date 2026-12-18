@@ -27,16 +27,18 @@ export function showHero(words: Words): void {
   );
 }
 
-/** What Menisk works with, as one sentence built from one list, then where it goes: once, for the machine. */
+/** What Menisk works with, then where it goes: the agents stand out, the language joins the names. */
 function supports(words: Words): HTMLElement {
-  const { worksWith, on, once, systemNames, notYet } = words.hero;
+  const { on, once, systemNames, notYet } = words.hero;
   const list = new Intl.ListFormat(words.language, { type: "conjunction" });
   // A line breaks between names, never inside one, and never inside "on macOS and Linux".
   const whole = (text: string) => text.replaceAll(" ", "\u00a0");
-  const agents = list.format(AGENT_NAMES.map(whole));
-  const said = `${worksWith} ${agents}, ${whole(`${on} ${list.format(systemNames)}.`)}`;
-  const lines = [VISITOR.machine === "windows" ? `${said} ${notYet}` : said, make("br"), once];
-  return make("p.small", ...lines);
+  const agents = list
+    .formatToParts(AGENT_NAMES.map(whole))
+    .map((part) => (part.type === "element" ? make("b", part.value) : part.value));
+  const where = `, ${whole(`${on} ${list.format(systemNames)}.`)}`;
+  const today = VISITOR.machine === "windows" ? `${where} ${notYet}` : where;
+  return make("p.small", ...agents, today, make("br"), once);
 }
 
 const readIn = playScene(find("scene"), VISITOR.memory);

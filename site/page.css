@@ -250,11 +250,17 @@ nav a:focus-visible {
   margin-top: var(--space-5);
 }
 #hero p.small {
-  max-width: 50ch;
+  max-width: 34em;
+  text-wrap: pretty;
   margin-top: var(--space-3);
   /* Under the first letter of the line, not under the edge of its box */
   padding-left: var(--space-3);
   font: var(--text-small);
+}
+/* The agents stand out from the words around them */
+#hero p.small b {
+  font-weight: 700;
+  color: var(--ink);
 }
 .command {
   display: flex;

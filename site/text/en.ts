@@ -16,7 +16,6 @@ export const en = {
     /** Where the memory goes, then the words that have their own colour. */
     title: (machine: string) => `Your ${machine} has #.\nYour *AI agents* don’t know that.`,
     lead: "Menisk weighs every command and starts it when there is room. Otherwise, it waits.",
-    worksWith: "Works with",
     on: "on",
     once: "Installed once per machine, nothing in your repositories.",
     systemNames: ["macOS", "Linux"],

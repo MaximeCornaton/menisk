@@ -23,7 +23,6 @@ export const fr: Text = {
   hero: {
     title: (machine) => `Votre ${machine} a #.\nVos *agents IA* ne le savent pas.`,
     lead: "Menisk pèse chaque commande et la lance quand il y a la place. Sinon, elle attend.",
-    worksWith: "Compatible avec",
     on: "sur",
     once: "Une seule installation par machine, rien dans vos dépôts.",
     systemNames: ["macOS", "Linux"],
