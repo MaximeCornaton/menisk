@@ -24,7 +24,7 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 const IEX = `
 $before = @{}; Get-Variable | ForEach-Object { $before[$_.Name] = "$($_.Value)" }
 $functions = @(Get-ChildItem function:).Name
-$mine = 'before', 'functions', 'failed', 'changed', 'added', 'Error', '_', 'PSItem', 'StackTrace', 'matches', 'LASTEXITCODE'
+$mine = 'mine', 'before', 'functions', 'failed', 'changed', 'added', 'Error', '_', 'PSItem', 'StackTrace', 'matches', 'LASTEXITCODE'
 $failed = $false
 try { Get-Content -Raw -LiteralPath $env:SCRIPT | Invoke-Expression } catch { $failed = $true }
 $changed = @(Get-Variable | Where-Object { $_.Name -notin $mine -and $before[$_.Name] -ne "$($_.Value)" }).Name

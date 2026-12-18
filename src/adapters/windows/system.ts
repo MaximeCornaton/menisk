@@ -28,7 +28,8 @@ export const windows: System = {
   startOf: (pid) => creationTimeOf(pid)?.toString() ?? (isDenied(pid) ? DENIED : undefined),
   survivorsOf(root) {
     // Alive, though not ours to read: nothing has ended.
-    if (root.born === DENIED || isDenied(root.pid)) return [];
+    // A start that is not a FILETIME names no process of this system.
+    if (!/^\d+$/.test(root.born) || isDenied(root.pid)) return [];
     const rootBorn = BigInt(root.born);
     // A process with this pid now is the one that creates its own children, never the root that ended.
     const holderBorn = creationTimeOf(root.pid);
