@@ -43,6 +43,8 @@ const help: Load = async () => printed((await import("./help.ts")).help);
 
 const COMMANDS: Record<string, Load> = {
   run: async () => (await import("./run.ts")).run,
+  // What `menisk run` starts to lead the session of a command: not for people, so not in the help.
+  __guard: async () => (await import("./guard.ts")).guard,
   status: async () => printed((await import("./status.ts")).status),
   history: async () => printed((await import("./history.ts")).history),
   explain: async () => printed((await import("./explain.ts")).explain),

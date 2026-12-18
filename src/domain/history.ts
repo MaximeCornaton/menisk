@@ -30,7 +30,11 @@ export const elapsed = (from: number, to: number) => Math.max(0, to - from);
 export const measured = (peak: number) => (peak > 0 ? peak : null);
 
 export function outcomeOf(
-  result: { end: "exited"; exitCode: number } | { end: "too long" } | { end: "stopped" },
+  result:
+    | { end: "exited"; exitCode: number }
+    | { end: "too long" }
+    | { end: "stopped" }
+    | { end: "unwatched" },
 ): Outcome {
   if (result.end === "exited") return result.exitCode === 0 ? "passed" : "failed";
   return result.end === "too long" ? "time limit" : "stopped";

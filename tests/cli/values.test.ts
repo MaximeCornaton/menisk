@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { v } from "../../src/cli/terminal/blocks.ts";
+import { forAgent } from "../../src/cli/terminal/terminal.ts";
 import { duration, money, percent, size } from "../../src/cli/terminal/values.ts";
 import { waitLine } from "../../src/cli/wait-line.ts";
 
@@ -8,6 +10,18 @@ describe("the one home of every unit", () => {
     expect(duration(252_000, "person")).toBe("4m 12s");
     expect(duration(252_000, "pipe")).toBe("4m12s");
     expect(duration(3_900_000, "person")).toBe("1h 05m");
+  });
+
+  test("minutes keep one decimal under ten: a limit of 0.1 is not 0", () => {
+    expect([0.1, 0.5, 2.5, 5, 9.96, 10, 30].map((n) => forAgent([v.minutes(n)]))).toEqual([
+      "0.1min",
+      "0.5min",
+      "2.5min",
+      "5min",
+      "10min",
+      "10min",
+      "30min",
+    ]);
   });
 
   test("sizes in GB with one decimal, and ~ for an expected one", () => {

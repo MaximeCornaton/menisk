@@ -1,0 +1,346 @@
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { startTimes } from "../../src/adapters/processes.ts";
+import { until } from "../until.ts";
+import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+
+// A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
+setDefaultTimeout(90_000);
+
+let machine: TestMachine;
+beforeEach(() => {
+  machine = new TestMachine([]);
+});
+afterEach(() => machine.stop());
+
+const sh = (script: string) => ["--", "/bin/sh", "-c", script];
+const run = (...args: string[]) => machine.menisk("run", ...args);
+const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid));
+const running = async () =>
+  (await machine.status()).lanes.flatMap((lane) => lane.running.map(() => lane.lane));
+/** Its place is freed by the next sweep after the last of it ended, which a status makes. */
+async function freed(): Promise<void> {
+  for (let tries = 0; tries < 200 && (await running()).length > 0; tries++) await Bun.sleep(50);
+  expect(await running()).toEqual([]);
+}
+const containers = () => machine.rows<{ value: string }>("select value from job_container");
+const guardOf = () => Number(containers()[0]?.value.split(":")[0]);
+const logged = () => machine.logged().map(Number);
+const DAEMON = `perl -MPOSIX -e 'POSIX::setsid(); open F, ">>$ENV{LOG}"; print F "$$\\n"; close F; sleep 60' >/dev/null 2>&1 </dev/null &`;
+
+describe("a command in a container", () => {
+  test("is stopped at once with all it started when its wrapper is killed", async () => {
+    const holder = run(
+      "--cost",
+      "1000",
+      ...sh("echo $$ >> $LOG; sleep 60 & echo $! >> $LOG; wait"),
+    );
+    const pids = await until(() => machine.logged().length === 2 && logged());
+    await until(() => containers().length === 1);
+    process.kill(holder.pid, "SIGKILL");
+    await until(() => alive(pids).length === 0);
+    await freed();
+  });
+
+  // A child in a session of its own that ignores TERM: only the force reaches it, after the shell that started it
+  // has ended or not, and the guard must still be there to do it (its own group is the last one forced).
+  const STUBBORN = `perl -MPOSIX -e 'POSIX::setsid(); $SIG{TERM}="IGNORE"; open F, ">>$ENV{LOG}"; print F "$$\\n"; close F; sleep 60' >/dev/null 2>&1 </dev/null &`;
+
+  test("is forced to the last, a child in a session of its own that ignores TERM included, when its wrapper is killed", async () => {
+    const holder = run("--cost", "1000", ...sh(`trap '' TERM; ${STUBBORN} wait`));
+    const [child = 0] = await until(() => machine.logged().length >= 1 && logged());
+    await until(() => containers().length === 1);
+    process.kill(holder.pid, "SIGKILL");
+    await until(() => alive([child]).length === 0);
+    await freed();
+  });
+
+  test("is stopped too when the whole group of its wrapper is killed, as Codex does", async () => {
+    const holder = run(
+      "--cost",
+      "1000",
+      ...sh("echo $$ >> $LOG; sleep 60 & echo $! >> $LOG; wait"),
+    );
+    const pids = await until(() => machine.logged().length === 2 && logged());
+    process.kill(-holder.pid, "SIGKILL");
+    await until(() => alive(pids).length === 0);
+    await freed();
+  });
+
+  test("is stopped when its guard is killed alone, which is not recorded as an end", async () => {
+    const holder = run("--cost", "1000", ...sh("echo $$ >> $LOG; exec sleep 60"));
+    const [command = 0] = await until(() => machine.logged().length === 1 && logged());
+    await until(() => containers().length === 1);
+    process.kill(guardOf(), "SIGKILL");
+    const { code, errors } = await machine.result(holder);
+    expect(code).toBe(1);
+    expect(errors).toContain("guard of its container ended without a report");
+    expect(alive([command])).toEqual([]);
+    expect(await running()).toEqual([]);
+    // Not an end it saw: it counts as neither passed nor failed, so it teaches nothing.
+    expect(machine.rows<{ outcome: string }>("select outcome from history")).toEqual([
+      expect.objectContaining({ outcome: "stopped" }),
+    ]);
+  });
+
+  test("that ignores TERM is forced by its guard after the time to end, when its wrapper is killed", async () => {
+    const out = join(machine.home, "eof");
+    const holder = run(...sh(`trap '' TERM; echo $$ >> ${out}; while :; do sleep 1; done`));
+    const [command = 0] = await until(() => {
+      try {
+        return readFileSync(out, "utf8").trim().split("\n").map(Number);
+      } catch {
+        return false;
+      }
+    });
+    const before = Date.now();
+    process.kill(holder.pid, "SIGKILL");
+    await until(() => alive([command]).length === 0);
+    // GUARD_GRACE: TERM first, KILL after 2 s.
+    expect(Date.now() - before).toBeGreaterThanOrEqual(1500);
+  });
+
+  test("is stopped by the sweep, once its limit and the last wait have passed, when its wrapper and its guard are both killed", async () => {
+    const holder = run(
+      "--cost",
+      "1000",
+      "--timeout",
+      "0.01",
+      ...sh("trap '' TERM; echo $$ >> $LOG; sleep 120 & echo $! >> $LOG; wait"),
+    );
+    const pids = await until(() => machine.logged().length === 2 && logged());
+    await until(() => containers().length === 1);
+    const guard = guardOf();
+    process.kill(holder.pid, "SIGSTOP");
+    process.kill(guard, "SIGKILL");
+    process.kill(holder.pid, "SIGKILL");
+    await holder.exited;
+    // Nobody watches it: its place is held for the limit and the last wait after it (30 s). The next job
+    // waits for it, and the sweep that frees the place stops what is left, the whole of it.
+    const next = run("--cost", "1000", "--", "true");
+    await Bun.sleep(5_000);
+    expect(await running()).toEqual(["large"]);
+    expect(alive(pids)).toEqual(pids);
+    expect((await machine.result(next)).code).toBe(0);
+    await until(() => alive(pids).length === 0);
+  });
+
+  test("that ends normally holds nothing and kills nothing", async () => {
+    const script = `${DAEMON} echo $$ >> $LOG; exit 3`;
+    const { code } = await machine.result(run("--cost", "1000", ...sh(script)));
+    expect(code).toBe(3);
+    expect(containers()).toEqual([]);
+    expect(await running()).toEqual([]);
+  });
+
+  test("lets a process that started a session of its own go, and does not hold the place for it", async () => {
+    const { code } = await machine.result(run("--cost", "1000", ...sh(`${DAEMON} sleep 0.2`)));
+    expect(code).toBe(0);
+    const [daemon = 0] = await until(() => machine.logged().length >= 1 && logged());
+    expect(alive([daemon])).toEqual([daemon]);
+    expect(await running()).toEqual([]);
+    const next = await machine.result(run("--cost", "1000", "--", "true"));
+    expect(next.code).toBe(0);
+    process.kill(daemon, "SIGKILL");
+  });
+
+  // What a test runner does: a child that starts a session of its own while its parent is still there.
+  const CHILD = `perl -MPOSIX -e 'POSIX::setsid(); $x = "a" x 300_000_000; open F, ">>$ENV{LOG}"; print F "$$\\n"; close F; sleep 60' >/dev/null 2>&1 </dev/null &`;
+
+  test("counts a child that started a session of its own while its parent lives, and stops it at the limit", async () => {
+    const holder = run("--cost", "1", "--timeout", "0.05", ...sh(`${CHILD} echo $! >> $LOG; wait`));
+    const [child = 0] = await until(() => machine.logged().length >= 2 && logged());
+    const { code } = await machine.result(holder);
+    expect(code).not.toBe(0);
+    await until(() => alive([child]).length === 0);
+    const [{ peak = 0 } = {}] = machine.rows<{ peak: number }>("select peak from history");
+    expect(peak).toBeGreaterThan(0.25);
+  });
+
+  test.each(["SIGINT", "SIGTERM"] as const)(
+    "stops that child when its wrapper receives %s",
+    async (signal) => {
+      const holder = run("--cost", "1000", ...sh(`${CHILD} wait`));
+      const [child = 0] = await until(() => machine.logged().length >= 1 && logged());
+      holder.kill(signal);
+      await machine.result(holder);
+      await until(() => alive([child]).length === 0);
+      await freed();
+    },
+  );
+
+  test("gives INT to the group of the command only, not to the groups of what it started", async () => {
+    const child = `perl -MPOSIX -e 'POSIX::setsid(); $SIG{INT}=sub{ open F, ">>$ENV{LOG}"; print F "childint\\n"; close F }; $SIG{TERM}=sub{ exit 0 }; open F, ">>$ENV{LOG}"; print F "childready\\n"; close F; sleep 60' >/dev/null 2>&1 </dev/null &`;
+    const holder = run(
+      ...sh(
+        `trap 'echo int >> $LOG' INT; ${child} echo ready >> $LOG; while :; do sleep 0.1; done`,
+      ),
+    );
+    await until(() => machine.logged().length === 2);
+    holder.kill("SIGINT");
+    await machine.result(holder);
+    expect(machine.logged()).not.toContain("childint");
+    expect(machine.logged()).toContain("int");
+  });
+
+  test("lets a daemon that left by a double fork go, and does not count it", async () => {
+    const script = `(${CHILD}) ; sleep 1`;
+    const { code } = await machine.result(run("--cost", "1", ...sh(script)));
+    expect(code).toBe(0);
+    const [daemon = 0] = await until(() => machine.logged().length >= 1 && logged());
+    expect(alive([daemon])).toEqual([daemon]);
+    process.kill(daemon, "SIGKILL");
+    const [{ peak = 1 } = {}] = machine.rows<{ peak: number }>("select peak from history");
+    expect(peak).toBeLessThan(0.25);
+  });
+
+  test("a job inside it does not make a container of its own", async () => {
+    // Its command is started by the `menisk run` of the inner job, not by a guard of its own.
+    const inner = `echo in >> $LOG; ps -o command= -p $PPID >> $LOG; sleep 60`;
+    const script = `"$0" run -- /bin/sh -c '${inner}'`;
+    run("--cost", "1000", "--", "/bin/sh", "-c", script, MAIN);
+    await until(() => machine.logged().length === 2);
+    expect(machine.logged()[1]).not.toContain("__guard");
+    expect(machine.logged()[1]).toContain("run");
+    expect(containers()).toHaveLength(1);
+  });
+
+  test("does not hold the descriptor its guard and wrapper talk by", async () => {
+    const script = `(: >&3) 2>/dev/null && echo open >> $LOG || echo closed >> $LOG`;
+    await machine.result(run(...sh(script)));
+    expect(machine.logged()).toEqual(["closed"]);
+  });
+
+  test("does not hold the descriptors the job's streams wait on in its guard", async () => {
+    const script = `for fd in 3 4 5 6 7; do (: >&$fd) 2>/dev/null && echo open$fd >> $LOG; done; echo checked >> $LOG`;
+    await machine.result(run(...sh(script)));
+    expect(machine.logged()).toEqual(["checked"]);
+  });
+
+  test("keeps the streams of the job as they were: input, output and errors", async () => {
+    const script = 'read line; echo "out:$line"; echo err >&2; exit 3';
+    const child = machine.start([MAIN, "run", ...sh(script)], { input: "typed\n" });
+    expect(await machine.result(child)).toEqual({
+      output: "out:typed\n",
+      errors: "err\n",
+      code: 3,
+    });
+  });
+
+  test("ends by the exit status it had, and its end is written when the queue is busy for a while", async () => {
+    const holder = run("--cost", "1000", ...sh("echo start >> $LOG; sleep 2; exit 5"));
+    await until(() => machine.logged().length === 1);
+    const db = new Database(join(machine.home, ".menisk", "queue.db"));
+    db.run("begin immediate");
+    // Longer than the 10 s that one attempt waits.
+    await Bun.sleep(13_000);
+    db.run("commit");
+    db.close();
+    expect((await machine.result(holder)).code).toBe(5);
+    expect(await running()).toEqual([]);
+  });
+
+  test.skipIf(!HAS_TERMINAL_TOOL)("opens a terminal without taking it, on any system", async () => {
+    const script = `python3 -c "import os; m, s = os.openpty(); os.close(os.open(os.ttyname(s), os.O_RDWR)); print('ok')"`;
+    const { output, code } = await machine.result(run(...sh(script)));
+    expect({ output, code }).toEqual({ output: "ok\n", code: 0 });
+  });
+});
+
+describe("the signals a command is given", () => {
+  test.each([
+    ["SIGINT", 4],
+    ["SIGHUP", 5],
+  ] as const)(
+    "%s given to the group of its guard reaches the command, which ends by itself",
+    async (signal, status) => {
+      const script = `trap 'echo caught >> $LOG; exit ${status}' ${signal.slice(3)}; echo ready >> $LOG; while :; do sleep 0.1; done`;
+      const holder = run(...sh(script));
+      await until(() => machine.logged().length === 1);
+      await until(() => containers().length === 1);
+      process.kill(-guardOf(), signal);
+      const { code, errors } = await machine.result(holder);
+      // The status of the command itself, and no "unwatched": the guard lived to report it.
+      expect({ code, log: machine.logged() }).toEqual({ code: status, log: ["ready", "caught"] });
+      expect(errors).not.toContain("guard of its container ended without a report");
+    },
+  );
+
+  // The first signal that reaches it is the one its wrapper received, the second one the end that follows.
+  const TRAP =
+    "trap 'echo int >> $LOG' INT; trap 'echo term >> $LOG; exit 9' TERM; echo ready >> $LOG; while :; do sleep 0.1; done";
+
+  test("reach it first when its wrapper receives them, as without a wrapper", async () => {
+    const holder = run(...sh(TRAP));
+    await until(() => machine.logged().length === 1);
+    holder.kill("SIGINT");
+    const { code } = await machine.result(holder);
+    expect({ code, log: machine.logged() }).toEqual({ code: 143, log: ["ready", "int", "term"] });
+  });
+
+  test.skipIf(!HAS_TERMINAL_TOOL)(
+    "a terminal is told by the terminal, not by what the streams are",
+    async () => {
+      // At a terminal, `menisk run -- x | cat` has a pipe for its output and a terminal still: v0.2.0 way.
+      const line = `${MAIN} run --cost 1000 -- /bin/sh -c 'echo ready >> $LOG; sleep 3' | cat`;
+      const holder = machine.start(
+        ["python3", join(import.meta.dir, "terminal.py"), "/bin/sh", "-c", line],
+        {
+          input: "typed",
+        },
+      );
+      await until(() => machine.logged().length === 1);
+      expect(containers()).toEqual([]);
+      expect(await running()).toEqual(["large"]);
+      await machine.result(holder);
+    },
+  );
+
+  test.skipIf(!HAS_TERMINAL_TOOL)("are typed on a terminal, which keeps its own way", async () => {
+    const holder = machine.inTerminal("run", ...sh(TRAP));
+    await until(() => machine.logged().length === 1);
+    // Ctrl-C reaches the command from the terminal itself, then the wrapper stops it.
+    const typed = holder.stdin as unknown as { write(text: string): void; flush(): unknown };
+    typed.write("\x03");
+    await typed.flush();
+    await machine.result(holder);
+    expect(machine.logged().slice(0, 2)).toEqual(["ready", "int"]);
+    expect(containers()).toEqual([]);
+  });
+
+  const type = async (holder: ReturnType<typeof machine.inTerminal>, text: string) => {
+    const typed = holder.stdin as unknown as { write(text: string): void; flush(): unknown };
+    typed.write(text);
+    await typed.flush();
+  };
+
+  test.skipIf(!HAS_TERMINAL_TOOL)(
+    "what is typed reaches the command, as before containers",
+    async () => {
+      const holder = machine.inTerminal("run", ...sh("read line; echo got:$line >> $LOG"));
+      await Bun.sleep(1_000);
+      await type(holder, "hello\n");
+      expect((await machine.result(holder)).code).toBe(0);
+      expect(machine.logged()).toEqual(["got:hello"]);
+      expect(containers()).toEqual([]);
+    },
+  );
+
+  test.skipIf(!HAS_TERMINAL_TOOL)(
+    "Ctrl-Z is the terminal's: the command runs on, as without a wrapper, and still reads",
+    async () => {
+      const holder = machine.inTerminal(
+        "run",
+        ...sh("echo ready >> $LOG; read line; echo got:$line >> $LOG"),
+      );
+      await until(() => machine.logged().length === 1);
+      await type(holder, "\x1a");
+      await Bun.sleep(500);
+      await type(holder, "hello\n");
+      expect((await machine.result(holder)).code).toBe(0);
+      expect(machine.logged()).toEqual(["ready", "got:hello"]);
+    },
+  );
+});

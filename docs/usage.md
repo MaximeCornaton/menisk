@@ -263,6 +263,28 @@ It takes back exactly that hook, after saving a copy of the settings. It tells y
 
 The file `~/.copilot/hooks/menisk.json`, which only Menisk writes, is deleted once it holds nothing else. No copy is kept of it, and an empty `hooks/` folder is removed too.
 
+## What happens to a command when its wrapper dies
+
+A command that an agent runs through `menisk run` with no controlling terminal runs in a job container: the
+processes it starts stay together, whatever their process group, and end together. If its `menisk run` is killed,
+even with `kill -9`, the command and what it started (its children, and their children, including one that called
+`setsid`, while its parent still lives at the stop, like a browser started by a test runner) are stopped within seconds and the place
+is freed. A daemon that left by a double fork, once its parent ended, is not part of the job: it is left alone, and
+holds no place.
+
+| How the command is run | Container |
+| --- | --- |
+| Claude Code, Bash tool; Codex, shell tool without a terminal; any agent with no controlling terminal | yes |
+| Codex, unified exec (the command has a pseudo terminal) | no: it keeps the way of v0.2.0, the terminal gives it its signals |
+| A person's terminal | no: Ctrl-C, Ctrl-Z and the input reach the command through the terminal, as before |
+| A job started inside a job | no: it belongs to its parent's |
+| No guard can be started | no: one line says so, and the command runs as before |
+
+- If the wrapper and its guard are both gone (`pkill -9 menisk`), the place is held while the command lives, until
+  its time limit plus 30 seconds. Then the next `menisk run` that waits, or `menisk status`, stops what is left
+  of the job (TERM first, KILL at a later sweep 10 seconds on, so no command waits for it) (its session, and the processes below it, each checked by pid and start) and frees the place.
+- If Menisk cannot make a container, it says so in one line and runs the command as before.
+
 ## Limits
 
 > [!WARNING]

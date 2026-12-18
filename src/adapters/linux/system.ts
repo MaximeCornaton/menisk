@@ -1,7 +1,9 @@
-import { readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
+import { posixContainers } from "../posix/containers.ts";
+import type { Place } from "../posix/sessions.ts";
 import {
   hasEnded,
   parseAllowedCpus,
@@ -25,7 +27,7 @@ const CPUS = "/sys/devices/system/cpu";
 const NO_LIMIT = Number.POSITIVE_INFINITY;
 
 /** Linux as seen from `root`: the real one is "", a test makes its own. */
-export function linuxAt(root: string): System {
+export function linuxAt(root: string, user: number | undefined = process.getuid?.()): System {
   const path = (name: string) => join(root, name);
   const read = (name: string) => readText(path(name));
 
@@ -84,18 +86,54 @@ export function linuxAt(root: string): System {
     return { memory, cpu, own: levels.at(-1) ?? CGROUP };
   };
 
+  const pids = () => {
+    const found = names(path("/proc")).filter((name) => /^\d+$/.test(name));
+    if (found.length === 0) throw new NoAnswer("Linux does not list the processes");
+    return found.map(Number);
+  };
+  const startOf = (pid: number) => {
+    const stat = alive(pid);
+    // The ticks count from the boot: the same pid and ticks after a reboot is another process.
+    return stat && `${bootId()}:${stat.start}`;
+  };
+  const memoryOf = (pid: number) => {
+    const rollup = parseRollup(read(`/proc/${pid}/smaps_rollup`) ?? "");
+    // Not readable (another user, an old kernel, a sandbox): the resident size and the swap, which
+    // count a shared page once for each process that maps it.
+    return rollup ?? parseStatus(read(`/proc/${pid}/status`) ?? "");
+  };
+  const ownedByAnother = (pid: number) => {
+    try {
+      return user !== undefined && statSync(path(`/proc/${pid}`)).uid !== user;
+    } catch {
+      return false;
+    }
+  };
+  /** Not the same as ended: a file that exists and cannot be read is a process that is not told. */
+  const placeOf = (pid: number): Place | undefined => {
+    let text: string;
+    try {
+      text = readFileSync(path(`/proc/${pid}/stat`), "utf8");
+    } catch (error) {
+      const code = error instanceof Error && "code" in error ? error.code : undefined;
+      if (code === "ENOENT" || code === "ESRCH") return undefined;
+      // A /proc that hides what belongs to others (hidepid) lists their processes and refuses their files:
+      // a process of another user is never one of ours, which started them all.
+      if (code === "EACCES" && ownedByAnother(pid)) return undefined;
+      throw new NoAnswer(`Linux does not tell the session of process ${pid} (${code})`);
+    }
+    const stat = parseStat(text);
+    if (!stat) throw new NoAnswer(`Linux does not tell the session of process ${pid}`);
+    return hasEnded(stat)
+      ? undefined
+      : { session: stat.session, group: stat.group, parent: stat.parent };
+  };
+
   return {
-    pids() {
-      const pids = names(path("/proc")).filter((name) => /^\d+$/.test(name));
-      if (pids.length === 0) throw new NoAnswer("Linux does not list the processes");
-      return pids.map(Number);
-    },
+    pids,
     parentOf: (pid) => alive(pid)?.parent,
-    startOf(pid) {
-      const stat = alive(pid);
-      // The ticks count from the boot: the same pid and ticks after a reboot is another process.
-      return stat && `${bootId()}:${stat.start}`;
-    },
+    startOf,
+    containers: posixContainers({ pids, startOf, memoryOf, placeOf }),
     pathOf(pid) {
       try {
         // A program replaced on disk while it runs is still the same one.
@@ -104,12 +142,7 @@ export function linuxAt(root: string): System {
         return "";
       }
     },
-    memoryOf(pid) {
-      const rollup = parseRollup(read(`/proc/${pid}/smaps_rollup`) ?? "");
-      // Not readable (another user, an old kernel, a sandbox): the resident size and the swap, which
-      // count a shared page once for each process that maps it.
-      return rollup ?? parseStatus(read(`/proc/${pid}/status`) ?? "");
-    },
+    memoryOf,
     hardware() {
       const { memory, cpu } = limits();
       const bound = Math.min(meminfo().total, ...memory.map(({ limit }) => limit));

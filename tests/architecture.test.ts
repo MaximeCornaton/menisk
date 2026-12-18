@@ -140,6 +140,79 @@ describe("architecture", () => {
     ]);
   });
 
+  // The processes of a job are signalled and counted in the adapters: the rules above them ask, and
+  // never name a process to stop. Only an adapter starts the guard of a container.
+  test.each(files)("$name signals no process, unless it is an adapter", ({ name, source }) => {
+    if (name.startsWith("adapters/")) return;
+    expect(source.match(/\bprocess\.kill\(|\.kill\(/)?.[0]).toBeUndefined();
+    // Only the command line names the hidden command.
+    if (name !== "cli/main.ts" && name !== "cli/guard.ts") {
+      expect(source.match(/__guard/)?.[0]).toBeUndefined();
+    }
+  });
+
+  // What both systems do alike is written once, in adapters/posix/, and only the two systems load it.
+  test.each(files)(
+    "$name loads adapters/posix/ only as a system or as itself",
+    ({ name, source }) => {
+      const loads = [...source.matchAll(/\b(?:from |import\()"[^"]*\/?posix\//g)].length > 0;
+      const allowed = /^adapters\/(macos|linux|posix)\//.test(name);
+      expect({ name, loads: loads && !allowed }).toEqual({ name, loads: false });
+    },
+  );
+
+  // The guard has no access to the queue: it reads one socket and the processes of its session.
+  test("the guard never reaches the queue", () => {
+    expect(
+      ["adapters/queue-store.ts", "adapters/database.ts"].filter((name) =>
+        reached("adapters/posix/guard.ts").has(name),
+      ),
+    ).toEqual([]);
+  });
+
+  // A hook runs before every command of every agent: it reads the queue, and writes nothing to it.
+  test("the hook reaches no code that writes to the queue or ends a place", () => {
+    const writers = [
+      "app/run-job.ts",
+      "app/end-places.ts",
+      "app/wait-for-turn.ts",
+      "app/supervise.ts",
+    ];
+    expect(writers.filter((name) => reached("cli/hook.ts").has(name))).toEqual([]);
+  });
+
+  // What an agent reads is written by the wrapper, through forAgent: the guard tells it the facts over the socket.
+  test("the guard writes nothing on a stream", () => {
+    const source = files.find(({ name }) => name === "adapters/posix/guard.ts")?.source ?? "";
+    expect(source.match(/console\.|process\.std(?:out|err)|writeSync\(/)?.[0]).toBeUndefined();
+  });
+
+  // The queue is read there with `readRuns`, which opens it to read only. No other way in is taken: a
+  // `QueueStore` would write (and wait for a lock another process holds) before every command.
+  test("the hook reads the queue only through readRuns", () => {
+    const own = new Set(["adapters/queue-store.ts", "adapters/database.ts"]);
+    const opening = files
+      .filter(({ name }) => reached("cli/hook.ts").has(name) && !own.has(name))
+      .filter(({ source }) => /\bQueueStore\b|\bopenDatabase\b|bun:sqlite/.test(source))
+      .map(({ name }) => name);
+    expect(opening).toEqual([]);
+    const refusal = files.find(({ name }) => name === "cli/refusal.ts")?.source ?? "";
+    const imported = refusal.match(/import \{([^}]*)\} from "..\/adapters\/queue-store.ts"/)?.[1];
+    expect(imported?.trim()).toBe("readRuns");
+  });
+
+  // `menisk run` joins its container before it starts anything, `git` included: where the job must be
+  // joined first (Windows, later), a process started before is outside of it.
+  test("menisk run enters its container before it starts a process", () => {
+    const source = files.find(({ name }) => name === "app/run-job.ts")?.source ?? "";
+    const entered = source.indexOf("enterContainers()");
+    expect(entered).toBeGreaterThan(0);
+    for (const spawning of ["knownCommand(", "readContent(", "contentOf(", "Bun.spawn"]) {
+      const first = source.indexOf(spawning);
+      if (first >= 0) expect(first).toBeGreaterThan(entered);
+    }
+  });
+
   // What is printed has one design: the blocks and the values of src/cli/terminal/ decide the padding, the
   // colour and the unit of everything. Nothing else pads, writes an escape sequence or rounds a number to
   // show it, measures it or cuts it. What an agent reads on stderr or in a hook answer goes through forAgent,

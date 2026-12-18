@@ -48,6 +48,10 @@ export function duration(ms: number, mode: Mode): string {
   return `${Math.floor(minutes / 60)}h${gap}${two(minutes % 60)}m`;
 }
 
+/** 30 reads 30, 0.1 reads 0.1: under 10 minutes one decimal is kept, so a short limit is not shown as 0. */
+const wholeOrTenths = (n: number) =>
+  n < 10 ? String(Math.round(n * 10) / 10) : String(Math.round(n));
+
 /** 4 reads 4.0 GB, and ~4.0 GB when the job has not been measured yet. */
 export const size = (gb: number, mode: Mode, expected = false) =>
   known(gb)
@@ -96,7 +100,7 @@ export function text(value: Value, mode: Mode, context: Context): string {
       return known(value.n) ? `${Math.round(atLeastZero(value.n) / 1000)}k` : UNKNOWN;
     case "minutes":
       return known(value.n)
-        ? `${Math.round(atLeastZero(value.n))}${mode === "person" ? " " : ""}min`
+        ? `${wholeOrTenths(atLeastZero(value.n))}${mode === "person" ? " " : ""}min`
         : UNKNOWN;
     case "percent":
       return percent(value.n, value.of);

@@ -1,13 +1,13 @@
 import { readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
+import { within } from "../adapters/within.ts";
 import { elapsed } from "../domain/history.ts";
 import type { Capacity } from "../domain/machine.ts";
 import { admit, inLane, inOrder, type Lane, type Machine } from "../domain/queue.ts";
-import { freePlaces, stopLeftBehind } from "./end-places.ts";
+import { freePlaces, settle } from "./end-places.ts";
 import { expectedOf, queueState } from "./queue-state.ts";
 import { remember } from "./remember.ts";
-import { within } from "./within.ts";
 
 const POLL = 2000;
 
@@ -35,7 +35,7 @@ export interface Place {
 export interface Waiting {
   store: QueueStore;
   /** Settles when this process is asked to stop. */
-  stopped: Promise<void>;
+  stopped: Promise<NodeJS.Signals>;
   say: (text: string) => void;
   /** The words for a place, in the units of whoever reads them. */
   describe: (place: Place) => string;
@@ -74,10 +74,10 @@ export async function waitForTurn(arrival: Arrival, waiting: Waiting): Promise<T
   let said: Step["outcome"] | undefined;
   for (;;) {
     const step = await orUnanswered(async () => {
-      await stopLeftBehind(store);
+      const held = await settle(store);
       const machine = readMachine();
       return store.transaction(() => {
-        freePlaces(store);
+        freePlaces(store, held);
         // Its row may have been deleted, alone or with the whole database: it arrives again.
         if (id === undefined || !store.isWaiting(id))
           return arrive(arrival, store, machine, describe);
