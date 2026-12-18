@@ -1,6 +1,6 @@
 name: check
 # A pull request is checked on one Linux, and only when it touches the program: on GitHub a minute of a Mac
-# counts for ten. The four systems are checked before a release, or when somebody asks for it.
+# counts for ten. The systems are checked before a release, or when somebody asks for it.
 on:
   pull_request:
     paths-ignore: ["site/**", "docs/**", "**.md"]

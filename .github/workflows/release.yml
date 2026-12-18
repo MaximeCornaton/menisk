@@ -7,7 +7,7 @@ on:
   push:
     tags: ["v*"]
   pull_request:
-    paths: [install.sh, install.ps1, .github/workflows/release.yml]
+    paths: [install.sh, install.ps1, .github/workflows/release.yml, .github/windows/**, src/adapters/windows/**, src/adapters/processes.ts, src/app/end-places.ts]
 
 permissions:
   contents: read
@@ -122,23 +122,48 @@ jobs:
           $peak = ($day | ConvertFrom-Json).total.peak.largest
           Write-Output "The peak Menisk recorded for a child that holds 500 MB: $([math]::Round($peak, 3)) GB."
           if ($peak -lt 0.45 -or $peak -gt 1.2) { throw "the peak is out of range" }
-      - name: Checksum, then install.ps1 twice and uninstall, in a home of its own
+      - name: A killed menisk run leaves its tree: the place stays held until the last process ends
+        run: |
+          # Windows closes only the first child with its parent: what that child started lives on, outside the queue.
+          $env:USERPROFILE = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "survivors")).FullName
+          $env:HOME = $env:USERPROFILE
+          $exe = (Resolve-Path ".\$env:ASSET").Path
+          function Held { ((& $exe status --json) -join "`n" | ConvertFrom-Json).lanes | ForEach-Object { @($_.running).Count } | Measure-Object -Sum | ForEach-Object Sum }
+          function Sleeper { Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -like '*Start-Sleep 600*' } }
+          $run = Start-Process -PassThru -FilePath $exe -ArgumentList 'run --cost 1000 -- cmd /c "powershell -NoProfile -Command Start-Sleep 600"'
+          for ($i = 0; $i -lt 60 -and -not (Sleeper); $i++) { Start-Sleep 1 }
+          if (-not (Sleeper)) { throw "the command never started" }
+          if ((Held) -lt 1) { throw "no place is held while the command runs" }
+          Stop-Process -Id $run.Id -Force
+          Start-Sleep 5
+          if (-not (Sleeper)) { throw "the grandchild did not outlive menisk.exe: this proof proves nothing" }
+          $held = Held
+          Write-Output "menisk.exe killed, powershell alive: $held place(s) held"
+          if ($held -lt 1) { throw "the place was freed while the command's tree still runs" }
+          Sleeper | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          for ($i = 0; $i -lt 30 -and (Held) -gt 0; $i++) { Start-Sleep 1 }
+          if ((Held) -ne 0) { throw "the place was not freed after the last process ended" }
+          Write-Output "the tree ended: the place is free"
+      - name: A certificate of its own, trusted, and a server of this folder over https
         run: |
           function Run($exe) { & $exe @args; if ($LASTEXITCODE -ne 0) { throw "failed: $exe $args" } }
           New-Item -ItemType Directory served, sums | Out-Null
           $hash = (Get-FileHash -Algorithm SHA256 $env:ASSET).Hash.ToLowerInvariant()
-          "$hash  $env:ASSET" | Out-File -Encoding ascii "sums\$env:ASSET.sha256"
+          # One LF at the end of the line, as shasum -c reads it on the other systems.
+          [IO.File]::WriteAllText("$PWD\sums\$env:ASSET.sha256", "$hash  $env:ASSET`n", [Text.UTF8Encoding]::new($false))
           Copy-Item $env:ASSET served\
           Copy-Item "sums\$env:ASSET.sha256" served\SHA256SUMS
-          $env:USERPROFILE = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "install")).FullName
-          New-Item -ItemType Directory (Join-Path $env:USERPROFILE ".claude") | Out-Null
-          $env:MENISK_BASE_URL = ([Uri](Resolve-Path served).Path).AbsoluteUri
-          .\install.ps1
-          if ($LASTEXITCODE -ne $null -and $LASTEXITCODE -ne 0) { throw "install.ps1 failed" }
-          .\install.ps1
-          $settings = Get-Content -Raw (Join-Path $env:USERPROFILE ".claude\settings.json")
-          if (-not $settings.Contains('menisk\" hook')) { throw "the hook is not in the settings" }
-          Run (Join-Path $env:USERPROFILE ".local\bin\menisk.exe") uninstall
+          $openssl = Join-Path $env:ProgramFiles "Git\usr\bin\openssl.exe"
+          Run $openssl req -x509 -newkey rsa:2048 -nodes -keyout "$PWD\key.pem" -out "$PWD\cert.pem" -subj "/CN=127.0.0.1" -days 1 -addext "subjectAltName=IP:127.0.0.1"
+          Run certutil -user -addstore Root "$PWD\cert.pem"
+          Start-Process -FilePath bun -ArgumentList ".github/windows/serve-https.ts served cert.pem key.pem 8443" -RedirectStandardOutput server.log -RedirectStandardError server.err -NoNewWindow
+          Start-Sleep 3
+          Get-Content server.log
+      - name: install.ps1 over https, twice, then the hook line in Git Bash (PowerShell 7)
+        run: .github/windows/install-proof.ps1 seven
+      - name: The same under Windows PowerShell 5.1
+        shell: powershell
+        run: .github/windows/install-proof.ps1 five
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: menisk-windows-x64.exe
@@ -166,6 +191,8 @@ jobs:
         run: |
           cat dist/sums/*.sha256 > dist/SHA256SUMS
           test "$(wc -l < dist/SHA256SUMS)" -eq 5
+          # A line ending in CR (a file written on Windows) would make `shasum -c` fail on that line.
+          if grep -q "$(printf '\r')" dist/SHA256SUMS; then echo "SHA256SUMS holds a CR"; exit 1; fi
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/menisk-*
