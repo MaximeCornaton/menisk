@@ -54,6 +54,7 @@ yourself: `rm ~/.local/bin/menisk` and `rm -r ~/.menisk`.
 
 ## Read more
 
+- [The docs on the site](https://maximecornaton.github.io/menisk/docs/): the two files below, as pages.
 - [docs/usage.md](docs/usage.md): what the install changes, the commands in detail, your own rules, the limits.
 - [docs/architecture.md](docs/architecture.md): how it is built and why.
 - [CLAUDE.md](CLAUDE.md): the rules for changing the code (`bun install`, then `bun run check`).

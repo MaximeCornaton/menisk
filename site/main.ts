@@ -15,7 +15,7 @@ function speak(language: Language): void {
   document.documentElement.lang = language;
   for (const show of [showHeader, showHero, showHow, showMemory, showHood, showInstall])
     show(words);
-  showFooter(words, (chosen) => {
+  showFooter(words, words.footer, (chosen) => {
     keep("language", chosen);
     speak(chosen);
   });

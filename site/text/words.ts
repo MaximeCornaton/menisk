@@ -34,11 +34,11 @@ export function wordsIn(language: Language): Words {
 }
 
 /**
- * The language the address asks for (/fr/ or /en/, so that a link is shared in one language), else what the reader
- * chose, else what the browser speaks.
+ * The language the address asks for (/fr/ or /en/, in front of the page or of its docs, so that a link is shared in
+ * one language), else what the reader chose, else what the browser speaks.
  */
 export function firstLanguage(): Language {
-  const asked = location.pathname.match(/\/(en|fr)\/?$/)?.[1];
+  const asked = location.pathname.match(/\/(en|fr)(\/docs(\/[a-z-]+)?)?\/?$/)?.[1];
   if (asked === "en" || asked === "fr") return asked;
   const chosen = kept("language");
   if (chosen === "en" || chosen === "fr") return chosen;

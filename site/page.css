@@ -986,3 +986,285 @@ footer p {
     padding-inline: var(--space-2);
   }
 }
+
+/* The docs: the files of docs/ as pages */
+#docs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--toc-width);
+  column-gap: var(--space-6);
+  align-items: start;
+  padding-top: var(--space-5);
+}
+/* Between the two docs */
+#docs-switch {
+  grid-column: 1;
+  justify-self: start;
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--round-2);
+  background: var(--mist);
+  font: var(--text-button);
+  color: var(--soft);
+}
+#docs-switch a {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--round-1);
+  transition:
+    background-color var(--quick),
+    color var(--quick);
+}
+#docs-switch a:hover {
+  color: var(--ink);
+}
+#docs-switch a[aria-current] {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+
+/* The contents: beside the text and in view while it is read, folded above it on a narrow screen */
+#docs-toc {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  position: sticky;
+  top: calc(72px + var(--space-4));
+  max-height: calc(100dvh - 72px - 2 * var(--space-4));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  font: var(--text-small);
+}
+#docs-toc summary {
+  padding-bottom: var(--space-3);
+  font: var(--text-button);
+  color: var(--ink);
+  list-style: none;
+  cursor: default;
+}
+#docs-toc summary::-webkit-details-marker {
+  display: none;
+}
+#docs-toc ol {
+  border-left: 1px solid var(--line);
+}
+#docs-toc li a {
+  display: block;
+  margin-left: -1px;
+  padding: var(--space-1) var(--space-3);
+  border-left: 2px solid transparent;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+  transition:
+    color var(--quick),
+    border-color var(--quick);
+}
+#docs-toc li.level-3 a {
+  padding-left: var(--space-5);
+}
+#docs-toc li a:hover,
+#docs-toc li a[aria-current] {
+  color: var(--ink);
+}
+#docs-toc li a[aria-current] {
+  border-color: var(--accent);
+}
+#docs-toc code {
+  font-size: inherit;
+}
+
+#docs-text {
+  grid-column: 1;
+  min-width: 0;
+  max-width: var(--doc-width);
+  padding-top: var(--space-5);
+}
+#docs-text h1 {
+  font: var(--text-heading);
+  white-space: normal;
+}
+#docs-text h2 {
+  margin-top: var(--space-6);
+  font: var(--text-doc-h2);
+}
+#docs-text h3 {
+  margin-top: var(--space-5);
+  font: var(--text-doc-h3);
+}
+#docs-text h1,
+#docs-text h2,
+#docs-text h3 {
+  position: relative;
+  scroll-margin-top: var(--space-4);
+  text-wrap: pretty;
+}
+/* The link to a heading shows itself when the heading is looked at */
+.anchor {
+  margin-left: var(--space-2);
+  color: var(--accent);
+  opacity: 0;
+  transition: opacity var(--quick);
+}
+:is(h1, h2, h3):hover .anchor,
+.anchor:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .anchor {
+    opacity: 0.5;
+  }
+}
+#docs-text p,
+#docs-text ul {
+  margin-top: var(--space-3);
+}
+#docs-text h1 + p {
+  font: var(--text-lead);
+  color: var(--soft);
+}
+#docs-text ul {
+  padding-left: var(--space-4);
+  list-style: disc;
+}
+#docs-text li {
+  padding-left: var(--space-1);
+}
+#docs-text li::marker {
+  color: var(--soft);
+}
+#docs-text li + li {
+  margin-top: var(--space-2);
+}
+#docs-text p a,
+#docs-text li a {
+  text-decoration: underline var(--accent) 2px;
+  text-underline-offset: 3px;
+}
+#docs-text p a:hover,
+#docs-text li a:hover {
+  color: var(--accent);
+}
+#docs-text :not(pre) > code {
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--round-1);
+  background: var(--mist);
+  overflow-wrap: anywhere;
+}
+#docs-text h2 code,
+#docs-text h3 code {
+  font-size: 0.8em;
+}
+
+/* Code is a window of the terminal; a long line scrolls inside it */
+#docs-text pre {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4);
+  overflow-x: auto;
+  border-radius: var(--round-2);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  scrollbar-width: thin;
+  scrollbar-color: var(--soft) transparent;
+}
+#docs-text pre code {
+  font: var(--text-code);
+  white-space: pre;
+}
+
+/* A table scrolls inside its own box */
+#docs-text .table {
+  margin-top: var(--space-4);
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--round-2);
+  scrollbar-width: thin;
+}
+#docs-text table {
+  width: 100%;
+  min-width: var(--table-min);
+  border-collapse: collapse;
+  font: var(--text-note);
+}
+#docs-text th,
+#docs-text td {
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  vertical-align: top;
+}
+#docs-text th {
+  background: var(--mist);
+  font: var(--text-button);
+  white-space: nowrap;
+}
+#docs-text tr + tr td {
+  border-top: 1px solid var(--line);
+}
+/* A name in the first column stays whole: the box scrolls instead */
+#docs-text td:first-child code {
+  white-space: nowrap;
+}
+
+#docs-edit {
+  display: inline-block;
+  margin-top: var(--space-6);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  font: var(--text-small);
+  color: var(--soft);
+  transition: color var(--quick);
+}
+#docs-edit:hover {
+  color: var(--ink);
+}
+#docs ~ footer {
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--line);
+}
+
+@media (min-width: 1121px) {
+  #docs-toc summary {
+    pointer-events: none;
+  }
+}
+@media (max-width: 1120px) {
+  #docs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #docs-toc {
+    grid-column: 1;
+    grid-row: auto;
+    position: static;
+    max-height: none;
+    margin-top: var(--space-4);
+    border: 1px solid var(--line);
+    border-radius: var(--round-2);
+  }
+  #docs-toc summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--space-3);
+    cursor: pointer;
+  }
+  #docs-toc summary::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    margin-right: var(--space-1);
+    border: solid var(--soft);
+    border-width: 0 2px 2px 0;
+    rotate: 45deg;
+    transition: rotate var(--quick);
+  }
+  #docs-toc[open] summary::after {
+    rotate: 225deg;
+  }
+  #docs-toc ol {
+    margin: 0 var(--space-3) var(--space-3);
+  }
+  #docs-text {
+    padding-top: var(--space-4);
+  }
+}

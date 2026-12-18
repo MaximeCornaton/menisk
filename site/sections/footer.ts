@@ -1,11 +1,12 @@
 import { find, make, offer } from "../dom.ts";
 import { LIGHTS, lightNow, shine } from "../light.ts";
+import { menu } from "../menu.ts";
+import { SOURCE } from "../repository.ts";
 import { LANGUAGES, type Language, type Words } from "../text/words.ts";
-import { linksTo } from "./header.ts";
+import { homeOf, linksTo } from "./header.ts";
 
-const SOURCE = "https://github.com/MaximeCornaton/menisk";
-
-export function showFooter(words: Words, speak: (language: Language) => void): void {
+/** `note` is the line under the links: what the page says of itself. */
+export function showFooter(words: Words, note: string, speak: (language: Language) => void): void {
   const source = make("a", "GitHub");
   source.setAttribute("href", SOURCE);
   const languages = Object.keys(LANGUAGES) as Language[];
@@ -18,6 +19,6 @@ export function showFooter(words: Words, speak: (language: Language) => void): v
   offer(find("lights"), lights, LIGHTS.indexOf(lightNow()), (index) =>
     shine(LIGHTS[index] ?? "system"),
   );
-  find("footer-links").replaceChildren(...linksTo(words.nav), source);
-  find("footer").textContent = words.footer;
+  find("footer-links").replaceChildren(...linksTo(menu(words, homeOf())), source);
+  find("footer").textContent = note;
 }

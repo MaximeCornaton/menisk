@@ -114,6 +114,13 @@ export const en = {
     ],
     remove: "To remove it:",
   },
+  docs: {
+    nav: "Docs",
+    contents: "On this page",
+    pages: { usage: "User guide", architecture: "Architecture" },
+    edit: "Edit this page on GitHub",
+    note: "These pages are the docs folder of the repository, shown as they are.",
+  },
   lost: {
     title: "This page fell out of the glass.",
     lead: "Nothing is at this address. The rest of Menisk is where it was.",

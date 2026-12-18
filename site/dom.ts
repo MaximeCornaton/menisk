@@ -83,3 +83,21 @@ export function onceSeen(element: Element): void {
   );
   watch.observe(element);
 }
+
+/** Where the reader reads: this far down the window. */
+export const readingLine = () => innerHeight * 0.4;
+
+/** Calls `react` at most once per frame while the reader scrolls or the window changes size. */
+export function whenScrolled(react: () => void): void {
+  let asked = false;
+  const ask = () => {
+    if (asked) return;
+    asked = true;
+    requestAnimationFrame(() => {
+      asked = false;
+      react();
+    });
+  };
+  addEventListener("scroll", ask, { passive: true });
+  addEventListener("resize", ask);
+}

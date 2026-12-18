@@ -130,6 +130,13 @@ export const fr: Text = {
     ],
     remove: "Pour l’enlever\u00a0:",
   },
+  docs: {
+    nav: "Documentation",
+    contents: "Sur cette page",
+    pages: { usage: "Guide d’utilisation", architecture: "Architecture" },
+    edit: "Modifier cette page sur GitHub",
+    note: "Ces pages sont le dossier docs du dépôt, montré tel quel. Elles sont en anglais.",
+  },
   lost: {
     title: "Cette page est tombée du verre.",
     lead: "Il n’y a rien à cette adresse. Le reste de Menisk est toujours là.",

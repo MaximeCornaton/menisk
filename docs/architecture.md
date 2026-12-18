@@ -285,7 +285,9 @@ to put before a heavy command, `menisk run --` by default.
 ## Site
 
 `site/` is the page that presents Menisk: one page, English and French, no dependency. Bun serves it
-(`bun run site`) and builds it (`bun run site:build`, into `site/dist`).
+(`bun run site`) and builds it (`bun run site:build`, into `site/dist`). The build also turns the files of `docs/`
+into the pages under `/docs/`, with `Bun.markdown`: the markdown stays the only text, a link to a file of the
+repository becomes a GitHub address, and a link to a file that does not exist fails the build (`site/build/`).
 
 - It runs the rules it shows. The agents of "How it works" and the machine of "Your memory" go through the program's
   own `admit` and `capacityOf`: the site imports `src/domain` and nothing else of the program, so a rule that changes
@@ -295,4 +297,5 @@ to put before a heavy command, `menisk run --` by default.
   logo are in `logo.svg`, which is also the icon of the tab and cannot read the theme.
 - The area of a cube is the memory of its command. The hundred cubes on the balance are measured, the commands
   elsewhere are made up, and the page says so.
-- `tests/site.test.ts` holds the three: the colours, the imports, and one link in the menu for every section.
+- `tests/site.test.ts` holds the rules: the colours, the imports, one link in the menu for every section, and every doc
+  rendered with its links resolved.
