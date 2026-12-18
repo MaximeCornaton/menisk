@@ -23,7 +23,7 @@ export const fr: Text = {
   hero: {
     title: (machine) => `Votre ${machine} a #.\nVos *agents IA* ne le savent pas.`,
     lead: "Menisk pèse chaque commande et la lance quand il y a la place. Sinon, elle attend.",
-    where: "Pour Claude Code et Codex, sur macOS et Linux.",
+    where: "Pour Claude Code, Codex, Gemini CLI et Copilot CLI, sur macOS et Linux.",
     notYet: "Pas encore sur Windows.",
   },
   how: {
@@ -39,7 +39,7 @@ export const fr: Text = {
     steps: [
       [
         "L’agent demande",
-        "Claude Code appelle Menisk avant chaque commande. C’est une ligne dans ses réglages.",
+        "Votre agent appelle Menisk avant chaque commande. C’est une ligne dans ses réglages.",
       ],
       [
         "Menisk l’oriente",
@@ -67,9 +67,10 @@ export const fr: Text = {
     large: (jobs) => `pour les grosses, ${jobs} à la fois`,
   },
   hood: {
+    agentTool: "Votre agent",
     title: "Sous le capot.",
-    lead: "Menisk se branche sur une ligne de vos réglages Claude Code. Voici une commande, de votre agent jusqu’à son résultat.",
-    claude: "une ligne dans ses réglages",
+    lead: "Menisk se branche sur une ligne des réglages de votre agent. Voici une commande, de votre agent jusqu’à son résultat.",
+    claude: "Claude Code, Codex, Gemini, Copilot",
     menisk: "un programme, rien en arrière-plan",
     machine: "Votre machine",
     systems: "Mac ou Linux",
@@ -84,7 +85,7 @@ export const fr: Text = {
     steps: [
       [
         "avant de partir",
-        "Claude Code montre d’abord chaque commande au hook. Ça prend 15 à 40 millièmes de seconde.",
+        "Votre agent montre d’abord chaque commande au hook. Ça prend 15 à 40 millièmes de seconde.",
       ],
       [
         "trop grosse\u00a0: la file",
@@ -118,7 +119,10 @@ export const fr: Text = {
     title: "Installez-le.",
     lead: "Pas de compte, rien d’autre à installer avant. Voici ce qu’il affiche.",
     facts: [
-      ["Il ajoute une ligne", "à vos réglages Claude Code. Rien d’autre n’est touché."],
+      [
+        "Il ajoute une ligne",
+        "aux réglages de chaque agent qu’il trouve. Rien d’autre n’est touché.",
+      ],
       ["Rien ne tourne en arrière-plan.", "Chaque commande regarde la file, puis s’en va."],
       ["Rien ne sort de votre machine.", "Ni chiffre, ni nom, ni commande."],
     ],
