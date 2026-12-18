@@ -2,6 +2,15 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+One terminal design for every command.
+
+- `status`, `history`, `explain`, `tokens`, `install`, `uninstall`, `update` and `help` share one look: a summary line first, sections, aligned tables that fit the window, colour only where it means something. Through a pipe the same facts come as plain text with one lowercase header line.
+- `status` names the session of a job (its name when the agent has one, `pid N` otherwise) and its project, and shows `~` before the memory a waiting job is expected to need. The RAN and WAITED columns of `status` become one, TIME. `history` no longer shows the highest peak in its table; it stays in `--json`.
+- The line an agent reads while it waits is one short line: `menisk: waiting, place 1 of 3 in the large jobs, needs about 4.0 GB`.
+- `--json` keeps every field. The `notice` of `status --json` is now written like the other messages (capitalised, `~` for the home).
+
 ## v0.3.0
 
 Updating.

@@ -5,18 +5,22 @@ import { UsageStore } from "../adapters/usage-store.ts";
 import { indexTranscripts } from "../app/index-transcripts.ts";
 import { SPLITS, type Split, type TokenReport, tokenReport } from "../app/token-report.ts";
 import { totalCost } from "../domain/prices.ts";
-import type { Usage } from "../domain/usage.ts";
 import { positive } from "./arguments.ts";
+import type { HelpEntry } from "./help-entry.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { b, type Doc, type Report, v } from "./terminal/blocks.ts";
 import { UsageError } from "./usage-error.ts";
 
 const DAY = 86_400_000;
 const SPLIT_NAMES = Object.keys(SPLITS);
 
-export const TOKENS_HELP = `menisk tokens [--days 7] [--by ${SPLIT_NAMES.join("|")}] [--top 10] [--json]
-  What Claude Code consumed on this machine, in dollars at API prices.`;
+export const TOKENS_HELP: HelpEntry = {
+  name: "tokens",
+  about: "What Claude Code consumed on this machine, in dollars at API prices.",
+  options: `--days 7  --by ${SPLIT_NAMES.join("|")}  --top 10  --json`,
+};
 
-export function tokens(args: string[]): string {
+export function tokens(args: string[]): Report {
   const { values } = parseArgs({
     args,
     options: {
@@ -35,7 +39,7 @@ export function tokens(args: string[]): string {
   try {
     indexTranscripts(join(CLAUDE_CODE.folder(), "projects"), store);
     const report = tokenReport(store, Date.now() - days * DAY, split);
-    return values.json ? JSON.stringify(report) : render(report, { days, split, top });
+    return { doc: tokensDoc(report, { days, split, top }), json: report };
   } finally {
     store.close();
   }
@@ -43,39 +47,83 @@ export function tokens(args: string[]): string {
 
 const isSplit = (value: string): value is Split => Object.hasOwn(SPLITS, value);
 
-export function render(
+export function tokensDoc(
   { total, groups }: TokenReport,
   { days, split, top }: { days: number; split: Split; top: number },
-): string {
-  if (!total) return `No call in the last ${days} days.`;
+): Doc {
+  if (!total) return [b.summary([`No call in the last ${days} days.`])];
   const cost = totalCost(total.cost);
-  const share = (part: number) => (cost > 0 ? `${Math.round((100 * part) / cost)}%` : "0%");
+  const share = (part: number) => v.percent(part, cost);
   const { cacheRead, cacheWrite, output, input } = total.cost;
-  const lines = [
-    `Last ${days} days: ${dollars(cost)} at API prices, ${total.calls} calls, ${thousands(total.context)} tokens read per call`,
-    `  cache read ${share(cacheRead)}, cache write ${share(cacheWrite)}, output ${share(output)}, input ${share(input)}`,
-    `  paid again: ${dollars(total.rebuilt.expired)} after an expired cache, ${dollars(total.rebuilt.changed)} after a changed context`,
+  const again = (usage: { rebuilt: { expired: number; changed: number } }) =>
+    usage.rebuilt.expired + usage.rebuilt.changed;
+  const column = split.toUpperCase();
+  return [
+    b.summary([v.money(cost), ` at API prices in the last ${days} days.`]),
+    b.facts([
+      {
+        label: "Calls",
+        text: [v.count(total.calls), ", reading ", v.tokens(total.context), " tokens each"],
+      },
+      {
+        label: "Split",
+        text: [
+          "cache read ",
+          share(cacheRead),
+          ", cache write ",
+          share(cacheWrite),
+          ", output ",
+          share(output),
+          ", input ",
+          share(input),
+        ],
+      },
+      {
+        label: "Paid again",
+        text: [
+          v.money(again(total)),
+          ": ",
+          v.money(total.rebuilt.expired),
+          " after an expired cache, ",
+          v.money(total.rebuilt.changed),
+          " after a changed context",
+        ],
+      },
+    ]),
+    ...(total.unpriced > 0
+      ? [
+          b.warning([
+            v.count(total.unpriced),
+            " calls have no known price and are not in these amounts.",
+          ]),
+        ]
+      : []),
+    b.section(`By ${split}`),
+    b.table(
+      [
+        { head: "COST", key: "cost", of: "money" },
+        { head: "CALLS", key: "calls", of: "count" },
+        { head: "CONTEXT", key: "context", of: "tokens", drop: 1 },
+        { head: "PAID AGAIN", key: "again", of: "money", drop: 2 },
+        { head: column, key: split, of: "text", flex: true },
+      ],
+      groups
+        .slice(0, top)
+        .map(({ key, label, usage }) => [
+          v.money(totalCost(usage.cost)),
+          v.count(usage.calls),
+          v.tokens(usage.context),
+          v.money(again(usage)),
+          label === key ? v.id(label) : v.text(label),
+        ]),
+    ),
+    ...(groups.length > top
+      ? [
+          b.legend([
+            `${groups.length - top} more: `,
+            v.name(`menisk tokens --by ${split} --top ${groups.length}`),
+          ]),
+        ]
+      : []),
   ];
-  if (total.unpriced > 0) {
-    lines.push(`  ${total.unpriced} calls have no known price and are not in these amounts`);
-  }
-  lines.push("", row("COST", "CALLS", "CONTEXT", "PAID AGAIN", split.toUpperCase()));
-  for (const { label, usage } of groups.slice(0, top)) lines.push(groupRow(label, usage));
-  if (groups.length > top) lines.push(`... ${groups.length - top} more (--top)`);
-  return lines.join("\n");
 }
-
-function groupRow(label: string, usage: Usage): string {
-  return row(
-    dollars(totalCost(usage.cost)),
-    String(usage.calls),
-    thousands(usage.context),
-    dollars(usage.rebuilt.expired + usage.rebuilt.changed),
-    label.slice(0, 60),
-  );
-}
-
-const row = (cost: string, calls: string, context: string, again: string, label: string) =>
-  `${cost.padStart(9)} ${calls.padStart(7)} ${context.padStart(8)} ${again.padStart(11)}  ${label}`;
-const dollars = (amount: number) => `$${amount.toFixed(amount < 100 ? 2 : 0)}`;
-const thousands = (amount: number) => `${Math.round(amount / 1000)}k`;

@@ -5,13 +5,16 @@ import { QueueStore } from "../adapters/queue-store.ts";
 import { runJob } from "../app/run-job.ts";
 import { sessionOf } from "../domain/session.ts";
 import { minutes, positive, splitCommand } from "./arguments.ts";
+import type { HelpEntry } from "./help-entry.ts";
 import { machineRules } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { waitLine } from "./wait-line.ts";
 
-export const RUN_HELP = `menisk run [--cost GB] [--timeout MIN] [--priority] [--allow-refused] [--fresh]
-           -- <command...>
-  Runs a command when the machine has room for it. Its input, output and exit code pass through.
-  --fresh runs a check again even when it has passed on the same content.`;
+export const RUN_HELP: HelpEntry = {
+  name: "run",
+  about: "Run a command when the machine has room for it.",
+  options: "--cost GB  --timeout MIN  --priority  --allow-refused  --fresh  -- <command...>",
+};
 
 export async function run(args: string[]): Promise<number> {
   const { options, command } = splitCommand(args);
@@ -41,7 +44,7 @@ export async function run(args: string[]): Promise<number> {
   const store = new QueueStore(meniskFile("queue.db"));
   try {
     const say = (text: string) => console.error(`menisk: ${text}`);
-    return await runJob(request, { rules, store, stopped, say });
+    return await runJob(request, { rules, store, stopped, say, describe: waitLine });
   } finally {
     store.close();
   }

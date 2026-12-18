@@ -140,10 +140,10 @@ describe("menisk history", () => {
   test("answers in text a person reads", async () => {
     await run(...sh("exit 0"));
     const { output } = await machine.result(machine.menisk("history"));
-    expect(output).toContain("Last 24 hours: 1 commands ran, 0 not run because they had passed");
-    expect(output).toContain("waited 0:00 in the median");
-    expect(output).toMatch(/LANE\s+RUNS\s+WAIT 50%/);
-    expect(output).toMatch(/plain\s+1/);
+    expect(output).toStartWith("Last 24 hours: 1 commands ran.\n");
+    expect(output).toContain("Wait: half waited 0s or less, 9 in 10 waited 0s or less");
+    expect(output).toContain("lane runs passes wait slow ran estimate peak under saved");
+    expect(output).toMatch(/^plain 1 /m);
   });
 
   test("tells what the passes saved and how long they waited, in machine time", async () => {
@@ -151,10 +151,8 @@ describe("menisk history", () => {
     await run(...check);
     await run(...check);
     const { output } = await machine.result(machine.menisk("history"));
-    expect(output).toMatch(
-      /1 not run because they had passed, about \d+:\d\d of machine time saved/,
-    );
-    expect(output).toContain("passes answered after 0:00 in the median");
+    expect(output).toMatch(/1 more passed without running \(about \d+[sm][^)]* saved\)/);
+    expect(output).toContain("Passes: answered in 0s for half, 0s for 9 in 10");
   });
 
   test("--days reaches back as far as asked, and no farther", async () => {

@@ -3,9 +3,9 @@ import { readRuns } from "../adapters/queue-store.ts";
 import { type HeavyCommand, heavyCommands } from "../app/heavy-commands.ts";
 import { isRefused } from "../domain/rule.ts";
 import type { SimpleCommand } from "../domain/shell-line.ts";
-import { gigabytes } from "./format.ts";
 import { machineRules } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { size } from "./terminal/values.ts";
 
 /** Enough to recognise a command its caller has just written. */
 const SHOWN = 60;
@@ -23,5 +23,5 @@ function render({ words, rule, estimate }: HeavyCommand, caller: string): string
   const line = words.join(" ");
   const command = line.length > SHOWN ? `${line.slice(0, SHOWN)}...` : line;
   if (isRefused(rule, false)) return `\`${command}\` is refused: ${rule.why}`;
-  return `\`${command}\` needs ${gigabytes(estimate.cost)}: put ${caller} before it`;
+  return `\`${command}\` needs ${size(estimate.cost, "person")}: put ${caller} before it`;
 }

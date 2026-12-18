@@ -6,13 +6,35 @@
 // It imports nothing itself, and each command loads its own code only: `menisk hook` runs before
 // every Bash command of every agent.
 
+import type { Report } from "./terminal/blocks.ts";
+
 /** A command gives its exit code. */
 type Command = (args: string[]) => number | Promise<number>;
 
+/** Where the output goes, read once, for the commands that print for a person or a pipe. */
+async function terminalFor(args: string[]) {
+  const { homedir } = await import("node:os");
+  const { terminalOf } = await import("./terminal/terminal.ts");
+  const { LC_ALL, LC_CTYPE, LANG, TERM, NO_COLOR } = process.env;
+  // After "--" come the words of another command, which may hold a --json of its own.
+  const own = args.includes("--") ? args.slice(0, args.indexOf("--")) : args;
+  return terminalOf({
+    tty: process.stdout.isTTY === true,
+    columns: process.stdout.columns,
+    plain: Boolean(NO_COLOR) || TERM === "dumb",
+    unicode: /utf-?8/i.test(LC_ALL || LC_CTYPE || LANG || ""),
+    json: own.includes("--json"),
+    home: homedir(),
+  });
+}
+
+type Terminal = Awaited<ReturnType<typeof terminalFor>>;
+
 const printed =
-  (text: (args: string[]) => string | Promise<string>): Command =>
+  (report: (args: string[], terminal: Terminal) => Report | Promise<Report>): Command =>
   async (args) => {
-    console.log(await text(args));
+    const terminal = await terminalFor(args);
+    console.log(terminal.print(await report(args, terminal)));
     return 0;
   };
 
@@ -26,10 +48,19 @@ const COMMANDS: Record<string, Load> = {
   explain: async () => printed((await import("./explain.ts")).explain),
   tokens: async () => printed((await import("./tokens.ts")).tokens),
   hook: async () => (await import("./hook.ts")).hook,
-  install: async () => printed((await import("./install.ts")).install),
-  update: async () => (await import("./update.ts")).update,
-  uninstall: async () => printed((await import("./uninstall.ts")).uninstall),
-  "--version": async () => printed(async () => (await import("./version.ts")).programVersion()),
+  install: async () => {
+    const { install } = await import("./install.ts");
+    return printed((args) => install(args));
+  },
+  update: async () => {
+    const { update } = await import("./update.ts");
+    return async (args) => update(args, await terminalFor(args));
+  },
+  uninstall: async () => {
+    const { uninstall } = await import("./uninstall.ts");
+    return printed((args) => uninstall(args));
+  },
+  "--version": async () => printed((await import("./version.ts")).programVersion),
   help,
   "--help": help,
 };
@@ -46,6 +77,3 @@ try {
   console.error(`menisk: ${error.message}`);
   process.exitCode = 2;
 }
-
-// A module, for its top-level await.
-export {};

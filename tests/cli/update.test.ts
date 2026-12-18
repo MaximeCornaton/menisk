@@ -123,7 +123,7 @@ describe("menisk update", () => {
     const { output, errors, code } = await update();
     expect([errors, code]).toEqual(["", 0]);
     expect(output.split("\n")).toEqual([
-      `Updating menisk: ${version} -> ${NEWER}`,
+      `Updating menisk from ${version} to ${NEWER}.`,
       expect.stringMatching(
         new RegExp(
           `^menisk ${NEWER.replaceAll(".", "\\.")} \\((darwin|linux) (arm64|x64), checksum verified\\) is in ~/\\.local/bin$`,
@@ -219,7 +219,7 @@ describe("menisk update", () => {
   test("a script that is not the installer is never run", async () => {
     writeFileSync(join(release, "install.sh"), "#!/bin/sh\ntouch $HOME/ran\n");
     const { output, errors, code } = await update();
-    expect([output, code]).toEqual([`Updating menisk: ${version} -> ${NEWER}\n`, 2]);
+    expect([output, code]).toEqual([`Updating menisk from ${version} to ${NEWER}.\n`, 2]);
     expect(errors).toContain("is not the script Menisk runs: nothing was run");
     expect(existsSync(join(home, "ran"))).toBe(false);
     writeFileSync(join(release, "install.sh"), '<html>not found</html>\nmain "$@"\n');

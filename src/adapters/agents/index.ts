@@ -21,3 +21,12 @@ export function askedBy(
   }
   return undefined;
 }
+
+/** What an agent calls the session of this pid, when one of them knows. Never throws. */
+export function sessionName(pid: number, agents: readonly Agent[] = AGENTS): string | undefined {
+  for (const agent of agents) {
+    const name = agent.sessionName?.(pid);
+    if (name) return name;
+  }
+  return undefined;
+}

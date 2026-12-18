@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { docIn, PAGES } from "../site/text/docs/index.ts";
 import type { Block } from "../site/text/docs/types.ts";
-import { help } from "../src/cli/help.ts";
+import { HELP_GROUPS, help } from "../src/cli/help.ts";
+import { atTerminal } from "./terminal.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
@@ -74,8 +75,15 @@ describe("docs", () => {
 
   // What `menisk help` shows is what the guide teaches: a command or an option added to one is missing from the other.
   test("every command and option of `menisk help` is in both guides and in docs/usage.md", () => {
-    const shown = help();
-    const commands = [...shown.matchAll(/^menisk (--?[a-z]+|[a-z]+)/gm)].map((one) => one[1] ?? "");
+    const shown = atTerminal(help(), { columns: 120, plain: true });
+    // What the page says of the two it does not list: the hook, which the agents call, and the version.
+    expect(shown).toContain("menisk hook");
+    expect(shown).toContain("menisk --version");
+    const commands = [
+      ...HELP_GROUPS.flatMap(({ entries }) => entries.map(({ name }) => name)),
+      "hook",
+      "--version",
+    ];
     const options = [...shown.matchAll(/--[a-z][a-z-]*/g)].map((one) => one[0]);
     const values = [...shown.matchAll(/--by ([a-z|]+)/g)].flatMap((one) =>
       (one[1] ?? "").split("|"),

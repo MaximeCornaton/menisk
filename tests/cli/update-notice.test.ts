@@ -51,7 +51,9 @@ async function atTerminal(env: Record<string, string> = {}, ...args: string[]) {
   });
   await child.exited;
   await Bun.sleep(20);
-  return { output: output.replaceAll("\r\n", "\n") };
+  // What a person reads: the words, whatever colour they come in.
+  const colours = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
+  return { output: output.replaceAll("\r\n", "\n").replace(colours, "") };
 }
 
 /** The same through pipes, as an agent runs it. */

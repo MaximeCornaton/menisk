@@ -1,0 +1,126 @@
+/**
+ * The whole vocabulary of what Menisk prints. A command builds a `Doc` from its data and returns it: it never
+ * pads, colours, shortens or chooses a unit. The two renderers (`person.ts`, `pipe.ts`) write each block and
+ * each kind of value, once.
+ */
+
+/** A fact with a unit, or a thing with a look of its own. Each renderer knows how to write each kind. */
+export type Value =
+  | { t: "text"; v: string }
+  /** Something the person types: a command, a flag. */
+  | { t: "name"; v: string }
+  | { t: "duration"; ms: number }
+  /** `expected`: what a waiting job is expected to need, not measured yet. */
+  | { t: "size"; gb: number; expected: boolean }
+  | { t: "money"; usd: number }
+  | { t: "count"; n: number }
+  /** A number of tokens: 142000 reads 142k. */
+  | { t: "tokens"; n: number }
+  | { t: "minutes"; n: number }
+  | { t: "percent"; n: number; of: number }
+  /** A shell command: a long one is cut in the middle, where the end still tells it. */
+  | { t: "command"; line: string }
+  /** Shown as the name of the project; its parent is added only where two share a name. */
+  | { t: "folder"; path: string }
+  /** Shown with `~` for the home. */
+  | { t: "path"; path: string }
+  /** An identifier, cut short for a person. */
+  | { t: "id"; v: string }
+  /** `name` is what the agent calls it, when Menisk can know. */
+  | { t: "session"; pid: number; name: string | undefined }
+  | { t: "state"; is: "running" | "waiting" | "priority"; place: number }
+  /** No value: a dash. */
+  | { t: "none" };
+
+export type Kind = Value["t"];
+
+/** Prose with typed values inside: `["needs about ", v.size(4)]`. */
+export type Inline = readonly (string | Value)[];
+
+export interface Column {
+  /** The head for a person. */
+  head: string;
+  /** The head in a pipe: one lowercase word. */
+  key: string;
+  /** The kind of every cell, which decides alignment. */
+  of: Kind;
+  /** Takes the room that is left; at most one for a table. */
+  flex?: boolean;
+  /** Leaves when the line is too wide: the higher the number, the sooner. */
+  drop?: number;
+}
+
+export type Row = readonly Value[];
+
+export interface Fact {
+  /** A label is dim text, or a value (a name) in its own look. */
+  label: string | Value;
+  text: Inline;
+  /** A mark before the label: done, or needs attention. */
+  mark?: "done" | "attention";
+  /** Lines below, dim, under the text. */
+  detail?: readonly Inline[];
+}
+
+export type Block =
+  /** The first line: the answer. */
+  | { kind: "summary"; text: Inline; tone: "plain" | "good" }
+  /** A heading: what follows belongs to it. */
+  | { kind: "section"; title: string; aside: Inline }
+  /** Aligned labels and their text. */
+  | { kind: "facts"; rows: readonly Fact[] }
+  | { kind: "table"; columns: readonly Column[]; rows: readonly Row[] }
+  /** Secondary, dim. */
+  | { kind: "note"; text: Inline }
+  /** Needs attention; it sticks to the summary above it. */
+  | { kind: "warning"; text: Inline }
+  /** Explains a column or a sign. A pipe leaves it out: an agent reads the heads. */
+  | { kind: "legend"; text: Inline };
+
+export type Doc = readonly Block[];
+
+/** What a command that prints gives back: the text, and the same data for `--json` when it has one. */
+export interface Report {
+  doc: Doc;
+  json?: unknown;
+}
+
+/** The kinds of value, as builders: a command reads as data. */
+export const v = {
+  text: (text: string): Value => ({ t: "text", v: text }),
+  name: (text: string): Value => ({ t: "name", v: text }),
+  duration: (ms: number): Value => ({ t: "duration", ms }),
+  size: (gb: number): Value => ({ t: "size", gb, expected: false }),
+  expected: (gb: number): Value => ({ t: "size", gb, expected: true }),
+  money: (usd: number): Value => ({ t: "money", usd }),
+  count: (n: number): Value => ({ t: "count", n }),
+  tokens: (n: number): Value => ({ t: "tokens", n }),
+  minutes: (n: number): Value => ({ t: "minutes", n }),
+  percent: (n: number, of: number): Value => ({ t: "percent", n, of }),
+  command: (line: string): Value => ({ t: "command", line }),
+  folder: (path: string): Value => ({ t: "folder", path }),
+  path: (path: string): Value => ({ t: "path", path }),
+  id: (text: string): Value => ({ t: "id", v: text }),
+  session: (pid: number, name?: string): Value => ({ t: "session", pid, name }),
+  state: (is: "running" | "waiting" | "priority", place = 0): Value => ({ t: "state", is, place }),
+  none: (): Value => ({ t: "none" }),
+};
+
+/** The blocks, as builders. */
+export const b = {
+  summary: (text: Inline, tone: "plain" | "good" = "plain"): Block => ({
+    kind: "summary",
+    text,
+    tone,
+  }),
+  section: (title: string, aside: Inline = []): Block => ({ kind: "section", title, aside }),
+  facts: (rows: readonly Fact[]): Block => ({ kind: "facts", rows }),
+  table: (columns: readonly Column[], rows: readonly Row[]): Block => ({
+    kind: "table",
+    columns,
+    rows,
+  }),
+  note: (text: Inline): Block => ({ kind: "note", text }),
+  warning: (text: Inline): Block => ({ kind: "warning", text }),
+  legend: (text: Inline): Block => ({ kind: "legend", text }),
+};

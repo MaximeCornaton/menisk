@@ -4,9 +4,6 @@ import { isDirect, withoutWrappers } from "../domain/command-line.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { simpleCommands } from "../domain/shell-line.ts";
 
-export const HOOK_HELP = `menisk hook
-  For each coding agent, before each shell command: refuses one that must go through the queue.`;
-
 /**
  * The agent is the one that recognises what it was sent, never a flag: each speaks in its own words, and
  * is answered in them. Anything else passes in silence (exit 0, nothing on stdout), as a failure does: the
