@@ -35,6 +35,8 @@ export interface JobRequest {
 
 export interface Queue extends Waiting {
   rules: readonly Rule[];
+  /** A time limit, in the units of whoever reads it. */
+  minutes: (minutes: number) => string;
 }
 
 /** Runs a command when the machine has room for it, and gives its exit code. */
@@ -73,7 +75,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     // No queue is possible here: in doubt, the work goes on.
     say(`${error.message}, so the command runs beside the queue`);
     const result = await supervise(launch(command, env), job.timeout, stopped);
-    return exitCodeOf(result, say, job.timeout, line);
+    return exitCodeOf(result, queue, job.timeout, line);
   }
   if (turn.outcome === "stopped") return STOPPED;
   if (turn.outcome === "passed") {
@@ -109,13 +111,14 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   if (turn.outcome === "started") {
     remember(store, remembered(job, turn, result, endedAt), say);
   }
-  return exitCodeOf(result, say, job.timeout, line);
+  return exitCodeOf(result, queue, job.timeout, line);
 }
 
-function exitCodeOf(result: Supervised, say: Queue["say"], minutes: number, line: string): number {
+function exitCodeOf(result: Supervised, queue: Queue, minutes: number, line: string): number {
+  const { say } = queue;
   if (result.end === "exited") return result.exitCode;
   if (result.end === "stopped") return STOPPED;
-  say(`stopped after ${minutes} min (--timeout allows more): ${line}`);
+  say(`stopped after ${queue.minutes(minutes)} (--timeout allows more): ${line}`);
   return TOO_LONG;
 }
 

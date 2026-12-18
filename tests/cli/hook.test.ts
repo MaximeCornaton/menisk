@@ -59,24 +59,24 @@ async function reasonFor(command: string): Promise<string> {
 
 test("a heavy command is refused, with what to put before it", async () => {
   expect(await reasonFor("git status && npx tsc --noEmit | tail -3")).toBe(
-    "`npx tsc --noEmit` needs 4.0 GB: put menisk run -- before it",
+    "`npx tsc --noEmit` needs 4.0GB: put menisk run -- before it",
   );
   const path = join(machine.home, ".menisk", "rules.json");
   writeFileSync(path, JSON.stringify({ caller: "/tools/heavy.sh", rules: RULES }));
   expect(await reasonFor("cd $W; npx tsc")).toBe(
-    "`npx tsc` needs 4.0 GB: put /tools/heavy.sh before it",
+    "`npx tsc` needs 4.0GB: put /tools/heavy.sh before it",
   );
 });
 
 test("nice and timeout do not hide it, and are left out of the answer", async () => {
   expect(await reasonFor("nice -n 5 timeout 600 npx tsc")).toBe(
-    "`npx tsc` needs 4.0 GB: put menisk run -- before it",
+    "`npx tsc` needs 4.0GB: put menisk run -- before it",
   );
 });
 
 test("one the queue refuses is refused with its reason, whatever it needs", async () => {
   expect(await reasonFor("bun test; npx tsc")).toBe(
-    "`bun test` is refused: reason\n`npx tsc` needs 4.0 GB: put menisk run -- before it",
+    "`bun test` is refused: reason\n`npx tsc` needs 4.0GB: put menisk run -- before it",
   );
 });
 
@@ -96,7 +96,7 @@ test.each([
 
 test("so does a command its own runs have measured small, and one inside a job", async () => {
   expect(await hook(call("npx tsc"), { MENISK_JOB: "1" })).toEqual(PASSED);
-  expect(await reasonFor("npx tsc")).toContain("4.0 GB");
+  expect(await reasonFor("npx tsc")).toContain("4.0GB");
   const store = new QueueStore(queue);
   const { task } = await knownCommand(["npx", "tsc"], machine.repository, []);
   for (let run = 0; run < 3; run++) store.saveRun(task, { peak: 0.5, passed: true });

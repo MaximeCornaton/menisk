@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { AGENTS, askedBy } from "../../src/adapters/agents/index.ts";
 import { hookByHand } from "../../src/cli/hook-words.ts";
+import { piped } from "../terminal.ts";
 import { MAIN } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -168,15 +169,14 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     folder();
     const { output, errors, code } = await menisk("install");
     expect([errors, code]).toEqual(["", 0]);
-    expect(output.split("\n")[0]).toStartWith(
-      `Added the Menisk hook to ~/${agent.folder}/${agent.file}`,
-    );
+    expect(output.split("\n")[0]).toBe("Added the Menisk hook to 1 coding agent.");
+    expect(output.split("\n")[1]).toEndWith(`: ~/${agent.folder}/${agent.file}`);
     const file = read();
     expect(file).toEqual(agent.installed(agent.lineIn(file)));
     expect(agent.lineIn(file)).toBe('"$HOME/.local/bin/menisk" hook || exit 0');
     // Run twice, nothing changes.
     const before = readFileSync(path(), "utf8");
-    expect((await menisk("install")).output).toContain("is already in");
+    expect((await menisk("install")).output).toContain("already there");
     expect(readFileSync(path(), "utf8")).toBe(before);
   });
 
@@ -186,7 +186,7 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     const old = JSON.stringify(agent.installed('"$HOME/.local/bin/menisk" hook || exit 1'));
     writeFileSync(path(), old);
     const { output } = await menisk("install");
-    expect(output.split("\n")[0]).toStartWith("Updated the Menisk hook in ");
+    expect(output.split("\n")[0]).toBe("Updated the Menisk hook in 1 coding agent.");
     expect(agent.lineIn(read())).toEndWith("hook || exit 0");
   });
 
@@ -200,8 +200,8 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     mkdirSync(dirname(path()), { recursive: true });
     writeFileSync(path(), "{ nope");
     const { output } = await menisk("install");
-    expect(output.split("\n")[0]).toContain("as it is, because it is not valid JSON.");
-    expect(output.split("\n")[0]).toContain(hookByHand(shapeOf()));
+    expect(output).toContain("  Left as it is, because it is not valid JSON.");
+    expect(output).toContain(`  To use the hook, add this to it by hand: ${hookByHand(shapeOf())}`);
     expect(readFileSync(path(), "utf8")).toBe("{ nope");
   });
 
@@ -210,14 +210,14 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     mkdirSync(dirname(path()), { recursive: true });
     writeFileSync(path(), JSON.stringify(agent.off.file));
     const { output } = await menisk("install");
-    expect(output.split("\n")[0]).toContain(`(${agent.off.setting}): it will not run`);
+    expect(output).toContain(`(${agent.off.setting}): it will not run`);
   });
 
   test("uninstall takes back its hook and nothing of the person's", async () => {
     folder();
     await menisk("install");
     const { output } = await menisk("uninstall");
-    expect(output.split("\n")[0]).toStartWith("Removed the Menisk hook from ~/");
+    expect(output.split("\n")[0]).toBe("Removed the Menisk hook from 1 coding agent.");
     if (agent.own) {
       // A file that install made is deleted whole, with no copy and no folder left behind it.
       expect(existsSync(path())).toBe(false);
@@ -318,7 +318,7 @@ describe("the folder of an agent follows the variable it documents", () => {
     const elsewhere = join(root, "elsewhere");
     mkdirSync(join(elsewhere, ".gemini"), { recursive: true });
     const { output } = await menisk("install", { GEMINI_CLI_HOME: elsewhere });
-    expect(output).toStartWith(`Added the Menisk hook to ${elsewhere}/.gemini/settings.json`);
+    expect(output).toContain(`Gemini CLI: ${elsewhere}/.gemini/settings.json`);
     expect(readdirSync(join(elsewhere, ".gemini"))).toEqual(["settings.json"]);
     expect(readdirSync(home)).toEqual([".local"]);
   });
@@ -354,9 +354,7 @@ describe("uninstall leaves nothing behind that Menisk made, and nothing of the p
     expect(readdirSync(hooks()).filter((name) => name.includes(".menisk-"))).toHaveLength(1);
     writeFileSync(join(hooks(), "hers.json"), "{}");
     const { output } = await menisk("uninstall");
-    expect(output.split("\n")[0]).toBe(
-      "Removed the Menisk hook from ~/.copilot/hooks/menisk.json.",
-    );
+    expect(output).toContain("GitHub Copilot CLI: ~/.copilot/hooks/menisk.json");
     expect(readdirSync(hooks())).toEqual(["hers.json"]);
   });
 
@@ -376,12 +374,16 @@ describe("no link on the way from the folder of an agent to its file", () => {
     symlinkSync(real, join(home, ".copilot", "hooks"));
     const { output } = await menisk("install");
     // The folder that is a link is the one named, and no file that is not there is asked for.
-    expect(output.split("\n")[0]).toStartWith(
-      "Left ~/.copilot/hooks as it is, because it is a link, so nothing was written through it. To use the hook, add this to a .json file in the folder ~/.copilot/hooks leads to by hand:",
+    expect(output).toContain("GitHub Copilot CLI: ~/.copilot/hooks");
+    expect(output).toContain(
+      "  Left as it is, because it is a link, so nothing was written through it.",
     );
-    expect(output.split("\n")[0]).not.toContain("menisk.json");
-    expect((await menisk("uninstall")).output.split("\n")[0]).toStartWith(
-      "Left ~/.copilot/hooks as it is, because it is a link",
+    expect(output).toContain(
+      "  To use the hook, add this to a .json file in the folder ~/.copilot/hooks leads to by hand: ",
+    );
+    expect(output).not.toContain("menisk.json");
+    expect((await menisk("uninstall")).output).toContain(
+      "  Left as it is, because it is a link, so nothing was written through it.",
     );
     expect(readdirSync(real)).toEqual([]);
   });
@@ -447,14 +449,14 @@ describe("a third agent is a file of agents/ and a line of its index", () => {
           : undefined,
       answer: (reason: string) => ({ no: reason }),
     };
-    expect(install([], [fake])).toContain(`Added the Menisk hook to ${folder}/rules.json`);
+    expect(piped(install([], [fake]))).toContain(`${folder}/rules.json`);
     const file = JSON.parse(readFileSync(join(folder, "rules.json"), "utf8"));
     expect(file.hooks.before[0].run).toEndWith("hook || exit 0");
     const asked = askedBy({ "made-up": "pnpm test" }, [fake, ...AGENTS]);
     expect(asked?.question).toEqual({ command: "pnpm test", cwd: "/" });
     expect(asked?.agent.answer("why")).toEqual({ no: "why" });
     expect(askedBy({ "made-up": "ls" })).toBeUndefined();
-    expect(uninstall([], [fake])).toContain("Removed the Menisk hook");
+    expect(piped(uninstall([], [fake]))).toContain("Removed the Menisk hook");
     expect(JSON.parse(readFileSync(join(folder, "rules.json"), "utf8"))).toEqual({});
   });
 });

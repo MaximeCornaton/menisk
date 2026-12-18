@@ -15,10 +15,11 @@ Check that it works:
     $ menisk --version
     menisk 0.3.0
     $ menisk status
-    small jobs, 10 at once, 3.0 GB together
-      empty
-    large jobs, 3 at once, 10.0 GB together
-      empty
+    Idle. Nothing runs and nothing waits.
+
+    Small jobs  up to 10 at once, 3.0 GB together
+
+    Large jobs  up to 3 at once, 10.0 GB together
 
 Menisk works on macOS (Apple silicon or Intel) and Linux (x64 or arm64).
 
@@ -98,41 +99,65 @@ When you need to, `menisk run` takes these options:
 ### See what runs
 
     $ menisk status
-    small jobs, 10 at once, 3.0 GB together
-      empty
-    large jobs, 3 at once, 10.0 GB together
-                RAN   WAITED    NEEDS     USES  SESSION  COMMAND
-      RUN      0:00     0:00   4.0 GB   0.0 GB    58573  sleep 3  [~/code]
+    1 running, 2 waiting.
 
-Small jobs and large jobs have their own lane. Each line is a command, with its session and its folder.
+    Small jobs  up to 10 at once, 3.0 GB together
+
+    Large jobs  1 running, 2 waiting, 3.7 GB used of 10.0 GB, 3 at once at most
+      STATE         TIME   MEMORY  PROJECT  SESSION          COMMAND
+      running     4m 42s   3.7 GB  api      api migration    bun run build && bun run…eporter=dot --bail
+      waiting 1  30m 08s  ~7.0 GB  web      fix flaky tests  bunx next build
+      waiting 2  30m 08s  ~2.5 GB  shop     pid 70112        bun install --frozen-lockfile
+
+    ~ is the memory a waiting job is expected to need.
+
+Small jobs and large jobs have their own lane. Each line is a command, with the project it runs in and the session that asked for it: the name the agent gives its session when it has one, `pid N` otherwise. A `~` before a size means Menisk expects it, it is not measured yet. Two projects with the same name show their parent folder too.
+
+One design for every command: at a terminal the output has colour, only where it means something (green running, yellow a warning, dim what is secondary), and fits the width of the window: a line is never wider than the window, a column that does not fit is dropped (SESSION first) and a long project, session or command is shortened with `…`. Through a pipe, as an agent reads it, the same facts come as plain text: one header line in lowercase words, one row per line, cells separated by a tab, the folder in full (`~` for the home) and no padding. What an agent reads on stderr (a waiting job, a refusal) uses the same units, `4.0GB` and `30min`. `NO_COLOR` turns the colour off, `--json` prints the same data for a program.
 
 ### Understand a command
 
     $ menisk explain -- pnpm type-check
-    class     type-check
-    why       a type-check loads a whole program in memory
-    estimate  4.0 GB, from its rule, not measured enough yet
-    lane      large
-    limit     30 min
-    pass      not kept
+    pnpm type-check goes to the large jobs and needs about 4.0 GB.
+
+      class   type-check
+      why     a type-check loads a whole program in memory
+      memory  about 4.0 GB, from its rule: not measured enough yet
+      lane    large jobs
+      limit   30 min
+      pass    not kept
 
 Nothing is run. If the estimate looks wrong, write a rule (next section).
 
 ### Look back
 
     $ menisk history
-    Last 24 hours: 3 commands ran, 0 not run because they had passed
-      waited 0:00 in the median, 0:00 for 9 in 10
-      no run needed more memory than expected
+    Last 24 hours: 18 commands ran.
 
-`--days` goes up to 7. The last line tells you whether the estimates were right.
+      Wait    half waited 0s or less, 9 in 10 waited 0s or less
+      Memory  no run needed more than the estimate
+
+    By lane
+      LANE   RUNS  WAIT  SLOW WAIT      RAN  ESTIMATE    PEAK  UNDER  SAVED
+      small     8    0s    15m 25s  10m 00s    0.2 GB  0.0 GB      -      -
+      large    10    0s         0s       0s    4.0 GB  0.0 GB      -      -
+
+    By class
+      ...the same columns, one line per class.
+
+`--days` goes up to 7. The Memory line tells you whether the estimates were right. Every unrounded figure, and the largest peaks, are in `menisk history --json`.
 
 ### Follow your tokens
 
     $ menisk tokens
-    Last 7 days: $0.22 at API prices, 6 calls, 55k tokens read per call
-      cache read 29%, cache write 27%, output 44%, input 0%
-      paid again: $0.00 after an expired cache, $0.00 after a changed context
+    $0.22 at API prices in the last 7 days.
+
+      Calls       6, reading 55k tokens each
+      Split       cache read 29%, cache write 27%, output 44%, input 0%
+      Paid again  $0.00 after an expired cache, $0.00 after a changed context
+
+    By session
+      ...one line per session: cost, calls, context, what was paid again.
 
 `--by` splits the total by `session`, `agent`, `type` or `model`. `--top` limits the lines. The figures are API prices, not your bill: on a subscription, they measure consumption.
 
@@ -183,7 +208,7 @@ No general rule does this: Menisk cannot know what else your check reads (genera
 ## Updating and removing
 
     $ menisk update
-    Updating menisk: 0.2.0 -> 0.3.0
+    Updating menisk from 0.2.0 to 0.3.0.
     menisk 0.3.0 (darwin arm64, checksum verified) is in ~/.local/bin
     ...
 

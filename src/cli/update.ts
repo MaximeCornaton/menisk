@@ -3,34 +3,48 @@ import { releaseOf } from "../adapters/release.ts";
 import { latestVersion } from "../app/latest-release.ts";
 import { isNewer } from "../domain/version.ts";
 import { noArguments } from "./arguments.ts";
+import type { HelpEntry } from "./help-entry.ts";
+import { b, type Doc } from "./terminal/blocks.ts";
+import { forAgent, type Terminal } from "./terminal/terminal.ts";
 import { versionNumber } from "./version.ts";
 
-export const UPDATE_HELP = `menisk update
-  Brings this machine to the latest release, as the install line does, or says it is there already.`;
+export const UPDATE_HELP: HelpEntry = {
+  name: "update",
+  about:
+    "Brings this machine to the latest release, as the install line does, or says it is there already.",
+};
 
 const WAIT = 15_000;
 
 /** Asks which version is the latest, and only when it is newer hands the installer of that release to the shell. */
-export async function update(args: string[]): Promise<number> {
+export async function update(args: string[], terminal: Terminal): Promise<number> {
+  const say = (doc: Doc) => console.log(terminal.render(doc));
   noArguments("update", args);
   if (!isPlacedProgram(INSTALLER, process.execPath)) {
     console.error(
-      `menisk: this program (${process.execPath}) is not the one the installer manages (${INSTALLER.placed()}): update it the way you installed it.`,
+      `menisk: ${forAgent(`this program (${process.execPath}) is not the one the installer manages (${INSTALLER.placed()}): update it the way you installed it.`)}`,
     );
     return 1;
   }
   const release = releaseOf(process.env);
   const latest = await latestVersion(release, WAIT);
   if (!isNewer(latest, versionNumber)) {
-    console.log(
+    say(
       isNewer(versionNumber, latest)
-        ? `menisk ${versionNumber} is ahead of the latest release (${latest}): nothing to update.`
-        : `menisk ${versionNumber} is the latest version.`,
+        ? [
+            b.summary([
+              `menisk ${versionNumber} is ahead of the latest release (${latest}): nothing to update.`,
+            ]),
+          ]
+        : [b.summary([`menisk ${versionNumber} is the latest version.`], "good")],
     );
     return 0;
   }
-  console.log(`Updating menisk: ${versionNumber} -> ${latest}`);
+  say([b.summary([`Updating menisk from ${versionNumber} to ${latest}.`])]);
   const code = await INSTALLER.run(await release.file(INSTALLER.asset, WAIT));
-  if (code !== 0) console.error("menisk: the installer stopped: what it printed above says why.");
-  return code === 0 ? 0 : 1;
+  if (code !== 0) {
+    console.error("menisk: the installer stopped: what it printed above says why.");
+    return 1;
+  }
+  return 0;
 }

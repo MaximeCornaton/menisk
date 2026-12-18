@@ -310,6 +310,20 @@ to put before a heavy command, `menisk run --` by default.
     that week, take general-purpose agents from $3,658 to $2,285. A replay assumes that a compacted agent needs no
     extra work: compare with `menisk tokens --by type`.
 
+## Terminal
+
+Every command answers with a `Report`: a `Doc` (a list of blocks of typed values) and, for `--json`, the data it came from. A command never pads, colours, shortens or chooses a unit. `src/cli/terminal/` does, and is the only place that may (`tests/architecture.test.ts` forbids `padStart`, `padEnd`, ANSI escapes, `toFixed` and `toLocale*` anywhere else in `src`).
+
+- `blocks.ts` is the vocabulary: summary, section, facts, table with typed columns, note, warning, legend. A value has a kind (duration, size, money, count, percent, command, folder, path, session, state, name, none), never a string already formatted.
+- `values.ts` is the one home of every unit and number format, in two modes: for a person (`4m 12s`, `4.0 GB`) and for a pipe (`4m12s`, `4.0GB`).
+- `person.ts` draws for a terminal: colour only as meaning, the width of the window, columns dropped in a declared order, a command shortened in its middle, `~` for the home, the name of a project with its parent folder only when two share a name.
+- `pipe.ts` draws for a program: plain text, no padding, no legend, one header line of lowercase words, a table row per line with its cells separated by a tab (the values hold spaces), the folder in full, as few tokens as possible. A legend only explains the look and never carries a fact, because a pipe drops it.
+- `width.ts` measures in cells (graphemes, East Asian wide letters and emoji take two) and cuts without ever splitting a grapheme. `cleaned` (in `values.ts`) takes every control character out of every value before either renderer sees it, so a session name taken from a conversation cannot write an escape sequence.
+- `forAgent` (in `terminal.ts`) draws one line the way the pipe does: every line an agent reads on stderr, the wait line and the refusal of the hook go through it, so their units are the ones of the pipe (`4.0GB`, `30min`).
+- `terminal.ts` reads the surroundings once (a terminal or not, its width, `NO_COLOR`, `--json`) and picks the renderer; `main.ts` calls it, nothing else does.
+
+The sessions shown by `menisk status` are named by the agent when it can say (`Agent.sessionName`, which for Claude Code reads `sessions/<pid>.json` in its folder, a file that is observed and not documented); when it cannot, the pid is shown. A name is shown only for a process proven to be the one that wrote the file (its program is the agent's and its start time, from `ps`, is the one the file records), and only to a person: `--json` and the pipe never read the files. The file is read only when it is a regular file of at most 64 KB. The line an agent reads while its command waits is built in `cli/wait-line.ts` and handed to the queue, which knows places and not units. Tests: `tests/cli/golden.test.ts` pins every command's blocks in the pipe, at 76 and 100 columns, with colour and with `NO_COLOR`.
+
 ## Working on Menisk
 
     bun install
