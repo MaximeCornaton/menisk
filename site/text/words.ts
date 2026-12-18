@@ -44,3 +44,10 @@ export function firstLanguage(): Language {
   if (chosen === "en" || chosen === "fr") return chosen;
   return navigator.language.startsWith("fr") ? "fr" : "en";
 }
+
+/** The same address in another language: /fr/ or /en/ in front of the docs, or alone for the home page. */
+export function addressIn(path: string, language: Language): string {
+  const found = path.match(/^(.*?\/)(?:(?:en|fr)\/)?((?:docs(?:\/[a-z-]+)?\/?)?)$/);
+  if (!found) return path;
+  return `${found[1]}${language}/${found[2] ?? ""}`;
+}

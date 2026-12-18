@@ -3,6 +3,7 @@ import { LIGHTS, lightNow, shine } from "../light.ts";
 import { docsAt, menu } from "../menu.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
 import { LANGUAGES, type Language, type Words } from "../text/words.ts";
+import { change } from "../transition.ts";
 import { homeOf } from "./header.ts";
 
 /** A link that stays on the site, and one that leaves it (the arrow is drawn by the page). */
@@ -48,13 +49,23 @@ function columns(words: Words): HTMLElement[] {
 export function showFooter(words: Words, note: string, speak: (language: Language) => void): void {
   const languages = Object.keys(LANGUAGES) as Language[];
   const names = languages.map((language) => LANGUAGES[language]);
-  offer(find("languages"), names, languages.indexOf(words.language), (index) => {
-    const language = languages[index];
-    if (language && language !== words.language) speak(language);
-  });
+  offer(
+    find("languages"),
+    names,
+    languages.indexOf(words.language),
+    (index) => {
+      const language = languages[index];
+      if (language && language !== words.language) speak(language);
+    },
+    (apply, button) => void change("language", apply, { from: button }),
+  );
   const lights = LIGHTS.map((light) => words.lights[light]);
-  offer(find("lights"), lights, LIGHTS.indexOf(lightNow()), (index) =>
-    shine(LIGHTS[index] ?? "system"),
+  offer(
+    find("lights"),
+    lights,
+    LIGHTS.indexOf(lightNow()),
+    (index) => shine(LIGHTS[index] ?? "system"),
+    (apply, button) => void change("theme", apply, { from: button }),
   );
   find("footer-links").replaceChildren(...columns(words));
   find("footer").textContent = note;

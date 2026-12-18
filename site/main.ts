@@ -1,4 +1,4 @@
-import { keep } from "./kept.ts";
+import { settle } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
 import { showFooter } from "./sections/footer.ts";
 import { showHeader } from "./sections/header.ts";
@@ -17,7 +17,7 @@ function speak(language: Language): void {
   for (const show of [showHeader, showHero, showHow, showMemory, showHood, showInstall])
     show(words);
   showFooter(words, words.footer, (chosen) => {
-    keep("language", chosen);
+    settle(chosen);
     speak(chosen);
   });
 }

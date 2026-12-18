@@ -14,12 +14,16 @@ export function make(name: string, ...content: (Node | string)[]): HTMLElement {
   return element;
 }
 
-/** Buttons of which one is pressed. Returns nothing: `then` hears the choice, the first one included. */
+/**
+ * Buttons of which one is pressed. `then` hears the choice, the first one included. A click goes through `around` (the
+ * choice is `apply`, `button` the one pressed), which lets it be made as a change of view; by default it is made at once.
+ */
 export function offer(
   box: HTMLElement,
   labels: readonly string[],
   chosen: number,
   then: (index: number) => void,
+  around: (apply: () => void, button: HTMLElement) => void = (apply) => apply(),
 ): void {
   const choose = (index: number) => {
     buttons.forEach((button, each) => {
@@ -30,7 +34,7 @@ export function offer(
   const buttons = labels.map((label, index) => {
     const button = make("button", label);
     button.setAttribute("type", "button");
-    button.addEventListener("click", () => choose(index));
+    button.addEventListener("click", () => around(() => choose(index), button));
     return button;
   });
   box.replaceChildren(...buttons);

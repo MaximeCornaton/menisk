@@ -819,15 +819,33 @@ footer p {
   flex-basis: 100%;
   opacity: 0.8;
 }
-.options button {
-  min-height: 40px;
-  padding-inline: var(--space-2);
-  font: var(--text-small);
+.options {
+  display: flex;
+  width: fit-content;
+  margin-top: var(--space-3);
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--round-2);
 }
-.options [aria-pressed="true"] {
+.options button {
+  min-height: 36px;
+  padding-inline: var(--space-3);
+  border-radius: var(--round-1);
+  font: var(--text-small);
+  color: var(--soft);
+  transition:
+    background-color var(--quick),
+    color var(--quick);
+}
+.options button:hover,
+.options button:focus-visible {
+  background: color-mix(in srgb, var(--ink) var(--hover-tint), transparent);
   color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 5px;
+}
+.options [aria-pressed="true"],
+.options [aria-pressed="true"]:hover {
+  background: var(--ink);
+  color: var(--paper);
 }
 
 /* The page of an address where nothing is */
@@ -996,9 +1014,22 @@ footer p {
   border-bottom: 2px solid var(--accent);
   font: var(--text-button);
   color: var(--ink);
+  transition: border-color var(--quick);
 }
 #install .guide::after {
   content: " \2192";
+  display: inline-block;
+  transition: translate var(--quick);
+}
+#install .guide:hover,
+#install .guide:focus-visible {
+  border-color: var(--brand);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #install .guide:hover::after,
+  #install .guide:focus-visible::after {
+    translate: 4px 0;
+  }
 }
 
 /* A link that leaves the site wears an arrow, wherever it stands */
@@ -1110,10 +1141,19 @@ footer .page {
     background-color var(--quick),
     color var(--quick);
 }
-#docs-switch a:hover {
+/* A segment never draws the line of the links of the menu: the pointer tints it */
+#docs-switch a,
+#docs-switch a:hover,
+#docs-switch a:focus-visible {
+  background-image: none;
+}
+#docs-switch a:hover,
+#docs-switch a:focus-visible {
+  background-color: color-mix(in srgb, var(--ink) var(--hover-tint), transparent);
   color: var(--ink);
 }
-#docs-switch a[aria-current] {
+#docs-switch a[aria-current],
+#docs-switch a[aria-current]:hover {
   background: var(--ink);
   color: var(--paper);
 }
@@ -1156,9 +1196,16 @@ footer .page {
   border-left: 2px solid var(--line);
   background:
     linear-gradient(var(--accent), var(--accent)) 0 0 / 2px calc(var(--read) * 100%) no-repeat;
-  transition: color var(--quick);
+  transition:
+    color var(--quick),
+    border-color var(--quick);
 }
 #docs-rail a:hover,
+#docs-rail a:focus-visible {
+  background-size: 2px calc(var(--read) * 100%);
+  border-left-color: var(--soft);
+  color: var(--ink);
+}
 #docs-rail a[aria-current] {
   color: var(--ink);
 }
@@ -1309,24 +1356,6 @@ footer .page {
 .steps li:last-child::after {
   content: none;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .steps li,
-  .cards li,
-  .commands .card,
-  .layers li {
-    transition:
-      translate var(--quick),
-      box-shadow var(--quick);
-  }
-  .steps li:hover,
-  .cards li:hover,
-  .commands .card:hover,
-  .layers li:hover {
-    translate: 0 -3px;
-    box-shadow: var(--shadow);
-  }
-}
-
 /* The layers: each rests on the one below, and the arrow says which way imports go */
 .layers {
   position: relative;
@@ -1466,7 +1495,11 @@ footer .page {
   border: 1px solid var(--line);
   border-radius: var(--round-2);
 }
+.more summary:hover {
+  background: color-mix(in srgb, var(--ink) var(--hover-tint), transparent);
+}
 .more summary {
+  transition: background-color var(--quick);
   padding: var(--space-3);
   font: var(--text-button);
   cursor: pointer;
@@ -1659,30 +1692,34 @@ header#top {
   }
 }
 
-/* From one doc to the other the page stays: the band keeps its place, its words cross, and the body slides */
-html[data-direction] #docs-opening {
-  view-transition-name: opening;
-}
-html[data-direction] #docs-switch a[aria-current] {
-  view-transition-name: pill;
-}
-::view-transition-group(pill) {
+/* The changes inside a page (site/transition.ts): each group moves with the time and the easing of the theme */
+::view-transition-group(*) {
   animation-duration: var(--page-time);
   animation-timing-function: var(--page-ease);
 }
-html[data-direction] #docs-body {
+/* The pressed segment of a switch is a part of its own: it glides from one segment to the other */
+html[data-change] #lights [aria-pressed="true"] {
+  view-transition-name: lights-pill;
+}
+html[data-change] #languages [aria-pressed="true"] {
+  view-transition-name: languages-pill;
+}
+html[data-change="doc"] #docs-switch a[aria-current] {
+  view-transition-name: pill;
+}
+
+/* A doc for the other: the band stays, its words cross, and the body slides the way the reader goes */
+html[data-change="doc"] #docs-opening {
+  view-transition-name: opening;
+}
+html[data-change="doc"] #docs-body {
   view-transition-name: body;
 }
-html[data-direction]::view-transition-old(root),
-html[data-direction]::view-transition-new(root),
+html[data-change="doc"]::view-transition-old(root),
+html[data-change="doc"]::view-transition-new(root),
 ::view-transition-group(opening),
 ::view-transition-group(body) {
   animation: none;
-}
-::view-transition-old(opening),
-::view-transition-new(opening) {
-  animation-duration: var(--page-time);
-  animation-timing-function: var(--page-ease);
 }
 html[data-direction="forward"]::view-transition-old(body) {
   animation: page-out var(--page-time) var(--page-ease) both;
@@ -1695,6 +1732,54 @@ html[data-direction="back"]::view-transition-old(body) {
 }
 html[data-direction="back"]::view-transition-new(body) {
   animation: page-in-back var(--page-time) var(--page-ease) both;
+}
+
+/* A theme: the new light grows from the switch that was pressed. The header and the glass are in the light too. */
+html[data-change="theme"] header#top,
+html[data-change="theme"] #scene,
+html[data-change="theme"] #docs-crest {
+  view-transition-name: none;
+}
+html[data-change="theme"]::view-transition-group(root) {
+  animation: none;
+}
+html[data-change="theme"]::view-transition-old(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-change="theme"]::view-transition-new(root) {
+  animation: reveal var(--page-time) var(--page-ease) both;
+  mix-blend-mode: normal;
+}
+@keyframes reveal {
+  from {
+    clip-path: circle(0 at var(--reveal-x) var(--reveal-y));
+  }
+  to {
+    clip-path: circle(var(--reveal-radius) at var(--reveal-x) var(--reveal-y));
+  }
+}
+
+/* A language: the words cross where they are, the new ones rising a little. Layout and scroll stay. */
+html[data-change="language"]::view-transition-group(root) {
+  animation: none;
+}
+html[data-change="language"]::view-transition-old(root) {
+  animation: words-out var(--page-time) var(--page-ease) both;
+}
+html[data-change="language"]::view-transition-new(root) {
+  animation: words-in var(--page-time) var(--page-ease) both;
+}
+@keyframes words-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes words-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--page-rise);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),

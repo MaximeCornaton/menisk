@@ -4,7 +4,7 @@ import { dirname, join, normalize } from "node:path";
 import { docsAt, menu } from "../site/menu.ts";
 import { simulate } from "../site/simulation.ts";
 import { en } from "../site/text/en.ts";
-import { wordsIn } from "../site/text/words.ts";
+import { addressIn, wordsIn } from "../site/text/words.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8" })
@@ -47,6 +47,21 @@ describe("site", () => {
       expect(words.install.guide).not.toBe("");
       expect(docsAt("../")).toBe("../docs/");
     }
+  });
+
+  test("every change of view goes through site/transition.ts", () => {
+    const calling = files.filter(
+      ({ name, source }) => name.endsWith(".ts") && source.includes("startViewTransition"),
+    );
+    expect(calling.map(({ name }) => name)).toEqual(["transition.ts"]);
+  });
+
+  test("an address is the same page in the other language", () => {
+    expect(addressIn("/", "fr")).toBe("/fr/");
+    expect(addressIn("/fr/", "en")).toBe("/en/");
+    expect(addressIn("/menisk/docs/", "fr")).toBe("/menisk/fr/docs/");
+    expect(addressIn("/menisk/fr/docs/architecture/", "en")).toBe("/menisk/en/docs/architecture/");
+    expect(addressIn("/en/docs", "fr")).toBe("/fr/docs");
   });
 
   test("its agents stay within the machine, and each of them gets its turn", () => {

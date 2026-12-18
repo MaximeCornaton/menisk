@@ -100,6 +100,7 @@
 
   /* How much of a hue tints the box of a remark */
   --tint: 12%;
+  --hover-tint: 7%;
   --crest-height: 230px;
   --switch-width: 340px;
   /* Where the link of the install stops: the waves above it show */
@@ -108,6 +109,7 @@
   --page-time: 0.42s;
   --page-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --page-shift: 36px;
+  --page-rise: 10px;
   --rail-width: 190px;
 
   --round-1: 9px;
