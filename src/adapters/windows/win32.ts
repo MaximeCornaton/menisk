@@ -12,6 +12,7 @@ import {
   pidsOf,
   privateBytes,
   RELATION_PROCESSOR_CORE,
+  whyNoHandle,
 } from "./parse.ts";
 
 const { i32, u32, u64, ptr } = FFIType;
@@ -27,6 +28,7 @@ const { symbols: kernel32 } = dlopen("kernel32.dll", {
   K32GetPerformanceInfo: { args: [ptr, u32], returns: i32 },
   GetLogicalProcessorInformationEx: { args: [u32, ptr, ptr], returns: i32 },
   GetCurrentProcess: { args: [], returns: u64 },
+  GetLastError: { args: [], returns: u32 },
   GetPriorityClass: { args: [u64], returns: u32 },
   SetPriorityClass: { args: [u64, u32], returns: i32 },
 });
@@ -42,19 +44,34 @@ const PROCESS_BASIC_INFORMATION_CLASS = 0;
 const LONGEST_PATH = 4096;
 const FIRST_LIST = 1024;
 
-/** Runs `use` on a process that lives and that this user may query; undefined for any other. */
-function withLive<T>(pid: number, use: (handle: bigint) => T): T | undefined {
-  if (pid <= 0) return undefined;
+/** What `OpenProcess` made of a pid: a handle, a process that is not ours to open, or no process. */
+type Opened = { handle: bigint } | "denied" | "gone";
+
+function open(pid: number): Opened {
+  if (pid <= 0) return "gone";
   const handle = BigInt(
     kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, pid),
   );
-  if (handle === 0n) return undefined;
+  if (handle !== 0n) return { handle };
+  // A process we may not open (elevated, another session) lives: only "no such process" means gone.
+  return whyNoHandle(kernel32.GetLastError());
+}
+
+/** Runs `use` on a process that lives and that this user may query; undefined for any other. */
+function withLive<T>(pid: number, use: (handle: bigint) => T): T | undefined {
+  const opened = open(pid);
+  if (opened === "denied" || opened === "gone") return undefined;
   try {
-    return hasEnded(kernel32.WaitForSingleObject(handle, 0)) ? undefined : use(handle);
+    return hasEnded(kernel32.WaitForSingleObject(opened.handle, 0))
+      ? undefined
+      : use(opened.handle);
   } finally {
-    kernel32.CloseHandle(handle);
+    kernel32.CloseHandle(opened.handle);
   }
 }
+
+/** True for a process that exists and cannot be opened: it lives, and nothing more of it can be read. */
+export const isDenied = (pid: number): boolean => open(pid) === "denied";
 
 /** The pid of every process, those that ended and still have a handle open included. */
 export function allPids(): number[] {
@@ -69,38 +86,45 @@ export function allPids(): number[] {
   }
 }
 
-/** Creation time as FILETIME, undefined for a process that has ended or is not ours to open. */
-export function creationTimeOf(pid: number): bigint | undefined {
-  return withLive(pid, (handle) => {
-    const [creation, exit, kernel, user] = [8, 8, 8, 8].map((size) => new Uint8Array(size)) as [
-      Uint8Array,
-      Uint8Array,
-      Uint8Array,
-      Uint8Array,
-    ];
-    return kernel32.GetProcessTimes(handle, creation, exit, kernel, user) === 0
-      ? undefined
-      : creationOf(creation);
-  });
+/** Creation time of an open process as FILETIME, undefined when Windows does not tell. */
+function creationOfHandle(handle: bigint): bigint | undefined {
+  const [creation, exit, kernel, user] = [8, 8, 8, 8].map((size) => new Uint8Array(size)) as [
+    Uint8Array,
+    Uint8Array,
+    Uint8Array,
+    Uint8Array,
+  ];
+  return kernel32.GetProcessTimes(handle, creation, exit, kernel, user) === 0
+    ? undefined
+    : creationOf(creation);
 }
 
-/** Undefined for a process that has ended; 0 when the parent it names cannot be vouched for. */
-export function parentOf(pid: number): number | undefined {
-  const born = creationTimeOf(pid);
-  if (born === undefined) return undefined;
-  const information = new Uint8Array(BASIC_INFORMATION.size);
-  const read = withLive(pid, (handle) =>
-    ntdll.NtQueryInformationProcess(
+/** Creation time as FILETIME, undefined for a process that has ended or is not ours to open. */
+export function creationTimeOf(pid: number): bigint | undefined {
+  return withLive(pid, creationOfHandle);
+}
+
+/** The parent a process names, whether it lives or not, with the time the process was created. One handle serves both. */
+export function namedParentOf(pid: number): { parent: number; born: bigint } | undefined {
+  return withLive(pid, (handle) => {
+    const born = creationOfHandle(handle);
+    const information = new Uint8Array(BASIC_INFORMATION.size);
+    const read = ntdll.NtQueryInformationProcess(
       handle,
       PROCESS_BASIC_INFORMATION_CLASS,
       information,
       information.length,
       null,
-    ),
-  );
-  if (read === undefined || read < 0) return undefined;
-  const parent = parentFrom(information);
-  return parentIfOlder(parent, creationTimeOf(parent), born);
+    );
+    return born === undefined || read < 0 ? undefined : { parent: parentFrom(information), born };
+  });
+}
+
+/** Undefined for a process that has ended; 0 when the parent it names cannot be vouched for. */
+export function parentOf(pid: number): number | undefined {
+  const named = namedParentOf(pid);
+  if (named === undefined) return undefined;
+  return parentIfOlder(named.parent, creationTimeOf(named.parent), named.born);
 }
 
 /** The file of its program, empty when Windows does not tell. */

@@ -60,6 +60,26 @@ export function parentIfOlder(
   return parentBorn !== undefined && parentBorn < born ? parent : 0;
 }
 
+/**
+ * A process created by a root that has ended: it names the pid of the root, it started after the root did,
+ * and no process holds that pid now (one that does is the creator of its children, never the root).
+ */
+export function outlivedRoot(
+  root: { pid: number; born: bigint },
+  holderBorn: bigint | undefined,
+  parent: number,
+  born: bigint,
+): boolean {
+  return holderBorn === undefined && parent === root.pid && born > root.born;
+}
+
+/** `OpenProcess` fails with this when the process exists and is not ours to open (an elevated one). */
+const ERROR_ACCESS_DENIED = 5;
+
+/** Why `OpenProcess` gave no handle (`GetLastError`): only "no such process" means it has ended. */
+export const whyNoHandle = (error: number): "denied" | "gone" =>
+  error === ERROR_ACCESS_DENIED ? "denied" : "gone";
+
 /** Private bytes: the commit charge of the process, in RAM or in the pagefile. */
 export function privateBytes(counters: Uint8Array): number {
   return Number(viewOf(counters).getBigUint64(MEMORY_COUNTERS.privateUsage, LITTLE_ENDIAN));

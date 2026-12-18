@@ -8,7 +8,9 @@ import {
   namedProcesses,
   processes,
   startTimes,
+  stillRuns,
   stopTree,
+  treeOf as treeOfCommand,
 } from "../../src/adapters/processes.ts";
 import { descendantsOf, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { bun, parentOf, SH, WAIT } from "../children.ts";
@@ -124,22 +126,30 @@ describe("what the system tells is what ps tells", () => {
 });
 
 describe("memoryOf", () => {
-  const HOLD_200_MB =
-    "globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1); await Bun.sleep(60_000);";
+  /** The root allocates 200 MB, has one idle child, and says "ready" once both are in place. */
+  const HOLDER = `Bun.spawn(${JSON.stringify(bun(WAIT))}, { stdout: "ignore" });
+    globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1);
+    console.log("ready");
+    ${WAIT}`;
 
   test("holds what the whole tree allocates, its root included", async () => {
-    // The root stays above the one that holds, so the memory is one level below it.
-    const root = start(parentOf(HOLD_200_MB));
-    const held = await until(() => {
-      const memory = memoryOf(processes(), root.pid);
-      return memory > 0.19 && memory;
-    });
-    // A bun holds some 200 MB of its own on Windows: what counts is that nothing is counted twice.
-    expect(held).toBeLessThan(1);
-    const [holder = 0] = treeOf(root.pid);
-    // An idle process has part of its memory trimmed or compressed (Windows, macOS): a bun alone holds some 70 MB.
-    expect(memoryOf(processes(), holder)).toBeGreaterThan(0.05);
-    await stopTree(identified(root), 1000);
+    // What an idle tree of the same shape holds on this system: a bun is some 70 MB, more on Windows.
+    const idle = start(parentOf(WAIT));
+    await until(() => treeOf(idle.pid).length === 1);
+    await Bun.sleep(500);
+    const baseline = memoryOf(processes(), idle.pid);
+
+    const holder = Bun.spawn(bun(HOLDER), { stdout: "pipe" });
+    started.push(holder);
+    // After the allocation, not before: the memory is measured when it is held.
+    await holder.stdout.getReader().read();
+    await until(() => treeOf(holder.pid).length === 1);
+    await Bun.sleep(500);
+    const held = memoryOf(processes(), holder.pid) - baseline;
+    // 200 MB is 0.195 GB: the root and its child are each counted once, and nothing else is.
+    expect(held).toBeGreaterThan(0.19);
+    expect(held).toBeLessThan(0.26);
+    await stopTree(identified(holder), 1000);
   });
 
   test("a process that is gone needs nothing", async () => {
@@ -148,6 +158,32 @@ describe("memoryOf", () => {
     expect(memoryOf(processes(), gone.pid)).toBe(0);
   });
 });
+
+// Windows closes only the first child with its parent: cmd and powershell are not libuv's, so what they
+// started breaks away from the job and lives on, with a parent that has ended.
+describe.skipIf(process.platform !== "win32")(
+  "a command that has ended and left processes behind",
+  () => {
+    test("still runs, and stopTree reaches what it left", async () => {
+      const root = start(
+        `Bun.spawn(["cmd", "/c", "powershell -NoProfile -Command Start-Sleep 60"], { stdout: "ignore" }); ${WAIT}`,
+      );
+      const [command = 0] = await until(() => {
+        const below = treeOf(root.pid);
+        return below.length >= 2 && below;
+      });
+      const sleeper = treeOf(command)[0] ?? 0;
+      const identity = identified({ pid: command } as Bun.Subprocess);
+      process.kill(root.pid);
+      await until(() => startTimes([command]).size === 0);
+      expect(stillRuns(identity)).toBe(true);
+      expect(treeOfCommand(identity)).toContain(sleeper);
+      await stopTree(identity, 1000);
+      expect(startTimes([sleeper]).size).toBe(0);
+      expect(stillRuns(identity)).toBe(false);
+    });
+  },
+);
 
 describe("stopTree", () => {
   test("stops every level", async () => {

@@ -143,7 +143,9 @@ A rule file that is wrong stops every job with a message that names the rule.
   the test suite (POSIX-only tests are skipped there). Its release job also compares the memory and the cores Menisk
   reads with what `Get-CimInstance` says, and the peak it records for a child that holds 500 MB. **Not tried**: a
   desktop Windows 10 or 11 with Claude Code running the hook, and what follows from it:
-  - `install.ps1` (Windows PowerShell 5.1 or 7, x64) puts `menisk.exe` in `%USERPROFILE%\.local\bin`, checked against
+  - `install.ps1` (Windows PowerShell 5.1 or 7, x64) puts `menisk.exe` in `.local\bin` of `%HOME%` when it is set (git
+    often sets it; Git Bash reads `$HOME` from it, and the hook line is `"$HOME/.local/bin/menisk"`), else of
+    `%USERPROFILE%`. The program is checked against
     `SHA256SUMS`, then runs `menisk install`. It prints how to add the folder to your PATH and does not change it.
   - The hook is the same line as everywhere. Claude Code on Windows runs its Bash tool and its shell-form hooks in Git
     Bash, so Git for Windows is needed; without it Claude Code has no Bash tool and the hook never fires. Whether Git Bash
@@ -151,8 +153,11 @@ A rule file that is wrong stops every job with a message that names the rule.
     Windows: their documentation does not say which shell runs it.
   - Memory of a process is its private bytes (commit charge), the pressure is the worse of what is left of the physical
     memory and of the commit limit (under a tenth is a warning, under a twentieth critical: judged, not measured).
-  - A command ends with the `menisk run` that started it: Windows closes the children of a process with it, so there is
-    no command left running beside the queue, as there can be on macOS and Linux. A command is stopped with
+  - Killing `menisk.exe` ends only the command it started: Windows closes the first child of a process with it, and
+    what that command started with another program (`cmd`, `powershell`) breaks away and lives on. Menisk follows it:
+    the place is held while the command or any process it created lives (found by the parent each process names, a link
+    taken only when the child is younger than its parent), and it is stopped with the command at the limit, as on
+    macOS and Linux. A chain broken by a process that has already ended is not followed. A command is stopped with
     `TerminateProcess` on each process of its tree (Windows has no gentler way for a process without a console), so TERM
     and KILL are the same, and a command stopped on request leaves no row in `menisk history`. After `cd /c/x` in Git
     Bash, only the general rules apply: that path is not mapped to `C:\x`.

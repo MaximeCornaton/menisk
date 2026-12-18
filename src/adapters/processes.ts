@@ -84,9 +84,9 @@ export function launch(command: readonly string[], env: Environment): Launched {
  * nothing when the process has ended, even if its pid is now the one of another.
  */
 export async function stopTree(root: ProcessIdentity, grace: number): Promise<void> {
-  const tree = [...below(root.pid), root.pid];
+  const tree = treeOf(root);
+  if (tree.length === 0) return;
   const born = startTimes(tree);
-  if (born.get(root.pid) !== root.born) return;
   const left = () => {
     const now = startTimes(tree);
     return tree.filter((pid) => now.has(pid) && now.get(pid) === born.get(pid));
@@ -99,6 +99,23 @@ export async function stopTree(root: ProcessIdentity, grace: number): Promise<vo
     "SIGKILL",
   );
 }
+
+/**
+ * Every process of a command that lives, the children before their parent: the command and what is below
+ * it, and what outlived the command when it ended (the system tells which, see `survivorsOf`). Empty when
+ * nothing of it lives, even if the pid of the command is now another process.
+ */
+export function treeOf(root: ProcessIdentity): number[] {
+  const lives = startTimes([root.pid]).get(root.pid) === root.born;
+  const survivors = lives ? [] : system.survivorsOf(root);
+  return [
+    ...survivors.flatMap((pid) => [...below(pid), pid]),
+    ...(lives ? [...below(root.pid), root.pid] : []),
+  ];
+}
+
+/** The command lives, or something it created does. */
+export const stillRuns = (root: ProcessIdentity): boolean => treeOf(root).length > 0;
 
 /** The children before their parent. */
 function below(pid: number): number[] {

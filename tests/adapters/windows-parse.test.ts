@@ -10,12 +10,14 @@ import {
   MEMORY_COUNTERS,
   machineOf,
   mayBeCut,
+  outlivedRoot,
   PERFORMANCE,
   parentFrom,
   parentIfOlder,
   pidsOf,
   privateBytes,
   programName,
+  whyNoHandle,
 } from "../../src/adapters/windows/parse.ts";
 import { pressureOfRoom, worstOf } from "../../src/domain/room.ts";
 import { sessionOf } from "../../src/domain/session.ts";
@@ -174,5 +176,40 @@ describe("the priority while a process is created", () => {
     expect(lowerThan(0x40)).toBeUndefined();
     expect(lowerThan(BELOW_NORMAL_PRIORITY_CLASS)).toBeUndefined();
     expect(lowerThan(0)).toBeUndefined();
+  });
+});
+
+describe("a process that Windows will not open", () => {
+  test("lives: only ERROR_INVALID_PARAMETER (no such pid) and the like mean it has ended", () => {
+    expect(whyNoHandle(5)).toBe("denied");
+    expect(whyNoHandle(87)).toBe("gone");
+    expect(whyNoHandle(0)).toBe("gone");
+  });
+
+  // The System process (pid 4) cannot be opened by a user: it lives, so the place of its like is never freed.
+  test.skipIf(process.platform !== "win32")("is told from a pid that nobody has", async () => {
+    const { system } = await import("../../src/adapters/system.ts");
+    expect(system.startOf(4)).toBeDefined();
+    expect(system.startOf(2 ** 22 - 4)).toBeUndefined();
+  });
+});
+
+describe("what outlived a root that has ended", () => {
+  const root = { pid: 100, born: 1000n };
+
+  test("is what it created, once the root's pid belongs to nobody", () => {
+    expect(outlivedRoot(root, undefined, 100, 1500n)).toBe(true);
+  });
+
+  test("is not a process that started before the root: the pid was another's then", () => {
+    expect(outlivedRoot(root, undefined, 100, 900n)).toBe(false);
+  });
+
+  test("is not the child of another process that holds the pid now: a pid given again", () => {
+    expect(outlivedRoot(root, 2000n, 100, 2500n)).toBe(false);
+  });
+
+  test("is not a child of another parent", () => {
+    expect(outlivedRoot(root, undefined, 101, 1500n)).toBe(false);
   });
 });

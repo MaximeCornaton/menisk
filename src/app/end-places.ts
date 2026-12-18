@@ -1,4 +1,4 @@
-import { startTimes, stopTree } from "../adapters/processes.ts";
+import { startTimes, stillRuns, stopTree } from "../adapters/processes.ts";
 import type { QueueStore, StoredJob } from "../adapters/queue-store.ts";
 import { type Alive, isFree, isLeftBehind, PATIENCE } from "../domain/end-of-place.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
@@ -28,5 +28,7 @@ function followed(store: QueueStore): { job: StoredJob; alive: Alive }[] {
     jobs.flatMap((job) => [job.pid, ...(job.command ? [job.command.pid] : [])]),
   );
   const lives = (one: ProcessIdentity | null) => one !== null && born.get(one.pid) === one.born;
-  return jobs.map((job) => ({ job, alive: { wrapper: lives(job), command: lives(job.command) } }));
+  // The command has not ended while a process it created lives, even if the command itself has.
+  const runs = (one: ProcessIdentity | null) => one !== null && (lives(one) || stillRuns(one));
+  return jobs.map((job) => ({ job, alive: { wrapper: lives(job), command: runs(job.command) } }));
 }

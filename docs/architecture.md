@@ -147,8 +147,24 @@ differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the
     (`domain/room.ts`: a tenth is a warning, a twentieth critical, judged). The commit limit is soft while the pagefile can
     grow. Hard page faults need performance counters and are not read.
   - A tree is stopped with `process.kill`, which ends a Windows process unconditionally (Node documents it for
-    `SIGINT`, `SIGTERM`, `SIGKILL`), children first by their parent links. Job objects are not used: Bun cannot start a
-    process suspended, and a job closed with its wrapper would kill the commands the queue lets outlive it.
+    `SIGINT`, `SIGTERM`, `SIGKILL`), children first by their parent links. Menisk creates no job object: Bun cannot
+    start a process suspended, and a job closed with its wrapper would kill the commands the queue lets outlive it.
+  - Bun starts a child through libuv, which puts the direct child in a job object that closes with its parent
+    (`KILL_ON_JOB_CLOSE`, `SILENT_BREAKAWAY_OK`). So a `menisk.exe` killed outright takes down only the command it
+    started, never what that command started with another program (`cmd`, `powershell`): those break away and live on,
+    outside the queue. The rule "the queue never loses a tree that still runs" holds on every system, and on Windows it
+    is the adapter that keeps it, behind the port: `System.survivorsOf(root)` names the processes that outlived a
+    command that has ended. A process counts when it names the pid of the command, was created after it, and no
+    process holds that pid now (one that does is the parent of its own children: a pid given again). The parent of
+    every other link is read from `NtQueryInformationProcess` and accepted only when the child was created after it.
+    A place is held while the command or one of these lives, and `stopTree` and `stopLeftBehind` stop them too. A
+    chain broken by an intermediate process that has ended is not followed. On macOS and Linux a process whose parent
+    ended goes to init and `survivorsOf` is empty, as before.
+  - A process that Windows will not open (an elevated command: `OpenProcess` fails with access denied) lives: only
+    "no such process" means it has ended, so its place is not freed.
+  - The program is where `$HOME` of the hook line points in Git Bash: `HOME` when set (git often sets it to a folder of
+    its own), else the profile. `install.ps1` and the PATH line of `menisk install` use the same home; the settings of
+    the agents stay in the profile, where they read them.
   - Priority classes are inherited from the creator, so `lowPriority` sets its own class to below normal around the
     synchronous spawn and restores it. The name of a program is told with `/` and without `.exe`, so the one pattern of
     `domain/session.ts` finds an agent.
@@ -162,7 +178,7 @@ differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the
 
 Nobody's file is ever replaced, and Menisk holds no preference of anyone.
 
-- `install.ps1` is the same on Windows (PowerShell 5.1 or 7, x64): `menisk.exe` in `%USERPROFILE%\.local\bin`, the same
+- `install.ps1` is the same on Windows (PowerShell 5.1 or 7, x64): `menisk.exe` in `.local\bin` of `%HOME%` (else `%USERPROFILE%`), the same
   checks and steps, `throw` where install.sh `exit`s (`iex` would close the terminal). Run twice on `windows-latest` by the release job.
 - `install.sh` (POSIX sh) is what a stranger runs. It names the program for the system (`uname`), downloads it and
   `SHA256SUMS` from the latest release, checks the sha256, runs the program once (`--version`), renames it into
