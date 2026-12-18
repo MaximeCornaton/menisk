@@ -62,15 +62,25 @@ own rules. The same test looks for the words listed in `~/.menisk/private-words.
 - What a command is comes from rules, the first that applies: those of `~/.menisk/rules.json`, then the
   general ones of `src/domain/default-rules.ts`. The file is your own, and a wrong one stops
   every job with a message that names the rule. `status` and `explain` say when there is none.
-- A place belongs to the wrapper and to the command it started: each row carries the pid and the start time
-  of both, and a row whose two processes have ended is dropped in the same transaction as the decision. So
-  a wrapper killed outright does not free the memory its command still uses.
+- A place belongs to the wrapper and to the processes of the command it started, on every system: each row carries
+  the pid and the start time of the wrapper and of the command, and the wrapper, which already walks the tree of its
+  command every 250 ms to measure it, keeps the processes it sees there in `job_tree` (one row per pid and start; a
+  table of its own, which an older menisk does not know and does not clean: `remove` does, also for the jobs it
+  ended). A write happens only when a process is new, so its cost follows the processes the command creates, not the
+  time it runs; the hook never walks processes. Once the wrapper is gone, the place is held while any of those
+  processes lives with the very start recorded, and a row whose wrapper and processes have all ended is dropped in the
+  same transaction as the decision. `end-places.ts` only reads those pids, it walks nothing, and
+  never inside the transaction of anyone but the one that decides. So a wrapper killed outright does not free the
+  memory its command, or what the command started, still uses. A pid alone names nobody: one given again to another
+  process (also one that has a child of its own) holds nothing and is stopped by nothing. A process the wrapper had
+  not yet seen (created less than 250 ms before the wrapper was killed, below a command that has ended too) is not
+  followed.
 - A place always ends (`src/domain/end-of-place.ts`). While the wrapper lives, its own timer rules, which
   does not count the sleep of the Mac: at the limit it stops the process tree of its command, TERM then
   KILL, waits 30 seconds at most for the end, and leaves. Once the wrapper is gone, the next `menisk run` that
   waits, or `menisk status`, does the same when the limit has passed on the clock. It is the only case where a
-  process stops something that is not its own child: a command this queue started, named by its pid and its
-  start time. Its place is free 30 seconds after the limit even if something survives: macOS still counts
+  process stops something that is not its own child: the processes this queue recorded for a command it started,
+  each named by its pid and its start time. Its place is free 30 seconds after the limit even if something survives: macOS still counts
   that memory, and holds new jobs back.
 - A job inside a job uses the place of its parent. `MENISK_JOB` in its environment names the parent; while
   that one runs, the inner job starts at once, with its own rule, refusals and time limit. It has no place of
@@ -131,7 +141,7 @@ differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the
     a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
   - `nice -n 10`, found in the path (without one, the command runs at its own priority), is `lowPriority` for macOS
     and Linux (`adapters/nice.ts`). The signals (`TERM`, then `KILL`) are the same on both: they need no port.
-- Windows (`adapters/windows`), written from Microsoft Learn and never run: `win32.ts` holds the calls of kernel32 and
+- Windows (`adapters/windows`), written from Microsoft Learn and run by the CI on windows-latest: `win32.ts` holds the calls of kernel32 and
   ntdll through `bun:ffi` (no PowerShell, no subprocess), `parse.ts` is pure and tested on bytes laid out as the
   documentation says (`tests/adapters/windows-parse.test.ts`), `system.ts` puts them together.
   - Every pid is `K32EnumProcesses`. A process that ended is read with `WaitForSingleObject(handle, 0)`: its object lives
@@ -152,19 +162,25 @@ differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the
   - Bun starts a child through libuv, which puts the direct child in a job object that closes with its parent
     (`KILL_ON_JOB_CLOSE`, `SILENT_BREAKAWAY_OK`). So a `menisk.exe` killed outright takes down only the command it
     started, never what that command started with another program (`cmd`, `powershell`): those break away and live on,
-    outside the queue. The rule "the queue never loses a tree that still runs" holds on every system, and on Windows it
-    is the adapter that keeps it, behind the port: `System.survivorsOf(root)` names the processes that outlived a
-    command that has ended. A process counts when it names the pid of the command, was created after it, and no
-    process holds that pid now (one that does is the parent of its own children: a pid given again). The parent of
-    every other link is read from `NtQueryInformationProcess` and accepted only when the child was created after it.
-    A place is held while the command or one of these lives, and `stopTree` and `stopLeftBehind` stop them too. A
-    chain broken by an intermediate process that has ended is not followed. On macOS and Linux a process whose parent
-    ended goes to init and `survivorsOf` is empty, as before.
+    outside the queue. The rule "the queue never loses a tree that still runs" is the same on every system and lives
+    in the queue, not in the adapter: the wrapper recorded those processes by pid and start while it ran (above), so
+    a place is held while one lives, and `stopTree` and `stopLeftBehind` stop them and what is below them, and nothing
+    else. The parent links of Windows serve the walk of a live process only: a child counts when its parent lives
+    with the start the queue knows and the child was created at or after it (a parent and a child may share a tick
+    of the clock), each process once. There is no walk from a process that has ended: its pid may be another process
+    now, with children of its own.
   - A process that Windows will not open (an elevated command: `OpenProcess` fails with access denied) lives: only
     "no such process" means it has ended, so its place is not freed.
-  - The program is where `$HOME` of the hook line points in Git Bash: `HOME` when set (git often sets it to a folder of
-    its own), else the profile. `install.ps1` and the PATH line of `menisk install` use the same home; the settings of
-    the agents stay in the profile, where they read them.
+  - The program is where `$HOME` of the hook line points in Git Bash, which takes it from `HOME` when it is set (git
+    often sets it to a folder of its own), else from `%HOMEDRIVE%%HOMEPATH%` when that folder exists (a network home),
+    else from the profile. `programHome` (`adapters/program-home.ts`) says it, `install.ps1` says it again, and
+    `tests/install-ps1.test.ts` makes both answer for the same environments. The paths that `install.ps1`,
+    `menisk install` and `menisk uninstall` print are real: `~` is the profile in PowerShell, so a folder outside it is
+    printed whole. The settings of the agents stay in the profile, where the agents read them.
+  - The PATH line is PowerShell that reads the Path as stored (`DoNotExpandEnvironmentNames`), adds the folder only when
+    absent, writes `REG_EXPAND_SZ` back, and tells the system that the environment changed
+    (`SetEnvironmentVariable` sends `WM_SETTINGCHANGE`): a terminal started from Explorer reads the registry when it
+    starts, and only a window that was told reads it again.
   - Priority classes are inherited from the creator, so `lowPriority` sets its own class to below normal around the
     synchronous spawn and restores it. The name of a program is told with `/` and without `.exe`, so the one pattern of
     `domain/session.ts` finds an agent.
@@ -178,7 +194,7 @@ differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the
 
 Nobody's file is ever replaced, and Menisk holds no preference of anyone.
 
-- `install.ps1` is the same on Windows (PowerShell 5.1 or 7, x64): `menisk.exe` in `.local\bin` of `%HOME%` (else `%USERPROFILE%`), the same
+- `install.ps1` is the same on Windows (PowerShell 5.1 or 7, x64): `menisk.exe` in `.local\bin` of the `$HOME` of Git Bash (`%HOME%`, else `%HOMEDRIVE%%HOMEPATH%` if it exists, else `%USERPROFILE%`), the same
   checks and steps, `throw` where install.sh `exit`s (`iex` would close the terminal). Run twice on `windows-latest` by the release job.
 - `install.sh` (POSIX sh) is what a stranger runs. It names the program for the system (`uname`), downloads it and
   `SHA256SUMS` from the latest release, checks the sha256, runs the program once (`--version`), renames it into
@@ -277,6 +293,8 @@ The files must still be the same at the end. The key does not hold what git igno
   rows for 1,600 commands on 17 Dec 2026). It has no date, and the binary installed before `history` still writes
   to it, so only the next change of schema, once that one is gone, can give it an age and let it forget.
 - The sleep of the Mac counts in the waits and run times of `menisk history`; only the time limit leaves it out.
+- A process that the wrapper never saw, and that a launcher left behind within 250 ms of its start, is no part of the
+  job: the place is not held for it and nothing stops it.
 - The history of a job that died with its wrapper, or was freed after its time limit by another process, is not
   written: only the process that ended a job knows how it ended.
 

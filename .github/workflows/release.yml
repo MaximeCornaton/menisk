@@ -129,59 +129,13 @@ jobs:
           $peak = ($day | ConvertFrom-Json).total.peak.largest
           Write-Output "The peak Menisk recorded for a child that holds 500 MB: $([math]::Round($peak, 3)) GB."
           if ($peak -lt 0.45 -or $peak -gt 1.2) { throw "the peak is out of range" }
-      - name: The printed PATH advice, run twice on a Path that holds a %VAR% entry
-        run: |
-          $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
-          $before = $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
-          $kind = if ($null -ne $key.GetValue('Path')) { $key.GetValueKind('Path') } else { 'ExpandString' }
-          try {
-            $home1 = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "pathproof")).FullName
-            $env:USERPROFILE = $home1
-            $env:HOME = $home1
-            $bin = New-Item -ItemType Directory -Path (Join-Path $home1 ".local\bin")
-            Copy-Item ".\$env:ASSET" (Join-Path $bin "menisk.exe")
-            $key.SetValue('Path', 'C:\Tools;%USERPROFILE%\mine', 'ExpandString')
-            $env:PATH = "C:\Windows\System32;C:\Windows"
-            $out = (& (Join-Path $bin "menisk.exe") install) -join "`n"
-            $line = ($out -split "`n" | Where-Object { $_ -match 'new terminal: ' } | Select-Object -First 1)
-            if (-not $line) { throw "no PATH advice was printed: $out" }
-            $advice = $line.Substring($line.IndexOf('new terminal: ') + 'new terminal: '.Length)
-            Write-Output "advice: $advice"
-            1..2 | ForEach-Object { Invoke-Expression $advice }
-            $now = $key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
-            Write-Output "Path is now: $now"
-            $mine = @($now -split ';' | Where-Object { $_ -like '*.local\bin' })
-            if ($mine.Count -ne 1) { throw "expected one Menisk entry, got $($mine.Count)" }
-            if ($now -notlike '*%USERPROFILE%\mine*') { throw "the %VAR% entry was expanded" }
-            if ($now -notlike '*C:\Tools*') { throw "the other entry was lost" }
-            if ($key.GetValueKind('Path') -ne 'ExpandString') { throw "the Path is not REG_EXPAND_SZ" }
-          } finally {
-            $key.SetValue('Path', $before, $kind)
-            $key.Close()
-          }
-      - name: A killed menisk run leaves its tree, and the place stays held until the last process ends
-        run: |
-          # Windows closes only the first child with its parent: what that child started lives on, outside the queue.
-          $env:USERPROFILE = (New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "survivors")).FullName
-          $env:HOME = $env:USERPROFILE
-          $exe = (Resolve-Path ".\$env:ASSET").Path
-          function Held { ((& $exe status --json) -join "`n" | ConvertFrom-Json).lanes | ForEach-Object { @($_.running).Count } | Measure-Object -Sum | ForEach-Object Sum }
-          function Sleeper { Get-CimInstance Win32_Process -Filter "Name = 'powershell.exe'" | Where-Object { $_.CommandLine -like '*Start-Sleep 600*' } }
-          $run = Start-Process -PassThru -FilePath $exe -ArgumentList 'run --cost 1000 -- cmd /c "powershell -NoProfile -Command Start-Sleep 600"'
-          for ($i = 0; $i -lt 60 -and -not (Sleeper); $i++) { Start-Sleep 1 }
-          if (-not (Sleeper)) { throw "the command never started" }
-          if ((Held) -lt 1) { throw "no place is held while the command runs" }
-          Stop-Process -Id $run.Id -Force
-          Start-Sleep 5
-          if (-not (Sleeper)) { throw "the grandchild did not outlive menisk.exe: this proof proves nothing" }
-          $held = Held
-          Write-Output "menisk.exe killed, powershell alive: $held place(s) held"
-          if ($held -lt 1) { throw "the place was freed while the command's tree still runs" }
-          Sleeper | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
-          for ($i = 0; $i -lt 30 -and (Held) -gt 0; $i++) { Start-Sleep 1 }
-          if ((Held) -ne 0) { throw "the place was not freed after the last process ended" }
-          Write-Output "the tree ended: the place is free"
-      - name: install.ps1 over https, twice, in PowerShell 7 and in Windows PowerShell 5.1, then the hook line in Git Bash
+      - name: The printed PATH advice, run twice on a Path with a %VAR% entry, and heard by a window of another process
+        run: pwsh -NoProfile -File .github/windows/path-proof.ps1 ".\$env:ASSET"
+      - name: A killed menisk run leaves its tree, a place is held while it lives, and a pid given again changes nothing
+        run: pwsh -NoProfile -File .github/windows/survivors-proof.ps1 ".\$env:ASSET"
+      - name: The clock of Windows, for a child that starts as its parent does
+        run: bun .github/windows/clock-probe.ts
+      - name: install.ps1 over https, twice, in PowerShell 7 and in Windows PowerShell 5.1 and with a network home, then the hook line in Git Bash
         run: |
           function Run($exe) { & $exe @args; if ($LASTEXITCODE -ne 0) { throw "failed: $exe $args" } }
           New-Item -ItemType Directory served, sums | Out-Null
@@ -205,6 +159,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "the proof failed under PowerShell 7" }
             powershell -NoProfile -ExecutionPolicy Bypass -File .github/windows/install-proof.ps1 five
             if ($LASTEXITCODE -ne 0) { throw "the proof failed under Windows PowerShell 5.1" }
+            pwsh -NoProfile -File .github/windows/install-proof.ps1 network network
+            if ($LASTEXITCODE -ne 0) { throw "the proof failed with a network home" }
           } finally {
             Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
           }
