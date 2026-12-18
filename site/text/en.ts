@@ -16,7 +16,9 @@ export const en = {
     /** Where the memory goes, then the words that have their own colour. */
     title: (machine: string) => `Your ${machine} has #.\nYour *AI agents* don’t know that.`,
     lead: "Menisk weighs every command and starts it when there is room. Otherwise, it waits.",
-    where: "For Claude Code, Codex, Gemini CLI and Copilot CLI, on macOS and Linux.",
+    worksWith: "Works with",
+    on: "on",
+    systemNames: ["macOS", "Linux"],
     notYet: "Not on Windows yet.",
   },
   how: {
