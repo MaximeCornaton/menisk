@@ -999,8 +999,9 @@ footer p {
   transition: border-color var(--quick);
 }
 #install .guide::after {
-  content: " \2192";
+  content: "\2192";
   display: inline-block;
+  margin-left: var(--space-1);
   transition: translate var(--quick);
 }
 #install .guide:hover,
