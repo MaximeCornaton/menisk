@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import { outside } from "../site/dom.ts";
 import { docsAt, menu } from "../site/menu.ts";
 import { simulate } from "../site/simulation.ts";
 import { en } from "../site/text/en.ts";
@@ -54,6 +55,39 @@ describe("site", () => {
       ({ name, source }) => name.endsWith(".ts") && source.includes("startViewTransition"),
     );
     expect(calling.map(({ name }) => name)).toEqual(["transition.ts"]);
+  });
+
+  test("a link that leaves the site is made in one place, with its arrow and its own tab", () => {
+    // The arrow (`external`) and the tab (`target`) are written in site/dom.ts only.
+    const marking = files.filter(
+      ({ name, source }) => name.endsWith(".ts") && /["'.]external\b|_blank|noopener/.test(source),
+    );
+    expect(marking.map(({ name }) => name)).toEqual(["dom.ts"]);
+    const made = (name: string, href: string) => {
+      const attributes = new Map<string, string>();
+      const classes = new Set<string>();
+      const link = {
+        classList: {
+          add: (...names: string[]) => {
+            for (const one of names) classes.add(one);
+          },
+        },
+        append: () => {},
+        setAttribute: (key: string, value: string) => attributes.set(key, value),
+      };
+      const saved = globalThis.document;
+      globalThis.document = { createElement: () => link } as unknown as Document;
+      try {
+        outside(name, href);
+      } finally {
+        globalThis.document = saved;
+      }
+      return { attributes, classes };
+    };
+    const { attributes, classes } = made("GitHub", "https://github.com/x/y");
+    expect(classes.has("external")).toBe(true);
+    expect(attributes.get("target")).toBe("_blank");
+    expect(attributes.get("rel")).toBe("noopener noreferrer");
   });
 
   test("an address is the same page in the other language", () => {

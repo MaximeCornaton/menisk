@@ -1,4 +1,4 @@
-import { find, make, readingLine, whenScrolled } from "../dom.ts";
+import { find, make, outside, readingLine, whenScrolled } from "../dom.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
 import { docIn, PAGES, type Page } from "../text/docs/index.ts";
 import type { Words } from "../text/words.ts";
@@ -40,9 +40,8 @@ export function showDoc(words: Words, page: Page, root: string): void {
     }),
   );
 
-  const edit = make("a.external", words.docs.edit);
+  const edit = outside(words.docs.edit, `${SOURCE}/blob/${BRANCH}/${FILES[page]}`);
   edit.id = "docs-edit";
-  edit.setAttribute("href", `${SOURCE}/blob/${BRANCH}/${FILES[page]}`);
   find("docs-text").replaceChildren(...doc.sections.map((one) => drawSection(one, words)), edit);
   follow();
 }
