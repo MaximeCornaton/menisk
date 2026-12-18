@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { CLAUDE_CODE } from "../../src/adapters/agents/claude.ts";
 import {
   BASIC_INFORMATION,
   BELOW_NORMAL_PRIORITY_CLASS,
@@ -159,7 +160,7 @@ describe("the name of a program", () => {
       named(11, 10, "C:\\Program Files\\Git\\usr\\bin\\bash.exe"),
       named(12, 11, "C:\\Program Files\\Git\\usr\\bin\\bash.exe"),
     ];
-    expect(sessionOf(processes, 12)).toBe(10);
+    expect(sessionOf(processes, 12, (path) => CLAUDE_CODE.processes.test(path))).toBe(10);
   });
 });
 

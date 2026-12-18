@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readClaudeSettings, writeClaudeSettings } from "../../src/adapters/claude-settings.ts";
+import { deleteHookFile, readHookFile, writeHookFile } from "../../src/adapters/hook-file.ts";
 
 let root: string;
 let folder: string;
@@ -34,29 +34,29 @@ const claude = (text: string | Uint8Array) => {
 };
 const readThe = (text: string | Uint8Array) => {
   claude(text);
-  return readClaudeSettings(path);
+  return readHookFile(path);
 };
 function readable(text?: string | Uint8Array) {
   if (text !== undefined) claude(text);
-  const found = readClaudeSettings(path);
+  const found = readHookFile(path);
   if (found.kind !== "readable") throw new Error(`not readable: ${JSON.stringify(found)}`);
   return found;
 }
 
 test("without a .claude folder there is no Claude Code, and none is made", () => {
-  expect(readClaudeSettings(path)).toEqual({ kind: "no-claude" });
+  expect(readHookFile(path)).toEqual({ kind: "no-agent" });
   expect(readdirSync(root)).toEqual([]);
 });
 
 test("a .claude folder without settings reads as empty settings", () => {
   mkdirSync(folder);
-  expect(readClaudeSettings(path)).toEqual({ kind: "readable", settings: {}, file: undefined });
+  expect(readHookFile(path)).toEqual({ kind: "readable", settings: {}, file: undefined });
 });
 
 describe("what is left alone, because it is not the person's plain settings file", () => {
   test("settings.json that is a folder is not called a link", () => {
     mkdirSync(path, { recursive: true });
-    expect(readClaudeSettings(path)).toEqual({ kind: "left", because: "it is not a file" });
+    expect(readHookFile(path)).toEqual({ kind: "left", because: "it is not a file" });
   });
 
   test.each([
@@ -68,21 +68,21 @@ describe("what is left alone, because it is not the person's plain settings file
 
   test("a file that is not JSON", () => {
     claude('{ "hooks": ');
-    expect(readClaudeSettings(path)).toEqual({ kind: "left", because: "it is not valid JSON" });
+    expect(readHookFile(path)).toEqual({ kind: "left", because: "it is not valid JSON" });
   });
 
   test("a link to the file", () => {
     mkdirSync(folder);
     writeFileSync(join(root, "dotfiles.json"), "{}");
     symlinkSync(join(root, "dotfiles.json"), path);
-    expect(readClaudeSettings(path)).toEqual({ kind: "left", because: "it is a link" });
+    expect(readHookFile(path)).toEqual({ kind: "left", because: "it is a link" });
   });
 
   test("a link in place of the folder: its real place is what counts, not the last part", () => {
     mkdirSync(join(root, "dotfiles"));
     writeFileSync(join(root, "dotfiles", "settings.json"), "{}");
     symlinkSync(join(root, "dotfiles"), folder);
-    expect(readClaudeSettings(path)).toEqual({ kind: "left", because: "it is a link" });
+    expect(readHookFile(path)).toEqual({ kind: "left", because: "it is a link" });
   });
 
   test("bytes that are not UTF-8, or a byte order mark", () => {
@@ -91,7 +91,7 @@ describe("what is left alone, because it is not the person's plain settings file
       because: "it is not valid UTF-8",
     });
     claude(`﻿{"a":1}`);
-    expect(readClaudeSettings(path)).toMatchObject({ kind: "left" });
+    expect(readHookFile(path)).toMatchObject({ kind: "left" });
   });
 
   // Reading then writing must give back the same values in the same order, or nothing is written.
@@ -123,7 +123,7 @@ describe("writing", () => {
     claude(before);
     chmodSync(path, 0o640);
     const { file } = readable();
-    const written = writeClaudeSettings(path, { model: "sonnet", hooks: {} }, file);
+    const written = writeHookFile(path, { model: "sonnet", hooks: {} }, file);
     expect(written.kind === "written" && readFileSync(written.copy ?? "", "utf8")).toBe(before);
     expect(readFileSync(path, "utf8")).toBe('{\n    "model": "sonnet",\n    "hooks": {}\n}\n');
     // Windows has no permission bits to keep: its files say 666 or 444.
@@ -138,13 +138,13 @@ describe("writing", () => {
     ["one line", '{"a":1}', '{"a":1,"b":2}'],
   ])("the file's own style stays: %s", (_, before, after) => {
     const { file } = readable(before);
-    writeClaudeSettings(path, { a: 1, b: 2 }, file);
+    writeHookFile(path, { a: 1, b: 2 }, file);
     expect(readFileSync(path, "utf8")).toBe(after);
   });
 
   test("a settings file made here is private and has no copy", () => {
     mkdirSync(folder);
-    expect(writeClaudeSettings(path, { a: 1 }, undefined)).toEqual({
+    expect(writeHookFile(path, { a: 1 }, undefined)).toEqual({
       kind: "written",
       copy: undefined,
     });
@@ -156,7 +156,7 @@ describe("writing", () => {
   test("a file that someone else wrote since it was read is not replaced, and nothing is left", () => {
     const { file } = readable('{"mine": 1}');
     writeFileSync(path, '{"theirs": 2}');
-    expect(writeClaudeSettings(path, { mine: 1, hooks: {} }, file)).toEqual({ kind: "moved" });
+    expect(writeHookFile(path, { mine: 1, hooks: {} }, file)).toEqual({ kind: "moved" });
     expect(readFileSync(path, "utf8")).toBe('{"theirs": 2}');
     expect(files()).toEqual(["settings.json"]);
   });
@@ -165,28 +165,35 @@ describe("writing", () => {
     mkdirSync(folder);
     const { file } = readable();
     writeFileSync(path, '{"theirs": 2}');
-    expect(writeClaudeSettings(path, { hooks: {} }, file)).toEqual({ kind: "moved" });
+    expect(writeHookFile(path, { hooks: {} }, file)).toEqual({ kind: "moved" });
     expect(readFileSync(path, "utf8")).toBe('{"theirs": 2}');
     expect(files()).toEqual(["settings.json"]);
   });
 
-  test("the copy is written before the last check: a change made meanwhile stays in the file, and no copy is left", () => {
+  test("a write of the person's that lands just after the file is moved aside is never replaced, and the old file is kept", () => {
     const { file } = readable('{"mine": 1}');
-    const reading = { ...file, mode: file?.mode ?? 0o600 } as {
-      bytes: Buffer;
-      text: string;
-      mode: number;
-    };
-    const bytes = file?.bytes;
-    // The person's editor saves at the moment the copy is made.
+    if (!file) throw new Error("no file");
+    const bytes = file.bytes;
+    const reading = { ...file };
+    // The person's editor saves at the moment the moved file is compared with what was read.
     Object.defineProperty(reading, "bytes", {
       get() {
         writeFileSync(path, '{"theirs": 2}');
         return bytes;
       },
     });
-    expect(writeClaudeSettings(path, { mine: 1, hooks: {} }, reading)).toEqual({ kind: "moved" });
+    expect(writeHookFile(path, { mine: 1, hooks: {} }, reading)).toEqual({ kind: "moved" });
     expect(readFileSync(path, "utf8")).toBe('{"theirs": 2}');
+    const kept = files().filter((name) => name.includes(".menisk-"));
+    expect(kept).toHaveLength(1);
+    expect(readFileSync(join(folder, kept[0] ?? ""), "utf8")).toBe('{"mine": 1}');
+  });
+
+  test("a write that lands before the move is in what was moved: it goes back, whole", () => {
+    const { file } = readable('{"mine": 1}');
+    writeFileSync(path, '{"theirs": 2, "late": true}');
+    expect(writeHookFile(path, { mine: 1, hooks: {} }, file)).toEqual({ kind: "moved" });
+    expect(readFileSync(path, "utf8")).toBe('{"theirs": 2, "late": true}');
     expect(files()).toEqual(["settings.json"]);
   });
 
@@ -196,7 +203,7 @@ describe("writing", () => {
     try {
       const taken = `${path}.menisk-20300102030405006`;
       writeFileSync(taken, "kept");
-      expect(() => writeClaudeSettings(path, { mine: 2 }, file)).toThrow();
+      expect(() => writeHookFile(path, { mine: 2 }, file)).toThrow();
       expect(readFileSync(taken, "utf8")).toBe("kept");
       expect(readFileSync(path, "utf8")).toBe('{"mine": 1}');
       expect(files()).toEqual(["settings.json", "settings.json.menisk-20300102030405006"]);
@@ -209,8 +216,82 @@ describe("writing", () => {
     const { file } = readable('{"a": 1}');
     chmodSync(folder, 0o500);
     if (process.platform !== "win32" && process.getuid?.() !== 0) {
-      expect(() => writeClaudeSettings(path, { a: 2 }, file)).toThrow();
+      expect(() => writeHookFile(path, { a: 2 }, file)).toThrow();
       expect(files()).toEqual(["settings.json"]);
     }
+  });
+});
+
+describe("an agent whose file is in a folder of its own", () => {
+  test("the agent is there when its folder is, whatever the folder of the file", () => {
+    const own = join(folder, "hooks", "menisk.json");
+    expect(readHookFile(own, folder)).toEqual({ kind: "no-agent" });
+    mkdirSync(folder);
+    expect(readHookFile(own, folder)).toEqual({ kind: "readable", settings: {}, file: undefined });
+  });
+
+  test("the folder of the file is made when the file is new, and not before", () => {
+    mkdirSync(folder);
+    const own = join(folder, "hooks", "menisk.json");
+    expect(writeHookFile(own, { a: 1 }, undefined).kind).toBe("written");
+    expect(JSON.parse(readFileSync(own, "utf8"))).toEqual({ a: 1 });
+  });
+});
+
+describe("a folder between the folder of the agent and the file", () => {
+  test("a link there is left alone, whatever is under it", () => {
+    mkdirSync(folder);
+    const real = join(root, "real-hooks");
+    mkdirSync(real);
+    symlinkSync(real, join(folder, "hooks"));
+    expect(readHookFile(join(folder, "hooks", "menisk.json"), folder)).toEqual({
+      kind: "left",
+      because: "it is a link",
+      at: join(folder, "hooks"),
+    });
+  });
+});
+
+describe("deleteHookFile", () => {
+  const own = () => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path, '{"version":1}');
+    const found = readHookFile(path);
+    if (found.kind !== "readable" || !found.file) throw new Error("not readable");
+    return found.file;
+  };
+
+  test("deletes the file, the copies that earlier installs made of it, and keeps no copy of its own", () => {
+    const file = own();
+    writeFileSync(`${path}.menisk-20260101000000000`, "{}");
+    expect(deleteHookFile(path, file, folder)).toEqual({ kind: "written", copy: undefined });
+    expect(files()).toEqual([]);
+  });
+
+  test("its folder goes too when it is under the folder of the agent and empty, and not when it holds more", () => {
+    const hooks = join(folder, "hooks");
+    mkdirSync(hooks, { recursive: true });
+    const inside = join(hooks, "menisk.json");
+    writeFileSync(inside, '{"version":1}');
+    const found = readHookFile(inside, folder);
+    if (found.kind !== "readable" || !found.file) throw new Error("not readable");
+    deleteHookFile(inside, found.file, folder);
+    expect(files()).toEqual([]);
+
+    mkdirSync(hooks);
+    writeFileSync(inside, '{"version":1}');
+    writeFileSync(join(hooks, "hers.json"), "{}");
+    const again = readHookFile(inside, folder);
+    if (again.kind !== "readable" || !again.file) throw new Error("not readable");
+    deleteHookFile(inside, again.file, folder);
+    expect(readdirSync(hooks)).toEqual(["hers.json"]);
+  });
+
+  test("a file that changed meanwhile goes back whole, and no copy is left", () => {
+    const file = own();
+    writeFileSync(path, '{"version":1,"mine":true}');
+    expect(deleteHookFile(path, file, folder)).toEqual({ kind: "moved" });
+    expect(readFileSync(path, "utf8")).toBe('{"version":1,"mine":true}');
+    expect(files()).toEqual(["settings.json"]);
   });
 });

@@ -1,6 +1,6 @@
 {
   "name": "menisk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -9,7 +9,7 @@
     "check": "biome check src tests site && tsc --noEmit && tsc --noEmit -p site && bun test tests",
     "fix": "biome check --write src tests site",
     "site": "bun site/index.html",
-    "site:build": "bun build site/index.html --minify --outdir site/dist"
+    "site:build": "bun site/build.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",

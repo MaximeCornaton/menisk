@@ -152,6 +152,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      # A signed statement of where each program was built, checked by `gh attestation verify`.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -162,7 +165,14 @@ jobs:
         run: |
           cat dist/sums/*.sha256 > dist/SHA256SUMS
           test "$(wc -l < dist/SHA256SUMS)" -eq 5
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/menisk-*
+      - name: The notes of this version, from CHANGELOG.md
+        run: |
+          awk -v v="## $GITHUB_REF_NAME" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          test -s notes.md
       - name: A draft, which a person reads and then publishes
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes dist/menisk-* dist/SHA256SUMS install.sh install.ps1
+        run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --notes-file notes.md dist/menisk-* dist/SHA256SUMS install.sh install.ps1

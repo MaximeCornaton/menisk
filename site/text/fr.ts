@@ -12,18 +12,24 @@ export const fr: Text = {
     install: "Installer",
   },
   lights: { system: "Auto", day: "Clair", night: "Sombre" },
+  machines: {
+    mac: { name: "Mac", one: "un Mac" },
+    linux: { name: "machine", one: "une machine" },
+    windows: { name: "PC", one: "un PC" },
+    phone: { name: "ordinateur", one: "un ordinateur" },
+  },
   copy: "Copier",
   copied: "Copié",
   hero: {
-    title: (machine) =>
-      `Votre ${{ mac: "Mac", linux: "machine", windows: "PC" }[machine]} a #.\nVos *agents IA* ne le savent pas.`,
+    title: (machine) => `Votre ${machine} a #.\nVos *agents IA* ne le savent pas.`,
     lead: "Menisk pèse chaque commande et la lance quand il y a la place. Sinon, elle attend.",
-    where: "Pour Claude Code, sur macOS et Linux.",
+    where: "Pour Claude Code, Codex, Gemini CLI et Copilot CLI, sur macOS et Linux.",
     notYet: "Pas encore sur Windows.",
   },
   how: {
     title: "Menisk fait la queue à leur place.",
-    lead: "Quatre agents, un Mac de 16\u00a0Go. Chaque commande passe par la file, et la file répond à l’agent là où il travaille.",
+    lead: (machine, memory) =>
+      `Quatre agents, ${machine} de ${memory}. Chaque commande passe par la file, et la file répond à l’agent là où il travaille.`,
     note: "Commandes inventées, vraies règles de Menisk, huit fois plus vite que la réalité.",
     done: "Fini",
     agent: "Agent",
@@ -33,7 +39,7 @@ export const fr: Text = {
     steps: [
       [
         "L’agent demande",
-        "Claude Code appelle Menisk avant chaque commande. C’est une ligne dans ses réglages.",
+        "Votre agent appelle Menisk avant chaque commande. C’est une ligne dans ses réglages.",
       ],
       [
         "Menisk l’oriente",
@@ -61,9 +67,10 @@ export const fr: Text = {
     large: (jobs) => `pour les grosses, ${jobs} à la fois`,
   },
   hood: {
+    agentTool: "Votre agent",
     title: "Sous le capot.",
-    lead: "Menisk se branche sur une ligne de vos réglages Claude Code. Voici une commande, de votre agent jusqu’à son résultat.",
-    claude: "une ligne dans ses réglages",
+    lead: "Menisk se branche sur une ligne des réglages de votre agent. Voici une commande, de votre agent jusqu’à son résultat.",
+    claude: "Claude Code, Codex, Gemini, Copilot",
     menisk: "un programme, rien en arrière-plan",
     machine: "Votre machine",
     systems: "Mac ou Linux",
@@ -78,7 +85,7 @@ export const fr: Text = {
     steps: [
       [
         "avant de partir",
-        "Claude Code montre d’abord chaque commande au hook. Ça prend 15 à 40 millièmes de seconde.",
+        "Votre agent montre d’abord chaque commande au hook. Ça prend 15 à 40 millièmes de seconde.",
       ],
       [
         "trop grosse\u00a0: la file",
@@ -104,7 +111,7 @@ export const fr: Text = {
       ],
       [
         "pour la prochaine",
-        "Son moment le plus lourd est noté, donc la prochaine estimation sera juste. Un contrôle réussi n’est pas relancé sur les mêmes fichiers pendant un jour.",
+        "Son moment le plus lourd est noté, donc la prochaine estimation sera juste. Avec vos propres règles, un contrôle réussi peut même être sauté sur les mêmes fichiers pendant un jour.",
       ],
     ],
   },
@@ -112,11 +119,19 @@ export const fr: Text = {
     title: "Installez-le.",
     lead: "Pas de compte, rien d’autre à installer avant. Voici ce qu’il affiche.",
     facts: [
-      ["Il ajoute une ligne", "à vos réglages Claude Code. Rien d’autre n’est touché."],
+      [
+        "Il ajoute une ligne",
+        "aux réglages de chaque agent qu’il trouve. Rien d’autre n’est touché.",
+      ],
       ["Rien ne tourne en arrière-plan.", "Chaque commande regarde la file, puis s’en va."],
       ["Rien ne sort de votre machine.", "Ni chiffre, ni nom, ni commande."],
     ],
     remove: "Pour l’enlever\u00a0:",
+  },
+  lost: {
+    title: "Cette page est tombée du verre.",
+    lead: "Il n’y a rien à cette adresse. Le reste de Menisk est toujours là.",
+    back: "Retour à Menisk",
   },
   footer:
     "Les cent cubes suivent 4\u00a0042 vraies commandes mesurées sur un Mac. Le reste tourne avec le code de Menisk lui-même.",

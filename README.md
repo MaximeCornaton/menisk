@@ -1,8 +1,20 @@
-# Menisk
+<p align="center"><img src="site/logo.svg" alt="" width="88" height="88"></p>
 
-Menisk queues the heavy commands of your coding agents (type-checks, test suites, builds) so that the memory of your
-machine never overflows, and shows where your Claude Code tokens go. It starts a command when the memory it needs is
-free; one hook, in Claude Code and in Codex, tells the agent to put `menisk run --` before a heavy command.
+<h1 align="center">Menisk</h1>
+
+<p align="center">Your Mac has 16 GB. Your AI agents don't know that.<br>
+Menisk weighs every heavy command of your coding agents and starts it when there is room.</p>
+
+<p align="center">
+  <a href="https://github.com/MaximeCornaton/menisk/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MaximeCornaton/menisk?color=036ec5"></a>
+  <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/licence-Apache%202.0-14213d"></a>
+  <img alt="macOS and Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux-x64%20%C2%B7%20arm64-51a2f8">
+  <br><a href="https://maximecornaton.github.io/menisk/"><b>See how it works</b></a>
+</p>
+
+Type-checks, test suites and builds of several agents at once fill the memory of a machine and slow everything down.
+Menisk queues them so that the machine is full and never over it, and shows where your Claude Code tokens go. One
+hook, in Claude Code, Codex, Gemini CLI and GitHub Copilot CLI, tells the agent to put `menisk run --` before a heavy command.
 
 ## Install
 
@@ -13,8 +25,8 @@ Windows (x64) is written and **not yet tried**: no one has run it on a Windows m
     curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh
 
 It downloads the program for your machine, checks its sha256 against the one published with the release, puts it in
-`~/.local/bin`, adds the hook to Claude Code and to Codex when you have them (a copy is kept) and asks for no password. It prints four
-lines at most:
+`~/.local/bin`, adds the hook to each of those agents you have (a copy is kept) and asks for no password. It prints one line for the program, one for each agent it hooks, and two
+more (your PATH, a first command to try):
 
     menisk 0.1.0 (darwin arm64, checksum verified) is in ~/.local/bin
     Added the Menisk hook to ~/.claude/settings.json (copy kept as ~/.claude/settings.json.menisk-20261217192947006).
@@ -48,6 +60,11 @@ yourself: `rm ~/.local/bin/menisk` and `rm -r ~/.menisk`.
 - [docs/architecture.md](docs/architecture.md): how it is built and why.
 - [CLAUDE.md](CLAUDE.md): the rules for changing the code (`bun install`, then `bun run check`).
 
+## Contributing
+
+Bug reports and ideas are welcome in the issues. Code from outside is not accepted for now: see
+[CONTRIBUTING.md](CONTRIBUTING.md). Security problems: [SECURITY.md](SECURITY.md).
+
 ## Licence
 
-[Apache 2.0](LICENSE), copyright 2026 the Menisk authors. The name and the logo stay with the project; the fonts of the site keep their own licence.
+[Apache 2.0](LICENSE), copyright 2026 the Menisk authors. The licence covers the code, not the name or the logo; the fonts of the site keep their own licence.

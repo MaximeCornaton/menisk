@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { AGENTS } from "../../src/adapters/agents/index.ts";
 import { descendantsOf } from "../../src/domain/processes.ts";
 import { sessionOf } from "../../src/domain/session.ts";
+
+const isAgent = (path: string) => AGENTS.some((agent) => agent.processes.test(path));
 
 const TREE = [
   { pid: 1, parent: 0 },
@@ -35,14 +38,46 @@ describe("sessionOf", () => {
     "/x/native-binary/claude",
     "/x/share/claude/versions/2.1.290",
   ])("the Claude Code process above: %s", (path) => {
-    expect(sessionOf(under(path), 7)).toBe(5);
+    expect(sessionOf(under(path), 7, isAgent)).toBe(5);
   });
 
   test("the parent when no Claude Code is above", () => {
-    expect(sessionOf(under("/bin/zsh"), 7)).toBe(7);
+    expect(sessionOf(under("/bin/zsh"), 7, isAgent)).toBe(7);
   });
 
   test("the parent when it is already gone", () => {
-    expect(sessionOf(under("/bin/claude"), 99)).toBe(99);
+    expect(sessionOf(under("/bin/claude"), 99, isAgent)).toBe(99);
+  });
+});
+
+describe("the process of each agent, by the name of its program (from the documentation or the binary name: none was run)", () => {
+  const under = (path: string) => [
+    { pid: 1, parent: 0, path: "/sbin/launchd" },
+    { pid: 5, parent: 1, path },
+    { pid: 7, parent: 5, path: "/bin/zsh" },
+  ];
+
+  test.each([
+    ["Claude Code", "/usr/local/bin/claude"],
+    ["Codex", "/opt/homebrew/bin/codex"],
+    ["Gemini CLI", "/usr/local/bin/gemini"],
+    ["GitHub Copilot CLI", "/usr/local/bin/copilot"],
+  ])("%s: %s", (name, path) => {
+    expect(AGENTS.filter((agent) => agent.processes.test(path)).map((agent) => agent.name)).toEqual(
+      [name],
+    );
+    expect(sessionOf(under(path), 7, isAgent)).toBe(5);
+  });
+
+  test("a program that only starts or ends with the name is not an agent", () => {
+    for (const path of [
+      "/usr/bin/copilot-language-server",
+      "/x/gemini-helper",
+      "/usr/bin/notcopilot",
+      "/x/mygemini",
+      "/bin/zsh",
+    ]) {
+      expect(sessionOf(under(path), 7, isAgent)).toBe(7);
+    }
   });
 });

@@ -1,30 +1,33 @@
+import { answerPreToolUse, askPreToolUse } from "../adapters/agents/pre-tool-use.ts";
 import { Unsupported } from "../adapters/no-answer.ts";
 import { isDirect, withoutWrappers } from "../domain/command-line.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { simpleCommands } from "../domain/shell-line.ts";
 
 export const HOOK_HELP = `menisk hook
-  For Claude Code and Codex, before each Bash command: refuses one that must go through the queue.`;
+  For each coding agent, before each shell command: refuses one that must go through the queue.`;
 
 /**
- * Claude Code and Codex let the command pass on any exit code but 2, so a failure here is 1: work never stops
- * because Menisk is broken.
+ * The agent is the one that recognises what it was sent, never a flag: each speaks in its own words, and
+ * is answered in them. Anything else passes in silence (exit 0, nothing on stdout), as a failure does: the
+ * hook line ends `|| exit 0`, so work never stops because Menisk is broken, whichever way an agent reads
+ * an exit code.
  */
 export async function hook(): Promise<number> {
   try {
     // What a job starts is already under the queue.
     if (process.env[JOB_VARIABLE]) return 0;
-    const { cwd, tool_name, tool_input } = await Bun.stdin.json();
-    // Codex also sends the patches it applies, with the patch in `command`: only a shell command is read.
-    if (tool_name !== undefined && tool_name !== "Bash") return 0;
-    const commands = simpleCommands(tool_input.command, cwd)
+    const asked = await askedBy(await Bun.stdin.json());
+    // Not what any agent known sends, or not a shell command: nothing to say.
+    if (!asked || asked.question.command === undefined) return 0;
+    const commands = simpleCommands(asked.question.command, asked.question.cwd)
       .map(({ words, folder }) => ({ words: withoutWrappers(words), folder }))
       .filter(({ words }) => isDirect(words));
     if (commands.length === 0) return 0;
     // Loaded for the few lines that need it: reading files and the database doubles the time.
     const { refusalOf } = await import("./refusal.ts");
     const reason = await refusalOf(commands);
-    if (reason) console.log(denied(reason));
+    if (reason) console.log(JSON.stringify(asked.answer(reason)));
     return 0;
   } catch (error) {
     // A system that cannot tell what a command costs lets every command pass, and says nothing each time.
@@ -34,7 +37,14 @@ export async function hook(): Promise<number> {
   }
 }
 
-function denied(reason: string): string {
-  const decision = { permissionDecision: "deny", permissionDecisionReason: reason };
-  return JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", ...decision } });
+/**
+ * The form that most agents speak (`PreToolUse`) is read by a file of its own, loaded with the hook: on
+ * every command, one more file costs more than the rest of the answer. The other agents, with their folders
+ * and shapes, load only for a question that form does not read.
+ */
+async function askedBy(input: unknown) {
+  const question = askPreToolUse(input);
+  if (question) return { question, answer: answerPreToolUse };
+  const asked = (await import("../adapters/agents/index.ts")).askedBy(input);
+  return asked && { question: asked.question, answer: asked.agent.answer };
 }

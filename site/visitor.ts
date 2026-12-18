@@ -1,21 +1,32 @@
-/** The Mac of the page when nothing is known of the reader's. */
-export const USUAL_MEMORY = 16;
+import type { Hardware } from "../src/domain/machine.ts";
 
-/**
- * GB of the machine that shows the page, as its browser tells them: rounded to a power of two, and
- * only by some browsers. 8 often means "8 or more", so it says nothing.
- */
-export function memoryOfVisitor(): number {
-  const { deviceMemory = 0 } = navigator as { deviceMemory?: number };
-  return deviceMemory > 8 ? deviceMemory : USUAL_MEMORY;
+export type Machine = "mac" | "linux" | "windows" | "phone";
+
+/** The reader's computer, as far as the browser tells: what the whole page speaks of. */
+export interface Visitor extends Hardware {
+  machine: Machine;
 }
 
-export type Machine = "mac" | "linux" | "windows";
+/** When the browser says nothing: a common Mac. */
+const USUAL: Hardware = { memory: 16, cores: 10 };
 
-/** What the reader is on, as the browser says; a phone, or a browser that says nothing, is taken for a Mac. */
-export function machineOfVisitor(): Machine {
-  const { userAgent } = navigator;
+function machineOf(userAgent: string): Machine {
+  // On a phone or a tablet the page speaks of the computer where Menisk will be installed.
+  if (/iPhone|iPad|Android|Mobile/.test(userAgent)) return "phone";
   if (/Windows/.test(userAgent)) return "windows";
-  if (/Linux|X11/.test(userAgent) && !/Android/.test(userAgent)) return "linux";
+  if (/Linux|X11/.test(userAgent)) return "linux";
   return "mac";
 }
+
+function read(): Visitor {
+  const machine = machineOf(navigator.userAgent);
+  if (machine === "phone") return { machine, ...USUAL };
+  // Rounded to a power of two, by Chrome and its kin only; 8 often means "8 or more", so it says nothing.
+  const { deviceMemory = 0 } = navigator as { deviceMemory?: number };
+  // Threads, not cores: the closest the browser tells.
+  const cores = navigator.hardwareConcurrency || USUAL.cores;
+  return { machine, memory: deviceMemory > 8 ? deviceMemory : USUAL.memory, cores };
+}
+
+/** Read once: every section shows the same computer. */
+export const VISITOR: Visitor = read();

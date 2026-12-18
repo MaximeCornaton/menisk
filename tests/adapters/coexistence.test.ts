@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -34,6 +35,7 @@ const job = (task: string): NewJob => ({
 
 const ended = (task: string) => ({
   task,
+  session: 100,
   class: "tests",
   lane: "small" as const,
   outcome: "passed" as const,
@@ -112,4 +114,23 @@ test("a new file opened by the new one is read by the old one", () => {
   const old = new OldMenisk(path);
   expect(old.waiting()).toEqual([]);
   old.close();
+});
+
+test("a history written before the session table is completed by the new one, and the old one goes on", () => {
+  const before = new Database(path);
+  before.run(`create table history (
+    id integer primary key autoincrement, at integer not null, task text not null,
+    class text not null, lane text not null, outcome text not null,
+    waited integer not null, ran integer, peak real, estimate real not null) strict`);
+  before.run(
+    `insert into history (at, task, class, lane, outcome, waited, estimate) values (${Date.now()}, 't', 'c', 'small', 'passed', 0, 1)`,
+  );
+  before.close();
+  const fresh = new QueueStore(path);
+  fresh.transaction(() => fresh.remember(ended("new task"), Date.now()));
+  const old = new OldMenisk(path);
+  old.finish(old.queue("old task", 1), "old task", 2, true);
+  expect(fresh.finishedSince(0)).toHaveLength(2);
+  old.close();
+  fresh.close();
 });

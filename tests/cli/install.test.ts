@@ -34,7 +34,7 @@ const claude = (text: string) => {
   writeFileSync(settings, text);
 };
 const copies = () => readdirSync(dirname(settings)).filter((name) => name.includes(".menisk-"));
-const COMMAND = '"$HOME/.local/bin/menisk" hook || exit 1';
+const COMMAND = '"$HOME/.local/bin/menisk" hook || exit 0';
 
 describe("menisk install", () => {
   test("adds the hook, keeps the rest and a copy, and says it in three lines", async () => {
@@ -112,11 +112,11 @@ describe("menisk install", () => {
   test("without Claude Code it says so, makes no folder, and the rest works", async () => {
     const { output, code } = await menisk("install");
     expect(code).toBe(0);
-    // Windows has no hook for Codex, so it does not look for it.
+    // Windows has no hook for the agents that do not say their shell: Claude Code alone is looked for.
     expect(output).toStartWith(
       process.platform === "win32"
         ? "No coding agent was found (no ~/.claude)"
-        : "No coding agent was found (no ~/.claude, no ~/.codex)",
+        : "No coding agent was found (no ~/.claude, no ~/.codex, no ~/.gemini, no ~/.copilot)",
     );
     expect(readdirSync(machine.home)).not.toContain(".claude");
     expect((await menisk("--version")).output).toStartWith("menisk ");
@@ -186,6 +186,14 @@ describe("menisk uninstall", () => {
     expect(output.trim().split("\n")).toEqual([
       expect.stringMatching(
         /^Removed the Menisk hook from ~\/.claude\/settings.json \(copy kept as /,
+      ),
+      expect.stringMatching(
+        /^Copies of your settings kept by Menisk, as the files were \(secrets included\): ~\/.claude\/settings.json.menisk-\d+, ~\/.claude\/settings.json.menisk-\d+$/,
+      ),
+      expect.stringMatching(
+        process.platform === "win32"
+          ? /^To delete them: Remove-Item '[^']+\/.claude\/settings.json.menisk-\d+', '[^']+\/.claude\/settings.json.menisk-\d+'$/
+          : /^To delete them: rm '[^']+\/.claude\/settings.json.menisk-\d+' '[^']+\/.claude\/settings.json.menisk-\d+'$/,
       ),
       slashed(deleteProgram),
       slashed(deleteData),

@@ -32,3 +32,10 @@ export const deleteProgram = WINDOWS
 export const deleteData = WINDOWS
   ? "To delete its queue, history and rules: Remove-Item -Recurse ~\\.menisk"
   : "To delete its queue, history and rules: rm -r ~/.menisk";
+
+/** One word for the shell of the person, whatever the path holds (a space in the folder of an agent). */
+const quoted = (path: string): string =>
+  WINDOWS ? `'${path.replaceAll("'", "''")}'` : `'${path.replaceAll("'", "'\\''")}'`;
+
+export const deleteCopies = (paths: readonly string[]): string =>
+  `To delete them: ${WINDOWS ? "Remove-Item" : "rm"} ${paths.map(quoted).join(WINDOWS ? ", " : " ")}`;

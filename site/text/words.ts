@@ -30,8 +30,13 @@ export function wordsIn(language: Language): Words {
   };
 }
 
-/** What the reader chose, else what the browser speaks. */
+/**
+ * The language the address asks for (/fr/ or /en/, so that a link is shared in one language), else what the reader
+ * chose, else what the browser speaks.
+ */
 export function firstLanguage(): Language {
+  const asked = location.pathname.match(/\/(en|fr)\/?$/)?.[1];
+  if (asked === "en" || asked === "fr") return asked;
   const chosen = kept("language");
   if (chosen === "en" || chosen === "fr") return chosen;
   return navigator.language.startsWith("fr") ? "fr" : "en";

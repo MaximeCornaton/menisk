@@ -39,6 +39,25 @@ describe("architecture", () => {
     }
   });
 
+  // An agent is a file of adapters/agents/: nothing else names one, so a new agent edits nothing else.
+  // The files of tokens and transcripts say Claude because they read the files Claude Code writes.
+  const READS_CLAUDE_FILES = new Set([
+    "adapters/claude-transcripts.ts",
+    "adapters/usage-store.ts",
+    "app/index-transcripts.ts",
+    "app/token-report.ts",
+    "cli/format.ts",
+    "cli/tokens.ts",
+    "domain/prices.ts",
+  ]);
+  test.each(files)("$name names no coding agent", ({ name, source }) => {
+    if (name.startsWith("adapters/agents/")) return;
+    const words = READS_CLAUDE_FILES.has(name)
+      ? /codex|cursor|gemini|copilot/i
+      : /claude|codex|cursor|gemini|copilot/i;
+    expect(source.match(words)?.[0]).toBeUndefined();
+  });
+
   // Bun.spawnSync loses the output of a command now and then, and blocks the process it runs in.
   test.each(files)("$name starts no process synchronously", ({ source }) => {
     expect(source).not.toMatch(/(spawn|exec|execFile)Sync/);

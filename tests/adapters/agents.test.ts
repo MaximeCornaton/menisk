@@ -1,12 +1,9 @@
 import { expect, test } from "bun:test";
-import { type Agent, forSystem } from "../../src/adapters/agents.ts";
+import { type Agent, forSystem } from "../../src/adapters/agents/index.ts";
 
-const agent = (name: string, runsShOnWindows?: true): Agent => ({
-  name,
-  folder: () => "/x",
-  file: "hooks.json",
-  ...(runsShOnWindows && { runsShOnWindows }),
-});
+// Only what the filter reads is given: the rest of an agent is not its business.
+const agent = (name: string, runsShOnWindows?: true) =>
+  ({ name, ...(runsShOnWindows && { runsShOnWindows }) }) as Agent;
 
 test("on Windows only an agent whose hooks run sh lines is given the hook", () => {
   const agents = [agent("sh", true), agent("unknown")];

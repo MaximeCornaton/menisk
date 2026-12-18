@@ -1,5 +1,5 @@
 import { type MachineRules, RulesFileError, readRules } from "../adapters/rules-file.ts";
-import { PROGRAM } from "../domain/claude-hook.ts";
+import { PROGRAM } from "../domain/hook-file.ts";
 import { meniskFile } from "./menisk-file.ts";
 
 /**

@@ -1,24 +1,28 @@
-import type { Machine } from "../visitor.ts";
-
 const count = (n: number) => ["None", "One", "Two", "Three", "Four", "Five", "Six"][n] ?? String(n);
 
 export const en = {
   title: "Menisk",
   nav: { how: "How it works", memory: "Your memory", hood: "Under the hood", install: "Install" },
   lights: { system: "Auto", day: "Light", night: "Dark" },
+  machines: {
+    mac: { name: "Mac", one: "one Mac" },
+    linux: { name: "machine", one: "one machine" },
+    windows: { name: "PC", one: "one PC" },
+    phone: { name: "computer", one: "one computer" },
+  },
   copy: "Copy",
   copied: "Copied",
   hero: {
     /** Where the memory goes, then the words that have their own colour. */
-    title: (machine: Machine) =>
-      `Your ${{ mac: "Mac", linux: "machine", windows: "PC" }[machine]} has #.\nYour *AI agents* don’t know that.`,
+    title: (machine: string) => `Your ${machine} has #.\nYour *AI agents* don’t know that.`,
     lead: "Menisk weighs every command and starts it when there is room. Otherwise, it waits.",
-    where: "For Claude Code, on macOS and Linux.",
+    where: "For Claude Code, Codex, Gemini CLI and Copilot CLI, on macOS and Linux.",
     notYet: "Not on Windows yet.",
   },
   how: {
     title: "Menisk queues them for you.",
-    lead: "Four agents, one Mac of 16 GB. Each command goes through the queue, and the queue answers the agent where it works.",
+    lead: (machine: string, memory: string) =>
+      `Four agents, ${machine} of ${memory}. Each command goes through the queue, and the queue answers the agent where it works.`,
     note: "Made-up commands, the real rules of Menisk, eight times faster than life.",
     done: "Done",
     agent: "Agent",
@@ -28,7 +32,7 @@ export const en = {
     steps: [
       [
         "Your agent asks",
-        "Claude Code calls Menisk before each command. It is one line in its settings.",
+        "Your agent calls Menisk before each command. It is one line in its settings.",
       ],
       ["Menisk sends it", "Too big to start alone: it goes through the queue. Small ones pass."],
       ["It weighs", "It remembers the most memory each command needed lately."],
@@ -50,9 +54,10 @@ export const en = {
     large: (jobs: number) => `for the big ones, ${jobs} at a time`,
   },
   hood: {
+    agentTool: "Your coding agent",
     title: "Under the hood.",
-    lead: "Menisk plugs into one line of your Claude Code settings. Here is one command, from your agent to its result.",
-    claude: "one line in its settings",
+    lead: "Menisk plugs into one line of your coding agent's settings. Here is one command, from your agent to its result.",
+    claude: "Claude Code, Codex, Gemini, Copilot",
     menisk: "one program, nothing in the background",
     machine: "Your machine",
     systems: "Mac or Linux",
@@ -67,7 +72,7 @@ export const en = {
     steps: [
       [
         "before it runs",
-        "Claude Code shows every command to the hook first. It takes 15 to 40 thousandths of a second.",
+        "Your agent shows every command to the hook first. It takes 15 to 40 thousandths of a second.",
       ],
       [
         "too big: queue it",
@@ -90,7 +95,7 @@ export const en = {
       ],
       [
         "for next time",
-        "Its heaviest moment is written down, so the next estimate is right. A check that passed is not run again on the same files for a day.",
+        "Its heaviest moment is written down, so the next estimate is right. With your own rules, a check that passed can even be skipped on the same files for a day.",
       ],
     ],
   },
@@ -98,11 +103,19 @@ export const en = {
     title: "Install it.",
     lead: "No account, and nothing else to install first. This is what it prints.",
     facts: [
-      ["It adds one line", "to your Claude Code settings. Nothing else is touched."],
+      [
+        "It adds one line",
+        "to the settings of each coding agent it finds. Nothing else is touched.",
+      ],
       ["Nothing runs in the background.", "Each command checks the queue, then leaves."],
       ["Nothing leaves your machine.", "No figure, no name, no command."],
     ],
     remove: "To remove it:",
+  },
+  lost: {
+    title: "This page fell out of the glass.",
+    lead: "Nothing is at this address. The rest of Menisk is where it was.",
+    back: "Back to Menisk",
   },
   footer:
     "The hundred cubes follow 4,042 real commands measured on one Mac. The rest runs on Menisk’s own code.",

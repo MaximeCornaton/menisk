@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { HOOK_COMMAND } from "../../src/domain/claude-hook.ts";
+import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
 import { bun, forShell, SH } from "../children.ts";
 import { MAIN } from "./machine.ts";
 
@@ -94,15 +94,15 @@ describe("the line of the settings, whatever the home is called", () => {
     async (name) => {
       const at = join(root, name);
       put(at, 'echo reached "$@"');
-      const { output, code } = await sh(HOOK_COMMAND, { at });
+      const { output, code } = await sh(preToolUseShape.line, { at });
       expect([output, code]).toEqual(["reached hook\n", 0]);
     },
   );
 
-  test("a program that fails or is missing lets the command pass, never a 2", async () => {
+  test("a program that fails or is missing is a silent pass for every agent: exit 0", async () => {
     put(join(root, "failing"), "exit 2");
-    expect((await sh(HOOK_COMMAND, { at: join(root, "failing") })).code).toBe(1);
-    expect((await sh(HOOK_COMMAND, { at: join(root, "nobody") })).code).toBe(1);
+    expect((await sh(preToolUseShape.line, { at: join(root, "failing") })).code).toBe(0);
+    expect((await sh(preToolUseShape.line, { at: join(root, "nobody") })).code).toBe(0);
   });
 });
 

@@ -127,6 +127,7 @@ export function remembered(
 ): Remembered {
   return {
     task: job.task,
+    session: job.session,
     class: job.class,
     lane: turn.lane,
     outcome: outcomeOf(result),

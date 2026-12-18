@@ -5,7 +5,15 @@ import { type Finished, HISTORY_LIFE, USUAL_RUNS, usual } from "../domain/histor
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane } from "../domain/queue.ts";
-import { fileIdOf, isBusy, isDeleted, openDatabase, readDatabase } from "./database.ts";
+import {
+  asUnsupported,
+  fileIdOf,
+  isBusy,
+  isDeleted,
+  openDatabase,
+  readDatabase,
+  refuseUnwritable,
+} from "./database.ts";
 import { NoAnswer } from "./no-answer.ts";
 
 const SCHEMA = `
@@ -36,6 +44,8 @@ const SCHEMA = `
  * What a job lived, for the days. Created by the first write of a history, in a transaction of its own:
  * what decides or ends a job never depends on it. Apart from run, which an older menisk still writes and
  * prunes to 10 per command: history is pruned by age, and nothing of it changes how a job is estimated.
+ * The session of a row is in a table of its own: the processes that wrote `history` before it do not
+ * know it, and a column added to their table would be a change of what they run on.
  */
 const HISTORY = `
   create table if not exists history (
@@ -45,6 +55,9 @@ const HISTORY = `
   ) strict;
   create index if not exists history_at on history (at);
   create index if not exists history_task on history (task);
+  create table if not exists history_session (
+    id integer primary key, session integer not null
+  ) strict;
 `;
 
 const JOB_COLUMNS = `
@@ -73,6 +86,8 @@ export interface NewJob extends ProcessIdentity {
 /** What a finished job leaves. */
 export interface Remembered extends Finished {
   task: string;
+  /** The coding agent process the job came from. */
+  session: number;
 }
 
 export interface StoredJob extends NewJob {
@@ -129,7 +144,7 @@ export class QueueStore {
       return this.#db.transaction(work).exclusive();
     } catch (error) {
       if (isBusy(error)) throw new NoAnswer("the queue is busy", { cause: error });
-      if (!isDeleted(error)) throw error;
+      if (!isDeleted(error)) throw asUnsupported(error);
       return this.#lost(error);
     }
   }
@@ -233,13 +248,18 @@ export class QueueStore {
     this.transaction(() => {
       this.#db.run(HISTORY);
       const ran = job.outcome === "kept" ? this.#usualRun(job.task) : job.ran;
-      this.#db
+      const { session, ...finished } = job;
+      const { lastInsertRowid } = this.#db
         .query(
           `insert into history (at, task, class, lane, outcome, waited, ran, peak, estimate)
            values ($now, $task, $class, $lane, $outcome, $waited, $ran, $peak, $estimate)`,
         )
-        .run({ ...job, ran, now });
+        .run({ ...finished, ran, now });
+      this.#db
+        .query("insert into history_session (id, session) values (?, ?)")
+        .run(lastInsertRowid, session);
       this.#db.query("delete from history where at < ?").run(now - HISTORY_LIFE);
+      this.#db.query("delete from history_session where id not in (select id from history)").run();
     });
   }
 
@@ -290,10 +310,15 @@ export class QueueStore {
  * history, as on a new machine where nothing has run yet: the first `menisk run` makes it.
  */
 export function readRuns(path: string, task: string): Run[] {
-  if (!existsSync(path)) return [];
+  if (!existsSync(path)) {
+    refuseUnwritable(path);
+    return [];
+  }
   const db = readDatabase(path);
   try {
     return runsIn(db, task);
+  } catch (error) {
+    throw asUnsupported(error);
   } finally {
     db.close();
   }
