@@ -6,6 +6,11 @@ import { version } from "../../package.json";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
+/** A version above the one of this program, whatever it is: the next minor. */
+const NEWER = ((major: string, minor: string) => `${major}.${Number(minor) + 1}.0`)(
+  ...(version.split(".") as [string, string]),
+);
+
 setDefaultTimeout(60_000);
 
 let machine: TestMachine;
@@ -14,7 +19,7 @@ beforeEach(() => {
   machine = new TestMachine();
   release = join(machine.home, "release");
   mkdirSync(release);
-  say("0.3.0");
+  say(NEWER);
 });
 afterEach(() => machine.stop());
 
@@ -79,7 +84,7 @@ function rows(): number | undefined {
 describe("the notice of menisk status, for a person at a terminal", () => {
   test("one line, last, when a newer version is out", async () => {
     const { output } = await atTerminal();
-    expect(output.trimEnd().split("\n").at(-1)).toBe(LINE("0.3.0"));
+    expect(output.trimEnd().split("\n").at(-1)).toBe(LINE(NEWER));
   });
 
   test("nothing when the version is the latest or newer than it", async () => {
@@ -91,11 +96,11 @@ describe("the notice of menisk status, for a person at a terminal", () => {
   });
 
   test("it asks once a day: the second status tells what the first learned, and does not ask", async () => {
-    expect((await atTerminal()).output).toContain(LINE("0.3.0"));
+    expect((await atTerminal()).output).toContain(LINE(NEWER));
     say("0.4.0");
-    expect((await atTerminal()).output).toContain(LINE("0.3.0"));
+    expect((await atTerminal()).output).toContain(LINE(NEWER));
     asked(CHECK_EVERY - 60_000);
-    expect((await atTerminal()).output).toContain(LINE("0.3.0"));
+    expect((await atTerminal()).output).toContain(LINE(NEWER));
     asked(60_000);
     expect((await atTerminal()).output).toContain(LINE("0.4.0"));
   });
@@ -103,10 +108,10 @@ describe("the notice of menisk status, for a person at a terminal", () => {
   test("a question that fails is silent, and is repeated the next day, not at the next status", async () => {
     rmSync(join(release, "VERSION"));
     expect((await atTerminal()).output).not.toContain("is out");
-    say("0.3.0");
+    say(NEWER);
     expect((await atTerminal()).output).not.toContain("is out");
     asked(CHECK_EVERY);
-    expect((await atTerminal()).output).toContain(LINE("0.3.0"));
+    expect((await atTerminal()).output).toContain(LINE(NEWER));
   });
 
   test("an address that is http is no question, and no noise", async () => {
@@ -141,12 +146,12 @@ describe("what an agent gets: it reads status through a pipe", () => {
     expect(rows()).toBeUndefined();
     await atTerminal();
     const second = (await piped({}, "--json")).output;
-    expect(JSON.parse(second).newerVersion).toBe("0.3.0");
+    expect(JSON.parse(second).newerVersion).toBe(NEWER);
     expect(second).not.toContain("menisk update");
     // Even at a terminal, json is for a program: it does not ask.
     say("0.9.0");
     asked(CHECK_EVERY);
-    expect(JSON.parse((await atTerminal({}, "--json")).output).newerVersion).toBe("0.3.0");
+    expect(JSON.parse((await atTerminal({}, "--json")).output).newerVersion).toBe(NEWER);
   });
 
   test("a job and the hook leave no question behind", async () => {
