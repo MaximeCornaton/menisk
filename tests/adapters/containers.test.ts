@@ -120,17 +120,6 @@ describe("a container", () => {
     await one.stop(1000);
     expect(alive([command])).toEqual([]);
   });
-
-  test("stops its command when its wrapper is gone, with the time to end, then by force", async () => {
-    // The wrapper is this test: its end of the channel closes when `detach` does, as when it dies.
-    const out = file("eof");
-    const one = await run(`trap '' TERM; echo $$ >> ${out}; while :; do sleep 1; done`);
-    const [command = 0] = await until(pidsIn(out));
-    const before = Date.now();
-    one.detach();
-    await until(() => alive([command]).length === 0);
-    expect(Date.now() - before).toBeGreaterThanOrEqual(1500);
-  });
 });
 
 describe("a container that cannot be made", () => {

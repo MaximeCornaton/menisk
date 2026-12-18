@@ -1,4 +1,4 @@
-import { closeSync, writeSync } from "node:fs";
+import { writeSync } from "node:fs";
 
 /** What a write to an end that has gone says: nobody is there to read it, which is not a failure to report. */
 const GONE = new Set(["EPIPE", "ECONNRESET", "EBADF", "ENOTCONN"]);
@@ -49,15 +49,14 @@ export class Channel {
     }
   }
 
-  /** The other side reads the end of the file. A read still waiting for it ends too. */
+  /**
+   * Stops reading: a read still waiting for the other side would keep this process alive. The descriptor is
+   * not closed here: `Bun.spawn` owns it and closes it itself, and a number closed twice is the number of
+   * whatever opened since. Whoever must make the other side read an end kills it.
+   */
   close(): void {
     if (this.#closed) return;
     this.#closed = true;
     void this.#reader.cancel().catch(() => {});
-    try {
-      closeSync(this.#fd);
-    } catch {
-      // Closed already, with its process.
-    }
   }
 }

@@ -90,7 +90,10 @@ export async function startInSession(
     container,
     command: { pid: guard.pid, born },
     release: () => channel.tell("go\n"),
-    abort: () => channel.close(),
+    abort: () => {
+      channel.close();
+      guard.kill("SIGKILL");
+    },
   };
 }
 
