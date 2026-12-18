@@ -2,6 +2,19 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## v0.1.1
+
+Safer for everyone, after an audit of the public repository.
+
+- A check is never answered "passed" without running, unless your own rules ask for it: a kept pass could miss a
+  change in a file that git ignores (generated code, an install). Only `cached: true` in `~/.menisk/rules.json`
+  turns it on.
+- When `~/.menisk` cannot be written or its database is damaged, the command runs beside the queue with one line
+  saying why, and the hook lets everything pass. Before, the agent could be stopped from running heavy commands.
+- `menisk tokens` reads the Claude Code folder that `CLAUDE_CONFIG_DIR` names.
+- `menisk uninstall` lists the copies of your settings it kept, with the line to delete them.
+- Each program now carries a build provenance: `gh attestation verify <file> --repo MaximeCornaton/menisk`.
+
 ## v0.1.0
 
 The first version.
