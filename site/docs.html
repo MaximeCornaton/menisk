@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="./page.css">
     <script type="module" src="./docs.ts"></script>
   </head>
-  <body data-home="%%HOME%%">
+  <body data-home="%%HOME%%" data-page="%%PAGE%%">
     <header id="top">
       <div class="page">
         <a class="brand" href="%%HOME%%"><img src="./logo.svg" alt="" width="34" height="34">menisk</a>
@@ -18,23 +18,18 @@
     </header>
     <main>
       <div id="docs" class="page">
+        <!-- The band stays where it is when the reader goes from one doc to the other. -->
         <div id="docs-band">
           <div id="docs-intro">
-            <nav id="docs-switch">%%SWITCH%%</nav>
-            <!-- The title of the doc and the sentence under it, English like the rest of the doc. -->
-            <div id="docs-opening" lang="en">%%INTRO%%</div>
+            <nav id="docs-switch"></nav>
+            <div id="docs-opening"></div>
           </div>
           <svg id="docs-crest" viewBox="-60 0 484 424" aria-hidden="true"></svg>
         </div>
-        <details id="docs-toc" open>
-          <summary></summary>
-          <ol>%%CONTENTS%%</ol>
-        </details>
-        <!-- The docs are written in English, whatever the language of the page around them. -->
-        <article id="docs-text" lang="en">
-          %%ARTICLE%%
-          <a id="docs-edit" class="external" href="%%EDIT%%">Edit this page on GitHub</a>
-        </article>
+        <div id="docs-body">
+          <nav id="docs-rail"></nav>
+          <article id="docs-text"></article>
+        </div>
       </div>
       <footer id="bottom">
         <div class="page">

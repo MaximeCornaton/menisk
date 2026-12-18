@@ -9,6 +9,7 @@ import { showInstall } from "./sections/install.ts";
 import { showMemory } from "./sections/memory.ts";
 import { drawSurface } from "./sections/surface.ts";
 import { firstLanguage, type Language, wordsIn } from "./text/words.ts";
+import { carryGlass } from "./transition.ts";
 
 function speak(language: Language): void {
   const words = wordsIn(language);
@@ -23,4 +24,5 @@ function speak(language: Language): void {
 
 shine(lightNow());
 drawSurface();
+carryGlass("scene");
 speak(firstLanguage());

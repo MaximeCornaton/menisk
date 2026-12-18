@@ -145,8 +145,10 @@ export const fr: Text = {
   docs: {
     contents: "Sur cette page",
     pages: { usage: "Guide d’utilisation", architecture: "Architecture" },
-    edit: "Modifier cette page sur GitHub",
-    note: "Ces pages sont le dossier docs du dépôt, montré tel quel. Elles sont en anglais.",
+    edit: "Le texte brut de cette page sur GitHub",
+    note: "Les docs du dépôt, mises en page pour le site. Le texte brut reste sur GitHub.",
+    tones: { note: "Note", tip: "Astuce", important: "Important", warning: "Attention" },
+    imports: "Peut importer",
   },
   lost: {
     title: "Cette page est tombée du verre.",

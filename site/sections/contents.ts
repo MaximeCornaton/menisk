@@ -1,34 +1,66 @@
-import { find, readingLine, whenScrolled } from "../dom.ts";
+import { find, make, readingLine, whenScrolled } from "../dom.ts";
+import { BRANCH, SOURCE } from "../repository.ts";
+import { docIn, PAGES, type Page } from "../text/docs/index.ts";
 import type { Words } from "../text/words.ts";
+import { drawSection, inline } from "./blocks.ts";
 
-/** The width from which the contents stand beside the text: page.css says the same. */
-const BESIDE = "(min-width: 1121px)";
+/** The plain version of each doc, for GitHub. */
+const FILES: Record<Page, string> = {
+  usage: "docs/usage.md",
+  architecture: "docs/architecture.md",
+};
 
-/** What around the text speaks the language of the page: the switch between docs, the contents, the edit link. */
-export function showContents(words: Words): void {
-  const { pages, contents, edit } = words.docs;
-  for (const link of find("docs-switch").querySelectorAll<HTMLElement>("a"))
-    link.textContent = pages[link.dataset.page as keyof typeof pages] ?? "";
-  find("docs-toc").querySelector("summary")?.replaceChildren(contents);
-  find("docs-edit").textContent = edit;
-  place();
+/** Where the page of a doc is, from the folder that holds the docs: the user guide is that folder itself. */
+export const addressOf = (root: string, page: Page) =>
+  page === "usage" ? root : `${root}architecture/`;
+
+/** The doc of this page in the language of the page: the band, the contents and the text. `root` is the folder of the docs. */
+export function showDoc(words: Words, page: Page, root: string): void {
+  const doc = docIn(words.language, page);
+  document.title = `${doc.title} · Menisk`;
+  find("docs-opening").replaceChildren(make("h1", doc.title), make("p", ...inline(doc.lead)));
+
+  find("docs-switch").replaceChildren(
+    ...PAGES.map((one) => {
+      const link = make("a", words.docs.pages[one]);
+      link.setAttribute("href", addressOf(root, one));
+      link.dataset.doc = one;
+      if (one === page) link.setAttribute("aria-current", "page");
+      return link;
+    }),
+  );
+
+  const rail = find("docs-rail");
+  rail.setAttribute("aria-label", words.docs.contents);
+  rail.replaceChildren(
+    ...doc.sections.map(({ id, short }) => {
+      const link = make("a", short);
+      link.setAttribute("href", `#${id}`);
+      return link;
+    }),
+  );
+
+  const edit = make("a.external", words.docs.edit);
+  edit.id = "docs-edit";
+  edit.setAttribute("href", `${SOURCE}/blob/${BRANCH}/${FILES[page]}`);
+  find("docs-text").replaceChildren(...doc.sections.map((one) => drawSection(one, words)), edit);
   follow();
 }
 
-/** Beside the text the contents are always open; above it, they fold away until the reader asks. */
-function place(): void {
-  (find("docs-toc") as HTMLDetailsElement).open = matchMedia(BESIDE).matches;
-}
-
-/** The part of the text being read is marked in the contents. */
+/** The part being read is marked in the rail, and its link fills as the reader goes down it. */
 function follow(): void {
   const line = readingLine();
-  const headings = [...find("docs-text").querySelectorAll<HTMLElement>("h2[id], h3[id]")];
-  const current = headings.findLast((heading) => heading.getBoundingClientRect().top <= line);
-  for (const link of find("docs-toc").querySelectorAll<HTMLAnchorElement>("a")) {
-    link.toggleAttribute("aria-current", link.hash.slice(1) === current?.id);
-  }
+  const parts = [...find("docs-text").querySelectorAll<HTMLElement>("section.part")];
+  const links = [...find("docs-rail").querySelectorAll<HTMLAnchorElement>("a")];
+  const current = parts.findLast((part) => part.getBoundingClientRect().top <= line) ?? parts[0];
+  parts.forEach((part, index) => {
+    const link = links[index];
+    if (!link) return;
+    const box = part.getBoundingClientRect();
+    const read = part === current ? Math.min(1, Math.max(0.04, (line - box.top) / box.height)) : 0;
+    link.style.setProperty("--read", String(read));
+    link.toggleAttribute("aria-current", part === current);
+  });
 }
 
 whenScrolled(follow);
-matchMedia(BESIDE).addEventListener("change", place);

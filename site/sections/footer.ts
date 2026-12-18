@@ -22,9 +22,12 @@ function column(title: string, links: HTMLElement[]): HTMLElement {
 function columns(words: Words): HTMLElement[] {
   const { here, home, docs, project, source, releases, licence, security } = words.links;
   const path = homeOf();
-  const pages = Object.entries(words.docs.pages).map(([id, name]) =>
-    link(name, docsAt(path, id === "usage" ? "" : `${id}/`)),
-  );
+  const pages = Object.entries(words.docs.pages).map(([id, name]) => {
+    const one = link(name, docsAt(path, id === "usage" ? "" : `${id}/`));
+    // On the docs, a link to a doc turns the page in place.
+    one.dataset.doc = id;
+    return one;
+  });
   return [
     // On the home page these are anchors of the page itself; on a docs page they lead back to it.
     column(

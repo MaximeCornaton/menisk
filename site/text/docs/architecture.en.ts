@@ -1,0 +1,651 @@
+import type { Doc } from "./types.ts";
+
+export const architecture: Doc = {
+  title: "Architecture",
+  lead: "Menisk fills one machine and one Claude subscription to the limit, and never over it.",
+  sections: [
+    {
+      id: "layers",
+      title: "Four layers.",
+      short: "Layers",
+      lead: "A layer imports only what is below it.",
+      blocks: [
+        {
+          kind: "layers",
+          items: [
+            {
+              hue: "violet",
+              name: "src/cli",
+              imports: "all of them",
+              text: "Arguments in, text out.",
+            },
+            {
+              hue: "orange",
+              name: "src/app",
+              imports: "domain, adapters",
+              text: "One file per use case.",
+            },
+            {
+              hue: "yellow",
+              name: "src/adapters",
+              imports: "domain",
+              text: "The outside world, one file each: transcripts, SQLite, processes, the machine, git, the rules file.",
+            },
+            {
+              hue: "green",
+              name: "src/domain",
+              imports: "nothing",
+              text: "The rules: prices, usage, the order of the queue, who may start. Pure functions, no file, no clock.",
+            },
+          ],
+        },
+        {
+          kind: "callout",
+          tone: "important",
+          text: "`tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that no word of a private list appears in the repository.",
+        },
+        {
+          kind: "text",
+          text: "Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their own rules. The same test looks for the words listed in `~/.menisk/private-words.txt`, when the machine has one.",
+        },
+      ],
+    },
+    {
+      id: "path",
+      title: "The path of a command.",
+      short: "A command",
+      lead: "Six steps, from your agent to the end of the command.",
+      blocks: [
+        {
+          kind: "steps",
+          items: [
+            { title: "Your agent asks", text: "Before each shell command, it calls the hook." },
+            {
+              title: "The hook looks",
+              text: "Small commands pass at once. A heavy one is refused, with `menisk run --` to put in front of it.",
+            },
+            {
+              title: "The queue decides",
+              text: "The command waits for its turn: big ones form one queue, and each agent gets its turn in it.",
+            },
+            {
+              title: "It runs",
+              text: "It starts as soon as there is room. Input, output and exit code pass through as usual.",
+            },
+            {
+              title: "Menisk measures",
+              text: "While it runs, its memory is read at once, then every 250 ms.",
+            },
+            {
+              title: "It ends",
+              text: "The agent gets the result. The heaviest moment is written down, so the next estimate is better.",
+            },
+          ],
+        },
+        {
+          kind: "cards",
+          items: [
+            {
+              hue: "violet",
+              title: "No daemon",
+              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `admit(waiting, running, machine)` in `src/domain/queue.ts`. A waiting process asks again every 2 seconds.",
+            },
+            {
+              hue: "orange",
+              title: "Two lanes",
+              text: "Small and large jobs do not wait for each other. The lane of a job follows from the memory it needs, never from a declaration. Only the head of a lane may start, so a large job is never overtaken for ever.",
+            },
+            {
+              hue: "green",
+              title: "Nothing to set",
+              text: "What a machine can take is `capacityOf` in `src/domain/machine.ts`: a pure function of its memory and its physical cores. Large jobs use five eighths of the memory.",
+            },
+            {
+              hue: "yellow",
+              title: "Fair turns",
+              text: "Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session is one Claude Code or Codex process: its agents share its turns.",
+            },
+            {
+              hue: "pink",
+              title: "Estimates from the past",
+              text: "A job is expected to need the highest peak of the last 10 runs of the same command, in the same folder of the same repository.",
+            },
+            {
+              hue: "violet",
+              title: "Memory is measured",
+              text: "The wrapper reads the memory of the process tree of its command. It counts what was compressed or swapped: the resident size does not, and showed 0.3 GB for a type-check that needed 4 on a full machine.",
+            },
+            {
+              hue: "orange",
+              title: "The system has the last word",
+              text: "Short of memory, large jobs run one at a time. Out of memory, a job starts only when none runs.",
+            },
+            {
+              hue: "green",
+              title: "A place always ends",
+              text: "At its time limit the wrapper stops the process tree of its command, `TERM` then `KILL`. Its place is free 30 seconds after the limit even if something survives.",
+            },
+          ],
+        },
+        {
+          kind: "callout",
+          tone: "tip",
+          text: "A 16 GB Mac with 10 cores runs three large jobs within 10 GB, with 3 threads each, beside small ones within 3 GB. `menisk status` shows the limits, `tests/domain/machine.test.ts` those of real Macs.",
+        },
+        {
+          kind: "details",
+          title: "Priority, turns and estimates",
+          blocks: [
+            {
+              kind: "facts",
+              items: [
+                {
+                  term: "Lanes",
+                  text: "The jobs of a lane are counted and weighed together, and one that needs more than its lane may use runs alone in it.",
+                },
+                {
+                  term: "Small jobs",
+                  text: "They share half of what is left after the large ones, at most one for each core and at least two. One of them needs at most half of that share, never more than 1.5 GB.",
+                },
+                {
+                  term: "Priority",
+                  text: "Priority jobs pass as long as they come. When one place is left for both lanes, the priority job has it, then the oldest.",
+                },
+                {
+                  term: "No starving",
+                  text: "`tests/domain/queue.test.ts` simulates a machine that never catches up, at each level of pressure: every job starts after a bounded number of turns.",
+                },
+                {
+                  term: "Until it is known",
+                  text: "Until 3 runs passed, they may raise what the rule says and never lower it: a run that fails early needed little. A job stopped on request is not counted.",
+                },
+                {
+                  term: "Its own commands",
+                  text: "A command of Menisk itself (`menisk status`, not `menisk run`) has a rule of its own, small, so that it never waits behind real work.",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          kind: "details",
+          title: "Ending, crashes and jobs in jobs",
+          blocks: [
+            {
+              kind: "facts",
+              items: [
+                {
+                  term: "Who owns a place",
+                  text: "A place belongs to the wrapper and to the command it started: each row carries the pid and the start time of both, and a row whose two processes have ended is dropped in the same transaction as the decision.",
+                },
+                {
+                  term: "After the wrapper",
+                  text: "Once the wrapper is gone, the next `menisk run` that waits, or `menisk status`, stops the command when its limit has passed on the clock.",
+                },
+                {
+                  term: "A job in a job",
+                  text: "It uses the place of its parent: `MENISK_JOB` in its environment names the parent. It starts at once, with its own rule, refusals and time limit.",
+                },
+                {
+                  term: "Not lost",
+                  text: "A job that waits is not lost for one missing answer or a busy database: it asks again at the next turn. When its row is gone, it arrives again.",
+                },
+                {
+                  term: "Exit code",
+                  text: "Once the command runs, its own exit code is what the caller gets. A queue that cannot record it says so on stderr.",
+                },
+                {
+                  term: "Environment",
+                  text: "A job gets the environment of its caller, plus `MENISK_JOB` and a limit on the threads and the workers of test runners and linters.",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          kind: "details",
+          title: "History and the shared database",
+          blocks: [
+            {
+              kind: "facts",
+              items: [
+                {
+                  term: "What is kept",
+                  text: "One row for each job that ended (passed, failed, time limit, stopped), and one for each command not run because a pass answered it. Rows older than 7 days are deleted by the next insert. `menisk history` reads them.",
+                },
+                {
+                  term: "Never in the way",
+                  text: "The history is written in a transaction of its own. What decides, frees a place, teaches an estimate or keeps a pass never depends on it. `menisk hook` never touches it.",
+                },
+                {
+                  term: "Two programs, one file",
+                  text: "`queue.db` is shared by the installed binary and a newer one for as long as old processes live, so a change of schema only adds a table. `tests/adapters/coexistence.test.ts` runs the frozen schema and statements of the old one against the current ones, in both directions.",
+                },
+                {
+                  term: "No ps, no sysctl",
+                  text: 'Processes, memory and pressure are read from the system itself. Git is the only subprocess, asynchronous and outside of any transaction. An answer that is missing is an error (`NoAnswer`), never "nothing runs".',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "systems",
+      title: "Two systems, one port.",
+      short: "Systems",
+      lead: "The program runs on macOS and on Linux (x64 and arm64). Nothing else differs.",
+      blocks: [
+        {
+          kind: "cards",
+          items: [
+            {
+              hue: "orange",
+              title: "macOS",
+              text: "`adapters/macos`: calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows.",
+            },
+            {
+              hue: "yellow",
+              title: "Linux",
+              text: "`adapters/linux`: files of `/proc` and `/sys/fs/cgroup`. `parse.ts` is pure and tested on text as the kernel writes it; `system.ts` reads the files.",
+            },
+          ],
+        },
+        {
+          kind: "text",
+          text: "Everything the program asks of the system is the port `System` of `src/domain/system.ts`: for every pid its parent, its start, its program and its memory; for the machine its memory, its physical cores and its memory pressure. `adapters/system.ts` is the one place that chooses.",
+        },
+        {
+          kind: "details",
+          title: "How Linux is read",
+          blocks: [
+            {
+              kind: "facts",
+              items: [
+                {
+                  term: "Zombies",
+                  text: "A zombie has ended: the state of `/proc/<pid>/stat` (Z, X) is read as no process.",
+                },
+                {
+                  term: "A process",
+                  text: "Its pid and its start, which Linux counts in ticks after the boot. The boot id comes first (`<boot_id>:<ticks>`): the same pid and ticks after a reboot is not the same process.",
+                },
+                {
+                  term: "Memory",
+                  text: "`Pss` plus `SwapPss` of `smaps_rollup`: a shared page counts once in all, and swapped memory counts. When it cannot be read, `VmRSS` plus `VmSwap` of `status` replaces it: it never says less.",
+                },
+                {
+                  term: "Containers",
+                  text: "The smallest `memory.max` or `memory.high` and the smallest `cpu.max` of the cgroup of the process and of every one above it. Without cgroup v2 they are unknown, so the machine says so (`NoAnswer`) rather than take its host’s memory for its own.",
+                },
+                {
+                  term: "Pressure",
+                  text: "The worst of everything known (`pressureOf` in `parse.ts`): the PSI of the machine and of the cgroup, and what is left of the memory. The thresholds are judged, not measured.",
+                },
+                {
+                  term: "Cost",
+                  text: "One reading of `smaps_rollup` takes 0.4 to 1.6 ms for a small process, and 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, as measured by `tests/adapters/linux-live.test.ts` on the machines of GitHub.",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "install",
+      title: "Install and hooks.",
+      short: "Install",
+      lead: "Nobody’s file is ever replaced, and Menisk holds no preference of anyone.",
+      blocks: [
+        {
+          kind: "steps",
+          items: [
+            {
+              title: "It downloads",
+              text: "`install.sh` names the program for the system (`uname`) and downloads it and `SHA256SUMS` from the latest release.",
+            },
+            {
+              title: "It checks",
+              text: "It checks the sha256 and runs the program once (`--version`).",
+            },
+            {
+              title: "It moves it in",
+              text: "A rename into `~/.local/bin`, so a running job keeps the file it started from.",
+            },
+            {
+              title: "It hooks",
+              text: "It runs `menisk install`, which adds one hook before the shell command in the file of each coding agent whose folder exists.",
+            },
+          ],
+        },
+        {
+          kind: "cards",
+          items: [
+            {
+              hue: "violet",
+              title: "One file per agent",
+              text: "`src/adapters/agents/` holds `claude.ts`, `codex.ts`, `gemini.ts` and `copilot.ts`, each with everything about its agent. A new agent is a file there and a line in `index.ts`. No file outside that folder names an agent.",
+            },
+            {
+              hue: "green",
+              title: "The line holds no path",
+              text: '`"$HOME/.local/bin/menisk" hook || exit 0`, the same for every agent: a failure is a silent pass, exit 0 and nothing on stdout.',
+            },
+            {
+              hue: "orange",
+              title: "Only what is ours",
+              text: "Install rewrites the forms Menisk wrote before. Anything else, such as a guard line of yours that also calls `menisk hook`, is yours and is never changed or removed.",
+            },
+            {
+              hue: "yellow",
+              title: "Nothing lost",
+              text: "A write goes through a temporary file, the old file is moved aside in one rename, and its bytes are compared with those read: a late write of yours is never lost.",
+            },
+          ],
+        },
+        {
+          kind: "details",
+          title: "The release",
+          blocks: [
+            {
+              kind: "text",
+              text: "The version is `version` in `package.json`, told by `menisk --version`. The release workflow (`.github/workflows/release.yml`), on a tag `v*`, builds each program on its own system (macOS arm64 and Intel, Linux x64 and arm64), signs the macOS ones ad hoc, checks that the tag says the version, runs `--help`, `status` and `run -- true`, runs `install.sh` against the file, and only then prepares a draft release with `SHA256SUMS` and `install.sh`. A person publishes it.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "hook",
+      title: "What runs beside the queue.",
+      short: "The hook",
+      lead: "`menisk hook` runs before each shell command, for sessions and their subagents.",
+      blocks: [
+        {
+          kind: "cards",
+          items: [
+            {
+              hue: "violet",
+              title: "It only refuses",
+              text: "It refuses a direct command that the queue would run as a large job. It never allows and never rewrites: without an answer, Claude Code decides as if there were no hook. Small jobs stay free.",
+            },
+            {
+              hue: "green",
+              title: "In doubt, it passes",
+              text: "The line turns every failure into exit 0, with nothing on stdout. The database is opened for reading and waited for 50 ms, and Claude Code gives up after 2 seconds.",
+            },
+            {
+              hue: "orange",
+              title: "Fast",
+              text: "It runs before every Bash call, so code is loaded only by the command that needs it: about 15 ms for most lines, 40 ms for one that holds a direct command.",
+            },
+            {
+              hue: "yellow",
+              title: "It reads shell",
+              text: "A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`, quotes, substitutions and here-documents. `nice` and `timeout` in front of a command do not hide it.",
+            },
+          ],
+        },
+        {
+          kind: "details",
+          title: "A store that cannot answer",
+          blocks: [
+            {
+              kind: "text",
+              text: "A folder that is read-only (the sandbox of an agent), or a file that is not a database or is corrupt, raises `Unsupported` (`src/adapters/database.ts`): the hook lets everything pass, and `menisk run` runs the command beside the queue with one line that says why. A busy database is not that: it is asked again.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "pass",
+      title: "What a pass is worth.",
+      short: "Passes",
+      lead: "The same check on the same content runs once: a pass is kept for one day.",
+      blocks: [
+        {
+          kind: "text",
+          text: "A second caller waits for the first. `--fresh` runs the check anyway, and a check that fails takes its pass back. Three conditions, all allow lists:",
+        },
+        {
+          kind: "cards",
+          items: [
+            {
+              hue: "violet",
+              title: "Its rule says it is a check",
+              text: "`cached` in the rule. No general rule sets it, because the key cannot prove that a check reads nothing else. Your own rules turn it on for a check you know.",
+            },
+            {
+              hue: "orange",
+              title: "The command is direct",
+              text: "`isDirect` in `src/domain/command-line.ts`: a known checker or script runner, no shell anywhere, no option that moves it (`-C`, `--cwd`, `--dir`, `--prefix`), no argument that holds a whole command.",
+            },
+            {
+              hue: "green",
+              title: "The files can be told",
+              text: "`contentOf` in `src/adapters/git.ts`: the commit, then every changed or untracked file with its mode and its text. It cannot be told, for example, when more than 200 files changed: the command then runs, and nothing is kept.",
+            },
+          ],
+        },
+        {
+          kind: "callout",
+          tone: "note",
+          text: "The key does not hold what git ignores (installed dependencies, `.env`), nor the variables of the caller: this is why a pass lives one day only.",
+        },
+      ],
+    },
+    {
+      id: "rules",
+      title: "A rule of `rules.json`.",
+      short: "Rules",
+      lead: '`{"caller": "...", "rules": [...]}`. The rules are tried in order.',
+      blocks: [
+        {
+          kind: "text",
+          text: "`caller` is optional: what the hook tells agents to put before a heavy command, `menisk run --` by default.",
+        },
+        {
+          kind: "facts",
+          items: [
+            { term: "`class`", text: "Its name, shown by `menisk explain` and `menisk status`." },
+            {
+              term: "`why`",
+              text: "The reason, shown by `menisk explain` and when the command is refused.",
+            },
+            { term: "`match`", text: "A regular expression on the command line." },
+            {
+              term: "`onlyFiles`",
+              text: "Optional. Applies only when the targets, after what `match` found, are all files, at least one matching this expression.",
+            },
+            {
+              term: "`repositoryHas`",
+              text: "Optional. Applies only in a repository whose top folder holds this path.",
+            },
+            { term: "`cost`", text: "GB, until the command has been measured enough." },
+            {
+              term: "`timeout`",
+              text: "Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped.",
+            },
+            {
+              term: "`cached`",
+              text: "Whether it is a check, whose pass is kept when the command is direct.",
+            },
+            {
+              term: "`refused`",
+              text: "Optional. `unless-allowed` (`--allow-refused` runs it) or `always`.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "tokens",
+      title: "Tokens.",
+      short: "Tokens",
+      lead: "One unit: dollars at API prices, so that models can be compared.",
+      blocks: [
+        {
+          kind: "cards",
+          items: [
+            {
+              hue: "green",
+              title: "A measure, not a bill",
+              text: "Prices are in `src/domain/prices.ts`. On a subscription it measures consumption. A model without a known price is counted apart, never as free.",
+            },
+            {
+              hue: "violet",
+              title: "Transcripts are the truth",
+              text: "`~/.menisk/usage.db` is an index of counts and titles, built by reading only what was added since the last run. Deleting it loses nothing that the transcripts still hold.",
+            },
+            {
+              hue: "orange",
+              title: "A rebuild is paid again",
+              text: "Context the cache already held is paid again at the write price, 25 to 40 times the read price on the current Opus and Sonnet. A subagent’s cache lives 5 minutes, a main session’s one hour.",
+            },
+          ],
+        },
+        {
+          kind: "details",
+          title: "The settings that answer most of it",
+          blocks: [
+            {
+              kind: "text",
+              text: "Menisk adds no mechanism of its own: the settings of Claude Code answer. They are in the definition of each type of agent, in your own agent files, because the best values depend on the agent and on the workspace.",
+            },
+            {
+              kind: "facts",
+              items: [
+                {
+                  term: "`autoCompactWindow: 250000`",
+                  text: "Each call reads the whole context again, and without a ceiling an agent grew to a million tokens: 62% of what subagents cost came from calls above 200k.",
+                },
+                {
+                  term: "`experimental.cacheTtl: 1h`",
+                  text: "Writing the cache then costs 2x the input price instead of 1.25x, which pays only for agents that wait between 5 minutes and an hour.",
+                },
+                {
+                  term: "`disallowedTools`",
+                  text: "With the MCP servers an agent does not use: the names of their tools leave its context. 1,300 names weighed 9,400 tokens on every call.",
+                },
+                {
+                  term: "`omitClaudeMd: true`",
+                  text: "And a prompt that says which rules to read before touching a repository. The rules and the memory index weighed 13,000 tokens on every call.",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "known-limits",
+      title: "Known limits.",
+      short: "Limits",
+      lead: "What the queue does not cover.",
+      blocks: [
+        {
+          kind: "facts",
+          items: [
+            {
+              term: "Jobs in the background",
+              text: "A job inside a job that is left in the background outlives the place of its parent, and several inside the same parent are not counted. Memory pressure still holds back new jobs.",
+            },
+            {
+              term: "A deleted database",
+              text: "A job that ran while `queue.db` was deleted is not counted until it ends.",
+            },
+            {
+              term: "Shared home",
+              text: "Two containers that share one `~/.menisk` each take the other’s jobs for ended: a pid and a start mean something in one pid namespace only.",
+            },
+            {
+              term: "Priority and checks",
+              text: "A priority job that asks for a check already in the queue waits for that run, at the place it has.",
+            },
+            {
+              term: "Behind `bash -c`",
+              text: "The hook does not see a heavy command behind `bash -c`, a script or a variable. It is there for habit, not against a wish to go around it.",
+            },
+            {
+              term: "Sleep",
+              text: "The sleep of the Mac counts in the waits and run times of `menisk history`; only the time limit leaves it out.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "working",
+      title: "Working on Menisk.",
+      short: "Working on it",
+      lead: "The program is TypeScript on Bun, compiled to one file.",
+      blocks: [
+        {
+          kind: "terminal",
+          name: "zsh",
+          place: "the repository",
+          lines: [
+            "$ bun install",
+            "$ bun run check",
+            "$ bun run build --outfile menisk",
+            "$ bun run site",
+          ],
+        },
+        {
+          kind: "facts",
+          items: [
+            {
+              term: "`bun run check`",
+              text: "Lint, types and tests. GitHub runs the same on Linux for a pull request, on four systems for a release.",
+            },
+            { term: "`bun run build`", text: "The compiled program, the same build as a release." },
+            {
+              term: "`bun run site`",
+              text: "The page that presents Menisk, live on this machine.",
+            },
+            {
+              term: "A release",
+              text: "A tag `v<version>`: GitHub builds the four programs, tries each on its own system and prepares a draft release with the checksums, which a person then publishes. The rules for changing the program are in `CLAUDE.md`.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      id: "site",
+      title: "This site.",
+      short: "The site",
+      lead: "`site/` is one page, English and French, with no dependency.",
+      blocks: [
+        {
+          kind: "cards",
+          items: [
+            {
+              hue: "violet",
+              title: "It runs the rules it shows",
+              text: "The agents of “How it works” and the machine of “Your memory” go through the program’s own `admit` and `capacityOf`: the site imports `src/domain` and nothing else of the program.",
+            },
+            {
+              hue: "orange",
+              title: "One theme file",
+              text: "`site/theme.css` is the only file that names a colour, a size of text, a distance or a duration. A colour with two values has them side by side, `light-dark(day, night)`.",
+            },
+            {
+              hue: "green",
+              title: "Cubes are memory",
+              text: "The area of a cube is the memory of its command. The hundred cubes on the balance are measured, the commands elsewhere are made up, and the page says so.",
+            },
+            {
+              hue: "yellow",
+              title: "These docs",
+              text: "Written as blocks in `site/text/docs/`, in English and French. `docs/*.md` stay the plain version for GitHub, and `tests/site.test.ts` checks that both say the same things.",
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};

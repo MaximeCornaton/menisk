@@ -78,8 +78,6 @@
   --text-small: 500 15px / 23px var(--sans);
   --text-button: 700 15px / 1 var(--sans);
   --text-code: 500 13.5px / 22px ui-monospace, Menlo, monospace;
-  --text-doc-h2: 700 28px / 34px var(--display);
-  --text-doc-h3: 700 21px / 28px var(--display);
 
   /* Distances: each about half as much again as the one before */
   --space-1: 6px;
@@ -92,10 +90,8 @@
   --page: 1180px;
   --margin: 28px;
   /* The docs: the width of a line to read, and of the contents beside it */
-  --doc-width: 760px;
-  --toc-width: 260px;
+  --doc-width: 720px;
   /* Under this width a table scrolls in its box instead of squeezing its words */
-  --table-min: 520px;
 
   /* The shadow of a window, from a light above the page */
   --shadow:
@@ -104,11 +100,14 @@
 
   /* How much of a hue tints the box of a remark */
   --tint: 12%;
-  --picture-width: 600px;
   --crest-height: 230px;
   /* Where the link of the install stops: the waves above it show */
   --install-landing: 250px;
-  --page-change: 0.28s ease-out;
+  /* A change of page: how long, how it eases, how far the content slides */
+  --page-time: 0.42s;
+  --page-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --page-shift: 36px;
+  --rail-width: 190px;
 
   --round-1: 9px;
   --round-2: 14px;
@@ -178,8 +177,6 @@
     --text-lead: 600 18px / 29px var(--sans);
     --text-body: 600 18px / 28px var(--sans);
     --text-code: 500 13px / 21px ui-monospace, Menlo, monospace;
-    --text-doc-h2: 700 24px / 30px var(--display);
-    --text-doc-h3: 700 19px / 25px var(--display);
     --space-5: 34px;
     --space-6: 46px;
     --space-7: 104px;
@@ -193,6 +190,6 @@
     --line-draws: 0s;
     --settle: 0s;
     --stagger: 0s;
-    --page-change: 0s;
+    --page-time: 0s;
   }
 }

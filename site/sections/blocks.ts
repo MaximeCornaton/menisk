@@ -1,0 +1,120 @@
+import { make, terminal } from "../dom.ts";
+import type { Block, Hue, Section } from "../text/docs/types.ts";
+import type { Words } from "../text/words.ts";
+
+/** Hues for things that follow one another: the cubes of the home page. */
+const HUES: Hue[] = ["orange", "violet", "green", "yellow", "pink"];
+
+/** A word between backticks is code. */
+export function inline(text: string): Node[] {
+  return text
+    .split("`")
+    .map((part, index) => (index % 2 ? make("code", part) : document.createTextNode(part)));
+}
+
+const line = (name: string, text: string) => make(name, ...inline(text));
+
+/** The badge of a card: the cube of the home page, flat, with its edge below. */
+const badge = (hue: Hue, label = "") => make(`i.cube.${hue}`, label);
+
+type Drawn<K extends Block["kind"]> = Extract<Block, { kind: K }>;
+
+const DRAW: { [K in Block["kind"]]: (block: Drawn<K>, words: Words) => HTMLElement } = {
+  text: ({ text }) => line("p.doc-text", text),
+
+  callout: ({ tone, text }, words) =>
+    make(`div.callout.${tone}`, make("p.callout-title", words.docs.tones[tone]), line("p", text)),
+
+  steps: ({ items }) =>
+    make(
+      "ol.steps",
+      ...items.map(({ title, text }, index) =>
+        make(
+          "li",
+          badge(HUES[index % HUES.length] ?? "orange", String(index + 1)),
+          line("h3", title),
+          line("p", text),
+        ),
+      ),
+    ),
+
+  cards: ({ items }) =>
+    make(
+      "ul.cards",
+      ...items.map(({ title, text, hue }) =>
+        make("li", ...(hue ? [badge(hue)] : []), line("h3", title), line("p", text)),
+      ),
+    ),
+
+  layers: ({ items }, words) =>
+    make(
+      "ol.layers",
+      ...items.map(({ name, imports, text, hue }) =>
+        make(
+          `li.${hue}`,
+          badge(hue),
+          make("div", make("h3", make("code", name)), line("p", text)),
+          make("span.imports", `${words.docs.imports}: ${imports}`),
+        ),
+      ),
+    ),
+
+  commands: ({ items }) =>
+    make(
+      "div.commands",
+      ...items.map(({ command, text, lines }) =>
+        make(
+          "article.card",
+          make("h3", make("code", command)),
+          line("p", text),
+          ...(lines
+            ? [make("div.terminal.dark", make("div.lines", ...lines.map((one) => make("p", one))))]
+            : []),
+        ),
+      ),
+    ),
+
+  terminal: ({ name, place, lines, title, text }) => {
+    const window = terminal(name, place, ...lines.map((one) => make("p", one)));
+    window.classList.add("dark");
+    if (!title) return make("div.single", window);
+    return make("div.split", make("div", line("h3", title), line("p.lead", text ?? "")), window);
+  },
+
+  facts: ({ title, text, items }) =>
+    make(
+      "div.facts",
+      ...(title ? [line("h3", title)] : []),
+      ...(text ? [line("p.lead", text)] : []),
+      make("dl", ...items.map(({ term, text }) => make("div", line("dt", term), line("dd", text)))),
+    ),
+
+  chips: ({ items, quiet = [] }) =>
+    make(
+      "p.chips",
+      ...items.map((one) => line("span", one)),
+      ...quiet.map((one) => line("span.quiet", one)),
+    ),
+
+  details: ({ title, blocks }, words) =>
+    make(
+      "details.more",
+      make("summary", ...inline(title)),
+      ...blocks.map((one) => draw(one, words)),
+    ),
+};
+
+export function draw(block: Block, words: Words): HTMLElement {
+  return (DRAW[block.kind] as (block: Block, words: Words) => HTMLElement)(block, words);
+}
+
+/** A section: what it is called, one line, then its blocks. */
+export function drawSection({ id, title, lead, blocks }: Section, words: Words): HTMLElement {
+  const part = make(
+    "section.part",
+    make("div.heading", make("h2", ...inline(title)), line("p.lead", lead)),
+  );
+  part.id = id;
+  part.append(...blocks.map((block) => draw(block, words)));
+  return part;
+}

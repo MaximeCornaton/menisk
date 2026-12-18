@@ -36,11 +36,11 @@ Four things, and nothing else:
 
 There is no daemon and no network call after the download. No file of yours is replaced. Git is used only when it is there.
 
-| Agent | File that gets the hook |
-| --- | --- |
-| Claude Code | `~/.claude/settings.json` |
-| Codex | `~/.codex/hooks.json` |
-| Gemini CLI | `~/.gemini/settings.json` |
+| Agent              | File that gets the hook        |
+| ------------------ | ------------------------------ |
+| Claude Code        | `~/.claude/settings.json`      |
+| Codex              | `~/.codex/hooks.json`          |
+| Gemini CLI         | `~/.gemini/settings.json`      |
 | GitHub Copilot CLI | `~/.copilot/hooks/menisk.json` |
 
 An agent is hooked only when its folder exists. Without any agent, the hook is skipped and the queue still works.
@@ -62,17 +62,17 @@ An agent is hooked only when its folder exists. Without any agent, the hook is s
 > [!TIP]
 > You rarely type these yourself. Your agent puts `menisk run --` before a heavy command, and Menisk answers it. These are for you, to look and to understand.
 
-| Command | It answers |
-| --- | --- |
-| `menisk run -- pnpm type-check` | Runs the command when there is room. |
-| `menisk status` | What runs and what waits, in the order it will be served. |
-| `menisk explain -- pnpm type-check` | Its class and the memory it needs. Runs nothing. |
-| `menisk history --days 3` | What the queue did: waits, run times, estimates. |
-| `menisk tokens --by agent` | Where the tokens of Claude Code went. |
-| `menisk install` | Adds the hook to each agent. Safe to run twice. |
-| `menisk uninstall` | Takes the hook back. |
-| `menisk --version` | The version of the program. |
-| `menisk hook` | Nothing for you to type: the agent calls it before each shell command. |
+| Command                             | It answers                                                             |
+| ----------------------------------- | ---------------------------------------------------------------------- |
+| `menisk run -- pnpm type-check`     | Runs the command when there is room.                                   |
+| `menisk status`                     | What runs and what waits, in the order it will be served.              |
+| `menisk explain -- pnpm type-check` | Its class and the memory it needs. Runs nothing.                       |
+| `menisk history --days 3`           | What the queue did: waits, run times, estimates.                       |
+| `menisk tokens --by agent`          | Where the tokens of Claude Code went.                                  |
+| `menisk install`                    | Adds the hook to each agent. Safe to run twice.                        |
+| `menisk uninstall`                  | Takes the hook back.                                                   |
+| `menisk --version`                  | The version of the program.                                            |
+| `menisk hook`                       | Nothing for you to type: the agent calls it before each shell command. |
 
 Add `--json` to `status`, `history` and `tokens` when a script reads the answer.
 
@@ -86,13 +86,13 @@ A command starts when the memory it needs is free. What it needs is measured on 
 
 When you need to, `menisk run` takes these options:
 
-| Option | What it does |
-| --- | --- |
-| `--cost GB` | Sets the memory this command needs, in GB. |
-| `--timeout MIN` | Sets its time limit, in minutes. |
-| `--priority` | Serves it first inside its lane. |
+| Option            | What it does                                                         |
+| ----------------- | -------------------------------------------------------------------- |
+| `--cost GB`       | Sets the memory this command needs, in GB.                           |
+| `--timeout MIN`   | Sets its time limit, in minutes.                                     |
+| `--priority`      | Serves it first inside its lane.                                     |
 | `--allow-refused` | Runs a command that one of your rules refuses with `unless-allowed`. |
-| `--fresh` | Runs a check again, even when it has passed on the same files. |
+| `--fresh`         | Runs a check again, even when it has passed on the same files.       |
 
 ### See what runs
 
@@ -156,17 +156,17 @@ Your rules are in `~/.menisk/rules.json`. They are tried in order, before the ge
 
 Then `menisk explain -- pnpm e2e` answers `class e2e`, `estimate 6.0 GB` and `limit 45 min`.
 
-| Field | Meaning |
-| --- | --- |
-| `class` | Its name, shown by `explain` and `status`. |
-| `why` | The reason, shown by `explain` and when the command is refused. |
-| `match` | A regular expression on the command line. |
-| `cost` | GB the command needs, until it has been measured enough. |
-| `timeout` | Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped. |
-| `cached` | Whether it is a check whose pass is kept for a day. |
-| `onlyFiles` | Optional. Applies only when the targets are all files, at least one matching this expression. |
-| `repositoryHas` | Optional. Applies only in a repository whose top folder holds this path. |
-| `refused` | Optional. `unless-allowed` (`--allow-refused` runs it) or `always`. |
+| Field           | Meaning                                                                                       |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| `class`         | Its name, shown by `explain` and `status`.                                                    |
+| `why`           | The reason, shown by `explain` and when the command is refused.                               |
+| `match`         | A regular expression on the command line.                                                     |
+| `cost`          | GB the command needs, until it has been measured enough.                                      |
+| `timeout`       | Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped.             |
+| `cached`        | Whether it is a check whose pass is kept for a day.                                           |
+| `onlyFiles`     | Optional. Applies only when the targets are all files, at least one matching this expression. |
+| `repositoryHas` | Optional. Applies only in a repository whose top folder holds this path.                      |
+| `refused`       | Optional. `unless-allowed` (`--allow-refused` runs it) or `always`.                           |
 
 A rule file that is wrong stops every job with a message that names the rule.
 

@@ -129,8 +129,10 @@ export const en = {
   docs: {
     contents: "On this page",
     pages: { usage: "User guide", architecture: "Architecture" },
-    edit: "Edit this page on GitHub",
-    note: "These pages are the docs folder of the repository, shown as they are.",
+    edit: "The plain text of this page on GitHub",
+    note: "The docs of the repository, drawn for the site. The plain text stays on GitHub.",
+    tones: { note: "Note", tip: "Tip", important: "Important", warning: "Warning" },
+    imports: "May import",
   },
   lost: {
     title: "This page fell out of the glass.",
