@@ -129,7 +129,7 @@ describe("menisk install", () => {
       env: { CLAUDE_CONFIG_DIR: elsewhere },
     });
     const { output } = await machine.result(asked);
-    expect(output).toStartWith("Added the Menisk hook to ~/config/settings.json");
+    expect(slashed(output)).toStartWith("Added the Menisk hook to ~/config/settings.json");
     expect(JSON.parse(readFileSync(join(elsewhere, "settings.json"), "utf8")).hooks).toBeDefined();
     expect(readdirSync(machine.home)).not.toContain(".claude");
   });

@@ -29,6 +29,9 @@ test.each([
   const told = wrapper.stdout.getReader();
   const [pid, ended] = JSON.parse(new TextDecoder().decode((await told.read()).value));
   expect(ended).toBe(end);
-  expect(startTimes([pid]).has(pid)).toBe(true);
-  process.kill(pid, "SIGKILL");
+  // On macOS and Linux the command outlives a wrapper that could not stop it. On Windows it ends
+  // with the wrapper: the system there closes what a process started when the process ends.
+  const lives = startTimes([pid]).has(pid);
+  expect(lives).toBe(process.platform !== "win32");
+  if (lives) process.kill(pid, "SIGKILL");
 });

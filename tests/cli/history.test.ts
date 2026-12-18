@@ -85,13 +85,18 @@ describe("what a finished job leaves", () => {
     expect(waiter?.ran).toBeLessThan(2500);
   });
 
-  test("a stop on request is remembered as a stop", async () => {
-    const stopped = machine.menisk("run", ...sh("echo start >> $LOG; sleep 60"));
-    await until(() => machine.logged().length === 1);
-    stopped.kill("SIGTERM");
-    await stopped.exited;
-    expect(table("select outcome from history")).toEqual([{ outcome: "stopped" }]);
-  });
+  // Windows ends a process another one kills without letting it write: the place is freed by the
+  // next call, and no row is written.
+  test.skipIf(process.platform === "win32")(
+    "a stop on request is remembered as a stop",
+    async () => {
+      const stopped = machine.menisk("run", ...sh("echo start >> $LOG; sleep 60"));
+      await until(() => machine.logged().length === 1);
+      stopped.kill("SIGTERM");
+      await stopped.exited;
+      expect(table("select outcome from history")).toEqual([{ outcome: "stopped" }]);
+    },
+  );
 
   test("a pass that answered is counted, with the time the check usually takes", async () => {
     const check = ["--", "bun", "check.js", "pass"];
