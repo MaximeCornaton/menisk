@@ -6,6 +6,7 @@ import { outside } from "../site/dom.ts";
 import { docsAt, menu } from "../site/menu.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
 import { simulate } from "../site/simulation.ts";
+import { docIn } from "../site/text/docs/index.ts";
 import { en } from "../site/text/en.ts";
 import { addressIn, wordsIn } from "../site/text/words.ts";
 
@@ -83,6 +84,25 @@ describe("site", () => {
       for (const name of Object.values(words.links)) expect(name).not.toBe("");
       expect(words.install.guide).not.toBe("");
       expect(docsAt("../")).toBe("../docs/");
+    }
+  });
+
+  test("the footer leads to the legal page, in both languages", () => {
+    const footer = files.find(({ name }) => name === "sections/footer.ts")?.source ?? "";
+    expect(footer).toContain('docsAt(path, "legal/")');
+    for (const language of ["en", "fr"] as const) {
+      const doc = docIn(language, "legal");
+      expect(wordsIn(language).docs.pages.legal).not.toBe("");
+      expect(doc.sections.map(({ id }) => id)).toEqual(["notice", "privacy"]);
+      const text = JSON.stringify(doc);
+      for (const must of [
+        "GitHub, Inc.",
+        "88 Colin P. Kelly",
+        "localStorage",
+        "MENISK_NO_UPDATE_CHECK",
+        "2026",
+      ])
+        expect(text).toContain(must);
     }
   });
 

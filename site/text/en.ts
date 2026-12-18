@@ -135,7 +135,7 @@ export const en = {
   },
   docs: {
     contents: "On this page",
-    pages: { usage: "User guide", architecture: "Architecture" },
+    pages: { usage: "User guide", architecture: "Architecture", legal: "Legal and privacy" },
     edit: "The plain text of this page on GitHub",
     note: "The docs of the repository, drawn for the site. The plain text stays on GitHub.",
     tones: { note: "Note", tip: "Tip", important: "Important", warning: "Warning" },

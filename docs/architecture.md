@@ -351,5 +351,12 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   logo are in `logo.svg`, which is also the icon of the tab and cannot read the theme.
 - The area of a cube is the memory of its command. The hundred cubes on the balance are measured, the commands
   elsewhere are made up, and the page says so.
+- Every page carries its own head, written by the build (`site/build/head.ts`) in the language of its folder: title,
+  description, canonical address, hreflang alternates, Open Graph, Twitter card and structured data, plus
+  `robots.txt` and `sitemap.xml`. Crawlers and link previews run no JavaScript, so none of it is drawn by the page.
+  The words are in `site/text`, the address of the site in `site/repository.ts`, the card in `site/social.png`.
+- `/docs/legal/` is the legal notice and the privacy note, written at the legal minimum for a non-professional
+  publisher; it has no plain version on GitHub. It says the site sets no cookie and loads nothing from a third party:
+  a change that breaks one of the two changes that page.
 - `tests/site.test.ts` holds the rules: the colours, the imports, one link in the menu for every section. `tests/docs.test.ts`
   holds the docs: the same blocks in both languages, the paths they name, and what they must say.

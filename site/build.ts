@@ -43,7 +43,7 @@ const template = await Bun.file(join(OUT, "docs.html")).text();
 rmSync(join(OUT, "docs.html"));
 for (const language of ["", ...LANGUAGES] as const) {
   for (const { id, slug } of DOCS) {
-    const own = folderOf({ id, slug, file: "" });
+    const own = folderOf({ id, slug });
     const folder = join(language, own);
     const page = deeper(withHead(template, id as Page, language), folder.split("/").length)
       .replace("%%PAGE%%", id)

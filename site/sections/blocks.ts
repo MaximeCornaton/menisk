@@ -1,15 +1,27 @@
-import { make, terminal } from "../dom.ts";
+import { make, outside, terminal } from "../dom.ts";
 import type { Block, Hue, Section } from "../text/docs/types.ts";
 import type { Words } from "../text/words.ts";
 
 /** Hues for things that follow one another: the cubes of the home page. */
 const HUES: Hue[] = ["orange", "violet", "green", "yellow", "pink"];
 
-/** A word between backticks is code. */
+/** A link that leaves the site is written `[its words](https://address)`. */
+const LINK = /\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g;
+
+/** A word between backticks is code, and `[words](https://address)` is a link to another site. */
 export function inline(text: string): Node[] {
-  return text
-    .split("`")
-    .map((part, index) => (index % 2 ? make("code", part) : document.createTextNode(part)));
+  return text.split("`").flatMap((part, index) => {
+    if (index % 2) return [make("code", part)];
+    const nodes: Node[] = [];
+    let from = 0;
+    for (const found of part.matchAll(LINK)) {
+      nodes.push(document.createTextNode(part.slice(from, found.index)));
+      nodes.push(outside(found[1] ?? "", found[2] ?? ""));
+      from = found.index + found[0].length;
+    }
+    nodes.push(document.createTextNode(part.slice(from)));
+    return nodes;
+  });
 }
 
 const line = (name: string, text: string) => make(name, ...inline(text));

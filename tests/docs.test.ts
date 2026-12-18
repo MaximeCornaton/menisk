@@ -140,6 +140,7 @@ describe("docs", () => {
   const MUST: Record<(typeof PAGES)[number], string[]> = {
     usage: ["menisk install", "rules.json", "|| exit 0", "menisk uninstall"],
     architecture: ["src/domain", "src/app", "src/adapters", "src/cli", "|| exit 0", "rules.json"],
+    legal: ["GitHub, Inc.", "localStorage", "MENISK_NO_UPDATE_CHECK", "Apache"],
   };
   test.each(PAGES)("%s still says what it must", (page) => {
     for (const language of LANGUAGES)
