@@ -45,6 +45,27 @@ describe("site", () => {
     }
   });
 
+  // One stylesheet serves the home and the docs, and a docs section may share the id of a home section
+  // (the docs have an "install" too). The rules of a home section therefore live under the home's own
+  // root, and the docs page is not under it.
+  test("no selector of a home section can match an element of a docs page", () => {
+    const css =
+      files.find(({ name }) => name === "page.css")?.source.replace(/\/\*[\s\S]*?\*\//g, "") ?? "";
+    const page = (name: string) => files.find((file) => file.name === name)?.source ?? "";
+    expect(page("index.html")).toMatch(/<body class="home">/);
+    expect(page("docs.html")).not.toMatch(/<body[^>]*\bclass=/);
+    const leaks: string[] = [];
+    for (const [, prelude = ""] of css.matchAll(/([^{}]+)\{/g)) {
+      if (prelude.trim().startsWith("@")) continue;
+      for (const selector of prelude.split(",").map((one) => one.trim())) {
+        if (/#(install|how|memory|hood)\b(?!-)/.test(selector) && !selector.startsWith(".home ")) {
+          leaks.push(selector);
+        }
+      }
+    }
+    expect(leaks).toEqual([]);
+  });
+
   test("every section has its link, in the order of the page", () => {
     const page = files.find(({ name }) => name === "index.html")?.source ?? "";
     const sections = [...page.matchAll(/<section id="([^"]+)"/g)].map((one) => one[1]);
