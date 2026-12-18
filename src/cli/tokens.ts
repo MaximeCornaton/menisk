@@ -119,7 +119,7 @@ export function tokensDoc(
     ),
     ...(groups.length > top
       ? [
-          b.legend([
+          b.note([
             `${groups.length - top} more: `,
             v.name(`menisk tokens --by ${split} --top ${groups.length}`),
           ]),

@@ -10,8 +10,9 @@ import { UsageError } from "./usage-error.ts";
 
 export const EXPLAIN_HELP: HelpEntry = {
   name: "explain",
-  about: "What the queue knows of a command: class, memory, lane. Runs nothing.",
-  options: "explain -- <command...>",
+  about:
+    "What the queue knows of a command: its class, the memory it needs, its lane. Runs nothing.",
+  options: "-- <command...>",
 };
 
 export async function explain(args: string[]): Promise<Report> {

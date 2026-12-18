@@ -3,19 +3,32 @@
  * what needs attention, bold is the answer or what you type, dim is what is secondary. The width is the one of
  * the terminal: the prose wraps, a command is cut in the middle, and columns leave in the order a table declares.
  */
-import type { Block, Doc, Fact, Inline, Value } from "./blocks.ts";
+import type { Block, Column, Doc, Fact, Inline, Value } from "./blocks.ts";
 import { type Context, NUMBERS, text } from "./values.ts";
+import { cells, head, tail } from "./width.ts";
 
 const ESCAPE = String.fromCharCode(27);
 const CSI = `${ESCAPE}[`;
 const ANSI = new RegExp(`${ESCAPE}\\[[0-9;]*m`, "g");
-const width = (shown: string) => [...shown.replaceAll(ANSI, "")].length;
+const width = (shown: string) => cells(shown.replaceAll(ANSI, ""));
 
 const INDENT = 2;
 const GAP = 2;
 const GAP_TEXT = " ".repeat(GAP);
-/** The room a column that takes what is left keeps at least, before others leave. */
+/** The room a column that takes what is left keeps, before the other text columns are cut. */
 const FLEX_MIN = 30;
+/** What it keeps when nothing else can give any more. */
+const FLEX_FLOOR = 12;
+/** A text column is never wider than this: a long name is cut, the line stays in the window. */
+const TEXT_MAX = 28;
+/** And never narrower than this, unless the text is shorter. */
+const TEXT_MIN = 8;
+/** A text is shortened to this before a column that can be dropped is dropped. */
+const TEXT_COMFORT = 14;
+/** What is read whole or not at all. */
+const WHOLE: ReadonlySet<string> = new Set(["state", "id"]);
+/** What a word that does not fit a line keeps at least. */
+const WORD_MIN = 8;
 /** How much of a cut line is kept at its end: the end of a command tells which it is. */
 const TAIL = 0.45;
 
@@ -51,15 +64,13 @@ export function renderPerson(doc: Doc, context: Context): string {
   };
 
   const cut = (shown: string, room: number, middle: boolean): string => {
-    const letters = [...shown];
-    if (letters.length <= room) return shown;
-    const kept = room - dots.length;
-    if (!middle) return letters.slice(0, kept).join("") + dots;
-    const tail = Math.floor(kept * TAIL);
-    return (
-      letters.slice(0, kept - tail).join("") + dots + letters.slice(letters.length - tail).join("")
-    );
+    if (cells(shown) <= room) return shown;
+    const kept = Math.max(0, room - dots.length);
+    if (!middle) return head(shown, kept) + dots;
+    const end = Math.floor(kept * TAIL);
+    return head(shown, kept - end) + dots + tail(shown, end);
   };
+  const middled = (value: Value) => value.t === "command" || value.t === "path";
 
   /**
    * Greedy wrap on the spaces of the prose; a value stays in one piece. The tone of a line paints its prose
@@ -80,18 +91,28 @@ export function renderPerson(doc: Doc, context: Context): string {
     const lines: Word[][] = [];
     let line: Word[] = [];
     let used = 0;
-    let room = context.columns - first;
+    let room = Math.max(WORD_MIN, context.columns - first);
     for (const word of words) {
-      const long = [...word.text.trimEnd()].length;
+      // A word wider than a whole line is cut: no line is ever wider than the window.
+      const whole = Math.max(WORD_MIN, context.columns - (lines.length === 0 ? first : hang));
+      const original = parts.find(
+        (part) => typeof part !== "string" && written(part) === word.text,
+      );
+      if (cells(word.text.trimEnd()) > whole) {
+        const kept = cut(word.text.trimEnd(), whole, original ? middled(original as Value) : false);
+        word.shown = original ? piece({ t: "text", v: kept }, tone) : undefined;
+        word.text = kept;
+      }
+      const long = cells(word.text.trimEnd());
       if (line.length > 0 && used + long > room) {
         lines.push(line);
         line = [];
         used = 0;
-        room = context.columns - hang;
+        room = Math.max(WORD_MIN, context.columns - hang);
       }
       if (line.length === 0 && word.shown === undefined) word.text = word.text.trimStart();
       line.push(word);
-      used += [...word.text].length;
+      used += cells(word.text);
     }
     lines.push(line);
     const paint = (line: Word[]): string => {
@@ -135,46 +156,74 @@ export function renderPerson(doc: Doc, context: Context): string {
   };
 
   const table = (one: Table): string[] => {
-    let shown = one.columns.map((column, at) => ({ column, at }));
-    const natural = ({ column, at }: (typeof shown)[number]) =>
+    type Shown = { column: Column; at: number };
+    let shown: Shown[] = one.columns.map((column, at) => ({ column, at }));
+    const natural = ({ column, at }: Shown) =>
       Math.max(
-        column.head.length,
+        cells(column.head),
         ...siblings(one)
           .flatMap((other) => other.rows)
           .map((row) => width(written(row[at] as Value))),
       );
-    const wide = () =>
-      INDENT +
-      shown.reduce((sum, one) => sum + (one.column.flex ? FLEX_MIN : natural(one)), 0) +
-      GAP * (shown.length - 1);
-    while (wide() > context.columns) {
-      const leaving = shown
+    const isText = (one: Shown) => !NUMBERS.has(one.column.of);
+    // A state or an id is read whole or not at all: only the other texts give way.
+    const cuttable = (one: Shown) => isText(one) && !WHOLE.has(one.column.of);
+
+    /** The width of each shown column, or undefined when they cannot fit the window as they are. */
+    const solve = (least: number, floor: number): Map<Shown, number> | undefined => {
+      const widths = new Map<Shown, number>();
+      const avail = context.columns - INDENT - GAP * (shown.length - 1);
+      const flex = shown.find((one) => one.column.flex);
+      for (const one of shown)
+        if (one !== flex)
+          widths.set(one, cuttable(one) ? Math.min(natural(one), TEXT_MAX) : natural(one));
+      const others = () => [...widths.values()].reduce((sum, one) => sum + one, 0);
+      const reserved = flex ? Math.min(natural(flex), FLEX_MIN) : 0;
+      while (others() + reserved > avail) {
+        const widest = [...widths]
+          .filter(([one, wide]) => cuttable(one) && wide > Math.min(natural(one), least))
+          .sort((a, b) => b[1] - a[1])[0];
+        if (!widest) break;
+        widths.set(widest[0], widest[1] - 1);
+      }
+      const left = avail - others();
+      if (flex) {
+        if (left < Math.min(natural(flex), floor)) return undefined;
+        widths.set(flex, Math.min(natural(flex), left));
+      } else if (left < 0) return undefined;
+      return widths;
+    };
+    // A column that was declared droppable leaves before a text is shortened to nothing much.
+    const declaredDrop = () =>
+      shown
         .filter((one) => one.column.drop)
         .sort((a, b) => (b.column.drop ?? 0) - (a.column.drop ?? 0))[0];
-      if (!leaving) break;
-      shown = shown.filter((one) => one !== leaving);
+    let widths =
+      solve(TEXT_COMFORT, FLEX_MIN) ?? (declaredDrop() ? undefined : solve(TEXT_MIN, FLEX_FLOOR));
+    while (!widths) {
+      const declared = declaredDrop();
+      // What no table declared leaves from the right, and the first column stays whatever the window.
+      const leaving = declared ?? (shown.length > 1 ? shown.at(-1) : undefined);
+      if (leaving) {
+        shown = shown.filter((one) => one !== leaving);
+        widths =
+          solve(TEXT_COMFORT, FLEX_MIN) ??
+          (declaredDrop() ? undefined : solve(TEXT_MIN, FLEX_FLOOR));
+      } else {
+        const [only] = shown;
+        widths = new Map(only ? [[only, context.columns - INDENT]] : []);
+      }
     }
-    const fixed =
-      INDENT +
-      shown.filter((one) => !one.column.flex).reduce((sum, one) => sum + natural(one), 0) +
-      GAP * (shown.length - 1);
-    const room = (one: (typeof shown)[number]) =>
-      one.column.flex
-        ? Math.min(Math.max(FLEX_MIN, context.columns - fixed), natural(one))
-        : natural(one);
-    const line = (cells: string[]) => (" ".repeat(INDENT) + cells.join(" ".repeat(GAP))).trimEnd();
+    const room = (one: Shown) => widths.get(one) ?? 0;
+    const line = (parts: string[]) => (" ".repeat(INDENT) + parts.join(" ".repeat(GAP))).trimEnd();
     const last = shown.at(-1);
     /** The last column ends its line: padding it would only leave blanks behind its text. */
-    const fit = (text: string, one: (typeof shown)[number]) =>
-      one === last && !NUMBERS.has(one.column.of)
-        ? text
-        : pad(text, room(one), NUMBERS.has(one.column.of));
-    const cell = (value: Value, one: (typeof shown)[number]) => {
-      const middle = value.t === "command" || value.t === "path";
-      return fit(look(value, cut(written(value), room(one), middle)), one);
-    };
+    const fit = (text: string, one: Shown) =>
+      one === last && isText(one) ? text : pad(text, room(one), !isText(one));
+    const cell = (value: Value, one: Shown) =>
+      fit(look(value, cut(written(value), room(one), middled(value))), one);
     return [
-      line(shown.map((one) => fit(dim(one.column.head), one))),
+      line(shown.map((one) => fit(dim(cut(one.column.head, room(one), false)), one))),
       ...one.rows.map((row) => line(shown.map((one) => cell(row[one.at] as Value, one)))),
     ];
   };

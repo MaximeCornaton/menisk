@@ -6,6 +6,8 @@
 import type { Doc } from "./blocks.ts";
 import { type Context, inline, text } from "./values.ts";
 
+const TAB = "\t";
+
 export function renderPipe(doc: Doc, context: Context): string {
   const write = (parts: Parameters<typeof inline>[0]) => inline(parts, "pipe", context);
   const lines: string[] = [];
@@ -30,9 +32,10 @@ export function renderPipe(doc: Doc, context: Context): string {
         }
         break;
       case "table":
-        lines.push(block.columns.map((column) => column.key).join(" "));
+        // Cells hold spaces ("lint of named files"): a tab is what separates them.
+        lines.push(block.columns.map((column) => column.key).join(TAB));
         for (const row of block.rows)
-          lines.push(row.map((value) => text(value, "pipe", context)).join(" "));
+          lines.push(row.map((value) => text(value, "pipe", context)).join(TAB));
         break;
     }
   }

@@ -13,7 +13,8 @@ const KEPT_DAYS = HISTORY_LIFE / DAY;
 
 export const HISTORY_HELP: HelpEntry = {
   name: "history",
-  about: "What the queue did: commands, waits, whether the estimates were right.",
+  about:
+    "What the queue did: how many commands, how long they waited, whether the estimates were right.",
   options: "--days 1  --json",
 };
 
@@ -53,8 +54,8 @@ function row(name: string, digest: Digest): Row {
     v.text(name),
     v.count(runs),
     kept ? v.count(kept) : v.none(),
-    v.duration(waited.median),
-    v.duration(waited.ninetieth),
+    ran0 ? v.none() : v.duration(waited.median),
+    ran0 ? v.none() : v.duration(waited.ninetieth),
     ran0 ? v.none() : v.duration(ran.median),
     ran0 ? v.none() : v.size(estimate.median),
     ran0 ? v.none() : v.size(peak.median),
@@ -76,7 +77,13 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
           ...(total.saved > 0 ? [" (about ", v.duration(total.saved), " saved)"] : []),
         ];
   return [
-    b.summary([`Last ${span}: `, v.count(total.runs), " commands ran", ...passed, "."]),
+    b.summary([
+      `Last ${span}: `,
+      v.count(total.runs),
+      total.runs === 1 ? " command ran" : " commands ran",
+      ...passed,
+      ".",
+    ]),
     b.facts([
       {
         label: "Wait",
@@ -128,7 +135,10 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
       classes.map((one) => row(one.class, one)),
     ),
     b.legend([
-      "WAIT, RAN, ESTIMATE and PEAK are medians. SLOW WAIT is what 9 in 10 waited under. UNDER is the share of runs that needed more memory than estimated. PASSES did not run; SAVED is their time. The largest peaks and every unrounded figure: ",
+      "WAIT, RAN, ESTIMATE and PEAK are medians. SLOW WAIT is what 9 in 10 waited under. UNDER is the share of runs that needed more memory than estimated. PASSES did not run; SAVED is their time.",
+    ]),
+    b.note([
+      "The largest peaks and every unrounded figure: ",
       v.name("menisk history --json"),
       ".",
     ]),

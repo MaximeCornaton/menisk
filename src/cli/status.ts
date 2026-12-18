@@ -26,7 +26,8 @@ import { newerThanThis, noticeOf } from "./update-notice.ts";
 
 export const STATUS_HELP: HelpEntry = {
   name: "status",
-  about: "What runs and what waits, in the order it will be served.",
+  about:
+    "What runs and what waits, in the order it will be served. At a terminal, once a day, it also asks which version is the latest and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).",
   options: "--json",
 };
 
@@ -39,7 +40,7 @@ export async function status(args: string[], terminal: Terminal): Promise<Report
     // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
     const latest = await newerThanThis(store, terminal.person && !values.json);
     const doc: Doc = [
-      ...statusDoc(report, namesOf(report.lanes)),
+      ...statusDoc(report, terminal.person ? await namesOf(report.lanes) : new Map()),
       ...(notice ? [notice] : []),
       ...(terminal.person && latest ? [noticeOf(latest)] : []),
     ];
@@ -65,9 +66,9 @@ const LANE_TITLE = { small: "Small jobs", large: "Large jobs" };
 const COLUMNS: readonly Column[] = [
   { head: "STATE", key: "state", of: "state" },
   { head: "TIME", key: "time", of: "duration" },
-  { head: "MEMORY", key: "memory", of: "size" },
-  { head: "PROJECT", key: "project", of: "folder" },
-  { head: "SESSION", key: "session", of: "session", drop: 1 },
+  { head: "MEMORY", key: "memory", of: "size", drop: 1 },
+  { head: "PROJECT", key: "project", of: "folder", drop: 2 },
+  { head: "SESSION", key: "session", of: "session", drop: 3 },
   { head: "COMMAND", key: "command", of: "command", flex: true },
 ];
 
@@ -96,17 +97,16 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
   if (lane.running.length + lane.waiting.length === 0) {
     return [b.section(title, [`up to ${limit.jobs} at once, `, ...together])];
   }
-  const used = lane.running.reduce(
-    (sum, job) => sum + (typeof job.used === "number" ? job.used : 0),
-    0,
-  );
+  const measured = lane.running.filter((job) => typeof job.used === "number");
+  const used = measured.reduce((sum, job) => sum + (job.used as number), 0);
+  const unknown = lane.running.length - measured.length;
   const session = (job: JobStatus) => v.session(job.session, names.get(job.session));
   const common = (job: JobStatus): Row => [v.folder(job.folder), session(job), v.command(job.line)];
   return [
     b.section(title, [
       `${lane.running.length} running, ${lane.waiting.length} waiting, `,
       v.size(used),
-      " used of ",
+      unknown > 0 ? ` used, ${unknown} unknown, of ` : " used of ",
       v.size(limit.memory),
       `, ${limit.jobs} at once at most`,
     ]),
@@ -114,7 +114,7 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
       ...lane.running.map((job) => [
         v.state("running"),
         v.duration(job.ran),
-        typeof job.used === "number" ? v.size(job.used) : v.none(),
+        typeof job.used === "number" ? v.size(job.used) : v.unknown(),
         ...common(job),
       ]),
       ...lane.waiting.map((job, at) => [
@@ -128,11 +128,14 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
 }
 
 /** What each agent calls its sessions, for the sessions that are in the queue. */
-export function namesOf(lanes: readonly LaneStatus[]): Map<number, string> {
+export async function namesOf(lanes: readonly LaneStatus[]): Promise<Map<number, string>> {
   const names = new Map<number, string>();
-  for (const job of lanes.flatMap((lane) => [...lane.running, ...lane.waiting])) {
-    const name = sessionName(job.session);
-    if (name) names.set(job.session, name);
+  const sessions = new Set(
+    lanes.flatMap((lane) => [...lane.running, ...lane.waiting]).map((job) => job.session),
+  );
+  for (const session of sessions) {
+    const name = await sessionName(session);
+    if (name) names.set(session, name);
   }
   return names;
 }

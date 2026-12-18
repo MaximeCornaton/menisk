@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { docIn, PAGES } from "../site/text/docs/index.ts";
 import type { Block } from "../site/text/docs/types.ts";
 import { HELP_GROUPS, help } from "../src/cli/help.ts";
-import { atTerminal } from "./terminal.ts";
+import { atTerminal, piped } from "./terminal.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
@@ -77,8 +77,8 @@ describe("docs", () => {
   test("every command and option of `menisk help` is in both guides and in docs/usage.md", () => {
     const shown = atTerminal(help(), { columns: 120, plain: true });
     // What the page says of the two it does not list: the hook, which the agents call, and the version.
-    expect(shown).toContain("menisk hook");
-    expect(shown).toContain("menisk --version");
+    expect(shown).toContain("hook");
+    expect(shown).toContain("--version");
     const commands = [
       ...HELP_GROUPS.flatMap(({ entries }) => entries.map(({ name }) => name)),
       "hook",
@@ -101,6 +101,22 @@ describe("docs", () => {
       for (const word of new Set([...options, ...values]))
         expect(text.includes(word), `${name} shows no ${word}`).toBe(true);
     }
+  });
+
+  // A pipe drops the legend, so a fact in a legend is lost to an agent: the help says the same through a pipe.
+  test("`menisk help` through a pipe still says every command, the hook, the version and the variables", () => {
+    const shown = piped(help());
+    for (const { entries } of HELP_GROUPS)
+      for (const { name } of entries) expect(shown).toContain(name);
+    for (const word of [
+      "hook",
+      "--version",
+      "MENISK_NO_UPDATE_CHECK",
+      "NO_COLOR",
+      "--fresh runs a check again",
+      "Its input, output and exit code pass through",
+    ])
+      expect(shown).toContain(word);
   });
 
   test("the fields of a rule and the files of the agents are in the docs", () => {

@@ -10,7 +10,8 @@ import { b, type Doc, type Fact, type Report, v } from "./terminal/blocks.ts";
 
 export const UNINSTALL_HELP: HelpEntry = {
   name: "uninstall",
-  about: "Take the hook back out. Deletes no program and no data.",
+  about:
+    "Takes the hook of Menisk back out of the hooks of each coding agent, after saving a copy. Deletes no program and no data.",
 };
 
 type Done = ReturnType<typeof uninstallHook>;

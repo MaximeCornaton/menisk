@@ -23,9 +23,12 @@ export function askedBy(
 }
 
 /** What an agent calls the session of this pid, when one of them knows. Never throws. */
-export function sessionName(pid: number, agents: readonly Agent[] = AGENTS): string | undefined {
+export async function sessionName(
+  pid: number,
+  agents: readonly Agent[] = AGENTS,
+): Promise<string | undefined> {
   for (const agent of agents) {
-    const name = agent.sessionName?.(pid);
+    const name = await agent.sessionName?.(pid);
     if (name) return name;
   }
   return undefined;

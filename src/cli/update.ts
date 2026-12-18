@@ -5,12 +5,13 @@ import { isNewer } from "../domain/version.ts";
 import { noArguments } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { b, type Doc } from "./terminal/blocks.ts";
-import type { Terminal } from "./terminal/terminal.ts";
+import { forAgent, type Terminal } from "./terminal/terminal.ts";
 import { versionNumber } from "./version.ts";
 
 export const UPDATE_HELP: HelpEntry = {
   name: "update",
-  about: "Bring this machine to the latest release.",
+  about:
+    "Brings this machine to the latest release, as the install line does, or says it is there already.",
 };
 
 const WAIT = 15_000;
@@ -21,7 +22,7 @@ export async function update(args: string[], terminal: Terminal): Promise<number
   noArguments("update", args);
   if (!isPlacedProgram(INSTALLER, process.execPath)) {
     console.error(
-      `menisk: this program (${process.execPath}) is not the one the installer manages (${INSTALLER.placed()}): update it the way you installed it.`,
+      `menisk: ${forAgent(`this program (${process.execPath}) is not the one the installer manages (${INSTALLER.placed()}): update it the way you installed it.`)}`,
     );
     return 1;
   }

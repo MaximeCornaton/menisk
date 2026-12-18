@@ -1,8 +1,8 @@
 /** Where the output goes, read once by `main.ts`, and the renderer that suits it. */
-import type { Doc, Report } from "./blocks.ts";
+import { b, type Doc, type Inline, type Report } from "./blocks.ts";
 import { renderPerson } from "./person.ts";
 import { renderPipe } from "./pipe.ts";
-import { projectNames } from "./values.ts";
+import { cleaned, projectNames } from "./values.ts";
 
 export interface Surroundings {
   /** Standard output is a terminal, and not a pipe or a file. */
@@ -35,16 +35,33 @@ export interface Terminal {
 
 export function terminalOf(here: Surroundings): Terminal {
   const person = here.tty && !here.json;
-  const columns = Math.min(WIDEST, Math.max(NARROWEST, here.columns ?? UNKNOWN));
-  const render = (doc: Doc): string => {
+  const columns = Math.min(WIDEST, Math.max(NARROWEST, here.columns || UNKNOWN));
+  const draw = (doc: Doc, forPerson: boolean): string => {
+    const safe = cleaned(doc);
     const base = { columns, color: !here.plain, unicode: here.unicode, home: here.home };
-    const context = { ...base, project: projectNames(doc) };
-    return person ? renderPerson(doc, context) : renderPipe(doc, context);
+    const context = { ...base, project: projectNames(safe) };
+    return forPerson ? renderPerson(safe, context) : renderPipe(safe, context);
   };
   return {
     person,
     json: here.json,
-    render,
-    print: (report) => (here.json ? JSON.stringify(report.json ?? null) : render(report.doc)),
+    render: (doc) => draw(doc, person),
+    // `--json` is for the commands that have data to give; the others print what they print.
+    print: ({ doc, json }) =>
+      here.json && json !== undefined ? JSON.stringify(json) : draw(doc, here.tty),
   };
 }
+
+/** The surroundings of an agent: what a line that an agent reads (on stderr, or in a hook answer) is drawn for. */
+const AGENT: Surroundings = {
+  tty: false,
+  columns: undefined,
+  plain: true,
+  unicode: false,
+  json: false,
+  home: "",
+};
+
+/** One line for an agent, as the pipe renderer writes it: its units, and no control character. */
+export const forAgent = (text: string | Inline): string =>
+  terminalOf(AGENT).render([b.note(typeof text === "string" ? [text] : text)]);

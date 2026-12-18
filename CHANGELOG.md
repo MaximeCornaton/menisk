@@ -9,6 +9,12 @@ One terminal design for every command.
 - `status`, `history`, `explain`, `tokens`, `install`, `uninstall`, `update` and `help` share one look: a summary line first, sections, aligned tables that fit the window, colour only where it means something. Through a pipe the same facts come as plain text with one lowercase header line.
 - `status` names the session of a job (its name when the agent has one, `pid N` otherwise) and its project, and shows `~` before the memory a waiting job is expected to need. The RAN and WAITED columns of `status` become one, TIME. `history` no longer shows the highest peak in its table; it stays in `--json`.
 - The line an agent reads while it waits is one short line: `menisk: waiting, place 1 of 3 in the large jobs, needs about 4.0 GB`.
+- A line is never wider than the window: the project, the session and the command are shortened with `…`, widths count emoji and East Asian letters as two cells and never cut inside a character.
+- Through a pipe a table is tab-separated, one row per line, and the folder is written in full. The help through a pipe says everything it says to a person (the hook, `--version`, `MENISK_NO_UPDATE_CHECK`, `NO_COLOR`).
+- Control characters in a value (a session name) are removed, so a conversation cannot write an escape sequence on the screen.
+- A session name is shown only for a process proven to be the one that wrote the file, and no file other than a regular small one is read. A job whose memory is not known shows `?`, and the lane says how many are unknown.
+- Every line an agent reads (waiting, refusal, errors) is written in the units of the pipe: `4.0GB`, `30min`.
+- `--json` on a command without data (`--version`, `help`) prints what the command prints.
 - `--json` keeps every field. The `notice` of `status --json` is now written like the other messages (capitalised, `~` for the home).
 
 ## v0.3.0

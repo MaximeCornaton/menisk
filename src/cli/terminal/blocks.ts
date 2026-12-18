@@ -30,7 +30,9 @@ export type Value =
   | { t: "session"; pid: number; name: string | undefined }
   | { t: "state"; is: "running" | "waiting" | "priority"; place: number }
   /** No value: a dash. */
-  | { t: "none" };
+  | { t: "none" }
+  /** A value that exists and that Menisk could not read: a question mark, never counted as 0. */
+  | { t: "unknown" };
 
 export type Kind = Value["t"];
 
@@ -74,7 +76,7 @@ export type Block =
   | { kind: "note"; text: Inline }
   /** Needs attention; it sticks to the summary above it. */
   | { kind: "warning"; text: Inline }
-  /** Explains a column or a sign. A pipe leaves it out: an agent reads the heads. */
+  /** Explains the look only (a sign, a column) and never carries a fact: a pipe leaves it out. */
   | { kind: "legend"; text: Inline };
 
 export type Doc = readonly Block[];
@@ -104,6 +106,7 @@ export const v = {
   session: (pid: number, name?: string): Value => ({ t: "session", pid, name }),
   state: (is: "running" | "waiting" | "priority", place = 0): Value => ({ t: "state", is, place }),
   none: (): Value => ({ t: "none" }),
+  unknown: (): Value => ({ t: "unknown" }),
 };
 
 /** The blocks, as builders. */

@@ -5,7 +5,8 @@ import { isRefused } from "../domain/rule.ts";
 import type { SimpleCommand } from "../domain/shell-line.ts";
 import { machineRules } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
-import { size } from "./terminal/values.ts";
+import { v } from "./terminal/blocks.ts";
+import { forAgent } from "./terminal/terminal.ts";
 
 /** Enough to recognise a command its caller has just written. */
 const SHOWN = 60;
@@ -22,6 +23,13 @@ export async function refusalOf(commands: readonly SimpleCommand[]): Promise<str
 function render({ words, rule, estimate }: HeavyCommand, caller: string): string {
   const line = words.join(" ");
   const command = line.length > SHOWN ? `${line.slice(0, SHOWN)}...` : line;
-  if (isRefused(rule, false)) return `\`${command}\` is refused: ${rule.why}`;
-  return `\`${command}\` needs ${size(estimate.cost, "person")}: put ${caller} before it`;
+  if (isRefused(rule, false))
+    return forAgent(["`", v.command(command), `\` is refused: ${rule.why}`]);
+  return forAgent([
+    "`",
+    v.command(command),
+    "` needs ",
+    v.size(estimate.cost),
+    `: put ${caller} before it`,
+  ]);
 }

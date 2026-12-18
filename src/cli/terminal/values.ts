@@ -27,13 +27,20 @@ export const NUMBERS: ReadonlySet<Kind> = new Set<Kind>([
   "tokens",
   "minutes",
   "percent",
+  "unknown",
 ]);
 
 const two = (n: number) => String(n).padStart(2, "0");
 
+/** A number that is not one (NaN, infinite) is unknown and reads `-`; a negative one reads as 0. */
+const known = (n: number) => Number.isFinite(n);
+const atLeastZero = (n: number) => Math.max(0, n);
+const UNKNOWN = "-";
+
 /** 4 s reads 4s, 252 s reads 4m 12s, 3 h 5 min reads 3h 05m. */
 export function duration(ms: number, mode: Mode): string {
-  const seconds = Math.round(ms / 1000);
+  if (!known(ms)) return UNKNOWN;
+  const seconds = Math.round(atLeastZero(ms) / 1000);
   const gap = mode === "person" ? " " : "";
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
@@ -43,18 +50,27 @@ export function duration(ms: number, mode: Mode): string {
 
 /** 4 reads 4.0 GB, and ~4.0 GB when the job has not been measured yet. */
 export const size = (gb: number, mode: Mode, expected = false) =>
-  `${expected ? "~" : ""}${gb.toFixed(1)}${mode === "person" ? " " : ""}GB`;
+  known(gb)
+    ? `${expected ? "~" : ""}${atLeastZero(gb).toFixed(1)}${mode === "person" ? " " : ""}GB`
+    : UNKNOWN;
 
-const thousands = (n: number, mode: Mode) =>
-  mode === "person" ? n.toLocaleString("en-US") : String(n);
+const thousands = (n: number, mode: Mode) => {
+  if (!known(n)) return UNKNOWN;
+  const whole = Math.round(atLeastZero(n));
+  return mode === "person" ? whole.toLocaleString("en-US") : String(whole);
+};
 
 /** Cents under $100, whole dollars above. */
-export const money = (usd: number, mode: Mode) =>
-  usd < 100 ? `$${usd.toFixed(2)}` : `$${thousands(Math.round(usd), mode)}`;
+export const money = (usd: number, mode: Mode) => {
+  if (!known(usd)) return UNKNOWN;
+  const owed = atLeastZero(usd);
+  return owed < 100 ? `$${owed.toFixed(2)}` : `$${thousands(owed, mode)}`;
+};
 
 /** Never 0% for something, never 100% for almost all. */
 export function percent(n: number, of: number): string {
-  if (n === 0 || of <= 0) return "0%";
+  if (!known(n) || !known(of)) return UNKNOWN;
+  if (n <= 0 || of <= 0) return "0%";
   const share = (100 * n) / of;
   if (share < 0.5) return "<1%";
   return `${Math.min(Math.max(Math.round(share), 1), n >= of ? 100 : 99)}%`;
@@ -77,15 +93,18 @@ export function text(value: Value, mode: Mode, context: Context): string {
     case "count":
       return thousands(value.n, mode);
     case "tokens":
-      return `${Math.round(value.n / 1000)}k`;
+      return known(value.n) ? `${Math.round(atLeastZero(value.n) / 1000)}k` : UNKNOWN;
     case "minutes":
-      return `${value.n}${mode === "person" ? " " : ""}min`;
+      return known(value.n)
+        ? `${Math.round(atLeastZero(value.n))}${mode === "person" ? " " : ""}min`
+        : UNKNOWN;
     case "percent":
       return percent(value.n, value.of);
     case "command":
       return value.line.replaceAll(/\s+/g, " ").trim();
     case "folder":
-      return context.project(value.path);
+      // A person knows their projects by name; an agent must tell two checkouts of one project apart.
+      return mode === "person" ? context.project(value.path) : tilde(value.path, context.home);
     case "path":
       return tilde(value.path, context.home);
     case "id":
@@ -96,7 +115,9 @@ export function text(value: Value, mode: Mode, context: Context): string {
       if (value.is === "running") return "running";
       return mode === "person" ? `${value.is} ${value.place}` : `${value.is}#${value.place}`;
     case "none":
-      return "-";
+      return UNKNOWN;
+    case "unknown":
+      return "?";
   }
 }
 
@@ -148,3 +169,64 @@ export function projectNames(doc: Doc): (folder: string) => string {
     return (named.get(name) ?? 0) > 1 && parts.length > 0 ? `${parts.pop()}/${name}` : name;
   };
 }
+
+/**
+ * Control characters (C0, DEL, C1) and line and paragraph separators in text that came from outside (a session
+ * named from a conversation, a command, a path) would redraw the screen, retitle the window, write to the
+ * clipboard or break a row. A line break or a tab reads as a space, the others are dropped.
+ */
+const CONTROL = /\p{Cc}/gu;
+const SPACING = /[\t\n\r\p{Zl}\p{Zp}]/gu;
+export const clean = (shown: string): string =>
+  shown.replaceAll(SPACING, " ").replaceAll(CONTROL, "");
+
+const cleanValue = (value: Value): Value => {
+  switch (value.t) {
+    case "text":
+    case "name":
+    case "id":
+      return { ...value, v: clean(value.v) };
+    case "command":
+      return { ...value, line: clean(value.line) };
+    case "folder":
+    case "path":
+      return { ...value, path: clean(value.path) };
+    case "session":
+      return { ...value, name: value.name === undefined ? undefined : clean(value.name) };
+    default:
+      return value;
+  }
+};
+const cleanInline = (parts: Inline): Inline =>
+  parts.map((part) => (typeof part === "string" ? clean(part) : cleanValue(part)));
+
+function cleanBlock(block: Block): Block {
+  switch (block.kind) {
+    case "summary":
+    case "note":
+    case "warning":
+    case "legend":
+      return { ...block, text: cleanInline(block.text) };
+    case "section":
+      return { ...block, title: clean(block.title), aside: cleanInline(block.aside) };
+    case "table":
+      return {
+        ...block,
+        columns: block.columns.map((column) => ({ ...column, head: clean(column.head) })),
+        rows: block.rows.map((row) => row.map(cleanValue)),
+      };
+    case "facts":
+      return {
+        ...block,
+        rows: block.rows.map((fact) => ({
+          ...fact,
+          label: typeof fact.label === "string" ? clean(fact.label) : cleanValue(fact.label),
+          text: cleanInline(fact.text),
+          ...(fact.detail ? { detail: fact.detail.map(cleanInline) } : {}),
+        })),
+      };
+  }
+}
+
+/** The document as a renderer may write it: every string of it free of control characters. */
+export const cleaned = (doc: Doc): Doc => doc.map(cleanBlock);

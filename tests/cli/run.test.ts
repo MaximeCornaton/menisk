@@ -57,7 +57,7 @@ describe("what stops a job", () => {
   test("the time limit gives 124", async () => {
     const { code, errors } = await run("--timeout", "0.01", ...sh("sleep 60"));
     expect(code).toBe(124);
-    expect(errors).toContain("stopped after 0.01 min");
+    expect(errors).toContain("stopped after 0min");
   });
 
   test("stopping the wrapper stops the whole tree", async () => {
@@ -98,7 +98,7 @@ describe("the place of a job", () => {
     const waiter = machine.menisk("run", "--cost", "2", ...sh("true"));
     const reader = waiter.stderr.getReader();
     expect(new TextDecoder().decode((await reader.read()).value)).toMatch(
-      /^menisk: waiting, place 1 of 1 in the large jobs, needs about [\d.]+ GB(, the machine is short of memory)?\n/,
+      /^menisk: waiting, place 1 of 1 in the large jobs, needs about [\d.]+GB(, the machine is short of memory)?\n/,
     );
     const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
     expect(await large()).toMatchObject({

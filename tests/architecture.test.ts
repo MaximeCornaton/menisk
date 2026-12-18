@@ -142,9 +142,10 @@ describe("architecture", () => {
 
   // What is printed has one design: the blocks and the values of src/cli/terminal/ decide the padding, the
   // colour and the unit of everything. Nothing else pads, writes an escape sequence or rounds a number to
-  // show it. The refusal the hook gives an agent and the line a waiting job says are built by the commands,
-  // and use the size of the same home.
-  const OF_THE_TERMINAL = /\.pad(?:Start|End)\(|\\x1b|\\u001b|\\e\[|\.toFixed\(|\.toLocale\w*\(/;
+  // show it, measures it or cuts it. What an agent reads on stderr or in a hook answer goes through forAgent,
+  // and so uses the units of the same home.
+  const OF_THE_TERMINAL =
+    /\.pad(?:Start|End)\(|\\x1b|\\u001b|\\u\{1b\}|\\e\[|fromCharCode\(\s*27|\.toFixed\(|\.toLocale\w*\(|Intl\.|" "\.repeat\(/;
   test.each(files)("$name draws nothing itself, unless it is the terminal", ({ name, source }) => {
     if (name.startsWith("cli/terminal/")) return;
     expect(source.match(OF_THE_TERMINAL)?.[0]).toBeUndefined();
@@ -153,7 +154,7 @@ describe("architecture", () => {
   // The renderers are the only code that knows how a Doc is drawn, and a command never loads them: it builds.
   test("only the terminal chooses a renderer", () => {
     const users = files
-      .filter(({ source }) => /\/(?:person|pipe)\.ts"/.test(source))
+      .filter(({ source }) => /\/(?:person|pipe)(?:\.ts)?["']/.test(source))
       .map(({ name }) => name)
       .sort();
     expect(users).toEqual(["cli/terminal/terminal.ts"]);

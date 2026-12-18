@@ -9,7 +9,7 @@ import { b, type Doc, type Fact, type Inline, type Report, v } from "./terminal/
 
 export const INSTALL_HELP: HelpEntry = {
   name: "install",
-  about: "Add the hook to each coding agent found, after saving a copy of its file.",
+  about: `Adds the hook of Menisk to the hooks of each coding agent it finds (${AGENTS.map((agent) => agent.name).join(", ")}), after saving a copy of the file. Run twice, it changes nothing.`,
 };
 
 type Done = ReturnType<typeof installHook>;

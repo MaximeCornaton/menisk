@@ -74,6 +74,7 @@ try {
 } catch (error) {
   const { isForThePerson } = await import("./for-the-person.ts");
   if (!isForThePerson(error)) throw error;
-  console.error(`menisk: ${error.message}`);
+  const { forAgent } = await import("./terminal/terminal.ts");
+  console.error(`menisk: ${forAgent(error.message)}`);
   process.exitCode = 2;
 }

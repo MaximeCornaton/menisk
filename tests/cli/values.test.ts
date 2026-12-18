@@ -32,9 +32,9 @@ describe("the one home of every unit", () => {
 describe("the line an agent reads while its command waits", () => {
   test("is one short line, and says the machine is short only when it is", () => {
     const place = { place: 1, of: 3, lane: "large", cost: 4, short: false } as const;
-    expect(waitLine(place)).toBe("waiting, place 1 of 3 in the large jobs, needs about 4.0 GB");
+    expect(waitLine(place)).toBe("waiting, place 1 of 3 in the large jobs, needs about 4.0GB");
     expect(waitLine({ ...place, short: true })).toBe(
-      "waiting, place 1 of 3 in the large jobs, needs about 4.0 GB, the machine is short of memory",
+      "waiting, place 1 of 3 in the large jobs, needs about 4.0GB, the machine is short of memory",
     );
   });
 });
