@@ -31,6 +31,9 @@ describe("limitedCommand", () => {
     "node_modules/.bin/jest.cmd a",
     "C:\\app\\node_modules\\.bin\\jest.exe a",
     "node node_modules/jest/bin/jest.js a",
+    "node --inspect node_modules/jest/bin/jest.js a",
+    "node.exe C:\\app\\node_modules\\jest\\bin\\jest.js a",
+    "bun node_modules/jest/bin/jest.js a",
   ])("the workers of the machine for %s", (line) => {
     expect(limitedCommand(line.split(" "), CAPACITY)).toEqual([
       ...line.split(" "),
@@ -51,6 +54,20 @@ describe("limitedCommand", () => {
     "node_modules/.bin/jest.cmdx a",
     "ls jest.js.map",
   ])("nothing for a program whose name only begins like jest: %s", (line) => {
+    expect(limitedCommand(line.split(" "), CAPACITY)).toEqual(line.split(" "));
+  });
+
+  // An argument that names a file called jest.js is no reason to take the program for jest.
+  test.each([
+    "echo config/jest.js",
+    "eslint config/jest.js",
+    "tsc config/jest.js",
+    "prettier --check ./jest.js",
+    "cat node_modules/jest/bin/jest.js",
+    "node scripts/build.js jest.js",
+    "git diff jest.cmd",
+    "echo jest",
+  ])("nothing when jest is only an argument: %s", (line) => {
     expect(limitedCommand(line.split(" "), CAPACITY)).toEqual(line.split(" "));
   });
 
