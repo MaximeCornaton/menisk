@@ -1,39 +1,48 @@
 import {
+  deleteHookFile,
   isFileSystemError,
-  readClaudeSettings,
-  writeClaudeSettings,
-} from "../adapters/claude-settings.ts";
-import type { Settings, Unusable } from "../domain/claude-hook.ts";
+  readHookFile,
+  writeHookFile,
+} from "../adapters/hook-file.ts";
+import type { Settings, Unusable } from "../domain/hook-file.ts";
 
 /** What became of the settings; `copy` is the one kept before a change, none when there was nothing to keep. */
 export type Change<Said extends { status: string }> =
   | (Said & { copy: string | undefined })
-  | { status: "no-claude" }
-  | { status: "left"; because: string };
+  | { status: "no-agent" }
+  | { status: "left"; because: string; at?: string };
 
 /** The file changed between the read and the write by another process: look again, a few times. */
 const ATTEMPTS = 3;
+
+/** What an edit gives: the settings, and whether the file goes whole, because it was Menisk's and holds nothing else. */
+type Edited<Said> = (Said & { settings: Settings; erase?: boolean }) | Unusable;
 
 /**
  * Applies one edit of the settings. An edit that returns the settings it was given changes nothing:
  * no write, no copy. Whatever the file system refuses is one more reason to leave the file alone.
  */
-export function changeClaudeSettings<Said extends { status: string }>(
+export function changeHookFile<Said extends { status: string }>(
   path: string,
-  edit: (settings: unknown) => (Said & { settings: Settings }) | Unusable,
+  agentFolder: string,
+  edit: (settings: unknown) => Edited<Said>,
 ): Change<Said> {
   try {
     for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-      const found = readClaudeSettings(path);
-      if (found.kind === "no-claude") return { status: "no-claude" };
-      if (found.kind === "left") return { status: "left", because: found.because };
+      const found = readHookFile(path, agentFolder);
+      if (found.kind === "no-agent") return { status: "no-agent" };
+      if (found.kind === "left")
+        return { status: "left", because: found.because, ...(found.at ? { at: found.at } : {}) };
       const edited = edit(found.settings);
       if (!("settings" in edited)) {
         return { status: "left", because: "its hooks are in a shape Menisk does not merge into" };
       }
-      const { settings, ...said } = edited;
+      const { settings, erase, ...said } = edited;
       if (settings === found.settings) return { ...(said as unknown as Said), copy: undefined };
-      const written = writeClaudeSettings(path, settings, found.file);
+      const written =
+        erase && found.file
+          ? deleteHookFile(path, found.file, agentFolder)
+          : writeHookFile(path, settings, found.file);
       if (written.kind === "written") return { ...(said as unknown as Said), copy: written.copy };
     }
     return { status: "left", because: "it kept changing while Menisk worked on it" };

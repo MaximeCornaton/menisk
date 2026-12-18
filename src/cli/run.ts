@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { AGENTS } from "../adapters/agents/index.ts";
 import { namedProcesses } from "../adapters/processes.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { runJob } from "../app/run-job.ts";
@@ -46,10 +47,15 @@ export async function run(args: string[]): Promise<number> {
   }
 }
 
-/** Claude Code gives its pid to its commands, and a detached command keeps it. */
+/** An agent that gives its pid to its commands keeps it for a detached command; else the nearest agent above. */
 function session(): number {
-  const given = Number(process.env.CLAUDE_PID);
-  return given > 0 ? given : sessionOf(namedProcesses(), process.ppid);
+  for (const { pidVariable } of AGENTS) {
+    const given = Number(pidVariable && process.env[pidVariable]);
+    if (given > 0) return given;
+  }
+  return sessionOf(namedProcesses(), process.ppid, (path) =>
+    AGENTS.some((agent) => agent.processes.test(path)),
+  );
 }
 
 function stopRequest(): Promise<void> {

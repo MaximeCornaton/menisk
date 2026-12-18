@@ -86,7 +86,7 @@ export interface NewJob extends ProcessIdentity {
 /** What a finished job leaves. */
 export interface Remembered extends Finished {
   task: string;
-  /** The Claude Code or Codex process the job came from. */
+  /** The coding agent process the job came from. */
   session: number;
 }
 

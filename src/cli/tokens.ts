@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { claudeFolder } from "../adapters/claude-settings.ts";
+import { CLAUDE_CODE } from "../adapters/agents/claude.ts";
 import { UsageStore } from "../adapters/usage-store.ts";
 import { indexTranscripts } from "../app/index-transcripts.ts";
 import { SPLITS, type Split, type TokenReport, tokenReport } from "../app/token-report.ts";
@@ -33,7 +33,7 @@ export function tokens(args: string[]): string {
 
   const store = new UsageStore(meniskFile("usage.db"));
   try {
-    indexTranscripts(join(claudeFolder(), "projects"), store);
+    indexTranscripts(join(CLAUDE_CODE.folder(), "projects"), store);
     const report = tokenReport(store, Date.now() - days * DAY, split);
     return values.json ? JSON.stringify(report) : render(report, { days, split, top });
   } finally {

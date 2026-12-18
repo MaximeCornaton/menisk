@@ -14,7 +14,7 @@ Menisk weighs every heavy command of your coding agents and starts it when there
 
 Type-checks, test suites and builds of several agents at once fill the memory of a machine and slow everything down.
 Menisk queues them so that the machine is full and never over it, and shows where your Claude Code tokens go. One
-hook, in Claude Code and in Codex, tells the agent to put `menisk run --` before a heavy command.
+hook, in Claude Code, Codex, Gemini CLI and GitHub Copilot CLI, tells the agent to put `menisk run --` before a heavy command.
 
 ## Install
 
@@ -23,8 +23,8 @@ macOS (Apple silicon or Intel) and Linux (x64 or arm64). Nothing else is needed:
     curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh
 
 It downloads the program for your machine, checks its sha256 against the one published with the release, puts it in
-`~/.local/bin`, adds the hook to Claude Code and to Codex when you have them (a copy is kept) and asks for no password. It prints a few
-lines, one for each coding agent it finds:
+`~/.local/bin`, adds the hook to each of those agents you have (a copy is kept) and asks for no password. It prints one line for the program, one for each agent it hooks, and two
+more (your PATH, a first command to try):
 
     menisk 0.1.0 (darwin arm64, checksum verified) is in ~/.local/bin
     Added the Menisk hook to ~/.claude/settings.json (copy kept as ~/.claude/settings.json.menisk-20261217192947006).

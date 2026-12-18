@@ -5,12 +5,15 @@ The short version is in the [README](../README.md). This page has the rest.
 ## What the install changes
 
 - `~/.local/bin/menisk`: the program, one file.
-- `~/.claude/settings.json` (Claude Code) and `~/.codex/hooks.json` (Codex), each only when its folder exists: one hook, a `PreToolUse` hook on `Bash`, added to what is there. Every other setting
+- The hook file of each coding agent you have, only when its folder exists: `~/.claude/settings.json` (Claude Code),
+  `~/.codex/hooks.json` (Codex), `~/.gemini/settings.json` (Gemini CLI) and
+  `~/.copilot/hooks/menisk.json` (GitHub Copilot CLI, which reads every `.json` of that folder: Menisk writes a file of
+  its own there and touches none of yours). One hook, before the shell command, added to what is there. Every other setting
   and hook keeps its value and its order (spacing, indentation and line ends are kept too, but only the values and
   their order are promised). The hook is counted as present only when its group matches `Bash`; if your settings turn
-  all hooks off (`disableAllHooks`), the message says so. A copy of the file is saved beside it first (`settings.json.menisk-<time>`; it keeps the file's mode, and holds what the file held, `env` secrets included),
+  all hooks off (`disableAllHooks` for Claude Code and Copilot, `hooksConfig.enabled` for Gemini CLI), the message says so. A copy of the file is saved beside it first (`<file>.menisk-<time>`; it keeps the file's mode, and holds what the file held, `env` secrets included),
   and running `menisk install` again changes nothing. A file that is not valid JSON or not UTF-8, that cannot be written back with the same values, that is a link or that
-  sits in a linked folder, is left alone, and the message says what to add by hand. Without either agent, the hook is skipped and the queue still works.
+  sits in a linked folder (any folder from the one of the agent to the file), is left alone, and the message says what to add by hand. Without any agent, the hook is skipped and the queue still works.
 - `~/.menisk/`: the queue, the history, an index of your token usage, and your rules if you write some. Created when
   first used.
 
@@ -19,8 +22,8 @@ there. Running the install line again replaces the program in one step, and jobs
 
 ## What the removal does
 
-`menisk uninstall` takes back exactly that hook, after saving a copy of the settings, and tells you how to delete the
-copies it kept (it lists them, with the `rm` line) and the rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no data by itself.
+`menisk uninstall` takes back exactly that hook, after saving a copy of the settings and tells you how to delete the copies it kept (it lists them, with the `rm` line; the file `~/.copilot/hooks/menisk.json`, which only Menisk writes, is deleted once it holds nothing else, with no copy kept and its leftovers and an empty `hooks/` folder removed), and tells you how to delete the
+rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no data by itself.
 
 ## The commands, in detail
 
@@ -101,13 +104,30 @@ A rule file that is wrong stops every job with a message that names the rule.
 - The program is not signed with a developer certificate: the macOS one is signed ad hoc, which is enough to run it
   when it comes from the install line.
 - The hooks are read in `CLAUDE_CONFIG_DIR` when it is set, else in `~/.claude`; for Codex in `CODEX_HOME`, else in
-  `~/.codex`. Codex runs a new hook only once you trust it: open `/hooks` in Codex (`menisk install` says so).
-- What is tried on the real program and what is only written from documentation: Claude Code is used every day. The
-  Codex support (file, shape, the answer that refuses, the trust step, the default timeout) is written from its hooks
-  page and run only against a hook line fed with the fields that page lists; Menisk was never run inside Codex. Codex
-  says a hook that fails or times out can let the command run, so the hook is a reminder there as well. The process
-  `codex` is recognised by its name, which no page states. Cursor is not supported: the address of its hooks page
-  leads to a page about another product, so nothing is written from it.
+  `~/.codex`; for Gemini CLI in the `.gemini` folder of `GEMINI_CLI_HOME`, else of the home; for GitHub Copilot CLI in
+  `COPILOT_HOME`, else in `~/.copilot`. Codex runs a new hook only once you trust it: open `/hooks` in Codex
+  (`menisk install` says so).
+- What is tried on the real program and what is only written from documentation: Claude Code is used every day.
+  Nothing else is installed on the machine where Menisk is built, so Codex, Gemini CLI and GitHub Copilot CLI are
+  written from their own documentation pages (the file, its shape, what the hook is sent, the answer that refuses,
+  the timeout) and run only against the stored hook line, started through `sh` from an empty home and fed the fields
+  the pages list. Menisk was never run inside any of them. Their pages are `developers.openai.com/codex/hooks`,
+  `geminicli.com/docs/hooks/` and `docs.github.com/en/copilot/reference/hooks-reference`. Gemini CLI counts its
+  timeout in milliseconds. The stored line ends `|| exit 0` for every agent: a failure of Menisk (a missing or
+  older program, a crash, a payload it does not know) is then a silent pass, which is what an agent that lets the
+  command run on a failure reads, and what GitHub Copilot CLI, which refuses the tool when a hook fails, needs. The
+  agents that let the command run when a hook fails or times out make the hook a reminder only. A hook line written
+  by an earlier version (`|| exit 1`) is rewritten by `menisk install`, which says it updated it. The processes
+  `codex`, `gemini` and `copilot` are recognised by their names, which no page states. A program started by `node`
+  shows the name `node`: it is then not recognised, and its commands queue behind the parent process instead of
+  behind the agent as a whole.
+- Not supported: Cursor, for now. Its hooks page (`cursor.com/docs/hooks` leads to
+  `docs.grok.com/build/agents-window/hooks`, where its hooks are described under the name Grok Build) says that
+  invalid JSON or a response that does not match the schema blocks the action, and Menisk answers a command that
+  may pass with nothing at all: without a real Cursor to check, a hook could block every command. OpenCode and Amp
+  reach their agent only through JavaScript plug-ins loaded into the agent, not through a command that refuses;
+  Windsurf has no hooks page of its own (its address leads to the documentation of another product).
+- Cursor reads Claude Code's hooks by itself (its third-party import), so a person who has both runs Menisk's Claude line in Cursor, unverified.
 - Claude Code matches a permission rule on the text of the command, after stripping a fixed set of wrappers
   (`timeout`, `time`, `nice`, `nohup`, `stdbuf`); `menisk` is not one of them. So a rule such as `Bash(npm test *)`
   does not match `menisk run -- npm test`, the form Menisk tells the agent to write, and this holds for `allow`,

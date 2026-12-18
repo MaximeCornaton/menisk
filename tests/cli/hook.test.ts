@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { knownCommand } from "../../src/app/known-command.ts";
-import { addHook } from "../../src/domain/claude-hook.ts";
+import { addHook } from "../../src/domain/hook-file.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 // These tests run real processes, on a machine that may be busy.
@@ -103,20 +104,28 @@ test("so does a command its own runs have measured small, and one inside a job",
   expect(await hook(call("npx tsc"))).toEqual(PASSED);
 });
 
-test("Menisk broken blocks nothing: Claude Code ignores any code but 2", async () => {
+test("Menisk broken says why on stderr and exits 1: the hook line turns that into a silent pass", async () => {
   const broken = async (input: string) => {
     const { output, errors, code } = await hook(input);
     expect([output, code]).toEqual(["", 1]);
     expect(errors).toStartWith("menisk: ");
   };
   await broken("not json");
-  await broken("{}");
   writeFileSync(join(machine.home, ".menisk", "rules.json"), "{");
   await broken(call("npx tsc"));
 });
 
+test("a question that no agent known asks passes in silence", async () => {
+  for (const input of [
+    "{}",
+    JSON.stringify({ command: "pnpm type-check", cwd: "/", sandbox: false }),
+  ]) {
+    expect(await hook(input)).toEqual({ output: "", errors: "", code: 0 });
+  }
+});
+
 describe("the settings of Claude Code", () => {
-  const settings = addHook({});
+  const settings = addHook(preToolUseShape, {});
   if (settings.status !== "added") throw new Error("the hook was not added");
   type Group = { matcher: string; hooks: { type: string; command: string; timeout: number }[] };
   const [{ matcher, hooks }] = (settings.settings.hooks as { PreToolUse: [Group] }).PreToolUse;
@@ -143,7 +152,7 @@ describe("the settings of Claude Code", () => {
     ["that does not know the hook", "echo unknown; exit 2"],
     ["that crashes", "kill -SEGV $$"],
     ["that is missing", undefined],
-  ])("block nothing with a program %s", async (_, script) => {
-    expect((await withProgram(script)).code).toBe(1);
+  ])("block nothing with a program %s: exit 0", async (_, script) => {
+    expect((await withProgram(script)).code).toBe(0);
   });
 });
