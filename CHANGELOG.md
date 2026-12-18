@@ -2,7 +2,7 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.3.0
 
 Updating.
 
