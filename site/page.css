@@ -1149,7 +1149,14 @@ footer p {
   border: 1px solid var(--line);
   border-radius: var(--round-1);
   background: var(--mist);
-  overflow-wrap: anywhere;
+  /* A short piece of code stays on one line; on a narrow screen it may break */
+  white-space: nowrap;
+}
+@media (max-width: 1120px) {
+  #docs-text :not(pre) > code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 #docs-text h2 code,
 #docs-text h3 code {
@@ -1158,6 +1165,8 @@ footer p {
 
 /* Code is a window of the terminal; a long line scrolls inside it */
 #docs-text pre {
+  /* The line height of code, not of the text around it */
+  font: var(--text-code);
   margin: var(--space-4) 0 0;
   padding: var(--space-3) var(--space-4);
   overflow-x: auto;
