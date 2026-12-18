@@ -75,6 +75,10 @@ export function runningTree(child: Bun.Subprocess): Running {
     exited: child.exited,
     measure: () => memoryOf(processes(), child.pid),
     forward: () => {},
+    stopGroup: async (grace) => {
+      const root = identityOf(child.pid);
+      if (root) await stopTree(root, grace);
+    },
     stop: async (grace) => {
       const root = identityOf(child.pid);
       if (root) await stopTree(root, grace);
@@ -103,13 +107,9 @@ export function memoryOfMembers(container: Container, wrapper: ProcessIdentity):
   return system.containers.memory(container, wrapper);
 }
 
-/** Asks all of a container to end, for a job that nobody watches any more. */
-export function stopMembers(
-  container: Container,
-  wrapper: ProcessIdentity,
-  grace: number,
-): Promise<void> {
-  return system.containers.stop(container, wrapper, grace);
+/** One step of the end of a container that nobody watches: asks all of it to end, or forces it. */
+export function stopMembers(container: Container, wrapper: ProcessIdentity, force: boolean): void {
+  system.containers.stop(container, wrapper, force);
 }
 
 /** What runs first in `menisk run`, before any process is started: see `Containers.enter`. */

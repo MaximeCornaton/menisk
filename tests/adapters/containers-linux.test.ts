@@ -86,6 +86,13 @@ describe("the members that left their session", () => {
     expect(members().sort()).toEqual([51, 52, 53]);
   });
 
+  test("are a child that started in the same tick as its parent", () => {
+    process(50, 50, 50);
+    process(51, 50, 50, 110);
+    process(52, 52, 52, 110, "S", 51);
+    expect(members().sort()).toEqual([51, 52]);
+  });
+
   test("are not a process that started before the parent it names: that number is a stranger's", () => {
     process(50, 50, 50);
     process(51, 50, 50, 200);

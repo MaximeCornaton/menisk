@@ -18,6 +18,8 @@ export interface Alive {
    * container has members, or cannot be read, which holds as much: it is asked again, and the limit ends it.
    */
   members?: boolean | undefined;
+  /** Its members were asked to end and not yet forced: its place waits for the force. */
+  ending?: boolean | undefined;
 }
 
 export interface TimedJob {
@@ -54,7 +56,7 @@ export function isAbandoned(job: TimedJob, alive: Alive, now: number): boolean {
 /** Nothing of the job lives any more, or what is left of it has been waited for long enough. */
 export function isFree(job: TimedJob, alive: Alive, now: number): boolean {
   const holds = alive.command || alive.members === true;
-  return !alive.wrapper && (!holds || isOver(job, now - PATIENCE.lastWait));
+  return !alive.wrapper && (!holds || (!alive.ending && isOver(job, now - PATIENCE.lastWait)));
 }
 
 function isOver({ startedAt, timeout }: TimedJob, now: number): boolean {

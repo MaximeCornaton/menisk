@@ -32,10 +32,20 @@ export interface Running {
   exited: Promise<number | undefined>;
   /** GB that all of it needs now. Throws `NoAnswer` when the system does not tell. */
   measure(): number;
-  /** Gives the command the signal its wrapper received, as it would have reached it without a wrapper. */
+  /**
+   * Gives the command the signal its wrapper received, as it would have reached it without a wrapper: to the
+   * process group of the command, and to no other. What the command started in other groups is reached by `stop`.
+   */
   forward(signal: NodeJS.Signals): void;
   /** Asks all of it to end, and forces what is left after `grace` ms. Never touches what is not part of it. */
   stop(grace: number): Promise<void>;
+  /**
+   * Asks only the group of the command to end, forces it after `grace` ms: what `stop` falls back to when the
+   * system does not list the processes (`NoAnswer`), so the job is never left running.
+   */
+  stopGroup(grace: number): Promise<void>;
+  /** What the guard said of a command it could not start, once the job has ended. */
+  said?(): string | undefined;
   /** The wrapper leaves: nothing of it waits for the command any more. */
   detach(): void;
 }
@@ -76,8 +86,11 @@ export interface Containers {
   members(container: Container, wrapper: ProcessIdentity): number[];
   /** GB that its members need now, the guard apart: the one measure, for the peak and for `status`. */
   memory(container: Container, wrapper: ProcessIdentity): number;
-  /** Asks all of it to end, and forces what is left after `grace` ms, for a job that nobody watches. */
-  stop(container: Container, wrapper: ProcessIdentity, grace: number): Promise<void>;
+  /**
+   * One step of the end of a job that nobody watches, never waiting: asks every member to end, or forces
+   * them. The caller sees to the time between the two.
+   */
+  stop(container: Container, wrapper: ProcessIdentity, force: boolean): void;
   /**
    * The body of the process that `start` runs behind the command, for a system whose containers need one
    * (a session needs a leader that outlives the wrapper). Gives its exit status.

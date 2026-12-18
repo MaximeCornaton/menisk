@@ -32,12 +32,12 @@ export async function stopLeftBehind(store: QueueStore, { grace } = PATIENCE): P
  * past its limit and its last wait: nobody else will. Only a container that has no watcher is touched, and
  * only through its leader's pid and start, so a stranger is never named.
  */
-export async function watchContainers(
+export function watchContainers(
   store: QueueStore,
   members: typeof membersOf = membersOf,
   stop: typeof stopMembers = stopMembers,
   { grace } = PATIENCE,
-): Promise<Held> {
+): Held {
   const jobs = store.transaction(() => followed(store, new Map()));
   const held = new Map<number, boolean>();
   for (const { job, alive } of jobs) {
@@ -46,7 +46,10 @@ export async function watchContainers(
       const holds = members(job.container, job).length > 0;
       held.set(job.id, holds);
       if (holds && isAbandoned(job, { ...alive, members: true }, Date.now())) {
-        await stop(job.container, job, grace);
+        // One sweeper acts on each step, and none waits: TERM now, KILL at a later sweep once the grace passed.
+        const now = Date.now();
+        const step = store.transaction(() => store.claimStop(job.id, now, grace));
+        if (step) stop(job.container, job, step === "kill");
       }
     } catch (error) {
       if (!(error instanceof NoAnswer)) throw error;
@@ -71,6 +74,7 @@ export function freePlaces(store: QueueStore, held: Held = new Map()): void {
  */
 function followed(store: QueueStore, held: Held): { job: StoredJob; alive: Alive }[] {
   const jobs = store.jobs();
+  const ending = store.stopping();
   const born = startTimes(
     jobs.flatMap((job) => [job.pid, ...(job.command ? [job.command.pid] : [])]),
   );
@@ -81,6 +85,7 @@ function followed(store: QueueStore, held: Held): { job: StoredJob; alive: Alive
       wrapper: lives(job),
       command: lives(job.command),
       members: job.container ? (held.get(job.id) ?? true) : undefined,
+      ending: job.container ? ending.has(job.id) : undefined,
     },
   }));
 }

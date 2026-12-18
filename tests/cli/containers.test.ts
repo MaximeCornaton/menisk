@@ -44,6 +44,19 @@ describe("a command in a container", () => {
     await freed();
   });
 
+  // A child in a session of its own that ignores TERM: only the force reaches it, after the shell that started it
+  // has ended or not, and the guard must still be there to do it (its own group is the last one forced).
+  const STUBBORN = `perl -MPOSIX -e 'POSIX::setsid(); $SIG{TERM}="IGNORE"; open F, ">>$ENV{LOG}"; print F "$$\\n"; close F; sleep 60' >/dev/null 2>&1 </dev/null &`;
+
+  test("is forced to the last, a child in a session of its own that ignores TERM included, when its wrapper is killed", async () => {
+    const holder = run("--cost", "1000", ...sh(`trap '' TERM; ${STUBBORN} wait`));
+    const [child = 0] = await until(() => machine.logged().length >= 1 && logged());
+    await until(() => containers().length === 1);
+    process.kill(holder.pid, "SIGKILL");
+    await until(() => alive([child]).length === 0);
+    await freed();
+  });
+
   test("is stopped too when the whole group of its wrapper is killed, as Codex does", async () => {
     const holder = run(
       "--cost",
@@ -95,7 +108,7 @@ describe("a command in a container", () => {
       "1000",
       "--timeout",
       "0.01",
-      ...sh("echo $$ >> $LOG; sleep 120 & echo $! >> $LOG; wait"),
+      ...sh("trap '' TERM; echo $$ >> $LOG; sleep 120 & echo $! >> $LOG; wait"),
     );
     const pids = await until(() => machine.logged().length === 2 && logged());
     await until(() => containers().length === 1);
@@ -157,6 +170,20 @@ describe("a command in a container", () => {
       await freed();
     },
   );
+
+  test("gives INT to the group of the command only, not to the groups of what it started", async () => {
+    const child = `perl -MPOSIX -e 'POSIX::setsid(); $SIG{INT}=sub{ open F, ">>$ENV{LOG}"; print F "childint\\n"; close F }; $SIG{TERM}=sub{ exit 0 }; open F, ">>$ENV{LOG}"; print F "childready\\n"; close F; sleep 60' >/dev/null 2>&1 </dev/null &`;
+    const holder = run(
+      ...sh(
+        `trap 'echo int >> $LOG' INT; ${child} echo ready >> $LOG; while :; do sleep 0.1; done`,
+      ),
+    );
+    await until(() => machine.logged().length === 2);
+    holder.kill("SIGINT");
+    await machine.result(holder);
+    expect(machine.logged()).not.toContain("childint");
+    expect(machine.logged()).toContain("int");
+  });
 
   test("lets a daemon that left by a double fork go, and does not count it", async () => {
     const script = `(${CHILD}) ; sleep 1`;

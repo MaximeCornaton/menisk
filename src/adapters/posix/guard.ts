@@ -1,4 +1,4 @@
-import { fstatSync, writeSync } from "node:fs";
+import { fstatSync } from "node:fs";
 import { type Container, GUARD_GRACE, PROTOCOL } from "../../domain/container.ts";
 import { Channel } from "./channel.ts";
 import { endSession, type SessionReads } from "./sessions.ts";
@@ -46,8 +46,9 @@ export async function guard(
       stdio: ["inherit", given(JOB_OUTPUT), given(JOB_ERRORS)] as ["inherit", "ignore", "ignore"],
     });
   } catch (error) {
-    say(`menisk: ${error instanceof Error ? error.message : error}\n`);
-    channel.tell(`status ${NOT_FOUND}\n`);
+    // Said to the wrapper, which prints it as every line an agent reads: this process writes none.
+    const why = (error instanceof Error ? error.message : String(error)).replaceAll(/\s+/g, " ");
+    channel.tell(`failed ${why}\nstatus ${NOT_FOUND}\n`);
     return NOT_FOUND;
   }
   const born = reads.startOf(process.pid);
@@ -80,11 +81,4 @@ function given(fd: number): number | "ignore" {
   } catch {
     return "ignore";
   }
-}
-
-/** A line on the job's stderr, when it has one. */
-function say(text: string): void {
-  try {
-    writeSync(JOB_ERRORS, text);
-  } catch {}
 }

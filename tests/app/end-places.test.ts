@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, thisProcess } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
@@ -161,13 +164,67 @@ describe("a job with a container", () => {
     expect(store.jobs()).toEqual([]);
   });
 
-  test("is stopped with what it holds once its limit and the last wait have passed, and its place frees", async () => {
-    withContainer(120_000);
-    const held = await watchContainers(store, undefined, undefined, PATIENCE);
-    // The leader has a session of its own, and ignores TERM: it is forced after the grace.
-    await until(() => !lives());
+  test("is stopped in two steps by two sweeps, none waiting: TERM, then KILL once the grace has passed", async () => {
+    const id = withContainer(120_000);
+    const steps: boolean[] = [];
+    const record = async (_c: unknown, _w: unknown, force: boolean) => void steps.push(force);
+    const grace = { grace: 200, lastWait: 0 };
+    const started = Date.now();
+    let held = await watchContainers(store, undefined, record, grace);
+    expect(Date.now() - started).toBeLessThan(150);
+    expect(steps).toEqual([false]);
+    // Its place waits for the force: freeing it now would lose the second step.
+    freePlaces(store, held);
+    expect(store.jobs().map((one) => one.id)).toEqual([id]);
+    // Too soon: nothing.
+    await watchContainers(store, undefined, record, grace);
+    expect(steps).toEqual([false]);
+    await Bun.sleep(250);
+    held = await watchContainers(store, undefined, record, grace);
+    expect(steps).toEqual([false, true]);
+    await watchContainers(store, undefined, record, grace);
+    expect(steps).toEqual([false, true]);
     freePlaces(store, held);
     expect(store.jobs()).toEqual([]);
+  });
+
+  test("is stopped by one sweeper only, whoever asks at the same time", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-claim-"));
+    try {
+      const path = join(folder, "queue.db");
+      const a = new QueueStore(path);
+      const b = new QueueStore(path);
+      const id = a.transaction(() =>
+        a.add({
+          ...KILLED,
+          session: 1,
+          class: "other",
+          task: "t",
+          line: "l",
+          folder: "/",
+          content: null,
+          priority: false,
+          defaultCost: 1,
+          givenCost: null,
+          timeout: 1,
+          queuedAt: 0,
+        }),
+      );
+      const claims = await Promise.all(
+        [a, b, a, b].map((one) =>
+          Promise.resolve().then(() => one.transaction(() => one.claimStop(id, 1000, 10))),
+        ),
+      );
+      expect(claims.filter((claim) => claim === "term")).toHaveLength(1);
+      expect(claims.filter((claim) => claim === undefined)).toHaveLength(3);
+      expect(a.transaction(() => a.claimStop(id, 1005, 10))).toBeUndefined();
+      expect(b.transaction(() => b.claimStop(id, 1010, 10))).toBe("kill");
+      expect(a.transaction(() => a.claimStop(id, 5000, 10))).toBeUndefined();
+      a.close();
+      b.close();
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
   });
 
   test("is not stopped before that: its limit may be far, its members still serve", async () => {

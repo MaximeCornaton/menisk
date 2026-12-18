@@ -114,6 +114,14 @@ describe("a container", () => {
     expect(alive([pid])).toEqual([pid]);
   });
 
+  test("tells the wrapper, and writes nothing itself, when the command cannot be started", async () => {
+    const one = await containers.start(["/nonexistent/program"], process.env);
+    started.push(one);
+    one.release();
+    expect(await one.exited).toBe(127);
+    expect(one.said?.()).toMatch(/\S/);
+  });
+
   test("is not recognised from the number of a session that has ended", async () => {
     const bystander = Bun.spawn(["sleep", "60"]);
     bystanders.push(bystander.pid);

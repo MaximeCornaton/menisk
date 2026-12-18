@@ -46,6 +46,11 @@ const SCHEMA = `
     wrapper_pid integer not null, wrapper_born text not null,
     command_pid integer not null, command_born text not null, started_at integer not null
   ) strict;
+  -- The stop of a job that nobody watches goes in two steps, TERM then KILL, by different sweeps: this says
+  -- which was sent and when, so that one sweeper acts on each step.
+  create table if not exists job_stop (
+    job_id integer primary key, term_at integer not null, kill_at integer
+  ) strict;
 `;
 
 /**
@@ -290,6 +295,7 @@ export class QueueStore {
   /** The rows of jobs that an older menisk freed: nothing holds them. */
   forgetOrphanContainers(): void {
     this.#db.query("delete from job_container where job_id not in (select id from job)").run();
+    this.#db.query("delete from job_stop where job_id not in (select id from job)").run();
   }
 
   isWaiting(id: number): boolean {
@@ -326,6 +332,37 @@ export class QueueStore {
   remove(id: number): void {
     this.#db.query("delete from job where id = ?").run(id);
     this.#db.query("delete from job_container where job_id = ?").run(id);
+    this.#db.query("delete from job_stop where job_id = ?").run(id);
+  }
+
+  /**
+   * Claims the next step of the stop of an abandoned job, for the one sweeper that asks first: TERM, then
+   * KILL once `grace` ms have passed. Undefined when the other step is done or not yet due. Call it inside a
+   * transaction.
+   */
+  claimStop(id: number, now: number, grace: number): "term" | "kill" | undefined {
+    const row = this.#db
+      .query<{ termAt: number; killAt: number | null }, [number]>(
+        "select term_at as termAt, kill_at as killAt from job_stop where job_id = ?",
+      )
+      .get(id);
+    if (!row) {
+      this.#db.query("insert into job_stop (job_id, term_at) values (?, ?)").run(id, now);
+      return "term";
+    }
+    if (row.killAt !== null || now - row.termAt < grace) return undefined;
+    this.#db.query("update job_stop set kill_at = ? where job_id = ?").run(now, id);
+    return "kill";
+  }
+
+  /** The jobs that were asked to end and not yet forced: their place is held until the force. */
+  stopping(): Set<number> {
+    return new Set(
+      this.#db
+        .query<{ id: number }, []>("select job_id as id from job_stop where kill_at is null")
+        .all()
+        .map(({ id }) => id),
+    );
   }
 
   /** The last runs of a task. */

@@ -11,6 +11,7 @@ import {
 } from "../adapters/processes.ts";
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
+import { PATIENCE } from "../domain/end-of-place.ts";
 import { elapsed, measured, outcomeOf } from "../domain/history.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
@@ -107,7 +108,9 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     turn.outcome === "started" ? { id: turn.id, startedAt: turn.startedAt, job } : undefined;
   const running = await begin(argv, environment, placed, queue);
   if (running === undefined) return 1;
-  const result = await supervise(running, job.timeout, stopped);
+  const result = await supervise(running, job.timeout, stopped, PATIENCE, say);
+  const told = running.said?.();
+  if (told) say(told);
   const endedAt = Date.now();
   const peak = measured(result.peak);
   await record(say, async () => {

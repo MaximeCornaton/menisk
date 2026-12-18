@@ -269,7 +269,8 @@ of `System`).
   calls `setsid` while its parent lives (a browser started by a test runner, Node's `detached: true`) is still
   the job's, and its memory is counted and stopped. A daemon that left by a double fork, whose parent ended, is
   not part of the job: it is reparented to init, spared, and holds no place. The same list serves the memory
-  of the job (the peak, `status` USES), the signals forwarded, and every stop by a watcher that lives.
+  of the job (the peak, `status` USES) and every stop. A signal the wrapper received goes to the group of the
+  command only, as without a wrapper; the end that follows reaches every member.
 - Members are read from the system: `getsid`, `getpgid` and the parent through `bun:ffi` on macOS, the fields of
   `/proc/<pid>/stat` on Linux (a process of another user that `hidepid` hides is not one of ours and is skipped;
   one of ours that cannot be read is `NoAnswer`).
@@ -286,13 +287,20 @@ of `System`).
   `GUARD_GRACE` (2 s), group by group, its own group last. Only a report from the guard proves that a command
   ended. A guard that exits with no report (killed alone) is "unwatched": the wrapper, alive, stops the
   session by its members and says so, and nothing is counted as passed or failed.
-- When the wrapper asks to stop (time limit, signal), it first gives the signal it received to the groups of
-  the session, then runs the TERM, grace, KILL ladder on every group.
+- When the wrapper asks to stop (time limit, signal), it first gives the signal it received to the group of the
+  command, then runs the TERM, grace, KILL ladder on every group of every member. The members seen are kept from
+  one look to the next (`Roster`, by pid and start) because the first TERM may end the shell that started
+  them; their group is read again before each signal. If the processes cannot be listed (`NoAnswer`) the
+  wrapper says so in one line and stops the group of the command only.
 - When both watchers are gone (`pkill -9 menisk` kills them together) the place is held while members live. Past
-  the limit plus the last 30 seconds (`isAbandoned`) the sweep stops the session and its descendants, then
-  frees the place (`isFree`). It names the session by its leader and its start (`insideOf` finds none when the
-  leader is another process now, and a session number is not given again while it has members), so a stranger
-  is never touched. Members are read outside the transaction, only for jobs whose two watchers are dead.
+  the limit plus the last 30 seconds (`isAbandoned`) a sweep stops the session and its descendants in two
+  steps that never wait: TERM, recorded in `job_stop` (a table of its own, add-only), then KILL at a later sweep
+  once 10 seconds have passed. The sweep that inserts the row, in its transaction, is the one that signals, so
+  one sweeper acts on each step; the place is held until the KILL (`Alive.ending`), then freed (`isFree`). It
+  names the session by its leader and its start, and reads the groups just before signalling. A session number
+  is given again by the system only after a pid wrap, and the window is between the last member ending and the
+  next sweep: a reused number led by a new session with the same start is what could be taken for the job, and
+  the start recorded with it makes that practically impossible, not impossible. A stranger is not named. Members are read outside the transaction, only for jobs whose two watchers are dead.
 - One start sequence, with no branch on the system: the guard is ready; the job is recorded (`hold`: the
   place of the guard and its container in one transaction, retried on `SQLITE_BUSY` only, up to a minute); `go`.
   The critical writes (the hold and the end of the job) retry on a busy database (`app/while-busy.ts`); the
@@ -327,6 +335,10 @@ of `System`).
 - While a v0.2.0 or v0.3.0 `menisk` shares the queue, its sweep frees at once the place of a container job whose two
   watchers died while members live (it only knows the command it recorded). The place is lost to the count until
   the processes end; memory pressure still holds new jobs back.
+- A child that calls `setsid` and whose parent has ended before the stop is not found (as in v0.3.0): it leaves
+  the job as a double-forked daemon does. One that is found while its parent lives is kept to the end of a stop.
+- The two-step stop of an abandoned job finds members through their parents: a child whose parent was ended by
+  the TERM and that ignores TERM is not found by the KILL step of a later sweep.
 - `pkill -9 menisk` kills the wrapper and the guard together: the command lives on, its place is held until its limit
   plus 30 seconds, then the next sweep stops what is left of the job and frees the place.
 - The sleep of the Mac counts in the waits and run times of `menisk history`; only the time limit leaves it out.

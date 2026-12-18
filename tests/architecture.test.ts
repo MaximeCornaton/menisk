@@ -181,6 +181,12 @@ describe("architecture", () => {
     expect(writers.filter((name) => reached("cli/hook.ts").has(name))).toEqual([]);
   });
 
+  // What an agent reads is written by the wrapper, through forAgent: the guard tells it the facts over the socket.
+  test("the guard writes nothing on a stream", () => {
+    const source = files.find(({ name }) => name === "adapters/posix/guard.ts")?.source ?? "";
+    expect(source.match(/console\.|process\.std(?:out|err)|writeSync\(/)?.[0]).toBeUndefined();
+  });
+
   // The queue is read there with `readRuns`, which opens it to read only. No other way in is taken: a
   // `QueueStore` would write (and wait for a lock another process holds) before every command.
   test("the hook reads the queue only through readRuns", () => {

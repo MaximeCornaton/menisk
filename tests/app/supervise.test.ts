@@ -1,6 +1,8 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
+import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
+import { supervise } from "../../src/app/supervise.ts";
 
 setDefaultTimeout(30_000);
 
@@ -20,6 +22,7 @@ test.each([
       measure: () => 0,
       forward() {},
       stop: async () => {},
+      stopGroup: async () => {},
       detach() {},
     };
     const stopped = ${stops} ? Promise.resolve("SIGTERM") : new Promise(() => {});
@@ -36,4 +39,31 @@ test.each([
   expect(ended).toBe(end);
   expect(startTimes([pid]).has(pid)).toBe(true);
   process.kill(pid, "SIGKILL");
+});
+
+test("a stop that cannot list the processes falls back to the group of the command, says so, and never crashes", async () => {
+  const calls: string[] = [];
+  const said: string[] = [];
+  const command = {
+    exited: new Promise<number | undefined>(() => {}),
+    measure: () => 0,
+    forward() {},
+    stop: async () => {
+      calls.push("stop");
+      throw new NoAnswer("no list");
+    },
+    stopGroup: async () => void calls.push("group"),
+    detach() {},
+  };
+  const result = await supervise(
+    command,
+    0.0005,
+    new Promise(() => {}),
+    { grace: 0, lastWait: 10 },
+    (text) => said.push(text),
+  );
+  expect(result.end).toBe("too long");
+  expect(calls).toEqual(["stop", "group"]);
+  expect(said).toHaveLength(1);
+  expect(said[0]).toContain("only its own group was stopped");
 });

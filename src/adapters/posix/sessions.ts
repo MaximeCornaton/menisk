@@ -72,24 +72,27 @@ export function membersOf(reads: SessionReads, container: Container): number[] {
 }
 
 /**
- * What a job held when it was last told something to end. The signal that is forwarded first may end a
- * shell, and what the shell started is then found through its parent no more: those seen stay members while
- * they are the process that was seen (same start), so that the end that follows reaches them too.
+ * What a job held, remembered from one look to the next. The first signal may end a shell, and what the shell
+ * started is then found through its parent no more: those seen stay members while they are the process that
+ * was seen (same start). Their group is read again at each look, never kept: a group number read earlier is
+ * not signalled.
  */
 export class Roster {
-  readonly #seen = new Map<number, { entry: Inside; start: string | undefined }>();
+  readonly #seen = new Map<number, string>();
 
   /** Throws `NoAnswer` when it cannot tell. */
   look(reads: SessionReads, container: Container): Inside[] {
-    for (const entry of insideOf(reads, container)) {
-      if (!this.#seen.has(entry.pid)) {
-        this.#seen.set(entry.pid, { entry, start: reads.startOf(entry.pid) });
-      }
+    for (const { pid } of insideOf(reads, container)) {
+      const start = reads.startOf(pid);
+      if (!this.#seen.has(pid) && start !== undefined) this.#seen.set(pid, start);
     }
-    for (const [pid, { start }] of this.#seen) {
-      if (start === undefined || reads.startOf(pid) !== start) this.#seen.delete(pid);
+    const here: Inside[] = [];
+    for (const [pid, start] of this.#seen) {
+      const place = reads.startOf(pid) === start ? reads.placeOf(pid) : undefined;
+      if (place) here.push({ pid, group: place.group });
+      else this.#seen.delete(pid);
     }
-    return [...this.#seen.values()].map(({ entry }) => entry);
+    return here;
   }
 
   /** The groups of a job, to be told a signal. Throws `NoAnswer` when it cannot tell. */
@@ -103,9 +106,8 @@ function distinct(inside: Inside[]): number[] {
 }
 
 /**
- * Asks every group of a job to end, waits `grace` ms, forces what is left. Nothing is stopped by the pid of
- * a process: a group is a number that lives while a member does, and a member that is not in the session
- * was found by its parent, which was checked. A process that left on purpose (a double fork, whose parent
+ * Asks every group of a job to end, waits `grace` ms, forces what is left. The groups are read just before
+ * each signal, from members whose pid and start were checked. A process that left on purpose (a double fork, whose parent
  * ended) is not one.
  *
  * `own` is the process that stops its own session, the guard: it is spared until nothing else is left, and
@@ -142,4 +144,9 @@ export function signalGroups(groups: readonly number[], name: NodeJS.Signals): v
       if (code !== "ESRCH" && code !== "EPERM") throw error;
     }
   }
+}
+
+/** Asks every group of a job to end now, or forces them: one step of the stop of a job that nobody watches. */
+export function endGroups(reads: SessionReads, container: Container, force: boolean): void {
+  signalGroups(distinct(insideOf(reads, container)), force ? "SIGKILL" : "SIGTERM");
 }

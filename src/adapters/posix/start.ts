@@ -7,6 +7,7 @@ import {
   type Running,
 } from "../../domain/container.ts";
 import type { Environment } from "../../domain/workers.ts";
+import { NoAnswer } from "../no-answer.ts";
 import { within } from "../within.ts";
 import { Channel } from "./channel.ts";
 import { endSession, membersOf, Roster, type SessionReads, signalGroups } from "./sessions.ts";
@@ -102,16 +103,30 @@ export async function startInSession(
     throw new NoContainer("its guard did not answer, this program was probably replaced");
   }
   const container: Container = { kind: "session", id: guard.pid, born };
-  const ended = reportOf(channel);
+  const report = reportOf(channel);
 
-  // What the signals reach: the first one forwarded may end a shell, and the end that follows still names
-  // what the shell had started.
+  // What the signals reach: the first one forwarded may end a shell, so what the job holds is noted just
+  // before it, and the end that follows still names what the shell had started.
   const roster = new Roster();
   const running: Running = {
-    exited: ended,
+    exited: report.then(({ status }) => status),
+    said: () => report.said(),
     measure: () => memoryOfMembers(reads, container),
-    forward: (signal) => signalGroups(roster.groups(reads, container), signal),
+    // As without a wrapper: the group of the command, and no other. The end that follows reaches all.
+    forward: (signal) => {
+      try {
+        roster.look(reads, container);
+      } catch (error) {
+        if (!(error instanceof NoAnswer)) throw error;
+      }
+      signalGroups([container.id], signal);
+    },
     stop: (grace) => endSession(reads, container, grace, undefined, roster),
+    stopGroup: async (grace) => {
+      signalGroups([container.id], "SIGTERM");
+      await Bun.sleep(grace);
+      signalGroups([container.id], "SIGKILL");
+    },
     detach: () => channel.close(),
   };
   return {
@@ -126,13 +141,19 @@ export async function startInSession(
   };
 }
 
-/** The status the guard reported, or undefined when its end of the socket closed without one. */
-async function reportOf(channel: Channel): Promise<number | undefined> {
-  for (let line = await channel.next(); line !== undefined; line = await channel.next()) {
-    const status = /^status (\d+)$/.exec(line)?.[1];
-    if (status !== undefined) return Number(status);
-  }
-  return undefined;
+/** What the guard said before its end of the socket closed: its status if it reported one, and why a command did not start. */
+function reportOf(channel: Channel) {
+  let said: string | undefined;
+  const done = (async (): Promise<{ status: number | undefined }> => {
+    for (let line = await channel.next(); line !== undefined; line = await channel.next()) {
+      const failed = /^failed (.*)$/.exec(line)?.[1];
+      if (failed !== undefined) said = failed;
+      const status = /^status (\d+)$/.exec(line)?.[1];
+      if (status !== undefined) return { status: Number(status) };
+    }
+    return { status: undefined };
+  })();
+  return Object.assign(done, { said: () => said });
 }
 
 function messageOf(error: unknown): string {

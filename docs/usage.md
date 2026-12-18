@@ -268,7 +268,7 @@ The file `~/.copilot/hooks/menisk.json`, which only Menisk writes, is deleted on
 A command that an agent runs through `menisk run` with no controlling terminal runs in a job container: the
 processes it starts stay together, whatever their process group, and end together. If its `menisk run` is killed,
 even with `kill -9`, the command and what it started (its children, and their children, including one that called
-`setsid` while its parent lived, like a browser started by a test runner) are stopped within seconds and the place
+`setsid`, while its parent still lives at the stop, like a browser started by a test runner) are stopped within seconds and the place
 is freed. A daemon that left by a double fork, once its parent ended, is not part of the job: it is left alone, and
 holds no place.
 
@@ -282,7 +282,7 @@ holds no place.
 
 - If the wrapper and its guard are both gone (`pkill -9 menisk`), the place is held while the command lives, until
   its time limit plus 30 seconds. Then the next `menisk run` that waits, or `menisk status`, stops what is left
-  of the job (its session, and the processes below it, each checked by pid and start) and frees the place.
+  of the job (TERM first, KILL at a later sweep 10 seconds on, so no command waits for it) (its session, and the processes below it, each checked by pid and start) and frees the place.
 - If Menisk cannot make a container, it says so in one line and runs the command as before.
 
 ## Limits
