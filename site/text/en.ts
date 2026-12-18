@@ -115,8 +115,18 @@ export const en = {
     guide: "Full guide",
     remove: "To remove it:",
   },
+  /** The columns of the footer: what each leads to. */
+  links: {
+    here: "On this page",
+    home: "Home page",
+    docs: "Docs",
+    project: "Project",
+    source: "GitHub",
+    releases: "Releases",
+    licence: "Licence",
+    security: "Security",
+  },
   docs: {
-    link: "Docs",
     contents: "On this page",
     pages: { usage: "User guide", architecture: "Architecture" },
     edit: "Edit this page on GitHub",

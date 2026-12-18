@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { DOCS, folderOf, HOME } from "../site/build/docs.ts";
 import { renderDoc } from "../site/build/markdown.ts";
-import { docsLink, menu } from "../site/menu.ts";
+import { docsAt, menu } from "../site/menu.ts";
 import { simulate } from "../site/simulation.ts";
 import { en } from "../site/text/en.ts";
 import { wordsIn } from "../site/text/words.ts";
@@ -40,15 +40,15 @@ describe("site", () => {
     expect(Object.keys(en.nav)).toEqual(sections.map(String));
   });
 
-  test("the menu holds only sections; the docs have their link, in both languages", () => {
+  test("the menu holds only sections; the footer and the install name the docs in both languages", () => {
     for (const language of ["en", "fr"] as const) {
       const words = wordsIn(language);
       expect(menu(words, "").map(({ href }) => href)).toEqual(
         Object.keys(words.nav).map((id) => `#${id}`),
       );
-      expect(words.docs.link).not.toBe("");
+      for (const name of Object.values(words.links)) expect(name).not.toBe("");
       expect(words.install.guide).not.toBe("");
-      expect(docsLink(words, "../").href).toBe("../docs/");
+      expect(docsAt("../")).toBe("../docs/");
     }
   });
 
@@ -103,6 +103,24 @@ describe("site", () => {
       );
     for (const word of new Set([...options, ...values]))
       expect(guide.includes(word), `the guide shows no ${word}`).toBe(true);
+  });
+
+  test("a GitHub alert becomes a box, a picture of docs/ a file of the site", () => {
+    const [doc] = DOCS;
+    if (!doc) throw new Error("no docs");
+    const one = renderDoc(
+      doc,
+      "# T\n\nOpening.\n\n> [!WARNING]\n> Careful.\n\n> Just a quote.\n\n![x](layers.svg)\n\n[o](https://example.com)",
+      exists,
+    );
+    expect(one.intro).toContain("Opening.");
+    expect(one.html).toContain('<div class="callout warning"><p class="callout-title">Warning</p>');
+    expect(one.html).toContain("<blockquote>");
+    expect(one.html).toContain(`src="${HOME}docs/layers.svg"`);
+    expect(one.html).toContain('class="external"');
+    expect(() => renderDoc(doc, "# T\n\nA.\n\n> [!MAYBE]\n> x", exists)).toThrow("MAYBE");
+    expect(() => renderDoc(doc, "# T\n\nA.\n\n![x](../README.md)", exists)).toThrow();
+    expect(() => renderDoc(doc, "# T\n\n![x](nothing.svg)", exists)).toThrow();
   });
 
   test("a link to a doc that does not exist fails the build", () => {

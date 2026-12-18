@@ -1,7 +1,7 @@
 // Builds the site into site/dist: the page, the page of a missing address, and the page again under /en/ and /fr/,
 // so that a link is shared in one language. The docs of the repository become pages under /docs/, in the same three
 // places.
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DOCS, type Doc, folderOf, HOME } from "./build/docs.ts";
 import { renderDoc } from "./build/markdown.ts";
@@ -36,7 +36,7 @@ const pages = DOCS.map((doc) => ({
 }));
 
 /** One page of the docs, as it is served from `folder` (`docs`, `en/docs/architecture`...). */
-function pageOf({ doc, title, html, contents }: (typeof pages)[number], language: string) {
+function pageOf({ doc, title, intro, html, contents }: (typeof pages)[number], language: string) {
   const folder = join(language, folderOf(doc));
   const back = "../".repeat(folderOf(doc).split("/").length);
   const switchTo = (one: Doc) =>
@@ -48,14 +48,21 @@ function pageOf({ doc, title, html, contents }: (typeof pages)[number], language
     .replace("%%TITLE%%", () => title)
     .replace("%%SWITCH%%", () => DOCS.map(switchTo).join(""))
     .replace("%%CONTENTS%%", () => items.join(""))
+    .replace("%%INTRO%%", () => intro)
     .replace("%%ARTICLE%%", () => html)
     .replace("%%EDIT%%", `${SOURCE}/blob/${BRANCH}/${doc.file}`)
     .replaceAll("%%HOME%%", back);
   return { path: join(OUT, folder, "index.html"), page: page.replaceAll(HOME, back) };
 }
-for (const language of ["", ...LANGUAGES])
+const pictures = readdirSync(join(REPOSITORY, "docs")).filter((name) => name.endsWith(".svg"));
+for (const language of ["", ...LANGUAGES]) {
   for (const one of pages) {
     const { path, page } = pageOf(one, language);
     await Bun.write(path, page);
   }
+  // The pictures the docs show, beside the pages that show them.
+  mkdirSync(join(OUT, language, "docs"), { recursive: true });
+  for (const name of pictures)
+    copyFileSync(join(REPOSITORY, "docs", name), join(OUT, language, "docs", name));
+}
 console.log(built.outputs.map(({ path }) => path.slice(OUT.length + 1)).join("\n"));

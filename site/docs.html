@@ -18,7 +18,14 @@
     </header>
     <main>
       <div id="docs" class="page">
-        <nav id="docs-switch">%%SWITCH%%</nav>
+        <div id="docs-band">
+          <div id="docs-intro">
+            <nav id="docs-switch">%%SWITCH%%</nav>
+            <!-- The title of the doc and the sentence under it, English like the rest of the doc. -->
+            <div id="docs-opening" lang="en">%%INTRO%%</div>
+          </div>
+          <svg id="docs-crest" viewBox="-60 0 484 424" aria-hidden="true"></svg>
+        </div>
         <details id="docs-toc" open>
           <summary></summary>
           <ol>%%CONTENTS%%</ol>
@@ -26,16 +33,18 @@
         <!-- The docs are written in English, whatever the language of the page around them. -->
         <article id="docs-text" lang="en">
           %%ARTICLE%%
-          <a id="docs-edit" href="%%EDIT%%">Edit this page on GitHub</a>
+          <a id="docs-edit" class="external" href="%%EDIT%%">Edit this page on GitHub</a>
         </article>
       </div>
       <footer id="bottom">
         <div class="page">
-          <a class="brand" href="%%HOME%%"><img src="./logo.svg" alt="" width="28" height="28">menisk</a>
-          <nav id="footer-links"></nav>
-          <div id="lights" class="options"></div>
-          <div id="languages" class="options"></div>
-          <p id="footer"></p>
+          <div id="about">
+            <a class="brand" href="%%HOME%%"><img src="./logo.svg" alt="" width="28" height="28">menisk</a>
+            <p id="footer"></p>
+            <div id="lights" class="options"></div>
+            <div id="languages" class="options"></div>
+          </div>
+          <div id="footer-links"></div>
         </div>
       </footer>
     </main>

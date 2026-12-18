@@ -2,7 +2,12 @@
 
 Menisk fills one machine and one Claude subscription to the limit, and never over it.
 
+> [!NOTE]
+> Read this page before changing anything: it holds the layers, the decisions and their reasons.
+
 ## Layers
+
+![The four layers of Menisk: cli, app, adapters, domain. A layer imports only what is below it.](layers.svg)
 
 | Folder | Holds | May import |
 | --- | --- | --- |
@@ -11,12 +16,17 @@ Menisk fills one machine and one Claude subscription to the limit, and never ove
 | `src/app` | One file per use case. | domain, adapters |
 | `src/cli` | Arguments in, text out. | all of them |
 
-`tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that no word of a private list appears in the repository.
+> [!IMPORTANT]
+> `tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that no word of a private list appears in the repository.
 
 Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their
 own rules. The same test looks for the words listed in `~/.menisk/private-words.txt`, when the machine has one.
 
 ## Queue
+
+A command goes through six steps. The rest of this section is the detail of each.
+
+![The path of a command: the agent asks, the hook looks, the queue decides, it runs, Menisk measures, it ends.](command-path.svg)
 
 - No daemon. Each `menisk run` decides for itself inside one exclusive transaction on
   `~/.menisk/queue.db`, with one pure function: `admit(waiting, running, machine)` in

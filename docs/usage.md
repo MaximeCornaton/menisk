@@ -20,7 +20,10 @@ Check that it works:
     large jobs, 3 at once, 10.0 GB together
       empty
 
-Menisk works on macOS (Apple silicon or Intel) and Linux (x64 or arm64). There is no Windows version yet.
+Menisk works on macOS (Apple silicon or Intel) and Linux (x64 or arm64).
+
+> [!NOTE]
+> There is no Windows version yet.
 
 ## What it does to your machine
 
@@ -56,7 +59,8 @@ An agent is hooked only when its folder exists. Without any agent, the hook is s
 
 ## Everyday commands
 
-You rarely type these yourself. Your agent puts `menisk run --` before a heavy command, and Menisk answers it. These are for you, to look and to understand.
+> [!TIP]
+> You rarely type these yourself. Your agent puts `menisk run --` before a heavy command, and Menisk answers it. These are for you, to look and to understand.
 
 | Command | It answers |
 | --- | --- |
@@ -192,8 +196,10 @@ The file `~/.copilot/hooks/menisk.json`, which only Menisk writes, is deleted on
 
 ## Limits
 
+> [!WARNING]
+> The hook only reminds an agent. It does not see a heavy command behind `bash -c`, a script or a variable. Memory pressure still holds the queue back then. It is there for habit, not against a wish to go around it.
+
 - Menisk is young and tried on few machines. Every release is built and run once on macOS arm64, macOS Intel, Linux x64 and Linux arm64, but the memory figures were tuned on one Mac.
-- The hook only reminds an agent. It does not see a heavy command behind `bash -c`, a script or a variable. Memory pressure still holds the queue back then. It is there for habit, not against a wish to go around it.
 - The queue is per machine and per user. Two containers that share one `~/.menisk` take each other's jobs for ended.
 - A job started inside a job uses the place of its parent, and one left in the background outlives it.
 - Not supported: Windows, and Musl Linux (Alpine).
@@ -238,7 +244,8 @@ The processes `codex`, `gemini` and `copilot` are recognised by their names, whi
 
 Claude Code matches a permission rule on the text of the command, after stripping a fixed set of wrappers (`timeout`, `time`, `nice`, `nohup`, `stdbuf`). `menisk` is not one of them.
 
-So a rule such as `Bash(npm test *)` does not match `menisk run -- npm test`, the form Menisk tells the agent to write. This holds for `allow`, `ask` and `deny` alike: a `deny` or `ask` rule on `Bash(npm install *)` does not stop `menisk run -- npm install x`.
+> [!WARNING]
+> A rule such as `Bash(npm test *)` does not match `menisk run -- npm test`, the form Menisk tells the agent to write. This holds for `allow`, `ask` and `deny` alike: a `deny` or `ask` rule on `Bash(npm install *)` does not stop `menisk run -- npm install x`.
 
 Each rule on a heavy command needs a second one that includes the runner, for example `Bash(menisk run -- npm test *)`. The runner is written `menisk run --` when `~/.local/bin` is in the PATH of the hook, and `"$HOME/.local/bin/menisk" run --` when it is not (the refusal says which).
 

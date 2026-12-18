@@ -131,8 +131,18 @@ export const fr: Text = {
     guide: "Guide complet",
     remove: "Pour l’enlever\u00a0:",
   },
+  /** The columns of the footer: what each leads to. */
+  links: {
+    here: "Sur cette page",
+    home: "Page d’accueil",
+    docs: "Documentation",
+    project: "Projet",
+    source: "GitHub",
+    releases: "Versions",
+    licence: "Licence",
+    security: "Sécurité",
+  },
   docs: {
-    link: "Documentation",
     contents: "Sur cette page",
     pages: { usage: "Guide d’utilisation", architecture: "Architecture" },
     edit: "Modifier cette page sur GitHub",

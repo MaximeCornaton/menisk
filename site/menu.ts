@@ -14,8 +14,5 @@ export function menu(words: Words, home: string): Entry[] {
   return Object.entries(words.nav).map(([id, name]) => ({ name, href: `${home}#${id}` }));
 }
 
-/** The docs are not a section of the page: they have a link in the footer and one where a reader needs them. */
-export const docsLink = (words: Words, home: string): Entry => ({
-  name: words.docs.link,
-  href: `${home}docs/`,
-});
+/** The docs are not a section of the home page: they are pages of their own. */
+export const docsAt = (home: string, slug = "") => `${home}docs/${slug}`;

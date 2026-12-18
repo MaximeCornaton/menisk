@@ -1,14 +1,48 @@
 import { find, make, offer } from "../dom.ts";
 import { LIGHTS, lightNow, shine } from "../light.ts";
-import { docsLink, menu } from "../menu.ts";
-import { SOURCE } from "../repository.ts";
+import { docsAt, menu } from "../menu.ts";
+import { BRANCH, SOURCE } from "../repository.ts";
 import { LANGUAGES, type Language, type Words } from "../text/words.ts";
-import { homeOf, linksTo } from "./header.ts";
+import { homeOf } from "./header.ts";
 
-/** `note` is the line under the links: what the page says of itself. */
+/** A link that stays on the site, and one that leaves it (the arrow is drawn by the page). */
+function link(name: string, href: string, leaves = false): HTMLElement {
+  const one = make("a", name);
+  one.setAttribute("href", href);
+  if (leaves) one.classList.add("external");
+  return one;
+}
+
+/** A column of the footer: what it is about, then its links. */
+function column(title: string, links: HTMLElement[]): HTMLElement {
+  return make("nav", make("h3", title), make("ul", ...links.map((one) => make("li", one))));
+}
+
+/** Three kinds of link, each in its own column: the home page, the docs, and what is elsewhere. */
+function columns(words: Words): HTMLElement[] {
+  const { here, home, docs, project, source, releases, licence, security } = words.links;
+  const path = homeOf();
+  const pages = Object.entries(words.docs.pages).map(([id, name]) =>
+    link(name, docsAt(path, id === "usage" ? "" : `${id}/`)),
+  );
+  return [
+    // On the home page these are anchors of the page itself; on a docs page they lead back to it.
+    column(
+      path ? home : here,
+      menu(words, path).map(({ name, href }) => link(name, href)),
+    ),
+    column(docs, pages),
+    column(project, [
+      link(source, SOURCE, true),
+      link(releases, `${SOURCE}/releases`, true),
+      link(licence, `${SOURCE}/blob/${BRANCH}/LICENSE`, true),
+      link(security, `${SOURCE}/blob/${BRANCH}/SECURITY.md`, true),
+    ]),
+  ];
+}
+
+/** `note` is the line under the brand: what the page says of itself. */
 export function showFooter(words: Words, note: string, speak: (language: Language) => void): void {
-  const source = make("a", "GitHub");
-  source.setAttribute("href", SOURCE);
   const languages = Object.keys(LANGUAGES) as Language[];
   const names = languages.map((language) => LANGUAGES[language]);
   offer(find("languages"), names, languages.indexOf(words.language), (index) => {
@@ -19,9 +53,6 @@ export function showFooter(words: Words, note: string, speak: (language: Languag
   offer(find("lights"), lights, LIGHTS.indexOf(lightNow()), (index) =>
     shine(LIGHTS[index] ?? "system"),
   );
-  find("footer-links").replaceChildren(
-    ...linksTo([...menu(words, homeOf()), docsLink(words, homeOf())]),
-    source,
-  );
+  find("footer-links").replaceChildren(...columns(words));
   find("footer").textContent = note;
 }
