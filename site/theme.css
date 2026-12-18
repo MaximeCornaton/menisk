@@ -106,6 +106,9 @@
   --tint: 12%;
   --picture-width: 600px;
   --crest-height: 230px;
+  /* Where the link of the install stops: the waves above it show */
+  --install-landing: 250px;
+  --page-change: 0.28s ease-out;
 
   --round-1: 9px;
   --round-2: 14px;
@@ -190,5 +193,6 @@
     --line-draws: 0s;
     --settle: 0s;
     --stagger: 0s;
+    --page-change: 0s;
   }
 }

@@ -791,7 +791,7 @@ figcaption b {
 }
 #install {
   /* Its link shows the waves too. */
-  scroll-margin-top: 130px;
+  scroll-margin-top: var(--install-landing);
   padding-top: var(--space-6);
 }
 #install .terminal {
@@ -1512,4 +1512,39 @@ footer .page {
 }
 #footer-links nav {
   display: block;
+}
+
+/* A change of page: the header stays, the rest fades and rises softly */
+@view-transition {
+  navigation: auto;
+}
+header#top {
+  view-transition-name: top;
+}
+::view-transition-group(top) {
+  animation-duration: 0s;
+}
+::view-transition-old(root) {
+  animation: page-out var(--page-change) both;
+}
+::view-transition-new(root) {
+  animation: page-in var(--page-change) both;
+}
+@keyframes page-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
 }
