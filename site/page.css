@@ -819,33 +819,15 @@ footer p {
   flex-basis: 100%;
   opacity: 0.8;
 }
-.options {
-  display: flex;
-  width: fit-content;
-  margin-top: var(--space-3);
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: var(--round-2);
-}
 .options button {
-  min-height: 36px;
-  padding-inline: var(--space-3);
-  border-radius: var(--round-1);
+  min-height: 40px;
+  padding-inline: var(--space-2);
   font: var(--text-small);
-  color: var(--soft);
-  transition:
-    background-color var(--quick),
-    color var(--quick);
 }
-.options button:hover,
-.options button:focus-visible {
-  background: color-mix(in srgb, var(--ink) var(--hover-tint), transparent);
+.options [aria-pressed="true"] {
   color: var(--ink);
-}
-.options [aria-pressed="true"],
-.options [aria-pressed="true"]:hover {
-  background: var(--ink);
-  color: var(--paper);
+  text-decoration: underline;
+  text-underline-offset: 5px;
 }
 
 /* The page of an address where nothing is */
@@ -1697,13 +1679,7 @@ header#top {
   animation-duration: var(--page-time);
   animation-timing-function: var(--page-ease);
 }
-/* The pressed segment of a switch is a part of its own: it glides from one segment to the other */
-html[data-change] #lights [aria-pressed="true"] {
-  view-transition-name: lights-pill;
-}
-html[data-change] #languages [aria-pressed="true"] {
-  view-transition-name: languages-pill;
-}
+/* The pressed segment of the switch of the docs is a part of its own: it glides from one segment to the other */
 html[data-change="doc"] #docs-switch a[aria-current] {
   view-transition-name: pill;
 }
@@ -1760,25 +1736,24 @@ html[data-change="theme"]::view-transition-new(root) {
   }
 }
 
-/* A language: the words cross where they are, the new ones rising a little. Layout and scroll stay. */
+/* A language: the new words fade in over the old ones where they are. Short, and nothing moves. */
+html[data-change="language"]::view-transition-group(*) {
+  animation-duration: var(--swap-time);
+}
 html[data-change="language"]::view-transition-group(root) {
   animation: none;
 }
 html[data-change="language"]::view-transition-old(root) {
-  animation: words-out var(--page-time) var(--page-ease) both;
+  animation: none;
+  mix-blend-mode: normal;
 }
 html[data-change="language"]::view-transition-new(root) {
-  animation: words-in var(--page-time) var(--page-ease) both;
-}
-@keyframes words-out {
-  to {
-    opacity: 0;
-  }
+  animation: words-in var(--swap-time) ease-out both;
+  mix-blend-mode: normal;
 }
 @keyframes words-in {
   from {
     opacity: 0;
-    translate: 0 var(--page-rise);
   }
 }
 @media (prefers-reduced-motion: reduce) {

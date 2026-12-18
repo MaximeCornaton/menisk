@@ -5,7 +5,7 @@
  *   page      one page of the site for another (the browser does it, `carryGlass` tells it what is the same on both)
  *   doc       one doc for the other, on the docs page: the band stays, the body slides the way the reader goes
  *   theme     day, night or the system: the new light grows from the switch that was pressed
- *   language  the same page in the other language: the words cross in place, with a slight rise
+ *   language  the same page in the other language: the new words fade in over the old ones, in place
  * The header and the switches are not part of the moving: each is its own element for the browser. When the browser
  * cannot, or the reader asks for calm, the change is made at once.
  */
