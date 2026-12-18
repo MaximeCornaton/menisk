@@ -8,7 +8,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { deleteData, deleteProgram, PROGRAM_FILE, pathLine } from "../../src/cli/program-words.ts";
 import { slashed } from "../words.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -23,12 +22,33 @@ beforeEach(() => {
 afterEach(() => machine.stop());
 
 const BARE_PATH = "/usr/bin:/bin";
-const menisk = async (command: string, path = process.env.PATH ?? BARE_PATH) => {
+const menisk = async (command: string, path = process.env.PATH ?? BARE_PATH, env = {}) => {
   const done = await machine.result(
-    machine.start([process.execPath, MAIN, command], { env: { PATH: path } }),
+    machine.start([process.execPath, MAIN, command], { env: { PATH: path, ...env } }),
   );
   return { ...done, output: slashed(done.output), errors: slashed(done.errors) };
 };
+const WINDOWS = process.platform === "win32";
+
+/** What is said of the program, as a person reads it (with `/`, as `slashed` makes the output): written out per system. */
+const words = (home: string) =>
+  WINDOWS
+    ? {
+        notInPath: `~/.local/bin is not in your PATH: run this in PowerShell, then open a new terminal: $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true); $p = $k.GetValue('Path', '', 'DoNotExpandEnvironmentNames'); $d = '%USERPROFILE%/.local/bin'; $f = '${slashed(join(home, ".local", "bin"))}'; if (($p -split ';') -notcontains $d -and ($p -split ';') -notcontains $f) { $k.SetValue('Path', $(if ($p) { "$d;$p" } else { $d }), 'ExpandString') }; $k.Close()`,
+        inPath: "~/.local/bin is in your PATH.",
+        tryIt: "Try: ~/.local/bin/menisk.exe status",
+        deleteProgram: "To delete the program: Remove-Item ~/.local/bin/menisk.exe",
+        deleteData: "To delete its queue, history and rules: Remove-Item -Recurse ~/.menisk",
+      }
+    : {
+        notInPath:
+          '~/.local/bin is not in your PATH: add this to your shell profile: export PATH="$HOME/.local/bin:$PATH"',
+        inPath: "~/.local/bin is in your PATH.",
+        tryIt: "Try: ~/.local/bin/menisk status",
+        deleteProgram: "To delete the program: rm ~/.local/bin/menisk",
+        deleteData: "To delete its queue, history and rules: rm -r ~/.menisk",
+      };
+
 const claude = (text: string) => {
   mkdirSync(dirname(settings), { recursive: true });
   writeFileSync(settings, text);
@@ -78,8 +98,8 @@ describe("menisk install", () => {
   test("a PATH without ~/.local/bin is told how to add it, and the try uses the full name", async () => {
     claude("{}\n");
     const { output } = await menisk("install", BARE_PATH);
-    expect(output).toContain(slashed(pathLine(false)));
-    expect(output.trim().split("\n")[2]).toBe(slashed(`Try: ${PROGRAM_FILE} status`));
+    expect(output).toContain(words(machine.home).notInPath);
+    expect(output.trim().split("\n")[2]).toBe(words(machine.home).tryIt);
   });
 
   test("a PATH that has it says so", async () => {
@@ -88,8 +108,27 @@ describe("menisk install", () => {
       "install",
       `${join(machine.home, ".local", "bin")}${delimiter}${BARE_PATH}`,
     );
-    expect(output.split("\n")[1]).toBe(slashed(pathLine(true)));
+    expect(output.split("\n")[1]).toBe(words(machine.home).inPath);
   });
+
+  // git often sets HOME to a folder of its own: Git Bash reads $HOME from it, so the program is looked for there.
+  test.skipIf(!WINDOWS)(
+    "the program is looked for in $HOME, which is not the profile",
+    async () => {
+      claude("{}\n");
+      const githome = join(machine.home, "githome");
+      mkdirSync(githome, { recursive: true });
+      const profileFolder = join(machine.home, ".local", "bin");
+      const homeFolder = join(githome, ".local", "bin");
+      const env = { HOME: githome };
+      expect(
+        (await menisk("install", `${homeFolder}${delimiter}${BARE_PATH}`, env)).output,
+      ).toContain(words(machine.home).inPath);
+      const lacking = await menisk("install", `${profileFolder}${delimiter}${BARE_PATH}`, env);
+      expect(lacking.output).toContain("is not in your PATH");
+      expect(lacking.output).toContain(slashed(homeFolder));
+    },
+  );
 
   test.each([
     ["is not valid JSON", '{ "model": '],
@@ -195,8 +234,8 @@ describe("menisk uninstall", () => {
           ? /^To delete them: Remove-Item '[^']+\/.claude\/settings.json.menisk-\d+', '[^']+\/.claude\/settings.json.menisk-\d+'$/
           : /^To delete them: rm '[^']+\/.claude\/settings.json.menisk-\d+' '[^']+\/.claude\/settings.json.menisk-\d+'$/,
       ),
-      slashed(deleteProgram),
-      slashed(deleteData),
+      words(machine.home).deleteProgram,
+      words(machine.home).deleteData,
     ]);
     expect(JSON.parse(readFileSync(settings, "utf8"))).toEqual(JSON.parse(before));
   });

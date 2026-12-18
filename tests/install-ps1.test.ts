@@ -1,50 +1,93 @@
-import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
-// No PowerShell runs here: these hold the safety rules of install.sh in the text of install.ps1, until a Windows
-// machine runs it (the release workflow does, on windows-latest).
-const script = readFileSync(join(import.meta.dir, "..", "install.ps1"), "utf8");
-const code = script
-  .split("\n")
-  .filter((line) => !line.trimStart().startsWith("#"))
-  .join("\n");
-const at = (text: string) => {
-  const found = code.indexOf(text);
-  expect(found).toBeGreaterThanOrEqual(0);
-  return found;
-};
+// install.ps1 is run as a person runs it, as text given to iex, by the PowerShell of this machine: Windows only.
+const shell = process.platform === "win32" ? (Bun.which("pwsh") ?? Bun.which("powershell")) : null;
+const SCRIPT = join(import.meta.dir, "..", "install.ps1");
 
-describe("install.ps1", () => {
-  test("is started by its last line, so a download cut short runs nothing", () => {
-    const lines = script.trimEnd().split("\n");
-    expect(lines.at(-1)).toBe("Install-Menisk");
-    expect(lines.filter((line) => /^[A-Za-z]/.test(line) && !/^(function|\})/.test(line))).toEqual([
-      "Install-Menisk",
-    ]);
+let root: string;
+let profile: string;
+let githome: string;
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "menisk-ps1-"));
+  profile = join(root, "profile");
+  githome = join(root, "githome");
+  mkdirSync(profile);
+  mkdirSync(githome);
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+/** What the caller's session holds before and after `iex`: what changed, as one line of JSON. */
+const IEX = `
+$before = @{}; Get-Variable | ForEach-Object { $before[$_.Name] = "$($_.Value)" }
+$functions = @(Get-ChildItem function:).Name
+$mine = 'before', 'functions', 'failed', 'changed', 'added', 'Error', '_', 'PSItem', 'StackTrace', 'matches', 'LASTEXITCODE'
+$failed = $false
+try { Get-Content -Raw -LiteralPath $env:SCRIPT | Invoke-Expression } catch { $failed = $true }
+$changed = @(Get-Variable | Where-Object { $_.Name -notin $mine -and $before[$_.Name] -ne "$($_.Value)" }).Name
+$added = @((Get-ChildItem function:).Name | Where-Object { $_ -notin $functions })
+@{ failed = $failed; changed = @($changed); added = @($added) } | ConvertTo-Json -Compress
+`;
+
+async function iex(env: Record<string, string>) {
+  const child = Bun.spawn([shell ?? "", "-NoProfile", "-Command", IEX], {
+    env: { ...process.env, SCRIPT, USERPROFILE: profile, HOME: githome, ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [output, errors] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { output: output.trim().split("\n").at(-1) ?? "", errors };
+}
+
+/** A folder that looks like a release, whose checksum is not the program's: the install gets as far as it can. */
+function release() {
+  const served = join(root, "served");
+  mkdirSync(served);
+  writeFileSync(join(served, "menisk-windows-x64.exe"), "not a program");
+  writeFileSync(join(served, "SHA256SUMS"), `${"0".repeat(64)}  menisk-windows-x64.exe\n`);
+  return pathToFileURL(served).href;
+}
+
+describe.skipIf(!shell)("install.ps1, given to iex", () => {
+  test("leaves nothing in the session of the person: no variable changed, no function added", async () => {
+    const { output } = await iex({ MENISK_BASE_URL: release() });
+    expect(JSON.parse(output)).toEqual({ failed: true, changed: [], added: [] });
   });
 
-  test("checks the checksum, then runs the program, then puts it in place", () => {
-    expect(at("Get-Sha256 $program")).toBeLessThan(at("Invoke-Native $program"));
-    expect(at("Invoke-Native $program")).toBeLessThan(at("Move-Item"));
-    expect(at("Move-Item")).toBeLessThan(at("& $target install"));
+  test("puts the program where $HOME says, which is not the profile when git has set HOME", async () => {
+    await iex({ MENISK_BASE_URL: release() });
+    expect(existsSync(join(githome, ".local", "bin"))).toBe(true);
+    expect(existsSync(join(profile, ".local"))).toBe(false);
   });
 
-  test("never closes the terminal of the person who ran it through iex", () => {
-    expect(code).not.toMatch(/\bexit\b/);
-  });
-
-  test("runs nothing it downloaded before its checksum", () => {
-    expect(code).not.toMatch(/Invoke-Expression|\biex\b/);
-  });
-
-  test("downloads over https only, redirects included, unless a test gives a folder", () => {
-    expect(code).toContain("Scheme -ne 'https'");
-    expect(code).toContain("-not $env:MENISK_BASE_URL -and -not $Base.StartsWith('https://')");
-  });
-
-  test("puts the program beside its place and replaces no folder", () => {
-    expect(code).toContain('Join-Path $dir ".menisk.');
-    expect(code).toContain("-PathType Container");
-  });
+  // Nothing is asked of an address that is not https: not even a request is sent.
+  test.each(["http", "ftp", "gopher"])(
+    "asks nothing of a %s address, and writes nothing",
+    async (scheme) => {
+      let asked = 0;
+      const server = Bun.serve({
+        port: 0,
+        hostname: "127.0.0.1",
+        fetch: () => {
+          asked++;
+          return new Response("no", { status: 404 });
+        },
+      });
+      try {
+        const { output } = await iex({ MENISK_BASE_URL: `${scheme}://127.0.0.1:${server.port}` });
+        expect(JSON.parse(output).failed).toBe(true);
+        expect(asked).toBe(0);
+        expect(existsSync(join(githome, ".local"))).toBe(false);
+      } finally {
+        await server.stop(true);
+      }
+    },
+  );
 });
