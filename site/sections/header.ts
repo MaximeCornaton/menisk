@@ -15,6 +15,26 @@ export function showHeader(words: Words): void {
   links.at(-1)?.classList.add("act");
   find("nav").replaceChildren(...links);
   follow();
+  if (!homeOf()) backToTop();
+}
+
+/**
+ * On the home page the brand takes the reader back to the top and the address stays the page's own: no #hero.
+ * An old link that still carries #hero is cleaned the same way.
+ */
+function backToTop(): void {
+  const clean = () => history.replaceState(history.state, "", location.pathname + location.search);
+  if (location.hash === "#hero") clean();
+  for (const brand of document.querySelectorAll<HTMLAnchorElement>("a.brand")) {
+    brand.onclick = (event) => {
+      event.preventDefault();
+      scrollTo({
+        top: 0,
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      });
+      clean();
+    };
+  }
 }
 
 /**
