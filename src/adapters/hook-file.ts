@@ -4,12 +4,14 @@ import {
   linkSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 
 /** The file as it was read: the bytes a copy and a later comparison need, and how it is laid out. */
 interface SettingsFile {
@@ -21,8 +23,8 @@ interface SettingsFile {
 /** What the hooks file of an agent is, and whether Menisk may change it. */
 type Found =
   | { kind: "no-agent" }
-  /** Not Menisk's to write: `because` is the reason, in words. */
-  | { kind: "left"; because: string }
+  /** Not Menisk's to write: `because` is the reason, in words; `at` is the link that is a folder on the way, when it is. */
+  | { kind: "left"; because: string; at?: string }
   /** `file` is undefined when the agent has no file yet. */
   | { kind: "readable"; settings: unknown; file: SettingsFile | undefined };
 
@@ -37,8 +39,13 @@ export function readHookFile(path: string, agentFolder = dirname(path)): Found {
   // A link belongs to whoever keeps what it points to (a folder of dotfiles): never written through,
   // wherever it is on the way from the folder of the agent to the file.
   const stat = lstatOrNothing(path);
-  if (folder.isSymbolicLink() || isThroughLink(agentFolder, path)) {
-    return { kind: "left", because: "it is a link" };
+  const link = linkOnTheWay(agentFolder, path);
+  if (folder.isSymbolicLink() || link) {
+    return {
+      kind: "left",
+      because: "it is a link",
+      ...(link && link !== path ? { at: link } : {}),
+    };
   }
   if (stat && !stat.isFile()) return { kind: "left", because: "it is not a file" };
   if (!stat) return { kind: "readable", settings: {}, file: undefined };
@@ -62,14 +69,14 @@ export function readHookFile(path: string, agentFolder = dirname(path)): Found {
   return { kind: "readable", settings, file: { bytes, text, mode: stat.mode & 0o777 } };
 }
 
-/** Whether the file, or a folder between the folder of the agent and it, is a link. */
-function isThroughLink(agentFolder: string, path: string): boolean {
+/** The first link on the way from the folder of the agent to the file (the file itself too), if any. */
+function linkOnTheWay(agentFolder: string, path: string): string | undefined {
   let at = agentFolder;
   for (const part of relative(agentFolder, path).split(sep)) {
     at = join(at, part);
-    if (lstatOrNothing(at)?.isSymbolicLink()) return true;
+    if (lstatOrNothing(at)?.isSymbolicLink()) return at;
   }
-  return false;
+  return undefined;
 }
 
 const lstatOrNothing = (path: string) => lstatSync(path, { throwIfNoEntry: false });
@@ -86,9 +93,11 @@ const withoutSpacing = (text: string) =>
 type Written = { kind: "written"; copy: string | undefined } | { kind: "moved" };
 
 /**
- * Writes the new text to a file of its own, made here and removed whatever happens, saves a copy of
- * the bytes that were read (removed when its write fails), and puts the new text in place. Just
- * before, the file must still be what was read: written by someone else meanwhile, it is `moved` and nothing is replaced.
+ * Writes the new text to a file of its own, made here and removed whatever happens, and puts it in place.
+ * An old file is first moved aside in one rename: that moved file is the copy kept for the person, and it
+ * is compared with what was read. A late write of the person is in what was moved, or lands after the
+ * move: it is never overwritten. In the first case the file goes back to its place and the result is
+ * `moved`; in the second the new file stays, the moved one stays as it was read, and the result is `moved`.
  */
 export function writeHookFile(
   path: string,
@@ -101,28 +110,20 @@ export function writeHookFile(
     // Private while it is written: the settings may hold secrets, and the mode is given at the end.
     writeFileSync(temporary, render(settings, file?.text), { flag: "wx", mode: 0o600 });
     if (file) chmodSync(temporary, file.mode);
-    const copy = file ? `${path}.menisk-${stamp()}` : undefined;
-    if (copy && file) {
-      try {
-        writeFileSync(copy, file.bytes, { flag: "wx", mode: file.mode });
-      } catch (error) {
-        // A copy that is not whole looks like a good one; one that was there before is not ours to remove.
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") rmSync(copy, { force: true });
-        throw error;
-      }
-    }
-    // The last thing before the rename: whatever changed meanwhile is still in the file.
-    if (!isStill(path, file)) {
-      if (copy) rmSync(copy, { force: true });
+    const copy = file ? movedAside(path) : undefined;
+    if (copy && file && !readFileSync(copy).equals(file.bytes)) {
+      putBack(copy, path);
       return { kind: "moved" };
     }
-    // A new file is linked, which fails when one has appeared; an old one is replaced by a rename.
+    // Linking fails when a file has appeared at the place: it is the person's, and stays.
     try {
-      if (file) renameSync(temporary, path);
-      else linkSync(temporary, path);
+      linkSync(temporary, path);
     } catch (error) {
-      if (copy) rmSync(copy, { force: true });
-      throw error;
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+        if (copy) putBack(copy, path);
+        throw error;
+      }
+      return { kind: "moved" };
     }
     return { kind: "written", copy };
   } finally {
@@ -131,26 +132,43 @@ export function writeHookFile(
 }
 
 /**
- * Deletes a file that is Menisk's own, after saving a copy of the bytes that were read, and only when it
- * is still what was read.
+ * Deletes a file that is Menisk's own, and what Menisk left beside it: no copy is kept of what is Menisk's.
+ * The file is moved aside in one rename and compared with what was read; one that differs goes back.
+ * The copies that earlier installs made of it go too, and the folder of the file, when it is under the
+ * folder of the agent and empty (what is not Menisk's in it keeps it).
  */
-export function deleteHookFile(path: string, file: SettingsFile): Written {
-  const copy = `${path}.menisk-${stamp()}`;
-  writeFileSync(copy, file.bytes, { flag: "wx", mode: file.mode });
-  if (!isStill(path, file)) {
-    rmSync(copy, { force: true });
+export function deleteHookFile(path: string, file: SettingsFile, agentFolder: string): Written {
+  const moved = movedAside(path);
+  if (!readFileSync(moved).equals(file.bytes)) {
+    putBack(moved, path);
     return { kind: "moved" };
   }
-  rmSync(path);
-  return { kind: "written", copy };
+  rmSync(moved);
+  const folder = dirname(path);
+  const own = `${basename(path)}.menisk-`;
+  for (const name of readdirSync(folder)) {
+    if (name.startsWith(own)) rmSync(join(folder, name), { force: true });
+  }
+  if (folder !== agentFolder && readdirSync(folder).length === 0) rmdirSync(folder);
+  return { kind: "written", copy: undefined };
 }
 
-function isStill(path: string, file: SettingsFile | undefined): boolean {
-  if (!file) return lstatOrNothing(path) === undefined;
+/** The file, renamed to the name of its copy: one step, so no write can fall between a check and the move. */
+function movedAside(path: string): string {
+  const copy = `${path}.menisk-${stamp()}`;
+  // A rename would replace a copy that is already there, and it is not ours to replace.
+  if (lstatOrNothing(copy)) throw Object.assign(new Error("copy exists"), { code: "EEXIST" });
+  renameSync(path, copy);
+  return copy;
+}
+
+/** Back to its place, unless a file has appeared there meanwhile: then both stay, nothing is lost. */
+function putBack(copy: string, path: string) {
   try {
-    return readFileSync(path).equals(file.bytes);
+    linkSync(copy, path);
+    rmSync(copy);
   } catch {
-    return false;
+    // The moved file stays under the name of its copy.
   }
 }
 

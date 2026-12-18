@@ -1,7 +1,8 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Agent } from "./agent.ts";
-import { answerPreToolUse, askPreToolUse, preToolUseShape } from "./pre-tool-use.ts";
+import { answerPreToolUse, askPreToolUse } from "./pre-tool-use.ts";
+import { preToolUseShape } from "./pre-tool-use-shape.ts";
 
 /** Codex. The folder is `CODEX_HOME` when set, else `~/.codex`; a new hook runs only once the person trusts it. */
 export const CODEX: Agent = {

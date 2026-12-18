@@ -1,4 +1,4 @@
-import { askedBy } from "../adapters/agents/index.ts";
+import { answerPreToolUse, askPreToolUse } from "../adapters/agents/pre-tool-use.ts";
 import { Unsupported } from "../adapters/no-answer.ts";
 import { isDirect, withoutWrappers } from "../domain/command-line.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
@@ -17,7 +17,7 @@ export async function hook(): Promise<number> {
   try {
     // What a job starts is already under the queue.
     if (process.env[JOB_VARIABLE]) return 0;
-    const asked = askedBy(await Bun.stdin.json());
+    const asked = await askedBy(await Bun.stdin.json());
     // Not what any agent known sends, or not a shell command: nothing to say.
     if (!asked || asked.question.command === undefined) return 0;
     const commands = simpleCommands(asked.question.command, asked.question.cwd)
@@ -27,7 +27,7 @@ export async function hook(): Promise<number> {
     // Loaded for the few lines that need it: reading files and the database doubles the time.
     const { refusalOf } = await import("./refusal.ts");
     const reason = await refusalOf(commands);
-    if (reason) console.log(JSON.stringify(asked.agent.answer(reason)));
+    if (reason) console.log(JSON.stringify(asked.answer(reason)));
     return 0;
   } catch (error) {
     // A system that cannot tell what a command costs lets every command pass, and says nothing each time.
@@ -35,4 +35,16 @@ export async function hook(): Promise<number> {
     console.error(`menisk: ${error instanceof Error ? error.message : error}`);
     return 1;
   }
+}
+
+/**
+ * The form that most agents speak (`PreToolUse`) is read by a file of its own, loaded with the hook: on
+ * every command, one more file costs more than the rest of the answer. The other agents, with their folders
+ * and shapes, load only for a question that form does not read.
+ */
+async function askedBy(input: unknown) {
+  const question = askPreToolUse(input);
+  if (question) return { question, answer: answerPreToolUse };
+  const asked = (await import("../adapters/agents/index.ts")).askedBy(input);
+  return asked && { question: asked.question, answer: asked.agent.answer };
 }

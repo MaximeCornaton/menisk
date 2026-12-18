@@ -151,7 +151,7 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
   refuses decide the line), how its question is read (`ask`, which returns nothing for what it does not send),
   how a refusal is answered (`answer`), its process, and what the person must still do. `index.ts` lists them, and no
   file outside that folder names an agent (a test reads every source file for it, but the files that read Claude Code
-  transcripts). A file that only Menisk writes (`own`, Copilot's) is deleted by uninstall, after a copy, once nothing else is in it. A new agent is a file there and a line in that list. The rules for the file are shared and pure, in
+  transcripts). A file that only Menisk writes (`own`, Copilot's) is deleted by uninstall once nothing else is in it, with no copy kept, and its leftovers and the `hooks/` folder, if empty, go too. A new agent is a file there and a line in that list. The rules for the file are shared and pure, in
   `src/domain/hook-file.ts`, and take the shape as an argument.
   The stored line holds no path, so no home can break it: `"$HOME/.local/bin/menisk" hook || exit 0` (the same for every agent: a failure is a
   silent pass, exit 0 and nothing on stdout). "Ours" is an exact set of forms Menisk wrote (that line, the line of
@@ -164,8 +164,8 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
   a link (the folder, a folder on the way to the file, or the file), a file that is not strict UTF-8 JSON, or one that does not give back the same
   values in the same order is left alone, as is any file-system error, and the message says what to add by hand.
   A write goes through a unique temporary file created exclusively with the mode of the old file, always removed;
-  before the rename the bytes must still be those read (else a few re-reads, then the file is left); the copy
-  `settings.json.menisk-<time>` is made from the bytes read; indentation, CRLF and the last newline stay.
+  the old file is moved aside in ONE rename (it becomes the copy `settings.json.menisk-<time>`), its bytes are compared with those read, and if they differ it goes back whole (a few re-reads, then the file is left): a late write of the person is never lost; indentation, CRLF and the last newline stay.
+- `menisk hook` loads only what reading the question needs (the `PreToolUse` reader first, the other agents lazily); folders and shapes load with install and uninstall.
 - The hook refuses with a command that works from where it is said: `menisk run --` when the hook's PATH finds
   `menisk`, else the installed path, quoted. A command written with that path counts as already queued. A `caller`
   in your own rules wins.

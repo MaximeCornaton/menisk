@@ -22,7 +22,7 @@ there. Running the install line again replaces the program in one step, and jobs
 
 ## What the removal does
 
-`menisk uninstall` takes back exactly that hook, after saving a copy of the settings (the file `~/.copilot/hooks/menisk.json`, which only Menisk writes, is deleted once it holds nothing else, and its copy is kept), and tells you how to delete the
+`menisk uninstall` takes back exactly that hook, after saving a copy of the settings (the file `~/.copilot/hooks/menisk.json`, which only Menisk writes, is deleted once it holds nothing else, with no copy kept and its leftovers and an empty `hooks/` folder removed), and tells you how to delete the
 rest (`rm ~/.local/bin/menisk`, `rm -r ~/.menisk`). It deletes no program and no data by itself.
 
 ## The commands, in detail
@@ -126,6 +126,7 @@ A rule file that is wrong stops every job with a message that names the rule.
   may pass with nothing at all: without a real Cursor to check, a hook could block every command. OpenCode and Amp
   reach their agent only through JavaScript plug-ins loaded into the agent, not through a command that refuses;
   Windsurf has no hooks page of its own (its address leads to the documentation of another product).
+- Cursor reads Claude Code's hooks by itself (its third-party import), so a person who has both runs Menisk's Claude line in Cursor, unverified.
 - Claude Code matches a permission rule on the text of the command, after stripping a fixed set of wrappers
   (`timeout`, `time`, `nice`, `nohup`, `stdbuf`); `menisk` is not one of them. So a rule such as `Bash(npm test *)`
   does not match `menisk run -- npm test`, the form Menisk tells the agent to write, and this holds for `allow`,

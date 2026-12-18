@@ -21,7 +21,9 @@ export function uninstall(args: string[], agents: readonly Agent[] = AGENTS): st
         notDone(
           done,
           file,
-          `To take the hook back, delete by hand the entry whose command is: ${hookLine(agent.shape)}`,
+          () =>
+            `To take the hook back, delete by hand the entry whose command is: ${hookLine(agent.shape)}`,
+          home,
         ),
       ];
     }

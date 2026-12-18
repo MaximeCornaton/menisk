@@ -153,7 +153,6 @@ describe.each(DOCUMENTED)("$name", (agent) => {
   const folder = () => mkdirSync(join(home, agent.folder), { recursive: true });
   const path = () => join(home, agent.folder, agent.file);
   const read = () => JSON.parse(readFileSync(path(), "utf8"));
-  const copies = () => readdirSync(dirname(path())).filter((name) => name.includes(".menisk-"));
   const installed = async () => {
     folder();
     await menisk("install");
@@ -220,9 +219,9 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     const { output } = await menisk("uninstall");
     expect(output.split("\n")[0]).toStartWith("Removed the Menisk hook from ~/");
     if (agent.own) {
-      // A file that install made is deleted whole, after a copy.
+      // A file that install made is deleted whole, with no copy and no folder left behind it.
       expect(existsSync(path())).toBe(false);
-      expect(copies()).toHaveLength(1);
+      expect(existsSync(dirname(path()))).toBe(dirname(agent.file) === ".");
     } else {
       expect(read()).toEqual({});
     }
@@ -333,6 +332,42 @@ describe("the folder of an agent follows the variable it documents", () => {
   });
 });
 
+describe("uninstall leaves nothing behind that Menisk made, and nothing of the person's", () => {
+  const hooks = () => join(home, ".copilot", "hooks");
+
+  test("Copilot: the copy made by an update goes with the file, and the hooks folder stays when it holds another file", async () => {
+    mkdirSync(join(home, ".copilot"));
+    await menisk("install");
+    // An earlier version wrote the line ending on exit 1: the update keeps a copy of that file.
+    writeFileSync(
+      join(hooks(), "menisk.json"),
+      JSON.stringify({
+        version: 1,
+        hooks: {
+          preToolUse: [
+            { type: "command", bash: '"$HOME/.local/bin/menisk" hook || exit 1', timeoutSec: 2 },
+          ],
+        },
+      }),
+    );
+    await menisk("install");
+    expect(readdirSync(hooks()).filter((name) => name.includes(".menisk-"))).toHaveLength(1);
+    writeFileSync(join(hooks(), "hers.json"), "{}");
+    const { output } = await menisk("uninstall");
+    expect(output.split("\n")[0]).toBe(
+      "Removed the Menisk hook from ~/.copilot/hooks/menisk.json.",
+    );
+    expect(readdirSync(hooks())).toEqual(["hers.json"]);
+  });
+
+  test("Copilot: the hooks folder goes when nothing else is in it", async () => {
+    mkdirSync(join(home, ".copilot"));
+    await menisk("install");
+    await menisk("uninstall");
+    expect(readdirSync(join(home, ".copilot"))).toEqual([]);
+  });
+});
+
 describe("no link on the way from the folder of an agent to its file", () => {
   test("a hooks folder of Copilot that is a link is left alone, and so is what it points to", async () => {
     const real = join(root, "dotfiles-hooks");
@@ -340,8 +375,13 @@ describe("no link on the way from the folder of an agent to its file", () => {
     mkdirSync(join(home, ".copilot"));
     symlinkSync(real, join(home, ".copilot", "hooks"));
     const { output } = await menisk("install");
+    // The folder that is a link is the one named, and no file that is not there is asked for.
     expect(output.split("\n")[0]).toStartWith(
-      "Left ~/.copilot/hooks/menisk.json as it is, because it is a link.",
+      "Left ~/.copilot/hooks as it is, because it is a link, so nothing was written through it. To use the hook, add this to a .json file in the folder ~/.copilot/hooks leads to by hand:",
+    );
+    expect(output.split("\n")[0]).not.toContain("menisk.json");
+    expect((await menisk("uninstall")).output.split("\n")[0]).toStartWith(
+      "Left ~/.copilot/hooks as it is, because it is a link",
     );
     expect(readdirSync(real)).toEqual([]);
   });

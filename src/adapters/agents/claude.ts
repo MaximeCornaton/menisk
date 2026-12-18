@@ -1,7 +1,8 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Agent } from "./agent.ts";
-import { answerPreToolUse, askPreToolUse, preToolUseShape } from "./pre-tool-use.ts";
+import { answerPreToolUse, askPreToolUse } from "./pre-tool-use.ts";
+import { preToolUseShape } from "./pre-tool-use-shape.ts";
 
 /**
  * Claude Code. The folder is `CLAUDE_CONFIG_DIR` when

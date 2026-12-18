@@ -36,7 +36,8 @@ function installIn(agent: Agent, home: string): string | undefined {
     return notDone(
       done,
       file,
-      `To use the hook, add this to it by hand: ${hookByHand(agent.shape)}`,
+      (where) => `To use the hook, add this to ${where} by hand: ${hookByHand(agent.shape)}`,
+      home,
     );
   }
   const said = {

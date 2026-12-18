@@ -169,15 +169,12 @@ describe("writing", () => {
     expect(files()).toEqual(["settings.json"]);
   });
 
-  test("the copy is written before the last check: a change made meanwhile stays in the file, and no copy is left", () => {
+  test("a write of the person's that lands just after the file is moved aside is never replaced, and the old file is kept", () => {
     const { file } = readable('{"mine": 1}');
-    const reading = { ...file, mode: file?.mode ?? 0o600 } as {
-      bytes: Buffer;
-      text: string;
-      mode: number;
-    };
-    const bytes = file?.bytes;
-    // The person's editor saves at the moment the copy is made.
+    if (!file) throw new Error("no file");
+    const bytes = file.bytes;
+    const reading = { ...file };
+    // The person's editor saves at the moment the moved file is compared with what was read.
     Object.defineProperty(reading, "bytes", {
       get() {
         writeFileSync(path, '{"theirs": 2}');
@@ -186,6 +183,16 @@ describe("writing", () => {
     });
     expect(writeHookFile(path, { mine: 1, hooks: {} }, reading)).toEqual({ kind: "moved" });
     expect(readFileSync(path, "utf8")).toBe('{"theirs": 2}');
+    const kept = files().filter((name) => name.includes(".menisk-"));
+    expect(kept).toHaveLength(1);
+    expect(readFileSync(join(folder, kept[0] ?? ""), "utf8")).toBe('{"mine": 1}');
+  });
+
+  test("a write that lands before the move is in what was moved: it goes back, whole", () => {
+    const { file } = readable('{"mine": 1}');
+    writeFileSync(path, '{"theirs": 2, "late": true}');
+    expect(writeHookFile(path, { mine: 1, hooks: {} }, file)).toEqual({ kind: "moved" });
+    expect(readFileSync(path, "utf8")).toBe('{"theirs": 2, "late": true}');
     expect(files()).toEqual(["settings.json"]);
   });
 
@@ -239,6 +246,7 @@ describe("a folder between the folder of the agent and the file", () => {
     expect(readHookFile(join(folder, "hooks", "menisk.json"), folder)).toEqual({
       kind: "left",
       because: "it is a link",
+      at: join(folder, "hooks"),
     });
   });
 });
@@ -252,17 +260,37 @@ describe("deleteHookFile", () => {
     return found.file;
   };
 
-  test("deletes the file and keeps a copy of what it held", () => {
-    const written = deleteHookFile(path, own());
-    expect(written.kind).toBe("written");
-    expect(files().filter((name) => name.includes(".menisk-"))).toHaveLength(1);
-    expect(files()).not.toContain("settings.json");
+  test("deletes the file, the copies that earlier installs made of it, and keeps no copy of its own", () => {
+    const file = own();
+    writeFileSync(`${path}.menisk-20260101000000000`, "{}");
+    expect(deleteHookFile(path, file, folder)).toEqual({ kind: "written", copy: undefined });
+    expect(files()).toEqual([]);
   });
 
-  test("a file that changed meanwhile stays, and no copy is left", () => {
+  test("its folder goes too when it is under the folder of the agent and empty, and not when it holds more", () => {
+    const hooks = join(folder, "hooks");
+    mkdirSync(hooks, { recursive: true });
+    const inside = join(hooks, "menisk.json");
+    writeFileSync(inside, '{"version":1}');
+    const found = readHookFile(inside, folder);
+    if (found.kind !== "readable" || !found.file) throw new Error("not readable");
+    deleteHookFile(inside, found.file, folder);
+    expect(files()).toEqual([]);
+
+    mkdirSync(hooks);
+    writeFileSync(inside, '{"version":1}');
+    writeFileSync(join(hooks, "hers.json"), "{}");
+    const again = readHookFile(inside, folder);
+    if (again.kind !== "readable" || !again.file) throw new Error("not readable");
+    deleteHookFile(inside, again.file, folder);
+    expect(readdirSync(hooks)).toEqual(["hers.json"]);
+  });
+
+  test("a file that changed meanwhile goes back whole, and no copy is left", () => {
     const file = own();
     writeFileSync(path, '{"version":1,"mine":true}');
-    expect(deleteHookFile(path, file)).toEqual({ kind: "moved" });
+    expect(deleteHookFile(path, file, folder)).toEqual({ kind: "moved" });
+    expect(readFileSync(path, "utf8")).toBe('{"version":1,"mine":true}');
     expect(files()).toEqual(["settings.json"]);
   });
 });

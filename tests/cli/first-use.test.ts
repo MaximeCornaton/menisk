@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use.ts";
+import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
 import { MAIN } from "./machine.ts";
 
 setDefaultTimeout(60_000);
