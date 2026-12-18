@@ -833,18 +833,25 @@ footer p {
 /* The page of an address where nothing is */
 #lost {
   display: grid;
+  /* One column no wider than the screen: a long title wraps instead of pushing the page sideways */
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   align-content: center;
-  min-height: 100vh;
-  padding-block: var(--space-6);
+  /* The height a phone really shows, its bars counted: the page never scrolls */
+  min-height: 100dvh;
+  padding-block: var(--space-5);
   text-align: center;
 }
 #fallen {
-  width: min(460px, 90vw);
+  width: min(576px, 100%);
 }
 #lost h1 {
   margin-top: var(--space-4);
   font: var(--text-heading);
+  text-wrap: balance;
+}
+#lost p {
+  text-wrap: balance;
 }
 #lost p {
   margin-top: var(--space-2);
