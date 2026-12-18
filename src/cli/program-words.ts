@@ -1,18 +1,17 @@
 import { delimiter, join, normalize } from "node:path";
 import { onWindows as WINDOWS } from "../adapters/system.ts";
-
-/** Where the install puts the program, as a person types it. */
-export const PROGRAM_FILE = WINDOWS ? "~\\.local\\bin\\menisk.exe" : "~/.local/bin/menisk";
-export const PROGRAM_FOLDER = WINDOWS ? "~\\.local\\bin" : "~/.local/bin";
+import { tilde } from "./format.ts";
 
 /**
- * The home the hook line reads: `$HOME`. Git Bash takes it from HOME when that is set (git often sets it to
- * a folder of its own), not from the profile, so the program goes there, and install.ps1 puts it in the same
- * place. Elsewhere HOME is the home.
+ * A path of the program as the person types it: through `~` when it is below the home of the profile (PowerShell
+ * reads `~` there), whole when it is not, which is the case when git has set HOME to a folder of its own.
  */
-export function programHome(env: NodeJS.ProcessEnv, home: string): string {
-  return WINDOWS && env.HOME ? env.HOME : home;
+function shown(path: string, home: string): string {
+  const short = tilde(path, home);
+  return short === path && WINDOWS ? quoted(path) : short;
 }
+
+const PROGRAM = WINDOWS ? "menisk.exe" : "menisk";
 
 /** The program's folder as the Path of a Windows user says it: through %USERPROFILE% when it is below it. */
 function inRegistry(folder: string, profile: string | undefined): string {
@@ -23,7 +22,9 @@ function inRegistry(folder: string, profile: string | undefined): string {
 
 /**
  * The PowerShell that adds the folder to the Path of the user: read as it is stored (`%VAR%` left unexpanded),
- * written back as an expandable string, and only when the folder is not there yet.
+ * written back as an expandable string, and only when the folder is not there yet. The write is then told to
+ * the system (WM_SETTINGCHANGE, which `SetEnvironmentVariable` sends): a terminal started from Explorer reads the
+ * Path of the registry when it starts, and only a window that was told reads it again.
  */
 export function pathCommand(folder: string, profile: string | undefined): string {
   const word = (text: string) => `'${text.replaceAll("'", "''")}'`;
@@ -32,8 +33,8 @@ export function pathCommand(folder: string, profile: string | undefined): string
     "$p = $k.GetValue('Path', '', 'DoNotExpandEnvironmentNames')",
     `$d = ${word(inRegistry(folder, profile))}`,
     `$f = ${word(folder)}`,
-    "if (($p -split ';') -notcontains $d -and ($p -split ';') -notcontains $f) { $k.SetValue('Path', $(if ($p) { \"$d;$p\" } else { $d }), 'ExpandString') }",
-    "$k.Close()",
+    // Deleting a variable that is not there writes nothing, and tells every window that the environment changed.
+    "if (($p -split ';') -notcontains $d -and ($p -split ';') -notcontains $f) { $k.SetValue('Path', $(if ($p) { \"$d;$p\" } else { $d }), 'ExpandString'); $k.Close(); [Environment]::SetEnvironmentVariable('MENISK_NOTIFY', $null, 'User') } else { $k.Close() }",
   ].join("; ");
 }
 
@@ -52,15 +53,17 @@ export function isInPath(path: string | undefined, home: string): boolean {
     .some((folder) => same(folder).replace(/[\\/]$/, "") === wanted);
 }
 
-/** `folder` is where the program lives (the home of `programHome`, then `.local/bin`). */
-export const pathLine = (inPath: boolean, folder: string) =>
+/** `folder` is where the program lives (the home of `programHome`, then `.local/bin`); `home` is the profile. */
+export const pathLine = (inPath: boolean, folder: string, home: string) =>
   inPath
-    ? `${PROGRAM_FOLDER} is in your PATH.`
-    : `${PROGRAM_FOLDER} is not in your PATH: ${pathAdvice(folder)}`;
+    ? `${shown(folder, home)} is in your PATH.`
+    : `${shown(folder, home)} is not in your PATH: ${pathAdvice(folder)}`;
 
-export const deleteProgram = WINDOWS
-  ? "To delete the program: Remove-Item ~\\.local\\bin\\menisk.exe"
-  : "To delete the program: rm ~/.local/bin/menisk";
+/** The program, by the name that works whatever the PATH holds. */
+export const programFile = (folder: string, home: string) => shown(join(folder, PROGRAM), home);
+
+export const deleteProgram = (folder: string, home: string) =>
+  `To delete the program: ${WINDOWS ? "Remove-Item" : "rm"} ${programFile(folder, home)}`;
 
 export const deleteData = WINDOWS
   ? "To delete its queue, history and rules: Remove-Item -Recurse ~\\.menisk"

@@ -1,9 +1,10 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { AGENTS } from "../adapters/agents/here.ts";
 import { type Agent, hooksFile } from "../adapters/agents/index.ts";
 import { copiesOf } from "../adapters/hook-file.ts";
+import { programHome } from "../adapters/program-home.ts";
 import { uninstallHook } from "../app/uninstall-hook.ts";
 import { noArguments } from "./arguments.ts";
 import { tilde } from "./format.ts";
@@ -53,7 +54,7 @@ export function uninstall(args: string[], agents: readonly Agent[] = AGENTS): st
   return [
     ...(lines.length > 0 ? lines : ["No coding agent was found: there is no hook to take back."]),
     ...keptCopies,
-    deleteProgram,
+    deleteProgram(join(programHome(process.env, home), ".local", "bin"), home),
     deleteData,
   ].join("\n");
 }

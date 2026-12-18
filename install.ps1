@@ -1,5 +1,5 @@
 # Installs Menisk for this machine: the program from the latest release, its checksum checked, in
-# %USERPROFILE%\.local\bin, then `menisk install`. Running it again updates. Windows PowerShell 5.1 or PowerShell 7.
+# .local\bin of HOME (see Get-ProgramHome), then `menisk install`. Running it again updates. Windows PowerShell 5.1 or PowerShell 7.
 #
 #   irm https://github.com/MaximeCornaton/menisk/releases/latest/download/install.ps1 | iex
 #
@@ -30,11 +30,37 @@
       Copy-Item -LiteralPath ([Uri]$Url).LocalPath -Destination $Path
       return
     }
-    # Only https, redirects included.
-    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Path -PassThru -MaximumRedirection 5
+    # Only https, redirects included. TLS 1.2 is asked for the length of the download: the setting is the process's,
+    # and the person's session gets it back as it was.
+    $protocols = [Net.ServicePointManager]::SecurityProtocol
+    try {
+      [Net.ServicePointManager]::SecurityProtocol = $protocols -bor [Net.SecurityProtocolType]::Tls12
+      $response = Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Path -PassThru -MaximumRedirection 5
+    } finally {
+      [Net.ServicePointManager]::SecurityProtocol = $protocols
+    }
     $final = if ($response.BaseResponse.ResponseUri) { $response.BaseResponse.ResponseUri } else { $response.BaseResponse.RequestMessage.RequestUri }
     if ($final.Scheme -ne 'https') { Stop-Install "the download of $Url ended on a page that is not https" }
+  }
+
+  # Where Git Bash finds "$HOME/.local/bin/menisk", which is what the hook runs. Git Bash takes $HOME from HOME
+  # when it is set (git often sets it), else from HOMEDRIVE and HOMEPATH when that folder exists (a network
+  # home), else from the profile. src/adapters/program-home.ts says the same, and tests/install-ps1.test.ts
+  # holds the two together.
+  function Get-ProgramHome {
+    if ($env:HOME) { return $env:HOME }
+    if ($env:HOMEDRIVE -and $env:HOMEPATH) {
+      $network = "$($env:HOMEDRIVE)$($env:HOMEPATH)"
+      if (Test-Path -LiteralPath $network) { return $network }
+    }
+    $env:USERPROFILE
+  }
+
+  # A folder as the person types it: `~` is the profile in PowerShell, so a folder elsewhere is told whole.
+  function Get-Shown($Path) {
+    $profileDir = $env:USERPROFILE
+    if ($profileDir -and $Path.StartsWith("$profileDir\", [StringComparison]::OrdinalIgnoreCase)) { return "~$($Path.Substring($profileDir.Length))" }
+    $Path
   }
 
   function Get-Sha256($Path) {
@@ -48,9 +74,7 @@
     if (-not ($Base.StartsWith('https://') -or $Base.StartsWith('file:'))) { Stop-Install "the address of the program ($Base) is not https" }
 
     # Downloaded beside its place, so that the last step is a rename on the same disk.
-    # Where Git Bash finds "$HOME/.local/bin/menisk", which is what the hook runs: HOME when git has set it, else the profile.
-    $home_ = if ($env:HOME) { $env:HOME } else { $env:USERPROFILE }
-    $dir = Join-Path $home_ '.local\bin'
+    $dir = Join-Path (Get-ProgramHome) '.local\bin'
     $target = Join-Path $dir 'menisk.exe'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     if (Test-Path -LiteralPath $target -PathType Container) { Stop-Install "$target is a folder: move it away, then run this again" }
@@ -75,7 +99,7 @@
       } catch {
         Stop-Install "could not replace $target, which a job may be running: wait for it (menisk status), then run this again. The program that was there is kept"
       }
-      Write-Output "$($tried.Output) (windows x64, checksum verified) is in ~\.local\bin"
+      Write-Output "$($tried.Output) (windows x64, checksum verified) is in $(Get-Shown $dir)"
     } finally {
       Remove-Item -Recurse -Force -LiteralPath $work -ErrorAction SilentlyContinue
     }

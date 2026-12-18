@@ -34,7 +34,7 @@ const WINDOWS = process.platform === "win32";
 const words = (home: string) =>
   WINDOWS
     ? {
-        notInPath: `~/.local/bin is not in your PATH: run this in PowerShell, then open a new terminal: $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true); $p = $k.GetValue('Path', '', 'DoNotExpandEnvironmentNames'); $d = '%USERPROFILE%/.local/bin'; $f = '${slashed(join(home, ".local", "bin"))}'; if (($p -split ';') -notcontains $d -and ($p -split ';') -notcontains $f) { $k.SetValue('Path', $(if ($p) { "$d;$p" } else { $d }), 'ExpandString') }; $k.Close()`,
+        notInPath: `~/.local/bin is not in your PATH: run this in PowerShell, then open a new terminal: $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true); $p = $k.GetValue('Path', '', 'DoNotExpandEnvironmentNames'); $d = '%USERPROFILE%/.local/bin'; $f = '${slashed(join(home, ".local", "bin"))}'; if (($p -split ';') -notcontains $d -and ($p -split ';') -notcontains $f) { $k.SetValue('Path', $(if ($p) { "$d;$p" } else { $d }), 'ExpandString'); $k.Close(); [Environment]::SetEnvironmentVariable('MENISK_NOTIFY', $null, 'User') } else { $k.Close() }`,
         inPath: "~/.local/bin is in your PATH.",
         tryIt: "Try: ~/.local/bin/menisk.exe status",
         deleteProgram: "To delete the program: Remove-Item ~/.local/bin/menisk.exe",
@@ -127,6 +127,13 @@ describe("menisk install", () => {
       const lacking = await menisk("install", `${profileFolder}${delimiter}${BARE_PATH}`, env);
       expect(lacking.output).toContain("is not in your PATH");
       expect(lacking.output).toContain(slashed(homeFolder));
+      // `~` is the profile in PowerShell: a folder outside it is printed whole, so that what is printed is where it is.
+      expect(lacking.output).not.toContain("~/.local/bin");
+      expect(lacking.output).toContain(`Try: '${slashed(join(homeFolder, "menisk.exe"))}' status`);
+      const bye = await menisk("uninstall", BARE_PATH, env);
+      expect(bye.output).toContain(
+        `To delete the program: Remove-Item '${slashed(join(homeFolder, "menisk.exe"))}'`,
+      );
     },
   );
 
