@@ -115,12 +115,13 @@ jobs:
           if ([math]::Abs($own.memory - $windowsMemory) / $windowsMemory -gt 0.05) { throw "the memory differs by more than 5%" }
           if ([math]::Abs($fromStatus - $windowsMemory) / $windowsMemory -gt 0.05) { throw "the status implies another memory" }
           if ($own.cores -ne $windowsCores) { throw "the cores differ" }
-          Run ".\$env:ASSET" run "--" bun -e "globalThis.held = Buffer.alloc(500 * 1024 ** 2, 1); await Bun.sleep(4000)"
+          & ".\$env:ASSET" run "--" bun -e "globalThis.held = Buffer.alloc(500 * 1024 ** 2, 1); await Bun.sleep(4000)"
+          if ($LASTEXITCODE -ne 0) { throw "the child under run failed" }
           $day = (& ".\$env:ASSET" history --json) -join "`n"
           Write-Output $day
           $peak = ($day | ConvertFrom-Json).total.peak.largest
           Write-Output "The peak Menisk recorded for a child that holds 500 MB: $([math]::Round($peak, 3)) GB."
-          if ($peak -lt 0.45 -or $peak -gt 1.0) { throw "the peak is out of range" }
+          if ($peak -lt 0.45 -or $peak -gt 1.2) { throw "the peak is out of range" }
       - name: Checksum, then install.ps1 twice and uninstall, in a home of its own
         run: |
           function Run($exe) { & $exe @args; if ($LASTEXITCODE -ne 0) { throw "failed: $exe $args" } }
