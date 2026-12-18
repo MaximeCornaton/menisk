@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+# CI never asks which version is the latest: it stays offline, and nobody reads that line there.
+env:
+  MENISK_NO_UPDATE_CHECK: "1"
+
 jobs:
   check:
     # The queue asks the system for its processes, its memory and its pressure: macOS and Linux answer

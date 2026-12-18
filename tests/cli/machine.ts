@@ -52,6 +52,8 @@ export class TestMachine {
         ...SET_BY_A_JOB,
         HOME: this.home,
         LOG: this.log,
+        // A test never asks GitHub which version is the latest: the ones that look at it say where.
+        MENISK_NO_UPDATE_CHECK: "1",
         ...given.env,
       },
       stdin: new Blob([given.input ?? ""]),
