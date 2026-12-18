@@ -162,7 +162,8 @@ jobs:
           Copy-Item "sums\$env:ASSET.sha256" served\SHA256SUMS
           $openssl = Join-Path $env:ProgramFiles "Git\usr\bin\openssl.exe"
           Run $openssl req -x509 -newkey rsa:2048 -nodes -keyout "$PWD\key.pem" -out "$PWD\cert.pem" -subj "/CN=127.0.0.1" -days 1 -addext "subjectAltName=IP:127.0.0.1"
-          Run certutil -user -addstore Root "$PWD\cert.pem"
+          # The machine store, which the runner (an administrator) may write without a question: the user store asks one.
+          Import-Certificate -FilePath "$PWD\cert.pem" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
           Start-Process -FilePath bun -ArgumentList ".github/windows/serve-https.ts served cert.pem key.pem 8443" -RedirectStandardOutput server.log -RedirectStandardError server.err -NoNewWindow
           Start-Sleep 3
           Get-Content server.log
