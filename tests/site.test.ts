@@ -32,6 +32,40 @@ describe("site", () => {
     },
   );
 
+  // A media query cannot read a custom property: the widths are named once in the theme, and every
+  // query of the site must be one of them.
+  test("the width of every media query is a breakpoint named in the theme", () => {
+    const theme = files.find(({ name }) => name === "theme.css")?.source ?? "";
+    const named = [...theme.matchAll(/--bp-[a-z]+:\s*(\d+)px/g)].map((one) => one[1]);
+    expect(named.length).toBe(2);
+    for (const { name, source } of files.filter(({ name }) => name.endsWith(".css"))) {
+      for (const [, width] of source.matchAll(/@media \((?:max|min)-width:\s*(\d+)px\)/g)) {
+        expect([name, named]).toEqual([name, expect.arrayContaining([width])]);
+      }
+    }
+  });
+
+  // One stylesheet serves the home and the docs, and a docs section may share the id of a home section
+  // (the docs have an "install" too). The rules of a home section therefore live under the home's own
+  // root, and the docs page is not under it.
+  test("no selector of a home section can match an element of a docs page", () => {
+    const css =
+      files.find(({ name }) => name === "page.css")?.source.replace(/\/\*[\s\S]*?\*\//g, "") ?? "";
+    const page = (name: string) => files.find((file) => file.name === name)?.source ?? "";
+    expect(page("index.html")).toMatch(/<body class="home">/);
+    expect(page("docs.html")).not.toMatch(/<body[^>]*\bclass=/);
+    const leaks: string[] = [];
+    for (const [, prelude = ""] of css.matchAll(/([^{}]+)\{/g)) {
+      if (prelude.trim().startsWith("@")) continue;
+      for (const selector of prelude.split(",").map((one) => one.trim())) {
+        if (/#(install|how|memory|hood)\b(?!-)/.test(selector) && !selector.startsWith(".home ")) {
+          leaks.push(selector);
+        }
+      }
+    }
+    expect(leaks).toEqual([]);
+  });
+
   test("every section has its link, in the order of the page", () => {
     const page = files.find(({ name }) => name === "index.html")?.source ?? "";
     const sections = [...page.matchAll(/<section id="([^"]+)"/g)].map((one) => one[1]);
