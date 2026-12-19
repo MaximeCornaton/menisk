@@ -4,6 +4,16 @@ export const MINUTE = 60_000;
 /** Minutes. A timer overflows after 24.8 days, and no job is worth a day of the machine. */
 export const LONGEST_TIMEOUT = 24 * 60;
 
+/** A memory, a count of days: the number is finite and above 0. The only judge of it, for the file and the command line. */
+export function isPositive(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+/** Whether this is a time limit a timer can hold. */
+export function isTimeout(value: unknown): value is number {
+  return isPositive(value) && value <= LONGEST_TIMEOUT;
+}
+
 /** What a command is. The first rule that applies to a command describes it. */
 export interface Rule {
   /** Its name, for a person. */
