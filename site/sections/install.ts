@@ -1,6 +1,6 @@
 import { find, heading, make, onceSeen, terminal } from "../dom.ts";
 import { blockAlone } from "../draw/cube.ts";
-import { docsAt } from "../menu.ts";
+import { pageAt } from "../pages.ts";
 import type { Words } from "../text/words.ts";
 import { showCommand } from "./command.ts";
 
@@ -37,7 +37,7 @@ export function showInstall(words: Words): void {
   const window = terminal("zsh", "", command, ...PRINTED.map((line) => make("p", line)));
   // For the reader who wants more than the page says.
   const guide = make("a.guide", words.install.guide);
-  guide.setAttribute("href", docsAt(""));
+  guide.setAttribute("href", pageAt("", "usage"));
   find("install").replaceChildren(
     make("div.page", heading(title, lead), window, make("ul", ...list), guide),
   );

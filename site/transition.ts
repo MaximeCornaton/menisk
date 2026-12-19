@@ -1,3 +1,5 @@
+import { pageOf } from "./pages.ts";
+
 /**
  * Every change of view of the site goes through this file, and nowhere else calls `startViewTransition`. A change has a
  * kind, and the kind says how it moves (the motion is in page.css, under `html[data-change="..."]`, with the durations and
@@ -95,8 +97,8 @@ export function carryGlass(id: string): void {
         box.bottom > 0 && box.top < innerHeight ? "glass" : "none",
       );
     }
-    // To the docs the new page comes from the right, back to the home page from the left.
-    const going = activation ? new URL(activation.entry.url).pathname.includes("/docs") : true;
+    // To a page of text the new page comes from the right, back to the home page from the left.
+    const going = activation ? !!pageOf(new URL(activation.entry.url).pathname) : true;
     viewTransition?.types.add(going ? "forward" : "back");
   });
 }

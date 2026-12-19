@@ -1,6 +1,7 @@
 import { find, make, offer, outside } from "../dom.ts";
 import { LIGHTS, lightNow, shine } from "../light.ts";
-import { docsAt, menu } from "../menu.ts";
+import { menu } from "../menu.ts";
+import { DOCS, pageAt } from "../pages.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
 import { LANGUAGES, type Language, type Words } from "../text/words.ts";
 import { change } from "../transition.ts";
@@ -21,16 +22,14 @@ function column(title: string, links: HTMLElement[]): HTMLElement {
 
 /** Three kinds of link, each in its own column: the home page, the docs, and what is elsewhere. */
 function columns(words: Words): HTMLElement[] {
-  const { here, home, docs, project, source, releases, licence, security } = words.links;
+  const { here, home, docs, project, source, releases, licence, security, legal } = words.links;
   const path = homeOf();
-  const pages = Object.entries(words.docs.pages).map(([id, name]) => {
-    const one = link(name, docsAt(path, id === "usage" ? "" : `${id}/`));
+  const pages = DOCS.map((doc) => {
+    const one = link(words.docs.pages[doc], pageAt(path, doc));
     // On the docs, a link to a doc turns the page in place.
-    one.dataset.doc = id;
+    one.dataset.doc = doc;
     return one;
   });
-  const legal = link(words.docs.pages.legal, docsAt(path, "legal/"));
-  legal.dataset.doc = "legal";
   return [
     // On the home page these are anchors of the page itself; on a docs page they lead back to it.
     column(
@@ -43,7 +42,7 @@ function columns(words: Words): HTMLElement[] {
       link(releases, `${SOURCE}/releases`, true),
       link(licence, `${SOURCE}/blob/${BRANCH}/LICENSE`, true),
       link(security, `${SOURCE}/blob/${BRANCH}/SECURITY.md`, true),
-      legal,
+      link(legal, pageAt(path, "legal")),
     ]),
   ];
 }

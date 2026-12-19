@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { docIn, PAGES } from "../site/text/docs/index.ts";
+import { PAGES } from "../site/pages.ts";
+import { docIn } from "../site/text/docs/index.ts";
 import type { Block } from "../site/text/docs/types.ts";
 import { HELP_GROUPS, help } from "../src/cli/help.ts";
 import { atTerminal, piped } from "./terminal.ts";

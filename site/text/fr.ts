@@ -147,19 +147,17 @@ export const fr: Text = {
     releases: "Versions",
     licence: "Licence",
     security: "Sécurité",
+    legal: "Mentions légales",
   },
   docs: {
     contents: "Sur cette page",
-    pages: {
-      usage: "Guide d’utilisation",
-      architecture: "Architecture",
-      legal: "Mentions légales et confidentialité",
-    },
+    pages: { usage: "Guide d’utilisation", architecture: "Architecture" },
     edit: "Le texte brut de cette page sur GitHub",
     note: "Les docs du dépôt, mises en page pour le site. Le texte brut reste sur GitHub.",
     tones: { note: "Note", tip: "Astuce", important: "Important", warning: "Attention" },
     imports: "Peut importer",
   },
+  legalNote: "Menisk est libre et gratuit, sous licence Apache 2.0.",
   lost: {
     title: "Cette page est tombée du verre.",
     lead: "Il n’y a rien à cette adresse. Le reste de Menisk est toujours là.",
