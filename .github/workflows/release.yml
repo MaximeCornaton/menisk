@@ -160,6 +160,8 @@ jobs:
           Get-Content server.log, server.err -ErrorAction SilentlyContinue
           # The certificate is trusted and the server answers, or this step says why not before the install does.
           Write-Output "the server answers $((Invoke-WebRequest -UseBasicParsing https://127.0.0.1:8443/SHA256SUMS).StatusCode) over a certificate Windows trusts"
+          # The program reads certificates from this file, as Bun does not read the store of Windows: only `menisk update` asks the server itself.
+          $env:NODE_EXTRA_CA_CERTS = "$PWD\cert.pem"
           try {
             pwsh -NoProfile -File .github/windows/install-proof.ps1 seven
             if ($LASTEXITCODE -ne 0) { throw "the proof failed under PowerShell 7" }
