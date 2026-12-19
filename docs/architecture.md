@@ -33,9 +33,9 @@ A command goes through six steps. The rest of this section is the detail of each
   `src/domain/queue.ts`. Nothing else starts a job. A process asks again every 2 seconds. The answer is the
   list of all the jobs that may start now, and each process starts its own: the one asking does not wait for those
   before it to ask, since their place is already counted. Naming only the next one started about one job a second,
-  whatever the room. Replayed on 24 hours of work (19 Dec 2026, 5249 commands), the mean wait of small jobs goes
-  from 8.4 to 4.7 s, and nine in ten start at once where one in ten waited 12 s or more; large jobs wait the same
-  and the memory used at once does not change.
+  whatever the room. Replayed on two windows of 24 hours of work (19 Dec 2026, about 5200 commands each), the mean
+  wait of small jobs falls by about 40% (8.4 to 4.7 s, 10.1 to 6.1 s); large jobs wait the same and the memory
+  used at once does not change.
 - Two lanes, which do not wait for each other. The lane of a job is never declared: it follows from the
   memory it needs. The jobs of a lane are counted and weighed together, and one that needs more than its lane
   may use runs alone in it. A lane starts its first jobs, as many as fit together, and stops at the first that
