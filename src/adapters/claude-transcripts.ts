@@ -118,7 +118,7 @@ export function recordOf(line: string): TranscriptRecord | undefined {
       tokens: {
         input: count(usage.input_tokens),
         cacheRead: count(usage.cache_read_input_tokens),
-        cacheWrite5m: writtenTotal - written1h,
+        cacheWrite5m: count(writtenTotal - written1h),
         cacheWrite1h: written1h,
         output: count(usage.output_tokens),
       },
@@ -138,4 +138,6 @@ function parse(source: string): Json | undefined {
 const object = (value: unknown): Json | undefined =>
   typeof value === "object" && value !== null ? (value as Json) : undefined;
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
-const count = (value: unknown): number => (typeof value === "number" ? value : 0);
+/** Every count of a call is built here: a number of tokens is never negative, nor infinite, whatever a line says. */
+const count = (value: unknown): number =>
+  typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
