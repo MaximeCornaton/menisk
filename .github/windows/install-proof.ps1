@@ -50,5 +50,14 @@ if ($LASTEXITCODE -ne 0) { throw "the hook line ended with $LASTEXITCODE" }
 Write-Output $answer
 if (-not ("$answer").Contains('"permissionDecision":"deny"')) { throw 'the hook line, run by Git Bash, did not refuse a heavy command' }
 
+# `menisk update` from the program that runs: install.ps1 of the release replaces menisk.exe, which is running, by
+# renaming it aside, and the new one works.
+$told = (& $program update 2>&1 | Out-String)
+Write-Output $told
+if ($LASTEXITCODE -ne 0) { throw "update ended with $LASTEXITCODE" }
+if (-not $told.Contains('Updating menisk from')) { throw 'update did not say it updates' }
+& $program --version
+if ($LASTEXITCODE -ne 0) { throw 'the program does not run after the update' }
+
 & $program uninstall
 if ($LASTEXITCODE -ne 0) { throw 'uninstall failed' }

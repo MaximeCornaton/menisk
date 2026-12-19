@@ -36,7 +36,7 @@ try {
   $log = Join-Path $dir 'left.txt'
   $left = "$dir\left.ts"
   Set-Content $left @"
-const survivor = Bun.spawn([process.execPath, '$($tree -replace '\\','/')', '$($log -replace '\\','/')', 'grandchild'], { stdout: 'ignore', stdin: 'ignore' });
+const survivor = Bun.spawn([process.execPath, '$($tree -replace '\\','/')', '$($log -replace '\\','/')', 'grandchild'], { stdout: 'ignore', stdin: 'ignore', detached: true });
 survivor.unref();
 await Bun.sleep(1500);
 "@

@@ -12,10 +12,11 @@ const [order, out = ""] = Bun.argv.slice(2);
 if (order === "spawn-first") await Bun.spawn(["cmd", "/c", "exit 0"]).exited;
 const job = Job.create(`Local\\menisk-order-${crypto.randomUUID()}`);
 if (!(job?.killOnClose(true) && job.join())) throw new Error("no job");
-// The command starts the process that is left behind, writes its pid and ends.
+// The command starts the process that is left behind, writes its pid and ends. It is detached: a child that is
+// not is closed by the job that Bun makes in the command for its own children, whatever Menisk does.
 const command = Bun.spawn(
   bun(
-    `const left = Bun.spawn(${JSON.stringify(bun(WAIT))}, { stdout: "ignore", stdin: "ignore" });
+    `const left = Bun.spawn(${JSON.stringify(bun(WAIT))}, { stdout: "ignore", stdin: "ignore", detached: true });
      left.unref();
      require("node:fs").writeFileSync(${JSON.stringify(out)}, String(left.pid));`,
   ),

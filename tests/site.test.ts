@@ -209,7 +209,7 @@ describe("site metadata", () => {
     const html = readFileSync(join(DIST, name), "utf8");
     const one = (pattern: RegExp) => html.match(pattern)?.[1] ?? "";
     return {
-      name,
+      name: name.replaceAll("\\", "/"),
       folder: name.replaceAll("\\", "/").split("/")[0] ?? "",
       html,
       lang: one(/<html lang="([^"]+)"/),

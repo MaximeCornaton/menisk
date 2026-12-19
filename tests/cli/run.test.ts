@@ -310,13 +310,17 @@ describe("the same check on the same content", () => {
     expect(machine.logged()).toHaveLength(2);
   });
 
-  test("a file that cannot be read does not stop the check, whose pass is not kept", async () => {
-    writeFileSync(join(machine.repository, "secret.txt"), "", { mode: 0 });
-    for (let pass = 1; pass <= 2; pass++) {
-      expect(await run(...check())).toEqual({ output: "", errors: "", code: 0 });
-      expect(machine.logged()).toHaveLength(pass);
-    }
-  });
+  // A file with no right to read it is a POSIX mode: Windows reads it as its owner.
+  test.skipIf(onWindows)(
+    "a file that cannot be read does not stop the check, whose pass is not kept",
+    async () => {
+      writeFileSync(join(machine.repository, "secret.txt"), "", { mode: 0 });
+      for (let pass = 1; pass <= 2; pass++) {
+        expect(await run(...check())).toEqual({ output: "", errors: "", code: 0 });
+        expect(machine.logged()).toHaveLength(pass);
+      }
+    },
+  );
 
   test("a second caller waits for the run in flight, and takes its pass", async () => {
     const first = run(...check("wait"));

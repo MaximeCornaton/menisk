@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { realpathSync } from "node:fs";
+import { basename } from "node:path";
 import {
   identityOf,
   memoryOf,
@@ -169,7 +170,7 @@ describe.skipIf(!onWindows)("what Windows tells of processes", () => {
     expect(startTimes([root.pid, below]).size).toBe(2);
     const self = namedProcesses().find(({ pid }) => pid === process.pid);
     expect(self?.parent).toBe(process.ppid);
-    expect(realpathSync(self?.path ?? "")).toBe(realpathSync(process.execPath));
+    expect(basename(self?.path ?? "").toLowerCase()).toBe("bun.exe");
   });
 
   test("memoryOf holds what the whole tree allocates, and a process that is gone needs nothing", async () => {

@@ -119,7 +119,12 @@ describe("menisk install", () => {
         for (const githome of [inside, outside]) {
           const homeFolder = join(githome, ".local", "bin");
           const env = { HOME: githome };
-          const shown = githome === inside ? "~/githome/.local/bin" : `'${slashed(homeFolder)}'`;
+          const shown =
+            githome === inside
+              ? "~/githome/.local/bin"
+              : onWindows
+                ? slashed(homeFolder)
+                : `'${slashed(homeFolder)}'`;
           const program =
             githome === inside
               ? "~/githome/.local/bin/menisk.exe"

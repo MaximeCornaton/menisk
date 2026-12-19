@@ -146,6 +146,10 @@ jobs:
           [IO.File]::WriteAllText("$PWD\sums\$env:ASSET.sha256", "$hash  $env:ASSET`n", [Text.UTF8Encoding]::new($false))
           Copy-Item $env:ASSET served\
           Copy-Item "sums\$env:ASSET.sha256" served\SHA256SUMS
+          # What `menisk update` asks for: the installer of the release and the number of the latest one, one minor above.
+          Copy-Item install.ps1 served\
+          $number = (Get-Content -Raw package.json | ConvertFrom-Json).version.Split('.')
+          [IO.File]::WriteAllText("$PWD\served\VERSION", "$($number[0]).$([int]$number[1] + 1).0`n", [Text.UTF8Encoding]::new($false))
           $openssl = Join-Path $env:ProgramFiles "Git\usr\bin\openssl.exe"
           Run $openssl req -x509 -newkey rsa:2048 -nodes -keyout "$PWD\key.pem" -out "$PWD\cert.pem" -subj "/CN=127.0.0.1" -days 1 -addext "subjectAltName=IP:127.0.0.1"
           # The machine store, which the runner (an administrator) may write without a question: the user store asks one.

@@ -23,6 +23,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { version } from "../../package.json";
+import { onWindows } from "../../src/adapters/system.ts";
 
 /** A version above the one of this program, whatever it is: the next minor. */
 const NEWER = ((major: string, minor: string) => `${major}.${Number(minor) + 1}.0`)(
@@ -34,6 +35,7 @@ const ROOT = join(import.meta.dir, "..", "..");
 /** The program as a release carries it: compiled, so that it is a file that can be where the installer puts it. */
 let compiled: string;
 beforeAll(async () => {
+  if (onWindows) return;
   compiled = join(mkdtempSync(join(tmpdir(), "menisk-compiled-")), "menisk");
   const build = Bun.spawn(
     [
@@ -51,7 +53,9 @@ beforeAll(async () => {
   );
   expect(await build.exited).toBe(0);
 });
-afterAll(() => rmSync(join(compiled, ".."), { recursive: true }));
+afterAll(() => {
+  if (!onWindows) rmSync(join(compiled, ".."), { recursive: true });
+});
 
 setDefaultTimeout(60_000);
 
@@ -65,6 +69,7 @@ let root: string;
 let home: string;
 let release: string;
 beforeEach(() => {
+  if (onWindows) return;
   root = mkdtempSync(join(tmpdir(), "menisk-update-"));
   home = join(root, "home");
   release = join(root, "release");
@@ -73,7 +78,9 @@ beforeEach(() => {
   put(installed());
   publish(NEWER);
 });
-afterEach(() => rmSync(root, { recursive: true }));
+afterEach(() => {
+  if (!onWindows) rmSync(root, { recursive: true });
+});
 
 function put(where: string) {
   copyFileSync(compiled, where);
@@ -118,7 +125,9 @@ async function updateWith(program: string, env: Record<string, string>, ...args:
   return { output, errors, code };
 }
 
-describe("menisk update", () => {
+// install.sh and its fixtures are shell scripts. On Windows `menisk update` runs install.ps1: it is proven by the
+// install proof of the release workflow (.github/windows/install-proof.ps1), against a real Windows.
+describe.skipIf(onWindows)("menisk update", () => {
   test("a newer release is installed by the installer of that release, and says what changed", async () => {
     const { output, errors, code } = await update();
     expect([errors, code]).toEqual(["", 0]);
