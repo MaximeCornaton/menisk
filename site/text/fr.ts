@@ -82,14 +82,7 @@ export const fr: Text = {
     menisk: "un programme, rien en arrière-plan",
     machine: "Votre machine",
     systems: "Mac ou Linux",
-    agent: "Votre agent",
-    hook: ["regarde chaque commande,", "les petites passent tout droit"],
-    run: ["un par grosse commande,", "il reste tant qu’elle tourne"],
     system: "Le système",
-    reads: ["mémoire, cœurs,", "à quel point c’est plein"],
-    command: "Votre commande",
-    queue: ["qui tourne, qui attend, les poids"],
-    rules: ["les vôtres, si vous voulez"],
     steps: [
       [
         "avant de partir",
