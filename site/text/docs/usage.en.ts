@@ -51,8 +51,8 @@ export const usage: Doc = {
         },
         {
           kind: "chips",
-          items: ["macOS, Apple silicon or Intel", "Linux, x64 or arm64"],
-          quiet: ["No Windows version yet"],
+          items: ["macOS, Apple silicon or Intel", "Linux, x64 or arm64", "Windows, x64"],
+          quiet: ["Windows on ARM: not yet"],
         },
       ],
     },
@@ -478,7 +478,10 @@ export const usage: Doc = {
               term: "A job in a job",
               text: "It uses the place of its parent, and one left in the background outlives it.",
             },
-            { term: "Not supported", text: "Windows, and Musl Linux (Alpine)." },
+            {
+              term: "Not supported",
+              text: "Windows on ARM, and Musl Linux (Alpine). Windows x64 is tried on GitHub Actions only, not yet with an agent on a desktop.",
+            },
             {
               term: "No cgroup v2",
               text: "On such a Linux, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue and says so, and the hook lets everything pass.",
