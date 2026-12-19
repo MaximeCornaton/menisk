@@ -58,9 +58,9 @@ export const en = {
     choose: "Memory of the machine",
     run: (n: number) => (n === 1 ? "One runs" : `${count(n)} run`),
     wait: (n: number) => (n === 1 ? "one waits" : `${count(n).toLowerCase()} wait`),
-    system: "for the system",
-    small: "for the small ones",
-    large: (jobs: number) => `for the big ones, ${jobs} at a time`,
+    system: "system",
+    small: "small",
+    large: "big commands",
   },
   hood: {
     agentTool: "Your coding agent",
