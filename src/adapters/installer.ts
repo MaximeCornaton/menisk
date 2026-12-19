@@ -58,9 +58,12 @@ const POWERSHELL_SCRIPT: Installer = {
     try {
       const file = join(folder, "install.ps1");
       writeFileSync(file, script);
+      // Windows PowerShell computes its own module path: the one of a PowerShell 7 that started Menisk hides
+      // its cmdlets (Get-FileHash) from it.
+      const { PSModulePath: _modules, ...env } = process.env;
       return await Bun.spawn(
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file],
-        { env: process.env, stdin: "ignore", stdout: "inherit", stderr: "inherit" },
+        { env, stdin: "ignore", stdout: "inherit", stderr: "inherit" },
       ).exited;
     } finally {
       rmSync(folder, { recursive: true, force: true });
