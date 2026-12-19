@@ -1,6 +1,14 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
@@ -105,6 +113,23 @@ test("the hook reads the runs of a task without creating the queue nor waiting f
   );
   expect(performance.now() - asked).toBeLessThan(1000);
   onDisk.close();
+  rmSync(folder, { recursive: true });
+});
+
+test("a file with no table of runs is no history: read, nothing is made or written", () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const path = join(folder, "queue.db");
+  writeFileSync(path, "");
+  expect(readRuns(path, "tests", 50)).toEqual([]);
+  expect(statSync(path).size).toBe(0);
+
+  const other = new Database(path);
+  other.run("create table notes (id integer primary key)");
+  other.close();
+  const before = readFileSync(path);
+  expect(readRuns(path, "tests", 50)).toEqual([]);
+  expect(readFileSync(path).equals(before)).toBe(true);
+  expect(readdirSync(folder)).toEqual(["queue.db"]);
   rmSync(folder, { recursive: true });
 });
 

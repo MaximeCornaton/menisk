@@ -474,8 +474,8 @@ export class QueueStore {
 
 /**
  * The last runs of a task, for who only looks: it waits `wait` milliseconds for a writer at most, then
- * says the queue is busy. No file is no history, as on a new machine where nothing has run yet: the
- * first `menisk run` makes it.
+ * says the queue is busy. No file is no history, as on a new machine where nothing has run yet, and so
+ * is a file with no `run` table (empty, or made by something else): the first `menisk run` makes it.
  */
 export function readRuns(path: string, task: string, wait: number): Run[] {
   if (!existsSync(path)) {
@@ -484,13 +484,20 @@ export function readRuns(path: string, task: string, wait: number): Run[] {
   }
   const db = readDatabase(path, wait);
   try {
-    return runsIn(db, task);
+    return hasRuns(db) ? runsIn(db, task) : [];
   } catch (error) {
     if (isBusy(error)) throw new Busy("the queue is busy, try again in a moment", { cause: error });
     throw asUnsupported(error);
   } finally {
     db.close();
   }
+}
+
+/** The table is the fact asked for, not an error read for what it says. */
+function hasRuns(db: Database): boolean {
+  return (
+    db.query("select 1 from sqlite_master where type = 'table' and name = 'run'").get() !== null
+  );
 }
 
 function runsIn(db: Database, task: string): Run[] {

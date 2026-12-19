@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterAll, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
@@ -68,3 +68,22 @@ test("explain says in a sentence when the queue stays held", async () => {
     lock.release();
   }
 }, 20_000);
+
+test.each([
+  ["empty", (path: string) => writeFileSync(path, "")],
+  [
+    "missing its table of runs",
+    (path: string) => {
+      const db = new Database(path);
+      db.run("create table notes (id integer primary key)");
+      db.close();
+    },
+  ],
+])("explain with a queue file that is %s answers from the rule", async (_, make) => {
+  const path = join(machine.home, ".menisk", "queue.db");
+  rmSync(path, { force: true });
+  make(path);
+  const told = await machine.result(machine.menisk("explain", "--", "bun", "test", "a.test.ts"));
+  expect([told.errors, told.code]).toEqual(["", 0]);
+  expect(told.output).toContain("class: bun test");
+});
