@@ -307,14 +307,14 @@ export class QueueStore {
     return this.#db.query("select 1 from job where id = ? and started_at is null").get(id) !== null;
   }
 
-  start(id: number, lane: Lane, cost: number, at: number): void {
+  start(id: number, cost: number, at: number): void {
     this.#db.query("update job set started_at = ?, cost = ? where id = ?").run(at, cost, id);
+  }
+
+  serve(lane: Lane, session: number, at: number): void {
     this.#db
-      .query(
-        `insert or replace into served (lane, session, at)
-         select ?, session, started_at from job where id = ?`,
-      )
-      .run(lane, id);
+      .query("insert or replace into served (lane, session, at) values (?, ?, ?)")
+      .run(lane, session, at);
   }
 
   /** The place of a job is also the one of its command, which may outlive its `menisk run`. */
@@ -324,7 +324,7 @@ export class QueueStore {
       .run(command.pid, command.born, id);
   }
 
-  /** When this lane last started a job of this session, null if it never did. */
+  /** When this lane last served this session, null if it never did. */
   servedAt(lane: Lane, session: number): number | null {
     const row = this.#db
       .query<{ at: number }, [string, number]>(

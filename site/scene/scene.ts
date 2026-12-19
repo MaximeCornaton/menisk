@@ -11,8 +11,11 @@ const DRAWN_FOR = 16;
 /** Milliseconds of one step of the movement, and between two arrivals. */
 const STEP = 16.7;
 const BEAT = 3800;
+/** Where the first commands appear, over the glass, and milliseconds until the first does. */
+const ABOVE = 20;
+const FIRST_FALL = 320;
 
-type Place = "ground" | "rim" | "glass" | "gone";
+type Place = "ground" | "rim" | "air" | "glass" | "gone";
 type Point = Required<Omit<Pose, "side">>;
 
 interface Move {
@@ -64,12 +67,14 @@ const seatX = (seat: 0 | 1) => CENTRE + (seat ? 42 : -43);
 const seatTurn = (seat: 0 | 1) => (seat ? 7 : -8);
 
 /**
- * One command ends and leaves, the one on the rim drops in, the next climbs on the rim. Returns what
- * writes the reading of the glass in the language of the page.
+ * One command ends and leaves, the one on the rim drops in, the next climbs on the rim. `fromEmpty`
+ * opens on an empty glass: the water rises and the first two commands fall in. Returns what writes the
+ * reading of the glass in the language of the page.
  */
 export function playScene(
   svg: Element,
   memory: number,
+  fromEmpty: boolean,
 ): (written: (memory: number) => string) => void {
   const shadow = draw("ellipse", { cy: FOOT + 13, ry: 9, fill: ink("glass") }, svg);
   const glass = drawGlass(svg, memory / DRAWN_FOR);
@@ -78,7 +83,7 @@ export function playScene(
   let later: { at: number; act: () => void }[] = [];
   let arrived = 0;
   let now = 0;
-  let sinceBeat = 1200;
+  let sinceBeat = fromEmpty ? 0 : 1200;
   let level = levelOf(SYSTEM);
   let levelSpeed = 0;
   let ring = 1;
@@ -115,8 +120,12 @@ export function playScene(
 
   function dive(cube: Cube): void {
     cube.seat = at("glass").some((other) => other.seat === 0) ? 1 : 0;
-    const to = { x: seatX(cube.seat), y: level - 4, turn: seatTurn(cube.seat) };
-    send(cube, to, 92, 600, () => {
+    fall(cube, 92, 600);
+  }
+
+  function fall(cube: Cube, jump: number, lasts: number): void {
+    const to = { x: seatX(cube.seat), y: wanted() - 4, turn: seatTurn(cube.seat) };
+    send(cube, to, jump, lasts, () => {
       cube.place = "glass";
       glass.inside.append(cube.node);
       cube.bobSpeed = 6.5;
@@ -190,6 +199,7 @@ export function playScene(
     cube.x = from.x + (to.x - from.x) * eased;
     cube.y = from.y + (to.y - from.y) * (jump ? done : eased) - jump * 4 * done * (1 - done);
     cube.turn = from.turn + (to.turn - from.turn) * eased;
+    if (cube.place === "air") cube.grow = Math.min(1, done * 3);
     if (cube.place === "gone") {
       cube.grow = done < 0.3 ? 1 + done * 0.3 : Math.max(0, 1.09 * (1 - ((done - 0.3) / 0.7) ** 2));
     }
@@ -265,11 +275,16 @@ export function playScene(
   }
 
   for (const seat of [0, 1] as const) {
-    arrive("glass", () => ({ x: seatX(seat), y: level, turn: seatTurn(seat) }), seat);
+    const above = fromEmpty ? ABOVE : level;
+    const pose = () => ({ x: seatX(seat), y: above, turn: seatTurn(seat) });
+    const cube = arrive(fromEmpty ? "air" : "glass", pose, seat);
+    if (!fromEmpty) continue;
+    cube.grow = 0;
+    after(FIRST_FALL + seat * 260, () => fall(cube, 40, 520));
   }
   arrive("rim", onRim);
   arrive("ground", onGround);
-  level = wanted();
+  level = fromEmpty ? levelOf(0) : wanted();
   step();
   paint();
   whileSeen(svg, (elapsed) => {

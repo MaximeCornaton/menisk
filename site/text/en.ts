@@ -58,9 +58,9 @@ export const en = {
     choose: "Memory of the machine",
     run: (n: number) => (n === 1 ? "One runs" : `${count(n)} run`),
     wait: (n: number) => (n === 1 ? "one waits" : `${count(n).toLowerCase()} wait`),
-    system: "for the system",
-    small: "for the small ones",
-    large: (jobs: number) => `for the big ones, ${jobs} at a time`,
+    system: "system",
+    small: "small",
+    large: "big commands",
   },
   hood: {
     agentTool: "Your coding agent",
@@ -132,15 +132,18 @@ export const en = {
     releases: "Releases",
     licence: "Licence",
     security: "Security",
+    legal: "Legal and privacy",
   },
   docs: {
     contents: "On this page",
-    pages: { usage: "User guide", architecture: "Architecture", legal: "Legal and privacy" },
+    pages: { usage: "User guide", architecture: "Architecture" },
     edit: "The plain text of this page on GitHub",
     note: "The docs of the repository, drawn for the site. The plain text stays on GitHub.",
     tones: { note: "Note", tip: "Tip", important: "Important", warning: "Warning" },
     imports: "May import",
   },
+  /** The line under the brand, on the legal page. */
+  legalNote: "Menisk is free and open source, under the Apache 2.0 licence.",
   lost: {
     title: "This page fell out of the glass.",
     lead: "Nothing is at this address. The rest of Menisk is where it was.",

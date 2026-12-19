@@ -1,10 +1,11 @@
 // Builds the site into site/dist: the page, the page of a missing address, and the page again under /en/ and /fr/,
-// so that a link is shared in one language. The docs become pages under /docs/, in the same three places. Each is the same shell: the page draws its doc from site/text/docs/.
+// so that a link is shared in one language. The docs and the
+// legal page (site/pages.ts) are in the same three places. Each is the same shell: the page draws its text from
+// site/text/docs/.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { DOCS, folderOf } from "./build/docs.ts";
 import { headOf, IMAGE, type Kind, LANGUAGES, paperOf, robots, sitemap } from "./build/head.ts";
-import type { Page } from "./text/docs/index.ts";
+import { FOLDERS, homeFrom, PAGES } from "./pages.ts";
 import type { Language } from "./text/words.ts";
 
 const OUT = join(import.meta.dir, "dist");
@@ -42,14 +43,13 @@ for (const language of LANGUAGES)
 const template = await Bun.file(join(OUT, "docs.html")).text();
 rmSync(join(OUT, "docs.html"));
 for (const language of ["", ...LANGUAGES] as const) {
-  for (const { id, slug } of DOCS) {
-    const own = folderOf({ id, slug });
-    const folder = join(language, own);
-    const page = deeper(withHead(template, id as Page, language), folder.split("/").length)
-      .replace("%%PAGE%%", id)
-      // The home page of the language is the folder that holds /docs/.
-      .replaceAll("%%HOME%%", "../".repeat(own.split("/").length));
-    await Bun.write(join(OUT, folder, "index.html"), page);
+  for (const page of PAGES) {
+    const folder = join(language, FOLDERS[page]);
+    const html = deeper(withHead(template, page, language), folder.split("/").length)
+      .replace("%%PAGE%%", page)
+      // The home page of the language is the folder that holds the page's own.
+      .replaceAll("%%HOME%%", homeFrom(page));
+    await Bun.write(join(OUT, folder, "index.html"), html);
   }
 }
 await Bun.write(join(OUT, IMAGE.file), Bun.file(join(import.meta.dir, IMAGE.file)));

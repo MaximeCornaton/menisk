@@ -78,7 +78,7 @@ test("a job queued by the old one is started and finished by the new one, and th
     "by new",
   ]);
   expect(old.waiting().map((one) => one.task)).toEqual(["by old", "by new"]);
-  fresh.transaction(() => fresh.start(byOld, "small", 1, 20));
+  fresh.transaction(() => fresh.start(byOld, 1, 20));
   old.start(byNew, 21);
   expect(old.running().map((one) => one.id)).toEqual([byOld, byNew]);
   expect(fresh.transaction(() => fresh.running().map((one) => one.id))).toEqual([byOld, byNew]);
@@ -176,7 +176,7 @@ test("the table of the containers is one the old one does not know, and it works
   const fresh = new QueueStore(path);
   const id = fresh.add(job("by new"));
   fresh.transaction(() => {
-    fresh.start(id, "small", 1, 20);
+    fresh.start(id, 1, 20);
     fresh.holdContainer(id, held());
   });
   const old = new OldMenisk(path);
@@ -193,7 +193,7 @@ test("a job that the old one ended leaves a row that the new one forgets, and st
   const fresh = new QueueStore(path);
   const id = fresh.add(job("by new"));
   fresh.transaction(() => {
-    fresh.start(id, "small", 1, 20);
+    fresh.start(id, 1, 20);
     fresh.holdContainer(id, held());
   });
   // An old menisk frees the place of a job whose wrapper died, as it did, and knows nothing of the row.
