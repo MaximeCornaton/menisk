@@ -287,12 +287,20 @@ of `System`).
   `GUARD_GRACE` (2 s), group by group, its own group last. Only a report from the guard proves that a command
   ended. A guard that exits with no report (killed alone) is "unwatched": the wrapper, alive, stops the
   session by its members and says so, and nothing is counted as passed or failed.
-- When the wrapper asks to stop (time limit, signal), it first gives the signal it received to the group of the
-  command and leaves it up to a second to end by itself (`PATIENCE.answer`: a shell given both at once loses the
-  first), then runs the TERM, grace, KILL ladder on every group of every member. The members seen are kept from
-  one look to the next (`Roster`, by pid and start) because the first TERM may end the shell that started
-  them; their group is read again before each signal. If the processes cannot be listed (`NoAnswer`) the
-  wrapper says so in one line and stops the group of the command only.
+- A wrapper asked to stop (time limit, INT, TERM or HUP) makes one stop of its command, `Running.stop`
+  (`adapters/ladder.ts`), the same for a command in a container and for one run as a plain tree (a terminal, a job
+  inside a job, the fallbacks): it notes what the job holds, gives the command the signal that was asked for, leaves
+  it up to a second to answer (`PATIENCE.answer`, for INT and HUP only: a shell given both at once loses the first),
+  then TERM, `PATIENCE.grace`, KILL. A TERM that was asked for is the TERM of the ladder: sent once, and no wait
+  before it, like the time limit. The moment to answer ends when nothing of the job is left, or when the command has
+  ended, and what it left then gets TERM at once. What the job holds is noted by pid and start (`Roster`) and looked
+  at again all along, the moment to answer included, because the first signal may end the process that started the
+  others; a process that is not proven to be part of the job is never signalled. In a container the signal goes to the
+  group of the command only, as without a wrapper, and what it holds is read again from the session, each group
+  just before it is signalled. A plain tree is its root and what is below it, by parentage: the INT of a terminal
+  reached the command already, so none is given again. If the processes cannot be listed (`NoAnswer`) the wrapper says
+  so in one line and stops the command alone. Known limit: a wrapper killed during the moment to answer an INT
+  or HUP leaves to its guard what a session has lost, and a `setsid` child whose parent is already gone is not found.
 - When both watchers are gone (`pkill -9 menisk` kills them together) the place is held while members live. Past
   the limit plus the last 30 seconds (`isAbandoned`) a sweep stops the session and its descendants in two
   steps that never wait: TERM, recorded in `job_stop` (a table of its own, add-only), then KILL at a later sweep

@@ -4,8 +4,10 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- A command stopped by Ctrl-C (or a TERM or HUP given to its `menisk run`) has up to a second to answer it before
-  the rest of the job is stopped. The two signals came together before, and a shell could lose the first.
+- A command stopped by Ctrl-C (or an INT or HUP given to its `menisk run`) has up to a second to answer before the
+  rest of the job is stopped: the two signals came together before, and a shell could lose the first. A TERM, or the
+  time limit, stops at once, and a TERM is given once. What the job held when the stop began is stopped even when
+  the command ended or lost its children during that second.
 
 ## v0.4.0
 

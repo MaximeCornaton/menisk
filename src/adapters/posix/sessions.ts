@@ -1,6 +1,6 @@
 import type { Container } from "../../domain/container.ts";
-
-const RECHECK = 100;
+import type { Held } from "../ladder.ts";
+import { Roster } from "../roster.ts";
 
 /** Where a process stands: its session, its process group and its parent. */
 export interface Place {
@@ -72,66 +72,56 @@ export function membersOf(reads: SessionReads, container: Container): number[] {
 }
 
 /**
- * What a job held, remembered from one look to the next. The first signal may end a shell, and what the shell
- * started is then found through its parent no more: those seen stay members while they are the process that
- * was seen (same start). Their group is read again at each look, never kept: a group number read earlier is
- * not signalled.
+ * What a job holds, for the ladder of its stop: the processes noted by pid and start (`Roster`) whatever
+ * happens to their parents, with their group read again at each look, never kept: a group number read
+ * earlier is not signalled. A process that left on purpose (a double fork, whose parent ended) is not one.
+ *
+ * `own` is the process that stops its own session, the guard: it is not counted, and its group is the
+ * last one forced, since forcing it ends the guard itself.
  */
-export class Roster {
-  readonly #seen = new Map<number, string>();
+export function heldIn(reads: SessionReads, container: Container, own?: number): Held {
+  const roster = new Roster((pid) => reads.startOf(pid));
+  const look = (): Inside[] =>
+    roster.note(insideOf(reads, container).map(({ pid }) => pid)).flatMap((pid) => {
+      const place = reads.placeOf(pid);
+      return place ? [{ pid, group: place.group }] : [];
+    });
+  const left = () => look().filter(({ pid }) => pid !== own);
+  return {
+    left: () => left().length,
+    // As without a wrapper: the group of the command, and no other.
+    reach: (signal) => signalGroups([container.id], signal),
+    signal: (name) => {
+      if (name === "SIGTERM") return signalGroups(distinct(look()), name);
+      const ownGroup = look().find(({ pid }) => pid === own)?.group;
+      signalGroups(
+        distinct(left()).filter((group) => group !== ownGroup),
+        name,
+      );
+      if (ownGroup !== undefined && left().length !== 0) signalGroups([ownGroup], name);
+    },
+  };
+}
 
-  /** Throws `NoAnswer` when it cannot tell. */
-  look(reads: SessionReads, container: Container): Inside[] {
-    for (const { pid } of insideOf(reads, container)) {
-      const start = reads.startOf(pid);
-      if (!this.#seen.has(pid) && start !== undefined) this.#seen.set(pid, start);
+/** The group of the command alone, for when the system does not list the processes. */
+export function heldByGroup(group: number): Held {
+  const exists = () => {
+    try {
+      process.kill(-group, 0);
+      return true;
+    } catch (error) {
+      return error instanceof Error && "code" in error && error.code === "EPERM";
     }
-    const here: Inside[] = [];
-    for (const [pid, start] of this.#seen) {
-      const place = reads.startOf(pid) === start ? reads.placeOf(pid) : undefined;
-      if (place) here.push({ pid, group: place.group });
-      else this.#seen.delete(pid);
-    }
-    return here;
-  }
-
-  /** The groups of a job, to be told a signal. Throws `NoAnswer` when it cannot tell. */
-  groups(reads: SessionReads, container: Container): number[] {
-    return distinct(this.look(reads, container));
-  }
+  };
+  return {
+    left: () => (exists() ? 1 : 0),
+    reach: (signal) => signalGroups([group], signal),
+    signal: (name) => signalGroups([group], name),
+  };
 }
 
 function distinct(inside: Inside[]): number[] {
   return [...new Set(inside.map(({ group }) => group))];
-}
-
-/**
- * Asks every group of a job to end, waits `grace` ms, forces what is left. The groups are read just before
- * each signal, from members whose pid and start were checked. A process that left on purpose (a double fork, whose parent
- * ended) is not one.
- *
- * `own` is the process that stops its own session, the guard: it is spared until nothing else is left, and
- * its group is the last one forced, since forcing it ends the guard itself.
- */
-export async function endSession(
-  reads: SessionReads,
-  container: Container,
-  grace: number,
-  own?: number,
-  roster = new Roster(),
-): Promise<void> {
-  const left = () => roster.look(reads, container).filter(({ pid }) => pid !== own);
-
-  signalGroups(roster.groups(reads, container), "SIGTERM");
-  const deadline = Date.now() + grace;
-  while (Date.now() < deadline && left().length !== 0) await Bun.sleep(RECHECK);
-
-  const ownGroup = roster.look(reads, container).find(({ pid }) => pid === own)?.group;
-  signalGroups(
-    distinct(left()).filter((group) => group !== ownGroup),
-    "SIGKILL",
-  );
-  if (ownGroup !== undefined && left().length !== 0) signalGroups([ownGroup], "SIGKILL");
 }
 
 /** Gives a signal to each group. A group that has ended, or that another user owns (a command behind sudo), is not an error. */

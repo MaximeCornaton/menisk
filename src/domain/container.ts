@@ -1,3 +1,4 @@
+import type { Ladder } from "./end-of-place.ts";
 import type { ProcessIdentity } from "./processes.ts";
 import type { Environment } from "./workers.ts";
 
@@ -33,17 +34,18 @@ export interface Running {
   /** GB that all of it needs now. Throws `NoAnswer` when the system does not tell. */
   measure(): number;
   /**
-   * Gives the command the signal its wrapper received, as it would have reached it without a wrapper: to the
-   * process group of the command, and to no other. What the command started in other groups is reached by `stop`.
+   * The stop of all of it, one ladder: it notes what the job holds, gives the command the signal asked for
+   * (when INT or HUP, as it would have reached it without a wrapper: to its process group only), leaves it
+   * `answer` ms to end, asks all of it to end (TERM), forces what is left after `grace` ms. What it holds is
+   * looked at again all along, and the moment to answer ends when nothing is left or the command has ended.
+   * Never touches what is not part of the job. Throws `NoAnswer` when the system does not list the processes.
    */
-  forward(signal: NodeJS.Signals): void;
-  /** Asks all of it to end, and forces what is left after `grace` ms. Never touches what is not part of it. */
-  stop(grace: number): Promise<void>;
+  stop(patience: Ladder, asked?: NodeJS.Signals): Promise<void>;
   /**
-   * Asks only the group of the command to end, forces it after `grace` ms: what `stop` falls back to when the
-   * system does not list the processes (`NoAnswer`), so the job is never left running.
+   * The same ladder on the group of the command alone: what `stop` falls back to when the system does not
+   * list the processes (`NoAnswer`), so the job is never left running.
    */
-  stopGroup(grace: number): Promise<void>;
+  stopGroup(patience: Ladder, asked?: NodeJS.Signals): Promise<void>;
   /** What the guard said of a command it could not start, once the job has ended. */
   said?(): string | undefined;
   /** The wrapper leaves: nothing of it waits for the command any more. */

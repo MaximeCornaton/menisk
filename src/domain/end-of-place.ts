@@ -2,14 +2,24 @@ import { MINUTE } from "./rule.ts";
 
 /** Milliseconds given to a command that has to end. */
 export interface Patience {
-  /** From a signal passed on to the request to stop: the command may answer it by ending. */
+  /** From an INT or HUP given to the command until the stop goes on: it may answer by ending. */
   answer: number;
   /** From the request to stop until it is forced. */
   grace: number;
   /** What its place lasts when even that does not end it: a process stuck in macOS may stay. */
   lastWait: number;
 }
+/** What the stop of a command waits for: the moment to answer, then the grace before KILL. */
+export type Ladder = Pick<Patience, "answer" | "grace">;
 export const PATIENCE: Patience = { answer: 1_000, grace: 10_000, lastWait: 30_000 };
+
+/**
+ * A signal asked for that the command may answer by ending, as a shell does with the INT of its terminal. A
+ * TERM is not one: it is the first step of the stop itself, which gives it once and waits no longer for it.
+ */
+export function mayAnswer(signal: NodeJS.Signals): boolean {
+  return signal === "SIGINT" || signal === "SIGHUP";
+}
 
 /** What a place belongs to: the `menisk run`, the command it started, and what its container holds. */
 export interface Alive {

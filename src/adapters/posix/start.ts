@@ -7,10 +7,10 @@ import {
   type Running,
 } from "../../domain/container.ts";
 import type { Environment } from "../../domain/workers.ts";
-import { NoAnswer } from "../no-answer.ts";
+import { endOf } from "../ladder.ts";
 import { within } from "../within.ts";
 import { Channel } from "./channel.ts";
-import { endSession, membersOf, Roster, type SessionReads, signalGroups } from "./sessions.ts";
+import { heldByGroup, heldIn, membersOf, type SessionReads } from "./sessions.ts";
 
 /** Milliseconds a guard has to say it is ready: a compiled one takes about 25 and a busy machine more. */
 const READY_WAIT = 10_000;
@@ -105,28 +105,13 @@ export async function startInSession(
   const container: Container = { kind: "session", id: guard.pid, born };
   const report = reportOf(channel);
 
-  // What the signals reach: the first one forwarded may end a shell, so what the job holds is noted just
-  // before it, and the end that follows still names what the shell had started.
-  const roster = new Roster();
   const running: Running = {
     exited: report.then(({ status }) => status),
     said: () => report.said(),
     measure: () => memoryOfMembers(reads, container),
-    // As without a wrapper: the group of the command, and no other. The end that follows reaches all.
-    forward: (signal) => {
-      try {
-        roster.look(reads, container);
-      } catch (error) {
-        if (!(error instanceof NoAnswer)) throw error;
-      }
-      signalGroups([container.id], signal);
-    },
-    stop: (grace) => endSession(reads, container, grace, undefined, roster),
-    stopGroup: async (grace) => {
-      signalGroups([container.id], "SIGTERM");
-      await Bun.sleep(grace);
-      signalGroups([container.id], "SIGKILL");
-    },
+    stop: (patience, asked) => endOf(heldIn(reads, container), patience, asked, running.exited),
+    stopGroup: (patience, asked) =>
+      endOf(heldByGroup(container.id), patience, asked, running.exited),
     detach: () => channel.close(),
   };
   return {

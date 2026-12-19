@@ -3,10 +3,11 @@ import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { descendantsOf } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
 import type { Environment } from "../domain/workers.ts";
+import { endOf, type Held } from "./ladder.ts";
 import { NoAnswer } from "./no-answer.ts";
+import { Roster } from "./roster.ts";
 import { system } from "./system.ts";
 
-const RECHECK = 200;
 const BYTES_PER_GB = 1024 ** 3;
 
 /** Every process that lives. */
@@ -74,15 +75,12 @@ export function runningTree(child: Bun.Subprocess): Running {
   return {
     exited: child.exited,
     measure: () => memoryOf(processes(), child.pid),
-    forward: () => {},
-    stopGroup: async (grace) => {
+    stop: async (patience, asked) => {
       const root = identityOf(child.pid);
-      if (root) await stopTree(root, grace);
+      if (root) await endOf(heldBelow(root), patience, asked, child.exited);
     },
-    stop: async (grace) => {
-      const root = identityOf(child.pid);
-      if (root) await stopTree(root, grace);
-    },
+    // The system does not list processes: the command itself is what is left to stop.
+    stopGroup: (patience, asked) => endOf(heldRoot(child), patience, asked, child.exited),
     detach: () => {},
   };
 }
@@ -127,27 +125,40 @@ export function niced(command: readonly string[], nice: string | null): string[]
  * nothing when the process has ended, even if its pid is now the one of another.
  */
 export async function stopTree(root: ProcessIdentity, grace: number): Promise<void> {
-  const tree = [...below(root.pid), root.pid];
-  const born = startTimes(tree);
-  if (born.get(root.pid) !== root.born) return;
-  const left = () => {
-    const now = startTimes(tree);
-    return tree.filter((pid) => now.has(pid) && now.get(pid) === born.get(pid));
-  };
-  signal(tree, "SIGTERM");
-  const deadline = Date.now() + grace;
-  while (left().length > 0 && Date.now() < deadline) await Bun.sleep(RECHECK);
-  signal(
-    left().flatMap((pid) => [...below(pid), pid]),
-    "SIGKILL",
-  );
+  await endOf(heldBelow(root), { answer: 0, grace });
 }
 
-/** The children before their parent. */
-function below(pid: number): number[] {
-  return descendantsOf(processes(), pid)
-    .map((process) => process.pid)
-    .reverse();
+/**
+ * What a process tree holds: the root and all below it, noted by pid and start and looked at again each time,
+ * so that what the root started is still stopped once the root has ended. A terminal gave the command
+ * its signals, so none is given to it alone.
+ */
+function heldBelow(root: ProcessIdentity): Held {
+  const roster = new Roster(startOf);
+  if (startOf(root.pid) === root.born) roster.note([root.pid]);
+  const look = () => {
+    const known = roster.note([]);
+    const all = processes();
+    return roster.note(known.flatMap((pid) => descendantsOf(all, pid).map((one) => one.pid)));
+  };
+  return {
+    left: () => look().length,
+    reach: () => {},
+    signal: (name) => signal(look(), name),
+  };
+}
+
+/** Only the command, which this process started and has not seen end: its pid is its own. */
+function heldRoot(child: Bun.Subprocess): Held {
+  return {
+    left: () => (child.exitCode === null && child.signalCode === null ? 1 : 0),
+    reach: () => {},
+    signal: (name) => child.kill(name),
+  };
+}
+
+function startOf(pid: number): string | undefined {
+  return startTimes([pid]).get(pid);
 }
 
 function signal(pids: readonly number[], name: NodeJS.Signals): void {

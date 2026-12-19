@@ -1,8 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import {
+  heldIn,
   insideOf,
   type Place,
-  Roster,
   type SessionReads,
 } from "../../src/adapters/posix/sessions.ts";
 import type { Container } from "../../src/domain/container.ts";
@@ -48,60 +48,43 @@ describe("the members of a job by their parents", () => {
   });
 });
 
-describe("what a job held, from one look to the next", () => {
-  test("a member stays after its parent ended, while it is the process that was seen", () => {
+describe("what a session holds for its stop", () => {
+  test("its groups are read again at each look, never kept", () => {
+    const { reads, put } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 11, 10, 110);
+    const held = heldIn(reads, LEADER);
+    const sent: number[] = [];
+    const kill = spyOn(process, "kill").mockImplementation(((pid: number) => {
+      sent.push(pid);
+      return true;
+    }) as typeof process.kill);
+    try {
+      held.signal("SIGTERM");
+      put(11, 10, 12, 10, 110);
+      held.signal("SIGTERM");
+    } finally {
+      kill.mockRestore();
+    }
+    expect(sent).toEqual([-10, -11, -10, -12]);
+  });
+
+  test("a member whose parent ended is still held, and counted as left", () => {
     const { reads, put, table } = machine();
     put(10, 10, 10, 1, 100);
     put(11, 10, 10, 10, 110);
     put(12, 12, 12, 11, 120);
-    const roster = new Roster();
-    expect(
-      roster
-        .look(reads, LEADER)
-        .map(({ pid }) => pid)
-        .sort(),
-    ).toEqual([10, 11, 12]);
+    const held = heldIn(reads, LEADER);
+    expect(held.left()).toBe(3);
     table.delete(11);
     put(12, 12, 12, 1, 120);
-    expect(
-      roster
-        .look(reads, LEADER)
-        .map(({ pid }) => pid)
-        .sort(),
-    ).toEqual([10, 12]);
+    expect(held.left()).toBe(2);
   });
 
-  test("a number that another process has now is forgotten", () => {
-    const { reads, put } = machine();
-    put(10, 10, 10, 1, 100);
-    put(11, 10, 10, 10, 110);
-    const roster = new Roster();
-    roster.look(reads, LEADER);
-    put(11, 99, 99, 1, 500);
-    expect(roster.look(reads, LEADER).map(({ pid }) => pid)).toEqual([10]);
-  });
-
-  test("a member that appears after the first look is added", () => {
-    const { reads, put } = machine();
-    put(10, 10, 10, 1, 100);
-    const roster = new Roster();
-    expect(roster.look(reads, LEADER).map(({ pid }) => pid)).toEqual([10]);
-    put(13, 10, 10, 10, 130);
-    expect(
-      roster
-        .look(reads, LEADER)
-        .map(({ pid }) => pid)
-        .sort(),
-    ).toEqual([10, 13]);
-  });
-
-  test("the group is read again at each look, never kept", () => {
+  test("the process that stops its own session is not counted", () => {
     const { reads, put } = machine();
     put(10, 10, 10, 1, 100);
     put(11, 10, 11, 10, 110);
-    const roster = new Roster();
-    expect(roster.groups(reads, LEADER).sort()).toEqual([10, 11]);
-    put(11, 10, 12, 10, 110);
-    expect(roster.groups(reads, LEADER).sort()).toEqual([10, 12]);
+    expect(heldIn(reads, LEADER, 10).left()).toBe(1);
   });
 });

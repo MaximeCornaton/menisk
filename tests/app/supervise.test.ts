@@ -1,7 +1,7 @@
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
-import { startTimes } from "../../src/adapters/processes.ts";
+import { launch, runningTree, startTimes } from "../../src/adapters/processes.ts";
 import { supervise } from "../../src/app/supervise.ts";
 
 setDefaultTimeout(30_000);
@@ -20,7 +20,6 @@ test.each([
     const command = {
       exited: child.exited,
       measure: () => 0,
-      forward() {},
       stop: async () => {},
       stopGroup: async () => {},
       detach() {},
@@ -47,7 +46,6 @@ test("a stop that cannot list the processes falls back to the group of the comma
   const command = {
     exited: new Promise<number | undefined>(() => {}),
     measure: () => 0,
-    forward() {},
     stop: async () => {
       calls.push("stop");
       throw new NoAnswer("no list");
@@ -68,40 +66,42 @@ test("a stop that cannot list the processes falls back to the group of the comma
   expect(said[0]).toContain("only its own group was stopped");
 });
 
-describe("a signal passed on", () => {
-  /** What the command is given, in order, when it ends by itself after the signal or not at all. */
-  async function given(endsByItself: boolean, answer: number) {
-    const calls: string[] = [];
-    const end = Promise.withResolvers<number | undefined>();
+describe("a stop asked for", () => {
+  /** What the command is asked, once, whatever the signal: the ladder is the port's. */
+  async function asked(signal: NodeJS.Signals | undefined) {
+    const calls: unknown[] = [];
     const command = {
-      exited: end.promise.then((code) => {
-        calls.push("ended");
-        return code;
-      }),
+      exited: new Promise<number | undefined>(() => {}),
       measure: () => 0,
-      forward(signal: NodeJS.Signals) {
-        calls.push(signal);
-        if (endsByItself) setTimeout(() => end.resolve(0), 20);
-      },
-      stop: async () => {
-        calls.push("stop");
-        end.resolve(143);
-      },
+      stop: async (...args: unknown[]) => void calls.push(args),
       stopGroup: async () => {},
       detach() {},
     };
-    const asked = Promise.resolve<NodeJS.Signals>("SIGINT");
-    const { end: ended } = await supervise(command, 1, asked, { answer, grace: 0, lastWait: 10 });
-    expect(ended).toBe("stopped");
+    const stopped = signal ? Promise.resolve(signal) : new Promise<NodeJS.Signals>(() => {});
+    await supervise(command, signal ? 1 : 0.0005, stopped, { answer: 7, grace: 8, lastWait: 10 });
     return calls;
   }
 
-  test("has a moment to be answered, and what the command left is stopped after it", async () => {
-    // The wait ends with the command: a minute is never waited out.
-    expect(await given(true, 60_000)).toEqual(["SIGINT", "ended", "stop"]);
+  test.each(["SIGINT", "SIGHUP", "SIGTERM"] as const)(
+    "%s is given to the one stop",
+    async (signal) => {
+      expect(await asked(signal)).toEqual([[{ answer: 7, grace: 8 }, signal]]);
+    },
+  );
+
+  test("the time limit asks for no signal", async () => {
+    expect(await asked(undefined)).toEqual([[{ answer: 7, grace: 8 }, undefined]]);
   });
 
-  test("is followed by the stop when it is not answered", async () => {
-    expect(await given(false, 10)).toEqual(["SIGINT", "stop", "ended"]);
+  // Real processes and an answer of ten minutes that nothing may wait for: no clock decides these.
+  const LONG = { answer: 600_000, grace: 5_000, lastWait: 1_000 };
+  test.each([
+    ["a TERM asked for", 1, Promise.resolve<NodeJS.Signals>("SIGTERM"), "stopped"],
+    ["the time limit", 0.0005, new Promise<NodeJS.Signals>(() => {}), "too long"],
+  ] as const)("%s waits for no answer", async (_, limit, stopped, end) => {
+    const child = launch(["/bin/sh", "-c", "exec sleep 120"], process.env);
+    const result = await supervise(runningTree(child), limit, stopped, LONG);
+    expect(result.end).toBe(end);
+    expect(startTimes([child.pid]).has(child.pid)).toBe(false);
   });
 });
