@@ -88,12 +88,12 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "No daemon",
-              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `admit(waiting, running, machine)` in `src/domain/queue.ts`. A waiting process asks again every 2 seconds.",
+              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `admit(waiting, running, machine)` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds.",
             },
             {
               hue: "orange",
               title: "Two lanes",
-              text: "Small and large jobs do not wait for each other. The lane of a job follows from the memory it needs, never from a declaration. Only the head of a lane may start, so a large job is never overtaken for ever.",
+              text: "Small and large jobs do not wait for each other. The lane of a job follows from the memory it needs, never from a declaration. A lane starts its first jobs, as many as fit together, and stops at the first that does not fit: a large job is never overtaken for ever.",
             },
             {
               hue: "green",

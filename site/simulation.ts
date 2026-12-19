@@ -64,14 +64,12 @@ export function simulate(hardware: Hardware, work = AGENTS, pause = 9): Simulati
         Object.assign(agent, { state: "waiting", since: 0, waited: 0, job });
       }
     }
-    for (;;) {
-      const started = admit(jobsThat("waiting"), jobsThat("running"), {
-        capacity,
-        pressure: "normal",
-      });
-      const agent = agents.find(({ job }) => job === started);
-      if (!agent) return;
-      Object.assign(agent, { state: "running", since: 0 });
+    const started = admit(jobsThat("waiting"), jobsThat("running"), {
+      capacity,
+      pressure: "normal",
+    });
+    for (const agent of agents) {
+      if (started.includes(agent.job)) Object.assign(agent, { state: "running", since: 0 });
     }
   }
 

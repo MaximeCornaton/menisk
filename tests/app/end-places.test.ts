@@ -53,7 +53,7 @@ function pastItsLimit(wrapper: ProcessIdentity, born = identityOf(command.pid)?.
     timeout: 1,
     queuedAt: 0,
   });
-  store.start(id, "small", 1, Date.now() - 120_000);
+  store.start(id, 1, Date.now() - 120_000);
   store.holdFor(id, { pid: command.pid, born });
 }
 
@@ -108,7 +108,7 @@ describe("a job with a container", () => {
       timeout: 1,
       queuedAt: 0,
     });
-    store.start(id, "small", 1, Date.now() - ageMs);
+    store.start(id, 1, Date.now() - ageMs);
     store.holdFor(id, KILLED);
     // The leader is the process the test started: its session is that of this test, not its own.
     store.holdContainer(id, {
