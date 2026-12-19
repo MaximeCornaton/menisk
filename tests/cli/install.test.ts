@@ -2,12 +2,18 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import {
   chmodSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { onWindows } from "../../src/adapters/system.ts";
+import { programFile } from "../../src/cli/program-words.ts";
+import { slashed } from "../words.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -21,8 +27,12 @@ beforeEach(() => {
 afterEach(() => machine.stop());
 
 const BARE_PATH = "/usr/bin:/bin";
-const menisk = (command: string, path = process.env.PATH ?? BARE_PATH) =>
-  machine.result(machine.start([process.execPath, MAIN, command], { env: { PATH: path } }));
+const menisk = async (command: string, path = process.env.PATH ?? BARE_PATH, env = {}) => {
+  const done = await machine.result(
+    machine.start([process.execPath, MAIN, command], { env: { PATH: path, ...env } }),
+  );
+  return { ...done, output: slashed(done.output), errors: slashed(done.errors) };
+};
 const claude = (text: string) => {
   mkdirSync(dirname(settings), { recursive: true });
   writeFileSync(settings, text);
@@ -36,7 +46,7 @@ describe("menisk install", () => {
     claude(`${before}\n`);
     const { output, errors, code } = await menisk(
       "install",
-      `${machine.home}/.local/bin:${BARE_PATH}`,
+      `${join(machine.home, ".local", "bin")}${delimiter}${BARE_PATH}`,
     );
     const lines = output.trim().split("\n");
     expect([errors, code, lines.length]).toEqual(["", 0, 4]);
@@ -76,16 +86,59 @@ describe("menisk install", () => {
   test("a PATH without ~/.local/bin is told how to add it, and the try uses the full name", async () => {
     claude("{}\n");
     const { output } = await menisk("install", BARE_PATH);
-    expect(output).toContain('export PATH="$HOME/.local/bin:$PATH"');
-    expect(output.trim().split("\n").at(-1)).toBe("Next: ~/.local/bin/menisk status");
+    expect(output).toContain(
+      onWindows
+        ? "Run this in PowerShell, then open a new terminal: "
+        : 'export PATH="$HOME/.local/bin:$PATH"',
+    );
+    const full = programFile(join(machine.home, ".local", "bin"), machine.home);
+    expect(slashed(output.trim().split("\n").at(-1) ?? "")).toBe(`Next: ${slashed(full)} status`);
   });
 
   test("a PATH that has it says so", async () => {
     claude("{}\n");
-    const { output } = await menisk("install", `${machine.home}/.local/bin:${BARE_PATH}`);
+    const { output } = await menisk(
+      "install",
+      `${join(machine.home, ".local", "bin")}${delimiter}${BARE_PATH}`,
+    );
     expect(output).not.toContain("PATH");
     expect(output.trim().split("\n").at(-1)).toBe("Next: menisk status");
   });
+
+  // git often sets HOME to a folder of its own: Git Bash reads $HOME from it, so the program is looked for there.
+  // `~` is the profile in PowerShell: a folder below it is told with `~`, one outside it is told whole.
+  test.skipIf(!WINDOWS)(
+    "the program is looked for in $HOME, which is not the profile, and told where it is",
+    async () => {
+      claude("{}\n");
+      const inside = join(machine.home, "githome");
+      const outside = mkdtempSync(join(tmpdir(), "menisk-githome-"));
+      try {
+        mkdirSync(inside, { recursive: true });
+        const profileFolder = join(machine.home, ".local", "bin");
+        for (const githome of [inside, outside]) {
+          const homeFolder = join(githome, ".local", "bin");
+          const env = { HOME: githome };
+          const shown = githome === inside ? "~/githome/.local/bin" : `'${slashed(homeFolder)}'`;
+          const program =
+            githome === inside
+              ? "~/githome/.local/bin/menisk.exe"
+              : `'${slashed(join(homeFolder, "menisk.exe"))}'`;
+          expect(
+            (await menisk("install", `${homeFolder}${delimiter}${BARE_PATH}`, env)).output,
+          ).toContain(`${shown} is in your PATH.`);
+          const lacking = await menisk("install", `${profileFolder}${delimiter}${BARE_PATH}`, env);
+          expect(lacking.output).toContain(`${shown} is not in your PATH`);
+          expect(lacking.output).toContain(`Try: ${program} status`);
+          expect(lacking.output).not.toContain("~/.local/bin");
+          const bye = await menisk("uninstall", BARE_PATH, env);
+          expect(bye.output).toContain(`To delete the program: Remove-Item ${program}`);
+        }
+      } finally {
+        rmSync(outside, { recursive: true, force: true });
+      }
+    },
+  );
 
   test.each([
     ["is not valid JSON", '{ "model": '],
@@ -112,7 +165,12 @@ describe("menisk install", () => {
     const { output, code } = await menisk("install");
     expect(code).toBe(0);
     expect(output).toStartWith("No coding agent was found, so no hook was added.\n");
-    expect(output).toContain("Looked for ~/.claude, ~/.codex, ~/.gemini, ~/.copilot.");
+    // Windows has no hook for the agents that do not say their shell: Claude Code alone is looked for.
+    expect(output).toContain(
+      onWindows
+        ? "Looked for ~/.claude."
+        : "Looked for ~/.claude, ~/.codex, ~/.gemini, ~/.copilot.",
+    );
     expect(readdirSync(machine.home)).not.toContain(".claude");
     expect((await menisk("--version")).output).toStartWith("menisk ");
   });
@@ -124,7 +182,7 @@ describe("menisk install", () => {
       env: { CLAUDE_CONFIG_DIR: elsewhere },
     });
     const { output } = await machine.result(asked);
-    expect(output).toStartWith(
+    expect(slashed(output)).toStartWith(
       "Added the Menisk hook to 1 coding agent.\nClaude Code: ~/config/settings.json\n",
     );
     expect(JSON.parse(readFileSync(join(elsewhere, "settings.json"), "utf8")).hooks).toBeDefined();
@@ -138,20 +196,24 @@ describe("menisk install", () => {
     expect(output).toContain("will not run");
   });
 
-  test("a folder it may not write is left alone, with what to add by hand, and the exit is 0", async () => {
-    if (process.getuid?.() === 0) return;
-    claude("{}\n");
-    chmodSync(dirname(settings), 0o500);
-    try {
-      const { output, errors, code } = await menisk("install");
-      expect([errors, code]).toEqual(["", 0]);
-      expect(output).toContain("  Left as it is, because the system refuses it (EACCES).");
-      expect(output).toContain("  To use the hook, add this to it by hand: ");
-    } finally {
-      chmodSync(dirname(settings), 0o755);
-    }
-    expect(readFileSync(settings, "utf8")).toBe("{}\n");
-  });
+  // A folder that nobody may write is a POSIX mode: chmod makes none on Windows.
+  test.skipIf(onWindows)(
+    "a folder it may not write is left alone, with what to add by hand, and the exit is 0",
+    async () => {
+      if (process.getuid?.() === 0) return;
+      claude("{}\n");
+      chmodSync(dirname(settings), 0o500);
+      try {
+        const { output, errors, code } = await menisk("install");
+        expect([errors, code]).toEqual(["", 0]);
+        expect(output).toContain("  Left as it is, because the system refuses it (EACCES).");
+        expect(output).toContain("  To use the hook, add this to it by hand: ");
+      } finally {
+        chmodSync(dirname(settings), 0o755);
+      }
+      expect(readFileSync(settings, "utf8")).toBe("{}\n");
+    },
+  );
 
   test("a ~/.claude that is a link is left alone like a settings file that is one", async () => {
     mkdirSync(join(machine.home, "dotfiles"));

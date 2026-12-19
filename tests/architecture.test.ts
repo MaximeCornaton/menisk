@@ -6,7 +6,10 @@ import { dirname, join, normalize } from "node:path";
 const SRC = join(import.meta.dir, "..", "src");
 const files = readdirSync(SRC, { recursive: true, encoding: "utf8" })
   .filter((name) => name.endsWith(".ts"))
-  .map((name) => ({ name, source: readFileSync(join(SRC, name), "utf8") }));
+  .map((raw) => ({
+    name: raw.replaceAll("\\", "/"),
+    source: readFileSync(join(SRC, raw), "utf8"),
+  }));
 
 /** What each layer may import, besides itself. The domain holds the rules and touches nothing. */
 const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
@@ -26,7 +29,9 @@ describe("architecture", () => {
         // The version has one home, read by the one file that tells it.
         expect(name).toBe("cli/version.ts");
       } else if (target.startsWith(".")) {
-        const imported = normalize(join(dirname(name), target)).split("/")[0];
+        const imported = normalize(join(dirname(name), target))
+          .replaceAll("\\", "/")
+          .split("/")[0];
         expect([layer, ...allowed.layers]).toContain(imported ?? "");
       } else {
         expect({ target, allowed: allowed.runtime }).toEqual({ target, allowed: true });
@@ -232,6 +237,12 @@ describe("architecture", () => {
       .map(({ name }) => name)
       .sort();
     expect(users).toEqual(["cli/terminal/terminal.ts"]);
+  });
+
+  // Which system this is gets read once, in adapters/system.ts, which tells the rest (platform, onWindows).
+  test.each(files)("$name does not read process.platform", ({ name, source }) => {
+    if (name === "adapters/system.ts") return;
+    expect(source).not.toMatch(/process\.platform/);
   });
 
   // A list of words that must never appear here; the list is on the machine of whoever keeps it.

@@ -60,6 +60,7 @@ export class TestMachine {
         ...process.env,
         ...SET_BY_A_JOB,
         HOME: this.home,
+        USERPROFILE: this.home,
         LOG: this.log,
         // A test never asks GitHub which version is the latest: the ones that look at it say where.
         MENISK_NO_UPDATE_CHECK: "1",
@@ -74,7 +75,7 @@ export class TestMachine {
   }
 
   menisk(...args: string[]) {
-    return this.start([MAIN, ...args]);
+    return this.start([process.execPath, "--no-env-file", MAIN, ...args]);
   }
 
   /** The program with a controlling terminal, as in a person's shell; its first line of output is its pid. */
