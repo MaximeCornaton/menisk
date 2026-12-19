@@ -23,14 +23,6 @@ export type Container = {
   born: string;
 };
 
-/**
- * The signal to give the command before the stop, if any. A TERM is not given: the TERM of the stop is it, so
- * the command hears it once, and a program that force-quits on a second TERM is not forced.
- */
-export function forwardedBefore(stop: NodeJS.Signals): NodeJS.Signals | undefined {
-  return stop === "SIGTERM" ? undefined : stop;
-}
-
 /** A command that runs, in a container or beside the queue. */
 export interface Running {
   /**

@@ -96,6 +96,8 @@ test("a TERM given to a command in a container reaches it once, so it is not for
   await machine.result(holder);
 });
 
+// The two terminal tests pass on main by design: at a terminal the wrapper never forwarded. They guard against a
+// regression there, they are not a proof of the change that made a TERM reach a command in a container once.
 test.skipIf(!HAS_TERMINAL_TOOL)(
   "a TERM given to the wrapper of a command at a terminal reaches it once, so it is not forced",
   async () => {

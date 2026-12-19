@@ -9,6 +9,14 @@ export interface Patience {
 }
 export const PATIENCE: Patience = { grace: 10_000, lastWait: 30_000 };
 
+/**
+ * The signal to give the command before the stop, if any. A TERM is not given: the TERM of the stop is it, so
+ * the command hears it once, and a program that force-quits on a second TERM is not forced.
+ */
+export function forwardedBefore(stop: NodeJS.Signals): NodeJS.Signals | undefined {
+  return stop === "SIGTERM" ? undefined : stop;
+}
+
 /** What a place belongs to: the `menisk run`, the command it started, and what its container holds. */
 export interface Alive {
   wrapper: boolean;

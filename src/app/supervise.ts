@@ -1,7 +1,7 @@
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { within } from "../adapters/within.ts";
-import { forwardedBefore, type Running } from "../domain/container.ts";
-import { PATIENCE } from "../domain/end-of-place.ts";
+import type { Running } from "../domain/container.ts";
+import { forwardedBefore, PATIENCE } from "../domain/end-of-place.ts";
 import { MINUTE } from "../domain/rule.ts";
 
 const SAMPLE = 250;
