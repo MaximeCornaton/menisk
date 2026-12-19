@@ -12,9 +12,11 @@ on:
       - install.ps1
       - .github/workflows/release.yml
       - ".github/windows/**"
-      - "src/adapters/windows/**"
-      - src/adapters/processes.ts
-      - src/app/end-places.ts
+      # The program is built from all of src, and the proofs try that program.
+      - "src/**"
+      - package.json
+      - bun.lock
+      - tsconfig.json
 
 permissions:
   contents: read

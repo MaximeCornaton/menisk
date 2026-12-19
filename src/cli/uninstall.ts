@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { AGENTS } from "../adapters/agents/here.ts";
@@ -9,7 +9,7 @@ import { uninstallHook } from "../app/uninstall-hook.ts";
 import { noArguments } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { copyKept, hookLine, leftAsIs } from "./hook-words.ts";
-import { deleteCopies, deleteData, deleteProgram } from "./program-words.ts";
+import { deleteCopies, deleteData, deleteProgram, LEFTOVER } from "./program-words.ts";
 import { b, type Doc, type Fact, type Report, v } from "./terminal/blocks.ts";
 
 export const UNINSTALL_HELP: HelpEntry = {
@@ -33,8 +33,14 @@ export function uninstall(args: string[], agents: readonly Agent[] = AGENTS): Re
   );
   const home = homedir();
   const bin = join(programHome(process.env, home), ".local", "bin");
-  return { doc: uninstallDoc(results, kept, deleteProgram(bin, home)) };
+  return {
+    doc: uninstallDoc(results, kept, deleteProgram(bin, home, undefined, leftoversIn(bin))),
+  };
 }
+
+/** The copies of the program that an update moved aside and could not delete. */
+const leftoversIn = (folder: string): string[] =>
+  existsSync(folder) ? readdirSync(folder).filter((name) => LEFTOVER.test(name)) : [];
 
 const agentsOf = (count: number) => `${count} coding agent${count === 1 ? "" : "s"}`;
 

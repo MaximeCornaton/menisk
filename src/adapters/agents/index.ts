@@ -1,3 +1,4 @@
+import type { Dialect } from "../../domain/dialect.ts";
 import type { Agent, Question } from "./agent.ts";
 import { CLAUDE_CODE } from "./claude.ts";
 import { CODEX } from "./codex.ts";
@@ -7,9 +8,9 @@ import { GEMINI } from "./gemini.ts";
 export type { Agent } from "./agent.ts";
 export { hooksFile } from "./agent.ts";
 
-/** The agents a system can set up: on Windows, those whose hook line runs there. Pure: the system is told. */
-export const forSystem = (agents: readonly Agent[], platform: string): readonly Agent[] =>
-  agents.filter((agent) => platform !== "win32" || agent.runsShOnWindows);
+/** The agents a system can set up: where the hook line is not read by `sh`, those whose hook line runs there anyway. Pure: the dialect is told. */
+export const forSystem = (agents: readonly Agent[], { shellHooks }: Dialect): readonly Agent[] =>
+  agents.filter((agent) => shellHooks || agent.runsShOnWindows);
 
 /** One line for each agent: a new one is a file of this folder, and its line here. */
 export const EVERY_AGENT: readonly Agent[] = [CLAUDE_CODE, CODEX, GEMINI, COPILOT];

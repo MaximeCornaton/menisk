@@ -295,3 +295,52 @@ describe("deleteHookFile", () => {
     expect(files()).toEqual(["settings.json"]);
   });
 });
+
+// ReFS, FAT and some network shares have no hard links: every step that links must still leave a settings file.
+describe("on a file system without hard links", () => {
+  const refuse = () => {
+    throw Object.assign(new Error("not supported"), { code: "EPERM" });
+  };
+
+  test("the new file is copied into place, and the old one is kept as a copy", () => {
+    claude('{\n  "model": "sonnet"\n}\n');
+    const { file } = readable();
+    const written = writeHookFile(path, { model: "sonnet", hooks: {} }, file, refuse);
+    expect(written.kind).toBe("written");
+    expect(readFileSync(path, "utf8")).toBe('{\n  "model": "sonnet",\n  "hooks": {}\n}\n');
+    expect(files()).toHaveLength(2);
+  });
+
+  test("a file that was written meanwhile is put back whole, and settings.json is never missing", () => {
+    claude('{"a":1}');
+    const { file } = readable();
+    writeFileSync(path, '{"a":1,"mine":true}');
+    expect(writeHookFile(path, { a: 2 }, file, refuse)).toEqual({ kind: "moved" });
+    expect(readFileSync(path, "utf8")).toBe('{"a":1,"mine":true}');
+    expect(files()).toEqual(["settings.json"]);
+  });
+
+  test("a file that appeared at the place is still not replaced", () => {
+    claude('{"a":1}');
+    const { file } = readable();
+    // Moved aside by the write, then a file of the person's lands where it was: the copy must not overwrite it.
+    const racing = (from: string, to: string) => {
+      writeFileSync(to, '{"person":true}');
+      refuse();
+      throw new Error(`unreachable ${from}`);
+    };
+    expect(writeHookFile(path, { a: 2 }, file, racing)).toEqual({ kind: "moved" });
+    expect(readFileSync(path, "utf8")).toBe('{"person":true}');
+  });
+
+  test("a deleted file that changed meanwhile goes back whole", () => {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(path, '{"version":1}');
+    const found = readHookFile(path);
+    if (found.kind !== "readable" || !found.file) throw new Error("not readable");
+    writeFileSync(path, '{"version":1,"mine":true}');
+    expect(deleteHookFile(path, found.file, folder, refuse)).toEqual({ kind: "moved" });
+    expect(readFileSync(path, "utf8")).toBe('{"version":1,"mine":true}');
+    expect(files()).toEqual(["settings.json"]);
+  });
+});

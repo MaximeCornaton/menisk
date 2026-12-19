@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { programHome } from "../../src/adapters/program-home.ts";
+import { posixDialect, windowsDialect } from "../../src/domain/dialect.ts";
 
 // The order of Git Bash for $HOME: HOME, else HOMEDRIVE and HOMEPATH when that folder exists, else the profile.
 let root: string;
@@ -22,11 +23,13 @@ const networkHome = (folder: string) => ({
 });
 
 test("HOME, when it is set, even when a network home exists", () => {
-  expect(programHome({ HOME: "githome", ...networkHome(network) }, PROFILE, true)).toBe("githome");
+  expect(programHome({ HOME: "githome", ...networkHome(network) }, PROFILE, windowsDialect)).toBe(
+    "githome",
+  );
 });
 
 test("the network home, when HOME is not set and the folder exists", () => {
-  expect(programHome(networkHome(network), PROFILE, true)).toBe(
+  expect(programHome(networkHome(network), PROFILE, windowsDialect)).toBe(
     `${dirname(network)}/${basename(network)}`,
   );
 });
@@ -37,9 +40,11 @@ test.each([
   ["a path without a drive", () => ({ HOMEPATH: "/network" })],
   ["nothing", () => ({})],
 ])("the profile, when HOME is not set and the network home is %s", (_, env) => {
-  expect(programHome(env(), PROFILE, true)).toBe(PROFILE);
+  expect(programHome(env(), PROFILE, windowsDialect)).toBe(PROFILE);
 });
 
 test("the home that is asked for, off Windows, whatever the environment says", () => {
-  expect(programHome({ HOME: "githome", ...networkHome(network) }, PROFILE, false)).toBe(PROFILE);
+  expect(programHome({ HOME: "githome", ...networkHome(network) }, PROFILE, posixDialect)).toBe(
+    PROFILE,
+  );
 });

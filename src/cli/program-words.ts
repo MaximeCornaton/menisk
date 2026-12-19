@@ -30,8 +30,22 @@ export function isInPath(
 export const programFile = (folder: string, home: string, dialect: Dialect = here) =>
   dialect.typed(join(folder, dialect.program), home);
 
-export const deleteProgram = (folder: string, home: string, dialect: Dialect = here) =>
-  dialect.remove([programFile(folder, home, dialect)]);
+/**
+ * The program, and the copies an update moved aside (a running program cannot be overwritten, only renamed; a
+ * copy still running when the install ended is deleted by the next one). `leftovers` are their file names.
+ */
+export const deleteProgram = (
+  folder: string,
+  home: string,
+  dialect: Dialect = here,
+  leftovers: readonly string[] = [],
+) =>
+  dialect.remove(
+    [dialect.program, ...leftovers].map((name) => dialect.typed(join(folder, name), home)),
+  );
+
+/** The files an update of the program leaves in its folder, by the name install.ps1 gives them. */
+export const LEFTOVER = /^\.menisk-old-[0-9a-f]+\.exe$/;
 
 export const deleteData = here.removeData;
 

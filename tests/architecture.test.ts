@@ -255,7 +255,10 @@ describe("architecture", () => {
   test.each(files.filter(({ name }) => !name.startsWith("adapters/")))(
     "$name does not branch on the system",
     ({ source }) => {
-      expect(source).not.toMatch(/\bonWindows\b|\bplatform\b\s*===/);
+      // No import of the platform (the constant or `os.platform`), no comparison, no call, no `"win32"`.
+      expect(source).not.toMatch(
+        /\bonWindows\b|process\.platform|\bplatform\s*(===|!==|\()|import[^;]*\bplatform\b[^;]*from|["']win32["']/s,
+      );
     },
   );
 

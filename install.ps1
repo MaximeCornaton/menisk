@@ -21,8 +21,13 @@
   # A native program writing to stderr is an error of PowerShell 5.1 under 'Stop': only its exit code counts here.
   function Invoke-Native($Program, $Arguments) {
     $ErrorActionPreference = 'Continue'
-    $output = & $Program @Arguments 2>$null
-    [pscustomobject]@{ Code = $LASTEXITCODE; Output = $output }
+    try {
+      $output = & $Program @Arguments 2>$null
+      [pscustomobject]@{ Code = $LASTEXITCODE; Output = $output }
+    } catch {
+      # A file that is not a program of this system is not run: it is a program that does not run.
+      [pscustomobject]@{ Code = -1; Output = $null }
+    }
   }
 
   function Get-Download($Url, $Path) {
@@ -67,6 +72,19 @@
     (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant()
   }
 
+  # What an install that was stopped (a power cut, a closed window) can leave in the folder of the program: the
+  # program moved aside and not put back, work folders, asides that could not be deleted. The program comes back
+  # first, so a person is never left without one; the rest is deleted, and a program that runs is kept by its lock.
+  function Restore-Interrupted($Dir, $Target) {
+    $asides = @(Get-ChildItem -LiteralPath $Dir -Filter '.menisk-old-*.exe' -Force | Sort-Object LastWriteTimeUtc -Descending)
+    if (-not (Test-Path -LiteralPath $Target) -and $asides.Count -gt 0) {
+      Move-Item -LiteralPath $asides[0].FullName -Destination $Target
+      $asides = @($asides | Select-Object -Skip 1)
+    }
+    $asides | Remove-Item -Force -ErrorAction SilentlyContinue
+    Get-ChildItem -LiteralPath $Dir -Filter '.menisk.*' -Directory -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+  }
+
   function Install-Menisk {
     $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
     if ($cpu -ne 'AMD64') { Stop-Install "there is no program for Windows on ${cpu}: Menisk runs on Windows x64" }
@@ -78,6 +96,7 @@
     $target = Join-Path $dir 'menisk.exe'
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     if (Test-Path -LiteralPath $target -PathType Container) { Stop-Install "$target is a folder: move it away, then run this again" }
+    Restore-Interrupted $dir $target
     $work = Join-Path $dir ".menisk.$([guid]::NewGuid().ToString('N').Substring(0, 8))"
     New-Item -ItemType Directory -Path $work | Out-Null
     try {
@@ -103,8 +122,10 @@
       try {
         Move-Item -LiteralPath $program -Destination $target
       } catch {
+        $reason = $_.Exception.Message
         if ($aside) { Move-Item -LiteralPath $aside -Destination $target -ErrorAction SilentlyContinue }
-        Stop-Install "could not place $target ($($_.Exception.Message)). The program that was there is kept"
+        $kept = if (-not $aside) { 'Nothing was there before' } elseif (Test-Path -LiteralPath $target) { 'The program that was there is back' } else { "The program that was there is in $aside" }
+        Stop-Install "could not place $target ($reason). $kept"
       }
       # The one that ran may still run: what cannot be deleted now is deleted by the next install.
       Get-ChildItem -LiteralPath $dir -Filter '.menisk-old-*.exe' -Force | Remove-Item -Force -ErrorAction SilentlyContinue

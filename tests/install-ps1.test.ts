@@ -1,9 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { programHome } from "../src/adapters/program-home.ts";
+import { windowsDialect } from "../src/domain/dialect.ts";
 
 // install.ps1 is run as a person runs it, as text given to iex, by the PowerShell of this machine: Windows only.
 const shell = process.platform === "win32" ? (Bun.which("pwsh") ?? Bun.which("powershell")) : null;
@@ -120,7 +129,7 @@ describe.skipIf(!shell)("install.ps1, given to iex", () => {
           }
         : given;
     await iex({ MENISK_BASE_URL: release(), ...env });
-    const home = programHome(environment(env), profile, true);
+    const home = programHome(environment(env), profile, windowsDialect);
     expect(existsSync(join(home, ".local", "bin"))).toBe(true);
     for (const other of [profile, githome, network].filter((folder) => folder !== home))
       expect(existsSync(join(other, ".local"))).toBe(false);
@@ -155,4 +164,91 @@ describe.skipIf(!shell)("install.ps1, given to iex", () => {
       }
     },
   );
+
+  describe("when it fails, or was interrupted", () => {
+    const bin = () => join(githome, ".local", "bin");
+    const placedProgram = () => join(bin(), "menisk.exe");
+
+    /** Runs the script as a person does, and tells what it said when it stopped. */
+    async function says(env: Record<string, string | undefined>) {
+      const child = Bun.spawn(
+        [
+          shell ?? "",
+          "-NoProfile",
+          "-Command",
+          "try { Get-Content -Raw -LiteralPath $env:SCRIPT | Invoke-Expression; 'ok' } catch { $_.Exception.Message }",
+        ],
+        { env: environment(env), stdout: "pipe", stderr: "pipe" },
+      );
+      const [output] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+      return output.trim().split("\n").at(-1) ?? "";
+    }
+
+    /** A release whose file is `content`, listed as `listed` (the real hash when it is not given). */
+    function published(content: string | Buffer, listed?: string) {
+      const served = join(root, "served-by-test");
+      mkdirSync(served, { recursive: true });
+      writeFileSync(join(served, "menisk-windows-x64.exe"), content);
+      const hash = listed ?? new Bun.CryptoHasher("sha256").update(content).digest("hex");
+      writeFileSync(join(served, "SHA256SUMS"), `${hash}  menisk-windows-x64.exe\n`);
+      return pathToFileURL(served).href;
+    }
+
+    test("a checksum that is not the published one installs nothing and keeps the old program", async () => {
+      mkdirSync(bin(), { recursive: true });
+      writeFileSync(placedProgram(), "old");
+      const message = await says({ MENISK_BASE_URL: published("a program", "f".repeat(64)) });
+      expect(message).toContain("checksum of menisk-windows-x64.exe is not the one published");
+      expect(readFileSync(placedProgram(), "utf8")).toBe("old");
+      expect(readdirSync(bin())).toEqual(["menisk.exe"]);
+    });
+
+    test("a program that SHA256SUMS does not list installs nothing", async () => {
+      const url = published("a program");
+      writeFileSync(join(root, "served-by-test", "SHA256SUMS"), "");
+      expect(await says({ MENISK_BASE_URL: url })).toContain(
+        "SHA256SUMS does not list menisk-windows-x64.exe",
+      );
+      expect(existsSync(placedProgram())).toBe(false);
+    });
+
+    test("a program that does not run here installs nothing", async () => {
+      const message = await says({ MENISK_BASE_URL: published("this is not an executable") });
+      expect(message).toContain("does not run on this system: nothing was installed");
+      expect(existsSync(placedProgram())).toBe(false);
+      expect(readdirSync(bin())).toEqual([]);
+    });
+
+    test("a folder where the program goes stops it before anything is replaced", async () => {
+      mkdirSync(placedProgram(), { recursive: true });
+      const message = await says({ MENISK_BASE_URL: published("x") });
+      expect(message).toContain("is a folder");
+      expect(readdirSync(bin())).toEqual(["menisk.exe"]);
+    });
+
+    test("an update moves the old program aside, places the new one and deletes the aside", async () => {
+      mkdirSync(bin(), { recursive: true });
+      writeFileSync(placedProgram(), "the old program");
+      const message = await says({ MENISK_BASE_URL: await program(join(root, "stub")) });
+      expect(message).toBe("ok");
+      expect(readdirSync(bin())).toEqual(["menisk.exe"]);
+      expect(readFileSync(placedProgram()).length).toBeGreaterThan("the old program".length);
+    });
+
+    test("an install that was cut puts the program back, and clears the work folders and asides", async () => {
+      mkdirSync(bin(), { recursive: true });
+      // The program was moved aside, and the new one never came: a program must be back whatever happens next.
+      writeFileSync(join(bin(), ".menisk-old-00000001.exe"), "the program of the person");
+      writeFileSync(join(bin(), ".menisk-old-00000002.exe"), "an older aside");
+      mkdirSync(join(bin(), ".menisk.deadbeef"));
+      writeFileSync(join(bin(), ".menisk.deadbeef", "menisk.exe"), "half a download");
+      // The release fails, so what is left is what the start put right.
+      await says({ MENISK_BASE_URL: published("a program", "f".repeat(64)) });
+      expect(readdirSync(bin())).toEqual(["menisk.exe"]);
+      expect(readFileSync(placedProgram(), "utf8")).not.toBe("half a download");
+      expect(["the program of the person", "an older aside"]).toContain(
+        readFileSync(placedProgram(), "utf8"),
+      );
+    });
+  });
 });

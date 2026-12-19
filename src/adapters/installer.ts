@@ -3,7 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { programHome } from "./program-home.ts";
 import { ReleaseError } from "./release.ts";
-import { onWindows } from "./system.ts";
+import { dialect, onWindows } from "./system.ts";
 
 /**
  * The one installer of this system, which is also what a stranger runs the first time. Menisk downloads,
@@ -23,9 +23,9 @@ export interface Installer {
 
 const linesOf = (script: string) => script.trimEnd().split("\n");
 
-const SHELL_SCRIPT: Installer = {
+export const SHELL_SCRIPT: Installer = {
   asset: "install.sh",
-  placed: () => join(homedir(), ".local", "bin", "menisk"),
+  placed: () => join(homedir(), ".local", "bin", dialect.program),
   // What install.sh is: its first line and its last.
   isScript: (script) => {
     const lines = linesOf(script);
@@ -41,9 +41,9 @@ const SHELL_SCRIPT: Installer = {
 };
 
 /** What install.ps1 is: its first line, the block that ends it, and the line that starts the block. */
-const POWERSHELL_SCRIPT: Installer = {
+export const POWERSHELL_SCRIPT: Installer = {
   asset: "install.ps1",
-  placed: () => join(programHome(process.env, homedir()), ".local", "bin", "menisk.exe"),
+  placed: () => join(programHome(process.env, homedir()), ".local", "bin", dialect.program),
   isScript: (script) => {
     const lines = linesOf(script);
     return (
@@ -71,7 +71,7 @@ const POWERSHELL_SCRIPT: Installer = {
   },
 };
 
-const checked = (installer: Installer): Installer => ({
+export const checked = (installer: Installer): Installer => ({
   ...installer,
   run: (script) => {
     if (!installer.isScript(script))

@@ -4,6 +4,17 @@ import { below } from "./folder.ts";
 export interface Dialect {
   /** The file name of the program. */
   program: string;
+  /** Whether the hook line of any agent is read by a shell with `sh` syntax here (else only agents that say they run one). */
+  shellHooks: boolean;
+  /**
+   * The home that the shell of the hook reads as `$HOME`, which is where the program goes: `home` is the home of the
+   * person, `exists` tells whether a folder is there. Pure: the caller reads the disk.
+   */
+  hookHome(
+    env: Readonly<Record<string, string | undefined>>,
+    home: string,
+    exists: (folder: string) => boolean,
+  ): string;
   /** One word for the shell of the person, whatever the path holds (a space in the folder of an agent). */
   quote(path: string): string;
   /** The part of `path` below `folder`, from its separator on, or undefined: one rule for every place that tells a path as `~`. */
@@ -22,6 +33,8 @@ const doubled = (text: string): string => `'${text.replaceAll("'", "''")}'`;
 
 export const posixDialect: Dialect = {
   program: "menisk",
+  shellHooks: true,
+  hookHome: (_, home) => home,
   quote: (path) => `'${path.replaceAll("'", "'\\''")}'`,
   below: (path, folder) => below(path, folder, false),
   typed(path, home) {
@@ -61,6 +74,15 @@ export function pathCommand(folder: string, profile: string | undefined): string
 
 export const windowsDialect: Dialect = {
   program: "menisk.exe",
+  shellHooks: false,
+  // Git Bash takes HOME from the environment when it is set (git often sets it to a folder of its own), else
+  // %HOMEDRIVE%%HOMEPATH% when that folder exists (a network home), else the profile. install.ps1 follows the same
+  // order: tests/install-ps1.test.ts holds the two together.
+  hookHome(env, home, exists) {
+    if (env.HOME) return env.HOME;
+    const network = env.HOMEDRIVE && env.HOMEPATH ? `${env.HOMEDRIVE}${env.HOMEPATH}` : "";
+    return network && exists(network) ? network : home;
+  },
   quote: doubled,
   below: (path, folder) => below(path, folder, true),
   typed(path, home) {
