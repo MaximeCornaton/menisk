@@ -32,7 +32,7 @@ describe("the threads of the live screen", () => {
         class: klass,
         outcome: "passed" as const,
         ran: 1000,
-        at: screen.now - at * 1000,
+        at: screen.view.now - at * 1000,
       })),
     };
     const lines = shown([many]).split("\n");
@@ -43,8 +43,8 @@ describe("the threads of the live screen", () => {
 
   test("says what waits with its place, and for the first that does not fit what it waits for", () => {
     const text = shown([mobile]);
-    expect(text).toContain("type-check 1st, when 2.5 GB more are free");
-    expect(text).toContain("tests x2 2nd");
+    expect(text).toContain("type-check 1st, when one of the 3 ends");
+    expect(text).toContain("tests x2 3rd, 4th");
   });
 
   test("counts what does not fit under next, and invents no step", () => {
@@ -59,13 +59,13 @@ describe("the threads of the live screen", () => {
     };
     const text = shown([flood]);
     expect(text).toContain("+2 more");
-    expect(text).not.toContain("d ");
+    expect(text).not.toMatch(/○ d/);
   });
 
   test("says a session waits for the person, with its time, only when the agent said so", () => {
     expect(shown([blog])).toContain("waits for you 4m 00s");
     expect(shown([{ ...blog, state: undefined }])).not.toContain("waits for you");
-    expect(shown([{ ...blog, state: { is: "working", since: screen.now } }])).not.toContain(
+    expect(shown([{ ...blog, state: { is: "working", since: screen.view.now } }])).not.toContain(
       "waits for you",
     );
   });
@@ -74,7 +74,7 @@ describe("the threads of the live screen", () => {
     const text = shown([shop], 76);
     expect(text).toContain("done  ✓ tests x2 41s");
     expect(text).toContain("now   ● type-check 26s");
-    expect(text).toContain("next  ○ build 3rd");
+    expect(text).toContain("next  ○ deploy 2nd");
   });
 
   test("says how many sessions are hidden", () => {
@@ -100,5 +100,51 @@ describe("the threads of the live screen", () => {
     const text = piped(threadsDoc(screen));
     expect(text).toContain("10, done: ");
     expect(text).not.toContain("✓");
+  });
+
+  test("a grouped line says every place it covers, in the order they are served", () => {
+    const job = mobile.waiting[0] as SessionView["waiting"][number];
+    const waiting = [2, 5, 6, 7, 9].map((place, at) => ({ ...job, pid: 70 + at, place }));
+    expect(shown([{ ...mobile, waiting }])).toContain("type-check x5 2nd, 5th to 7th, 9th");
+  });
+
+  test("a job left behind says so, and is not grouped with one that runs", () => {
+    const job = shop.running[0] as SessionView["running"][number];
+    const text = shown([
+      {
+        ...shop,
+        running: [
+          { ...job, leftBehind: true },
+          { ...job, pid: 90, leftBehind: false },
+        ],
+      },
+    ]);
+    expect(text).toContain("type-check 26s left behind, to be stopped");
+    expect(text).toContain("type-check 26s");
+    expect(text.match(/type-check x2/)).toBeNull();
+  });
+
+  test("the bar counts what admit counts, the memory each job is expected to need", () => {
+    const text = shown([shop]);
+    expect(text).toContain("type-check ~4.0 GB, 4.5 GB in use");
+    // 10 GB for large jobs, less 4 + 2 + 3 expected: 1 GB, whatever the jobs use.
+    expect(text).toContain("1.0 GB free");
+  });
+
+  test("the fixture is a state the queue can be in", () => {
+    const { status } = screen.view;
+    const large = status.lanes.find((lane) => lane.lane === "large");
+    expect(large?.running.length).toBeLessThanOrEqual(status.capacity.large.jobs);
+    const expected = (large?.running ?? []).reduce((sum, one) => sum + one.estimate, 0);
+    expect(expected).toBeLessThanOrEqual(status.capacity.large.memory);
+    for (const lane of status.lanes) {
+      const places = screen.sessions.flatMap((one) =>
+        one.waiting.filter((job) => job.lane === lane.lane).map((job) => job.place),
+      );
+      expect(new Set(places).size).toBe(places.length);
+      expect(places.length).toBe(lane.waiting.length);
+    }
+    const waiting = status.lanes.reduce((sum, lane) => sum + lane.waiting.length, 0);
+    expect(shown(screen.sessions)).toContain(`${waiting} waiting`);
   });
 });

@@ -134,13 +134,22 @@ describe("a job that arrives behind others that have not asked yet", () => {
     const { turn, started, said } = await arriveBehind([4, 4], 3);
     expect(turn).toEqual({ outcome: "stopped" });
     expect(started).toEqual([]);
-    expect(said).toMatchObject([{ place: 3, of: 3, lane: "large", cost: 3 }]);
+    // The same figure admit weighs it by: 4 + 4 + 3 against the 10 GB of the lane.
+    expect(said).toMatchObject([
+      { place: 3, of: 3, lane: "large", cost: 3, reason: { why: "memory", gb: 1 } },
+    ]);
   });
 
   test("waits when the machine is short of memory", async () => {
     const { turn, said } = await arriveBehind([4], 3, "warning");
     expect(turn).toEqual({ outcome: "stopped" });
-    expect(said).toMatchObject([{ place: 2, of: 2, short: true }]);
+    expect(said).toMatchObject([{ place: 2, of: 2, reason: { why: "short of memory" } }]);
+  });
+
+  test("waits for the job that starts first when the machine is out of memory", async () => {
+    const { turn, said } = await arriveBehind([4], 3, "critical");
+    expect(turn).toEqual({ outcome: "stopped" });
+    expect(said).toMatchObject([{ place: 2, of: 2, reason: { why: "out of memory" } }]);
   });
 });
 

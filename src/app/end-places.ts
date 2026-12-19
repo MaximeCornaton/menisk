@@ -60,17 +60,27 @@ export function watchContainers(
   return held;
 }
 
-/** The jobs whose place has ended, by id. Reads only: for who looks and frees nothing. */
-export function endedPlaces(store: QueueStore, held: Held = new Map()): Set<number> {
-  const now = Date.now();
-  return new Set(
-    followed(store, held).flatMap(({ job, alive }) => (isFree(job, alive, now) ? [job.id] : [])),
-  );
+/**
+ * The jobs whose place has ended, and those left behind (a command that outlived its limit and its
+ * `menisk run`), by id, at `now`. Reads only: for who looks, and for the sweep that frees the first.
+ */
+export function placesAt(
+  store: QueueStore,
+  held: Held = new Map(),
+  now = Date.now(),
+): { ended: Set<number>; leftBehind: Set<number> } {
+  const jobs = followed(store, held);
+  const idsWhere = (test: (job: StoredJob, alive: Alive) => boolean) =>
+    new Set(jobs.filter(({ job, alive }) => test(job, alive)).map(({ job }) => job.id));
+  return {
+    ended: idsWhere((job, alive) => isFree(job, alive, now)),
+    leftBehind: idsWhere((job, alive) => isLeftBehind(job, alive, now)),
+  };
 }
 
 /** Frees the places that have ended, in the transaction that gives them to others. */
 export function freePlaces(store: QueueStore, held: Held = new Map()): void {
-  for (const id of endedPlaces(store, held)) store.remove(id);
+  for (const id of placesAt(store, held).ended) store.remove(id);
   store.forgetOrphanContainers();
 }
 

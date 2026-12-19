@@ -10,8 +10,9 @@ export function openDatabase(path: string, schema: string): Database {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     db = new Database(path, { strict: true });
     db.run("pragma busy_timeout = 10000");
-    // Exclusive from the start: a lock that has to grow may fail at once instead of waiting. The switch
-    // to the WAL journal is such a lock, so the first two jobs of a new machine could not both open it.
+    // Exclusive from the start: a lock that has to grow may fail at once instead of waiting, so the first two
+    // jobs of a new machine could not both create the schema. The journal is the default one, a file beside the
+    // database and not WAL: a reader holds a shared lock for the length of its transaction and a writer waits for it.
     db.transaction(() => db?.run(schema)).exclusive();
     return db;
   } catch (error) {

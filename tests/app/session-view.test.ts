@@ -41,12 +41,19 @@ const group = (
   large: QueueStatus["lanes"][number],
   open: Record<number, SessionFacts> = {},
   recent: Record<number, FinishedStep[]> = {},
+  leftBehind: number[] = [],
+  small: QueueStatus["lanes"][number] = { lane: "small", running: [], waiting: [] },
 ) =>
   groupBySession(
-    status(large),
+    {
+      hardware: { memory: 16, cores: 4 },
+      status: { ...status(large), lanes: [small, large] },
+      reasons: new Map(),
+      now: NOW,
+      leftBehind: new Set(leftBehind),
+      finished: new Map(Object.entries(recent).map(([pid, steps]) => [Number(pid), steps])),
+    },
     new Map(Object.entries(open).map(([pid, facts]) => [Number(pid), facts])),
-    new Map(Object.entries(recent).map(([pid, steps]) => [Number(pid), steps])),
-    NOW,
   );
 
 describe("the sessions of a reading", () => {
@@ -94,5 +101,39 @@ describe("the sessions of a reading", () => {
       { 10: { pid: 10, name: "shop", state: { is: "waits", since: NOW - 60_000 } } },
     );
     expect(session).toMatchObject({ name: "shop", state: { is: "waits" } });
+  });
+
+  test("what waits is in the order it is served, the lanes side by side, small first", () => {
+    const [session] = group(
+      {
+        lane: "large",
+        running: [],
+        waiting: [waiting(1, 10, 1_000), waiting(2, 10, 9_000), waiting(3, 10, 5_000)],
+      },
+      {},
+      {},
+      [],
+      { lane: "small", running: [], waiting: [waiting(4, 10, 2_000), waiting(5, 10, 3_000)] },
+    );
+    expect(session?.waiting.map((job) => [job.pid, job.lane, job.place])).toEqual([
+      [4, "small", 1],
+      [1, "large", 1],
+      [5, "small", 2],
+      [2, "large", 2],
+      [3, "large", 3],
+    ]);
+  });
+
+  test("a job that runs on after its run, past its limit, is marked and the others are not", () => {
+    const [session] = group(
+      { lane: "large", running: [running(1, 10, 5_000), running(2, 10, 4_000)], waiting: [] },
+      {},
+      {},
+      [2],
+    );
+    expect(session?.running.map((job) => [job.pid, job.leftBehind])).toEqual([
+      [1, false],
+      [2, true],
+    ]);
   });
 });

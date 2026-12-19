@@ -1,6 +1,10 @@
 """Runs a command on a pseudo-terminal of a given size, as a person's own terminal would.
 
-Usage: screen.py ROWS COLUMNS program [argument...]
+Usage: screen.py [--hangup] ROWS COLUMNS program [argument...]
+
+With --hangup, the terminal is closed as soon as the program has written something, as when a window is closed
+or a remote session drops, and this runner ends at once, after saying which process the program is (`program=PID`). It says nothing of how
+the program ended.
 
 The program is left to init, so that no coding agent is among its ancestors even when the tests themselves run
 under one. A small shell around it tells, once it ends, whether it put the terminal settings back (`modes=restored`
@@ -12,10 +16,12 @@ import os
 import pty
 import select
 import struct
+import subprocess
 import sys
 import termios
 
-rows, columns, *program = sys.argv[1:]
+hangup = sys.argv[1] == "--hangup"
+rows, columns, *program = sys.argv[2 if hangup else 1 :]
 master, slave = pty.openpty()
 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", int(rows), int(columns), 0, 0))
 reader, writer = os.pipe()
@@ -39,7 +45,8 @@ if os.fork() == 0:
 os.close(slave)
 os.close(writer)
 os.wait()
-sys.stdout.write(os.read(reader, 64).decode())
+shell = os.read(reader, 64).decode()
+sys.stdout.write(shell)
 sys.stdout.flush()
 typing = True
 while True:
@@ -52,6 +59,12 @@ while True:
         if not data:
             break
         os.write(1, data)
+        if hangup:
+            # Says which process the program is (the shell holds it as its child) before nothing can tell.
+            child = subprocess.run(["pgrep", "-P", shell.strip()], capture_output=True, text=True).stdout.split()
+            print(f"program={child[0] if child else 0}", flush=True)
+            os.close(master)
+            sys.exit(0)
     if 0 in ready:
         data = os.read(0, 4096)
         if data:

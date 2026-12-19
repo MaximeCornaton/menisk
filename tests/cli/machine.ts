@@ -88,11 +88,18 @@ export class TestMachine {
    * first line of output is the pid of its shell, the last two say whether it put the terminal settings back and
    * how it ended. `CLAUDE_PID` is cleared: the tests may run under that agent.
    */
-  onScreen(args: string[], { rows = 30, columns = 100, env = {} as Record<string, string> } = {}) {
-    return this.start(["python3", SCREEN, String(rows), String(columns), "bun", MAIN, ...args], {
-      input: "typed",
-      env: { CLAUDE_PID: undefined as unknown as string, TERM: "xterm-256color", ...env },
-    });
+  onScreen(
+    args: string[],
+    { rows = 30, columns = 100, env = {} as Record<string, string>, hangup = false } = {},
+  ) {
+    const size = [String(rows), String(columns)];
+    return this.start(
+      ["python3", SCREEN, ...(hangup ? ["--hangup"] : []), ...size, "bun", MAIN, ...args],
+      {
+        input: "typed",
+        env: { CLAUDE_PID: undefined as unknown as string, TERM: "xterm-256color", ...env },
+      },
+    );
   }
 
   /** Reads the queue as it is now, for what the program does not say. */

@@ -15,14 +15,11 @@ Check that it works:
     $ menisk --version
     menisk 0.3.0
     $ menisk status
-    Idle. Nothing runs and nothing waits.  16.0 GB, 10 cores
+    Idle. Nothing runs and nothing waits.
 
-      ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
-      10.0 GB free                                    small 0.0 GB of 2.4 GB
+    Small jobs  up to 10 at once, 3.0 GB together
 
-    q to leave
-
-`status` is a live screen at a terminal: press `q` to leave.
+    Large jobs  up to 3 at once, 10.0 GB together
 
 Menisk works on macOS (Apple silicon or Intel) and Linux (x64 or arm64).
 
@@ -69,7 +66,7 @@ An agent is hooked only when its folder exists. Without any agent, the hook is s
 | Command                             | It answers                                                             |
 | ----------------------------------- | ---------------------------------------------------------------------- |
 | `menisk run -- pnpm type-check`     | Runs the command when there is room.                                   |
-| `menisk status`                     | What runs and what waits, in the order it will be served. Live at a terminal. |
+| `menisk status`                     | What runs and what waits, in the order it will be served. `--live` opens a live screen. |
 | `menisk explain -- pnpm type-check` | Its class and the memory it needs. Runs nothing.                       |
 | `menisk history --days 3`           | What the queue did: waits, run times, estimates.                       |
 | `menisk tokens --by agent`          | Where the tokens of Claude Code went.                                  |
@@ -101,35 +98,39 @@ When you need to, `menisk run` takes these options:
 
 ### See what runs
 
-At a terminal, `menisk status` is a live screen. It reads the queue again every second, by session: for each one, what it did lately (done), what runs for it (now) and what waits for it (next).
+`menisk status --live` opens a live screen. It reads the queue again every second, by session: for each one, what it did lately (done), what runs for it (now) and what waits for it (next). `menisk status` alone prints once, the lanes, and ends.
 
-    $ menisk status
-    3 running, 3 waiting.  16.0 GB, 10 cores
+    $ menisk status --live
+    4 running, 4 waiting.  16.0 GB, 10 cores
 
-      ██████████████████████▓▓▓▓▓▓▓▓▓▓▓▓▓▓██████████░░░░░░░░░░░░░░
-      type-check 4.5 GB     tests 3.0 GB  lint 2.0 GB  0.5 GB free  small 0.0 GB of 2.4 GB
+      ██████████████████▓▓▓▓▓▓▓▓▓██████████████░░░░░▒▒░░░░░░░░░░░░
+      type-check ~4.0 GB, 4.5 GB in use  tests ~2.0 GB, 1.8 GB in use  build ~3.0 GB, 2.5 GB in use
+                                               1.0 GB free  small ~0.5 GB of 3.0 GB, 0.3 GB in use
 
              done               now                next
-    shop     ✓ tests x2 41s     ● type-check 26s   ○ build 3rd
-             ✗ bun test 1s      ● tests 1s
-             ✓ tests 14s
+    shop     ✓ tests x2 41s     ● type-check 26s   ○ deploy 2nd
+             ✗ bun test 1s      ● lint 9s
+             ✓ tests 14s        ● tests 1s
 
-    mobile   ✗ type-check 10s   ● lint 58s         ○ type-check 1st, when 2.5 GB more are free
-                                                   ○ tests x2 2nd
+    mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, when one of the 3 ends
+                                                   ○ tests x2 3rd, 4th
 
     blog     ✓ check 3m 41s                        ! waits for you 4m 00s
 
+    ~ is the memory a job is expected to need.
+
 Press `q` or Ctrl-C to leave. The last picture stays in your terminal, written once, and the exit code is 0. A window too short for the sessions says how many are hidden. Under about 100 columns the three parts of a session are stacked, one under the other.
 
-- The bar is the memory the large jobs may take: each running large job, what is free, then the share of the small jobs. A `~` before a size means Menisk expects it, it is not measured yet.
+- The bar is the memory the large jobs may take, counted as the queue counts it: the share each running large job holds, what is free, then the share of the small jobs. A `~` before a size is that share, what Menisk expects the job to need. "In use" is what the processes hold now, a second fact: it never decides what is free.
 - A step is a command Menisk ran for the session, shown by the name of its class. Steps of the same class and outcome that follow each other are one line, with their count and their total time. Passed is `✓` and failed is `✗` (`ok` and `x` without Unicode), never colour alone. At most three lines in each part, `+N more` for what waits beyond.
-- The place of a waiting job is its place in its lane, in the order it will be served. For the first job that does not fit, the line says what it waits for: a place in the lane, memory, or the machine being short of memory.
+- The jobs of `next` are listed in the order they will be served, priority included. A line that groups jobs shows every place it covers (`3rd, 4th`). For the first job that does not fit, the line says what it waits for: a place in the lane, memory, or the machine being short of memory. The wait line an agent reads says the same, from the same rule.
+- A command left behind by a run that is gone shows as left behind, to be stopped. The screen stops nothing: the next `menisk run` or `menisk status` does.
 - `waits for you` and its time are shown only when the agent says so in its own session file. When it does not say, or says something Menisk does not know, nothing is shown. Menisk sees the commands that were asked for, never what the agent plans to do next.
 - A session with nothing running, nothing waiting and no step in the last hour is left out. Sessions that run or wait come first, then the others, the most recent first.
 
 The screen only reads. It stops nothing, frees no place and writes nothing in the queue, and it keeps nothing awake. It costs the queue next to nothing: a reading takes a few milliseconds of processor time, and the database is held for well under a millisecond.
 
-`status` is a live screen only when you read it yourself: standard input and output are both a terminal, `TERM` is not `dumb`, and no coding agent started the command. In every other case it prints once and ends, exactly as before: through a pipe, with `--json`, under an agent (some give their commands a terminal, which a live screen would never leave), or when the system does not say which processes run. `NO_COLOR` is honoured. Ctrl-Z stops the screen and `fg` resumes it.
+`--live` needs a terminal for both input and output, `TERM` not `dumb` and no `--json`. Without one, `status --live` prints once, as `status` does, and says why on stderr. It is never started for you: an agent that runs `menisk status` always gets one answer and the command ends. If the terminal goes away (a closed window), the screen ends. If the queue is deleted while it runs, it waits and then says so. `NO_COLOR` is honoured. Ctrl-Z stops the screen and `fg` resumes it.
 
 For a program, the text of `status` through a pipe is the same as it always was:
 

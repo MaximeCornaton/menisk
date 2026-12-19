@@ -17,8 +17,8 @@ export interface Surroundings {
   json: boolean;
   home: string;
   /**
-   * A screen that can be redrawn: input and output are both terminals that say their size, and it is not a dumb
-   * one. It says nothing of who started the command: that is for the command to ask.
+   * A screen that can be redrawn: input and output are both terminals that say their size, it is not a dumb one,
+   * and `--json` was not asked. It says nothing of who started the command: only `--live` asks for a screen.
    */
   interactive: boolean;
 }
@@ -54,7 +54,7 @@ export function terminalOf(here: Surroundings): Terminal {
   return {
     person,
     json: here.json,
-    interactive: here.interactive,
+    interactive: here.interactive && !here.json,
     resized: (width) => terminalOf({ ...here, columns: width }),
     render: (doc) => draw(doc, person),
     // `--json` is for the commands that have data to give; the others print what they print.

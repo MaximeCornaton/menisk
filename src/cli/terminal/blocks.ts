@@ -29,8 +29,8 @@ export type Value =
   /** `name` is what the agent calls it, when Menisk can know. */
   | { t: "session"; pid: number; name: string | undefined }
   | { t: "state"; is: "running" | "waiting" | "priority"; place: number }
-  /** The place of a waiting job in its lane: 1 reads 1st. */
-  | { t: "place"; n: number }
+  /** The places of waiting jobs in their lane, in the order given: 2 and 5 read 2nd, 5th; 2 to 4 read 2nd to 4th. */
+  | { t: "places"; n: readonly number[] }
   /** No value: a dash. */
   | { t: "none" }
   /** A value that exists and that Menisk could not read: a question mark, never counted as 0. */
@@ -135,7 +135,7 @@ export const v = {
   id: (text: string): Value => ({ t: "id", v: text }),
   session: (pid: number, name?: string): Value => ({ t: "session", pid, name }),
   state: (is: "running" | "waiting" | "priority", place = 0): Value => ({ t: "state", is, place }),
-  place: (n: number): Value => ({ t: "place", n }),
+  places: (n: readonly number[]): Value => ({ t: "places", n }),
   none: (): Value => ({ t: "none" }),
   unknown: (): Value => ({ t: "unknown" }),
 };

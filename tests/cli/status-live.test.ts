@@ -50,7 +50,7 @@ async function aJobRuns() {
 describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person", () => {
   test("shows what runs, leaves on q with the last picture, and gives the terminal back", async () => {
     await aJobRuns();
-    const screen = watch(machine.onScreen(["status"]));
+    const screen = watch(machine.onScreen(["status", "--live"]));
     await until(() => screen.text().includes("suite"));
     expect(screen.text()).toContain(ALTERNATE_ON);
     expect(screen.text()).toContain("1 running");
@@ -66,7 +66,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
 
   test("Ctrl-C leaves the same way", async () => {
     await aJobRuns();
-    const screen = watch(machine.onScreen(["status"]));
+    const screen = watch(machine.onScreen(["status", "--live"]));
     await until(() => screen.text().includes("suite"));
     screen.type(String.fromCharCode(3));
     await screen.ended();
@@ -76,7 +76,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
   });
 
   test("a termination signal gives the terminal back and ends with 143", async () => {
-    const screen = watch(machine.onScreen(["status"]));
+    const screen = watch(machine.onScreen(["status", "--live"]));
     await until(() => screen.text().includes(ALTERNATE_ON));
     const found = Bun.spawnSync(["pgrep", "-P", String(screen.shell())])
       .stdout.toString()
@@ -90,7 +90,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
 
   test("a window of 40 columns gets no line wider than it", async () => {
     await aJobRuns();
-    const screen = watch(machine.onScreen(["status"], { columns: 40, rows: 12 }));
+    const screen = watch(machine.onScreen(["status", "--live"], { columns: 40, rows: 12 }));
     await until(() => screen.text().includes("suite"));
     screen.type("q");
     const text = await screen.ended();
@@ -102,34 +102,60 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
 });
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("status that prints once", () => {
-  test("under a coding agent, even with a terminal", async () => {
+  test("at a terminal without --live, whoever started it", async () => {
     await aJobRuns();
-    // The agent gives its pid to its commands: any live process stands for it.
-    const screen = watch(
-      machine.onScreen(["status"], { env: { CLAUDE_PID: String(process.pid) } }),
-    );
-    await screen.ended();
-    expect(screen.exit()).toBe(0);
-    expect(screen.text()).toContain("1 running");
-    expect(screen.text()).not.toContain(ALTERNATE_ON);
+    // Under an agent, as by a person: a terminal alone is no reason to open a screen.
+    for (const env of [{}, { CLAUDE_PID: String(process.pid) }]) {
+      const screen = watch(machine.onScreen(["status"], { env }));
+      await screen.ended();
+      expect(screen.exit()).toBe(0);
+      expect(screen.text()).toContain("1 running");
+      expect(screen.text()).not.toContain(ALTERNATE_ON);
+    }
   });
 
-  test("with --json, and with TERM=dumb", async () => {
-    const json = watch(machine.onScreen(["status", "--json"]));
+  test("with --live and --json, or TERM=dumb: once, and it says why on stderr", async () => {
+    const json = watch(machine.onScreen(["status", "--live", "--json"]));
     await json.ended();
     expect(json.exit()).toBe(0);
     expect(json.text()).not.toContain(ALTERNATE_ON);
-    const dumb = watch(machine.onScreen(["status"], { env: { TERM: "dumb" } }));
+    expect(json.text()).toContain("menisk: --live needs a terminal");
+    const dumb = watch(machine.onScreen(["status", "--live"], { env: { TERM: "dumb" } }));
     await dumb.ended();
     expect(dumb.exit()).toBe(0);
     expect(dumb.text()).not.toContain(ALTERNATE_ON);
+    expect(dumb.text()).toContain("menisk: --live needs a terminal");
   });
 
-  test("through a pipe it is the text it always was", async () => {
-    const { output, code } = await machine.result(machine.menisk("status"));
-    expect(code).toBe(0);
-    expect(output.split("\n")[0]).toBe("Idle. Nothing runs and nothing waits.");
-    expect(output).toContain("Large jobs: up to ");
-    expect(output).not.toContain(ESC);
+  test("through a pipe, with --live too, it is the text it always was", async () => {
+    const plain = await machine.result(machine.menisk("status"));
+    expect(plain.code).toBe(0);
+    expect(plain.output.split("\n")[0]).toBe("Idle. Nothing runs and nothing waits.");
+    expect(plain.output).toContain("Large jobs: up to ");
+    expect(plain.output).not.toContain(ESC);
+    const asked = await machine.result(machine.menisk("status", "--live"));
+    expect(asked.code).toBe(0);
+    expect(asked.output).toBe(plain.output);
+    expect(asked.errors).toContain("menisk: --live needs a terminal");
+  });
+});
+
+describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal goes away", () => {
+  test("ends when the terminal is closed with nothing to hang it up, and does not spin", async () => {
+    const screen = watch(machine.onScreen(["status", "--live"], { hangup: true }));
+    await until(() => /^\d+\n/.test(screen.text()) && screen.text().includes(ALTERNATE_ON));
+    await until(() => /program=\d+/.test(screen.text()));
+    const menisk = Number(/program=(\d+)/.exec(screen.text())?.[1]);
+    expect(menisk).toBeGreaterThan(0);
+    const alive = () => {
+      try {
+        process.kill(menisk, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    await until(() => !alive());
+    expect(alive()).toBe(false);
   });
 });

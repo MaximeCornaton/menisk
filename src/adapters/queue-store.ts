@@ -187,29 +187,42 @@ export interface FinishedStep {
 export class QueueStore {
   readonly #path: string;
   readonly #readOnly: boolean;
+  readonly #wait: number;
   #opened: Database | undefined;
   #file: string | undefined;
 
-  constructor(path: string, { readOnly = false } = {}) {
+  constructor(path: string, { readOnly = false, wait = 0 } = {}) {
     this.#path = path;
     this.#readOnly = readOnly;
+    this.#wait = wait;
   }
 
   /**
-   * A store that only reads, for a screen that looks every second: it creates nothing, and its transactions
-   * take no lock that a writer waits for. Only the methods that read may be called on it.
+   * A store that only reads, for a screen that looks every second: it creates nothing and its transactions are
+   * deferred. The queue keeps its journal in a file (not WAL), so a reading holds a shared lock for the
+   * milliseconds it lasts, which a writer waits for, and it waits at most `wait` milliseconds for a writer.
+   * Only the methods that read may be called on it.
    */
-  static reading(path: string): QueueStore {
-    return new QueueStore(path, { readOnly: true });
+  static reading(path: string, wait: number): QueueStore {
+    return new QueueStore(path, { readOnly: true, wait });
   }
 
   /** Opened by the first transaction, which says when the database is busy. */
   get #db(): Database {
     if (!this.#opened) {
-      this.#opened = this.#readOnly ? readDatabase(this.#path) : openDatabase(this.#path, SCHEMA);
+      // A reader makes no queue: one that is gone (deleted since it was read) is a missing answer, asked again.
+      if (this.#readOnly && !existsSync(this.#path)) throw new NoAnswer("the queue was deleted");
+      this.#opened = this.#readOnly
+        ? readDatabase(this.#path, this.#wait)
+        : openDatabase(this.#path, SCHEMA);
       this.#file = fileIdOf(this.#path);
     }
     return this.#opened;
+  }
+
+  /** Makes the queue and its tables when there are none, so that a reader has something to read. */
+  make(): void {
+    this.transaction(() => undefined);
   }
 
   /**
@@ -437,7 +450,7 @@ export class QueueStore {
   }
 
   /**
-   * Inside a transaction, reads only (a store that never recorded a job has no table, and this makes none): for
+   * Inside a transaction, reads only (history is made by the first job that ends, and this makes no table): for
    * each session, the jobs it ran that ended since `since`, newest first, at most `most` of them.
    */
   finishedSteps(since: number, most: number): Map<number, FinishedStep[]> {

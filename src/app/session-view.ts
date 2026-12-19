@@ -1,9 +1,7 @@
 import type { SessionFacts } from "../adapters/agents/agent.ts";
-import { openSessions } from "../adapters/agents/index.ts";
-import type { FinishedStep, QueueStore } from "../adapters/queue-store.ts";
-import type { Lane } from "../domain/queue.ts";
-import { MINUTE } from "../domain/rule.ts";
-import type { JobStatus, QueueStatus, RunningJobStatus } from "./queue-status.ts";
+import type { FinishedStep } from "../adapters/queue-store.ts";
+import { LANES, type Lane } from "../domain/queue.ts";
+import type { JobStatus, RunningJobStatus, SeenView } from "./queue-status.ts";
 
 /** A job of a session, in its lane. A waiting one has its place there. */
 export type SessionJob<J> = J & { lane: Lane; place: number };
@@ -14,17 +12,12 @@ export interface SessionView {
   name: string | undefined;
   state: { is: "working" | "waits"; since: number } | undefined;
   /** The longest running first. */
-  running: SessionJob<RunningJobStatus>[];
-  /** The longest waiting first. */
+  running: (SessionJob<RunningJobStatus> & { leftBehind: boolean })[];
+  /** In the order they are served: by place in their lane, the lanes, which do not wait for each other, small first. */
   waiting: SessionJob<JobStatus>[];
   /** What it ran and ended lately, newest first. */
   recent: FinishedStep[];
 }
-
-/** How far back a finished job is still a step of the thread: an hour. */
-export const RECENT = 60 * MINUTE;
-/** How many finished jobs are read for each session: they are grouped, and three groups are shown. */
-const READ_STEPS = 30;
 
 /**
  * Every session that runs or waits for a job, has finished one lately or says it waits for the person. Those
@@ -32,10 +25,8 @@ const READ_STEPS = 30;
  * moves only when something happens, so the lines of a screen do not jump between two readings.
  */
 export function groupBySession(
-  { lanes }: QueueStatus,
+  { status: { lanes }, leftBehind, finished: recent, now }: SeenView,
   open: ReadonlyMap<number, SessionFacts>,
-  recent: ReadonlyMap<number, readonly FinishedStep[]>,
-  now: number,
 ): SessionView[] {
   const views = new Map<number, SessionView>();
   const of = (pid: number): SessionView => {
@@ -52,7 +43,8 @@ export function groupBySession(
     return view;
   };
   for (const { lane, running, waiting } of lanes) {
-    for (const job of running) of(job.session).running.push({ ...job, lane, place: 0 });
+    for (const job of running)
+      of(job.session).running.push({ ...job, lane, place: 0, leftBehind: leftBehind.has(job.pid) });
     for (const [at, job] of waiting.entries())
       of(job.session).waiting.push({ ...job, lane, place: at + 1 });
   }
@@ -60,7 +52,7 @@ export function groupBySession(
   for (const pid of recent.keys()) of(pid);
   for (const view of views.values()) {
     view.running.sort((a, b) => b.ran - a.ran);
-    view.waiting.sort((a, b) => b.waited - a.waited || a.place - b.place);
+    view.waiting.sort((a, b) => a.place - b.place || LANES.indexOf(a.lane) - LANES.indexOf(b.lane));
   }
   const activity = (view: SessionView): number =>
     Math.max(
@@ -73,12 +65,4 @@ export function groupBySession(
   return [...views.values()].sort(
     (a, b) => busy(a) - busy(b) || activity(b) - activity(a) || a.pid - b.pid,
   );
-}
-
-/** The sessions of a status, as the agents say them, and what each ended lately. */
-export async function readSessions(store: QueueStore, status: QueueStatus): Promise<SessionView[]> {
-  const now = Date.now();
-  const open = await openSessions();
-  const recent = store.transaction(() => store.finishedSteps(now - RECENT, READ_STEPS));
-  return groupBySession(status, open, recent, now);
 }

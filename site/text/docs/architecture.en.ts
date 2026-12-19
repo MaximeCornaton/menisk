@@ -362,7 +362,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "The live screen",
-                  text: "`menisk status` is a live screen only for a person: input and output are terminals, `TERM` is not `dumb` and no coding agent started the command (the rule `menisk run` uses for the session of a job). It reads the queue with a read-only connection every second, stops nothing and frees no place, and `q` or Ctrl-C gives the terminal back and leaves the last picture. What it shows is drawn by one pure function of the reading (`cli/status-threads.ts`), so the layout can change without touching how the queue is read. A pipe, `--json` and an agent get the same text as before.",
+                  text: "`menisk status --live` is a live screen, asked for and never guessed: input and output are terminals, `TERM` is not `dumb` and `--json` is not given, otherwise it prints once and says why on stderr. It reads the queue with a read-only connection every second (the queue keeps a rollback journal, not WAL, so a reading holds a shared lock for a few milliseconds), stops nothing and frees no place, and `q` or Ctrl-C gives the terminal back and leaves the last picture. If its terminal goes away, it ends. What it shows is drawn by one pure function of the reading (`cli/status-threads.ts`), so the layout can change without touching how the queue is read. `menisk status` alone, a pipe, `--json` and an agent get the same text as before. Why a job waits comes from one rule of the queue, read by the screen and by the wait line of an agent.",
                 },
                 {
                   term: "The notice",

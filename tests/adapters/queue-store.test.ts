@@ -226,12 +226,23 @@ describe("history", () => {
     ).toEqual(["e", "c"]);
   });
 
-  test("a store that never remembered has no steps, and none is made by asking", () => {
-    expect(store.finishedSteps(0, 9).size).toBe(0);
-    const read = new Database(":memory:");
-    expect(read.query("select 1").get()).toBeTruthy();
-    read.close();
-    expect(store.transaction(() => store.finishedSteps(0, 9)).size).toBe(0);
+  test("a queue where no job ever ended has no steps, and a reader makes no table to say so", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const made = new QueueStore(file);
+    made.transaction(() => made.jobs());
+    made.close();
+    const tables = () =>
+      new Database(file, { readonly: true })
+        .query<{ name: string }, []>("select name from sqlite_master where type = 'table'")
+        .all()
+        .map((one) => one.name);
+    expect(tables()).not.toContain("history_session");
+    const reader = QueueStore.reading(file, 100);
+    expect(reader.transaction(() => reader.finishedSteps(0, 9)).size).toBe(0);
+    reader.close();
+    expect(tables()).not.toContain("history_session");
+    rmSync(folder, { recursive: true });
   });
 
   test("forgets what is older than a week, and only that", () => {
@@ -332,22 +343,45 @@ describe("a store that only reads", () => {
       1000,
     );
     writer.close();
-    const before = new Database(file, { readonly: true }).query("pragma data_version").get();
-    const reader = QueueStore.reading(file);
+    const before = readFileSync(file);
+    const reader = QueueStore.reading(file, 100);
     expect(reader.transaction(() => reader.running())).toMatchObject([{ id, cost: 3 }]);
     expect(reader.transaction(() => reader.finishedSteps(0, 5).get(100))).toHaveLength(1);
+    expect(() => reader.transaction(() => reader.add(job()))).toThrow();
     reader.close();
-    expect(new Database(file, { readonly: true }).query("pragma data_version").get()).toEqual(
-      before as object,
-    );
+    expect(readFileSync(file).equals(before)).toBe(true);
+    // The check can see a change: a writer's job changes the same bytes.
+    const again = new QueueStore(file);
+    again.add(job());
+    again.close();
+    expect(readFileSync(file).equals(before)).toBe(false);
     rmSync(folder, { recursive: true });
   });
 
-  test("does not make a queue where there is none", () => {
+  test("does not make a queue where there is none, and says it is missing, not broken", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-    const reader = QueueStore.reading(join(folder, "queue.db"));
-    expect(() => reader.transaction(() => reader.running())).toThrow();
+    const reader = QueueStore.reading(join(folder, "queue.db"), 100);
+    expect(() => reader.transaction(() => reader.running())).toThrow(NoAnswer);
     expect(existsSync(join(folder, "queue.db"))).toBe(false);
+    reader.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a queue deleted while it is read is a missing answer, and read again once it is made", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const writer = new QueueStore(file);
+    writer.add(job());
+    writer.close();
+    const reader = QueueStore.reading(file, 100);
+    expect(reader.transaction(() => reader.waiting())).toHaveLength(1);
+    rmSync(file);
+    expect(() => reader.transaction(() => reader.waiting())).toThrow(NoAnswer);
+    expect(() => reader.transaction(() => reader.waiting())).toThrow(NoAnswer);
+    const made = new QueueStore(file);
+    made.transaction(() => made.jobs());
+    made.close();
+    expect(reader.transaction(() => reader.waiting())).toHaveLength(0);
     reader.close();
     rmSync(folder, { recursive: true });
   });

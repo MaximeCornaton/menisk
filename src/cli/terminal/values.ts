@@ -118,13 +118,27 @@ export function text(value: Value, mode: Mode, context: Context): string {
     case "state":
       if (value.is === "running") return "running";
       return mode === "person" ? `${value.is} ${value.place}` : `${value.is}#${value.place}`;
-    case "place":
-      return mode === "person" ? ordinal(value.n) : String(value.n);
+    case "places":
+      return mode === "person" ? placesText(value.n) : value.n.join(",");
     case "none":
       return UNKNOWN;
     case "unknown":
       return "?";
   }
+}
+
+/** Places in the order given, runs of three or more in a row as a range: `2nd, 5th`, `2nd to 4th, 7th`. Never drops one. */
+function placesText(places: readonly number[]): string {
+  const parts: string[] = [];
+  for (let at = 0; at < places.length; ) {
+    let end = at;
+    while (places[end + 1] === (places[end] ?? 0) + 1) end++;
+    const first = ordinal(places[at] ?? 0);
+    if (end - at >= 2) parts.push(`${first} to ${ordinal(places[end] ?? 0)}`);
+    else for (let one = at; one <= end; one++) parts.push(ordinal(places[one] ?? 0));
+    at = end + 1;
+  }
+  return parts.join(", ");
 }
 
 /** 1st, 2nd, 3rd, 4th, 11th, 21st. */

@@ -6,12 +6,11 @@
  */
 
 import type { FinishedStep } from "../adapters/queue-store.ts";
-import type { MemoryShares, QueueView } from "../app/queue-status.ts";
+import type { MemoryShares, QueueView, SeenView } from "../app/queue-status.ts";
 import { memoryShares } from "../app/queue-status.ts";
-import type { SessionJob, SessionView } from "../app/session-view.ts";
-import type { Pressure } from "../domain/queue.ts";
+import type { SessionView } from "../app/session-view.ts";
+import type { Pressure, WaitReason } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
-import type { WaitReason } from "../domain/wait-reason.ts";
 import { type Block, b, type Doc, type Inline, type Step, v } from "./terminal/blocks.ts";
 
 /** The most lines each part of a thread shows. */
@@ -19,8 +18,8 @@ export const MOST_LINES = 3;
 
 export const PRESSURE: Record<Pressure, string | undefined> = {
   normal: undefined,
-  warning: "The machine is short of memory: large jobs run one at a time.",
-  critical: "The machine is out of memory: a job starts only when none runs.",
+  warning: "The machine is short of memory: a large job starts only when no other large job runs.",
+  critical: "The machine is out of memory: a job starts only when no other runs.",
 };
 
 /** The answer, in the same words wherever it is given. */
@@ -57,14 +56,17 @@ function doneSteps(recent: readonly FinishedStep[]): Step[] {
     });
 }
 
-/** What runs, with the time of the longest of a run. */
-function nowSteps(running: readonly SessionJob<SessionView["running"][number]>[]): Step[] {
-  return runsOf(running, (a, c) => a.class === c.class)
+/** What runs, with the time of the longest of a run; a job left behind by its `menisk run` says so. */
+function nowSteps(running: SessionView["running"]): Step[] {
+  return runsOf(running, (a, c) => a.class === c.class && a.leftBehind === c.leftBehind)
     .slice(0, MOST_LINES)
     .map((run) => ({
       mark: "running",
       name: labelOf(run[0]?.class ?? "", run.length),
-      facts: [v.duration(Math.max(...run.map((job) => job.ran)))],
+      facts: [
+        v.duration(Math.max(...run.map((job) => job.ran))),
+        ...(run[0]?.leftBehind ? [" left behind, to be stopped"] : []),
+      ],
     }));
 }
 
@@ -72,9 +74,9 @@ function nowSteps(running: readonly SessionJob<SessionView["running"][number]>[]
 function reasonText(reason: WaitReason): Inline {
   switch (reason.why) {
     case "out of memory":
-      return ["when the machine has memory"];
+      return ["when no job runs"];
     case "short of memory":
-      return ["when the large job ends"];
+      return ["when no large job runs"];
     case "at once":
       return [`when one of the ${reason.jobs} ends`];
     case "memory":
@@ -82,9 +84,12 @@ function reasonText(reason: WaitReason): Inline {
   }
 }
 
-/** What waits, with its place in its lane; the first that does not fit says what it waits for. */
+/**
+ * What waits, in the order it is served, with its place in its lane: a line that groups jobs says every place it
+ * covers. The first that does not fit says what it waits for.
+ */
 function nextSteps(
-  waiting: readonly SessionJob<SessionView["waiting"][number]>[],
+  waiting: SessionView["waiting"],
   reasons: ReadonlyMap<number, WaitReason>,
 ): Step[] {
   const runs = runsOf(waiting, (a, c) => a.class === c.class && !reasons.has(c.pid));
@@ -94,7 +99,10 @@ function nextSteps(
     return {
       mark: "waiting",
       name: labelOf(first.class, run.length),
-      facts: [v.place(first.place), ...(reason ? [", ", ...reasonText(reason)] : [])],
+      facts: [
+        v.places(run.map((job) => job.place)),
+        ...(reason ? [", ", ...reasonText(reason)] : []),
+      ],
     };
   });
   const more = runs.slice(MOST_LINES).reduce((count, run) => count + run.length, 0);
@@ -119,41 +127,49 @@ function threadOf(
 
 /** The bar of the memory that jobs may take, and what is written under each part of it. */
 function memoryBar({ jobs, free, small }: MemoryShares): Block {
-  const size = (gb: number, measured: boolean) => (measured ? v.size(gb) : v.expected(gb));
+  const inUse = (used: number | null): Inline =>
+    used === null ? [] : [", ", v.size(used), " in use"];
   return b.bar([
     ...jobs.map((job) => ({
-      gb: job.gb,
+      gb: job.expected,
       look: "job" as const,
-      label: [`${job.label} `, size(job.gb, job.measured)],
+      label: [`${job.label} `, v.expected(job.expected), ...inUse(job.used)],
     })),
     { gb: free, look: "free" as const, label: [v.size(free), " free"] },
     {
-      gb: small.used,
+      gb: small.expected,
       look: "small" as const,
-      label: ["small ", size(small.used, small.measured), " of ", v.size(small.limit)],
+      label:
+        small.expected > 0
+          ? [
+              "small ",
+              v.expected(small.expected),
+              " of ",
+              v.size(small.limit),
+              ...inUse(small.used),
+            ]
+          : ["small ", v.size(small.limit)],
     },
-    { gb: Math.max(0, small.limit - small.used), look: "free" as const, label: [] },
+    { gb: Math.max(0, small.limit - small.expected), look: "free" as const, label: [] },
   ]);
 }
 
 /** What one reading gives the layout: nothing more, so that a layout can be changed without touching how it is read. */
 export interface ScreenData {
-  view: QueueView;
+  view: SeenView;
   sessions: readonly SessionView[];
-  now: number;
 }
 
 /** The screen of `data`, showing the first `shown` sessions and saying how many it leaves out. */
 export function threadsDoc(
-  { view, sessions, now }: ScreenData,
+  { view, sessions }: ScreenData,
   extra: readonly Block[] = [],
   shown: number = sessions.length,
 ): Doc {
-  const { status, hardware, reasons } = view;
+  const { status, hardware, reasons, now } = view;
   const alert = PRESSURE[status.pressure];
   const shares = memoryShares(status);
   const hidden = sessions.length - shown;
-  const estimated = shares.jobs.some((job) => !job.measured) || !shares.small.measured;
   return [
     b.section(summaryLine(status.lanes), [v.size(hardware.memory), `, ${hardware.cores} cores`]),
     ...(alert ? [b.warning([alert])] : []),
@@ -162,7 +178,9 @@ export function threadsDoc(
     ...(hidden > 0
       ? [b.note([`${hidden} more ${hidden === 1 ? "session" : "sessions"} hidden`])]
       : []),
-    ...(estimated ? [b.legend(["~ is the memory a job is expected to need."])] : []),
+    ...(status.lanes.some((lane) => lane.running.length > 0)
+      ? [b.legend(["~ is the memory a job is expected to need."])]
+      : []),
     ...extra,
   ];
 }
