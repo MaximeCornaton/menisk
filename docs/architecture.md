@@ -299,7 +299,11 @@ of `System`).
   ended. A guard that exits with no report (killed alone) is "unwatched": the wrapper, alive, stops the
   session by its members and says so, and nothing is counted as passed or failed.
 - When the wrapper asks to stop (time limit, signal), it first gives the signal it received to the group of the
-  command, then runs the TERM, grace, KILL ladder on every group of every member. The members seen are kept from
+  command, except a TERM, which the ladder gives (`forwardedBefore`: in a container the command hears a TERM
+  once, and a program that force-quits on a second one is not forced; at a terminal the wrapper never forwarded, so it
+  was once already), then runs the TERM, grace, KILL ladder on every group
+  of every member. "Once" is per `menisk run`: a job that holds another `menisk run` has its inner command
+  stopped by both. The members seen are kept from
   one look to the next (`Roster`, by pid and start) because the first TERM may end the shell that started
   them; their group is read again before each signal. If the processes cannot be listed (`NoAnswer`) the
   wrapper says so in one line and stops the group of the command only.
