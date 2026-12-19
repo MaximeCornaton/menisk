@@ -3,14 +3,17 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
+import { onWindows } from "../../src/adapters/system.ts";
 import type { QueueStatus } from "../../src/app/queue-status.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
+/** The program as a command: Windows does not run a script by its first line. */
+export const MENISK = onWindows ? [process.execPath, "--no-env-file", MAIN] : [MAIN];
 const TERMINAL = join(import.meta.dir, "terminal.py");
 /** A terminal for a test is made by python3; where there is none, those tests are skipped. */
-export const HAS_TERMINAL_TOOL = Bun.which("python3") !== null;
+export const HAS_TERMINAL_TOOL = !onWindows && Bun.which("python3") !== null;
 
 /**
  * A check for the tests, run by `bun check.js`. It fails when its first argument says so or while
@@ -52,7 +55,12 @@ export class TestMachine {
    * Without a controlling terminal, as an agent's shell tool runs it, whatever terminal the tests run in:
    * a new session. `terminal` runs it on a pseudo-terminal instead (see `inTerminal`).
    */
-  start(program: string[], given: { env?: Record<string, string>; input?: string | "typed" } = {}) {
+  start(
+    inputProgram: string[],
+    given: { env?: Record<string, string>; input?: string | "typed" } = {},
+  ) {
+    // Windows runs a script by its interpreter, not by its first line.
+    const program = inputProgram[0] === MAIN ? [...MENISK, ...inputProgram.slice(1)] : inputProgram;
     const child = Bun.spawn(program, {
       detached: true,
       cwd: this.repository,

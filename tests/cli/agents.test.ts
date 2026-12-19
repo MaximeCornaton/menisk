@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { askedBy, EVERY_AGENT } from "../../src/adapters/agents/index.ts";
 import { hookByHand } from "../../src/cli/hook-words.ts";
 import { piped } from "../terminal.ts";
@@ -455,7 +455,7 @@ describe("a third agent is a file of agents/ and a line of its index", () => {
           : undefined,
       answer: (reason: string) => ({ no: reason }),
     };
-    expect(piped(install([], [fake]))).toContain(`${folder}/rules.json`);
+    expect(piped(install([], [fake]))).toContain(`${folder}${sep}rules.json`);
     const file = JSON.parse(readFileSync(join(folder, "rules.json"), "utf8"));
     expect(file.hooks.before[0].run).toEndWith("hook || exit 0");
     const asked = askedBy({ "made-up": "pnpm test" }, [fake, ...EVERY_AGENT]);

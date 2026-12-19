@@ -242,9 +242,12 @@ describe("the container of a job", () => {
     const file = join(folder, "queue.db");
     const own = new QueueStore(file);
     const id = own.add(job());
-    new Database(file).run(
+    const database = new Database(file);
+    database.run(
       `insert into job_container values (${id}, 'job-object', 'handle', 1, 'then', 2, 'then', 20)`,
     );
+    // Windows does not delete a folder with a file that is open.
+    database.close();
     expect(own.jobs()[0]?.container).toBeNull();
     own.close();
     rmSync(folder, { recursive: true });

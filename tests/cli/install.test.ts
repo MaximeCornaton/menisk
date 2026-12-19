@@ -124,15 +124,15 @@ describe("menisk install", () => {
             githome === inside
               ? "~/githome/.local/bin/menisk.exe"
               : `'${slashed(join(homeFolder, "menisk.exe"))}'`;
-          expect(
-            (await menisk("install", `${homeFolder}${delimiter}${BARE_PATH}`, env)).output,
-          ).toContain(`${shown} is in your PATH.`);
+          const found = await menisk("install", `${homeFolder}${delimiter}${BARE_PATH}`, env);
+          expect(found.output).not.toContain("PATH");
+          expect(found.output.trim().split("\n").at(-1)).toBe("Next: menisk status");
           const lacking = await menisk("install", `${profileFolder}${delimiter}${BARE_PATH}`, env);
           expect(lacking.output).toContain(`${shown} is not in your PATH`);
-          expect(lacking.output).toContain(`Try: ${program} status`);
+          expect(lacking.output.trim().split("\n").at(-1)).toBe(`Next: ${program} status`);
           expect(lacking.output).not.toContain("~/.local/bin");
           const bye = await menisk("uninstall", BARE_PATH, env);
-          expect(bye.output).toContain(`To delete the program: Remove-Item ${program}`);
+          expect(bye.output).toContain(`Program: Remove-Item ${program}`);
         }
       } finally {
         rmSync(outside, { recursive: true, force: true });
@@ -244,10 +244,12 @@ describe("menisk uninstall", () => {
       "To delete the rest",
       expect.stringMatching(/^Copies: 2 of your settings, .*kept by Menisk$/),
       expect.stringMatching(
-        /^ {2}To delete them: rm '[^']+\/.claude\/settings.json.menisk-\d+' '[^']+\/.claude\/settings.json.menisk-\d+'$/,
+        onWindows
+          ? /^ {2}To delete them: Remove-Item '[^']+\/.claude\/settings.json.menisk-\d+', '[^']+\/.claude\/settings.json.menisk-\d+'$/
+          : /^ {2}To delete them: rm '[^']+\/.claude\/settings.json.menisk-\d+' '[^']+\/.claude\/settings.json.menisk-\d+'$/,
       ),
-      "Program: rm ~/.local/bin/menisk",
-      "Data: rm -r ~/.menisk",
+      onWindows ? "Program: Remove-Item ~/.local/bin/menisk.exe" : "Program: rm ~/.local/bin/menisk",
+      onWindows ? "Data: Remove-Item -Recurse ~/.menisk" : "Data: rm -r ~/.menisk",
       "  Its queue, history and rules.",
     ]);
     expect(JSON.parse(readFileSync(settings, "utf8"))).toEqual(JSON.parse(before));

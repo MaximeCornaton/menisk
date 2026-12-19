@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startTimes } from "../../src/adapters/processes.ts";
-import { system } from "../../src/adapters/system.ts";
+import { onWindows, system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
 import { MAIN } from "../cli/machine.ts";
 import { leaderOf } from "../leader.ts";
@@ -55,7 +55,8 @@ const pidsIn =
 const file = (name: string) => join(folder, name);
 const members = (one: Contained) => containers.members(one.container, one.command);
 
-describe("a container", () => {
+// The contract of a session container, with POSIX shells; the one of a job is in containers-windows.test.ts.
+describe.skipIf(onWindows)("a container", () => {
   test("holds a command and what it starts, whatever their group, and not its guard", async () => {
     const out = file("tree");
     const one = await run(`echo $$ >> ${out}; sleep 60 & echo $! >> ${out}; wait`);
@@ -146,7 +147,7 @@ describe("a container", () => {
   });
 });
 
-describe("a container that cannot be made", () => {
+describe.skipIf(onWindows)("a container that cannot be made", () => {
   const program = (name: string, code: string) => {
     const path = file(name);
     writeFileSync(path, code);

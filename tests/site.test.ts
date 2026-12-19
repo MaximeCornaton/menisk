@@ -14,7 +14,10 @@ import { addressIn, wordsIn } from "../site/text/words.ts";
 const ROOT = join(import.meta.dir, "..");
 const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8" })
   .filter((name) => /\.(ts|css|html)$/.test(name) && !name.startsWith("dist"))
-  .map((name) => ({ name, source: readFileSync(join(ROOT, "site", name), "utf8") }));
+  .map((raw) => ({
+    name: raw.replaceAll("\\", "/"),
+    source: readFileSync(join(ROOT, "site", raw), "utf8"),
+  }));
 
 describe("site", () => {
   test.each(files.filter(({ name }) => name !== "theme.css"))(
@@ -207,7 +210,7 @@ describe("site metadata", () => {
     const one = (pattern: RegExp) => html.match(pattern)?.[1] ?? "";
     return {
       name,
-      folder: name.split("/")[0] ?? "",
+      folder: name.replaceAll("\\", "/").split("/")[0] ?? "",
       html,
       lang: one(/<html lang="([^"]+)"/),
       title: one(/<title>([^<]+)<\/title>/),

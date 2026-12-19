@@ -3,8 +3,10 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
+import { onWindows } from "../../src/adapters/system.ts";
+import { bun, SH, WAIT } from "../children.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, MENISK, TestMachine } from "./machine.ts";
 
 // These tests run real processes, on a machine that may be busy.
 setDefaultTimeout(60_000);
@@ -22,8 +24,17 @@ beforeEach(() => {
 afterEach(() => machine.stop());
 
 const run = (...args: string[]) => machine.result(machine.menisk("run", ...args));
-const sh = (script: string) => ["--", "/bin/sh", "-c", script];
+const sh = (script: string) => ["--", SH, "-c", script];
 const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid));
+
+/** A command of bun, which writes its pid and that of what it started, then waits: pids as the system tells them. */
+const logging = (levels = 2) =>
+  bun(
+    `const log = process.env.LOG;
+     require("node:fs").appendFileSync(log, process.pid + "\\n");
+     ${levels > 1 ? `Bun.spawn(${JSON.stringify(bun(`require("node:fs").appendFileSync(process.env.LOG, process.pid + "\\n"); ${WAIT}`))}, { stdout: "ignore" });` : ""}
+     ${WAIT}`,
+  );
 
 describe("what passes through", () => {
   test("the input, the two outputs and the exit code", async () => {
@@ -34,7 +45,8 @@ describe("what passes through", () => {
   });
 
   test("the code of a command killed by a signal, and of one that does not exist", async () => {
-    expect((await run(...sh("kill -9 $$"))).code).toBe(137);
+    // 137 is the shell's word for a kill: Windows has no such status.
+    if (!onWindows) expect((await run(...sh("kill -9 $$"))).code).toBe(137);
     expect((await run("--", "no-such-command")).code).toBe(127);
   });
 
@@ -45,7 +57,8 @@ describe("what passes through", () => {
   });
 });
 
-test("jest is told the workers this Mac allows", async () => {
+// The jest of the test is a shell script, which Windows does not run by its name.
+test.skipIf(onWindows)("jest is told the workers this Mac allows", async () => {
   const jest = join(machine.repository, "jest");
   writeFileSync(jest, '#!/bin/sh\necho "$@"\n', { mode: 0o755 });
   expect((await run("--", jest, "a.test.ts")).output).toBe(
@@ -60,7 +73,9 @@ describe("what stops a job", () => {
     expect(errors).toContain("stopped after 0min");
   });
 
-  test("stopping the wrapper stops the whole tree", async () => {
+  // Windows gives a process no TERM to answer: the wrapper is ended outright, and the job takes the tree
+  // (tests/adapters/containers-windows.test.ts and .github/windows/container-proof.ps1 prove that one).
+  test.skipIf(onWindows)("stopping the wrapper stops the whole tree", async () => {
     const script = "sleep 60 & echo $! >> $LOG; sh -c 'echo $$ >> $LOG; sleep 60; true' & wait";
     const wrapper = machine.menisk("run", ...sh(script));
     const pids = await until(() => machine.logged().length === 2 && machine.logged().map(Number));
@@ -111,7 +126,7 @@ describe("the place of a job", () => {
   });
 
   test("a wrapper killed outright takes its command with it, and frees the place at once", async () => {
-    const holder = machine.menisk("run", "--cost", "1000", ...sh("echo $$ >> $LOG; exec sleep 60"));
+    const holder = machine.menisk("run", "--cost", "1000", "--", ...logging(1));
     const [command = 0] = await until(() => machine.logged().length === 1 && machine.logged());
     const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
     // The memory of the command is told once its place is recorded.
@@ -124,8 +139,7 @@ describe("the place of a job", () => {
   });
 
   test("a command at its time limit is stopped with what it started, and the next job starts", async () => {
-    const script = "echo $$ >> $LOG; sleep 60 & echo $! >> $LOG; wait";
-    const holder = machine.menisk("run", "--cost", "1000", "--timeout", "0.05", ...sh(script));
+    const holder = machine.menisk("run", "--cost", "1000", "--timeout", "0.05", "--", ...logging());
     const pids = await until(() => machine.logged().length === 2 && machine.logged().map(Number));
     expect((await machine.result(holder)).code).toBe(124);
     expect(alive(pids)).toEqual([]);
@@ -164,7 +178,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("the place of a job run from a terminal", ()
 });
 
 describe("a job inside a job", () => {
-  const inside = (...args: string[]) => [MAIN, "run", "--cost", "1000", ...args];
+  const inside = (...args: string[]) => [...MENISK, "run", "--cost", "1000", ...args];
 
   test("runs at once in the place of its parent, at every depth", async () => {
     const nested = inside("--", ...inside(...sh("echo in >> $LOG; exit 6")));
@@ -176,21 +190,27 @@ describe("a job inside a job", () => {
   });
 
   test("does not free the place of its parent", async () => {
-    const script = `"$0" run -- true; echo after >> $LOG; sleep 60`;
-    machine.menisk("run", "--cost", "1000", "--", "/bin/sh", "-c", script, MAIN);
+    const command = onWindows
+      ? bun(
+          `Bun.spawnSync(${JSON.stringify([...MENISK, "run", "--", process.execPath, "-e", ""])}, { stdout: "ignore", stderr: "ignore" });
+           require("node:fs").appendFileSync(process.env.LOG, "after\\n");
+           ${WAIT}`,
+        )
+      : [SH, "-c", `"$0" run -- true; echo after >> $LOG; sleep 60`, MAIN];
+    machine.menisk("run", "--cost", "1000", "--", ...command);
     await until(() => machine.logged().length === 1);
     const { lanes } = await machine.status();
     expect(lanes.map((lane) => lane.running.length)).toEqual([0, 1]);
   });
 
   test("keeps the refusals and the time limit", async () => {
-    expect((await run("--", MAIN, "run", "--", "suite")).code).toBe(2);
+    expect((await run("--", ...MENISK, "run", "--", "suite")).code).toBe(2);
     expect((await run("--", ...inside("--timeout", "0.01", ...sh("sleep 60")))).code).toBe(124);
   });
 
   test("does not wait for the same check, which may be its parent", async () => {
     const check = ["bun", "check.js"];
-    const parent = [MAIN, "run", "--timeout", "0.5", "--", ...check];
+    const parent = [...MENISK, "run", "--timeout", "0.5", "--", ...check];
     // The content of both is the same: the parent is this very check, wrapped in itself.
     writeFileSync(
       join(machine.repository, "check.js"),
@@ -236,7 +256,7 @@ describe("the memory a command needs", () => {
       stopped.kill("SIGTERM");
       await stopped.exited;
     }
-    expect(await explained("/bin/sh", "-c", "echo start >> $LOG; sleep 60")).toContain(
+    expect(await explained(SH, "-c", "echo start >> $LOG; sleep 60")).toContain(
       "memory: about 4.0GB, from its rule",
     );
   });

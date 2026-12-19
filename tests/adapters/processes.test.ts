@@ -9,7 +9,9 @@ import {
   startTimes,
   stopTree,
 } from "../../src/adapters/processes.ts";
+import { onWindows } from "../../src/adapters/system.ts";
 import { descendantsOf, type ProcessIdentity } from "../../src/domain/processes.ts";
+import { bun, parentOf, WAIT } from "../children.ts";
 import { until } from "../until.ts";
 
 setDefaultTimeout(30_000);
@@ -40,7 +42,8 @@ async function ps() {
   });
 }
 
-describe("what the system tells is what ps tells", () => {
+// The three that follow start POSIX shells and read `ps`: Windows has its own, below.
+describe.skipIf(onWindows)("what the system tells is what ps tells", () => {
   test("the processes, their parents and their start", async () => {
     const list = () => new Map(processes().map(({ pid, parent }) => [pid, parent]));
     const before = list();
@@ -87,7 +90,7 @@ describe("what the system tells is what ps tells", () => {
   });
 });
 
-describe("memoryOf", () => {
+describe.skipIf(onWindows)("memoryOf", () => {
   const HOLD_200_MB =
     "globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1); await Bun.sleep(60_000);";
 
@@ -112,7 +115,7 @@ describe("memoryOf", () => {
   });
 });
 
-describe("stopTree", () => {
+describe.skipIf(onWindows)("stopTree", () => {
   test("stops every level", async () => {
     const root = start("sleep 30 & sh -c 'sleep 30 & wait' & wait");
     const tree = await until(() => {
@@ -144,5 +147,55 @@ describe("niced", () => {
 
   test("without nice in the path it still runs", () => {
     expect(niced(["tsc", "-b"], null)).toEqual(["tsc", "-b"]);
+  });
+});
+
+// The same facts, on a Windows that is asked through its own calls, with children made of bun.
+describe.skipIf(!onWindows)("what Windows tells of processes", () => {
+  const spawn = (script: string) => {
+    const child = Bun.spawn(bun(script), { stdout: "ignore" });
+    started.push(child);
+    return child;
+  };
+
+  test("the processes, their parents and their start, and the program of a process", async () => {
+    const root = spawn(parentOf(WAIT));
+    const [below = 0] = await until(() => {
+      const found = treeOf(root.pid);
+      return found.length === 1 && found;
+    });
+    expect(processes().find(({ pid }) => pid === below)?.parent).toBe(root.pid);
+    expect(identified(root).born).not.toBe("");
+    expect(startTimes([root.pid, below]).size).toBe(2);
+    const self = namedProcesses().find(({ pid }) => pid === process.pid);
+    expect(self?.parent).toBe(process.ppid);
+    expect(realpathSync(self?.path ?? "")).toBe(realpathSync(process.execPath));
+  });
+
+  test("memoryOf holds what the whole tree allocates, and a process that is gone needs nothing", async () => {
+    const root = spawn(
+      parentOf("globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1); await Bun.sleep(60_000);"),
+    );
+    const held = await until(() => {
+      const memory = memoryOf(processes(), root.pid);
+      return memory > 0.19 && memory;
+    });
+    expect(held).toBeLessThan(1);
+    const gone = spawn("");
+    await gone.exited;
+    expect(memoryOf(processes(), gone.pid)).toBe(0);
+  });
+
+  test("stopTree stops every level, and never another process that was given the same pid", async () => {
+    const root = spawn(parentOf(parentOf(WAIT)));
+    const tree = await until(() => {
+      const below = treeOf(root.pid);
+      return below.length === 2 && below;
+    });
+    const other = spawn(WAIT);
+    await stopTree({ pid: other.pid, born: "before" }, 300);
+    expect(startTimes([other.pid]).size).toBe(1);
+    await stopTree(identified(root), 10_000);
+    expect(startTimes([root.pid, ...tree]).size).toBe(0);
   });
 });
