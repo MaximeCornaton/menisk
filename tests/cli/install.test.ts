@@ -248,7 +248,9 @@ describe("menisk uninstall", () => {
           ? /^ {2}To delete them: Remove-Item '[^']+\/.claude\/settings.json.menisk-\d+', '[^']+\/.claude\/settings.json.menisk-\d+'$/
           : /^ {2}To delete them: rm '[^']+\/.claude\/settings.json.menisk-\d+' '[^']+\/.claude\/settings.json.menisk-\d+'$/,
       ),
-      onWindows ? "Program: Remove-Item ~/.local/bin/menisk.exe" : "Program: rm ~/.local/bin/menisk",
+      onWindows
+        ? "Program: Remove-Item ~/.local/bin/menisk.exe"
+        : "Program: rm ~/.local/bin/menisk",
       onWindows ? "Data: Remove-Item -Recurse ~/.menisk" : "Data: rm -r ~/.menisk",
       "  Its queue, history and rules.",
     ]);
