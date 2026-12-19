@@ -70,14 +70,7 @@ export const en = {
     menisk: "one program, nothing in the background",
     machine: "Your machine",
     systems: "Mac or Linux",
-    agent: "Your agent",
-    hook: ["looks at every command,", "small ones go straight through"],
-    run: ["one for each big command,", "it stays as long as it runs"],
     system: "The system",
-    reads: ["memory, cores,", "how full it is"],
-    command: "Your command",
-    queue: ["who runs, who waits, past weights"],
-    rules: ["your own, if you want"],
     steps: [
       [
         "before it runs",

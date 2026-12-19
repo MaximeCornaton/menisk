@@ -31,6 +31,7 @@
   --water: light-dark(#51a2f8, #2f86e2);
   --deep: light-dark(#1d85e5, #1565b5);
   --brand: #036ec5;
+  --brand-shine: #5aa6e6;
   --night: #004885;
   --abyss: #032648;
 
@@ -66,6 +67,7 @@
   /* Text: weight, size / line, family */
   --sans: Nunito, system-ui, sans-serif;
   --display: Gabarito, system-ui, sans-serif;
+  --mono: ui-monospace, Menlo, monospace;
   --text-title: 700 clamp(42px, 5.4vw, 64px) / 1.05 var(--display);
   --text-heading: 700 clamp(33px, 4vw, 46px) / 1.1 var(--display);
   --text-figure: 700 34px / 42px var(--display);
@@ -77,7 +79,7 @@
   --text-note: 500 16px / 25px var(--sans);
   --text-small: 500 15px / 23px var(--sans);
   --text-button: 700 15px / 1 var(--sans);
-  --text-code: 500 13.5px / 22px ui-monospace, Menlo, monospace;
+  --text-code: 500 13.5px / 22px var(--mono);
 
   /* Distances: each about half as much again as the one before */
   --space-1: 6px;
@@ -191,7 +193,7 @@
     --text-figure: 700 31px / 38px var(--display);
     --text-lead: 600 18px / 29px var(--sans);
     --text-body: 600 18px / 28px var(--sans);
-    --text-code: 500 13px / 21px ui-monospace, Menlo, monospace;
+    --text-code: 500 13px / 21px var(--mono);
     --space-5: 34px;
     --space-6: 46px;
     --space-7: 104px;

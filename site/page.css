@@ -667,10 +667,18 @@ nav a:focus-visible {
   font-family: var(--sans);
   font-weight: 600;
 }
+.home #hood svg .code {
+  font-family: var(--mono);
+}
+.home #hood svg .block {
+  font-family: var(--display);
+  font-weight: 800;
+}
 .arrow {
   fill: none;
-  stroke: var(--ink);
-  stroke-width: 1.6;
+  stroke: var(--soft);
+  stroke-width: 2.4;
+  stroke-linecap: round;
   transition: stroke var(--quick);
 }
 .number circle {
@@ -682,7 +690,7 @@ nav a:focus-visible {
 }
 .step.now .arrow {
   stroke: var(--orange);
-  stroke-width: 2.6;
+  stroke-width: 3.4;
 }
 .step.now .number circle {
   fill: var(--orange);
