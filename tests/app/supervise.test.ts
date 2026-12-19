@@ -71,3 +71,21 @@ test("a stop that cannot list the processes falls back to the group of the comma
   expect(said).toHaveLength(1);
   expect(said[0]).toContain("only its own group was stopped");
 });
+
+test.each([
+  ["SIGTERM", []],
+  ["SIGINT", ["SIGINT"]],
+  ["SIGHUP", ["SIGHUP"]],
+])("a stop asked by %s gives the command %j before the stop", async (asked, given) => {
+  const calls: string[] = [];
+  const command = {
+    exited: new Promise<number | undefined>(() => {}),
+    measure: () => 0,
+    forward: (signal: string) => void calls.push(signal),
+    stop: async () => void calls.push("stop"),
+    stopGroup: async () => {},
+    detach() {},
+  };
+  await supervise(command, 1, Promise.resolve(asked as NodeJS.Signals), { grace: 0, lastWait: 10 });
+  expect(calls).toEqual([...given, "stop"]);
+});

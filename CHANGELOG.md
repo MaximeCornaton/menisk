@@ -13,6 +13,7 @@ Windows x64.
 - The stored container has a second kind, for a job. Older versions ignore it (add-only schema).
 - Proven on the Windows of GitHub Actions only: see docs/architecture.md, "Windows". Not tried on a desktop Windows with a real agent. No Windows on ARM.
 
+- A TERM given to `menisk run` for a job in a container reaches its command once, where it reached it twice, so a program that force-quits on a second TERM is no longer forced. At a terminal it was already once. It is counted per `menisk run`: a command that runs another `menisk run` is stopped by each one.
 - `menisk explain` only reads, as its help says: it no longer creates `~/.menisk/queue.db`. If another process holds the queue for more than 5 seconds it says so in one sentence. A `queue.db` with no table of runs (empty, or not made by Menisk) is no history for the hook and for `explain`, instead of an error that let heavy commands pass.
 - `menisk tokens` counts no negative token: a transcript line whose 1-hour cache write is larger than its total, or whose count is negative or infinite, is read as 0 for that count.
 - A rule of `rules.json` with an infinite cost (`1e999`) is refused with a message, as `--cost` already did; before, it queued its command for ever.
