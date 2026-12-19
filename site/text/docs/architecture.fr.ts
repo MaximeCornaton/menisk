@@ -364,6 +364,10 @@ export const architecture: Doc = {
                   text: "`https://github.com/.../releases/latest`, ou le dossier que nomme `MENISK_BASE_URL` (https ou file), avec un fichier `VERSION` là où GitHub a la redirection : cela rend les deux commandes testables hors ligne.",
                 },
                 {
+                  term: "L’écran vivant",
+                  text: "`menisk status` est un écran vivant seulement pour une personne : l’entrée et la sortie sont des terminaux, `TERM` n’est pas `dumb` et aucun agent de code n’a lancé la commande (la règle que `menisk run` utilise pour la session d’un travail). Il lit la file avec une connexion en lecture seule chaque seconde, n’arrête rien et ne libère aucune place, et `q` ou Ctrl-C rend le terminal et laisse la dernière image. Ce qu’il montre est dessiné par une seule fonction pure de la lecture (`cli/status-threads.ts`), donc la mise en page peut changer sans toucher à la lecture de la file. Un tube, `--json` et un agent reçoivent le même texte qu’avant.",
+                },
+                {
                   term: "L’avis",
                   text: "`menisk status` finit par une ligne quand une version plus récente existe (`app/update-notice.ts`). Quand demander est une fonction pure (`isDue`, une fois en 24 heures, `src/domain/update-check.ts`), et les versions sont comparées en semver dans `src/domain/version.ts`. L’heure et la dernière réponse sont une ligne de `update_check` dans `queue.db`, une table à elle créée par la première lecture ou écriture, donc un menisk plus ancien n’est pas touché. Une question qui échoue compte comme posée et garde la dernière réponse. Elle attend 1,5 s et tout échec est silencieux.",
                 },

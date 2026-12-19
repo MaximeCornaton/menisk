@@ -182,6 +182,31 @@ describe("history", () => {
     rmSync(join(file, ".."), { recursive: true });
   });
 
+  test("tells what a session ended lately: newest first, as many as asked, what was run only", () => {
+    store.remember(ended({ class: "a", ran: 1 }), 1000);
+    store.remember(ended({ class: "b", outcome: "kept", ran: null, peak: null }), 2000);
+    store.remember(ended({ class: "c", outcome: "failed", ran: 3 }), 3000);
+    store.remember(ended({ class: "d", session: 8, ran: 4 }), 4000);
+    store.remember(ended({ class: "e", ran: 5 }), 5000);
+    const steps = store.finishedSteps(0, 2);
+    expect(steps.get(100)?.map((one) => one.class)).toEqual(["e", "c"]);
+    expect(steps.get(8)).toEqual([{ class: "d", outcome: "passed", ran: 4, at: 4000 }]);
+    expect(
+      store
+        .finishedSteps(3000, 9)
+        .get(100)
+        ?.map((one) => one.class),
+    ).toEqual(["e", "c"]);
+  });
+
+  test("a store that never remembered has no steps, and none is made by asking", () => {
+    expect(store.finishedSteps(0, 9).size).toBe(0);
+    const read = new Database(":memory:");
+    expect(read.query("select 1").get()).toBeTruthy();
+    read.close();
+    expect(store.transaction(() => store.finishedSteps(0, 9)).size).toBe(0);
+  });
+
   test("forgets what is older than a week, and only that", () => {
     store.remember(ended({ class: "old" }), 1000);
     store.remember(ended({ class: "week" }), 1000 + 7 * DAY - 1);
@@ -255,5 +280,48 @@ describe("the container of a job", () => {
     store.holdContainer(gone, held(3));
     store.forgetOrphanContainers();
     expect(store.containers().map((one) => one.jobId)).toEqual([kept]);
+  });
+});
+
+describe("a store that only reads", () => {
+  test("reads what another wrote, and changes nothing in the file", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const writer = new QueueStore(file);
+    const id = writer.add(job());
+    writer.start(id, 3, 20);
+    writer.remember(
+      {
+        task: "run tests here",
+        session: 100,
+        class: "tests",
+        lane: "small",
+        outcome: "passed",
+        waited: 1,
+        ran: 9,
+        peak: 0.4,
+        estimate: 0.5,
+      },
+      1000,
+    );
+    writer.close();
+    const before = new Database(file, { readonly: true }).query("pragma data_version").get();
+    const reader = QueueStore.reading(file);
+    expect(reader.transaction(() => reader.running())).toMatchObject([{ id, cost: 3 }]);
+    expect(reader.transaction(() => reader.finishedSteps(0, 5).get(100))).toHaveLength(1);
+    reader.close();
+    expect(new Database(file, { readonly: true }).query("pragma data_version").get()).toEqual(
+      before as object,
+    );
+    rmSync(folder, { recursive: true });
+  });
+
+  test("does not make a queue where there is none", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const reader = QueueStore.reading(join(folder, "queue.db"));
+    expect(() => reader.transaction(() => reader.running())).toThrow();
+    expect(existsSync(join(folder, "queue.db"))).toBe(false);
+    reader.close();
+    rmSync(folder, { recursive: true });
   });
 });

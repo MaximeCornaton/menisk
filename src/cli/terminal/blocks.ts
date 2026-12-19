@@ -29,6 +29,8 @@ export type Value =
   /** `name` is what the agent calls it, when Menisk can know. */
   | { t: "session"; pid: number; name: string | undefined }
   | { t: "state"; is: "running" | "waiting" | "priority"; place: number }
+  /** The place of a waiting job in its lane: 1 reads 1st. */
+  | { t: "place"; n: number }
   /** No value: a dash. */
   | { t: "none" }
   /** A value that exists and that Menisk could not read: a question mark, never counted as 0. */
@@ -54,6 +56,24 @@ export interface Column {
 
 export type Row = readonly Value[];
 
+/** One part of a bar: `gb` of the memory, drawn as `look`, and what is written under it (nothing, for a part left unnamed). */
+export interface BarPart {
+  gb: number;
+  /** `job` is one that runs, `free` is what nothing uses, `small` is the share of the small jobs that runs. */
+  look: "job" | "free" | "small";
+  label: Inline;
+}
+
+/** What a step stands for. Each is told by a sign as well as by colour; `more` has no sign. */
+export type Mark = "passed" | "failed" | "running" | "waiting" | "you" | "more";
+
+/** One line of a thread: a sign, a name, and facts about it (a time, a place, what it waits for). */
+export interface Step {
+  mark: Mark;
+  name: string;
+  facts: Inline;
+}
+
 export interface Fact {
   /** A label is dim text, or a value (a name) in its own look. */
   label: string | Value;
@@ -72,6 +92,16 @@ export type Block =
   /** Aligned labels and their text. */
   | { kind: "facts"; rows: readonly Fact[] }
   | { kind: "table"; columns: readonly Column[]; rows: readonly Row[] }
+  /** A bar cut into parts, in the order they are given, with a line of labels under it. */
+  | { kind: "bar"; parts: readonly BarPart[] }
+  /** One thread of work: what a session did, what runs for it, and what it waits for, side by side or stacked. */
+  | {
+      kind: "thread";
+      title: Value;
+      done: readonly Step[];
+      now: readonly Step[];
+      next: readonly Step[];
+    }
   /** Secondary, dim. */
   | { kind: "note"; text: Inline }
   /** Needs attention; it sticks to the summary above it. */
@@ -105,6 +135,7 @@ export const v = {
   id: (text: string): Value => ({ t: "id", v: text }),
   session: (pid: number, name?: string): Value => ({ t: "session", pid, name }),
   state: (is: "running" | "waiting" | "priority", place = 0): Value => ({ t: "state", is, place }),
+  place: (n: number): Value => ({ t: "place", n }),
   none: (): Value => ({ t: "none" }),
   unknown: (): Value => ({ t: "unknown" }),
 };
@@ -123,6 +154,11 @@ export const b = {
     columns,
     rows,
   }),
+  bar: (parts: readonly BarPart[]): Block => ({ kind: "bar", parts }),
+  thread: (
+    title: Value,
+    steps: { done: readonly Step[]; now: readonly Step[]; next: readonly Step[] },
+  ): Block => ({ kind: "thread", title, ...steps }),
   note: (text: Inline): Block => ({ kind: "note", text }),
   warning: (text: Inline): Block => ({ kind: "warning", text }),
   legend: (text: Inline): Block => ({ kind: "legend", text }),

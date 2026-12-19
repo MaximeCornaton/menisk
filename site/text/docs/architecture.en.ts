@@ -361,6 +361,10 @@ export const architecture: Doc = {
                   text: "`https://github.com/.../releases/latest`, or the folder `MENISK_BASE_URL` names (https or file), with a `VERSION` file where GitHub has the redirect: that makes both commands testable offline.",
                 },
                 {
+                  term: "The live screen",
+                  text: "`menisk status` is a live screen only for a person: input and output are terminals, `TERM` is not `dumb` and no coding agent started the command (the rule `menisk run` uses for the session of a job). It reads the queue with a read-only connection every second, stops nothing and frees no place, and `q` or Ctrl-C gives the terminal back and leaves the last picture. What it shows is drawn by one pure function of the reading (`cli/status-threads.ts`), so the layout can change without touching how the queue is read. A pipe, `--json` and an agent get the same text as before.",
+                },
+                {
                   term: "The notice",
                   text: "`menisk status` ends with a line when a newer version is out (`app/update-notice.ts`). When to ask is one pure function (`isDue`, once in 24 hours, `src/domain/update-check.ts`), and versions are compared by semver in `src/domain/version.ts`. The time and the last answer are one row of `update_check` in `queue.db`, a table of its own created by the first read or write, so an older menisk is not affected. A question that fails counts as asked and keeps the last answer. It waits 1.5 s and any failure is silent.",
                 },

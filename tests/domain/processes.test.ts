@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { AGENTS } from "../../src/adapters/agents/index.ts";
 import { descendantsOf } from "../../src/domain/processes.ts";
-import { sessionOf } from "../../src/domain/session.ts";
+import { agentAbove, sessionOf } from "../../src/domain/session.ts";
 
 const isAgent = (path: string) => AGENTS.some((agent) => agent.processes.test(path));
 
@@ -79,5 +79,29 @@ describe("the process of each agent, by the name of its program (from the docume
     ]) {
       expect(sessionOf(under(path), 7, isAgent)).toBe(7);
     }
+  });
+});
+
+describe("agentAbove", () => {
+  const chain = (path: string) => [
+    { pid: 5, parent: 1, path },
+    { pid: 6, parent: 5, path: "/bin/zsh" },
+    { pid: 7, parent: 6, path: "/bin/zsh" },
+  ];
+
+  test("is the process of the agent above, not the parent", () => {
+    expect(agentAbove(chain("/bin/claude"), 7, isAgent)).toBe(5);
+  });
+
+  test("is nothing when a person typed the command", () => {
+    expect(agentAbove(chain("/bin/zsh"), 7, isAgent)).toBeUndefined();
+  });
+
+  test("is not fooled by a loop in the process list", () => {
+    const loop = [
+      { pid: 1, parent: 2, path: "/bin/zsh" },
+      { pid: 2, parent: 1, path: "/bin/zsh" },
+    ];
+    expect(agentAbove(loop, 1, isAgent)).toBeUndefined();
   });
 });

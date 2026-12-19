@@ -1,0 +1,60 @@
+"""Runs a command on a pseudo-terminal of a given size, as a person's own terminal would.
+
+Usage: screen.py ROWS COLUMNS program [argument...]
+
+The program is left to init, so that no coding agent is among its ancestors even when the tests themselves run
+under one. A small shell around it tells, once it ends, whether it put the terminal settings back (`modes=restored`
+or `modes=changed`) and its status (`exit=N`, 128 + n for a signal). The first line of the output is the pid of
+that shell. What this program reads on its input is typed on the terminal: Ctrl-C is the byte 3.
+"""
+import fcntl
+import os
+import pty
+import select
+import struct
+import sys
+import termios
+
+rows, columns, *program = sys.argv[1:]
+master, slave = pty.openpty()
+fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", int(rows), int(columns), 0, 0))
+reader, writer = os.pipe()
+
+if os.fork() == 0:
+    if os.fork() == 0:
+        # The grandchild: its parent leaves at once and init takes it. It only then takes the terminal, as a new
+        # session, so that nothing hangs up when its first parent ends.
+        os.close(master)
+        os.close(reader)
+        os.login_tty(slave)
+        script = (
+            'trap : INT; before=$(stty -g); "$@"; code=$?; after=$(stty -g); '
+            'if [ "$before" = "$after" ]; then echo modes=restored; else echo modes=changed; fi; echo exit=$code'
+        )
+        os.write(writer, f"{os.getpid()}\n".encode())
+        os.close(writer)
+        os.execvp("sh", ["sh", "-c", script, "sh", *program])
+    os._exit(0)
+
+os.close(slave)
+os.close(writer)
+os.wait()
+sys.stdout.write(os.read(reader, 64).decode())
+sys.stdout.flush()
+typing = True
+while True:
+    ready, _, _ = select.select([master] + ([0] if typing else []), [], [], 0.2)
+    if master in ready:
+        try:
+            data = os.read(master, 65536)
+        except OSError:
+            data = b""
+        if not data:
+            break
+        os.write(1, data)
+    if 0 in ready:
+        data = os.read(0, 4096)
+        if data:
+            os.write(master, data)
+        else:
+            typing = False

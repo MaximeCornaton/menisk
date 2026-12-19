@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import type { Container } from "../domain/container.ts";
 import { REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
-import { type Finished, HISTORY_LIFE, USUAL_RUNS, usual } from "../domain/history.ts";
+import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane } from "../domain/queue.ts";
@@ -173,20 +173,40 @@ function containerOf({ kind, value }: ContainerRow): Container | null {
   return { kind, id: Number(value.slice(0, at)), born: value.slice(at + 1) };
 }
 
+/** A job of a session that ended and was run (not one a pass answered), for a person who looks. */
+export interface FinishedStep {
+  class: string;
+  outcome: Outcome;
+  /** Milliseconds of run time, null when not known. */
+  ran: number | null;
+  /** Epoch milliseconds when it ended. */
+  at: number;
+}
+
 /** The state of the queue: the jobs that live now, and what past ones taught. */
 export class QueueStore {
   readonly #path: string;
+  readonly #readOnly: boolean;
   #opened: Database | undefined;
   #file: string | undefined;
 
-  constructor(path: string) {
+  constructor(path: string, { readOnly = false } = {}) {
     this.#path = path;
+    this.#readOnly = readOnly;
+  }
+
+  /**
+   * A store that only reads, for a screen that looks every second: it creates nothing, and its transactions
+   * take no lock that a writer waits for. Only the methods that read may be called on it.
+   */
+  static reading(path: string): QueueStore {
+    return new QueueStore(path, { readOnly: true });
   }
 
   /** Opened by the first transaction, which says when the database is busy. */
   get #db(): Database {
     if (!this.#opened) {
-      this.#opened = openDatabase(this.#path, SCHEMA);
+      this.#opened = this.#readOnly ? readDatabase(this.#path) : openDatabase(this.#path, SCHEMA);
       this.#file = fileIdOf(this.#path);
     }
     return this.#opened;
@@ -199,7 +219,8 @@ export class QueueStore {
   transaction<T>(work: () => T): T {
     if (this.#opened && fileIdOf(this.#path) !== this.#file) this.#lost();
     try {
-      return this.#db.transaction(work).exclusive();
+      const transaction = this.#db.transaction(work);
+      return this.#readOnly ? transaction.deferred() : transaction.exclusive();
     } catch (error) {
       if (isBusy(error)) throw new Busy("the queue is busy", { cause: error });
       if (!isDeleted(error)) throw asUnsupported(error);
@@ -413,6 +434,34 @@ export class QueueStore {
         "select class, lane, outcome, waited, ran, peak, estimate from history where at >= ?",
       )
       .all(since);
+  }
+
+  /**
+   * Inside a transaction, reads only (a store that never recorded a job has no table, and this makes none): for
+   * each session, the jobs it ran that ended since `since`, newest first, at most `most` of them.
+   */
+  finishedSteps(since: number, most: number): Map<number, FinishedStep[]> {
+    const made = this.#db
+      .query("select 1 from sqlite_master where type = 'table' and name = 'history_session'")
+      .get();
+    const steps = new Map<number, FinishedStep[]>();
+    if (made === null) return steps;
+    const rows = this.#db
+      .query<{ session: number } & FinishedStep, [number, number]>(
+        `select session, class, outcome, ran, at from (
+           select s.session, h.class, h.outcome, h.ran, h.at,
+                  row_number() over (partition by s.session order by h.id desc) as nth
+           from history_session s join history h on h.id = s.id
+           where h.outcome != 'kept' and h.at >= ?1
+         ) where nth <= ?2 order by session, nth`,
+      )
+      .all(since, most);
+    for (const { session, ...step } of rows) {
+      const list = steps.get(session) ?? [];
+      list.push(step);
+      steps.set(session, list);
+    }
+    return steps;
   }
 
   /** Inside a transaction. Reads only: a store that never asked has no table, and this does not make one. */

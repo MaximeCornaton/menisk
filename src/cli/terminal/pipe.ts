@@ -18,6 +18,27 @@ export function renderPipe(doc: Doc, context: Context): string {
       case "warning":
         lines.push(write(block.text));
         break;
+      case "bar":
+        lines.push(
+          `memory: ${block.parts
+            .map((part) => write(part.label))
+            .filter(Boolean)
+            .join(", ")}`,
+        );
+        break;
+      case "thread": {
+        const steps = (list: typeof block.done) =>
+          list.map((step) => [step.name, write(step.facts)].filter(Boolean).join(" ")).join("; ");
+        lines.push(
+          [
+            text(block.title, "pipe", context),
+            ...(["done", "now", "next"] as const).flatMap((part) =>
+              block[part].length ? [`${part}: ${steps(block[part])}`] : [],
+            ),
+          ].join(", "),
+        );
+        break;
+      }
       case "legend":
         break;
       case "section":

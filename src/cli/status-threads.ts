@@ -1,0 +1,168 @@
+/**
+ * What a person reads from `menisk status`: the answer, the bar of the memory, then one thread for each session
+ * with what it did, what runs for it and what it waits for. A pure function from the data of a reading to a
+ * `Doc`: the reading, the refresh and the terminal know nothing of this layout, and a pipe is given `statusDoc`.
+ * Only commands that were asked for are here: never a step that Menisk could not have seen.
+ */
+
+import type { FinishedStep } from "../adapters/queue-store.ts";
+import type { MemoryShares, QueueView } from "../app/queue-status.ts";
+import { memoryShares } from "../app/queue-status.ts";
+import type { SessionJob, SessionView } from "../app/session-view.ts";
+import type { Pressure } from "../domain/queue.ts";
+import { runsOf } from "../domain/runs.ts";
+import type { WaitReason } from "../domain/wait-reason.ts";
+import { type Block, b, type Doc, type Inline, type Step, v } from "./terminal/blocks.ts";
+
+/** The most lines each part of a thread shows. */
+export const MOST_LINES = 3;
+
+export const PRESSURE: Record<Pressure, string | undefined> = {
+  normal: undefined,
+  warning: "The machine is short of memory: large jobs run one at a time.",
+  critical: "The machine is out of memory: a job starts only when none runs.",
+};
+
+/** The answer, in the same words wherever it is given. */
+export function summaryLine(lanes: QueueView["status"]["lanes"]): string {
+  const running = lanes.reduce((sum, lane) => sum + lane.running.length, 0);
+  const waiting = lanes.reduce((sum, lane) => sum + lane.waiting.length, 0);
+  return running + waiting === 0
+    ? "Idle. Nothing runs and nothing waits."
+    : `${running} running, ${waiting} waiting.`;
+}
+
+/** One name for a run of jobs of one class: `tests x3`. */
+const labelOf = (name: string, count: number): string => (count > 1 ? `${name} x${count}` : name);
+
+const sum = (numbers: readonly (number | null)[]): number | undefined => {
+  const known = numbers.filter((one): one is number => one !== null);
+  return known.length === 0 ? undefined : known.reduce((total, one) => total + one, 0);
+};
+
+/** What it ended, newest last, the neighbours of one class and outcome in one line with their time together. */
+function doneSteps(recent: readonly FinishedStep[]): Step[] {
+  return runsOf(recent, (a, c) => a.class === c.class && a.outcome === c.outcome)
+    .slice(0, MOST_LINES)
+    .reverse()
+    .map((run): Step => {
+      const [first] = run as [FinishedStep, ...FinishedStep[]];
+      const time = sum(run.map((step) => step.ran));
+      const why = first.outcome === "passed" || first.outcome === "failed" ? [] : [first.outcome];
+      return {
+        mark: first.outcome === "passed" ? "passed" : "failed",
+        name: labelOf(first.class, run.length),
+        facts: [...(time === undefined ? [] : [v.duration(time)]), ...why.map((one) => ` ${one}`)],
+      };
+    });
+}
+
+/** What runs, with the time of the longest of a run. */
+function nowSteps(running: readonly SessionJob<SessionView["running"][number]>[]): Step[] {
+  return runsOf(running, (a, c) => a.class === c.class)
+    .slice(0, MOST_LINES)
+    .map((run) => ({
+      mark: "running",
+      name: labelOf(run[0]?.class ?? "", run.length),
+      facts: [v.duration(Math.max(...run.map((job) => job.ran)))],
+    }));
+}
+
+/** What a waiting job waits for, only as far as `admit` itself says. */
+function reasonText(reason: WaitReason): Inline {
+  switch (reason.why) {
+    case "out of memory":
+      return ["when the machine has memory"];
+    case "short of memory":
+      return ["when the large job ends"];
+    case "at once":
+      return [`when one of the ${reason.jobs} ends`];
+    case "memory":
+      return ["when ", v.size(reason.gb), " more are free"];
+  }
+}
+
+/** What waits, with its place in its lane; the first that does not fit says what it waits for. */
+function nextSteps(
+  waiting: readonly SessionJob<SessionView["waiting"][number]>[],
+  reasons: ReadonlyMap<number, WaitReason>,
+): Step[] {
+  const runs = runsOf(waiting, (a, c) => a.class === c.class && !reasons.has(c.pid));
+  const shown = runs.slice(0, MOST_LINES).map((run): Step => {
+    const [first] = run as [(typeof waiting)[number], ...(typeof waiting)[number][]];
+    const reason = reasons.get(first.pid);
+    return {
+      mark: "waiting",
+      name: labelOf(first.class, run.length),
+      facts: [v.place(first.place), ...(reason ? [", ", ...reasonText(reason)] : [])],
+    };
+  });
+  const more = runs.slice(MOST_LINES).reduce((count, run) => count + run.length, 0);
+  return more > 0 ? [...shown, { mark: "more", name: `+${more} more`, facts: [] }] : shown;
+}
+
+function threadOf(
+  session: SessionView,
+  reasons: ReadonlyMap<number, WaitReason>,
+  now: number,
+): Block {
+  const you: Step[] =
+    session.state?.is === "waits"
+      ? [{ mark: "you", name: "waits for you", facts: [v.duration(now - session.state.since)] }]
+      : [];
+  return b.thread(v.session(session.pid, session.name), {
+    done: doneSteps(session.recent),
+    now: nowSteps(session.running),
+    next: [...you, ...nextSteps(session.waiting, reasons)],
+  });
+}
+
+/** The bar of the memory that jobs may take, and what is written under each part of it. */
+function memoryBar({ jobs, free, small }: MemoryShares): Block {
+  const size = (gb: number, measured: boolean) => (measured ? v.size(gb) : v.expected(gb));
+  return b.bar([
+    ...jobs.map((job) => ({
+      gb: job.gb,
+      look: "job" as const,
+      label: [`${job.label} `, size(job.gb, job.measured)],
+    })),
+    { gb: free, look: "free" as const, label: [v.size(free), " free"] },
+    {
+      gb: small.used,
+      look: "small" as const,
+      label: ["small ", size(small.used, small.measured), " of ", v.size(small.limit)],
+    },
+    { gb: Math.max(0, small.limit - small.used), look: "free" as const, label: [] },
+  ]);
+}
+
+/** What one reading gives the layout: nothing more, so that a layout can be changed without touching how it is read. */
+export interface ScreenData {
+  view: QueueView;
+  sessions: readonly SessionView[];
+  now: number;
+}
+
+/** The screen of `data`, showing the first `shown` sessions and saying how many it leaves out. */
+export function threadsDoc(
+  { view, sessions, now }: ScreenData,
+  extra: readonly Block[] = [],
+  shown: number = sessions.length,
+): Doc {
+  const { status, hardware, reasons } = view;
+  const alert = PRESSURE[status.pressure];
+  const shares = memoryShares(status);
+  const hidden = sessions.length - shown;
+  const estimated = shares.jobs.some((job) => !job.measured) || !shares.small.measured;
+  return [
+    b.section(summaryLine(status.lanes), [v.size(hardware.memory), `, ${hardware.cores} cores`]),
+    ...(alert ? [b.warning([alert])] : []),
+    memoryBar(shares),
+    ...sessions.slice(0, shown).map((session) => threadOf(session, reasons, now)),
+    ...(hidden > 0
+      ? [b.note([`${hidden} more ${hidden === 1 ? "session" : "sessions"} hidden`])]
+      : []),
+    ...(estimated ? [b.legend(["~ is the memory a job is expected to need."])] : []),
+    ...extra,
+  ];
+}

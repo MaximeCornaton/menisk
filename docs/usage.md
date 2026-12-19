@@ -15,11 +15,14 @@ Check that it works:
     $ menisk --version
     menisk 0.3.0
     $ menisk status
-    Idle. Nothing runs and nothing waits.
+    Idle. Nothing runs and nothing waits.  16.0 GB, 10 cores
 
-    Small jobs  up to 10 at once, 3.0 GB together
+      ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
+      10.0 GB free                                    small 0.0 GB of 2.4 GB
 
-    Large jobs  up to 3 at once, 10.0 GB together
+    q to leave
+
+`status` is a live screen at a terminal: press `q` to leave.
 
 Menisk works on macOS (Apple silicon or Intel) and Linux (x64 or arm64).
 
@@ -66,7 +69,7 @@ An agent is hooked only when its folder exists. Without any agent, the hook is s
 | Command                             | It answers                                                             |
 | ----------------------------------- | ---------------------------------------------------------------------- |
 | `menisk run -- pnpm type-check`     | Runs the command when there is room.                                   |
-| `menisk status`                     | What runs and what waits, in the order it will be served.              |
+| `menisk status`                     | What runs and what waits, in the order it will be served. Live at a terminal. |
 | `menisk explain -- pnpm type-check` | Its class and the memory it needs. Runs nothing.                       |
 | `menisk history --days 3`           | What the queue did: waits, run times, estimates.                       |
 | `menisk tokens --by agent`          | Where the tokens of Claude Code went.                                  |
@@ -98,22 +101,49 @@ When you need to, `menisk run` takes these options:
 
 ### See what runs
 
+At a terminal, `menisk status` is a live screen. It reads the queue again every second, by session: for each one, what it did lately (done), what runs for it (now) and what waits for it (next).
+
     $ menisk status
-    1 running, 2 waiting.
+    3 running, 3 waiting.  16.0 GB, 10 cores
 
-    Small jobs  up to 10 at once, 3.0 GB together
+      ██████████████████████▓▓▓▓▓▓▓▓▓▓▓▓▓▓██████████░░░░░░░░░░░░░░
+      type-check 4.5 GB     tests 3.0 GB  lint 2.0 GB  0.5 GB free  small 0.0 GB of 2.4 GB
 
-    Large jobs  1 running, 2 waiting, 3.7 GB used of 10.0 GB, 3 at once at most
-      STATE         TIME   MEMORY  PROJECT  SESSION          COMMAND
-      running     4m 42s   3.7 GB  api      api migration    bun run build && bun run…eporter=dot --bail
-      waiting 1  30m 08s  ~7.0 GB  web      fix flaky tests  bunx next build
-      waiting 2  30m 08s  ~2.5 GB  shop     pid 70112        bun install --frozen-lockfile
+             done               now                next
+    shop     ✓ tests x2 41s     ● type-check 26s   ○ build 3rd
+             ✗ bun test 1s      ● tests 1s
+             ✓ tests 14s
 
-    ~ is the memory a waiting job is expected to need.
+    mobile   ✗ type-check 10s   ● lint 58s         ○ type-check 1st, when 2.5 GB more are free
+                                                   ○ tests x2 2nd
 
-Small jobs and large jobs have their own lane. Each line is a command, with the project it runs in and the session that asked for it: the name the agent gives its session when it has one, `pid N` otherwise. A `~` before a size means Menisk expects it, it is not measured yet. Two projects with the same name show their parent folder too.
+    blog     ✓ check 3m 41s                        ! waits for you 4m 00s
 
-One design for every command: at a terminal the output has colour, only where it means something (green running, yellow a warning, dim what is secondary), and fits the width of the window: a line is never wider than the window, a column that does not fit is dropped (SESSION first) and a long project, session or command is shortened with `…`. Through a pipe, as an agent reads it, the same facts come as plain text: one header line in lowercase words, one row per line, cells separated by a tab, the folder in full (`~` for the home) and no padding. What an agent reads on stderr (a waiting job, a refusal) uses the same units, `4.0GB` and `30min`. `NO_COLOR` turns the colour off, `--json` prints the same data for a program.
+Press `q` or Ctrl-C to leave. The last picture stays in your terminal, written once, and the exit code is 0. A window too short for the sessions says how many are hidden. Under about 100 columns the three parts of a session are stacked, one under the other.
+
+- The bar is the memory the large jobs may take: each running large job, what is free, then the share of the small jobs. A `~` before a size means Menisk expects it, it is not measured yet.
+- A step is a command Menisk ran for the session, shown by the name of its class. Steps of the same class and outcome that follow each other are one line, with their count and their total time. Passed is `✓` and failed is `✗` (`ok` and `x` without Unicode), never colour alone. At most three lines in each part, `+N more` for what waits beyond.
+- The place of a waiting job is its place in its lane, in the order it will be served. For the first job that does not fit, the line says what it waits for: a place in the lane, memory, or the machine being short of memory.
+- `waits for you` and its time are shown only when the agent says so in its own session file. When it does not say, or says something Menisk does not know, nothing is shown. Menisk sees the commands that were asked for, never what the agent plans to do next.
+- A session with nothing running, nothing waiting and no step in the last hour is left out. Sessions that run or wait come first, then the others, the most recent first.
+
+The screen only reads. It stops nothing, frees no place and writes nothing in the queue, and it keeps nothing awake. It costs the queue next to nothing: a reading takes a few milliseconds of processor time, and the database is held for well under a millisecond.
+
+`status` is a live screen only when you read it yourself: standard input and output are both a terminal, `TERM` is not `dumb`, and no coding agent started the command. In every other case it prints once and ends, exactly as before: through a pipe, with `--json`, under an agent (some give their commands a terminal, which a live screen would never leave), or when the system does not say which processes run. `NO_COLOR` is honoured. Ctrl-Z stops the screen and `fg` resumes it.
+
+For a program, the text of `status` through a pipe is the same as it always was:
+
+    $ menisk status | cat
+    1 running, 1 waiting.
+    Small jobs: up to 10 at once, 3.0GB together
+    Large jobs: 1 running, 1 waiting, 3.7GB used of 10.0GB, 3 at once at most
+    state	time	memory	project	session	command
+    running	4m42s	3.7GB	~/DEV/api	4001	pnpm type-check
+    waiting#1	30m08s	~7.0GB	~/DEV/web	4002	pnpm build
+
+In that text, each line is a command with the project it runs in and the session that asked for it, by its pid.
+
+One design for every command: at a terminal the output has colour, only where it means something (green running, yellow a warning, dim what is secondary), and fits the width of the window: a line is never wider than the window and a long name or command is shortened with `…`. Through a pipe, as an agent reads it, the same facts come as plain text: one header line in lowercase words, one row per line, cells separated by a tab, the folder in full (`~` for the home) and no padding. What an agent reads on stderr (a waiting job, a refusal) uses the same units, `4.0GB` and `30min`. `NO_COLOR` turns the colour off, `--json` prints the same data for a program.
 
 ### Understand a command
 

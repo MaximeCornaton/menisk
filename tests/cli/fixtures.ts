@@ -1,9 +1,11 @@
 import type { QueueStatus } from "../../src/app/queue-status.ts";
+import type { SessionView } from "../../src/app/session-view.ts";
 import type { TokenReport } from "../../src/app/token-report.ts";
 import { explainDoc } from "../../src/cli/explain.ts";
 import { helpDoc } from "../../src/cli/help.ts";
 import { historyDoc } from "../../src/cli/history.ts";
 import { statusDoc } from "../../src/cli/status.ts";
+import { threadsDoc } from "../../src/cli/status-threads.ts";
 import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
 import { tokensDoc } from "../../src/cli/tokens.ts";
 import { summarize } from "../../src/domain/history.ts";
@@ -97,6 +99,97 @@ const report: TokenReport = {
   ],
 };
 
+const NOW = 1_800_000_000_000;
+const MINUTE_MS = 60_000;
+const ended = (klass: string, outcome: "passed" | "failed", ran: number, ago: number) => ({
+  class: klass,
+  outcome,
+  ran,
+  at: NOW - ago,
+});
+const queued = (pid: number, session: number, klass: string, waited: number) => ({
+  ...job(pid, session, `bun run ${klass}`, "/Users/ana/DEV/shop"),
+  class: klass,
+  waited,
+  estimate: klass === "type-check" ? 4 : 1.5,
+});
+const running = (pid: number, session: number, klass: string, ran: number, used: number) => ({
+  ...queued(pid, session, klass, 0),
+  ran,
+  used,
+  lane: "large" as const,
+  place: 0,
+});
+const wait = (pid: number, session: number, klass: string, waited: number, place: number) => ({
+  ...queued(pid, session, klass, waited),
+  lane: "large" as const,
+  place,
+});
+
+/** One reading of a busy machine, with invented sessions: what the live screen draws. */
+export const screen = {
+  now: NOW,
+  view: {
+    hardware: { memory: 16, cores: 10 },
+    status: {
+      capacity: busy.capacity,
+      pressure: "normal" as const,
+      lanes: [
+        { lane: "small" as const, running: [], waiting: [] },
+        {
+          lane: "large" as const,
+          running: [
+            { ...queued(1, 10, "type-check", 0), ran: 26_000, used: 4.5 },
+            { ...queued(2, 10, "tests", 0), ran: 1_000, used: 3 },
+            { ...queued(3, 20, "lint", 0), ran: 58_000, used: 2 },
+          ],
+          waiting: [
+            queued(4, 20, "type-check", 30_000),
+            queued(5, 20, "tests", 20_000),
+            queued(6, 20, "tests", 10_000),
+          ],
+        },
+      ],
+    },
+    reasons: new Map([[4, { why: "memory" as const, gb: 2.5 }]]),
+  },
+  sessions: [
+    {
+      pid: 10,
+      name: "shop",
+      state: { is: "working", since: NOW - 5 * MINUTE_MS },
+      running: [running(1, 10, "type-check", 26_000, 4.5), running(2, 10, "tests", 1_000, 3)],
+      waiting: [wait(7, 10, "build", 8_000, 3)],
+      recent: [
+        ended("tests", "passed", 14_000, MINUTE_MS),
+        ended("bun test", "failed", 1_000, 2 * MINUTE_MS),
+        ended("tests", "passed", 20_000, 3 * MINUTE_MS),
+        ended("tests", "passed", 21_000, 4 * MINUTE_MS),
+      ],
+    },
+    {
+      pid: 20,
+      name: "mobile",
+      state: undefined,
+      running: [running(3, 20, "lint", 58_000, 2)],
+      waiting: [
+        wait(4, 20, "type-check", 30_000, 1),
+        wait(5, 20, "tests", 20_000, 2),
+        wait(6, 20, "tests", 10_000, 3),
+      ],
+      recent: [ended("type-check", "failed", 10_000, 5 * MINUTE_MS)],
+    },
+    {
+      pid: 30,
+      name: "blog",
+      state: { is: "waits", since: NOW - 4 * MINUTE_MS },
+      running: [],
+      waiting: [],
+      recent: [ended("check", "passed", 221_000, 6 * MINUTE_MS)],
+    },
+  ] satisfies SessionView[],
+};
+
 /** Every Doc the commands build, from fixed data: what they say, whoever shows it. */
 export const DOCS: Record<string, Doc> = {
   "status, busy": statusDoc(busy, names),
@@ -108,6 +201,7 @@ export const DOCS: Record<string, Doc> = {
     },
     names,
   ),
+  "status, live": threadsDoc(screen),
   history: historyDoc(
     summarize([
       finished("large", "type-check", "passed", 90_000),

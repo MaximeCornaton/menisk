@@ -1,9 +1,7 @@
 import { parseArgs } from "node:util";
-import { AGENTS } from "../adapters/agents/index.ts";
-import { namedProcesses } from "../adapters/processes.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { runJob } from "../app/run-job.ts";
-import { sessionOf } from "../domain/session.ts";
+import { agentOfThisCommand } from "./agent-above.ts";
 import { minutes, positive, splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineRules } from "./machine-rules.ts";
@@ -61,16 +59,8 @@ export async function run(args: string[]): Promise<number> {
   }
 }
 
-/** An agent that gives its pid to its commands keeps it for a detached command; else the nearest agent above. */
-function session(): number {
-  for (const { pidVariable } of AGENTS) {
-    const given = Number(pidVariable && process.env[pidVariable]);
-    if (given > 0) return given;
-  }
-  return sessionOf(namedProcesses(), process.ppid, (path) =>
-    AGENTS.some((agent) => agent.processes.test(path)),
-  );
-}
+/** The agent the command runs under, which a detached command keeps; else the parent. */
+const session = (): number => agentOfThisCommand() ?? process.ppid;
 
 /** Settles with the signal that asked this process to stop: its command is given it before being stopped. */
 function stopRequest(): Promise<NodeJS.Signals> {

@@ -1,0 +1,98 @@
+import { describe, expect, test } from "bun:test";
+import type { SessionFacts } from "../../src/adapters/agents/agent.ts";
+import type { FinishedStep } from "../../src/adapters/queue-store.ts";
+import type { JobStatus, QueueStatus } from "../../src/app/queue-status.ts";
+import { groupBySession } from "../../src/app/session-view.ts";
+
+const NOW = 1_000_000;
+const waiting = (pid: number, session: number, waited: number): JobStatus => ({
+  pid,
+  session,
+  class: "tests",
+  line: "bun test",
+  folder: "/work/shop",
+  priority: false,
+  waited,
+  estimate: 1,
+});
+const running = (pid: number, session: number, ran: number) => ({
+  ...waiting(pid, session, 0),
+  ran,
+  used: 1,
+});
+const status = (large: QueueStatus["lanes"][number]): QueueStatus => ({
+  capacity: {
+    large: { memory: 10, jobs: 2 },
+    small: { memory: 2, jobs: 2, each: 1 },
+    threads: 1,
+    workers: 1,
+  },
+  pressure: "normal",
+  lanes: [{ lane: "small", running: [], waiting: [] }, large],
+});
+const ended = (at: number, klass = "lint"): FinishedStep => ({
+  class: klass,
+  outcome: "passed",
+  ran: 1,
+  at,
+});
+
+const group = (
+  large: QueueStatus["lanes"][number],
+  open: Record<number, SessionFacts> = {},
+  recent: Record<number, FinishedStep[]> = {},
+) =>
+  groupBySession(
+    status(large),
+    new Map(Object.entries(open).map(([pid, facts]) => [Number(pid), facts])),
+    new Map(Object.entries(recent).map(([pid, steps]) => [Number(pid), steps])),
+    NOW,
+  );
+
+describe("the sessions of a reading", () => {
+  test("a session of its own for each one that runs or waits, with the place of what waits", () => {
+    const sessions = group({
+      lane: "large",
+      running: [running(1, 10, 5_000)],
+      waiting: [waiting(2, 10, 3_000), waiting(3, 20, 2_000)],
+    });
+    const places = Object.fromEntries(
+      sessions.map((one) => [one.pid, one.waiting.map((job) => job.place)]),
+    );
+    expect(places).toEqual({ 10: [1], 20: [2] });
+  });
+
+  test("those that run or wait come first, then the others, each the most recent first", () => {
+    const sessions = group(
+      { lane: "large", running: [], waiting: [waiting(1, 30, 1_000)] },
+      { 40: { pid: 40, state: { is: "waits", since: NOW - 9_000 } } },
+      { 50: [ended(NOW - 1_000)], 60: [ended(NOW - 5_000)] },
+    );
+    expect(sessions.map((one) => one.pid)).toEqual([30, 50, 60, 40]);
+  });
+
+  test("the order does not change between two readings of the same thing", () => {
+    const large = {
+      lane: "large" as const,
+      running: [running(1, 10, 5_000), running(2, 20, 5_000)],
+      waiting: [],
+    };
+    expect(group(large).map((one) => one.pid)).toEqual(group(large).map((one) => one.pid));
+  });
+
+  test("a session that is quiet and says nothing is left out", () => {
+    const sessions = group(
+      { lane: "large", running: [], waiting: [] },
+      { 40: { pid: 40, name: "idle" }, 41: { pid: 41, state: { is: "working", since: NOW } } },
+    );
+    expect(sessions).toEqual([]);
+  });
+
+  test("shows what the agent says of itself: its name, and that it waits for the person", () => {
+    const [session] = group(
+      { lane: "large", running: [running(1, 10, 5_000)], waiting: [] },
+      { 10: { pid: 10, name: "shop", state: { is: "waits", since: NOW - 60_000 } } },
+    );
+    expect(session).toMatchObject({ name: "shop", state: { is: "waits" } });
+  });
+});

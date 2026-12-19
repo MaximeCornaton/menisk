@@ -1,65 +1,135 @@
 import { parseArgs } from "node:util";
-import { sessionName } from "../adapters/agents/index.ts";
+import { Busy, NoAnswer } from "../adapters/no-answer.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
+import { suspendThisProcess } from "../adapters/suspend.ts";
 import {
   type JobStatus,
   type LaneStatus,
   type QueueStatus,
-  queueStatus,
+  seenView,
+  settledView,
 } from "../app/queue-status.ts";
+import { readSessions } from "../app/session-view.ts";
 import type { Share } from "../domain/machine.ts";
-import type { Pressure } from "../domain/queue.ts";
+import { agentOfThisCommand } from "./agent-above.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
-import {
-  type Block,
-  b,
-  type Column,
-  type Doc,
-  type Report,
-  type Row,
-  v,
-} from "./terminal/blocks.ts";
+import { PRESSURE, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
+import { type Block, b, type Column, type Doc, type Row, v } from "./terminal/blocks.ts";
+import { fitted, showLive } from "./terminal/screen.ts";
 import type { Terminal } from "./terminal/terminal.ts";
 import { newerThanThis, noticeOf } from "./update-notice.ts";
 
 export const STATUS_HELP: HelpEntry = {
   name: "status",
   about:
-    "What runs and what waits, in the order it will be served. At a terminal, once a day, it also asks which version is the latest and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).",
+    "What runs and what waits, in the order it will be served. At a terminal it is a live screen by session: q leaves. Through a pipe or under an agent it prints once. At a terminal, once a day, it also asks which version is the latest and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).",
   options: "--json",
 };
 
-export async function status(args: string[], terminal: Terminal): Promise<Report> {
+/** How often the live screen reads the queue again. */
+const EVERY = 1000;
+
+export async function status(args: string[], terminal: Terminal): Promise<number> {
   const { values } = parseArgs({ args, options: { json: { type: "boolean", default: false } } });
   const store = new QueueStore(meniskFile("queue.db"));
   try {
-    const report = await queueStatus(store);
+    const view = await settledView(store);
     const notice = rulesNotice();
     // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
     const latest = await newerThanThis(store, terminal.person && !values.json);
-    const doc: Doc = [
-      ...statusDoc(report, terminal.person ? await namesOf(report.lanes) : new Map()),
+    const extra: Block[] = [
       ...(notice ? [notice] : []),
       ...(terminal.person && latest ? [noticeOf(latest)] : []),
     ];
-    const json = {
-      ...report,
-      notice: notice ? terminal.render([notice]) : undefined,
-      newerVersion: latest ?? null,
+    if (!terminal.person || values.json) {
+      const doc: Doc = [...statusDoc(view.status, new Map()), ...extra];
+      const json = {
+        ...view.status,
+        notice: notice ? terminal.render([notice]) : undefined,
+        newerVersion: latest ?? null,
+      };
+      console.log(terminal.print({ doc, json }));
+      return 0;
+    }
+    const first: ScreenData = {
+      view,
+      sessions: await readSessions(store, view.status),
+      now: Date.now(),
     };
-    return { doc, json };
+    const doc = (data: ScreenData, shown?: number) => threadsDoc(data, extra, shown);
+    if (!terminal.interactive || underAnAgent()) {
+      console.log(terminal.print({ doc: doc(first) }));
+      return 0;
+    }
+    store.close();
+    return await live(terminal, first, doc);
   } finally {
     store.close();
   }
 }
 
-const PRESSURE: Record<Pressure, string | undefined> = {
-  normal: undefined,
-  warning: "The machine is short of memory: large jobs run one at a time.",
-  critical: "The machine is out of memory: a job starts only when none runs.",
-};
+/** A person is there only when no agent started this command: one that gives it a pseudo terminal would wait for ever. */
+function underAnAgent(): boolean {
+  try {
+    return agentOfThisCommand() !== undefined;
+  } catch (error) {
+    // The system does not list its processes: it cannot be told, so it prints once.
+    if (error instanceof NoAnswer) return true;
+    throw error;
+  }
+}
+
+/** The lines under the picture: a blank one and the way out. */
+const FOOTER = 2;
+
+/** Failures of one reading in a row that the screen waits out: the queue is busy, or was just deleted. */
+const PATIENCE = 5;
+
+async function live(
+  terminal: Terminal,
+  first: ScreenData,
+  doc: (data: ScreenData, shown?: number) => Doc,
+): Promise<number> {
+  const reader = QueueStore.reading(meniskFile("queue.db"));
+  let data = first;
+  let failed = 0;
+  try {
+    return await showLive(
+      {
+        async look() {
+          try {
+            const view = seenView(reader);
+            data = { view, sessions: await readSessions(reader, view.status), now: Date.now() };
+            failed = 0;
+          } catch (error) {
+            if (!(error instanceof Busy || error instanceof NoAnswer) || ++failed >= PATIENCE)
+              throw error;
+          }
+        },
+        lines: (columns, rows) => {
+          const at = terminal.resized(columns);
+          const draw = (shown: number) => at.render(doc(data, shown)).split("\n");
+          // The most sessions that fit above the footer: the others are counted, not cut in the middle.
+          let [fits, over] = [0, data.sessions.length + 1];
+          while (over - fits > 1) {
+            const middle = Math.floor((fits + over) / 2);
+            if (draw(middle).length <= rows - FOOTER) fits = middle;
+            else over = middle;
+          }
+          return fitted(draw(fits), at.render([b.note(["q to leave"])]), rows, (hidden) =>
+            at.render([b.note([`${hidden} more ${hidden === 1 ? "line" : "lines"} hidden`])]),
+          );
+        },
+        last: () => terminal.render(doc(data)),
+      },
+      { every: EVERY, suspend: suspendThisProcess },
+    );
+  } finally {
+    reader.close();
+  }
+}
 
 const LANE_TITLE = { small: "Small jobs", large: "Large jobs" };
 
@@ -76,15 +146,10 @@ export function statusDoc(
   { capacity, pressure, lanes }: QueueStatus,
   names: ReadonlyMap<number, string>,
 ): Doc {
-  const running = lanes.reduce((sum, lane) => sum + lane.running.length, 0);
   const waiting = lanes.reduce((sum, lane) => sum + lane.waiting.length, 0);
   const alert = PRESSURE[pressure];
-  const summary =
-    running + waiting === 0
-      ? "Idle. Nothing runs and nothing waits."
-      : `${running} running, ${waiting} waiting.`;
   return [
-    b.summary([summary]),
+    b.summary([summaryLine(lanes)]),
     ...(alert ? [b.warning([alert])] : []),
     ...lanes.flatMap((lane) => laneBlocks(lane, capacity[lane.lane], names)),
     ...(waiting > 0 ? [b.legend(["~ is the memory a waiting job is expected to need."])] : []),
@@ -125,17 +190,4 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
       ]),
     ]),
   ];
-}
-
-/** What each agent calls its sessions, for the sessions that are in the queue. */
-export async function namesOf(lanes: readonly LaneStatus[]): Promise<Map<number, string>> {
-  const names = new Map<number, string>();
-  const sessions = new Set(
-    lanes.flatMap((lane) => [...lane.running, ...lane.waiting]).map((job) => job.session),
-  );
-  for (const session of sessions) {
-    const name = await sessionName(session);
-    if (name) names.set(session, name);
-  }
-  return names;
 }

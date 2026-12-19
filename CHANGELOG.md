@@ -7,6 +7,11 @@ Each version has its section; the release of a tag takes its notes from here.
 - Every job that fits starts as soon as it asks. Before, only the next one of each lane could, so small commands
   started about one a second however much room was left. The place of those before it is kept and the limits are
   the same.
+- `menisk status` is live at a terminal: one block for each session with what it did lately, what runs and what
+  waits (with its real place, and what the first one that does not fit waits for), over one bar of the memory.
+  `q` leaves and leaves the last picture. It starts only for a person: through a pipe, with `--json`, under a
+  coding agent or with `TERM=dumb` it prints once, and its text through a pipe is unchanged. It only reads, and
+  shows `waits for you` only when the agent says so in its own session file.
 
 ## v0.4.0
 

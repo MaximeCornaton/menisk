@@ -2,7 +2,7 @@
  * The one home of every unit and every number format. A value is written the same wherever it appears:
  * for a person (spaces, thousands separators) and for a pipe (compact, nothing to split on but the line).
  */
-import type { Block, Doc, Inline, Kind, Value } from "./blocks.ts";
+import type { Block, Doc, Inline, Kind, Step, Value } from "./blocks.ts";
 
 export type Mode = "person" | "pipe";
 
@@ -118,11 +118,19 @@ export function text(value: Value, mode: Mode, context: Context): string {
     case "state":
       if (value.is === "running") return "running";
       return mode === "person" ? `${value.is} ${value.place}` : `${value.is}#${value.place}`;
+    case "place":
+      return mode === "person" ? ordinal(value.n) : String(value.n);
     case "none":
       return UNKNOWN;
     case "unknown":
       return "?";
   }
+}
+
+/** 1st, 2nd, 3rd, 4th, 11th, 21st. */
+function ordinal(n: number): string {
+  const last = n % 100 >= 11 && n % 100 <= 13 ? 0 : n % 10;
+  return `${n}${["th", "st", "nd", "rd"][last] ?? "th"}`;
 }
 
 /** The words of a line of prose, as written. */
@@ -146,6 +154,13 @@ function valuesOf(block: Block): Value[] {
       return only(block.text);
     case "section":
       return only(block.aside);
+    case "bar":
+      return block.parts.flatMap((part) => only(part.label));
+    case "thread":
+      return [
+        block.title,
+        ...[...block.done, ...block.now, ...block.next].flatMap((step) => only(step.facts)),
+      ];
     case "table":
       return block.rows.flat();
     case "facts":
@@ -211,6 +226,22 @@ function cleanBlock(block: Block): Block {
     case "warning":
     case "legend":
       return { ...block, text: cleanInline(block.text) };
+    case "bar":
+      return {
+        ...block,
+        parts: block.parts.map((part) => ({ ...part, label: cleanInline(part.label) })),
+      };
+    case "thread": {
+      const steps = (list: readonly Step[]) =>
+        list.map((step) => ({ ...step, name: clean(step.name), facts: cleanInline(step.facts) }));
+      return {
+        ...block,
+        title: cleanValue(block.title),
+        done: steps(block.done),
+        now: steps(block.now),
+        next: steps(block.next),
+      };
+    }
     case "section":
       return { ...block, title: clean(block.title), aside: cleanInline(block.aside) };
     case "table":

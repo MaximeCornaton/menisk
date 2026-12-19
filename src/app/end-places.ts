@@ -60,11 +60,17 @@ export function watchContainers(
   return held;
 }
 
+/** The jobs whose place has ended, by id. Reads only: for who looks and frees nothing. */
+export function endedPlaces(store: QueueStore, held: Held = new Map()): Set<number> {
+  const now = Date.now();
+  return new Set(
+    followed(store, held).flatMap(({ job, alive }) => (isFree(job, alive, now) ? [job.id] : [])),
+  );
+}
+
 /** Frees the places that have ended, in the transaction that gives them to others. */
 export function freePlaces(store: QueueStore, held: Held = new Map()): void {
-  for (const { job, alive } of followed(store, held)) {
-    if (isFree(job, alive, Date.now())) store.remove(job.id);
-  }
+  for (const id of endedPlaces(store, held)) store.remove(id);
   store.forgetOrphanContainers();
 }
 
