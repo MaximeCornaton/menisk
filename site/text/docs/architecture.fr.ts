@@ -148,7 +148,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Petits travaux",
-                  text: "Ils se partagent la moitié de ce qui reste après les gros, au plus un par cœur et au moins deux. Chacun demande au plus la moitié de cette part, jamais plus de 1,5 Go.",
+                  text: "Ils se partagent la moitié de ce qui reste après les gros, au plus un par cœur et au moins deux à la fois, si leur poids le permet. Chacun demande au plus la moitié de cette part, jamais plus de 1,5 Go, jamais moins des 0,5 Go de la commande la plus légère, et jamais plus que la part elle-même.",
                 },
                 {
                   term: "Priorité",
@@ -586,6 +586,10 @@ export const architecture: Doc = {
         {
           kind: "facts",
           items: [
+            {
+              term: "Un ancien et un nouveau programme",
+              text: "Un ancien et un nouveau programme qui partagent la file peuvent différer sur la voie d’un travail tant que les deux tournent, chacun la calculant avec ses propres règles et limites.",
+            },
             {
               term: "Travaux en arrière-plan",
               text: "Un travail dans un travail laissé en arrière-plan survit à la place de son parent, et plusieurs dans le même parent ne sont pas comptés. La pression mémoire retient quand même les nouveaux travaux.",

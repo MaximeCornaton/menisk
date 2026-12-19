@@ -31,14 +31,15 @@ export interface Capacity {
 const SHARE_OF_LARGE_JOBS = 5 / 8;
 /** Of what large jobs leave. */
 const SHARE_OF_SMALL_JOBS = 1 / 2;
-/** Even the heaviest small job leaves room for another one. */
+/** Even the heaviest small job leaves room for another one, as long as the lane is wide enough for the lightest. */
 const SMALL_AT_ONCE = 2;
 /** However large the machine: the small lane waits for nothing long, so nothing heavy enters it. */
 const SMALL_AT_MOST = 1.5;
 /**
- * GB of the lightest command, measured: the default rules give it to every command that is no load. However
- * small the machine, it is a small job: the lane never asks for less than it, so no measure of a rule and
- * no size of a machine make `menisk status` wait behind a type-check.
+ * GB of the lightest command, measured: the default rules give it to every command that is no load. A job
+ * that needs no more than this is small wherever the lane can hold it (from a memory of 8/3 GB: below, the
+ * lane is narrower than the job, and the job is large, which is the truth of such a machine). The lane
+ * never takes less than it, so on a smaller machine than 16/3 GB the lane holds it one at a time.
  */
 export const LIGHT = 0.5;
 
@@ -52,7 +53,8 @@ export function capacityOf({ memory, cores }: Hardware): Capacity {
     small: {
       memory: forSmall,
       jobs: Math.max(SMALL_AT_ONCE, cores),
-      each: Math.max(LIGHT, Math.min(SMALL_AT_MOST, forSmall / SMALL_AT_ONCE)),
+      // Never more than the lane has: what it promises, the machine has.
+      each: Math.min(forSmall, SMALL_AT_MOST, Math.max(LIGHT, forSmall / SMALL_AT_ONCE)),
     },
     threads,
     // The process that hands them the files takes a thread too.

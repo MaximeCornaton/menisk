@@ -145,7 +145,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Small jobs",
-                  text: "They share half of what is left after the large ones, at most one for each core and at least two. One of them needs at most half of that share, never more than 1.5 GB.",
+                  text: "They share half of what is left after the large ones, at most one for each core and at least two at once, if their weight allows it. One of them needs at most half of that share, never more than 1.5 GB, never less than the 0.5 GB of the lightest command, and never more than the share itself.",
                 },
                 {
                   term: "Priority",
@@ -580,6 +580,10 @@ export const architecture: Doc = {
         {
           kind: "facts",
           items: [
+            {
+              term: "An old and a new program",
+              text: "An old and a new program that share the queue can disagree on the lane of a job while both run, since each computes the lane from its own rules and limits.",
+            },
             {
               term: "Jobs in the background",
               text: "A job inside a job that is left in the background outlives the place of its parent, and several inside the same parent are not counted. Memory pressure still holds back new jobs.",

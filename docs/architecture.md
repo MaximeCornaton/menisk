@@ -43,9 +43,13 @@ A command goes through six steps. The rest of this section is the detail of each
 - What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
   and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as many
   threads as the square root of the cores, and there are as many at once as fill the cores about once. Small jobs
-  share half of what is left, at most one for each core and at least two; one of them needs at most half of that
-  share, never more than 1.5 GB and never less than the 0.5 GB of the lightest command (`LIGHT`), so that on a
-  small Mac `menisk status` and a test of one file are still small jobs, and the lane then holds them one at a time. A 16 GB Mac with 10 cores runs three large jobs within 10 GB, with 3 threads
+  share half of what is left, at most one for each core and at least two at once, if their weight allows it. One of
+  them needs at most half of that share, never more than 1.5 GB, never less than the 0.5 GB of the lightest command
+  (`LIGHT`) and never more than the share itself. So from 8/3 GB of memory, any job measured at 0.5 GB or less is
+  small (`menisk status` and a test of one file are not queued behind large work), and below 16/3 GB the lane holds
+  such jobs one at a time; under 8/3 GB the lane is narrower than the lightest command, which is then large, as the
+  machine can hold no more. A job small only by this floor may start beside a large one under warning pressure,
+  as any small job does. A 16 GB Mac with 10 cores runs three large jobs within 10 GB, with 3 threads
   each, beside small ones within 3 GB. Counted two at a time whatever their weight, small jobs waited 14 to 19 s
   on average, 48 s for one in ten, while two thirds of their share stayed unused; replayed on the same 50 minutes
   of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
@@ -62,7 +66,8 @@ A command goes through six steps. The rest of this section is the detail of each
   raise what its rule says and never lower it: a run that fails early needed little. Taking one pass of a
   light command as enough was replayed on 17 Dec 2026 and does not pay: 2% less total wait at 16 GB, three times more runs above their estimate. A job
   stopped on request is not counted. A command of Menisk itself (`menisk status`, not `menisk run`) has a
-  rule of its own, small, so that it never waits behind real work.
+  rule of its own, light, and never waits behind real work because the hook does not know `menisk` as a heavy
+  program (`DIRECT` in `src/domain/command-line.ts`), whatever the size of the machine.
 - What only looks at the queue (the hook with its refusal, and `menisk explain`) reads the past runs through one
   function, `pastRuns` in `src/cli/past-runs.ts`: the database is opened to read only and creates nothing. The caller
   says how long it waits for a writer: 50 ms for the hook, 5 s for `explain`, and past that the queue is busy, in a sentence. A `QueueStore` is for what decides or writes, and `tests/architecture.test.ts` checks that
@@ -336,6 +341,8 @@ of `System`).
 
 ### Known limits
 
+- An old and a new program that share the queue can disagree on the lane of a job while both run, since each
+  computes the lane from its own rules and limits.
 - A job inside a job that is left in the background outlives the place of its parent, and several inside the
   same parent are not counted. Memory pressure still holds back new jobs.
 - A job that ran while `queue.db` was deleted is not counted until it ends. Memory pressure covers it too.

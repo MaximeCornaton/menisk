@@ -91,11 +91,19 @@ export function statusDoc(
   ];
 }
 
-function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, string>): Block[] {
+/** A lane in which one job may take more than half of it holds one at a time, whatever its count says. */
+const atOnce = (limit: Share | (Share & { each: number })): number =>
+  "each" in limit && limit.each * 2 > limit.memory ? 1 : limit.jobs;
+
+function laneBlocks(
+  lane: LaneStatus,
+  limit: Share | (Share & { each: number }),
+  names: ReadonlyMap<number, string>,
+): Block[] {
   const title = LANE_TITLE[lane.lane];
   const together = [v.size(limit.memory), " together"];
   if (lane.running.length + lane.waiting.length === 0) {
-    return [b.section(title, [`up to ${limit.jobs} at once, `, ...together])];
+    return [b.section(title, [`up to ${atOnce(limit)} at once, `, ...together])];
   }
   const measured = lane.running.filter((job) => typeof job.used === "number");
   const used = measured.reduce((sum, job) => sum + (job.used as number), 0);
@@ -108,7 +116,7 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
       v.size(used),
       unknown > 0 ? ` used, ${unknown} unknown, of ` : " used of ",
       v.size(limit.memory),
-      `, ${limit.jobs} at once at most`,
+      `, ${atOnce(limit)} at once at most`,
     ]),
     b.table(COLUMNS, [
       ...lane.running.map((job) => [
