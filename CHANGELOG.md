@@ -4,6 +4,15 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
+Windows x64.
+
+- Menisk runs on Windows x64. `install.ps1` installs it (`irm .../install.ps1 | iex`), `menisk update` runs the installer of the release, and a `menisk.exe` that is running is replaced by renaming it aside. The same checks as `install.sh`: https only, a checksum from `SHA256SUMS`.
+- The container of a job on Windows is a Job Object. The wrapper joins it before it starts anything. When the wrapper is killed, the system ends the whole tree. At a normal end the kill-on-close flag is cleared first, so what the command left behind lives, as on macOS and Linux. A stop reaches the members of the job, each opened by handle and checked to be in the job, and never the wrapper. An unopenable job is "unknown", never empty.
+- `menisk install` sets up the hook of Claude Code on Windows (its Bash tool runs Git Bash). Other agents are not set up there yet.
+- Not on Windows: a lower priority for the command, and the forwarding of INT and TERM to the command (they do not exist there).
+- The stored container has a second kind, for a job. Older versions ignore it (add-only schema).
+- Proven on the Windows of GitHub Actions only: see docs/architecture.md, "Windows". Not tried on a desktop Windows with a real agent. No Windows on ARM.
+
 - Every job that fits starts as soon as it asks. Before, only the next one of each lane could, so small commands
   started about one a second however much room was left. The place of those before it is kept and the limits are
   the same.

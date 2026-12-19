@@ -119,7 +119,7 @@ A command goes through six steps. The rest of this section is the detail of each
 
 ### Two systems, one port
 
-The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container). Everything it
+The program runs on macOS, on Linux (x64 and arm64: a real machine, a virtual one, a container) and on Windows (x64). Everything it
 asks of the system is the port `System` of `src/domain/system.ts`: every pid, and for a pid its parent, its start,
 its program and its memory; for the machine its memory, its physical cores and its memory pressure. Nothing else
 differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
@@ -153,6 +153,11 @@ differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the
   page tables. A tree of large processes can then take more than the 250 ms between two readings. Should it show,
   the next step is to read the large ones less often (the memory of a process changes slowly), not to read `status`,
   which counts shared pages twice.
+
+- Windows (`adapters/windows`): `kernel32` and `ntdll` through `bun:ffi` (a HANDLE is a `u64`). `parse.ts` is pure and
+  tested on the bytes the system writes; `win32.ts` holds the calls; `job.ts` the Job Object; `containers.ts` the port.
+  Memory is what the job's processes hold; the machine's figures are the ones Windows gives (checked against CIM in
+  the release workflow). Only `adapters/system.ts` reads `process.platform`: a test guards it.
 
 ### Install
 
@@ -324,6 +329,38 @@ of `System`).
 - The guard does not hold the job's output and errors before it has proved the protocol: it is started through
   `sh -c 'exec ... 4>&1 5>&2 >/dev/null 2>&1'`, so an older menisk that does not know `__guard` prints its help
   into /dev/null, and the guard gives fds 4 and 5 to the command.
+
+### A job container on Windows
+
+The container is a Job Object J (`adapters/windows/job.ts`), with `KILL_ON_JOB_CLOSE` and no breakaway.
+
+- `Containers.enter` is the first act of `menisk run`: it creates J and puts the wrapper in it, before anything
+  is started. A process started before the join makes Bun create a job of its own, and the command is no longer
+  only in J. `tests/adapters/windows-join-order.test.ts` names that mutation and shows it fails.
+- A killed wrapper: the last handle of J closes and the system ends the whole tree. A normal end: the wrapper
+  clears `KILL_ON_JOB_CLOSE` before it writes the end of the job (`leave`, called after the command ended and again
+  in a `finally`), so what the command left behind lives, as on the other systems.
+- Members are the pid list of J (`QueryInformationJobObject`), the wrapper left out. J has a name only so that
+  `status`, another process, can read the members while the wrapper lives. A job that cannot be opened is
+  `NoAnswer`, never empty.
+- A stop by a live wrapper takes the members from that list, opens each by handle, checks `IsProcessInJob`, then
+  `TerminateProcess`. Never the wrapper, never a process by its pid alone.
+- No guard process. The stored `Container` has a second kind for a job; a dead wrapper's job is gone (the
+  system ended it), which the sweep reads with `outlivesItsWrapper` of the domain.
+- The command starts at once (Bun cannot start a process suspended), `release` does nothing, and the command held
+  by the queue is the wrapper itself.
+- A child of the command started by Bun without `detached` is also in a job that Bun makes in the command, and
+  that one closes with the command. A survivor, as the proofs use it, is a grandchild that is `detached`.
+- No `nice` on Windows, and INT or TERM are not forwarded (they do not exist). `menisk install` sets up Claude
+  Code only (`runsShOnWindows`): its Bash tool runs Git Bash.
+
+What is proven, on the Windows of GitHub Actions (`windows-latest`): see the run ids in the pull request of this
+change. A killed wrapper ends a command, its child and its grandchild. A normal end leaves a survivor. The limit
+reaches a grandchild and spares a bystander. Exit codes 7 and 127. `status` shows memory while a job runs. Install,
+update, the hook line through Git Bash and uninstall, under PowerShell 7 and 5.1 and with a network home.
+
+What is not: a desktop Windows with a real agent (Claude Code on Windows), Windows on ARM, a terminal in the
+Windows sense (`hasTerminal` is false there), and a machine with many users or a domain policy.
 
 ### Known limits
 
