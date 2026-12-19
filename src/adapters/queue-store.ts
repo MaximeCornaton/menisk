@@ -166,12 +166,17 @@ interface ContainerRow {
   startedAt: number;
 }
 
-/** A kind that this menisk does not know (written by another system's) is no container here. */
+/** A kind that this menisk does not know (written by a later version's) is no container here. */
 function containerOf({ kind, value }: ContainerRow): Container | null {
+  if (kind === "job") return { kind, name: value };
   const at = value.indexOf(":");
   if (kind !== "session" || at < 1) return null;
   return { kind, id: Number(value.slice(0, at)), born: value.slice(at + 1) };
 }
+
+/** The text that a container is stored as, beside its kind. */
+const storedAs = (container: Container): string =>
+  container.kind === "job" ? container.name : `${container.id}:${container.born}`;
 
 /** The state of the queue: the jobs that live now, and what past ones taught. */
 export class QueueStore {
@@ -283,7 +288,7 @@ export class QueueStore {
       .run(
         id,
         container.kind,
-        `${container.id}:${container.born}`,
+        storedAs(container),
         wrapper.pid,
         wrapper.born,
         command.pid,

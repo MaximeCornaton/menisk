@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { supervise } from "../../src/app/supervise.ts";
+import { bun } from "../children.ts";
 
 setDefaultTimeout(30_000);
 
@@ -15,7 +16,7 @@ test.each([
   const script = `
     const { launch } = await import(${JSON.stringify(join(SRC, "adapters", "processes.ts"))});
     const { supervise } = await import(${JSON.stringify(join(SRC, "app", "supervise.ts"))});
-    const child = launch(["/bin/sleep", "20"], process.env);
+    const child = launch(${JSON.stringify(bun("await Bun.sleep(20_000);"))}, process.env);
     // Nothing can be told to survive KILL: a command that cannot be stopped leaves it alive.
     const command = {
       exited: child.exited,
@@ -37,8 +38,11 @@ test.each([
   const told = wrapper.stdout.getReader();
   const [pid, ended] = JSON.parse(new TextDecoder().decode((await told.read()).value));
   expect(ended).toBe(end);
-  expect(startTimes([pid]).has(pid)).toBe(true);
-  process.kill(pid, "SIGKILL");
+  // On macOS and Linux the command outlives a wrapper that could not stop it. On Windows it ends
+  // with the wrapper: the system there closes what a process started when the process ends.
+  const lives = startTimes([pid]).has(pid);
+  expect(lives).toBe(process.platform !== "win32");
+  if (lives) process.kill(pid, "SIGKILL");
 });
 
 test("a stop that cannot list the processes falls back to the group of the command, says so, and never crashes", async () => {

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { constants } from "node:os";
 import { join } from "node:path";
+import { onWindows } from "../../src/adapters/system.ts";
+import { SH } from "../children.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
@@ -37,7 +39,8 @@ async function direct(script: string): Promise<number> {
   return Number((await new Response(child.stdout).text()).trim());
 }
 
-for (const name of SIGNALS) {
+// A signal that ends a process does not exist on Windows: it ends by an exit code, whose values are the ones below.
+for (const name of onWindows ? [] : SIGNALS) {
   test(`the command that ends by SIG${name} ends the same with and without a container`, async () => {
     const script = `kill -s ${name} $$`;
     const { code } = await machine.result(machine.menisk("run", "--", "/bin/sh", "-c", script));
@@ -50,9 +53,7 @@ for (const name of SIGNALS) {
 
 for (const status of [0, 1, 7]) {
   test(`the command that exits with ${status} gives ${status}`, async () => {
-    const { code } = await machine.result(
-      machine.menisk("run", "--", "/bin/sh", "-c", `exit ${status}`),
-    );
+    const { code } = await machine.result(machine.menisk("run", "--", SH, "-c", `exit ${status}`));
     expect(code).toBe(status);
   });
 }
@@ -86,19 +87,23 @@ const ended = (machine: TestMachine) =>
       machine.logged().some((line) => line === "clean" || line === "forced") && machine.logged(),
   );
 
-test("a TERM given to a command in a container reaches it once, so it is not forced", async () => {
-  const program = join(machine.home, "forces.js");
-  await Bun.write(program, FORCES_ON_SECOND_TERM);
-  const holder = machine.menisk("run", "--", process.execPath, program);
-  await until(() => machine.logged().includes("ready"));
-  holder.kill("SIGTERM");
-  expect(await ended(machine)).toEqual(["ready", "term", "clean"]);
-  await machine.result(holder);
-});
+// Windows has no TERM: a stop there is TerminateProcess, and the grace is the one of the container (see docs/architecture.md).
+test.skipIf(onWindows)(
+  "a TERM given to a command in a container reaches it once, so it is not forced",
+  async () => {
+    const program = join(machine.home, "forces.js");
+    await Bun.write(program, FORCES_ON_SECOND_TERM);
+    const holder = machine.menisk("run", "--", process.execPath, program);
+    await until(() => machine.logged().includes("ready"));
+    holder.kill("SIGTERM");
+    expect(await ended(machine)).toEqual(["ready", "term", "clean"]);
+    await machine.result(holder);
+  },
+);
 
 // The two terminal tests pass on main by design: at a terminal the wrapper never forwarded. They guard against a
 // regression there, they are not a proof of the change that made a TERM reach a command in a container once.
-test.skipIf(!HAS_TERMINAL_TOOL)(
+test.skipIf(!HAS_TERMINAL_TOOL || onWindows)(
   "a TERM given to the wrapper of a command at a terminal reaches it once, so it is not forced",
   async () => {
     const program = join(machine.home, "forces.js");
@@ -114,17 +119,20 @@ test.skipIf(!HAS_TERMINAL_TOOL)(
 
 // "Once" is per `menisk run`: the stop of an outer job gives TERM to every process it holds, the inner command
 // included, and the inner `menisk run` gives it its own. The inner command hears the outer stop and its own.
-test("a TERM given to a job that holds another job reaches the inner command once per menisk run", async () => {
-  const program = join(machine.home, "counts.js");
-  await Bun.write(program, COUNTS_TERM);
-  const holder = machine.menisk("run", "--", MAIN, "run", "--", process.execPath, program);
-  await until(() => machine.logged().includes("ready"));
-  holder.kill("SIGTERM");
-  await machine.result(holder);
-  expect(machine.logged().filter((line) => line === "term")).toHaveLength(2);
-});
+test.skipIf(onWindows)(
+  "a TERM given to a job that holds another job reaches the inner command once per menisk run",
+  async () => {
+    const program = join(machine.home, "counts.js");
+    await Bun.write(program, COUNTS_TERM);
+    const holder = machine.menisk("run", "--", MAIN, "run", "--", process.execPath, program);
+    await until(() => machine.logged().includes("ready"));
+    holder.kill("SIGTERM");
+    await machine.result(holder);
+    expect(machine.logged().filter((line) => line === "term")).toHaveLength(2);
+  },
+);
 
-test.skipIf(!HAS_TERMINAL_TOOL)(
+test.skipIf(!HAS_TERMINAL_TOOL || onWindows)(
   "a TERM given to a job at a terminal that holds another job reaches the inner command once per menisk run",
   async () => {
     const program = join(machine.home, "counts.js");

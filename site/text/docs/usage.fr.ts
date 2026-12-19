@@ -54,8 +54,8 @@ export const usage: Doc = {
         },
         {
           kind: "chips",
-          items: ["macOS, Apple silicon ou Intel", "Linux, x64 ou arm64"],
-          quiet: ["Pas encore de version Windows"],
+          items: ["macOS, Apple silicon ou Intel", "Linux, x64 ou arm64", "Windows, x64"],
+          quiet: ["Windows sur ARM : pas encore"],
         },
       ],
     },
@@ -497,7 +497,10 @@ export const usage: Doc = {
               term: "Un travail dans un travail",
               text: "Il utilise la place de son parent, et un travail laissé en arrière-plan lui survit.",
             },
-            { term: "Non pris en charge", text: "Windows, et Linux Musl (Alpine)." },
+            {
+              term: "Non pris en charge",
+              text: "Windows sur ARM, et Linux Musl (Alpine). Windows x64 est essayé sur GitHub Actions seulement, pas encore avec un agent sur un poste.",
+            },
             {
               term: "Sans cgroup v2",
               text: "Sur un tel Linux, les limites d’un conteneur ne peuvent pas être connues. `menisk run` lance la commande tout de suite à côté de la file et le dit, et le crochet laisse tout passer.",

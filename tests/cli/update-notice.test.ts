@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { version } from "../../package.json";
+import { onWindows } from "../../src/adapters/system.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -87,7 +88,9 @@ function rows(): number | undefined {
   }
 }
 
-describe("the notice of menisk status, for a person at a terminal", () => {
+// A terminal made by Bun.spawn, `true` and a shell file are not what a Windows runs: the notice is domain logic,
+// tested on the other systems, and what Windows prints is told by the install proof.
+describe.skipIf(onWindows)("the notice of menisk status, for a person at a terminal", () => {
   test("one line, last, when a newer version is out", async () => {
     const { output } = await atTerminal();
     expect(output.trimEnd().split("\n").at(-1)).toBe(LINE(NEWER));
@@ -133,7 +136,7 @@ describe("the notice of menisk status, for a person at a terminal", () => {
   });
 });
 
-describe("what an agent gets: it reads status through a pipe", () => {
+describe.skipIf(onWindows)("what an agent gets: it reads status through a pipe", () => {
   test("no line and no question, whatever is out", async () => {
     const { output, errors, code } = await piped();
     expect([errors, code]).toEqual(["", 0]);

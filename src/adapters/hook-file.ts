@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import {
   chmodSync,
+  constants,
+  copyFileSync,
   linkSync,
   lstatSync,
   mkdirSync,
@@ -103,6 +105,7 @@ export function writeHookFile(
   path: string,
   settings: unknown,
   file: SettingsFile | undefined,
+  link: LinkFile = linkSync,
 ): Written {
   if (!file) mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.menisk-${randomUUID()}.tmp`;
@@ -112,15 +115,15 @@ export function writeHookFile(
     if (file) chmodSync(temporary, file.mode);
     const copy = file ? movedAside(path) : undefined;
     if (copy && file && !readFileSync(copy).equals(file.bytes)) {
-      putBack(copy, path);
+      putBack(copy, path, link);
       return { kind: "moved" };
     }
     // Linking fails when a file has appeared at the place: it is the person's, and stays.
     try {
-      linkSync(temporary, path);
+      placed(temporary, path, link);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
-        if (copy) putBack(copy, path);
+        if (copy) putBack(copy, path, link);
         throw error;
       }
       return { kind: "moved" };
@@ -137,10 +140,15 @@ export function writeHookFile(
  * The copies that earlier installs made of it go too, and the folder of the file, when it is under the
  * folder of the agent and empty (what is not Menisk's in it keeps it).
  */
-export function deleteHookFile(path: string, file: SettingsFile, agentFolder: string): Written {
+export function deleteHookFile(
+  path: string,
+  file: SettingsFile,
+  agentFolder: string,
+  link: LinkFile = linkSync,
+): Written {
   const moved = movedAside(path);
   if (!readFileSync(moved).equals(file.bytes)) {
-    putBack(moved, path);
+    putBack(moved, path, link);
     return { kind: "moved" };
   }
   rmSync(moved);
@@ -162,10 +170,26 @@ function movedAside(path: string): string {
   return copy;
 }
 
-/** Back to its place, unless a file has appeared there meanwhile: then both stay, nothing is lost. */
-function putBack(copy: string, path: string) {
+/** How a file gets a second name without replacing anything: a hard link, which a file system may not have. */
+export type LinkFile = (existing: string, to: string) => void;
+
+/**
+ * `from` at `to`, and never over a file that is there (EEXIST). A file system without hard links (ReFS, FAT, some
+ * network shares) says so with another error: the file is then copied, still refusing to replace.
+ */
+function placed(from: string, to: string, link: LinkFile) {
   try {
-    linkSync(copy, path);
+    link(from, to);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") throw error;
+    copyFileSync(from, to, constants.COPYFILE_EXCL);
+  }
+}
+
+/** Back to its place, unless a file has appeared there meanwhile: then both stay, nothing is lost. */
+function putBack(copy: string, path: string, link: LinkFile) {
+  try {
+    placed(copy, path, link);
     rmSync(copy);
   } catch {
     // The moved file stays under the name of its copy.

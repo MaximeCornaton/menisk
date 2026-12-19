@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { linuxAt } from "../../src/adapters/linux/system.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import { onWindows } from "../../src/adapters/system.ts";
 import type { Container } from "../../src/domain/container.ts";
 
 // A Linux that is a folder: which processes are in a session, from what /proc/<pid>/stat says.
@@ -117,8 +118,8 @@ describe("a /proc that hides the processes of others (hidepid)", () => {
     // A stat that cannot be opened, as the kernel does for another user's process.
     chmodSync(join(root, "proc", String(pid), "stat"), 0);
   };
-  // Root reads everything: the refusal cannot be made.
-  const asRoot = globalThis.process.getuid?.() === 0;
+  // Root reads everything, and Windows has no mode that refuses a read: the refusal cannot be made.
+  const asRoot = globalThis.process.getuid?.() === 0 || onWindows;
 
   test.skipIf(asRoot)("lets a process of another user be: it is not a member", () => {
     process(50, 50, 50);

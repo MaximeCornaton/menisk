@@ -12,16 +12,35 @@ export const GUARD_GRACE = 2_000;
 
 /**
  * What the operating system keeps of a job: every process that was started inside it, and nothing else.
- * A session on macOS and Linux, led by the guard. A system adds its own kind, and the queue stores
- * the kind and one text beside it.
+ * A session on macOS and Linux, led by the guard; a Job Object on Windows. The queue stores the kind and
+ * one text beside it.
  */
-export type Container = {
+export type Container = SessionContainer | JobContainer;
+
+export interface SessionContainer {
   kind: "session";
   /** The pid of the process that leads it. */
   id: number;
   /** When that process started: the number of a session that has ended is given again to another one. */
   born: string;
-};
+}
+
+export interface JobContainer {
+  kind: "job";
+  /**
+   * The name of the Job Object, which lets `status` read its members while its wrapper lives. It names
+   * nothing once the wrapper is gone, and is never used to stop a process.
+   */
+  name: string;
+}
+
+/**
+ * Whether the processes of a container go on when the `menisk run` that made it is gone. A session does: the
+ * guard watches it, and a sweep may have to stop it. A job does not: the system ends it with its wrapper (or,
+ * after a normal end, lets what the command left alone and forgets the job), so a job whose wrapper is dead
+ * holds nothing, and its name is never read again.
+ */
+export const outlivesItsWrapper = ({ kind }: Container): boolean => kind === "session";
 
 /** A command that runs, in a container or beside the queue. */
 export interface Running {
@@ -72,11 +91,28 @@ export class NoContainer extends Error {}
 export interface Containers {
   /**
    * The first thing `menisk run` does, before it starts any process: a system whose jobs must join
-   * something before anything runs joins it here. Nothing on macOS and Linux.
+   * something before anything runs joins it here. Nothing on macOS and Linux. Said once more, it does nothing.
    */
   enter(): void;
-  /** The program has a controlling terminal, which keeps its own way of reaching a command. */
+  /**
+   * The command ended by itself: what it left behind is left alone. Called before the end of the job is
+   * written, and only then: a stop, a limit, an abort, an error or a wrapper that dies never call it, and
+   * the container ends all that it holds. Nothing on macOS and Linux. Said once more, it does nothing.
+   */
+  leave(): void;
+  /**
+   * The program has a controlling terminal that a container would take from its command (a new session has
+   * none), so the command is not put in one and keeps the way of v0.2.0. A system whose container leaves the
+   * terminal to the command (Windows: it shares the console of its wrapper) says false: that is a fact of the
+   * system, not a choice.
+   */
   hasTerminal(): boolean;
+  /**
+   * Settles when whoever started this `menisk run` is gone, which stops it as a hangup does. A system where
+   * an agent stops a wrapper by a signal to the wrapper never settles it (macOS, Linux). On Windows an agent
+   * can only end the shell it started, and the wrapper would stay with its command: its parent is watched.
+   */
+  abandoned(): Promise<void>;
   /** Throws `NoContainer` when this one cannot be made. */
   start(command: readonly string[], env: Environment): Promise<Contained>;
   /**
@@ -97,3 +133,6 @@ export interface Containers {
    */
   guard?(protocol: number, command: readonly string[]): Promise<number>;
 }
+
+/** The status a shell gives a command it cannot find, and so does every container that cannot start one. */
+export const NOT_FOUND = 127;

@@ -12,12 +12,12 @@ Menisk fills one machine to its limit, never over it, and shows where your token
 | Folder         | Holds                                                                                                                                                                                                                  | May import       |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | `src/domain`   | The rules: prices, cache rebuilds, usage; what a command is, the order of the queue, who may start. Pure functions, no file, no clock.                                                                                 | nothing          |
-| `src/adapters` | The outside world, one file each: Claude Code transcripts, the SQLite databases, processes, the machine, git, the rules file. Beside them, `macos/` and `linux/` hold the two ways to answer what the system is asked. | domain           |
+| `src/adapters` | The outside world, one file each: Claude Code transcripts, the SQLite databases, processes, the machine, git, the rules file. Beside them, `macos/`, `linux/` and `windows/` hold the three ways to answer what the system is asked. | domain           |
 | `src/app`      | One file per use case.                                                                                                                                                                                                 | domain, adapters |
 | `src/cli`      | Arguments in, text out.                                                                                                                                                                                                | all of them      |
 
 > [!IMPORTANT]
-> `tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that no word of a private list appears in the repository.
+> `tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/`, `linux/` and `windows/`, that nothing outside `adapters/` reads which system this is (no `platform`, no `onWindows`, no `"win32"`: they ask a port or the `Dialect`), and that no word of a private list appears in the repository.
 
 Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their
 own rules. The same test looks for the words listed in `~/.menisk/private-words.txt`, when the machine has one.
@@ -123,7 +123,7 @@ A command goes through six steps. The rest of this section is the detail of each
 
 ### Two systems, one port
 
-The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container). Everything it
+The program runs on macOS, on Linux (x64 and arm64: a real machine, a virtual one, a container) and on Windows (x64). Everything it
 asks of the system is the port `System` of `src/domain/system.ts`: every pid, and for a pid its parent, its start,
 its program and its memory; for the machine its memory, its physical cores and its memory pressure. Nothing else
 differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
@@ -158,6 +158,11 @@ differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the
   the next step is to read the large ones less often (the memory of a process changes slowly), not to read `status`,
   which counts shared pages twice.
 
+- Windows (`adapters/windows`): `kernel32` and `ntdll` through `bun:ffi` (a HANDLE is a `u64`). `parse.ts` is pure and
+  tested on the bytes the system writes; `win32.ts` holds the calls; `job.ts` the Job Object; `containers.ts` the port.
+  Memory is what the job's processes hold; the machine's figures are the ones Windows gives (checked against CIM in
+  the release workflow). Only `adapters/system.ts` reads `process.platform`: a test guards it.
+
 ### Install
 
 Nobody's file is ever replaced, and Menisk holds no preference of anyone.
@@ -167,6 +172,14 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
   `~/.local/bin` (downloaded beside its place, so the rename is on one disk and a running job keeps the file it
   started from), then runs `menisk install`. It is a set of functions started by its last line, so a download cut
   short runs nothing. `MENISK_BASE_URL` points it at another folder: for its tests only.
+- `install.ps1` (PowerShell 7 or Windows PowerShell 5.1, one block that ends by starting it) is the same on Windows:
+  it checks the checksum of `menisk-windows-x64.exe`, runs it once, and puts it in `.local\bin` of the home that Git
+  Bash reads as `$HOME` (`programHome`, a rule of the `Dialect`, also kept by the script: `HOME`, else
+  `HOMEDRIVE` and `HOMEPATH` when that folder exists, else the profile). Windows refuses to overwrite a program that
+  runs but lets it be renamed, so the old one is moved aside (`.menisk-old-*.exe`), the new one renamed into its
+  place, and the old one put back if that fails. A copy that is still running stays until the next install, which
+  begins by putting the program back when it is missing (an install that was cut), then deletes the asides and
+  the work folders (`.menisk.*`) of an install that was cut. `menisk uninstall` lists the asides with the program.
 - `menisk update` has no installer of its own. `adapters/release.ts` asks which release is the latest (a `HEAD` on
   `releases/latest`, whose redirect names the tag: no API, no token, nothing sent but the request) and reads files of
   that release, with every redirect kept on https; `adapters/installer.ts` hands the fetched `install.sh` to `sh` and
@@ -215,9 +228,10 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
   `menisk run` start the command at once beside the queue with one line saying so, and the hook let everything pass.
 - The version is `version` in `package.json`, told by `menisk --version` (`cli/version.ts` is the one file that
   reads it). The release workflow (`.github/workflows/release.yml`), on a tag `v*`, builds each program on its own
-  system (macOS arm64 and Intel, Linux x64 and arm64), signs the macOS ones ad hoc, checks that the tag says the
-  version, runs `--help`, `status` and `run -- true`, runs `install.sh` against the file, and only then prepares a
-  draft release with `SHA256SUMS` and `install.sh`. A person publishes it.
+  system (macOS arm64 and Intel, Linux x64 and arm64, Windows x64), signs the macOS ones ad hoc, checks that the tag says the
+  version, runs `--help`, `status` and `run -- true`, runs `install.sh` (`install.ps1` on Windows, with the proofs of
+  the job container) against the file, and only then prepares a draft release with `SHA256SUMS`, `install.sh` and
+  `install.ps1`. A pull request that touches `src/`, the install or the proofs builds and tries the same way. A person publishes it.
 
 ### What runs beside the queue
 
@@ -332,6 +346,55 @@ of `System`).
 - The guard does not hold the job's output and errors before it has proved the protocol: it is started through
   `sh -c 'exec ... 4>&1 5>&2 >/dev/null 2>&1'`, so an older menisk that does not know `__guard` prints its help
   into /dev/null, and the guard gives fds 4 and 5 to the command.
+
+### A job container on Windows
+
+The container is a Job Object J (`adapters/windows/job.ts`), with `KILL_ON_JOB_CLOSE` and no breakaway.
+
+- `Containers.enter` is the first act of `menisk run`: it creates J and puts the wrapper in it, before anything
+  is started. A process started before the join makes Bun create a job of its own, and the command is no longer
+  only in J. `tests/adapters/windows-join-order.test.ts` names that mutation and shows it fails.
+- A killed wrapper: the last handle of J closes and the system ends the whole tree. A normal end of the command:
+  the wrapper clears `KILL_ON_JOB_CLOSE` (`leave`), so what the command left behind lives, as on the other
+  systems. `leave` is called only when the command ended by itself. A stop, a limit, a signal or an abandoned
+  wrapper never clears it: the job closes with the wrapper and ends what is left.
+- Members are the pid list of J (`QueryInformationJobObject`), the wrapper left out. J has a name only so that
+  `status`, another process, can read the members while the wrapper lives. A job that cannot be opened is
+  `NoAnswer`, never empty. The memory of a member is read through a handle that `IsProcessInJob` has checked.
+- A stop by a live wrapper takes the members from that list, opens each by handle, checks `IsProcessInJob`, then
+  `TerminateProcess`. Never the wrapper, never a process by its pid alone: `System.end` ends a process by its
+  identity (pid and start), on every system, and the handle that is opened is the one whose start is compared.
+- No guard process. The stored `Container` has a second kind for a job; a dead wrapper's job is gone (the
+  system ended it), which the sweep reads with `outlivesItsWrapper` of the domain.
+- Bun cannot start a process suspended, so `start` only prepares the command and `release` starts it, after the
+  queue gave the place. Nothing runs before `release`, and a command that was aborted never runs.
+- A child of the command started by Bun without `detached` is also in a job that Bun makes in the command, and
+  that one closes with the command. A survivor, as the proofs use it, is a grandchild that is `detached`.
+- An agent that cancels a command on Windows can only end the Git Bash that runs `menisk run`. The wrapper
+  watches who started it (`Containers.abandoned`: the start of its parent no longer reads the same) and stops the
+  command as a hangup would, exit 143. POSIX has no such watch: the session hangs up by itself.
+- No `nice` on Windows (the command is lowered by `System.lowered`, which keeps it as it is), and INT or TERM are
+  not forwarded (they do not exist). `menisk install` sets up Claude Code only (`runsShOnWindows`): its Bash
+  tool runs Git Bash. `hasTerminal` is false there: the container leaves the console to the command.
+
+Known differences from POSIX, kept on purpose:
+
+- No grace. A stop ends the members with `TerminateProcess` at once: the command is `detached` for the survivors,
+  which has no console, so a CTRL_BREAK cannot reach it. `.github/windows/grace-probe.ts` prints what a
+  CTRL_BREAK does to a detached process, as the evidence.
+- Daemons stay in the job. A command that starts a daemon (`docker`, a build server) and ends normally leaves it
+  alive, as on POSIX. A stop, a limit or a killed wrapper ends it, which POSIX does not (its daemon has left the
+  session).
+- A wrapper that runs elevated is read as gone by a sweeper that does not (the start of an elevated process cannot
+  be opened). Not tested: the runners of GitHub cannot make a process that is not elevated there.
+
+What is proven, on the Windows of GitHub Actions (`windows-latest`): see the run ids in the pull request of this
+change. A killed wrapper ends a command, its child and its grandchild. A normal end leaves a survivor. The limit
+reaches a grandchild and spares a bystander. Exit codes 7 and 127. `status` shows memory while a job runs. Ending only the Git Bash of an agent ends the wrapper and its tree. A tree of five (a detached grandchild and a Git Bash `sleep` among them) is proven against a control that shows the job container is what ends it. Install,
+update, the hook line through Git Bash and uninstall, under PowerShell 7 and 5.1 and with a network home.
+
+What is not: a desktop Windows with a real agent (Claude Code on Windows), Windows on ARM, a terminal in the
+Windows sense, and a machine with many users or a domain policy.
 
 ### Known limits
 

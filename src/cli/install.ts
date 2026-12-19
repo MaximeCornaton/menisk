@@ -1,10 +1,13 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { AGENTS, type Agent, hooksFile } from "../adapters/agents/index.ts";
+import { AGENTS } from "../adapters/agents/here.ts";
+import { type Agent, hooksFile } from "../adapters/agents/index.ts";
+import { programHome } from "../adapters/program-home.ts";
 import { installHook } from "../app/install-hook.ts";
 import { noArguments } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { copyKept, hookByHand, leftAsIs } from "./hook-words.ts";
+import { isInPath, pathAdvice, programFile } from "./program-words.ts";
 import { b, type Doc, type Fact, type Inline, type Report, v } from "./terminal/blocks.ts";
 
 export const INSTALL_HELP: HelpEntry = {
@@ -23,8 +26,9 @@ export function install(args: string[], agents: readonly Agent[] = AGENTS): Repo
     const done = installHook(agent);
     return done.status === "no-agent" ? [] : [{ agent, file: hooksFile(agent), done }];
   });
-  const inPath = (process.env.PATH ?? "").split(":").includes(join(home, ".local", "bin"));
-  return { doc: installDoc(results, agents, home, inPath) };
+  // The program is where `$HOME` of the hook line says: Git Bash, on Windows, may not read the profile.
+  const bin = join(programHome(process.env, home), ".local", "bin");
+  return { doc: installDoc(results, agents, home, bin, isInPath(process.env.PATH, bin)) };
 }
 
 const agentsOf = (count: number) => `${count} coding agent${count === 1 ? "" : "s"}`;
@@ -33,22 +37,14 @@ function installDoc(
   results: Result[],
   agents: readonly Agent[],
   home: string,
+  bin: string,
   inPath: boolean,
 ): Doc {
-  const bin = join(home, ".local", "bin");
   return [
     ...(results.length === 0 ? nobody(agents) : found(results)),
-    ...(inPath
-      ? []
-      : [
-          b.warning([
-            v.path(bin),
-            " is not in your PATH. Add this to your shell profile: ",
-            v.name('export PATH="$HOME/.local/bin:$PATH"'),
-          ]),
-        ]),
+    ...(inPath ? [] : [b.warning([v.path(bin), " is not in your PATH. ", ...pathAdvice(bin)])]),
     b.facts([
-      { label: "Next", text: [v.name(`${inPath ? "menisk" : "~/.local/bin/menisk"} status`)] },
+      { label: "Next", text: [v.name(`${inPath ? "menisk" : programFile(bin, home)} status`)] },
     ]),
   ];
 }

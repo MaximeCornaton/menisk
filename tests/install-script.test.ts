@@ -72,7 +72,8 @@ async function install(system = ["Linux", "x86_64"], script = readFileSync(SCRIP
 
 const placed = () => join(home, ".local", "bin", "menisk");
 
-describe("install.sh", () => {
+// install.sh is a shell script for macOS and Linux; Windows has install.ps1, tested in install-ps1.test.ts.
+describe.skipIf(process.platform === "win32")("install.sh", () => {
   test.each(SYSTEMS)(
     "on %s %s it installs the program %s, checked, and runs menisk install",
     async (os, machine, asset) => {

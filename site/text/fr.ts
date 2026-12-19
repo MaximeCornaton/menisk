@@ -31,8 +31,8 @@ export const fr: Text = {
     lead: "Menisk pèse chaque commande et la lance quand il y a la place. Sinon, elle attend.",
     on: "sur",
     once: "Une seule installation par machine, rien dans vos dépôts.",
-    systemNames: ["macOS", "Linux"],
-    notYet: "Pas encore sur Windows.",
+    systemNames: ["macOS", "Linux", "Windows"],
+    notYet: "Sur Windows : x64 seulement, et Claude Code seulement pour l’instant.",
   },
   how: {
     title: "Menisk fait la queue à leur place.",

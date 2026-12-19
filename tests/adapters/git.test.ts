@@ -37,12 +37,14 @@ describe("contentOf", () => {
   });
 
   test("a deleted file and a file made executable count", async () => {
+    // NTFS has no executable bit, and git there has core.fileMode false: it is not a change.
+    const executable = process.platform === "win32" ? 0 : 1;
     const seen = new Set([await key()]);
     chmodSync(join(root, "a.txt"), 0o755);
     seen.add(await key());
     rmSync(join(root, "a.txt"));
     seen.add(await key());
-    expect(seen.size).toBe(3);
+    expect(seen.size).toBe(2 + executable);
   });
 
   test("an untracked file counts, by its name, its text or its target", async () => {
@@ -79,7 +81,8 @@ describe("contentOf", () => {
     expect(await contentOf("check", empty)).toBeUndefined();
   });
 
-  test("a file that cannot be read: unknown", async () => {
+  // A file the owner cannot read is a POSIX mode: nothing makes one on Windows.
+  test.skipIf(process.platform === "win32")("a file that cannot be read: unknown", async () => {
     writeFileSync(join(root, "secret.txt"), "", { mode: 0 });
     expect(await key()).toBeUndefined();
   });
@@ -114,7 +117,9 @@ describe("contentOf", () => {
 });
 
 test("a git that answers nothing is an error, never an unchanged repository", async () => {
-  writeFileSync(join(root, "git"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  // A git that exits 0 and says nothing: a script on macOS and Linux, a batch file on Windows.
+  if (process.platform === "win32") writeFileSync(join(root, "git.cmd"), "@exit /b 0\r\n");
+  else writeFileSync(join(root, "git"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const source = join(import.meta.dir, "..", "..", "src", "adapters", "git.ts");
   const script = `
     const { contentOf, readFolder } = await import(${JSON.stringify(source)});

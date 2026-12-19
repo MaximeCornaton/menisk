@@ -1,4 +1,5 @@
-import type { Container, Running } from "../domain/container.ts";
+import { type Container, NOT_FOUND, type Running } from "../domain/container.ts";
+import { BYTES_PER_GB } from "../domain/machine.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { descendantsOf } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
@@ -7,7 +8,6 @@ import { NoAnswer } from "./no-answer.ts";
 import { system } from "./system.ts";
 
 const RECHECK = 200;
-const BYTES_PER_GB = 1024 ** 3;
 
 /** Every process that lives. */
 export function processes(): Process[] {
@@ -55,12 +55,28 @@ export function memoryOf(processes: readonly Process[], root: number): number {
   return tree.reduce((sum, pid) => sum + system.memoryOf(pid), 0) / BYTES_PER_GB;
 }
 
-/** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
-export function launch(command: readonly string[], env: Environment): Bun.Subprocess {
-  const child = Bun.spawn(niced(command, Bun.which("nice")), {
-    stdio: ["inherit", "inherit", "inherit"],
-    env,
-  });
+/** What the queue waits for: a started command, or what stands in for one that could not start. */
+export type Launched = Pick<Bun.Subprocess, "pid" | "exited" | "unref"> & { said?: string };
+
+/**
+ * Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. One that
+ * does not exist ends with 127, as a shell says it: on macOS and Linux `nice` says it, where there is none
+ * nothing stands between this program and the system.
+ */
+export function launch(command: readonly string[], env: Environment): Launched {
+  let child: Launched;
+  try {
+    child = Bun.spawn(system.lowered(command), { stdio: ["inherit", "inherit", "inherit"], env });
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    // No process: its pid belongs to nobody, so that nothing is measured nor stopped under it.
+    child = {
+      pid: -1,
+      exited: Promise.resolve(NOT_FOUND),
+      unref: () => {},
+      said: `${command.at(0) ?? ""}: command not found`,
+    };
+  }
   // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
   child.unref();
   return child;
@@ -70,9 +86,10 @@ export function launch(command: readonly string[], env: Environment): Bun.Subpro
  * A command started beside the queue, or by a wrapper that has a terminal, as it always was: its whole
  * process tree is what it needs, and what is stopped. The terminal gives it its signals itself.
  */
-export function runningTree(child: Bun.Subprocess): Running {
+export function runningTree(child: Launched): Running {
   return {
     exited: child.exited,
+    said: () => child.said,
     measure: () => memoryOf(processes(), child.pid),
     forward: () => {},
     stopGroup: async (grace) => {
@@ -94,12 +111,17 @@ export function membersOf(container: Container, wrapper: ProcessIdentity): numbe
 
 /** Starts a command in a container of its own, below the screen in priority. */
 export function startInContainer(command: readonly string[], env: Environment) {
-  return system.containers.start(niced(command, Bun.which("nice")), env);
+  return system.containers.start(system.lowered(command), env);
 }
 
 /** Whether this program has a controlling terminal, which keeps the way v0.2.0 reached its commands. */
 export function hasTerminal(): boolean {
   return system.containers.hasTerminal();
+}
+
+/** Settles when whoever started this `menisk run` is gone: see `Containers.abandoned`. */
+export function abandoned(): Promise<void> {
+  return system.containers.abandoned();
 }
 
 /** GB that all the members of a container need, the guard apart. Throws `NoAnswer` when it cannot tell. */
@@ -117,9 +139,9 @@ export function enterContainers(): void {
   system.containers.enter();
 }
 
-/** Without a `nice` in the path (a minimal image) the command runs at its own priority: it still runs. */
-export function niced(command: readonly string[], nice: string | null): string[] {
-  return nice ? [nice, "-n", "10", ...command] : [...command];
+/** What runs last in `menisk run` on every way out: see `Containers.leave`. */
+export function leaveContainers(): void {
+  system.containers.leave();
 }
 
 /**
@@ -134,12 +156,20 @@ export async function stopTree(root: ProcessIdentity, grace: number): Promise<vo
     const now = startTimes(tree);
     return tree.filter((pid) => now.has(pid) && now.get(pid) === born.get(pid));
   };
-  signal(tree, "SIGTERM");
+  // Each by its identity: a process whose start was not read is not ended, and nor is a pid that is another now.
+  const end = (pids: readonly number[], force: boolean) => {
+    const fresh = startTimes(pids.filter((pid) => !born.has(pid)));
+    for (const pid of pids) {
+      const start = born.get(pid) ?? fresh.get(pid);
+      if (start !== undefined) system.end({ pid, born: start }, force);
+    }
+  };
+  end(tree, false);
   const deadline = Date.now() + grace;
   while (left().length > 0 && Date.now() < deadline) await Bun.sleep(RECHECK);
-  signal(
+  end(
     left().flatMap((pid) => [...below(pid), pid]),
-    "SIGKILL",
+    true,
   );
 }
 
@@ -148,16 +178,4 @@ function below(pid: number): number[] {
   return descendantsOf(processes(), pid)
     .map((process) => process.pid)
     .reverse();
-}
-
-function signal(pids: readonly number[], name: NodeJS.Signals): void {
-  for (const pid of pids) {
-    try {
-      process.kill(pid, name);
-    } catch (error) {
-      // It has ended, or it belongs to another user (a command behind sudo).
-      const code = error instanceof Error && "code" in error ? error.code : undefined;
-      if (code !== "ESRCH" && code !== "EPERM") throw error;
-    }
-  }
 }
