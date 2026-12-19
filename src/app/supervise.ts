@@ -1,6 +1,6 @@
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { within } from "../adapters/within.ts";
-import type { Running } from "../domain/container.ts";
+import { forwardedBefore, type Running } from "../domain/container.ts";
 import { PATIENCE } from "../domain/end-of-place.ts";
 import { MINUTE } from "../domain/rule.ts";
 
@@ -21,7 +21,7 @@ export type Supervised = End & {
 /**
  * Follows a command to its end, or stops all of it at the limit (in minutes), on request, or when nobody
  * watches it any more. A signal asked for is first given to the command, then it is stopped: it answers
- * as it would have to the caller. It always returns, even when the command never ends.
+ * as it would have to the caller. A TERM is not given first: the stop gives it, once. It always returns, even when the command never ends.
  */
 export async function supervise(
   command: Running,
@@ -53,7 +53,8 @@ export async function supervise(
     ]);
     const end = (await within(limit * MINUTE, ends)) ?? { end: "too long" };
     if (end.end !== "exited") {
-      if (asked.signal) command.forward(asked.signal);
+      const first = asked.signal && forwardedBefore(asked.signal);
+      if (first) command.forward(first);
       await endOf(command, grace, say);
       await within(lastWait, command.exited);
     }

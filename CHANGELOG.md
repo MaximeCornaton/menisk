@@ -4,6 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
+- A TERM given to `menisk run` reaches its command once, where it reached it twice or more, so a program that force-quits on a second TERM is no longer forced. It is counted per `menisk run`: a command that runs another `menisk run` is stopped by each one.
 - Every job that fits starts as soon as it asks. Before, only the next one of each lane could, so small commands
   started about one a second however much room was left. The place of those before it is kept and the limits are
   the same.

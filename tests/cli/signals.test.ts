@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { constants } from "node:os";
-import { TestMachine } from "./machine.ts";
+import { join } from "node:path";
+import { until } from "../until.ts";
+import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
 // What a caller sees of a command is the same in a container as without one: by status, and by signal.
 setDefaultTimeout(60_000);
@@ -54,3 +56,82 @@ for (const status of [0, 1, 7]) {
     expect(code).toBe(status);
   });
 }
+
+/** Cleans up for 2 s on a first TERM, and force-quits on a second one: each TERM it hears is logged. */
+const FORCES_ON_SECOND_TERM = `
+const fs = require("fs");
+let heard = 0;
+const log = (text) => fs.appendFileSync(process.env.LOG, text + "\\n");
+process.on("SIGTERM", () => {
+  log("term");
+  if (++heard > 1) { log("forced"); process.exit(1); }
+  setTimeout(() => { log("clean"); process.exit(0); }, 2000);
+});
+log("ready");
+setInterval(() => {}, 1000);
+`;
+
+/** Logs each TERM it hears, and ends 1.5 s after the first. */
+const COUNTS_TERM = `
+const fs = require("fs");
+process.on("SIGTERM", () => { fs.appendFileSync(process.env.LOG, "term\\n"); setTimeout(() => process.exit(0), 1500); });
+fs.appendFileSync(process.env.LOG, "ready\\n");
+setInterval(() => {}, 1000);
+`;
+
+/** What the program logged once it ended: polled, never waited for a fixed time. */
+const ended = (machine: TestMachine) =>
+  until(
+    () =>
+      machine.logged().some((line) => line === "clean" || line === "forced") && machine.logged(),
+  );
+
+test("a TERM given to a command in a container reaches it once, so it is not forced", async () => {
+  const program = join(machine.home, "forces.js");
+  await Bun.write(program, FORCES_ON_SECOND_TERM);
+  const holder = machine.menisk("run", "--", process.execPath, program);
+  await until(() => machine.logged().includes("ready"));
+  holder.kill("SIGTERM");
+  expect(await ended(machine)).toEqual(["ready", "term", "clean"]);
+  await machine.result(holder);
+});
+
+test.skipIf(!HAS_TERMINAL_TOOL)(
+  "a TERM given to the wrapper of a command at a terminal reaches it once, so it is not forced",
+  async () => {
+    const program = join(machine.home, "forces.js");
+    await Bun.write(program, FORCES_ON_SECOND_TERM);
+    const holder = machine.inTerminal("run", "--", process.execPath, program);
+    await until(() => machine.logged().includes("ready"));
+    const wrapper = await until(() => machine.rows<{ pid: number }>("select pid from job")[0]?.pid);
+    process.kill(wrapper, "SIGTERM");
+    expect(await ended(machine)).toEqual(["ready", "term", "clean"]);
+    await machine.result(holder);
+  },
+);
+
+// "Once" is per `menisk run`: the stop of an outer job gives TERM to every process it holds, the inner command
+// included, and the inner `menisk run` gives it its own. The inner command hears the outer stop and its own.
+test("a TERM given to a job that holds another job reaches the inner command once per menisk run", async () => {
+  const program = join(machine.home, "counts.js");
+  await Bun.write(program, COUNTS_TERM);
+  const holder = machine.menisk("run", "--", MAIN, "run", "--", process.execPath, program);
+  await until(() => machine.logged().includes("ready"));
+  holder.kill("SIGTERM");
+  await machine.result(holder);
+  expect(machine.logged().filter((line) => line === "term")).toHaveLength(2);
+});
+
+test.skipIf(!HAS_TERMINAL_TOOL)(
+  "a TERM given to a job at a terminal that holds another job reaches the inner command once per menisk run",
+  async () => {
+    const program = join(machine.home, "counts.js");
+    await Bun.write(program, COUNTS_TERM);
+    const holder = machine.inTerminal("run", "--", MAIN, "run", "--", process.execPath, program);
+    await until(() => machine.logged().includes("ready"));
+    const wrapper = await until(() => machine.rows<{ pid: number }>("select pid from job")[0]?.pid);
+    process.kill(wrapper, "SIGTERM");
+    await machine.result(holder);
+    expect(machine.logged().filter((line) => line === "term")).toHaveLength(2);
+  },
+);
