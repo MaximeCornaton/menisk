@@ -30,10 +30,16 @@ A command goes through six steps. The rest of this section is the detail of each
 
 - No daemon. Each `menisk run` decides for itself inside one exclusive transaction on
   `~/.menisk/queue.db`, with one pure function: `admit(waiting, running, machine)` in
-  `src/domain/queue.ts`. Nothing else starts a job. A process asks again every 2 seconds.
+  `src/domain/queue.ts`. Nothing else starts a job. A process asks again every 2 seconds. The answer is the
+  list of all the jobs that may start now, and each process starts its own: the one asking does not wait for those
+  before it to ask, since their place is already counted. Naming only the next one started about one job a second,
+  whatever the room. Replayed on 24 hours of work (19 Dec 2026, 5249 commands), the mean wait of small jobs goes
+  from 8.4 to 4.7 s, and nine in ten start at once where one in ten waited 12 s or more; large jobs wait the same
+  and the memory used at once does not change.
 - Two lanes, which do not wait for each other. The lane of a job is never declared: it follows from the
   memory it needs. The jobs of a lane are counted and weighed together, and one that needs more than its lane
-  may use runs alone in it. Only the head of a lane may start, so a large job is never overtaken for ever.
+  may use runs alone in it. A lane starts its first jobs, as many as fit together, and stops at the first that
+  does not fit, so a large job is never overtaken for ever.
 - What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
   and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as many
   threads as the square root of the cores, and there are as many at once as fill the cores about once. Small jobs
@@ -45,7 +51,8 @@ A command goes through six steps. The rest of this section is the detail of each
   `tests/domain/machine.test.ts` those of real Macs.
 - Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session
   is one Claude Code or Codex process: its agents share its turns. One never served counts as served when its job
-  arrived, so new sessions do not pass before an old one for ever. When one place is left for both lanes,
+  arrived, so new sessions do not pass before an old one for ever. A job that starts before an older one of its
+  session, because both fit, leaves it the turn (`isTurnOfSession`): else the older would lose its place. When one place is left for both lanes,
   the priority job has it, then the oldest. `tests/domain/queue.test.ts` simulates a machine that never
   catches up, at each level of pressure: every job starts after a bounded number of turns. Priority jobs
   are the exception, they pass as long as they come.

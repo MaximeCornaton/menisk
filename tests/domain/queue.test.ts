@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { type Capacity, capacityOf, type Hardware } from "../../src/domain/machine.ts";
 import {
   admit,
+  inLane,
   inOrder,
+  isTurnOfSession,
   type Job,
   laneOf,
   type Machine,
@@ -40,7 +42,7 @@ const small = (id: number, given: Partial<WaitingJob> = {}) => job(id, { cost: 0
 const ids = (jobs: readonly Job[]) => jobs.map((one) => one.id);
 const MACHINE: Machine = { capacity: CAPACITY, pressure: "normal" };
 const admitted = (waiting: WaitingJob[], running: Job[], machine = MACHINE) =>
-  admit(waiting, running, machine)?.id;
+  ids(admit(waiting, running, machine));
 
 describe("inOrder", () => {
   test("the oldest first", () => {
@@ -102,71 +104,152 @@ test("the lane follows from the memory a job needs", () => {
 
 describe("admit", () => {
   test("nothing waits, nothing starts", () => {
-    expect(admitted([], [])).toBeUndefined();
+    expect(admitted([], [])).toEqual([]);
+  });
+
+  test("all the jobs of a lane that fit together start, in the order", () => {
+    expect(admitted([job(1), job(2), job(3)], [])).toEqual([1, 2, 3]);
+    expect(admitted([job(1), job(2, { cost: 10 }), job(3, { cost: 7 })], [])).toEqual([1, 2]);
+    expect(admitted([small(4), small(2), small(3)], [])).toEqual([2, 3]);
+    expect(admitted([job(1), small(2), job(3), small(4)], [])).toEqual([2, 4, 1, 3]);
+  });
+
+  test("the place of those before is kept, whoever asks first", () => {
+    const [first, second, third] = [job(1, { cost: 10 }), job(2, { cost: 10 }), job(3)];
+    expect(admitted([first, second, third], [])).toEqual([1, 2]);
+    expect(admitted([first, third], [second])).toEqual([1]);
+    expect(admitted([second, third], [first])).toEqual([2]);
+  });
+
+  test("a job larger than the budget starts with no other large one", () => {
+    const huge = (id: number) => job(id, { cost: 40 });
+    expect(admitted([huge(1), job(2)], [])).toEqual([1]);
+    expect(admitted([job(1), huge(2), job(3)], [])).toEqual([1]);
   });
 
   test("large jobs share the budget, to the last GB", () => {
-    expect(admitted([job(2)], [job(1)])).toBe(2);
-    expect(admitted([job(2, { cost: 16 })], [job(1)])).toBe(2);
-    expect(admitted([job(2, { cost: 16.1 })], [job(1)])).toBeUndefined();
-    expect(admitted([job(3, { cost: 8 })], [job(1), job(2, { cost: 9 })])).toBeUndefined();
+    expect(admitted([job(2)], [job(1)])).toEqual([2]);
+    expect(admitted([job(2, { cost: 16 })], [job(1)])).toEqual([2]);
+    expect(admitted([job(2, { cost: 16.1 })], [job(1)])).toEqual([]);
+    expect(admitted([job(3, { cost: 8 })], [job(1), job(2, { cost: 9 })])).toEqual([]);
   });
 
   test("a job larger than the budget runs, alone among the large ones", () => {
     const huge = job(2, { cost: 40 });
-    expect(admitted([huge], [])).toBe(2);
-    expect(admitted([huge], [job(1, { cost: 2 })])).toBeUndefined();
-    expect(admitted([job(3, { cost: 2 })], [huge])).toBeUndefined();
+    expect(admitted([huge], [])).toEqual([2]);
+    expect(admitted([huge], [job(1, { cost: 2 })])).toEqual([]);
+    expect(admitted([job(3, { cost: 2 })], [huge])).toEqual([]);
   });
 
   test("large jobs are counted too: light ones do not take every core", () => {
     const light = (id: number) => job(id, { cost: 2 });
-    expect(admitted([light(4)], [light(1), light(2), light(3)])).toBe(4);
-    expect(admitted([light(5)], [light(1), light(2), light(3), light(4)])).toBeUndefined();
+    expect(admitted([light(4)], [light(1), light(2), light(3)])).toEqual([4]);
+    expect(admitted([light(5)], [light(1), light(2), light(3), light(4)])).toEqual([]);
   });
 
   test("the head of a lane is never overtaken, even by a job that fits", () => {
-    expect(admitted([job(2, { cost: 17 }), job(3, { cost: 2 })], [job(1)])).toBeUndefined();
+    expect(admitted([job(2, { cost: 17 }), job(3, { cost: 2 })], [job(1)])).toEqual([]);
   });
 
   test("the head is the one of the order, not the oldest", () => {
-    expect(admitted([job(1, { servedAt: 50 }), job(2)], [])).toBe(2);
+    const [served, other] = [job(1, { servedAt: 50, cost: 11 }), job(2, { cost: 11 })];
+    expect(admitted([served, other], [])).toEqual([2]);
   });
 
   test("small jobs are weighed and counted too", () => {
     const light = (id: number) => small(id, { cost: 0.1 });
-    expect(admitted([small(2)], [small(1)])).toBe(2);
-    expect(admitted([small(3)], [small(1), small(2)])).toBeUndefined();
-    expect(admitted([light(3)], [small(1), small(2)])).toBe(3);
-    expect(admitted([light(4)], [light(1), light(2), light(3)])).toBeUndefined();
+    expect(admitted([small(2)], [small(1)])).toEqual([2]);
+    expect(admitted([small(3)], [small(1), small(2)])).toEqual([]);
+    expect(admitted([light(3)], [small(1), small(2)])).toEqual([3]);
+    expect(admitted([light(4)], [light(1), light(2), light(3)])).toEqual([]);
   });
 
   test("the lanes do not wait for each other", () => {
-    expect(admitted([small(3)], [job(1, { cost: 40 })])).toBe(3);
-    expect(admitted([job(2, { cost: 17 }), small(3)], [job(1)])).toBe(3);
-    expect(admitted([job(5), small(4)], [small(1), small(2), small(3)])).toBe(5);
+    expect(admitted([small(3)], [job(1, { cost: 40 })])).toEqual([3]);
+    expect(admitted([job(2, { cost: 17 }), small(3)], [job(1)])).toEqual([3]);
+    expect(admitted([job(5), small(4)], [small(1), small(2), small(3)])).toEqual([5]);
   });
 
   test("short of memory, large jobs run one at a time and small ones go on", () => {
     const warned: Machine = { ...MACHINE, pressure: "warning" };
-    expect(admitted([job(2)], [job(1)], warned)).toBeUndefined();
-    expect(admitted([job(2)], [small(1)], warned)).toBe(2);
-    expect(admitted([small(2)], [small(1)], warned)).toBe(2);
-    expect(admitted([small(2)], [job(1)], warned)).toBe(2);
+    expect(admitted([job(2)], [job(1)], warned)).toEqual([]);
+    expect(admitted([job(2)], [small(1)], warned)).toEqual([2]);
+    expect(admitted([small(2)], [small(1)], warned)).toEqual([2]);
+    expect(admitted([small(2)], [job(1)], warned)).toEqual([2]);
   });
 
   test("out of memory, a job starts only when none runs", () => {
     const full: Machine = { ...MACHINE, pressure: "critical" };
-    expect(admitted([small(2)], [job(1)], full)).toBeUndefined();
-    expect(admitted([job(2)], [small(1)], full)).toBeUndefined();
-    expect(admitted([job(1)], [], full)).toBe(1);
+    expect(admitted([small(2)], [job(1)], full)).toEqual([]);
+    expect(admitted([job(2)], [small(1)], full)).toEqual([]);
+    expect(admitted([job(1)], [], full)).toEqual([1]);
   });
 
   test("the only place left goes to the priority job, then to the oldest", () => {
     const full: Machine = { ...MACHINE, pressure: "critical" };
-    expect(admitted([job(1), small(2)], [], full)).toBe(1);
-    expect(admitted([job(2), small(1)], [], full)).toBe(1);
-    expect(admitted([job(2, { priority: true }), small(1)], [], full)).toBe(2);
+    expect(admitted([job(1), small(2)], [], full)).toEqual([1]);
+    expect(admitted([job(2), small(1)], [], full)).toEqual([1]);
+    expect(admitted([job(2, { priority: true }), small(1)], [], full)).toEqual([2]);
+  });
+});
+
+describe("the turn of a session", () => {
+  test("is the start of its first job in the lane, not of one that passes before it", () => {
+    const waiting = [
+      job(1, { session: 100 }),
+      job(2, { session: 100 }),
+      small(3, { session: 100 }),
+    ];
+    const [first, second, other] = waiting as [WaitingJob, WaitingJob, WaitingJob];
+    expect(isTurnOfSession(first, waiting)).toBe(true);
+    expect(isTurnOfSession(second, waiting)).toBe(false);
+    expect(isTurnOfSession(other, waiting)).toBe(true);
+    expect(isTurnOfSession({ ...second, priority: true }, waiting)).toBe(true);
+  });
+
+  test("whoever starts before the first of a lane, and whoever arrives then, it stays the first", () => {
+    let seed = 11;
+    const pick = (below: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % below;
+    };
+    const NOW = 1000;
+    let kept = 0;
+    for (let round = 0; round < 20_000; round++) {
+      const served = new Map(
+        [1, 2, 3, 4].map((session) => [session, pick(3) ? pick(NOW) : null] as const),
+      );
+      const some = (id: number, queuedAt: number) =>
+        job(id, {
+          cost: 1.5 + pick(8),
+          session: 1 + pick(4),
+          priority: pick(6) === 0,
+          queuedAt,
+        });
+      const jobs = Array.from({ length: 2 + pick(6) }, (_, n) => some(n, n));
+      const arrival = some(jobs.length, NOW + 1);
+      const waiting = jobs.map((one) => ({ ...one, servedAt: served.get(one.session) ?? null }));
+      const others = admit(waiting, [], MACHINE).slice(1);
+      const starts = others[pick(others.length || 1)];
+      if (!starts) continue;
+      const after = isTurnOfSession(starts, waiting)
+        ? new Map(served).set(starts.session, NOW)
+        : served;
+      const firstOf = (all: WaitingJob[], dates: Map<number, number | null>) =>
+        inOrder(
+          inLane(
+            all.map((one) => ({ ...one, servedAt: dates.get(one.session) ?? null })),
+            "large",
+          ),
+        )[0]?.id;
+      const left = jobs.filter((one) => one.id !== starts.id);
+      const first = firstOf(jobs, served);
+      // An arrival may pass by its own right, a start never makes it pass.
+      if (firstOf([...jobs, arrival], served) !== first) continue;
+      kept++;
+      expect(firstOf([...left, arrival], after)).toBe(first);
+    }
+    expect(kept).toBeGreaterThan(1000);
   });
 });
 
@@ -208,11 +291,14 @@ describe("nobody waits for ever", () => {
     const last = jobs.map((one) => arrive(0, one)).at(-1);
     for (let turn = 1; turn < END; turn++) {
       running = running.filter((one) => one.ends > turn);
+      // All those that may start do within the turn, the last of them first.
       for (;;) {
-        const next = admit(waiting.map(known), running, { capacity, pressure });
+        const next = admit(waiting.map(known), running, { capacity, pressure }).at(-1);
         if (!next) break;
         if (next.id === last) return turn;
-        served.set(`${next.lane} ${next.session}`, turn);
+        if (isTurnOfSession(next, waiting.map(known))) {
+          served.set(`${next.lane} ${next.session}`, turn);
+        }
         running.push({ ...next, ends: turn + RUNS_FOR });
         waiting = waiting.filter((one) => one.id !== next.id);
         arrive(turn, { cost: next.cost });
