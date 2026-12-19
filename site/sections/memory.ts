@@ -1,7 +1,7 @@
 import type { Hardware } from "../../src/domain/machine.ts";
 import { find, heading, make, offer, whileSeen } from "../dom.ts";
 import { hueOf } from "../draw/cube.ts";
-import { type Job, memoryOf } from "../queue.ts";
+import type { Job } from "../queue.ts";
 import { simulate, type Work } from "../simulation.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
@@ -82,15 +82,15 @@ function run(hardware: Hardware, words: Words, box: HTMLElement): (elapsed: numb
   const jobs = make("div.jobs");
   const bar = make("div.memory-bar", jobs, make("i.small-share"), make("i.system-share"));
   bar.style.setProperty("--cells", String(hardware.memory));
-  const now = make("span");
+  const now = make("p.now");
   const shares = make(
     "dl",
-    share(gigabytes(large.memory), text.large(large.jobs), now),
+    share(gigabytes(large.memory), text.large),
     share(gigabytes(small.memory), text.small),
     share(gigabytes(system), text.system),
   );
   box.style.setProperty("--shares", `${large.memory}fr ${small.memory}fr ${system}fr`);
-  box.replaceChildren(bar, shares);
+  box.replaceChildren(now, bar, shares);
 
   const parts = new Map<number, HTMLElement>();
   const paint = () => {
@@ -99,8 +99,7 @@ function run(hardware: Hardware, words: Words, box: HTMLElement): (elapsed: numb
     const running = jobsThat("running").sort((a, b) => a.id - b.id);
     const waiting = jobsThat("waiting").length;
     fill(jobs, parts, running, large.memory);
-    const used = `${gigabytes(memoryOf(running))} / ${gigabytes(large.memory)}`;
-    now.textContent = `${text.run(running.length)}, ${text.wait(waiting)}. ${used}`;
+    now.textContent = `${text.run(running.length)}, ${text.wait(waiting)}.`;
   };
   paint();
   return (elapsed) => {
@@ -134,6 +133,6 @@ function fill(
   }
 }
 
-function share(amount: string, what: string, more: Node | string = ""): HTMLElement {
-  return make("div.measure", make("dt.figure", amount), make("dd", what), make("dd", more));
+function share(amount: string, what: string): HTMLElement {
+  return make("div.measure", make("dt.figure", amount), make("dd", what));
 }
