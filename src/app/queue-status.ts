@@ -2,6 +2,7 @@ import { readHardware, readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { memoryOf, memoryOfMembers, processes } from "../adapters/processes.ts";
 import type { QueueStore, StoredJob, StoredRunningJob } from "../adapters/queue-store.ts";
+import { elapsed } from "../domain/history.ts";
 import type { Capacity, Hardware } from "../domain/machine.ts";
 import type { Process } from "../domain/processes.ts";
 import { inLane, inOrder, LANES, type Lane, type Machine, type Pressure } from "../domain/queue.ts";
@@ -57,14 +58,14 @@ export async function queueStatus(store: QueueStore): Promise<QueueStatus> {
 /** After a sweep: the places that ended are freed and what a `menisk run` left behind is stopped, as `menisk run` does. */
 export async function settledView(store: QueueStore): Promise<QueueView> {
   const held = await settle(store);
-  const now = Date.now();
   const hardware = readHardware();
   const machine = readMachine(hardware);
   const state = store.transaction(() => {
     freePlaces(store, held);
-    return queueState(store, machine.capacity);
+    // The clock is read with the queue: a job another process queues meanwhile is not after "now".
+    return { ...queueState(store, machine.capacity), now: Date.now() };
   });
-  return viewOf(state, machine, hardware, now);
+  return viewOf(state, machine, hardware);
 }
 
 /**
@@ -73,33 +74,32 @@ export async function settledView(store: QueueStore): Promise<QueueView> {
  * container that nobody watches still shows as it is until that sweep.
  */
 export function seenView(store: QueueStore): QueueView {
-  const now = Date.now();
   const hardware = readHardware();
   const machine = readMachine(hardware);
   const state = store.transaction(() => {
     const ended = endedPlaces(store);
     const all = queueState(store, machine.capacity);
     return {
+      now: Date.now(),
       waiting: all.waiting.filter((job) => !ended.has(job.id)),
       running: all.running.filter((job) => !ended.has(job.id)),
     };
   });
-  return viewOf(state, machine, hardware, now);
+  return viewOf(state, machine, hardware);
 }
 
 function viewOf(
-  state: QueueState,
+  state: QueueState & { now: number },
   { capacity, pressure }: Machine,
   hardware: Hardware,
-  now: number,
 ): QueueView {
-  const { waiting, running } = state;
+  const { waiting, running, now } = state;
   const all = processes();
   const lanes = LANES.map((lane) => ({
     lane,
     running: inLane(running, lane).map((job) => ({
       ...statusOf(job, job.startedAt, job.cost),
-      ran: now - job.startedAt,
+      ran: elapsed(job.startedAt, now),
       used: usedBy(job, all),
     })),
     waiting: inOrder(inLane(waiting, lane)).map((job) => statusOf(job, now, job.cost)),
@@ -121,7 +121,7 @@ function statusOf(job: StoredJob, waitedUntil: number, cost: number): JobStatus 
     line: job.line,
     folder: job.folder,
     priority: job.priority,
-    waited: waitedUntil - job.queuedAt,
+    waited: elapsed(job.queuedAt, waitedUntil),
     estimate: cost,
   };
 }

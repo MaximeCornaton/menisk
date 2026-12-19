@@ -2,6 +2,7 @@ import type { SessionFacts } from "../adapters/agents/agent.ts";
 import { openSessions } from "../adapters/agents/index.ts";
 import type { FinishedStep, QueueStore } from "../adapters/queue-store.ts";
 import type { Lane } from "../domain/queue.ts";
+import { MINUTE } from "../domain/rule.ts";
 import type { JobStatus, QueueStatus, RunningJobStatus } from "./queue-status.ts";
 
 /** A job of a session, in its lane. A waiting one has its place there. */
@@ -21,7 +22,7 @@ export interface SessionView {
 }
 
 /** How far back a finished job is still a step of the thread: an hour. */
-export const RECENT = 3_600_000;
+export const RECENT = 60 * MINUTE;
 /** How many finished jobs are read for each session: they are grouped, and three groups are shown. */
 const READ_STEPS = 30;
 

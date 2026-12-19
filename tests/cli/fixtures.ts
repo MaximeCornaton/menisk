@@ -9,7 +9,7 @@ import { threadsDoc } from "../../src/cli/status-threads.ts";
 import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
 import { tokensDoc } from "../../src/cli/tokens.ts";
 import { summarize } from "../../src/domain/history.ts";
-import type { Rule } from "../../src/domain/rule.ts";
+import { MINUTE, type Rule } from "../../src/domain/rule.ts";
 
 export const job = (pid: number, session: number, line: string, folder: string) => ({
   pid,
@@ -100,7 +100,6 @@ const report: TokenReport = {
 };
 
 const NOW = 1_800_000_000_000;
-const MINUTE_MS = 60_000;
 const ended = (klass: string, outcome: "passed" | "failed", ran: number, ago: number) => ({
   class: klass,
   outcome,
@@ -157,14 +156,14 @@ export const screen = {
     {
       pid: 10,
       name: "shop",
-      state: { is: "working", since: NOW - 5 * MINUTE_MS },
+      state: { is: "working", since: NOW - 5 * MINUTE },
       running: [running(1, 10, "type-check", 26_000, 4.5), running(2, 10, "tests", 1_000, 3)],
       waiting: [wait(7, 10, "build", 8_000, 3)],
       recent: [
-        ended("tests", "passed", 14_000, MINUTE_MS),
-        ended("bun test", "failed", 1_000, 2 * MINUTE_MS),
-        ended("tests", "passed", 20_000, 3 * MINUTE_MS),
-        ended("tests", "passed", 21_000, 4 * MINUTE_MS),
+        ended("tests", "passed", 14_000, MINUTE),
+        ended("bun test", "failed", 1_000, 2 * MINUTE),
+        ended("tests", "passed", 20_000, 3 * MINUTE),
+        ended("tests", "passed", 21_000, 4 * MINUTE),
       ],
     },
     {
@@ -177,15 +176,15 @@ export const screen = {
         wait(5, 20, "tests", 20_000, 2),
         wait(6, 20, "tests", 10_000, 3),
       ],
-      recent: [ended("type-check", "failed", 10_000, 5 * MINUTE_MS)],
+      recent: [ended("type-check", "failed", 10_000, 5 * MINUTE)],
     },
     {
       pid: 30,
       name: "blog",
-      state: { is: "waits", since: NOW - 4 * MINUTE_MS },
+      state: { is: "waits", since: NOW - 4 * MINUTE },
       running: [],
       waiting: [],
-      recent: [ended("check", "passed", 221_000, 6 * MINUTE_MS)],
+      recent: [ended("check", "passed", 221_000, 6 * MINUTE)],
     },
   ] satisfies SessionView[],
 };
