@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ruleFor } from "../../src/domain/classify.ts";
-import { capacityOf } from "../../src/domain/machine.ts";
+import { DEFAULT_RULES } from "../../src/domain/default-rules.ts";
+import { capacityOf, LIGHT } from "../../src/domain/machine.ts";
 import { laneOf } from "../../src/domain/queue.ts";
 
 /** Memory, cores; then GB for large jobs, how many, GB for small ones, GB of one at most, threads, workers. */
@@ -60,4 +61,32 @@ test.each([
   const where = { isFolder: () => false, repositoryHas: () => false };
   const { cost } = ruleFor(line.split(" "), [], where);
   expect(laneOf(cost, capacityOf({ memory: 8, cores: 8 }))).toBe(lane);
+});
+
+describe("the lightest commands", () => {
+  const light = DEFAULT_RULES.filter(({ cost }) => cost === LIGHT);
+
+  test("are the rules that cost the lightest memory", () => {
+    expect(light.map(({ class: name }) => name)).toEqual([
+      "menisk",
+      "question",
+      "bun test",
+      "tests of named files",
+      "biome",
+    ]);
+  });
+
+  test.each([2, 4, 5, 6, 8, 16])("are small jobs on a Mac of %d GB", (memory) => {
+    for (const { class: name, cost } of light) {
+      expect([name, laneOf(cost, capacityOf({ memory, cores: 4 }))]).toEqual([name, "small"]);
+    }
+  });
+
+  test("are small jobs on every size of machine", () => {
+    for (let memory = 1; memory <= 512; memory += 0.25) {
+      for (const cores of [1, 2, 4, 8, 32]) {
+        expect(laneOf(LIGHT, capacityOf({ memory, cores }))).toBe("small");
+      }
+    }
+  });
 });

@@ -44,7 +44,8 @@ A command goes through six steps. The rest of this section is the detail of each
   and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as many
   threads as the square root of the cores, and there are as many at once as fill the cores about once. Small jobs
   share half of what is left, at most one for each core and at least two; one of them needs at most half of that
-  share, never more than 1.5 GB. A 16 GB Mac with 10 cores runs three large jobs within 10 GB, with 3 threads
+  share, never more than 1.5 GB and never less than the 0.5 GB of the lightest command (`LIGHT`), so that on a
+  small Mac `menisk status` and a test of one file are still small jobs, and the lane then holds them one at a time. A 16 GB Mac with 10 cores runs three large jobs within 10 GB, with 3 threads
   each, beside small ones within 3 GB. Counted two at a time whatever their weight, small jobs waited 14 to 19 s
   on average, 48 s for one in ten, while two thirds of their share stayed unused; replayed on the same 50 minutes
   of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,

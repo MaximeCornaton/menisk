@@ -35,6 +35,12 @@ const SHARE_OF_SMALL_JOBS = 1 / 2;
 const SMALL_AT_ONCE = 2;
 /** However large the machine: the small lane waits for nothing long, so nothing heavy enters it. */
 const SMALL_AT_MOST = 1.5;
+/**
+ * GB of the lightest command, measured: the default rules give it to every command that is no load. However
+ * small the machine, it is a small job: the lane never asks for less than it, so no measure of a rule and
+ * no size of a machine make `menisk status` wait behind a type-check.
+ */
+export const LIGHT = 0.5;
 
 export function capacityOf({ memory, cores }: Hardware): Capacity {
   const forLarge = memory * SHARE_OF_LARGE_JOBS;
@@ -46,7 +52,7 @@ export function capacityOf({ memory, cores }: Hardware): Capacity {
     small: {
       memory: forSmall,
       jobs: Math.max(SMALL_AT_ONCE, cores),
-      each: Math.min(SMALL_AT_MOST, forSmall / SMALL_AT_ONCE),
+      each: Math.max(LIGHT, Math.min(SMALL_AT_MOST, forSmall / SMALL_AT_ONCE)),
     },
     threads,
     // The process that hands them the files takes a thread too.
