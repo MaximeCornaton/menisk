@@ -53,17 +53,16 @@ export interface Queue extends Waiting {
   minutes: (minutes: number) => string;
 }
 
-/** Runs a command when the machine has room for it, and gives its exit code. */
-export async function runJob(request: JobRequest, queue: Queue): Promise<number> {
-  try {
-    return await run(request, queue);
-  } finally {
-    // Whatever way out: a wrapper that ends normally leaves what its command left behind alone.
-    leaveContainers();
-  }
+/**
+ * Only a command that ended by itself lets its wrapper leave the container: what it left behind lives. A stop,
+ * a limit, a lost command or an error leaves the container closed on its wrapper, which ends everything.
+ */
+function leaveWhenExited(result: Supervised): void {
+  if (result.end === "exited") leaveContainers();
 }
 
-async function run(request: JobRequest, queue: Queue): Promise<number> {
+/** Runs a command when the machine has room for it, and gives its exit code. */
+export async function runJob(request: JobRequest, queue: Queue): Promise<number> {
   const { command, env } = request;
   const { store, stopped, say } = queue;
   // Before anything is started, `knownCommand` included: some systems must join the job's container first.
@@ -100,6 +99,7 @@ async function run(request: JobRequest, queue: Queue): Promise<number> {
     // No queue is possible here: in doubt, the work goes on.
     say(`${error.message}, so the command runs beside the queue`);
     const result = await supervise(runningTree(launch(command, env)), job.timeout, stopped);
+    leaveWhenExited(result);
     return exitCodeOf(result, queue, job.timeout, line);
   }
   if (turn.outcome === "stopped") return STOPPED;
@@ -120,7 +120,7 @@ async function run(request: JobRequest, queue: Queue): Promise<number> {
   if (running === undefined) return 1;
   const result = await supervise(running, job.timeout, stopped, PATIENCE, say);
   // Before the end is written: killed from here on, the command's leftovers live and the sweep frees the place.
-  leaveContainers();
+  leaveWhenExited(result);
   const told = running.said?.();
   if (told) say(told);
   const endedAt = Date.now();

@@ -3,7 +3,7 @@
  * own: it joins a Job Object, which a test runner must not. Prints one line, "ok", or throws.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
@@ -35,8 +35,23 @@ try {
   containers.enter();
 
   const missing = await containers.start(["menisk-no-such-program"], process.env);
+  missing.release();
   assert.equal(await missing.exited, 127);
   assert.ok(missing.said?.());
+
+  // Kept from running until `release`, and never run once aborted: the place is held before the command exists.
+  const mark = join(folder, "never");
+  const held = await containers.start(
+    bun(`require("node:fs").writeFileSync(${JSON.stringify(mark)}, "ran");`),
+    process.env,
+  );
+  await Bun.sleep(500);
+  assert.equal(existsSync(mark), false, "nothing runs before release");
+  assert.deepEqual(containers.members(held.container, held.command), []);
+  held.abort();
+  held.release();
+  await Bun.sleep(1000);
+  assert.equal(existsSync(mark), false, "an aborted command never runs");
 
   const out = join(folder, "pids");
   const child = bun(

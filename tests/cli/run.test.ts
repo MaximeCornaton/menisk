@@ -27,12 +27,16 @@ const run = (...args: string[]) => machine.result(machine.menisk("run", ...args)
 const sh = (script: string) => ["--", SH, "-c", script];
 const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid));
 
-/** A command of bun, which writes its pid and that of what it started, then waits: pids as the system tells them. */
+/**
+ * A command of bun, which writes its pid and that of what it started, then waits: pids as the system tells them.
+ * What it started is detached, out of the process group (and, on Windows, out of the job Bun makes for its children),
+ * so only the container of Menisk can reach it.
+ */
 const logging = (levels = 2) =>
   bun(
     `const log = process.env.LOG;
      require("node:fs").appendFileSync(log, process.pid + "\\n");
-     ${levels > 1 ? `Bun.spawn(${JSON.stringify(bun(`require("node:fs").appendFileSync(process.env.LOG, process.pid + "\\n"); ${WAIT}`))}, { stdout: "ignore" });` : ""}
+     ${levels > 1 ? `Bun.spawn(${JSON.stringify(bun(`require("node:fs").appendFileSync(process.env.LOG, process.pid + "\\n"); ${WAIT}`))}, { stdout: "ignore", stderr: "ignore", detached: true });` : ""}
      ${WAIT}`,
   );
 

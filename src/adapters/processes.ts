@@ -119,6 +119,11 @@ export function hasTerminal(): boolean {
   return system.containers.hasTerminal();
 }
 
+/** Settles when whoever started this `menisk run` is gone: see `Containers.abandoned`. */
+export function abandoned(): Promise<void> {
+  return system.containers.abandoned();
+}
+
 /** GB that all the members of a container need, the guard apart. Throws `NoAnswer` when it cannot tell. */
 export function memoryOfMembers(container: Container, wrapper: ProcessIdentity): number {
   return system.containers.memory(container, wrapper);
@@ -151,12 +156,20 @@ export async function stopTree(root: ProcessIdentity, grace: number): Promise<vo
     const now = startTimes(tree);
     return tree.filter((pid) => now.has(pid) && now.get(pid) === born.get(pid));
   };
-  signal(tree, "SIGTERM");
+  // Each by its identity: a process whose start was not read is not ended, and nor is a pid that is another now.
+  const end = (pids: readonly number[], force: boolean) => {
+    const fresh = startTimes(pids.filter((pid) => !born.has(pid)));
+    for (const pid of pids) {
+      const start = born.get(pid) ?? fresh.get(pid);
+      if (start !== undefined) system.end({ pid, born: start }, force);
+    }
+  };
+  end(tree, false);
   const deadline = Date.now() + grace;
   while (left().length > 0 && Date.now() < deadline) await Bun.sleep(RECHECK);
-  signal(
+  end(
     left().flatMap((pid) => [...below(pid), pid]),
-    "SIGKILL",
+    true,
   );
 }
 
@@ -165,16 +178,4 @@ function below(pid: number): number[] {
   return descendantsOf(processes(), pid)
     .map((process) => process.pid)
     .reverse();
-}
-
-function signal(pids: readonly number[], name: NodeJS.Signals): void {
-  for (const pid of pids) {
-    try {
-      process.kill(pid, name);
-    } catch (error) {
-      // It has ended, or it belongs to another user (a command behind sudo).
-      const code = error instanceof Error && "code" in error ? error.code : undefined;
-      if (code !== "ESRCH" && code !== "EPERM") throw error;
-    }
-  }
 }

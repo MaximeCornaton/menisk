@@ -7,6 +7,7 @@ import {
   pidsInJob,
   wideName,
 } from "./parse.ts";
+import { privateBytesOfHandle } from "./win32.ts";
 
 const { i32, u32, u64, ptr } = FFIType;
 // A HANDLE is not an address: u64, never ptr (Bun's FFI documentation).
@@ -97,21 +98,40 @@ export class Job {
     }
   }
 
-  /** Ends each of these members that is in this job, by its handle: a pid that is another process now is never hit. */
-  terminate(pids: readonly number[]): void {
+  /**
+   * Runs `use` on each of these pids that is a member of this job, through one handle that is opened, checked
+   * with `IsProcessInJob` and closed: a pid that is another process now, or that is not a member, is skipped.
+   */
+  #eachMember(pids: readonly number[], access: number, use: (handle: bigint) => void): void {
     for (const pid of pids) {
       const target = BigInt(
-        kernel32.OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid),
+        kernel32.OpenProcess(access | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid),
       );
       if (target === 0n) continue;
       try {
         const inside = new Uint32Array(1);
         if (kernel32.IsProcessInJob(target, this.#handle, inside) !== 0 && inside[0] !== 0)
-          kernel32.TerminateProcess(target, ENDED_BY_US);
+          use(target);
       } finally {
         kernel32.CloseHandle(target);
       }
     }
+  }
+
+  /** Ends each of these members of this job, by its handle: a pid that is another process now is never hit. */
+  terminate(pids: readonly number[]): void {
+    this.#eachMember(pids, PROCESS_TERMINATE, (target) =>
+      kernel32.TerminateProcess(target, ENDED_BY_US),
+    );
+  }
+
+  /** Bytes of private memory that these members of this job hold, read on the handle that was checked. */
+  memoryOf(pids: readonly number[]): number {
+    let bytes = 0;
+    this.#eachMember(pids, 0, (target) => {
+      bytes += privateBytesOfHandle(target);
+    });
+    return bytes;
   }
 
   close(): void {

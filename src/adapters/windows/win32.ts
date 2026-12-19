@@ -21,6 +21,7 @@ const { symbols: kernel32 } = dlopen("kernel32.dll", {
   K32EnumProcesses: { args: [ptr, u32, ptr], returns: i32 },
   OpenProcess: { args: [u32, i32, u32], returns: u64 },
   CloseHandle: { args: [u64], returns: i32 },
+  TerminateProcess: { args: [u64, u32], returns: i32 },
   WaitForSingleObject: { args: [u64, u32], returns: u32 },
   GetProcessTimes: { args: [u64, ptr, ptr, ptr, ptr], returns: i32 },
   QueryFullProcessImageNameW: { args: [u64, u32, ptr, ptr], returns: i32 },
@@ -137,17 +138,37 @@ export function pathOf(pid: number): string {
   );
 }
 
+/** Bytes of private memory committed by the process of this handle; 0 when Windows does not tell. */
+export function privateBytesOfHandle(handle: bigint): number {
+  const counters = new Uint8Array(MEMORY_COUNTERS.size);
+  new DataView(counters.buffer).setUint32(0, counters.length, true);
+  return kernel32.K32GetProcessMemoryInfo(handle, counters, counters.length) === 0
+    ? 0
+    : privateBytes(counters);
+}
+
 /** Bytes of private memory committed; 0 for a process that has ended, which needs nothing. */
 export function privateBytesOf(pid: number): number {
-  return (
-    withLive(pid, (handle) => {
-      const counters = new Uint8Array(MEMORY_COUNTERS.size);
-      new DataView(counters.buffer).setUint32(0, counters.length, true);
-      return kernel32.K32GetProcessMemoryInfo(handle, counters, counters.length) === 0
-        ? 0
-        : privateBytes(counters);
-    }) ?? 0
+  return withLive(pid, privateBytesOfHandle) ?? 0;
+}
+
+const PROCESS_TERMINATE = 0x1;
+
+/**
+ * Ends the process that has this start, by the handle it was checked on: the creation time is read on the very
+ * handle that is then terminated, so a pid that is another process by now is never reached. Nothing for a
+ * process that ended, is not ours to open, or started at another time.
+ */
+export function terminateIdentity(pid: number, born: string): void {
+  const handle = BigInt(
+    kernel32.OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid),
   );
+  if (handle === 0n) return;
+  try {
+    if (creationOfHandle(handle)?.toString() === born) kernel32.TerminateProcess(handle, 1);
+  } finally {
+    kernel32.CloseHandle(handle);
+  }
 }
 
 /** `PERFORMANCE_INFORMATION`, as written. */

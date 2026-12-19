@@ -10,7 +10,7 @@ import {
   startTimes,
   stopTree,
 } from "../../src/adapters/processes.ts";
-import { onWindows } from "../../src/adapters/system.ts";
+import { onWindows, system } from "../../src/adapters/system.ts";
 import { descendantsOf, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { bun, parentOf, WAIT } from "../children.ts";
 import { until } from "../until.ts";
@@ -198,5 +198,18 @@ describe.skipIf(!onWindows)("what Windows tells of processes", () => {
     expect(startTimes([other.pid]).size).toBe(1);
     await stopTree(identified(root), 10_000);
     expect(startTimes([root.pid, ...tree]).size).toBe(0);
+  });
+});
+
+describe("ending a process by its identity", () => {
+  test("only the process that was named dies, never another one given the same pid", async () => {
+    const child = Bun.spawn(bun(WAIT), { stdout: "ignore" });
+    started.push(child);
+    const identity = await until(() => identityOf(child.pid));
+    await system.end({ pid: child.pid, born: `${identity.born}-before` }, true);
+    expect(startTimes([child.pid]).size).toBe(1);
+    await system.end(identity, true);
+    await child.exited;
+    expect(startTimes([child.pid]).size).toBe(0);
   });
 });

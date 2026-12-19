@@ -16,6 +16,8 @@ export function posixContainers(reads: PosixReads): Containers {
     enter: () => {},
     leave: () => {},
     hasTerminal,
+    // An agent stops a wrapper by a signal to it: nothing else tells that its owner is gone.
+    abandoned: () => new Promise<void>(() => {}),
     start: (command, env) => startInSession(reads, command, env),
     members: (container) => membersOf(reads, sessionOf(container)),
     memory: (container) => memoryOfMembers(reads, sessionOf(container)),

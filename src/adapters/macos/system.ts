@@ -3,6 +3,7 @@ import { BYTES_PER_GB } from "../../domain/machine.ts";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
+import { ending } from "../posix/end.ts";
 import { lowered } from "../posix/priority.ts";
 import { allPids, footprintOf, parentOf, pathOf, startOf } from "./libproc.ts";
 import { placeOf } from "./session.ts";
@@ -19,6 +20,7 @@ export const macos: System = {
   memoryOf: footprintOf,
   containers: posixContainers({ pids, startOf: born, memoryOf: footprintOf, placeOf }),
   lowered,
+  end: ending(born),
   hardware() {
     const cores = sysctlNumber("hw.physicalcpu");
     if (!cores) throw new NoAnswer("macOS does not tell its number of cores");

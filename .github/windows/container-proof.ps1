@@ -8,6 +8,11 @@ $env:USERPROFILE = $dir
 $env:HOME = $dir
 $env:MENISK_NO_UPDATE_CHECK = '1'
 $tree = (Resolve-Path '.github/windows/tree.ts').Path
+$cancel = (Resolve-Path '.github/windows/cancel.mjs').Path
+$probe = (Resolve-Path '.github/windows/grace-probe.ts').Path
+$bash = (Get-Command bash.exe | Where-Object { $_.Source -like '*\Git\*' } | Select-Object -First 1).Source
+if (-not $bash) { $bash = 'C:\Program Files\Git\bin\bash.exe' }
+$env:PROOF_BASH = $bash
 $started = New-Object System.Collections.ArrayList
 
 function Alive($processId) { [bool](Get-Process -Id $processId -ErrorAction SilentlyContinue) }
@@ -15,22 +20,48 @@ function Wait-For($what, [scriptblock]$test, $seconds = 30) {
   for ($i = 0; $i -lt $seconds * 4; $i++) { if (& $test) { return }; Start-Sleep -Milliseconds 250 }
   throw "did not happen within ${seconds} s: $what"
 }
-function Pids($file) { if (Test-Path $file) { @(Get-Content $file | Where-Object { $_ } | ForEach-Object { [int]$_ }) } else { @() } }
+# Lines of "label pid" written by tree.ts: a hashtable label to pid.
+function Tree($file) {
+  $t = @{}
+  if (Test-Path $file) { Get-Content $file | Where-Object { $_ } | ForEach-Object { $a = $_ -split ' '; $t[$a[0]] = [int]$a[1] } }
+  $t
+}
 function Wrapper($arguments, $stdout) {
   $p = Start-Process -PassThru -NoNewWindow -FilePath $Exe -ArgumentList $arguments -RedirectStandardOutput $stdout -RedirectStandardError "$stdout.err"
   [void]$started.Add($p.Id)
   $p
 }
-function Done($file) { Wait-For "the three processes of $file" { (Pids $file).Count -ge 3 }; Pids $file }
+# The five members of a tree: command, child, detached grandchild, Git Bash and its sleep. Returns their pids.
+function Done($file) {
+  Wait-For "the five processes of $file" { (Tree $file).Count -ge 5 } 60
+  $t = Tree $file
+  foreach ($id in $t.Values) { [void]$started.Add($id) }
+  @($t.Values)
+}
+function Survivors($pids) { @($pids | Where-Object { Alive $_ }) }
 
 try {
+  # 0. Control: the same tree without Menisk. Killing its head leaves the detached grandchild, so the proofs below
+  # (which see it gone) prove the job container and not Bun's own.
+  $log = Join-Path $dir 'control.txt'
+  $c = Start-Process -PassThru -NoNewWindow -FilePath bun -ArgumentList "`"$tree`"", "`"$log`"" -RedirectStandardOutput (Join-Path $dir 'control.out')
+  [void]$started.Add($c.Id)
+  $pids = Done $log
+  Stop-Process -Id $c.Id -Force
+  Start-Sleep 3
+  $left = @(Survivors $pids)
+  if (-not $left.Count) { throw 'control: nothing survived without the job container, so the proofs prove nothing' }
+  Write-Output "ok: control, without Menisk $($left.Count) of $($pids.Count) processes survived a killed head"
+  foreach ($id in $left) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
+
+
   # 1. A wrapper killed outright: the kernel ends the command, its child and its grandchild.
   $log = Join-Path $dir 'killed.txt'
   $w = Wrapper @('run', '--', 'bun', "`"$tree`"", "`"$log`"") (Join-Path $dir 'killed.out')
   $pids = Done $log
   Stop-Process -Id $w.Id -Force
   Wait-For 'the whole tree is gone after its wrapper was killed' { -not ($pids | Where-Object { Alive $_ }) }
-  Write-Output "ok: a killed wrapper ended $($pids.Count) processes"
+  Write-Output "ok: a killed wrapper ended $($pids.Count) processes, a detached one and a Git Bash sleep among them"
 
   # 2. A normal end leaves what the command left behind.
   $log = Join-Path $dir 'left.txt'
@@ -42,9 +73,9 @@ await Bun.sleep(1500);
 "@
   & $Exe run -- bun $left
   if ($LASTEXITCODE -ne 0) { throw "a normal end gave $LASTEXITCODE" }
-  Wait-For 'the survivor wrote its pid' { (Pids $log).Count -ge 1 }
+  Wait-For 'the survivor wrote its pid' { (Tree $log).Count -ge 1 }
   Start-Sleep 2
-  $survivor = (Pids $log)[0]
+  $survivor = (Tree $log)['grandchild']
   if (-not (Alive $survivor)) { throw 'a normal end killed what the command left behind' }
   Stop-Process -Id $survivor -Force
   Write-Output 'ok: a normal end left its survivor'
@@ -82,6 +113,21 @@ await Bun.sleep(1500);
     -not ($json.lanes | ForEach-Object { $_.running } | Where-Object { $_ })
   }
   Write-Output 'ok: status read a running job, and its place was freed when the wrapper was killed'
+
+  # 6. An agent cancels by ending the shell alone: bash.exe dies, the wrapper and its tree must follow.
+  $log = Join-Path $dir 'cancel.txt'
+  $ended = & node $cancel $bash $Exe $tree $log
+  if ($LASTEXITCODE -ne 0) { throw 'the cancel simulation failed' }
+  $pids = Done $log
+  Wait-For 'the tree is gone after only the shell was ended' { -not (Survivors $pids | Where-Object { $_ -ne [int]$ended }) } 60
+  Wait-For 'its place is freed after the cancel' {
+    $json = (& $Exe status --json) -join "`n" | ConvertFrom-Json
+    -not ($json.lanes | ForEach-Object { $_.running } | Where-Object { $_ })
+  }
+  Write-Output "ok: ending only the shell ended $($pids.Count) processes and freed the place"
+
+  # 7. No grace on Windows: what a CTRL_BREAK does to a detached process (printed as evidence, not asserted).
+  Write-Output (& bun $probe)
 } finally {
   foreach ($id in $started) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
 }

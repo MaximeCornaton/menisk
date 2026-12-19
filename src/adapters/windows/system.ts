@@ -13,6 +13,7 @@ import {
   pathOf,
   performance,
   privateBytesOf,
+  terminateIdentity,
 } from "./win32.ts";
 
 /** Stands for the start of a process that lives and is not ours to open: it names it as long as it lives. */
@@ -28,9 +29,10 @@ export const windows: System = {
   startOf,
   pathOf: (pid) => programName(pathOf(pid)),
   memoryOf: privateBytesOf,
-  containers: windowsContainers({ startOf, memoryOf: privateBytesOf }),
+  containers: windowsContainers({ startOf }),
   // Windows has no priority that Menisk asks for: the command runs at its own.
   lowered: (command) => [...command],
+  end: ({ pid, born }) => terminateIdentity(pid, born),
   hardware() {
     const { records, used } = coreRecords();
     const cores = coresOf(records, used);

@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { EVERY_AGENT } from "../adapters/agents/index.ts";
-import { namedProcesses } from "../adapters/processes.ts";
+import { abandoned, namedProcesses } from "../adapters/processes.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { runJob } from "../app/run-job.ts";
 import { sessionOf } from "../domain/session.ts";
@@ -72,11 +72,15 @@ function session(): number {
   );
 }
 
-/** Settles with the signal that asked this process to stop: its command is given it before being stopped. */
+/**
+ * Settles with the signal that asked this process to stop: its command is given it before being stopped. Whoever
+ * started it being gone, where the system tells so (Windows), is a hangup.
+ */
 function stopRequest(): Promise<NodeJS.Signals> {
   return new Promise((resolve) => {
     for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
       process.on(signal, () => resolve(signal));
     }
+    void abandoned().then(() => resolve("SIGHUP"));
   });
 }

@@ -15,11 +15,11 @@ import { Job } from "./job.ts";
 
 /** Milliseconds between two looks at what is left of a job being ended. */
 const RECHECK = 50;
-/** The status a shell gives for a command that does not exist. */
+/** Milliseconds between two looks at the process that started this wrapper. */
+const WATCH = 500;
 
 export interface WindowsReads {
   startOf(pid: number): string | undefined;
-  memoryOf(pid: number): number;
 }
 
 /** What a started job needs of its container: the members, their memory, and one step of their end. */
@@ -65,8 +65,9 @@ export function windowsContainers(reads: WindowsReads): Containers {
   const members = (container: Container, wrapper: ProcessIdentity): number[] =>
     within(container, (job) => withoutWrapper(job.pids(), wrapper));
 
+  /** Read on the handles the job checked, never on a pid alone. */
   const memory = (container: Container, wrapper: ProcessIdentity): number =>
-    members(container, wrapper).reduce((sum, pid) => sum + reads.memoryOf(pid), 0) / BYTES_PER_GB;
+    within(container, (job) => job.memoryOf(withoutWrapper(job.pids(), wrapper))) / BYTES_PER_GB;
 
   const end = (container: Container, wrapper: ProcessIdentity): number =>
     within(container, (job) => {
@@ -96,8 +97,9 @@ export function windowsContainers(reads: WindowsReads): Containers {
       // Before the end is written: what the command left behind lives, as it does on the other systems.
       mine?.job.killOnClose(false);
     },
-    // A console reaches a command through the job it shares with it: no other way to keep.
+    // The command shares the console of its wrapper: a container takes no terminal from it.
     hasTerminal: () => false,
+    abandoned: () => ownerGone(reads),
     async start(command, env) {
       if (!mine) throw new NoContainer(refused);
       return startInJob(reads, mine.name, command, env, { memory, end });
@@ -109,9 +111,10 @@ export function windowsContainers(reads: WindowsReads): Containers {
 }
 
 /**
- * The command is started in the job of the wrapper: it is a member by being its child. It is not held
- * back for `release`: the wrapper dies with the job, so a command that is not recorded yet cannot be
- * left behind, and what holds the place of the job is the wrapper itself.
+ * The command of a job that has its own place. `start` only prepares it, as the other systems do: nothing runs
+ * before `release`, so a place that is held is a place whose command has not run, and an `abort` means that it
+ * never will. The command is started by `release`, from the wrapper, which is already in the job: it is a
+ * member by being its child, and so is all that it starts.
  */
 function startInJob(
   reads: WindowsReads,
@@ -124,16 +127,12 @@ function startInJob(
   const container: JobContainer = { kind: "job", name };
   let said: string | undefined;
   let child: Bun.Subprocess<"inherit", "inherit", "inherit"> | undefined;
-  try {
-    child = Bun.spawn([...command], { stdio: ["inherit", "inherit", "inherit"], env });
-    // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
-    child.unref();
-  } catch (error) {
-    // As the guard of the other systems tells it to the wrapper, which prints it.
-    said = (error instanceof Error ? error.message : String(error)).replaceAll(/\s+/g, " ");
-  }
+  let ended: (status: number | undefined) => void = () => {};
+  const exited = new Promise<number | undefined>((resolve) => {
+    ended = resolve;
+  });
   const running: Running = {
-    exited: child ? child.exited : Promise.resolve(NOT_FOUND),
+    exited,
     said: () => said,
     measure: () => job.memory(container, wrapper),
     // Windows gives a command no signal to receive: it is ended or it is not.
@@ -151,8 +150,22 @@ function startInJob(
     ...running,
     container,
     command: wrapper,
-    release: () => {},
-    abort: () => {
+    release() {
+      if (child || said !== undefined) return;
+      try {
+        child = Bun.spawn([...command], { stdio: ["inherit", "inherit", "inherit"], env });
+        // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
+        child.unref();
+        void child.exited.then(ended);
+      } catch (error) {
+        // As the guard of the other systems tells it to the wrapper, which prints it.
+        said = (error instanceof Error ? error.message : String(error)).replaceAll(/\s+/g, " ");
+        ended(NOT_FOUND);
+      }
+    },
+    abort() {
+      // It never runs: if it did start, everything it holds goes.
+      said ??= "";
       try {
         job.end(container, wrapper);
       } catch {
@@ -160,4 +173,25 @@ function startInJob(
       }
     },
   };
+}
+
+/**
+ * Settles when the process that started this wrapper has ended. An agent on Windows cancels a command by
+ * ending the shell that runs `menisk run` (TerminateProcess on that process alone): the wrapper and its job
+ * are not its children in any sense the system would end with it. One rule: the wrapper that lost its owner
+ * stops, like a hangup. A parent that cannot be told, or whose start was not read, is never taken for gone.
+ */
+function ownerGone(reads: WindowsReads): Promise<void> {
+  const owner = process.ppid;
+  const born = owner > 0 ? reads.startOf(owner) : undefined;
+  return new Promise<void>((resolve) => {
+    if (born === undefined) return;
+    const watching = setInterval(() => {
+      if (reads.startOf(owner) === born) return;
+      clearInterval(watching);
+      resolve();
+    }, WATCH);
+    // Watching must not keep a wrapper alive that has finished its work.
+    watching.unref();
+  });
 }

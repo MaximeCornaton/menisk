@@ -5,6 +5,7 @@ import type { Room } from "../../domain/room.ts";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
+import { ending } from "../posix/end.ts";
 import { lowered } from "../posix/priority.ts";
 import type { Place } from "../posix/sessions.ts";
 import {
@@ -136,6 +137,7 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     startOf,
     containers: posixContainers({ pids, startOf, memoryOf, placeOf }),
     lowered,
+    end: ending(startOf),
     pathOf(pid) {
       try {
         // A program replaced on disk while it runs is still the same one.

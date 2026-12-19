@@ -95,13 +95,24 @@ export interface Containers {
    */
   enter(): void;
   /**
-   * The wrapper ends normally: what its command left behind is left alone. Called before the end of the job
-   * is written, and again on every way out of `menisk run`; a wrapper that dies never calls it. Nothing on
-   * macOS and Linux. Said once more, it does nothing.
+   * The command ended by itself: what it left behind is left alone. Called before the end of the job is
+   * written, and only then: a stop, a limit, an abort, an error or a wrapper that dies never call it, and
+   * the container ends all that it holds. Nothing on macOS and Linux. Said once more, it does nothing.
    */
   leave(): void;
-  /** The program has a controlling terminal, which keeps its own way of reaching a command. */
+  /**
+   * The program has a controlling terminal that a container would take from its command (a new session has
+   * none), so the command is not put in one and keeps the way of v0.2.0. A system whose container leaves the
+   * terminal to the command (Windows: it shares the console of its wrapper) says false: that is a fact of the
+   * system, not a choice.
+   */
   hasTerminal(): boolean;
+  /**
+   * Settles when whoever started this `menisk run` is gone, which stops it as a hangup does. A system where
+   * an agent stops a wrapper by a signal to the wrapper never settles it (macOS, Linux). On Windows an agent
+   * can only end the shell it started, and the wrapper would stay with its command: its parent is watched.
+   */
+  abandoned(): Promise<void>;
   /** Throws `NoContainer` when this one cannot be made. */
   start(command: readonly string[], env: Environment): Promise<Contained>;
   /**
