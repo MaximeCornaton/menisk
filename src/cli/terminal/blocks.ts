@@ -56,12 +56,22 @@ export interface Column {
 
 export type Row = readonly Value[];
 
-/** One part of a bar: `gb` of the memory, drawn as `look`, and what is written under it (nothing, for a part left unnamed). */
+/** One line of the key of a bar: the part it names, what is reserved for it, and what it uses now. */
+export interface BarKey {
+  name: string;
+  reserved: Value;
+  /** Nothing for what is not used by a process (the free memory). */
+  used?: Value;
+  /** What the part is a share of, dim after the numbers. */
+  of?: Value;
+}
+
+/** One part of a bar: `gb` of the memory, drawn as `look`, and its line in the key (none for a part left unnamed). */
 export interface BarPart {
   gb: number;
   /** `job` is one that runs, `free` is what nothing uses, `small` is the share of the small jobs that runs. */
   look: "job" | "free" | "small";
-  label: Inline;
+  key?: BarKey;
 }
 
 /** What a step stands for. Each is told by a sign as well as by colour; `more` has no sign. */
@@ -92,8 +102,8 @@ export type Block =
   /** Aligned labels and their text. */
   | { kind: "facts"; rows: readonly Fact[] }
   | { kind: "table"; columns: readonly Column[]; rows: readonly Row[] }
-  /** A bar cut into parts, in the order they are given, with a line of labels under it. */
-  | { kind: "bar"; parts: readonly BarPart[] }
+  /** A bar cut into parts, in the order they are given, with its key in columns under it: `hidden` is the number of key lines left out. */
+  | { kind: "bar"; parts: readonly BarPart[]; hidden: number }
   /** One thread of work: what a session did, what runs for it, and what it waits for, side by side or stacked. */
   | {
       kind: "thread";
@@ -154,7 +164,7 @@ export const b = {
     columns,
     rows,
   }),
-  bar: (parts: readonly BarPart[]): Block => ({ kind: "bar", parts }),
+  bar: (parts: readonly BarPart[], hidden = 0): Block => ({ kind: "bar", parts, hidden }),
   thread: (
     title: Value,
     steps: { done: readonly Step[]; now: readonly Step[]; next: readonly Step[] },

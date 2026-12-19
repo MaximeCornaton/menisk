@@ -21,9 +21,20 @@ export function renderPipe(doc: Doc, context: Context): string {
       case "bar":
         lines.push(
           `memory: ${block.parts
-            .map((part) => write(part.label))
-            .filter(Boolean)
-            .join(", ")}`,
+            .flatMap(({ key }) =>
+              key
+                ? [
+                    [
+                      key.name,
+                      key.used
+                        ? `${write([key.reserved])} reserved and ${write([key.used])} in use`
+                        : write([key.reserved]),
+                      ...(key.of ? [`of ${write([key.of])}`] : []),
+                    ].join(" "),
+                  ]
+                : [],
+            )
+            .join(", ")}${block.hidden > 0 ? `, +${block.hidden} more` : ""}`,
         );
         break;
       case "thread": {

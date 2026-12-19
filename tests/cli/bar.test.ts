@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cellsOf, placeLabels } from "../../src/cli/terminal/bar.ts";
+import { cellsOf } from "../../src/cli/terminal/bar.ts";
 
 const total = (cells: number[]) => cells.reduce((sum, one) => sum + one, 0);
 
@@ -23,40 +23,5 @@ describe("the cells of a bar", () => {
   test("draw nothing when there is no memory or no room", () => {
     expect(cellsOf([0, 0], 10)).toEqual([0, 0]);
     expect(cellsOf([1, 2], 0)).toEqual([0, 0]);
-  });
-});
-
-describe("the labels under a bar", () => {
-  test("stay on one row when they fit, at the start of their part", () => {
-    expect(
-      placeLabels(
-        [
-          { at: 0, width: 5 },
-          { at: 10, width: 5 },
-        ],
-        40,
-      ),
-    ).toEqual([
-      [
-        { label: 0, at: 0 },
-        { label: 1, at: 10 },
-      ],
-    ]);
-  });
-
-  test("move to a row of their own when they would touch", () => {
-    const rows = placeLabels(
-      [
-        { at: 0, width: 25 },
-        { at: 5, width: 25 },
-      ],
-      40,
-    );
-    expect(rows).toHaveLength(2);
-  });
-
-  test("never start beyond the room", () => {
-    for (const row of placeLabels([{ at: 38, width: 9 }], 40))
-      for (const { at } of row) expect(at + 9).toBeLessThanOrEqual(40);
   });
 });

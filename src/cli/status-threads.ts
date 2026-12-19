@@ -125,33 +125,41 @@ function threadOf(
   });
 }
 
-/** The bar of the memory that jobs may take, and what is written under each part of it. */
-function memoryBar({ jobs, free, small }: MemoryShares): Block {
-  const inUse = (used: number | null): Inline =>
-    used === null ? [] : [", ", v.size(used), " in use"];
-  return b.bar([
-    ...jobs.map((job) => ({
-      gb: job.expected,
-      look: "job" as const,
-      label: [`${job.label} `, v.expected(job.expected), ...inUse(job.used)],
-    })),
-    { gb: free, look: "free" as const, label: [v.size(free), " free"] },
-    {
-      gb: small.expected,
-      look: "small" as const,
-      label:
-        small.expected > 0
-          ? [
-              "small ",
-              v.expected(small.expected),
-              " of ",
-              v.size(small.limit),
-              ...inUse(small.used),
-            ]
-          : ["small ", v.size(small.limit)],
-    },
-    { gb: Math.max(0, small.limit - small.expected), look: "free" as const, label: [] },
-  ]);
+/**
+ * The bar of the memory that jobs may take, and its key: for each part, what is reserved (the shares `admit`
+ * counts) and what the processes use now, a second fact. `keys` is how many running large jobs the key lists.
+ */
+function memoryBar({ jobs, free, small }: MemoryShares, keys: number): Block {
+  return b.bar(
+    [
+      ...jobs.map((job, at) => ({
+        gb: job.expected,
+        look: "job" as const,
+        ...(at < keys
+          ? {
+              key: {
+                name: job.label,
+                reserved: v.size(job.expected),
+                ...(job.used === null ? {} : { used: v.size(job.used) }),
+              },
+            }
+          : {}),
+      })),
+      { gb: free, look: "free" as const, key: { name: "free", reserved: v.size(free) } },
+      {
+        gb: small.expected,
+        look: "small" as const,
+        key: {
+          name: "small",
+          reserved: v.size(small.expected),
+          ...(small.used === null ? {} : { used: v.size(small.used) }),
+          of: v.size(small.limit),
+        },
+      },
+      { gb: Math.max(0, small.limit - small.expected), look: "free" as const },
+    ],
+    Math.max(0, jobs.length - keys),
+  );
 }
 
 /** What one reading gives the layout: nothing more, so that a layout can be changed without touching how it is read. */
@@ -160,26 +168,29 @@ export interface ScreenData {
   sessions: readonly SessionView[];
 }
 
-/** The screen of `data`, showing the first `shown` sessions and saying how many it leaves out. */
+/** How much of a screen is shown: the first sessions and the first key lines of running large jobs; the rest is counted. */
+export interface Fit {
+  sessions: number;
+  jobs: number;
+}
+
+/** The screen of `data`, showing what `shown` says and saying how many it leaves out. */
 export function threadsDoc(
   { view, sessions }: ScreenData,
   extra: readonly Block[] = [],
-  shown: number = sessions.length,
+  shown: Fit = { sessions: sessions.length, jobs: Infinity },
 ): Doc {
   const { status, hardware, reasons, now } = view;
   const alert = PRESSURE[status.pressure];
   const shares = memoryShares(status);
-  const hidden = sessions.length - shown;
+  const hidden = sessions.length - shown.sessions;
   return [
     b.section(summaryLine(status.lanes), [v.size(hardware.memory), `, ${hardware.cores} cores`]),
     ...(alert ? [b.warning([alert])] : []),
-    memoryBar(shares),
-    ...sessions.slice(0, shown).map((session) => threadOf(session, reasons, now)),
+    memoryBar(shares, shown.jobs),
+    ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, reasons, now)),
     ...(hidden > 0
       ? [b.note([`${hidden} more ${hidden === 1 ? "session" : "sessions"} hidden`])]
-      : []),
-    ...(status.lanes.some((lane) => lane.running.length > 0)
-      ? [b.legend(["~ is the memory a job is expected to need."])]
       : []),
     ...extra,
   ];

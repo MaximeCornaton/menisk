@@ -4,7 +4,7 @@
  * the terminal: the prose wraps, a command is cut in the middle, and columns leave in the order a table declares.
  */
 
-import { cellsOf, placeLabels } from "./bar.ts";
+import { cellsOf } from "./bar.ts";
 import type { Block, Column, Doc, Fact, Inline, Mark, Step, Value } from "./blocks.ts";
 import { type Context, NUMBERS, text } from "./values.ts";
 import { cells, head, tail } from "./width.ts";
@@ -39,6 +39,9 @@ const BAR_MAX = 60;
 /** The colour of each job in a bar, in turn: they tell parts apart, and the glyphs do it without colour. */
 const JOB_COLOURS = [35, 34, 95, 94] as const;
 const SMALL_COLOUR = 36;
+/** The heads of the two number columns of the key of a bar, and the space between its columns. */
+const KEY_HEADS = { reserved: "reserved", used: "in use" } as const;
+const KEY_GAP = "   ";
 /** Threads go side by side from this width; below it, each is stacked, the three parts one under the other. */
 const SIDE_FROM = 100;
 /** A title is cut to this in the first column. */
@@ -269,7 +272,7 @@ export function renderPerson(doc: Doc, context: Context): string {
   const glyphs = context.unicode
     ? { jobs: ["█", "▓"], small: "▒", free: "░" }
     : { jobs: ["#", "="], small: "%", free: "." };
-  const bar = (parts: Extract<Block, { kind: "bar" }>["parts"]): string[] => {
+  const bar = ({ parts, hidden }: Extract<Block, { kind: "bar" }>): string[] => {
     const room = context.columns - INDENT;
     const cellsOfParts = cellsOf(
       parts.map((part) => part.gb),
@@ -286,33 +289,67 @@ export function renderPerson(doc: Doc, context: Context): string {
       };
     });
     const drawn = parts.map((_, at) => (looks[at]?.glyph ?? "").repeat(cellsOfParts[at] ?? 0));
-    const starts = cellsOfParts.map((_, at) =>
-      cellsOfParts.slice(0, at).reduce((sum, one) => sum + one, 0),
+    // The key: one line for each named part, its swatch the glyph of its segment, in the columns reserved and in use.
+    const named = parts.flatMap((part, at) => {
+      const look = looks[at];
+      return part.key && look ? [{ key: part.key, look }] : [];
+    });
+    const reserved = named.map(({ key }) => written(key.reserved));
+    const used = named.map(({ key }) => (key.used ? written(key.used) : ""));
+    const ofs = named.map(({ key }) => (key.of ? `of ${written(key.of)}` : ""));
+    const [reservedWidth, usedWidth, ofWidth] = [
+      Math.max(width(KEY_HEADS.reserved), ...reserved.map(width)),
+      Math.max(width(KEY_HEADS.used), ...used.map(width)),
+      Math.max(0, ...ofs.map(width)),
+    ];
+    // A narrow window drops what explains least, in turn: the share a part belongs to, then the use, and only
+    // then cuts the names.
+    const swatch = INDENT + 2;
+    const longest = Math.max(0, ...named.map(({ key }) => width(key.name)));
+    const after = (used: boolean, of: boolean) =>
+      KEY_GAP.length +
+      reservedWidth +
+      (used ? KEY_GAP.length + usedWidth : 0) +
+      (of ? KEY_GAP.length + ofWidth : 0);
+    const fits = (used: boolean, of: boolean) =>
+      swatch + longest + after(used, of) <= context.columns;
+    const showOf = ofWidth > 0 && fits(true, true);
+    const showUsed = showOf || fits(true, false);
+    const names = Math.min(
+      longest,
+      Math.max(4, context.columns - swatch - after(showUsed, showOf)),
     );
-    const named = parts.flatMap((part, at) =>
-      part.label.length > 0 ? [{ part: at, text: text_(part.label) }] : [],
-    );
-    const rows = placeLabels(
-      named.map(({ part, text }) => ({
-        at: starts[part] ?? 0,
-        width: Math.min(cells(text), room),
-      })),
-      room - INDENT,
-    );
+    const lines = named.map(({ key, look }, at) => {
+      const tone = look.glyph === glyphs.free ? dim : (shown: string) => shown;
+      return (
+        INDENT_TEXT +
+        look.paint(look.glyph) +
+        " " +
+        look.paint(pad(cut(key.name, names, false), names, false)) +
+        KEY_GAP +
+        tone(pad(reserved[at] ?? "", reservedWidth, true)) +
+        (showUsed && key.used ? KEY_GAP + pad(used[at] ?? "", usedWidth, true) : "") +
+        (showOf && key.of
+          ? KEY_GAP + (key.used ? "" : " ".repeat(usedWidth + KEY_GAP.length)) + dim(ofs[at] ?? "")
+          : "")
+      );
+    });
     return [
       INDENT_TEXT + drawn.map((one, at) => looks[at]?.paint(one) ?? one).join(""),
-      ...rows.map((row) => {
-        let used = 0;
-        let line = "";
-        for (const { label, at } of row) {
-          const one = named[label];
-          if (!one) continue;
-          const shown = cut(one.text, Math.max(0, room - INDENT - at), false);
-          line += " ".repeat(Math.max(0, at - used)) + (looks[one.part]?.paint(shown) ?? shown);
-          used = Math.max(used, at) + cells(shown);
-        }
-        return INDENT_TEXT + line;
-      }),
+      ...(lines.length > 0
+        ? [
+            "",
+            INDENT_TEXT +
+              dim(
+                " ".repeat(2 + names) +
+                  KEY_GAP +
+                  pad(KEY_HEADS.reserved, reservedWidth, true) +
+                  (showUsed ? KEY_GAP + pad(KEY_HEADS.used, usedWidth, true) : ""),
+              ),
+            ...lines,
+          ]
+        : []),
+      ...(hidden > 0 ? [`${INDENT_TEXT}${dim(`+${hidden} more`)}`] : []),
     ];
   };
   const text_ = (parts: Inline) =>
@@ -461,7 +498,7 @@ export function renderPerson(doc: Doc, context: Context): string {
         lines.push(...table(block));
         break;
       case "bar":
-        lines.push(...bar(block.parts));
+        lines.push(...bar(block));
         break;
       case "thread":
         lines.push(...thread(block, block === threads[0]));

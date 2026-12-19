@@ -5,7 +5,14 @@ import { atTerminal, piped } from "../terminal.ts";
 import { screen } from "./fixtures.ts";
 
 const shown = (sessions: readonly SessionView[], columns = 120, shownSessions?: number) =>
-  atTerminal(threadsDoc({ ...screen, sessions }, [], shownSessions), { columns, plain: true });
+  atTerminal(
+    threadsDoc(
+      { ...screen, sessions },
+      [],
+      shownSessions === undefined ? undefined : { sessions: shownSessions, jobs: Infinity },
+    ),
+    { columns, plain: true },
+  );
 const [shop, mobile, blog] = screen.sessions as [SessionView, SessionView, SessionView];
 
 describe("the threads of the live screen", () => {
@@ -124,11 +131,24 @@ describe("the threads of the live screen", () => {
     expect(text.match(/type-check x2/)).toBeNull();
   });
 
-  test("the bar counts what admit counts, the memory each job is expected to need", () => {
+  test("the key lists what is reserved, the share admit counts, and what is in use, as a second fact", () => {
     const text = shown([shop]);
-    expect(text).toContain("type-check ~4.0 GB, 4.5 GB in use");
-    // 10 GB for large jobs, less 4 + 2 + 3 expected: 1 GB, whatever the jobs use.
-    expect(text).toContain("1.0 GB free");
+    expect(text).toContain("reserved   in use");
+    expect(text).toMatch(/type-check\s+4\.0 GB\s+4\.5 GB/);
+    // 10 GB for large jobs, less 4 + 2 + 3 reserved: 1 GB, whatever the jobs use.
+    expect(text).toMatch(/free\s+1\.0 GB\n/);
+    expect(text).toMatch(/small\s+0\.5 GB\s+0\.3 GB\s+of 3\.0 GB/);
+    expect(text).not.toContain("~");
+  });
+
+  test("lists the running large jobs up to the limit, then counts the rest", () => {
+    const text = atTerminal(threadsDoc({ ...screen, sessions: [] }, [], { sessions: 0, jobs: 1 }), {
+      columns: 100,
+      plain: true,
+    });
+    expect(text).toContain("type-check");
+    expect(text).not.toContain("tests ");
+    expect(text).toContain("+2 more");
   });
 
   test("the fixture is a state the queue can be in", () => {

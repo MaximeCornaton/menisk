@@ -7,6 +7,7 @@ import { suspendThisProcess } from "../adapters/suspend.ts";
 import {
   type JobStatus,
   type LaneStatus,
+  memoryShares,
   type QueueStatus,
   seenView,
   settledView,
@@ -16,7 +17,7 @@ import type { Share } from "../domain/machine.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
-import { PRESSURE, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
+import { type Fit, PRESSURE, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
 import { type Block, b, type Column, type Doc, type Row, v } from "./terminal/blocks.ts";
 import { fitted, showLive } from "./terminal/screen.ts";
 import type { Terminal } from "./terminal/terminal.ts";
@@ -97,7 +98,7 @@ async function live(terminal: Terminal, extra: readonly Block[]): Promise<number
     // The first reading is made before the screen opens, so that it never shows nothing and its failure is plain.
     let data = await lookAt(reader);
     let failed = 0;
-    const doc = (shown?: number) => threadsDoc(data, extra, shown);
+    const doc = (shown?: Fit) => threadsDoc(data, extra, shown);
     return await showLive(
       {
         async look() {
@@ -110,16 +111,34 @@ async function live(terminal: Terminal, extra: readonly Block[]): Promise<number
         },
         lines: (columns, rows) => {
           const at = terminal.resized(columns);
-          const draw = (shown: number) => at.render(doc(shown)).split("\n");
-          // The most sessions that fit above the footer: the others are counted, not cut in the middle.
-          let [fits, over] = [0, data.sessions.length + 1];
-          while (over - fits > 1) {
-            const middle = Math.floor((fits + over) / 2);
-            if (draw(middle).length <= rows - FOOTER) fits = middle;
-            else over = middle;
-          }
-          return fitted(draw(fits), at.render([b.note(["q to leave"])]), rows, (hidden) =>
-            at.render([b.note([`${hidden} more ${hidden === 1 ? "line" : "lines"} hidden`])]),
+          const draw = (shown: Fit) => at.render(doc(shown)).split("\n");
+          const room = rows - FOOTER;
+          // The most of a count that fits above the footer: the others are counted, not cut in the middle.
+          const most = (limit: number, fitsWith: (count: number) => boolean) => {
+            let [fits, over] = [0, limit + 1];
+            while (over - fits > 1) {
+              const middle = Math.floor((fits + over) / 2);
+              if (fitsWith(middle)) fits = middle;
+              else over = middle;
+            }
+            return fits;
+          };
+          // The key of the bar keeps the lines that fit with one session, so that it never hides them all; the sessions fill the rest.
+          const jobs = most(
+            memoryShares(data.view.status).jobs.length,
+            (count) =>
+              draw({ sessions: Math.min(1, data.sessions.length), jobs: count }).length <= room,
+          );
+          const sessions = most(
+            data.sessions.length,
+            (count) => draw({ sessions: count, jobs }).length <= room,
+          );
+          return fitted(
+            draw({ sessions, jobs }),
+            at.render([b.note(["q to leave"])]),
+            rows,
+            (hidden) =>
+              at.render([b.note([`${hidden} more ${hidden === 1 ? "line" : "lines"} hidden`])]),
           );
         },
         last: () => terminal.render(doc()),

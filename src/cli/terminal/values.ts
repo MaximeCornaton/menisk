@@ -169,7 +169,9 @@ function valuesOf(block: Block): Value[] {
     case "section":
       return only(block.aside);
     case "bar":
-      return block.parts.flatMap((part) => only(part.label));
+      return block.parts.flatMap(({ key }) =>
+        key ? [key.reserved, ...(key.used ? [key.used] : []), ...(key.of ? [key.of] : [])] : [],
+      );
     case "thread":
       return [
         block.title,
@@ -243,7 +245,10 @@ function cleanBlock(block: Block): Block {
     case "bar":
       return {
         ...block,
-        parts: block.parts.map((part) => ({ ...part, label: cleanInline(part.label) })),
+        parts: block.parts.map(({ key, ...part }) => ({
+          ...part,
+          ...(key ? { key: { ...key, name: clean(key.name) } } : {}),
+        })),
       };
     case "thread": {
       const steps = (list: readonly Step[]) =>

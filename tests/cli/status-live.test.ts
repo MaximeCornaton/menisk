@@ -90,7 +90,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
 
   test("a window of 40 columns gets no line wider than it", async () => {
     await aJobRuns();
-    const screen = watch(machine.onScreen(["status", "--live"], { columns: 40, rows: 12 }));
+    const screen = watch(machine.onScreen(["status", "--live"], { columns: 40, rows: 24 }));
     await until(() => screen.text().includes("suite"));
     screen.type("q");
     const text = await screen.ended();

@@ -104,8 +104,13 @@ When you need to, `menisk run` takes these options:
     4 running, 4 waiting.  16.0 GB, 10 cores
 
       ██████████████████▓▓▓▓▓▓▓▓▓██████████████░░░░░▒▒░░░░░░░░░░░░
-      type-check ~4.0 GB, 4.5 GB in use  tests ~2.0 GB, 1.8 GB in use  build ~3.0 GB, 2.5 GB in use
-                                               1.0 GB free  small ~0.5 GB of 3.0 GB, 0.3 GB in use
+
+                     reserved   in use
+      █ type-check     4.0 GB   4.5 GB
+      ▓ tests          2.0 GB   1.8 GB
+      █ build          3.0 GB   2.5 GB
+      ░ free           1.0 GB
+      ▒ small          0.5 GB   0.3 GB   of 3.0 GB
 
              done               now                next
     shop     ✓ tests x2 41s     ● type-check 26s   ○ deploy 2nd
@@ -117,11 +122,9 @@ When you need to, `menisk run` takes these options:
 
     blog     ✓ check 3m 41s                        ! waits for you 4m 00s
 
-    ~ is the memory a job is expected to need.
-
 Press `q` or Ctrl-C to leave. The last picture stays in your terminal, written once, and the exit code is 0. A window too short for the sessions says how many are hidden. Under about 100 columns the three parts of a session are stacked, one under the other.
 
-- The bar is the memory the large jobs may take, counted as the queue counts it: the share each running large job holds, what is free, then the share of the small jobs. A `~` before a size is that share, what Menisk expects the job to need. "In use" is what the processes hold now, a second fact: it never decides what is free.
+- The bar is the memory the large jobs may take, counted as the queue counts it: the share each running large job holds, what is free, a gap, then the share of the small jobs. Under it a key in columns gives, for each part, `reserved` (that share) and `in use` (what its processes hold now, a second fact that never decides what is free). The swatch of a line is the glyph of its part in the bar, so the link reads without colour. When the window is short, the key lists the first jobs and says `+N more`.
 - A step is a command Menisk ran for the session, shown by the name of its class. Steps of the same class and outcome that follow each other are one line, with their count and their total time. Passed is `✓` and failed is `✗` (`ok` and `x` without Unicode), never colour alone. At most three lines in each part, `+N more` for what waits beyond.
 - The jobs of `next` are listed in the order they will be served, priority included. A line that groups jobs shows every place it covers (`3rd, 4th`). For the first job that does not fit, the line says what it waits for: a place in the lane, memory, or the machine being short of memory. The wait line an agent reads says the same, from the same rule.
 - A command left behind by a run that is gone shows as left behind, to be stopped. The screen stops nothing: the next `menisk run` or `menisk status` does.

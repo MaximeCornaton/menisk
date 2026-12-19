@@ -28,37 +28,3 @@ export function cellsOf(sizes: readonly number[], width: number): number[] {
   }
   return cells;
 }
-
-export interface Placed {
-  /** Which label. */
-  label: number;
-  /** The first cell it takes. */
-  at: number;
-}
-
-/** What is left between two labels of a row. */
-const BETWEEN = 2;
-
-/**
- * Where each label goes under the bar: at the start of its part when it can, else after the label before it, else
- * on a row of its own. No label starts beyond `room`; a label wider than what is left is cut by whoever draws it.
- */
-export function placeLabels(
-  labels: readonly { at: number; width: number }[],
-  room: number,
-): Placed[][] {
-  const rows: { next: number; placed: Placed[] }[] = [];
-  labels.forEach(({ at, width }, label) => {
-    for (const row of rows) {
-      const here = Math.max(at, row.next);
-      if (here + width <= room) {
-        row.placed.push({ label, at: here });
-        row.next = here + width + BETWEEN;
-        return;
-      }
-    }
-    const here = Math.max(0, Math.min(at, room - width));
-    rows.push({ next: here + width + BETWEEN, placed: [{ label, at: here }] });
-  });
-  return rows.map((row) => row.placed);
-}
