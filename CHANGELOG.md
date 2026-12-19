@@ -8,6 +8,9 @@ Each version has its section; the release of a tag takes its notes from here.
   rest of the job is stopped: the two signals came together before, and a shell could lose the first. A TERM, or the
   time limit, stops at once, and a TERM is given once. What the job held when the stop began is stopped even when
   the command ended or lost its children during that second.
+- Every job that fits starts as soon as it asks. Before, only the next one of each lane could, so small commands
+  started about one a second however much room was left. The place of those before it is kept and the limits are
+  the same.
 
 ## v0.4.0
 

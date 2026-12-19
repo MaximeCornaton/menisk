@@ -1,4 +1,4 @@
-import { expect, setDefaultTimeout, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +6,8 @@ import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import { type Place, waitForTurn } from "../../src/app/wait-for-turn.ts";
+import { capacityOf } from "../../src/domain/machine.ts";
+import type { Machine, Pressure } from "../../src/domain/queue.ts";
 import { until } from "../until.ts";
 
 // A turn is asked every 2 seconds.
@@ -65,7 +67,7 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
   const other = new QueueStore(path);
   // Neither fits beside the other.
   const large = job({ defaultCost: 1000 });
-  other.transaction(() => other.start(other.add(large), "large", 1000, Date.now()));
+  other.transaction(() => other.start(other.add(large), 1000, Date.now()));
 
   const store = new QueueStore(path);
   const said: string[] = [];
@@ -90,6 +92,76 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
   expect(running[0]?.id).toBeGreaterThan(first?.id ?? Number.POSITIVE_INFINITY);
   for (const one of [store, other]) one.close();
   rmSync(folder, { recursive: true });
+});
+
+describe("a job that arrives behind others that have not asked yet", () => {
+  const machine = (pressure: Pressure): Machine => ({
+    capacity: capacityOf({ memory: 16, cores: 10 }),
+    pressure,
+  });
+
+  /** Arrives behind jobs of these costs, each of its own session, and gives up at the first wait. */
+  async function arriveBehind(costs: number[], cost: number, pressure: Pressure = "normal") {
+    const store = new QueueStore(":memory:");
+    store.transaction(() => {
+      for (const [n, defaultCost] of costs.entries()) {
+        store.add(job({ defaultCost, session: 2 + n }));
+      }
+    });
+    const said: string[] = [];
+    const first = Promise.withResolvers<NodeJS.Signals>();
+    const say = (text: string) => {
+      said.push(text);
+      first.resolve("SIGTERM");
+    };
+    const turn = await waitForTurn(
+      { job: job({ defaultCost: cost }), parent: undefined, fresh: false },
+      { store, stopped: first.promise, say, describe: words },
+      () => machine(pressure),
+    );
+    const started = store.transaction(() => store.running()).map((one) => one.cost);
+    store.close();
+    return { turn, started, said: said.map((text) => JSON.parse(text)) };
+  }
+
+  test("starts at once when all of them fit together", async () => {
+    const { turn, started } = await arriveBehind([4], 3);
+    expect(turn).toMatchObject({ outcome: "started", lane: "large", cost: 3 });
+    expect(started).toEqual([3]);
+  });
+
+  test("waits when their places are all there is, though nothing runs", async () => {
+    const { turn, started, said } = await arriveBehind([4, 4], 3);
+    expect(turn).toEqual({ outcome: "stopped" });
+    expect(started).toEqual([]);
+    expect(said).toMatchObject([{ place: 3, of: 3, lane: "large", cost: 3 }]);
+  });
+
+  test("waits when the machine is short of memory", async () => {
+    const { turn, said } = await arriveBehind([4], 3, "warning");
+    expect(turn).toEqual({ outcome: "stopped" });
+    expect(said).toMatchObject([{ place: 2, of: 2, short: true }]);
+  });
+});
+
+test("a job that starts before an older one of its session leaves it the turn", async () => {
+  const store = new QueueStore(":memory:");
+  store.transaction(() => {
+    store.add(job({ defaultCost: 0.1 }));
+    store.serve("small", 1, 5);
+  });
+  const ask = () =>
+    waitForTurn(
+      { job: job({ defaultCost: 0.1 }), parent: undefined, fresh: false },
+      { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
+      () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
+    );
+  expect(await ask()).toMatchObject({ outcome: "started" });
+  expect(store.servedAt("small", 1)).toBe(5);
+  for (const { id } of store.waiting()) store.remove(id);
+  expect(await ask()).toMatchObject({ outcome: "started" });
+  expect(store.servedAt("small", 1)).toBeGreaterThan(5);
+  store.close();
 });
 
 test("a stop is heard while nothing answers", async () => {

@@ -70,9 +70,9 @@ export const fr: Text = {
     choose: "Mémoire de la machine",
     run: (n) => (n === 1 ? "Une tourne" : `${count(n)} tournent`),
     wait: (n) => (n === 1 ? "une attend" : `${count(n).toLowerCase()} attendent`),
-    system: "pour le système",
-    small: "pour les petites",
-    large: (jobs) => `pour les grosses, ${jobs} à la fois`,
+    system: "système",
+    small: "petites",
+    large: "grosses commandes",
   },
   hood: {
     agentTool: "Votre agent",

@@ -20,7 +20,7 @@ export interface WaitingJob extends Job {
   priority: boolean;
   /** Epoch milliseconds. */
   queuedAt: number;
-  /** When this job's lane last started a job of the same session, null if it never did. */
+  /** When this job's lane last served its session, null if it never did. */
   servedAt: number | null;
 }
 
@@ -70,19 +70,42 @@ function lastServed(job: WaitingJob): number {
 }
 
 /**
- * The one job that may start now. Only the head of a lane may, so a large job is never overtaken
- * for ever by others that fit; the lanes do not wait for each other. When one place is left for
- * both, the priority job has it, then the oldest: a stream of small jobs never holds a large one.
+ * Whether the start of a job is the turn of its session in its lane. It is not while one before it waits:
+ * that one was named with it and has yet to start, and the turn is what keeps its place until it does.
+ */
+export function isTurnOfSession(job: WaitingJob, waiting: readonly WaitingJob[]): boolean {
+  return !inLane(waiting, job.lane).some(
+    (other) => other.session === job.session && byPriorityThenAge(other, job) < 0,
+  );
+}
+
+/**
+ * The jobs that may start now: in each lane, the first ones of the order that fit together beside
+ * what runs. Each starts itself when it asks, so the place of those before it is kept: a job starts
+ * without waiting for them, and never in their place. The first that does not fit ends its lane, so
+ * a large job is never overtaken for ever; the lanes do not wait for each other. When one place is
+ * left for both, the priority job has it, then the oldest: a stream of small jobs never holds a
+ * large one.
  */
 export function admit<J extends WaitingJob>(
   waiting: readonly J[],
   running: readonly Job[],
   machine: Machine,
-): J | undefined {
-  if (machine.pressure === "critical" && running.length > 0) return undefined;
-  return LANES.flatMap((lane) => inOrder(inLane(waiting, lane)).slice(0, 1))
-    .sort(byPriorityThenAge)
-    .find((head) => fits(head, running, machine));
+): J[] {
+  const orders = LANES.map((lane) => inOrder(inLane(waiting, lane)));
+  if (machine.pressure === "critical") {
+    if (running.length > 0) return [];
+    return orders
+      .flatMap((order) => order.slice(0, 1))
+      .sort(byPriorityThenAge)
+      .slice(0, 1);
+  }
+  return orders.flatMap((order) => {
+    const blocked = order.findIndex(
+      (job, place) => !fits(job, [...running, ...order.slice(0, place)], machine),
+    );
+    return blocked === -1 ? order : order.slice(0, blocked);
+  });
 }
 
 export function inLane<J extends Job>(jobs: readonly J[], lane: Lane): J[] {

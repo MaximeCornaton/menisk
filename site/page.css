@@ -644,8 +644,10 @@ nav a:focus-visible {
 .machine .figure {
   font: var(--text-step);
 }
-.machine dd {
-  padding-right: var(--space-2);
+.machine .now {
+  margin-bottom: var(--space-1);
+  font: var(--text-small);
+  color: var(--soft);
 }
 
 /* Under the hood: one command on its way */
@@ -955,10 +957,6 @@ footer p {
   .jobs span {
     padding-inline: 6px;
     font: var(--text-small);
-  }
-  .machine dl {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--space-3);
   }
   .home #hood figure {
     display: none;
