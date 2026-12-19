@@ -12,6 +12,7 @@ import {
   refusal,
   serve,
   type WaitingJob,
+  type WaitReason,
 } from "../../src/domain/queue.ts";
 
 const CAPACITY: Capacity = {
@@ -89,22 +90,96 @@ describe("why a job waits", () => {
     const waiting = [job(1, 0.2), job(2, 4, { priority: true })];
     expect(serve(waiting, [], machine("critical")).starting.map((one) => one.id)).toEqual([2]);
   });
+});
 
-  test("names exactly the first job that admit leaves in each lane, whatever the situation", () => {
-    const costs = [0.2, 0.5, 2, 4, 9, 12, 25];
-    for (const pressure of ["normal", "warning", "critical"] as const)
-      for (const running of [[], [job(100, 4)], [job(100, 9), job(101, 9)], [job(100, 25)]])
-        for (const first of costs)
-          for (const second of costs) {
-            const waiting = [job(1, first), job(2, second), job(3, 4), job(4, 0.2)];
-            const starting = new Set(
-              admit(waiting, running, machine(pressure)).map((one) => one.id),
-            );
-            const expected = LANES.flatMap((lane) => {
-              const left = inOrder(inLane(waiting, lane)).find((one) => !starting.has(one.id));
-              return left ? [left.id] : [];
-            });
-            expect([...reasons(waiting, running, pressure).keys()].sort()).toEqual(expected.sort());
-          }
+/**
+ * The rules of the queue as `admit` had them before `serve` existed, written again here and not imported, so
+ * that a change to `serve` is judged by something that does not change with it: what starts, and for the first
+ * job each lane leaves, why. Only the order of a lane (`inOrder`, tested on its own) is shared.
+ */
+function reference(waiting: WaitingJob[], running: Job[], { capacity, pressure }: Machine) {
+  const orders = LANES.map((lane) => inOrder(inLane(waiting, lane)));
+  const first = (a: WaitingJob, b: WaitingJob) =>
+    Number(b.priority) - Number(a.priority) || a.id - b.id;
+  const starting = new Set<number>();
+  const why = new Map<number, WaitReason>();
+  if (pressure === "critical") {
+    const winner = orders
+      .flatMap((order) => order.slice(0, 1))
+      .sort(first)
+      .at(0);
+    if (running.length === 0 && winner) starting.add(winner.id);
+    for (const order of orders) {
+      const left = order.find((one) => !starting.has(one.id));
+      if (left) why.set(left.id, { why: "out of memory" });
+    }
+    return { starting, why };
+  }
+  for (const [at, order] of orders.entries()) {
+    const lane = LANES[at] as Job["lane"];
+    const taken = [...running];
+    for (const one of order) {
+      const beside = taken.filter((other) => other.lane === lane);
+      const { memory, jobs } = capacity[lane];
+      let reason: WaitReason | undefined;
+      if (beside.length === 0) reason = undefined;
+      else if (lane === "large" && pressure !== "normal") reason = { why: "short of memory" };
+      else if (beside.length >= jobs) reason = { why: "at once", jobs };
+      else {
+        const together = beside.reduce((sum, other) => sum + other.cost, one.cost);
+        reason = together > memory ? { why: "memory", gb: together - memory } : undefined;
+      }
+      if (reason) {
+        why.set(one.id, reason);
+        break;
+      }
+      taken.push(one);
+      starting.add(one.id);
+    }
+  }
+  return { starting, why };
+}
+
+describe("serve against the rules written again", () => {
+  test("starts the same jobs, and names the same first job of each lane with the same reason", () => {
+    let seed = 20_261_219;
+    const next = () => {
+      seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff;
+      return seed / 0x7fffffff;
+    };
+    const pick = <T>(list: readonly T[]) => list[Math.floor(next() * list.length)] as T;
+    const cases = 20_000;
+    for (let at = 0; at < cases; at++) {
+      const capacity: Capacity = {
+        large: { memory: pick([4, 10, 20, 37.5]), jobs: pick([1, 2, 3, 4]) },
+        small: { memory: pick([1, 2.4, 3, 6]), jobs: pick([1, 2, 4, 10]), each: 1.5 },
+        threads: 2,
+        workers: 1,
+      };
+      const machine: Machine = { capacity, pressure: pick(["normal", "warning", "critical"]) };
+      let id = 1;
+      const make = (): Job => {
+        const cost = pick([0.1, 0.5, 1.5, 2, 4, 7, 12, 25]);
+        return { id: id++, cost, lane: laneOf(cost, capacity) };
+      };
+      const running = Array.from({ length: Math.floor(next() * 5) }, make);
+      const waiting = Array.from(
+        { length: Math.floor(next() * 9) },
+        (): WaitingJob => ({
+          ...make(),
+          session: pick([1, 2, 3, 4]),
+          priority: next() < 0.15,
+          queuedAt: Math.floor(next() * 100),
+          servedAt: next() < 0.5 ? null : Math.floor(next() * 100),
+        }),
+      );
+      const expected = reference(waiting, running, machine);
+      const { starting, blocked } = serve(waiting, running, machine);
+      expect(new Set(starting.map((one) => one.id))).toEqual(expected.starting);
+      expect(admit(waiting, running, machine)).toEqual(starting);
+      expect(new Map([...blocked.values()].map((one) => [one.job.id, one.reason]))).toEqual(
+        expected.why,
+      );
+    }
   });
 });

@@ -90,11 +90,26 @@ export class TestMachine {
    */
   onScreen(
     args: string[],
-    { rows = 30, columns = 100, env = {} as Record<string, string>, hangup = false } = {},
+    {
+      rows = 30,
+      columns = 100,
+      env = {} as Record<string, string>,
+      hangup = false,
+      stall = false,
+      program = MAIN,
+    } = {},
   ) {
     const size = [String(rows), String(columns)];
     return this.start(
-      ["python3", SCREEN, ...(hangup ? ["--hangup"] : []), ...size, "bun", MAIN, ...args],
+      [
+        "python3",
+        SCREEN,
+        ...(hangup ? ["--hangup"] : stall ? ["--stall"] : []),
+        ...size,
+        "bun",
+        program,
+        ...args,
+      ],
       {
         input: "typed",
         env: { CLAUDE_PID: undefined as unknown as string, TERM: "xterm-256color", ...env },

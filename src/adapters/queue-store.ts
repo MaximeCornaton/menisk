@@ -8,6 +8,7 @@ import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane } from "../domain/queue.ts";
 import {
   asUnsupported,
+  emptyDatabase,
   fileIdOf,
   isBusy,
   isDeleted,
@@ -71,6 +72,7 @@ const HISTORY = `
   create table if not exists history_session (
     id integer primary key, session integer not null
   ) strict;
+  create index if not exists history_session_session on history_session (session, id);
 `;
 
 /**
@@ -198,8 +200,8 @@ export class QueueStore {
   }
 
   /**
-   * A store that only reads, for a screen that looks every second: it creates nothing and its transactions are
-   * deferred. The queue keeps its journal in a file (not WAL), so a reading holds a shared lock for the
+   * A store that only reads, for a screen that looks every second: it creates nothing, a missing queue is an empty
+   * one (see `readerOf`), and its transactions are deferred. The queue keeps its journal in a file (not WAL), so a reading holds a shared lock for the
    * milliseconds it lasts, which a writer waits for, and it waits at most `wait` milliseconds for a writer.
    * Only the methods that read may be called on it.
    */
@@ -210,19 +212,12 @@ export class QueueStore {
   /** Opened by the first transaction, which says when the database is busy. */
   get #db(): Database {
     if (!this.#opened) {
-      // A reader makes no queue: one that is gone (deleted since it was read) is a missing answer, asked again.
-      if (this.#readOnly && !existsSync(this.#path)) throw new NoAnswer("the queue was deleted");
       this.#opened = this.#readOnly
-        ? readDatabase(this.#path, this.#wait)
+        ? readerOf(this.#path, this.#wait)
         : openDatabase(this.#path, SCHEMA);
       this.#file = fileIdOf(this.#path);
     }
     return this.#opened;
-  }
-
-  /** Makes the queue and its tables when there are none, so that a reader has something to read. */
-  make(): void {
-    this.transaction(() => undefined);
   }
 
   /**
@@ -230,14 +225,20 @@ export class QueueStore {
    * the next transaction opens a new one.
    */
   transaction<T>(work: () => T): T {
-    if (this.#opened && fileIdOf(this.#path) !== this.#file) this.#lost();
+    // A reader has no queue to lose: the file it read is another one, or none, and it reads what lies there now.
+    if (this.#opened && fileIdOf(this.#path) !== this.#file) {
+      if (!this.#readOnly) this.#lost();
+      this.close();
+    }
     try {
       const transaction = this.#db.transaction(work);
       return this.#readOnly ? transaction.deferred() : transaction.exclusive();
     } catch (error) {
       if (isBusy(error)) throw new Busy("the queue is busy", { cause: error });
       if (!isDeleted(error)) throw asUnsupported(error);
-      return this.#lost(error);
+      if (!this.#readOnly) return this.#lost(error);
+      this.close();
+      return this.transaction(work);
     }
   }
 
@@ -459,20 +460,22 @@ export class QueueStore {
       .get();
     const steps = new Map<number, FinishedStep[]>();
     if (made === null) return steps;
-    const rows = this.#db
-      .query<{ session: number } & FinishedStep, [number, number]>(
-        `select session, class, outcome, ran, at from (
-           select s.session, h.class, h.outcome, h.ran, h.at,
-                  row_number() over (partition by s.session order by h.id desc) as nth
-           from history_session s join history h on h.id = s.id
-           where h.outcome != 'kept' and h.at >= ?1
-         ) where nth <= ?2 order by session, nth`,
+    // The sessions of the rows from the first one of the window on, then for each the newest `most` of its own,
+    // newest first: the index of `history_session` ends each walk after `most` rows, so no step is numbered to
+    // be left out, and none is joined to find who it belongs to.
+    const sessions = this.#db
+      .query<{ session: number }, [number]>(
+        `select distinct session from history_session
+         where id >= (select min(id) from history where at >= ?1)`,
       )
-      .all(since, most);
-    for (const { session, ...step } of rows) {
-      const list = steps.get(session) ?? [];
-      list.push(step);
-      steps.set(session, list);
+      .all(since);
+    const newest = this.#db.query<FinishedStep, [number, number, number]>(
+      `select h.class, h.outcome, h.ran, h.at from history_session s join history h on h.id = s.id
+       where s.session = ?1 and h.outcome != 'kept' and h.at >= ?2 order by s.id desc limit ?3`,
+    );
+    for (const { session } of sessions) {
+      const own = newest.all(session, since, most);
+      if (own.length > 0) steps.set(session, own);
     }
     return steps;
   }
@@ -540,11 +543,7 @@ export class QueueStore {
  * is a file with no `run` table (empty, or made by something else): the first `menisk run` makes it.
  */
 export function readRuns(path: string, task: string, wait: number): Run[] {
-  if (!existsSync(path)) {
-    refuseUnwritable(path);
-    return [];
-  }
-  const db = readDatabase(path, wait);
+  const db = readerOf(path, wait);
   try {
     return hasRuns(db) ? runsIn(db, task) : [];
   } catch (error) {
@@ -553,6 +552,17 @@ export function readRuns(path: string, task: string, wait: number): Run[] {
   } finally {
     db.close();
   }
+}
+
+/**
+ * The one way every reader opens the queue: to read only, and no file is an empty queue (a new machine, where
+ * nothing has run yet, or a queue deleted since). A reader never makes the file: the first `menisk run` does,
+ * and the next reading finds it.
+ */
+function readerOf(path: string, wait: number): Database {
+  if (existsSync(path)) return readDatabase(path, wait);
+  refuseUnwritable(path);
+  return emptyDatabase(SCHEMA);
 }
 
 /** The table is the fact asked for, not an error read for what it says. */

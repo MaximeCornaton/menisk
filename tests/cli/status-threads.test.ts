@@ -50,7 +50,7 @@ describe("the threads of the live screen", () => {
 
   test("says what waits with its place, and for the first that does not fit what it waits for", () => {
     const text = shown([mobile]);
-    expect(text).toContain("type-check 1st, when one of the 3 ends");
+    expect(text).toContain("type-check 1st, 3 jobs already run at once in this lane");
     expect(text).toContain("tests x2 3rd, 4th");
   });
 
@@ -121,8 +121,8 @@ describe("the threads of the live screen", () => {
       {
         ...shop,
         running: [
-          { ...job, leftBehind: true },
-          { ...job, pid: 90, leftBehind: false },
+          { ...job, stranded: "left behind" as const },
+          { ...job, pid: 90, stranded: undefined },
         ],
       },
     ]);

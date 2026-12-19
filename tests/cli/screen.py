@@ -1,10 +1,14 @@
 """Runs a command on a pseudo-terminal of a given size, as a person's own terminal would.
 
-Usage: screen.py [--hangup] ROWS COLUMNS program [argument...]
+Usage: screen.py [--hangup | --stall] ROWS COLUMNS program [argument...]
 
 With --hangup, the terminal is closed as soon as the program has written something, as when a window is closed
 or a remote session drops, and this runner ends at once, after saying which process the program is (`program=PID`). It says nothing of how
 the program ended.
+
+With --stall, nothing is ever read from the terminal, as when a terminal stops taking output (a frozen window, a
+suspended multiplexer) while it stays open: this runner says `program=PID` after a second, then waits until the
+program has ended and says nothing of how it ended.
 
 The program is left to init, so that no coding agent is among its ancestors even when the tests themselves run
 under one. A small shell around it tells, once it ends, whether it put the terminal settings back (`modes=restored`
@@ -21,7 +25,8 @@ import sys
 import termios
 
 hangup = sys.argv[1] == "--hangup"
-rows, columns, *program = sys.argv[2 if hangup else 1 :]
+stall = sys.argv[1] == "--stall"
+rows, columns, *program = sys.argv[2 if hangup or stall else 1 :]
 master, slave = pty.openpty()
 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", int(rows), int(columns), 0, 0))
 reader, writer = os.pipe()
@@ -48,6 +53,15 @@ os.wait()
 shell = os.read(reader, 64).decode()
 sys.stdout.write(shell)
 sys.stdout.flush()
+if stall:
+    import time
+
+    time.sleep(1)
+    child = subprocess.run(["pgrep", "-P", shell.strip()], capture_output=True, text=True).stdout.split()
+    print(f"program={child[0] if child else 0}", flush=True)
+    while subprocess.run(["pgrep", "-P", shell.strip()], capture_output=True).returncode == 0:
+        time.sleep(0.1)
+    sys.exit(0)
 typing = True
 while True:
     ready, _, _ = select.select([master] + ([0] if typing else []), [], [], 0.2)

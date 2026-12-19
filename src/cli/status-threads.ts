@@ -9,18 +9,13 @@ import type { FinishedStep } from "../adapters/queue-store.ts";
 import type { MemoryShares, QueueView, SeenView } from "../app/queue-status.ts";
 import { memoryShares } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
-import type { Pressure, WaitReason } from "../domain/queue.ts";
+import type { WaitReason } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
-import { type Block, b, type Doc, type Inline, type Step, v } from "./terminal/blocks.ts";
+import { type Block, b, type Doc, type Step, v } from "./terminal/blocks.ts";
+import { bannerOf, clauseOf } from "./wait-reason-text.ts";
 
 /** The most lines each part of a thread shows. */
 export const MOST_LINES = 3;
-
-export const PRESSURE: Record<Pressure, string | undefined> = {
-  normal: undefined,
-  warning: "The machine is short of memory: a large job starts only when no other large job runs.",
-  critical: "The machine is out of memory: a job starts only when no other runs.",
-};
 
 /** The answer, in the same words wherever it is given. */
 export function summaryLine(lanes: QueueView["status"]["lanes"]): string {
@@ -58,30 +53,16 @@ function doneSteps(recent: readonly FinishedStep[]): Step[] {
 
 /** What runs, with the time of the longest of a run; a job left behind by its `menisk run` says so. */
 function nowSteps(running: SessionView["running"]): Step[] {
-  return runsOf(running, (a, c) => a.class === c.class && a.leftBehind === c.leftBehind)
+  return runsOf(running, (a, c) => a.class === c.class && a.stranded === c.stranded)
     .slice(0, MOST_LINES)
     .map((run) => ({
       mark: "running",
       name: labelOf(run[0]?.class ?? "", run.length),
       facts: [
         v.duration(Math.max(...run.map((job) => job.ran))),
-        ...(run[0]?.leftBehind ? [" left behind, to be stopped"] : []),
+        ...(run[0]?.stranded ? [` ${run[0].stranded}, to be stopped`] : []),
       ],
     }));
-}
-
-/** What a waiting job waits for, only as far as `admit` itself says. */
-function reasonText(reason: WaitReason): Inline {
-  switch (reason.why) {
-    case "out of memory":
-      return ["when no job runs"];
-    case "short of memory":
-      return ["when no large job runs"];
-    case "at once":
-      return [`when one of the ${reason.jobs} ends`];
-    case "memory":
-      return ["when ", v.size(reason.gb), " more are free"];
-  }
 }
 
 /**
@@ -101,7 +82,7 @@ function nextSteps(
       name: labelOf(first.class, run.length),
       facts: [
         v.places(run.map((job) => job.place)),
-        ...(reason ? [", ", ...reasonText(reason)] : []),
+        ...(reason ? [", ", ...clauseOf(reason)] : []),
       ],
     };
   });
@@ -181,12 +162,12 @@ export function threadsDoc(
   shown: Fit = { sessions: sessions.length, jobs: Infinity },
 ): Doc {
   const { status, hardware, reasons, now } = view;
-  const alert = PRESSURE[status.pressure];
+  const alert = bannerOf(status.pressure);
   const shares = memoryShares(status);
   const hidden = sessions.length - shown.sessions;
   return [
     b.section(summaryLine(status.lanes), [v.size(hardware.memory), `, ${hardware.cores} cores`]),
-    ...(alert ? [b.warning([alert])] : []),
+    ...(alert ? [b.warning(alert)] : []),
     memoryBar(shares, shown.jobs),
     ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, reasons, now)),
     ...(hidden > 0

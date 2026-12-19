@@ -61,6 +61,13 @@ export function readDatabase(path: string, wait: number): Database {
   }
 }
 
+/** A queue with nothing in it, held in memory: what a reader reads where no file lies. */
+export function emptyDatabase(schema: string): Database {
+  const db = new Database(":memory:", { strict: true });
+  db.run(schema);
+  return db;
+}
+
 /** Another process kept the database for longer than this one waits. */
 export function isBusy(error: unknown): boolean {
   return codeOf(error).startsWith("SQLITE_BUSY");

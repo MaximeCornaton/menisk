@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { existsSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
 
@@ -18,6 +20,15 @@ beforeEach(() => {
   machine = new TestMachine(RULES);
 });
 afterEach(() => machine.stop());
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 /** What the terminal program writes, as it comes, and the way to type on it. */
 function watch(child: ReturnType<TestMachine["start"]>) {
@@ -88,6 +99,18 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
     expect(screen.text()).toContain(ALTERNATE_OFF);
   });
 
+  test("on a machine with no queue it shows an idle queue, makes nothing, and picks the queue up when a job comes", async () => {
+    const queue = join(machine.home, ".menisk", "queue.db");
+    const screen = watch(machine.onScreen(["status", "--live"]));
+    await until(() => screen.text().includes("Idle"));
+    expect(existsSync(queue)).toBe(false);
+    await aJobRuns();
+    await until(() => screen.text().includes("1 running") && screen.text().includes("suite"));
+    screen.type("q");
+    await screen.ended();
+    expect(screen.exit()).toBe(0);
+  });
+
   test("a window of 40 columns gets no line wider than it", async () => {
     await aJobRuns();
     const screen = watch(machine.onScreen(["status", "--live"], { columns: 40, rows: 24 }));
@@ -147,15 +170,36 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal goes away", () => {
     await until(() => /program=\d+/.test(screen.text()));
     const menisk = Number(/program=(\d+)/.exec(screen.text())?.[1]);
     expect(menisk).toBeGreaterThan(0);
-    const alive = () => {
-      try {
-        process.kill(menisk, 0);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-    await until(() => !alive());
-    expect(alive()).toBe(false);
+    await until(() => !alive(menisk));
+    expect(alive(menisk)).toBe(false);
+  });
+});
+
+describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output", () => {
+  test("keeps reading, and ends on a hangup signal", async () => {
+    const counts = join(machine.home, "readings");
+    const screen = watch(
+      machine.onScreen([counts], {
+        stall: true,
+        rows: 200,
+        columns: 400,
+        program: join(import.meta.dir, "stalled-screen.ts"),
+      }),
+    );
+    await until(() => /program=\d+/.test(screen.text()));
+    const program = Number(/program=(\d+)/.exec(screen.text())?.[1]);
+    expect(program).toBeGreaterThan(0);
+    const readings = () => (existsSync(counts) ? statSync(counts).size : 0);
+    try {
+      // The terminal is full by now. The process still lives: it goes on reading.
+      const before = readings();
+      await until(() => readings() > before + 5);
+      process.kill(program, "SIGHUP");
+      // It ends: the signal was heard, and the bytes that cannot go out do not hold the process.
+      await until(() => !alive(program));
+    } finally {
+      if (alive(program)) process.kill(program, "SIGKILL");
+    }
+    expect(alive(program)).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { readHardware, readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import { memoryOf, memoryOfMembers, processes } from "../adapters/processes.ts";
+import { membersOf, memoryOf, memoryOfMembers, processes } from "../adapters/processes.ts";
 import type {
   FinishedStep,
   QueueStore,
@@ -21,7 +21,7 @@ import {
   type WaitReason,
 } from "../domain/queue.ts";
 import { MINUTE } from "../domain/rule.ts";
-import { freePlaces, placesAt, settle } from "./end-places.ts";
+import { freePlaces, placesSeen, settle } from "./end-places.ts";
 import { type QueueState, queueState } from "./queue-state.ts";
 
 export interface JobStatus {
@@ -64,12 +64,15 @@ export interface QueueView {
   reasons: ReadonlyMap<number, WaitReason>;
 }
 
+/** A running job nobody watches: its command outlived its limit and its `menisk run`, or its container outlived both. */
+export type Stranded = "left behind" | "abandoned";
+
 /** What a screen that refreshes reads in one transaction, so that every part of it is true at the same `now`. */
 export interface SeenView extends QueueView {
   /** Epoch milliseconds: the one clock of this reading. */
   now: number;
   /** The pids of the jobs that run on after their `menisk run`, past their limit: the next sweep stops them. */
-  leftBehind: ReadonlySet<number>;
+  stranded: ReadonlyMap<number, Stranded>;
   /** By session, what its jobs ended since `STEPS.within`, newest first. */
   finished: ReadonlyMap<number, readonly FinishedStep[]>;
 }
@@ -98,27 +101,33 @@ export async function settledView(store: QueueStore): Promise<QueueView> {
 /**
  * The same facts for a screen that refreshes all the time: it decides nothing and writes nothing. It stops
  * and frees no place, and leaves out the jobs whose processes have ended, which the next sweep frees. A
- * job left behind shows as it is until that sweep. One transaction and one clock for all of it.
+ * job left behind or abandoned shows as it is until that sweep (the containers nobody watches are read for that). One transaction and one clock for all of it.
  */
-export function seenView(store: QueueStore): SeenView {
+export function seenView(store: QueueStore, members: typeof membersOf = membersOf): SeenView {
   const hardware = readHardware();
   const machine = readMachine(hardware);
   const state = store.transaction(() => {
     const now = Date.now();
-    const { ended, leftBehind } = placesAt(store, new Map(), now);
+    const { ended, leftBehind, abandoned } = placesSeen(store, members, now);
     const all = queueState(store, machine.capacity);
     return {
       now,
       waiting: all.waiting.filter((job) => !ended.has(job.id)),
       running: all.running.filter((job) => !ended.has(job.id)),
-      leftBehind: new Set(
-        all.running.filter((job) => leftBehind.has(job.id)).map((job) => job.pid),
+      stranded: new Map(
+        all.running.flatMap((job): [number, Stranded][] =>
+          leftBehind.has(job.id)
+            ? [[job.pid, "left behind"]]
+            : abandoned.has(job.id)
+              ? [[job.pid, "abandoned"]]
+              : [],
+        ),
       ),
       finished: store.finishedSteps(now - STEPS.within, STEPS.most),
     };
   });
-  const { leftBehind, finished, now } = state;
-  return { ...viewOf(state, machine, hardware, measuredBy()), now, leftBehind, finished };
+  const { stranded, finished, now } = state;
+  return { ...viewOf(state, machine, hardware, measuredBy()), now, stranded, finished };
 }
 
 /**

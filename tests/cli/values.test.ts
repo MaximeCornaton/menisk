@@ -50,9 +50,11 @@ describe("the line an agent reads while its command waits", () => {
     expect(waitLine(place)).toBe("waiting, place 1 of 3 in the large jobs, needs about 4.0GB");
     const say = (reason: Place["reason"]) => waitLine({ ...place, reason });
     expect(say({ why: "short of memory" })).toBe(
-      "waiting, place 1 of 3 in the large jobs, needs about 4.0GB, the machine is short of memory",
+      "waiting, place 1 of 3 in the large jobs, needs about 4.0GB, the machine is short of memory: large jobs run one at a time",
     );
-    expect(say({ why: "out of memory" })).toContain(", the machine is out of memory");
+    expect(say({ why: "out of memory" })).toContain(
+      ", the machine is out of memory: a job starts only when none runs",
+    );
     expect(say({ why: "at once", jobs: 3 })).toContain(", 3 jobs already run at once in this lane");
     expect(say({ why: "memory", gb: 2 })).toContain(", this lane lacks 2.0GB for the first one");
   });

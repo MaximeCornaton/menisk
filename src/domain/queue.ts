@@ -90,6 +90,15 @@ export type WaitReason =
   /** Its lane holds `gb` GB too little for it beside what runs and what starts before it. */
   | { why: "memory"; gb: number };
 
+const OUT_OF_MEMORY: WaitReason = { why: "out of memory" };
+const SHORT_OF_MEMORY: WaitReason = { why: "short of memory" };
+
+/** What the pressure of the machine alone holds back, whatever the job: nothing when it is normal. */
+export function pressureReason(pressure: Pressure): WaitReason | undefined {
+  if (pressure === "critical") return OUT_OF_MEMORY;
+  return pressure === "warning" ? SHORT_OF_MEMORY : undefined;
+}
+
 /** What one pass over the waiting jobs gives: who starts, and for each lane that is stopped, the first it stops and why. */
 export interface Service<J extends Job> {
   starting: J[];
@@ -154,11 +163,11 @@ export function refusal(
   taken: readonly Job[],
   { capacity, pressure }: Machine,
 ): WaitReason | undefined {
-  if (pressure === "critical") return taken.length > 0 ? { why: "out of memory" } : undefined;
+  if (pressure === "critical") return taken.length > 0 ? OUT_OF_MEMORY : undefined;
   const { memory, jobs } = capacity[job.lane];
   const beside = inLane(taken, job.lane);
   if (beside.length === 0) return undefined;
-  if (job.lane === "large" && pressure !== "normal") return { why: "short of memory" };
+  if (job.lane === "large" && pressure !== "normal") return SHORT_OF_MEMORY;
   if (beside.length >= jobs) return { why: "at once", jobs };
   const together = beside.reduce((sum, other) => sum + other.cost, job.cost);
   return together > memory ? { why: "memory", gb: together - memory } : undefined;

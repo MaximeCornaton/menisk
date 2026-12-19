@@ -358,16 +358,23 @@ describe("a store that only reads", () => {
     rmSync(folder, { recursive: true });
   });
 
-  test("does not make a queue where there is none, and says it is missing, not broken", () => {
+  test("no queue file is an empty queue: nothing is made, and the queue is picked up when it appears", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-    const reader = QueueStore.reading(join(folder, "queue.db"), 100);
-    expect(() => reader.transaction(() => reader.running())).toThrow(NoAnswer);
-    expect(existsSync(join(folder, "queue.db"))).toBe(false);
+    const file = join(folder, "queue.db");
+    const reader = QueueStore.reading(file, 100);
+    expect(reader.transaction(() => reader.running())).toEqual([]);
+    expect(reader.transaction(() => reader.waiting())).toEqual([]);
+    expect(reader.transaction(() => reader.finishedSteps(0, 5)).size).toBe(0);
+    expect(existsSync(file)).toBe(false);
+    const writer = new QueueStore(file);
+    const id = writer.add(job());
+    writer.close();
+    expect(reader.transaction(() => reader.waiting()).map((one) => one.id)).toEqual([id]);
     reader.close();
     rmSync(folder, { recursive: true });
   });
 
-  test("a queue deleted while it is read is a missing answer, and read again once it is made", () => {
+  test("a queue deleted while it is read is an empty one, and read again once it is made", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");
     const writer = new QueueStore(file);
@@ -376,12 +383,12 @@ describe("a store that only reads", () => {
     const reader = QueueStore.reading(file, 100);
     expect(reader.transaction(() => reader.waiting())).toHaveLength(1);
     rmSync(file);
-    expect(() => reader.transaction(() => reader.waiting())).toThrow(NoAnswer);
-    expect(() => reader.transaction(() => reader.waiting())).toThrow(NoAnswer);
+    expect(reader.transaction(() => reader.waiting())).toEqual([]);
+    expect(existsSync(file)).toBe(false);
     const made = new QueueStore(file);
-    made.transaction(() => made.jobs());
+    made.add(job());
     made.close();
-    expect(reader.transaction(() => reader.waiting())).toHaveLength(0);
+    expect(reader.transaction(() => reader.waiting())).toHaveLength(1);
     reader.close();
     rmSync(folder, { recursive: true });
   });

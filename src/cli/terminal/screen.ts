@@ -3,9 +3,9 @@
  * It takes the terminal and always gives it back as it was: after `q` or Ctrl-C, after TERM, HUP or INT,
  * after an error, and around a suspend (Ctrl-Z) and the resume. Every escape sequence of this is here.
  */
-import { writeSync } from "node:fs";
 import { loopOf } from "./loop.ts";
 import { cells, head } from "./width.ts";
+import { terminalWriter } from "./writer.ts";
 
 const ESC = String.fromCharCode(27);
 const CSI = `${ESC}[`;
@@ -65,31 +65,8 @@ export interface Options {
   suspend: () => void;
 }
 
-/** How long the terminal gets to take the bytes that give it back: nothing is written after them. */
+/** How long the terminal gets to take the bytes that give it back: the process waits for no more. */
 const GIVE_BACK_WAIT = 2000;
-
-/** Sleeps without spinning, since a screen has no other thread and no timer while it writes. */
-const nap = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
-/**
- * Writes the whole text, waiting up to `patience` milliseconds when the terminal is full (`full` says it did
- * not take it all). Any other failure (EIO, EPIPE, EBADF, ...) means the terminal is gone: nothing more can be
- * written to it, and `gone` is said so that the screen ends instead of drawing for no one.
- */
-function put(text: string, patience = 0): "sent" | "full" | "gone" {
-  let rest = Buffer.from(text);
-  const until = Date.now() + patience;
-  while (rest.length > 0) {
-    try {
-      rest = rest.subarray(writeSync(1, rest));
-    } catch (error) {
-      if ((error as { code?: string }).code !== "EAGAIN") return "gone";
-      if (Date.now() >= until) return "full";
-      nap(1);
-    }
-  }
-  return "sent";
-}
 
 const SIGNALS = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const;
 
@@ -100,29 +77,51 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
     let taken = false;
     let finished = false;
     let suspended = false;
+    let behind = false;
+    // The terminal did not take what gives it back in time: a write that waits holds the process.
+    let stuck = false;
     let shown = "";
     let size = "";
+    const writer = terminalWriter({
+      gone: () => lost(),
+      // A picture that came while the terminal was still taking the last one is drawn now.
+      free: () => {
+        if (!behind) return;
+        behind = false;
+        draw();
+      },
+    });
 
     const take = () => {
       stdin.setRawMode(true);
       stdin.resume();
-      put(SCREEN_ON, GIVE_BACK_WAIT);
+      writer.write(SCREEN_ON);
       taken = true;
       shown = "";
     };
-    const give = () => {
+    /** Gives the terminal back, then `after` (what stays on it), and waits for the terminal to take it, a while. */
+    const give = async (after = "") => {
       if (!taken) return;
       taken = false;
-      put(SCREEN_OFF, GIVE_BACK_WAIT);
+      stuck = !(await writer.flush(SCREEN_OFF, GIVE_BACK_WAIT));
+      // The terminal modes cannot be changed before its output is drained: with a terminal that stopped taking
+      // output, that call would wait for ever, and nothing could be given back anyway.
+      if (stuck) return;
       try {
         stdin.setRawMode(false);
       } catch {
         // The terminal is gone: there is no mode left to give back.
       }
       stdin.pause();
+      // In its own mode again, so that its lines end as the terminal expects.
+      if (after && !stuck) stuck = !(await writer.flush(after, GIVE_BACK_WAIT));
     };
     const draw = () => {
       if (!taken || finished) return;
+      if (!writer.idle) {
+        behind = true;
+        return;
+      }
       const columns = stdout.columns || 80;
       const rows = stdout.rows || 24;
       const lines = picture
@@ -132,7 +131,7 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
       const now = `${columns}x${rows}`;
       const frame = lines.join("\n");
       if (frame === shown && now === size) return;
-      const sent = put(
+      writer.write(
         FRAME_ON +
           (now === size ? "" : CLEAR_ALL) +
           HOME +
@@ -140,22 +139,21 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
           CLEAR_BELOW +
           FRAME_OFF,
       );
-      if (sent === "gone") return lost();
-      // A terminal that was full may hold half of it: the next reading draws all of it again.
-      [shown, size] = sent === "sent" ? [frame, now] : ["", ""];
+      [shown, size] = [frame, now];
     };
 
     const onKey = (key: Buffer) => {
       for (const byte of key) {
-        if (byte === CTRL_C || byte === 113 || byte === 81) return end(0, true);
-        if (byte === CTRL_Z) return pause();
+        if (byte === CTRL_C || byte === 113 || byte === 81) return void end(0, true);
+        if (byte === CTRL_Z) return void pause();
       }
     };
-    const pause = () => {
+    const pause = async () => {
       if (finished || suspended) return;
       suspended = true;
       refresh.stop();
-      give();
+      // The terminal has its screen back before this process stops.
+      await give();
       suspend();
     };
     const resume = () => {
@@ -165,7 +163,7 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
       size = "";
       refresh.start();
     };
-    const signalled = (signal: keyof typeof SIGNALS) => () => end(SIGNALS[signal], false);
+    const signalled = (signal: keyof typeof SIGNALS) => () => void end(SIGNALS[signal], false);
 
     const detach = () => {
       refresh.stop();
@@ -173,28 +171,35 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
       stdin.off("end", lost);
       stdin.off("close", lost);
       stdout.off("resize", draw);
-      process.off("exit", give);
+      process.off("exit", emergency);
       process.off("SIGTSTP", pause);
       process.off("SIGCONT", resume);
       for (const [signal, handler] of handlers) process.off(signal, handler);
     };
-    const end = (code: number, keepPicture: boolean) => {
+    const end = async (code: number, keepPicture: boolean) => {
       if (finished) return;
       finished = true;
       detach();
-      give();
-      if (keepPicture) put(`${picture.last()}\n`, GIVE_BACK_WAIT);
+      await give(keepPicture ? `${picture.last()}\n` : "");
+      writer.close();
+      // A terminal that stopped taking output leaves a write that nothing cancels: it would hold the process.
+      if (stuck) process.exit(code);
       resolve(code);
     };
-    const fail = (error: unknown) => {
+    const fail = async (error: unknown) => {
       if (finished) return;
       finished = true;
       detach();
-      give();
+      await give();
+      writer.close();
       reject(error);
     };
+    /** What gives the terminal back when the process exits with the screen still taken: one try, nothing waits. */
+    const emergency = () => {
+      if (taken) writer.lastTry(SCREEN_OFF);
+    };
     /** The terminal went away (the end of its input, an error on it, or a write that fails): there is no one to show it to. */
-    const lost = () => end(SIGNALS.SIGHUP, false);
+    const lost = () => void end(SIGNALS.SIGHUP, false);
 
     const refresh = loopOf(
       async () => {
@@ -202,14 +207,14 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
         draw();
       },
       every,
-      (error) => fail(error),
+      (error) => void fail(error),
     );
 
     const handlers = (Object.keys(SIGNALS) as (keyof typeof SIGNALS)[]).map(
       (signal) => [signal, signalled(signal)] as const,
     );
     for (const [signal, handler] of handlers) process.on(signal, handler);
-    process.on("exit", give);
+    process.on("exit", emergency);
     process.on("SIGTSTP", pause);
     process.on("SIGCONT", resume);
     stdin.on("data", onKey);

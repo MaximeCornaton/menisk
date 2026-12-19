@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionFacts } from "../../src/adapters/agents/agent.ts";
 import type { FinishedStep } from "../../src/adapters/queue-store.ts";
-import type { JobStatus, QueueStatus } from "../../src/app/queue-status.ts";
+import type { JobStatus, QueueStatus, Stranded } from "../../src/app/queue-status.ts";
 import { groupBySession } from "../../src/app/session-view.ts";
 
 const NOW = 1_000_000;
@@ -41,7 +41,7 @@ const group = (
   large: QueueStatus["lanes"][number],
   open: Record<number, SessionFacts> = {},
   recent: Record<number, FinishedStep[]> = {},
-  leftBehind: number[] = [],
+  stranded: [number, Stranded][] = [],
   small: QueueStatus["lanes"][number] = { lane: "small", running: [], waiting: [] },
 ) =>
   groupBySession(
@@ -50,7 +50,7 @@ const group = (
       status: { ...status(large), lanes: [small, large] },
       reasons: new Map(),
       now: NOW,
-      leftBehind: new Set(leftBehind),
+      stranded: new Map(stranded),
       finished: new Map(Object.entries(recent).map(([pid, steps]) => [Number(pid), steps])),
     },
     new Map(Object.entries(open).map(([pid, facts]) => [Number(pid), facts])),
@@ -129,11 +129,11 @@ describe("the sessions of a reading", () => {
       { lane: "large", running: [running(1, 10, 5_000), running(2, 10, 4_000)], waiting: [] },
       {},
       {},
-      [2],
+      [[2, "left behind"]],
     );
-    expect(session?.running.map((job) => [job.pid, job.leftBehind])).toEqual([
-      [1, false],
-      [2, true],
+    expect(session?.running.map((job) => [job.pid, job.stranded])).toEqual([
+      [1, undefined],
+      [2, "left behind"],
     ]);
   });
 });

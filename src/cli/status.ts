@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import type { SessionFacts } from "../adapters/agents/agent.ts";
 import { openSessions } from "../adapters/agents/index.ts";
-import { NoAnswer } from "../adapters/no-answer.ts";
+import { Busy } from "../adapters/no-answer.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { suspendThisProcess } from "../adapters/suspend.ts";
 import {
@@ -17,16 +17,17 @@ import type { Share } from "../domain/machine.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
-import { type Fit, PRESSURE, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
+import { type Fit, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
 import { type Block, b, type Column, type Doc, type Row, v } from "./terminal/blocks.ts";
 import { fitted, showLive } from "./terminal/screen.ts";
 import type { Terminal } from "./terminal/terminal.ts";
 import { newerThanThis, noticeOf } from "./update-notice.ts";
+import { bannerOf } from "./wait-reason-text.ts";
 
 export const STATUS_HELP: HelpEntry = {
   name: "status",
   about:
-    "What runs and what waits, in the order it will be served, printed once. --live opens a screen by session that stays up until you press q: it needs a terminal on input and output. At a terminal, once a day, it also asks which version is the latest and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).",
+    "What runs and what waits, in the order it will be served, printed once. --live is for a person at a terminal, not for an agent: it opens a screen by session that stays up until q is pressed. At a terminal, once a day, it also asks which version is the latest and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).",
   options: "--json  --live",
 };
 
@@ -36,7 +37,7 @@ const EVERY = 1000;
 const READ_WAIT = 500;
 /** The lines under the picture: a blank one and the way out. */
 const FOOTER = 2;
-/** Failures of one reading in a row that the screen waits out: the queue is busy, or was just deleted. */
+/** Failures of one reading in a row that the screen waits out: a writer keeps the queue for longer than a reading waits. */
 const PATIENCE = 5;
 
 export async function status(args: string[], terminal: Terminal): Promise<number> {
@@ -57,9 +58,6 @@ export async function status(args: string[], terminal: Terminal): Promise<number
       ...(terminal.person && latest ? [noticeOf(latest)] : []),
     ];
     if (values.live && terminal.interactive) {
-      // On a new machine nothing made the queue yet: a reader only reads.
-      store.make();
-      store.close();
       return await live(terminal, extra);
     }
     // Asked for and not possible: said once, on the channel that is not the answer.
@@ -106,7 +104,7 @@ async function live(terminal: Terminal, extra: readonly Block[]): Promise<number
             data = await lookAt(reader);
             failed = 0;
           } catch (error) {
-            if (!(error instanceof NoAnswer) || ++failed >= PATIENCE) throw error;
+            if (!(error instanceof Busy) || ++failed >= PATIENCE) throw error;
           }
         },
         lines: (columns, rows) => {
@@ -166,10 +164,10 @@ export function statusDoc(
   names: ReadonlyMap<number, string>,
 ): Doc {
   const waiting = lanes.reduce((sum, lane) => sum + lane.waiting.length, 0);
-  const alert = PRESSURE[pressure];
+  const alert = bannerOf(pressure);
   return [
     b.summary([summaryLine(lanes)]),
-    ...(alert ? [b.warning([alert])] : []),
+    ...(alert ? [b.warning(alert)] : []),
     ...lanes.flatMap((lane) => laneBlocks(lane, capacity[lane.lane], names)),
     ...(waiting > 0 ? [b.legend(["~ is the memory a waiting job is expected to need."])] : []),
   ];

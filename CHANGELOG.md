@@ -15,6 +15,7 @@ Each version has its section; the release of a tag takes its notes from here.
   you ask, at a terminal for both input and output; without one it prints once and says why on stderr. `menisk status`
   alone prints once, as before. The screen only reads, shows a command left behind as left behind, and ends when its
   terminal goes away.
+- With no queue yet, `menisk status --live` shows an idle one and picks the queue up when a `menisk run` makes it. No command that only reads ever makes the queue. A job abandoned by its run shows as such, as a job left behind does. If the terminal stops taking output, the screen still hears its signals and ends. `menisk --help` says that `--live` is for a person, not an agent.
 - The wait line an agent reads, `menisk status` and the live screen all say why a job waits from one rule of the
   queue, so they never differ.
 

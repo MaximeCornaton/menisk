@@ -98,7 +98,7 @@ describe("the place of a job", () => {
     const waiter = machine.menisk("run", "--cost", "2", ...sh("true"));
     const reader = waiter.stderr.getReader();
     expect(new TextDecoder().decode((await reader.read()).value)).toMatch(
-      /^menisk: waiting, place 1 of 1 in the large jobs, needs about [\d.]+GB(, the machine is short of memory)?\n/,
+      /^menisk: waiting, place 1 of 1 in the large jobs, needs about [\d.]+GB(, the machine is short of memory: large jobs run one at a time)?\n/,
     );
     const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
     expect(await large()).toMatchObject({

@@ -182,7 +182,7 @@ const reading = (() => {
   return {
     ...view,
     now: NOW,
-    leftBehind: new Set<number>(),
+    stranded: new Map(),
     finished: new Map<number, FinishedStep[]>([
       [
         10,
