@@ -41,4 +41,8 @@ function supports(words: Words): HTMLElement {
   return make("p.small", ...agents, today, make("br"), once);
 }
 
-const readIn = playScene(find("scene"), VISITOR.memory);
+/** Who comes from another page of the site, or asked for less movement, finds the glass as it lives. */
+const arrives =
+  !document.referrer.startsWith(location.origin) &&
+  !matchMedia("(prefers-reduced-motion: reduce)").matches;
+const readIn = playScene(find("scene"), VISITOR.memory, arrives);
