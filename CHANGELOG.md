@@ -11,6 +11,13 @@ Each version has its section; the release of a tag takes its notes from here.
 - Every job that fits starts as soon as it asks. Before, only the next one of each lane could, so small commands
   started about one a second however much room was left. The place of those before it is kept and the limits are
   the same.
+- `menisk status --live` opens a live screen: one block for each session with what it did lately, what runs and what
+  waits (with its real place), over one bar of the memory. `q` leaves and leaves the last picture. It starts only when
+  you ask, at a terminal for both input and output; without one it prints once and says why on stderr. `menisk status`
+  alone prints once, as before. The screen only reads, shows a command left behind as left behind, and ends when its
+  terminal goes away.
+- The wait line an agent reads, `menisk status` and the live screen all say why a job waits from one rule of the
+  queue, so they never differ.
 
 ## v0.4.0
 

@@ -1,13 +1,19 @@
-import type { QueueStatus } from "../../src/app/queue-status.ts";
+import type { SessionFacts } from "../../src/adapters/agents/agent.ts";
+import type { FinishedStep } from "../../src/adapters/queue-store.ts";
+import { type QueueStatus, viewOf } from "../../src/app/queue-status.ts";
+import { groupBySession } from "../../src/app/session-view.ts";
 import type { TokenReport } from "../../src/app/token-report.ts";
 import { explainDoc } from "../../src/cli/explain.ts";
 import { helpDoc } from "../../src/cli/help.ts";
 import { historyDoc } from "../../src/cli/history.ts";
 import { statusDoc } from "../../src/cli/status.ts";
+import { type ScreenData, threadsDoc } from "../../src/cli/status-threads.ts";
 import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
 import { tokensDoc } from "../../src/cli/tokens.ts";
 import { summarize } from "../../src/domain/history.ts";
-import type { Rule } from "../../src/domain/rule.ts";
+import { capacityOf } from "../../src/domain/machine.ts";
+import { laneOf, type Machine } from "../../src/domain/queue.ts";
+import { MINUTE, type Rule } from "../../src/domain/rule.ts";
 
 export const job = (pid: number, session: number, line: string, folder: string) => ({
   pid,
@@ -97,6 +103,115 @@ const report: TokenReport = {
   ],
 };
 
+const NOW = 1_800_000_000_000;
+const ended = (klass: string, outcome: "passed" | "failed", ran: number, ago: number) => ({
+  class: klass,
+  outcome,
+  ran,
+  at: NOW - ago,
+});
+
+/** The machine of the screen, and what it may take: the capacity is the one the program computes for it. */
+const HARDWARE = { memory: 16, cores: 10 };
+const MACHINE: Machine = { capacity: capacityOf(HARDWARE), pressure: "normal" };
+
+let nextId = 0;
+const stored = (pid: number, session: number, klass: string, cost: number, folder: string) => ({
+  id: ++nextId,
+  pid,
+  born: "Mon Jan 1 00:00:00 2027",
+  session,
+  class: klass,
+  task: `bun run ${klass}`,
+  line: `bun run ${klass}`,
+  folder,
+  content: null,
+  priority: false,
+  defaultCost: cost,
+  givenCost: null,
+  timeout: 30,
+  queuedAt: NOW,
+  cost,
+  lane: laneOf(cost, MACHINE.capacity),
+});
+const runs = (klass: string, session: number, pid: number, cost: number, ran: number) => ({
+  ...stored(pid, session, klass, cost, "/Users/ana/DEV/shop"),
+  startedAt: NOW - ran,
+  command: null,
+  container: null,
+});
+const waits = (klass: string, session: number, pid: number, cost: number, waited: number) => ({
+  ...stored(pid, session, klass, cost, "/Users/ana/DEV/shop"),
+  queuedAt: NOW - waited,
+  startedAt: null,
+  command: null,
+  container: null,
+  servedAt: null,
+});
+
+/**
+ * One reading of a busy machine, with invented sessions, made by the same functions that read a real one: what
+ * the live screen draws. The three large jobs that run are the most the lane takes at once, so the first job
+ * that waits says it waits for one of them.
+ */
+const reading = (() => {
+  const running = [
+    runs("type-check", 10, 1, 4, 26_000),
+    runs("tests", 10, 2, 2, 1_000),
+    runs("build", 20, 3, 3, 58_000),
+    runs("lint", 10, 8, 0.5, 9_000),
+  ];
+  const waiting = [
+    waits("type-check", 20, 4, 4, 30_000),
+    waits("tests", 20, 5, 2, 20_000),
+    waits("tests", 20, 6, 2, 10_000),
+    waits("deploy", 10, 7, 3, 8_000),
+  ];
+  const held = new Map([
+    [1, 4.5],
+    [2, 1.8],
+    [3, 2.5],
+    [8, 0.3],
+  ]);
+  const view = viewOf(
+    { waiting, running, now: NOW },
+    MACHINE,
+    HARDWARE,
+    (job) => held.get(job.pid) ?? null,
+  );
+  return {
+    ...view,
+    now: NOW,
+    leftBehind: new Set<number>(),
+    finished: new Map<number, FinishedStep[]>([
+      [
+        10,
+        [
+          ended("tests", "passed", 14_000, MINUTE),
+          ended("bun test", "failed", 1_000, 2 * MINUTE),
+          ended("tests", "passed", 20_000, 3 * MINUTE),
+          ended("tests", "passed", 21_000, 4 * MINUTE),
+        ],
+      ],
+      [20, [ended("type-check", "failed", 10_000, 5 * MINUTE)]],
+      [30, [ended("check", "passed", 221_000, 6 * MINUTE)]],
+    ]),
+  };
+})();
+
+/** The screen: what Claude Code would say of its sessions, and the reading grouped by session. */
+export const screen: ScreenData = {
+  view: reading,
+  sessions: groupBySession(
+    reading,
+    new Map<number, SessionFacts>([
+      [10, { pid: 10, name: "shop", state: { is: "working", since: NOW - 5 * MINUTE } }],
+      [20, { pid: 20, name: "mobile" }],
+      [30, { pid: 30, name: "blog", state: { is: "waits", since: NOW - 4 * MINUTE } }],
+    ]),
+  ),
+};
+
 /** Every Doc the commands build, from fixed data: what they say, whoever shows it. */
 export const DOCS: Record<string, Doc> = {
   "status, busy": statusDoc(busy, names),
@@ -108,6 +223,7 @@ export const DOCS: Record<string, Doc> = {
     },
     names,
   ),
+  "status, live": threadsDoc(screen),
   history: historyDoc(
     summarize([
       finished("large", "type-check", "passed", 90_000),

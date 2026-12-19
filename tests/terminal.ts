@@ -9,6 +9,7 @@ const PIPE: Surroundings = {
   unicode: false,
   json: false,
   home: homedir(),
+  interactive: false,
 };
 
 /** What an agent reads of a command that gave this: the pipe renderer. */

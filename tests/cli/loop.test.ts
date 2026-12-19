@@ -1,0 +1,64 @@
+import { expect, test } from "bun:test";
+import { loopOf } from "../../src/cli/terminal/loop.ts";
+
+const EVERY = 5;
+const SLOW = 40;
+
+/** A reading that takes SLOW milliseconds, and says how many run at once and how many began. */
+function slowReading() {
+  const seen = { inFlight: 0, most: 0, began: 0 };
+  const read = async () => {
+    seen.began++;
+    seen.most = Math.max(seen.most, ++seen.inFlight);
+    await Bun.sleep(SLOW);
+    seen.inFlight--;
+  };
+  return { seen, read };
+}
+
+test("pausing and resuming in the middle of a reading never makes a second loop", async () => {
+  const { seen, read } = slowReading();
+  const loop = loopOf(read, EVERY, () => {});
+  loop.start();
+  await Bun.sleep(SLOW / 2);
+  loop.stop();
+  loop.start();
+  loop.stop();
+  loop.start();
+  await Bun.sleep(SLOW * 6);
+  loop.stop();
+  await Bun.sleep(SLOW * 2);
+  expect(seen.most).toBe(1);
+  // One reading at a time, each followed by one wait: about one every SLOW + EVERY milliseconds.
+  expect(seen.began).toBeLessThanOrEqual(8);
+  const stopped = seen.began;
+  await Bun.sleep(SLOW * 3);
+  expect(seen.began).toBe(stopped);
+});
+
+test("a stopped loop does not begin a reading after the one in flight", async () => {
+  const { seen, read } = slowReading();
+  const loop = loopOf(read, EVERY, () => {});
+  loop.start();
+  await Bun.sleep(SLOW / 2);
+  loop.stop();
+  await Bun.sleep(SLOW * 3);
+  expect(seen.began).toBe(1);
+});
+
+test("a reading that throws stops the loop and is told", async () => {
+  const told: unknown[] = [];
+  let began = 0;
+  const loop = loopOf(
+    () => {
+      began++;
+      throw new Error("no");
+    },
+    EVERY,
+    (error) => told.push(error),
+  );
+  loop.start();
+  await Bun.sleep(SLOW);
+  expect(began).toBe(1);
+  expect(told).toHaveLength(1);
+});

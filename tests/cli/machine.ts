@@ -9,6 +9,7 @@ import { createRepository } from "../repository.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 const TERMINAL = join(import.meta.dir, "terminal.py");
+const SCREEN = join(import.meta.dir, "screen.py");
 /** A terminal for a test is made by python3; where there is none, those tests are skipped. */
 export const HAS_TERMINAL_TOOL = Bun.which("python3") !== null;
 
@@ -80,6 +81,25 @@ export class TestMachine {
   /** The program with a controlling terminal, as in a person's shell; its first line of output is its pid. */
   inTerminal(...args: string[]) {
     return this.start(["python3", TERMINAL, MAIN, ...args], { input: "typed" });
+  }
+
+  /**
+   * `menisk` in a terminal of its own size that no coding agent is above, as a person's is (see `screen.py`): the
+   * first line of output is the pid of its shell, the last two say whether it put the terminal settings back and
+   * how it ended. `CLAUDE_PID` is cleared: the tests may run under that agent.
+   */
+  onScreen(
+    args: string[],
+    { rows = 30, columns = 100, env = {} as Record<string, string>, hangup = false } = {},
+  ) {
+    const size = [String(rows), String(columns)];
+    return this.start(
+      ["python3", SCREEN, ...(hangup ? ["--hangup"] : []), ...size, "bun", MAIN, ...args],
+      {
+        input: "typed",
+        env: { CLAUDE_PID: undefined as unknown as string, TERM: "xterm-256color", ...env },
+      },
+    );
   }
 
   /** Reads the queue as it is now, for what the program does not say. */

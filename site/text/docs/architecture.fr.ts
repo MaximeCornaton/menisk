@@ -364,6 +364,10 @@ export const architecture: Doc = {
                   text: "`https://github.com/.../releases/latest`, ou le dossier que nomme `MENISK_BASE_URL` (https ou file), avec un fichier `VERSION` là où GitHub a la redirection : cela rend les deux commandes testables hors ligne.",
                 },
                 {
+                  term: "L’écran vivant",
+                  text: "`menisk status --live` est un écran vivant, demandé et jamais deviné : l’entrée et la sortie sont des terminaux, `TERM` n’est pas `dumb` et `--json` n’est pas donné, sinon il imprime une fois et dit pourquoi sur stderr. Il lit la file avec une connexion en lecture seule chaque seconde (la file garde un journal de retour arrière, pas WAL, donc une lecture tient un verrou partagé quelques millisecondes), n’arrête rien et ne libère aucune place, et `q` ou Ctrl-C rend le terminal et laisse la dernière image. Si son terminal disparaît, il s’arrête. Ce qu’il montre est dessiné par une seule fonction pure de la lecture (`cli/status-threads.ts`), donc la mise en page peut changer sans toucher à la lecture de la file. `menisk status` seul, un tube, `--json` et un agent reçoivent le même texte qu’avant. Pourquoi un travail attend vient d’une seule règle de la file, lue par l’écran et par la ligne d’attente d’un agent.",
+                },
+                {
                   term: "L’avis",
                   text: "`menisk status` finit par une ligne quand une version plus récente existe (`app/update-notice.ts`). Quand demander est une fonction pure (`isDue`, une fois en 24 heures, `src/domain/update-check.ts`), et les versions sont comparées en semver dans `src/domain/version.ts`. L’heure et la dernière réponse sont une ligne de `update_check` dans `queue.db`, une table à elle créée par la première lecture ou écriture, donc un menisk plus ancien n’est pas touché. Une question qui échoue compte comme posée et garde la dernière réponse. Elle attend 1,5 s et tout échec est silencieux.",
                 },

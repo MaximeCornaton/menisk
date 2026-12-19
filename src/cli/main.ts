@@ -25,6 +25,12 @@ async function terminalFor(args: string[]) {
     unicode: /utf-?8/i.test(LC_ALL || LC_CTYPE || LANG || ""),
     json: own.includes("--json"),
     home: homedir(),
+    interactive:
+      process.stdout.isTTY === true &&
+      process.stdin.isTTY === true &&
+      Boolean(process.stdout.columns) &&
+      Boolean(process.stdout.rows) &&
+      TERM !== "dumb",
   });
 }
 
@@ -45,7 +51,10 @@ const COMMANDS: Record<string, Load> = {
   run: async () => (await import("./run.ts")).run,
   // What `menisk run` starts to lead the session of a command: not for people, so not in the help.
   __guard: async () => (await import("./guard.ts")).guard,
-  status: async () => printed((await import("./status.ts")).status),
+  status: async () => {
+    const { status } = await import("./status.ts");
+    return async (args) => status(args, await terminalFor(args));
+  },
   history: async () => printed((await import("./history.ts")).history),
   explain: async () => printed((await import("./explain.ts")).explain),
   tokens: async () => printed((await import("./tokens.ts")).tokens),
