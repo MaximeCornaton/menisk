@@ -1,4 +1,4 @@
-import { expect, setDefaultTimeout, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
@@ -26,7 +26,7 @@ test.each([
       detach() {},
     };
     const stopped = ${stops} ? Promise.resolve("SIGTERM") : new Promise(() => {});
-    const result = await supervise(command, ${limit}, stopped, { grace: 0, lastWait: 100 });
+    const result = await supervise(command, ${limit}, stopped, { answer: 0, grace: 0, lastWait: 100 });
     console.log(JSON.stringify([child.pid, result.end]));`;
   const wrapper = Bun.spawn([process.execPath, "-e", script], {
     stdin: "ignore",
@@ -59,11 +59,49 @@ test("a stop that cannot list the processes falls back to the group of the comma
     command,
     0.0005,
     new Promise(() => {}),
-    { grace: 0, lastWait: 10 },
+    { answer: 0, grace: 0, lastWait: 10 },
     (text) => said.push(text),
   );
   expect(result.end).toBe("too long");
   expect(calls).toEqual(["stop", "group"]);
   expect(said).toHaveLength(1);
   expect(said[0]).toContain("only its own group was stopped");
+});
+
+describe("a signal passed on", () => {
+  /** What the command is given, in order, when it ends by itself after the signal or not at all. */
+  async function given(endsByItself: boolean, answer: number) {
+    const calls: string[] = [];
+    const end = Promise.withResolvers<number | undefined>();
+    const command = {
+      exited: end.promise.then((code) => {
+        calls.push("ended");
+        return code;
+      }),
+      measure: () => 0,
+      forward(signal: NodeJS.Signals) {
+        calls.push(signal);
+        if (endsByItself) setTimeout(() => end.resolve(0), 20);
+      },
+      stop: async () => {
+        calls.push("stop");
+        end.resolve(143);
+      },
+      stopGroup: async () => {},
+      detach() {},
+    };
+    const asked = Promise.resolve<NodeJS.Signals>("SIGINT");
+    const { end: ended } = await supervise(command, 1, asked, { answer, grace: 0, lastWait: 10 });
+    expect(ended).toBe("stopped");
+    return calls;
+  }
+
+  test("has a moment to be answered, and what the command left is stopped after it", async () => {
+    // The wait ends with the command: a minute is never waited out.
+    expect(await given(true, 60_000)).toEqual(["SIGINT", "ended", "stop"]);
+  });
+
+  test("is followed by the stop when it is not answered", async () => {
+    expect(await given(false, 10)).toEqual(["SIGINT", "stop", "ended"]);
+  });
 });

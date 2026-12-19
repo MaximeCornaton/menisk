@@ -2,6 +2,11 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- A command stopped by Ctrl-C (or a TERM or HUP given to its `menisk run`) has up to a second to answer it before
+  the rest of the job is stopped. The two signals came together before, and a shell could lose the first.
+
 ## v0.4.0
 
 One terminal design for every command.

@@ -20,14 +20,15 @@ export type Supervised = End & {
 
 /**
  * Follows a command to its end, or stops all of it at the limit (in minutes), on request, or when nobody
- * watches it any more. A signal asked for is first given to the command, then it is stopped: it answers
- * as it would have to the caller. It always returns, even when the command never ends.
+ * watches it any more. A signal asked for is first given to the command, which has a moment to answer it as
+ * it would have to the caller: a stop that follows at once makes a shell lose the first signal. Then all
+ * of it is stopped. It always returns, even when the command never ends.
  */
 export async function supervise(
   command: Running,
   limit: number,
   stopped: Promise<NodeJS.Signals>,
-  { grace, lastWait } = PATIENCE,
+  { answer, grace, lastWait } = PATIENCE,
   say: (text: string) => void = () => {},
 ): Promise<Supervised> {
   let peak = 0;
@@ -53,7 +54,10 @@ export async function supervise(
     ]);
     const end = (await within(limit * MINUTE, ends)) ?? { end: "too long" };
     if (end.end !== "exited") {
-      if (asked.signal) command.forward(asked.signal);
+      if (asked.signal) {
+        command.forward(asked.signal);
+        await within(answer, command.exited);
+      }
       await endOf(command, grace, say);
       await within(lastWait, command.exited);
     }

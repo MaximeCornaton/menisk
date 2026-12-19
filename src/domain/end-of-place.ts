@@ -2,12 +2,14 @@ import { MINUTE } from "./rule.ts";
 
 /** Milliseconds given to a command that has to end. */
 export interface Patience {
+  /** From a signal passed on to the request to stop: the command may answer it by ending. */
+  answer: number;
   /** From the request to stop until it is forced. */
   grace: number;
   /** What its place lasts when even that does not end it: a process stuck in macOS may stay. */
   lastWait: number;
 }
-export const PATIENCE: Patience = { grace: 10_000, lastWait: 30_000 };
+export const PATIENCE: Patience = { answer: 1_000, grace: 10_000, lastWait: 30_000 };
 
 /** What a place belongs to: the `menisk run`, the command it started, and what its container holds. */
 export interface Alive {
