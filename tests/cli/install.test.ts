@@ -107,7 +107,7 @@ describe("menisk install", () => {
 
   // git often sets HOME to a folder of its own: Git Bash reads $HOME from it, so the program is looked for there.
   // `~` is the profile in PowerShell: a folder below it is told with `~`, one outside it is told whole.
-  test.skipIf(!WINDOWS)(
+  test.skipIf(!onWindows)(
     "the program is looked for in $HOME, which is not the profile, and told where it is",
     async () => {
       claude("{}\n");
