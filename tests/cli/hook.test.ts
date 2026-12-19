@@ -1,7 +1,12 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+<<<<<<< HEAD
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
+=======
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+>>>>>>> origin/main
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { knownCommand } from "../../src/app/known-command.ts";
@@ -101,6 +106,41 @@ describe("the hook writes nothing", () => {
       db.close();
     }
     // A write would have waited for the lock for seconds.
+    expect(Date.now() - started).toBeLessThan(4_000);
+  });
+
+  test.each([
+    ["empty", () => writeFileSync(queue, "")],
+    [
+      "missing its table of runs",
+      () => {
+        writeFileSync(queue, "");
+        const db = new Database(queue);
+        db.run("create table notes (id integer primary key)");
+        db.close();
+      },
+    ],
+  ])("a queue file that is %s is no history, and the command is still refused", async (_, make) => {
+    rmSync(queue);
+    make();
+    expect(await reasonFor("npx tsc")).toBe(DENIED);
+  });
+
+  test("and one it cannot read in time fails in a sentence, at once, for a line that lets the command pass", async () => {
+    const db = new Database(queue);
+    db.run("begin exclusive");
+    const started = Date.now();
+    try {
+      const told = await hook(call("npx tsc"));
+      expect(told).toEqual({
+        output: "",
+        errors: "menisk: the queue is busy, try again in a moment\n",
+        code: 1,
+      });
+    } finally {
+      db.run("rollback");
+      db.close();
+    }
     expect(Date.now() - started).toBeLessThan(4_000);
   });
 });

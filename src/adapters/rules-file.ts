@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isObject } from "../domain/json.ts";
-import { LONGEST_TIMEOUT, type Rule } from "../domain/rule.ts";
+import { isPositive, isTimeout, LONGEST_TIMEOUT, type Rule } from "../domain/rule.ts";
 
 /** The rules file is wrong: its message is for the person who wrote it. */
 export class RulesFileError extends Error {}
@@ -17,18 +17,15 @@ const CALLER = "menisk run --";
 type Check = (value: unknown) => boolean;
 
 const text: Check = (value) => typeof value === "string" && value !== "";
-const positive: Check = (value) => typeof value === "number" && value > 0;
 const oneOf =
   (values: readonly unknown[]): Check =>
   (value) =>
     values.includes(value);
 const REFUSALS = ["always", "unless-allowed"] satisfies Rule["refused"][];
 
-const minutes: Check = (value) => positive(value) && Number(value) <= LONGEST_TIMEOUT;
-
 const PATTERN = { check: isPattern, expected: "a regular expression" };
 const TEXT = { check: text, expected: "a text" };
-const POSITIVE = { check: positive, expected: "a positive number" };
+const POSITIVE = { check: isPositive, expected: "a positive number" };
 
 const FIELDS: Record<keyof Rule, { check: Check; expected: string; optional?: true }> = {
   class: TEXT,
@@ -37,7 +34,7 @@ const FIELDS: Record<keyof Rule, { check: Check; expected: string; optional?: tr
   onlyFiles: { ...PATTERN, optional: true },
   repositoryHas: { ...TEXT, optional: true },
   cost: POSITIVE,
-  timeout: { check: minutes, expected: `minutes, up to ${LONGEST_TIMEOUT}` },
+  timeout: { check: isTimeout, expected: `minutes, up to ${LONGEST_TIMEOUT}` },
   cached: { check: oneOf([true, false]), expected: "true or false" },
   refused: { check: oneOf(REFUSALS), expected: REFUSALS.join(" or "), optional: true },
 };

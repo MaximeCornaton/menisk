@@ -193,19 +193,24 @@ describe("architecture", () => {
     expect(source.match(/console\.|process\.std(?:out|err)|writeSync\(/)?.[0]).toBeUndefined();
   });
 
-  // The queue is read there with `readRuns`, which opens it to read only. No other way in is taken: a
-  // `QueueStore` would write (and wait for a lock another process holds) before every command.
-  test("the hook reads the queue only through readRuns", () => {
-    const own = new Set(["adapters/queue-store.ts", "adapters/database.ts"]);
-    const opening = files
-      .filter(({ name }) => reached("cli/hook.ts").has(name) && !own.has(name))
-      .filter(({ source }) => /\bQueueStore\b|\bopenDatabase\b|bun:sqlite/.test(source))
-      .map(({ name }) => name);
-    expect(opening).toEqual([]);
-    const refusal = files.find(({ name }) => name === "cli/refusal.ts")?.source ?? "";
-    const imported = refusal.match(/import \{([^}]*)\} from "..\/adapters\/queue-store.ts"/)?.[1];
-    expect(imported?.trim()).toBe("readRuns");
-  });
+  // What only looks at the queue reads it with `readRuns`, which opens it to read only, through `pastRuns`.
+  // No other way in is taken: a `QueueStore` would write (create the file, and wait for a lock another
+  // process holds) before every command, and `explain` runs nothing.
+  test.each(["cli/hook.ts", "cli/explain.ts"])(
+    "%s reads the queue only through pastRuns",
+    (entry) => {
+      const own = new Set(["adapters/queue-store.ts", "adapters/database.ts", "cli/past-runs.ts"]);
+      const opening = files
+        .filter(({ name }) => reached(entry).has(name) && !own.has(name))
+        .filter(({ source }) => /\bQueueStore\b|\bopenDatabase\b|bun:sqlite/.test(source))
+        .map(({ name }) => name);
+      expect(opening).toEqual([]);
+      const reader = files.find(({ name }) => name === "cli/past-runs.ts")?.source ?? "";
+      const imported = reader.match(/import \{([^}]*)\} from "..\/adapters\/queue-store.ts"/)?.[1];
+      expect(imported?.trim()).toBe("readRuns");
+      expect(reached(entry).has("cli/past-runs.ts")).toBe(true);
+    },
+  );
 
   // `menisk run` joins its container before it starts anything, `git` included: where the job must be
   // joined first (Windows, later), a process started before is outside of it.

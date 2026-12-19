@@ -187,7 +187,7 @@ Then `menisk explain -- pnpm e2e` answers `class e2e`, `estimate 6.0 GB` and `li
 | `class`         | Its name, shown by `explain` and `status`.                                                    |
 | `why`           | The reason, shown by `explain` and when the command is refused.                               |
 | `match`         | A regular expression on the command line.                                                     |
-| `cost`          | GB the command needs, until it has been measured enough.                                      |
+| `cost`          | GB the command needs, until it has been measured enough. A positive, finite number.           |
 | `timeout`       | Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped.             |
 | `cached`        | Whether it is a check whose pass is kept for a day.                                           |
 | `onlyFiles`     | Optional. Applies only when the targets are all files, at least one matching this expression. |
