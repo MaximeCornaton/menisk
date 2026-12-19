@@ -9,7 +9,7 @@ Windows x64.
 - Menisk runs on Windows x64. `install.ps1` installs it (`irm .../install.ps1 | iex`), `menisk update` runs the installer of the release, and a `menisk.exe` that is running is replaced by renaming it aside. The same checks as `install.sh`: https only, a checksum from `SHA256SUMS`.
 - The container of a job on Windows is a Job Object. The wrapper joins it before it starts anything. When the wrapper is killed, the system ends the whole tree. At a normal end the kill-on-close flag is cleared first, so what the command left behind lives, as on macOS and Linux. A stop reaches the members of the job, each opened by handle and checked to be in the job, and never the wrapper. An unopenable job is "unknown", never empty.
 - `menisk install` sets up the hook of Claude Code on Windows (its Bash tool runs Git Bash). Other agents are not set up there yet.
-- If the Git Bash of an agent is ended alone (how Claude Code on Windows cancels a command), the wrapper sees that whoever started it is gone and stops the command as a hangup would, exit 143.
+- If the Git Bash of an agent is ended alone (how Claude Code on Windows cancels a command), the wrapper sees that a process above it is gone and stops the command as a hangup would, exit 143.
 - A normal end spares what the command left behind, daemons included; a stop, a limit or a killed wrapper ends them.
 - If a file system has no hard links (ReFS, FAT, some network shares), `menisk install` and `menisk uninstall` copy the settings file into place instead, and never leave it missing.
 - Test runners: jest keeps its worker limit when it is run as `node .../jest`, `time jest` or `env X=1 jest`.

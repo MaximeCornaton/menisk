@@ -11,16 +11,13 @@ import { BYTES_PER_GB } from "../../domain/machine.ts";
 import type { ProcessIdentity } from "../../domain/processes.ts";
 import type { Environment } from "../../domain/workers.ts";
 import { NoAnswer } from "../no-answer.ts";
+import { ancestorsOf, type WindowsReads } from "./ancestors.ts";
 import { Job } from "./job.ts";
 
 /** Milliseconds between two looks at what is left of a job being ended. */
 const RECHECK = 50;
 /** Milliseconds between two looks at the process that started this wrapper. */
 const WATCH = 500;
-
-export interface WindowsReads {
-  startOf(pid: number): string | undefined;
-}
 
 /** What a started job needs of its container: the members, their memory, and one step of their end. */
 interface Reads {
@@ -176,18 +173,18 @@ function startInJob(
 }
 
 /**
- * Settles when the process that started this wrapper has ended. An agent on Windows cancels a command by
- * ending the shell that runs `menisk run` (TerminateProcess on that process alone): the wrapper and its job
- * are not its children in any sense the system would end with it. One rule: the wrapper that lost its owner
- * stops, like a hangup. A parent that cannot be told, or whose start was not read, is never taken for gone.
+ * Settles when anything above this wrapper has ended. An agent on Windows cancels a command by ending the shell
+ * that runs `menisk run` (TerminateProcess on that process alone), and Git Bash keeps a process of its own between
+ * that shell and the wrapper: neither the wrapper nor its job end with it. One rule: a wrapper that lost any of
+ * the processes it was started from stops, like a hangup. The ancestors are read once, from the wrapper up, while
+ * they live; one whose start cannot be read, or that is younger than its child (its pid was reused), ends the list.
  */
 function ownerGone(reads: WindowsReads): Promise<void> {
-  const owner = process.ppid;
-  const born = owner > 0 ? reads.startOf(owner) : undefined;
+  const owners = ancestorsOf(process.pid, reads);
   return new Promise<void>((resolve) => {
-    if (born === undefined) return;
+    if (owners.length === 0) return;
     const watching = setInterval(() => {
-      if (reads.startOf(owner) === born) return;
+      if (owners.every(({ pid, born }) => reads.startOf(pid) === born)) return;
       clearInterval(watching);
       resolve();
     }, WATCH);

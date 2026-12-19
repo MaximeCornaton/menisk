@@ -29,7 +29,7 @@ export const windows: System = {
   startOf,
   pathOf: (pid) => programName(pathOf(pid)),
   memoryOf: privateBytesOf,
-  containers: windowsContainers({ startOf }),
+  containers: windowsContainers({ startOf, parentOf }),
   // Windows has no priority that Menisk asks for: the command runs at its own.
   lowered: (command) => [...command],
   end: ({ pid, born }) => terminateIdentity(pid, born),

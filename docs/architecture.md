@@ -370,9 +370,12 @@ The container is a Job Object J (`adapters/windows/job.ts`), with `KILL_ON_JOB_C
   queue gave the place. Nothing runs before `release`, and a command that was aborted never runs.
 - A child of the command started by Bun without `detached` is also in a job that Bun makes in the command, and
   that one closes with the command. A survivor, as the proofs use it, is a grandchild that is `detached`.
-- An agent that cancels a command on Windows can only end the Git Bash that runs `menisk run`. The wrapper
-  watches who started it (`Containers.abandoned`: the start of its parent no longer reads the same) and stops the
-  command as a hangup would, exit 143. POSIX has no such watch: the session hangs up by itself.
+- An agent that cancels a command on Windows can only end the Git Bash that runs `menisk run`, and Git Bash keeps
+  a process of its own between that shell and the wrapper. The wrapper reads the processes above it once, while they
+  live (`windows/ancestors.ts`, each with its start), and watches them (`Containers.abandoned`): when one is gone it
+  stops the command as a hangup would, exit 143. The cost is one rule that holds for every start: a wrapper
+  started by a launcher that then exits is stopped with it, so a job meant to outlive its shell is not started
+  from one. POSIX has no such watch: the session hangs up by itself.
 - No `nice` on Windows (the command is lowered by `System.lowered`, which keeps it as it is), and INT or TERM are
   not forwarded (they do not exist). `menisk install` sets up Claude Code only (`runsShOnWindows`): its Bash
   tool runs Git Bash. `hasTerminal` is false there: the container leaves the console to the command.

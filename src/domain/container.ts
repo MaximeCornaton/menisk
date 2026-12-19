@@ -108,9 +108,9 @@ export interface Containers {
    */
   hasTerminal(): boolean;
   /**
-   * Settles when whoever started this `menisk run` is gone, which stops it as a hangup does. A system where
+   * Settles when anything above this `menisk run` is gone, which stops it as a hangup does. A system where
    * an agent stops a wrapper by a signal to the wrapper never settles it (macOS, Linux). On Windows an agent
-   * can only end the shell it started, and the wrapper would stay with its command: its parent is watched.
+   * can only end the shell it started, and the wrapper would stay with its command: its ancestors are watched.
    */
   abandoned(): Promise<void>;
   /** Throws `NoContainer` when this one cannot be made. */

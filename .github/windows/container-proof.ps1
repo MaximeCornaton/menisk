@@ -119,7 +119,14 @@ await Bun.sleep(1500);
   $ended = & node $cancel $bash $Exe $tree $log
   if ($LASTEXITCODE -ne 0) { throw 'the cancel simulation failed' }
   $pids = Done $log
-  Wait-For 'the tree is gone after only the shell was ended' { -not (Survivors $pids | Where-Object { $_ -ne [int]$ended }) } 60
+  try {
+    Wait-For 'the tree is gone after only the shell was ended' { -not (Survivors $pids | Where-Object { $_ -ne [int]$ended }) } 60
+  } catch {
+    # What is left, and whose child it is: the evidence of what the wrapper could have watched.
+    Get-CimInstance Win32_Process | Where-Object { $pids -contains $_.ProcessId -or $_.Name -like 'menisk*' -or $_.Name -like 'bash*' } |
+      Select-Object ProcessId, ParentProcessId, Name | Format-Table | Out-String | Write-Output
+    throw
+  }
   Wait-For 'its place is freed after the cancel' {
     $json = (& $Exe status --json) -join "`n" | ConvertFrom-Json
     -not ($json.lanes | ForEach-Object { $_.running } | Where-Object { $_ })
