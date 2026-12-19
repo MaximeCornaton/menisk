@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { MENISK, TestMachine } from "./machine.ts";
 
 const machine = new TestMachine();
 const bare = mkdtempSync(join(tmpdir(), "menisk-bare-"));
@@ -22,8 +22,14 @@ test("explain on a machine with no queue creates nothing", async () => {
 });
 
 test("explain on a home that has no folder of Menisk makes none", async () => {
-  const child = Bun.spawn([MAIN, "explain", "--", "true"], {
-    env: { ...process.env, HOME: bare, MENISK_JOB: undefined, MENISK_NO_UPDATE_CHECK: "1" },
+  const child = Bun.spawn([...MENISK, "explain", "--", "true"], {
+    env: {
+      ...process.env,
+      HOME: bare,
+      USERPROFILE: bare,
+      MENISK_JOB: undefined,
+      MENISK_NO_UPDATE_CHECK: "1",
+    },
     stdout: "pipe",
     stderr: "pipe",
   });

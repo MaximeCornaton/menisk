@@ -110,7 +110,7 @@ describe("architecture", () => {
       for (const [, target = ""] of (PATHS.get(name) ?? "").matchAll(
         /\b(?:from |import\()"(\.[^"]+)"/g,
       )) {
-        todo.push(normalize(join(dirname(name), target)));
+        todo.push(normalize(join(dirname(name), target)).replaceAll("\\", "/"));
       }
     }
     return seen;
