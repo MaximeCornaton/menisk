@@ -1,9 +1,9 @@
 // What a crawler or a link preview reads of a page. They do not run JavaScript, so every page carries it in its HTML,
 // in its own language. The words are in site/text, the addresses are made here from one constant.
+import { PAGES, type Page, pageAt } from "../pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../repository.ts";
-import { docIn, PAGES, type Page } from "../text/docs/index.ts";
+import { docIn } from "../text/docs/index.ts";
 import { type Language, wordsIn } from "../text/words.ts";
-import { DOCS, folderOf } from "./docs.ts";
 
 export const LANGUAGES: readonly Language[] = ["en", "fr"];
 const LOCALES: Record<Language, string> = { en: "en_US", fr: "fr_FR" };
@@ -11,22 +11,17 @@ const LOCALES: Record<Language, string> = { en: "en_US", fr: "fr_FR" };
 export const IMAGE = { file: "social.png", width: 1280, height: 640 };
 const LICENCE = "https://www.apache.org/licenses/LICENSE-2.0";
 
-/** A page of the site: the home page, or one of the docs. */
+/** A page of the site: the home page, or one written in blocks. */
 export type Kind = "home" | Page;
-
-/** Its folder under a language folder: "" for the home page, `docs/architecture` for a doc. */
-const folderOfKind = (kind: Kind) => {
-  const doc = DOCS.find(({ id }) => id === kind);
-  return doc ? folderOf(doc) : "";
-};
-const folderWithSlash = (folder: string) => (folder ? `${folder}/` : "");
 
 /**
  * The address of a page. A page with no language folder is the one a link without a language lands on: in English,
  * and it is the `x-default` of the other two.
  */
-export const addressOfPage = (kind: Kind, language: Language | ""): string =>
-  `${SITE}${language ? `${language}/` : ""}${folderWithSlash(folderOfKind(kind))}`;
+export function addressOfPage(kind: Kind, language: Language | ""): string {
+  const home = `${SITE}${language ? `${language}/` : ""}`;
+  return kind === "home" ? home : pageAt(home, kind);
+}
 
 /** Every page of the site, in every language folder and without one. */
 export const allPages = (): { kind: Kind; language: Language | "" }[] =>

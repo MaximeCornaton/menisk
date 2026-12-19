@@ -1075,6 +1075,8 @@ footer .page {
 }
 #footer-links a {
   display: inline-block;
+  /* A long name takes a second line: in a narrow column it would push the page wider than a phone */
+  white-space: normal;
   padding-block: var(--space-1);
   color: var(--soft);
   transition: color var(--quick);
@@ -1095,7 +1097,7 @@ footer .page {
   display: block;
 }
 
-/* The docs: a shell of two pages. The band stays; the body is the doc being read. */
+/* The shell of the docs and of the legal page. Between two docs the band stays; the body is the doc being read. */
 #docs {
   padding-top: var(--space-5);
 }
@@ -1131,6 +1133,14 @@ footer .page {
   background: var(--paper);
   font: var(--text-button);
   color: var(--soft);
+}
+#docs-switch[hidden],
+#docs-crest[hidden] {
+  display: none;
+}
+/* Without the glass the band is as tall as its words */
+#docs-band:has(> #docs-crest[hidden]) {
+  min-height: 0;
 }
 #docs-switch a {
   padding: var(--space-2) var(--space-1);

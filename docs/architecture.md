@@ -414,7 +414,7 @@ its own system and prepares a draft release with the checksums, which a person t
 ## Site
 
 `site/` is the page that presents Menisk: one page, English and French, no dependency. Bun serves it
-(`bun run site`) and builds it (`bun run site:build`, into `site/dist`). The docs pages (`/docs/` and `/docs/architecture/`) are one shell: their text is written as blocks (sections,
+(`bun run site`) and builds it (`bun run site:build`, into `site/dist`). The docs pages (`/docs/` and `/docs/architecture/`) and `/legal/` are one shell: their text is written as blocks (sections,
 steps, cards, terminals, details) in `site/text/docs/`, in English and French, and drawn by `site/sections/blocks.ts`.
 The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts` keeps both in step with what
 `menisk help` shows, the fields of a rule and the files of the repository they name.
@@ -431,7 +431,9 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   description, canonical address, hreflang alternates, Open Graph, Twitter card and structured data, plus
   `robots.txt` and `sitemap.xml`. Crawlers and link previews run no JavaScript, so none of it is drawn by the page.
   The words are in `site/text`, the address of the site in `site/repository.ts`, the card in `site/social.png`.
-- `/docs/legal/` is the legal notice and the privacy note, written at the legal minimum for a non-professional
+- `site/pages.ts` holds the address of every page but the home page: the build, the menus, the switch between the docs
+  and the language of an address read it there.
+- `/legal/` is not one of the docs, and only the footer leads to it. It is the legal notice and the privacy note, written at the legal minimum for a non-professional
   publisher; it has no plain version on GitHub. It says the site sets no cookie and loads nothing from a third party:
   a change that breaks one of the two changes that page.
 - `tests/site.test.ts` holds the rules: the colours, the imports, one link in the menu for every section. `tests/docs.test.ts`

@@ -3,7 +3,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
 import { outside } from "../site/dom.ts";
-import { docsAt, menu } from "../site/menu.ts";
+import { menu } from "../site/menu.ts";
+import { DOCS, FOLDERS, homeFrom, PAGES, pageAt, pageOf } from "../site/pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
 import { simulate } from "../site/simulation.ts";
 import { docIn } from "../site/text/docs/index.ts";
@@ -83,16 +84,32 @@ describe("site", () => {
       );
       for (const name of Object.values(words.links)) expect(name).not.toBe("");
       expect(words.install.guide).not.toBe("");
-      expect(docsAt("../")).toBe("../docs/");
     }
   });
 
-  test("the footer leads to the legal page, in both languages", () => {
+  test("a page knows its address, and an address its page", () => {
+    for (const page of PAGES) {
+      const path = pageAt("/menisk/fr/", page);
+      expect(pageOf(path)).toBe(page);
+      expect(new URL(homeFrom(page), `https://menisk.test${path}`).pathname).toBe("/menisk/fr/");
+    }
+    expect(pageOf("/menisk/fr/")).toBeUndefined();
+    // The text may name a folder of the repository: it is words, not an address.
+    for (const { name, source } of files)
+      if (name !== "pages.ts" && !name.startsWith("text/"))
+        expect(source, `${name} writes an address of its own`).not.toMatch(
+          /["'`](?:\$\{[^}]+\})?(?:docs|legal)\/(?![a-z-]+\.md)/,
+        );
+  });
+
+  test("the legal page is not one of the docs: the footer alone leads to it, in both languages", () => {
+    expect(DOCS.map(String)).not.toContain("legal");
+    expect(FOLDERS.legal).toBe("legal");
     const footer = files.find(({ name }) => name === "sections/footer.ts")?.source ?? "";
-    expect(footer).toContain('docsAt(path, "legal/")');
+    expect(footer).toContain('link(legal, pageAt(path, "legal"))');
     for (const language of ["en", "fr"] as const) {
       const doc = docIn(language, "legal");
-      expect(wordsIn(language).docs.pages.legal).not.toBe("");
+      expect(Object.keys(wordsIn(language).docs.pages)).toEqual([...DOCS]);
       expect(doc.sections.map(({ id }) => id)).toEqual(["notice", "privacy"]);
       const text = JSON.stringify(doc);
       for (const must of [
@@ -158,6 +175,8 @@ describe("site", () => {
     expect(addressIn("/menisk/docs/", "fr")).toBe("/menisk/fr/docs/");
     expect(addressIn("/menisk/fr/docs/architecture/", "en")).toBe("/menisk/en/docs/architecture/");
     expect(addressIn("/en/docs", "fr")).toBe("/fr/docs");
+    expect(addressIn("/menisk/legal/", "fr")).toBe("/menisk/fr/legal/");
+    expect(addressIn("/menisk/fr/legal/", "en")).toBe("/menisk/en/legal/");
   });
 
   test("its agents stay within the machine, and each of them gets its turn", () => {
@@ -198,6 +217,8 @@ describe("site metadata", () => {
     };
   });
 
+  const isHome = (name: string) => /^(?:(?:en|fr)\/)?index\.html$/.test(name);
+
   test("the build made the pages", () => {
     expect(pages.length).toBe(allPages().length);
   });
@@ -207,8 +228,7 @@ describe("site metadata", () => {
     expect(page.lang).toBe(language);
     expect(page.title).not.toBe("");
     expect(page.description).not.toBe("");
-    if (!page.name.includes("docs"))
-      expect(page.description).toBe(wordsIn(language).meta.description);
+    if (isHome(page.name)) expect(page.description).toBe(wordsIn(language).meta.description);
     expect(page.canonical.startsWith(SITE)).toBe(true);
     expect(page.html).toContain(
       `<meta property="og:locale" content="${language === "fr" ? "fr_FR" : "en_US"}">`,
@@ -236,9 +256,9 @@ describe("site metadata", () => {
   });
 
   test("the home pages describe the application in structured data", () => {
-    for (const page of pages.filter(
-      (one) => one.name.endsWith("index.html") && !one.name.includes("docs"),
-    )) {
+    const homes = pages.filter(({ name }) => isHome(name));
+    expect(homes.length).toBe(3);
+    for (const page of homes) {
       const json =
         page.html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1] ?? "";
       expect(JSON.parse(json)).toMatchObject({
