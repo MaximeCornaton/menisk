@@ -364,7 +364,7 @@ to put before a heavy command, `menisk run --` by default.
 | `match`         | A regular expression on the command line.                                                                                |
 | `onlyFiles`     | Optional. Applies only when the targets, after what `match` found, are all files, at least one matching this expression. |
 | `repositoryHas` | Optional. Applies only in a repository whose top folder holds this path.                                                 |
-| `cost`          | GB, until the command has been measured enough.                                                                          |
+| `cost`          | GB, until the command has been measured enough. A positive, finite number, as `--cost` takes.                            |
 | `timeout`       | Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped.                                        |
 | `cached`        | Whether it is a check, whose pass is kept when the command is direct.                                                    |
 | `refused`       | Optional. `unless-allowed` (`--allow-refused` runs it) or `always`.                                                      |
