@@ -1,7 +1,14 @@
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { membersOf, startTimes, stopMembers, stopTree } from "../adapters/processes.ts";
 import type { QueueStore, StoredJob } from "../adapters/queue-store.ts";
-import { type Alive, isAbandoned, isFree, isLeftBehind, PATIENCE } from "../domain/end-of-place.ts";
+import {
+  type Alive,
+  isAbandoned,
+  isFree,
+  isLeftBehind,
+  PATIENCE,
+  type Patience,
+} from "../domain/end-of-place.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 
 /** For each job with a container whose watchers are gone: whether it holds members, or cannot be read. */
@@ -21,7 +28,10 @@ export async function settle(store: QueueStore): Promise<Held> {
  * The only case where a process stops something that is not its own child. It takes seconds, so it
  * comes before the transaction that decides, never inside. A job with a container is not one of them.
  */
-export async function stopLeftBehind(store: QueueStore, { grace } = PATIENCE): Promise<void> {
+export async function stopLeftBehind(
+  store: QueueStore,
+  { grace }: Pick<Patience, "grace"> = PATIENCE,
+): Promise<void> {
   const jobs = store.transaction(() => followed(store, new Map()));
   const left = jobs.filter(({ job, alive }) => isLeftBehind(job, alive, Date.now()));
   await Promise.all(left.map(({ job }) => job.command && stopTree(job.command, grace)));
@@ -36,7 +46,7 @@ export function watchContainers(
   store: QueueStore,
   members: typeof membersOf = membersOf,
   stop: typeof stopMembers = stopMembers,
-  { grace } = PATIENCE,
+  { grace }: Pick<Patience, "grace"> = PATIENCE,
 ): Held {
   const jobs = store.transaction(() => followed(store, new Map()));
   const held = new Map<number, boolean>();
