@@ -1,4 +1,5 @@
 import type { Pressure } from "../../domain/queue.ts";
+import { pressureOfRoom, type Room, worstOf } from "../../domain/room.ts";
 
 const BYTES_PER_KB = 1024;
 
@@ -78,16 +79,6 @@ export function pressureOfStall({ some, full }: Stall): Pressure {
   return some >= 10 ? "warning" : "normal";
 }
 
-/** A memory that is full to the point of killing is not told by waiting alone. */
-const FULL_UNDER = 0.05;
-const SHORT_UNDER = 0.1;
-
-/** The memory of the machine or of a cgroup, and what is left of it before it reclaims or kills. */
-export interface Room {
-  size: number;
-  left: number;
-}
-
 /** Bytes left of a cgroup with a limit: its pages of file that nobody uses are given back first. */
 export function roomOfCgroup(limit: number, current: number, inactiveFile: number): Room {
   return { size: limit, left: Math.max(0, limit - current + inactiveFile) };
@@ -99,16 +90,8 @@ export function roomOfCgroup(limit: number, current: number, inactiveFile: numbe
  * every cgroup that has a limit (the smaller of its memory.max and memory.high).
  */
 export function pressureOf({ stalls, rooms }: { stalls: Stall[]; rooms: Room[] }): Pressure {
-  const levels = [
-    ...stalls.map(pressureOfStall),
-    ...rooms.map(({ size, left }) =>
-      left / size < FULL_UNDER ? "critical" : left / size < SHORT_UNDER ? "warning" : "normal",
-    ),
-  ];
-  return LEVELS.find((level) => levels.includes(level)) ?? "normal";
+  return worstOf([...stalls.map(pressureOfStall), ...rooms.map(pressureOfRoom)]);
 }
-
-const LEVELS: Pressure[] = ["critical", "warning"];
 
 /** `inactive_file` of memory.stat, in bytes: what the kernel drops first. */
 export function parseInactiveFile(text: string): number | undefined {

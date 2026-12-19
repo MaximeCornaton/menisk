@@ -1,10 +1,10 @@
 import { closeSync, constants, openSync } from "node:fs";
 import {
   type Contained,
-  type Container,
   NoContainer,
   PROTOCOL,
   type Running,
+  type SessionContainer,
 } from "../../domain/container.ts";
 import type { Environment } from "../../domain/workers.ts";
 import { NoAnswer } from "../no-answer.ts";
@@ -28,7 +28,7 @@ export interface PosixReads extends SessionReads {
 }
 
 /** GB that the members of a job need, the guard apart. */
-export function memoryOfMembers(reads: PosixReads, container: Container): number {
+export function memoryOfMembers(reads: PosixReads, container: SessionContainer): number {
   return (
     membersOf(reads, container).reduce((sum, pid) => sum + reads.memoryOf(pid), 0) / BYTES_PER_GB
   );
@@ -102,7 +102,7 @@ export async function startInSession(
     guard.kill("SIGKILL");
     throw new NoContainer("its guard did not answer, this program was probably replaced");
   }
-  const container: Container = { kind: "session", id: guard.pid, born };
+  const container: SessionContainer = { kind: "session", id: guard.pid, born };
   const report = reportOf(channel);
 
   // What the signals reach: the first one forwarded may end a shell, so what the job holds is noted just

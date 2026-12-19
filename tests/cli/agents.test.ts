@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { AGENTS, askedBy } from "../../src/adapters/agents/index.ts";
+import { askedBy, EVERY_AGENT } from "../../src/adapters/agents/index.ts";
 import { hookByHand } from "../../src/cli/hook-words.ts";
 import { piped } from "../terminal.ts";
 import { MAIN } from "./machine.ts";
@@ -160,7 +160,7 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     return read();
   };
   const shapeOf = () => {
-    const found = AGENTS.find((one) => one.name === agent.name);
+    const found = EVERY_AGENT.find((one) => one.name === agent.name);
     if (!found) throw new Error(`no agent ${agent.name}`);
     return found.shape;
   };
@@ -403,7 +403,7 @@ describe("the agents recognise what they are sent, never a flag", () => {
 
   test("each payload is read by its agent and by no other (Claude Code and Codex share theirs)", () => {
     for (const { name, call } of [...payloads, { name: "Claude Code", call: claude }]) {
-      const readers = AGENTS.filter((agent) => agent.ask(call)).map((agent) => agent.name);
+      const readers = EVERY_AGENT.filter((agent) => agent.ask(call)).map((agent) => agent.name);
       expect(readers).toEqual(name === "Claude Code" ? ["Claude Code", "Codex"] : [name]);
     }
   });
@@ -416,7 +416,7 @@ describe("the agents recognise what they are sent, never a flag", () => {
       tool_name: "Bash",
       tool_input: { command: "ls" },
     };
-    expect(AGENTS.filter((agent) => agent.ask(pascal)).map((agent) => agent.name)).toEqual([
+    expect(EVERY_AGENT.filter((agent) => agent.ask(pascal)).map((agent) => agent.name)).toEqual([
       "Claude Code",
       "Codex",
     ]);
@@ -425,7 +425,7 @@ describe("the agents recognise what they are sent, never a flag", () => {
   test("garbage, and what Cursor sends, are read by none", () => {
     const cursor = { command: "ls", cwd: "/", sandbox: false };
     for (const call of [null, 3, "x", [], {}, { command: 3 }, { tool_input: "ls" }, cursor]) {
-      expect(AGENTS.filter((agent) => agent.ask(call))).toEqual([]);
+      expect(EVERY_AGENT.filter((agent) => agent.ask(call))).toEqual([]);
     }
   });
 });
@@ -452,7 +452,7 @@ describe("a third agent is a file of agents/ and a line of its index", () => {
     expect(piped(install([], [fake]))).toContain(`${folder}/rules.json`);
     const file = JSON.parse(readFileSync(join(folder, "rules.json"), "utf8"));
     expect(file.hooks.before[0].run).toEndWith("hook || exit 0");
-    const asked = askedBy({ "made-up": "pnpm test" }, [fake, ...AGENTS]);
+    const asked = askedBy({ "made-up": "pnpm test" }, [fake, ...EVERY_AGENT]);
     expect(asked?.question).toEqual({ command: "pnpm test", cwd: "/" });
     expect(asked?.agent.answer("why")).toEqual({ no: "why" });
     expect(askedBy({ "made-up": "ls" })).toBeUndefined();

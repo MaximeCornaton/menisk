@@ -57,13 +57,14 @@ describe("architecture", () => {
     expect(source).not.toMatch(/(spawn|exec|execFile)Sync/);
   });
 
-  // One place chooses the system: the rest asks `system` and cannot tell macOS from Linux.
+  // One place chooses the system: the rest asks `system` and cannot tell one from another.
   test.each(files)(
     "$name reaches into a system only through adapters/system.ts",
     ({ name, source }) => {
-      const own = name.match(/^adapters\/(macos|linux)\//)?.[1];
-      const allowed = name === "adapters/system.ts" ? ["macos", "linux"] : own ? [own] : [];
-      const reached = [...source.matchAll(/\b(?:from |import\()"[^"]*\/(macos|linux)\//g)];
+      const own = name.match(/^adapters\/(macos|linux|windows)\//)?.[1];
+      const allowed =
+        name === "adapters/system.ts" ? ["macos", "linux", "windows"] : own ? [own] : [];
+      const reached = [...source.matchAll(/\b(?:from |import\()"[^"]*\/(macos|linux|windows)\//g)];
       expect(
         reached.map((one) => one[1]).filter((system) => !allowed.includes(system ?? "")),
       ).toEqual([]);

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { Room } from "../../domain/room.ts";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
@@ -17,7 +18,6 @@ import {
   parseStat,
   parseStatus,
   pressureOf,
-  type Room,
   roomOfCgroup,
 } from "./parse.ts";
 

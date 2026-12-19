@@ -2,6 +2,8 @@
  * The one home of every unit and every number format. A value is written the same wherever it appears:
  * for a person (spaces, thousands separators) and for a pipe (compact, nothing to split on but the line).
  */
+import { onWindows } from "../../adapters/system.ts";
+import { below } from "../../domain/folder.ts";
 import type { Block, Doc, Inline, Kind, Value } from "./blocks.ts";
 
 export type Mode = "person" | "pipe";
@@ -132,7 +134,8 @@ export const inline = (parts: Inline, mode: Mode, context: Context): string =>
 /** A path under the home as people write it: ~/.local/bin/menisk. */
 function tilde(path: string, home: string): string {
   if (home === "/" || home === "") return path;
-  return path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
+  const rest = below(path, home, onWindows);
+  return rest === undefined ? path : `~${rest}`;
 }
 
 /** Every value of a block, in the order it is read. */

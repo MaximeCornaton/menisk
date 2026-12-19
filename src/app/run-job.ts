@@ -5,6 +5,7 @@ import {
   hasTerminal,
   identityOf,
   launch,
+  leaveContainers,
   runningTree,
   startInContainer,
   thisProcess,
@@ -54,6 +55,15 @@ export interface Queue extends Waiting {
 
 /** Runs a command when the machine has room for it, and gives its exit code. */
 export async function runJob(request: JobRequest, queue: Queue): Promise<number> {
+  try {
+    return await run(request, queue);
+  } finally {
+    // Whatever way out: a wrapper that ends normally leaves what its command left behind alone.
+    leaveContainers();
+  }
+}
+
+async function run(request: JobRequest, queue: Queue): Promise<number> {
   const { command, env } = request;
   const { store, stopped, say } = queue;
   // Before anything is started, `knownCommand` included: some systems must join the job's container first.
@@ -109,6 +119,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const running = await begin(argv, environment, placed, queue);
   if (running === undefined) return 1;
   const result = await supervise(running, job.timeout, stopped, PATIENCE, say);
+  // Before the end is written: killed from here on, the command's leftovers live and the sweep frees the place.
+  leaveContainers();
   const told = running.said?.();
   if (told) say(told);
   const endedAt = Date.now();

@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { AGENTS } from "../adapters/agents/index.ts";
+import { EVERY_AGENT } from "../adapters/agents/index.ts";
 import { namedProcesses } from "../adapters/processes.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { runJob } from "../app/run-job.ts";
@@ -63,12 +63,12 @@ export async function run(args: string[]): Promise<number> {
 
 /** An agent that gives its pid to its commands keeps it for a detached command; else the nearest agent above. */
 function session(): number {
-  for (const { pidVariable } of AGENTS) {
+  for (const { pidVariable } of EVERY_AGENT) {
     const given = Number(pidVariable && process.env[pidVariable]);
     if (given > 0) return given;
   }
   return sessionOf(namedProcesses(), process.ppid, (path) =>
-    AGENTS.some((agent) => agent.processes.test(path)),
+    EVERY_AGENT.some((agent) => agent.processes.test(path)),
   );
 }
 

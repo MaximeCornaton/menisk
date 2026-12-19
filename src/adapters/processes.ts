@@ -4,7 +4,7 @@ import { descendantsOf } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
-import { system } from "./system.ts";
+import { onWindows, system } from "./system.ts";
 
 const RECHECK = 200;
 const BYTES_PER_GB = 1024 ** 3;
@@ -55,12 +55,28 @@ export function memoryOf(processes: readonly Process[], root: number): number {
   return tree.reduce((sum, pid) => sum + system.memoryOf(pid), 0) / BYTES_PER_GB;
 }
 
-/** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
-export function launch(command: readonly string[], env: Environment): Bun.Subprocess {
-  const child = Bun.spawn(niced(command, Bun.which("nice")), {
-    stdio: ["inherit", "inherit", "inherit"],
-    env,
-  });
+/** What the queue waits for: a started command, or what stands in for one that could not start. */
+export type Launched = Pick<Bun.Subprocess, "pid" | "exited" | "unref"> & { said?: string };
+
+/**
+ * Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. One that
+ * does not exist ends with 127, as a shell says it: on macOS and Linux `nice` says it, where there is none
+ * nothing stands between this program and the system.
+ */
+export function launch(command: readonly string[], env: Environment): Launched {
+  let child: Launched;
+  try {
+    child = Bun.spawn(lowered(command), { stdio: ["inherit", "inherit", "inherit"], env });
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    // No process: its pid belongs to nobody, so that nothing is measured nor stopped under it.
+    child = {
+      pid: -1,
+      exited: Promise.resolve(127),
+      unref: () => {},
+      said: `${command.at(0) ?? ""}: command not found`,
+    };
+  }
   // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
   child.unref();
   return child;
@@ -70,9 +86,10 @@ export function launch(command: readonly string[], env: Environment): Bun.Subpro
  * A command started beside the queue, or by a wrapper that has a terminal, as it always was: its whole
  * process tree is what it needs, and what is stopped. The terminal gives it its signals itself.
  */
-export function runningTree(child: Bun.Subprocess): Running {
+export function runningTree(child: Launched): Running {
   return {
     exited: child.exited,
+    said: () => child.said,
     measure: () => memoryOf(processes(), child.pid),
     forward: () => {},
     stopGroup: async (grace) => {
@@ -94,7 +111,7 @@ export function membersOf(container: Container, wrapper: ProcessIdentity): numbe
 
 /** Starts a command in a container of its own, below the screen in priority. */
 export function startInContainer(command: readonly string[], env: Environment) {
-  return system.containers.start(niced(command, Bun.which("nice")), env);
+  return system.containers.start(lowered(command), env);
 }
 
 /** Whether this program has a controlling terminal, which keeps the way v0.2.0 reached its commands. */
@@ -116,6 +133,15 @@ export function stopMembers(container: Container, wrapper: ProcessIdentity, forc
 export function enterContainers(): void {
   system.containers.enter();
 }
+
+/** What runs last in `menisk run` on every way out: see `Containers.leave`. */
+export function leaveContainers(): void {
+  system.containers.leave();
+}
+
+/** Below the screen in priority: with `nice` where there is one. Windows has none Menisk asks for. */
+const lowered = (command: readonly string[]): string[] =>
+  niced(command, onWindows ? null : Bun.which("nice"));
 
 /** Without a `nice` in the path (a minimal image) the command runs at its own priority: it still runs. */
 export function niced(command: readonly string[], nice: string | null): string[] {

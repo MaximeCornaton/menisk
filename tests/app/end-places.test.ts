@@ -7,6 +7,7 @@ import { identityOf, thisProcess } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { freePlaces, stopLeftBehind, watchContainers } from "../../src/app/end-places.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
+import { leaderOf } from "../leader.ts";
 import { until } from "../until.ts";
 
 setDefaultTimeout(30_000);
@@ -239,7 +240,12 @@ describe("a job with a container", () => {
       throw new NoAnswer("not told");
     };
     const stopped: number[] = [];
-    await watchContainers(store, unreadable, async (one) => void stopped.push(one.id), PATIENCE);
+    await watchContainers(
+      store,
+      unreadable,
+      async (one) => void stopped.push(leaderOf(one)),
+      PATIENCE,
+    );
     expect(stopped).toEqual([]);
     expect(lives()).toBe(true);
   });

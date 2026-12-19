@@ -73,6 +73,7 @@ export const CLAUDE_CODE: Agent = {
   name: "Claude Code",
   folder: claudeFolder,
   file: "settings.json",
+  runsShOnWindows: true,
   shape: preToolUseShape,
   hooksOff: (settings) => (settings.disableAllHooks === true ? "disableAllHooks" : undefined),
   pidVariable: "CLAUDE_PID",

@@ -1,6 +1,7 @@
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { membersOf, startTimes, stopMembers, stopTree } from "../adapters/processes.ts";
 import type { QueueStore, StoredJob } from "../adapters/queue-store.ts";
+import { outlivesItsWrapper } from "../domain/container.ts";
 import { type Alive, isAbandoned, isFree, isLeftBehind, PATIENCE } from "../domain/end-of-place.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 
@@ -42,6 +43,11 @@ export function watchContainers(
   const held = new Map<number, boolean>();
   for (const { job, alive } of jobs) {
     if (!job.container || alive.wrapper || alive.command) continue;
+    // The system ended it with its wrapper: nothing to read, and a name that cannot be opened is not "none".
+    if (!outlivesItsWrapper(job.container)) {
+      held.set(job.id, false);
+      continue;
+    }
     try {
       const holds = members(job.container, job).length > 0;
       held.set(job.id, holds);

@@ -1,11 +1,15 @@
 import { existsSync } from "node:fs";
-import { dirname } from "node:path";
-import { AGENTS, type Agent, hooksFile } from "../adapters/agents/index.ts";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { AGENTS } from "../adapters/agents/here.ts";
+import { type Agent, hooksFile } from "../adapters/agents/index.ts";
 import { copiesOf } from "../adapters/hook-file.ts";
+import { programHome } from "../adapters/program-home.ts";
 import { uninstallHook } from "../app/uninstall-hook.ts";
 import { noArguments } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { copyKept, hookLine, leftAsIs } from "./hook-words.ts";
+import { deleteCopies, deleteData, deleteProgram } from "./program-words.ts";
 import { b, type Doc, type Fact, type Report, v } from "./terminal/blocks.ts";
 
 export const UNINSTALL_HELP: HelpEntry = {
@@ -27,12 +31,14 @@ export function uninstall(args: string[], agents: readonly Agent[] = AGENTS): Re
   const kept = agents.flatMap((agent) =>
     existsSync(dirname(hooksFile(agent))) ? copiesOf(hooksFile(agent)) : [],
   );
-  return { doc: uninstallDoc(results, kept) };
+  const home = homedir();
+  const bin = join(programHome(process.env, home), ".local", "bin");
+  return { doc: uninstallDoc(results, kept, deleteProgram(bin, home)) };
 }
 
 const agentsOf = (count: number) => `${count} coding agent${count === 1 ? "" : "s"}`;
 
-function uninstallDoc(results: Result[], kept: string[]): Doc {
+function uninstallDoc(results: Result[], kept: string[], program: string): Doc {
   return [
     ...(results.length === 0
       ? [b.summary(["No coding agent was found: there is no hook to take back."])]
@@ -47,14 +53,14 @@ function uninstallDoc(results: Result[], kept: string[]): Doc {
                 v.count(kept.length),
                 " of your settings, as the files were (secrets included), kept by Menisk",
               ],
-              detail: [["To delete them: ", v.name(`rm ${kept.map(quoted).join(" ")}`)]],
+              detail: [["To delete them: ", v.name(deleteCopies(kept))]],
             },
           ]
         : []),
-      { label: "Program", text: [v.name("rm ~/.local/bin/menisk")] },
+      { label: "Program", text: [v.name(program)] },
       {
         label: "Data",
-        text: [v.name("rm -r ~/.menisk")],
+        text: [v.name(deleteData)],
         detail: [["Its queue, history and rules."]],
       },
     ]),
@@ -97,9 +103,4 @@ function factOf({ agent, file, done }: Result): Fact {
     text: [v.path(file)],
     detail: [...(done.status === "absent" ? [["no hook there"]] : []), ...copyKept(done.copy)],
   };
-}
-
-/** One word for a shell, whatever the path holds (a space in the folder of an agent). */
-function quoted(path: string): string {
-  return `'${path.replaceAll("'", "'\\''")}'`;
 }

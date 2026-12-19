@@ -1,5 +1,5 @@
 import { fstatSync } from "node:fs";
-import { type Container, GUARD_GRACE, PROTOCOL } from "../../domain/container.ts";
+import { GUARD_GRACE, PROTOCOL, type SessionContainer } from "../../domain/container.ts";
 import { Channel } from "./channel.ts";
 import { endSession, type SessionReads } from "./sessions.ts";
 
@@ -58,7 +58,7 @@ export async function guard(
 
   const status = await Promise.race([started.exited, wrapperGone]);
   if (status === undefined) {
-    const own: Container = { kind: "session", id: process.pid, born: born ?? "" };
+    const own: SessionContainer = { kind: "session", id: process.pid, born: born ?? "" };
     try {
       await endSession(reads, own, GUARD_GRACE, process.pid);
     } catch {
