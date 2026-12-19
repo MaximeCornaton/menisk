@@ -42,7 +42,7 @@ describe("jobs", () => {
     ]);
     expect(store.running()).toEqual([]);
 
-    store.start(id, "large", 3, 20);
+    store.start(id, 3, 20);
     expect(store.waiting()).toEqual([]);
     expect(store.running()).toMatchObject([{ id, cost: 3, startedAt: 20, priority: true }]);
     store.holdFor(id, { pid: 2, born: "later" });
@@ -54,7 +54,8 @@ describe("jobs", () => {
 
   test("a session is served lane by lane, and stays so when its job has left", () => {
     const first = store.add(job());
-    store.start(first, "large", 4, 20);
+    store.start(first, 4, 20);
+    store.serve("large", 100, 20);
     store.remove(first);
     expect(store.servedAt("large", 100)).toBe(20);
     expect(store.servedAt("small", 100)).toBeNull();
@@ -217,7 +218,7 @@ describe("the container of a job", () => {
 
   test("is kept with the job, and ends with it", () => {
     const id = store.add(job());
-    store.start(id, "small", 1, 20);
+    store.start(id, 1, 20);
     store.holdContainer(id, held());
     expect(store.jobs()[0]?.container).toEqual({ kind: "session", id: 7, born: "then" });
     expect(store.containers()).toHaveLength(1);

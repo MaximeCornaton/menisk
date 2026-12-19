@@ -91,12 +91,12 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Pas de démon",
-              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `admit(waiting, running, machine)` dans `src/domain/queue.ts`. Un processus qui attend redemande toutes les 2 secondes.",
+              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `admit(waiting, running, machine)` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes.",
             },
             {
               hue: "orange",
               title: "Deux voies",
-              text: "Les petits et les gros travaux ne s’attendent pas. La voie d’un travail découle de la mémoire dont il a besoin, jamais d’une déclaration. Seule la tête d’une voie peut démarrer : un gros travail n’est donc jamais doublé pour toujours.",
+              text: "Les petits et les gros travaux ne s’attendent pas. La voie d’un travail découle de la mémoire dont il a besoin, jamais d’une déclaration. Une voie démarre ses premiers travaux, autant qu’il en tient ensemble, et s’arrête au premier qui ne tient pas : un gros travail n’est donc jamais doublé pour toujours.",
             },
             {
               hue: "green",

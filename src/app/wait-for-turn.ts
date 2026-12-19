@@ -4,7 +4,14 @@ import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts"
 import { within } from "../adapters/within.ts";
 import { elapsed } from "../domain/history.ts";
 import type { Capacity } from "../domain/machine.ts";
-import { admit, inLane, inOrder, type Lane, type Machine } from "../domain/queue.ts";
+import {
+  admit,
+  inLane,
+  inOrder,
+  isTurnOfSession,
+  type Lane,
+  type Machine,
+} from "../domain/queue.ts";
 import { freePlaces, settle } from "./end-places.ts";
 import { expectedOf, queueState } from "./queue-state.ts";
 import { remember } from "./remember.ts";
@@ -67,7 +74,11 @@ type Step =
   | { outcome: "unanswered"; reason: string };
 
 /** Waits until the job may run, or until its check has passed somewhere else. */
-export async function waitForTurn(arrival: Arrival, waiting: Waiting): Promise<Turn> {
+export async function waitForTurn(
+  arrival: Arrival,
+  waiting: Waiting,
+  read: () => Machine = readMachine,
+): Promise<Turn> {
   const { store, stopped, say, describe } = waiting;
   const stopRequest = stopped.then(() => true);
   let id: number | undefined;
@@ -75,7 +86,7 @@ export async function waitForTurn(arrival: Arrival, waiting: Waiting): Promise<T
   for (;;) {
     const step = await orUnanswered(async () => {
       const held = await settle(store);
-      const machine = readMachine();
+      const machine = read();
       return store.transaction(() => {
         freePlaces(store, held);
         // Its row may have been deleted, alone or with the whole database: it arrives again.
@@ -152,16 +163,17 @@ function askForTurn(
   describe: Waiting["describe"],
 ): Step {
   const { waiting, running } = queueState(store, machine.capacity);
-  const next = admit(waiting, running, machine);
-  if (next?.id === id) {
+  const turn = admit(waiting, running, machine).find((job) => job.id === id);
+  if (turn) {
     const startedAt = Date.now();
-    store.start(id, next.lane, next.cost, startedAt);
+    store.start(id, turn.cost, startedAt);
+    if (isTurnOfSession(turn, waiting)) store.serve(turn.lane, turn.session, startedAt);
     return {
       outcome: "started",
       id,
       capacity: machine.capacity,
-      lane: next.lane,
-      cost: next.cost,
+      lane: turn.lane,
+      cost: turn.cost,
       startedAt,
     };
   }

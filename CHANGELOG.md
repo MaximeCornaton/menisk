@@ -2,6 +2,12 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- Every job that fits starts as soon as it asks. Before, only the next one of each lane could, so small commands
+  started about one a second however much room was left. The place of those before it is kept and the limits are
+  the same.
+
 ## v0.4.0
 
 One terminal design for every command.
