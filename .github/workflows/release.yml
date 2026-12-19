@@ -135,7 +135,7 @@ jobs:
           if ($peak -lt 0.45 -or $peak -gt 1.2) { throw "the peak is out of range" }
       - name: The printed PATH advice, run twice on a Path with a %VAR% entry, and heard by a window of another process
         run: pwsh -NoProfile -File .github/windows/path-proof.ps1 ".\$env:ASSET"
-      - name: The job container, on a real Windows: a killed wrapper, a normal end, the limit, exit codes, status
+      - name: "The job container on a real Windows, with a killed wrapper, a normal end, the limit, exit codes and status"
         run: pwsh -NoProfile -File .github/windows/container-proof.ps1 ".\$env:ASSET"
       - name: install.ps1 over https, twice, in PowerShell 7 and in Windows PowerShell 5.1 and with a network home, then the hook line in Git Bash
         run: |
