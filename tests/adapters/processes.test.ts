@@ -1,14 +1,17 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { realpathSync } from "node:fs";
+import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   identityOf,
   memoryOf,
   namedProcesses,
   niced,
   processes,
+  runningTree,
   startTimes,
   stopTree,
 } from "../../src/adapters/processes.ts";
+import { system } from "../../src/adapters/system.ts";
 import { descendantsOf, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { until } from "../until.ts";
 
@@ -134,6 +137,43 @@ describe("stopTree", () => {
     const other = start("sleep 30");
     await stopTree({ pid: other.pid, born: "before" }, 300);
     expect(startTimes([other.pid]).size).toBe(1);
+  });
+});
+
+describe("the stop of a command at a terminal", () => {
+  test("ends all of it when the processes cannot be listed, from what it saw", async () => {
+    const root = start("sleep 30 & sh -c 'sleep 30 & wait' & wait");
+    const tree = await until(() => {
+      const below = treeOf(root.pid);
+      return below.length === 3 && below;
+    });
+    const command = runningTree(root);
+    command.measure();
+    const listed = system.pids;
+    system.pids = () => {
+      throw new NoAnswer("injected");
+    };
+    try {
+      await command.stop(2000);
+    } finally {
+      system.pids = listed;
+    }
+    expect(startTimes([root.pid, ...tree]).size).toBe(0);
+  });
+
+  test("ends what lost its parent, when it was seen below the command before", async () => {
+    // The root outlives the shell below it, as a runner does.
+    const root = start("sh -c 'sleep 30 & wait' & wait; sleep 30");
+    const [middle = 0, orphan = 0] = await until(() => {
+      const below = treeOf(root.pid);
+      return below.length === 2 && below;
+    });
+    const command = runningTree(root);
+    command.measure();
+    process.kill(middle, "SIGKILL");
+    await until(() => !treeOf(root.pid).includes(orphan));
+    await command.stop(2000);
+    expect(startTimes([orphan]).size).toBe(0);
   });
 });
 

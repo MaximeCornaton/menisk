@@ -4,6 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
+- At a terminal, a stop ends the command even when the system cannot list the processes at that moment: before, the stop failed and left the command running. It now signals what it saw below the command in earlier looks, and the command itself.
 - A TERM given to `menisk run` for a job in a container reaches its command once, where it reached it twice, so a program that force-quits on a second TERM is no longer forced. At a terminal it was already once. It is counted per `menisk run`: a command that runs another `menisk run` is stopped by each one.
 - `menisk explain` only reads, as its help says: it no longer creates `~/.menisk/queue.db`. If another process holds the queue for more than 5 seconds it says so in one sentence. A `queue.db` with no table of runs (empty, or not made by Menisk) is no history for the hook and for `explain`, instead of an error that let heavy commands pass.
 - `menisk tokens` counts no negative token: a transcript line whose 1-hour cache write is larger than its total, or whose count is negative or infinite, is read as 0 for that count.

@@ -322,6 +322,12 @@ of `System`).
   other errors of the store take the path beside the queue as before. A guard that does not start, does not
   answer in 10 s or speaks another protocol gives no container, said once on one line, and the command runs
   as it did before containers.
+- A command at a terminal keeps a `Seen` (`src/domain/processes.ts`, the memory that `Roster` also uses): each memory
+  sample notes the processes below the command by pid and start. A stop signals everything listed at that moment, with
+  no check, and adds what was seen before while it is still the same process (the child of a shell that ended is
+  no longer found below the command). When the processes cannot be listed the stop signals what was seen and the
+  command, so it has no fallback that can fail. A process whose start cannot be read (a setuid program on macOS) is
+  signalled while it is listed and never remembered. Nothing is seen when the list fails before the first sample.
 - The terminal path is unchanged: a wrapper with a controlling terminal (opening `/dev/tty` works) keeps
   the way of v0.2.0, where the terminal itself gives Ctrl-C, Ctrl-Z and the input to the command. A nested job
   (decided on the turn outcome "inside") never makes a container.

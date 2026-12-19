@@ -1,6 +1,6 @@
 import type { Container, Running } from "../domain/container.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
-import { descendantsOf } from "../domain/processes.ts";
+import { descendantsOf, Seen } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
@@ -71,18 +71,23 @@ export function launch(command: readonly string[], env: Environment): Bun.Subpro
  * process tree is what it needs, and what is stopped. The terminal gives it its signals itself.
  */
 export function runningTree(child: Bun.Subprocess): Running {
+  const seen = new Seen();
+  const stop = async (grace: number) => {
+    const root = identityOf(child.pid);
+    if (root) await stopTree(root, grace, seen);
+  };
   return {
     exited: child.exited,
-    measure: () => memoryOf(processes(), child.pid),
+    measure: () => {
+      const all = processes();
+      const below = descendantsOf(all, child.pid).map((process) => process.pid);
+      seen.look(below, system.startOf);
+      return memoryOf(all, child.pid);
+    },
     forward: () => {},
-    stopGroup: async (grace) => {
-      const root = identityOf(child.pid);
-      if (root) await stopTree(root, grace);
-    },
-    stop: async (grace) => {
-      const root = identityOf(child.pid);
-      if (root) await stopTree(root, grace);
-    },
+    // The stop needs no list to end the command, so there is nothing to fall back to.
+    stopGroup: stop,
+    stop,
     detach: () => {},
   };
 }
@@ -124,10 +129,18 @@ export function niced(command: readonly string[], nice: string | null): string[]
 
 /**
  * Asks a process and all those below it to stop, then forces what is left after `grace` ms. Does
- * nothing when the process has ended, even if its pid is now the one of another.
+ * nothing when the process has ended, even if its pid is now the one of another. What is listed now is
+ * all signalled, with no check; what `seen` remembers is added while it is still the process seen. When the
+ * processes cannot be listed, what is remembered and the root are the whole of it.
  */
-export async function stopTree(root: ProcessIdentity, grace: number): Promise<void> {
-  const tree = [...below(root.pid), root.pid];
+export async function stopTree(
+  root: ProcessIdentity,
+  grace: number,
+  seen = new Seen(),
+): Promise<void> {
+  const found = below(root.pid);
+  const remembered = seen.look(found, system.startOf).filter((pid) => pid !== root.pid);
+  const tree = [...new Set([...remembered, ...found, root.pid])];
   const born = startTimes(tree);
   if (born.get(root.pid) !== root.born) return;
   const left = () => {
@@ -143,11 +156,16 @@ export async function stopTree(root: ProcessIdentity, grace: number): Promise<vo
   );
 }
 
-/** The children before their parent. */
+/** The children before their parent; none when the system does not list the processes. */
 function below(pid: number): number[] {
-  return descendantsOf(processes(), pid)
-    .map((process) => process.pid)
-    .reverse();
+  try {
+    return descendantsOf(processes(), pid)
+      .map((process) => process.pid)
+      .reverse();
+  } catch (error) {
+    if (error instanceof NoAnswer) return [];
+    throw error;
+  }
 }
 
 function signal(pids: readonly number[], name: NodeJS.Signals): void {
