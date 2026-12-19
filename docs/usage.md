@@ -21,10 +21,10 @@ Check that it works:
 
     Large jobs  up to 3 at once, 10.0 GB together
 
-Menisk works on macOS (Apple silicon or Intel) and Linux (x64 or arm64).
+Menisk works on macOS (Apple silicon or Intel), Linux (x64 or arm64) and Windows (x64).
 
 > [!NOTE]
-> There is no Windows version yet.
+> On Windows only Claude Code is set up by `menisk install`, and a command is not given a lower priority. It is tried on the Windows of GitHub Actions, not yet on a desktop with a real agent. There is no Windows on ARM.
 
 ## What it does to your machine
 
@@ -293,7 +293,7 @@ holds no place.
 - Menisk is young and tried on few machines. Every release is built and run once on macOS arm64, macOS Intel, Linux x64 and Linux arm64, but the memory figures were tuned on one Mac.
 - The queue is per machine and per user. Two containers that share one `~/.menisk` take each other's jobs for ended.
 - A job started inside a job uses the place of its parent, and one left in the background outlives it.
-- Not supported: Windows, and Musl Linux (Alpine).
+- Not supported: Windows on ARM, and Musl Linux (Alpine). Windows x64 is tried on the runners of GitHub Actions only, never on a desktop with an agent at work, and `menisk install` sets up Claude Code there and no other agent.
 - On a Linux without cgroup v2, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue and says so, and the hook lets everything pass.
 - The program is not signed with a developer certificate. The macOS one is signed ad hoc, which is enough to run it when it comes from the install line.
 

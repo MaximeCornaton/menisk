@@ -10,8 +10,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { AGENTS, askedBy } from "../../src/adapters/agents/index.ts";
+import { dirname, join, sep } from "node:path";
+import { askedBy, EVERY_AGENT } from "../../src/adapters/agents/index.ts";
 import { hookByHand } from "../../src/cli/hook-words.ts";
 import { piped } from "../terminal.ts";
 import { MAIN } from "./machine.ts";
@@ -150,7 +150,10 @@ async function run(program: string[], input = "", env: Record<string, string> = 
 const menisk = (command: string, env = {}) =>
   run([process.execPath, "--no-env-file", MAIN, command], "", env);
 
-describe.each(DOCUMENTED)("$name", (agent) => {
+// Windows: Gemini CLI and Copilot CLI get no hook there (they run no sh), so install writes nothing for them.
+const NO_HOOK = process.platform === "win32";
+
+describe.skipIf(NO_HOOK).each(DOCUMENTED)("$name", (agent) => {
   const folder = () => mkdirSync(join(home, agent.folder), { recursive: true });
   const path = () => join(home, agent.folder, agent.file);
   const read = () => JSON.parse(readFileSync(path(), "utf8"));
@@ -160,7 +163,7 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     return read();
   };
   const shapeOf = () => {
-    const found = AGENTS.find((one) => one.name === agent.name);
+    const found = EVERY_AGENT.find((one) => one.name === agent.name);
     if (!found) throw new Error(`no agent ${agent.name}`);
     return found.shape;
   };
@@ -313,7 +316,7 @@ describe.each(DOCUMENTED)("$name", (agent) => {
   });
 });
 
-describe("the folder of an agent follows the variable it documents", () => {
+describe.skipIf(NO_HOOK)("the folder of an agent follows the variable it documents", () => {
   test("Gemini CLI: GEMINI_CLI_HOME holds .gemini, in place of the home", async () => {
     const elsewhere = join(root, "elsewhere");
     mkdirSync(join(elsewhere, ".gemini"), { recursive: true });
@@ -332,41 +335,44 @@ describe("the folder of an agent follows the variable it documents", () => {
   });
 });
 
-describe("uninstall leaves nothing behind that Menisk made, and nothing of the person's", () => {
-  const hooks = () => join(home, ".copilot", "hooks");
+describe.skipIf(NO_HOOK)(
+  "uninstall leaves nothing behind that Menisk made, and nothing of the person's",
+  () => {
+    const hooks = () => join(home, ".copilot", "hooks");
 
-  test("Copilot: the copy made by an update goes with the file, and the hooks folder stays when it holds another file", async () => {
-    mkdirSync(join(home, ".copilot"));
-    await menisk("install");
-    // An earlier version wrote the line ending on exit 1: the update keeps a copy of that file.
-    writeFileSync(
-      join(hooks(), "menisk.json"),
-      JSON.stringify({
-        version: 1,
-        hooks: {
-          preToolUse: [
-            { type: "command", bash: '"$HOME/.local/bin/menisk" hook || exit 1', timeoutSec: 2 },
-          ],
-        },
-      }),
-    );
-    await menisk("install");
-    expect(readdirSync(hooks()).filter((name) => name.includes(".menisk-"))).toHaveLength(1);
-    writeFileSync(join(hooks(), "hers.json"), "{}");
-    const { output } = await menisk("uninstall");
-    expect(output).toContain("GitHub Copilot CLI: ~/.copilot/hooks/menisk.json");
-    expect(readdirSync(hooks())).toEqual(["hers.json"]);
-  });
+    test("Copilot: the copy made by an update goes with the file, and the hooks folder stays when it holds another file", async () => {
+      mkdirSync(join(home, ".copilot"));
+      await menisk("install");
+      // An earlier version wrote the line ending on exit 1: the update keeps a copy of that file.
+      writeFileSync(
+        join(hooks(), "menisk.json"),
+        JSON.stringify({
+          version: 1,
+          hooks: {
+            preToolUse: [
+              { type: "command", bash: '"$HOME/.local/bin/menisk" hook || exit 1', timeoutSec: 2 },
+            ],
+          },
+        }),
+      );
+      await menisk("install");
+      expect(readdirSync(hooks()).filter((name) => name.includes(".menisk-"))).toHaveLength(1);
+      writeFileSync(join(hooks(), "hers.json"), "{}");
+      const { output } = await menisk("uninstall");
+      expect(output).toContain("GitHub Copilot CLI: ~/.copilot/hooks/menisk.json");
+      expect(readdirSync(hooks())).toEqual(["hers.json"]);
+    });
 
-  test("Copilot: the hooks folder goes when nothing else is in it", async () => {
-    mkdirSync(join(home, ".copilot"));
-    await menisk("install");
-    await menisk("uninstall");
-    expect(readdirSync(join(home, ".copilot"))).toEqual([]);
-  });
-});
+    test("Copilot: the hooks folder goes when nothing else is in it", async () => {
+      mkdirSync(join(home, ".copilot"));
+      await menisk("install");
+      await menisk("uninstall");
+      expect(readdirSync(join(home, ".copilot"))).toEqual([]);
+    });
+  },
+);
 
-describe("no link on the way from the folder of an agent to its file", () => {
+describe.skipIf(NO_HOOK)("no link on the way from the folder of an agent to its file", () => {
   test("a hooks folder of Copilot that is a link is left alone, and so is what it points to", async () => {
     const real = join(root, "dotfiles-hooks");
     mkdirSync(real);
@@ -403,7 +409,7 @@ describe("the agents recognise what they are sent, never a flag", () => {
 
   test("each payload is read by its agent and by no other (Claude Code and Codex share theirs)", () => {
     for (const { name, call } of [...payloads, { name: "Claude Code", call: claude }]) {
-      const readers = AGENTS.filter((agent) => agent.ask(call)).map((agent) => agent.name);
+      const readers = EVERY_AGENT.filter((agent) => agent.ask(call)).map((agent) => agent.name);
       expect(readers).toEqual(name === "Claude Code" ? ["Claude Code", "Codex"] : [name]);
     }
   });
@@ -416,7 +422,7 @@ describe("the agents recognise what they are sent, never a flag", () => {
       tool_name: "Bash",
       tool_input: { command: "ls" },
     };
-    expect(AGENTS.filter((agent) => agent.ask(pascal)).map((agent) => agent.name)).toEqual([
+    expect(EVERY_AGENT.filter((agent) => agent.ask(pascal)).map((agent) => agent.name)).toEqual([
       "Claude Code",
       "Codex",
     ]);
@@ -425,7 +431,7 @@ describe("the agents recognise what they are sent, never a flag", () => {
   test("garbage, and what Cursor sends, are read by none", () => {
     const cursor = { command: "ls", cwd: "/", sandbox: false };
     for (const call of [null, 3, "x", [], {}, { command: 3 }, { tool_input: "ls" }, cursor]) {
-      expect(AGENTS.filter((agent) => agent.ask(call))).toEqual([]);
+      expect(EVERY_AGENT.filter((agent) => agent.ask(call))).toEqual([]);
     }
   });
 });
@@ -449,10 +455,10 @@ describe("a third agent is a file of agents/ and a line of its index", () => {
           : undefined,
       answer: (reason: string) => ({ no: reason }),
     };
-    expect(piped(install([], [fake]))).toContain(`${folder}/rules.json`);
+    expect(piped(install([], [fake]))).toContain(`${folder}${sep}rules.json`);
     const file = JSON.parse(readFileSync(join(folder, "rules.json"), "utf8"));
     expect(file.hooks.before[0].run).toEndWith("hook || exit 0");
-    const asked = askedBy({ "made-up": "pnpm test" }, [fake, ...AGENTS]);
+    const asked = askedBy({ "made-up": "pnpm test" }, [fake, ...EVERY_AGENT]);
     expect(asked?.question).toEqual({ command: "pnpm test", cwd: "/" });
     expect(asked?.agent.answer("why")).toEqual({ no: "why" });
     expect(askedBy({ "made-up": "ls" })).toBeUndefined();

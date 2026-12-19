@@ -15,6 +15,11 @@ export interface Agent {
   name: string;
   /** Its folder, which exists once the agent has run. */
   folder: () => string;
+  /**
+   * Its hook line runs in a shell with `sh` syntax on Windows: only Claude Code says so (Git Bash). On Windows an
+   * agent without it is not set up, since a line its shell cannot read would be an error on every command.
+   */
+  runsShOnWindows?: true;
   /** The file of the hooks, from `folder`; it may be in a folder that does not exist yet. */
   file: string;
   /** Where our hook goes in that file, and how it is written. */

@@ -8,7 +8,7 @@ Menisk weighs every heavy command of your coding agents and starts it when there
 <p align="center">
   <a href="https://github.com/MaximeCornaton/menisk/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MaximeCornaton/menisk?color=036ec5"></a>
   <a href="LICENSE"><img alt="Apache 2.0" src="https://img.shields.io/badge/licence-Apache%202.0-14213d"></a>
-  <img alt="macOS and Linux" src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux-x64%20%C2%B7%20arm64-51a2f8">
+  <img alt="macOS, Linux and Windows" src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-x64%20%C2%B7%20arm64-51a2f8">
   <br><a href="https://maximecornaton.github.io/menisk/"><b>See how it works</b></a>
 </p>
 
@@ -18,7 +18,7 @@ hook, in Claude Code, Codex, Gemini CLI and GitHub Copilot CLI, tells the agent 
 
 ## Install
 
-macOS (Apple silicon or Intel) and Linux (x64 or arm64). Nothing else is needed: no Bun, no Homebrew.
+macOS (Apple silicon or Intel), Linux (x64 or arm64) and Windows (x64). Nothing else is needed: no Bun, no Homebrew.
 
     curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh
 

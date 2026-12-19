@@ -1,4 +1,4 @@
-import type { Container } from "../../domain/container.ts";
+import type { SessionContainer } from "../../domain/container.ts";
 
 const RECHECK = 100;
 
@@ -38,7 +38,7 @@ function startedAt(reads: SessionReads, pid: number): number | undefined {
  * which never makes it a leader of this one: a leader that started at another time says the session is
  * gone. Throws `NoAnswer` when it cannot tell.
  */
-export function insideOf(reads: SessionReads, { id, born }: Container): Inside[] {
+export function insideOf(reads: SessionReads, { id, born }: SessionContainer): Inside[] {
   const leader = reads.startOf(id);
   if (leader !== undefined && leader !== born) return [];
   const places = new Map<number, Place>();
@@ -65,7 +65,7 @@ export function insideOf(reads: SessionReads, { id, born }: Container): Inside[]
 }
 
 /** The pids of its members, without its leader: the guard only watches. */
-export function membersOf(reads: SessionReads, container: Container): number[] {
+export function membersOf(reads: SessionReads, container: SessionContainer): number[] {
   return insideOf(reads, container)
     .filter(({ pid }) => pid !== container.id)
     .map(({ pid }) => pid);
@@ -81,7 +81,7 @@ export class Roster {
   readonly #seen = new Map<number, string>();
 
   /** Throws `NoAnswer` when it cannot tell. */
-  look(reads: SessionReads, container: Container): Inside[] {
+  look(reads: SessionReads, container: SessionContainer): Inside[] {
     for (const { pid } of insideOf(reads, container)) {
       const start = reads.startOf(pid);
       if (!this.#seen.has(pid) && start !== undefined) this.#seen.set(pid, start);
@@ -96,7 +96,7 @@ export class Roster {
   }
 
   /** The groups of a job, to be told a signal. Throws `NoAnswer` when it cannot tell. */
-  groups(reads: SessionReads, container: Container): number[] {
+  groups(reads: SessionReads, container: SessionContainer): number[] {
     return distinct(this.look(reads, container));
   }
 }
@@ -115,7 +115,7 @@ function distinct(inside: Inside[]): number[] {
  */
 export async function endSession(
   reads: SessionReads,
-  container: Container,
+  container: SessionContainer,
   grace: number,
   own?: number,
   roster = new Roster(),
@@ -147,6 +147,6 @@ export function signalGroups(groups: readonly number[], name: NodeJS.Signals): v
 }
 
 /** Asks every group of a job to end now, or forces them: one step of the stop of a job that nobody watches. */
-export function endGroups(reads: SessionReads, container: Container, force: boolean): void {
+export function endGroups(reads: SessionReads, container: SessionContainer, force: boolean): void {
   signalGroups(distinct(insideOf(reads, container)), force ? "SIGKILL" : "SIGTERM");
 }

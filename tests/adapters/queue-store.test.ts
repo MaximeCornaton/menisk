@@ -76,19 +76,23 @@ describe("jobs", () => {
     expect(store.add(job())).toBeGreaterThan(first);
   });
 
-  test("a deleted database is left for the new one, where no id comes again", () => {
-    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-    const onDisk = new QueueStore(join(folder, "queue.db"));
-    const add = () => onDisk.transaction(() => onDisk.add(job()));
-    const before = add();
-    rmSync(join(folder, "queue.db"));
-    expect(add).toThrow(NoAnswer);
-    const after = add();
-    expect(after).toBeGreaterThan(before);
-    expect(onDisk.transaction(() => onDisk.jobs()).map(({ id }) => id)).toEqual([after]);
-    onDisk.close();
-    rmSync(folder, { recursive: true });
-  });
+  // Windows refuses to delete a file that is open, so nobody deletes the database of a queue there.
+  test.skipIf(process.platform === "win32")(
+    "a deleted database is left for the new one, where no id comes again",
+    () => {
+      const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+      const onDisk = new QueueStore(join(folder, "queue.db"));
+      const add = () => onDisk.transaction(() => onDisk.add(job()));
+      const before = add();
+      rmSync(join(folder, "queue.db"));
+      expect(add).toThrow(NoAnswer);
+      const after = add();
+      expect(after).toBeGreaterThan(before);
+      expect(onDisk.transaction(() => onDisk.jobs()).map(({ id }) => id)).toEqual([after]);
+      onDisk.close();
+      rmSync(folder, { recursive: true });
+    },
+  );
 });
 
 test("only the last 10 runs of a task are kept", () => {
@@ -265,9 +269,12 @@ describe("the container of a job", () => {
     const file = join(folder, "queue.db");
     const own = new QueueStore(file);
     const id = own.add(job());
-    new Database(file).run(
+    const database = new Database(file);
+    database.run(
       `insert into job_container values (${id}, 'job-object', 'handle', 1, 'then', 2, 'then', 20)`,
     );
+    // Windows does not delete a folder with a file that is open.
+    database.close();
     expect(own.jobs()[0]?.container).toBeNull();
     own.close();
     rmSync(folder, { recursive: true });

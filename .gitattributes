@@ -1,0 +1,4 @@
+# The files of the repository end their lines with LF on every system: biome and the tests that compare text read them so.
+* text=auto eol=lf
+*.woff2 binary
+*.png binary

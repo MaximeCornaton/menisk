@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { onWindows } from "../../src/adapters/system.ts";
 import type { Doc } from "../../src/cli/terminal/blocks.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { DOCS } from "./fixtures.ts";
@@ -12,7 +13,9 @@ const MODES = [
 
 describe("what each command says, in every way it is shown", () => {
   for (const [name, doc] of Object.entries(DOCS)) {
-    test.each(MODES)(`${name}, %s`, (_, render) => {
+    // The help of `install` names the coding agents it sets up on this system: on Windows, Claude Code alone.
+    const one = name === "help" && onWindows ? test.skip : test;
+    one.each(MODES)(`${name}, %s`, (_, render) => {
       expect(render(doc)).toMatchSnapshot();
     });
   }

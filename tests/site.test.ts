@@ -14,7 +14,10 @@ import { addressIn, wordsIn } from "../site/text/words.ts";
 const ROOT = join(import.meta.dir, "..");
 const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8" })
   .filter((name) => /\.(ts|css|html)$/.test(name) && !name.startsWith("dist"))
-  .map((name) => ({ name, source: readFileSync(join(ROOT, "site", name), "utf8") }));
+  .map((raw) => ({
+    name: raw.replaceAll("\\", "/"),
+    source: readFileSync(join(ROOT, "site", raw), "utf8"),
+  }));
 
 describe("site", () => {
   test.each(files.filter(({ name }) => name !== "theme.css"))(
@@ -30,7 +33,7 @@ describe("site", () => {
     "$name imports only the site and the domain",
     ({ name, source }) => {
       for (const [, target = ""] of source.matchAll(/\bfrom "([^"]+)"/g)) {
-        const path = normalize(join("site", dirname(name), target));
+        const path = normalize(join("site", dirname(name), target)).replaceAll("\\", "/");
         expect(target.startsWith(".") && /^(site|src\/domain)\//.test(path)).toBe(true);
       }
     },
@@ -206,8 +209,8 @@ describe("site metadata", () => {
     const html = readFileSync(join(DIST, name), "utf8");
     const one = (pattern: RegExp) => html.match(pattern)?.[1] ?? "";
     return {
-      name,
-      folder: name.split("/")[0] ?? "",
+      name: name.replaceAll("\\", "/"),
+      folder: name.replaceAll("\\", "/").split("/")[0] ?? "",
       html,
       lang: one(/<html lang="([^"]+)"/),
       title: one(/<title>([^<]+)<\/title>/),

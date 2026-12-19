@@ -1,11 +1,12 @@
 import { closeSync, constants, openSync } from "node:fs";
 import {
   type Contained,
-  type Container,
   NoContainer,
   PROTOCOL,
   type Running,
+  type SessionContainer,
 } from "../../domain/container.ts";
+import { BYTES_PER_GB } from "../../domain/machine.ts";
 import type { Environment } from "../../domain/workers.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { within } from "../within.ts";
@@ -21,14 +22,13 @@ const READY_WAIT = 10_000;
  * the guard by `exec`, so the process is the same.
  */
 const WITHOUT_THE_JOB_STREAMS = 'exec "$@" 4>&1 5>&2 >/dev/null 2>&1';
-const BYTES_PER_GB = 1024 ** 3;
 
 export interface PosixReads extends SessionReads {
   memoryOf(pid: number): number;
 }
 
 /** GB that the members of a job need, the guard apart. */
-export function memoryOfMembers(reads: PosixReads, container: Container): number {
+export function memoryOfMembers(reads: PosixReads, container: SessionContainer): number {
   return (
     membersOf(reads, container).reduce((sum, pid) => sum + reads.memoryOf(pid), 0) / BYTES_PER_GB
   );
@@ -102,7 +102,7 @@ export async function startInSession(
     guard.kill("SIGKILL");
     throw new NoContainer("its guard did not answer, this program was probably replaced");
   }
-  const container: Container = { kind: "session", id: guard.pid, born };
+  const container: SessionContainer = { kind: "session", id: guard.pid, born };
   const report = reportOf(channel);
 
   // What the signals reach: the first one forwarded may end a shell, so what the job holds is noted just

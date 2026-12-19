@@ -1,8 +1,12 @@
 import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { BYTES_PER_GB } from "../../domain/machine.ts";
+import type { Room } from "../../domain/room.ts";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
+import { ending } from "../posix/end.ts";
+import { lowered } from "../posix/priority.ts";
 import type { Place } from "../posix/sessions.ts";
 import {
   hasEnded,
@@ -17,11 +21,9 @@ import {
   parseStat,
   parseStatus,
   pressureOf,
-  type Room,
   roomOfCgroup,
 } from "./parse.ts";
 
-const BYTES_PER_GB = 1024 ** 3;
 const CGROUP = "/sys/fs/cgroup";
 const CPUS = "/sys/devices/system/cpu";
 const NO_LIMIT = Number.POSITIVE_INFINITY;
@@ -134,6 +136,8 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     parentOf: (pid) => alive(pid)?.parent,
     startOf,
     containers: posixContainers({ pids, startOf, memoryOf, placeOf }),
+    lowered,
+    end: ending(startOf),
     pathOf(pid) {
       try {
         // A program replaced on disk while it runs is still the same one.
