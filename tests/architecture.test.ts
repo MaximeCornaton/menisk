@@ -245,6 +245,15 @@ describe("architecture", () => {
     expect(source).not.toMatch(/process\.platform/);
   });
 
+  // The system a program runs on is a choice of an adapter: the domain, the application and the screens ask a
+  // port (System, Dialect) and never branch on it. `installer.ts` and `program-home.ts` are adapters.
+  test.each(files.filter(({ name }) => !name.startsWith("adapters/")))(
+    "$name does not branch on the system",
+    ({ source }) => {
+      expect(source).not.toMatch(/\bonWindows\b|\bplatform\b\s*===/);
+    },
+  );
+
   // A list of words that must never appear here; the list is on the machine of whoever keeps it.
   test("no word of the private list appears", async () => {
     const list = join(homedir(), ".menisk", "private-words.txt");

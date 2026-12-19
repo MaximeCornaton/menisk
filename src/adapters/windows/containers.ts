@@ -3,19 +3,19 @@ import {
   type Container,
   type Containers,
   type JobContainer,
+  NOT_FOUND,
   NoContainer,
   type Running,
 } from "../../domain/container.ts";
+import { BYTES_PER_GB } from "../../domain/machine.ts";
 import type { ProcessIdentity } from "../../domain/processes.ts";
 import type { Environment } from "../../domain/workers.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { Job } from "./job.ts";
 
-const BYTES_PER_GB = 1024 ** 3;
 /** Milliseconds between two looks at what is left of a job being ended. */
 const RECHECK = 50;
 /** The status a shell gives for a command that does not exist. */
-const NOT_FOUND = 127;
 
 export interface WindowsReads {
   startOf(pid: number): string | undefined;

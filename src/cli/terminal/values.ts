@@ -2,8 +2,8 @@
  * The one home of every unit and every number format. A value is written the same wherever it appears:
  * for a person (spaces, thousands separators) and for a pipe (compact, nothing to split on but the line).
  */
-import { onWindows } from "../../adapters/system.ts";
-import { below } from "../../domain/folder.ts";
+import { basename, dirname } from "node:path";
+import { dialect } from "../../adapters/system.ts";
 import type { Block, Doc, Inline, Kind, Value } from "./blocks.ts";
 
 export type Mode = "person" | "pipe";
@@ -134,7 +134,7 @@ export const inline = (parts: Inline, mode: Mode, context: Context): string =>
 /** A path under the home as people write it: ~/.local/bin/menisk. */
 function tilde(path: string, home: string): string {
   if (home === "/" || home === "") return path;
-  const rest = below(path, home, onWindows);
+  const rest = dialect.below(path, home);
   return rest === undefined ? path : `~${rest}`;
 }
 
@@ -167,13 +167,15 @@ export function projectNames(doc: Doc): (folder: string) => string {
   );
   const named = new Map<string, number>();
   for (const folder of folders) {
-    const name = folder.split("/").pop() ?? folder;
+    const name = basename(folder);
     named.set(name, (named.get(name) ?? 0) + 1);
   }
   return (folder) => {
-    const parts = folder.split("/");
-    const name = parts.pop() ?? folder;
-    return (named.get(name) ?? 0) > 1 && parts.length > 0 ? `${parts.pop()}/${name}` : name;
+    const name = basename(folder);
+    const parent = basename(dirname(folder));
+    return (named.get(name) ?? 0) > 1 && parent !== "" && dirname(folder) !== folder
+      ? `${parent}/${name}`
+      : name;
   };
 }
 

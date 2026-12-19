@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { realpathSync } from "node:fs";
 import { basename } from "node:path";
+import { niced } from "../../src/adapters/posix/priority.ts";
 import {
   identityOf,
   memoryOf,
   namedProcesses,
-  niced,
   processes,
   startTimes,
   stopTree,

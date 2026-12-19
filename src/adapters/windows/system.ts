@@ -1,3 +1,4 @@
+import { BYTES_PER_GB } from "../../domain/machine.ts";
 import { pressureOfRoom, worstOf } from "../../domain/room.ts";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer } from "../no-answer.ts";
@@ -16,7 +17,6 @@ import {
 
 /** Stands for the start of a process that lives and is not ours to open: it names it as long as it lives. */
 const DENIED = "denied";
-const BYTES_PER_GB = 1024 ** 3;
 
 // A process that Windows will not open (an elevated command) lives: read as ended, its place would be freed.
 const startOf = (pid: number) =>
@@ -29,6 +29,8 @@ export const windows: System = {
   pathOf: (pid) => programName(pathOf(pid)),
   memoryOf: privateBytesOf,
   containers: windowsContainers({ startOf, memoryOf: privateBytesOf }),
+  // Windows has no priority that Menisk asks for: the command runs at its own.
+  lowered: (command) => [...command],
   hardware() {
     const { records, used } = coreRecords();
     const cores = coresOf(records, used);

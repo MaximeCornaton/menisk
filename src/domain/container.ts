@@ -122,3 +122,6 @@ export interface Containers {
    */
   guard?(protocol: number, command: readonly string[]): Promise<number>;
 }
+
+/** The status a shell gives a command it cannot find, and so does every container that cannot start one. */
+export const NOT_FOUND = 127;

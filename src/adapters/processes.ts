@@ -1,13 +1,13 @@
-import type { Container, Running } from "../domain/container.ts";
+import { type Container, NOT_FOUND, type Running } from "../domain/container.ts";
+import { BYTES_PER_GB } from "../domain/machine.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { descendantsOf } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
-import { onWindows, system } from "./system.ts";
+import { system } from "./system.ts";
 
 const RECHECK = 200;
-const BYTES_PER_GB = 1024 ** 3;
 
 /** Every process that lives. */
 export function processes(): Process[] {
@@ -66,13 +66,13 @@ export type Launched = Pick<Bun.Subprocess, "pid" | "exited" | "unref"> & { said
 export function launch(command: readonly string[], env: Environment): Launched {
   let child: Launched;
   try {
-    child = Bun.spawn(lowered(command), { stdio: ["inherit", "inherit", "inherit"], env });
+    child = Bun.spawn(system.lowered(command), { stdio: ["inherit", "inherit", "inherit"], env });
   } catch (error) {
     if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
     // No process: its pid belongs to nobody, so that nothing is measured nor stopped under it.
     child = {
       pid: -1,
-      exited: Promise.resolve(127),
+      exited: Promise.resolve(NOT_FOUND),
       unref: () => {},
       said: `${command.at(0) ?? ""}: command not found`,
     };
@@ -111,7 +111,7 @@ export function membersOf(container: Container, wrapper: ProcessIdentity): numbe
 
 /** Starts a command in a container of its own, below the screen in priority. */
 export function startInContainer(command: readonly string[], env: Environment) {
-  return system.containers.start(lowered(command), env);
+  return system.containers.start(system.lowered(command), env);
 }
 
 /** Whether this program has a controlling terminal, which keeps the way v0.2.0 reached its commands. */
@@ -137,15 +137,6 @@ export function enterContainers(): void {
 /** What runs last in `menisk run` on every way out: see `Containers.leave`. */
 export function leaveContainers(): void {
   system.containers.leave();
-}
-
-/** Below the screen in priority: with `nice` where there is one. Windows has none Menisk asks for. */
-const lowered = (command: readonly string[]): string[] =>
-  niced(command, onWindows ? null : Bun.which("nice"));
-
-/** Without a `nice` in the path (a minimal image) the command runs at its own priority: it still runs. */
-export function niced(command: readonly string[], nice: string | null): string[] {
-  return nice ? [nice, "-n", "10", ...command] : [...command];
 }
 
 /**

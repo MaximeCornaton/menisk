@@ -53,3 +53,6 @@ export function capacityOf({ memory, cores }: Hardware): Capacity {
     workers: Math.max(1, threads - 1),
   };
 }
+
+/** Bytes in a gigabyte, the unit every memory of the program is told in. */
+export const BYTES_PER_GB = 1024 ** 3;

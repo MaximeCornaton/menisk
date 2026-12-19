@@ -1,5 +1,5 @@
 import { fstatSync } from "node:fs";
-import { GUARD_GRACE, PROTOCOL, type SessionContainer } from "../../domain/container.ts";
+import { GUARD_GRACE, NOT_FOUND, PROTOCOL, type SessionContainer } from "../../domain/container.ts";
 import { Channel } from "./channel.ts";
 import { endSession, type SessionReads } from "./sessions.ts";
 
@@ -13,7 +13,6 @@ const CHANNEL = 3;
 export const JOB_OUTPUT = 4;
 export const JOB_ERRORS = 5;
 /** What a shell says of a command it cannot start, and what this process says of a protocol it does not speak. */
-const NOT_FOUND = 127;
 const OTHER_PROTOCOL = 2;
 const WRAPPER_GONE = 143;
 
