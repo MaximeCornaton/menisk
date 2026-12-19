@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AGENTS } from "../../src/adapters/agents/index.ts";
-import { descendantsOf } from "../../src/domain/processes.ts";
+import { descendantsOf, Seen } from "../../src/domain/processes.ts";
 import { sessionOf } from "../../src/domain/session.ts";
 
 const isAgent = (path: string) => AGENTS.some((agent) => agent.processes.test(path));
@@ -79,5 +79,32 @@ describe("the process of each agent, by the name of its program (from the docume
     ]) {
       expect(sessionOf(under(path), 7, isAgent)).toBe(7);
     }
+  });
+});
+
+describe("Seen", () => {
+  const starts = new Map([
+    [1, "a"],
+    [2, "b"],
+  ]);
+  const startOf = (pid: number) => starts.get(pid);
+
+  test("keeps what it saw when it is no longer found", () => {
+    const seen = new Seen();
+    expect(seen.look([1, 2], startOf)).toEqual([1, 2]);
+    expect(seen.look([], startOf)).toEqual([1, 2]);
+  });
+
+  test("drops a process that ended, or whose pid another process has now", () => {
+    const seen = new Seen();
+    seen.look([1, 2], startOf);
+    starts.set(1, "other");
+    starts.delete(2);
+    expect(seen.look([], startOf)).toEqual([]);
+  });
+
+  test("never remembers a process whose start cannot be read", () => {
+    const seen = new Seen();
+    expect(seen.look([9], startOf)).toEqual([]);
   });
 });

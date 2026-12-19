@@ -1,4 +1,5 @@
 import type { Container } from "../../domain/container.ts";
+import { Seen } from "../../domain/processes.ts";
 
 const RECHECK = 100;
 
@@ -78,19 +79,16 @@ export function membersOf(reads: SessionReads, container: Container): number[] {
  * not signalled.
  */
 export class Roster {
-  readonly #seen = new Map<number, string>();
+  readonly #seen = new Seen();
 
   /** Throws `NoAnswer` when it cannot tell. */
   look(reads: SessionReads, container: Container): Inside[] {
-    for (const { pid } of insideOf(reads, container)) {
-      const start = reads.startOf(pid);
-      if (!this.#seen.has(pid) && start !== undefined) this.#seen.set(pid, start);
-    }
+    const found = insideOf(reads, container).map(({ pid }) => pid);
     const here: Inside[] = [];
-    for (const [pid, start] of this.#seen) {
-      const place = reads.startOf(pid) === start ? reads.placeOf(pid) : undefined;
+    for (const pid of this.#seen.look(found, reads.startOf)) {
+      const place = reads.placeOf(pid);
       if (place) here.push({ pid, group: place.group });
-      else this.#seen.delete(pid);
+      else this.#seen.forget(pid);
     }
     return here;
   }
