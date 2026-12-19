@@ -1,5 +1,6 @@
 /**
- * What `menisk run` does on Windows, in the order that matters, and the same with a process started first.
+ * What `menisk run` does on Windows, in the order that matters, and the same with a process started first:
+ * the wrapper makes its job, starts a command, which starts what will survive it, and ends normally.
  * Run by tests/adapters/windows-join-order.test.ts: its first argument is the order, its second a file for the pid.
  */
 import { writeFileSync } from "node:fs";
@@ -11,9 +12,17 @@ const [order, out = ""] = Bun.argv.slice(2);
 if (order === "spawn-first") await Bun.spawn(["cmd", "/c", "exit 0"]).exited;
 const job = Job.create(`Local\\menisk-order-${crypto.randomUUID()}`);
 if (!(job?.killOnClose(true) && job.join())) throw new Error("no job");
-const survivor = Bun.spawn(bun(WAIT), { stdout: "ignore", stdin: "ignore" });
-survivor.unref();
-writeFileSync(out, String(survivor.pid));
+// The command starts the process that is left behind, writes its pid and ends.
+const command = Bun.spawn(
+  bun(
+    `const left = Bun.spawn(${JSON.stringify(bun(WAIT))}, { stdout: "ignore", stdin: "ignore" });
+     left.unref();
+     require("node:fs").writeFileSync(${JSON.stringify(out)}, String(left.pid));`,
+  ),
+  { stdout: "ignore", stdin: "ignore" },
+);
+await command.exited;
 // A normal end of `menisk run`: what the command left behind lives.
 job.killOnClose(false);
+writeFileSync(`${out}.ended`, "");
 process.exit(0);

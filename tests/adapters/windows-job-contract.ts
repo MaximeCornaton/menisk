@@ -29,7 +29,7 @@ const bystander = Bun.spawn(bun(WAIT), { stdout: "ignore" });
 
 try {
   // An unknown command is a 127 that the wrapper can print, and no container is lost with it.
-  assert.throws(() => containers.start(["x"], {}), NoContainer, "a start before enter has no job");
+  await assert.rejects(containers.start(["x"], {}), NoContainer, "a start before enter has no job");
 
   containers.enter();
   containers.enter();
