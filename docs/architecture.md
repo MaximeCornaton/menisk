@@ -63,8 +63,8 @@ A command goes through six steps. The rest of this section is the detail of each
   stopped on request is not counted. A command of Menisk itself (`menisk status`, not `menisk run`) has a
   rule of its own, small, so that it never waits behind real work.
 - What only looks at the queue (the hook with its refusal, and `menisk explain`) reads the past runs through one
-  function, `pastRuns` in `src/cli/past-runs.ts`: the database is opened to read only, creates nothing and is waited
-  for 50 ms. A `QueueStore` is for what decides or writes, and `tests/architecture.test.ts` checks that
+  function, `pastRuns` in `src/cli/past-runs.ts`: the database is opened to read only and creates nothing. The caller
+  says how long it waits for a writer: 50 ms for the hook, 5 s for `explain`, and past that the queue is busy, in a sentence. A `QueueStore` is for what decides or writes, and `tests/architecture.test.ts` checks that
   neither the hook nor `explain` can reach one.
 - Memory is measured. The wrapper reads the memory of the process tree of its command at once, then
   every 250 ms. It counts what was compressed or swapped; the resident size does not, and

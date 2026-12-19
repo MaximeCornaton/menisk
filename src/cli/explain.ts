@@ -3,7 +3,7 @@ import { type Explanation, explainCommand } from "../app/explain-command.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineRules, rulesNotice } from "./machine-rules.ts";
-import { pastRuns } from "./past-runs.ts";
+import { PERSON_WAIT, pastRuns } from "./past-runs.ts";
 import { b, type Doc, type Report, v } from "./terminal/blocks.ts";
 import { UsageError } from "./usage-error.ts";
 
@@ -18,7 +18,13 @@ export async function explain(args: string[]): Promise<Report> {
   const { options, command } = splitCommand(args);
   if (options.length > 0) throw new UsageError("explain takes no option");
   const { rules } = machineRules();
-  const explanation = await explainCommand(command, process.cwd(), rules, pastRuns, readCapacity());
+  const explanation = await explainCommand(
+    command,
+    process.cwd(),
+    rules,
+    pastRuns(PERSON_WAIT),
+    readCapacity(),
+  );
   const notice = rulesNotice();
   return { doc: [...explainDoc(command.join(" "), explanation), ...(notice ? [notice] : [])] };
 }

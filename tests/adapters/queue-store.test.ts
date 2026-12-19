@@ -93,14 +93,16 @@ test("only the last 10 runs of a task are kept", () => {
 test("the hook reads the runs of a task without creating the queue nor waiting for it", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
-  expect(readRuns(path, "tests")).toEqual([]);
+  expect(readRuns(path, "tests", 50)).toEqual([]);
   expect(existsSync(path)).toBe(false);
 
   const onDisk = new QueueStore(path);
   onDisk.saveRun("tests", { peak: 2, passed: true });
-  expect(readRuns(path, "tests")).toEqual([{ peak: 2, passed: true }]);
+  expect(readRuns(path, "tests", 50)).toEqual([{ peak: 2, passed: true }]);
   const asked = performance.now();
-  onDisk.transaction(() => expect(() => readRuns(path, "tests")).toThrow("database is locked"));
+  onDisk.transaction(() =>
+    expect(() => readRuns(path, "tests", 50)).toThrow("the queue is busy, try again in a moment"),
+  );
   expect(performance.now() - asked).toBeLessThan(1000);
   onDisk.close();
   rmSync(folder, { recursive: true });

@@ -3,7 +3,7 @@ import { type HeavyCommand, heavyCommands } from "../app/heavy-commands.ts";
 import { isRefused } from "../domain/rule.ts";
 import type { SimpleCommand } from "../domain/shell-line.ts";
 import { machineRules } from "./machine-rules.ts";
-import { pastRuns } from "./past-runs.ts";
+import { HOOK_WAIT, pastRuns } from "./past-runs.ts";
 import { v } from "./terminal/blocks.ts";
 import { forAgent } from "./terminal/terminal.ts";
 
@@ -13,7 +13,7 @@ const SHOWN = 60;
 /** What an agent must do of the commands the queue must run, undefined when there is none. */
 export async function refusalOf(commands: readonly SimpleCommand[]): Promise<string | undefined> {
   const { rules, caller } = machineRules();
-  const heavy = await heavyCommands(commands, rules, pastRuns, readCapacity());
+  const heavy = await heavyCommands(commands, rules, pastRuns(HOOK_WAIT), readCapacity());
   return heavy.map((command) => render(command, caller)).join("\n") || undefined;
 }
 

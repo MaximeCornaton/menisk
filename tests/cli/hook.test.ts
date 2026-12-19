@@ -94,6 +94,24 @@ describe("the hook writes nothing", () => {
     // A write would have waited for the lock for seconds.
     expect(Date.now() - started).toBeLessThan(4_000);
   });
+
+  test("and one it cannot read in time fails in a sentence, at once, for a line that lets the command pass", async () => {
+    const db = new Database(queue);
+    db.run("begin exclusive");
+    const started = Date.now();
+    try {
+      const told = await hook(call("npx tsc"));
+      expect(told).toEqual({
+        output: "",
+        errors: "menisk: the queue is busy, try again in a moment\n",
+        code: 1,
+      });
+    } finally {
+      db.run("rollback");
+      db.close();
+    }
+    expect(Date.now() - started).toBeLessThan(4_000);
+  });
 });
 
 test("nice and timeout do not hide it, and are left out of the answer", async () => {

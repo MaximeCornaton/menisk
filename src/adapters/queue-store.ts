@@ -473,18 +473,20 @@ export class QueueStore {
 }
 
 /**
- * The last runs of a task, for who must not wait: it fails when the queue is busy. No file is no
- * history, as on a new machine where nothing has run yet: the first `menisk run` makes it.
+ * The last runs of a task, for who only looks: it waits `wait` milliseconds for a writer at most, then
+ * says the queue is busy. No file is no history, as on a new machine where nothing has run yet: the
+ * first `menisk run` makes it.
  */
-export function readRuns(path: string, task: string): Run[] {
+export function readRuns(path: string, task: string, wait: number): Run[] {
   if (!existsSync(path)) {
     refuseUnwritable(path);
     return [];
   }
-  const db = readDatabase(path);
+  const db = readDatabase(path, wait);
   try {
     return runsIn(db, task);
   } catch (error) {
+    if (isBusy(error)) throw new Busy("the queue is busy, try again in a moment", { cause: error });
     throw asUnsupported(error);
   } finally {
     db.close();
