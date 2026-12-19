@@ -63,6 +63,10 @@ A command goes through six steps. The rest of this section is the detail of each
   light command as enough was replayed on 17 Dec 2026 and does not pay: 2% less total wait at 16 GB, three times more runs above their estimate. A job
   stopped on request is not counted. A command of Menisk itself (`menisk status`, not `menisk run`) has a
   rule of its own, small, so that it never waits behind real work.
+- What only looks at the queue (the hook with its refusal, and `menisk explain`) reads the past runs through one
+  function, `pastRuns` in `src/cli/past-runs.ts`: the database is opened to read only and creates nothing. The caller
+  says how long it waits for a writer: 50 ms for the hook, 5 s for `explain`, and past that the queue is busy, in a sentence. A `QueueStore` is for what decides or writes, and `tests/architecture.test.ts` checks that
+  neither the hook nor `explain` can reach one.
 - Memory is measured. The wrapper reads the memory of the process tree of its command at once, then
   every 250 ms. It counts what was compressed or swapped; the resident size does not, and
   showed 0.3 GB for a type-check that needed 4 on a full machine.
@@ -296,7 +300,11 @@ of `System`).
   ended. A guard that exits with no report (killed alone) is "unwatched": the wrapper, alive, stops the
   session by its members and says so, and nothing is counted as passed or failed.
 - When the wrapper asks to stop (time limit, signal), it first gives the signal it received to the group of the
-  command, then runs the TERM, grace, KILL ladder on every group of every member. The members seen are kept from
+  command, except a TERM, which the ladder gives (`forwardedBefore`: in a container the command hears a TERM
+  once, and a program that force-quits on a second one is not forced; at a terminal the wrapper never forwarded, so it
+  was once already), then runs the TERM, grace, KILL ladder on every group
+  of every member. "Once" is per `menisk run`: a job that holds another `menisk run` has its inner command
+  stopped by both. The members seen are kept from
   one look to the next (`Roster`, by pid and start) because the first TERM may end the shell that started
   them; their group is read again before each signal. If the processes cannot be listed (`NoAnswer`) the
   wrapper says so in one line and stops the group of the command only.

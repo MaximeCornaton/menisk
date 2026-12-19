@@ -5,6 +5,8 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - On a Mac under about 5.3 GB of memory, `menisk status`, one-file tests and biome are small jobs again; before, the hook queued them behind large ones.
+- A TERM given to `menisk run` for a job in a container reaches its command once, where it reached it twice, so a program that force-quits on a second TERM is no longer forced. At a terminal it was already once. It is counted per `menisk run`: a command that runs another `menisk run` is stopped by each one.
+- `menisk explain` only reads, as its help says: it no longer creates `~/.menisk/queue.db`. If another process holds the queue for more than 5 seconds it says so in one sentence. A `queue.db` with no table of runs (empty, or not made by Menisk) is no history for the hook and for `explain`, instead of an error that let heavy commands pass.
 - `menisk tokens` counts no negative token: a transcript line whose 1-hour cache write is larger than its total, or whose count is negative or infinite, is read as 0 for that count.
 - A rule of `rules.json` with an infinite cost (`1e999`) is refused with a message, as `--cost` already did; before, it queued its command for ever.
 - Every job that fits starts as soon as it asks. Before, only the next one of each lane could, so small commands

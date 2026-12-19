@@ -46,14 +46,14 @@ function unusable(error: unknown): boolean {
   );
 }
 
-/** Opens it to read only: the file must exist, and nobody waits long for an answer. */
-export function readDatabase(path: string): Database {
+/** Opens it to read only: the file must exist, and it waits `wait` milliseconds for a writer at most. */
+export function readDatabase(path: string, wait: number): Database {
   try {
     // A folder that cannot be written is one where no job can be queued: nothing to read there.
     accessSync(dirname(path), constants.W_OK);
     accessSync(path, constants.W_OK);
     const db = new Database(path, { readonly: true, strict: true });
-    db.run("pragma busy_timeout = 50");
+    db.run(`pragma busy_timeout = ${Math.trunc(wait)}`);
     return db;
   } catch (error) {
     throw asUnsupported(error);
