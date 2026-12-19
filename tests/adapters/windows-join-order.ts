@@ -16,11 +16,11 @@ if (!(job?.killOnClose(true) && job.join())) throw new Error("no job");
 // not is closed by the job that Bun makes in the command for its own children, whatever Menisk does.
 const command = Bun.spawn(
   bun(
-    `const left = Bun.spawn(${JSON.stringify(bun(WAIT))}, { stdout: "ignore", stdin: "ignore", detached: true });
+    `const left = Bun.spawn(${JSON.stringify(bun(WAIT))}, { stdout: "ignore", stderr: "ignore", stdin: "ignore", detached: true });
      left.unref();
      require("node:fs").writeFileSync(${JSON.stringify(out)}, String(left.pid));`,
   ),
-  { stdout: "ignore", stdin: "ignore" },
+  { stdout: "ignore", stderr: "ignore", stdin: "ignore" },
 );
 await command.exited;
 // A normal end of `menisk run`: what the command left behind lives.

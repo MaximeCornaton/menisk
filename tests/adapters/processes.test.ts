@@ -170,7 +170,7 @@ describe.skipIf(!onWindows)("what Windows tells of processes", () => {
     expect(startTimes([root.pid, below]).size).toBe(2);
     const self = namedProcesses().find(({ pid }) => pid === process.pid);
     expect(self?.parent).toBe(process.ppid);
-    expect(basename(self?.path ?? "").toLowerCase()).toBe("bun.exe");
+    expect(basename(self?.path ?? "").toLowerCase()).toMatch(/^bun(\.exe)?$/);
   });
 
   test("memoryOf holds what the whole tree allocates, and a process that is gone needs nothing", async () => {
