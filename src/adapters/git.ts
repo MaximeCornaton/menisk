@@ -1,7 +1,6 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { Place } from "../domain/rule.ts";
-import type { Location } from "../domain/task.ts";
+import type { Where } from "../domain/rule.ts";
 import { NoAnswer } from "./no-answer.ts";
 
 /** Above this, reading the files costs more than it saves. */
@@ -11,10 +10,9 @@ const COMMIT = "# branch.oid ";
 const NO_COMMIT = "(initial)";
 
 /** The folder a command runs in. */
-export interface Folder extends Location {
+export interface Folder extends Where {
   /** The top of its worktree, undefined outside of a repository. */
   top: string | undefined;
-  place: Place;
 }
 
 /** What a check says something about: a command, on one state of the files. */

@@ -505,6 +505,10 @@ export const architecture: Doc = {
               term: "`repositoryHas`",
               text: "Facultatif. S’applique seulement dans un dépôt dont le dossier racine contient ce chemin.",
             },
+            {
+              term: "`folder`",
+              text: "Facultatif. S’applique seulement dans un dépôt, dans un dossier correspondant à cette expression. Le dossier est relatif à la racine du dépôt, avec une barre finale, et vide à la racine : `^(apps/a/)?$` est la racine et `apps/a`.",
+            },
             { term: "`cost`", text: "Des Go, tant que la commande n’a pas été assez mesurée." },
             {
               term: "`timeout`",

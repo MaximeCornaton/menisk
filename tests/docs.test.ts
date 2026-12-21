@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { PAGES } from "../site/pages.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import type { Block } from "../site/text/docs/types.ts";
+import { RULE_FIELDS } from "../src/adapters/rules-file.ts";
 import { HELP_GROUPS, help } from "../src/cli/help.ts";
 import { atTerminal, piped } from "./terminal.ts";
 
@@ -124,7 +125,7 @@ describe("docs", () => {
     const table =
       (read("docs/architecture.md").split("### A rule of")[1] ?? "").split("\n#")[0] ?? "";
     const fields = [...table.matchAll(/^\| `([a-zA-Z]+)`\s*\|/gm)].map((one) => one[1] ?? "");
-    expect(fields.length).toBe(9);
+    expect(fields.toSorted()).toEqual(RULE_FIELDS.toSorted());
     const agents = [...read("docs/usage.md").matchAll(/^\| [^|]+\| `([^`]+)`\s*\|/gm)].map(
       (one) => one[1] ?? "",
     );

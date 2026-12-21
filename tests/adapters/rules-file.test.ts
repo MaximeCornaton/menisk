@@ -16,10 +16,22 @@ const parse = (...rules: unknown[]) => parseRules(JSON.stringify({ rules }));
 
 describe("parseRules", () => {
   test("reads every field", () => {
-    const full = { ...RULE, onlyFiles: "x$", repositoryHas: "apps/a", refused: "always" };
+    const full = {
+      ...RULE,
+      onlyFiles: "x$",
+      repositoryHas: "apps/a",
+      folder: "^(apps/a/)?$",
+      refused: "always",
+    };
     expect(parse(RULE, full).rules).toEqual([
       { ...RULE, match: /^tsc/ },
-      { ...full, match: /^tsc/, onlyFiles: /x$/, refused: "always" },
+      {
+        ...full,
+        match: /^tsc/,
+        onlyFiles: /x$/,
+        folder: new RegExp(full.folder),
+        refused: "always",
+      },
     ]);
   });
 
@@ -30,12 +42,37 @@ describe("parseRules", () => {
     ['rule 1: "cached" must be true or false', { ...RULE, cached: undefined }],
     ['rule 1: "match" must be a regular expression', { ...RULE, match: "(" }],
     ['rule 1: "onlyFiles" must be a regular expression', { ...RULE, onlyFiles: "" }],
+    ['rule 1: "folder" must be a regular expression', { ...RULE, folder: "(" }],
+    ['rule 1: "folder" must be a regular expression', { ...RULE, folder: "" }],
     ['rule 1: "why" must be a text', { ...RULE, why: "" }],
     ['rule 1: "refused" must be always or unless-allowed', { ...RULE, refused: true }],
     ['rule 1: "time" is not a field of a rule', { ...RULE, time: 3 }],
     ["rule 1: must be an object", "tsc"],
   ])("%s", (message, rule) => {
     expect(() => parse(rule)).toThrow(message);
+  });
+
+  test("every field that must be a regular expression becomes one, by one path", () => {
+    const full = {
+      ...RULE,
+      onlyFiles: "x$",
+      repositoryHas: "apps/a",
+      folder: "a/$",
+      refused: "always",
+    };
+    const parsed = new Map(Object.entries(parse(full).rules[0] ?? {}));
+    const refusesAPattern = (name: string) => {
+      try {
+        parse({ ...full, [name]: "(" });
+        return false;
+      } catch (error) {
+        return String(error).includes("must be a regular expression");
+      }
+    };
+    const patterns = Object.keys(full).filter(refusesAPattern);
+    expect(patterns).toContain("folder");
+    for (const name of Object.keys(full))
+      expect(parsed.get(name) instanceof RegExp).toBe(patterns.includes(name));
   });
 
   test("what the machine puts before a command, menisk run when the file does not say", () => {

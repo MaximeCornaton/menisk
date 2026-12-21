@@ -18,7 +18,7 @@ export async function knownCommand(
   rules: readonly Rule[],
 ): Promise<KnownCommand> {
   const folder = await readFolder(path);
-  const rule = ruleFor(command, rules, folder.place);
+  const rule = ruleFor(command, rules, folder);
   return {
     rule,
     task: taskOf(command, folder),

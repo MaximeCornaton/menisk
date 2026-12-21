@@ -499,6 +499,10 @@ export const architecture: Doc = {
               term: "`repositoryHas`",
               text: "Optional. Applies only in a repository whose top folder holds this path.",
             },
+            {
+              term: "`folder`",
+              text: "Optional. Applies only inside a repository, in a folder matching this expression. The folder is relative to the top of the repository, with a trailing slash, and empty at the top: `^(apps/a/)?$` is the top and `apps/a`.",
+            },
             { term: "`cost`", text: "GB, until the command has been measured enough." },
             {
               term: "`timeout`",

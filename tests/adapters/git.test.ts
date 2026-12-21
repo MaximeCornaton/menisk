@@ -138,6 +138,10 @@ describe("readFolder", () => {
     rmSync(other, { recursive: true });
   });
 
+  test("the top of a repository is the empty folder", async () => {
+    expect((await readFolder(root)).folder).toBe("");
+  });
+
   test("outside of a repository, the folder is all there is", async () => {
     expect(await readFolder(tmpdir())).toMatchObject({
       top: undefined,

@@ -317,6 +317,10 @@ export const usage: Doc = {
               text: "Facultatif. S’applique seulement dans un dépôt dont le dossier racine contient ce chemin.",
             },
             {
+              term: "`folder`",
+              text: "Facultatif. S’applique seulement dans un dépôt, dans un dossier correspondant à cette expression. Le dossier est relatif à la racine du dépôt, avec une barre finale, et vide à la racine : `^(apps/a/)?$` est la racine et `apps/a`.",
+            },
+            {
               term: "`refused`",
               text: "Facultatif. `unless-allowed` (`--allow-refused` la lance) ou `always`.",
             },

@@ -33,6 +33,7 @@ const FIELDS: Record<keyof Rule, { check: Check; expected: string; optional?: tr
   match: PATTERN,
   onlyFiles: { ...PATTERN, optional: true },
   repositoryHas: { ...TEXT, optional: true },
+  folder: { ...PATTERN, optional: true },
   cost: POSITIVE,
   timeout: { check: isTimeout, expected: `minutes, up to ${LONGEST_TIMEOUT}` },
   cached: { check: oneOf([true, false]), expected: "true or false" },
@@ -62,22 +63,32 @@ export function parseRules(content: string, fallback = CALLER): MachineRules {
   const { caller = fallback } = file;
   if (typeof caller !== "string" || caller === "") throw new Error('"caller" must be a text');
   const rules = file.rules.map((rule: unknown, index) => {
-    const problem = problemOf(rule);
-    if (problem) throw new Error(`rule ${index + 1}: ${problem}`);
-    return ruleOf(rule as RawRule);
+    const written = isObject(rule) ? rule : undefined;
+    const problem = written ? problemOf(written) : "must be an object";
+    if (problem || !written) throw new Error(`rule ${index + 1}: ${problem}`);
+    return ruleOf(written);
   });
   return { rules, caller };
 }
 
-type RawRule = Omit<Rule, "match" | "onlyFiles"> & { match: string; onlyFiles?: string };
+/** Every field of a rule, for the docs that must name them all. */
+export const RULE_FIELDS = Object.keys(FIELDS);
 
-function ruleOf({ match, onlyFiles, ...rest }: RawRule): Rule {
-  const rule = { ...rest, match: new RegExp(match) };
-  return onlyFiles === undefined ? rule : { ...rule, onlyFiles: new RegExp(onlyFiles) };
+/** The fields written as a regular expression: said once, by the field table. */
+const PATTERN_FIELDS = Object.entries(FIELDS)
+  .filter(([, { check }]) => check === PATTERN.check)
+  .map(([name]) => name);
+
+/** A rule that `problemOf` passed: its fields as written, except the patterns, which become expressions. */
+function ruleOf(written: Record<string, unknown>): Rule {
+  const fields = Object.entries(written).map(([name, value]) => [
+    name,
+    PATTERN_FIELDS.includes(name) ? new RegExp(String(value)) : value,
+  ]);
+  return Object.fromEntries(fields) as Rule;
 }
 
-function problemOf(rule: unknown): string | undefined {
-  if (!isObject(rule)) return "must be an object";
+function problemOf(rule: Record<string, unknown>): string | undefined {
   const unknown = Object.keys(rule).find((name) => !Object.hasOwn(FIELDS, name));
   if (unknown) return `"${unknown}" is not a field of a rule`;
   for (const [name, { check, expected, optional }] of Object.entries(FIELDS)) {
