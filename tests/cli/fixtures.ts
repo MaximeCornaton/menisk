@@ -27,12 +27,7 @@ export const job = (pid: number, session: number, line: string, folder: string) 
 });
 
 export const busy: QueueStatus = {
-  capacity: {
-    large: { jobs: 2, memory: 10 },
-    small: { jobs: 4, memory: 2.4, each: 1.5 },
-    threads: 4,
-    workers: 4,
-  },
+  capacity: capacityOf({ memory: 16, cores: 4 }),
   pressure: "warning",
   lanes: [
     { lane: "small", running: [], waiting: [] },

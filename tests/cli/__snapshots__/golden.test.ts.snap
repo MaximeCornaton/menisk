@@ -3,7 +3,7 @@
 exports[`what each command says, in every way it is shown status, busy, pipe 1`] = `
 "1 running, 2 waiting.
 The machine is short of memory: large jobs run one at a time.
-Small jobs: up to 4 at once, 2.4GB together
+Small jobs: up to 4 at once, 3.0GB together
 Large jobs: 1 running, 2 waiting, 3.7GB used of 10.0GB, 2 at once at most
 state	time	memory	project	session	command
 running	12m05s	3.7GB	/Users/ana/DEV/shop	48213	bunx tsc --noEmit -p tsconfig.build.json
@@ -15,7 +15,7 @@ exports[`what each command says, in every way it is shown status, busy, 76 colum
 "\x1B[1m1 running, 2 waiting.\x1B[22m
 \x1B[33mThe machine is short of memory: large jobs run one at a time.\x1B[39m
 
-\x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m2.4 GB\x1B[22m\x1B[2m together\x1B[22m
+\x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m3.0 GB\x1B[22m\x1B[2m together\x1B[22m
 
 \x1B[1mLarge jobs\x1B[22m  \x1B[2m1 running, 2 waiting, \x1B[22m\x1B[2m3.7 GB\x1B[22m\x1B[2m used of \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m, 2 at once at most\x1B[22m
   \x1B[2mSTATE\x1B[22m          \x1B[2mTIME\x1B[22m   \x1B[2mMEMORY\x1B[22m  \x1B[2mPROJECT\x1B[22m     \x1B[2mCOMMAND\x1B[22m
@@ -30,7 +30,7 @@ exports[`what each command says, in every way it is shown status, busy, 100 colu
 "\x1B[1m1 running, 2 waiting.\x1B[22m
 \x1B[33mThe machine is short of memory: large jobs run one at a time.\x1B[39m
 
-\x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m2.4 GB\x1B[22m\x1B[2m together\x1B[22m
+\x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m3.0 GB\x1B[22m\x1B[2m together\x1B[22m
 
 \x1B[1mLarge jobs\x1B[22m  \x1B[2m1 running, 2 waiting, \x1B[22m\x1B[2m3.7 GB\x1B[22m\x1B[2m used of \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m, 2 at once at most\x1B[22m
   \x1B[2mSTATE\x1B[22m          \x1B[2mTIME\x1B[22m   \x1B[2mMEMORY\x1B[22m  \x1B[2mPROJECT\x1B[22m     \x1B[2mSESSION\x1B[22m           \x1B[2mCOMMAND\x1B[22m
@@ -45,7 +45,7 @@ exports[`what each command says, in every way it is shown status, busy, 100 colu
 "1 running, 2 waiting.
 The machine is short of memory: large jobs run one at a time.
 
-Small jobs  up to 4 at once, 2.4 GB together
+Small jobs  up to 4 at once, 3.0 GB together
 
 Large jobs  1 running, 2 waiting, 3.7 GB used of 10.0 GB, 2 at once at most
   STATE          TIME   MEMORY  PROJECT     SESSION           COMMAND
@@ -58,14 +58,14 @@ Large jobs  1 running, 2 waiting, 3.7 GB used of 10.0 GB, 2 at once at most
 
 exports[`what each command says, in every way it is shown status, idle, pipe 1`] = `
 "Idle. Nothing runs and nothing waits.
-Small jobs: up to 4 at once, 2.4GB together
+Small jobs: up to 4 at once, 3.0GB together
 Large jobs: up to 2 at once, 10.0GB together"
 `;
 
 exports[`what each command says, in every way it is shown status, idle, 76 columns 1`] = `
 "\x1B[1mIdle. Nothing runs and nothing waits.\x1B[22m
 
-\x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m2.4 GB\x1B[22m\x1B[2m together\x1B[22m
+\x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m3.0 GB\x1B[22m\x1B[2m together\x1B[22m
 
 \x1B[1mLarge jobs\x1B[22m  \x1B[2mup to 2 at once, \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m together\x1B[22m"
 `;
@@ -73,7 +73,7 @@ exports[`what each command says, in every way it is shown status, idle, 76 colum
 exports[`what each command says, in every way it is shown status, idle, 100 columns 1`] = `
 "\x1B[1mIdle. Nothing runs and nothing waits.\x1B[22m
 
-\x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m2.4 GB\x1B[22m\x1B[2m together\x1B[22m
+\x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m3.0 GB\x1B[22m\x1B[2m together\x1B[22m
 
 \x1B[1mLarge jobs\x1B[22m  \x1B[2mup to 2 at once, \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m together\x1B[22m"
 `;
@@ -81,7 +81,7 @@ exports[`what each command says, in every way it is shown status, idle, 100 colu
 exports[`what each command says, in every way it is shown status, idle, 100 columns, NO_COLOR 1`] = `
 "Idle. Nothing runs and nothing waits.
 
-Small jobs  up to 4 at once, 2.4 GB together
+Small jobs  up to 4 at once, 3.0 GB together
 
 Large jobs  up to 2 at once, 10.0 GB together"
 `;

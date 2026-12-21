@@ -1,3 +1,5 @@
+import type { Marks } from "./marks.ts";
+
 const count = (n: number) => ["None", "One", "Two", "Three", "Four", "Five", "Six"][n] ?? String(n);
 
 export const en = {
@@ -20,9 +22,17 @@ export const en = {
   copy: "Copy",
   copied: "Copied",
   hero: {
-    /** Where the memory goes, then the words that have their own colour. */
-    title: (machine: string) => `Your ${machine} has #.\nYour *AI agents* don’t know that.`,
-    lead: "Menisk weighs every command and starts it when there is room. Otherwise, it waits.",
+    /** Where the amount goes, then the words that have their own colour. */
+    title: (machine: string) => `Your ${machine} has #?\nYour *AI agents* have no idea.`,
+    lead: <Part>({ weigh, run, wait }: Marks<Part>) => [
+      "Menisk ",
+      weigh("weighs"),
+      " every command and ",
+      run("starts it"),
+      " when there is room. Otherwise, ",
+      wait("it waits"),
+      ".",
+    ],
     on: "on",
     once: "Installed once per machine, nothing in your repositories.",
     systemNames: ["macOS", "Linux"],
@@ -70,14 +80,7 @@ export const en = {
     menisk: "one program, nothing in the background",
     machine: "Your machine",
     systems: "Mac or Linux",
-    agent: "Your agent",
-    hook: ["looks at every command,", "small ones go straight through"],
-    run: ["one for each big command,", "it stays as long as it runs"],
     system: "The system",
-    reads: ["memory, cores,", "how full it is"],
-    command: "Your command",
-    queue: ["who runs, who waits, past weights"],
-    rules: ["your own, if you want"],
     steps: [
       [
         "before it runs",
@@ -110,7 +113,7 @@ export const en = {
   },
   install: {
     title: "Install it.",
-    lead: "No account, and nothing else to install first. This is what it prints.",
+    lead: "No account, nothing else to install. One line to paste, and it is in place.",
     facts: [
       [
         "It adds one line",

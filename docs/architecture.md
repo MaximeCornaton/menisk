@@ -17,10 +17,10 @@ Menisk fills one machine to its limit, never over it, and shows where your token
 | `src/cli`      | Arguments in, text out.                                                                                                                                                                                                | all of them      |
 
 > [!IMPORTANT]
-> `tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that no word of a private list appears in the repository.
+> `tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`.
 
 Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their
-own rules. The same test looks for the words listed in `~/.menisk/private-words.txt`, when the machine has one.
+own rules.
 
 ## Queue
 
@@ -43,8 +43,13 @@ A command goes through six steps. The rest of this section is the detail of each
 - What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
   and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as many
   threads as the square root of the cores, and there are as many at once as fill the cores about once. Small jobs
-  share half of what is left, at most one for each core and at least two; one of them needs at most half of that
-  share, never more than 1.5 GB. A 16 GB Mac with 10 cores runs three large jobs within 10 GB, with 3 threads
+  share half of what is left, at most one for each core and at least two at once, if their weight allows it: two jobs
+  share the lane when their weights together fit its memory (`fits`). One of them needs at most half of that share,
+  never more than `SMALL_AT_MOST`, never less than the lightest command (`LIGHT`) and never more than the share
+  itself. So any job measured at `LIGHT` or less is small wherever the lane can hold it (a test of one file and
+  biome are not queued behind large work); on a machine whose lane is narrower than the lightest command, that
+  command is large, as the machine can hold no more. A job small only by this floor may start beside a large one
+  under warning pressure, as any small job does. A 16 GB Mac with 10 cores runs three large jobs within 10 GB, with 3 threads
   each, beside small ones within 3 GB. Counted two at a time whatever their weight, small jobs waited 14 to 19 s
   on average, 48 s for one in ten, while two thirds of their share stayed unused; replayed on the same 50 minutes
   of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
@@ -61,7 +66,8 @@ A command goes through six steps. The rest of this section is the detail of each
   raise what its rule says and never lower it: a run that fails early needed little. Taking one pass of a
   light command as enough was replayed on 17 Dec 2026 and does not pay: 2% less total wait at 16 GB, three times more runs above their estimate. A job
   stopped on request is not counted. A command of Menisk itself (`menisk status`, not `menisk run`) has a
-  rule of its own, small, so that it never waits behind real work.
+  rule of its own, light, and never waits behind real work because the hook does not know `menisk` as a heavy
+  program (`DIRECT` in `src/domain/command-line.ts`), whatever the size of the machine.
 - What only looks at the queue (the hook with its refusal, and `menisk explain`) reads the past runs through one
   function, `pastRuns` in `src/cli/past-runs.ts`: the database is opened to read only and creates nothing. The caller
   says how long it waits for a writer: 50 ms for the hook, 5 s for `explain`, and past that the queue is busy, in a sentence. A `QueueStore` is for what decides or writes, and `tests/architecture.test.ts` checks that
@@ -299,7 +305,11 @@ of `System`).
   ended. A guard that exits with no report (killed alone) is "unwatched": the wrapper, alive, stops the
   session by its members and says so, and nothing is counted as passed or failed.
 - When the wrapper asks to stop (time limit, signal), it first gives the signal it received to the group of the
-  command, then runs the TERM, grace, KILL ladder on every group of every member. The members seen are kept from
+  command, except a TERM, which the ladder gives (`forwardedBefore`: in a container the command hears a TERM
+  once, and a program that force-quits on a second one is not forced; at a terminal the wrapper never forwarded, so it
+  was once already), then runs the TERM, grace, KILL ladder on every group
+  of every member. "Once" is per `menisk run`: a job that holds another `menisk run` has its inner command
+  stopped by both. The members seen are kept from
   one look to the next (`Roster`, by pid and start) because the first TERM may end the shell that started
   them; their group is read again before each signal. If the processes cannot be listed (`NoAnswer`) the
   wrapper says so in one line and stops the group of the command only.
@@ -331,6 +341,8 @@ of `System`).
 
 ### Known limits
 
+- An old and a new program that share the queue can disagree on the lane of a job while both run, since each
+  computes the lane from its own rules and limits.
 - A job inside a job that is left in the background outlives the place of its parent, and several inside the
   same parent are not counted. Memory pressure still holds back new jobs.
 - A job that ran while `queue.db` was deleted is not counted until it ends. Memory pressure covers it too.

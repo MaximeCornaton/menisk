@@ -1,3 +1,5 @@
+import { comeIn } from "./arrival.ts";
+import { find } from "./dom.ts";
 import { settle } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
 import { showFooter } from "./sections/footer.ts";
@@ -17,6 +19,7 @@ function speak(language: Language): void {
   document.title = words.meta.title;
   for (const show of [showHeader, showHero, showHow, showMemory, showHood, showInstall])
     show(words);
+  for (const id of ["how", "memory", "hood", "install"]) comeIn(find(id));
   showFooter(words, words.footer, (chosen) => {
     settle(chosen);
     speak(chosen);

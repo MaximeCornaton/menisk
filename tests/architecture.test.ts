@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 
 const SRC = join(import.meta.dir, "..", "src");
@@ -238,12 +237,18 @@ describe("architecture", () => {
     expect(users).toEqual(["cli/terminal/terminal.ts"]);
   });
 
-  // A list of words that must never appear here; the list is on the machine of whoever keeps it.
+  // A list of words that must never appear here. It lives in the clone's own git folder, shared by its
+  // worktrees, never committed and never in Menisk's data folder.
   test("no word of the private list appears", async () => {
-    const list = join(homedir(), ".menisk", "private-words.txt");
+    const ROOT = join(SRC, "..");
+    const common = await new Response(
+      Bun.spawn(["git", "-C", ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"], {
+        stdout: "pipe",
+      }).stdout,
+    ).text();
+    const list = join(common.trim(), "private-words.txt");
     if (!existsSync(list)) return;
     const words = readFileSync(list, "utf8").split("\n").filter(Boolean);
-    const ROOT = join(SRC, "..");
     const tracked = await new Response(
       Bun.spawn(["git", "-C", ROOT, "ls-files", "-z"], { stdout: "pipe" }).stdout,
     ).text();

@@ -31,6 +31,7 @@
   --water: light-dark(#51a2f8, #2f86e2);
   --deep: light-dark(#1d85e5, #1565b5);
   --brand: #036ec5;
+  --brand-shine: #5aa6e6;
   --night: #004885;
   --abyss: #032648;
 
@@ -40,8 +41,10 @@
   --card-edge: light-dark(#c5dffd, #0a1f37);
   --system: light-dark(#c4cdd9, #3a4f6e);
 
-  /* The one touch of colour in the text */
+  /* The one touch of colour in the text, and the two of the queue: what runs, what waits */
   --accent: light-dark(#1d85e5, #51a2f8);
+  --runs: light-dark(#04794e, #3ddc9f);
+  --waits: light-dark(#b84a00, #ffb454);
   --agents: light-dark(#e8502b, #ff8a66);
 
   /* Cubes: the face, its edge in the shade, its reflection */
@@ -66,6 +69,7 @@
   /* Text: weight, size / line, family */
   --sans: Nunito, system-ui, sans-serif;
   --display: Gabarito, system-ui, sans-serif;
+  --mono: ui-monospace, Menlo, monospace;
   --text-title: 700 clamp(42px, 5.4vw, 64px) / 1.05 var(--display);
   --text-heading: 700 clamp(33px, 4vw, 46px) / 1.1 var(--display);
   --text-figure: 700 34px / 42px var(--display);
@@ -77,7 +81,7 @@
   --text-note: 500 16px / 25px var(--sans);
   --text-small: 500 15px / 23px var(--sans);
   --text-button: 700 15px / 1 var(--sans);
-  --text-code: 500 13.5px / 22px ui-monospace, Menlo, monospace;
+  --text-code: 500 13.5px / 22px var(--mono);
 
   /* Distances: each about half as much again as the one before */
   --space-1: 6px;
@@ -133,8 +137,13 @@
   --quick: 0.15s ease-out;
   --line-draws: 0.25s ease-out;
   --settle: 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
-  /* Between two things that arrive one after the other */
-  --stagger: 10ms;
+  /* Something that comes in: between two that come one after the other, how long each takes and
+     the little overshoot it lands with, and how long water takes to fill a word. Every arrival of
+     the site, from CSS or from code (site/motion.ts), moves with these */
+  --stagger: 80ms;
+  --rise-time: 0.6s;
+  --rise-ease: cubic-bezier(0.25, 1.3, 0.5, 1);
+  --fill-time: 0.9s;
 }
 
 [data-light="day"] {
@@ -160,8 +169,6 @@
   --ink: light-dark(#14213d, #eaf2fb);
   --soft: light-dark(#64728c, #aec4dc);
   --line: light-dark(#e6ebf2, #2f5a86);
-  --waits: light-dark(#b84a00, #ffb454);
-  --runs: light-dark(#04794e, #3ddc9f);
 }
 .terminal.dark,
 #docs-text pre {
@@ -191,7 +198,7 @@
     --text-figure: 700 31px / 38px var(--display);
     --text-lead: 600 18px / 29px var(--sans);
     --text-body: 600 18px / 28px var(--sans);
-    --text-code: 500 13px / 21px ui-monospace, Menlo, monospace;
+    --text-code: 500 13px / 21px var(--mono);
     --space-5: 34px;
     --space-6: 46px;
     --space-7: 104px;
@@ -204,6 +211,8 @@
     --line-draws: 0s;
     --settle: 0s;
     --stagger: 0s;
+    --rise-time: 0s;
+    --fill-time: 0s;
     --page-time: 0s;
   }
 }

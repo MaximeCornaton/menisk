@@ -1,4 +1,8 @@
+import { LIGHT, SMALL_AT_MOST } from "../../../src/domain/machine.ts";
+import { wordsIn } from "../words.ts";
 import type { Doc } from "./types.ts";
+
+const { gigabytes } = wordsIn("en");
 
 export const architecture: Doc = {
   title: "Architecture",
@@ -42,11 +46,11 @@ export const architecture: Doc = {
         {
           kind: "callout",
           tone: "important",
-          text: "`tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that no word of a private list appears in the repository.",
+          text: "`tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`.",
         },
         {
           kind: "text",
-          text: "Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their own rules. The same test looks for the words listed in `~/.menisk/private-words.txt`, when the machine has one.",
+          text: "Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their own rules.",
         },
       ],
     },
@@ -145,7 +149,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Small jobs",
-                  text: "They share half of what is left after the large ones, at most one for each core and at least two. One of them needs at most half of that share, never more than 1.5 GB.",
+                  text: `They share half of what is left after the large ones, at most one for each core and at least two at once, if their weight allows it. One of them needs at most half of that share, never more than ${gigabytes(SMALL_AT_MOST)}, never less than the ${gigabytes(LIGHT)} of the lightest command, and never more than the share itself.`,
                 },
                 {
                   term: "Priority",
@@ -584,6 +588,10 @@ export const architecture: Doc = {
         {
           kind: "facts",
           items: [
+            {
+              term: "An old and a new program",
+              text: "An old and a new program that share the queue can disagree on the lane of a job while both run, since each computes the lane from its own rules and limits.",
+            },
             {
               term: "Jobs in the background",
               text: "A job inside a job that is left in the background outlives the place of its parent, and several inside the same parent are not counted. Memory pressure still holds back new jobs.",
