@@ -4,8 +4,9 @@
  * after an error, and around a suspend (Ctrl-Z) and the resume. Every escape sequence of this is here.
  */
 import { loopOf } from "./loop.ts";
+import { type Event, moved, type Phase } from "./phase.ts";
 import { cells, head } from "./width.ts";
-import { terminalWriter } from "./writer.ts";
+import { terminalStalled, terminalWriter } from "./writer.ts";
 
 const ESC = String.fromCharCode(27);
 const CSI = `${ESC}[`;
@@ -23,6 +24,22 @@ const COLOUR = new RegExp(`(${ESC}\\[[0-9;]*m)`);
 
 const CTRL_C = 3;
 const CTRL_Z = 26;
+/** The keys that leave the screen: `q`, `Q` and Ctrl-C. */
+const QUIT_KEYS: ReadonlySet<number> = new Set([
+  CTRL_C,
+  ...[..."qQ"].map((key) => key.charCodeAt(0)),
+]);
+
+/** The code of a screen the person left by a key: their own end, whatever the terminal does after. */
+const EXIT_LEFT = 0;
+/** The code of a terminal that went away, or that could not be given back: what a hangup is for a process. */
+const EXIT_HANGUP = 129;
+/** The signals that end the screen, and the code of each. */
+const SIGNAL_EXITS = [
+  ["SIGINT", 130],
+  ["SIGTERM", 143],
+  ["SIGHUP", EXIT_HANGUP],
+] as const;
 
 /** A line of colour and text cut to `columns` cells: the colours it opened are closed. */
 export function clip(line: string, columns: number): string {
@@ -68,22 +85,38 @@ export interface Options {
 /** How long the terminal gets to take the bytes that give it back: the process waits for no more. */
 const GIVE_BACK_WAIT = 2000;
 
-const SIGNALS = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const;
+/** How a screen ends: with the code of the process, and whether the last picture stays, or with an error. */
+type Ending = { code: number; keepPicture: boolean } | { error: unknown };
 
-/** Shows the picture until a key or a signal ends it; gives the exit code. Throws what the picture throws. */
+const LOST: Ending = { code: EXIT_HANGUP, keepPicture: false };
+
+/**
+ * Shows the picture until a key or a signal ends it; gives the exit code. Throws what the picture throws.
+ *
+ * Every cause of an end (a key, a signal, the loss of the terminal, a reading or a drawing that throws) goes through
+ * `finish`: the first one wins, and the screen never exits the process. A terminal that stopped taking output is a
+ * fact of the writer (`terminalStalled`) that the exit of the program acts on, for every ending alike.
+ */
 export function showLive(picture: Picture, { every, suspend }: Options): Promise<number> {
   const { stdin, stdout } = process;
   return new Promise((resolve, reject) => {
-    let taken = false;
-    let finished = false;
-    let suspended = false;
+    let phase: Phase = "running";
+    /** Moves to what follows `event`, and says whether it did: an event that does nothing here is ignored. */
+    const go = (event: Event): boolean => {
+      const next = moved(phase, event);
+      if (next) phase = next;
+      return next !== undefined;
+    };
+    // Whether the terminal is on this screen: it is until the give-back begins.
+    let ours = false;
+    // The give-back of the terminal, one for everyone that asks, a pause and an ending alike.
+    let handedBack: Promise<void> | undefined;
     let behind = false;
-    // The terminal did not take what gives it back in time: a write that waits holds the process.
-    let stuck = false;
     let shown = "";
     let size = "";
+    const lost = () => void finish(LOST);
     const writer = terminalWriter({
-      gone: () => lost(),
+      gone: lost,
       // A picture that came while the terminal was still taking the last one is drawn now.
       free: () => {
         if (!behind) return;
@@ -96,28 +129,38 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
       stdin.setRawMode(true);
       stdin.resume();
       writer.write(SCREEN_ON);
-      taken = true;
+      ours = true;
+      handedBack = undefined;
       shown = "";
     };
-    /** Gives the terminal back, then `after` (what stays on it), and waits for the terminal to take it, a while. */
-    const give = async (after = "") => {
-      if (!taken) return;
-      taken = false;
-      stuck = !(await writer.flush(SCREEN_OFF, GIVE_BACK_WAIT));
-      // The terminal modes cannot be changed before its output is drained: with a terminal that stopped taking
-      // output, that call would wait for ever, and nothing could be given back anyway.
-      if (stuck) return;
-      try {
-        stdin.setRawMode(false);
-      } catch {
-        // The terminal is gone: there is no mode left to give back.
-      }
-      stdin.pause();
-      // In its own mode again, so that its lines end as the terminal expects.
-      if (after && !stuck) stuck = !(await writer.flush(after, GIVE_BACK_WAIT));
+    /**
+     * Gives the terminal back and waits for it to take the bytes that do it, a while. A terminal that did not
+     * is stalled, and its modes are not touched: changing them waits for its output to drain, for ever.
+     */
+    const give = (): Promise<void> => {
+      handedBack ??= (async () => {
+        ours = false;
+        await writer.flush(SCREEN_OFF, GIVE_BACK_WAIT);
+        if (terminalStalled()) return;
+        try {
+          stdin.setRawMode(false);
+        } catch {
+          // The terminal is gone: there is no mode left to give back.
+        }
+        stdin.pause();
+      })();
+      return handedBack;
     };
+    /** The one entry of every drawing: what the picture throws ends the screen like any other cause. */
     const draw = () => {
-      if (!taken || finished) return;
+      if (phase !== "running") return;
+      try {
+        paint();
+      } catch (error) {
+        void finish({ error });
+      }
+    };
+    const paint = () => {
       if (!writer.idle) {
         behind = true;
         return;
@@ -144,29 +187,29 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
 
     const onKey = (key: Buffer) => {
       for (const byte of key) {
-        if (byte === CTRL_C || byte === 113 || byte === 81) return void end(0, true);
+        if (QUIT_KEYS.has(byte)) return void finish({ code: EXIT_LEFT, keepPicture: true });
         if (byte === CTRL_Z) return void pause();
       }
     };
+    /** Stops this process, with the terminal given back first; a terminal that cannot be given back ends the screen. */
     const pause = async () => {
-      if (finished || suspended) return;
-      suspended = true;
+      if (!go("pause")) return;
       refresh.stop();
-      // The terminal has its screen back before this process stops.
       await give();
+      // An ending came while the terminal was being given back: it owns the terminal, and nothing stops.
+      if (phase !== "suspending") return;
+      if (terminalStalled()) return void finish(LOST);
+      go("handedBack");
       suspend();
     };
     const resume = () => {
-      if (!suspended || finished) return;
-      suspended = false;
+      if (!go("resume")) return;
       take();
       size = "";
       refresh.start();
     };
-    const signalled = (signal: keyof typeof SIGNALS) => () => void end(SIGNALS[signal], false);
 
     const detach = () => {
-      refresh.stop();
       stdin.off("data", onKey);
       stdin.off("end", lost);
       stdin.off("close", lost);
@@ -176,42 +219,46 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
       process.off("SIGCONT", resume);
       for (const [signal, handler] of handlers) process.off(signal, handler);
     };
-    const end = async (code: number, keepPicture: boolean) => {
-      if (finished) return;
-      finished = true;
-      detach();
-      await give(keepPicture ? `${picture.last()}\n` : "");
-      writer.close();
-      // A terminal that stopped taking output leaves a write that nothing cancels: it would hold the process.
-      if (stuck) process.exit(code);
-      resolve(code);
-    };
-    const fail = async (error: unknown) => {
-      if (finished) return;
-      finished = true;
-      detach();
+    /**
+     * The one end: whatever the cause, the terminal is given back once, and what stays on it goes after. The
+     * listeners stay until all of it is settled, so that a signal during the give-back is one more ending that does
+     * nothing, never the default action of the process with the terminal still taken.
+     */
+    const finish = async (first: Ending) => {
+      if (!go("finish")) return;
+      refresh.stop();
+      let ending = first;
+      let last = "";
+      if ("code" in ending && ending.keepPicture) {
+        try {
+          last = `${picture.last()}\n`;
+        } catch (error) {
+          ending = { error };
+        }
+      }
       await give();
+      // In its own mode again, so that its lines end as the terminal expects; not to a terminal that is stalled.
+      if (last && !terminalStalled()) await writer.flush(last, GIVE_BACK_WAIT);
       writer.close();
-      reject(error);
+      detach();
+      go("closed");
+      if ("error" in ending) reject(ending.error);
+      else resolve(ending.code);
     };
     /** What gives the terminal back when the process exits with the screen still taken: one try, nothing waits. */
     const emergency = () => {
-      if (taken) writer.lastTry(SCREEN_OFF);
+      if (ours) writer.lastTry(SCREEN_OFF);
     };
-    /** The terminal went away (the end of its input, an error on it, or a write that fails): there is no one to show it to. */
-    const lost = () => void end(SIGNALS.SIGHUP, false);
 
     const refresh = loopOf(
-      async () => {
-        await picture.look();
-        draw();
-      },
+      () => picture.look(),
+      draw,
       every,
-      (error) => void fail(error),
+      (error) => void finish({ error }),
     );
 
-    const handlers = (Object.keys(SIGNALS) as (keyof typeof SIGNALS)[]).map(
-      (signal) => [signal, signalled(signal)] as const,
+    const handlers = SIGNAL_EXITS.map(
+      ([signal, code]) => [signal, () => void finish({ code, keepPicture: false })] as const,
     );
     for (const [signal, handler] of handlers) process.on(signal, handler);
     process.on("exit", emergency);

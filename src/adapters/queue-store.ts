@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
 import type { Container } from "../domain/container.ts";
 import { REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
@@ -12,11 +11,11 @@ import {
   fileIdOf,
   isBusy,
   isDeleted,
+  lostQueue,
   openDatabase,
   readDatabase,
-  refuseUnwritable,
 } from "./database.ts";
-import { Busy, NoAnswer } from "./no-answer.ts";
+import { Busy } from "./no-answer.ts";
 
 const SCHEMA = `
   create table if not exists job (
@@ -212,10 +211,13 @@ export class QueueStore {
   /** Opened by the first transaction, which says when the database is busy. */
   get #db(): Database {
     if (!this.#opened) {
-      this.#opened = this.#readOnly
-        ? readerOf(this.#path, this.#wait)
-        : openDatabase(this.#path, SCHEMA);
-      this.#file = fileIdOf(this.#path);
+      if (this.#readOnly) {
+        const { db, file } = readerOf(this.#path, this.#wait);
+        [this.#opened, this.#file] = [db, file];
+      } else {
+        this.#opened = openDatabase(this.#path, SCHEMA);
+        this.#file = fileIdOf(this.#path);
+      }
     }
     return this.#opened;
   }
@@ -235,16 +237,19 @@ export class QueueStore {
       return this.#readOnly ? transaction.deferred() : transaction.exclusive();
     } catch (error) {
       if (isBusy(error)) throw new Busy("the queue is busy", { cause: error });
-      if (!isDeleted(error)) throw asUnsupported(error);
-      if (!this.#readOnly) return this.#lost(error);
-      this.close();
-      return this.transaction(work);
+      if (isDeleted(error)) this.#lost(error);
+      throw asUnsupported(error);
     }
   }
 
+  /**
+   * The file this store opened is gone: said, and the next transaction opens what lies there. A writer's work is
+   * lost with it; a reader asks again at its next reading (the screen keeps its last picture until then), so no
+   * reading ever retries itself.
+   */
   #lost(cause?: unknown): never {
     this.close();
-    throw new NoAnswer("the queue was deleted", { cause });
+    throw lostQueue(cause);
   }
 
   add(job: NewJob): number {
@@ -543,11 +548,12 @@ export class QueueStore {
  * is a file with no `run` table (empty, or made by something else): the first `menisk run` makes it.
  */
 export function readRuns(path: string, task: string, wait: number): Run[] {
-  const db = readerOf(path, wait);
+  const { db } = readerOf(path, wait);
   try {
     return hasRuns(db) ? runsIn(db, task) : [];
   } catch (error) {
     if (isBusy(error)) throw new Busy("the queue is busy, try again in a moment", { cause: error });
+    if (isDeleted(error)) throw lostQueue(error);
     throw asUnsupported(error);
   } finally {
     db.close();
@@ -555,14 +561,14 @@ export function readRuns(path: string, task: string, wait: number): Run[] {
 }
 
 /**
- * The one way every reader opens the queue: to read only, and no file is an empty queue (a new machine, where
- * nothing has run yet, or a queue deleted since). A reader never makes the file: the first `menisk run` does,
- * and the next reading finds it.
+ * The one way every reader opens the queue: to read only, and no queue is an empty queue (a new machine, where
+ * nothing has run yet, a queue deleted since, or one whose schema is not made yet). A reader never makes the file:
+ * the first `menisk run` does, and the next reading finds it. `file` is the one that was opened, none for the
+ * empty queue: a reader whose file is another one reads what lies there now.
  */
-function readerOf(path: string, wait: number): Database {
-  if (existsSync(path)) return readDatabase(path, wait);
-  refuseUnwritable(path);
-  return emptyDatabase(SCHEMA);
+function readerOf(path: string, wait: number): { db: Database; file: string | undefined } {
+  const db = readDatabase(path, wait);
+  return db ? { db, file: fileIdOf(path) } : { db: emptyDatabase(SCHEMA), file: undefined };
 }
 
 /** The table is the fact asked for, not an error read for what it says. */

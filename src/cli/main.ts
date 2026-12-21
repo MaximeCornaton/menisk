@@ -4,7 +4,8 @@
 // program has the same two, in the `build` script of package.json.
 //
 // It imports nothing itself, and each command loads its own code only: `menisk hook` runs before
-// every Bash command of every agent.
+// every Bash command of every agent. The one exception is the writer of the terminal, read after any command for
+// the one fact the exit needs; measured in the compiled program, loading it costs 0.2 ms.
 
 import type { Report } from "./terminal/blocks.ts";
 
@@ -76,16 +77,32 @@ const COMMANDS: Record<string, Load> = {
   "--help": help,
 };
 
+/** The code of a command that failed, or that does not exist. */
+const FAILED = 2;
+
 const [name = "help", ...args] = process.argv.slice(2);
 const load = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
-try {
-  const command = await (load ?? help)();
-  const code = await command(args);
-  process.exitCode = load ? code : 2;
-} catch (error) {
+/** What the command gave, or what it threw: the program ends in one place, from either. */
+const outcome = await (async () => {
+  try {
+    const command = await (load ?? help)();
+    const code = await command(args);
+    return { code: load ? code : FAILED };
+  } catch (error) {
+    return { code: FAILED, error };
+  }
+})();
+
+// A terminal that stopped taking output holds the process by a write nothing cancels, and anything written to it
+// now would hold it too, a message included: the program ends at once, whatever the command did, with its code (`FAILED`
+// when it failed). This is decided before anything is said.
+const { terminalStalled } = await import("./terminal/writer.ts");
+if (terminalStalled()) process.exit(outcome.code);
+
+if ("error" in outcome) {
   const { isForThePerson } = await import("./for-the-person.ts");
-  if (!isForThePerson(error)) throw error;
+  if (!isForThePerson(outcome.error)) throw outcome.error;
   const { forAgent } = await import("./terminal/terminal.ts");
-  console.error(`menisk: ${forAgent(error.message)}`);
-  process.exitCode = 2;
+  console.error(`menisk: ${forAgent(outcome.error.message)}`);
 }
+process.exitCode = outcome.code;

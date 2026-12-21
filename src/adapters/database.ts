@@ -1,7 +1,7 @@
 import { Database, SQLiteError } from "bun:sqlite";
 import { accessSync, constants, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
-import { Unsupported } from "./no-answer.ts";
+import { NoAnswer, Unsupported } from "./no-answer.ts";
 
 /** Opens a local database, shared by several processes and readable by its owner only. */
 export function openDatabase(path: string, schema: string): Database {
@@ -26,16 +26,6 @@ export function asUnsupported(error: unknown): unknown {
   return unusable(error) ? new Unsupported(`the queue cannot be used (${codeOf(error)})`) : error;
 }
 
-/** No history to read yet, but none can be written either: the first `menisk run` would fail. */
-export function refuseUnwritable(path: string): void {
-  try {
-    accessSync(dirname(path), constants.W_OK);
-  } catch (error) {
-    if (codeOf(error) === "ENOENT") return; // a new machine: the first run makes the folder
-    throw asUnsupported(error);
-  }
-}
-
 /**
  * Not busy, not deleted: this file or folder cannot be written, or is not a database, and will not be
  * the next time. Whoever asks goes on without the queue, as it does on a system it cannot read.
@@ -47,18 +37,46 @@ function unusable(error: unknown): boolean {
   );
 }
 
-/** Opens it to read only: the file must exist, and it waits `wait` milliseconds for a writer at most. */
-export function readDatabase(path: string, wait: number): Database {
+/**
+ * Opens it to read only, and waits `wait` milliseconds for a writer at most. No queue is said by `undefined`: no
+ * file, or one with nothing in it yet (the file exists a moment before its schema does). SQLite says that no file
+ * lies there as it opens (a read-only open does not make one), and the file is looked for only then, so that
+ * nothing lies between the answer and the fact (`absence`). A file that is there and cannot be opened is another
+ * matter: it will not be, the next time either.
+ */
+export function readDatabase(path: string, wait: number): Database | undefined {
+  const existed = fileIdOf(path) !== undefined;
+  let db: Database | undefined;
   try {
     // A folder that cannot be written is one where no job can be queued: nothing to read there.
     accessSync(dirname(path), constants.W_OK);
+    db = new Database(path, { readonly: true, strict: true });
     accessSync(path, constants.W_OK);
-    const db = new Database(path, { readonly: true, strict: true });
+    if (statSync(path).size === 0) {
+      db.close();
+      return undefined;
+    }
     db.run(`pragma busy_timeout = ${Math.trunc(wait)}`);
     return db;
   } catch (error) {
+    db?.close();
+    if (["ENOENT", "SQLITE_CANTOPEN"].includes(codeOf(error))) {
+      const found = absence(existed, fileIdOf(path) !== undefined);
+      if (found === "no queue") return undefined;
+      if (found === "just made") throw new NoAnswer("the queue was just made", { cause: error });
+    }
     throw asUnsupported(error);
   }
+}
+
+/**
+ * What an open that could not find its file means, from whether a file lay there before it and whether one lies
+ * there now: none is no queue; one that was not there and is, was made while it opened, and is read again; one
+ * that was there and cannot be opened is a file that will not open.
+ */
+export function absence(existed: boolean, exists: boolean): "no queue" | "just made" | "unusable" {
+  if (!exists) return "no queue";
+  return existed ? "unusable" : "just made";
 }
 
 /** A queue with nothing in it, held in memory: what a reader reads where no file lies. */
@@ -66,6 +84,11 @@ export function emptyDatabase(schema: string): Database {
   const db = new Database(":memory:", { strict: true });
   db.run(schema);
   return db;
+}
+
+/** The file of an open database is gone: said, so that whoever asked asks again once there is a queue to read. */
+export function lostQueue(cause?: unknown): NoAnswer {
+  return new NoAnswer("the queue was deleted", { cause });
 }
 
 /** Another process kept the database for longer than this one waits. */

@@ -13,9 +13,9 @@ export interface Writer {
   write: (text: string) => void;
   /**
    * Queues the text and waits until the terminal took it, at most `bound` milliseconds, or until it is gone.
-   * Says whether it took it in time: a write that was not taken cannot be cancelled, and holds the process.
+   * A terminal that did not take it in time is stalled (`terminalStalled`), for good.
    */
-  flush: (text: string, bound: number) => Promise<boolean>;
+  flush: (text: string, bound: number) => Promise<void>;
   /** Lets go of the terminal: nothing is written after it. */
   close: () => void;
   /** The last try, for a process that is exiting and can wait for nothing: one write, never repeated. */
@@ -29,15 +29,29 @@ export interface Listener {
   free: () => void;
 }
 
+let stalled = false;
+
+/**
+ * The fact that a write to the terminal waits and cannot be cancelled: the terminal stopped taking output. It
+ * holds the process, since an exit waits for it, and changing the modes of the terminal waits for it too. The
+ * writer is the only one that learns it. The screen reads it not to touch the modes and not to write more, and
+ * the exit of the program (`main.ts`) reads it to leave at once, whatever the program was doing and however it
+ * ended: nothing may be written to this terminal after.
+ */
+export const terminalStalled = (): boolean => stalled;
+
 /** The writer of the terminal that is this process's output. */
 export function terminalWriter({ gone, free }: Listener): Writer {
   const stream = createWriteStream("", { fd: 1, autoClose: false });
   let pending = 0;
   let lost = false;
+  // The flushes that wait: the one failure of the stream settles them all, so that none listens to it itself.
+  const waiting = new Set<() => void>();
   const fail = () => {
     if (lost) return;
     lost = true;
     pending = 0;
+    for (const settle of waiting) settle();
     gone();
   };
   stream.on("error", fail);
@@ -58,17 +72,18 @@ export function terminalWriter({ gone, free }: Listener): Writer {
     write: (text) => write(text),
     flush: (text, bound) =>
       new Promise((resolve) => {
-        if (lost) return resolve(true);
-        const timer = setTimeout(() => resolve(false), bound);
-        write(text, () => {
+        if (lost) return resolve();
+        const settle = () => {
           clearTimeout(timer);
-          resolve(true);
-        });
-        // Gone while it waited: nothing will call back, and nothing is left to hold the process.
-        stream.once("error", () => {
-          clearTimeout(timer);
-          resolve(true);
-        });
+          waiting.delete(settle);
+          resolve();
+        };
+        const timer = setTimeout(() => {
+          stalled = true;
+          settle();
+        }, bound);
+        waiting.add(settle);
+        write(text, settle);
       }),
     close: () => stream.destroy(),
     lastTry: (text) => {

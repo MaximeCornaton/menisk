@@ -150,6 +150,27 @@ describe("architecture", () => {
     }
   });
 
+  // The program ends in two places: `main.ts` after any command, and the guard, which ends with the status of its
+  // command. A screen never exits the process: its ending is a fact that `main.ts` acts on.
+  test.each(files)(
+    "$name does not exit the process, unless it is an end of the program",
+    ({ name, source }) => {
+      if (name === "cli/main.ts" || name === "cli/guard.ts") return;
+      expect(source.match(/\bprocess\.exit\(/)?.[0]).toBeUndefined();
+    },
+  );
+
+  // That the terminal stopped taking output is a fact of the writer: the screen reads it to leave the modes alone,
+  // and the exit of the program to leave at once. Nothing else keeps a copy of it or decides by it.
+  test.each(files)(
+    "$name reads whether the terminal is stalled only if it ends a screen or the program",
+    ({ name, source }) => {
+      if (["cli/main.ts", "cli/terminal/screen.ts", "cli/terminal/writer.ts"].includes(name))
+        return;
+      expect(source.match(/\bterminalStalled\b/)?.[0]).toBeUndefined();
+    },
+  );
+
   // What both systems do alike is written once, in adapters/posix/, and only the two systems load it.
   test.each(files)(
     "$name loads adapters/posix/ only as a system or as itself",

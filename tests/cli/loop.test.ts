@@ -18,7 +18,12 @@ function slowReading() {
 
 test("pausing and resuming in the middle of a reading never makes a second loop", async () => {
   const { seen, read } = slowReading();
-  const loop = loopOf(read, EVERY, () => {});
+  const loop = loopOf(
+    read,
+    () => {},
+    EVERY,
+    () => {},
+  );
   loop.start();
   await Bun.sleep(SLOW / 2);
   loop.stop();
@@ -38,7 +43,12 @@ test("pausing and resuming in the middle of a reading never makes a second loop"
 
 test("a stopped loop does not begin a reading after the one in flight", async () => {
   const { seen, read } = slowReading();
-  const loop = loopOf(read, EVERY, () => {});
+  const loop = loopOf(
+    read,
+    () => {},
+    EVERY,
+    () => {},
+  );
   loop.start();
   await Bun.sleep(SLOW / 2);
   loop.stop();
@@ -54,6 +64,7 @@ test("a reading that throws stops the loop and is told", async () => {
       began++;
       throw new Error("no");
     },
+    () => {},
     EVERY,
     (error) => told.push(error),
   );
@@ -61,4 +72,43 @@ test("a reading that throws stops the loop and is told", async () => {
   await Bun.sleep(SLOW);
   expect(began).toBe(1);
   expect(told).toHaveLength(1);
+});
+
+test("a reading that ends after the loop was stopped is shown to no one and fails no one", async () => {
+  const outcomes: string[] = [];
+  for (const reading of ["ends", "throws"]) {
+    const loop = loopOf(
+      async () => {
+        await Bun.sleep(SLOW);
+        if (reading === "throws") throw new Error("no");
+      },
+      () => outcomes.push("shown"),
+      EVERY,
+      () => outcomes.push("failed"),
+    );
+    loop.start();
+    await Bun.sleep(SLOW / 2);
+    loop.stop();
+    await Bun.sleep(SLOW * 2);
+  }
+  expect(outcomes).toEqual([]);
+});
+
+test("a reading that ends while the loop runs is shown, and again after a stop and a start", async () => {
+  const shown: number[] = [];
+  const loop = loopOf(
+    () => {},
+    () => shown.push(shown.length),
+    EVERY,
+    () => {},
+  );
+  loop.start();
+  await Bun.sleep(EVERY * 2);
+  loop.stop();
+  const before = shown.length;
+  expect(before).toBeGreaterThan(0);
+  loop.start();
+  await Bun.sleep(EVERY * 2);
+  loop.stop();
+  expect(shown.length).toBeGreaterThan(before);
 });

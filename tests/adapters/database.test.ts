@@ -1,7 +1,9 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { absence, openDatabase, readDatabase } from "../../src/adapters/database.ts";
+import { Unsupported } from "../../src/adapters/no-answer.ts";
 
 setDefaultTimeout(60_000);
 
@@ -23,5 +25,32 @@ test("several processes may open the same new database at the same time", async 
   );
   const codes = await Promise.all(openers.map((opener) => opener.exited));
   expect(codes).toEqual(Array(PROCESSES).fill(0));
+  rmSync(folder, { recursive: true });
+});
+
+test("a file that is not there when the open fails is no queue, one made meanwhile is read again", () => {
+  expect(absence(false, false)).toBe("no queue");
+  // It was there, and was deleted before the open: no queue either.
+  expect(absence(true, false)).toBe("no queue");
+  expect(absence(false, true)).toBe("just made");
+  // There before and now, and the open failed: it will not open the next time either.
+  expect(absence(true, true)).toBe("unusable");
+});
+
+test("no file and an empty file are no queue, a made one is read, and one that cannot be opened is unusable", () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const file = join(folder, "queue.db");
+  expect(readDatabase(file, 100)).toBeUndefined();
+  writeFileSync(file, "");
+  expect(readDatabase(file, 100)).toBeUndefined();
+  openDatabase(file, "create table if not exists one (id integer)").close();
+  const made = readDatabase(file, 100);
+  expect(made).toBeDefined();
+  made?.close();
+  // A file that is there and cannot be read is no race: it does not open the next time either.
+  if (process.getuid?.() !== 0) {
+    chmodSync(file, 0o000);
+    expect(() => readDatabase(file, 100)).toThrow(Unsupported);
+  }
   rmSync(folder, { recursive: true });
 });

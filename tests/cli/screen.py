@@ -1,19 +1,24 @@
 """Runs a command on a pseudo-terminal of a given size, as a person's own terminal would.
 
-Usage: screen.py [--hangup | --stall] ROWS COLUMNS program [argument...]
+Usage: screen.py OUTCOME [--hangup | --stall SECONDS] ROWS COLUMNS program [argument...]
+
+How the program ended is written to the file OUTCOME by a small shell around it, once it ends: whether it put the
+terminal settings back (`modes=restored` or `modes=changed`) and its status (`exit=N`, 128 + n for a signal). It is
+a file because a terminal that takes no output could not carry it. This runner prints the file when it ends.
 
 With --hangup, the terminal is closed as soon as the program has written something, as when a window is closed
-or a remote session drops, and this runner ends at once, after saying which process the program is (`program=PID`). It says nothing of how
-the program ended.
+or a remote session drops, and this runner ends at once, after saying which process the program is (`program=PID`).
+It says nothing of how the program ended: the file tells.
 
-With --stall, nothing is ever read from the terminal, as when a terminal stops taking output (a frozen window, a
-suspended multiplexer) while it stays open: this runner says `program=PID` after a second, then waits until the
-program has ended and says nothing of how it ended.
+With --stall SECONDS, the terminal stops taking output a second after the program started: its buffer is filled, as
+when a terminal stops taking output (a frozen window, a suspended multiplexer) while it stays open, so that what the
+program writes then waits, its error output included. This runner says `program=PID` once it is, and then reads
+nothing for SECONDS (0 is for ever: it waits until the program has ended). What is typed reaches the program all the
+while, as it does on a terminal that is full. After SECONDS it reads as a terminal does.
 
 The program is left to init, so that no coding agent is among its ancestors even when the tests themselves run
-under one. A small shell around it tells, once it ends, whether it put the terminal settings back (`modes=restored`
-or `modes=changed`) and its status (`exit=N`, 128 + n for a signal). The first line of the output is the pid of
-that shell. What this program reads on its input is typed on the terminal: Ctrl-C is the byte 3.
+under one. The first line of the output is the pid of its shell. What this program reads on its input is typed on
+the terminal: Ctrl-C is the byte 3.
 """
 import fcntl
 import os
@@ -23,10 +28,12 @@ import struct
 import subprocess
 import sys
 import termios
+import time
 
-hangup = sys.argv[1] == "--hangup"
-stall = sys.argv[1] == "--stall"
-rows, columns, *program = sys.argv[2 if hangup or stall else 1 :]
+outcome = sys.argv[1]
+hangup = sys.argv[2] == "--hangup"
+stall = float(sys.argv[3]) if sys.argv[2] == "--stall" else None
+rows, columns, *program = sys.argv[4 if stall is not None else 3 if hangup else 2 :]
 master, slave = pty.openpty()
 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", int(rows), int(columns), 0, 0))
 reader, writer = os.pipe()
@@ -39,32 +46,44 @@ if os.fork() == 0:
         os.close(reader)
         os.login_tty(slave)
         script = (
-            'trap : INT; before=$(stty -g); "$@"; code=$?; after=$(stty -g); '
-            'if [ "$before" = "$after" ]; then echo modes=restored; else echo modes=changed; fi; echo exit=$code'
+            'trap : INT; outcome=$1; shift; before=$(stty -g); "$@"; code=$?; after=$(stty -g); '
+            '{ if [ "$before" = "$after" ]; then echo modes=restored; else echo modes=changed; fi; '
+            'echo exit=$code; } > "$outcome"'
         )
         os.write(writer, f"{os.getpid()}\n".encode())
         os.close(writer)
-        os.execvp("sh", ["sh", "-c", script, "sh", *program])
+        os.execvp("sh", ["sh", "-c", script, "sh", outcome, *program])
     os._exit(0)
 
-os.close(slave)
+if stall is None:
+    os.close(slave)
 os.close(writer)
 os.wait()
 shell = os.read(reader, 64).decode()
 sys.stdout.write(shell)
 sys.stdout.flush()
-if stall:
-    import time
-
+filled = None
+if stall is not None:
     time.sleep(1)
+    # Fills what the terminal holds, so that nothing more goes in until it is read.
+    # Through a description of its own: the program's must stay as it is.
+    filler = os.open(os.ttyname(slave), os.O_WRONLY | os.O_NONBLOCK | os.O_NOCTTY)
+    try:
+        while True:
+            os.write(filler, b"." * 4096)
+    except BlockingIOError:
+        pass
+    os.close(filler)
+    os.close(slave)
     child = subprocess.run(["pgrep", "-P", shell.strip()], capture_output=True, text=True).stdout.split()
     print(f"program={child[0] if child else 0}", flush=True)
-    while subprocess.run(["pgrep", "-P", shell.strip()], capture_output=True).returncode == 0:
-        time.sleep(0.1)
-    sys.exit(0)
+    filled = time.monotonic()
 typing = True
 while True:
-    ready, _, _ = select.select([master] + ([0] if typing else []), [], [], 0.2)
+    reading = filled is None or (stall > 0 and time.monotonic() - filled >= stall)
+    if not reading and stall == 0 and os.path.exists(outcome):
+        break
+    ready, _, _ = select.select(([master] if reading else []) + ([0] if typing else []), [], [], 0.2)
     if master in ready:
         try:
             data = os.read(master, 65536)
@@ -85,3 +104,9 @@ while True:
             os.write(master, data)
         else:
             typing = False
+for _ in range(100):
+    if os.path.exists(outcome):
+        break
+    time.sleep(0.1)
+if os.path.exists(outcome):
+    sys.stdout.write(open(outcome).read())

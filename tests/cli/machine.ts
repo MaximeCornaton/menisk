@@ -86,7 +86,10 @@ export class TestMachine {
   /**
    * `menisk` in a terminal of its own size that no coding agent is above, as a person's is (see `screen.py`): the
    * first line of output is the pid of its shell, the last two say whether it put the terminal settings back and
-   * how it ended. `CLAUDE_PID` is cleared: the tests may run under that agent.
+   * how it ended, said through a file so that a terminal that takes no output does not hide them. With `stall`, the
+   * terminal takes no output for that many seconds, for ever if it is 0. `program` is the file that runs, `menisk` by
+   * default. `CLAUDE_PID` is cleared: the tests may run
+   * under that agent.
    */
   onScreen(
     args: string[],
@@ -95,7 +98,7 @@ export class TestMachine {
       columns = 100,
       env = {} as Record<string, string>,
       hangup = false,
-      stall = false,
+      stall = undefined as number | undefined,
       program = MAIN,
     } = {},
   ) {
@@ -104,7 +107,8 @@ export class TestMachine {
       [
         "python3",
         SCREEN,
-        ...(hangup ? ["--hangup"] : stall ? ["--stall"] : []),
+        join(this.home, `outcome-${crypto.randomUUID()}`),
+        ...(hangup ? ["--hangup"] : stall === undefined ? [] : ["--stall", String(stall)]),
         ...size,
         "bun",
         program,

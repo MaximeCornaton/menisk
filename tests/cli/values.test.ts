@@ -55,6 +55,12 @@ describe("the line an agent reads while its command waits", () => {
     expect(say({ why: "out of memory" })).toContain(
       ", the machine is out of memory: a job starts only when none runs",
     );
+    expect(say({ why: "alone", big: "itself" })).toContain(
+      ", this job needs more than its lane holds: it waits for the lane to be empty",
+    );
+    expect(say({ why: "alone", big: "another" })).toContain(
+      ", a job in this lane needs more than it holds: this one waits for it to end",
+    );
     expect(say({ why: "at once", jobs: 3 })).toContain(", 3 jobs already run at once in this lane");
     expect(say({ why: "memory", gb: 2 })).toContain(", this lane lacks 2.0GB for the first one");
   });

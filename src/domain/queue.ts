@@ -85,6 +85,12 @@ export type WaitReason =
   | { why: "out of memory" }
   /** The machine is short of memory: a large job starts only when no other large job runs. */
   | { why: "short of memory" }
+  /**
+   * A job needs more memory than its lane holds, and a job of that size runs alone: `itself` when it is this
+   * one, which waits for the lane to be empty, `another` when it is one that runs or starts before it, which it
+   * waits to end.
+   */
+  | { why: "alone"; big: "itself" | "another" }
   /** As many jobs run in its lane as it takes at once. */
   | { why: "at once"; jobs: number }
   /** Its lane holds `gb` GB too little for it beside what runs and what starts before it. */
@@ -120,13 +126,15 @@ export function serve<J extends WaitingJob>(
   running: readonly Job[],
   machine: Machine,
 ): Service<J> {
-  const orders = LANES.map((lane) => inOrder(inLane(waiting, lane)))
-    .filter((order) => order.length > 0)
-    .sort((a, b) => byPriorityThenAge(a[0] as J, b[0] as J));
+  const orders = LANES.flatMap((lane) => {
+    const order = inOrder(inLane(waiting, lane));
+    const [first] = order;
+    return first ? [{ first, order }] : [];
+  }).sort((a, b) => byPriorityThenAge(a.first, b.first));
   const taken: Job[] = [...running];
   const starting: J[] = [];
   const blocked = new Map<Lane, { job: J; reason: WaitReason }>();
-  for (const order of orders) {
+  for (const { order } of orders) {
     for (const job of order) {
       const reason = refusal(job, taken, machine);
       if (reason) {
@@ -168,6 +176,10 @@ export function refusal(
   const beside = inLane(taken, job.lane);
   if (beside.length === 0) return undefined;
   if (job.lane === "large" && pressure !== "normal") return SHORT_OF_MEMORY;
+  // Alone in its lane a job always fits, whatever it needs: so one that needs more than the lane holds is not
+  // short of a figure, it is waiting for the lane to be empty (or for the job that needs it to end).
+  if (job.cost > memory) return { why: "alone", big: "itself" };
+  if (beside.some((other) => other.cost > memory)) return { why: "alone", big: "another" };
   if (beside.length >= jobs) return { why: "at once", jobs };
   const together = beside.reduce((sum, other) => sum + other.cost, job.cost);
   return together > memory ? { why: "memory", gb: together - memory } : undefined;

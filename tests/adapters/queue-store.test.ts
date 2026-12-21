@@ -392,4 +392,43 @@ describe("a store that only reads", () => {
     reader.close();
     rmSync(folder, { recursive: true });
   });
+
+  test("a file with no schema yet is an empty queue, read again once the schema is made", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    writeFileSync(file, "");
+    const reader = QueueStore.reading(file, 100);
+    expect(reader.transaction(() => reader.waiting())).toEqual([]);
+    const writer = new QueueStore(file);
+    const id = writer.add(job());
+    writer.close();
+    expect(reader.transaction(() => reader.waiting()).map((one) => one.id)).toEqual([id]);
+    reader.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a queue deleted during a reading is read once: a reader that is told asks again at its next reading", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const writer = new QueueStore(file);
+    writer.add(job());
+    writer.close();
+    const reader = QueueStore.reading(file, 100);
+    let reads = 0;
+    const deleting = () => {
+      reads++;
+      rmSync(file, { force: true });
+      return reader.waiting();
+    };
+    // Where the system tells a reader at once the reading is no answer, where it does not the reading is whole.
+    try {
+      expect(reader.transaction(deleting)).toHaveLength(1);
+    } catch (error) {
+      expect(error).toBeInstanceOf(NoAnswer);
+    }
+    expect(reads).toBe(1);
+    expect(reader.transaction(() => reader.waiting())).toEqual([]);
+    reader.close();
+    rmSync(folder, { recursive: true });
+  });
 });

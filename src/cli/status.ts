@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import type { SessionFacts } from "../adapters/agents/agent.ts";
 import { openSessions } from "../adapters/agents/index.ts";
-import { Busy } from "../adapters/no-answer.ts";
+import { NoAnswer } from "../adapters/no-answer.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { suspendThisProcess } from "../adapters/suspend.ts";
 import {
@@ -37,7 +37,7 @@ const EVERY = 1000;
 const READ_WAIT = 500;
 /** The lines under the picture: a blank one and the way out. */
 const FOOTER = 2;
-/** Failures of one reading in a row that the screen waits out: a writer keeps the queue for longer than a reading waits. */
+/** Readings in a row that got no answer (a writer keeps the queue for longer than a reading waits, or the file moved) that the screen waits out. */
 const PATIENCE = 5;
 
 export async function status(args: string[], terminal: Terminal): Promise<number> {
@@ -104,7 +104,7 @@ async function live(terminal: Terminal, extra: readonly Block[]): Promise<number
             data = await lookAt(reader);
             failed = 0;
           } catch (error) {
-            if (!(error instanceof Busy) || ++failed >= PATIENCE) throw error;
+            if (!(error instanceof NoAnswer) || ++failed >= PATIENCE) throw error;
           }
         },
         lines: (columns, rows) => {

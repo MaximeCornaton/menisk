@@ -13,6 +13,10 @@ export function clauseOf(reason: WaitReason): Inline {
       return ["the machine is out of memory: a job starts only when none runs"];
     case "short of memory":
       return ["the machine is short of memory: large jobs run one at a time"];
+    case "alone":
+      return reason.big === "itself"
+        ? ["this job needs more than its lane holds: it waits for the lane to be empty"]
+        : ["a job in this lane needs more than it holds: this one waits for it to end"];
     case "at once":
       return [`${reason.jobs} jobs already run at once in this lane`];
     case "memory":

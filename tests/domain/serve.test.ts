@@ -53,6 +53,25 @@ describe("why a job waits", () => {
     });
   });
 
+  test("a job bigger than its lane waits for the lane to be empty, and one beside it waits for that job", () => {
+    // The lane holds 20 GB: this one needs 25.
+    expect(reasons([job(2, 25)], [job(1, 4)], "normal").get(2)).toEqual({
+      why: "alone",
+      big: "itself",
+    });
+    expect(reasons([job(2, 4)], [job(1, 25)], "normal").get(2)).toEqual({
+      why: "alone",
+      big: "another",
+    });
+    // One that starts before it counts as one that runs.
+    expect(reasons([job(2, 25), job(3, 4)], [job(1, 4)], "normal").get(2)).toEqual({
+      why: "alone",
+      big: "itself",
+    });
+    // Alone in its lane it starts, as it always did.
+    expect(reasons([job(2, 25)], [], "normal").size).toBe(0);
+  });
+
   test("the machine is short of memory, or out of it", () => {
     expect(reasons([job(2, 4)], [job(1, 4)], "warning").get(2)).toEqual({ why: "short of memory" });
     expect(reasons([job(2, 4)], [job(1, 4)], "critical").get(2)).toEqual({ why: "out of memory" });
@@ -177,9 +196,17 @@ describe("serve against the rules written again", () => {
       const { starting, blocked } = serve(waiting, running, machine);
       expect(new Set(starting.map((one) => one.id))).toEqual(expected.starting);
       expect(admit(waiting, running, machine)).toEqual(starting);
-      expect(new Map([...blocked.values()].map((one) => [one.job.id, one.reason]))).toEqual(
-        expected.why,
+      expect(new Set([...blocked.values()].map((one) => one.job.id))).toEqual(
+        new Set(expected.why.keys()),
       );
+      for (const { job, reason } of blocked.values()) {
+        const main = expected.why.get(job.id);
+        if (!main) throw new Error(`job ${job.id} waits, and the rules as they were let it start`);
+        // "alone" says in words what the rule as it was says with a figure: a job beside others that is larger
+        // than its lane, or beside one that is, lacks memory or a place in it. Every other reason is the same.
+        if (reason.why === "alone") expect(["memory", "at once"]).toContain(main.why);
+        else expect(main).toEqual(reason);
+      }
     }
   });
 });

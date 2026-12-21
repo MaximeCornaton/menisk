@@ -40,7 +40,7 @@ function doneSteps(recent: readonly FinishedStep[]): Step[] {
     .slice(0, MOST_LINES)
     .reverse()
     .map((run): Step => {
-      const [first] = run as [FinishedStep, ...FinishedStep[]];
+      const [first] = run;
       const time = sum(run.map((step) => step.ran));
       const why = first.outcome === "passed" || first.outcome === "failed" ? [] : [first.outcome];
       return {
@@ -55,12 +55,12 @@ function doneSteps(recent: readonly FinishedStep[]): Step[] {
 function nowSteps(running: SessionView["running"]): Step[] {
   return runsOf(running, (a, c) => a.class === c.class && a.stranded === c.stranded)
     .slice(0, MOST_LINES)
-    .map((run) => ({
+    .map(([first, ...others]) => ({
       mark: "running",
-      name: labelOf(run[0]?.class ?? "", run.length),
+      name: labelOf(first.class, others.length + 1),
       facts: [
-        v.duration(Math.max(...run.map((job) => job.ran))),
-        ...(run[0]?.stranded ? [` ${run[0].stranded}, to be stopped`] : []),
+        v.duration(Math.max(first.ran, ...others.map((job) => job.ran))),
+        ...(first.stranded ? [` ${first.stranded}, to be stopped`] : []),
       ],
     }));
 }
@@ -75,7 +75,7 @@ function nextSteps(
 ): Step[] {
   const runs = runsOf(waiting, (a, c) => a.class === c.class && !reasons.has(c.pid));
   const shown = runs.slice(0, MOST_LINES).map((run): Step => {
-    const [first] = run as [(typeof waiting)[number], ...(typeof waiting)[number][]];
+    const [first] = run;
     const reason = reasons.get(first.pid);
     return {
       mark: "waiting",

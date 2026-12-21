@@ -1,6 +1,7 @@
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isObject } from "../../domain/json.ts";
 import { system } from "../system.ts";
 import type { Agent, SessionFacts } from "./agent.ts";
 import { answerPreToolUse, askPreToolUse } from "./pre-tool-use.ts";
@@ -69,8 +70,8 @@ export async function sessionFacts(pid: number, proof: Proof): Promise<SessionFa
     const info = lstatSync(file);
     if (!info.isFile() || info.size > SESSION_FILE_MAX) return undefined;
     if (!CLAUDE_CODE.processes.test(proof.program(pid))) return undefined;
-    const said = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
-    if (typeof said.procStart !== "string") return undefined;
+    const said: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (!isObject(said) || typeof said.procStart !== "string") return undefined;
     const born = await proof.started(pid);
     if (born !== said.procStart.replaceAll(/\s+/g, " ").trim()) return undefined;
     const is = typeof said.status === "string" ? STATE.get(said.status) : undefined;

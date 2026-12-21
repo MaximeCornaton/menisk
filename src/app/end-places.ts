@@ -30,7 +30,7 @@ export async function stopLeftBehind(store: QueueStore, { grace } = PATIENCE): P
   await Promise.all(left.map(({ job }) => job.command && stopTree(job.command, grace)));
 }
 
-function heldBy(jobs: Followed[], members: typeof membersOf): Held {
+function holdingsOf(jobs: Followed[], members: typeof membersOf): Held {
   const held = new Map<number, Holding>();
   for (const { job, alive } of jobs) {
     if (!job.container || alive.wrapper || alive.command) continue;
@@ -56,7 +56,7 @@ export function watchContainers(
   { grace } = PATIENCE,
 ): Held {
   const jobs = store.transaction(() => followed(store));
-  const held = heldBy(jobs, members);
+  const held = holdingsOf(jobs, members);
   const now = Date.now();
   for (const { job } of judged(jobs, held, now).filter(({ abandoned }) => abandoned)) {
     if (!job.container) continue;
@@ -104,7 +104,7 @@ export function placesSeen(
   now = Date.now(),
 ): Places {
   const jobs = followed(store);
-  return placesIn(jobs, heldBy(jobs, members), now);
+  return placesIn(jobs, holdingsOf(jobs, members), now);
 }
 
 type Places = { ended: Set<number>; leftBehind: Set<number>; abandoned: Set<number> };
