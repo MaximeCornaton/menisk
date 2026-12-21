@@ -37,8 +37,8 @@ const SMALL_AT_ONCE = 2;
 export const SMALL_AT_MOST = 1.5;
 /**
  * GB of the lightest command, measured: the default rules give it to every command that is no load. A job
- * that needs no more than this is small wherever the lane can hold it (from a memory of 8/3 GB: below, the
- * lane is narrower than the job, and the job is large, which is the truth of such a machine). Two jobs share
+ * that needs no more than this is small wherever the lane can hold it (on a smaller machine the lane is
+ * narrower than the job, and the job is large, which is the truth of such a machine). Two jobs share
  * the lane when their weights together fit its memory, as for any small job.
  */
 export const LIGHT = 0.5;

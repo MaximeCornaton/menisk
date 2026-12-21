@@ -141,7 +141,7 @@ describe("a job whose memory is not known", () => {
   });
 });
 
-test("an idle small lane says the count and the memory the machine gives it, as --json does", () => {
+test("an idle small lane says the count and the memory the machine gives it", () => {
   const idle = { ...busy, lanes: busy.lanes.map((l) => ({ ...l, running: [], waiting: [] })) };
   const lane = (memory: number) =>
     piped(statusDoc({ ...idle, capacity: capacityOf({ memory, cores: 4 }) }, names));
