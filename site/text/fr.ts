@@ -1,3 +1,4 @@
+import type { Marks } from "./marks.ts";
 import type { Text } from "./words.ts";
 
 const count = (n: number) =>
@@ -27,8 +28,16 @@ export const fr: Text = {
   copy: "Copier",
   copied: "Copié",
   hero: {
-    title: (machine) => `Votre ${machine} a #.\nVos *agents IA* ne le savent pas.`,
-    lead: "Menisk pèse chaque commande et la lance quand il y a la place. Sinon, elle attend.",
+    title: (machine: string) => `Votre ${machine} a #\u00a0?\nVos *agents IA* n’en savent rien.`,
+    lead: <Part>({ weigh, run, wait }: Marks<Part>) => [
+      "Menisk ",
+      weigh("pèse"),
+      " chaque commande et ",
+      run("la lance"),
+      " quand il y a la place. Sinon, ",
+      wait("elle attend"),
+      ".",
+    ],
     on: "sur",
     once: "Une seule installation par machine, rien dans vos dépôts.",
     systemNames: ["macOS", "Linux"],

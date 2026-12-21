@@ -1,3 +1,5 @@
+import type { Marks } from "./marks.ts";
+
 const count = (n: number) => ["None", "One", "Two", "Three", "Four", "Five", "Six"][n] ?? String(n);
 
 export const en = {
@@ -20,9 +22,17 @@ export const en = {
   copy: "Copy",
   copied: "Copied",
   hero: {
-    /** Where the memory goes, then the words that have their own colour. */
-    title: (machine: string) => `Your ${machine} has #.\nYour *AI agents* don’t know that.`,
-    lead: "Menisk weighs every command and starts it when there is room. Otherwise, it waits.",
+    /** Where the amount goes, then the words that have their own colour. */
+    title: (machine: string) => `Your ${machine} has #?\nYour *AI agents* have no idea.`,
+    lead: <Part>({ weigh, run, wait }: Marks<Part>) => [
+      "Menisk ",
+      weigh("weighs"),
+      " every command and ",
+      run("starts it"),
+      " when there is room. Otherwise, ",
+      wait("it waits"),
+      ".",
+    ],
     on: "on",
     once: "Installed once per machine, nothing in your repositories.",
     systemNames: ["macOS", "Linux"],

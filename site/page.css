@@ -212,9 +212,30 @@ nav a:focus-visible {
     background-position-x: var(--wave), 0;
   }
 }
+/* How full the digits are: 1 at rest, from 0 as the page comes in */
+@property --fill {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
 .amount {
+  white-space: nowrap;
+}
+/* The amount rolls in its own window, one amount over the other. The
+   window is cut to the height of the letters, not of the line, so the old
+   amount leaves as the new one comes, like a counter */
+.roll {
+  display: inline-grid;
+  vertical-align: bottom;
+  clip-path: inset(0.13em -0.1em 0.14em);
+}
+.roll > * {
+  grid-area: 1 / 1;
+}
+.water {
   --wave: 0.74em;
-  --level: 0.52em;
+  --level: calc(1.1em - var(--fill) * 0.58em);
+  font-variant-numeric: tabular-nums;
   /* Tight letters end a little after their box: room for the last one */
   margin-right: -0.04em;
   padding-right: 0.04em;
@@ -233,12 +254,87 @@ nav a:focus-visible {
   animation: drift 9s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .amount {
+  .water {
     animation: none;
   }
 }
 .agents-word {
   color: var(--agents);
+}
+/* The lead wears the colours of the queue on the three words that say what Menisk does */
+#hero p b {
+  font-weight: 700;
+}
+#hero p .weigh {
+  color: var(--ink);
+}
+#hero p .run {
+  color: var(--runs);
+}
+#hero p .wait {
+  color: var(--waits);
+}
+/* A section comes in as it enters the screen: its blocks rise one after the other */
+@media (prefers-reduced-motion: no-preference) {
+  .coming {
+    opacity: 0;
+    translate: 0 28px;
+  }
+  .coming.in {
+    opacity: 1;
+    translate: 0 0;
+    transition:
+      opacity var(--rise-time) ease,
+      translate var(--rise-time) var(--rise-ease);
+    transition-delay: calc(var(--i) * var(--stagger));
+  }
+}
+/* The first screen comes in: the words of the title one by one, the water in the digits, then the rest */
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 0.45em;
+  }
+}
+@keyframes drop {
+  0% {
+    opacity: 0;
+    translate: 0 -0.7em;
+    rotate: -5deg;
+  }
+  60% {
+    opacity: 1;
+    translate: 0 0.06em;
+    rotate: 2deg;
+  }
+}
+@keyframes fill-up {
+  from {
+    --fill: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arriving .rise,
+  .arriving > :not(h1) {
+    display: inline-block;
+    animation: rise var(--rise-time) var(--rise-ease) both;
+    animation-delay: calc(var(--i) * var(--stagger));
+  }
+  .arriving > :not(h1) {
+    display: revert;
+  }
+  .arriving > .command {
+    display: flex;
+  }
+  .arriving .agents-word {
+    animation-name: drop;
+  }
+  /* The water rises on the curve the number counts up on (countUp in sections/hero.ts) */
+  .arriving .fills {
+    animation:
+      fill-up var(--fill-time) cubic-bezier(0.5, 1, 0.89, 1) both calc(var(--i) * var(--stagger)),
+      drift 9s linear infinite;
+  }
 }
 #hero p {
   max-width: 34ch;
