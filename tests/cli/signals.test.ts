@@ -71,10 +71,18 @@ log("ready");
 setInterval(() => {}, 1000);
 `;
 
-/** Logs each TERM it hears, and ends 1.5 s after the first. */
+/** The TERMs a job that holds another job must give its inner command: one per `menisk run`. */
+const TERMS_PER_NESTED_STOP = 2;
+
+/**
+ * Logs each TERM it hears, and ends at the last one it is owed. No clock: if one never comes, the stop's grace
+ * ends it with KILL and the count shows the missing TERM, however slow the machine. A TERM given twice by one
+ * `menisk run` is caught by the tests above, whose program is forced on a second TERM.
+ */
 const COUNTS_TERM = `
 const fs = require("fs");
-process.on("SIGTERM", () => { fs.appendFileSync(process.env.LOG, "term\\n"); setTimeout(() => process.exit(0), 1500); });
+let heard = 0;
+process.on("SIGTERM", () => { fs.appendFileSync(process.env.LOG, "term\\n"); if (++heard === ${TERMS_PER_NESTED_STOP}) process.exit(0); });
 fs.appendFileSync(process.env.LOG, "ready\\n");
 setInterval(() => {}, 1000);
 `;
@@ -121,7 +129,7 @@ test("a TERM given to a job that holds another job reaches the inner command onc
   await until(() => machine.logged().includes("ready"));
   holder.kill("SIGTERM");
   await machine.result(holder);
-  expect(machine.logged().filter((line) => line === "term")).toHaveLength(2);
+  expect(machine.logged().filter((line) => line === "term")).toHaveLength(TERMS_PER_NESTED_STOP);
 });
 
 test.skipIf(!HAS_TERMINAL_TOOL)(
@@ -134,6 +142,6 @@ test.skipIf(!HAS_TERMINAL_TOOL)(
     const wrapper = await until(() => machine.rows<{ pid: number }>("select pid from job")[0]?.pid);
     process.kill(wrapper, "SIGTERM");
     await machine.result(holder);
-    expect(machine.logged().filter((line) => line === "term")).toHaveLength(2);
+    expect(machine.logged().filter((line) => line === "term")).toHaveLength(TERMS_PER_NESTED_STOP);
   },
 );
