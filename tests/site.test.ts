@@ -902,11 +902,11 @@ describe("a count in a sentence", () => {
     const fr = wordsIn("fr");
     expect(memoryTitle(fr)).toBe("Cinq commandes sur cent prennent la moitié de la mémoire.");
     expect(footerNote(fr)).toBe(
-      "Rien n’est inventé ici\u00a0: les cubes viennent de 4\u00a0042 vraies commandes mesurées, et la file tourne avec le vrai code de Menisk.",
+      "Les cubes viennent de 4\u00a0042 vraies commandes mesurées, et la file tourne avec le vrai code de Menisk.",
     );
     expect(memoryTitle(en)).toBe("Five commands in a hundred take half the memory.");
     expect(footerNote(en)).toBe(
-      "Nothing here is made up: the cubes come from 4,042 real measured commands, and the queue runs on Menisk’s own code.",
+      "The cubes come from 4,042 real measured commands, and the queue runs on Menisk’s own code.",
     );
   });
 });

@@ -464,8 +464,8 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   a reader of the page hears the value it stands on, never the ones it passes.
   Its water (`site/draw/liquid.ts`) is drawn with the swells of the page's water (`site/draw/water.ts`), and its level
   is a function of the reel's position: it rises only while the reel turns.
-- The area of a cube is the memory of its command. The hundred cubes on the balance are measured, and the footer
-  says how many commands they come from. What was measured lives in `site/measured.ts`: the hundred cubes, from
+- The area of a cube is the memory of its command. The hundred cubes on the balance are measured, the commands
+  elsewhere are made up, and the page says so; the footer says how many commands the cubes come from. What was measured lives in `site/measured.ts`: the hundred cubes, from
   which the share of each side is computed (`shareOf`), and how many commands they rest on. `site/text/measures.ts`
   puts them into words, through the formatters of the language (`count`, `figure`, `percent`, and `fraction`, the
   nearest simple fraction of a share); no text writes one of them.

@@ -167,5 +167,5 @@ export const en = {
   },
   /** The line under the brand, on the home page: how many commands the balance was measured on. */
   footer: (commands: string) =>
-    `Nothing here is made up: the cubes come from ${commands} real measured commands, and the queue runs on Menisk’s own code.`,
+    `The cubes come from ${commands} real measured commands, and the queue runs on Menisk’s own code.`,
 };

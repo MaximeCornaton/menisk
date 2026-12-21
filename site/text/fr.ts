@@ -177,5 +177,5 @@ export const fr: Text = {
     back: "Retour à Menisk",
   },
   footer: (commands) =>
-    `Rien n’est inventé ici\u00a0: les cubes viennent de ${commands} vraies commandes mesurées, et la file tourne avec le vrai code de Menisk.`,
+    `Les cubes viennent de ${commands} vraies commandes mesurées, et la file tourne avec le vrai code de Menisk.`,
 };
