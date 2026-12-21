@@ -141,11 +141,11 @@ describe("a job whose memory is not known", () => {
   });
 });
 
-test("a small lane that holds one light job at a time says so, so that it never looks over its limit", () => {
+test("an idle small lane says the count and the memory the machine gives it, as --json does", () => {
   const idle = { ...busy, lanes: busy.lanes.map((l) => ({ ...l, running: [], waiting: [] })) };
   const lane = (memory: number) =>
     piped(statusDoc({ ...idle, capacity: capacityOf({ memory, cores: 4 }) }, names));
-  expect(lane(4)).toContain("Small jobs: up to 1 at once, 0.8GB together");
+  expect(lane(4)).toContain("Small jobs: up to 4 at once, 0.8GB together");
   expect(lane(16)).toContain("Small jobs: up to 4 at once, 3.0GB together");
 });
 

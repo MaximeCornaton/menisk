@@ -1,4 +1,8 @@
+import { LIGHT, SMALL_AT_MOST } from "../../../src/domain/machine.ts";
+import { wordsIn } from "../words.ts";
 import type { Doc } from "./types.ts";
+
+const { gigabytes } = wordsIn("en");
 
 export const architecture: Doc = {
   title: "Architecture",
@@ -145,7 +149,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Small jobs",
-                  text: "They share half of what is left after the large ones, at most one for each core and at least two at once, if their weight allows it. One of them needs at most half of that share, never more than 1.5 GB, never less than the 0.5 GB of the lightest command, and never more than the share itself.",
+                  text: `They share half of what is left after the large ones, at most one for each core and at least two at once, if their weight allows it. One of them needs at most half of that share, never more than ${gigabytes(SMALL_AT_MOST)}, never less than the ${gigabytes(LIGHT)} of the lightest command, and never more than the share itself.`,
                 },
                 {
                   term: "Priority",

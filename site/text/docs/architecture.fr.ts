@@ -1,4 +1,8 @@
+import { LIGHT, SMALL_AT_MOST } from "../../../src/domain/machine.ts";
+import { wordsIn } from "../words.ts";
 import type { Doc } from "./types.ts";
+
+const { gigabytes } = wordsIn("fr");
 
 export const architecture: Doc = {
   title: "Architecture",
@@ -148,7 +152,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Petits travaux",
-                  text: "Ils se partagent la moitié de ce qui reste après les gros, au plus un par cœur et au moins deux à la fois, si leur poids le permet. Chacun demande au plus la moitié de cette part, jamais plus de 1,5 Go, jamais moins des 0,5 Go de la commande la plus légère, et jamais plus que la part elle-même.",
+                  text: `Ils se partagent la moitié de ce qui reste après les gros, au plus un par cœur et au moins deux à la fois, si leur poids le permet. Chacun demande au plus la moitié de cette part, jamais plus de ${gigabytes(SMALL_AT_MOST)}, jamais moins des ${gigabytes(LIGHT)} de la commande la plus légère, et jamais plus que la part elle-même.`,
                 },
                 {
                   term: "Priorité",

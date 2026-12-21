@@ -65,8 +65,9 @@ test.each([
 
 describe("the lightest commands", () => {
   const light = DEFAULT_RULES.filter(({ cost }) => cost === LIGHT);
-  /** The memory below which the lane is narrower than the lightest command. */
-  const NARROWEST = LIGHT / (3 / 16);
+  test("are the cheapest of the default rules", () => {
+    expect(Math.min(...DEFAULT_RULES.map(({ cost }) => cost))).toBe(LIGHT);
+  });
 
   test("are the rules that cost the lightest memory", () => {
     expect(light.map(({ class: name }) => name)).toEqual([
@@ -94,8 +95,9 @@ describe("the lightest commands", () => {
   test("are small on every machine whose lane can hold one, and large on none other", () => {
     for (let memory = 1; memory <= 512; memory += 0.125) {
       for (const cores of [1, 2, 4, 8, 32]) {
-        const lane = laneOf(LIGHT, capacityOf({ memory, cores }));
-        expect([memory, lane]).toEqual([memory, memory >= NARROWEST ? "small" : "large"]);
+        const capacity = capacityOf({ memory, cores });
+        const holdsOne = capacity.small.memory >= LIGHT;
+        expect([memory, laneOf(LIGHT, capacity)]).toEqual([memory, holdsOne ? "small" : "large"]);
       }
     }
   });

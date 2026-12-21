@@ -31,15 +31,15 @@ export interface Capacity {
 const SHARE_OF_LARGE_JOBS = 5 / 8;
 /** Of what large jobs leave. */
 const SHARE_OF_SMALL_JOBS = 1 / 2;
-/** Even the heaviest small job leaves room for another one, as long as the lane is wide enough for the lightest. */
+/** Even the heaviest small job leaves room for another one, as long as the lane holds two of the lightest. */
 const SMALL_AT_ONCE = 2;
-/** However large the machine: the small lane waits for nothing long, so nothing heavy enters it. */
-const SMALL_AT_MOST = 1.5;
+/** GB. However large the machine: the small lane waits for nothing long, so nothing heavy enters it. */
+export const SMALL_AT_MOST = 1.5;
 /**
  * GB of the lightest command, measured: the default rules give it to every command that is no load. A job
  * that needs no more than this is small wherever the lane can hold it (from a memory of 8/3 GB: below, the
- * lane is narrower than the job, and the job is large, which is the truth of such a machine). The lane
- * never takes less than it, so on a smaller machine than 16/3 GB the lane holds it one at a time.
+ * lane is narrower than the job, and the job is large, which is the truth of such a machine). Two jobs share
+ * the lane when their weights together fit its memory, as for any small job.
  */
 export const LIGHT = 0.5;
 
