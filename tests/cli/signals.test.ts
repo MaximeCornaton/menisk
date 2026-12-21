@@ -57,7 +57,10 @@ for (const status of [0, 1, 7]) {
   });
 }
 
-/** Cleans up for 2 s on a first TERM, and force-quits on a second one: each TERM it hears is logged. */
+/**
+ * Logs each TERM it hears and force-quits on a second one. It never ends on its own: the stop's KILL ends it after
+ * the grace, so every TERM given before is heard, however slow the machine.
+ */
 const FORCES_ON_SECOND_TERM = `
 const fs = require("fs");
 let heard = 0;
@@ -65,7 +68,6 @@ const log = (text) => fs.appendFileSync(process.env.LOG, text + "\\n");
 process.on("SIGTERM", () => {
   log("term");
   if (++heard > 1) { log("forced"); process.exit(1); }
-  setTimeout(() => { log("clean"); process.exit(0); }, 2000);
 });
 log("ready");
 setInterval(() => {}, 1000);
@@ -87,21 +89,14 @@ fs.appendFileSync(process.env.LOG, "ready\\n");
 setInterval(() => {}, 1000);
 `;
 
-/** What the program logged once it ended: polled, never waited for a fixed time. */
-const ended = (machine: TestMachine) =>
-  until(
-    () =>
-      machine.logged().some((line) => line === "clean" || line === "forced") && machine.logged(),
-  );
-
 test("a TERM given to a command in a container reaches it once, so it is not forced", async () => {
   const program = join(machine.home, "forces.js");
   await Bun.write(program, FORCES_ON_SECOND_TERM);
   const holder = machine.menisk("run", "--", process.execPath, program);
   await until(() => machine.logged().includes("ready"));
   holder.kill("SIGTERM");
-  expect(await ended(machine)).toEqual(["ready", "term", "clean"]);
   await machine.result(holder);
+  expect(machine.logged()).toEqual(["ready", "term"]);
 });
 
 // The two terminal tests pass on main by design: at a terminal the wrapper never forwarded. They guard against a
@@ -115,8 +110,8 @@ test.skipIf(!HAS_TERMINAL_TOOL)(
     await until(() => machine.logged().includes("ready"));
     const wrapper = await until(() => machine.rows<{ pid: number }>("select pid from job")[0]?.pid);
     process.kill(wrapper, "SIGTERM");
-    expect(await ended(machine)).toEqual(["ready", "term", "clean"]);
     await machine.result(holder);
+    expect(machine.logged()).toEqual(["ready", "term"]);
   },
 );
 
