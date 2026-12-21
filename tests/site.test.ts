@@ -36,6 +36,14 @@ describe("site", () => {
     },
   );
 
+  // Whether the reader asked for less movement has one reader, site/motion.ts: a second one could disagree.
+  test("only site/motion.ts asks whether the reader wants less movement", () => {
+    const readers = files.filter(
+      ({ name, source }) => name.endsWith(".ts") && /prefers-reduced-motion/.test(source),
+    );
+    expect(readers.map(({ name }) => name)).toEqual(["motion.ts"]);
+  });
+
   // A media query cannot read a custom property: the widths are named once in the theme, and every
   // query of the site must be one of them.
   test("the width of every media query is a breakpoint named in the theme", () => {
