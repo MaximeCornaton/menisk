@@ -1,12 +1,12 @@
 import type { Container, Running } from "../domain/container.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
-import { descendantsOf, heldBy, Roster } from "../domain/processes.ts";
+import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
+import { climb, signalTo, unlisted } from "./stop.ts";
 import { system } from "./system.ts";
 
-const RECHECK = 200;
 const BYTES_PER_GB = 1024 ** 3;
 
 /** Every process that lives. */
@@ -47,12 +47,32 @@ export function identityOf(pid: number): ProcessIdentity | undefined {
 }
 
 /**
- * The memory a process and all those below it need, in GB. The resident size leaves out what was
- * compressed or swapped, so it falls just when the machine is full; the system's own count does not.
+ * The start of a process as a stop and a measure read it: a system that cannot say reads as an unreadable
+ * start, which holds a process (see `heldBy`) and is never taken for the same one (see `Roster`).
  */
-export function memoryOf(processes: readonly Process[], root: number): number {
-  const tree = [root, ...descendantsOf(processes, root).map((process) => process.pid)];
-  return tree.reduce((sum, pid) => sum + system.memoryOf(pid), 0) / BYTES_PER_GB;
+function readableStart(pid: number): string | undefined {
+  try {
+    return system.startOf(pid);
+  } catch (error) {
+    if (error instanceof NoAnswer) return undefined;
+    throw error;
+  }
+}
+
+/** The roots of a stored command: itself while it is the process it was, else none. */
+export function rootOf({ pid, born }: ProcessIdentity): number[] {
+  return readableStart(pid) === born ? [pid] : [];
+}
+
+/**
+ * The memory all that a job holds below these roots needs, in GB (see `heldBy`). The resident size leaves out
+ * what was compressed or swapped, so it falls just when the machine is full; the system's own count does not.
+ */
+export function memoryOf(processes: readonly Process[], roots: readonly number[]): number {
+  return (
+    heldBy(processes, roots, readableStart).reduce((sum, pid) => sum + system.memoryOf(pid), 0) /
+    BYTES_PER_GB
+  );
 }
 
 /** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
@@ -74,17 +94,20 @@ export type Command = Pick<Bun.Subprocess, "pid" | "exitCode" | "signalCode" | "
  * process tree is what it needs, and what is stopped. The terminal gives it its signals itself.
  */
 export function runningTree(child: Command): Running {
-  // Bun reaps the command itself, so its pid may be another process's once it ended: it is a root only while it lives.
+  // Bun reaps the command itself, so its pid may be another process's once it ended: it is a root only while
+  // it lives. Bun marks the end after the reap, so on a system without pidfd a pid reused in between is
+  // possible, practically never.
   const roots = () => (child.exitCode === null && child.signalCode === null ? [child.pid] : []);
   return {
     exited: child.exited,
-    measure: () => memoryOf(processes(), child.pid),
+    measure: () => memoryOf(processes(), roots()),
     forward: () => {},
-    stop: (grace) =>
+    stop: (grace, say) =>
       stopHeld(
         roots,
-        (pid, name) => (pid === child.pid ? child.kill(name) : signal([pid], name)),
+        (pid, name) => (pid === child.pid ? child.kill(name) : signalTo(pid, name)),
         grace,
+        say,
       ),
     detach: () => {},
   };
@@ -130,50 +153,49 @@ export function niced(command: readonly string[], nice: string | null): string[]
  * nothing when the process has ended, even if its pid is now the one of another.
  */
 export async function stopTree(root: ProcessIdentity, grace: number): Promise<void> {
-  const roots = () => (system.startOf(root.pid) === root.born ? [root.pid] : []);
-  await stopHeld(roots, (pid, name) => signal([pid], name), grace);
+  await stopHeld(
+    () => rootOf(root),
+    (pid, name) => signalTo(pid, name),
+    grace,
+    () => {},
+  );
 }
 
 /**
- * The stop of a command that has no container: TERM to what it holds, then KILL to what it holds at the end
- * of `grace` ms, each time as read at that look (see `heldBy`, `Roster`). It needs no list of the processes
- * to end its roots, and so never fails for want of one.
+ * The stop of a command that has no container: what it holds, as read at each look (see `heldBy`, `Roster`),
+ * ended by the one stop. It needs no list of the processes to end its roots, and so never fails for want of
+ * one: it says so once, and ends what it can find without it.
  */
 async function stopHeld(
   roots: () => number[],
   send: (pid: number, name: NodeJS.Signals) => void,
   grace: number,
+  say: (text: string) => void,
 ): Promise<void> {
   const roster = new Roster();
-  const held = () => roster.look(heldBy(listed(), roots(), system.startOf), system.startOf);
-  const give = (name: NodeJS.Signals) => {
-    // The children before their parent.
-    for (const pid of held().reverse()) send(pid, name);
-  };
-  give("SIGTERM");
-  const deadline = Date.now() + grace;
-  while (held().length > 0 && Date.now() < deadline) await Bun.sleep(RECHECK);
-  give("SIGKILL");
-}
-
-/** Every process that lives; none when the system does not list them. */
-function listed(): Process[] {
-  try {
-    return processes();
-  } catch (error) {
-    if (error instanceof NoAnswer) return [];
-    throw error;
-  }
-}
-
-function signal(pids: readonly number[], name: NodeJS.Signals): void {
-  for (const pid of pids) {
+  let said = false;
+  const listed = (): Process[] => {
     try {
-      process.kill(pid, name);
+      return processes();
     } catch (error) {
-      // It has ended, or it belongs to another user (a command behind sudo).
-      const code = error instanceof Error && "code" in error ? error.code : undefined;
-      if (code !== "ESRCH" && code !== "EPERM") throw error;
+      if (!(error instanceof NoAnswer)) throw error;
+      if (!said) say(unlisted(error, "its command"));
+      said = true;
+      return [];
     }
-  }
+  };
+  await climb(
+    {
+      look: () => {
+        const rooted = roots();
+        const found = rooted.length === 0 ? [] : heldBy(listed(), rooted, readableStart);
+        return roster.look(found, readableStart);
+      },
+      // The children before their parent.
+      send: (held, name) => {
+        for (const pid of held.toReversed()) send(pid, name);
+      },
+    },
+    grace,
+  );
 }

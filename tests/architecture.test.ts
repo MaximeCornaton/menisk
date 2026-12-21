@@ -151,21 +151,36 @@ describe("architecture", () => {
     }
   });
 
-  // What a job holds is one rule, `heldBy`: the members of a container, the stop of a command at a terminal and
-  // the stop of a command left behind all ask it. A tree walked by `descendantsOf` is only a memory count.
-  test("every read of what a job holds goes through heldBy", () => {
+  // What a job holds is one rule, `heldBy`: the members of a container, the memory and the stop of a command at a
+  // terminal and the stop of a command left behind all ask it.
+  test("every read of what a job holds goes through heldBy, and no tree is walked on the side", () => {
     const text = (name: string) => PATHS.get(name) ?? "";
     expect(text("adapters/posix/sessions.ts")).toMatch(/heldBy\(/);
-    const tree = text("adapters/processes.ts");
-    expect(tree.match(/\bheldBy\(/g)).toHaveLength(1);
-    expect(tree).toMatch(/stopHeld\(/);
-    expect(tree.match(/\bstopTree\b[\s\S]*?stopHeld\(/)).not.toBeNull();
-    const walkers = files
-      .filter(({ source }) => /\bdescendantsOf\(/.test(source))
-      .map(({ name }) => name)
-      .sort();
-    expect(walkers).toEqual(["adapters/processes.ts", "domain/processes.ts"]);
-    expect(tree.match(/\bdescendantsOf\(/g)).toHaveLength(1);
+    expect(text("adapters/processes.ts").match(/\bheldBy\(/g)).toHaveLength(2);
+    expect(files.filter(({ source }) => /\bdescendantsOf\b/.test(source))).toEqual([]);
+  });
+
+  // What ends a job is one stop, `climb`: TERM, a look every `LOOK_EVERY` ms, KILL. Only it waits; each kind of
+  // job only says how it is looked at and signalled.
+  test("every stop goes through the one ladder", () => {
+    const text = (name: string) => PATHS.get(name) ?? "";
+    const waiting = files
+      .filter(({ source }) => /\bBun\.sleep\(/.test(source))
+      .map(({ name }) => name);
+    expect(waiting.sort()).toEqual(["adapters/stop.ts", "app/while-busy.ts"]);
+    for (const name of [
+      "adapters/processes.ts",
+      "adapters/posix/start.ts",
+      "adapters/posix/guard.ts",
+    ]) {
+      expect(text(name)).toMatch(/\bclimb\(/);
+    }
+    // The sweep's stop and the one of a command at a terminal are the same function.
+    const sweep = text("adapters/processes.ts").match(
+      /export async function stopTree[\s\S]*?\n}\n/,
+    )?.[0];
+    expect(sweep).toMatch(/\bstopHeld\(/);
+    expect(text("adapters/processes.ts").match(/\bclimb\(/g)).toHaveLength(1);
   });
 
   // What both systems do alike is written once, in adapters/posix/, and only the two systems load it.

@@ -34,11 +34,12 @@ export interface Running {
   measure(): number;
   /**
    * Gives the command the signal its wrapper received, as it would have reached it without a wrapper: to the
-   * process group of the command, and to no other. What the command started in other groups is reached by `stop`.
+   * process group of the command, and to no other: it is the one request to end that this group gets, `stop` asks
+   * it nothing more. What the command started in other groups is asked by `stop`.
    */
   forward(signal: NodeJS.Signals): void;
   /**
-   * Asks all of it to end, and forces what is left after `grace` ms. Never touches what is not part of it, and
+   * Asks all of it to end (but what `forward` asked), and forces what is left after `grace` ms. Never touches what is not part of it, and
    * never fails for want of a list of the processes: `say` is told when only part of it could be stopped.
    */
   stop(grace: number, say: (text: string) => void): Promise<void>;

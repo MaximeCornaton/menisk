@@ -268,16 +268,17 @@ describe("the signals a command is given", () => {
     },
   );
 
-  // The first signal that reaches it is the one its wrapper received, the second one the end that follows.
+  // The signal its wrapper received is the one request to end it gets: no TERM follows it, so the shell can not
+  // lose its INT trap to a TERM that came together with it.
   const TRAP =
-    "trap 'echo int >> $LOG' INT; trap 'echo term >> $LOG; exit 9' TERM; echo ready >> $LOG; while :; do sleep 0.1; done";
+    "trap 'echo int >> $LOG; exit 9' INT; trap 'echo term >> $LOG; exit 9' TERM; echo ready >> $LOG; while :; do sleep 0.1; done";
 
   test("reach it first when its wrapper receives them, as without a wrapper", async () => {
     const holder = run(...sh(TRAP));
     await until(() => machine.logged().length === 1);
     holder.kill("SIGINT");
     const { code } = await machine.result(holder);
-    expect({ code, log: machine.logged() }).toEqual({ code: 143, log: ["ready", "int", "term"] });
+    expect({ code, log: machine.logged() }).toEqual({ code: 143, log: ["ready", "int"] });
   });
 
   test.skipIf(!HAS_TERMINAL_TOOL)(
@@ -306,7 +307,11 @@ describe("the signals a command is given", () => {
     typed.write("\x03");
     await typed.flush();
     await machine.result(holder);
-    expect(machine.logged().slice(0, 2)).toEqual(["ready", "int"]);
+    // The terminal gives the INT and the wrapper then asks with TERM: the shell may run either trap alone.
+    const [first, ...asked] = machine.logged();
+    expect(first).toBe("ready");
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((line) => line === "int" || line === "term")).toBe(true);
     expect(containers()).toEqual([]);
   });
 

@@ -1,28 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { AGENTS } from "../../src/adapters/agents/index.ts";
-import { descendantsOf, heldBy, Roster } from "../../src/domain/processes.ts";
+import { heldBy, Roster } from "../../src/domain/processes.ts";
 import { sessionOf } from "../../src/domain/session.ts";
 
 const isAgent = (path: string) => AGENTS.some((agent) => agent.processes.test(path));
-
-const TREE = [
-  { pid: 1, parent: 0 },
-  { pid: 10, parent: 1 },
-  { pid: 11, parent: 10 },
-  { pid: 12, parent: 11 },
-  { pid: 13, parent: 10 },
-  { pid: 20, parent: 1 },
-];
-
-describe("descendantsOf", () => {
-  test("every level below, a parent before its children, never itself", () => {
-    expect(descendantsOf(TREE, 10).map((one) => one.pid)).toEqual([11, 12, 13]);
-  });
-
-  test("nothing below a process that is gone", () => {
-    expect(descendantsOf(TREE, 99)).toEqual([]);
-  });
-});
 
 describe("sessionOf", () => {
   const under = (path: string) => [
@@ -83,13 +64,18 @@ describe("the process of each agent, by the name of its program (from the docume
 });
 
 describe("heldBy", () => {
-  const starts = new Map<number, string>([
+  const STARTS: ReadonlyMap<number, string> = new Map([
     [10, "b:100"],
     [11, "b:110"],
     [12, "b:120"],
     [13, "b:90"],
   ]);
-  const startOf = (pid: number) => starts.get(pid);
+  const startOf = (pid: number) => STARTS.get(pid);
+  /** The starts of the table, but for those of `unreadable`. */
+  const without =
+    (...unreadable: number[]) =>
+    (pid: number) =>
+      unreadable.includes(pid) ? undefined : startOf(pid);
   const tree = [
     { pid: 11, parent: 10 },
     { pid: 12, parent: 11 },
@@ -99,6 +85,14 @@ describe("heldBy", () => {
 
   test("the roots and every level below, never a process that left or an older one", () => {
     expect(heldBy(tree, [10], startOf).sort()).toEqual([10, 11, 12]);
+  });
+
+  test("the roots come first, and each process after its parent", () => {
+    const chain = [
+      { pid: 11, parent: 10 },
+      { pid: 12, parent: 11 },
+    ];
+    expect(heldBy(chain, [10], startOf)).toEqual([10, 11, 12]);
   });
 
   test("a daemon whose parent ended is not held, however it started", () => {
@@ -113,31 +107,44 @@ describe("heldBy", () => {
     expect(heldBy(tree, [], startOf)).toEqual([]);
   });
 
-  test("a start that cannot be read holds, on either side", () => {
-    starts.delete(12);
-    expect(heldBy(tree, [10], startOf).sort()).toEqual([10, 11, 12]);
-    starts.set(12, "b:120");
-    starts.delete(11);
-    expect(heldBy(tree, [10], startOf).sort()).toEqual([10, 11, 12, 13]);
-    starts.set(11, "b:110");
+  test("a child whose start cannot be read is held", () => {
+    expect(heldBy(tree, [10], without(12)).sort()).toEqual([10, 11, 12]);
+  });
+
+  test("a child that is older than a parent whose start cannot be read is held", () => {
+    expect(heldBy(tree, [10], without(11)).sort()).toEqual([10, 11, 12, 13]);
+  });
+
+  test("the start of a parent is read once, whatever its number of children", () => {
+    const reads: number[] = [];
+    heldBy(tree, [10], (pid) => {
+      reads.push(pid);
+      return startOf(pid);
+    });
+    // Process 11 has two children: its start is read once for them, and once as the child of 10.
+    expect(reads.filter((pid) => pid === 11)).toHaveLength(2);
   });
 });
 
 describe("Roster", () => {
-  const starts = new Map([
-    [1, "a"],
-    [2, "b"],
-  ]);
-  const startOf = (pid: number) => starts.get(pid);
+  const fresh = () =>
+    new Map([
+      [1, "a"],
+      [2, "b"],
+    ]);
 
   test("keeps what an earlier look found, while it is the process seen", () => {
+    const starts = fresh();
     const roster = new Roster();
+    const startOf = (pid: number) => starts.get(pid);
     expect(roster.look([1, 2], startOf).sort()).toEqual([1, 2]);
     expect(roster.look([], startOf).sort()).toEqual([1, 2]);
   });
 
   test("drops one that ended, or whose pid another process has now", () => {
+    const starts = fresh();
     const roster = new Roster();
+    const startOf = (pid: number) => starts.get(pid);
     roster.look([1, 2], startOf);
     starts.set(1, "other");
     starts.delete(2);
@@ -145,7 +152,9 @@ describe("Roster", () => {
   });
 
   test("holds what is found whatever its start says, and never remembers it", () => {
+    const starts = fresh();
     const roster = new Roster();
+    const startOf = (pid: number) => starts.get(pid);
     expect(roster.look([9], startOf)).toEqual([9]);
     expect(roster.look([], startOf)).toEqual([]);
   });

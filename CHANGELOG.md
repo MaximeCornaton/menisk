@@ -4,6 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
+- A stop asks a command once: when `menisk run` received INT, TERM or HUP, that signal is the request and no TERM follows it, so a shell no longer loses its INT trap to a TERM that came with it; then KILL after the grace. Every stop (container, terminal, sweep) is one ladder with one pace, and the memory of a command at a terminal counts the processes it holds, as a container does.
 - A stop at a terminal ends the command when the processes cannot be listed, and one rule now says what a job holds, at a terminal and in a container: nothing left by a double fork or a `setsid` whose parent ended is touched, and a process whose start cannot be read is a member in a container too.
 - A TERM given to `menisk run` for a job in a container reaches its command once, where it reached it twice, so a program that force-quits on a second TERM is no longer forced. At a terminal it was already once. It is counted per `menisk run`: a command that runs another `menisk run` is stopped by each one.
 - `menisk explain` only reads, as its help says: it no longer creates `~/.menisk/queue.db`. If another process holds the queue for more than 5 seconds it says so in one sentence. A `queue.db` with no table of runs (empty, or not made by Menisk) is no history for the hook and for `explain`, instead of an error that let heavy commands pass.

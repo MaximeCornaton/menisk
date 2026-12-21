@@ -1,7 +1,6 @@
 import type { Container } from "../../domain/container.ts";
 import { heldBy, Roster } from "../../domain/processes.ts";
-
-const RECHECK = 100;
+import { type Steps, signalTo } from "../stop.ts";
 
 /** Where a process stands: its session, its process group and its parent. */
 export interface Place {
@@ -72,50 +71,68 @@ export function lookAt(reads: SessionReads, container: Container, roster: Roster
   return here;
 }
 
-function distinct(inside: Inside[]): number[] {
+function distinct(inside: readonly Inside[]): number[] {
   return [...new Set(inside.map(({ group }) => group))];
 }
 
-/**
- * Asks every group of a job to end, waits `grace` ms, forces what is left. The groups are read just before
- * each signal, from members whose pid and start were checked. A process that left on purpose (a double fork, whose parent
- * ended) is not one.
- *
- * `own` is the process that stops its own session, the guard: it is spared until nothing else is left, and
- * its group is the last one forced, since forcing it ends the guard itself.
- */
-export async function endSession(
-  reads: SessionReads,
-  container: Container,
-  grace: number,
-  own?: number,
-  roster = new Roster(),
-): Promise<void> {
-  const look = () => lookAt(reads, container, roster);
-  const left = () => look().filter(({ pid }) => pid !== own);
-
-  signalGroups(distinct(look()), "SIGTERM");
-  const deadline = Date.now() + grace;
-  while (Date.now() < deadline && left().length !== 0) await Bun.sleep(RECHECK);
-
-  const ownGroup = look().find(({ pid }) => pid === own)?.group;
-  signalGroups(
-    distinct(left()).filter((group) => group !== ownGroup),
-    "SIGKILL",
-  );
-  if (ownGroup !== undefined && left().length !== 0) signalGroups([ownGroup], "SIGKILL");
+/** What a stop of a container adds to the one stop. */
+export interface SessionStop {
+  /** The process that stops its own session, the guard: it is spared until nothing else is left. */
+  own?: number;
+  roster?: Roster;
+  /** A group that was already asked to end by a signal forwarded to it: it is not asked again. */
+  asked?: number | undefined;
 }
 
-/** Gives a signal to each group. A group that has ended, or that another user owns (a command behind sudo), is not an error. */
-export function signalGroups(groups: readonly number[], name: NodeJS.Signals): void {
-  for (const group of groups) {
+/**
+ * How a job in a container is looked at and signalled by the stop. The groups are read just before each signal,
+ * from members whose pid and start were checked. A process that left on purpose (a double fork, whose parent
+ * ended) is not one. The group of `own` is the last one forced, since forcing it ends the guard itself.
+ */
+export function sessionSteps(
+  reads: SessionReads,
+  container: Container,
+  { own, roster = new Roster(), asked }: SessionStop = {},
+): Steps<Inside> {
+  const look = () => lookAt(reads, container, roster);
+  const left = (held: readonly Inside[]) => held.some(({ pid }) => pid !== own);
+  return {
+    look,
+    left,
+    send: (held, name) => {
+      const ownGroup = held.find(({ pid }) => pid === own)?.group;
+      const spared = name === "SIGTERM" ? asked : ownGroup;
+      signalGroups(
+        distinct(held).filter((group) => group !== spared),
+        name,
+      );
+      if (name === "SIGKILL" && ownGroup !== undefined && left(look()))
+        signalGroups([ownGroup], name);
+    },
+  };
+}
+
+/** The group of the command alone: all that a stop can end when the processes cannot be listed. */
+export function groupSteps(group: number, asked: boolean): Steps<number> {
+  const lives = () => {
     try {
-      process.kill(-group, name);
+      process.kill(-group, 0);
+      return true;
     } catch (error) {
-      const code = error instanceof Error && "code" in error ? error.code : undefined;
-      if (code !== "ESRCH" && code !== "EPERM") throw error;
+      return error instanceof Error && "code" in error && error.code === "EPERM";
     }
-  }
+  };
+  return {
+    look: () => (lives() ? [group] : []),
+    send: (held, name) => {
+      if (name !== "SIGTERM" || !asked) signalGroups(held, name);
+    },
+  };
+}
+
+/** Gives a signal to each group. */
+export function signalGroups(groups: readonly number[], name: NodeJS.Signals): void {
+  for (const group of groups) signalTo(-group, name);
 }
 
 /** Asks every group of a job to end now, or forces them: one step of the stop of a job that nobody watches. */

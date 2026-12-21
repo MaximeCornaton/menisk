@@ -10,14 +10,6 @@ export interface Process {
   parent: number;
 }
 
-/** The processes below this one, a parent before its children. */
-export function descendantsOf(processes: readonly Process[], pid: number): Process[] {
-  const children = Map.groupBy(processes, (process) => process.parent);
-  const below = (parent: number): Process[] =>
-    (children.get(parent) ?? []).flatMap((child) => [child, ...below(child.pid)]);
-  return below(pid);
-}
-
 /** The moment a process started, from what the system says: the ticks or microseconds after the last colon. */
 function startedAt(start: string | undefined): number | undefined {
   const moment = start?.split(":").at(-1);
@@ -30,7 +22,7 @@ function startedAt(start: string | undefined): number | undefined {
  * left on purpose (a double fork, whose parent ended) is reparented, so it is not held: the one rule for every
  * read of a job (its memory, its members, every stop). Only two starts that can be read can say that a
  * process is older than its parent: when one is unreadable (a setuid program on macOS) the process is held, as it
- * was by the stop of a command at a terminal.
+ * was by the stop of a command at a terminal. The roots come first, and each process after its parent.
  */
 export function heldBy(
   processes: readonly Process[],
@@ -41,10 +33,10 @@ export function heldBy(
   const children = Map.groupBy(processes, (process) => process.parent);
   const todo = [...roots];
   for (let parent = todo.pop(); parent !== undefined; parent = todo.pop()) {
+    const older = startedAt(startOf(parent));
     for (const { pid } of children.get(parent) ?? []) {
       if (held.has(pid)) continue;
       const child = startedAt(startOf(pid));
-      const older = startedAt(startOf(parent));
       if (child !== undefined && older !== undefined && child < older) continue;
       held.add(pid);
       todo.push(pid);

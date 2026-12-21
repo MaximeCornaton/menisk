@@ -59,19 +59,21 @@ test("the stop is asked once, with the way to say what it could not do", async (
   expect(said).toEqual(["partial"]);
 });
 
-test.each([
-  ["SIGTERM", []],
-  ["SIGINT", ["SIGINT"]],
-  ["SIGHUP", ["SIGHUP"]],
-])("a stop asked by %s gives the command %j before the stop", async (asked, given) => {
-  const calls: string[] = [];
-  const command = {
-    exited: new Promise<number | undefined>(() => {}),
-    measure: () => 0,
-    forward: (signal: string) => void calls.push(signal),
-    stop: async () => void calls.push("stop"),
-    detach() {},
-  };
-  await supervise(command, 1, Promise.resolve(asked as NodeJS.Signals), { grace: 0, lastWait: 10 });
-  expect(calls).toEqual([...given, "stop"]);
-});
+test.each(["SIGTERM", "SIGINT", "SIGHUP"])(
+  "a stop asked by %s gives the command that signal, once, before the stop",
+  async (asked) => {
+    const calls: string[] = [];
+    const command = {
+      exited: new Promise<number | undefined>(() => {}),
+      measure: () => 0,
+      forward: (signal: string) => void calls.push(signal),
+      stop: async () => void calls.push("stop"),
+      detach() {},
+    };
+    await supervise(command, 1, Promise.resolve(asked as NodeJS.Signals), {
+      grace: 0,
+      lastWait: 10,
+    });
+    expect(calls).toEqual([asked, "stop"]);
+  },
+);

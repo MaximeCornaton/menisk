@@ -9,9 +9,17 @@ import {
 import { Roster } from "../../domain/processes.ts";
 import type { Environment } from "../../domain/workers.ts";
 import { NoAnswer } from "../no-answer.ts";
+import { climb, unlisted } from "../stop.ts";
 import { within } from "../within.ts";
 import { Channel } from "./channel.ts";
-import { endSession, lookAt, membersOf, type SessionReads, signalGroups } from "./sessions.ts";
+import {
+  groupSteps,
+  lookAt,
+  membersOf,
+  type SessionReads,
+  sessionSteps,
+  signalGroups,
+} from "./sessions.ts";
 
 /** Milliseconds a guard has to say it is ready: a compiled one takes about 25 and a busy machine more. */
 const READY_WAIT = 10_000;
@@ -109,11 +117,12 @@ export async function startInSession(
   // What the signals reach: the first one forwarded may end a shell, so what the job holds is noted just
   // before it, and the end that follows still names what the shell had started.
   const roster = new Roster();
+  let forwarded = false;
   const running: Running = {
     exited: report.then(({ status }) => status),
     said: () => report.said(),
     measure: () => memoryOfMembers(reads, container),
-    // As without a wrapper: the group of the command, and no other. The end that follows reaches all.
+    // As without a wrapper: the group of the command, and no other. It is the one request that group gets.
     forward: (signal) => {
       try {
         lookAt(reads, container, roster);
@@ -121,18 +130,29 @@ export async function startInSession(
         if (!(error instanceof NoAnswer)) throw error;
       }
       signalGroups([container.id], signal);
+      forwarded = true;
     },
     stop: async (grace, say) => {
+      const steps = sessionSteps(reads, container, {
+        roster,
+        asked: forwarded ? container.id : undefined,
+      });
+      let asked = forwarded;
       try {
-        await endSession(reads, container, grace, undefined, roster);
+        await climb(
+          {
+            ...steps,
+            send: (held, name) => {
+              steps.send(held, name);
+              asked ||= name === "SIGTERM";
+            },
+          },
+          grace,
+        );
       } catch (error) {
         if (!(error instanceof NoAnswer)) throw error;
-        say(
-          `the processes of the job cannot be listed (${error.message}), so only its own group was stopped`,
-        );
-        signalGroups([container.id], "SIGTERM");
-        await Bun.sleep(grace);
-        signalGroups([container.id], "SIGKILL");
+        say(unlisted(error, "its own group"));
+        await climb(groupSteps(container.id, asked), grace);
       }
     },
     detach: () => channel.close(),

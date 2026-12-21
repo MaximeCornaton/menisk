@@ -2,6 +2,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:tes
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import { startInSession } from "../../src/adapters/posix/start.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
@@ -217,5 +219,91 @@ describe("a container that cannot be made", () => {
     const guard = Bun.spawn([MAIN, "__guard", "999", "--", "touch", marker]);
     expect(await guard.exited).toBe(2);
     expect(() => readFileSync(marker)).toThrow();
+  });
+});
+
+describe("a container asked by a forwarded signal", () => {
+  test("is asked once: the command gets no TERM on top of it, and is forced after the grace", async () => {
+    const out = file("one-ask");
+    const one = await run(
+      `trap 'echo int >> ${out}' INT; trap 'echo term >> ${out}' TERM; echo $$ >> ${out}; while :; do sleep 0.1; done`,
+    );
+    const [pid = 0] = await until(pidsIn(out));
+    one.forward("SIGINT");
+    await until(() => readFileSync(out, "utf8").includes("int"));
+    const before = Date.now();
+    await one.stop(600, () => {});
+    expect(Date.now() - before).toBeGreaterThanOrEqual(500);
+    await until(() => alive([pid]).length === 0);
+    expect(readFileSync(out, "utf8").trim().split("\n").slice(1)).toEqual(["int"]);
+  });
+
+  test("still asks with TERM what the command started in another group", async () => {
+    const out = file("other-group");
+    const one = await run(
+      `perl -MPOSIX -e 'POSIX::setsid(); $SIG{TERM}=sub { open F, ">>${out}"; print F "term\\n"; close F; exit 0 }; open F, ">>${out}"; print F "$$\\n"; close F; sleep 60' & wait`,
+    );
+    const [pid = 0] = await until(pidsIn(out));
+    bystanders.push(pid);
+    one.forward("SIGINT");
+    await one.stop(1000, () => {});
+    await until(() => alive([pid]).length === 0);
+    expect(readFileSync(out, "utf8")).toContain("term");
+  });
+});
+
+describe("a container whose processes cannot be listed", () => {
+  /** Reads that list the guard alone, and fail from the look number `failFrom` on. */
+  async function unlistable(script: string, failFrom: number) {
+    let leader = 0;
+    let looks = 0;
+    const one = await startInSession(
+      {
+        pids: () => {
+          looks += 1;
+          if (looks >= failFrom) throw new NoAnswer("injected");
+          return [leader];
+        },
+        startOf: system.startOf,
+        memoryOf: system.memoryOf,
+        placeOf: (pid) =>
+          pid === leader ? { session: leader, group: leader, parent: 1 } : undefined,
+      },
+      ["/bin/sh", "-c", script],
+      process.env,
+    );
+    leader = one.container.id;
+    started.push(one);
+    one.release();
+    return one;
+  }
+
+  test("ends the group of its command and says so once", async () => {
+    const out = file("unlistable-group");
+    const one = await unlistable(`echo $$ >> ${out}; sleep 60 & wait`, 1);
+    const [pid = 0] = await until(pidsIn(out));
+    const said: string[] = [];
+    await one.stop(300, (text) => said.push(text));
+    await until(() => alive([pid]).length === 0);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("cannot be listed");
+  });
+
+  test("does not ask again with TERM when the first look had asked", async () => {
+    const out = file("unlistable-term");
+    // The command counts the TERM it gets and goes on: only the KILL ends it.
+    const one = await unlistable(
+      `trap 'echo term >> ${out}' TERM; echo ready >> ${out}; while :; do sleep 0.05; done`,
+      4,
+    );
+    await until(() => {
+      try {
+        return readFileSync(out, "utf8").includes("ready");
+      } catch {
+        return false;
+      }
+    });
+    await one.stop(600, () => {});
+    expect(readFileSync(out, "utf8").trim().split("\n")).toEqual(["ready", "term"]);
   });
 });

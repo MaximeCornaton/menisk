@@ -1,10 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  forwardedBefore,
-  isAbandoned,
-  isFree,
-  isLeftBehind,
-} from "../../src/domain/end-of-place.ts";
+import { isAbandoned, isFree, isLeftBehind } from "../../src/domain/end-of-place.ts";
 
 /** Started at 0 with a limit of one minute. */
 const JOB = { startedAt: 0, timeout: 1 };
@@ -74,12 +69,4 @@ describe("a container that nobody watches", () => {
   ])("is stopped by the sweep: %s", (_name, alive, now, abandoned) => {
     expect(isAbandoned(JOB, alive, now)).toBe(abandoned);
   });
-});
-
-test("a TERM is not given before the stop, since the stop gives it", () => {
-  expect(forwardedBefore("SIGTERM")).toBeUndefined();
-});
-
-test.each(["SIGINT", "SIGHUP"] as const)("%s is given before the stop", (signal) => {
-  expect(forwardedBefore(signal)).toBe(signal);
 });
