@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Capacity } from "../../src/domain/machine.ts";
 import {
-  admit,
   inLane,
   inOrder,
   type Job,
@@ -14,6 +13,7 @@ import {
   type WaitingJob,
   type WaitReason,
 } from "../../src/domain/queue.ts";
+import { at } from "../support.ts";
 
 const CAPACITY: Capacity = {
   large: { memory: 20, jobs: 3 },
@@ -112,30 +112,31 @@ describe("why a job waits", () => {
 });
 
 /**
- * The rules of the queue as `admit` had them before `serve` existed, written again here and not imported, so
+ * The rules of the queue as they were before `serve` existed, written again here and not imported, so
  * that a change to `serve` is judged by something that does not change with it: what starts, and for the first
  * job each lane leaves, why. Only the order of a lane (`inOrder`, tested on its own) is shared.
  */
 function reference(waiting: WaitingJob[], running: Job[], { capacity, pressure }: Machine) {
-  const orders = LANES.map((lane) => inOrder(inLane(waiting, lane)));
+  const orders = LANES.map((lane) => ({ lane, order: inOrder(inLane(waiting, lane)) }));
   const first = (a: WaitingJob, b: WaitingJob) =>
     Number(b.priority) - Number(a.priority) || a.id - b.id;
   const starting = new Set<number>();
   const why = new Map<number, WaitReason>();
+  /** What ran or started beside the job that was refused, as the rules counted it. */
+  const besides = new Map<number, Job[]>();
   if (pressure === "critical") {
     const winner = orders
-      .flatMap((order) => order.slice(0, 1))
+      .flatMap(({ order }) => order.slice(0, 1))
       .sort(first)
       .at(0);
     if (running.length === 0 && winner) starting.add(winner.id);
-    for (const order of orders) {
+    for (const { order } of orders) {
       const left = order.find((one) => !starting.has(one.id));
       if (left) why.set(left.id, { why: "out of memory" });
     }
-    return { starting, why };
+    return { starting, why, besides };
   }
-  for (const [at, order] of orders.entries()) {
-    const lane = LANES[at] as Job["lane"];
+  for (const { lane, order } of orders) {
     const taken = [...running];
     for (const one of order) {
       const beside = taken.filter((other) => other.lane === lane);
@@ -150,13 +151,14 @@ function reference(waiting: WaitingJob[], running: Job[], { capacity, pressure }
       }
       if (reason) {
         why.set(one.id, reason);
+        besides.set(one.id, beside);
         break;
       }
       taken.push(one);
       starting.add(one.id);
     }
   }
-  return { starting, why };
+  return { starting, why, besides };
 }
 
 describe("serve against the rules written again", () => {
@@ -166,9 +168,9 @@ describe("serve against the rules written again", () => {
       seed = (Math.imul(seed, 1_103_515_245) + 12_345) & 0x7fffffff;
       return seed / 0x7fffffff;
     };
-    const pick = <T>(list: readonly T[]) => list[Math.floor(next() * list.length)] as T;
+    const pick = <T>(list: readonly T[]) => at(list, Math.floor(next() * list.length));
     const cases = 20_000;
-    for (let at = 0; at < cases; at++) {
+    for (let attempt = 0; attempt < cases; attempt++) {
       const capacity: Capacity = {
         large: { memory: pick([4, 10, 20, 37.5]), jobs: pick([1, 2, 3, 4]) },
         small: { memory: pick([1, 2.4, 3, 6]), jobs: pick([1, 2, 4, 10]), each: 1.5 },
@@ -195,17 +197,23 @@ describe("serve against the rules written again", () => {
       const expected = reference(waiting, running, machine);
       const { starting, blocked } = serve(waiting, running, machine);
       expect(new Set(starting.map((one) => one.id))).toEqual(expected.starting);
-      expect(admit(waiting, running, machine)).toEqual(starting);
       expect(new Set([...blocked.values()].map((one) => one.job.id))).toEqual(
         new Set(expected.why.keys()),
       );
       for (const { job, reason } of blocked.values()) {
         const main = expected.why.get(job.id);
         if (!main) throw new Error(`job ${job.id} waits, and the rules as they were let it start`);
-        // "alone" says in words what the rule as it was says with a figure: a job beside others that is larger
-        // than its lane, or beside one that is, lacks memory or a place in it. Every other reason is the same.
-        if (reason.why === "alone") expect(["memory", "at once"]).toContain(main.why);
-        else expect(main).toEqual(reason);
+        // "alone" says in words what the rule as it was says with a figure: a job beside others that needs more
+        // than its lane holds, or beside one that does, lacks memory or a place in it, and says so only then.
+        // Every other reason is the same.
+        if (main.why === "memory" || main.why === "at once") {
+          const { memory } = capacity[job.lane];
+          const beside = expected.besides.get(job.id) ?? [];
+          if (job.cost > memory) expect(reason).toEqual({ why: "alone", big: "itself" });
+          else if (beside.some((other) => other.cost > memory))
+            expect(reason).toEqual({ why: "alone", big: "another" });
+          else expect(reason).toEqual(main);
+        } else expect(reason).toEqual(main);
       }
     }
   });

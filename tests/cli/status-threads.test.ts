@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionView } from "../../src/app/session-view.ts";
 import { threadsDoc } from "../../src/cli/status-threads.ts";
+import { at } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { screen } from "./fixtures.ts";
 
@@ -13,7 +14,9 @@ const shown = (sessions: readonly SessionView[], columns = 120, shownSessions?: 
     ),
     { columns, plain: true },
   );
-const [shop, mobile, blog] = screen.sessions as [SessionView, SessionView, SessionView];
+const shop = at(screen.sessions, 0);
+const mobile = at(screen.sessions, 1);
+const blog = at(screen.sessions, 2);
 
 describe("the threads of the live screen", () => {
   test("groups neighbours of one class and outcome, with their count and total time", () => {
@@ -57,11 +60,11 @@ describe("the threads of the live screen", () => {
   test("counts what does not fit under next, and invents no step", () => {
     const flood: SessionView = {
       ...mobile,
-      waiting: ["a", "b", "c", "d", "e"].map((klass, at) => ({
-        ...(mobile.waiting[0] as SessionView["waiting"][number]),
-        pid: 50 + at,
+      waiting: ["a", "b", "c", "d", "e"].map((klass, index) => ({
+        ...at(mobile.waiting, 0),
+        pid: 50 + index,
         class: klass,
-        place: at + 1,
+        place: index + 1,
       })),
     };
     const text = shown([flood]);
@@ -110,13 +113,13 @@ describe("the threads of the live screen", () => {
   });
 
   test("a grouped line says every place it covers, in the order they are served", () => {
-    const job = mobile.waiting[0] as SessionView["waiting"][number];
+    const job = at(mobile.waiting, 0);
     const waiting = [2, 5, 6, 7, 9].map((place, at) => ({ ...job, pid: 70 + at, place }));
     expect(shown([{ ...mobile, waiting }])).toContain("type-check x5 2nd, 5th to 7th, 9th");
   });
 
   test("a job left behind says so, and is not grouped with one that runs", () => {
-    const job = shop.running[0] as SessionView["running"][number];
+    const job = at(shop.running, 0);
     const text = shown([
       {
         ...shop,
@@ -131,7 +134,7 @@ describe("the threads of the live screen", () => {
     expect(text.match(/type-check x2/)).toBeNull();
   });
 
-  test("the key lists what is reserved, the share admit counts, and what is in use, as a second fact", () => {
+  test("the key lists what is reserved, the share serve counts, and what is in use, as a second fact", () => {
     const text = shown([shop]);
     expect(text).toContain("reserved   in use");
     expect(text).toMatch(/type-check\s+4\.0 GB\s+4\.5 GB/);

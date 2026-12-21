@@ -56,7 +56,7 @@ export interface QueueStatus {
   lanes: LaneStatus[];
 }
 
-/** What `status` shows, and for the jobs that wait the reason of the first one `admit` leaves in each lane, by pid. */
+/** What `status` shows, and for the jobs that wait the reason of the first one `serve` leaves in each lane, by pid. */
 export interface QueueView {
   /** What the machine is made of. */
   hardware: Hardware;
@@ -189,7 +189,7 @@ function usedBy(job: StoredRunningJob, all: Process[]): number | null {
 }
 
 /**
- * How the memory that jobs may take is shared, for the bar of the screen: by what `admit` counts, the memory each
+ * How the memory that jobs may take is shared, for the bar of the screen: by what `serve` counts, the memory each
  * job is expected to need. What a job uses now is a second fact, never what is free.
  */
 export interface MemoryShares {

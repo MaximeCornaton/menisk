@@ -107,7 +107,7 @@ function threadOf(
 }
 
 /**
- * The bar of the memory that jobs may take, and its key: for each part, what is reserved (the shares `admit`
+ * The bar of the memory that jobs may take, and its key: for each part, what is reserved (the shares `serve`
  * counts) and what the processes use now, a second fact. `keys` is how many running large jobs the key lists.
  */
 function memoryBar({ jobs, free, small }: MemoryShares, keys: number): Block {

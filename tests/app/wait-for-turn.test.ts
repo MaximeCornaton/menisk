@@ -134,7 +134,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
     const { turn, started, said } = await arriveBehind([4, 4], 3);
     expect(turn).toEqual({ outcome: "stopped" });
     expect(started).toEqual([]);
-    // The same figure admit weighs it by: 4 + 4 + 3 against the 10 GB of the lane.
+    // The same figure serve weighs it by: 4 + 4 + 3 against the 10 GB of the lane.
     expect(said).toMatchObject([
       { place: 3, of: 3, lane: "large", cost: 3, reason: { why: "memory", gb: 1 } },
     ]);

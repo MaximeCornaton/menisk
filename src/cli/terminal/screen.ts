@@ -3,6 +3,7 @@
  * It takes the terminal and always gives it back as it was: after `q` or Ctrl-C, after TERM, HUP or INT,
  * after an error, and around a suspend (Ctrl-Z) and the resume. Every escape sequence of this is here.
  */
+import { ENDING_SIGNALS, exitCodeOf } from "../../domain/signals.ts";
 import { loopOf } from "./loop.ts";
 import { type Event, moved, type Phase } from "./phase.ts";
 import { cells, head } from "./width.ts";
@@ -33,13 +34,7 @@ const QUIT_KEYS: ReadonlySet<number> = new Set([
 /** The code of a screen the person left by a key: their own end, whatever the terminal does after. */
 const EXIT_LEFT = 0;
 /** The code of a terminal that went away, or that could not be given back: what a hangup is for a process. */
-const EXIT_HANGUP = 129;
-/** The signals that end the screen, and the code of each. */
-const SIGNAL_EXITS = [
-  ["SIGINT", 130],
-  ["SIGTERM", 143],
-  ["SIGHUP", EXIT_HANGUP],
-] as const;
+const EXIT_HANGUP = exitCodeOf("SIGHUP");
 
 /** A line of colour and text cut to `columns` cells: the colours it opened are closed. */
 export function clip(line: string, columns: number): string {
@@ -83,7 +78,7 @@ export interface Options {
 }
 
 /** How long the terminal gets to take the bytes that give it back: the process waits for no more. */
-const GIVE_BACK_WAIT = 2000;
+export const GIVE_BACK_WAIT = 2000;
 
 /** How a screen ends: with the code of the process, and whether the last picture stays, or with an error. */
 type Ending = { code: number; keepPicture: boolean } | { error: unknown };
@@ -204,7 +199,12 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
     };
     const resume = () => {
       if (!go("resume")) return;
-      take();
+      try {
+        take();
+      } catch {
+        // The terminal cannot be taken again: as when it cannot be given back, the screen is lost.
+        return void finish(LOST);
+      }
       size = "";
       refresh.start();
     };
@@ -257,8 +257,9 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
       (error) => void finish({ error }),
     );
 
-    const handlers = SIGNAL_EXITS.map(
-      ([signal, code]) => [signal, () => void finish({ code, keepPicture: false })] as const,
+    const handlers = ENDING_SIGNALS.map(
+      (signal) =>
+        [signal, () => void finish({ code: exitCodeOf(signal), keepPicture: false })] as const,
     );
     for (const [signal, handler] of handlers) process.on(signal, handler);
     process.on("exit", emergency);

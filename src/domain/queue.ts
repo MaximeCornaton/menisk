@@ -150,14 +150,6 @@ export function serve<J extends WaitingJob>(
   return { starting, blocked };
 }
 
-export function admit<J extends WaitingJob>(
-  waiting: readonly J[],
-  running: readonly Job[],
-  machine: Machine,
-): J[] {
-  return serve(waiting, running, machine).starting;
-}
-
 export function inLane<J extends Job>(jobs: readonly J[], lane: Lane): J[] {
   return jobs.filter((job) => job.lane === lane);
 }

@@ -92,7 +92,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "No daemon",
-              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `admit(waiting, running, machine)` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds.",
+              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `serve(waiting, running, machine).starting` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds.",
             },
             {
               hue: "orange",
@@ -669,7 +669,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "It runs the rules it shows",
-              text: "The agents of “How it works” and the machine of “Your memory” go through the program’s own `admit` and `capacityOf`: the site imports `src/domain` and nothing else of the program.",
+              text: "The agents of “How it works” and the machine of “Your memory” go through the program’s own `serve` and `capacityOf`: the site imports `src/domain` and nothing else of the program.",
             },
             {
               hue: "orange",

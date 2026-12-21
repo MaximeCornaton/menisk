@@ -3,7 +3,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { absence, openDatabase, readDatabase } from "../../src/adapters/database.ts";
-import { Unsupported } from "../../src/adapters/no-answer.ts";
+import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 
 setDefaultTimeout(60_000);
 
@@ -52,5 +52,21 @@ test("no file and an empty file are no queue, a made one is read, and one that c
     chmodSync(file, 0o000);
     expect(() => readDatabase(file, 100)).toThrow(Unsupported);
   }
+  rmSync(folder, { recursive: true });
+});
+
+test("a file made while the open fails is read again, not unusable; one there all along that does not open is unusable", () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const file = join(folder, "queue.db");
+  /** What the file looks like to the open, one answer after the other: before it, then after its failure. */
+  const seen = (...ids: (string | undefined)[]) => {
+    const answers = [...ids];
+    return () => answers.shift();
+  };
+  // The open fails because no file lies there; the second look finds one, made meanwhile.
+  expect(() => readDatabase(file, 100, seen(undefined, "1"))).toThrow(NoAnswer);
+  // There at both looks, and the open still fails: it will not open the next time either.
+  expect(() => readDatabase(file, 100, seen("1", "1"))).toThrow(Unsupported);
+  expect(readDatabase(file, 100, seen(undefined, undefined))).toBeUndefined();
   rmSync(folder, { recursive: true });
 });

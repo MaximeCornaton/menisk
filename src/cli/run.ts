@@ -4,6 +4,7 @@ import { namedProcesses } from "../adapters/processes.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { runJob } from "../app/run-job.ts";
 import { sessionOf } from "../domain/session.ts";
+import { ENDING_SIGNALS } from "../domain/signals.ts";
 import { minutes, positive, splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineRules } from "./machine-rules.ts";
@@ -75,7 +76,7 @@ function session(): number {
 /** Settles with the signal that asked this process to stop: its command is given it before being stopped. */
 function stopRequest(): Promise<NodeJS.Signals> {
   return new Promise((resolve) => {
-    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+    for (const signal of ENDING_SIGNALS) {
       process.on(signal, () => resolve(signal));
     }
   });

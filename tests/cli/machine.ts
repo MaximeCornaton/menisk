@@ -35,6 +35,16 @@ const SET_BY_A_JOB = Object.fromEntries(
   ]),
 );
 
+/** How `onScreen` runs a program: the size of its terminal, its environment, how the terminal ends or stalls. */
+interface ScreenOptions {
+  rows?: number;
+  columns?: number;
+  env?: Record<string, string>;
+  hangup?: boolean;
+  stall?: number;
+  program?: string;
+}
+
 /** A temporary home with its own queue and rules, and a repository to work in. */
 export class TestMachine {
   readonly home = mkdtempSync(join(tmpdir(), "menisk-home-"));
@@ -53,7 +63,10 @@ export class TestMachine {
    * Without a controlling terminal, as an agent's shell tool runs it, whatever terminal the tests run in:
    * a new session. `terminal` runs it on a pseudo-terminal instead (see `inTerminal`).
    */
-  start(program: string[], given: { env?: Record<string, string>; input?: string | "typed" } = {}) {
+  start(
+    program: string[],
+    given: { env?: Record<string, string | undefined>; input?: string | "typed" } = {},
+  ) {
     const child = Bun.spawn(program, {
       detached: true,
       cwd: this.repository,
@@ -96,11 +109,11 @@ export class TestMachine {
     {
       rows = 30,
       columns = 100,
-      env = {} as Record<string, string>,
+      env = {},
       hangup = false,
-      stall = undefined as number | undefined,
+      stall,
       program = MAIN,
-    } = {},
+    }: ScreenOptions = {},
   ) {
     const size = [String(rows), String(columns)];
     return this.start(
@@ -116,7 +129,7 @@ export class TestMachine {
       ],
       {
         input: "typed",
-        env: { CLAUDE_PID: undefined as unknown as string, TERM: "xterm-256color", ...env },
+        env: { CLAUDE_PID: undefined, TERM: "xterm-256color", ...env },
       },
     );
   }

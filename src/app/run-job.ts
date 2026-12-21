@@ -15,6 +15,7 @@ import { PATIENCE } from "../domain/end-of-place.ts";
 import { elapsed, measured, outcomeOf } from "../domain/history.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
+import { exitCodeOf } from "../domain/signals.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { knownCommand } from "./known-command.ts";
 import { remember } from "./remember.ts";
@@ -25,7 +26,7 @@ import { whileBusy } from "./while-busy.ts";
 /** The exit codes a shell gives for a refused command, a time limit and a stop. */
 const REFUSED = 2;
 const TOO_LONG = 124;
-const STOPPED = 143;
+const STOPPED = exitCodeOf("SIGTERM");
 /** A command that nobody saw end: a failure, which says why. */
 const LOST = 1;
 
@@ -90,7 +91,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     // No queue is possible here: in doubt, the work goes on.
     say(`${error.message}, so the command runs beside the queue`);
     const result = await supervise(runningTree(launch(command, env)), job.timeout, stopped);
-    return exitCodeOf(result, queue, job.timeout, line);
+    return statusOf(result, queue, job.timeout, line);
   }
   if (turn.outcome === "stopped") return STOPPED;
   if (turn.outcome === "passed") {
@@ -130,7 +131,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   if (turn.outcome === "started") {
     remember(store, remembered(job, turn, result, endedAt), say);
   }
-  return exitCodeOf(result, queue, job.timeout, line);
+  return statusOf(result, queue, job.timeout, line);
 }
 
 /** A job that has its own place: the one inside another is not placed, and holds nothing. */
@@ -217,7 +218,7 @@ async function hold(
   return true;
 }
 
-function exitCodeOf(result: Supervised, queue: Queue, minutes: number, line: string): number {
+function statusOf(result: Supervised, queue: Queue, minutes: number, line: string): number {
   const { say } = queue;
   if (result.end === "exited") return result.exitCode;
   if (result.end === "stopped") return STOPPED;

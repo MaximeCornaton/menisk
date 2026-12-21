@@ -95,7 +95,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Pas de démon",
-              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `admit(waiting, running, machine)` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes.",
+              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `serve(waiting, running, machine).starting` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes.",
             },
             {
               hue: "orange",
@@ -678,7 +678,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Il fait tourner les règles qu’il montre",
-              text: "Les agents de « How it works » et la machine de « Your memory » passent par les vrais `admit` et `capacityOf` du programme : le site importe `src/domain` et rien d’autre du programme.",
+              text: "Les agents de « How it works » et la machine de « Your memory » passent par les vrais `serve` et `capacityOf` du programme : le site importe `src/domain` et rien d’autre du programme.",
             },
             {
               hue: "orange",

@@ -44,8 +44,13 @@ function unusable(error: unknown): boolean {
  * nothing lies between the answer and the fact (`absence`). A file that is there and cannot be opened is another
  * matter: it will not be, the next time either.
  */
-export function readDatabase(path: string, wait: number): Database | undefined {
-  const existed = fileIdOf(path) !== undefined;
+export function readDatabase(
+  path: string,
+  wait: number,
+  /** How the file is looked for, before the open and after its failure: the one way both are seen. */
+  lookFor: typeof fileIdOf = fileIdOf,
+): Database | undefined {
+  const existed = lookFor(path) !== undefined;
   let db: Database | undefined;
   try {
     // A folder that cannot be written is one where no job can be queued: nothing to read there.
@@ -61,7 +66,7 @@ export function readDatabase(path: string, wait: number): Database | undefined {
   } catch (error) {
     db?.close();
     if (["ENOENT", "SQLITE_CANTOPEN"].includes(codeOf(error))) {
-      const found = absence(existed, fileIdOf(path) !== undefined);
+      const found = absence(existed, lookFor(path) !== undefined);
       if (found === "no queue") return undefined;
       if (found === "just made") throw new NoAnswer("the queue was just made", { cause: error });
     }

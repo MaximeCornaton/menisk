@@ -11,9 +11,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readDatabase } from "../../src/adapters/database.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   type NewJob,
+  pastRunsOf,
   QueueStore,
   type Remembered,
   readRuns,
@@ -429,6 +431,25 @@ describe("a store that only reads", () => {
     expect(reads).toBe(1);
     expect(reader.transaction(() => reader.waiting())).toEqual([]);
     reader.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("the past runs of a queue deleted while they are read are no answer, never an unusable queue", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const writer = new QueueStore(file);
+    writer.add(job());
+    writer.close();
+    const db = readDatabase(file, 100);
+    if (!db) throw new Error("the queue was made, and is read");
+    rmSync(file);
+    // macOS tells SQLite that the file is gone, which is no answer (a mutant that does not map it fails here);
+    // Linux reads an unlinked file whole, and the guard there is the test above, which counts its readings.
+    try {
+      expect(pastRunsOf(db, "tests")).toEqual([]);
+    } catch (error) {
+      expect(error).toBeInstanceOf(NoAnswer);
+    }
     rmSync(folder, { recursive: true });
   });
 });

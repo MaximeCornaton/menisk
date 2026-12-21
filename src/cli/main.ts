@@ -77,32 +77,36 @@ const COMMANDS: Record<string, Load> = {
   "--help": help,
 };
 
-/** The code of a command that failed, or that does not exist. */
+/** The code of a command that failed, or that does not exist, and of one that crashed: what Bun gives an uncaught error. */
 const FAILED = 2;
+const CRASHED = 1;
 
 const [name = "help", ...args] = process.argv.slice(2);
 const load = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
-/** What the command gave, or what it threw: the program ends in one place, from either. */
+/**
+ * What the command gave, or what it threw: the program ends in one place, from either, and the code of an error is
+ * decided here, once: a message for the person is a failure, anything else is a bug that crashes.
+ */
 const outcome = await (async () => {
   try {
     const command = await (load ?? help)();
     const code = await command(args);
     return { code: load ? code : FAILED };
   } catch (error) {
-    return { code: FAILED, error };
+    const { isForThePerson } = await import("./for-the-person.ts");
+    return isForThePerson(error) ? { code: FAILED, said: error } : { code: CRASHED, bug: error };
   }
 })();
 
 // A terminal that stopped taking output holds the process by a write nothing cancels, and anything written to it
-// now would hold it too, a message included: the program ends at once, whatever the command did, with its code (`FAILED`
-// when it failed). This is decided before anything is said.
+// now would hold it too, a message included: the program ends at once, whatever the command did, with the code it
+// has. This is decided before anything is said.
 const { terminalStalled } = await import("./terminal/writer.ts");
 if (terminalStalled()) process.exit(outcome.code);
 
-if ("error" in outcome) {
-  const { isForThePerson } = await import("./for-the-person.ts");
-  if (!isForThePerson(outcome.error)) throw outcome.error;
+if ("bug" in outcome) throw outcome.bug;
+if ("said" in outcome) {
   const { forAgent } = await import("./terminal/terminal.ts");
-  console.error(`menisk: ${forAgent(outcome.error.message)}`);
+  console.error(`menisk: ${forAgent(outcome.said.message)}`);
 }
 process.exitCode = outcome.code;

@@ -2,8 +2,9 @@
  * The one loop of a live screen: a reading, then a wait, then a reading again. One loop and one timer by
  * construction: `start` while a reading is in flight starts nothing, since that reading sets the next timer
  * itself when it ends, and `stop` leaves it nothing to set. So pausing and resuming at any moment, in a reading
- * or between two, never makes two loops. A reading is used only while the loop runs: one that ends after `stop`
- * is shown to no one and fails no one, since whoever stopped the loop owns what happens next.
+ * or between two, never makes two loops. A reading is used only by the run that began it: one that ends after
+ * `stop`, even when `start` came since, is shown to no one and fails no one, since whoever stopped the loop owns
+ * what happens next; the run that follows reads again at once.
  */
 export interface Loop {
   /** Reads now, then every `every` milliseconds, until `stop`. */
@@ -23,22 +24,25 @@ export function loopOf(
   let timer: ReturnType<typeof setTimeout> | undefined;
   let running = false;
   let reading = false;
+  /** Which run of the loop a reading belongs to: every `stop` ends a run. */
+  let run = 0;
   const tick = async () => {
     if (reading) return;
     reading = true;
+    const mine = run;
     try {
       await read();
-      if (!running) return;
-      show();
+      if (mine === run) show();
     } catch (error) {
-      if (!running) return;
-      running = false;
-      return failed(error);
+      if (mine === run) {
+        running = false;
+        return failed(error);
+      }
     } finally {
       reading = false;
     }
     clearTimeout(timer);
-    if (running) timer = setTimeout(tick, every);
+    if (running) timer = setTimeout(tick, mine === run ? every : 0);
   };
   return {
     start() {
@@ -48,6 +52,7 @@ export function loopOf(
     },
     stop() {
       running = false;
+      run++;
       clearTimeout(timer);
     },
   };

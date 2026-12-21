@@ -548,7 +548,11 @@ export class QueueStore {
  * is a file with no `run` table (empty, or made by something else): the first `menisk run` makes it.
  */
 export function readRuns(path: string, task: string, wait: number): Run[] {
-  const { db } = readerOf(path, wait);
+  return pastRunsOf(readerOf(path, wait).db, task);
+}
+
+/** What `readRuns` reads, in a database opened for it and closed after: the file may be deleted while it is read. */
+export function pastRunsOf(db: Database, task: string): Run[] {
   try {
     return hasRuns(db) ? runsIn(db, task) : [];
   } catch (error) {

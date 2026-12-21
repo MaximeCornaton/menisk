@@ -2,6 +2,8 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { EVERY, PATIENCE, READ_WAIT } from "../../src/cli/status.ts";
+import { GIVE_BACK_WAIT } from "../../src/cli/terminal/screen.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
 
@@ -45,7 +47,9 @@ function watch(child: ReturnType<TestMachine["start"]>) {
   return {
     text: () => output,
     type: (text: string) => {
-      const stdin = child.stdin as { write(data: Uint8Array): unknown; flush(): unknown };
+      const { stdin } = child;
+      if (!stdin || typeof stdin === "number")
+        throw new Error("the program was not started with typed input");
       stdin.write(BYTE(text));
       stdin.flush();
     },
@@ -195,13 +199,31 @@ const HANGUP = 129;
 const INTERRUPT = 130;
 const TERMINATE = 143;
 const FAILED = 2;
-/** The terminal takes output again after a moment, sooner than the 2 seconds the screen waits for it. */
-const SLOW = 1.2;
-/** Later than the 0.3 s after which these tests act on a give-back that has begun, and a full second before the 2 s it waits. */
-const SLOWER = 1.0;
+/** How long after a give-back has begun these tests act on it, in milliseconds. */
+const MOMENT = 300;
+/**
+ * Seconds before a terminal that is slow takes output again: half of what the screen waits for it, so later than a
+ * MOMENT and with as much margin before the wait ends.
+ */
+const SLOW = GIVE_BACK_WAIT / 2 / 1000;
+/** Longer than the screen waits out readings that get no answer: what is shown is not one, so it stays up. */
+const PAST_PATIENCE = PATIENCE * EVERY + READ_WAIT;
+/**
+ * What a person is promised, whatever the figures behind it: a queue that a writer holds is waited for, five
+ * seconds at least, before the screen gives up. Written as it is said, not derived: a figure that changed would
+ * change what this is compared to.
+ */
+const WAITS_AT_LEAST = 5000;
 
 /** Whether the process is stopped, as Ctrl-Z leaves it. */
 const stopped = (pid: number) => stateOf(pid).startsWith("T");
+
+/** Another process keeps the queue: the readings that follow get no answer, until the screen gives up. */
+function keepsQueue() {
+  const queue = new Database(join(machine.home, ".menisk", "queue.db"));
+  queue.run("begin exclusive");
+  return { kept: Date.now(), release: () => queue.close() };
+}
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output", () => {
   /** A screen on a terminal that never takes output again, and its process. */
@@ -209,6 +231,16 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output
     await aJobRuns();
     const screen = watch(machine.onScreen(["status", "--live"], { stall: 0 }));
     return { screen, program: await programOf(screen) };
+  }
+
+  /** The end of the screen, and of its process: whatever is left of it is killed, so that nothing stays. */
+  async function endsWith(screen: ReturnType<typeof watch>, program: number) {
+    try {
+      await screen.ended();
+      await until(() => !alive(program));
+    } finally {
+      if (alive(program)) process.kill(program, "SIGKILL");
+    }
   }
 
   test.each([
@@ -219,27 +251,21 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output
     "ends on %s with its code, and the bytes that cannot go out hold nothing",
     async (_, signal, code) => {
       const { screen, program } = await stalled();
-      try {
-        process.kill(program, signal);
-        await screen.ended();
-      } finally {
-        if (alive(program)) process.kill(program, "SIGKILL");
-      }
+      process.kill(program, signal);
+      await endsWith(screen, program);
       expect(screen.exit()).toBe(code);
-      expect(alive(program)).toBe(false);
     },
   );
 
-  test("ends on q with the code of a person who left, and writes no picture to it", async () => {
+  test("ends on q with the code of a person who left, within the one wait, and writes no picture to it", async () => {
     const { screen, program } = await stalled();
-    try {
-      // What is typed reaches the process even when its output does not go out.
-      screen.type(QUIT);
-      await screen.ended();
-    } finally {
-      if (alive(program)) process.kill(program, "SIGKILL");
-    }
+    const typed = Date.now();
+    // What is typed reaches the process even when its output does not go out.
+    screen.type(QUIT);
+    await endsWith(screen, program);
     expect(screen.exit()).toBe(0);
+    // The last picture is not offered to a terminal that took nothing: a second wait would be as long as the first.
+    expect(Date.now() - typed).toBeLessThan(2 * GIVE_BACK_WAIT);
   });
 
   test.each([
@@ -247,29 +273,38 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output
     ["SIGTSTP", (_: ReturnType<typeof watch>, program: number) => process.kill(program, "SIGTSTP")],
   ])("a stop by %s is not obeyed in raw mode: the screen ends as lost", async (_, stop) => {
     const { screen, program } = await stalled();
-    try {
-      stop(screen, program);
-      await screen.ended();
-    } finally {
-      if (alive(program)) process.kill(program, "SIGKILL");
-    }
+    stop(screen, program);
+    await endsWith(screen, program);
     expect(screen.exit()).toBe(HANGUP);
-    expect(alive(program)).toBe(false);
   });
 
   test("goes on reading, ends when its readings fail with the code of a failure, and says nothing", async () => {
     const { screen, program } = await stalled();
-    // Another process keeps the queue: the readings that follow get no answer, until the screen gives up.
-    const queue = new Database(join(machine.home, ".menisk", "queue.db"));
-    queue.run("begin exclusive");
+    const { kept, release } = keepsQueue();
     try {
-      await screen.ended();
+      await endsWith(screen, program);
     } finally {
-      queue.close();
-      if (alive(program)) process.kill(program, "SIGKILL");
+      release();
     }
     expect(screen.exit()).toBe(FAILED);
-    expect(alive(program)).toBe(false);
+    expect(Date.now() - kept).toBeGreaterThanOrEqual(WAITS_AT_LEAST);
+  });
+
+  test("a reading that fails while the terminal is being given back for a stop does not end the screen: the process stops", async () => {
+    const marker = join(machine.home, "reading-fails");
+    const screen = watch(
+      machine.onScreen(["look", marker], { program: SCREEN_THROWS, stall: SLOW }),
+    );
+    const program = await programOf(screen);
+    screen.type(CTRL_Z);
+    // The reading that follows fails, while the terminal still has not taken the bytes that give it back.
+    await Bun.sleep(MOMENT);
+    writeFileSync(marker, "");
+    try {
+      await until(() => stopped(program));
+    } finally {
+      if (alive(program)) process.kill(program, "SIGKILL");
+    }
   });
 });
 
@@ -284,15 +319,15 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal takes its output la
     await aJobRuns();
     const screen = watch(machine.onScreen(["status", "--live"]));
     await until(() => screen.text().includes("suite"));
-    const queue = new Database(join(machine.home, ".menisk", "queue.db"));
-    queue.run("begin exclusive");
+    const { kept, release } = keepsQueue();
     try {
       await screen.ended();
     } finally {
-      queue.close();
+      release();
     }
     expect(screen.exit()).toBe(FAILED);
     expect(screen.restored()).toBe(true);
+    expect(Date.now() - kept).toBeGreaterThanOrEqual(WAITS_AT_LEAST);
   });
 
   test("gives the terminal back, and leaves the last picture, when it takes them within the wait", async () => {
@@ -305,9 +340,9 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal takes its output la
   });
 
   test("a termination that comes while q is being given back is one more ending that does nothing", async () => {
-    const { screen, program } = await slow(SLOWER);
+    const { screen, program } = await slow(SLOW);
     screen.type(QUIT);
-    await Bun.sleep(300);
+    await Bun.sleep(MOMENT);
     process.kill(program, "SIGTERM");
     await screen.ended();
     expect(screen.exit()).toBe(0);
@@ -316,9 +351,9 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal takes its output la
   });
 
   test("a stop (Ctrl-Z) and then a termination during a slow give-back make one ending, with its code", async () => {
-    const { screen, program } = await slow(SLOWER);
+    const { screen, program } = await slow(SLOW);
     process.kill(program, "SIGTSTP");
-    await Bun.sleep(300);
+    await Bun.sleep(MOMENT);
     process.kill(program, "SIGTERM");
     try {
       await screen.ended();
@@ -332,9 +367,9 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal takes its output la
   });
 
   test("a continue that comes while the terminal is being given back resumes nothing: the next one does", async () => {
-    const { screen, program } = await slow(SLOWER);
+    const { screen, program } = await slow(SLOW);
     process.kill(program, "SIGTSTP");
-    await Bun.sleep(300);
+    await Bun.sleep(MOMENT);
     process.kill(program, "SIGCONT");
     try {
       // The terminal is given back, and then the process stops itself, as the stop asked.
@@ -364,6 +399,16 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose picture breaks", () => {
     expect(screen.restored()).toBe(true);
     expect(screen.text()).toContain(ALTERNATE_OFF);
   });
+
+  test("a terminal that cannot be taken again after a stop ends the screen as lost, the terminal given back", async () => {
+    const screen = watch(machine.onScreen(["take"], { program: SCREEN_THROWS }));
+    await until(() => screen.text().includes(ALTERNATE_ON));
+    screen.type(CTRL_Z);
+    await screen.ended();
+    expect(screen.exit()).toBe(HANGUP);
+    expect(screen.restored()).toBe(true);
+    expect(screen.text()).toContain(ALTERNATE_OFF);
+  });
 });
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose queue has no schema yet", () => {
@@ -374,7 +419,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose queue has no schema yet", ()
     const screen = watch(machine.onScreen(["status", "--live"]));
     await until(() => screen.text().includes("Idle"));
     // Longer than the screen waits out a reading that gets no answer: it is not one.
-    await Bun.sleep(2500);
+    await Bun.sleep(PAST_PATIENCE);
     expect(screen.text()).not.toMatch(/exit=/);
     await aJobRuns();
     await until(() => screen.text().includes("1 running") && screen.text().includes("suite"));
@@ -388,7 +433,9 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose queue has no schema yet", ()
     const screen = watch(machine.onScreen(["status", "--live"]));
     await until(() => screen.text().includes("suite"));
     rmSync(join(machine.home, ".menisk", "queue.db"));
-    await Bun.sleep(3500);
+    // The reader opens what lies there now, which is nothing: no job runs any more.
+    await until(() => screen.text().includes("Idle"));
+    await Bun.sleep(PAST_PATIENCE);
     expect(screen.text()).not.toMatch(/exit=/);
     screen.type(QUIT);
     await screen.ended();

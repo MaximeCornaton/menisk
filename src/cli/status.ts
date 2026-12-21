@@ -32,13 +32,13 @@ export const STATUS_HELP: HelpEntry = {
 };
 
 /** How often the live screen reads the queue again. */
-const EVERY = 1000;
+export const EVERY = 1000;
 /** How long a reading waits for a writer of the queue: it is asked again a second later. */
-const READ_WAIT = 500;
+export const READ_WAIT = 500;
 /** The lines under the picture: a blank one and the way out. */
 const FOOTER = 2;
 /** Readings in a row that got no answer (a writer keeps the queue for longer than a reading waits, or the file moved) that the screen waits out. */
-const PATIENCE = 5;
+export const PATIENCE = 5;
 
 export async function status(args: string[], terminal: Terminal): Promise<number> {
   const { values } = parseArgs({

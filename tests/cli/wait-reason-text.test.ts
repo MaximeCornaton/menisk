@@ -19,7 +19,8 @@ describe("the words of a refusal", () => {
   });
 
   test("the line of an agent and the screen use the same clause as the banner", () => {
-    for (const reason of [{ why: "short of memory" }, { why: "out of memory" }] as WaitReason[]) {
+    const reasons: WaitReason[] = [{ why: "short of memory" }, { why: "out of memory" }];
+    for (const reason of reasons) {
       const clause = text(clauseOf(reason));
       expect(text(sentenceOf(reason))).toBe(`${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`);
       const place = { place: 1, of: 1, lane: "large", cost: 1, reason } as const;

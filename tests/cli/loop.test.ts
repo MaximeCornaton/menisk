@@ -112,3 +112,28 @@ test("a reading that ends while the loop runs is shown, and again after a stop a
   loop.stop();
   expect(shown.length).toBeGreaterThan(before);
 });
+
+test("a reading in flight across a stop and a start is dropped, and the run that follows reads again at once", async () => {
+  const shown: number[] = [];
+  let began = 0;
+  let current = 0;
+  const loop = loopOf(
+    async () => {
+      const mine = ++began;
+      await Bun.sleep(SLOW);
+      current = mine;
+    },
+    () => shown.push(current),
+    EVERY,
+    () => {},
+  );
+  loop.start();
+  await Bun.sleep(SLOW / 2);
+  loop.stop();
+  loop.start();
+  await Bun.sleep(SLOW * 2.5);
+  loop.stop();
+  // The first reading ended during the second run, and was not shown: what shows is from the second reading.
+  expect(shown[0]).toBe(2);
+  expect(shown).not.toContain(1);
+});
