@@ -1,6 +1,6 @@
 /**
  * What the page says it measured: the memory of real commands of AI agents, on one Mac. The balance draws it, "Your
- * memory" states its share, the footer says how many commands it rests on. This file is its one home.
+ * memory" shows the share its cubes take, the footer says how many commands it rests on. This file is its one home.
  */
 
 /** Cubes of the balance that stand for commands of about the same memory. */
@@ -14,9 +14,6 @@ export interface Group {
 
 /** How many commands were measured. */
 export const COMMANDS_MEASURED = 4042;
-
-/** The share of the memory that the biggest twentieth of the commands takes, measured on all of them. */
-export const SHARE_OF_BIG = 0.51;
 
 /** The measured commands, summed up as a hundred cubes: the five biggest, then the ninety-five others. */
 export const BIG: readonly Group[] = [
@@ -34,3 +31,9 @@ export const cubesIn = (groups: readonly Group[]): number =>
   groups.reduce((sum, { cubes }) => sum + cubes, 0);
 export const memoryIn = (groups: readonly Group[]): number =>
   groups.reduce((sum, { cubes, memory }) => sum + cubes * memory, 0);
+
+/** The memory of all the cubes: what the balance weighs, and what each share is a part of. */
+export const MEMORY_MEASURED = memoryIn([...BIG, ...SMALL]);
+
+/** The part of all the measured memory that these groups take, computed from the cubes, never stated. */
+export const shareOf = (groups: readonly Group[]): number => memoryIn(groups) / MEMORY_MEASURED;

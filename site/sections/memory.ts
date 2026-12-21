@@ -3,7 +3,7 @@ import { arrive } from "../arrival.ts";
 import { find, heading, make, offer, whileSeen, writeText } from "../dom.ts";
 import { hueOf } from "../draw/cube.ts";
 import type { Rendering } from "../lifetime.ts";
-import { BIG, cubesIn, SHARE_OF_BIG, SMALL } from "../measured.ts";
+import { BIG, cubesIn, SMALL, shareOf } from "../measured.ts";
 import type { Job } from "../queue.ts";
 import { simulate, type Work } from "../simulation.ts";
 import type { Words } from "../text/words.ts";
@@ -56,8 +56,8 @@ export function showMemory(words: Words, rendering: Rendering): void {
         balance.svg,
         make(
           "div.sides",
-          side(cubesIn(BIG), big, SHARE_OF_BIG),
-          side(cubesIn(SMALL), few, 1 - SHARE_OF_BIG),
+          side(cubesIn(BIG), big, shareOf(BIG)),
+          side(cubesIn(SMALL), few, shareOf(SMALL)),
         ),
       ),
       picker,

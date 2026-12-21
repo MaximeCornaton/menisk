@@ -460,8 +460,8 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   Its water (`site/draw/liquid.ts`) is drawn with the swells of the page's water (`site/draw/water.ts`), and its level
   is a function of the reel's position: it rises only while the reel turns.
 - The area of a cube is the memory of its command. The hundred cubes on the balance are measured, the commands
-  elsewhere are made up, and the page says so. What was measured lives in `site/measured.ts`: the hundred cubes, the
-  share of the big ones, and how many commands it rests on, which the footer reads.
+  elsewhere are made up, and the page says so. What was measured lives in `site/measured.ts`: the hundred cubes, from
+  which the share of each side is computed (`shareOf`), and how many commands they rest on, which the footer reads.
 - Every page carries its own head, written by the build (`site/build/head.ts`) in the language of its folder: title,
   description, canonical address, hreflang alternates, Open Graph, Twitter card and structured data, plus
   `robots.txt` and `sitemap.xml`. Crawlers and link previews run no JavaScript, so none of it is drawn by the page.

@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
 import { outside } from "../site/dom.ts";
-import { BIG, cubesIn, memoryIn, SHARE_OF_BIG, SMALL } from "../site/measured.ts";
+import { BIG, cubesIn, MEMORY_MEASURED, memoryIn, SMALL, shareOf } from "../site/measured.ts";
 import { menu } from "../site/menu.ts";
 import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/motion.ts";
 import { DOCS, FOLDERS, homeFrom, PAGES, pageAt, pageOf } from "../site/pages.ts";
@@ -562,10 +562,27 @@ describe("the measured commands", () => {
     expect([cubesIn(BIG), cubesIn(SMALL)]).toEqual([5, 95]);
   });
 
-  // The page states the share measured on every command; the hundred cubes sum it up and must not drift from it.
-  test("the hundred cubes give the big ones their measured share, within a point", () => {
-    const share = memoryIn(BIG) / (memoryIn(BIG) + memoryIn(SMALL));
-    expect(Math.abs(share - SHARE_OF_BIG)).toBeLessThan(0.01);
+  // The share the page shows is computed from the cubes: the sides share all the memory, each by what its cubes weigh.
+  test("the share of each side is its cubes' part of all the memory", () => {
+    expect(MEMORY_MEASURED).toBe(memoryIn(BIG) + memoryIn(SMALL));
+    expect(shareOf(BIG)).toBe(memoryIn(BIG) / MEMORY_MEASURED);
+    expect(shareOf(BIG) + shareOf(SMALL)).toBeCloseTo(1);
+  });
+
+  // No other home for the share: the page's texts state no percentage, and the memory section shows only what
+  // shareOf computes, with no number or constant of its own.
+  test("nothing else states the share", () => {
+    const PERCENTAGE = /\d[\s\u00a0\u202f]*%/g;
+    const OWN_SHARE = /\d[\s\u00a0\u202f]*%|(?<![\w.])\d*\.\d+|\bSHARE/g;
+    const read = [
+      ...["text/en.ts", "text/fr.ts"].map((name) => ({ name, pattern: PERCENTAGE })),
+      { name: "sections/memory.ts", pattern: OWN_SHARE },
+    ];
+    expect(read.filter(({ name }) => !sourceOf(name))).toEqual([]);
+    const stated = read.flatMap(({ name, pattern }) =>
+      [...sourceOf(name).matchAll(pattern)].map(([found]) => `${name}: ${found}`),
+    );
+    expect(stated).toEqual([]);
   });
 
   test("the count of the commands is written in one place, never in a text", () => {

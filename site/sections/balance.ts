@@ -3,7 +3,7 @@ import { seen, whileSeen } from "../dom.ts";
 import { COMMANDS, type Command, drawCube } from "../draw/cube.ts";
 import { draw, ink, set } from "../draw/svg.ts";
 import { wait } from "../lifetime.ts";
-import { BIG, type Group, memoryIn, SMALL } from "../measured.ts";
+import { BIG, type Group, MEMORY_MEASURED, SMALL } from "../measured.ts";
 import { MS_PER_SECOND } from "../motion.ts";
 
 const BIG_NAMES: Command[] = ["build", "tsc", "jest", "vitest", "eslint"];
@@ -142,7 +142,7 @@ export function drawBalance(): { svg: SVGSVGElement; arrival: Part } {
     pile(five.plate, BIG, 0, (i) => BIG_NAMES[i] ?? "build"),
     pile(others.plate, SMALL, 1, anyCommand),
   ];
-  const half = (memoryIn(BIG) + memoryIn(SMALL)) / 2;
+  const half = MEMORY_MEASURED / 2;
 
   const weightOn = (cubes: Cube[], time: number) =>
     cubes.reduce((sum, { memory, lands }) => sum + (lands <= time ? memory : 0), 0);
