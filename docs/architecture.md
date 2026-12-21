@@ -17,10 +17,10 @@ Menisk fills one machine to its limit, never over it, and shows where your token
 | `src/cli`      | Arguments in, text out.                                                                                                                                                                                                | all of them      |
 
 > [!IMPORTANT]
-> `tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that no word of a private list appears in the repository.
+> `tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`.
 
 Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their
-own rules. The same test looks for the words listed in `~/.menisk/private-words.txt`, when the machine has one.
+own rules.
 
 ## Queue
 

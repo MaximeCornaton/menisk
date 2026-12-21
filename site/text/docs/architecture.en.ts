@@ -42,11 +42,11 @@ export const architecture: Doc = {
         {
           kind: "callout",
           tone: "important",
-          text: "`tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that no word of a private list appears in the repository.",
+          text: "`tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`.",
         },
         {
           kind: "text",
-          text: "Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their own rules. The same test looks for the words listed in `~/.menisk/private-words.txt`, when the machine has one.",
+          text: "Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their own rules.",
         },
       ],
     },
