@@ -2,7 +2,9 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.5.0
+
+Jobs start as soon as they fit.
 
 - On a virtual machine or a container with less than about 5.3 GB of memory, a job measured at 0.5 GB or less (a test of one file, biome) is a small job again, so the hook no longer queues it behind large work; before, it became large. Two such jobs share the small lane when their weights together fit it, as any small jobs do. Under about 2.7 GB the lane cannot hold one and it stays large. Such a job can start beside a large one under warning pressure, as any small job does.
 - A TERM given to `menisk run` for a job in a container reaches its command once, where it reached it twice, so a program that force-quits on a second TERM is no longer forced. At a terminal it was already once. It is counted per `menisk run`: a command that runs another `menisk run` is stopped by each one.
