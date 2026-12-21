@@ -19,6 +19,14 @@ export const fr: Text = {
     install: "Installer",
   },
   lights: { system: "Auto", day: "Clair", night: "Sombre" },
+  fractions: {
+    quarter: "un quart",
+    third: "un tiers",
+    half: "la moitié",
+    twoThirds: "les deux tiers",
+    threeQuarters: "les trois quarts",
+    percent: (percent) => percent,
+  },
   machines: {
     mac: { name: "Mac", one: "un Mac" },
     linux: { name: "machine", one: "une machine" },
@@ -71,7 +79,7 @@ export const fr: Text = {
     ],
   },
   memory: {
-    title: "Cinq commandes sur cent prennent la moitié de la mémoire.",
+    title: (big, all, share) => `${big} commandes sur ${all} prennent ${share} de la mémoire.`,
     lead: "Alors Menisk partage la vôtre\u00a0: une part pour les grosses, une part pour les petites, le reste pour le système. Mac ou Linux, il calcule les tailles tout seul.",
     big: "grosses commandes",
     few: "petites",
@@ -165,6 +173,6 @@ export const fr: Text = {
     lead: "Il n’y a rien à cette adresse. Le reste de Menisk est toujours là.",
     back: "Retour à Menisk",
   },
-  footer: (commands: string) =>
-    `Les cent cubes suivent ${commands} vraies commandes mesurées sur un Mac. Le reste tourne avec le code de Menisk lui-même.`,
+  footer: (cubes, commands) =>
+    `Les ${cubes} cubes suivent ${commands} vraies commandes mesurées sur un Mac. Le reste tourne avec le code de Menisk lui-même.`,
 };

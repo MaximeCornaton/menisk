@@ -15,7 +15,7 @@ export interface Group {
 /** How many commands were measured. */
 export const COMMANDS_MEASURED = 4042;
 
-/** The measured commands, summed up as a hundred cubes: the five biggest, then the ninety-five others. */
+/** The measured commands, summed up as cubes: the biggest few, then all the others. */
 export const BIG: readonly Group[] = [
   { cubes: 1, memory: 7.1, rows: 1 },
   { cubes: 1, memory: 4.1, rows: 1 },
@@ -32,8 +32,11 @@ export const cubesIn = (groups: readonly Group[]): number =>
 export const memoryIn = (groups: readonly Group[]): number =>
   groups.reduce((sum, { cubes, memory }) => sum + cubes * memory, 0);
 
-/** The memory of all the cubes: what the balance weighs, and what each share is a part of. */
-export const MEMORY_MEASURED = memoryIn([...BIG, ...SMALL]);
+/** Every cube of the balance: the biggest, then the others. */
+export const MEASURED: readonly Group[] = [...BIG, ...SMALL];
+
+/** The memory of all the cubes: what each share is a part of. */
+export const MEMORY_MEASURED = memoryIn(MEASURED);
 
 /** The part of all the measured memory that these groups take, computed from the cubes, never stated. */
 export const shareOf = (groups: readonly Group[]): number => memoryIn(groups) / MEMORY_MEASURED;

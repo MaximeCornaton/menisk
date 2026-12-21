@@ -29,9 +29,12 @@ const line = (name: string, text: string) => make(name, ...inline(text));
 /** The badge of a card: the cube of the home page, flat, with its edge below. */
 const badge = (hue: Hue, label = "") => make(`i.cube.${hue}`, label);
 
-type Drawn<K extends Block["kind"]> = Extract<Block, { kind: K }>;
+/** Each kind of block, by its kind. */
+type ByKind = { [One in Block as One["kind"]]: One };
+type Kind = keyof ByKind;
 
-const DRAW: { [K in Block["kind"]]: (block: Drawn<K>, words: Words) => HTMLElement } = {
+/** How each kind of block is drawn. */
+const DRAW: { [K in Kind]: (block: ByKind[K], words: Words) => HTMLElement } = {
   text: ({ text }) => line("p.doc-text", text),
 
   callout: ({ tone, text }, words) =>
@@ -117,7 +120,12 @@ const DRAW: { [K in Block["kind"]]: (block: Drawn<K>, words: Words) => HTMLEleme
 };
 
 export function draw(block: Block, words: Words): HTMLElement {
-  return (DRAW[block.kind] as (block: Block, words: Words) => HTMLElement)(block, words);
+  return drawAs(block.kind, block, words);
+}
+
+/** Draws a block with the drawing of its kind: the kind ties the two, so the checker needs no word from us. */
+function drawAs<K extends Kind>(kind: K, block: ByKind[K], words: Words): HTMLElement {
+  return DRAW[kind](block, words);
 }
 
 /** A section: what it is called, one line, then its blocks. */

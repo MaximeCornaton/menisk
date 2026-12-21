@@ -2,8 +2,17 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
-import { outside } from "../site/dom.ts";
-import { BIG, cubesIn, MEMORY_MEASURED, memoryIn, SMALL, shareOf } from "../site/measured.ts";
+import { leaving } from "../site/dom.ts";
+import {
+  BIG,
+  COMMANDS_MEASURED,
+  cubesIn,
+  MEASURED,
+  MEMORY_MEASURED,
+  memoryIn,
+  SMALL,
+  shareOf,
+} from "../site/measured.ts";
 import { menu } from "../site/menu.ts";
 import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/motion.ts";
 import { DOCS, FOLDERS, homeFrom, PAGES, pageAt, pageOf } from "../site/pages.ts";
@@ -11,7 +20,8 @@ import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
 import { simulate } from "../site/simulation.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import { en } from "../site/text/en.ts";
-import { addressIn, wordsIn } from "../site/text/words.ts";
+import { footerNote, memoryTitle, sidesOf } from "../site/text/measures.ts";
+import { addressIn, FRACTION_TOLERANCE, FRACTIONS, SPOKEN, wordsIn } from "../site/text/words.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8" })
@@ -28,9 +38,91 @@ const drawing = files.filter(
       /whileSeen\(|frameLoop\(/.test(source)),
 );
 
-/** The keyframes written in a source: each `Keyframe[]` constant, up to its end. */
-const keyframesIn = (source: string) =>
-  [...source.matchAll(/: Keyframe\[\] = \[[\s\S]*?\n\];/g)].map(([block]) => block);
+/** The arguments of a call that opens at `start`, as written, split at their top-level commas. */
+function argumentsAt(source: string, start: number): string[] {
+  const found: string[] = [];
+  let depth = 0;
+  let from = start;
+  let quote = "";
+  for (let at = start; at < source.length; at++) {
+    const char = source.charAt(at);
+    if (quote) {
+      if (char === "\\") at++;
+      else if (char === quote) quote = "";
+    } else if (char === '"' || char === "'" || char === "`") quote = char;
+    else if ("([{".includes(char)) depth++;
+    else if (")]}".includes(char) && depth > 0) depth--;
+    else if (char === ")" || (char === "," && depth === 0)) {
+      found.push(source.slice(from, at).trim());
+      if (char === ")") return found;
+      from = at + 1;
+    }
+  }
+  return found;
+}
+
+/** What a constant of a source is set to, up to the end of its statement; undefined when the name is no constant. */
+function constantIn(source: string, name: string): string | undefined {
+  const declared = new RegExp(`\\bconst ${name}\\b[^=]*=`).exec(source);
+  if (!declared) return undefined;
+  const start = declared.index + declared[0].length;
+  return argumentsAt(`${source.slice(start).split(/;\s*\n/)[0]})`, 0)[0];
+}
+
+/**
+ * The keyframes of a source: every `Keyframe[]` constant, and what every call of `animate` is given as keyframes (the
+ * first argument of an element's own, the second of the helper of site/arrival.ts), written in the call or in a
+ * constant of the file. What is neither (a parameter) is listed apart.
+ */
+function keyframesIn(source: string): { written: string[]; passed: string[] } {
+  const named = [...source.matchAll(/: Keyframe\[\] = \[[\s\S]*?\n\];/g)].map(([block]) => block);
+  const given = [...source.matchAll(/(?<!function )(\.)?\banimate\(/g)].flatMap((call) => {
+    const keyframes = argumentsAt(source, call.index + call[0].length)[call[1] ? 0 : 1];
+    return keyframes === undefined ? [] : [keyframes];
+  });
+  const passed = given.filter(
+    (keyframes) => !keyframes.startsWith("[") && !constantIn(source, keyframes),
+  );
+  const written = given.flatMap((keyframes) =>
+    keyframes.startsWith("[") ? [keyframes] : (constantIn(source, keyframes) ?? []),
+  );
+  return { written: [...named, ...written], passed };
+}
+/** Where a `/` opens a regular expression rather than divides: after any of these, or at the start. */
+const BEFORE_A_PATTERN = /[(,=:[!&|?{};]$/;
+
+/** Where `as` renames and asserts nothing: the lists of an import or an export, and the keys of a mapped type. */
+const RENAMES = /^(?:import|export)\s+(?:type\s+)?\{[^}]*\}|\[\s*[\w$]+\s+in\s+[^\]]+\]/gm;
+
+/** A source as code alone: its comments dropped, and its strings, templates and patterns emptied. */
+function codeOf(source: string): string {
+  let code = "";
+  let at = 0;
+  // Skips a quoted run that ends at `close`, a backslash keeping the next character in.
+  const skip = (from: number, close: string) => {
+    let end = from;
+    while (end < source.length && source.charAt(end) !== close)
+      end += source.charAt(end) === "\\" ? 2 : 1;
+    return end + 1;
+  };
+  while (at < source.length) {
+    const char = source.charAt(at);
+    const next = source.charAt(at + 1);
+    if (char === "/" && next === "/") at = skip(at, "\n");
+    else if (char === "/" && next === "*") at = source.indexOf("*/", at + 2) + 2 || source.length;
+    else if (char === '"' || char === "'" || char === "`") {
+      at = skip(at + 1, char);
+      code += `${char}${char}`;
+    } else if (char === "/" && BEFORE_A_PATTERN.test(code.trimEnd() || "(")) {
+      at = skip(at + 1, "/");
+      code += "/./";
+    } else {
+      code += char;
+      at++;
+    }
+  }
+  return code;
+}
 /** A distance or an angle that is not nothing. */
 const MEASURE = /(?<![\w.-])(?:\d*\.\d+|[1-9]\d*)(?:px|r?em|deg|turn|rad|v[hw]|%)/g;
 /** What makes the page tell where things stand, or what style they have. */
@@ -203,7 +295,7 @@ describe("site", () => {
     const theme = sourceOf("theme.css");
     const keyframed = files
       .filter(({ name }) => name.endsWith(".ts"))
-      .flatMap(({ source }) => keyframesIn(source))
+      .flatMap(({ source }) => keyframesIn(source).written)
       .flatMap((block) =>
         [...block.matchAll(/var\((--[\w-]+)\)/g)].map(([, token]) => token ?? ""),
       );
@@ -234,15 +326,22 @@ describe("site", () => {
     ]);
   });
 
-  // Keyframes of code name the theme's distances and angles, never their own: theme.css is their one home.
+  // Keyframes of code name the theme's distances and angles, never their own: theme.css is their one home. Every
+  // keyframes given to `animate` is read, written in the call or in a constant; the only ones passed through are the
+  // parameters of the helper itself and of the hero's sequence, whose arrays are its named RISE and DROP.
   test("no keyframe of code names a distance or an angle", () => {
-    const named = files
-      .filter(({ name }) => name.endsWith(".ts"))
-      .flatMap(({ name, source }) =>
-        keyframesIn(source).flatMap((block) =>
-          [...block.matchAll(MEASURE)].map(([measure]) => `${name}: ${measure}`),
-        ),
-      );
+    const code = files.filter(({ name }) => name.endsWith(".ts"));
+    const passed = code.flatMap(({ name, source }) =>
+      keyframesIn(source).passed.map((keyframes) => `${name}: ${keyframes}`),
+    );
+    expect(passed).toEqual(["arrival.ts: keyframes", "sections/hero.ts: keyframes"]);
+    const read = code.flatMap(({ source }) => keyframesIn(source).written);
+    expect(read.some((block) => block.includes("REEL"))).toBe(true);
+    const named = code.flatMap(({ name, source }) =>
+      keyframesIn(source).written.flatMap((block) =>
+        [...block.matchAll(MEASURE)].map(([measure]) => `${name}: ${measure}`),
+      ),
+    );
     expect(named).toEqual([]);
   });
 
@@ -257,6 +356,25 @@ describe("site", () => {
       ),
     );
     expect(reads).toEqual([]);
+  });
+
+  // The type checker is never silenced: no assertion but `as const`, in the site or in its tests.
+  test("the site asserts no type", () => {
+    const own = [
+      ...files.filter(({ name }) => name.endsWith(".ts")),
+      ...["site.test.ts", "arrival.test.ts"].map((name) => ({
+        name: `tests/${name}`,
+        source: readFileSync(join(ROOT, "tests", name), "utf8"),
+      })),
+    ];
+    const asserted = own.flatMap(({ name, source }) =>
+      [
+        ...codeOf(source)
+          .replaceAll(RENAMES, "")
+          .matchAll(/[\w)\]}>"'`]\s+as\s+(?!const\b)[\w{[(]/g),
+      ].map(([found]) => `${name}: ${found}`),
+    );
+    expect(asserted).toEqual([]);
   });
 
   // A frame loop writes text through writeText, which leaves the same words alone: site/dom.ts is its one home.
@@ -406,28 +524,22 @@ describe("site", () => {
       ({ name, source }) => name.endsWith(".ts") && /["'.]external\b|_blank|noopener/.test(source),
     );
     expect(marking.map(({ name }) => name)).toEqual(["dom.ts"]);
-    const made = (name: string, href: string) => {
-      const attributes = new Map<string, string>();
-      const classes = new Set<string>();
-      const link = {
+    const attributes = new Map<string, string>();
+    const classes = new Set<string>();
+    leaving(
+      {
         classList: {
           add: (...names: string[]) => {
             for (const one of names) classes.add(one);
           },
         },
-        append: () => {},
-        setAttribute: (key: string, value: string) => attributes.set(key, value),
-      };
-      const saved = globalThis.document;
-      globalThis.document = { createElement: () => link } as unknown as Document;
-      try {
-        outside(name, href);
-      } finally {
-        globalThis.document = saved;
-      }
-      return { attributes, classes };
-    };
-    const { attributes, classes } = made("GitHub", "https://github.com/x/y");
+        setAttribute: (key: string, value: string) => {
+          attributes.set(key, value);
+        },
+      },
+      "https://github.com/x/y",
+    );
+    expect(attributes.get("href")).toBe("https://github.com/x/y");
     expect(classes.has("external")).toBe(true);
     expect(attributes.get("target")).toBe("_blank");
     expect(attributes.get("rel")).toBe("noopener noreferrer");
@@ -558,10 +670,6 @@ describe("site metadata", () => {
 });
 
 describe("the measured commands", () => {
-  test("the balance holds a hundred cubes: the five biggest commands, then the ninety-five others", () => {
-    expect([cubesIn(BIG), cubesIn(SMALL)]).toEqual([5, 95]);
-  });
-
   // The share the page shows is computed from the cubes: the sides share all the memory, each by what its cubes weigh.
   test("the share of each side is its cubes' part of all the memory", () => {
     expect(MEMORY_MEASURED).toBe(memoryIn(BIG) + memoryIn(SMALL));
@@ -569,20 +677,46 @@ describe("the measured commands", () => {
     expect(shareOf(BIG) + shareOf(SMALL)).toBeCloseTo(1);
   });
 
-  // No other home for the share: the page's texts state no percentage, and the memory section shows only what
-  // shareOf computes, with no number or constant of its own.
+  // The share is said in one place: text/measures.ts writes it from the cubes with no number of its own, and the page's
+  // texts state no percentage.
   test("nothing else states the share", () => {
-    const PERCENTAGE = /\d[\s\u00a0\u202f]*%/g;
-    const OWN_SHARE = /\d[\s\u00a0\u202f]*%|(?<![\w.])\d*\.\d+|\bSHARE/g;
-    const read = [
-      ...["text/en.ts", "text/fr.ts"].map((name) => ({ name, pattern: PERCENTAGE })),
-      { name: "sections/memory.ts", pattern: OWN_SHARE },
-    ];
-    expect(read.filter(({ name }) => !sourceOf(name))).toEqual([]);
-    const stated = read.flatMap(({ name, pattern }) =>
-      [...sourceOf(name).matchAll(pattern)].map(([found]) => `${name}: ${found}`),
+    const saying = files.filter(({ source }) => source.includes("shareOf("));
+    expect(saying.map(({ name }) => name)).toEqual(["text/measures.ts"]);
+    expect(sourceOf("text/measures.ts").match(/\d/g) ?? []).toEqual([]);
+    const stated = ["text/en.ts", "text/fr.ts"].flatMap((name) =>
+      [...sourceOf(name).matchAll(/\d[\s\u00a0\u202f]*%/g)].map(([found]) => `${name}: ${found}`),
     );
     expect(stated).toEqual([]);
+  });
+
+  // What the page says of the measured facts takes every count and share it states; none is written in a text.
+  test("the texts of the measured facts take every count and share they say", () => {
+    for (const language of SPOKEN) {
+      const { memory, footer } = wordsIn(language);
+      const said = memory.title("<big>", "<all>", "<share>");
+      for (const part of ["<big>", "<all>", "<share>"])
+        expect([language, said]).toEqual([language, expect.stringContaining(part)]);
+      const note = footer("<cubes>", "<commands>");
+      for (const part of ["<cubes>", "<commands>"])
+        expect([language, note]).toEqual([language, expect.stringContaining(part)]);
+    }
+  });
+
+  test("the page says the measured facts as the formatters of its language write them", () => {
+    for (const language of SPOKEN) {
+      const words = wordsIn(language);
+      const { count, fraction, percent } = words;
+      expect(memoryTitle(words)).toBe(
+        words.memory.title(count(cubesIn(BIG)), count(cubesIn(MEASURED)), fraction(shareOf(BIG))),
+      );
+      expect(sidesOf(words)).toEqual([
+        { cubes: `${count(cubesIn(BIG))} ${words.memory.big}`, share: percent(shareOf(BIG)) },
+        { cubes: `${count(cubesIn(SMALL))} ${words.memory.few}`, share: percent(shareOf(SMALL)) },
+      ]);
+      expect(footerNote(words)).toBe(
+        words.footer(count(cubesIn(MEASURED)), count(COMMANDS_MEASURED)),
+      );
+    }
   });
 
   test("the count of the commands is written in one place, never in a text", () => {
@@ -591,4 +725,20 @@ describe("the measured commands", () => {
     );
     expect(typed.map(({ name }) => name)).toEqual([]);
   });
+});
+
+describe("a share in words", () => {
+  for (const language of SPOKEN)
+    test(`is the nearest simple fraction within the tolerance, else a percentage (${language})`, () => {
+      const words = wordsIn(language);
+      for (const { name, part } of FRACTIONS) {
+        expect(words.fraction(part)).toBe(words.fractions[name]);
+        expect(words.fraction(part + FRACTION_TOLERANCE / 2)).toBe(words.fractions[name]);
+        expect(words.fraction(part - FRACTION_TOLERANCE / 2)).toBe(words.fractions[name]);
+      }
+      // Half of the smallest fraction is further from every fraction than the tolerance.
+      const [smallest] = FRACTIONS;
+      const far = smallest.part / 2;
+      expect(words.fraction(far)).toBe(words.fractions.percent(words.percent(far)));
+    });
 });

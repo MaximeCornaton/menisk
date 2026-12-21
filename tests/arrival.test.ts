@@ -1,9 +1,13 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { arrive, inSequence, LINE_BEATS, type Part } from "../site/arrival.ts";
 import { frameLoop, writeText } from "../site/dom.ts";
-import { AT_REST, calmIn, flow, levelAlong } from "../site/draw/liquid.ts";
+import { AT_REST, calmIn, type Drawing, flow, levelAlong, waterOf } from "../site/draw/liquid.ts";
+import { set } from "../site/draw/svg.ts";
 import { newRendering, onEnd, type Rendering, wait } from "../site/lifetime.ts";
-import { MS_PER_SECOND } from "../site/motion.ts";
+import { MS_PER_SECOND, PLACE } from "../site/motion.ts";
+import { fillReel, type Reel } from "../site/reel.ts";
+import { type Beam, weigh, weighingOf } from "../site/sections/balance.ts";
+import { AMOUNTS, climb, ON_THE_REEL, type Pace } from "../site/sections/climb.ts";
 
 /** The reader's wish for less movement, as the browser tells it: it can change while the page is open. It counts the
     reads of `matches` made outside the report of a change, the reads that can take a change from Chrome. */
@@ -342,4 +346,200 @@ describe("the water along a reel", () => {
     const still = levelAlong([0, 1.08]);
     expect([0, 3, 9].map(still)).toEqual([1.08, 1.08, 1.08]);
   });
+});
+
+/** Under fake timers: lets the promise chains that are due settle, without letting time go. */
+async function flushed(): Promise<void> {
+  for (let tick = 0; tick < CHAIN_DEPTH; tick++) await Promise.resolve();
+}
+/** A frame of a screen that draws 60 a second. */
+const FRAME = MS_PER_SECOND / 60;
+/** More turns of the microtask queue than any chain of these tests takes between two timers. */
+const CHAIN_DEPTH = 20;
+/** Under fake timers: lets `ms` go by one millisecond at a time, every chain settling as it would. */
+async function elapse(ms: number): Promise<void> {
+  for (let step = 0; step < ms; step++) {
+    jest.advanceTimersByTime(1);
+    await flushed();
+  }
+}
+
+describe("an attribute of a drawing", () => {
+  test("is written when it changes, and left alone when it says the same", () => {
+    const attributes = new Map<string, string>();
+    let writes = 0;
+    const element = {
+      getAttribute: (name: string) => attributes.get(name) ?? null,
+      setAttribute: (name: string, value: string) => {
+        writes++;
+        attributes.set(name, value);
+      },
+    };
+    set(element, { x: 1, fill: "red" });
+    set(element, { x: 1, fill: "red" });
+    expect(writes).toBe(2);
+    set(element, { x: 2, fill: "red" });
+    expect([writes, attributes.get("x")]).toEqual([3, "2"]);
+  });
+});
+
+describe("a reel", () => {
+  test("stands at rest on its first value, the one a reader of the page hears", () => {
+    const valueAt = () => {
+      const attributes = new Map<string, string>();
+      const styles = new Map<string, string | null>();
+      return {
+        attributes,
+        styles,
+        setAttribute: (name: string, value: string) => {
+          attributes.set(name, value);
+        },
+        removeAttribute: (name: string) => {
+          attributes.delete(name);
+        },
+        style: {
+          setProperty: (name: string, value: string | null) => {
+            styles.set(name, value);
+          },
+        },
+      };
+    };
+    const values = [valueAt(), valueAt(), valueAt()];
+    for (const value of values) value.setAttribute("aria-hidden", "true");
+    let held: typeof values = [];
+    const roll = {
+      replaceChildren: (...shown: typeof values) => {
+        held = shown;
+      },
+      animate: () => {
+        throw new Error("a reel at rest does not turn");
+      },
+    };
+    const reel = fillReel(roll, values);
+    expect(held).toEqual(values);
+    expect(reel.position()).toBe(0);
+    expect(values.map(({ styles }) => styles.get(PLACE))).toEqual(["0", "1", "2"]);
+    expect(values.map(({ attributes }) => attributes.get("aria-hidden"))).toEqual([
+      undefined,
+      "true",
+      "true",
+    ]);
+  });
+});
+
+describe("the water of a reel", () => {
+  afterEach(() => jest.useRealTimers());
+
+  test("is drawn in the values that can show only, within one place of where the reel stands", () => {
+    const drawn: number[] = [];
+    const drawings = [0, 1, 2, 3, 4].map(
+      (place): Drawing =>
+        () =>
+          drawn.push(place),
+    );
+    let at = 2;
+    const water = waterOf({ position: () => at }, drawings, (position) => position);
+    expect(drawn).toEqual([1, 2, 3]);
+    drawn.length = 0;
+    at = 0;
+    water.frame(FRAME);
+    expect(drawn).toEqual([0, 1]);
+  });
+
+  test("calms down by time alone: with no frame drawn, the time to the calm goes down as time goes", () => {
+    jest.useFakeTimers();
+    let at = 0;
+    const water = waterOf({ position: () => at }, [], (position) => position);
+    expect(water.calmIn()).toBe(0);
+    at = 1;
+    water.frame(FRAME);
+    const calm = water.calmIn();
+    expect(calm).toBeCloseTo(
+      calmIn(flow({ level: 0, energy: 0 }, 1, FRAME / MS_PER_SECOND).energy),
+    );
+    const gone = calm / 2;
+    jest.advanceTimersByTime(gone);
+    expect(water.calmIn()).toBeCloseTo(calm - gone);
+    jest.advanceTimersByTime(calm);
+    expect(water.calmIn()).toBe(0);
+  });
+});
+
+describe("the climb of the hero", () => {
+  afterEach(() => jest.useRealTimers());
+
+  test("turns through every amount in order, then ends once the title has risen and the water is calm", async () => {
+    jest.useFakeTimers();
+    const signal = new AbortController().signal;
+    const start = performance.now();
+    let at = 0;
+    const stood: { place: number; at: number }[] = [];
+    const reel: Reel = {
+      position: () => at,
+      turn: async (to, { delay = 0, duration = 0 }, life) => {
+        await wait(Number(delay) + Number(duration), life);
+        at = to;
+        stood.push({ place: to, at: performance.now() - start });
+      },
+    };
+    // The spin stands at 100 + 1000 ms, each later turn one beat and one turn after: 1450, 1800, 2150. The title has
+    // risen at 2500, and the water is calm 400 ms later.
+    const pace: Pace = { spin: { delay: 100, duration: 1000 }, turn: { duration: 300 }, beat: 50 };
+    const risen = wait(2500, signal);
+    let ended: number | undefined;
+    void climb(reel, { calmIn: () => 400 }, () => risen, pace, signal).then(() => {
+      ended = performance.now() - start;
+    });
+    await elapse(2899);
+    expect(ended).toBeUndefined();
+    await elapse(1);
+    expect(ended).toBe(2900);
+    expect(stood.map(({ place }) => ON_THE_REEL[place])).toEqual(AMOUNTS);
+    expect(stood.map(({ at }) => at)).toEqual([1100, 1450, 1800, 2150]);
+  });
+});
+
+describe("the weighing of the balance", () => {
+  afterEach(() => jest.useRealTimers());
+  const sides = [[{ memory: 1, lands: 100 }], [{ memory: 3, lands: 200 }]] as const;
+
+  test("leans towards the heavier side once its cubes have landed, and knows when it is at rest", () => {
+    const { wantedAt, rest } = weighingOf(sides, 4);
+    expect(wantedAt(0)).toBe(0);
+    expect(wantedAt(150)).toBeLessThan(0);
+    expect(wantedAt(Number.POSITIVE_INFINITY)).toBeGreaterThan(0);
+    expect(rest.time).toBeGreaterThan(200);
+    expect(rest.lean).toBeCloseTo(wantedAt(Number.POSITIVE_INFINITY), 1);
+  });
+
+  for (const framesDrawn of [0, 30])
+    test(`comes to rest at the time it knows, by time alone (${framesDrawn} frames drawn)`, async () => {
+      jest.useFakeTimers();
+      const weighing = weighingOf(sides, 4);
+      const painted: Beam[] = [];
+      let frame: ((elapsed: number) => void) | undefined;
+      const start = performance.now();
+      let ended: number | undefined;
+      void weigh(
+        weighing,
+        (beam) => painted.push(beam),
+        (each) => {
+          frame = each;
+        },
+        new AbortController().signal,
+      ).then(() => {
+        ended = performance.now() - start;
+      });
+      for (let drawn = 0; drawn < framesDrawn; drawn++) frame?.(FRAME);
+      // Its frames move the beam as the cubes land; with none drawn, nothing is painted.
+      expect(painted.length).toBe(framesDrawn);
+      expect(painted.some(({ lean }) => lean !== 0)).toBe(framesDrawn > 0);
+      jest.advanceTimersByTime(weighing.rest.time - 1);
+      await flushed();
+      expect(ended).toBeUndefined();
+      jest.advanceTimersByTime(1);
+      await flushed();
+      // The clock of the tests keeps microseconds.
+      expect(ended).toBeCloseTo(weighing.rest.time, 5);
+    });
 });

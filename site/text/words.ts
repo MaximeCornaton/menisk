@@ -16,9 +16,23 @@ export interface Words extends Text {
   percent: (part: number) => string;
   /** A count, its thousands kept together on one line. */
   count: (amount: number) => string;
+  /** A share in words, before what it is a share of: the nearest simple fraction when it is close, else a percentage. */
+  fraction: (part: number) => string;
 }
 
 const TEXTS: Record<Language, Text> = { en, fr };
+
+/** The simple fractions a share can be said as. */
+export const FRACTIONS = [
+  { name: "quarter", part: 1 / 4 },
+  { name: "third", part: 1 / 3 },
+  { name: "half", part: 1 / 2 },
+  { name: "twoThirds", part: 2 / 3 },
+  { name: "threeQuarters", part: 3 / 4 },
+] as const;
+export type Fraction = (typeof FRACTIONS)[number]["name"];
+/** A share is said as the nearest simple fraction when it is within this of it, else as a percentage. */
+export const FRACTION_TOLERANCE = 0.02;
 /** The agents Menisk serves, by the names their makers give them: the same in every language. */
 export const AGENT_NAMES = ["Claude Code", "Codex", "Gemini CLI", "Copilot CLI"] as const;
 
@@ -26,10 +40,12 @@ export const AGENT_NAMES = ["Claude Code", "Codex", "Gemini CLI", "Copilot CLI"]
 export const LANGUAGES: Record<Language, string> = { en: "English", fr: "Français" };
 
 export function wordsIn(language: Language): Words {
+  const text = TEXTS[language];
   const percent = new Intl.NumberFormat(language, { style: "percent" });
   const count = new Intl.NumberFormat(language);
+  const distance = (part: number) => (one: { part: number }) => Math.abs(one.part - part);
   return {
-    ...TEXTS[language],
+    ...text,
     language,
     gigabytes: (amount, maximumFractionDigits = 1) =>
       amount
@@ -38,6 +54,13 @@ export function wordsIn(language: Language): Words {
     percent: (part) => percent.format(part),
     // The space between thousands is the no-break space of the rest of the text.
     count: (amount) => count.format(amount).replaceAll(/\s/g, "\u00a0"),
+    fraction: (part) => {
+      const away = distance(part);
+      const nearest = FRACTIONS.reduce((best, one) => (away(one) < away(best) ? one : best));
+      return away(nearest) <= FRACTION_TOLERANCE
+        ? text.fractions[nearest.name]
+        : text.fractions.percent(percent.format(part));
+    },
   };
 }
 

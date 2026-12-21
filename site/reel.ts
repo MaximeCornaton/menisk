@@ -1,28 +1,47 @@
-import { animate } from "./arrival.ts";
+import { animate, finished } from "./arrival.ts";
 import { PLACE, REEL } from "./motion.ts";
 
 /**
  * A reel: every value stands in one window (page.css, `.roll`), stacked at its place, and turning the reel moves one
  * number, its position (`--reel`): 6.5 is halfway from the seventh value to the eighth. At rest it shows its first.
- * It knows where it stands from the turn it started, never from the page: a frame that asks costs no style.
+ * It knows where it stands from the turn it started, never from the page: a frame that asks costs no style. A reader of
+ * the page hears the value it stands on, never the ones it passes.
  */
 export interface Reel {
-  /** The window the values stand in. */
-  roll: HTMLElement;
   /** Where the reel stands now, in values. */
   position(): number;
-  /** Turns the reel from where it stands to `to`, and holds it there until the end of its arrival cancels the turn. */
-  turn(
-    to: number,
-    timing: Pick<KeyframeAnimationOptions, "delay" | "duration" | "easing">,
-    signal: AbortSignal,
-  ): Animation;
+  /** Turns the reel from where it stands to `to`, and holds it there until the end of its arrival cancels the turn.
+      Resolves when it stands there; rejects if the turn is cancelled first. */
+  turn(to: number, timing: Turning, signal: AbortSignal): Promise<void>;
+}
+
+/** How a turn goes: when it starts, how long it lasts, how it eases. */
+export type Turning = Pick<KeyframeAnimationOptions, "delay" | "duration" | "easing">;
+
+/** What a reel needs of a value: its place in the window, and whether a reader of the page hears it. */
+export type Value = Pick<Element, "setAttribute" | "removeAttribute"> & {
+  style: Pick<CSSStyleDeclaration, "setProperty">;
+};
+
+/** What a reel needs of its window: to hold the values, and to move them. */
+export interface Roll<Held extends Value> {
+  replaceChildren(...values: Held[]): void;
+  animate: Element["animate"];
 }
 
 /** Puts the values in the window, the reel at rest on the first. */
-export function fillReel(roll: HTMLElement, values: HTMLElement[]): Reel {
+export function fillReel<Held extends Value>(
+  roll: Roll<NoInfer<Held>>,
+  values: readonly Held[],
+): Reel {
   for (const [place, value] of values.entries()) value.style.setProperty(PLACE, String(place));
   roll.replaceChildren(...values);
+  const standOn = (place: number) => {
+    for (const [each, value] of values.entries())
+      if (each === place) value.removeAttribute("aria-hidden");
+      else value.setAttribute("aria-hidden", "true");
+  };
+  standOn(0);
   let from = 0;
   let to = 0;
   let turning: Animation | undefined;
@@ -32,9 +51,8 @@ export function fillReel(roll: HTMLElement, values: HTMLElement[]): Reel {
     return from + (to - from) * progress;
   };
   return {
-    roll,
     position,
-    turn(next, timing, signal) {
+    async turn(next, timing, signal) {
       from = position();
       to = next;
       turning = animate(
@@ -43,7 +61,8 @@ export function fillReel(roll: HTMLElement, values: HTMLElement[]): Reel {
         { ...timing, fill: "forwards" },
         signal,
       );
-      return turning;
+      await finished([turning]);
+      standOn(next);
     },
   };
 }

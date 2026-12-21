@@ -12,6 +12,8 @@ const LICENCE = "https://www.apache.org/licenses/LICENSE-2.0";
 
 /** A page of the site: the home page, or one written in blocks. */
 export type Kind = "home" | Page;
+/** Every kind of page, the home page first. */
+const KINDS: readonly Kind[] = ["home", ...PAGES];
 
 /**
  * The address of a page. A page with no language folder is the one a link without a language lands on: in English,
@@ -24,9 +26,7 @@ export function addressOfPage(kind: Kind, language: Language | ""): string {
 
 /** Every page of the site, in every language folder and without one. */
 export const allPages = (): { kind: Kind; language: Language | "" }[] =>
-  (["home", ...PAGES] as Kind[]).flatMap((kind) =>
-    (["", ...SPOKEN] as const).map((language) => ({ kind, language })),
-  );
+  KINDS.flatMap((kind) => (["", ...SPOKEN] as const).map((language) => ({ kind, language })));
 
 export function textOf(kind: Kind, language: Language): { title: string; description: string } {
   const words = wordsIn(language);

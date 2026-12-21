@@ -455,13 +455,20 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   drawing is seen and the reader accepts movement. A drawing measures its box in its ResizeObserver, when the size
   changes, and writes only what changed (attributes through `set` in `site/draw/svg.ts`, text through `writeText` in
   `site/dom.ts`), so a page at rest is not laid out again on every frame.
+- What moves by time is apart from the page, so the tests run it with a fake clock: the water of a reel
+  (`waterOf`), the climb of the hero's amount (`site/sections/climb.ts`) and the weighing of the balance
+  (`weighingOf`, `weigh`) take the reel, the frames and the paint they are given, and end at a time they know. A
+  helper that touches an element asks only for what it uses (`Pick<Element, ...>`), so a test hands it a typed fake.
 - The amount of the title turns on a reel (`site/reel.ts`): every value stands in one window at its place, and
-  turning the reel moves one registered number, `--reel`; the reel knows where it stands from the turn it started.
+  turning the reel moves one registered number, `--reel`; the reel knows where it stands from the turn it started, and
+  a reader of the page hears the value it stands on, never the ones it passes.
   Its water (`site/draw/liquid.ts`) is drawn with the swells of the page's water (`site/draw/water.ts`), and its level
   is a function of the reel's position: it rises only while the reel turns.
 - The area of a cube is the memory of its command. The hundred cubes on the balance are measured, the commands
   elsewhere are made up, and the page says so. What was measured lives in `site/measured.ts`: the hundred cubes, from
-  which the share of each side is computed (`shareOf`), and how many commands they rest on, which the footer reads.
+  which the share of each side is computed (`shareOf`), and how many commands they rest on. `site/text/measures.ts`
+  puts them into words, through the formatters of the language (`count`, `percent`, and `fraction`, the nearest simple
+  fraction of a share); no text writes one of them.
 - Every page carries its own head, written by the build (`site/build/head.ts`) in the language of its folder: title,
   description, canonical address, hreflang alternates, Open Graph, Twitter card and structured data, plus
   `robots.txt` and `sitemap.xml`. Crawlers and link previews run no JavaScript, so none of it is drawn by the page.

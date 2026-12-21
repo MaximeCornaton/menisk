@@ -138,18 +138,23 @@ export function calmIn(energy: number): number {
 /** The values of a reel drawn on a frame: those that can show in its window, within one place of where it stands. */
 const IN_SIGHT = 1;
 
+/** The water of a reel, apart from the page: what to do on a frame, and how long until its waves are at rest. */
+export interface Flood {
+  frame: (elapsed: number) => void;
+  calmIn: () => number;
+}
+
 /**
  * One body of water seen through every value of a reel. Its level is the reel's position read through `levelAt`, so
  * the water rises only while the reel turns; its waves grow with the speed of the level, then calm down. It is drawn at
- * once, then on each frame the reel is seen, as long as `life` lasts. Tells how long until its waves are at rest, from
- * time alone: whoever waits for the calm needs no frame drawn.
+ * once, then on each `frame`, in the values that can show. Tells how long until its waves are at rest from time alone:
+ * whoever waits for the calm needs no frame drawn.
  */
-export function flood(
-  reel: Reel,
-  drawings: Drawing[],
+export function waterOf(
+  reel: Pick<Reel, "position">,
+  drawings: readonly Drawing[],
   levelAt: (position: number) => number,
-  life: AbortSignal,
-): { calmIn: () => number } {
+): Flood {
   let water: Water = { level: levelAt(reel.position()), energy: 0 };
   let drawnAt = performance.now();
   const draw = (position: number) => {
@@ -158,16 +163,27 @@ export function flood(
       if (Math.abs(place - position) <= IN_SIGHT) drawing(water.level, waves, drawnAt);
   };
   draw(reel.position());
-  whileSeen(
-    reel.roll,
-    (elapsed) => {
+  return {
+    frame: (elapsed) => {
       const position = reel.position();
       water = flow(water, levelAt(position), elapsed / MS_PER_SECOND);
       // The time of the page, not of this water: another water drawn in its place goes on with the same swells.
       drawnAt = performance.now();
       draw(position);
     },
-    life,
-  );
-  return { calmIn: () => Math.max(0, calmIn(water.energy) - (performance.now() - drawnAt)) };
+    calmIn: () => Math.max(0, calmIn(water.energy) - (performance.now() - drawnAt)),
+  };
+}
+
+/** The water of a reel on the page: drawn on each frame its window (`roll`) is seen, as long as `life` lasts. */
+export function flood(
+  roll: Element,
+  reel: Pick<Reel, "position">,
+  drawings: readonly Drawing[],
+  levelAt: (position: number) => number,
+  life: AbortSignal,
+): Pick<Flood, "calmIn"> {
+  const water = waterOf(reel, drawings, levelAt);
+  whileSeen(roll, water.frame, life);
+  return water;
 }

@@ -52,7 +52,7 @@ export const cameFromOutside = (): boolean => !document.referrer.startsWith(loca
 
 /** One motion of a part: the end of its arrival cancels it. The only place of the site that starts an animation. */
 export function animate(
-  element: Element,
+  element: Pick<Element, "animate">,
   keyframes: Keyframe[],
   timing: KeyframeAnimationOptions,
   signal: AbortSignal,

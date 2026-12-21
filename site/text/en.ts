@@ -13,6 +13,15 @@ export const en = {
   },
   nav: { how: "How it works", memory: "Your memory", hood: "Under the hood", install: "Install" },
   lights: { system: "Auto", day: "Light", night: "Dark" },
+  /** A share in words, before what it is a share of (words.ts, FRACTIONS). */
+  fractions: {
+    quarter: "a quarter of",
+    third: "a third of",
+    half: "half",
+    twoThirds: "two thirds of",
+    threeQuarters: "three quarters of",
+    percent: (percent: string) => `${percent} of`,
+  },
   machines: {
     mac: { name: "Mac", one: "one Mac" },
     linux: { name: "machine", one: "one machine" },
@@ -60,7 +69,8 @@ export const en = {
     ],
   },
   memory: {
-    title: "Five commands in a hundred take half the memory.",
+    title: (big: string, all: string, share: string) =>
+      `${big} commands in ${all} take ${share} the memory.`,
     lead: "So Menisk splits yours: a share for the big ones, a share for the small ones, the rest for the system. Mac or Linux, it works out the sizes itself.",
     big: "big commands",
     few: "small ones",
@@ -153,6 +163,6 @@ export const en = {
     back: "Back to Menisk",
   },
   /** The line under the brand, on the home page: how many commands the balance was measured on. */
-  footer: (commands: string) =>
-    `The hundred cubes follow ${commands} real commands measured on one Mac. The rest runs on Menisk’s own code.`,
+  footer: (cubes: string, commands: string) =>
+    `The ${cubes} cubes follow ${commands} real commands measured on one Mac. The rest runs on Menisk’s own code.`,
 };

@@ -3,9 +3,10 @@ import { arrive } from "../arrival.ts";
 import { find, heading, make, offer, whileSeen, writeText } from "../dom.ts";
 import { hueOf } from "../draw/cube.ts";
 import type { Rendering } from "../lifetime.ts";
-import { BIG, cubesIn, SMALL, shareOf } from "../measured.ts";
+import { MS_PER_SECOND } from "../motion.ts";
 import type { Job } from "../queue.ts";
 import { simulate, type Work } from "../simulation.ts";
+import { memoryTitle, sidesOf } from "../text/measures.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
 import { drawBalance } from "./balance.ts";
@@ -39,9 +40,7 @@ const MACHINES = KNOWN.some(({ memory }) => memory === VISITOR.memory)
 let chosen = MACHINES.findIndex(({ memory }) => memory === VISITOR.memory);
 
 export function showMemory(words: Words, rendering: Rendering): void {
-  const { title, lead, big, few, part, choose } = words.memory;
-  const side = (count: number, what: string, share: number) =>
-    make("p", make("b", `${count} ${what}`), `${words.percent(share)} ${part}`);
+  const { lead, part, choose } = words.memory;
   const picker = make("div.choice");
   picker.setAttribute("role", "group");
   picker.setAttribute("aria-label", choose);
@@ -50,14 +49,15 @@ export function showMemory(words: Words, rendering: Rendering): void {
   find("memory").replaceChildren(
     make(
       "div.page",
-      heading(title, lead),
+      heading(memoryTitle(words), lead),
       make(
         "div.balance",
         balance.svg,
         make(
           "div.sides",
-          side(cubesIn(BIG), big, shareOf(BIG)),
-          side(cubesIn(SMALL), few, shareOf(SMALL)),
+          ...sidesOf(words).map(({ cubes, share }) =>
+            make("p", make("b", cubes), `${share} ${part}`),
+          ),
         ),
       ),
       picker,
@@ -108,7 +108,7 @@ function run(hardware: Hardware, words: Words, box: HTMLElement): (elapsed: numb
   };
   paint();
   return (elapsed) => {
-    simulation.advance((elapsed / 1000) * SPEED);
+    simulation.advance((elapsed / MS_PER_SECOND) * SPEED);
     paint();
   };
 }

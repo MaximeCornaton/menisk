@@ -18,14 +18,21 @@ function machineOf(userAgent: string): Machine {
   return "mac";
 }
 
+/** The memory a browser tells is rounded to a power of two, and this much often means "this much or more": up to it, it
+    says nothing. */
+const SAYS_NOTHING_UP_TO = 8;
+
 function read(): Visitor {
   const machine = machineOf(navigator.userAgent);
   if (machine === "phone") return { machine, ...USUAL };
-  // Rounded to a power of two, by Chrome and its kin only; 8 often means "8 or more", so it says nothing.
-  const { deviceMemory = 0 } = navigator as { deviceMemory?: number };
+  // Told by Chrome and its kin only.
+  const told =
+    "deviceMemory" in navigator && typeof navigator.deviceMemory === "number"
+      ? navigator.deviceMemory
+      : 0;
   // Threads, not cores: the closest the browser tells.
   const cores = navigator.hardwareConcurrency || USUAL.cores;
-  return { machine, memory: deviceMemory > 8 ? deviceMemory : USUAL.memory, cores };
+  return { machine, memory: told > SAYS_NOTHING_UP_TO ? told : USUAL.memory, cores };
 }
 
 /** Read once: every section shows the same computer. */
