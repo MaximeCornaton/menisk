@@ -10,7 +10,9 @@ import { pageOf } from "./pages.ts";
  *   theme     day, night or the system: the new light grows from the switch that was pressed
  *   language  the same page in the other language: made at once, with no motion (a dip or two texts at once would show)
  * The header and the switches are not part of the moving: each is its own element for the browser. When the browser
- * cannot, or the reader asks for calm, the change is made at once.
+ * cannot, or the reader asks for calm, the change is made at once. The one home of "calm" for changes of view is the
+ * `::view-transition` rule of page.css; the check below is its side in code: for a change made here, it decides whether
+ * there is a transition at all, which CSS cannot.
  */
 export type Kind = "page" | "doc" | "theme" | "language";
 
@@ -28,7 +30,7 @@ let current = 0;
 /** Makes `update` happen as a change of `kind`. Resolves when it has been made and its motion is over. */
 export async function change(kind: Kind, update: () => void, options: Options = {}): Promise<void> {
   const root = document.documentElement;
-  if (!document.startViewTransition || lessMotion().matches || INSTANT.includes(kind)) {
+  if (!document.startViewTransition || lessMotion() || INSTANT.includes(kind)) {
     inPlace(update, options.from)();
     return;
   }
@@ -92,9 +94,12 @@ export function carryGlass(id: string): void {
     const glass = document.getElementById(id);
     if (glass) {
       const box = glass.getBoundingClientRect();
+      // Off the screen it is not carried. Only "none" is written on the element, the name every rule of page.css gives
+      // it when it is not carried: a page the browser keeps and brings back keeps it, and a change of light still finds
+      // the glass in its light. On the screen the name is the one of page.css.
       glass.style.setProperty(
         "view-transition-name",
-        box.bottom > 0 && box.top < innerHeight ? "glass" : "none",
+        box.bottom > 0 && box.top < innerHeight ? "" : "none",
       );
     }
     // To a page of text the new page comes from the right, back to the home page from the left.

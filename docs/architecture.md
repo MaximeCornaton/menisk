@@ -440,6 +440,19 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
 - `site/theme.css` is the only file that names a colour, a size of text, a distance or a duration. A colour with two
   values has them side by side, `light-dark(day, night)`: the page follows the system, or the choice made in the footer. The colours of the
   logo are in `logo.svg`, which is also the icon of the tab and cannot read the theme.
+- Motion has one home per act. A drawing of the page is a rendering (`site/lifetime.ts`): a language change starts a
+  new one and ends the previous one, and every frame loop, observer, listener and arrival it started ends with it.
+  Every part that comes in goes through `arrive` (`site/arrival.ts`): it moves on the first rendering of the visit
+  only, when its own condition holds and the reader accepts movement; otherwise, and whenever its motion stops, it is
+  shown as it ends, once. `animate` in that file is the only call that starts an animation, and its times and easings
+  are tokens of `site/theme.css`. Code decides less motion through `lessMotion()` (`site/motion.ts`), the one place
+  that asks the browser: it asks once, then follows the changes, since a list that is read while it is listened to can
+  lose a change in Chrome. CSS decides it only for what CSS runs alone: the interface tokens it zeroes, and the changes
+  of page, whose motions are written for who accepts movement.
+- The amount of the title turns on a reel (`site/reel.ts`): every value stands in one window at its place, and
+  turning the reel moves one registered number, `--reel`. Its water (`site/draw/liquid.ts`) is drawn with the swells
+  of the page's water (`site/draw/water.ts`), and its level is a function of the reel's position: it rises only while
+  the reel turns.
 - The area of a cube is the memory of its command. The hundred cubes on the balance are measured, the commands
   elsewhere are made up, and the page says so.
 - Every page carries its own head, written by the build (`site/build/head.ts`) in the language of its folder: title,
@@ -451,5 +464,6 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
 - `/legal/` is not one of the docs, and only the footer leads to it. It is the legal notice and the privacy note, written at the legal minimum for a non-professional
   publisher; it has no plain version on GitHub. It says the site sets no cookie and loads nothing from a third party:
   a change that breaks one of the two changes that page.
-- `tests/site.test.ts` holds the rules: the colours, the imports, one link in the menu for every section. `tests/docs.test.ts`
+- `tests/site.test.ts` holds the rules: the colours, the imports, one link in the menu for every section, one place
+  that starts an animation, and the homes of less motion. `tests/arrival.test.ts` holds how an arrival ends. `tests/docs.test.ts`
   holds the docs: the same blocks in both languages, the paths they name, and what they must say.

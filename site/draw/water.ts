@@ -7,32 +7,60 @@ const LEVEL = 84;
 /** Water climbs along the edges, and the climb fades as it does in a glass: exponentially. */
 const CLIMB = 64;
 const FADES_IN = 70;
-const SWELL = 6;
-const STEP = 12;
+const SWELL_HEIGHT = 6;
+const PAGE_SWELL = { length: 150, pace: 1300 };
 
 /** Height of the water at `x`: what floats there follows it. */
 export type LevelAt = (x: number) => number;
 
+/** A swell turns by one radian every `length` along x and every `pace` milliseconds. */
+interface Swell {
+  length: number;
+  pace: number;
+  phase: number;
+}
+/** The second swell, against the first: this much shorter and this much slower, and half as high. */
+const SHORTER = 0.45;
+const SLOWER = 1.3;
+/** The far water of a drawing drifts the other way, this much ahead. */
+export const FAR_PHASE = 2;
+
+/**
+ * Water in motion, the one drawing of it on the site: two swells that drift against each other. A negative time drifts
+ * the other way. Returns how far above or under its level the water is, from -1.5 to 1.5.
+ */
+export function swellAt(x: number, time: number, { length, pace, phase }: Swell): number {
+  const first = Math.sin(x / length + time / pace + phase);
+  return first + Math.sin(x / (length * SHORTER) - time / (pace * SLOWER)) / 2;
+}
+
+/** Points of the outline along one length of a swell: enough for it to look round. */
+const POINTS_PER_LENGTH = 12;
+
+/** The outline of the water under a surface, from 0 to `width`, down to `bottom`: points as close as its swells,
+    `length` long, need. */
+export function under(levelAt: LevelAt, width: number, bottom: number, length: number): string {
+  const step = length / POINTS_PER_LENGTH;
+  const points: string[] = [];
+  for (let x = 0; x < width + step; x += step) {
+    const at = Math.min(x, width);
+    points.push(`${at.toFixed(1)} ${levelAt(at).toFixed(1)}`);
+  }
+  return `M${points.join("L")}V${bottom}H0Z`;
+}
+
 function surfaceOf(width: number, time: number, phase: number): LevelAt {
   return (x) => {
     const edge = Math.max(0, Math.min(x, width - x));
-    const swell = Math.sin(x / 150 + time / 1300 + phase) + Math.sin(x / 67 - time / 1700) / 2;
-    return LEVEL + swell * SWELL - CLIMB * Math.exp(-edge / FADES_IN);
+    const swell = swellAt(x, time, { ...PAGE_SWELL, phase });
+    return LEVEL + swell * SWELL_HEIGHT - CLIMB * Math.exp(-edge / FADES_IN);
   };
 }
 
-function under(levelAt: LevelAt, width: number): string {
-  const points: string[] = [];
-  for (let x = 0; x < width + STEP; x += STEP) {
-    const at = Math.min(x, width);
-    points.push(`${at} ${levelAt(at).toFixed(1)}`);
-  }
-  return `M${points.join("L")}V${HEIGHT}H0Z`;
-}
-
-/** Water that fills a box and moves at its surface; `float` places what is in it, at every step. */
+/** Water that fills a box and moves at its surface, as long as `life` lasts; `float` places what is in it, at every step. */
 export function drawWater(
   box: HTMLElement,
+  life: AbortSignal,
   float?: (behind: SVGGElement) => (levelAt: LevelAt, width: number) => void,
 ): void {
   const svg = draw("svg", { "aria-hidden": "true", height: HEIGHT });
@@ -40,7 +68,7 @@ export function drawWater(
   // The far wave and what floats end above the lower edge: only the near wave joins the box.
   const window = { y: -HEIGHT, width: "100%", height: 2 * HEIGHT - 8, style: "overflow: hidden" };
   const behind = draw("g", { transform: `translate(0 ${HEIGHT})` }, draw("svg", window, svg));
-  const far = draw("path", { fill: ink("far-wave") }, behind);
+  const farWave = draw("path", { fill: ink("far-wave") }, behind);
   const place = float?.(behind);
   const near = draw("path", { fill: ink("paper") }, svg);
   box.prepend(svg);
@@ -49,13 +77,20 @@ export function drawWater(
   const paint = () => {
     const width = box.clientWidth;
     const levelAt = surfaceOf(width, time, 0);
-    set(far, { d: under(surfaceOf(width, -time, 2), width), transform: "translate(0 -9)" });
-    set(near, { d: under(levelAt, width) });
+    const far = under(surfaceOf(width, -time, FAR_PHASE), width, HEIGHT, PAGE_SWELL.length);
+    set(farWave, { d: far, transform: "translate(0 -9)" });
+    set(near, { d: under(levelAt, width, HEIGHT, PAGE_SWELL.length) });
     place?.(levelAt, width);
   };
-  new ResizeObserver(paint).observe(box);
-  whileSeen(svg, (elapsed) => {
-    time += elapsed;
-    paint();
-  });
+  const sized = new ResizeObserver(paint);
+  sized.observe(box);
+  life.addEventListener("abort", () => sized.disconnect(), { once: true });
+  whileSeen(
+    svg,
+    (elapsed) => {
+      time += elapsed;
+      paint();
+    },
+    life,
+  );
 }

@@ -1,4 +1,5 @@
-import { whileSeen } from "../dom.ts";
+import type { Part } from "../arrival.ts";
+import { frames, seen } from "../dom.ts";
 import { COMMANDS, type Command, drawCube } from "../draw/cube.ts";
 import { draw, ink, set } from "../draw/svg.ts";
 
@@ -47,6 +48,10 @@ const FALLS_FOR = 420;
 const FALLS_FROM = 300;
 /** Degrees of the beam when everything is on one side. */
 const LEANS = 9;
+/** Degrees within which the beam is still: where it goes, and how far it moves in a frame. */
+const STILL = 0.01;
+/** How much of the drawing is on the screen when the commands start to fall. */
+const FALLS_WHEN_SEEN = 0;
 
 interface Cube {
   node: SVGGElement;
@@ -85,8 +90,9 @@ function pile(
   return cubes;
 }
 
-/** Five commands on one side, ninety-five on the other: the beam leans by what each side weighs. */
-export function drawBalance(): SVGSVGElement {
+/** Five commands on one side, ninety-five on the other: the beam leans by what each side weighs. They fall on the plates
+    as it comes in; shown as it ends, all of them are there and the beam leans. */
+export function drawBalance(): { svg: SVGSVGElement; arrival: Part } {
   const svg = draw("svg", { viewBox: `0 ${TOP} ${WIDTH} ${HEIGHT - TOP}`, "aria-hidden": "true" });
   const floor = HEIGHT - 22;
   draw("ellipse", { cx: PIVOT.x, cy: floor + 8, rx: 190, ry: 11, fill: ink("glass") }, svg);
@@ -109,23 +115,25 @@ export function drawBalance(): SVGSVGElement {
   const needle = draw("path", { d: "M-3 4L0-22L3 4Z", fill: ink("orange") }, svg);
   draw("circle", { cx: x, cy: y, r: 5, fill: ink("ink") }, svg);
 
-  const plates = ([-1, 1] as const).map((way) => {
+  const plateAt = (way: -1 | 1) => {
     const plate = draw("g", {}, svg);
     draw("rect", { x: -7, y: 6, width: 14, height: 68, rx: 4, fill: ink("glass-3") }, plate);
     const dish = { x: -PLATE_HALF, width: 2 * PLATE_HALF, height: 16, rx: 8 };
     draw("rect", { ...dish, y: 5, fill: ink("glass-3") }, plate);
     draw("rect", { ...dish, y: 0, fill: ink("glass-2") }, plate);
     return { plate, way };
-  });
-  const [five, others] = plates;
-  if (!five || !others) return svg;
+  };
+  const five = plateAt(-1);
+  const others = plateAt(1);
+  const plates = [five, others];
   const loads = [
     pile(five.plate, BIG, 0, (i) => BIG_NAMES[i] ?? "build"),
     pile(others.plate, SMALL, 1, anyCommand),
   ];
   const half = loads.flat().reduce((sum, { memory }) => sum + memory, 0) / 2;
 
-  let time = Number.POSITIVE_INFINITY;
+  // It opens with empty plates and the beam level.
+  let time = 0;
   let lean = 0;
   let speed = 0;
   const weightOn = (cubes: Cube[]) =>
@@ -149,21 +157,30 @@ export function drawBalance(): SVGSVGElement {
     }
   }
 
-  lean = wanted();
-  paint();
-  let started = false;
-  whileSeen(svg, (elapsed) => {
-    if (!started) {
-      started = true;
-      time = 0;
-      lean = 0;
-    }
-    time += elapsed;
-    speed = (speed + (wanted() - lean) * 0.02) * 0.9;
-    lean += speed;
-    paint();
-  });
-  return svg;
+  const lastLanding = Math.max(...loads.flat().map(({ lands }) => lands));
+  const still = () => Math.abs(wanted() - lean) < STILL && Math.abs(speed) < STILL;
+  return {
+    svg,
+    arrival: {
+      async play(signal) {
+        paint();
+        await seen(svg, FALLS_WHEN_SEEN, signal);
+        await frames((elapsed) => {
+          time += elapsed;
+          speed = (speed + (wanted() - lean) * 0.02) * 0.9;
+          lean += speed;
+          paint();
+          return time > lastLanding && still();
+        }, signal);
+      },
+      end() {
+        time = Number.POSITIVE_INFINITY;
+        lean = wanted();
+        speed = 0;
+        paint();
+      },
+    },
+  };
 }
 
 /** Every hue in turn, never two of the same side by side. */

@@ -13,8 +13,8 @@ const SINKING: [command: Command, x: number, y: number, side: number][] = [
 /** Beside the text there is no room for them. */
 const WIDE = 1250;
 
-/** The life of the water of a box, behind what the box holds. */
-export function drawDepths(box: HTMLElement): void {
+/** The life of the water of a box, behind what the box holds, as long as `life` lasts. */
+export function drawDepths(box: HTMLElement, life: AbortSignal): void {
   const svg = draw("svg", { "aria-hidden": "true" });
   svg.classList.add("depths");
   const cubes = SINKING.map(([command, x, y, side], index) => {
@@ -47,9 +47,15 @@ export function drawDepths(box: HTMLElement): void {
       set(node, { transform, opacity: width < WIDE ? 0 : 1 });
     }
   };
-  new ResizeObserver(paint).observe(box);
-  whileSeen(svg, (elapsed) => {
-    time += elapsed;
-    paint();
-  });
+  const sized = new ResizeObserver(paint);
+  sized.observe(box);
+  life.addEventListener("abort", () => sized.disconnect(), { once: true });
+  whileSeen(
+    svg,
+    (elapsed) => {
+      time += elapsed;
+      paint();
+    },
+    life,
+  );
 }

@@ -1,0 +1,144 @@
+import { make, whileSeen } from "../dom.ts";
+import { MS_PER_SECOND } from "../motion.ts";
+import { positionOf } from "../reel.ts";
+import { FAR_PHASE, type LevelAt, swellAt, under } from "./water.ts";
+
+/** A swell of the water of a word is this part of the word long, and turns by one radian in this many milliseconds. */
+const SWELL_LENGTH = 0.16;
+const SWELL_PACE = 417;
+/** The far water stands this part of the digits higher, its waves this part as high as the near ones. */
+const FAR_LIFT = 0.05;
+const FAR_WAVES = 0.8;
+/** Waves, as a part of the height of the digits: at rest, and at most this much more while the water moves. */
+const CALM_WAVES = 0.035;
+const MOST_WAVES = 0.12;
+/** The waves grow with how fast the level moves, by this much, and calm down in this many seconds. */
+const WAVES_FROM_SPEED = 0.9;
+const WAVES_CALM_IN = 0.55;
+/** Below this, the waves are back at rest. */
+const AT_REST = 0.001;
+/** What the level is measured on: the digits, 0 at their foot and 1 at their top. */
+const DIGITS = "0123456789";
+
+/** Draws a word at a level of water (0 at the foot of its digits, 1 at their top), with waves of a height (a part of
+    its digits), at a time (milliseconds: the swells drift with it). */
+export type Drawing = (level: number, waves: number, time: number) => void;
+
+/** Where the digits of a word stand in its box, measured on its font: their foot (the baseline) and their top. */
+function digitsOf(word: HTMLElement): { foot: number; top: number } {
+  const style = getComputedStyle(word);
+  const ruler = document.createElement("canvas").getContext("2d");
+  if (!ruler) throw new Error("this browser cannot measure text");
+  ruler.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const {
+    fontBoundingBoxAscent: ascent,
+    fontBoundingBoxDescent: descent,
+    actualBoundingBoxAscent: height,
+  } = ruler.measureText(DIGITS);
+  // A line holds the box of its font in its middle; the baseline is that far down the box.
+  const foot = (word.clientHeight - ascent - descent) / 2 + ascent;
+  return { foot, top: foot - height };
+}
+
+/**
+ * A word full of water, drawn like the water of the page (draw/water.ts). Its own text is the dry part; two copies of
+ * it, in the colours of the water and hidden from readers, are cut to the shape of the swells, the far one behind. It
+ * is measured on its font, again whenever its size changes, as long as `life` lasts.
+ */
+export function drawLiquid(word: HTMLElement, life: AbortSignal): Drawing {
+  const text = word.textContent;
+  const copyOf = (name: string) => {
+    const copy = make(name, text);
+    copy.setAttribute("aria-hidden", "true");
+    return copy;
+  };
+  const far = copyOf("span.wet");
+  const near = copyOf("span.wet.near");
+  word.classList.add("liquid");
+  word.append(far, near);
+  let digits = { foot: 0, top: 0 };
+  // Dry and calm until the first drawing; drawn again as it was when the word changes size.
+  let drawn: Parameters<Drawing> = [0, 0, 0];
+  const paint: Drawing = (...now) => {
+    drawn = now;
+    const [level, waves, time] = now;
+    const { clientWidth: width, clientHeight: height } = word;
+    const depth = digits.foot - digits.top;
+    const length = width * SWELL_LENGTH;
+    const at = digits.foot - depth * level;
+    const surface =
+      (lift: number, way: number, phase: number, high: number): LevelAt =>
+      (x) =>
+        at - lift + swellAt(x, way * time, { length, pace: SWELL_PACE, phase }) * high;
+    const cut = (copy: HTMLElement, levelAt: LevelAt) =>
+      copy.style.setProperty("clip-path", `path("${under(levelAt, width, height, length)}")`);
+    cut(far, surface(depth * FAR_LIFT, -1, FAR_PHASE, depth * waves * FAR_WAVES));
+    cut(near, surface(0, 1, 0, depth * waves));
+  };
+  const sized = new ResizeObserver(() => {
+    digits = digitsOf(word);
+    paint(...drawn);
+  });
+  sized.observe(word);
+  life.addEventListener("abort", () => sized.disconnect(), { once: true });
+  return paint;
+}
+
+/** A place of the reel and the level of the water there. */
+export type Mark = readonly [position: number, level: number];
+
+/**
+ * The level of the water along a reel: it starts at `start` and is at each landing's level when the reel stands
+ * there, straight in between. Past the last landing the last stretch goes on, so an overshoot of the reel is one of the
+ * water. Without a landing, the water stays where it starts.
+ */
+export function levelAlong(start: Mark, ...landings: Mark[]): (position: number) => number {
+  return (position) => {
+    let from = start;
+    for (const [index, to] of landings.entries()) {
+      if (position <= to[0] || index === landings.length - 1) return between(from, to, position);
+      from = to;
+    }
+    return start[1];
+  };
+}
+
+function between([fromAt, fromLevel]: Mark, [toAt, toLevel]: Mark, position: number): number {
+  const part = (position - fromAt) / (toAt - fromAt);
+  return fromLevel * (1 - part) + toLevel * part;
+}
+
+/**
+ * One body of water seen through every value of a reel. Its level is the reel's position read through `levelAt`, so
+ * the water rises only while the reel turns; its waves grow with the speed of the level, then calm down. It is drawn at
+ * once, then on each frame the reel is seen, as long as `life` lasts. Tells whether its waves are back at rest.
+ */
+export function flood(
+  roll: HTMLElement,
+  drawings: Drawing[],
+  levelAt: (position: number) => number,
+  life: AbortSignal,
+): { atRest: () => boolean } {
+  let level = levelAt(positionOf(roll));
+  let energy = 0;
+  const draw = () => {
+    const waves = CALM_WAVES + Math.min(MOST_WAVES, energy);
+    // The time of the page, not of this water: another water drawn in its place goes on with the same swells.
+    const time = performance.now();
+    for (const drawing of drawings) drawing(level, waves, time);
+  };
+  draw();
+  whileSeen(
+    roll,
+    (elapsed) => {
+      const next = levelAt(positionOf(roll));
+      const seconds = elapsed / MS_PER_SECOND;
+      energy =
+        energy * Math.exp(-seconds / WAVES_CALM_IN) + Math.abs(next - level) * WAVES_FROM_SPEED;
+      level = next;
+      draw();
+    },
+    life,
+  );
+  return { atRest: () => energy < AT_REST };
+}

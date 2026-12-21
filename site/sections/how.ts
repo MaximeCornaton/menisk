@@ -2,6 +2,7 @@ import { inOrder } from "../../src/domain/queue.ts";
 import { find, heading, make, terminal, whileSeen } from "../dom.ts";
 import { type Command, cubeAlone, hueOf, sideOf } from "../draw/cube.ts";
 import { drawWater } from "../draw/water.ts";
+import { page, type Rendering } from "../lifetime.ts";
 import { type Job, memoryOf } from "../queue.ts";
 import { type Agent, simulate } from "../simulation.ts";
 import type { Words } from "../text/words.ts";
@@ -29,7 +30,7 @@ const simulation = simulate(VISITOR);
 simulation.advance(OPENS_AT);
 let words: Words | undefined;
 
-export function showHow(spoken: Words): void {
+export function showHow(spoken: Words, rendering: Rendering): void {
   words = spoken;
   const { title, lead, steps, note, path } = words.how;
   const sea = make("div.sea");
@@ -48,14 +49,18 @@ export function showHow(spoken: Words): void {
       ),
     ),
   );
-  drawWater(sea);
+  drawWater(sea, rendering.life);
   refresh();
 }
 
-whileSeen(find("how"), (elapsed) => {
-  simulation.advance((elapsed / 1000) * SPEED);
-  refresh();
-});
+whileSeen(
+  find("how"),
+  (elapsed) => {
+    simulation.advance((elapsed / 1000) * SPEED);
+    refresh();
+  },
+  page.life,
+);
 
 function refresh(): void {
   if (!words) return;

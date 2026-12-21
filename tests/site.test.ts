@@ -4,6 +4,7 @@ import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
 import { outside } from "../site/dom.ts";
 import { menu } from "../site/menu.ts";
+import { EASES, PLACE, REEL, TIMES } from "../site/motion.ts";
 import { DOCS, FOLDERS, homeFrom, PAGES, pageAt, pageOf } from "../site/pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
 import { simulate } from "../site/simulation.ts";
@@ -15,6 +16,44 @@ const ROOT = join(import.meta.dir, "..");
 const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8" })
   .filter((name) => /\.(ts|css|html)$/.test(name) && !name.startsWith("dist"))
   .map((name) => ({ name, source: readFileSync(join(ROOT, "site", name), "utf8") }));
+
+const sourceOf = (name: string) => files.find((file) => file.name === name)?.source ?? "";
+
+/** The rules of a stylesheet, each with the at-rules it stands in (comments left out). */
+function rulesOf(css: string): { within: string[]; selector: string; declarations: string[] }[] {
+  const rules: { within: string[]; selector: string; declarations: string[] }[] = [];
+  const open: string[] = [];
+  let text = "";
+  for (const char of css.replace(/\/\*[\s\S]*?\*\//g, "")) {
+    if (char === "{") {
+      open.push(text.trim());
+      text = "";
+    } else if (char === "}") {
+      const selector = open.pop() ?? "";
+      const declarations = text
+        .split(";")
+        .map((one) => one.trim())
+        .filter(Boolean);
+      if (declarations.length) rules.push({ within: [...open], selector, declarations });
+      text = "";
+    } else text += char;
+  }
+  return rules;
+}
+
+const REDUCE = "@media (prefers-reduced-motion: reduce)";
+const NO_PREFERENCE = "@media (prefers-reduced-motion: no-preference)";
+/** The tokens of theme.css that its reduce rule sets to 0s: what moves with them stops by itself. */
+const zeroed = rulesOf(sourceOf("theme.css"))
+  .filter(({ within }) => within.includes(REDUCE))
+  .flatMap(({ declarations }) => declarations)
+  .filter((one) => /^--[\w-]+:\s*0s$/.test(one))
+  .map((one) => one.split(":")[0] ?? "");
+const MOTION = /^(?:animation|transition)(?:-[a-z-]+)?\s*:\s*(.*)$/s;
+const LITERAL_TIME = /(?<![\w-])\d*\.?\d+m?s\b/;
+/** The changes of page have their one rule of calm (page.css); every other motion of CSS is a transition of the
+    interface, on a token that calm zeroes. */
+const OF_A_CHANGE_OF_PAGE = "::view-transition-";
 
 describe("site", () => {
   test.each(files.filter(({ name }) => name !== "theme.css"))(
@@ -36,12 +75,88 @@ describe("site", () => {
     },
   );
 
-  // Whether the reader asked for less movement has one reader, site/motion.ts: a second one could disagree.
+  // Whether the reader asked for less movement has one reader, site/motion.ts, which follows its changes: a second one
+  // could disagree, and a list read while it is listened to can lose a change in Chrome.
   test("only site/motion.ts asks whether the reader wants less movement", () => {
     const readers = files.filter(
       ({ name, source }) => name.endsWith(".ts") && /prefers-reduced-motion/.test(source),
     );
     expect(readers.map(({ name }) => name)).toEqual(["motion.ts"]);
+  });
+
+  // Code starts motion only as an arrival (site/arrival.ts), which stops it for who asks for less. This is a tripwire
+  // against a mistake, not a wall against intent: a call written another way would pass it.
+  test("only site/arrival.ts starts an animation", () => {
+    const starting = files.filter(
+      ({ name, source }) => name.endsWith(".ts") && source.includes(".animate("),
+    );
+    expect(starting.map(({ name }) => name)).toEqual(["arrival.ts"]);
+  });
+
+  // "Less motion" has one decider per motion. In CSS a reduce rule is only one of its two homes there: the tokens of
+  // the interface (theme.css) and the changes of page.
+  test("in CSS, a reduce rule is one of the homes of less motion", () => {
+    const strays = files
+      .filter(({ name }) => name.endsWith(".css"))
+      .flatMap(({ name, source }) =>
+        rulesOf(source)
+          .filter(({ within }) => within.includes(REDUCE))
+          .filter(({ selector }) =>
+            name === "theme.css" ? selector !== ":root" : !selector.includes(OF_A_CHANGE_OF_PAGE),
+          )
+          .map(({ selector }) => `${name}: ${selector}`),
+      );
+    expect(strays).toEqual([]);
+    expect(zeroed).toEqual(["--quick", "--line-draws", "--settle"]);
+  });
+
+  // An arrival is decided by code alone: zeroing its rhythm in CSS would make a second decider.
+  // The motions of a change of page are written for who accepts movement (the test above); for the others, this rule
+  // stops even the browser's own cross-fade.
+  test("the calm of the changes of page stops every part of them", () => {
+    const calm = rulesOf(sourceOf("page.css")).filter(
+      ({ within, selector }) => within.includes(REDUCE) && selector.includes(OF_A_CHANGE_OF_PAGE),
+    );
+    const parts = calm.flatMap(({ selector }) => selector.split(",").map((one) => one.trim()));
+    expect(parts.sort()).toEqual(
+      ["group", "new", "old"].map((part) => `${OF_A_CHANGE_OF_PAGE}${part}(*)`),
+    );
+    expect(calm.flatMap(({ declarations }) => declarations)).toEqual(["animation: none"]);
+  });
+
+  test("no time or easing that code moves with is zeroed in CSS", () => {
+    for (const token of [...TIMES, ...EASES]) expect(zeroed).not.toContain(token);
+  });
+
+  test("every animation and transition of page.css stops for who asks for less movement", () => {
+    const moving = rulesOf(sourceOf("page.css"))
+      .filter(({ within }) => !within.some((rule) => rule.startsWith("@keyframes")))
+      .flatMap(({ within, selector, declarations }) =>
+        declarations.flatMap((declaration) => {
+          const value = declaration.match(MOTION)?.[1];
+          if (value === undefined || value === "none") return [];
+          const tokens = [...value.matchAll(/var\((--[\w-]+)\)/g)].map(([, token]) => token ?? "");
+          const stops =
+            within.includes(NO_PREFERENCE) ||
+            (tokens.length > 0 &&
+              tokens.every((token) => zeroed.includes(token)) &&
+              !LITERAL_TIME.test(value));
+          return stops ? [] : [`${selector} { ${declaration} }`];
+        }),
+      );
+    expect(moving).toEqual([]);
+  });
+
+  // The names code moves and CSS defines are checked on both sides: a rename on one side fails here.
+  test("what code moves with is defined by CSS, at rest where code expects it", () => {
+    const css = sourceOf("page.css");
+    expect(css.match(new RegExp(`@property ${REEL} \\{[^}]*initial-value: ([^;]+);`))?.[1]).toBe(
+      "0",
+    );
+    expect(css).toContain(`translate: 0 calc((var(${PLACE}) - var(${REEL})) * 100%);`);
+    const theme = sourceOf("theme.css");
+    for (const token of [...TIMES, ...EASES])
+      expect([token, new RegExp(`(?<![\\w-])${token}:`).test(theme)]).toEqual([token, true]);
   });
 
   // A media query cannot read a custom property: the widths are named once in the theme, and every

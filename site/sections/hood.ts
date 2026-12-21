@@ -2,6 +2,7 @@ import { capacityOf } from "../../src/domain/machine.ts";
 import { find, heading, make, whileSeen } from "../dom.ts";
 import { drawCube, hueOf, MEMORY, poseOf } from "../draw/cube.ts";
 import { draw, ink, set } from "../draw/svg.ts";
+import type { Rendering } from "../lifetime.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
 
@@ -36,7 +37,7 @@ const STEPS: Step[] = [
 /** A path that goes down and comes back up. */
 const BACK_AND_FORTH = /^(M\d+ \d+V\d+)V\d+$/;
 
-export function showHood(words: Words): void {
+export function showHood(words: Words, rendering: Rendering): void {
   const { title, lead, steps } = words.hood;
   const svg = draw("svg", { viewBox: `0 0 ${WIDTH} ${HEIGHT}`, "aria-hidden": "true" });
   drawPlaces(svg, words);
@@ -108,11 +109,15 @@ export function showHood(words: Words): void {
     ),
   );
   go(0);
-  whileSeen(svg, (elapsed) => {
-    spent += elapsed;
-    if (spent > STAYS) go((current + 1) % STEPS.length);
-    else paint();
-  });
+  whileSeen(
+    svg,
+    (elapsed) => {
+      spent += elapsed;
+      if (spent > STAYS) go((current + 1) % STEPS.length);
+      else paint();
+    },
+    rendering.life,
+  );
 }
 
 /** Who is there, each drawn as the thing it is on the rest of the page. */
