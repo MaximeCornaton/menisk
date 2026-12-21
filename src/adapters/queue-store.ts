@@ -552,9 +552,14 @@ export function readRuns(path: string, task: string, wait: number): Run[] {
 }
 
 /** What `readRuns` reads, in a database opened for it and closed after: the file may be deleted while it is read. */
-export function pastRunsOf(db: Database, task: string): Run[] {
+export function pastRunsOf(
+  db: Database,
+  task: string,
+  /** How the runs are read, so that what a system says of a deleted file can be said to it on any system. */
+  readFrom: typeof runsOf = runsOf,
+): Run[] {
   try {
-    return hasRuns(db) ? runsIn(db, task) : [];
+    return readFrom(db, task);
   } catch (error) {
     if (isBusy(error)) throw new Busy("the queue is busy, try again in a moment", { cause: error });
     if (isDeleted(error)) throw lostQueue(error);
@@ -580,6 +585,10 @@ function hasRuns(db: Database): boolean {
   return (
     db.query("select 1 from sqlite_master where type = 'table' and name = 'run'").get() !== null
   );
+}
+
+function runsOf(db: Database, task: string): Run[] {
+  return hasRuns(db) ? runsIn(db, task) : [];
 }
 
 function runsIn(db: Database, task: string): Run[] {

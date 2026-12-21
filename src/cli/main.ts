@@ -77,7 +77,7 @@ const COMMANDS: Record<string, Load> = {
   "--help": help,
 };
 
-/** The code of a command that failed, or that does not exist, and of one that crashed: what Bun gives an uncaught error. */
+/** The code of a command that failed, or that does not exist, and of one that crashed on a bug. */
 const FAILED = 2;
 const CRASHED = 1;
 
@@ -104,7 +104,8 @@ const outcome = await (async () => {
 const { terminalStalled } = await import("./terminal/writer.ts");
 if (terminalStalled()) process.exit(outcome.code);
 
-if ("bug" in outcome) throw outcome.bug;
+// A bug is said with its stack, as an uncaught error is, and ends with the one code of a crash.
+if ("bug" in outcome) console.error(outcome.bug);
 if ("said" in outcome) {
   const { forAgent } = await import("./terminal/terminal.ts");
   console.error(`menisk: ${forAgent(outcome.said.message)}`);

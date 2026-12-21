@@ -137,3 +137,25 @@ test("a reading in flight across a stop and a start is dropped, and the run that
   expect(shown[0]).toBe(2);
   expect(shown).not.toContain(1);
 });
+
+test("the run that follows a dropped reading reads again at once, not after the wait", async () => {
+  // A wait that no test outlasts: a reading that began after it would be a reading that waited.
+  const NEVER = 60_000;
+  let began = 0;
+  const loop = loopOf(
+    async () => {
+      began++;
+      await Bun.sleep(SLOW);
+    },
+    () => {},
+    NEVER,
+    () => {},
+  );
+  loop.start();
+  await Bun.sleep(SLOW / 2);
+  loop.stop();
+  loop.start();
+  await Bun.sleep(SLOW * 2.5);
+  loop.stop();
+  expect(began).toBe(2);
+});

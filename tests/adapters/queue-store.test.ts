@@ -11,7 +11,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readDatabase } from "../../src/adapters/database.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   type NewJob,
@@ -434,22 +433,17 @@ describe("a store that only reads", () => {
     rmSync(folder, { recursive: true });
   });
 
-  test("the past runs of a queue deleted while they are read are no answer, never an unusable queue", () => {
-    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-    const file = join(folder, "queue.db");
-    const writer = new QueueStore(file);
-    writer.add(job());
-    writer.close();
-    const db = readDatabase(file, 100);
-    if (!db) throw new Error("the queue was made, and is read");
-    rmSync(file);
-    // macOS tells SQLite that the file is gone, which is no answer (a mutant that does not map it fails here);
-    // Linux reads an unlinked file whole, and the guard there is the test above, which counts its readings.
-    try {
-      expect(pastRunsOf(db, "tests")).toEqual([]);
-    } catch (error) {
-      expect(error).toBeInstanceOf(NoAnswer);
-    }
-    rmSync(folder, { recursive: true });
-  });
+  test.each(["SQLITE_IOERR_VNODE", "SQLITE_READONLY_DBMOVED"])(
+    "the past runs of a queue deleted while they are read (%s) are no answer, never an unusable queue",
+    (code) => {
+      const db = new Database(":memory:");
+      // What each system says of a deleted file, said on every one: macOS and Linux do not say the same of a real one.
+      const deleted = () => {
+        throw Object.assign(new Error("the file is gone"), { code });
+      };
+      expect(() => pastRunsOf(db, "tests", deleted)).toThrow(NoAnswer);
+      // The database is closed whatever the reading did.
+      expect(() => db.query("select 1")).toThrow();
+    },
+  );
 });

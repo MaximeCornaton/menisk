@@ -210,8 +210,8 @@ const SLOW = GIVE_BACK_WAIT / 2 / 1000;
 const PAST_PATIENCE = PATIENCE * EVERY + READ_WAIT;
 /**
  * What a person is promised, whatever the figures behind it: a queue that a writer holds is waited for, five
- * seconds at least, before the screen gives up. Written as it is said, not derived: a figure that changed would
- * change what this is compared to.
+ * seconds at least, before the screen gives up (docs/usage.md says it). Written as it is said, not derived: a
+ * figure that changed would change what this is compared to.
  */
 const WAITS_AT_LEAST = 5000;
 
@@ -408,6 +408,30 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose picture breaks", () => {
     expect(screen.exit()).toBe(HANGUP);
     expect(screen.restored()).toBe(true);
     expect(screen.text()).toContain(ALTERNATE_OFF);
+  });
+});
+
+/** The longest a failed reading and the wait before the next one take. */
+const A_READING = EVERY + READ_WAIT;
+
+describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose queue a writer holds now and then", () => {
+  test("readings that get no answer are counted from the last good one: two short holds do not add up", async () => {
+    await aJobRuns();
+    const screen = watch(machine.onScreen(["status", "--live"]));
+    await until(() => screen.text().includes("suite"));
+    // A hold fails at most PATIENCE - 1 readings, and two of them fail more than PATIENCE if no good reading resets the count.
+    const hold = (PATIENCE - 2) * A_READING;
+    for (const _ of [1, 2]) {
+      const { release } = keepsQueue();
+      await Bun.sleep(hold);
+      release();
+      // Time for a good reading.
+      await Bun.sleep(2 * A_READING);
+    }
+    expect(screen.text()).not.toMatch(/exit=/);
+    screen.type(QUIT);
+    await screen.ended();
+    expect(screen.exit()).toBe(0);
   });
 });
 

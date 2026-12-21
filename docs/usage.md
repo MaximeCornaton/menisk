@@ -63,18 +63,18 @@ An agent is hooked only when its folder exists. Without any agent, the hook is s
 > [!TIP]
 > You rarely type these yourself. Your agent puts `menisk run --` before a heavy command, and Menisk answers it. These are for you, to look and to understand.
 
-| Command                             | It answers                                                             |
-| ----------------------------------- | ---------------------------------------------------------------------- |
-| `menisk run -- pnpm type-check`     | Runs the command when there is room.                                   |
+| Command                             | It answers                                                                              |
+| ----------------------------------- | --------------------------------------------------------------------------------------- |
+| `menisk run -- pnpm type-check`     | Runs the command when there is room.                                                    |
 | `menisk status`                     | What runs and what waits, in the order it will be served. `--live` opens a live screen. |
-| `menisk explain -- pnpm type-check` | Its class and the memory it needs. Runs nothing.                       |
-| `menisk history --days 3`           | What the queue did: waits, run times, estimates.                       |
-| `menisk tokens --by agent`          | Where the tokens of Claude Code went.                                  |
-| `menisk install`                    | Adds the hook to each agent. Safe to run twice.                        |
-| `menisk update`                     | Brings the program to the latest release, or says it is there already. |
-| `menisk uninstall`                  | Takes the hook back.                                                   |
-| `menisk --version`                  | The version of the program.                                            |
-| `menisk hook`                       | Nothing for you to type: the agent calls it before each shell command. |
+| `menisk explain -- pnpm type-check` | Its class and the memory it needs. Runs nothing.                                        |
+| `menisk history --days 3`           | What the queue did: waits, run times, estimates.                                        |
+| `menisk tokens --by agent`          | Where the tokens of Claude Code went.                                                   |
+| `menisk install`                    | Adds the hook to each agent. Safe to run twice.                                         |
+| `menisk update`                     | Brings the program to the latest release, or says it is there already.                  |
+| `menisk uninstall`                  | Takes the hook back.                                                                    |
+| `menisk --version`                  | The version of the program.                                                             |
+| `menisk hook`                       | Nothing for you to type: the agent calls it before each shell command.                  |
 
 Add `--json` to `status`, `history` and `tokens` when a script reads the answer.
 
@@ -133,7 +133,7 @@ Press `q` or Ctrl-C to leave. The last picture stays in your terminal, written o
 
 The screen only reads. It stops nothing, frees no place and writes nothing in the queue, and it keeps nothing awake. It costs the queue next to nothing: a reading takes a few milliseconds of processor time, and the database is held for well under a millisecond.
 
-`--live` needs a terminal for both input and output, `TERM` not `dumb` and no `--json`. Without one, `status --live` prints once, as `status` does, and says why on stderr. It is never started for you: an agent that runs `menisk status` always gets one answer and the command ends. If the terminal goes away (a closed window), the screen ends. With no queue yet, it shows an idle one and picks the queue up when a `menisk run` makes it: `status` never makes it. `menisk --help` says that `--live` is for a person, not an agent. `NO_COLOR` is honoured. Ctrl-Z stops the screen and `fg` resumes it.
+`--live` needs a terminal for both input and output, `TERM` not `dumb` and no `--json`. Without one, `status --live` prints once, as `status` does, and says why on stderr. It is never started for you: an agent that runs `menisk status` always gets one answer and the command ends. If the terminal goes away (a closed window), the screen ends. A queue that a writer keeps is waited for, at least 5 seconds: the screen keeps its last picture meanwhile, and ends with a failure only when its readings get no answer for that long in a row. With no queue yet, it shows an idle one and picks the queue up when a `menisk run` makes it: `status` never makes it. `menisk --help` says that `--live` is for a person, not an agent. `NO_COLOR` is honoured. Ctrl-Z stops the screen and `fg` resumes it.
 
 For a program, the text of `status` through a pipe is the same as it always was:
 
@@ -306,13 +306,13 @@ even with `kill -9`, the command and what it started (its children, and their ch
 is freed. A daemon that left by a double fork, once its parent ended, is not part of the job: it is left alone, and
 holds no place.
 
-| How the command is run | Container |
-| --- | --- |
-| Claude Code, Bash tool; Codex, shell tool without a terminal; any agent with no controlling terminal | yes |
-| Codex, unified exec (the command has a pseudo terminal) | no: it keeps the way of v0.2.0, the terminal gives it its signals |
-| A person's terminal | no: Ctrl-C, Ctrl-Z and the input reach the command through the terminal, as before |
-| A job started inside a job | no: it belongs to its parent's |
-| No guard can be started | no: one line says so, and the command runs as before |
+| How the command is run                                                                               | Container                                                                          |
+| ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Claude Code, Bash tool; Codex, shell tool without a terminal; any agent with no controlling terminal | yes                                                                                |
+| Codex, unified exec (the command has a pseudo terminal)                                              | no: it keeps the way of v0.2.0, the terminal gives it its signals                  |
+| A person's terminal                                                                                  | no: Ctrl-C, Ctrl-Z and the input reach the command through the terminal, as before |
+| A job started inside a job                                                                           | no: it belongs to its parent's                                                     |
+| No guard can be started                                                                              | no: one line says so, and the command runs as before                               |
 
 - If the wrapper and its guard are both gone (`pkill -9 menisk`), the place is held while the command lives, until
   its time limit plus 30 seconds. Then the next `menisk run` that waits, or `menisk status`, stops what is left
