@@ -30,6 +30,10 @@ import sys
 import termios
 import time
 
+# A terminal is full when this many writes in a row are refused, this many seconds apart.
+FULL_AFTER_REFUSALS = 5
+REFUSAL_PAUSE = 0.05
+
 outcome = sys.argv[1]
 hangup = sys.argv[2] == "--hangup"
 stall = float(sys.argv[3]) if sys.argv[2] == "--stall" else None
@@ -67,12 +71,17 @@ if stall is not None:
     time.sleep(1)
     # Fills what the terminal holds, so that nothing more goes in until it is read.
     # Through a description of its own: the program's must stay as it is.
+    # It is full once nothing goes in for a while: a kernel moves what it holds along after a write was refused,
+    # so that a first refusal does not say it.
     filler = os.open(os.ttyname(slave), os.O_WRONLY | os.O_NONBLOCK | os.O_NOCTTY)
-    try:
-        while True:
+    refused = 0
+    while refused < FULL_AFTER_REFUSALS:
+        try:
             os.write(filler, b"." * 4096)
-    except BlockingIOError:
-        pass
+            refused = 0
+        except BlockingIOError:
+            refused += 1
+            time.sleep(REFUSAL_PAUSE)
     os.close(filler)
     os.close(slave)
     child = subprocess.run(["pgrep", "-P", shell.strip()], capture_output=True, text=True).stdout.split()
