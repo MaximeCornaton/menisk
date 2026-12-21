@@ -5,14 +5,20 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - A stop at a terminal ends the command when the processes cannot be listed, and says so. Every stop (container, terminal, sweep) is one ladder with one pace: TERM once to everything the job holds, a look every 100 ms, KILL after the grace. One rule says what a job holds, at a terminal and in a container, and the memory of a command at a terminal counts it too: nothing left by a double fork or a `setsid` whose parent ended is touched, and a process whose start cannot be read is a member in a container too.
-- On a virtual machine or a container with less than about 5.3 GB of memory, a job measured at 0.5 GB or less (a test of one file, biome) is a small job again, so the hook no longer queues it behind large work; before, it became large. Two such jobs share the small lane when their weights together fit it, as any small jobs do. Under about 2.7 GB the lane cannot hold one and it stays large. Such a job can start beside a large one under warning pressure, as any small job does.
+
+## v0.5.0
+
+Jobs start as soon as they fit.
+
+- Every job that fits starts as soon as it asks. Before, only the next one of each lane could, so small commands started about one a second however much room was left. The place of those before it is kept and the limits are the same.
+- On a virtual machine or a container with less than about 5.3 GB of memory, a job measured at 0.5 GB or less (a test of one file, biome) is a small job, so the hook no longer queues it behind large work; before, it was large. Two such jobs share the small lane when their weights together fit it, as any small jobs do. Under about 2.7 GB the lane cannot hold one and it stays large. Such a job can start beside a large one under warning pressure, as any small job does.
+
+Fixes.
+
 - A TERM given to `menisk run` for a job in a container reaches its command once, where it reached it twice, so a program that force-quits on a second TERM is no longer forced. At a terminal it was already once. It is counted per `menisk run`: a command that runs another `menisk run` is stopped by each one.
 - `menisk explain` only reads, as its help says: it no longer creates `~/.menisk/queue.db`. If another process holds the queue for more than 5 seconds it says so in one sentence. A `queue.db` with no table of runs (empty, or not made by Menisk) is no history for the hook and for `explain`, instead of an error that let heavy commands pass.
 - `menisk tokens` counts no negative token: a transcript line whose 1-hour cache write is larger than its total, or whose count is negative or infinite, is read as 0 for that count.
-- A rule of `rules.json` with an infinite cost (`1e999`) is refused with a message, as `--cost` already did; before, it queued its command for ever.
-- Every job that fits starts as soon as it asks. Before, only the next one of each lane could, so small commands
-  started about one a second however much room was left. The place of those before it is kept and the limits are
-  the same.
+- A rule of `rules.json` with an infinite cost (`1e999`) is refused with a message, as `--cost` already did.
 
 ## v0.4.0
 
