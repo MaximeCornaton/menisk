@@ -113,7 +113,7 @@ export const en = {
   },
   install: {
     title: "Install it.",
-    lead: "No account, and nothing else to install first. This is what it prints.",
+    lead: "No account, nothing else to install. One line to paste, and it is in place.",
     facts: [
       [
         "It adds one line",

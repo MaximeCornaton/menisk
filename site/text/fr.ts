@@ -127,7 +127,7 @@ export const fr: Text = {
   },
   install: {
     title: "Installez-le.",
-    lead: "Pas de compte, rien d’autre à installer avant. Voici ce qu’il affiche.",
+    lead: "Pas de compte, rien d’autre à installer. Une ligne à coller, et c’est en place.",
     facts: [
       [
         "Il ajoute une ligne",

@@ -1,16 +1,13 @@
-import { find, make, whileSeen } from "../dom.ts";
+import { find, make } from "../dom.ts";
 import { calm, easeOf, timeOf } from "../motion.ts";
 import { playScene } from "../scene/scene.ts";
 import { AGENT_NAMES, type Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
 import { showCommand } from "./command.ts";
 
-/** Milliseconds each amount stays before the next one comes; the change itself takes the theme's rise. */
-const STAYS = 2000;
-/** The amounts the title asks about, in turn. */
-const AMOUNTS = [8, 16, 32, 64];
-/** The first one is the reader's, when the browser tells it and it is one of them. */
-const FIRST = Math.max(0, AMOUNTS.indexOf(VISITOR.memory));
+/** The amounts the title climbs through as it comes in: the first fills, the others roll in, the last stays. */
+const AMOUNTS = [8, 16, 32, 64] as const;
+const [FIRST, , , LAST] = AMOUNTS;
 /** Spaces a line may break on; a no-break space is not one of them. */
 const BREAKS = /([ \t\n]+)/;
 /** The start of a text, up to the first space a line may break on. */
@@ -31,7 +28,8 @@ export function showHero(words: Words): void {
   // The amount moves in its own window, with what is tied to it: nothing after it on the line moves.
   const turn = (water: HTMLElement) => make("span", water, tied);
   // Only the first amount fills as the title comes in; the next ones fill as they roll in.
-  const water = make("span.water.fills", words.gigabytes(AMOUNTS[FIRST] ?? 16));
+  // Who does not see the title come in sees where it ends.
+  const water = make("span.water.fills", words.gigabytes(arrives ? FIRST : LAST));
   const roll = make("span.roll", turn(water));
   const shown = (memory: number) => turn(make("span.water", words.gigabytes(memory)));
   const amount = make("span.amount", roll);
@@ -46,7 +44,6 @@ export function showHero(words: Words): void {
   });
   const promise = find("promise");
   promise.replaceChildren(heading, make("p", ...marked), command, supports(words));
-  if (!calm()) inRhythm(roll, shown, arrives ? timeOf("--fill-time") : 0);
   if (!arrives) return;
   promise.classList.add("arriving");
   // What follows the title comes in after its last word.
@@ -55,34 +52,27 @@ export function showHero(words: Words): void {
     (element as HTMLElement).style.setProperty("--i", String(words_ + 2 + index * 2));
   countUp(
     water,
-    AMOUNTS[FIRST] ?? 16,
+    FIRST,
     words.gigabytes,
     Number(amount.style.getPropertyValue("--i")) * timeOf("--stagger"),
-  );
+  ).then(() => climb(roll, shown));
 }
 
-/** Once it has filled, the amount goes through the others in rhythm: the next one comes up from below. */
-function inRhythm(roll: HTMLElement, shown: (memory: number) => HTMLElement, waits: number): void {
-  let spent = -waits;
-  let showing = FIRST;
-  whileSeen(roll, (elapsed) => {
-    spent += elapsed;
-    if (spent < STAYS) return;
-    spent = 0;
-    showing = (showing + 1) % AMOUNTS.length;
+/** Once the first amount has filled, the others roll in one after the other, each from below; the last one stays. */
+async function climb(roll: HTMLElement, shown: (memory: number) => HTMLElement): Promise<void> {
+  const timing = { duration: timeOf("--rise-time"), easing: easeOf("--rise-ease") };
+  for (const memory of AMOUNTS.slice(1)) {
     const leaving = roll.lastElementChild;
-    const coming = shown(AMOUNTS[showing] ?? 16);
+    const coming = shown(memory);
     roll.append(coming);
-    const timing = { duration: timeOf("--rise-time"), easing: easeOf("--rise-ease") };
     coming.animate([{ translate: "0 100%" }, { translate: "0 0" }], timing);
     coming.firstElementChild?.animate([{ "--fill": 0 }, { "--fill": 1 }], timing);
-    leaving
-      ?.animate([{ translate: "0 0" }, { translate: "0 -100%", opacity: 0 }], {
-        ...timing,
-        fill: "forwards",
-      })
-      .finished.then(() => leaving.remove());
-  });
+    await leaving?.animate([{ translate: "0 0" }, { translate: "0 -100%", opacity: 0 }], {
+      ...timing,
+      fill: "forwards",
+    }).finished;
+    leaving?.remove();
+  }
 }
 
 /** Each word of the title in its own box, so that they can come in one after the other. */
@@ -111,17 +101,20 @@ function countUp(
   memory: number,
   gigabytes: Words["gigabytes"],
   after: number,
-): void {
+): Promise<void> {
   const last = water.textContent;
   const lasts = timeOf("--fill-time");
   const started = performance.now() + after;
-  const step = (now: number) => {
-    const part = Math.max(0, Math.min(1, (now - started) / lasts));
-    const eased = 1 - (1 - part) ** 2;
-    water.textContent = part < 1 ? gigabytes(Math.max(1, Math.round(memory * eased)), 0) : last;
-    if (part < 1) requestAnimationFrame(step);
-  };
-  requestAnimationFrame(step);
+  return new Promise((done) => {
+    const step = (now: number) => {
+      const part = Math.max(0, Math.min(1, (now - started) / lasts));
+      const eased = 1 - (1 - part) ** 2;
+      water.textContent = part < 1 ? gigabytes(Math.max(1, Math.round(memory * eased)), 0) : last;
+      if (part < 1) requestAnimationFrame(step);
+      else done();
+    };
+    requestAnimationFrame(step);
+  });
 }
 
 /** What Menisk works with, then where it goes: the agents stand out, the language joins the names. */
