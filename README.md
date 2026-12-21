@@ -2,7 +2,7 @@
 
 <h1 align="center">Menisk</h1>
 
-<p align="center">Your Mac has 16 GB. Your AI agents don't know that.<br>
+<p align="center">Your Mac has 16 GB? Your AI agents have no idea.<br>
 Menisk weighs every heavy command of your coding agents and starts it when there is room.</p>
 
 <p align="center">
