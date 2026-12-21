@@ -1,3 +1,4 @@
+import type { Marks } from "./marks.ts";
 import type { Text } from "./words.ts";
 
 const count = (n: number) =>
@@ -27,8 +28,16 @@ export const fr: Text = {
   copy: "Copier",
   copied: "Copié",
   hero: {
-    title: (machine) => `Votre ${machine} a #.\nVos *agents IA* ne le savent pas.`,
-    lead: "Menisk pèse chaque commande et la lance quand il y a la place. Sinon, elle attend.",
+    title: (machine: string) => `Votre ${machine} a #\u00a0?\nVos *agents IA* n’en savent rien.`,
+    lead: <Part>({ weigh, run, wait }: Marks<Part>) => [
+      "Menisk ",
+      weigh("pèse"),
+      " chaque commande et ",
+      run("la lance"),
+      " quand il y a la place. Sinon, ",
+      wait("elle attend"),
+      ".",
+    ],
     on: "sur",
     once: "Une seule installation par machine, rien dans vos dépôts.",
     systemNames: ["macOS", "Linux"],
@@ -82,14 +91,7 @@ export const fr: Text = {
     menisk: "un programme, rien en arrière-plan",
     machine: "Votre machine",
     systems: "Mac ou Linux",
-    agent: "Votre agent",
-    hook: ["regarde chaque commande,", "les petites passent tout droit"],
-    run: ["un par grosse commande,", "il reste tant qu’elle tourne"],
     system: "Le système",
-    reads: ["mémoire, cœurs,", "à quel point c’est plein"],
-    command: "Votre commande",
-    queue: ["qui tourne, qui attend, les poids"],
-    rules: ["les vôtres, si vous voulez"],
     steps: [
       [
         "avant de partir",
@@ -125,7 +127,7 @@ export const fr: Text = {
   },
   install: {
     title: "Installez-le.",
-    lead: "Pas de compte, rien d’autre à installer avant. Voici ce qu’il affiche.",
+    lead: "Pas de compte, rien d’autre à installer. Une ligne à coller, et c’est en place.",
     facts: [
       [
         "Il ajoute une ligne",

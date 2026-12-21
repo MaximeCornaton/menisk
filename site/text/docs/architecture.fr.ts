@@ -42,11 +42,11 @@ export const architecture: Doc = {
         {
           kind: "callout",
           tone: "important",
-          text: "`tests/architecture.test.ts` impose ce tableau, que seul `adapters/system.ts` touche à `macos/` et `linux/`, et qu’aucun mot d’une liste privée n’apparaisse dans le dépôt.",
+          text: "`tests/architecture.test.ts` impose ce tableau, que seul `adapters/system.ts` touche à `macos/` et `linux/`.",
         },
         {
           kind: "text",
-          text: "Rien dans le dépôt ne nomme une entreprise, un dépôt ou une personne : ce sont des faits de ceux qui l’utilisent, gardés dans leurs propres règles. Le même test cherche les mots listés dans `~/.menisk/private-words.txt`, quand la machine en a un.",
+          text: "Rien dans le dépôt ne nomme une entreprise, un dépôt ou une personne : ce sont des faits de ceux qui l’utilisent, gardés dans leurs propres règles.",
         },
       ],
     },
