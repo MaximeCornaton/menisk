@@ -26,12 +26,11 @@ export const memoryTitle = (words: Words): string =>
 export function sidesOf(words: Words): { cubes: string; share: string }[] {
   const { big, few } = words.memory;
   const side = (groups: readonly Group[], what: string) => ({
-    cubes: `${words.count(cubesIn(groups))} ${what}`,
+    cubes: `${words.figure(cubesIn(groups))} ${what}`,
     share: words.percent(shareOf(groups)),
   });
   return [side(BIG, big), side(SMALL, few)];
 }
 
-/** The line under the brand on the home page: how many cubes, and how many commands they follow. */
-export const footerNote = (words: Words): string =>
-  words.footer(words.count(cubesIn(MEASURED)), words.count(COMMANDS_MEASURED));
+/** The line under the brand on the home page: how many commands the cubes come from. */
+export const footerNote = (words: Words): string => words.footer(words.count(COMMANDS_MEASURED));

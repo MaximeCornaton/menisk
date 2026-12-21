@@ -1,8 +1,10 @@
 import type { Marks } from "./marks.ts";
+import { capitalised, countIn } from "./numbers.ts";
 import type { Text } from "./words.ts";
 
-const count = (n: number) =>
-  ["Aucune", "Une", "Deux", "Trois", "Quatre", "Cinq", "Six"][n] ?? String(n);
+const count = countIn("fr");
+/** How many run or wait: none (aucune), or a count. */
+const howMany = (n: number) => (n === 0 ? "aucune" : count(n));
 
 export const fr: Text = {
   meta: {
@@ -79,14 +81,15 @@ export const fr: Text = {
     ],
   },
   memory: {
-    title: (big, all, share) => `${big} commandes sur ${all} prennent ${share} de la mémoire.`,
+    title: (big, all, share) =>
+      `${capitalised(big)} commandes sur ${all} prennent ${share} de la mémoire.`,
     lead: "Alors Menisk partage la vôtre\u00a0: une part pour les grosses, une part pour les petites, le reste pour le système. Mac ou Linux, il calcule les tailles tout seul.",
     big: "grosses commandes",
     few: "petites",
     part: "de la mémoire",
     choose: "Mémoire de la machine",
-    run: (n) => (n === 1 ? "Une tourne" : `${count(n)} tournent`),
-    wait: (n) => (n === 1 ? "une attend" : `${count(n).toLowerCase()} attendent`),
+    run: (n) => `${capitalised(howMany(n))} ${n === 1 ? "tourne" : "tournent"}`,
+    wait: (n) => `${howMany(n)} ${n === 1 ? "attend" : "attendent"}`,
     system: "système",
     small: "petites",
     large: "grosses commandes",
@@ -173,6 +176,6 @@ export const fr: Text = {
     lead: "Il n’y a rien à cette adresse. Le reste de Menisk est toujours là.",
     back: "Retour à Menisk",
   },
-  footer: (cubes, commands) =>
-    `Les ${cubes} cubes suivent ${commands} vraies commandes mesurées sur un Mac. Le reste tourne avec le code de Menisk lui-même.`,
+  footer: (commands) =>
+    `Rien n’est inventé ici\u00a0: les cubes viennent de ${commands} vraies commandes mesurées, et la file tourne avec le vrai code de Menisk.`,
 };

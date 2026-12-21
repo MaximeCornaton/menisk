@@ -21,12 +21,29 @@ import { simulate } from "../site/simulation.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import { en } from "../site/text/en.ts";
 import { footerNote, memoryTitle, sidesOf } from "../site/text/measures.ts";
-import { addressIn, FRACTION_TOLERANCE, FRACTIONS, SPOKEN, wordsIn } from "../site/text/words.ts";
+import { capitalised, IN_WORDS_UP_TO } from "../site/text/numbers.ts";
+import {
+  addressIn,
+  FRACTION_TOLERANCE,
+  FRACTIONS,
+  type Language,
+  SPOKEN,
+  wordsIn,
+} from "../site/text/words.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8" })
   .filter((name) => /\.(ts|css|html)$/.test(name) && !name.startsWith("dist"))
   .map((name) => ({ name, source: readFileSync(join(ROOT, "site", name), "utf8") }));
+
+/** The code of the site: its TypeScript, and the tests written for it. */
+const scripts = [
+  ...files.filter(({ name }) => name.endsWith(".ts")),
+  ...["site.test.ts", "arrival.test.ts"].map((name) => ({
+    name: `tests/${name}`,
+    source: readFileSync(join(ROOT, "tests", name), "utf8"),
+  })),
+];
 
 const sourceOf = (name: string) => files.find((file) => file.name === name)?.source ?? "";
 /** The files that draw frames: the drawings, the scene, the reel, and any that runs a frame loop. */
@@ -88,39 +105,98 @@ function keyframesIn(source: string): { written: string[]; passed: string[] } {
   );
   return { written: [...named, ...written], passed };
 }
-/** Where a `/` opens a regular expression rather than divides: after any of these, or at the start. */
-const BEFORE_A_PATTERN = /[(,=:[!&|?{};]$/;
+/** Where a `/` divides: right after a value (a name, a number, a closing bracket or quote, `++` or `--`). */
+const AFTER_A_VALUE = /(?:[\w$)\]'"`]|\+\+|--)$/;
+/** The words a value follows: a `/` after one of them opens a regular expression, as after any operator. */
+const BEFORE_A_VALUE =
+  /(?<![\w$.])(?:await|case|delete|do|else|in|instanceof|new|of|return|throw|typeof|void|yield)$/;
+/** Whether a `/` after this code opens a regular expression rather than divides. */
+const opensAPattern = (code: string) => {
+  const before = code.trimEnd();
+  return !AFTER_A_VALUE.test(before) || BEFORE_A_VALUE.test(before);
+};
 
 /** Where `as` renames and asserts nothing: the lists of an import or an export, and the keys of a mapped type. */
 const RENAMES = /^(?:import|export)\s+(?:type\s+)?\{[^}]*\}|\[\s*[\w$]+\s+in\s+[^\]]+\]/gm;
 
-/** A source as code alone: its comments dropped, and its strings, templates and patterns emptied. */
+/** What ends a block comment. */
+const CLOSES_A_COMMENT = "*/";
+
+/**
+ * A source as code alone: its comments dropped, its strings and patterns emptied, its templates kept to their
+ * substitutions, which are code.
+ */
 function codeOf(source: string): string {
   let code = "";
   let at = 0;
-  // Skips a quoted run that ends at `close`, a backslash keeping the next character in.
-  const skip = (from: number, close: string) => {
-    let end = from;
-    while (end < source.length && source.charAt(end) !== close)
-      end += source.charAt(end) === "\\" ? 2 : 1;
-    return end + 1;
-  };
-  while (at < source.length) {
-    const char = source.charAt(at);
-    const next = source.charAt(at + 1);
-    if (char === "/" && next === "/") at = skip(at, "\n");
-    else if (char === "/" && next === "*") at = source.indexOf("*/", at + 2) + 2 || source.length;
-    else if (char === '"' || char === "'" || char === "`") {
-      at = skip(at + 1, char);
-      code += `${char}${char}`;
-    } else if (char === "/" && BEFORE_A_PATTERN.test(code.trimEnd() || "(")) {
-      at = skip(at + 1, "/");
-      code += "/./";
-    } else {
-      code += char;
-      at++;
+  // Moves past a quoted run that ends at `close`, a backslash keeping the next character in.
+  function skipQuoted(close: string) {
+    while (at < source.length && source.charAt(at) !== close)
+      at += source.charAt(at) === "\\" ? 2 : 1;
+    at++;
+  }
+  // Moves past a pattern: a `/` inside a class of characters does not close it.
+  function skipPattern() {
+    let inClass = false;
+    while (at < source.length) {
+      const char = source.charAt(at);
+      at += char === "\\" ? 2 : 1;
+      if (char === "[") inClass = true;
+      else if (char === "]") inClass = false;
+      else if (char === "/" && !inClass) return;
     }
   }
+  // Moves to `marker`, or to the end of the source when it never comes.
+  function skipTo(marker: string) {
+    const end = source.indexOf(marker, at);
+    at = end < 0 ? source.length : end;
+  }
+  function readTemplate() {
+    code += "`";
+    while (at < source.length) {
+      const char = source.charAt(at);
+      if (char === "\\") at += 2;
+      else if (char === "`") {
+        at++;
+        code += "`";
+        return;
+      } else if (char === "$" && source.charAt(at + 1) === "{") {
+        at += 2;
+        code += "${";
+        readCode(true);
+      } else at++;
+    }
+  }
+  // Reads code up to the end, or up to the `}` that closes the substitution it is in.
+  function readCode(inSubstitution: boolean) {
+    let depth = 0;
+    while (at < source.length) {
+      const char = source.charAt(at);
+      const next = source.charAt(at + 1);
+      if (char === "/" && next === "/") skipTo("\n");
+      else if (char === "/" && next === "*") {
+        skipTo(CLOSES_A_COMMENT);
+        at += CLOSES_A_COMMENT.length;
+      } else if (char === '"' || char === "'") {
+        at++;
+        skipQuoted(char);
+        code += `${char}${char}`;
+      } else if (char === "`") {
+        at++;
+        readTemplate();
+      } else if (char === "/" && opensAPattern(code)) {
+        at++;
+        skipPattern();
+        code += "/./";
+      } else {
+        at++;
+        code += char;
+        if (char === "{") depth++;
+        else if (char === "}" && depth-- === 0 && inSubstitution) return;
+      }
+    }
+  }
+  readCode(false);
   return code;
 }
 /** A distance or an angle that is not nothing. */
@@ -359,15 +435,37 @@ describe("site", () => {
   });
 
   // The type checker is never silenced: no assertion but `as const`, in the site or in its tests.
+  // The scanner the guards read code through: a pattern is emptied wherever it opens, a division is kept.
+  test("the code scanner tells a pattern from a division", () => {
+    expect(codeOf('(s) => /a"b as c/.test(s)')).toBe("(s) => /./.test(s)");
+    expect(codeOf("return /x as y/;")).toBe("return /./;");
+    expect(codeOf("a / b / c")).toBe("a / b / c");
+    expect(codeOf("f(x) / 2 + y[0] / 3")).toBe("f(x) / 2 + y[0] / 3");
+    expect(codeOf("i++ / 2")).toBe("i++ / 2");
+    expect(codeOf("a = b // c as d\ne")).toBe("a = b \ne");
+    expect(codeOf("s.split(/[^/]\\/(?!\\/)/).map(f)")).toBe("s.split(/./).map(f)");
+    expect(codeOf(`\`a \${x as Y} b \${c ? \`\${d}/\` : ""}\` / 2`)).toBe(
+      `\`\${x as Y}\${c ? \`\${d}\` : ""}\` / 2`,
+    );
+    expect(codeOf("a /* b")).toBe("a ");
+  });
+
+  // A reading that slips out of step leaves a bracket open or closes one twice; every source reads balanced.
+  test("the code scanner reads every source in step", () => {
+    const PAIRS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
+    const unbalanced = scripts.flatMap(({ name, source }) => {
+      const open: string[] = [];
+      for (const char of codeOf(source).replace(/\/\.\//g, "")) {
+        if ("([{".includes(char)) open.push(char);
+        else if (char in PAIRS && open.pop() !== PAIRS[char]) return [name];
+      }
+      return open.length === 0 ? [] : [name];
+    });
+    expect(unbalanced).toEqual([]);
+  });
+
   test("the site asserts no type", () => {
-    const own = [
-      ...files.filter(({ name }) => name.endsWith(".ts")),
-      ...["site.test.ts", "arrival.test.ts"].map((name) => ({
-        name: `tests/${name}`,
-        source: readFileSync(join(ROOT, "tests", name), "utf8"),
-      })),
-    ];
-    const asserted = own.flatMap(({ name, source }) =>
+    const asserted = scripts.flatMap(({ name, source }) =>
       [
         ...codeOf(source)
           .replaceAll(RENAMES, "")
@@ -696,26 +794,25 @@ describe("the measured commands", () => {
       const said = memory.title("<big>", "<all>", "<share>");
       for (const part of ["<big>", "<all>", "<share>"])
         expect([language, said]).toEqual([language, expect.stringContaining(part)]);
-      const note = footer("<cubes>", "<commands>");
-      for (const part of ["<cubes>", "<commands>"])
-        expect([language, note]).toEqual([language, expect.stringContaining(part)]);
+      expect([language, footer("<commands>")]).toEqual([
+        language,
+        expect.stringContaining("<commands>"),
+      ]);
     }
   });
 
   test("the page says the measured facts as the formatters of its language write them", () => {
     for (const language of SPOKEN) {
       const words = wordsIn(language);
-      const { count, fraction, percent } = words;
+      const { count, figure, fraction, percent } = words;
       expect(memoryTitle(words)).toBe(
         words.memory.title(count(cubesIn(BIG)), count(cubesIn(MEASURED)), fraction(shareOf(BIG))),
       );
       expect(sidesOf(words)).toEqual([
-        { cubes: `${count(cubesIn(BIG))} ${words.memory.big}`, share: percent(shareOf(BIG)) },
-        { cubes: `${count(cubesIn(SMALL))} ${words.memory.few}`, share: percent(shareOf(SMALL)) },
+        { cubes: `${figure(cubesIn(BIG))} ${words.memory.big}`, share: percent(shareOf(BIG)) },
+        { cubes: `${figure(cubesIn(SMALL))} ${words.memory.few}`, share: percent(shareOf(SMALL)) },
       ]);
-      expect(footerNote(words)).toBe(
-        words.footer(count(cubesIn(MEASURED)), count(COMMANDS_MEASURED)),
-      );
+      expect(footerNote(words)).toBe(words.footer(count(COMMANDS_MEASURED)));
     }
   });
 
@@ -741,4 +838,75 @@ describe("a share in words", () => {
       const far = smallest.part / 2;
       expect(words.fraction(far)).toBe(words.fractions.percent(words.percent(far)));
     });
+});
+
+describe("a count in a sentence", () => {
+  for (const language of SPOKEN)
+    test(`is in words up to the limit, in figures above it (${language})`, () => {
+      const { count, figure } = wordsIn(language);
+      for (let amount = 0; amount <= IN_WORDS_UP_TO; amount++)
+        expect([amount, count(amount)]).toEqual([amount, expect.not.stringMatching(/\d/)]);
+      for (const above of [IN_WORDS_UP_TO + 1, COMMANDS_MEASURED])
+        expect([above, count(above)]).toEqual([above, figure(above)]);
+    });
+
+  test("is written as each language writes it", () => {
+    const en = wordsIn("en");
+    const fr = wordsIn("fr");
+    expect([5, 42, 100].map(en.count)).toEqual(["five", "forty-two", "a hundred"]);
+    expect(en.count(4042)).toBe("4,042");
+    expect([1, 5, 17, 21, 71, 80, 81, 91, 100].map(fr.count)).toEqual([
+      "une",
+      "cinq",
+      "dix-sept",
+      "vingt et une",
+      "soixante et onze",
+      "quatre-vingts",
+      "quatre-vingt-une",
+      "quatre-vingt-onze",
+      "cent",
+    ]);
+    expect(fr.count(4042)).toBe("4\u00a0042");
+  });
+
+  test("begins a sentence with a capital, through one helper", () => {
+    expect(capitalised("cinq commandes")).toBe("Cinq commandes");
+    const capitalising = files.filter(({ source }) =>
+      /toUpperCase\(|toLocaleUpperCase\(/.test(source),
+    );
+    expect(capitalising.map(({ name }) => name)).toEqual(["text/numbers.ts"]);
+  });
+
+  test("says how many commands run and wait, the verb agreeing with the count", () => {
+    const say = (language: Language) => {
+      const { memory } = wordsIn(language);
+      return [0, 1, 2, 21].map((n) => `${memory.run(n)}, ${memory.wait(n)}.`);
+    };
+    expect(say("en")).toEqual([
+      "None run, none wait.",
+      "One runs, one waits.",
+      "Two run, two wait.",
+      "Twenty-one run, twenty-one wait.",
+    ]);
+    expect(say("fr")).toEqual([
+      "Aucune tournent, aucune attendent.",
+      "Une tourne, une attend.",
+      "Deux tournent, deux attendent.",
+      "Vingt et une tournent, vingt et une attendent.",
+    ]);
+  });
+
+  // The sentences the owner approved, word for word.
+  test("reads in the page as the owner approved it", () => {
+    const en = wordsIn("en");
+    const fr = wordsIn("fr");
+    expect(memoryTitle(fr)).toBe("Cinq commandes sur cent prennent la moitié de la mémoire.");
+    expect(footerNote(fr)).toBe(
+      "Rien n’est inventé ici\u00a0: les cubes viennent de 4\u00a0042 vraies commandes mesurées, et la file tourne avec le vrai code de Menisk.",
+    );
+    expect(memoryTitle(en)).toBe("Five commands in a hundred take half the memory.");
+    expect(footerNote(en)).toBe(
+      "Nothing here is made up: the cubes come from 4,042 real measured commands, and the queue runs on Menisk’s own code.",
+    );
+  });
 });

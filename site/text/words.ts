@@ -2,6 +2,7 @@ import { kept } from "../kept.ts";
 import { FOLDERS, pageOf } from "../pages.ts";
 import { en } from "./en.ts";
 import { fr } from "./fr.ts";
+import { countIn, figureIn } from "./numbers.ts";
 
 export type Text = typeof en;
 /** The languages of the site, in the order they are offered. */
@@ -14,8 +15,10 @@ export interface Words extends Text {
   /** One decimal, unless the amount needs two to say something. */
   gigabytes: (amount: number, decimals?: number) => string;
   percent: (part: number) => string;
-  /** A count, its thousands kept together on one line. */
+  /** A count in a sentence: in words while it is small, else in figures (numbers.ts). */
   count: (amount: number) => string;
+  /** A number in figures, its thousands kept together on one line. */
+  figure: (amount: number) => string;
   /** A share in words, before what it is a share of: the nearest simple fraction when it is close, else a percentage. */
   fraction: (part: number) => string;
 }
@@ -42,7 +45,6 @@ export const LANGUAGES: Record<Language, string> = { en: "English", fr: "França
 export function wordsIn(language: Language): Words {
   const text = TEXTS[language];
   const percent = new Intl.NumberFormat(language, { style: "percent" });
-  const count = new Intl.NumberFormat(language);
   const distance = (part: number) => (one: { part: number }) => Math.abs(one.part - part);
   return {
     ...text,
@@ -52,8 +54,8 @@ export function wordsIn(language: Language): Words {
         .toLocaleString(language, { style: "unit", unit: "gigabyte", maximumFractionDigits })
         .replace(/\s/, "\u00a0"),
     percent: (part) => percent.format(part),
-    // The space between thousands is the no-break space of the rest of the text.
-    count: (amount) => count.format(amount).replaceAll(/\s/g, "\u00a0"),
+    count: countIn(language),
+    figure: figureIn(language),
     fraction: (part) => {
       const away = distance(part);
       const nearest = FRACTIONS.reduce((best, one) => (away(one) < away(best) ? one : best));

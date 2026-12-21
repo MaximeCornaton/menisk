@@ -1,6 +1,9 @@
 import type { Marks } from "./marks.ts";
+import { capitalised, countIn } from "./numbers.ts";
 
-const count = (n: number) => ["None", "One", "Two", "Three", "Four", "Five", "Six"][n] ?? String(n);
+const count = countIn("en");
+/** How many run or wait: none, or a count. */
+const howMany = (n: number) => (n === 0 ? "none" : count(n));
 
 export const en = {
   /** What a search result and a shared link say of the home page. The image is the card of the site, in English. */
@@ -70,14 +73,14 @@ export const en = {
   },
   memory: {
     title: (big: string, all: string, share: string) =>
-      `${big} commands in ${all} take ${share} the memory.`,
+      `${capitalised(big)} commands in ${all} take ${share} the memory.`,
     lead: "So Menisk splits yours: a share for the big ones, a share for the small ones, the rest for the system. Mac or Linux, it works out the sizes itself.",
     big: "big commands",
     few: "small ones",
     part: "of the memory",
     choose: "Memory of the machine",
-    run: (n: number) => (n === 1 ? "One runs" : `${count(n)} run`),
-    wait: (n: number) => (n === 1 ? "one waits" : `${count(n).toLowerCase()} wait`),
+    run: (n: number) => `${capitalised(howMany(n))} ${n === 1 ? "runs" : "run"}`,
+    wait: (n: number) => `${howMany(n)} ${n === 1 ? "waits" : "wait"}`,
     system: "system",
     small: "small",
     large: "big commands",
@@ -163,6 +166,6 @@ export const en = {
     back: "Back to Menisk",
   },
   /** The line under the brand, on the home page: how many commands the balance was measured on. */
-  footer: (cubes: string, commands: string) =>
-    `The ${cubes} cubes follow ${commands} real commands measured on one Mac. The rest runs on Menisk’s own code.`,
+  footer: (commands: string) =>
+    `Nothing here is made up: the cubes come from ${commands} real measured commands, and the queue runs on Menisk’s own code.`,
 };

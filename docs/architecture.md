@@ -464,11 +464,17 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   a reader of the page hears the value it stands on, never the ones it passes.
   Its water (`site/draw/liquid.ts`) is drawn with the swells of the page's water (`site/draw/water.ts`), and its level
   is a function of the reel's position: it rises only while the reel turns.
-- The area of a cube is the memory of its command. The hundred cubes on the balance are measured, the commands
-  elsewhere are made up, and the page says so. What was measured lives in `site/measured.ts`: the hundred cubes, from
+- The area of a cube is the memory of its command. The hundred cubes on the balance are measured, and the footer
+  says how many commands they come from. What was measured lives in `site/measured.ts`: the hundred cubes, from
   which the share of each side is computed (`shareOf`), and how many commands they rest on. `site/text/measures.ts`
-  puts them into words, through the formatters of the language (`count`, `percent`, and `fraction`, the nearest simple
-  fraction of a share); no text writes one of them.
+  puts them into words, through the formatters of the language (`count`, `figure`, `percent`, and `fraction`, the
+  nearest simple fraction of a share); no text writes one of them.
+- Numbers in a sentence go through `site/text/numbers.ts`, their one home. `count` spells a count in words up to
+  `IN_WORDS_UP_TO` ("five", "cinq", "a hundred", "cent"), from a named word table per language, and writes it in
+  figures above, grouped as the language groups them (4,042, 4 042). In French it counts in the feminine ("vingt et
+  une"), since what the site counts is commands. `figure` always writes figures, for labels such
+  as "5 big commands". A sentence that begins with a count gets its capital from `capitalised`, the only code that
+  changes the case of a word.
 - Every page carries its own head, written by the build (`site/build/head.ts`) in the language of its folder: title,
   description, canonical address, hreflang alternates, Open Graph, Twitter card and structured data, plus
   `robots.txt` and `sitemap.xml`. Crawlers and link previews run no JavaScript, so none of it is drawn by the page.
