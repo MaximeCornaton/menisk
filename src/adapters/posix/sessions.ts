@@ -80,8 +80,6 @@ export interface SessionStop {
   /** The process that stops its own session, the guard: it is spared until nothing else is left. */
   own?: number;
   roster?: Roster;
-  /** A group that was already asked to end by a signal forwarded to it: it is not asked again. */
-  asked?: number | undefined;
 }
 
 /**
@@ -92,42 +90,28 @@ export interface SessionStop {
 export function sessionSteps(
   reads: SessionReads,
   container: Container,
-  { own, roster = new Roster(), asked }: SessionStop = {},
+  { own, roster = new Roster() }: SessionStop = {},
 ): Steps<Inside> {
   const look = () => lookAt(reads, container, roster);
   const left = (held: readonly Inside[]) => held.some(({ pid }) => pid !== own);
   return {
     look,
     left,
-    send: (held, name) => {
+    ask: (held) => signalGroups(distinct(held), "SIGTERM"),
+    force: (held) => {
       const ownGroup = held.find(({ pid }) => pid === own)?.group;
-      const spared = name === "SIGTERM" ? asked : ownGroup;
       signalGroups(
-        distinct(held).filter((group) => group !== spared),
-        name,
+        distinct(held).filter((group) => group !== ownGroup),
+        "SIGKILL",
       );
-      if (name === "SIGKILL" && ownGroup !== undefined && left(look()))
-        signalGroups([ownGroup], name);
+      if (ownGroup !== undefined && left(look())) signalGroups([ownGroup], "SIGKILL");
     },
   };
 }
 
-/** The group of the command alone: all that a stop can end when the processes cannot be listed. */
-export function groupSteps(group: number, asked: boolean): Steps<number> {
-  const lives = () => {
-    try {
-      process.kill(-group, 0);
-      return true;
-    } catch (error) {
-      return error instanceof Error && "code" in error && error.code === "EPERM";
-    }
-  };
-  return {
-    look: () => (lives() ? [group] : []),
-    send: (held, name) => {
-      if (name !== "SIGTERM" || !asked) signalGroups(held, name);
-    },
-  };
+/** The group of the command alone, when it still lives: all that a stop can find when the processes cannot be listed. */
+export function groupOnly(group: number): Inside[] {
+  return signalTo(-group, 0) ? [{ pid: group, group }] : [];
 }
 
 /** Gives a signal to each group. */

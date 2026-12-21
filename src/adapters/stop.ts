@@ -7,33 +7,39 @@ export const LOOK_EVERY = 100;
 export interface Steps<Held> {
   /** What the job holds now. */
   look(): readonly Held[];
-  send(held: readonly Held[], name: NodeJS.Signals): void;
+  /** Asks what was looked at to end. */
+  ask(held: readonly Held[]): void;
+  /** Forces what was looked at to end. */
+  force(held: readonly Held[]): void;
   /** Whether what was looked at is still to wait for; by default, anything held. */
   left?(held: readonly Held[]): boolean;
 }
 
 /**
- * The one stop: asks all of it to end with TERM, looks again every `LOOK_EVERY` ms until nothing is left or
- * `grace` ms are over, then forces what the last look finds. It is the only code that waits for a job to end.
+ * The one stop: asks all of it to end once, looks again every `LOOK_EVERY` ms until nothing is left or `grace` ms
+ * are over, then forces what the last look finds. It is the only code that waits for a job to end.
  */
 export async function climb<Held>(steps: Steps<Held>, grace: number): Promise<void> {
   const left = steps.left ?? ((held: readonly Held[]) => held.length > 0);
-  steps.send(steps.look(), "SIGTERM");
+  steps.ask(steps.look());
   const deadline = Date.now() + grace;
   while (Date.now() < deadline && left(steps.look())) await Bun.sleep(LOOK_EVERY);
-  steps.send(steps.look(), "SIGKILL");
+  steps.force(steps.look());
 }
 
 /**
- * Gives a signal to a process, or to a group when `target` is negative. One that has ended, or that another user
- * owns (a command behind sudo), is not an error.
+ * Gives a signal to a process, or to a group when `target` is negative; signal 0 only asks. Tells whether the
+ * target exists: one that has ended is not an error, nor one that another user owns (a command behind sudo).
  */
-export function signalTo(target: number, name: NodeJS.Signals): void {
+export function signalTo(target: number, name: NodeJS.Signals | 0): boolean {
   try {
     process.kill(target, name);
+    return true;
   } catch (error) {
     const code = error instanceof Error && "code" in error ? error.code : undefined;
-    if (code !== "ESRCH" && code !== "EPERM") throw error;
+    if (code === "EPERM") return true;
+    if (code === "ESRCH") return false;
+    throw error;
   }
 }
 

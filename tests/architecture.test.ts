@@ -161,26 +161,27 @@ describe("architecture", () => {
   });
 
   // What ends a job is one stop, `climb`: TERM, a look every `LOOK_EVERY` ms, KILL. Only it waits; each kind of
-  // job only says how it is looked at and signalled.
+  // job only says how it is looked at and signalled. No other timer may be used to wait in a stop.
   test("every stop goes through the one ladder", () => {
     const text = (name: string) => PATHS.get(name) ?? "";
     const waiting = files
       .filter(({ source }) => /\bBun\.sleep\(/.test(source))
       .map(({ name }) => name);
     expect(waiting.sort()).toEqual(["adapters/stop.ts", "app/while-busy.ts"]);
-    for (const name of [
-      "adapters/processes.ts",
-      "adapters/posix/start.ts",
-      "adapters/posix/guard.ts",
-    ]) {
+    const TIMER = /\b(?:Bun\.sleep|setTimeout|setInterval|within)\(/;
+    for (const name of ["adapters/processes.ts", "adapters/posix/sessions.ts"]) {
+      expect(text(name).match(TIMER)?.[0]).toBeUndefined();
+    }
+    for (const name of ["adapters/posix/start.ts", "adapters/posix/guard.ts"]) {
+      expect(text(name).match(/\b(?:Bun\.sleep|setTimeout|setInterval)\(/)?.[0]).toBeUndefined();
       expect(text(name)).toMatch(/\bclimb\(/);
     }
+    expect(text("adapters/processes.ts").match(/\bclimb\(/g)).toHaveLength(1);
     // The sweep's stop and the one of a command at a terminal are the same function.
     const sweep = text("adapters/processes.ts").match(
       /export async function stopTree[\s\S]*?\n}\n/,
     )?.[0];
     expect(sweep).toMatch(/\bstopHeld\(/);
-    expect(text("adapters/processes.ts").match(/\bclimb\(/g)).toHaveLength(1);
   });
 
   // What both systems do alike is written once, in adapters/posix/, and only the two systems load it.

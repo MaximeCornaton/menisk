@@ -1,10 +1,12 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { startInSession } from "../../src/adapters/posix/start.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
+import { LOOK_EVERY } from "../../src/adapters/stop.ts";
 import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
 import { MAIN } from "../cli/machine.ts";
@@ -54,6 +56,14 @@ const pidsIn =
     }
   };
 const file = (name: string) => join(folder, name);
+/** What a command wrote in a file so far. */
+const written = (path: string) => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return "";
+  }
+};
 const members = (one: Contained) => containers.members(one.container, one.command);
 
 describe("a container", () => {
@@ -222,37 +232,46 @@ describe("a container that cannot be made", () => {
   });
 });
 
-describe("a container asked by a forwarded signal", () => {
-  test("is asked once: the command gets no TERM on top of it, and is forced after the grace", async () => {
-    const out = file("one-ask");
-    const one = await run(
-      `trap 'echo int >> ${out}' INT; trap 'echo term >> ${out}' TERM; echo $$ >> ${out}; while :; do sleep 0.1; done`,
-    );
-    const [pid = 0] = await until(pidsIn(out));
-    one.forward("SIGINT");
-    await until(() => readFileSync(out, "utf8").includes("int"));
-    const before = Date.now();
-    await one.stop(600, () => {});
-    expect(Date.now() - before).toBeGreaterThanOrEqual(500);
-    await until(() => alive([pid]).length === 0);
-    expect(readFileSync(out, "utf8").trim().split("\n").slice(1)).toEqual(["int"]);
-  });
-
-  test("still asks with TERM what the command started in another group", async () => {
-    const out = file("other-group");
-    const one = await run(
-      `perl -MPOSIX -e 'POSIX::setsid(); $SIG{TERM}=sub { open F, ">>${out}"; print F "term\\n"; close F; exit 0 }; open F, ">>${out}"; print F "$$\\n"; close F; sleep 60' & wait`,
-    );
-    const [pid = 0] = await until(pidsIn(out));
-    bystanders.push(pid);
-    one.forward("SIGINT");
-    await one.stop(1000, () => {});
-    await until(() => alive([pid]).length === 0);
-    expect(readFileSync(out, "utf8")).toContain("term");
-  });
+describe("a container stopped after a forwarded signal", () => {
+  // What ignores the forwarded signal (a job in the background of a shell ignores INT, a program under nohup HUP)
+  // is still asked to end with TERM, and ends at once.
+  const CLEANS_ON_TERM = (out: string) => `trap 'echo term >> ${out}; exit 0' TERM`;
+  test.each([
+    [
+      "SIGINT",
+      (out: string) =>
+        `trap '' INT; ${CLEANS_ON_TERM(out)}; echo ready >> ${out}; while :; do sleep 0.05; done`,
+    ],
+    [
+      "SIGHUP",
+      (out: string) =>
+        `trap '' HUP; ${CLEANS_ON_TERM(out)}; echo ready >> ${out}; while :; do sleep 0.05; done`,
+    ],
+    [
+      "SIGINT",
+      (out: string) =>
+        `(${CLEANS_ON_TERM(out)}; echo ready >> ${out}; while :; do sleep 0.05; done) & wait`,
+    ],
+  ] as const)(
+    "%s: a member that ignores it still gets TERM, within one look",
+    async (signal, script) => {
+      const out = file(`ignored-${signal}-${randomUUID()}`);
+      const one = await run(script(out));
+      await until(() => written(out).includes("ready"));
+      one.forward(signal);
+      const before = Date.now();
+      await one.stop(5_000, () => {});
+      expect(Date.now() - before).toBeLessThan(1_000);
+      expect(written(out)).toContain("term");
+    },
+  );
 });
 
 describe("a container whose processes cannot be listed", () => {
+  const GRACE = 1_000;
+  const SLACK = 300;
+  /** The failure comes late in the first grace, after most of it has gone. */
+  const LATE_LOOK = 9;
   /** Reads that list the guard alone, and fail from the look number `failFrom` on. */
   async function unlistable(script: string, failFrom: number) {
     let leader = 0;
@@ -289,21 +308,18 @@ describe("a container whose processes cannot be listed", () => {
     expect(said[0]).toContain("cannot be listed");
   });
 
-  test("does not ask again with TERM when the first look had asked", async () => {
+  test("goes on with the same stop: TERM once, and the grace is not given twice", async () => {
     const out = file("unlistable-term");
     // The command counts the TERM it gets and goes on: only the KILL ends it.
     const one = await unlistable(
       `trap 'echo term >> ${out}' TERM; echo ready >> ${out}; while :; do sleep 0.05; done`,
-      4,
+      LATE_LOOK,
     );
-    await until(() => {
-      try {
-        return readFileSync(out, "utf8").includes("ready");
-      } catch {
-        return false;
-      }
-    });
-    await one.stop(600, () => {});
+    await until(() => written(out).includes("ready"));
+    const before = Date.now();
+    await one.stop(GRACE, () => {});
+    // The failure comes in the first grace: the KILL is at its end, and a look may follow it.
+    expect(Date.now() - before).toBeLessThan(GRACE + LOOK_EVERY + SLACK);
     expect(readFileSync(out, "utf8").trim().split("\n")).toEqual(["ready", "term"]);
   });
 });

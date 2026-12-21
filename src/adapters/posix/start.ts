@@ -13,7 +13,7 @@ import { climb, unlisted } from "../stop.ts";
 import { within } from "../within.ts";
 import { Channel } from "./channel.ts";
 import {
-  groupSteps,
+  groupOnly,
   lookAt,
   membersOf,
   type SessionReads,
@@ -117,12 +117,11 @@ export async function startInSession(
   // What the signals reach: the first one forwarded may end a shell, so what the job holds is noted just
   // before it, and the end that follows still names what the shell had started.
   const roster = new Roster();
-  let forwarded = false;
   const running: Running = {
     exited: report.then(({ status }) => status),
     said: () => report.said(),
     measure: () => memoryOfMembers(reads, container),
-    // As without a wrapper: the group of the command, and no other. It is the one request that group gets.
+    // As without a wrapper: the group of the command, and no other. The end that follows reaches all.
     forward: (signal) => {
       try {
         lookAt(reads, container, roster);
@@ -130,30 +129,23 @@ export async function startInSession(
         if (!(error instanceof NoAnswer)) throw error;
       }
       signalGroups([container.id], signal);
-      forwarded = true;
     },
-    stop: async (grace, say) => {
-      const steps = sessionSteps(reads, container, {
-        roster,
-        asked: forwarded ? container.id : undefined,
-      });
-      let asked = forwarded;
-      try {
-        await climb(
-          {
-            ...steps,
-            send: (held, name) => {
-              steps.send(held, name);
-              asked ||= name === "SIGTERM";
-            },
-          },
-          grace,
-        );
-      } catch (error) {
-        if (!(error instanceof NoAnswer)) throw error;
-        say(unlisted(error, "its own group"));
-        await climb(groupSteps(container.id, asked), grace);
-      }
+    stop: (grace, say) => {
+      let said = false;
+      const steps = sessionSteps(reads, container, { roster });
+      // When the processes cannot be listed, the group of the command is all there is to look at: the same stop
+      // goes on with it, so nothing is asked twice and the grace is not given twice.
+      const look = () => {
+        try {
+          return steps.look();
+        } catch (error) {
+          if (!(error instanceof NoAnswer)) throw error;
+          if (!said) say(unlisted(error, "its own group"));
+          said = true;
+          return groupOnly(container.id);
+        }
+      };
+      return climb({ ...steps, look }, grace);
     },
     detach: () => channel.close(),
   };

@@ -309,16 +309,18 @@ of `System`).
   the only code that waits for a job to end, and the same for a container, a command at a terminal and the sweep;
   each only says how it is looked at and signalled (`sessionSteps` in groups, `stopHeld` in processes, children
   before their parent).
-- One ask, then KILL. A process is asked to end once. When the wrapper stops because it received a signal (INT,
-  TERM, HUP), that signal is the request: it is given to the group of the command, and the ladder sends that
-  group no TERM on top of it, so a shell cannot lose the INT it was given to a TERM that came with it. What the
-  command started in other groups is asked with TERM by the ladder. A stop with no received signal (time limit)
-  asks everything with TERM. "Once" is per `menisk run`: a job that holds another `menisk run` has its inner
-  command stopped by both. The members seen are kept from one look to the next (`Roster`, by pid and start)
-  because the first signal may end the shell that started them; their group is read again before each signal. A
-  member that cannot be signalled (its start cannot be read and another user owns it) holds the stop until the
-  grace is over. If the processes cannot be listed (`NoAnswer`) the stop says so in one line (`say`), at a
-  terminal and in a container, and ends the command (its group in a container), TERM only if nothing had asked it.
+- When the wrapper asks to stop (time limit, signal), it first gives the signal it received to the group of the
+  command, except a TERM, which the ladder gives (`forwardedBefore`: in a container the command hears a TERM
+  once, and a program that force-quits on a second one is not forced; at a terminal the wrapper never forwarded,
+  so it was once already). Then the ladder gives TERM once to every member, whatever it did with the forwarded
+  signal (a job in the background of a shell ignores INT, a program under nohup ignores HUP: both still get
+  their TERM), and KILL to what is left after the grace. "Once" is per `menisk run`: a job that holds another
+  `menisk run` has its inner command stopped by both. The members seen are kept from one look to the next
+  (`Roster`, by pid and start) because the first signal may end the shell that started them; their group is read
+  again before each signal. A member that cannot be signalled (its start cannot be read and another user owns it)
+  holds the stop until the grace is over. If the processes cannot be listed (`NoAnswer`) the stop says so in one
+  line (`say`), at a terminal and in a container, and goes on with what it can find: the command (its group in a
+  container), with the same TERM and the same deadline.
 - When both watchers are gone (`pkill -9 menisk` kills them together) the place is held while members live. Past
   the limit plus the last 30 seconds (`isAbandoned`) a sweep stops the session and its descendants in two
   steps that never wait: TERM, recorded in `job_stop` (a table of its own, add-only), then KILL at a later sweep

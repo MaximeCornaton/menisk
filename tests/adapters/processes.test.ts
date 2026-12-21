@@ -12,6 +12,7 @@ import {
   processes,
   runningTree,
   startTimes,
+  stopHeld,
   stopTree,
 } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
@@ -324,10 +325,10 @@ const ENDED: Command = {
 
 describe("the stop ladder at a terminal, on a table of processes", () => {
   const BORN = (pid: number) => `b:${pid}`;
-  /** Processes 100, 101 and 102, each the child of the one before; `given` is each signal and who got it. */
+  /** Processes 100, 101 and 102, each the child of the one before; returns each signal and who got it. */
   async function onMachine(
     ends: ReadonlySet<NodeJS.Signals>,
-    stop: () => Promise<void>,
+    grace: number,
   ): Promise<Array<[number, string]>> {
     const table = new Map([
       [100, 1],
@@ -335,30 +336,28 @@ describe("the stop ladder at a terminal, on a table of processes", () => {
       [102, 101],
     ]);
     const given: Array<[number, string]> = [];
-    const kill = process.kill;
-    process.kill = ((pid: number, name: NodeJS.Signals) => {
-      given.push([pid, name]);
-      if (ends.has(name)) table.delete(pid);
-      return true;
-    }) as typeof process.kill;
-    try {
-      await withSystem(
-        {
-          pids: () => [...table.keys()],
-          parentOf: (pid) => table.get(pid),
-          startOf: (pid) => (table.has(pid) ? BORN(pid) : undefined),
-        },
-        stop,
-      );
-    } finally {
-      process.kill = kill;
-    }
+    await withSystem(
+      {
+        pids: () => [...table.keys()],
+        parentOf: (pid) => table.get(pid),
+        startOf: (pid) => (table.has(pid) ? BORN(pid) : undefined),
+      },
+      () =>
+        stopHeld(
+          () => (table.has(100) ? [100] : []),
+          (pid, name) => {
+            given.push([pid, name]);
+            if (ends.has(name)) table.delete(pid);
+          },
+          grace,
+          () => {},
+        ),
+    );
     return given;
   }
 
   test("gives each signal to the children before their parent", async () => {
-    const given = await onMachine(new Set(), () => stopTree({ pid: 100, born: BORN(100) }, 0));
-    expect(given).toEqual([
+    expect(await onMachine(new Set(), 0)).toEqual([
       [102, "SIGTERM"],
       [101, "SIGTERM"],
       [100, "SIGTERM"],
@@ -370,9 +369,7 @@ describe("the stop ladder at a terminal, on a table of processes", () => {
 
   test("does not wait for the grace once all of it ended, and forces nothing", async () => {
     const before = Date.now();
-    const given = await onMachine(new Set(["SIGTERM"]), () =>
-      stopTree({ pid: 100, born: BORN(100) }, 10_000),
-    );
+    const given = await onMachine(new Set(["SIGTERM"]), 10_000);
     expect(Date.now() - before).toBeLessThan(2_000);
     expect(given.filter(([, name]) => name === "SIGKILL")).toEqual([]);
   });

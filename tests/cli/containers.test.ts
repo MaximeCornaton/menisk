@@ -268,10 +268,10 @@ describe("the signals a command is given", () => {
     },
   );
 
-  // The signal its wrapper received is the one request to end it gets: no TERM follows it, so the shell can not
-  // lose its INT trap to a TERM that came together with it.
+  // The INT trap writes its marker and ends the shell. The TERM that follows the forwarded INT is ignored, so
+  // however the two signals meet, the shell runs the INT trap and the log is exact.
   const TRAP =
-    "trap 'echo int >> $LOG; exit 9' INT; trap 'echo term >> $LOG; exit 9' TERM; echo ready >> $LOG; while :; do sleep 0.1; done";
+    "trap 'echo int >> $LOG; exit 9' INT; trap : TERM; echo ready >> $LOG; while :; do sleep 0.1; done";
 
   test("reach it first when its wrapper receives them, as without a wrapper", async () => {
     const holder = run(...sh(TRAP));
@@ -307,11 +307,8 @@ describe("the signals a command is given", () => {
     typed.write("\x03");
     await typed.flush();
     await machine.result(holder);
-    // The terminal gives the INT and the wrapper then asks with TERM: the shell may run either trap alone.
-    const [first, ...asked] = machine.logged();
-    expect(first).toBe("ready");
-    expect(asked.length).toBeGreaterThan(0);
-    expect(asked.every((line) => line === "int" || line === "term")).toBe(true);
+    // The INT came from the terminal to the group of the command: a command moved to its own group would not log it.
+    expect(machine.logged()).toEqual(["ready", "int"]);
     expect(containers()).toEqual([]);
   });
 

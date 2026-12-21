@@ -166,7 +166,7 @@ export async function stopTree(root: ProcessIdentity, grace: number): Promise<vo
  * ended by the one stop. It needs no list of the processes to end its roots, and so never fails for want of
  * one: it says so once, and ends what it can find without it.
  */
-async function stopHeld(
+export async function stopHeld(
   roots: () => number[],
   send: (pid: number, name: NodeJS.Signals) => void,
   grace: number,
@@ -192,8 +192,11 @@ async function stopHeld(
         return roster.look(found, readableStart);
       },
       // The children before their parent.
-      send: (held, name) => {
-        for (const pid of held.toReversed()) send(pid, name);
+      ask: (held) => {
+        for (const pid of held.toReversed()) send(pid, "SIGTERM");
+      },
+      force: (held) => {
+        for (const pid of held.toReversed()) send(pid, "SIGKILL");
       },
     },
     grace,

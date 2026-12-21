@@ -272,9 +272,8 @@ even with `kill -9`, the command and what it started (its children, and their ch
 is freed. A daemon that left by a double fork, once its parent ended, is not part of the job: it is left alone, and
 holds no place.
 The same holds for a command at a terminal. A command that ends and leaves a child behind leaves it there: the
-terminal gave Ctrl-C to its group already. A stop asks each process once (a signal that `menisk run` received is that
-ask; the time limit asks with TERM) and forces what is left after 10 seconds: a process that cannot be signalled holds
-the stop for those 10 seconds.
+terminal gave Ctrl-C to its group already. A stop gives the signal it received to the command, then TERM once to everything the job
+holds, and forces what is left after 10 seconds: a process that cannot be signalled holds the stop for those 10 seconds.
 
 | How the command is run | Container |
 | --- | --- |
