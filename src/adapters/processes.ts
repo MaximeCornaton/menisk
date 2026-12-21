@@ -4,7 +4,7 @@ import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
-import { cannotList, climb, signalTo } from "./stop.ts";
+import { cannotList, climb, type Send, signalTo } from "./stop.ts";
 import { system } from "./system.ts";
 
 const BYTES_PER_GB = 1024 ** 3;
@@ -168,7 +168,7 @@ export async function stopTree(root: ProcessIdentity, grace: number): Promise<vo
  */
 export async function stopHeld(
   roots: () => number[],
-  send: (pid: number, name: NodeJS.Signals) => void,
+  send: Send,
   grace: number,
   say: (text: string) => void,
 ): Promise<void> {

@@ -154,9 +154,9 @@ describe("what a job held, from one look to the next", () => {
 });
 
 describe("the one look of a stop of a container", () => {
-  // Groups that no process leads: signalling them is harmless.
-  const OWN_GROUP = 2 ** 22 - 2;
-  const OTHER_GROUP = 2 ** 22 - 1;
+  // Numbers of groups for a stop that sends nothing: the signals are recorded, no number reaches the system.
+  const OWN_GROUP = 20;
+  const OTHER_GROUP = 21;
 
   test("is the one that falls back when the processes cannot be listed, also before the last force", () => {
     const { reads, put } = machine();
@@ -168,24 +168,33 @@ describe("the one look of a stop of a container", () => {
       },
     };
     let fallbacks = 0;
-    const steps = sessionSteps(failing, LEADER, {
-      own: 10,
-      unlisted: () => {
-        fallbacks += 1;
-        return [];
+    const sent: [number, NodeJS.Signals][] = [];
+    const steps = sessionSteps(
+      failing,
+      LEADER,
+      (pid, name) => {
+        sent.push([pid, name]);
       },
-    });
-    expect(() =>
-      steps.force([
-        { pid: 10, group: OWN_GROUP },
-        { pid: 11, group: OTHER_GROUP },
-      ]),
-    ).not.toThrow();
+      {
+        own: 10,
+        unlisted: () => {
+          fallbacks += 1;
+          return [];
+        },
+      },
+    );
+    steps.force([
+      { pid: 10, group: OWN_GROUP },
+      { pid: 11, group: OTHER_GROUP },
+    ]);
     expect(fallbacks).toBe(1);
+    expect(sent).toEqual([[-OTHER_GROUP, "SIGKILL"]]);
   });
 
-  test("is the leader of the group of the command, while that group lives", () => {
-    expect(leaderOnly({ ...LEADER, id: OTHER_GROUP })).toEqual([]);
+  test("is the leader of the group of the command, while that group lives", async () => {
+    const ended = Bun.spawn(["true"], { detached: true });
+    await ended.exited;
+    expect(leaderOnly({ ...LEADER, id: ended.pid })).toEqual([]);
     const leader = Bun.spawn(["sleep", "30"], { detached: true });
     try {
       expect(leaderOnly({ ...LEADER, id: leader.pid })).toEqual([

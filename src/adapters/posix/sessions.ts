@@ -1,7 +1,7 @@
 import type { Container } from "../../domain/container.ts";
 import { heldBy, Roster } from "../../domain/processes.ts";
 import { NoAnswer } from "../no-answer.ts";
-import { type Steps, signalTo } from "../stop.ts";
+import { type Send, type Steps, signalTo } from "../stop.ts";
 
 /** Where a process stands: its session, its process group and its parent. */
 export interface Place {
@@ -93,6 +93,7 @@ export interface SessionStop {
 export function sessionSteps(
   reads: SessionReads,
   container: Container,
+  send: Send,
   { own, roster = new Roster(), unlisted }: SessionStop = {},
 ): Steps<Inside> {
   const look = () => {
@@ -107,14 +108,15 @@ export function sessionSteps(
   return {
     look,
     left,
-    ask: (held) => signalGroups(distinct(held), "SIGTERM"),
+    ask: (held) => signalGroups(send, distinct(held), "SIGTERM"),
     force: (held) => {
       const ownGroup = held.find(({ pid }) => pid === own)?.group;
       signalGroups(
+        send,
         distinct(held).filter((group) => group !== ownGroup),
         "SIGKILL",
       );
-      if (ownGroup !== undefined && left(look())) signalGroups([ownGroup], "SIGKILL");
+      if (ownGroup !== undefined && left(look())) signalGroups(send, [ownGroup], "SIGKILL");
     },
   };
 }
@@ -128,11 +130,11 @@ export function leaderOnly({ id }: Container): Inside[] {
 }
 
 /** Gives a signal to each group. */
-export function signalGroups(groups: readonly number[], name: NodeJS.Signals): void {
-  for (const group of groups) signalTo(-group, name);
+export function signalGroups(send: Send, groups: readonly number[], name: NodeJS.Signals): void {
+  for (const group of groups) send(-group, name);
 }
 
 /** Asks every group of a job to end now, or forces them: one step of the stop of a job that nobody watches. */
 export function endGroups(reads: SessionReads, container: Container, force: boolean): void {
-  signalGroups(distinct(insideOf(reads, container)), force ? "SIGKILL" : "SIGTERM");
+  signalGroups(signalTo, distinct(insideOf(reads, container)), force ? "SIGKILL" : "SIGTERM");
 }

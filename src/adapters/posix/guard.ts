@@ -61,7 +61,7 @@ export async function guard(
   if (status === undefined) {
     const own: Container = { kind: "session", id: process.pid, born: born ?? "" };
     try {
-      await climb(sessionSteps(reads, own, { own: process.pid }), GUARD_GRACE);
+      await climb(sessionSteps(reads, own, signalTo, { own: process.pid }), GUARD_GRACE);
     } catch {
       // The processes cannot be read: the whole group is what is left to end.
       signalTo(-process.pid, "SIGKILL");

@@ -43,6 +43,9 @@ export function signalTo(target: number, name: NodeJS.Signals | 0): boolean {
   }
 }
 
+/** Gives a signal to a process, or to the group of a negative number: the one way a stop reaches the system. */
+export type Send = (pid: number, name: NodeJS.Signals) => void;
+
 /** What a stop says when it could only end part of a job. */
 export function cannotList(error: NoAnswer, stopped: string): string {
   return `the processes of the job cannot be listed (${error.message}), so only ${stopped} was stopped`;

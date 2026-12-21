@@ -9,7 +9,7 @@ import {
 import { Roster } from "../../domain/processes.ts";
 import type { Environment } from "../../domain/workers.ts";
 import { NoAnswer } from "../no-answer.ts";
-import { cannotList, climb } from "../stop.ts";
+import { cannotList, climb, signalTo } from "../stop.ts";
 import { within } from "../within.ts";
 import { Channel } from "./channel.ts";
 import {
@@ -128,7 +128,7 @@ export async function startInSession(
       } catch (error) {
         if (!(error instanceof NoAnswer)) throw error;
       }
-      signalGroups([container.id], signal);
+      signalGroups(signalTo, [container.id], signal);
     },
     stop: (grace, say) => {
       let said = false;
@@ -139,7 +139,7 @@ export async function startInSession(
         said = true;
         return leaderOnly(container);
       };
-      return climb(sessionSteps(reads, container, { roster, unlisted }), grace);
+      return climb(sessionSteps(reads, container, signalTo, { roster, unlisted }), grace);
     },
     detach: () => channel.close(),
   };
