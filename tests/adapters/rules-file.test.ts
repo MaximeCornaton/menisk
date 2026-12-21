@@ -2,7 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseRules, RulesFileError, readRules } from "../../src/adapters/rules-file.ts";
+import {
+  PATTERN_FIELDS,
+  parseRules,
+  RULE_FIELDS,
+  RulesFileError,
+  readRules,
+} from "../../src/adapters/rules-file.ts";
 
 const RULE = {
   class: "type-check",
@@ -52,7 +58,7 @@ describe("parseRules", () => {
     expect(() => parse(rule)).toThrow(message);
   });
 
-  test("every field that must be a regular expression becomes one, by one path", () => {
+  test("every field that is a pattern becomes a regular expression, and no other does", () => {
     const full = {
       ...RULE,
       onlyFiles: "x$",
@@ -61,18 +67,10 @@ describe("parseRules", () => {
       refused: "always",
     };
     const parsed = new Map(Object.entries(parse(full).rules[0] ?? {}));
-    const refusesAPattern = (name: string) => {
-      try {
-        parse({ ...full, [name]: "(" });
-        return false;
-      } catch (error) {
-        return String(error).includes("must be a regular expression");
-      }
-    };
-    const patterns = Object.keys(full).filter(refusesAPattern);
-    expect(patterns).toContain("folder");
-    for (const name of Object.keys(full))
-      expect(parsed.get(name) instanceof RegExp).toBe(patterns.includes(name));
+    expect(PATTERN_FIELDS).toContain("folder");
+    expect(new Set(Object.keys(full))).toEqual(new Set(RULE_FIELDS));
+    for (const name of RULE_FIELDS)
+      expect(parsed.get(name) instanceof RegExp).toBe(PATTERN_FIELDS.includes(name));
   });
 
   test("what the machine puts before a command, menisk run when the file does not say", () => {
