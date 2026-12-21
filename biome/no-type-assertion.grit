@@ -1,0 +1,13 @@
+language js(typescript);
+
+// `as const` narrows what a literal says and asserts nothing; every other assertion silences the type checker.
+or {
+  TsAsExpression(ty = $type) where { $type <: not r"const" },
+  TsTypeAssertionExpression()
+} as $assertion where {
+  register_diagnostic(
+    span = $assertion,
+    message = "A type is never asserted: narrow the value, or type the code that makes it.",
+    severity = "error"
+  )
+}

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, normalize } from "node:path";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
 import { leaving } from "../site/dom.ts";
 import {
@@ -44,6 +44,11 @@ const scripts = [
     source: readFileSync(join(ROOT, "tests", name), "utf8"),
   })),
 ];
+
+/** What mutes the type checker: a directive of a comment that tells it to ignore, expect an error, or look away. */
+const CHECKER_DIRECTIVES = ["ignore", "expect-error", "nocheck"];
+const mutesTheChecker = (source: string) =>
+  new RegExp(`@ts-(?:${CHECKER_DIRECTIVES.join("|")})\\b`).test(source);
 
 const sourceOf = (name: string) => files.find((file) => file.name === name)?.source ?? "";
 /** The files that draw frames: the drawings, the scene, the reel, and any that runs a frame loop. */
@@ -104,100 +109,6 @@ function keyframesIn(source: string): { written: string[]; passed: string[] } {
     keyframes.startsWith("[") ? [keyframes] : (constantIn(source, keyframes) ?? []),
   );
   return { written: [...named, ...written], passed };
-}
-/** Where a `/` divides: right after a value (a name, a number, a closing bracket or quote, `++` or `--`). */
-const AFTER_A_VALUE = /(?:[\w$)\]'"`]|\+\+|--)$/;
-/** The words a value follows: a `/` after one of them opens a regular expression, as after any operator. */
-const BEFORE_A_VALUE =
-  /(?<![\w$.])(?:await|case|delete|do|else|in|instanceof|new|of|return|throw|typeof|void|yield)$/;
-/** Whether a `/` after this code opens a regular expression rather than divides. */
-const opensAPattern = (code: string) => {
-  const before = code.trimEnd();
-  return !AFTER_A_VALUE.test(before) || BEFORE_A_VALUE.test(before);
-};
-
-/** Where `as` renames and asserts nothing: the lists of an import or an export, and the keys of a mapped type. */
-const RENAMES = /^(?:import|export)\s+(?:type\s+)?\{[^}]*\}|\[\s*[\w$]+\s+in\s+[^\]]+\]/gm;
-
-/** What ends a block comment. */
-const CLOSES_A_COMMENT = "*/";
-
-/**
- * A source as code alone: its comments dropped, its strings and patterns emptied, its templates kept to their
- * substitutions, which are code.
- */
-function codeOf(source: string): string {
-  let code = "";
-  let at = 0;
-  // Moves past a quoted run that ends at `close`, a backslash keeping the next character in.
-  function skipQuoted(close: string) {
-    while (at < source.length && source.charAt(at) !== close)
-      at += source.charAt(at) === "\\" ? 2 : 1;
-    at++;
-  }
-  // Moves past a pattern: a `/` inside a class of characters does not close it.
-  function skipPattern() {
-    let inClass = false;
-    while (at < source.length) {
-      const char = source.charAt(at);
-      at += char === "\\" ? 2 : 1;
-      if (char === "[") inClass = true;
-      else if (char === "]") inClass = false;
-      else if (char === "/" && !inClass) return;
-    }
-  }
-  // Moves to `marker`, or to the end of the source when it never comes.
-  function skipTo(marker: string) {
-    const end = source.indexOf(marker, at);
-    at = end < 0 ? source.length : end;
-  }
-  function readTemplate() {
-    code += "`";
-    while (at < source.length) {
-      const char = source.charAt(at);
-      if (char === "\\") at += 2;
-      else if (char === "`") {
-        at++;
-        code += "`";
-        return;
-      } else if (char === "$" && source.charAt(at + 1) === "{") {
-        at += 2;
-        code += "${";
-        readCode(true);
-      } else at++;
-    }
-  }
-  // Reads code up to the end, or up to the `}` that closes the substitution it is in.
-  function readCode(inSubstitution: boolean) {
-    let depth = 0;
-    while (at < source.length) {
-      const char = source.charAt(at);
-      const next = source.charAt(at + 1);
-      if (char === "/" && next === "/") skipTo("\n");
-      else if (char === "/" && next === "*") {
-        skipTo(CLOSES_A_COMMENT);
-        at += CLOSES_A_COMMENT.length;
-      } else if (char === '"' || char === "'") {
-        at++;
-        skipQuoted(char);
-        code += `${char}${char}`;
-      } else if (char === "`") {
-        at++;
-        readTemplate();
-      } else if (char === "/" && opensAPattern(code)) {
-        at++;
-        skipPattern();
-        code += "/./";
-      } else {
-        at++;
-        code += char;
-        if (char === "{") depth++;
-        else if (char === "}" && depth-- === 0 && inSubstitution) return;
-      }
-    }
-  }
-  readCode(false);
-  return code;
 }
 /** A distance or an angle that is not nothing. */
 const MEASURE = /(?<![\w.-])(?:\d*\.\d+|[1-9]\d*)(?:px|r?em|deg|turn|rad|v[hw]|%)/g;
@@ -434,45 +345,75 @@ describe("site", () => {
     expect(reads).toEqual([]);
   });
 
-  // The type checker is never silenced: no assertion but `as const`, in the site or in its tests.
-  // The scanner the guards read code through: a pattern is emptied wherever it opens, a division is kept.
-  test("the code scanner tells a pattern from a division", () => {
-    expect(codeOf('(s) => /a"b as c/.test(s)')).toBe("(s) => /./.test(s)");
-    expect(codeOf("return /x as y/;")).toBe("return /./;");
-    expect(codeOf("a / b / c")).toBe("a / b / c");
-    expect(codeOf("f(x) / 2 + y[0] / 3")).toBe("f(x) / 2 + y[0] / 3");
-    expect(codeOf("i++ / 2")).toBe("i++ / 2");
-    expect(codeOf("a = b // c as d\ne")).toBe("a = b \ne");
-    expect(codeOf("s.split(/[^/]\\/(?!\\/)/).map(f)")).toBe("s.split(/./).map(f)");
-    expect(codeOf(`\`a \${x as Y} b \${c ? \`\${d}/\` : ""}\` / 2`)).toBe(
-      `\`\${x as Y}\${c ? \`\${d}\` : ""}\` / 2`,
+  // The type checker is never silenced. Biome reads the code (biome.json, biome/no-type-assertion.grit): no assertion
+  // but `as const`, no `!`. A comment is no code to it, so the directives that mute the checker are read here.
+  test("no comment of the site mutes the type checker", () => {
+    expect(CHECKER_DIRECTIVES.map((directive) => mutesTheChecker(`// @ts-${directive}`))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(["// a @ts- directive", "const as = 1;"].map(mutesTheChecker)).toEqual([false, false]);
+    expect(scripts.filter(({ source }) => mutesTheChecker(source)).map(({ name }) => name)).toEqual(
+      [],
     );
-    expect(codeOf("a /* b")).toBe("a ");
   });
 
-  // A reading that slips out of step leaves a bracket open or closes one twice; every source reads balanced.
-  test("the code scanner reads every source in step", () => {
-    const PAIRS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
-    const unbalanced = scripts.flatMap(({ name, source }) => {
-      const open: string[] = [];
-      for (const char of codeOf(source).replace(/\/\.\//g, "")) {
-        if ("([{".includes(char)) open.push(char);
-        else if (char in PAIRS && open.pop() !== PAIRS[char]) return [name];
+  describe("biome", () => {
+    const FIXTURES = {
+      "asserts.ts": "export const a = x as string;",
+      "asserts-through-unknown.ts": "export const a = x as unknown as string;",
+      "asserts-with-brackets.ts": "export const a = <string>x;",
+      "asserts-non-null.ts": "export const a = x!;",
+      "asserts-const-in-name.ts": "export const a = x as constant;",
+      "narrows-as-const.ts": "export const a = [1, 2] as const;",
+      "renames-in-import.ts": 'import { b as c } from "./d.ts";\nexport { c as e };',
+      "maps-keys.ts": 'export type A = { [K in keyof B as Exclude<K, "z">]: 1 };',
+    };
+    const FLAGGED = [
+      "asserts.ts",
+      "asserts-through-unknown.ts",
+      "asserts-with-brackets.ts",
+      "asserts-non-null.ts",
+      "asserts-const-in-name.ts",
+    ];
+
+    test("flags every assertion of a type but `as const`, in the site", () => {
+      // The fixtures are written where the override of biome.json reaches, and taken away.
+      const folder = mkdtempSync(join(ROOT, "site", "fixtures-"));
+      try {
+        for (const [name, source] of Object.entries(FIXTURES))
+          writeFileSync(join(folder, name), `${source}\n`);
+        const run = Bun.spawnSync(
+          [join(ROOT, "node_modules", ".bin", "biome"), "lint", folder, "--reporter=github"],
+          { cwd: ROOT, env: { ...process.env, NO_COLOR: "1" } },
+        );
+        const flagged = new Set(
+          [...run.stdout.toString().matchAll(/^::error [^\n]*file=([^,]+),/gm)].map(([, file]) =>
+            basename(file ?? ""),
+          ),
+        );
+        expect([...flagged].sort()).toEqual([...FLAGGED].sort());
+      } finally {
+        rmSync(folder, { recursive: true });
       }
-      return open.length === 0 ? [] : [name];
     });
-    expect(unbalanced).toEqual([]);
   });
 
-  test("the site asserts no type", () => {
-    const asserted = scripts.flatMap(({ name, source }) =>
-      [
-        ...codeOf(source)
-          .replaceAll(RENAMES, "")
-          .matchAll(/[\w)\]}>"'`]\s+as\s+(?!const\b)[\w{[(]/g),
-      ].map(([found]) => `${name}: ${found}`),
-    );
-    expect(asserted).toEqual([]);
+  // The helpers of the keyframes guard read a call as written: its arguments, and what a constant is set to.
+  test("the arguments of a call are read as written", () => {
+    expect(argumentsAt("a, [b, c], f(d, e), { g: 1, h: 2 }, `i, j`, 'k, )')", 0)).toEqual([
+      "a",
+      "[b, c]",
+      "f(d, e)",
+      "{ g: 1, h: 2 }",
+      "`i, j`",
+      "'k, )'",
+    ]);
+    expect(argumentsAt("a) + b, c", 0)).toEqual(["a"]);
+    expect(constantIn("const A = [1, 2];\nconst B = f(3, 4);\n", "B")).toBe("f(3, 4)");
+    expect(constantIn("const A: Keyframe[] = [{ x: 1 }];\n", "A")).toBe("[{ x: 1 }]");
+    expect(constantIn("const AB = 1;\n", "A")).toBeUndefined();
   });
 
   // A frame loop writes text through writeText, which leaves the same words alone: site/dom.ts is its one home.

@@ -5,7 +5,7 @@ import { AT_REST, calmIn, type Drawing, flow, levelAlong, waterOf } from "../sit
 import { set } from "../site/draw/svg.ts";
 import { newRendering, onEnd, type Rendering, wait } from "../site/lifetime.ts";
 import { MS_PER_SECOND, PLACE } from "../site/motion.ts";
-import { fillReel, type Reel } from "../site/reel.ts";
+import { fillReel, type Reel, type Roll } from "../site/reel.ts";
 import { type Beam, weigh, weighingOf } from "../site/sections/balance.ts";
 import { AMOUNTS, climb, ON_THE_REEL, type Pace } from "../site/sections/climb.ts";
 
@@ -384,26 +384,29 @@ describe("an attribute of a drawing", () => {
 });
 
 describe("a reel", () => {
-  test("stands at rest on its first value, the one a reader of the page hears", () => {
-    const valueAt = () => {
-      const attributes = new Map<string, string>();
-      const styles = new Map<string, string | null>();
-      return {
-        attributes,
-        styles,
-        setAttribute: (name: string, value: string) => {
-          attributes.set(name, value);
+  /** What a reel needs of a value, as the page keeps it: the attributes it was given, and its place. */
+  const valueAt = () => {
+    const attributes = new Map<string, string>();
+    const styles = new Map<string, string | null>();
+    return {
+      attributes,
+      styles,
+      setAttribute: (name: string, value: string) => {
+        attributes.set(name, value);
+      },
+      removeAttribute: (name: string) => {
+        attributes.delete(name);
+      },
+      style: {
+        setProperty: (name: string, value: string | null) => {
+          styles.set(name, value);
         },
-        removeAttribute: (name: string) => {
-          attributes.delete(name);
-        },
-        style: {
-          setProperty: (name: string, value: string | null) => {
-            styles.set(name, value);
-          },
-        },
-      };
+      },
     };
+  };
+  const hiddenOf = (values: ReturnType<typeof valueAt>[]) =>
+    values.map(({ attributes }) => attributes.get("aria-hidden"));
+  const filled = (turning: Roll<ReturnType<typeof valueAt>>["animate"]) => {
     const values = [valueAt(), valueAt(), valueAt()];
     for (const value of values) value.setAttribute("aria-hidden", "true");
     let held: typeof values = [];
@@ -411,19 +414,36 @@ describe("a reel", () => {
       replaceChildren: (...shown: typeof values) => {
         held = shown;
       },
-      animate: () => {
-        throw new Error("a reel at rest does not turn");
-      },
+      animate: turning,
     };
     const reel = fillReel(roll, values);
     expect(held).toEqual(values);
+    return { reel, values };
+  };
+
+  test("stands at rest on its first value, the one a reader of the page hears", () => {
+    const { reel, values } = filled(() => {
+      throw new Error("a reel at rest does not turn");
+    });
     expect(reel.position()).toBe(0);
     expect(values.map(({ styles }) => styles.get(PLACE))).toEqual(["0", "1", "2"]);
-    expect(values.map(({ attributes }) => attributes.get("aria-hidden"))).toEqual([
-      undefined,
-      "true",
-      "true",
-    ]);
+    expect(hiddenOf(values)).toEqual([undefined, "true", "true"]);
+  });
+
+  test("is heard on the value it stands on once a turn ends, not before", async () => {
+    let end: () => void = () => {};
+    const { reel, values } = filled(() => ({
+      cancel: () => {},
+      effect: null,
+      finished: new Promise<void>((done) => {
+        end = done;
+      }),
+    }));
+    const turned = reel.turn(2, { duration: 1 }, new AbortController().signal);
+    expect(hiddenOf(values)).toEqual([undefined, "true", "true"]);
+    end();
+    await turned;
+    expect(hiddenOf(values)).toEqual(["true", "true", undefined]);
   });
 });
 

@@ -23,10 +23,13 @@ export type Value = Pick<Element, "setAttribute" | "removeAttribute"> & {
   style: Pick<CSSStyleDeclaration, "setProperty">;
 };
 
+/** What a reel needs of a turn that moves it: to cancel it, to read where it is, and to know when it ends. */
+export type Turned = Pick<Animation, "cancel" | "effect"> & { finished: Promise<unknown> };
+
 /** What a reel needs of its window: to hold the values, and to move them. */
 export interface Roll<Held extends Value> {
   replaceChildren(...values: Held[]): void;
-  animate: Element["animate"];
+  animate: (keyframes: Keyframe[], timing: KeyframeAnimationOptions) => Turned;
 }
 
 /** Puts the values in the window, the reel at rest on the first. */
@@ -44,7 +47,7 @@ export function fillReel<Held extends Value>(
   standOn(0);
   let from = 0;
   let to = 0;
-  let turning: Animation | undefined;
+  let turning: Turned | undefined;
   const position = () => {
     // Before its delay a turn has no progress yet; held at its end, all of it.
     const progress = turning?.effect?.getComputedTiming().progress ?? 0;

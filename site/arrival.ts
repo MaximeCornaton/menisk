@@ -51,19 +51,19 @@ function ended(signal: AbortSignal): Promise<never> {
 export const cameFromOutside = (): boolean => !document.referrer.startsWith(location.origin);
 
 /** One motion of a part: the end of its arrival cancels it. The only place of the site that starts an animation. */
-export function animate(
-  element: Pick<Element, "animate">,
+export function animate<Moving extends Pick<Animation, "cancel">>(
+  element: { animate: (keyframes: Keyframe[], timing: KeyframeAnimationOptions) => Moving },
   keyframes: Keyframe[],
   timing: KeyframeAnimationOptions,
   signal: AbortSignal,
-): Animation {
+): Moving {
   const animation = element.animate(keyframes, timing);
   onEnd(signal, () => animation.cancel());
   return animation;
 }
 
 /** Resolves when every one of the animations has finished; rejects when one is cancelled. */
-export async function finished(moving: Animation[]): Promise<void> {
+export async function finished(moving: { finished: Promise<unknown> }[]): Promise<void> {
   await Promise.all(moving.map((animation) => animation.finished));
 }
 
