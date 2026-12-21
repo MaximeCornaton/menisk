@@ -197,8 +197,8 @@ const TERMINATE = 143;
 const FAILED = 2;
 /** The terminal takes output again after a moment, sooner than the 2 seconds the screen waits for it. */
 const SLOW = 1.2;
-/** Later than a give-back that has begun, sooner than its 2 seconds. */
-const SLOWER = 1.5;
+/** Later than the 0.3 s after which these tests act on a give-back that has begun, and a full second before the 2 s it waits. */
+const SLOWER = 1.0;
 
 /** Whether the process is stopped, as Ctrl-Z leaves it. */
 const stopped = (pid: number) => stateOf(pid).startsWith("T");
