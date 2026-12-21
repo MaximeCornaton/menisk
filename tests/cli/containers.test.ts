@@ -175,7 +175,8 @@ describe("a command in a container", () => {
     const child = `perl -MPOSIX -e 'POSIX::setsid(); $SIG{INT}=sub{ open F, ">>$ENV{LOG}"; print F "childint\\n"; close F }; $SIG{TERM}=sub{ exit 0 }; open F, ">>$ENV{LOG}"; print F "childready\\n"; close F; sleep 60' >/dev/null 2>&1 </dev/null &`;
     const holder = run(
       ...sh(
-        `trap 'echo int >> $LOG' INT; ${child} echo ready >> $LOG; while :; do sleep 0.1; done`,
+        // The TERM that follows the INT is ignored: the default one would end the shell before it runs its INT trap.
+        `trap 'echo int >> $LOG; exit 0' INT; trap : TERM; ${child} echo ready >> $LOG; while :; do sleep 0.1; done`,
       ),
     );
     await until(() => machine.logged().length === 2);
