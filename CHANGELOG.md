@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- A stop at a terminal ends the command when the processes cannot be listed, and says so. Every stop (container, terminal, sweep) is one ladder with one pace: TERM once to everything the job holds, a look every 100 ms, KILL after the grace. One rule says what a job holds, at a terminal and in a container, and the memory of a command at a terminal counts it too: nothing left by a double fork or a `setsid` whose parent ended is touched, and a process whose start cannot be read is a member in a container too.
+
 ## v0.5.0
 
 Jobs start as soon as they fit.

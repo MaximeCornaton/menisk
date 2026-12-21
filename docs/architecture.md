@@ -281,12 +281,18 @@ of `System`).
 - On macOS and Linux a container is a session (`adapters/posix/`, one adapter for both systems, loaded only by
   `macos/` and `linux/`). The wrapper starts `menisk __guard <protocol> -- <command>` with `setsid`: the guard
   leads a new session, and the command is started by it, in the same session. One rule says what belongs to
-  the job (`insideOf`, in `adapters/posix/sessions.ts`): a process is a member when its session is the guard's, or
-  when its parent is a member and it started after that parent (pid and start are both checked). So a child that
-  calls `setsid` while its parent lives (a browser started by a test runner, Node's `detached: true`) is still
-  the job's, and its memory is counted and stopped. A daemon that left by a double fork, whose parent ended, is
-  not part of the job: it is reparented to init, spared, and holds no place. The same list serves the memory
-  of the job (the peak, `status` USES) and every stop. A signal the wrapper received goes to the group of the
+  the job (`heldBy`, in `domain/processes.ts`, pure): a process is a member while a chain of parents joins it to
+  the roots (the processes of the guard's session in a container, `insideOf` in `adapters/posix/sessions.ts`; the
+  command at a terminal), each not older than its parent. A start that cannot be read does not say it is older,
+  so that process is a member. So a child that calls `setsid` while its parent lives (a browser started by a test
+  runner, Node's `detached: true`) is still the job's, and its memory is counted and stopped. A daemon that left
+  by a double fork, whose parent ended, is not part of the job: it is reparented to init, spared, and holds no
+  place. The same rule serves the memory of a container (the peak, `status` USES) and every stop, in a container, at
+  a terminal and in the sweep (a command's memory at a terminal too). A `Roster` (same file) keeps what the first look of a stop found, because the
+  first TERM may end a shell and orphan its children; it keeps nothing from before the stop, so a child that
+  left before it is never touched. At a terminal the command is a root only while it has not ended (it is
+  reaped, so its pid may be another process's: practically never between its end and Bun noticing it), and the stop needs no list of the processes to end it: when the
+  system cannot list them it signals the command, then looks again. A signal the wrapper received goes to the group of the
   command only, as without a wrapper; the end that follows reaches every member.
 - Members are read from the system: `getsid`, `getpgid` and the parent through `bun:ffi` on macOS, the fields of
   `/proc/<pid>/stat` on Linux (a process of another user that `hidepid` hides is not one of ours and is skipped;
@@ -304,15 +310,23 @@ of `System`).
   `GUARD_GRACE` (2 s), group by group, its own group last. Only a report from the guard proves that a command
   ended. A guard that exits with no report (killed alone) is "unwatched": the wrapper, alive, stops the
   session by its members and says so, and nothing is counted as passed or failed.
+- A job is stopped by one ladder (`climb`, `adapters/stop.ts`): TERM to what the job holds, a look every
+  `LOOK_EVERY` (100 ms) until nothing is left or `grace` is over, then KILL to what the last look finds. It is
+  the only code that waits for a job to end, and the same for a container, a command at a terminal and the sweep;
+  each only says how it is looked at and signalled (`sessionSteps` in groups, `stopHeld` in processes, children
+  before their parent).
 - When the wrapper asks to stop (time limit, signal), it first gives the signal it received to the group of the
   command, except a TERM, which the ladder gives (`forwardedBefore`: in a container the command hears a TERM
-  once, and a program that force-quits on a second one is not forced; at a terminal the wrapper never forwarded, so it
-  was once already), then runs the TERM, grace, KILL ladder on every group
-  of every member. "Once" is per `menisk run`: a job that holds another `menisk run` has its inner command
-  stopped by both. The members seen are kept from
-  one look to the next (`Roster`, by pid and start) because the first TERM may end the shell that started
-  them; their group is read again before each signal. If the processes cannot be listed (`NoAnswer`) the
-  wrapper says so in one line and stops the group of the command only.
+  once, and a program that force-quits on a second one is not forced; at a terminal the wrapper never forwarded,
+  so it was once already). Then the ladder gives TERM once to every member, whatever it did with the forwarded
+  signal (a job in the background of a shell ignores INT, a program under nohup ignores HUP: both still get
+  their TERM), and KILL to what is left after the grace. "Once" is per `menisk run`: a job that holds another
+  `menisk run` has its inner command stopped by both. The members seen are kept from one look to the next
+  (`Roster`, by pid and start) because the first signal may end the shell that started them; their group is read
+  again before each signal. A member that cannot be signalled (its start cannot be read and another user owns it)
+  holds the stop until the grace is over. If the processes cannot be listed (`NoAnswer`) the stop says so in one
+  line (`say`), at a terminal and in a container, and goes on with what it can find: the command (its group in a
+  container), with the same TERM and the same deadline.
 - When both watchers are gone (`pkill -9 menisk` kills them together) the place is held while members live. Past
   the limit plus the last 30 seconds (`isAbandoned`) a sweep stops the session and its descendants in two
   steps that never wait: TERM, recorded in `job_stop` (a table of its own, add-only), then KILL at a later sweep

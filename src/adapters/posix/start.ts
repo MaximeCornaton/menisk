@@ -6,11 +6,20 @@ import {
   PROTOCOL,
   type Running,
 } from "../../domain/container.ts";
+import { Roster } from "../../domain/processes.ts";
 import type { Environment } from "../../domain/workers.ts";
 import { NoAnswer } from "../no-answer.ts";
+import { cannotList, climb, signalTo } from "../stop.ts";
 import { within } from "../within.ts";
 import { Channel } from "./channel.ts";
-import { endSession, membersOf, Roster, type SessionReads, signalGroups } from "./sessions.ts";
+import {
+  leaderOnly,
+  lookAt,
+  membersOf,
+  type SessionReads,
+  sessionSteps,
+  signalGroups,
+} from "./sessions.ts";
 
 /** Milliseconds a guard has to say it is ready: a compiled one takes about 25 and a busy machine more. */
 const READY_WAIT = 10_000;
@@ -115,17 +124,22 @@ export async function startInSession(
     // As without a wrapper: the group of the command, and no other. The end that follows reaches all.
     forward: (signal) => {
       try {
-        roster.look(reads, container);
+        lookAt(reads, container, roster);
       } catch (error) {
         if (!(error instanceof NoAnswer)) throw error;
       }
-      signalGroups([container.id], signal);
+      signalGroups(signalTo, [container.id], signal);
     },
-    stop: (grace) => endSession(reads, container, grace, undefined, roster),
-    stopGroup: async (grace) => {
-      signalGroups([container.id], "SIGTERM");
-      await Bun.sleep(grace);
-      signalGroups([container.id], "SIGKILL");
+    stop: (grace, say) => {
+      let said = false;
+      // When the processes cannot be listed, the leader of the command's group is all there is to look at: the
+      // same stop goes on with it, so nothing is asked twice and the grace is not given twice.
+      const unlisted = (error: NoAnswer) => {
+        if (!said) say(cannotList(error, "its own group"));
+        said = true;
+        return leaderOnly(container);
+      };
+      return climb(sessionSteps(reads, container, signalTo, { roster, unlisted }), grace);
     },
     detach: () => channel.close(),
   };

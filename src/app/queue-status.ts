@@ -1,6 +1,6 @@
 import { readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import { memoryOf, memoryOfMembers, processes } from "../adapters/processes.ts";
+import { memoryOf, memoryOfMembers, processes, rootOf } from "../adapters/processes.ts";
 import type { QueueStore, StoredJob, StoredRunningJob } from "../adapters/queue-store.ts";
 import type { Capacity } from "../domain/machine.ts";
 import type { Process } from "../domain/processes.ts";
@@ -85,5 +85,5 @@ function usedBy(job: StoredRunningJob, all: Process[]): number | null {
       return null;
     }
   }
-  return job.command ? memoryOf(all, job.command.pid) : 0;
+  return job.command ? memoryOf(all, rootOf(job.command)) : 0;
 }
