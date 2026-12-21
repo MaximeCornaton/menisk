@@ -25,7 +25,7 @@ afterAll(() => rmSync(folder, { recursive: true }));
 const started: Contained[] = [];
 const bystanders: number[] = [];
 afterEach(async () => {
-  for (const one of started.splice(0)) await one.stop(200);
+  for (const one of started.splice(0)) await one.stop(200, () => {});
   for (const pid of bystanders.splice(0)) {
     try {
       process.kill(pid, "SIGKILL");
@@ -70,7 +70,7 @@ describe("a container", () => {
     const pids = await until(pidsIn(out, 2));
     const bystander = Bun.spawn(["sleep", "60"]);
     bystanders.push(bystander.pid);
-    await one.stop(1000);
+    await one.stop(1000, () => {});
     expect(alive(pids)).toEqual([]);
     expect(members(one)).toEqual([]);
     expect(alive([bystander.pid])).toEqual([bystander.pid]);
@@ -83,7 +83,7 @@ describe("a container", () => {
     );
     const [pid = 0] = await until(pidsIn(out));
     expect(members(one)).toContain(pid);
-    await one.stop(1000);
+    await one.stop(1000, () => {});
     expect(alive([pid])).toEqual([]);
   });
 
@@ -96,7 +96,7 @@ describe("a container", () => {
     expect(members(one)).toContain(pid);
     // The child holds 300 MB and is counted: a browser started by a test runner is what the job needs.
     expect(containers.memory(one.container, one.command)).toBeGreaterThan(0.25);
-    await one.stop(1000);
+    await one.stop(1000, () => {});
     expect(alive([pid])).toEqual([]);
   });
 
@@ -110,8 +110,20 @@ describe("a container", () => {
     // Its parent has ended: nothing links it to the job any more.
     expect(members(one)).not.toContain(pid);
     expect(containers.memory(one.container, one.command)).toBeLessThan(0.25);
-    await one.stop(500);
+    await one.stop(500, () => {});
     expect(alive([pid])).toEqual([pid]);
+  });
+
+  test("forces a member that ignores TERM after its parent was ended by the first TERM", async () => {
+    const out = file("orphaned");
+    const one = await run(
+      `perl -MPOSIX -e 'POSIX::setsid(); $SIG{TERM}="IGNORE"; open F, ">>${out}"; print F "$$\\n"; close F; sleep 60' & wait`,
+    );
+    const [pid = 0] = await until(pidsIn(out));
+    bystanders.push(pid);
+    expect(members(one)).toContain(pid);
+    await one.stop(500, () => {});
+    await until(() => alive([pid]).length === 0);
   });
 
   test("tells the wrapper, and writes nothing itself, when the command cannot be started", async () => {
@@ -140,7 +152,7 @@ describe("a container", () => {
     // Nothing reported it: this is not an end. The command is still there to be stopped by the one who watches.
     expect(await one.exited).toBeUndefined();
     expect(alive([command])).toEqual([command]);
-    await one.stop(1000);
+    await one.stop(1000, () => {});
     expect(alive([command])).toEqual([]);
   });
 });

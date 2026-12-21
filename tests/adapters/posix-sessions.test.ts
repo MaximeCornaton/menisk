@@ -1,17 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import {
   insideOf,
+  lookAt,
   type Place,
-  Roster,
   type SessionReads,
 } from "../../src/adapters/posix/sessions.ts";
 import type { Container } from "../../src/domain/container.ts";
+import { Roster } from "../../src/domain/processes.ts";
 
 // Which processes belong to a job, from a table of processes that a test changes between two looks.
 const LEADER: Container = { kind: "session", id: 10, born: "b:100" };
 
 function machine() {
-  const table = new Map<number, { place: Place; start: string }>();
+  const table = new Map<number, { place: Place; start: string | undefined }>();
   const reads: SessionReads = {
     pids: () => [...table.keys()],
     startOf: (pid) => table.get(pid)?.start,
@@ -48,7 +49,49 @@ describe("the members of a job by their parents", () => {
   });
 });
 
+describe("the one rule at its edges", () => {
+  test("a child with a start that cannot be read is a member, as the stop of a command always held it", () => {
+    const { reads, put, table } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 10, 10, 110);
+    table.set(12, { place: { session: 12, group: 12, parent: 11 }, start: undefined });
+    expect(
+      insideOf(reads, LEADER)
+        .map(({ pid }) => pid)
+        .sort(),
+    ).toEqual([10, 11, 12]);
+  });
+
+  test("a child with a start that can be read whose parent has none is a member", () => {
+    const { reads, put, table } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 10, 10, 110);
+    put(12, 12, 12, 11, 90);
+    table.set(11, { place: { session: 10, group: 10, parent: 10 }, start: undefined });
+    expect(
+      insideOf(reads, LEADER)
+        .map(({ pid }) => pid)
+        .sort(),
+    ).toEqual([10, 11, 12]);
+  });
+});
+
 describe("what a job held, from one look to the next", () => {
+  test("a member found now with a start that cannot be read is held now and never remembered", () => {
+    const { reads, put, table } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 10, 10, 110);
+    table.set(11, { place: { session: 10, group: 10, parent: 10 }, start: undefined });
+    const roster = new Roster();
+    expect(
+      lookAt(reads, LEADER, roster)
+        .map(({ pid }) => pid)
+        .sort(),
+    ).toEqual([10, 11]);
+    table.set(11, { place: { session: 99, group: 99, parent: 1 }, start: undefined });
+    expect(lookAt(reads, LEADER, roster).map(({ pid }) => pid)).toEqual([10]);
+  });
+
   test("a member stays after its parent ended, while it is the process that was seen", () => {
     const { reads, put, table } = machine();
     put(10, 10, 10, 1, 100);
@@ -56,16 +99,14 @@ describe("what a job held, from one look to the next", () => {
     put(12, 12, 12, 11, 120);
     const roster = new Roster();
     expect(
-      roster
-        .look(reads, LEADER)
+      lookAt(reads, LEADER, roster)
         .map(({ pid }) => pid)
         .sort(),
     ).toEqual([10, 11, 12]);
     table.delete(11);
     put(12, 12, 12, 1, 120);
     expect(
-      roster
-        .look(reads, LEADER)
+      lookAt(reads, LEADER, roster)
         .map(({ pid }) => pid)
         .sort(),
     ).toEqual([10, 12]);
@@ -76,20 +117,19 @@ describe("what a job held, from one look to the next", () => {
     put(10, 10, 10, 1, 100);
     put(11, 10, 10, 10, 110);
     const roster = new Roster();
-    roster.look(reads, LEADER);
+    lookAt(reads, LEADER, roster);
     put(11, 99, 99, 1, 500);
-    expect(roster.look(reads, LEADER).map(({ pid }) => pid)).toEqual([10]);
+    expect(lookAt(reads, LEADER, roster).map(({ pid }) => pid)).toEqual([10]);
   });
 
   test("a member that appears after the first look is added", () => {
     const { reads, put } = machine();
     put(10, 10, 10, 1, 100);
     const roster = new Roster();
-    expect(roster.look(reads, LEADER).map(({ pid }) => pid)).toEqual([10]);
+    expect(lookAt(reads, LEADER, roster).map(({ pid }) => pid)).toEqual([10]);
     put(13, 10, 10, 10, 130);
     expect(
-      roster
-        .look(reads, LEADER)
+      lookAt(reads, LEADER, roster)
         .map(({ pid }) => pid)
         .sort(),
     ).toEqual([10, 13]);
@@ -100,8 +140,12 @@ describe("what a job held, from one look to the next", () => {
     put(10, 10, 10, 1, 100);
     put(11, 10, 11, 10, 110);
     const roster = new Roster();
-    expect(roster.groups(reads, LEADER).sort()).toEqual([10, 11]);
+    const groups = () =>
+      lookAt(reads, LEADER, roster)
+        .map(({ group }) => group)
+        .sort();
+    expect(groups()).toEqual([10, 11]);
     put(11, 10, 12, 10, 110);
-    expect(roster.groups(reads, LEADER).sort()).toEqual([10, 12]);
+    expect(groups()).toEqual([10, 12]);
   });
 });

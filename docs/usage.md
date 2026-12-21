@@ -271,6 +271,8 @@ even with `kill -9`, the command and what it started (its children, and their ch
 `setsid`, while its parent still lives at the stop, like a browser started by a test runner) are stopped within seconds and the place
 is freed. A daemon that left by a double fork, once its parent ended, is not part of the job: it is left alone, and
 holds no place.
+The same holds for a command at a terminal. A command that ends and leaves a child behind leaves it there: the
+terminal gave Ctrl-C to its group already.
 
 | How the command is run | Container |
 | --- | --- |

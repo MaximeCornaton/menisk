@@ -1,6 +1,6 @@
 import type { Container, Running } from "../domain/container.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
-import { descendantsOf } from "../domain/processes.ts";
+import { descendantsOf, heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
@@ -66,23 +66,26 @@ export function launch(command: readonly string[], env: Environment): Bun.Subpro
   return child;
 }
 
+/** What the stop of a command at a terminal needs of it: its pid is a root only while it has not ended. */
+export type Command = Pick<Bun.Subprocess, "pid" | "exitCode" | "signalCode" | "exited" | "kill">;
+
 /**
  * A command started beside the queue, or by a wrapper that has a terminal, as it always was: its whole
  * process tree is what it needs, and what is stopped. The terminal gives it its signals itself.
  */
-export function runningTree(child: Bun.Subprocess): Running {
+export function runningTree(child: Command): Running {
+  // Bun reaps the command itself, so its pid may be another process's once it ended: it is a root only while it lives.
+  const roots = () => (child.exitCode === null && child.signalCode === null ? [child.pid] : []);
   return {
     exited: child.exited,
     measure: () => memoryOf(processes(), child.pid),
     forward: () => {},
-    stopGroup: async (grace) => {
-      const root = identityOf(child.pid);
-      if (root) await stopTree(root, grace);
-    },
-    stop: async (grace) => {
-      const root = identityOf(child.pid);
-      if (root) await stopTree(root, grace);
-    },
+    stop: (grace) =>
+      stopHeld(
+        roots,
+        (pid, name) => (pid === child.pid ? child.kill(name) : signal([pid], name)),
+        grace,
+      ),
     detach: () => {},
   };
 }
@@ -127,27 +130,40 @@ export function niced(command: readonly string[], nice: string | null): string[]
  * nothing when the process has ended, even if its pid is now the one of another.
  */
 export async function stopTree(root: ProcessIdentity, grace: number): Promise<void> {
-  const tree = [...below(root.pid), root.pid];
-  const born = startTimes(tree);
-  if (born.get(root.pid) !== root.born) return;
-  const left = () => {
-    const now = startTimes(tree);
-    return tree.filter((pid) => now.has(pid) && now.get(pid) === born.get(pid));
-  };
-  signal(tree, "SIGTERM");
-  const deadline = Date.now() + grace;
-  while (left().length > 0 && Date.now() < deadline) await Bun.sleep(RECHECK);
-  signal(
-    left().flatMap((pid) => [...below(pid), pid]),
-    "SIGKILL",
-  );
+  const roots = () => (system.startOf(root.pid) === root.born ? [root.pid] : []);
+  await stopHeld(roots, (pid, name) => signal([pid], name), grace);
 }
 
-/** The children before their parent. */
-function below(pid: number): number[] {
-  return descendantsOf(processes(), pid)
-    .map((process) => process.pid)
-    .reverse();
+/**
+ * The stop of a command that has no container: TERM to what it holds, then KILL to what it holds at the end
+ * of `grace` ms, each time as read at that look (see `heldBy`, `Roster`). It needs no list of the processes
+ * to end its roots, and so never fails for want of one.
+ */
+async function stopHeld(
+  roots: () => number[],
+  send: (pid: number, name: NodeJS.Signals) => void,
+  grace: number,
+): Promise<void> {
+  const roster = new Roster();
+  const held = () => roster.look(heldBy(listed(), roots(), system.startOf), system.startOf);
+  const give = (name: NodeJS.Signals) => {
+    // The children before their parent.
+    for (const pid of held().reverse()) send(pid, name);
+  };
+  give("SIGTERM");
+  const deadline = Date.now() + grace;
+  while (held().length > 0 && Date.now() < deadline) await Bun.sleep(RECHECK);
+  give("SIGKILL");
+}
+
+/** Every process that lives; none when the system does not list them. */
+function listed(): Process[] {
+  try {
+    return processes();
+  } catch (error) {
+    if (error instanceof NoAnswer) return [];
+    throw error;
+  }
 }
 
 function signal(pids: readonly number[], name: NodeJS.Signals): void {

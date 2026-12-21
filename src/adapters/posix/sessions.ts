@@ -1,4 +1,5 @@
 import type { Container } from "../../domain/container.ts";
+import { heldBy, Roster } from "../../domain/processes.ts";
 
 const RECHECK = 100;
 
@@ -24,19 +25,10 @@ export interface Inside {
   group: number;
 }
 
-/** The moment a process started, from what `startOf` says: the ticks or microseconds after the last colon. */
-function startedAt(reads: SessionReads, pid: number): number | undefined {
-  const start = reads.startOf(pid)?.split(":").at(-1);
-  return start === undefined ? undefined : Number(start);
-}
-
 /**
- * Every process of a job, its leader included. A process belongs to it when it is in its session, or when
- * its parent belongs to it and it started after that parent: a child that called `setsid` while its parent
- * is still here (a browser started by a test runner) is part of the job, a daemon that left by a double fork,
- * whose parent ended, is not. The number of a session that has ended is given again to another process,
- * which never makes it a leader of this one: a leader that started at another time says the session is
- * gone. Throws `NoAnswer` when it cannot tell.
+ * Every process of a job, its leader included: the processes of its session are its roots (see `heldBy`). The
+ * number of a session that has ended is given again to another process, which never makes it a leader of this
+ * one: a leader that started at another time says the session is gone. Throws `NoAnswer` when it cannot tell.
  */
 export function insideOf(reads: SessionReads, { id, born }: Container): Inside[] {
   const leader = reads.startOf(id);
@@ -46,22 +38,12 @@ export function insideOf(reads: SessionReads, { id, born }: Container): Inside[]
     const place = reads.placeOf(pid);
     if (place) places.set(pid, place);
   }
-  const inside = new Map<number, Inside>();
-  for (const [pid, place] of places) {
-    if (place.session === id) inside.set(pid, { pid, group: place.group });
-  }
-  for (let grown = true; grown; ) {
-    grown = false;
-    for (const [pid, place] of places) {
-      if (inside.has(pid) || !inside.has(place.parent)) continue;
-      const child = startedAt(reads, pid);
-      const parent = startedAt(reads, place.parent);
-      if (child === undefined || parent === undefined || child < parent) continue;
-      inside.set(pid, { pid, group: place.group });
-      grown = true;
-    }
-  }
-  return [...inside.values()];
+  const roots = [...places].filter(([, place]) => place.session === id).map(([pid]) => pid);
+  const processes = [...places].map(([pid, place]) => ({ pid, parent: place.parent }));
+  return heldBy(processes, roots, reads.startOf).flatMap((pid) => {
+    const place = places.get(pid);
+    return place ? [{ pid, group: place.group }] : [];
+  });
 }
 
 /** The pids of its members, without its leader: the guard only watches. */
@@ -72,33 +54,22 @@ export function membersOf(reads: SessionReads, container: Container): number[] {
 }
 
 /**
- * What a job held, remembered from one look to the next. The first signal may end a shell, and what the shell
- * started is then found through its parent no more: those seen stay members while they are the process that
- * was seen (same start). Their group is read again at each look, never kept: a group number read earlier is
- * not signalled.
+ * What a job holds now and what an earlier look of the stop found (see `Roster`). Their group is read again at
+ * each look, never kept: a group number read earlier is not signalled. Throws `NoAnswer` when it cannot tell.
  */
-export class Roster {
-  readonly #seen = new Map<number, string>();
-
-  /** Throws `NoAnswer` when it cannot tell. */
-  look(reads: SessionReads, container: Container): Inside[] {
-    for (const { pid } of insideOf(reads, container)) {
-      const start = reads.startOf(pid);
-      if (!this.#seen.has(pid) && start !== undefined) this.#seen.set(pid, start);
-    }
-    const here: Inside[] = [];
-    for (const [pid, start] of this.#seen) {
-      const place = reads.startOf(pid) === start ? reads.placeOf(pid) : undefined;
-      if (place) here.push({ pid, group: place.group });
-      else this.#seen.delete(pid);
-    }
-    return here;
+export function lookAt(reads: SessionReads, container: Container, roster: Roster): Inside[] {
+  const found = insideOf(reads, container);
+  const groups = new Map(found.map(({ pid, group }) => [pid, group]));
+  const here: Inside[] = [];
+  for (const pid of roster.look(
+    found.map(({ pid }) => pid),
+    reads.startOf,
+  )) {
+    const group = groups.get(pid) ?? reads.placeOf(pid)?.group;
+    if (group === undefined) roster.forget(pid);
+    else here.push({ pid, group });
   }
-
-  /** The groups of a job, to be told a signal. Throws `NoAnswer` when it cannot tell. */
-  groups(reads: SessionReads, container: Container): number[] {
-    return distinct(this.look(reads, container));
-  }
+  return here;
 }
 
 function distinct(inside: Inside[]): number[] {
@@ -120,13 +91,14 @@ export async function endSession(
   own?: number,
   roster = new Roster(),
 ): Promise<void> {
-  const left = () => roster.look(reads, container).filter(({ pid }) => pid !== own);
+  const look = () => lookAt(reads, container, roster);
+  const left = () => look().filter(({ pid }) => pid !== own);
 
-  signalGroups(roster.groups(reads, container), "SIGTERM");
+  signalGroups(distinct(look()), "SIGTERM");
   const deadline = Date.now() + grace;
   while (Date.now() < deadline && left().length !== 0) await Bun.sleep(RECHECK);
 
-  const ownGroup = roster.look(reads, container).find(({ pid }) => pid === own)?.group;
+  const ownGroup = look().find(({ pid }) => pid === own)?.group;
   signalGroups(
     distinct(left()).filter((group) => group !== ownGroup),
     "SIGKILL",

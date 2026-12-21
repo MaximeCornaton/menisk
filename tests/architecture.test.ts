@@ -151,6 +151,23 @@ describe("architecture", () => {
     }
   });
 
+  // What a job holds is one rule, `heldBy`: the members of a container, the stop of a command at a terminal and
+  // the stop of a command left behind all ask it. A tree walked by `descendantsOf` is only a memory count.
+  test("every read of what a job holds goes through heldBy", () => {
+    const text = (name: string) => PATHS.get(name) ?? "";
+    expect(text("adapters/posix/sessions.ts")).toMatch(/heldBy\(/);
+    const tree = text("adapters/processes.ts");
+    expect(tree.match(/\bheldBy\(/g)).toHaveLength(1);
+    expect(tree).toMatch(/stopHeld\(/);
+    expect(tree.match(/\bstopTree\b[\s\S]*?stopHeld\(/)).not.toBeNull();
+    const walkers = files
+      .filter(({ source }) => /\bdescendantsOf\(/.test(source))
+      .map(({ name }) => name)
+      .sort();
+    expect(walkers).toEqual(["adapters/processes.ts", "domain/processes.ts"]);
+    expect(tree.match(/\bdescendantsOf\(/g)).toHaveLength(1);
+  });
+
   // What both systems do alike is written once, in adapters/posix/, and only the two systems load it.
   test.each(files)(
     "$name loads adapters/posix/ only as a system or as itself",

@@ -275,12 +275,18 @@ of `System`).
 - On macOS and Linux a container is a session (`adapters/posix/`, one adapter for both systems, loaded only by
   `macos/` and `linux/`). The wrapper starts `menisk __guard <protocol> -- <command>` with `setsid`: the guard
   leads a new session, and the command is started by it, in the same session. One rule says what belongs to
-  the job (`insideOf`, in `adapters/posix/sessions.ts`): a process is a member when its session is the guard's, or
-  when its parent is a member and it started after that parent (pid and start are both checked). So a child that
-  calls `setsid` while its parent lives (a browser started by a test runner, Node's `detached: true`) is still
-  the job's, and its memory is counted and stopped. A daemon that left by a double fork, whose parent ended, is
-  not part of the job: it is reparented to init, spared, and holds no place. The same list serves the memory
-  of the job (the peak, `status` USES) and every stop. A signal the wrapper received goes to the group of the
+  the job (`heldBy`, in `domain/processes.ts`, pure): a process is a member while a chain of parents joins it to
+  the roots (the processes of the guard's session in a container, `insideOf` in `adapters/posix/sessions.ts`; the
+  command at a terminal), each not older than its parent. A start that cannot be read does not say it is older,
+  so that process is a member. So a child that calls `setsid` while its parent lives (a browser started by a test
+  runner, Node's `detached: true`) is still the job's, and its memory is counted and stopped. A daemon that left
+  by a double fork, whose parent ended, is not part of the job: it is reparented to init, spared, and holds no
+  place. The same rule serves the memory of a container (the peak, `status` USES) and every stop, in a container, at
+  a terminal and in the sweep. A `Roster` (same file) keeps what the first look of a stop found, because the
+  first TERM may end a shell and orphan its children; it keeps nothing from before the stop, so a child that
+  left before it is never touched. At a terminal the command is a root only while it has not ended (it is
+  reaped, so its pid may be another process's), and the stop needs no list of the processes to end it: when the
+  system cannot list them it signals the command, then looks again. A signal the wrapper received goes to the group of the
   command only, as without a wrapper; the end that follows reaches every member.
 - Members are read from the system: `getsid`, `getpgid` and the parent through `bun:ffi` on macOS, the fields of
   `/proc/<pid>/stat` on Linux (a process of another user that `hidepid` hides is not one of ours and is skipped;
