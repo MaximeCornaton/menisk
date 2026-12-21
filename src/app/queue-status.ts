@@ -1,6 +1,6 @@
 import { readHardware, readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import { membersOf, memoryOf, memoryOfMembers, processes } from "../adapters/processes.ts";
+import { membersOf, memoryOf, memoryOfMembers, processes, rootOf } from "../adapters/processes.ts";
 import type {
   FinishedStep,
   QueueStore,
@@ -185,7 +185,7 @@ function usedBy(job: StoredRunningJob, all: Process[]): number | null {
       return null;
     }
   }
-  return job.command ? memoryOf(all, job.command.pid) : 0;
+  return job.command ? memoryOf(all, rootOf(job.command)) : 0;
 }
 
 /**

@@ -37,13 +37,11 @@ export interface Running {
    * process group of the command, and to no other. What the command started in other groups is reached by `stop`.
    */
   forward(signal: NodeJS.Signals): void;
-  /** Asks all of it to end, and forces what is left after `grace` ms. Never touches what is not part of it. */
-  stop(grace: number): Promise<void>;
   /**
-   * Asks only the group of the command to end, forces it after `grace` ms: what `stop` falls back to when the
-   * system does not list the processes (`NoAnswer`), so the job is never left running.
+   * Asks all of it to end, and forces what is left after `grace` ms. Never touches what is not part of it, and
+   * never fails for want of a list of the processes: `say` is told when only part of it could be stopped.
    */
-  stopGroup(grace: number): Promise<void>;
+  stop(grace: number, say: (text: string) => void): Promise<void>;
   /** What the guard said of a command it could not start, once the job has ended. */
   said?(): string | undefined;
   /** The wrapper leaves: nothing of it waits for the command any more. */

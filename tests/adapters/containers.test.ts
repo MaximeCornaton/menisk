@@ -1,8 +1,12 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import { startInSession } from "../../src/adapters/posix/start.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
+import { LOOK_EVERY } from "../../src/adapters/stop.ts";
 import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
 import { MAIN } from "../cli/machine.ts";
@@ -25,7 +29,7 @@ afterAll(() => rmSync(folder, { recursive: true }));
 const started: Contained[] = [];
 const bystanders: number[] = [];
 afterEach(async () => {
-  for (const one of started.splice(0)) await one.stop(200);
+  for (const one of started.splice(0)) await one.stop(200, () => {});
   for (const pid of bystanders.splice(0)) {
     try {
       process.kill(pid, "SIGKILL");
@@ -52,6 +56,14 @@ const pidsIn =
     }
   };
 const file = (name: string) => join(folder, name);
+/** What a command wrote in a file so far. */
+const written = (path: string) => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return "";
+  }
+};
 const members = (one: Contained) => containers.members(one.container, one.command);
 
 describe("a container", () => {
@@ -70,7 +82,7 @@ describe("a container", () => {
     const pids = await until(pidsIn(out, 2));
     const bystander = Bun.spawn(["sleep", "60"]);
     bystanders.push(bystander.pid);
-    await one.stop(1000);
+    await one.stop(1000, () => {});
     expect(alive(pids)).toEqual([]);
     expect(members(one)).toEqual([]);
     expect(alive([bystander.pid])).toEqual([bystander.pid]);
@@ -83,7 +95,7 @@ describe("a container", () => {
     );
     const [pid = 0] = await until(pidsIn(out));
     expect(members(one)).toContain(pid);
-    await one.stop(1000);
+    await one.stop(1000, () => {});
     expect(alive([pid])).toEqual([]);
   });
 
@@ -96,7 +108,7 @@ describe("a container", () => {
     expect(members(one)).toContain(pid);
     // The child holds 300 MB and is counted: a browser started by a test runner is what the job needs.
     expect(containers.memory(one.container, one.command)).toBeGreaterThan(0.25);
-    await one.stop(1000);
+    await one.stop(1000, () => {});
     expect(alive([pid])).toEqual([]);
   });
 
@@ -110,8 +122,20 @@ describe("a container", () => {
     // Its parent has ended: nothing links it to the job any more.
     expect(members(one)).not.toContain(pid);
     expect(containers.memory(one.container, one.command)).toBeLessThan(0.25);
-    await one.stop(500);
+    await one.stop(500, () => {});
     expect(alive([pid])).toEqual([pid]);
+  });
+
+  test("forces a member that ignores TERM after its parent was ended by the first TERM", async () => {
+    const out = file("orphaned");
+    const one = await run(
+      `perl -MPOSIX -e 'POSIX::setsid(); $SIG{TERM}="IGNORE"; open F, ">>${out}"; print F "$$\\n"; close F; sleep 60' & wait`,
+    );
+    const [pid = 0] = await until(pidsIn(out));
+    bystanders.push(pid);
+    expect(members(one)).toContain(pid);
+    await one.stop(500, () => {});
+    await until(() => alive([pid]).length === 0);
   });
 
   test("tells the wrapper, and writes nothing itself, when the command cannot be started", async () => {
@@ -140,7 +164,7 @@ describe("a container", () => {
     // Nothing reported it: this is not an end. The command is still there to be stopped by the one who watches.
     expect(await one.exited).toBeUndefined();
     expect(alive([command])).toEqual([command]);
-    await one.stop(1000);
+    await one.stop(1000, () => {});
     expect(alive([command])).toEqual([]);
   });
 });
@@ -205,5 +229,97 @@ describe("a container that cannot be made", () => {
     const guard = Bun.spawn([MAIN, "__guard", "999", "--", "touch", marker]);
     expect(await guard.exited).toBe(2);
     expect(() => readFileSync(marker)).toThrow();
+  });
+});
+
+describe("a container stopped after a forwarded signal", () => {
+  // What ignores the forwarded signal (a job in the background of a shell ignores INT, a program under nohup HUP)
+  // is still asked to end with TERM, and ends at once.
+  const CLEANS_ON_TERM = (out: string) => `trap 'echo term >> ${out}; exit 0' TERM`;
+  test.each([
+    [
+      "SIGINT",
+      (out: string) =>
+        `trap '' INT; ${CLEANS_ON_TERM(out)}; echo ready >> ${out}; while :; do sleep 0.05; done`,
+    ],
+    [
+      "SIGHUP",
+      (out: string) =>
+        `trap '' HUP; ${CLEANS_ON_TERM(out)}; echo ready >> ${out}; while :; do sleep 0.05; done`,
+    ],
+    [
+      "SIGINT",
+      (out: string) =>
+        `(${CLEANS_ON_TERM(out)}; echo ready >> ${out}; while :; do sleep 0.05; done) & wait`,
+    ],
+  ] as const)(
+    "%s: a member that ignores it still gets TERM, within one look",
+    async (signal, script) => {
+      const out = file(`ignored-${signal}-${randomUUID()}`);
+      const one = await run(script(out));
+      await until(() => written(out).includes("ready"));
+      one.forward(signal);
+      const before = Date.now();
+      await one.stop(5_000, () => {});
+      expect(Date.now() - before).toBeLessThan(1_000);
+      expect(written(out)).toContain("term");
+    },
+  );
+});
+
+describe("a container whose processes cannot be listed", () => {
+  const GRACE = 1_000;
+  const SLACK = 300;
+  /** The failure comes late in the first grace, after most of it has gone. */
+  const LATE_LOOK = 9;
+  /** Reads that list the guard alone, and fail from the look number `failFrom` on. */
+  async function unlistable(script: string, failFrom: number) {
+    let leader = 0;
+    let looks = 0;
+    const one = await startInSession(
+      {
+        pids: () => {
+          looks += 1;
+          if (looks >= failFrom) throw new NoAnswer("injected");
+          return [leader];
+        },
+        startOf: system.startOf,
+        memoryOf: system.memoryOf,
+        placeOf: (pid) =>
+          pid === leader ? { session: leader, group: leader, parent: 1 } : undefined,
+      },
+      ["/bin/sh", "-c", script],
+      process.env,
+    );
+    leader = one.container.id;
+    started.push(one);
+    one.release();
+    return one;
+  }
+
+  test("ends the group of its command and says so once", async () => {
+    const out = file("unlistable-group");
+    const one = await unlistable(`echo $$ >> ${out}; sleep 60 & wait`, 1);
+    const [pid = 0] = await until(pidsIn(out));
+    const said: string[] = [];
+    await one.stop(300, (text) => said.push(text));
+    await until(() => alive([pid]).length === 0);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("cannot be listed");
+  });
+
+  test("goes on with the same stop: TERM once, and the grace is not given twice", async () => {
+    const out = file("unlistable-term");
+    // The command counts the TERM it gets and goes on: only the KILL ends it.
+    const one = await unlistable(
+      `trap 'echo term >> ${out}' TERM; echo ready >> ${out}; while :; do sleep 0.05; done`,
+      LATE_LOOK,
+    );
+    await until(() => written(out).includes("ready"));
+    const before = Date.now();
+    await one.stop(GRACE, () => {});
+    // The failure comes in the first grace: the KILL is at its end, and a look may follow it.
+    expect(Date.now() - before).toBeLessThan(GRACE + LOOK_EVERY + SLACK);
+    expect(readFileSync(out, "utf8").trim().split("\n")).toEqual(["ready", "term"]);
   });
 });

@@ -171,6 +171,48 @@ describe("architecture", () => {
     },
   );
 
+  // What a job holds is one rule, `heldBy`: the members of a container, the memory and the stop of a command at a
+  // terminal and the stop of a command left behind all ask it.
+  test("every read of what a job holds goes through heldBy, and no tree is walked on the side", () => {
+    const text = (name: string) => PATHS.get(name) ?? "";
+    expect(text("adapters/posix/sessions.ts")).toMatch(/heldBy\(/);
+    expect(text("adapters/processes.ts").match(/\bheldBy\(/g)).toHaveLength(2);
+    expect(files.filter(({ source }) => /\bdescendantsOf\b/.test(source))).toEqual([]);
+  });
+
+  // What ends a job is one stop, `climb`: TERM, a look every `LOOK_EVERY` ms, KILL. Only it waits; each kind of
+  // job only says how it is looked at and signalled. No other timer may be used to wait in a stop.
+  test("every stop goes through the one ladder", () => {
+    const text = (name: string) => PATHS.get(name) ?? "";
+    const TIMER = /\b(?:Bun\.sleep|setTimeout|setInterval|within)\(/;
+    // Every file that waits on a timer, by name: a stop cannot be written with one of them anywhere else.
+    const timers = files.filter(({ source }) => TIMER.test(source)).map(({ name }) => name);
+    expect(timers.sort()).toEqual([
+      "adapters/agents/claude.ts", // the limit of one question to `ps`
+      "adapters/posix/start.ts", // the wait for the guard to say it is ready
+      "adapters/stop.ts", // the ladder
+      "adapters/within.ts", // the timer `within` is made of
+      "app/supervise.ts", // the time limit and the last wait of a job
+      "app/wait-for-turn.ts", // the poll of a waiting job
+      "app/while-busy.ts", // the pause of a job that waits for the machine
+      "cli/terminal/loop.ts", // the pace of the live screen: when it reads again, no process is stopped
+      "cli/terminal/writer.ts", // the bound of one write to a terminal that may have stopped taking output
+    ]);
+    // Of those, the one that starts a guard may only wait for its answer, never between two looks.
+    expect(
+      text("adapters/posix/start.ts").match(/\b(?:Bun\.sleep|setTimeout|setInterval)\(/)?.[0],
+    ).toBeUndefined();
+    for (const name of ["adapters/posix/start.ts", "adapters/posix/guard.ts"]) {
+      expect(text(name)).toMatch(/\bclimb\(/);
+    }
+    expect(text("adapters/processes.ts").match(/\bclimb\(/g)).toHaveLength(1);
+    // The sweep's stop and the one of a command at a terminal are the same function.
+    const sweep = text("adapters/processes.ts").match(
+      /export async function stopTree[\s\S]*?\n}\n/,
+    )?.[0];
+    expect(sweep).toMatch(/\bstopHeld\(/);
+  });
+
   // What both systems do alike is written once, in adapters/posix/, and only the two systems load it.
   test.each(files)(
     "$name loads adapters/posix/ only as a system or as itself",

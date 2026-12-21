@@ -175,7 +175,8 @@ describe("a command in a container", () => {
     const child = `perl -MPOSIX -e 'POSIX::setsid(); $SIG{INT}=sub{ open F, ">>$ENV{LOG}"; print F "childint\\n"; close F }; $SIG{TERM}=sub{ exit 0 }; open F, ">>$ENV{LOG}"; print F "childready\\n"; close F; sleep 60' >/dev/null 2>&1 </dev/null &`;
     const holder = run(
       ...sh(
-        `trap 'echo int >> $LOG' INT; ${child} echo ready >> $LOG; while :; do sleep 0.1; done`,
+        // The TERM that follows the INT is ignored: the default one would end the shell before it runs its INT trap.
+        `trap 'echo int >> $LOG; exit 0' INT; trap : TERM; ${child} echo ready >> $LOG; while :; do sleep 0.1; done`,
       ),
     );
     await until(() => machine.logged().length === 2);
@@ -268,16 +269,17 @@ describe("the signals a command is given", () => {
     },
   );
 
-  // The first signal that reaches it is the one its wrapper received, the second one the end that follows.
+  // The INT trap writes its marker and ends the shell. The TERM that follows the forwarded INT is ignored, so
+  // however the two signals meet, the shell runs the INT trap and the log is exact.
   const TRAP =
-    "trap 'echo int >> $LOG' INT; trap 'echo term >> $LOG; exit 9' TERM; echo ready >> $LOG; while :; do sleep 0.1; done";
+    "trap 'echo int >> $LOG; exit 9' INT; trap : TERM; echo ready >> $LOG; while :; do sleep 0.1; done";
 
   test("reach it first when its wrapper receives them, as without a wrapper", async () => {
     const holder = run(...sh(TRAP));
     await until(() => machine.logged().length === 1);
     holder.kill("SIGINT");
     const { code } = await machine.result(holder);
-    expect({ code, log: machine.logged() }).toEqual({ code: 143, log: ["ready", "int", "term"] });
+    expect({ code, log: machine.logged() }).toEqual({ code: 143, log: ["ready", "int"] });
   });
 
   test.skipIf(!HAS_TERMINAL_TOOL)(
@@ -306,7 +308,8 @@ describe("the signals a command is given", () => {
     typed.write("\x03");
     await typed.flush();
     await machine.result(holder);
-    expect(machine.logged().slice(0, 2)).toEqual(["ready", "int"]);
+    // The INT came from the terminal to the group of the command: a command moved to its own group would not log it.
+    expect(machine.logged()).toEqual(["ready", "int"]);
     expect(containers()).toEqual([]);
   });
 
