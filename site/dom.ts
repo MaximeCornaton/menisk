@@ -1,3 +1,4 @@
+import { onEnd } from "./lifetime.ts";
 import { lessMotion, onLessMotionChange } from "./motion.ts";
 /** An element of the page that index.html promises. */
 export function find(id: string): HTMLElement {
@@ -60,12 +61,15 @@ const LONGEST_FRAME = 50;
     asked for. */
 const stepOf = (last: number, time: number) => Math.min(LONGEST_FRAME, Math.max(0, time - last));
 
-/** Calls `frame` while the element is on the screen and the reader accepts movement, as long as `life` lasts. */
-export function whileSeen(
-  element: Element,
+/**
+ * The frames of a drawing: `frame` is called on each one while the drawing is seen and the reader accepts movement, as
+ * long as `life` lasts. Returns what tells it whether the drawing is seen. Nothing waits for these frames: a frame loop
+ * draws, it never decides when something is over.
+ */
+export function frameLoop(
   frame: (elapsed: number) => void,
   life: AbortSignal,
-): void {
+): (seenNow: boolean) => void {
   let seenNow = false;
   let asked = 0;
   let last = 0;
@@ -79,65 +83,50 @@ export function whileSeen(
     ask();
   };
   onLessMotionChange(ask, life);
-  const watch = new IntersectionObserver(([entry]) => {
-    seenNow = entry?.isIntersecting ?? false;
+  onEnd(life, () => cancelAnimationFrame(asked));
+  return (now) => {
+    seenNow = now;
     last = performance.now();
     ask();
-  });
+  };
+}
+
+/** Calls `frame` on each frame while the element is on the screen and the reader accepts movement, as long as `life`
+    lasts. */
+export function whileSeen(
+  element: Element,
+  frame: (elapsed: number) => void,
+  life: AbortSignal,
+): void {
+  const seenNow = frameLoop(frame, life);
+  const watch = new IntersectionObserver(([entry]) => seenNow(entry?.isIntersecting ?? false));
   watch.observe(element);
-  life.addEventListener(
-    "abort",
-    () => {
+  onEnd(life, () => watch.disconnect());
+}
+
+/** Writes `text` in the element when it says something else: the same words again would make the page lay itself out
+    again, on every frame that writes them. */
+export function writeText(element: Pick<Element, "textContent">, text: string): void {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+/** Resolves the first time the element is on the screen as `how` says; rejects when `life` ends first. */
+export function seen(
+  element: Element,
+  life: AbortSignal,
+  how: IntersectionObserverInit,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const watch = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
       watch.disconnect();
-      cancelAnimationFrame(asked);
-    },
-    { once: true },
-  );
-}
-
-/** Calls `frame` on every frame until it says the motion is over; rejects when `life` ends first. */
-export function frames(frame: (elapsed: number) => boolean, life: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    let asked = 0;
-    let last = performance.now();
-    const run = (time: number) => {
-      const over = frame(stepOf(last, time));
-      last = time;
-      if (over) resolve();
-      else asked = requestAnimationFrame(run);
-    };
-    asked = requestAnimationFrame(run);
-    life.addEventListener(
-      "abort",
-      () => {
-        cancelAnimationFrame(asked);
-        reject(life.reason);
-      },
-      { once: true },
-    );
-  });
-}
-
-/** Resolves the first time `threshold` of the element is on the screen; rejects when `life` ends first. */
-export function seen(element: Element, threshold: number, life: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const watch = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting) return;
-        watch.disconnect();
-        resolve();
-      },
-      { threshold },
-    );
+      resolve();
+    }, how);
     watch.observe(element);
-    life.addEventListener(
-      "abort",
-      () => {
-        watch.disconnect();
-        reject(life.reason);
-      },
-      { once: true },
-    );
+    onEnd(life, () => {
+      watch.disconnect();
+      reject(life.reason);
+    });
   });
 }
 

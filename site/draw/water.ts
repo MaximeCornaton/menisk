@@ -1,4 +1,5 @@
 import { whileSeen } from "../dom.ts";
+import { onEnd } from "../lifetime.ts";
 import { draw, ink, set } from "./svg.ts";
 
 /** The drawing of a surface, above the box it fills. */
@@ -74,17 +75,21 @@ export function drawWater(
   box.prepend(svg);
 
   let time = 0;
+  let width = 0;
   const paint = () => {
-    const width = box.clientWidth;
     const levelAt = surfaceOf(width, time, 0);
     const far = under(surfaceOf(width, -time, FAR_PHASE), width, HEIGHT, PAGE_SWELL.length);
     set(farWave, { d: far, transform: "translate(0 -9)" });
     set(near, { d: under(levelAt, width, HEIGHT, PAGE_SWELL.length) });
     place?.(levelAt, width);
   };
-  const sized = new ResizeObserver(paint);
+  // The page is read when the box changes size, never when it is drawn.
+  const sized = new ResizeObserver(() => {
+    width = box.clientWidth;
+    paint();
+  });
   sized.observe(box);
-  life.addEventListener("abort", () => sized.disconnect(), { once: true });
+  onEnd(life, () => sized.disconnect());
   whileSeen(
     svg,
     (elapsed) => {

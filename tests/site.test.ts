@@ -3,8 +3,9 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
 import { outside } from "../site/dom.ts";
+import { BIG, cubesIn, memoryIn, SHARE_OF_BIG, SMALL } from "../site/measured.ts";
 import { menu } from "../site/menu.ts";
-import { EASES, PLACE, REEL, TIMES } from "../site/motion.ts";
+import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/motion.ts";
 import { DOCS, FOLDERS, homeFrom, PAGES, pageAt, pageOf } from "../site/pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
 import { simulate } from "../site/simulation.ts";
@@ -18,6 +19,42 @@ const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8
   .map((name) => ({ name, source: readFileSync(join(ROOT, "site", name), "utf8") }));
 
 const sourceOf = (name: string) => files.find((file) => file.name === name)?.source ?? "";
+/** The files that draw frames: the drawings, the scene, the reel, and any that runs a frame loop. */
+const drawing = files.filter(
+  ({ name, source }) =>
+    name.endsWith(".ts") &&
+    (/^(?:draw|scene)\//.test(name) ||
+      name === "reel.ts" ||
+      /whileSeen\(|frameLoop\(/.test(source)),
+);
+
+/** The keyframes written in a source: each `Keyframe[]` constant, up to its end. */
+const keyframesIn = (source: string) =>
+  [...source.matchAll(/: Keyframe\[\] = \[[\s\S]*?\n\];/g)].map(([block]) => block);
+/** A distance or an angle that is not nothing. */
+const MEASURE = /(?<![\w.-])(?:\d*\.\d+|[1-9]\d*)(?:px|r?em|deg|turn|rad|v[hw]|%)/g;
+/** What makes the page tell where things stand, or what style they have. */
+const READS_THE_PAGE =
+  /\b(?:(?:client|offset|scroll)(?:Width|Height|Top|Left)|getComputedStyle|getBoundingClientRect|getAnimations)\b/g;
+
+/** A source with the arguments of every call that starts with `opening` taken out, its parentheses balanced. */
+function withoutCallbacksOf(source: string, opening: string): string {
+  let kept = "";
+  let from = 0;
+  for (let at = source.indexOf(opening); at >= 0; at = source.indexOf(opening, from)) {
+    kept += source.slice(from, at);
+    let depth = 0;
+    let end = at + opening.length - 1;
+    do {
+      const char = source[end];
+      if (char === "(") depth++;
+      else if (char === ")") depth--;
+      end++;
+    } while (depth > 0 && end < source.length);
+    from = end;
+  }
+  return kept + source.slice(from);
+}
 
 /** The rules of a stylesheet, each with the at-rules it stands in (comments left out). */
 function rulesOf(css: string): { within: string[]; selector: string; declarations: string[] }[] {
@@ -41,11 +78,20 @@ function rulesOf(css: string): { within: string[]; selector: string; declaration
   return rules;
 }
 
-const REDUCE = "@media (prefers-reduced-motion: reduce)";
-const NO_PREFERENCE = "@media (prefers-reduced-motion: no-preference)";
+/** What an at-rule asks of the reader's wish for movement, however it is written: `(prefers-reduced-motion)` alone
+    asks for less, as `: reduce` does. */
+function wishOf(atRule: string): "reduce" | "no-preference" | undefined {
+  const asked = atRule
+    .replace(/\s+/g, "")
+    .match(/\(prefers-reduced-motion(?::(reduce|no-preference))?\)/);
+  if (!asked) return undefined;
+  return asked[1] === "no-preference" ? "no-preference" : "reduce";
+}
+const forLess = (within: string[]) => within.some((rule) => wishOf(rule) === "reduce");
+const forMovement = (within: string[]) => within.some((rule) => wishOf(rule) === "no-preference");
 /** The tokens of theme.css that its reduce rule sets to 0s: what moves with them stops by itself. */
 const zeroed = rulesOf(sourceOf("theme.css"))
-  .filter(({ within }) => within.includes(REDUCE))
+  .filter(({ within }) => forLess(within))
   .flatMap(({ declarations }) => declarations)
   .filter((one) => /^--[\w-]+:\s*0s$/.test(one))
   .map((one) => one.split(":")[0] ?? "");
@@ -100,7 +146,7 @@ describe("site", () => {
       .filter(({ name }) => name.endsWith(".css"))
       .flatMap(({ name, source }) =>
         rulesOf(source)
-          .filter(({ within }) => within.includes(REDUCE))
+          .filter(({ within }) => forLess(within))
           .filter(({ selector }) =>
             name === "theme.css" ? selector !== ":root" : !selector.includes(OF_A_CHANGE_OF_PAGE),
           )
@@ -115,7 +161,7 @@ describe("site", () => {
   // stops even the browser's own cross-fade.
   test("the calm of the changes of page stops every part of them", () => {
     const calm = rulesOf(sourceOf("page.css")).filter(
-      ({ within, selector }) => within.includes(REDUCE) && selector.includes(OF_A_CHANGE_OF_PAGE),
+      ({ within, selector }) => forLess(within) && selector.includes(OF_A_CHANGE_OF_PAGE),
     );
     const parts = calm.flatMap(({ selector }) => selector.split(",").map((one) => one.trim()));
     expect(parts.sort()).toEqual(
@@ -137,7 +183,7 @@ describe("site", () => {
           if (value === undefined || value === "none") return [];
           const tokens = [...value.matchAll(/var\((--[\w-]+)\)/g)].map(([, token]) => token ?? "");
           const stops =
-            within.includes(NO_PREFERENCE) ||
+            forMovement(within) ||
             (tokens.length > 0 &&
               tokens.every((token) => zeroed.includes(token)) &&
               !LITERAL_TIME.test(value));
@@ -155,8 +201,103 @@ describe("site", () => {
     );
     expect(css).toContain(`translate: 0 calc((var(${PLACE}) - var(${REEL})) * 100%);`);
     const theme = sourceOf("theme.css");
-    for (const token of [...TIMES, ...EASES])
+    const keyframed = files
+      .filter(({ name }) => name.endsWith(".ts"))
+      .flatMap(({ source }) => keyframesIn(source))
+      .flatMap((block) =>
+        [...block.matchAll(/var\((--[\w-]+)\)/g)].map(([, token]) => token ?? ""),
+      );
+    expect(keyframed.length).toBeGreaterThan(0);
+    for (const token of [...TIMES, ...EASES, ...DISTANCES, ...keyframed])
       expect([token, new RegExp(`(?<![\\w-])${token}:`).test(theme)]).toEqual([token, true]);
+  });
+
+  test("the wish for movement is read however a rule writes it", () => {
+    expect(
+      [
+        "@media (prefers-reduced-motion: reduce)",
+        "@media (prefers-reduced-motion:reduce)",
+        "@media (prefers-reduced-motion)",
+        "@media screen and (prefers-reduced-motion: reduce)",
+        "@media (prefers-reduced-motion: no-preference)",
+        "@media ( prefers-reduced-motion :no-preference )",
+        "@media (min-width: 700px)",
+      ].map(wishOf),
+    ).toEqual([
+      "reduce",
+      "reduce",
+      "reduce",
+      "reduce",
+      "no-preference",
+      "no-preference",
+      undefined,
+    ]);
+  });
+
+  // Keyframes of code name the theme's distances and angles, never their own: theme.css is their one home.
+  test("no keyframe of code names a distance or an angle", () => {
+    const named = files
+      .filter(({ name }) => name.endsWith(".ts"))
+      .flatMap(({ name, source }) =>
+        keyframesIn(source).flatMap((block) =>
+          [...block.matchAll(MEASURE)].map(([measure]) => `${name}: ${measure}`),
+        ),
+      );
+    expect(named).toEqual([]);
+  });
+
+  // A frame loop draws what it was told; it never asks the page where things stand, which would make the page lay
+  // itself out again on every frame. A drawing reads the page only when its size changes, in its ResizeObserver.
+  // A tripwire on the files that draw frames, not a proof: a read hidden in another module would pass it.
+  test("frame loops never read layout or computed style", () => {
+    expect(drawing.length).toBeGreaterThan(5);
+    const reads = drawing.flatMap(({ name, source }) =>
+      [...withoutCallbacksOf(source, "new ResizeObserver(").matchAll(READS_THE_PAGE)].map(
+        ([read]) => `${name}: ${read}`,
+      ),
+    );
+    expect(reads).toEqual([]);
+  });
+
+  // A frame loop writes text through writeText, which leaves the same words alone: site/dom.ts is its one home.
+  test("frame loops write text only when it changed", () => {
+    const writes = drawing
+      .filter(({ name }) => name !== "dom.ts")
+      .flatMap(({ name, source }) =>
+        [...source.matchAll(/\.textContent\s*=(?!=)/g)].map(([write]) => `${name}: ${write}`),
+      );
+    expect(writes).toEqual([]);
+  });
+
+  // What a drawing starts ends with its life through one helper, which also acts when the life has already ended.
+  test("only site/lifetime.ts listens for the end of a life", () => {
+    const listening = files.filter(
+      ({ name, source }) => name.endsWith(".ts") && /addEventListener\(\s*"abort"/.test(source),
+    );
+    expect(listening.map(({ name }) => name)).toEqual(["lifetime.ts"]);
+  });
+
+  // An arrival ends by time, never by frames drawn: frames come from site/dom.ts alone, and nothing there gives a promise
+  // that frames would keep.
+  test("frames are asked for in site/dom.ts only, and nothing waits for them", () => {
+    const asking = files.filter(
+      ({ name, source }) => name.endsWith(".ts") && source.includes("requestAnimationFrame("),
+    );
+    expect(asking.map(({ name }) => name)).toEqual(["dom.ts"]);
+    const helpers = sourceOf("dom.ts").split(/\n(?=export )/);
+    const waited = helpers.filter(
+      (helper) => helper.includes("requestAnimationFrame(") && helper.includes("Promise"),
+    );
+    expect(waited).toEqual([]);
+  });
+
+  // A section starts to come in on a line of the window, which any section reaches; a part of a tall section might
+  // never be on the screen.
+  test("a section comes in on a line of the window, not on a part of itself", () => {
+    const comingIn = sourceOf("arrival.ts").split("export function comingIn")[1] ?? "";
+    for (const part of ["rootMargin", 'distanceOf("--comes-in-above")'])
+      expect(comingIn).toContain(part);
+    expect(comingIn).not.toContain("threshold");
   });
 
   // A media query cannot read a custom property: the widths are named once in the theme, and every
@@ -413,5 +554,24 @@ describe("site metadata", () => {
     expect(readFileSync(join(DIST, "404.html"), "utf8")).toContain(
       '<meta name="robots" content="noindex">',
     );
+  });
+});
+
+describe("the measured commands", () => {
+  test("the balance holds a hundred cubes: the five biggest commands, then the ninety-five others", () => {
+    expect([cubesIn(BIG), cubesIn(SMALL)]).toEqual([5, 95]);
+  });
+
+  // The page states the share measured on every command; the hundred cubes sum it up and must not drift from it.
+  test("the hundred cubes give the big ones their measured share, within a point", () => {
+    const share = memoryIn(BIG) / (memoryIn(BIG) + memoryIn(SMALL));
+    expect(Math.abs(share - SHARE_OF_BIG)).toBeLessThan(0.01);
+  });
+
+  test("the count of the commands is written in one place, never in a text", () => {
+    const typed = files.filter(
+      ({ name, source }) => name !== "measured.ts" && /4[\s,.\u00a0\u202f]?042/.test(source),
+    );
+    expect(typed.map(({ name }) => name)).toEqual([]);
   });
 });

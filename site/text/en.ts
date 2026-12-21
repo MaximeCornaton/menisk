@@ -152,6 +152,7 @@ export const en = {
     lead: "Nothing is at this address. The rest of Menisk is where it was.",
     back: "Back to Menisk",
   },
-  footer:
-    "The hundred cubes follow 4,042 real commands measured on one Mac. The rest runs on Menisk’s own code.",
+  /** The line under the brand, on the home page: how many commands the balance was measured on. */
+  footer: (commands: string) =>
+    `The hundred cubes follow ${commands} real commands measured on one Mac. The rest runs on Menisk’s own code.`,
 };

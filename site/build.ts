@@ -4,9 +4,9 @@
 // site/text/docs/.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { headOf, IMAGE, type Kind, LANGUAGES, paperOf, robots, sitemap } from "./build/head.ts";
+import { headOf, IMAGE, type Kind, paperOf, robots, sitemap } from "./build/head.ts";
 import { FOLDERS, homeFrom, PAGES } from "./pages.ts";
-import type { Language } from "./text/words.ts";
+import { type Language, SPOKEN } from "./text/words.ts";
 
 const OUT = join(import.meta.dir, "dist");
 rmSync(OUT, { recursive: true, force: true });
@@ -37,12 +37,12 @@ const withHead = (html: string, kind: Kind, language: Language | "") =>
 
 const home = await Bun.file(join(OUT, "index.html")).text();
 await Bun.write(join(OUT, "index.html"), withHead(home, "home", ""));
-for (const language of LANGUAGES)
+for (const language of SPOKEN)
   await Bun.write(join(OUT, language, "index.html"), deeper(withHead(home, "home", language), 1));
 
 const template = await Bun.file(join(OUT, "docs.html")).text();
 rmSync(join(OUT, "docs.html"));
-for (const language of ["", ...LANGUAGES] as const) {
+for (const language of ["", ...SPOKEN] as const) {
   for (const page of PAGES) {
     const folder = join(language, FOLDERS[page]);
     const html = deeper(withHead(template, page, language), folder.split("/").length)

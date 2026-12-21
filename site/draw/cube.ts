@@ -1,3 +1,4 @@
+import { writeText } from "../dom.ts";
 import { draw, ink } from "./svg.ts";
 
 const HUES = {
@@ -58,7 +59,7 @@ function drawBlock(hue: Hue, label: string, pose: Pose, parent: Element): SVGGEl
     const size = label.length > 5 ? 27 : label.length > 4 ? 30 : label.length > 2 ? 34 : 46;
     const fill = ink(hue === "yellow" ? "on-yellow" : "on-cube");
     const text = { y: size / 3, "text-anchor": "middle", "font-size": size, fill };
-    draw("text", text, cube).textContent = label;
+    writeText(draw("text", text, cube), label);
   }
   return cube;
 }

@@ -3,6 +3,7 @@ import { find } from "./dom.ts";
 import { settle } from "./language.ts";
 import { newRendering } from "./lifetime.ts";
 import { lightNow, shine } from "./light.ts";
+import { COMMANDS_MEASURED } from "./measured.ts";
 import { showFooter } from "./sections/footer.ts";
 import { showHeader } from "./sections/header.ts";
 import { showHero } from "./sections/hero.ts";
@@ -23,7 +24,7 @@ function speak(language: Language): void {
   for (const show of [showHero, showHow, showMemory, showHood, showInstall]) show(words, rendering);
   for (const id of ["how", "memory", "hood", "install"])
     arrive(comingIn(find(id)), rendering, true);
-  showFooter(words, words.footer, (chosen) => {
+  showFooter(words, words.footer(words.count(COMMANDS_MEASURED)), (chosen) => {
     settle(chosen);
     speak(chosen);
   });

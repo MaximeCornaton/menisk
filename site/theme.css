@@ -149,6 +149,18 @@
   --stagger: 80ms;
   --rise-time: 0.6s;
   --rise-ease: cubic-bezier(0.25, 1.3, 0.5, 1);
+  /* How far it comes from: a word of the title rises by the first, a block of a section by the
+     second. A section starts to come in when its top is the third above the bottom of the window,
+     a part of the window that any section reaches, however tall */
+  --word-rise: 0.45em;
+  --block-rise: 28px;
+  --comes-in-above: 20%;
+  /* The agents of the title fall in from above, tilted, go a little past their place, tilted the
+     other way, and settle */
+  --drop-from: -0.7em;
+  --drop-tilt: -5deg;
+  --drop-past: 0.06em;
+  --drop-tilt-back: 2deg;
   /* The amount of the title as it comes in: its reel spins to the first amount in one move that
      slows down and lands; then each next one turns in with the overshoot of a rise, one beat after
      the one before. Its water rises only as the reel turns */
@@ -156,7 +168,9 @@
   --spin-ease: cubic-bezier(0.15, 0.75, 0.3, 1.05);
   --roll-time: 440ms;
   --roll-beat: 300ms;
-  /* The install types its line, then prints what it prints, one line each beat */
+  /* The install types its line, hidden at first from the right, then prints what it prints, one
+     line each beat */
+  --types-from: inset(0 100% 0 0);
   --type-time: 1.4s;
   --print-beat: 0.4s;
 }

@@ -26,10 +26,10 @@ const COUNTED = [
 ] as const;
 
 /** The line types itself, letter by letter; what it prints comes after it, one line at a time. */
-const TYPES: Keyframe[] = [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0)" }];
+const TYPES: Keyframe[] = [{ clipPath: "var(--types-from)" }, { clipPath: "inset(0)" }];
 const PRINTS: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }];
 /** How much of the window is on the screen when the line starts to type itself. */
-const TYPES_WHEN_SEEN = 0.35;
+const TYPES_WHEN_SEEN = { threshold: 0.35 };
 
 export function showInstall(words: Words, rendering: Rendering): void {
   const { title, lead, facts, remove } = words.install;

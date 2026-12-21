@@ -1,4 +1,5 @@
 import { whileSeen } from "../dom.ts";
+import { onEnd } from "../lifetime.ts";
 import { type Command, drawCube, poseOf } from "./cube.ts";
 import { draw, ink, set } from "./svg.ts";
 
@@ -28,8 +29,9 @@ export function drawDepths(box: HTMLElement, life: AbortSignal): void {
   box.prepend(svg);
 
   let time = 0;
+  let width = 0;
+  let height = 0;
   const paint = () => {
-    const { clientWidth: width, clientHeight: height } = box;
     for (const { node, radius, index } of bubbles) {
       // Larger ones rise faster, and each one has its own column.
       const rise = (time * (0.022 + radius * 0.006) + index * 197) % (height + 40);
@@ -47,9 +49,13 @@ export function drawDepths(box: HTMLElement, life: AbortSignal): void {
       set(node, { transform, opacity: width < WIDE ? 0 : 1 });
     }
   };
-  const sized = new ResizeObserver(paint);
+  // The page is read when the box changes size, never when it is drawn.
+  const sized = new ResizeObserver(() => {
+    ({ clientWidth: width, clientHeight: height } = box);
+    paint();
+  });
   sized.observe(box);
-  life.addEventListener("abort", () => sized.disconnect(), { once: true });
+  onEnd(life, () => sized.disconnect());
   whileSeen(
     svg,
     (elapsed) => {

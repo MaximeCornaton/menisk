@@ -1,3 +1,4 @@
+import { writeText } from "../dom.ts";
 import { draw, ink, set } from "../draw/svg.ts";
 
 /** The glass, seen a little from above. It is 16 GB of memory, and the water is what is taken. */
@@ -49,7 +50,7 @@ function drawMarks(marks: number[], numbered: boolean, svg: Element, scale = 1):
     draw("path", { d: `M${x} ${y}h12`, ...fine }, svg);
     if (!numbered) continue;
     const number = { x: x + 17, y: y + 4.5, "font-size": 13, fill: ink("ink"), opacity: 0.7 };
-    draw("text", number, svg).textContent = String(mark * scale);
+    writeText(draw("text", number, svg), String(mark * scale));
   }
 }
 
@@ -105,7 +106,7 @@ export function drawGlass(svg: Element, scale: number): Glass {
     const said = written(memoryAt(level) * scale);
     set(pointer, { d: said ? `M${READING_END} ${level}H${CENTRE - halfAt(level) - 6}` : "" });
     set(reading, { y: level + 6.5 });
-    reading.textContent = said;
+    writeText(reading, said);
     set(ringShape, {
       cy: level,
       rx: Math.max(1, half * ring * 0.92),

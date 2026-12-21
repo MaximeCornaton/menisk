@@ -1,15 +1,17 @@
 import { seen } from "./dom.ts";
-import type { Rendering } from "./lifetime.ts";
-import { easeOf, lessMotion, onLessMotionChange, timeOf } from "./motion.ts";
+import { onEnd, type Rendering } from "./lifetime.ts";
+import { distanceOf, easeOf, lessMotion, onLessMotionChange, timeOf } from "./motion.ts";
 
 /**
  * Every arrival of the site goes through this file: the one place that decides whether a part of the page comes in,
  * and that knows how it ends. A part comes in on the first rendering of the visit only, when its own condition holds
- * and the reader accepts movement; otherwise it is shown as it ends. It stops the moment the rendering ends or the
- * reader asks for less movement, and then too it ends as it would have.
+ * and the reader accepts movement; otherwise it is shown as it ends. It stops the moment the reader asks for less
+ * movement, and then too it ends as it would have; when its rendering ends, the next rendering draws it again.
+ * An arrival ends by time, never by frames drawn: a part off the screen draws no frame, and still comes to its end.
  */
 export interface Part {
-  /** The motion: every animation it starts goes through `animate` with `signal`. Resolves when all have finished. */
+  /** The motion: every animation it starts goes through `animate` with `signal`. Resolves when all have finished,
+      on timers and animations only: never on frames drawn. */
   play(signal: AbortSignal): Promise<void>;
   /** The end state, the same whether the part moved or not, and whenever its motion stopped. */
   end(): void;
@@ -26,10 +28,11 @@ export function arrive(part: Part, rendering: Rendering, moves: boolean): void {
   onLessMotionChange(() => {
     if (lessMotion()) arrival.abort();
   }, signal);
-  // The motion stops first (what it started is cancelled), then the part is shown as it ends: once, however it went.
+  // The motion stops first (what it started is cancelled), then the part is shown as it ends: once, however it went,
+  // unless its rendering is gone, drawn again by the next one.
   const settle = () => {
     arrival.abort();
-    part.end();
+    if (!rendering.life.aborted) part.end();
   };
   Promise.race([part.play(signal), ended(signal)]).then(settle, (reason) => {
     settle();
@@ -40,13 +43,7 @@ export function arrive(part: Part, rendering: Rendering, moves: boolean): void {
 
 /** Rejects when the signal aborts, at once if it has. */
 function ended(signal: AbortSignal): Promise<never> {
-  return new Promise((_, reject) => {
-    if (signal.aborted) {
-      reject(signal.reason);
-      return;
-    }
-    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
-  });
+  return new Promise((_, reject) => onEnd(signal, () => reject(signal.reason)));
 }
 
 /** Who comes from outside the site sees the first screen come in; who comes from another page of it finds the first
@@ -61,7 +58,7 @@ export function animate(
   signal: AbortSignal,
 ): Animation {
   const animation = element.animate(keyframes, timing);
-  signal.addEventListener("abort", () => animation.cancel(), { once: true });
+  onEnd(signal, () => animation.cancel());
   return animation;
 }
 
@@ -70,17 +67,28 @@ export async function finished(moving: Animation[]): Promise<void> {
   await Promise.all(moving.map((animation) => animation.finished));
 }
 
-/** Plays the animations once `element` is seen, `threshold` of it: until then each holds its first frame. */
+/** Plays the animations once `element` is seen as `how` says: until then each holds its first frame. */
 export async function onceSeen(
   element: Element,
-  threshold: number,
+  how: IntersectionObserverInit,
   moving: Animation[],
   signal: AbortSignal,
 ): Promise<void> {
   for (const animation of moving) animation.pause();
-  await seen(element, threshold, signal);
+  await seen(element, signal, how);
   for (const animation of moving) animation.play();
   await finished(moving);
+}
+
+/** Beats of the theme's stagger added at each new line of a sequence. */
+export const LINE_BEATS = 3;
+
+/** Parts in the order they come in, each with the line it stands on, given their place in the sequence: one beat
+    each, and LINE_BEATS more at each new line. */
+export function inSequence<Placed extends { line: number }>(
+  parts: readonly Placed[],
+): (Placed & { order: number })[] {
+  return parts.map((part, index) => ({ ...part, order: index + LINE_BEATS * part.line }));
 }
 
 /** When the one that comes `order`-th starts, in milliseconds: one stagger of the theme after the one before. */
@@ -94,13 +102,11 @@ export const riseOf = (order: number): KeyframeAnimationOptions => ({
   fill: "backwards",
 });
 
-/** A block of a section rises from a little lower as it comes in. */
+/** A block of a section rises from a little lower as it comes in, by a distance of the theme. */
 const COMES_IN: Keyframe[] = [
-  { opacity: 0, translate: "0 28px" },
+  { opacity: 0, translate: "0 var(--block-rise)" },
   { opacity: 1, translate: "0 0" },
 ];
-/** How much of a section is on the screen when its blocks start to rise. */
-const SECTION_SEEN = 0.12;
 
 /** A section below the first screen comes in as it enters the screen: its blocks, then the steps of its lists, rise one
     after the other. Shown as it ends, it is simply there. */
@@ -113,7 +119,11 @@ export function comingIn(section: HTMLElement): Part {
       const rising = [...blocks].map((block, order) =>
         animate(block, COMES_IN, riseOf(order), signal),
       );
-      return onceSeen(section, SECTION_SEEN, rising, signal);
+      // When its top passes a line of the window (theme.css), which any section reaches, however tall it is.
+      // A margin of an observer takes pixels or a part of the window, never a calculation: the line is drawn up from the
+      // bottom of the window by the theme's part.
+      const line = { rootMargin: `0px 0px -${distanceOf("--comes-in-above")} 0px` };
+      return onceSeen(section, line, rising, signal);
     },
     end() {},
   };

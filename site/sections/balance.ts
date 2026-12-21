@@ -1,26 +1,11 @@
 import type { Part } from "../arrival.ts";
-import { frames, seen } from "../dom.ts";
+import { seen, whileSeen } from "../dom.ts";
 import { COMMANDS, type Command, drawCube } from "../draw/cube.ts";
 import { draw, ink, set } from "../draw/svg.ts";
+import { wait } from "../lifetime.ts";
+import { BIG, type Group, memoryIn, SMALL } from "../measured.ts";
+import { MS_PER_SECOND } from "../motion.ts";
 
-interface Group {
-  cubes: number;
-  /** GB of each, on average. */
-  memory: number;
-  /** One on top of the other. */
-  rows: number;
-}
-
-/** Measured on 4,042 commands, for a hundred of them. */
-const BIG: Group[] = [
-  { cubes: 1, memory: 7.1, rows: 1 },
-  { cubes: 1, memory: 4.1, rows: 1 },
-  { cubes: 3, memory: 1.9, rows: 2 },
-];
-const SMALL: Group[] = [
-  { cubes: 11, memory: 0.83, rows: 3 },
-  { cubes: 84, memory: 0.09, rows: 7 },
-];
 const BIG_NAMES: Command[] = ["build", "tsc", "jest", "vitest", "eslint"];
 
 /** Units of the drawing. */
@@ -48,10 +33,37 @@ const FALLS_FOR = 420;
 const FALLS_FROM = 300;
 /** Degrees of the beam when everything is on one side. */
 const LEANS = 9;
-/** Degrees within which the beam is still: where it goes, and how far it moves in a frame. */
-const STILL = 0.01;
-/** How much of the drawing is on the screen when the commands start to fall. */
-const FALLS_WHEN_SEEN = 0;
+/** The needle turns this many times as far as the beam. */
+const NEEDLE_GAIN = 7;
+/**
+ * The beam is a spring, moved in this many steps a second: each step it is pulled by this part of
+ * the way to where it goes, and keeps this part of its speed. Stepped in time, it moves the same on any screen, and
+ * when it comes to rest is known in advance.
+ */
+const BEAM_STEPS_A_SECOND = 60;
+const BEAM_STEP = MS_PER_SECOND / BEAM_STEPS_A_SECOND;
+const BEAM_PULL = 0.02;
+const BEAM_KEEPS = 0.9;
+/** The beam is still within this many degrees of where it goes, moving less than this many degrees a step. */
+const STILL_LEAN = 0.01;
+const STILL_SPEED = 0.01;
+/** The commands start to fall as soon as any of the drawing is on the screen. */
+const FALLS_WHEN_SEEN = { threshold: 0 };
+
+/** The beam at a moment of its arrival: milliseconds since it began, its lean in degrees, and its speed in degrees a
+    step. */
+interface Beam {
+  time: number;
+  lean: number;
+  speed: number;
+}
+
+/** The beam one step later, pulled towards `wanted`, the lean it goes to at that time. */
+function stepOf({ time, lean, speed }: Beam, wanted: (time: number) => number): Beam {
+  const at = time + BEAM_STEP;
+  const next = (speed + (wanted(at) - lean) * BEAM_PULL) * BEAM_KEEPS;
+  return { time: at, lean: lean + next, speed: next };
+}
 
 interface Cube {
   node: SVGGElement;
@@ -62,7 +74,7 @@ interface Cube {
 /** A pile on a plate, its middle at 0 and its floor at 0. */
 function pile(
   plate: Element,
-  groups: Group[],
+  groups: readonly Group[],
   side: 0 | 1,
   nameOf: (i: number) => Command,
 ): Cube[] {
@@ -97,10 +109,10 @@ export function drawBalance(): { svg: SVGSVGElement; arrival: Part } {
   const floor = HEIGHT - 22;
   draw("ellipse", { cx: PIVOT.x, cy: floor + 8, rx: 190, ry: 11, fill: ink("glass") }, svg);
 
-  const beam = draw("g", {}, svg);
+  const beamShape = draw("g", {}, svg);
   const bar = { x: -ARM - 12, y: -9, width: 2 * ARM + 24, height: 18, rx: 9 };
-  draw("rect", { ...bar, y: -4, fill: ink("deep") }, beam);
-  draw("rect", { ...bar, fill: ink("water") }, beam);
+  draw("rect", { ...bar, y: -4, fill: ink("deep") }, beamShape);
+  draw("rect", { ...bar, fill: ink("water") }, beamShape);
 
   const { x, y } = PIVOT;
   const foot = `M${x - 34} ${y}H${x + 34}L${x + 92} ${floor - 14}Q${x + 96} ${floor} ${x + 80} ${floor}H${x - 80}Q${x - 96} ${floor} ${x - 92} ${floor - 14}Z`;
@@ -130,22 +142,32 @@ export function drawBalance(): { svg: SVGSVGElement; arrival: Part } {
     pile(five.plate, BIG, 0, (i) => BIG_NAMES[i] ?? "build"),
     pile(others.plate, SMALL, 1, anyCommand),
   ];
-  const half = loads.flat().reduce((sum, { memory }) => sum + memory, 0) / 2;
+  const half = (memoryIn(BIG) + memoryIn(SMALL)) / 2;
 
-  // It opens with empty plates and the beam level.
-  let time = 0;
-  let lean = 0;
-  let speed = 0;
-  const weightOn = (cubes: Cube[]) =>
+  const weightOn = (cubes: Cube[], time: number) =>
     cubes.reduce((sum, { memory, lands }) => sum + (lands <= time ? memory : 0), 0);
-  const wanted = () => {
+  /** Where the beam goes at a time: it leans by what each side weighs then. */
+  const wantedAt = (time: number) => {
     const [left = [], right = []] = loads;
-    return ((weightOn(right) - weightOn(left)) / half) * LEANS;
+    return ((weightOn(right, time) - weightOn(left, time)) / half) * LEANS;
   };
+  const lastLanding = Math.max(...loads.flat().map(({ lands }) => lands));
+  const still = ({ time, lean, speed }: Beam) =>
+    time > lastLanding &&
+    Math.abs(wantedAt(time) - lean) < STILL_LEAN &&
+    Math.abs(speed) < STILL_SPEED;
+  // It opens with empty plates and the beam level, and comes to rest at a time known in advance.
+  const opening: Beam = { time: 0, lean: 0, speed: 0 };
+  let rest = opening;
+  while (!still(rest)) rest = stepOf(rest, wantedAt);
+  let beam = opening;
 
-  function paint(): void {
-    set(beam, { transform: `translate(${x} ${y}) rotate(${lean.toFixed(3)})` });
-    set(needle, { transform: `translate(${x} ${y}) rotate(${(lean * 7).toFixed(2)})` });
+  /** Draws the beam as it stands, and the cubes as they fall at `time`: the time of the page, which the steps of the
+      beam follow within one step. */
+  function paint(time: number): void {
+    const { lean } = beam;
+    set(beamShape, { transform: `translate(${x} ${y}) rotate(${lean.toFixed(3)})` });
+    set(needle, { transform: `translate(${x} ${y}) rotate(${(lean * NEEDLE_GAIN).toFixed(2)})` });
     const drop = Math.sin((lean * Math.PI) / 180) * ARM;
     for (const { plate, way } of plates) {
       set(plate, { transform: `translate(${x + way * ARM} ${(PLATE + way * drop).toFixed(2)})` });
@@ -157,27 +179,29 @@ export function drawBalance(): { svg: SVGSVGElement; arrival: Part } {
     }
   }
 
-  const lastLanding = Math.max(...loads.flat().map(({ lands }) => lands));
-  const still = () => Math.abs(wanted() - lean) < STILL && Math.abs(speed) < STILL;
   return {
     svg,
     arrival: {
       async play(signal) {
-        paint();
-        await seen(svg, FALLS_WHEN_SEEN, signal);
-        await frames((elapsed) => {
-          time += elapsed;
-          speed = (speed + (wanted() - lean) * 0.02) * 0.9;
-          lean += speed;
-          paint();
-          return time > lastLanding && still();
-        }, signal);
+        paint(opening.time);
+        await seen(svg, signal, FALLS_WHEN_SEEN);
+        // The frames draw the steps the time has made; the arrival ends when the beam is at rest, by time alone.
+        let owed = 0;
+        whileSeen(
+          svg,
+          (elapsed) => {
+            owed += elapsed;
+            for (; owed >= BEAM_STEP; owed -= BEAM_STEP) beam = stepOf(beam, wantedAt);
+            paint(beam.time + owed);
+          },
+          signal,
+        );
+        await wait(rest.time, signal);
       },
       end() {
-        time = Number.POSITIVE_INFINITY;
-        lean = wanted();
-        speed = 0;
-        paint();
+        const ever = Number.POSITIVE_INFINITY;
+        beam = { time: ever, lean: wantedAt(ever), speed: 0 };
+        paint(ever);
       },
     },
   };

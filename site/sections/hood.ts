@@ -1,5 +1,5 @@
 import { capacityOf } from "../../src/domain/machine.ts";
-import { find, heading, make, whileSeen } from "../dom.ts";
+import { find, heading, make, whileSeen, writeText } from "../dom.ts";
 import { drawCube, hueOf, MEMORY, poseOf } from "../draw/cube.ts";
 import { draw, ink, set } from "../draw/svg.ts";
 import type { Rendering } from "../lifetime.ts";
@@ -53,12 +53,15 @@ export function showHood(words: Words, rendering: Rendering): void {
     if (oneWay !== path) set(line, { "marker-start": "url(#head)" });
     const number = draw("g", { class: "number", transform: `translate(${x} ${y})` }, group);
     draw("circle", { r: 14 }, number);
-    draw("text", { y: 5, "text-anchor": "middle", "font-size": 15 }, number).textContent = String(
-      index + 1,
+    writeText(
+      draw("text", { y: 5, "text-anchor": "middle", "font-size": 15 }, number),
+      String(index + 1),
     );
     const label = steps[index]?.[0] ?? "";
-    draw("text", { x: x + 23, y: y + 5, "font-size": 15, fill: ink("ink") }, group).textContent =
-      label;
+    writeText(
+      draw("text", { x: x + 23, y: y + 5, "font-size": 15, fill: ink("ink") }, group),
+      label,
+    );
     group.addEventListener("click", () => go(index));
     return group;
   });
@@ -214,17 +217,17 @@ function block(
   draw("path", { d, "stroke-width": 6.5, ...shine }, svg);
   const middle = { x: x + width / 2, y: y + height / 2 + size / 3, "text-anchor": "middle" };
   const label = { ...middle, "font-size": size, fill: ink("on-cube"), class: "block" };
-  draw("text", label, svg).textContent = name;
+  writeText(draw("text", label, svg), name);
 }
 
 function write(svg: Element, x: number, y: number, words: string, size: number, hue: string): void {
   const note = size < 16 ? { class: "note" } : {};
   const text = { x, y, "text-anchor": "middle", "font-size": size, fill: ink(hue), ...note };
-  draw("text", text, svg).textContent = words;
+  writeText(draw("text", text, svg), words);
 }
 
 /** What a terminal or a file shows, from the left. */
 function code(svg: Element, x: number, y: number, words: string, size: number, hue: string): void {
   const text = { x, y, "font-size": size, fill: ink(hue), class: "code" };
-  draw("text", text, svg).textContent = words;
+  writeText(draw("text", text, svg), words);
 }

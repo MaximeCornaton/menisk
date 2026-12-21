@@ -1,6 +1,7 @@
 import { make, whileSeen } from "../dom.ts";
+import { onEnd } from "../lifetime.ts";
 import { MS_PER_SECOND } from "../motion.ts";
-import { positionOf } from "../reel.ts";
+import type { Reel } from "../reel.ts";
 import { FAR_PHASE, type LevelAt, swellAt, under } from "./water.ts";
 
 /** A swell of the water of a word is this part of the word long, and turns by one radian in this many milliseconds. */
@@ -16,7 +17,7 @@ const MOST_WAVES = 0.12;
 const WAVES_FROM_SPEED = 0.9;
 const WAVES_CALM_IN = 0.55;
 /** Below this, the waves are back at rest. */
-const AT_REST = 0.001;
+export const AT_REST = 0.001;
 /** What the level is measured on: the digits, 0 at their foot and 1 at their top. */
 const DIGITS = "0123456789";
 
@@ -25,25 +26,24 @@ const DIGITS = "0123456789";
 export type Drawing = (level: number, waves: number, time: number) => void;
 
 /** Where the digits of a word stand in its box, measured on its font: their foot (the baseline) and their top. */
-function digitsOf(word: HTMLElement): { foot: number; top: number } {
-  const style = getComputedStyle(word);
+function digitsOf(font: string, boxHeight: number): { foot: number; top: number } {
   const ruler = document.createElement("canvas").getContext("2d");
   if (!ruler) throw new Error("this browser cannot measure text");
-  ruler.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  ruler.font = font;
   const {
     fontBoundingBoxAscent: ascent,
     fontBoundingBoxDescent: descent,
     actualBoundingBoxAscent: height,
   } = ruler.measureText(DIGITS);
   // A line holds the box of its font in its middle; the baseline is that far down the box.
-  const foot = (word.clientHeight - ascent - descent) / 2 + ascent;
+  const foot = (boxHeight - ascent - descent) / 2 + ascent;
   return { foot, top: foot - height };
 }
 
 /**
  * A word full of water, drawn like the water of the page (draw/water.ts). Its own text is the dry part; two copies of
  * it, in the colours of the water and hidden from readers, are cut to the shape of the swells, the far one behind. It
- * is measured on its font, again whenever its size changes, as long as `life` lasts.
+ * is measured on its font when its size changes, never when it is drawn, as long as `life` lasts.
  */
 export function drawLiquid(word: HTMLElement, life: AbortSignal): Drawing {
   const text = word.textContent;
@@ -56,16 +56,16 @@ export function drawLiquid(word: HTMLElement, life: AbortSignal): Drawing {
   const near = copyOf("span.wet.near");
   word.classList.add("liquid");
   word.append(far, near);
-  let digits = { foot: 0, top: 0 };
+  let box = { width: 0, height: 0, foot: 0, top: 0 };
   // Dry and calm until the first drawing; drawn again as it was when the word changes size.
   let drawn: Parameters<Drawing> = [0, 0, 0];
   const paint: Drawing = (...now) => {
     drawn = now;
     const [level, waves, time] = now;
-    const { clientWidth: width, clientHeight: height } = word;
-    const depth = digits.foot - digits.top;
+    const { width, height, foot, top } = box;
+    const depth = foot - top;
     const length = width * SWELL_LENGTH;
-    const at = digits.foot - depth * level;
+    const at = foot - depth * level;
     const surface =
       (lift: number, way: number, phase: number, high: number): LevelAt =>
       (x) =>
@@ -75,12 +75,19 @@ export function drawLiquid(word: HTMLElement, life: AbortSignal): Drawing {
     cut(far, surface(depth * FAR_LIFT, -1, FAR_PHASE, depth * waves * FAR_WAVES));
     cut(near, surface(0, 1, 0, depth * waves));
   };
+  // The one place that reads the page: when the word changes size (its font has come, the window has changed).
   const sized = new ResizeObserver(() => {
-    digits = digitsOf(word);
+    const { fontStyle, fontWeight, fontSize, fontFamily } = getComputedStyle(word);
+    const { clientWidth: width, clientHeight: height } = word;
+    box = {
+      width,
+      height,
+      ...digitsOf(`${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`, height),
+    };
     paint(...drawn);
   });
   sized.observe(word);
-  life.addEventListener("abort", () => sized.disconnect(), { once: true });
+  onEnd(life, () => sized.disconnect());
   return paint;
 }
 
@@ -108,37 +115,59 @@ function between([fromAt, fromLevel]: Mark, [toAt, toLevel]: Mark, position: num
   return fromLevel * (1 - part) + toLevel * part;
 }
 
+/** The water of a reel between two frames: its level, and the energy of its waves. */
+export interface Water {
+  level: number;
+  energy: number;
+}
+
+/** The water one frame later, `seconds` after the last: at its new level, its waves grown by how far the level moved
+    and calmed by the time gone. */
+export function flow({ level, energy }: Water, next: number, seconds: number): Water {
+  return {
+    level: next,
+    energy: energy * Math.exp(-seconds / WAVES_CALM_IN) + Math.abs(next - level) * WAVES_FROM_SPEED,
+  };
+}
+
+/** Milliseconds until waves of this energy are back at rest, if the level stays. */
+export function calmIn(energy: number): number {
+  return Math.max(0, WAVES_CALM_IN * Math.log(energy / AT_REST)) * MS_PER_SECOND;
+}
+
+/** The values of a reel drawn on a frame: those that can show in its window, within one place of where it stands. */
+const IN_SIGHT = 1;
+
 /**
  * One body of water seen through every value of a reel. Its level is the reel's position read through `levelAt`, so
  * the water rises only while the reel turns; its waves grow with the speed of the level, then calm down. It is drawn at
- * once, then on each frame the reel is seen, as long as `life` lasts. Tells whether its waves are back at rest.
+ * once, then on each frame the reel is seen, as long as `life` lasts. Tells how long until its waves are at rest, from
+ * time alone: whoever waits for the calm needs no frame drawn.
  */
 export function flood(
-  roll: HTMLElement,
+  reel: Reel,
   drawings: Drawing[],
   levelAt: (position: number) => number,
   life: AbortSignal,
-): { atRest: () => boolean } {
-  let level = levelAt(positionOf(roll));
-  let energy = 0;
-  const draw = () => {
-    const waves = CALM_WAVES + Math.min(MOST_WAVES, energy);
-    // The time of the page, not of this water: another water drawn in its place goes on with the same swells.
-    const time = performance.now();
-    for (const drawing of drawings) drawing(level, waves, time);
+): { calmIn: () => number } {
+  let water: Water = { level: levelAt(reel.position()), energy: 0 };
+  let drawnAt = performance.now();
+  const draw = (position: number) => {
+    const waves = CALM_WAVES + Math.min(MOST_WAVES, water.energy);
+    for (const [place, drawing] of drawings.entries())
+      if (Math.abs(place - position) <= IN_SIGHT) drawing(water.level, waves, drawnAt);
   };
-  draw();
+  draw(reel.position());
   whileSeen(
-    roll,
+    reel.roll,
     (elapsed) => {
-      const next = levelAt(positionOf(roll));
-      const seconds = elapsed / MS_PER_SECOND;
-      energy =
-        energy * Math.exp(-seconds / WAVES_CALM_IN) + Math.abs(next - level) * WAVES_FROM_SPEED;
-      level = next;
-      draw();
+      const position = reel.position();
+      water = flow(water, levelAt(position), elapsed / MS_PER_SECOND);
+      // The time of the page, not of this water: another water drawn in its place goes on with the same swells.
+      drawnAt = performance.now();
+      draw(position);
     },
     life,
   );
-  return { atRest: () => energy < AT_REST };
+  return { calmIn: () => Math.max(0, calmIn(water.energy) - (performance.now() - drawnAt)) };
 }

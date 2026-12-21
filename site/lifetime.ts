@@ -23,17 +23,22 @@ export function newRendering(): Rendering {
   return { life: current.signal, first };
 }
 
+/**
+ * Does `act` when `life` ends, or at once if it has ended: what a drawing starts is undone either way, even when it was
+ * started too late. The one place of the site that listens for the end of a life.
+ */
+export function onEnd(life: AbortSignal, act: () => void): void {
+  if (life.aborted) act();
+  else life.addEventListener("abort", act, { once: true });
+}
+
 /** Resolves after `ms` milliseconds; rejects when `life` ends first. */
 export function wait(ms: number, life: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(resolve, ms);
-    life.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        reject(life.reason);
-      },
-      { once: true },
-    );
+    onEnd(life, () => {
+      clearTimeout(timer);
+      reject(life.reason);
+    });
   });
 }

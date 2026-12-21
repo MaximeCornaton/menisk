@@ -1,9 +1,17 @@
-import { animate, arrive, cameFromOutside, finished, riseOf, startOf } from "../arrival.ts";
-import { find, frames, make } from "../dom.ts";
+import {
+  animate,
+  arrive,
+  cameFromOutside,
+  finished,
+  inSequence,
+  riseOf,
+  startOf,
+} from "../arrival.ts";
+import { find, make } from "../dom.ts";
 import { drawLiquid, flood, levelAlong, type Mark } from "../draw/liquid.ts";
 import { page, type Rendering, wait } from "../lifetime.ts";
 import { easeOf, timeOf } from "../motion.ts";
-import { fillReel, turn } from "../reel.ts";
+import { fillReel } from "../reel.ts";
 import { drawScene } from "../scene/scene.ts";
 import { AGENT_NAMES, type Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
@@ -25,21 +33,22 @@ const SPIN = Array.from({ length: SPIN_ROUNDS }, () => [LAST, ...LATER.slice(0, 
 const ON_THE_REEL = [...SPIN, ...AMOUNTS];
 /** Where an amount stands on the reel, past the spin (which shows the same amounts on the way). */
 const placeOf = (amount: (typeof AMOUNTS)[number]): number => ON_THE_REEL.lastIndexOf(amount);
-/** Beats of the theme's stagger added at each new line of the hero: its title, then each block after it. */
-const LINE_BEATS = 3;
 /** Spaces a line may break on; a no-break space is not one of them. */
 const BREAKS = /([ \t\n]+)/;
 /** The start of a text, up to the first space a line may break on. */
 const GLUED = /^[^ \t\n]*/;
 
-/** A word of the title, and each block after it, rises into place; the agents fall in and land with a bounce. */
+/** A word of the title, and each block after it, rises into place; the agents fall in and land with a bounce. The
+    distances and angles are the theme's. */
 const RISE: Keyframe[] = [
-  { opacity: 0, translate: "0 0.45em" },
+  { opacity: 0, translate: "0 var(--word-rise)" },
   { opacity: 1, translate: "0 0" },
 ];
+/** Of the time of their fall, the part after which the agents have landed and settle back. */
+const LANDED = 0.6;
 const DROP: Keyframe[] = [
-  { opacity: 0, translate: "0 -0.7em", rotate: "-5deg" },
-  { opacity: 1, translate: "0 0.06em", rotate: "2deg", offset: 0.6 },
+  { opacity: 0, translate: "0 var(--drop-from)", rotate: "var(--drop-tilt)" },
+  { opacity: 1, translate: "0 var(--drop-past)", rotate: "var(--drop-tilt-back)", offset: LANDED },
   { opacity: 1, translate: "0 0", rotate: "0deg" },
 ];
 
@@ -88,11 +97,11 @@ export function showHero(words: Words, rendering: Rendering): void {
   });
   const blocks = [make("p", ...marked), command, supports(words)];
   find("promise").replaceChildren(make("h1", ...nodes), ...blocks);
-  // One sequence for the whole hero: one beat per part, and a longer gap at each new line, each block being one.
+  // One sequence for the whole hero: the words of the title, then each block, on a line of its own.
   const lined = [...placed, ...blocks.map((element, index) => ({ element, line: lines + index }))];
-  const sequence = lined.map(({ element, line }, index) => ({
+  const sequence = inSequence(lined).map(({ element, order }) => ({
     element,
-    order: index + LINE_BEATS * line,
+    order,
     keyframes: element === agents ? DROP : RISE,
   }));
   const amountRises = sequence.find(({ element }) => element === amount);
@@ -103,9 +112,9 @@ export function showHero(words: Words, rendering: Rendering): void {
       play: (signal) => play(parts, signal),
       end: () => {
         const { box, word } = shown(LAST.memory);
-        fillReel(roll, [box]);
+        const reel = fillReel(roll, [box]);
         const still = levelAlong([0, LAST.level]);
-        flood(roll, [drawLiquid(word, rendering.life)], still, rendering.life);
+        flood(reel, [drawLiquid(word, rendering.life)], still, rendering.life);
       },
     },
     rendering,
@@ -125,14 +134,19 @@ async function play(title: Title, signal: AbortSignal): Promise<void> {
     animate(element, keyframes, riseOf(order), signal),
   );
   const values = ON_THE_REEL.map(({ memory }) => shown(memory));
-  fillReel(
-    roll,
-    values.map(({ box }) => box),
-  );
+  const boxes = values.map(({ box }) => box);
+  const reel = fillReel(roll, boxes);
+  // A reader of the page hears the amount the reel stands on, never the ones it passes.
+  const standsOn = (place: number) => {
+    for (const [each, box] of boxes.entries())
+      if (each === place) box.removeAttribute("aria-hidden");
+      else box.setAttribute("aria-hidden", "true");
+  };
+  standsOn(0);
   // Empty where the reel starts, then each amount's own level the moment the reel stands on it.
   const landings = AMOUNTS.map((amount): Mark => [placeOf(amount), amount.level]);
   const water = flood(
-    roll,
+    reel,
     values.map(({ word }) => drawLiquid(word, signal)),
     levelAlong([0, EMPTY], ...landings),
     signal,
@@ -142,14 +156,17 @@ async function play(title: Title, signal: AbortSignal): Promise<void> {
     duration: timeOf("--spin-time"),
     easing: easeOf("--spin-ease"),
   };
-  await finished([turn(roll, placeOf(FIRST), spins, signal)]);
+  await finished([reel.turn(placeOf(FIRST), spins, signal)]);
+  standsOn(placeOf(FIRST));
   const turns = { duration: timeOf("--roll-time"), easing: easeOf("--rise-ease") };
   for (const amount of LATER) {
     await wait(timeOf("--roll-beat"), signal);
-    await finished([turn(roll, placeOf(amount), turns, signal)]);
+    await finished([reel.turn(placeOf(amount), turns, signal)]);
+    standsOn(placeOf(amount));
   }
   await finished(rising);
-  await frames(water.atRest, signal);
+  // The waves calm down by time: off the screen, where no frame is drawn, the arrival still ends.
+  await wait(water.calmIn(), signal);
 }
 
 /** Each word of the title in its own box, with the line it stands on, so that they can come in one after the other. */

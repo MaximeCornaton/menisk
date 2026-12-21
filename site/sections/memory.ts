@@ -1,16 +1,14 @@
 import type { Hardware } from "../../src/domain/machine.ts";
 import { arrive } from "../arrival.ts";
-import { find, heading, make, offer, whileSeen } from "../dom.ts";
+import { find, heading, make, offer, whileSeen, writeText } from "../dom.ts";
 import { hueOf } from "../draw/cube.ts";
 import type { Rendering } from "../lifetime.ts";
+import { BIG, cubesIn, SHARE_OF_BIG, SMALL } from "../measured.ts";
 import type { Job } from "../queue.ts";
 import { simulate, type Work } from "../simulation.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
 import { drawBalance } from "./balance.ts";
-
-/** Of the memory, measured with the hundred commands of the balance. */
-const PART_OF_BIG = 0.51;
 
 const KNOWN: Hardware[] = [
   { memory: 8, cores: 8 },
@@ -56,7 +54,11 @@ export function showMemory(words: Words, rendering: Rendering): void {
       make(
         "div.balance",
         balance.svg,
-        make("div.sides", side(5, big, PART_OF_BIG), side(95, few, 1 - PART_OF_BIG)),
+        make(
+          "div.sides",
+          side(cubesIn(BIG), big, SHARE_OF_BIG),
+          side(cubesIn(SMALL), few, 1 - SHARE_OF_BIG),
+        ),
       ),
       picker,
       machine,
@@ -101,7 +103,8 @@ function run(hardware: Hardware, words: Words, box: HTMLElement): (elapsed: numb
     const running = jobsThat("running").sort((a, b) => a.id - b.id);
     const waiting = jobsThat("waiting").length;
     fill(jobs, parts, running, large.memory);
-    now.textContent = `${text.run(running.length)}, ${text.wait(waiting)}.`;
+    const said = `${text.run(running.length)}, ${text.wait(waiting)}.`;
+    writeText(now, said);
   };
   paint();
   return (elapsed) => {
@@ -130,9 +133,13 @@ function fill(
     if (still.has(id)) continue;
     parts.delete(id);
     part.classList.add("ended");
-    // It goes once its closing (page.css) is over, however long the theme makes it.
-    const closing = part.getAnimations().map(({ finished }) => finished);
-    void Promise.allSettled(closing).then(() => part.remove());
+    // It goes once its closing (page.css, `.jobs .ended`) is over, however long the theme makes it: told by the page,
+    // never asked of it. These frames run only for who accepts movement, so the closing always moves.
+    const gone = (event: TransitionEvent) => {
+      if (event.target === part) part.remove();
+    };
+    part.addEventListener("transitionend", gone);
+    part.addEventListener("transitioncancel", gone);
   }
 }
 

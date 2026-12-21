@@ -15,8 +15,11 @@ export const TIMES = [
   "--print-beat",
 ] as const;
 export const EASES = ["--rise-ease", "--spin-ease"] as const;
+/** The distances of the theme that code reads as values. Keyframes do not: they name the token, `var(--...)`. */
+export const DISTANCES = ["--comes-in-above"] as const;
 export type Time = (typeof TIMES)[number];
 export type Ease = (typeof EASES)[number];
+export type Distance = (typeof DISTANCES)[number];
 
 /** The position of a reel, which page.css registers (at rest: 0, its first value) and code turns, and the place of
     each value in it (site/reel.ts). */
@@ -67,6 +70,11 @@ export function timeOf(token: Time): number {
   const value = theme(token);
   const amount = Number.parseFloat(value);
   return value.endsWith("ms") ? amount : amount * MS_PER_SECOND;
+}
+
+/** A distance of the theme, as written there, for what cannot read the theme itself (the margin of an observer). */
+export function distanceOf(token: Distance): string {
+  return theme(token);
 }
 
 /** An easing of the theme, as the animations of code take it. */

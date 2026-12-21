@@ -4,7 +4,9 @@ import { en } from "./en.ts";
 import { fr } from "./fr.ts";
 
 export type Text = typeof en;
-export type Language = "en" | "fr";
+/** The languages of the site, in the order they are offered. */
+export const SPOKEN = ["en", "fr"] as const;
+export type Language = (typeof SPOKEN)[number];
 
 /** Everything a section needs to speak: the text, and numbers written the way the language does. */
 export interface Words extends Text {
@@ -12,6 +14,8 @@ export interface Words extends Text {
   /** One decimal, unless the amount needs two to say something. */
   gigabytes: (amount: number, decimals?: number) => string;
   percent: (part: number) => string;
+  /** A count, its thousands kept together on one line. */
+  count: (amount: number) => string;
 }
 
 const TEXTS: Record<Language, Text> = { en, fr };
@@ -23,6 +27,7 @@ export const LANGUAGES: Record<Language, string> = { en: "English", fr: "França
 
 export function wordsIn(language: Language): Words {
   const percent = new Intl.NumberFormat(language, { style: "percent" });
+  const count = new Intl.NumberFormat(language);
   return {
     ...TEXTS[language],
     language,
@@ -31,6 +36,8 @@ export function wordsIn(language: Language): Words {
         .toLocaleString(language, { style: "unit", unit: "gigabyte", maximumFractionDigits })
         .replace(/\s/, "\u00a0"),
     percent: (part) => percent.format(part),
+    // The space between thousands is the no-break space of the rest of the text.
+    count: (amount) => count.format(amount).replaceAll(/\s/g, "\u00a0"),
   };
 }
 
