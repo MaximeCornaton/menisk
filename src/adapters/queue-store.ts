@@ -556,7 +556,7 @@ export function pastRunsOf(
   db: Database,
   task: string,
   /** How the runs are read, so that what a system says of a deleted file can be said to it on any system. */
-  readFrom: typeof runsOf = runsOf,
+  readFrom: typeof storedRunsOf = storedRunsOf,
 ): Run[] {
   try {
     return readFrom(db, task);
@@ -587,7 +587,7 @@ function hasRuns(db: Database): boolean {
   );
 }
 
-function runsOf(db: Database, task: string): Run[] {
+function storedRunsOf(db: Database, task: string): Run[] {
   return hasRuns(db) ? runsIn(db, task) : [];
 }
 
