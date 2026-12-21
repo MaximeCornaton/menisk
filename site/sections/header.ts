@@ -1,5 +1,6 @@
 import { find, make, readingLine, whenScrolled } from "../dom.ts";
 import { menu } from "../menu.ts";
+import { lessMotion } from "../motion.ts";
 import type { Words } from "../text/words.ts";
 
 /** The way to the folder that holds the home page: the docs pages say it, the home page is there. */
@@ -32,7 +33,7 @@ function backToTop(): void {
       event.preventDefault();
       scrollTo({
         top: 0,
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        behavior: lessMotion().matches ? "auto" : "smooth",
       });
       clean();
     };

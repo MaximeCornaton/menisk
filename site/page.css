@@ -314,25 +314,22 @@ nav a:focus-visible {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  /* A word moves only in a box of its own; the blocks after the title are boxes already */
+  .arriving .rise {
+    display: inline-block;
+  }
   .arriving .rise,
   .arriving > :not(h1) {
-    display: inline-block;
     animation: rise var(--rise-time) var(--rise-ease) both;
     animation-delay: calc(var(--i) * var(--stagger));
-  }
-  .arriving > :not(h1) {
-    display: revert;
-  }
-  .arriving > .command {
-    display: flex;
   }
   .arriving .agents-word {
     animation-name: drop;
   }
-  /* The water rises on the curve the number counts up on (countUp in sections/hero.ts) */
+  /* The water fills the first amount; its number reads the level (countUp in sections/hero.ts) */
   .arriving .fills {
     animation:
-      fill-up var(--fill-time) cubic-bezier(0.5, 1, 0.89, 1) both calc(var(--i) * var(--stagger)),
+      fill-up var(--fill-time) var(--fill-ease) both calc(var(--i) * var(--stagger)),
       drift 9s linear infinite;
   }
 }

@@ -1,5 +1,5 @@
 import { find, make } from "../dom.ts";
-import { calm, easeOf, timeOf } from "../motion.ts";
+import { easeOf, lessMotion, timeOf } from "../motion.ts";
 import { playScene } from "../scene/scene.ts";
 import { AGENT_NAMES, type Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
@@ -8,6 +8,8 @@ import { showCommand } from "./command.ts";
 /** The amounts the title climbs through as it comes in: the first fills, the others roll in, the last stays. */
 const AMOUNTS = [8, 16, 32, 64] as const;
 const [FIRST, , , LAST] = AMOUNTS;
+/** Beats of the theme's stagger between the last word of the title and the next block, and between blocks. */
+const PAUSE = 2;
 /** Spaces a line may break on; a no-break space is not one of them. */
 const BREAKS = /([ \t\n]+)/;
 /** The start of a text, up to the first space a line may break on. */
@@ -46,16 +48,11 @@ export function showHero(words: Words): void {
   promise.replaceChildren(heading, make("p", ...marked), command, supports(words));
   if (!arrives) return;
   promise.classList.add("arriving");
-  // What follows the title comes in after its last word.
-  const words_ = heading.querySelectorAll(".rise").length;
-  for (const [index, element] of [...promise.children].slice(1).entries())
-    (element as HTMLElement).style.setProperty("--i", String(words_ + 2 + index * 2));
-  countUp(
-    water,
-    FIRST,
-    words.gigabytes,
-    Number(amount.style.getPropertyValue("--i")) * timeOf("--stagger"),
-  ).then(() => climb(roll, shown));
+  // What follows the title comes in after its last word, one block after the other.
+  const lastWord = heading.querySelectorAll(".rise").length - 1;
+  for (const [index, block] of promise.querySelectorAll<HTMLElement>(":scope > :not(h1)").entries())
+    block.style.setProperty("--i", String(lastWord + PAUSE * (index + 1)));
+  countUp(water, FIRST, words.gigabytes).then(() => climb(roll, shown));
 }
 
 /** Once the first amount has filled, the others roll in one after the other, each from below; the last one stays. */
@@ -95,25 +92,23 @@ function oneByOne(...parts: (string | HTMLElement)[]): Node[] {
   );
 }
 
-/** The amount counts up while the water rises in it. */
-function countUp(
-  water: Element,
-  memory: number,
-  gigabytes: Words["gigabytes"],
-  after: number,
-): Promise<void> {
-  const last = water.textContent;
-  const lasts = timeOf("--fill-time");
-  const started = performance.now() + after;
-  return new Promise((done) => {
-    const step = (now: number) => {
-      const part = Math.max(0, Math.min(1, (now - started) / lasts));
-      const eased = 1 - (1 - part) ** 2;
-      water.textContent = part < 1 ? gigabytes(Math.max(1, Math.round(memory * eased)), 0) : last;
-      if (part < 1) requestAnimationFrame(step);
-      else done();
-    };
+/** The amount counts up with the water that fills it: the number reads the level, so the two cannot part. */
+function countUp(water: Element, memory: number, gigabytes: Words["gigabytes"]): Promise<void> {
+  const filling = water
+    .getAnimations()
+    .find((animation) => animation instanceof CSSAnimation && animation.animationName === FILLS);
+  if (!filling) return Promise.resolve();
+  let counting = true;
+  const step = () => {
+    if (!counting) return;
+    const level = Number.parseFloat(getComputedStyle(water).getPropertyValue("--fill")) || 0;
+    water.textContent = gigabytes(Math.max(1, Math.round(memory * level)), 0);
     requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+  return filling.finished.then(() => {
+    counting = false;
+    water.textContent = gigabytes(memory);
   });
 }
 
@@ -131,6 +126,8 @@ function supports(words: Words): HTMLElement {
   return make("p.small", ...agents, today, make("br"), once);
 }
 
+/** The keyframes that fill the first amount as the title comes in (page.css). */
+const FILLS = "fill-up";
 /** Who comes from another page of the site, or asked for less movement, finds the glass as it lives. */
-const arrives: boolean = !document.referrer.startsWith(location.origin) && !calm();
+const arrives: boolean = !document.referrer.startsWith(location.origin) && !lessMotion().matches;
 const readIn = playScene(find("scene"), VISITOR.memory, arrives);

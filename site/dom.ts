@@ -1,3 +1,4 @@
+import { lessMotion } from "./motion.ts";
 /** An element of the page that index.html promises. */
 export function find(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -55,12 +56,11 @@ export function offer(
 
 /** Calls `frame` while the element is on the screen and the reader accepts movement. */
 export function whileSeen(element: Element, frame: (elapsed: number) => void): void {
-  const calm = matchMedia("(prefers-reduced-motion: reduce)");
   let seen = false;
   let asked = 0;
   let last = 0;
   const ask = () => {
-    if (!asked && seen && !calm.matches) asked = requestAnimationFrame(run);
+    if (!asked && seen && !lessMotion().matches) asked = requestAnimationFrame(run);
   };
   const run = (time: number) => {
     asked = 0;
@@ -69,7 +69,7 @@ export function whileSeen(element: Element, frame: (elapsed: number) => void): v
     last = time;
     ask();
   };
-  calm.addEventListener("change", ask);
+  lessMotion().addEventListener("change", ask);
   new IntersectionObserver(([entry]) => {
     seen = entry?.isIntersecting ?? false;
     last = performance.now();

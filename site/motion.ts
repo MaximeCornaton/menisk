@@ -5,8 +5,13 @@ export type Ease = "--rise-ease";
 const theme = (token: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(token).trim();
 
-/** Whether the reader asked for less movement: nothing then moves on its own. */
-export const calm = (): boolean => matchMedia("(prefers-reduced-motion: reduce)").matches;
+let asked: MediaQueryList | undefined;
+/** Whether the reader asked for less movement, read here only: nothing then moves on its own. Asked on first use, so
+    that a module can be loaded where there is no browser (the tests). */
+export function lessMotion(): MediaQueryList {
+  asked ??= matchMedia("(prefers-reduced-motion: reduce)");
+  return asked;
+}
 
 /** A time of the theme in milliseconds: 0 when the reader asked for less movement. */
 export function timeOf(token: Time): number {

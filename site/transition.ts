@@ -1,3 +1,4 @@
+import { lessMotion } from "./motion.ts";
 import { pageOf } from "./pages.ts";
 
 /**
@@ -20,7 +21,6 @@ interface Options {
   from?: Element;
 }
 
-const quiet = matchMedia("(prefers-reduced-motion: reduce)");
 /** The kinds that are made at once, whatever the browser can do: the scroll still follows what was pressed. */
 export const INSTANT: readonly Kind[] = ["language"];
 let current = 0;
@@ -28,7 +28,7 @@ let current = 0;
 /** Makes `update` happen as a change of `kind`. Resolves when it has been made and its motion is over. */
 export async function change(kind: Kind, update: () => void, options: Options = {}): Promise<void> {
   const root = document.documentElement;
-  if (!document.startViewTransition || quiet.matches || INSTANT.includes(kind)) {
+  if (!document.startViewTransition || lessMotion().matches || INSTANT.includes(kind)) {
     inPlace(update, options.from)();
     return;
   }
