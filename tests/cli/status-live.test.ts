@@ -22,13 +22,17 @@ beforeEach(() => {
 });
 afterEach(() => machine.stop());
 
+/**
+ * The state `ps` gives of a process, empty when there is none. A process that ended and that nothing has reaped yet
+ * is a zombie ("Z"): it is still there for `kill(pid, 0)`, as in a container whose first process reaps nothing.
+ */
+const stateOf = (pid: number) =>
+  Bun.spawnSync(["ps", "-o", "stat=", "-p", String(pid)])
+    .stdout.toString()
+    .trim();
 const alive = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
+  const state = stateOf(pid);
+  return state !== "" && !state.startsWith("Z");
 };
 
 /** What the terminal program writes, as it comes, and the way to type on it. */
@@ -197,10 +201,7 @@ const SLOW = 1.2;
 const SLOWER = 1.5;
 
 /** Whether the process is stopped, as Ctrl-Z leaves it. */
-const stopped = (pid: number) =>
-  Bun.spawnSync(["ps", "-o", "stat=", "-p", String(pid)])
-    .stdout.toString()
-    .startsWith("T");
+const stopped = (pid: number) => stateOf(pid).startsWith("T");
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output", () => {
   /** A screen on a terminal that never takes output again, and its process. */
