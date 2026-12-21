@@ -4,6 +4,7 @@ import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
 import { forAgent } from "../../src/cli/terminal/terminal.ts";
 import { duration, money, size } from "../../src/cli/terminal/values.ts";
 import { cells, head, tail } from "../../src/cli/terminal/width.ts";
+import { capacityOf } from "../../src/domain/machine.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { busy, DOCS, job, names } from "./fixtures.ts";
 import { MAIN } from "./machine.ts";
@@ -138,6 +139,14 @@ describe("a job whose memory is not known", () => {
     expect(shown).toContain("0.0GB used, 1 unknown, of");
     expect(shown).toMatch(/running\t[^\t]*\t\?\t/);
   });
+});
+
+test("an idle small lane says the count and the memory the machine gives it", () => {
+  const idle = { ...busy, lanes: busy.lanes.map((l) => ({ ...l, running: [], waiting: [] })) };
+  const lane = (memory: number) =>
+    piped(statusDoc({ ...idle, capacity: capacityOf({ memory, cores: 4 }) }, names));
+  expect(lane(4)).toContain("Small jobs: up to 4 at once, 0.8GB together");
+  expect(lane(16)).toContain("Small jobs: up to 4 at once, 3.0GB together");
 });
 
 describe("--json is for the commands that have data", () => {

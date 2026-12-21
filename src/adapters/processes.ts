@@ -4,7 +4,7 @@ import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
-import { climb, signalTo, unlisted } from "./stop.ts";
+import { cannotList, climb, signalTo } from "./stop.ts";
 import { system } from "./system.ts";
 
 const BYTES_PER_GB = 1024 ** 3;
@@ -179,7 +179,7 @@ export async function stopHeld(
       return processes();
     } catch (error) {
       if (!(error instanceof NoAnswer)) throw error;
-      if (!said) say(unlisted(error, "its command"));
+      if (!said) say(cannotList(error, "its command"));
       said = true;
       return [];
     }

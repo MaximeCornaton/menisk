@@ -1,10 +1,12 @@
+import { capacityOf } from "../../src/domain/machine.ts";
 import { find, heading, make, whileSeen } from "../dom.ts";
-import { drawCube, poseOf } from "../draw/cube.ts";
+import { drawCube, hueOf, MEMORY, poseOf } from "../draw/cube.ts";
 import { draw, ink, set } from "../draw/svg.ts";
 import type { Words } from "../text/words.ts";
+import { VISITOR } from "../visitor.ts";
 
 const WIDTH = 1180;
-const HEIGHT = 690;
+const HEIGHT = 720;
 /** Milliseconds on each step, and the part of them in which something moves. */
 const STAYS = 3200;
 const MOVES = 0.5;
@@ -23,7 +25,7 @@ const STEPS: Step[] = [
   { path: "M246 148H476", at: [288, 118], carries: "command" },
   { path: "M476 196H246", at: [288, 226], carries: "command" },
   { path: "M246 360H476", at: [288, 326], carries: "command" },
-  { path: "M562 520V600V520", at: [346, 566], carries: "fact" },
+  { path: "M562 520V600V520", at: [346, 560], carries: "fact" },
   { path: "M1040 218V266H650V302", at: [780, 242], carries: "fact" },
   { path: "M748 372H938", at: [780, 342], carries: "command" },
   { path: "M938 468H748", at: [780, 498], carries: "fact" },
@@ -33,11 +35,6 @@ const STEPS: Step[] = [
 
 /** A path that goes down and comes back up. */
 const BACK_AND_FORTH = /^(M\d+ \d+V\d+)V\d+$/;
-
-type Look = { fill: string; edge: string; ink?: string; soft?: string };
-const PAPER: Look = { fill: "card", edge: "card-edge" };
-const MENISK: Look = { fill: "brand", edge: "night", ink: "on-cube", soft: "on-cube" };
-const COMMAND: Look = { fill: "orange", edge: "orange-edge", ink: "on-cube", soft: "on-cube" };
 
 export function showHood(words: Words): void {
   const { title, lead, steps } = words.hood;
@@ -118,57 +115,111 @@ export function showHood(words: Words): void {
   });
 }
 
-/** Who is there: the agent, Menisk, the machine, and what is on its disk. */
-function drawPlaces(svg: Element, { hood }: Words): void {
+/** Who is there, each drawn as the thing it is on the rest of the page. */
+function drawPlaces(svg: Element, { hood, gigabytes }: Words): void {
   const head = { id: "head", viewBox: "0 0 10 10", refX: 8, refY: 5, orient: "auto-start-reverse" };
   const marker = draw(
     "marker",
-    { ...head, markerWidth: 7, markerHeight: 7 },
+    { ...head, markerWidth: 5, markerHeight: 5 },
     draw("defs", {}, svg),
   );
   draw("path", { d: "M0 0L10 5L0 10Z", fill: "context-stroke" }, marker);
 
   const zone = (x: number, width: number, name: string, more: string, fill: string) => {
-    draw("rect", { x, y: 0, width, height: 536, rx: 28, fill: ink(fill) }, svg);
+    draw("rect", { x, y: 0, width, height: 536, rx: 32, fill: ink(fill) }, svg);
     write(svg, x + width / 2, 40, name, 22, "ink");
     write(svg, x + width / 2, 64, more, 14, "soft");
   };
   zone(0, 262, hood.agentTool, hood.claude, "mist");
   zone(456, 312, "Menisk", hood.menisk, "glass");
   zone(920, 260, hood.machine, hood.systems, "mist");
-  draw("rect", { x: 330, y: 594, width: 850, height: 96, rx: 28, fill: ink("mist") }, svg);
+  draw("rect", { x: 330, y: 588, width: 850, height: 122, rx: 32, fill: ink("mist") }, svg);
 
-  box(svg, 24, 92, 214, 410, hood.agent, ["npm run build"], PAPER);
-  box(svg, 480, 92, 264, 124, "menisk hook", hood.hook, PAPER);
-  box(svg, 480, 306, 264, 206, "menisk run", hood.run, MENISK);
-  box(svg, 942, 92, 216, 120, hood.system, hood.reads, PAPER);
-  box(svg, 942, 330, 216, 180, hood.command, ["npm run build"], COMMAND);
-  box(svg, 480, 606, 264, 70, "queue.db", hood.queue, PAPER);
-  box(svg, 942, 606, 216, 70, "rules.json", hood.rules, PAPER);
+  // The agent: a window like those of the agents at work, the command typed in it.
+  card(svg, 24, 92, 214, 410);
+  code(svg, 44, 124, "claude", 15, "ink");
+  draw("path", { d: "M24 140H238", stroke: ink("line"), "stroke-width": 1.5 }, svg);
+  code(svg, 44, 176, "$ npm run build", 14, "ink");
+  draw("rect", { x: 44, y: 184, width: 9, height: 17, rx: 2, fill: ink("orange") }, svg);
+
+  // Menisk: two blocks of its own colour, shining like the cubes.
+  block(svg, 480, 96, 264, 116, "hook", 38);
+  block(svg, 480, 310, 264, 198, "run", 52);
+
+  // The system: the bar of the memory section, the command and another one in the share of the large.
+  card(svg, 942, 92, 216, 120);
+  write(svg, 1050, 128, hood.system, 18, "ink");
+  const share = capacityOf(VISITOR).large.memory;
+  const bar = { x: 966, y: 150, width: 168, height: 22 };
+  draw("rect", { ...bar, rx: 6, fill: ink("glass") }, svg);
+  let x = bar.x;
+  for (const command of ["build", "tsc"] as const) {
+    const width = (bar.width * MEMORY[command]) / share;
+    draw("rect", { ...bar, x, width, fill: hueOf(command) }, svg);
+    x += width;
+  }
+  draw("rect", { ...bar, rx: 6, fill: "none", stroke: ink("card"), "stroke-width": 3 }, svg);
+  const used = `${gigabytes(MEMORY.build + MEMORY.tsc)} / ${gigabytes(share)}`;
+  write(svg, 1050, 196, used, 13, "soft");
+
+  // The command: the cube that falls everywhere else on the page.
+  drawCube("build", { x: 1046, y: 412, side: 150, turn: -4 }, svg);
+
+  // On the disk: the queue window, small, and a file of rules.
+  card(svg, 480, 606, 264, 88);
+  code(svg, 500, 630, "queue.db", 15, "ink");
+  const rows = [
+    ["RUN", "runs", "build"],
+    ["WAIT", "waits", "tsc"],
+  ] as const;
+  rows.forEach(([state, hue, command], index) => {
+    const y = 656 + index * 24;
+    code(svg, 500, y, state, 13, hue);
+    draw("rect", { x: 556, y: y - 11, width: 12, height: 12, rx: 3, fill: hueOf(command) }, svg);
+    code(svg, 576, y, command, 13, "ink");
+  });
+  card(svg, 942, 606, 216, 88);
+  const page = { d: "M966 624h26l10 10v40h-36z", fill: ink("glass"), stroke: ink("soft") };
+  draw("path", { ...page, "stroke-width": 1.5 }, svg);
+  code(svg, 1016, 640, "rules.json", 15, "ink");
+  code(svg, 1016, 662, '"cost": 6,', 13, "soft");
+  code(svg, 1016, 682, '"timeout": 45', 13, "soft");
 }
 
-function box(
+/** A window of the page: a card on its edge. */
+function card(svg: Element, x: number, y: number, width: number, height: number): void {
+  draw("rect", { x: x + 3, y: y + 7, width, height, rx: 20, fill: ink("card-edge") }, svg);
+  draw("rect", { x, y, width, height, rx: 20, fill: ink("card") }, svg);
+}
+
+/** A block of Menisk's colour, its edge in the shade and its reflection, like the cubes. */
+function block(
   svg: Element,
   x: number,
   y: number,
   width: number,
   height: number,
   name: string,
-  lines: readonly string[],
-  { fill, edge, ink: strong = "ink", soft = "soft" }: Look,
+  size: number,
 ): void {
-  draw("rect", { x: x + 3, y: y + 7, width, height, rx: 20, fill: ink(edge) }, svg);
-  draw("rect", { x, y, width, height, rx: 20, fill: ink(fill) }, svg);
-  const middle = x + width / 2;
-  const top = y + height / 2 - lines.length * 11 + 6;
-  write(svg, middle, top, name, 20, strong);
-  lines.forEach((line, index) => {
-    write(svg, middle, top + 25 + index * 21, line, 14.5, soft);
-  });
+  draw("rect", { x: x + 4, y: y + 9, width, height, rx: 28, fill: ink("night") }, svg);
+  draw("rect", { x, y, width, height, rx: 28, fill: ink("brand") }, svg);
+  const shine = { fill: "none", stroke: ink("brand-shine"), "stroke-linecap": "round" };
+  const d = `M${x + 14} ${y + 40}V${y + 32}Q${x + 14} ${y + 14} ${x + 32} ${y + 14}H${x + 46}`;
+  draw("path", { d, "stroke-width": 6.5, ...shine }, svg);
+  const middle = { x: x + width / 2, y: y + height / 2 + size / 3, "text-anchor": "middle" };
+  const label = { ...middle, "font-size": size, fill: ink("on-cube"), class: "block" };
+  draw("text", label, svg).textContent = name;
 }
 
 function write(svg: Element, x: number, y: number, words: string, size: number, hue: string): void {
   const note = size < 16 ? { class: "note" } : {};
   const text = { x, y, "text-anchor": "middle", "font-size": size, fill: ink(hue), ...note };
+  draw("text", text, svg).textContent = words;
+}
+
+/** What a terminal or a file shows, from the left. */
+function code(svg: Element, x: number, y: number, words: string, size: number, hue: string): void {
+  const text = { x, y, "font-size": size, fill: ink(hue), class: "code" };
   draw("text", text, svg).textContent = words;
 }

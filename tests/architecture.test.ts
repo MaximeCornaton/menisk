@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 
 const SRC = join(import.meta.dir, "..", "src");
@@ -164,16 +163,23 @@ describe("architecture", () => {
   // job only says how it is looked at and signalled. No other timer may be used to wait in a stop.
   test("every stop goes through the one ladder", () => {
     const text = (name: string) => PATHS.get(name) ?? "";
-    const waiting = files
-      .filter(({ source }) => /\bBun\.sleep\(/.test(source))
-      .map(({ name }) => name);
-    expect(waiting.sort()).toEqual(["adapters/stop.ts", "app/while-busy.ts"]);
     const TIMER = /\b(?:Bun\.sleep|setTimeout|setInterval|within)\(/;
-    for (const name of ["adapters/processes.ts", "adapters/posix/sessions.ts"]) {
-      expect(text(name).match(TIMER)?.[0]).toBeUndefined();
-    }
+    // Every file that waits on a timer, by name: a stop cannot be written with one of them anywhere else.
+    const timers = files.filter(({ source }) => TIMER.test(source)).map(({ name }) => name);
+    expect(timers.sort()).toEqual([
+      "adapters/agents/claude.ts", // the limit of one question to `ps`
+      "adapters/posix/start.ts", // the wait for the guard to say it is ready
+      "adapters/stop.ts", // the ladder
+      "adapters/within.ts", // the timer `within` is made of
+      "app/supervise.ts", // the time limit and the last wait of a job
+      "app/wait-for-turn.ts", // the poll of a waiting job
+      "app/while-busy.ts", // the pause of a job that waits for the machine
+    ]);
+    // Of those, the one that starts a guard may only wait for its answer, never between two looks.
+    expect(
+      text("adapters/posix/start.ts").match(/\b(?:Bun\.sleep|setTimeout|setInterval)\(/)?.[0],
+    ).toBeUndefined();
     for (const name of ["adapters/posix/start.ts", "adapters/posix/guard.ts"]) {
-      expect(text(name).match(/\b(?:Bun\.sleep|setTimeout|setInterval)\(/)?.[0]).toBeUndefined();
       expect(text(name)).toMatch(/\bclimb\(/);
     }
     expect(text("adapters/processes.ts").match(/\bclimb\(/g)).toHaveLength(1);
@@ -271,12 +277,18 @@ describe("architecture", () => {
     expect(users).toEqual(["cli/terminal/terminal.ts"]);
   });
 
-  // A list of words that must never appear here; the list is on the machine of whoever keeps it.
+  // A list of words that must never appear here. It lives in the clone's own git folder, shared by its
+  // worktrees, never committed and never in Menisk's data folder.
   test("no word of the private list appears", async () => {
-    const list = join(homedir(), ".menisk", "private-words.txt");
+    const ROOT = join(SRC, "..");
+    const common = await new Response(
+      Bun.spawn(["git", "-C", ROOT, "rev-parse", "--path-format=absolute", "--git-common-dir"], {
+        stdout: "pipe",
+      }).stdout,
+    ).text();
+    const list = join(common.trim(), "private-words.txt");
     if (!existsSync(list)) return;
     const words = readFileSync(list, "utf8").split("\n").filter(Boolean);
-    const ROOT = join(SRC, "..");
     const tracked = await new Response(
       Bun.spawn(["git", "-C", ROOT, "ls-files", "-z"], { stdout: "pipe" }).stdout,
     ).text();

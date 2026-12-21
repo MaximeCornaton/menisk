@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   insideOf,
+  leaderOnly,
   lookAt,
   type Place,
   type SessionReads,
+  sessionSteps,
 } from "../../src/adapters/posix/sessions.ts";
 import type { Container } from "../../src/domain/container.ts";
 import { Roster } from "../../src/domain/processes.ts";
@@ -147,5 +150,49 @@ describe("what a job held, from one look to the next", () => {
     expect(groups()).toEqual([10, 11]);
     put(11, 10, 12, 10, 110);
     expect(groups()).toEqual([10, 12]);
+  });
+});
+
+describe("the one look of a stop of a container", () => {
+  // Groups that no process leads: signalling them is harmless.
+  const OWN_GROUP = 2 ** 22 - 2;
+  const OTHER_GROUP = 2 ** 22 - 1;
+
+  test("is the one that falls back when the processes cannot be listed, also before the last force", () => {
+    const { reads, put } = machine();
+    put(10, 10, 10, 1, 100);
+    const failing: SessionReads = {
+      ...reads,
+      pids: () => {
+        throw new NoAnswer("injected");
+      },
+    };
+    let fallbacks = 0;
+    const steps = sessionSteps(failing, LEADER, {
+      own: 10,
+      unlisted: () => {
+        fallbacks += 1;
+        return [];
+      },
+    });
+    expect(() =>
+      steps.force([
+        { pid: 10, group: OWN_GROUP },
+        { pid: 11, group: OTHER_GROUP },
+      ]),
+    ).not.toThrow();
+    expect(fallbacks).toBe(1);
+  });
+
+  test("is the leader of the group of the command, while that group lives", () => {
+    expect(leaderOnly({ ...LEADER, id: OTHER_GROUP })).toEqual([]);
+    const leader = Bun.spawn(["sleep", "30"], { detached: true });
+    try {
+      expect(leaderOnly({ ...LEADER, id: leader.pid })).toEqual([
+        { pid: leader.pid, group: leader.pid },
+      ]);
+    } finally {
+      leader.kill("SIGKILL");
+    }
   });
 });

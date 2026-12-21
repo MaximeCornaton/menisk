@@ -44,6 +44,6 @@ export function signalTo(target: number, name: NodeJS.Signals | 0): boolean {
 }
 
 /** What a stop says when it could only end part of a job. */
-export function unlisted(error: NoAnswer, stopped: string): string {
+export function cannotList(error: NoAnswer, stopped: string): string {
   return `the processes of the job cannot be listed (${error.message}), so only ${stopped} was stopped`;
 }

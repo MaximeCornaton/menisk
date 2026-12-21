@@ -9,11 +9,11 @@ import {
 import { Roster } from "../../domain/processes.ts";
 import type { Environment } from "../../domain/workers.ts";
 import { NoAnswer } from "../no-answer.ts";
-import { climb, unlisted } from "../stop.ts";
+import { cannotList, climb } from "../stop.ts";
 import { within } from "../within.ts";
 import { Channel } from "./channel.ts";
 import {
-  groupOnly,
+  leaderOnly,
   lookAt,
   membersOf,
   type SessionReads,
@@ -132,20 +132,14 @@ export async function startInSession(
     },
     stop: (grace, say) => {
       let said = false;
-      const steps = sessionSteps(reads, container, { roster });
-      // When the processes cannot be listed, the group of the command is all there is to look at: the same stop
-      // goes on with it, so nothing is asked twice and the grace is not given twice.
-      const look = () => {
-        try {
-          return steps.look();
-        } catch (error) {
-          if (!(error instanceof NoAnswer)) throw error;
-          if (!said) say(unlisted(error, "its own group"));
-          said = true;
-          return groupOnly(container.id);
-        }
+      // When the processes cannot be listed, the leader of the command's group is all there is to look at: the
+      // same stop goes on with it, so nothing is asked twice and the grace is not given twice.
+      const unlisted = (error: NoAnswer) => {
+        if (!said) say(cannotList(error, "its own group"));
+        said = true;
+        return leaderOnly(container);
       };
-      return climb({ ...steps, look }, grace);
+      return climb(sessionSteps(reads, container, { roster, unlisted }), grace);
     },
     detach: () => channel.close(),
   };

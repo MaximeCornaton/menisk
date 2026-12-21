@@ -1,5 +1,6 @@
 import type { Container } from "../../domain/container.ts";
 import { heldBy, Roster } from "../../domain/processes.ts";
+import { NoAnswer } from "../no-answer.ts";
 import { type Steps, signalTo } from "../stop.ts";
 
 /** Where a process stands: its session, its process group and its parent. */
@@ -80,6 +81,8 @@ export interface SessionStop {
   /** The process that stops its own session, the guard: it is spared until nothing else is left. */
   own?: number;
   roster?: Roster;
+  /** What the stop looks at when the processes cannot be listed; without it, the failure is the caller's. */
+  unlisted?: (error: NoAnswer) => readonly Inside[];
 }
 
 /**
@@ -90,9 +93,16 @@ export interface SessionStop {
 export function sessionSteps(
   reads: SessionReads,
   container: Container,
-  { own, roster = new Roster() }: SessionStop = {},
+  { own, roster = new Roster(), unlisted }: SessionStop = {},
 ): Steps<Inside> {
-  const look = () => lookAt(reads, container, roster);
+  const look = () => {
+    try {
+      return lookAt(reads, container, roster);
+    } catch (error) {
+      if (!(error instanceof NoAnswer) || !unlisted) throw error;
+      return unlisted(error);
+    }
+  };
   const left = (held: readonly Inside[]) => held.some(({ pid }) => pid !== own);
   return {
     look,
@@ -109,9 +119,12 @@ export function sessionSteps(
   };
 }
 
-/** The group of the command alone, when it still lives: all that a stop can find when the processes cannot be listed. */
-export function groupOnly(group: number): Inside[] {
-  return signalTo(-group, 0) ? [{ pid: group, group }] : [];
+/**
+ * The leader of the session, which leads the group of the command, while that group lives: all that a stop can
+ * find when the processes cannot be listed.
+ */
+export function leaderOnly({ id }: Container): Inside[] {
+  return signalTo(-id, 0) ? [{ pid: id, group: id }] : [];
 }
 
 /** Gives a signal to each group. */
