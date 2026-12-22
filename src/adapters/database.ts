@@ -50,12 +50,28 @@ export function openDatabase(
 /** Code of a read-only open that met the journal of a write that never ended, which only a writer can roll back. */
 const HOT_JOURNAL = "SQLITE_READONLY_ROLLBACK";
 
+const isHotJournal = (error: unknown): boolean => codeOf(error) === HOT_JOURNAL;
+
+/** What a repair runs: nothing, for the exclusive transaction that opens the file is what rolls the journal back. */
+const NOTHING = "select 1";
+
+/**
+ * A reader that met a half-written queue repairs it, as a writer does at its open, and reads again: the existing file
+ * is opened for writing (never made) and closed. No data changes. When that fails, the reader says what it met.
+ */
+function repair(path: string, met: unknown): void {
+  try {
+    openDatabase(path, NOTHING, { create: false })?.close();
+  } catch {
+    throw asMessage(met);
+  }
+}
 /**
  * Says what stops the queue from being used: a write that died halfway, which the next writer repairs, is an answer
  * to ask for again; what makes the queue unusable for good is `Unsupported`. Any other error stays as it is.
  */
 export function asMessage(error: unknown): unknown {
-  if (codeOf(error) === HOT_JOURNAL) {
+  if (isHotJournal(error)) {
     return new NoAnswer(
       "a write to the queue stopped halfway: the next `menisk run` or `menisk status` repairs it",
       {
@@ -90,6 +106,21 @@ export function readDatabase(
   /** How the file is looked for, before the open and after its failure: the one way both are seen. */
   lookFor: typeof fileIdOf = fileIdOf,
 ): Database | undefined {
+  try {
+    return openToRead(path, wait, lookFor);
+  } catch (error) {
+    if (!isHotJournal(error)) throw error;
+    repair(path, error);
+    try {
+      return openToRead(path, wait, lookFor);
+    } catch (again) {
+      throw asMessage(again);
+    }
+  }
+}
+
+/** One try at opening to read: a hot journal is met by the first read, and is left to the caller to repair. */
+function openToRead(path: string, wait: number, lookFor: typeof fileIdOf): Database | undefined {
   const existed = lookFor(path) !== undefined;
   let db: Database | undefined;
   try {
@@ -102,11 +133,25 @@ export function readDatabase(
       return undefined;
     }
     db.run(`pragma busy_timeout = ${Math.trunc(wait)}`);
+    meetJournal(db);
     return db;
   } catch (error) {
     db?.close();
+    if (isHotJournal(error)) throw error;
     if (lacksFile(error, path, existed, lookFor)) return undefined;
     throw asMessage(error);
+  }
+}
+
+/**
+ * The first read is the one that meets the journal of a write that died halfway. A writer that is still at work
+ * holds the file and has no such journal to roll back: the wait it asks is the caller's, at its own read.
+ */
+function meetJournal(db: Database): void {
+  try {
+    db.query("select 1 from sqlite_master").get();
+  } catch (error) {
+    if (!isBusy(error)) throw error;
   }
 }
 

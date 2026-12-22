@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { cpSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { SCHEMA_V1 } from "../adapters/queue-store-v1.ts";
@@ -98,9 +98,6 @@ function writeHotJournal(): void {
   db.close();
 }
 
-const HALFWAY =
-  "menisk: a write to the queue stopped halfway: the next `menisk run` or `menisk status` repairs it\n";
-
 describe("a queue that a program died in the middle of writing", () => {
   const asked = (name: string) => {
     const way = READERS[name];
@@ -108,27 +105,19 @@ describe("a queue that a program died in the middle of writing", () => {
     return machine.result(ask(machine, way, checkOn));
   };
 
-  test.each(["history", "explain"])(
-    "%s says so in one line, with no stack, and writes nothing",
+  test.each(["history", "explain", "hook"])(
+    "%s repairs it, as a writer does, and answers as if nothing had happened",
     async (name) => {
       writeHotJournal();
-      const before = snapshot();
-      expect(await asked(name)).toEqual({ output: "", errors: HALFWAY, code: 2 });
-      expect(snapshot()).toEqual(before);
+      const { errors, code } = await asked(name);
+      expect({ errors, code }).toEqual({ errors: "", code: 0 });
+      expect(readdirSync(folder())).not.toContain("queue.db-journal");
+      expect(machine.rows("select content from pass")).toEqual([]);
     },
   );
 
-  test("the hook says so in one line, as it does for a queue that is busy, and writes nothing", async () => {
-    writeHotJournal();
-    const before = snapshot();
-    expect(await asked("hook")).toEqual({ output: "", errors: HALFWAY, code: 1 });
-    expect(snapshot()).toEqual(before);
-  });
-
-  test("the next writer repairs it", async () => {
-    writeHotJournal();
-    expect((await machine.result(machine.menisk("run", "--", "true"))).code).toBe(0);
+  test("a queue that is not there is not made by the repair", async () => {
     expect((await asked("history")).code).toBe(0);
-    expect(readdirSync(folder())).not.toContain("queue.db-journal");
+    expect(existsSync(queueFile())).toBe(false);
   });
 });

@@ -192,6 +192,8 @@ export class QueueStore {
   readonly #create: boolean;
   #opened: Database | undefined;
   #file: string | undefined;
+  /** The store reads an empty queue of its own, because no queue lies where it looked. */
+  #standIn = false;
 
   /**
    * `create` is for the life of the store: a store that writes makes the queue only when it is `menisk run`'s.
@@ -219,14 +221,20 @@ export class QueueStore {
   /** Opened by the first transaction, which says when the database is busy. */
   get #db(): Database {
     if (!this.#opened) {
-      const { db, file } = openedOf(this.#path, () =>
+      const { db, file, standIn } = openedOf(this.#path, () =>
         this.#readOnly
           ? readDatabase(this.#path, this.#wait)
           : openDatabase(this.#path, SCHEMA, { create: this.#create }),
       );
-      [this.#opened, this.#file] = [db, file];
+      [this.#opened, this.#file, this.#standIn] = [db, file, standIn];
     }
     return this.#opened;
+  }
+
+  /** Whether a queue lies where the store looked: it is opened to say so, and none is made. */
+  hasQueue(): boolean {
+    this.upgrade();
+    return !this.#standIn;
   }
 
   /** Opens the queue now: one that is there is brought to the current schema, none is made. */
@@ -593,9 +601,11 @@ export function pastRunsOf(
 function openedOf(
   path: string,
   open: () => Database | undefined,
-): { db: Database; file: string | undefined } {
+): { db: Database; file: string | undefined; standIn: boolean } {
   const db = open();
-  return db ? { db, file: fileIdOf(path) } : { db: emptyDatabase(SCHEMA), file: undefined };
+  return db
+    ? { db, file: fileIdOf(path), standIn: false }
+    : { db: emptyDatabase(SCHEMA), file: undefined, standIn: true };
 }
 
 /** The table is the fact asked for, not an error read for what it says. */
