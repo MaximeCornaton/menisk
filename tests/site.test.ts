@@ -37,6 +37,9 @@ const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8
   .filter((name) => /\.(ts|css|html)$/.test(name) && !name.startsWith("dist"))
   .map((name) => ({ name, source: readFileSync(join(ROOT, "site", name), "utf8") }));
 
+/** The code of the site as the transpiler reads it: what is no code, comments first, is gone. */
+const TS = new Bun.Transpiler({ loader: "ts" });
+
 const sourceOf = (name: string) => files.find((file) => file.name === name)?.source ?? "";
 /** The files that draw frames: the drawings, the scene, the reel, and any that runs a frame loop. */
 const drawing = files.filter(
@@ -205,14 +208,22 @@ describe("site", () => {
       "0",
     );
     expect(css).toContain(`translate: 0 calc((var(${PLACE}) - var(${REEL})) * 100%);`);
-    const theme = sourceOf("theme.css");
+    // Tokens that code names are read in its literals (a comment is no code to the transpiler), and the tokens that the
+    // theme defines in its `:root` rules.
     const named = files
       .filter(({ name }) => name.endsWith(".ts"))
-      .flatMap(({ source }) => [...source.matchAll(/var\((--[\w-]+)\)/g)])
+      .flatMap(({ source }) => [...TS.transformSync(source).matchAll(/var\((--[\w-]+)\)/g)])
       .map(([, token]) => token ?? "");
+    const defined = rulesOf(sourceOf("theme.css"))
+      .filter(({ selector }) => selector === ":root")
+      .flatMap(({ declarations }) => declarations)
+      .map((declaration) => declaration.split(":")[0]?.trim());
+    expect(TS.transformSync("// var(--gone)\nexport const a = `var(--kept)`;")).not.toContain(
+      "gone",
+    );
     expect(named.length).toBeGreaterThan(0);
     for (const token of [...TIMES, ...EASES, ...DISTANCES, ...named])
-      expect([token, new RegExp(`(?<![\\w-])${token}:`).test(theme)]).toEqual([token, true]);
+      expect([token, defined.includes(token)]).toEqual([token, true]);
   });
 
   test("the wish for movement is read however a rule writes it", () => {
@@ -282,13 +293,47 @@ describe("site", () => {
     expect(waited).toEqual([]);
   });
 
-  // A section starts to come in on a line of the window, which any section reaches; a part of a tall section might
-  // never be on the screen.
-  test("a section comes in on a line of the window, not on a part of itself", () => {
-    const comingIn = sourceOf("arrival.ts").split("export function comingIn")[1] ?? "";
-    for (const part of ["rootMargin", 'distanceOf("--comes-in-above")'])
-      expect(comingIn).toContain(part);
-    expect(comingIn).not.toContain("threshold");
+  // A measure of the theme that page.css writes again, for the job its token does, is a copy that nothing keeps in step:
+  // it is written as the token. A scale is told by its jobs: spaces are left to padding, margins and gaps, corners to
+  // radius, widths to widths.
+  describe("a scale of the theme is written as its token in page.css", () => {
+    const SCALES = [
+      {
+        tokens: /^--space-\d$/,
+        jobs: /^(?:padding|margin|gap|row-gap|column-gap|inset|top|right|bottom|left|scroll-padding)(?:-[a-z]+)*$/,
+      },
+      { tokens: /^--round-\d$/, jobs: /^border(?:-[a-z]+)*-radius$/ },
+      { tokens: /^--(?:[a-z]+-)?(?:width|column)$|^--page$/, jobs: /^(?:min-|max-)?width$/ },
+    ];
+    const MEASURE = /(?<![\w.-])-?(?:\d*\.\d+|[1-9]\d*)(?:px|r?em)(?![\w])/g;
+    const rootValues = rulesOf(sourceOf("theme.css"))
+      .filter(({ selector }) => selector === ":root")
+      .flatMap(({ declarations }) => declarations)
+      .map((declaration) => declaration.split(/:(.*)/s))
+      .map(([token = "", value = ""]) => ({ token: token.trim(), value: value.trim() }));
+
+    test("is held by tokens of the theme", () => {
+      for (const { tokens } of SCALES)
+        expect(rootValues.filter(({ token }) => tokens.test(token)).length).toBeGreaterThan(1);
+    });
+
+    test("is not written again", () => {
+      const copies = rulesOf(sourceOf("page.css")).flatMap(({ selector, declarations }) =>
+        declarations.flatMap((declaration) => {
+          const [property = "", value = ""] = declaration.split(/:(.*)/s).map((one) => one.trim());
+          return SCALES.filter(({ jobs }) => jobs.test(property)).flatMap(({ tokens }) =>
+            [...value.matchAll(MEASURE)]
+              .map(([measure]) => measure)
+              .flatMap((measure) =>
+                rootValues
+                  .filter((root) => tokens.test(root.token) && root.value === measure)
+                  .map((root) => `${selector} { ${declaration} } is ${root.token}`),
+              ),
+          );
+        }),
+      );
+      expect(copies).toEqual([]);
+    });
   });
 
   // A media query cannot read a custom property: the widths are named once in the theme, and every
@@ -664,11 +709,20 @@ describe("a count in a sentence", () => {
       "Twenty-one run, twenty-one wait.",
     ]);
     expect(say("fr")).toEqual([
-      "Aucune tournent, aucune attendent.",
+      "Aucune ne tourne, aucune n’attend.",
       "Une tourne, une attend.",
       "Deux tournent, deux attendent.",
       "Vingt et une tournent, vingt et une attendent.",
     ]);
+  });
+
+  test("says how much faster than life the agents live from a count, in each language", () => {
+    const say = (language: Language) => {
+      const { how, count } = wordsIn(language);
+      return how.note(count(8));
+    };
+    expect(say("en")).toContain("eight times faster");
+    expect(say("fr")).toContain("huit fois plus vite");
   });
 
   // The sentences the owner approved, word for word.

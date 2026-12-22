@@ -1,4 +1,4 @@
-import { arrive, comingIn } from "./arrival.ts";
+import { arrive, comingIn, sectionOf } from "./arrival.ts";
 import { find } from "./dom.ts";
 import { settle } from "./language.ts";
 import { newRendering } from "./lifetime.ts";
@@ -23,7 +23,7 @@ function speak(language: Language): void {
   showHeader(words);
   for (const show of [showHero, showHow, showMemory, showHood, showInstall]) show(words, rendering);
   for (const id of ["how", "memory", "hood", "install"])
-    arrive(comingIn(find(id)), rendering, true);
+    arrive(comingIn(sectionOf(find(id))), rendering, true);
   showFooter(words, footerNote(words), (chosen) => {
     settle(chosen);
     speak(chosen);

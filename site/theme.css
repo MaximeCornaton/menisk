@@ -84,6 +84,8 @@
   --text-small: 500 15px / 23px var(--sans);
   --text-button: 700 15px / 1 var(--sans);
   --text-code: 500 13.5px / 22px var(--mono);
+  /* The words of the steps of a drawing */
+  --step-text-size: 15px;
 
   /* Distances: each about half as much again as the one before */
   --space-1: 6px;
@@ -93,6 +95,8 @@
   --space-5: 44px;
   --space-6: 72px;
   --space-7: 180px;
+  --header-height: 72px;
+  --step-badge: 28px;
   --page: 1180px;
   --install-width: 1000px;
   --margin: clamp(20px, 3.2vw, 28px);

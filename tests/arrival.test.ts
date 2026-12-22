@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
-import { arrive, inSequence, LINE_BEATS, type Part } from "../site/arrival.ts";
+import { arrive, comingIn, inSequence, LINE_BEATS, type Part } from "../site/arrival.ts";
 import { frameLoop, writeText } from "../site/dom.ts";
 import { AT_REST, calmIn, type Drawing, flow, levelAlong, waterOf } from "../site/draw/liquid.ts";
 import { set } from "../site/draw/svg.ts";
@@ -149,6 +149,36 @@ describe("an arrival", () => {
     Object.assign(globalThis, { reportError: reported });
     expect(seen.ends).toBe(1);
     expect(heard).toEqual([mistake]);
+  });
+});
+
+describe("a section coming in", () => {
+  // A section starts to come in on a line of the window, which any section reaches; a part of a tall section might
+  // never be on the screen.
+  test("is told to be on the screen on a line of the window drawn by the theme, never by a part of itself", async () => {
+    const LINE = "37%";
+    const browser = {
+      document: globalThis.document,
+      getComputedStyle: globalThis.getComputedStyle,
+    };
+    Object.assign(globalThis, {
+      document: { documentElement: {} },
+      getComputedStyle: () => ({ getPropertyValue: () => ` ${LINE} ` }),
+    });
+    try {
+      const told: IntersectionObserverInit[] = [];
+      const section = {
+        blocks: () => [],
+        sight: (how: IntersectionObserverInit) => {
+          told.push(how);
+          return Promise.resolve();
+        },
+      };
+      await comingIn(section).play(new AbortController().signal);
+      expect(told).toEqual([{ rootMargin: `0px 0px -${LINE} 0px` }]);
+    } finally {
+      Object.assign(globalThis, browser);
+    }
   });
 });
 

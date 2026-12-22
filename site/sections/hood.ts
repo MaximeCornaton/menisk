@@ -8,6 +8,9 @@ import { VISITOR } from "../visitor.ts";
 
 const WIDTH = 1180;
 const HEIGHT = 720;
+/** A step's words stand this far at the right of its number, and their baseline this far below its middle. */
+const LABEL_OFFSET = 23;
+const LABEL_BASELINE = 5;
 /** Milliseconds on each step, and the part of them in which something moves. */
 const STAYS = 3200;
 const MOVES = 0.5;
@@ -54,12 +57,16 @@ export function showHood(words: Words, rendering: Rendering): void {
     const number = draw("g", { class: "number", transform: `translate(${x} ${y})` }, group);
     draw("circle", { r: 14 }, number);
     writeText(
-      draw("text", { y: 5, "text-anchor": "middle", "font-size": 15 }, number),
+      draw("text", { y: LABEL_BASELINE, "text-anchor": "middle" }, number),
       String(index + 1),
     );
     const label = steps[index]?.[0] ?? "";
     writeText(
-      draw("text", { x: x + 23, y: y + 5, "font-size": 15, fill: ink("ink") }, group),
+      draw(
+        "text",
+        { x: x + LABEL_OFFSET, y: y + LABEL_BASELINE, class: "step-label", fill: ink("ink") },
+        group,
+      ),
       label,
     );
     group.addEventListener("click", () => go(index));

@@ -1,4 +1,4 @@
-import { animate, arrive, onceSeen, type Part } from "../arrival.ts";
+import { animate, arrive, onceSeen, type Part, sightOf } from "../arrival.ts";
 import { find, heading, make, terminal } from "../dom.ts";
 import { blockAlone } from "../draw/cube.ts";
 import type { Rendering } from "../lifetime.ts";
@@ -71,7 +71,7 @@ function typing(window: HTMLElement, line: HTMLElement, printed: HTMLElement[]):
           animate(each, PRINTS, { delay: typed + beat * (index + 1), fill: "backwards" }, signal),
         ),
       ];
-      return onceSeen(window, TYPES_WHEN_SEEN, moving, signal);
+      return onceSeen(sightOf(window), TYPES_WHEN_SEEN, moving, signal);
     },
     end() {},
   };

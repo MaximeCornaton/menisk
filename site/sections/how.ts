@@ -4,7 +4,7 @@ import { type Command, cubeAlone, hueOf, sideOf } from "../draw/cube.ts";
 import { drawWater } from "../draw/water.ts";
 import { page, type Rendering } from "../lifetime.ts";
 import { type Job, memoryOf } from "../queue.ts";
-import { type Agent, simulate } from "../simulation.ts";
+import { type Agent, advanceByFrame, simulate } from "../simulation.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
 
@@ -40,7 +40,7 @@ export function showHow(words: Words, rendering: Rendering): void {
       "div.page",
       heading(title, lead(words.machines[VISITOR.machine].one, words.gigabytes(VISITOR.memory))),
       make("div.stage", sea, make("div.agents"), make("div.queue-window")),
-      make("p.small.note", note),
+      make("p.small.note", note(words.count(SPEED))),
       make("h3.path", path),
       make(
         "ol",
@@ -59,7 +59,7 @@ export function showHow(words: Words, rendering: Rendering): void {
 whileSeen(
   find("how"),
   (elapsed) => {
-    simulation.advance((elapsed / 1000) * SPEED);
+    advanceByFrame(simulation, elapsed, SPEED);
     refresh();
   },
   page.life,

@@ -75,15 +75,24 @@ export async function finished(moving: Running[]): Promise<void> {
   await Promise.all(moving.map((animation) => animation.finished));
 }
 
-/** Plays the animations once `element` is seen as `how` says: until then each holds its first frame. */
+/** How an element is told to be on the screen, as `how` says: resolves then, rejects when the life ends first. */
+export type Sight = (how: IntersectionObserverInit, life: AbortSignal) => Promise<void>;
+
+/** The sight of an element, by the observer of the page. */
+export const sightOf =
+  (element: Element): Sight =>
+  (how, life) =>
+    seen(element, life, how);
+
+/** Plays the animations once `sight` tells it is seen as `how` says: until then each holds its first frame. */
 export async function onceSeen(
-  element: Element,
+  sight: Sight,
   how: IntersectionObserverInit,
   moving: Animation[],
   signal: AbortSignal,
 ): Promise<void> {
   for (const animation of moving) animation.pause();
-  await seen(element, signal, how);
+  await sight(how, signal);
   for (const animation of moving) animation.play();
   await finished(moving);
 }
@@ -116,22 +125,31 @@ const COMES_IN: Keyframe[] = [
   { opacity: 1, translate: "0 0" },
 ];
 
+/** What comes in with a section: its blocks, then the steps of its lists, and how it is told to be on the screen. */
+export interface Section {
+  blocks(): Iterable<Animatable<Animation>>;
+  sight: Sight;
+}
+
+/** The section of the page that an element holds. */
+export const sectionOf = (element: HTMLElement): Section => ({
+  blocks: () => element.querySelectorAll(":scope > .page > :not(ol), :scope > .page > ol > li"),
+  sight: sightOf(element),
+});
+
 /** A section below the first screen comes in as it enters the screen: its blocks, then the steps of its lists, rise one
     after the other. Shown as it ends, it is simply there. */
-export function comingIn(section: HTMLElement): Part {
+export function comingIn(section: Section): Part {
   return {
     play(signal) {
-      const blocks = section.querySelectorAll(
-        ":scope > .page > :not(ol), :scope > .page > ol > li",
-      );
-      const rising = [...blocks].map((block, order) =>
+      const rising = [...section.blocks()].map((block, order) =>
         animate(block, COMES_IN, riseOf(order), signal),
       );
       // When its top passes a line of the window (theme.css), which any section reaches, however tall it is.
       // A margin of an observer takes pixels or a part of the window, never a calculation: the line is drawn up from the
       // bottom of the window by the theme's part.
       const line = { rootMargin: `0px 0px -${distanceOf("--comes-in-above")} 0px` };
-      return onceSeen(section, line, rising, signal);
+      return onceSeen(section.sight, line, rising, signal);
     },
     end() {},
   };

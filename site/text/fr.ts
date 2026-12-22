@@ -3,8 +3,6 @@ import { capitalised, countIn } from "./numbers.ts";
 import type { Text } from "./words.ts";
 
 const count = countIn("fr");
-/** How many run or wait: none (aucune), or a count. */
-const howMany = (n: number) => (n === 0 ? "aucune" : count(n));
 
 export const fr: Text = {
   meta: {
@@ -57,7 +55,8 @@ export const fr: Text = {
     title: "Menisk fait la queue à leur place.",
     lead: (machine, memory) =>
       `Quatre agents, ${machine} de ${memory}. Chaque commande passe par la file, et la file répond à l’agent là où il travaille.`,
-    note: "Commandes inventées, vraies règles de Menisk, huit fois plus vite que la réalité.",
+    note: (speed: string) =>
+      `Commandes inventées, vraies règles de Menisk, ${speed} fois plus vite que la réalité.`,
     done: "Fini",
     agent: "Agent",
     queue: "La file",
@@ -88,8 +87,10 @@ export const fr: Text = {
     few: "petites",
     part: "de la mémoire",
     choose: "Mémoire de la machine",
-    run: (n) => `${capitalised(howMany(n))} ${n === 1 ? "tourne" : "tournent"}`,
-    wait: (n) => `${howMany(n)} ${n === 1 ? "attend" : "attendent"}`,
+    // None is "aucune", and its verb is negated: "aucune ne tourne".
+    run: (n) =>
+      n === 0 ? "Aucune ne tourne" : `${capitalised(count(n))} ${n === 1 ? "tourne" : "tournent"}`,
+    wait: (n) => (n === 0 ? "aucune n’attend" : `${count(n)} ${n === 1 ? "attend" : "attendent"}`),
     system: "système",
     small: "petites",
     large: "grosses commandes",

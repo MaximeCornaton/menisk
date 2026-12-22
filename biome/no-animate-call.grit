@@ -1,11 +1,13 @@
 language js(typescript)
 
 // A motion of code starts through `animate` of site/arrival.ts, which cancels it when its arrival ends and stops it for
-// who asks for less movement. This is a tripwire against a mistake, not a wall against intent: a call written another way
-// would pass it.
+// who asks for less movement. Its two other doors, `new Animation(` and `new KeyframeEffect(`, are refused too. This is a
+// tripwire against a mistake, not a wall against intent: a call written another way would pass it.
 or {
   JsCallExpression(callee=JsStaticMemberExpression(member=`animate`)),
-  JsCallExpression(callee=JsComputedMemberExpression(member=`"animate"`))
+  JsCallExpression(callee=JsComputedMemberExpression(member=`"animate"`)),
+  JsNewExpression(callee=`Animation`),
+  JsNewExpression(callee=`KeyframeEffect`)
 } as $call where {
   register_diagnostic(span=$call, message="An animation starts through animate of site/arrival.ts only.", severity="error")
 }

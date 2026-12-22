@@ -9,6 +9,10 @@ const LEVEL = 84;
 const CLIMB = 64;
 const FADES_IN = 70;
 const SWELL_HEIGHT = 6;
+/** The window of the far wave ends this far above the lower edge of the drawing. */
+const WINDOW_SHORT = 8;
+/** The far wave stands this much higher than the near one. */
+const FAR_RISE = 9;
 const PAGE_SWELL = { length: 150, pace: 1300 };
 
 /** Height of the water at `x`: what floats there follows it. */
@@ -67,7 +71,7 @@ export function drawWater(
   const svg = draw("svg", { "aria-hidden": "true", height: HEIGHT });
   svg.classList.add("surface");
   // The far wave and what floats end above the lower edge: only the near wave joins the box.
-  const window = { y: -HEIGHT, height: 2 * HEIGHT - 8, class: "swell-window" };
+  const window = { y: -HEIGHT, height: 2 * HEIGHT - WINDOW_SHORT, class: "swell-window" };
   const behind = draw("g", { transform: `translate(0 ${HEIGHT})` }, draw("svg", window, svg));
   const farWave = draw("path", { fill: ink("far-wave") }, behind);
   const place = float?.(behind);
@@ -79,7 +83,7 @@ export function drawWater(
   const paint = () => {
     const levelAt = surfaceOf(width, time, 0);
     const far = under(surfaceOf(width, -time, FAR_PHASE), width, HEIGHT, PAGE_SWELL.length);
-    set(farWave, { d: far, transform: "translate(0 -9)" });
+    set(farWave, { d: far, transform: `translate(0 ${-FAR_RISE})` });
     set(near, { d: under(levelAt, width, HEIGHT, PAGE_SWELL.length) });
     place?.(levelAt, width);
   };

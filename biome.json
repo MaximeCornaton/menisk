@@ -13,7 +13,7 @@
   "overrides": [
     { "includes": ["**", "!src/domain/json.ts"], "plugins": ["./biome/no-untyped-json.grit"] },
     {
-      "includes": ["site/**", "!site/text/**", "!site/build/**"],
+      "includes": ["site/**", "!site/text/docs/**"],
       "plugins": ["./biome/no-measure-literal.grit"]
     },
     { "includes": ["site/**", "!site/arrival.ts"], "plugins": ["./biome/no-animate-call.grit"] }

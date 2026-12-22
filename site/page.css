@@ -3,7 +3,7 @@
   box-sizing: border-box;
 }
 html {
-  scroll-padding-top: 72px;
+  scroll-padding-top: var(--header-height);
 }
 @media (prefers-reduced-motion: no-preference) {
   html {
@@ -106,7 +106,7 @@ section {
 }
 /* What opens a section: its name, and under it what it means */
 .heading {
-  max-width: 720px;
+  max-width: var(--doc-width);
   margin-inline: auto;
   text-align: center;
 }
@@ -146,7 +146,7 @@ header .page {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  height: 72px;
+  height: var(--header-height);
 }
 .brand {
   display: flex;
@@ -392,9 +392,8 @@ nav a:focus-visible {
   bottom: calc(100% - 4px);
   width: 100%;
 }
-/* The window of the far wave: as wide as the water, and what passes its edge is cut. */
+/* The window of the far wave: what passes its edge is cut. */
 .swell-window {
-  width: 100%;
   overflow: hidden;
 }
 .agents {
@@ -585,7 +584,7 @@ nav a:focus-visible {
 /* Each side says what it holds, under its plate and beside the foot */
 .sides {
   position: absolute;
-  inset: auto 0 6px;
+  inset: auto 0 var(--space-1);
   display: grid;
   grid-template-columns: 1fr 1fr;
   column-gap: 22%;
@@ -668,7 +667,7 @@ nav a:focus-visible {
 }
 .jobs span {
   display: block;
-  padding: 7px 10px;
+  padding: 7px var(--space-2);
   color: var(--on-cube);
   font: var(--text-small);
   font-weight: 700;
@@ -721,6 +720,10 @@ nav a:focus-visible {
 .number circle {
   fill: var(--ink);
   transition: fill var(--quick);
+}
+.number text,
+.step-label {
+  font-size: var(--step-text-size);
 }
 .number text {
   fill: var(--paper);
@@ -974,7 +977,7 @@ footer p {
     font: var(--text-small);
   }
   .jobs span {
-    padding-inline: 6px;
+    padding-inline: var(--space-1);
     font: var(--text-small);
   }
   .home #hood figure {
@@ -994,14 +997,14 @@ footer p {
   .home #hood li b {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: var(--step-badge);
+    height: var(--step-badge);
     border-radius: 50%;
     background: var(--orange);
     color: var(--on-cube);
   }
   .home #hood li p {
-    padding-left: calc(28px + var(--space-2));
+    padding-left: calc(var(--step-badge) + var(--space-2));
     color: var(--soft);
   }
   .home #install ul {
@@ -1212,7 +1215,7 @@ footer .page {
 /* The rail is the nav of the home page, standing: the link of the part being read fills as the reader goes down */
 #docs-rail {
   position: sticky;
-  top: calc(72px + var(--space-4));
+  top: calc(var(--header-height) + var(--space-4));
   display: grid;
   font: var(--text-small);
   color: var(--soft);
@@ -1286,7 +1289,7 @@ footer .page {
   width: 44px;
   height: 44px;
   margin-bottom: var(--space-3);
-  border-radius: 14px;
+  border-radius: var(--round-2);
   background: var(--hue);
   box-shadow:
     inset 0 3px 0 var(--shine),

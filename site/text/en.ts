@@ -54,7 +54,8 @@ export const en = {
     title: "Menisk queues them for you.",
     lead: (machine: string, memory: string) =>
       `Four agents, ${machine} of ${memory}. Each command goes through the queue, and the queue answers the agent where it works.`,
-    note: "Made-up commands, the real rules of Menisk, eight times faster than life.",
+    note: (speed: string) =>
+      `Made-up commands, the real rules of Menisk, ${speed} times faster than life.`,
     done: "Done",
     agent: "Agent",
     queue: "The queue",

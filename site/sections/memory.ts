@@ -3,9 +3,8 @@ import { arrive } from "../arrival.ts";
 import { find, heading, make, offer, whileSeen, writeText } from "../dom.ts";
 import { hueOf } from "../draw/cube.ts";
 import type { Rendering } from "../lifetime.ts";
-import { MS_PER_SECOND } from "../motion.ts";
 import type { Job } from "../queue.ts";
-import { simulate, type Work } from "../simulation.ts";
+import { advanceByFrame, simulate, type Work } from "../simulation.ts";
 import { memoryTitle, sidesOf } from "../text/measures.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
@@ -108,7 +107,7 @@ function run(hardware: Hardware, words: Words, box: HTMLElement): (elapsed: numb
   };
   paint();
   return (elapsed) => {
-    simulation.advance((elapsed / MS_PER_SECOND) * SPEED);
+    advanceByFrame(simulation, elapsed, SPEED);
     paint();
   };
 }

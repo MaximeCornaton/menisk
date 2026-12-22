@@ -42,6 +42,11 @@ export const AGENT_NAMES = ["Claude Code", "Codex", "Gemini CLI", "Copilot CLI"]
 /** Each language by its own name. */
 export const LANGUAGES: Record<Language, string> = { en: "English", fr: "Français" };
 
+const isLanguage = (value: unknown): value is Language =>
+  LANGUAGE_CODES.some((code) => code === value);
+/** The language an address ends with: /fr/ or /en/. */
+const ASKED_IN_ADDRESS = new RegExp(`/(${LANGUAGE_CODES.join("|")})/?$`);
+
 export function wordsIn(language: Language): Words {
   const text = TEXTS[language];
   const percent = new Intl.NumberFormat(language, { style: "percent" });
@@ -71,11 +76,11 @@ export function wordsIn(language: Language): Words {
  * language), else what the reader chose, else what the browser speaks.
  */
 export function firstLanguage(): Language {
-  const asked = homeOfAddress(location.pathname).match(/\/(en|fr)\/?$/)?.[1];
-  if (asked === "en" || asked === "fr") return asked;
+  const asked = homeOfAddress(location.pathname).match(ASKED_IN_ADDRESS)?.[1];
+  if (isLanguage(asked)) return asked;
   const chosen = kept("language");
-  if (chosen === "en" || chosen === "fr") return chosen;
-  return navigator.language.startsWith("fr") ? "fr" : "en";
+  if (isLanguage(chosen)) return chosen;
+  return LANGUAGE_CODES.find((code) => navigator.language.startsWith(code)) ?? LANGUAGE_CODES[0];
 }
 
 /** The part of an address that leads to the home page: the folder of the page itself is taken off. */
@@ -88,5 +93,5 @@ function homeOfAddress(path: string): string {
 export function addressIn(path: string, language: Language): string {
   const home = homeOfAddress(path);
   if (!home.endsWith("/")) return path;
-  return `${home.replace(/\/(en|fr)\/$/, "/")}${language}/${path.slice(home.length)}`;
+  return `${home.replace(ASKED_IN_ADDRESS, "/")}${language}/${path.slice(home.length)}`;
 }
