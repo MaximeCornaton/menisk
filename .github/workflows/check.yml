@@ -80,8 +80,24 @@ jobs:
       - name: DIAG2
         shell: bash
         run: |
-          bun -e "import { tmpdir } from 'node:os'; console.log('tmpdir', tmpdir())"
-          bun test tests/adapters/database.test.ts 2>&1 | grep -E "^\(fail\)|^ *[0-9]+ (pass|fail)|tmpdir" | head -20
+          cat > diag.ts <<'EOT'
+          import { mkdtempSync } from "node:fs";
+          import { tmpdir } from "node:os";
+          import { join } from "node:path";
+          import { unwritable } from "./tests/unwritable.ts";
+          import { readDatabase } from "./src/adapters/database.ts";
+          const f = mkdtempSync(join(tmpdir(), "menisk-"));
+          const undo = unwritable(f, "folder");
+          try {
+            console.log("folder", f);
+            console.log(Bun.spawnSync(["icacls", f]).stdout.toString());
+            console.log("read ->", String(readDatabase(join(f, "queue.db"), 0, () => "1")));
+          } catch (e) { console.log("threw", (e as Error)?.constructor?.name, (e as { code?: string })?.code, (e as Error)?.message); }
+          finally { undo(); }
+          EOT
+          bun diag.ts
+          which icacls
+          sed -n 1,40p tests/adapters/database.test.ts | grep -n "mkdtemp\|tmpdir\|TMP" 
       - name: The free memory it reads is the free memory Windows reports
         env:
           FREE_TOLERANCE_MB: 512
