@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { readCapacity } from "../../src/adapters/machine.ts";
-import { identityOf, processes } from "../../src/adapters/processes.ts";
+import { identityOf, processes, startTimes } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { parseJson } from "../../src/domain/json.ts";
@@ -52,6 +52,9 @@ process.exit(does === "fail" || existsSync(log + ".broken") ? 3 : 0);
 const STOP_MARGIN = 5000;
 /** Milliseconds a program started by a test has to end when it is asked to: a hang after that is a defect of the test. */
 const STOP_BOUND = PATIENCE.grace + STOP_MARGIN;
+
+/** Milliseconds between two looks at the processes a stop has killed. */
+const KILL_LOOK_INTERVAL = 50;
 
 /** What a program of `TestMachine.program` does with a TERM: nothing, log it, or log it and end. */
 type TermIs = "ignored" | "logged" | "ends";
@@ -349,21 +352,21 @@ export class TestMachine {
   /**
    * Asked to stop, a wrapper takes its own children with it. One that does not end in time is killed, with its
    * group and the group of what it started (at a terminal, the program is the leader of its own session), and
-   * the test fails: a hang is a defect, not something to clean up silently. What outlives the kill fails it too,
-   * after the same bound, so a stop never waits without one.
+   * the test fails: a hang is a defect, not something to clean up silently. A SIGKILL lands after the call that
+   * sends it, so the stop then waits, within one more bound, until the wrappers and every process it killed are
+   * gone: it leaves nothing behind for the test that follows. What outlives that wait fails the test too, so a
+   * stop never waits without a bound.
    */
   async stop(): Promise<void> {
     const started = this.#started.splice(0);
     for (const child of started) child.kill("SIGTERM");
-    const ended = Promise.all(started.map((child) => child.exited));
-    const inTime = await endsWithin(ended);
+    const inTime = await endsWithin(Promise.all(started.map((child) => child.exited)));
     const killed = inTime ? [] : killStragglers(started);
-    const survivors = inTime || (await endsWithin(ended)) ? [] : started.filter(isAlive);
+    const survivors = inTime ? [] : await aliveAfterKill(started, killed);
     for (const leader of this.#leaders) killGroup(leader);
     rmSync(this.home, { recursive: true, force: true });
     if (survivors.length > 0) {
-      const pids = survivors.map((child) => child.pid).join(", ");
-      throw new Error(`these outlived SIGKILL by ${STOP_BOUND} ms: ${pids}`);
+      throw new Error(`these outlived SIGKILL by ${STOP_BOUND} ms: ${survivors.join(", ")}`);
     }
     if (killed.length > 0) {
       throw new Error(
@@ -376,6 +379,27 @@ export class TestMachine {
 /** Whether every one of them ends within the bound: the harness never waits without one. */
 async function endsWithin(ended: Promise<unknown>): Promise<boolean> {
   return Promise.race([ended.then(() => true), Bun.sleep(STOP_BOUND).then(() => false)]);
+}
+
+/**
+ * The pids of the wrappers and of the killed processes that are still alive once they have had the bound to end, or
+ * at once when none is: a SIGKILL ends a process a moment after it is sent, not when `kill` returns.
+ */
+export async function aliveAfterKill(
+  started: readonly Bun.Subprocess[],
+  killed: readonly number[],
+): Promise<number[]> {
+  const born = startTimes(killed);
+  const alive = () => [
+    ...new Set([
+      ...started.filter(isAlive).map((child) => child.pid),
+      ...killed.filter((pid) => born.has(pid) && startTimes([pid]).get(pid) === born.get(pid)),
+    ]),
+  ];
+  for (const end = Date.now() + STOP_BOUND; alive().length > 0 && Date.now() < end; ) {
+    await Bun.sleep(KILL_LOOK_INTERVAL);
+  }
+  return alive();
 }
 
 /**

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
+import { aliveAfterKill, HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
 
 let machine: TestMachine;
 beforeEach(() => {
@@ -29,4 +29,13 @@ describe("the test machine", () => {
     },
     60_000,
   );
+
+  test("the wait after a kill lasts until a process that was killed is gone, not until the kill returns", async () => {
+    const lingering = Bun.spawn(["sleep", "99"]);
+    const KILL_LANDS_AFTER = 300;
+    const landed = Bun.sleep(KILL_LANDS_AFTER).then(() => lingering.kill("SIGKILL"));
+    expect(startTimes([lingering.pid]).has(lingering.pid)).toBe(true);
+    expect(await aliveAfterKill([], [lingering.pid])).toEqual([]);
+    await landed;
+  });
 });
