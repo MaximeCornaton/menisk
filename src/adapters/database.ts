@@ -1,6 +1,6 @@
 import { Database, SQLiteError } from "bun:sqlite";
-import { accessSync, constants, mkdirSync, statSync } from "node:fs";
-import { dirname } from "node:path";
+import { closeSync, mkdirSync, openSync, rmSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { NoAnswer, Unsupported } from "./no-answer.ts";
 
 /** Milliseconds a writer waits for the process that holds the database. */
@@ -126,6 +126,27 @@ export function readRepairing<T>(
   }
 }
 
+/** The file a folder is tried with: made and removed at once, so that the same name serves every process. */
+const PROBE = ".menisk-probe";
+
+/**
+ * Whether the system lets this program write in a folder, or to a file: it is tried, because the permission
+ * bits say nothing of an access control list (Windows), a read-only mount or a quota. Both throw what the
+ * system says, `ENOENT` included.
+ */
+function proveFolderWritable(folder: string): void {
+  const probe = join(folder, PROBE);
+  // `w` makes the file or empties it.
+  closeSync(openSync(probe, "w"));
+  // Another process may be removing the same file: it is gone, which is all that is asked.
+  rmSync(probe, { force: true });
+}
+
+/** A file is tried by opening it for writing, which never makes one. */
+function proveFileWritable(file: string): void {
+  closeSync(openSync(file, "r+"));
+}
+
 /**
  * Says what stops the queue from being used: what makes it unusable for good is `Unsupported`. Any other error stays
  * as it is (a half-written queue is left to `readRepairing`).
@@ -194,7 +215,7 @@ function opening(
   open: () => Database | undefined,
 ): Database | undefined {
   try {
-    accessSync(dirname(path), constants.W_OK);
+    proveFolderWritable(dirname(path));
   } catch (error) {
     if (codeOf(error) === "ENOENT") return undefined;
     throw asMessage(error);
@@ -202,7 +223,7 @@ function opening(
   const first = lookFor(path);
   if (first === undefined) return undefined;
   const attempt = () => {
-    accessSync(path, constants.W_OK);
+    proveFileWritable(path);
     return open();
   };
   try {

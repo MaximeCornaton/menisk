@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { readCapacity } from "../../src/adapters/machine.ts";
 import { identityOf, processes } from "../../src/adapters/processes.ts";
@@ -160,6 +160,15 @@ export class TestMachine {
     mkdirSync(join(this.home, ".menisk"));
     writeFileSync(join(this.home, ".menisk", "rules.json"), JSON.stringify({ rules }));
     createRepository(this.repository, { "file.txt": "one", "check.js": CHECK });
+  }
+
+  /** A PATH that finds `menisk`, as one where it is installed does: a program that does nothing, in front of the PATH. */
+  pathWithMenisk(): string {
+    const bin = join(this.home, "bin");
+    mkdirSync(bin, { recursive: true });
+    // What the PATH finds on Windows is menisk.exe.
+    writeFileSync(join(bin, onWindows ? "menisk.exe" : "menisk"), "#!/bin/sh\n", { mode: 0o755 });
+    return `${bin}${delimiter}${process.env.PATH}`;
   }
 
   /**

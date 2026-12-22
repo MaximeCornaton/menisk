@@ -1,14 +1,13 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { delimiter, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { knownCommand } from "../../src/app/known-command.ts";
 import { addHook } from "../../src/domain/hook-file.ts";
 import { isList, isObject, parseJson } from "../../src/domain/json.ts";
 import { forShell, SH } from "../children.ts";
-import { onWindows } from "../platform.ts";
 import { at, jsonAt, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -38,21 +37,11 @@ beforeEach(() => {
 });
 afterEach(() => machine.stop());
 
-/** A PATH that finds `menisk`, as one where it is installed does. */
-const withMenisk = () => {
-  const bin = join(machine.home, "bin");
-  mkdirSync(bin, { recursive: true });
-  // What the PATH finds on Windows is menisk.exe.
-  writeFileSync(join(bin, onWindows ? "menisk.exe" : "menisk"), "#!/bin/sh\n", {
-    mode: 0o755,
-  });
-  return `${bin}${delimiter}${process.env.PATH}`;
-};
 const hook = (input: string, env: Record<string, string> = {}) =>
   machine.result(
     machine.start([process.execPath, "--no-env-file", MAIN, "hook"], {
       input,
-      env: { PATH: withMenisk(), ...env },
+      env: { PATH: machine.pathWithMenisk(), ...env },
     }),
   );
 const call = (command: string) =>

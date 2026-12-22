@@ -1,6 +1,14 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -15,14 +23,17 @@ import {
   type Schema,
 } from "../../src/adapters/database.ts";
 import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
-import { onWindows } from "../platform.ts";
 import { TIMED_WAITS } from "../support.ts";
+import { unwritable } from "../unwritable.ts";
 
 setDefaultTimeout(60_000);
 
 const SOURCE = join(import.meta.dir, "..", "..", "src", "adapters", "database.ts");
 const PROCESSES = 4;
 const DATABASES = 20;
+/** What the probe of the folder may add to an open of the queue, which every hook pays: a figure to be read, and a bound. */
+const PROBE_CALLS = 200;
+const PROBE_P95_MS = 25;
 const SCHEMA: Schema = { create: "create table if not exists one (id integer)", steps: [] };
 
 test("several processes may open the same new database at the same time", async () => {
@@ -39,6 +50,24 @@ test("several processes may open the same new database at the same time", async 
   );
   const codes = await Promise.all(openers.map((opener) => opener.exited));
   expect(codes).toEqual(Array(PROCESSES).fill(0));
+  rmSync(folder, { recursive: true });
+});
+
+test("the folder probe costs an open of the queue little, and leaves nothing in the folder", () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const file = join(folder, "queue.db");
+  openDatabase(file, SCHEMA).close();
+  const times = Array.from({ length: PROBE_CALLS }, () => {
+    const start = performance.now();
+    readDatabase(file, 0)?.close();
+    return performance.now() - start;
+  }).sort((a, b) => a - b);
+  const p95 = times[Math.floor(PROBE_CALLS * 0.95)] ?? 0;
+  console.log(
+    `open of the queue: p50 ${(times[PROBE_CALLS / 2] ?? 0).toFixed(2)} ms, p95 ${p95.toFixed(2)} ms`,
+  );
+  expect(p95).toBeLessThan(PROBE_P95_MS);
+  expect(readdirSync(folder).filter((name) => name.startsWith(".menisk-probe"))).toEqual([]);
   rmSync(folder, { recursive: true });
 });
 
@@ -184,30 +213,34 @@ describe.each(Object.entries(OPENS))(
       inFolder((file) => {
         if (process.getuid?.() === 0) return;
         openDatabase(file, SCHEMA).close();
-        chmodSync(file, 0o444);
-        expect(() => open(file, looking("1", "1"))).toThrow(Unsupported);
+        let restore = unwritable(file, "file");
+        try {
+          expect(() => open(file, looking("1", "1"))).toThrow(Unsupported);
+        } finally {
+          restore();
+        }
         rmSync(file);
         writeFileSync(file, "");
-        chmodSync(file, 0o444);
-        expect(() => open(file, looking("1", "1"))).toThrow(Unsupported);
+        restore = unwritable(file, "file");
+        try {
+          expect(() => open(file, looking("1", "1"))).toThrow(Unsupported);
+        } finally {
+          restore();
+        }
       }));
 
-    // Windows has no folder that its owner cannot write.
-    test.skipIf(onWindows)(
-      "a folder that cannot be written is unusable before the file is looked for",
-      () =>
-        inFolder((file) => {
-          if (process.getuid?.() === 0) return;
-          const looked = looking(undefined);
-          chmodSync(dirname(file), 0o500);
-          try {
-            expect(() => open(file, looked)).toThrow(Unsupported);
-          } finally {
-            chmodSync(dirname(file), 0o700);
-          }
-          expect(looked.looks()).toBe(0);
-        }),
-    );
+    test("a folder that cannot be written is unusable before the file is looked for", () =>
+      inFolder((file) => {
+        if (process.getuid?.() === 0) return;
+        const looked = looking(undefined);
+        const restore = unwritable(dirname(file), "folder");
+        try {
+          expect(() => open(file, looked)).toThrow(Unsupported);
+        } finally {
+          restore();
+        }
+        expect(looked.looks()).toBe(0);
+      }));
 
     test("no folder is no queue", () =>
       inFolder((file) => {
