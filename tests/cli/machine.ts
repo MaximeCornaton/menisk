@@ -27,6 +27,23 @@ if (does === "wait") while (!existsSync(log + ".gate")) await Bun.sleep(50);
 process.exit(does === "fail" || existsSync(log + ".broken") ? 3 : 0);
 `;
 
+/**
+ * A program that logs `ready` once it handles its signals, then waits for `signal`: it logs `marker` and ends by
+ * `status`. It ignores TERM, which a stop gives after the signal it forwards, so that TERM cannot end it before
+ * the signal it waits for is handled. It never forks: a shell that loops on `sleep` can lose a signal that
+ * arrives while it forks.
+ */
+export function endsOnSignal(signal: "SIGINT" | "SIGHUP", marker: string, status: number): string {
+  return `
+const { appendFileSync } = require("node:fs");
+const log = (text) => appendFileSync(process.env.LOG, text + "\\n");
+process.on("SIGTERM", () => {});
+process.on("${signal}", () => { log("${marker}"); process.exit(${status}); });
+log("ready");
+setInterval(() => {}, 1000);
+`;
+}
+
 /** What an outer job sets: these tests may run inside one of the real queue. */
 const SET_BY_A_JOB = Object.fromEntries(
   ["MENISK_JOB", ...Object.keys(limitedEnvironment({}, readCapacity()))].map((name) => [
@@ -52,6 +69,7 @@ export class TestMachine {
   /** Outside of the repository: what a job writes in it does not change the content it checks. */
   readonly log = join(this.home, "log");
   readonly #started: Bun.Subprocess[] = [];
+  #programs = 0;
 
   constructor(rules: object[] = []) {
     mkdirSync(join(this.home, ".menisk"));
@@ -85,6 +103,13 @@ export class TestMachine {
     });
     this.#started.push(child);
     return child;
+  }
+
+  /** The command that runs `source` as a program of `bun`, written in the home. */
+  async program(source: string): Promise<string[]> {
+    const file = join(this.home, `program-${this.#programs++}.js`);
+    await Bun.write(file, source);
+    return [process.execPath, file];
   }
 
   menisk(...args: string[]) {

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { constants } from "node:os";
-import { join } from "node:path";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
@@ -73,13 +72,12 @@ log("ready");
 setInterval(() => {}, 1000);
 `;
 
-/** The TERMs a job that holds another job must give its inner command: one per `menisk run`. */
+/** The TERMs a job that holds another job gives its inner command: one per `menisk run`. */
 const TERMS_PER_NESTED_STOP = 2;
 
 /**
- * Logs each TERM it hears, and ends at the last one it is owed. No clock: if one never comes, the stop's grace
- * ends it with KILL and the count shows the missing TERM, however slow the machine. A TERM given twice by one
- * `menisk run` is caught by the tests above, whose program is forced on a second TERM.
+ * Logs each TERM it hears, and ends at the last one it is owed. No clock: a TERM that does not come as a second
+ * one is ended by the stop's KILL after the grace, whatever the machine.
  */
 const COUNTS_TERM = `
 const fs = require("fs");
@@ -90,9 +88,7 @@ setInterval(() => {}, 1000);
 `;
 
 test("a TERM given to a command in a container reaches it once, so it is not forced", async () => {
-  const program = join(machine.home, "forces.js");
-  await Bun.write(program, FORCES_ON_SECOND_TERM);
-  const holder = machine.menisk("run", "--", process.execPath, program);
+  const holder = machine.menisk("run", "--", ...(await machine.program(FORCES_ON_SECOND_TERM)));
   await until(() => machine.logged().includes("ready"));
   holder.kill("SIGTERM");
   await machine.result(holder);
@@ -104,9 +100,11 @@ test("a TERM given to a command in a container reaches it once, so it is not for
 test.skipIf(!HAS_TERMINAL_TOOL)(
   "a TERM given to the wrapper of a command at a terminal reaches it once, so it is not forced",
   async () => {
-    const program = join(machine.home, "forces.js");
-    await Bun.write(program, FORCES_ON_SECOND_TERM);
-    const holder = machine.inTerminal("run", "--", process.execPath, program);
+    const holder = machine.inTerminal(
+      "run",
+      "--",
+      ...(await machine.program(FORCES_ON_SECOND_TERM)),
+    );
     await until(() => machine.logged().includes("ready"));
     const wrapper = await until(() => machine.rows<{ pid: number }>("select pid from job")[0]?.pid);
     process.kill(wrapper, "SIGTERM");
@@ -115,28 +113,37 @@ test.skipIf(!HAS_TERMINAL_TOOL)(
   },
 );
 
+/**
+ * "Once per `menisk run`" is a bound, not a count: a signal that is not a real-time one is not queued, so two TERMs
+ * given to a program that has not run between them are heard as one (the command runs at a low priority, and a busy
+ * machine keeps it from running for a while). The program hears one TERM at least, and never more than one per run.
+ */
+function expectBoundedTerms(log: string[]): void {
+  const heard = log.filter((line) => line === "term").length;
+  expect(heard).toBeGreaterThanOrEqual(1);
+  expect(heard).toBeLessThanOrEqual(TERMS_PER_NESTED_STOP);
+}
+
 // "Once" is per `menisk run`: the stop of an outer job gives TERM to every process it holds, the inner command
 // included, and the inner `menisk run` gives it its own. The inner command hears the outer stop and its own.
-test("a TERM given to a job that holds another job reaches the inner command once per menisk run", async () => {
-  const program = join(machine.home, "counts.js");
-  await Bun.write(program, COUNTS_TERM);
-  const holder = machine.menisk("run", "--", MAIN, "run", "--", process.execPath, program);
+test("a TERM given to a job that holds another job reaches the inner command at most once per menisk run", async () => {
+  const program = await machine.program(COUNTS_TERM);
+  const holder = machine.menisk("run", "--", MAIN, "run", "--", ...program);
   await until(() => machine.logged().includes("ready"));
   holder.kill("SIGTERM");
   await machine.result(holder);
-  expect(machine.logged().filter((line) => line === "term")).toHaveLength(TERMS_PER_NESTED_STOP);
+  expectBoundedTerms(machine.logged());
 });
 
 test.skipIf(!HAS_TERMINAL_TOOL)(
-  "a TERM given to a job at a terminal that holds another job reaches the inner command once per menisk run",
+  "a TERM given to a job at a terminal that holds another job reaches the inner command at most once per menisk run",
   async () => {
-    const program = join(machine.home, "counts.js");
-    await Bun.write(program, COUNTS_TERM);
-    const holder = machine.inTerminal("run", "--", MAIN, "run", "--", process.execPath, program);
+    const program = await machine.program(COUNTS_TERM);
+    const holder = machine.inTerminal("run", "--", MAIN, "run", "--", ...program);
     await until(() => machine.logged().includes("ready"));
     const wrapper = await until(() => machine.rows<{ pid: number }>("select pid from job")[0]?.pid);
     process.kill(wrapper, "SIGTERM");
     await machine.result(holder);
-    expect(machine.logged().filter((line) => line === "term")).toHaveLength(TERMS_PER_NESTED_STOP);
+    expectBoundedTerms(machine.logged());
   },
 );
