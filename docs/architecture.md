@@ -134,7 +134,7 @@ A command goes through six steps. The rest of this section is the detail of each
   of schema only adds: a table the old one does not know, or a nullable column that no statement of the old one
   names (`run.shape`). It never adds a constraint, and never changes a statement that the old one runs on a table
   it knows. Any writer's open adds such a column when it is missing, in the exclusive transaction of the open,
-  with no backfill; a reader or an old binary that meets a file without it reads nothing of it. `tests/adapters/coexistence.test.ts` runs the frozen schema and
+  with no backfill; a column added after the first schema lives in its upgrade step only, and every open runs the steps: the writer open, on a new file and on an old one, and the empty queue that stands in for none. A reader or an old binary that meets a file without it reads nothing of it. `tests/adapters/coexistence.test.ts` runs the frozen schema and
   statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions.
 - A job gets the environment of its caller, plus `MENISK_JOB` and a limit on the threads and the workers of
   test runners and linters, which start one per core by default. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of

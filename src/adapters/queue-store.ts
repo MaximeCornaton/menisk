@@ -20,8 +20,9 @@ import { Busy } from "./no-answer.ts";
 
 /**
  * What a run is the kind of (`shapeOf`), null for a run an older menisk wrote, which does not know the column: they
- * age out with the last 10 runs of their command. Added to a queue made before it, by the writer that opens it:
- * `create table if not exists` cannot add a column, and a reader that meets a queue without it reads no kind.
+ * age out with the last 10 runs of their command. Its one home is this upgrade, which every open runs (a new queue,
+ * an old one, the empty one that stands in for none): `create table if not exists` cannot add a column, and a reader
+ * that meets a queue without it reads no kind.
  */
 function addShape(db: Database): void {
   if (!hasShape(db)) db.run("alter table run add column shape text");
@@ -46,7 +47,7 @@ const SCHEMA = `
   ) strict;
   create table if not exists run (
     id integer primary key autoincrement, task text not null, peak real not null,
-    passed integer not null, shape text
+    passed integer not null
   ) strict;
   create index if not exists run_task on run (task);
   create table if not exists pass (content text primary key, at integer not null) strict;
@@ -606,7 +607,9 @@ function openedOf(
   open: () => Database | undefined,
 ): { db: Database; file: string | undefined } {
   const db = open();
-  return db ? { db, file: fileIdOf(path) } : { db: emptyDatabase(SCHEMA), file: undefined };
+  return db
+    ? { db, file: fileIdOf(path) }
+    : { db: emptyDatabase(SCHEMA, addShape), file: undefined };
 }
 
 /** The table is the fact asked for, not an error read for what it says. */
