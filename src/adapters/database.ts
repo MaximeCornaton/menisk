@@ -149,9 +149,10 @@ export function absence(existed: boolean, exists: boolean): "no queue" | "just m
 }
 
 /** A queue with nothing in it, held in memory: what a reader reads where no file lies. */
-export function emptyDatabase(schema: string): Database {
+export function emptyDatabase(schema: string, upgrade?: Upgrade): Database {
   const db = new Database(":memory:", { strict: true });
   db.run(schema);
+  upgrade?.(db);
   return db;
 }
 
