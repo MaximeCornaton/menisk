@@ -15,7 +15,7 @@ A live screen, rules scoped to folders, and one stop for every job.
 - Every stop of a running job (in a container, at a terminal, and the sweep of a command left behind) is one ladder with one pace: TERM once to everything the job holds, a look every 100 ms, KILL after the grace. One rule says what a job holds, at a terminal and in a container. The memory of a command at a terminal counts it too. A daemon that left the session of its job (a double fork with `setsid`) once its parent ended is not touched.
 - No command but `menisk run` makes `~/.menisk/queue.db`: `status` (every form) and `history` no longer make it on a machine where nothing ran yet. `status` still tidies a queue that exists, as before. With no queue, `status` does not check for a new version, since it could not remember the check.
 - A command no rule describes learns its memory from commands like it: the same command in the same folder on other files. Until 3 of its own runs passed, the hook queues it once 3 runs of its kind passed and measured it large. Other commands do not read their kind. It learns from the runs Menisk records from this version on. `menisk explain` says "measured on commands like it".
-- `queue.db` gains a `shape` column on its runs and an index of the history by session, added when `menisk run` or `menisk status` opens the queue: older versions read and write the file as before.
+- `queue.db` gains a `shape` column on its runs, added when `menisk run` or `menisk status` opens the queue, and an index of the history by session, added when `menisk run` next records a job: older versions read and write the file as before.
 
 Fixes.
 
