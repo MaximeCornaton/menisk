@@ -84,8 +84,21 @@
   --text-small: 500 15px / 23px var(--sans);
   --text-button: 700 15px / 1 var(--sans);
   --text-code: 500 13.5px / 22px var(--mono);
-  /* The words of the steps of a drawing */
-  --step-text-size: 15px;
+  /* The letters of a drawing, from the smallest: page.css says which words take which */
+  --size-1: 13px;
+  --size-2: 14px;
+  --size-3: 15px;
+  --size-4: 18px;
+  --size-5: 19px;
+  --size-6: 22px;
+  --size-7: 27px;
+  --size-8: 30px;
+  --size-9: 34px;
+  --size-10: 38px;
+  --size-11: 46px;
+  --size-12: 52px;
+  /* The baseline of a label that is centred, below its middle: a third of its letters */
+  --label-drop: 0.3333em;
 
   /* Distances: each about half as much again as the one before */
   --space-1: 6px;

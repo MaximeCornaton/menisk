@@ -51,6 +51,17 @@ export function drawCube(command: Command, pose: Pose, parent: Element, named = 
 
 type Hue = (typeof HUES)[Command];
 
+/** The longer the word, the smaller its letters: the size of each class is in page.css. */
+function labelClass(label: string): string {
+  return label.length > 5
+    ? "cube-label-xs"
+    : label.length > 4
+      ? "cube-label-s"
+      : label.length > 2
+        ? "cube-label-m"
+        : "cube-label-l";
+}
+
 function drawBlock(hue: Hue, label: string, pose: Pose, parent: Element): SVGGElement {
   const cube = draw("g", { transform: poseOf(pose) }, parent);
   draw("path", { d: EDGE, fill: ink(`${hue}-edge`) }, cube);
@@ -58,9 +69,8 @@ function drawBlock(hue: Hue, label: string, pose: Pose, parent: Element): SVGGEl
   const shine = { fill: "none", stroke: ink(`${hue}-shine`), "stroke-linecap": "round" };
   draw("path", { d: "M-38-12V-20Q-38-38-20-38H-8", "stroke-width": 6.5, ...shine }, cube);
   if (label) {
-    const size = label.length > 5 ? 27 : label.length > 4 ? 30 : label.length > 2 ? 34 : 46;
     const fill = ink(hue === "yellow" ? "on-yellow" : "on-cube");
-    const text = { y: size / 3, "text-anchor": "middle", "font-size": size, fill };
+    const text = { "text-anchor": "middle", fill, class: labelClass(label) };
     writeText(draw("text", text, cube), label);
   }
   return cube;

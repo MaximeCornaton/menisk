@@ -3,7 +3,7 @@ import { whileSeen } from "../dom.ts";
 import { type Command, drawCube, MEMORY, type Pose, sideOf } from "../draw/cube.ts";
 import { draw, ink, set } from "../draw/svg.ts";
 import { page } from "../lifetime.ts";
-import { CENTRE, drawGlass, FOOT, halfAt, levelOf, RIM, RIM_HALF } from "./glass.ts";
+import { CENTRE, drawGlass, FOOT, halfAt, levelOf, RIM, RIM_HALF, SHADOW_DROP } from "./glass.ts";
 
 const ARRIVING: Command[] = ["build", "jest", "tsc", "vitest"];
 /** GB of the glass that the system takes. */
@@ -16,6 +16,11 @@ const BEAT = 3800;
 /** Where the first commands appear, over the glass, and milliseconds until the first does. */
 const ABOVE = 20;
 const FIRST_FALL = 320;
+/** The five bubbles of a splash: the first this far from the middle of the cube, each this much further right. */
+const BUBBLE_FIRST = -18;
+const BUBBLE_STEP = 9;
+/** A command that leaves the glass rises this much. */
+const LEAVES_BY = 70;
 
 type Place = "ground" | "rim" | "air" | "glass" | "gone";
 type Point = Required<Omit<Pose, "side">>;
@@ -79,7 +84,7 @@ export interface Scene {
  * water rises and the first two commands fall in. Shown as it ends, that opening has already happened.
  */
 export function drawScene(svg: Element, memory: number): Scene {
-  const shadow = draw("ellipse", { cy: FOOT + 13, ry: 9, fill: ink("glass") }, svg);
+  const shadow = draw("ellipse", { cy: FOOT + SHADOW_DROP, ry: 9, fill: ink("glass") }, svg);
   const glass = drawGlass(svg, memory / DRAWN_FOR);
   let cubes: Cube[] = [];
   let bits: Bit[] = [];
@@ -156,7 +161,7 @@ export function drawScene(svg: Element, memory: number): Scene {
       after(120 + i * 90, () => {
         bits.push({
           node: draw("circle", { fill: ink("shine"), opacity: 0.75 }, glass.bubbles),
-          x: x - 18 + i * 9,
+          x: x + BUBBLE_FIRST + i * BUBBLE_STEP,
           y: level + side * 0.9 + (i % 2) * 14,
           radius: 2.5 + (i % 3),
           bubble: true,
@@ -174,7 +179,7 @@ export function drawScene(svg: Element, memory: number): Scene {
     if (ended) {
       ended.place = "gone";
       glass.outside.append(ended.node);
-      send(ended, { x: ended.x, y: ended.y - 70, turn: ended.turn }, 0, 460, () => {
+      send(ended, { x: ended.x, y: ended.y - LEAVES_BY, turn: ended.turn }, 0, 460, () => {
         ended.node.remove();
         cubes = cubes.filter((cube) => cube !== ended);
       });

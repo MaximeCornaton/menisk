@@ -214,6 +214,35 @@ describe("site", () => {
     expect(written).toEqual({ "text/words.ts": LANGUAGE_CODES.length });
   });
 
+  // The conversion of milliseconds is written once, as a name: a thousand written elsewhere is a second kept in step by hand.
+  test("a second is MS_PER_SECOND in site/motion.ts, and a thousand is written nowhere else", () => {
+    const written = files
+      .filter(
+        ({ name, source }) => name.endsWith(".ts") && /\b1000\b/.test(TS.transformSync(source)),
+      )
+      .map(({ name }) => name);
+    expect(written).toEqual(["motion.ts"]);
+  });
+
+  // The words that say a count come from the formatters of the language, through site/text/numbers.ts: a count that code
+  // hands over as a word it wrote stays when the count changes.
+  test("no code outside the texts writes a count in words", () => {
+    const COUNTS = new Set(
+      LANGUAGE_CODES.flatMap((language) =>
+        Array.from({ length: IN_WORDS_UP_TO }, (_, count) => wordsIn(language).count(count)),
+      ),
+    );
+    const STRING = /(["'`])([^"'`\n]*)\1/g;
+    const written = files
+      .filter(({ name }) => name.endsWith(".ts") && !name.startsWith("text/"))
+      .flatMap(({ name, source }) =>
+        [...TS.transformSync(source).matchAll(STRING)]
+          .filter(([, , text]) => COUNTS.has(text ?? ""))
+          .map(([, , text]) => `${name}: ${text}`),
+      );
+    expect(written).toEqual([]);
+  });
+
   // The names code moves and CSS defines are checked on both sides: a rename on one side fails here.
   test("what code moves with is defined by CSS, at rest where code expects it", () => {
     const css = sourceOf("page.css");
@@ -732,10 +761,16 @@ describe("a count in a sentence", () => {
   test("says how much faster than life the agents live from a count, in each language", () => {
     const say = (language: Language) => {
       const { how, count } = wordsIn(language);
-      return how.note(count(8));
+      return [3, 8].map((speed) => how.note(count(speed)));
     };
-    expect(say("en")).toContain("eight times faster");
-    expect(say("fr")).toContain("huit fois plus vite");
+    expect(say("en")).toEqual([
+      expect.stringContaining("three times faster"),
+      expect.stringContaining("eight times faster"),
+    ]);
+    expect(say("fr")).toEqual([
+      expect.stringContaining("trois fois plus vite"),
+      expect.stringContaining("huit fois plus vite"),
+    ]);
   });
 
   // The sentences the owner approved, word for word.

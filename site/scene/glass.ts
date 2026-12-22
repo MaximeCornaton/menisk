@@ -15,6 +15,14 @@ export const levelOf = (memory: number) => FLOOR - memory * GB;
 const memoryAt = (level: number) => (FLOOR - level) / GB;
 /** Where the reading is written, left of the glass. */
 const READING_END = 26;
+/** Where a graduation's number stands, from the end of its tick: at its right, its baseline a little below the tick. */
+const NUMBER = { x: 17, y: 4.5 };
+/** The shadow of the glass, as wide as its rim: how far below its foot and at the right of its middle, and how flat. */
+export const SHADOW_DROP = 13;
+const SHADOW = { shift: 10, flat: 12 };
+/** Where the text of the reading starts, and how far its baseline is below the level it reads. */
+const READING_X = -54;
+const READING_BASELINE = 6.5;
 /** How far water climbs along the glass: the meniscus. */
 const CLIMB = 7;
 
@@ -49,7 +57,13 @@ function drawMarks(marks: number[], numbered: boolean, svg: Element, scale = 1):
     const fine = { stroke: ink("ink"), "stroke-width": 1.5, opacity: 0.5 };
     draw("path", { d: `M${x} ${y}h12`, ...fine }, svg);
     if (!numbered) continue;
-    const number = { x: x + 17, y: y + 4.5, "font-size": 13, fill: ink("ink"), opacity: 0.7 };
+    const number = {
+      x: x + NUMBER.x,
+      y: y + NUMBER.y,
+      fill: ink("ink"),
+      opacity: 0.7,
+      class: "glass-number",
+    };
     writeText(draw("text", number, svg), String(mark * scale));
   }
 }
@@ -57,7 +71,13 @@ function drawMarks(marks: number[], numbered: boolean, svg: Element, scale = 1):
 /** `scale`: how many times 16 GB the glass stands for. */
 export function drawGlass(svg: Element, scale: number): Glass {
   const round = { "stroke-linecap": "round" };
-  draw("ellipse", { cx: CENTRE + 10, cy: FOOT + 13, rx: 124, ry: 12, fill: ink("glass") }, svg);
+  const shadow = {
+    cx: CENTRE + SHADOW.shift,
+    cy: FOOT + SHADOW_DROP,
+    rx: RIM_HALF,
+    ry: SHADOW.flat,
+  };
+  draw("ellipse", { ...shadow, fill: ink("glass") }, svg);
   draw("path", { d: tub(RIM, FOOT, 0, 20, 17), fill: ink("glass-2") }, svg);
   draw("ellipse", { cx: CENTRE, cy: RIM, rx: RIM_HALF, ry: 20, fill: ink("glass-2") }, svg);
   draw("path", { d: tub(RIM, FLOOR, WALL, 14, 13), fill: ink("glass") }, svg);
@@ -83,7 +103,7 @@ export function drawGlass(svg: Element, scale: number): Glass {
   draw("path", { d: front, fill: ink("shine"), opacity: 0.85 }, svg);
   const outside = draw("g", {}, svg);
   const pointer = draw("path", { stroke: ink("ink"), "stroke-width": 1.5 }, svg);
-  const reading = draw("text", { x: -54, "font-size": 19, fill: ink("ink") }, svg);
+  const reading = draw("text", { x: READING_X, fill: ink("ink"), class: "glass-reading" }, svg);
   let written: (memory: number) => string = String;
 
   function pour(level: number, ring: number): void {
@@ -105,7 +125,7 @@ export function drawGlass(svg: Element, scale: number): Glass {
     // A glass that says nothing of its level draws no line to it either.
     const said = written(memoryAt(level) * scale);
     set(pointer, { d: said ? `M${READING_END} ${level}H${CENTRE - halfAt(level) - 6}` : "" });
-    set(reading, { y: level + 6.5 });
+    set(reading, { y: level + READING_BASELINE });
     writeText(reading, said);
     set(ringShape, {
       cy: level,

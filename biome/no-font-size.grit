@@ -1,0 +1,17 @@
+language js(typescript)
+
+// The size of a letter is written in CSS, and nowhere else: a text of a drawing takes a class of page.css, whose size
+// is a token of theme.css. Code that sets a size is refused, whatever its door: the key "font-size" of an attribute,
+// of a style text or of `setAttribute`, the key `fontSize` of an object, and `style.fontSize = ...`. Reading the size
+// of a text (`getComputedStyle(word).fontSize`, a destructuring) is no setting, and a comment is no code to this rule.
+// A regex of a pattern must match the whole text, and its groups must not capture.
+or {
+  or {
+    JsStringLiteralExpression(),
+    JsTemplateChunkElement(),
+    JsLiteralMemberName()
+  } as $name where { $name <: r"(?is).*font-?size.*" },
+  JsStaticMemberAssignment(object=JsStaticMemberExpression(member=`style`), member=`fontSize`) as $name
+} where {
+  register_diagnostic(span=$name, message="A text size is a class of page.css and a token of theme.css: site code sets no font size.", severity="error")
+}

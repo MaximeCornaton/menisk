@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { lintInCopy, messageOf } from "./support.ts";
 
-// Two rules of the site are read by Biome, which parses the code: site code names no measure (the distances and the
-// angles are CSS's, and a value that is a token of theme.css is written as the token), and no animation starts but
-// through site/arrival.ts. The overrides of biome.json reach files by their path, so the fixtures are linted in a copy of
+// Three rules of the site are read by Biome, which parses the code: site code names no measure (the distances and the
+// angles are CSS's, and a value that is a token of theme.css is written as the token), it sets no font size (the size of
+// a letter is a class of page.css and a token of theme.css), and no animation starts but through site/arrival.ts. The overrides of biome.json reach files by their path, so the fixtures are linted in a copy of
 // the configuration (tests/support.ts). A fixture counts as flagged only by the message of the rule it tests.
 
 const FLAGGED = "flagged";
@@ -60,6 +60,29 @@ const ANIMATE_FIXTURES: Fixtures = {
   "site/comment-of-a-call.ts": [FINE, "// animate(a, b) and x.animate(c)\nexport const a = 1;"],
 };
 
+const FONT_SIZE_FIXTURES: Fixtures = {
+  "site/attribute.ts": [FLAGGED, 'export const a = { "font-size": 13, fill: "red" };'],
+  "site/attribute-capitals.ts": [FLAGGED, 'export const a = { "FONT-SIZE": 13 };'],
+  "site/key.ts": [FLAGGED, "export const a = { fontSize: 13 };"],
+  "site/set.ts": [FLAGGED, 'export const a = (e: Element) => e.setAttribute("font-size", "13");'],
+  "site/style.ts": [FLAGGED, "export const a = (e: HTMLElement) => { e.style.fontSize = x; };"],
+  "site/style-text.ts": [FLAGGED, 'export const a = "fill: red; font-size: var(--size-1)";'],
+  "site/template.ts": [FLAGGED, `export const a = (x: string) => \`font-size: \${x}\`;`],
+  "site/computed-key.ts": [FLAGGED, 'export const a = { ["font-size"]: 13 };'],
+  "site/text/words.ts": [FLAGGED, 'export const a = "font-size";'],
+  "site/class.ts": [FINE, 'export const a = { class: "glass-number" };'],
+  "site/read.ts": [
+    FINE,
+    "export const a = (w: Element) => { const { fontSize } = getComputedStyle(w); return fontSize; };",
+  ],
+  "site/read-by-a-name.ts": [
+    FINE,
+    "export const a = (w: Element) => getComputedStyle(w).fontSize;",
+  ],
+  "site/comment.ts": [FINE, "// font-size and fontSize\nexport const a = 1;"],
+  "site/text/docs/legal.ts": [FINE, 'export const a = "font-size";'],
+};
+
 /** The fixtures that the plugin flags, by its own message. */
 function flaggedBy(plugin: string, fixtures: Fixtures): string[] {
   const message = messageOf(plugin);
@@ -85,6 +108,19 @@ describe("the rules of the site, read by Biome", () => {
   test("site code names no measure, but in the prose of the docs", () => {
     const fixtures = measureFixtures();
     expect(flaggedBy("no-measure-literal.grit", fixtures)).toEqual(namedAs(fixtures, FLAGGED));
+  });
+
+  test("site code sets no font size, but reads it", () => {
+    expect(flaggedBy("no-font-size.grit", FONT_SIZE_FIXTURES)).toEqual(
+      namedAs(FONT_SIZE_FIXTURES, FLAGGED),
+    );
+  });
+
+  test("a fixture flagged by another rule does not count for the rule under test", () => {
+    const fixtures: Fixtures = { "site/measure.ts": [FINE, 'export const a = "12px";'] };
+    expect(flaggedBy("no-measure-literal.grit", fixtures)).toEqual(["site/measure.ts"]);
+    expect(flaggedBy("no-font-size.grit", fixtures)).toEqual([]);
+    expect(flaggedBy("no-animate-call.grit", fixtures)).toEqual([]);
   });
 
   test("an animation starts through site/arrival.ts only", () => {

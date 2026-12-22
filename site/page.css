@@ -699,14 +699,14 @@ nav a:focus-visible {
   cursor: pointer;
 }
 /* Small words in a drawing are text, not titles */
-.home #hood svg .note {
+.home #hood svg :is(.zone-more, .system-used) {
   font-family: var(--sans);
   font-weight: 600;
 }
-.home #hood svg .code {
+.home #hood svg :is(.code-title, .code-typed, .code-row) {
   font-family: var(--mono);
 }
-.home #hood svg .block {
+.home #hood svg :is(.hook-label, .run-label) {
   font-family: var(--display);
   font-weight: 800;
 }
@@ -723,7 +723,7 @@ nav a:focus-visible {
 }
 .number text,
 .step-label {
-  font-size: var(--step-text-size);
+  font-size: var(--size-3);
 }
 .number text {
   fill: var(--paper);
@@ -1829,4 +1829,53 @@ html[data-change="theme"] #docs-crest {
   ::view-transition-new(*) {
     animation: none;
   }
+}
+
+/* The size of the letters of a drawing (site/theme.css), by the words that take them */
+.zone-name {
+  font-size: var(--size-6);
+}
+.zone-more,
+.code-typed {
+  font-size: var(--size-2);
+}
+.system-name {
+  font-size: var(--size-4);
+}
+.system-used,
+.code-row,
+.glass-number {
+  font-size: var(--size-1);
+}
+.code-title {
+  font-size: var(--size-3);
+}
+.glass-reading {
+  font-size: var(--size-5);
+}
+.hook-label {
+  font-size: var(--size-10);
+}
+.run-label {
+  font-size: var(--size-12);
+}
+.cube-label-xs {
+  font-size: var(--size-7);
+}
+.cube-label-s {
+  font-size: var(--size-8);
+}
+.cube-label-m {
+  font-size: var(--size-9);
+}
+.cube-label-l {
+  font-size: var(--size-11);
+}
+.hook-label,
+.run-label,
+.cube-label-xs,
+.cube-label-s,
+.cube-label-m,
+.cube-label-l {
+  transform: translateY(var(--label-drop));
 }

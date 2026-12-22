@@ -482,15 +482,17 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   accepts movement; otherwise, and whenever its motion stops, it is shown as it ends, once. An arrival ends by time,
   never by frames drawn, so a part off the screen still comes to its end. `animate` in that file is the only call that
   starts an animation, and its times, easings, distances and angles are tokens of `site/theme.css`, which its keyframes
-  name as `var(...)`. Biome reads two rules
-  (`biome/no-animate-call.grit`, `biome/no-measure-literal.grit`, in the overrides of `biome.json`): no `.animate(`
-  call, `new Animation(` or `new KeyframeEffect(` outside that file, and no string or template of site code, but the
-  prose of `site/text/docs`, that holds a number with a CSS length, angle or percentage unit. What the second one guards:
-  site code names no measure, CSS is the home of measures, and a value that is a token of `site/theme.css` is written as
-  the token (`tests/site.test.ts` refuses a measure of `site/page.css` that is a scale of the theme, for the job of that
-  scale). A size of text is CSS too, by a class; an offset in an SVG attribute is a named constant. The bound: a constant
-  joined to a unit in a template (`${LIFT}px`) is for review, since a computed `${x}px` is legitimate and the rule cannot
-  tell them apart. `tests/site-rules.test.ts` holds the fixtures of both rules. Code decides less motion through `lessMotion()` (`site/motion.ts`), the one place
+  name as `var(...)`. Biome reads three rules
+  (`biome/no-animate-call.grit`, `biome/no-measure-literal.grit`, `biome/no-font-size.grit`, in the overrides of
+  `biome.json`): no `.animate(` call, `new Animation(` or `new KeyframeEffect(` outside that file; no string or template
+  of site code, but the prose of `site/text/docs`, that holds a number with a CSS length, angle or percentage unit; and
+  no font size set by code (the key `"font-size"` or `fontSize`, `setAttribute`, `style.fontSize = ...`). What the second
+  one guards: site code names no measure, CSS is the home of measures, and a value that is a token of `site/theme.css` is
+  written as the token (`tests/site.test.ts` refuses a measure of `site/page.css` that is a scale of the theme, for the
+  job of that scale). The size of a letter is CSS too: a text of a drawing takes a class, `site/page.css` gives the class a
+  size, and the size is a rung of the scale `--size-N` of `site/theme.css`; an offset in an SVG attribute is a named
+  constant. The bound: a constant joined to a unit in a template (`${LIFT}px`) is for review, since a computed `${x}px`
+  is legitimate and the rule cannot tell them apart. `tests/site-rules.test.ts` holds the fixtures of the three rules. Code decides less motion through `lessMotion()` (`site/motion.ts`), the one place
   that asks the browser: it asks once, then follows the changes, since a list that is read while it is listened to can
   lose a change in Chrome. CSS decides it only for what CSS runs alone: the interface tokens it zeroes, and the changes
   of page, whose motions are written for who accepts movement.
