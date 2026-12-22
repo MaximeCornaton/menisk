@@ -23,6 +23,11 @@ export type Container = {
   born: string;
 };
 
+/** The session that a command leads when it is started in a session of its own: the one constructor of it. */
+export function sessionLedBy({ pid, born }: ProcessIdentity): Container {
+  return { kind: "session", id: pid, born };
+}
+
 /** A command that runs, in a container or beside the queue. */
 export interface Running {
   /**
@@ -68,11 +73,6 @@ export class NoContainer extends Error {}
  * command exists only once it is created starts it suspended and resumes it in `release`.
  */
 export interface Containers {
-  /**
-   * The first thing `menisk run` does, before it starts any process: a system whose jobs must join
-   * something before anything runs joins it here. Nothing on macOS and Linux.
-   */
-  enter(): void;
   /** The program has a controlling terminal, which keeps its own way of reaching a command. */
   hasTerminal(): boolean;
   /** Throws `NoContainer` when this one cannot be made. */
@@ -90,8 +90,8 @@ export interface Containers {
    */
   stop(container: Container, wrapper: ProcessIdentity, force: boolean): void;
   /**
-   * The body of the process that `start` runs behind the command, for a system whose containers need one
-   * (a session needs a leader that outlives the wrapper). Gives its exit status.
+   * The body of the process that `start` runs behind the command: a session needs a leader that outlives the
+   * wrapper. Gives its exit status.
    */
-  guard?(protocol: number, command: readonly string[]): Promise<number>;
+  guard(protocol: number, command: readonly string[]): Promise<number>;
 }

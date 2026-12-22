@@ -315,13 +315,12 @@ describe("architecture", () => {
   );
 
   // What a job holds is one rule, `heldBy`: the members of a container, the memory and the stop of a command at a
-  // terminal, the stop of a command left behind and the look at what a command holds where there is no container all
-  // ask it.
+  // terminal and the stop of a command left behind all ask it.
   test("every read of what a job holds goes through heldBy, and no tree is walked on the side", () => {
     const text = (name: string) => PATHS.get(name) ?? "";
     expect(text("adapters/posix/sessions.ts")).toMatch(/heldBy\(/);
-    // The memory of a command, the look of its stop, and `holdingOf`.
-    expect(text("adapters/processes.ts").match(/\bheldBy\(/g)).toHaveLength(3);
+    // The memory of a command and the look of its stop.
+    expect(text("adapters/processes.ts").match(/\bheldBy\(/g)).toHaveLength(2);
     expect(files.filter(({ source }) => /\bdescendantsOf\b/.test(source))).toEqual([]);
   });
 
@@ -418,16 +417,11 @@ describe("architecture", () => {
     },
   );
 
-  // `menisk run` joins its container before it starts anything, `git` included: where the job must be
-  // joined first (Windows, later), a process started before is outside of it.
-  test("menisk run enters its container before it starts a process", () => {
-    const source = files.find(({ name }) => name === "app/run-job.ts")?.source ?? "";
-    const entered = source.indexOf("enterContainers()");
-    expect(entered).toBeGreaterThan(0);
-    for (const spawning of ["knownCommand(", "readContent(", "contentOf(", "Bun.spawn"]) {
-      const first = source.indexOf(spawning);
-      if (first >= 0) expect(first).toBeGreaterThan(entered);
-    }
+  // Whether a system has containers is asked of one reader, `JobContainers`: no other code tests for their absence.
+  test("System.containers is read only by adapters/containers.ts", () => {
+    expect(
+      files.filter(({ source }) => /\bsystem\.containers\b/.test(source)).map(({ name }) => name),
+    ).toEqual(["adapters/containers.ts"]);
   });
 
   // The docs name what the code has: each method of the port, and each system that has a folder.

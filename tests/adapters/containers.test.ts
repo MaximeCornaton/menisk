@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { jobContainers } from "../../src/adapters/containers.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { startInSession } from "../../src/adapters/posix/start.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
@@ -11,12 +12,12 @@ import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
 import { present } from "../../src/domain/present.ts";
 import { MAIN } from "../cli/machine.ts";
-import { containersOf } from "../containers.ts";
 import { onWindows } from "../platform.ts";
 import { until } from "../until.ts";
 
 // What a container does with real processes, on the system these tests run on.
-const containers = containersOf(system);
+// Read when a test runs: a system with no container (Windows) skips them and must still load this file.
+const containers = () => jobContainers.ofThisSystem();
 const program = present(process.argv[1], "program in argv");
 // The guard is this program started again: here that is the sources.
 beforeEach(() => {
@@ -41,7 +42,7 @@ afterEach(async () => {
 });
 
 async function run(script: string): Promise<Contained> {
-  const one = await containers.start(["/bin/sh", "-c", script], process.env);
+  const one = await containers().start(["/bin/sh", "-c", script], process.env);
   started.push(one);
   one.release();
   return one;
@@ -67,7 +68,7 @@ const written = (path: string) => {
     return "";
   }
 };
-const members = (one: Contained) => containers.members(one.container, one.command);
+const members = (one: Contained) => containers().members(one.container, one.command);
 
 // A session led by a guard, and the signals of POSIX: Windows keeps no container yet.
 describe.skipIf(onWindows)("a container", () => {
@@ -111,7 +112,7 @@ describe.skipIf(onWindows)("a container", () => {
     const [pid = 0] = await until(pidsIn(out));
     expect(members(one)).toContain(pid);
     // The child holds 300 MB and is counted: a browser started by a test runner is what the job needs.
-    expect(containers.memory(one.container, one.command)).toBeGreaterThan(0.25);
+    expect(containers().memory(one.container, one.command)).toBeGreaterThan(0.25);
     await one.stop(1000, () => {});
     expect(alive([pid])).toEqual([]);
   });
@@ -125,7 +126,7 @@ describe.skipIf(onWindows)("a container", () => {
     bystanders.push(pid);
     // Its parent has ended: nothing links it to the job any more.
     expect(members(one)).not.toContain(pid);
-    expect(containers.memory(one.container, one.command)).toBeLessThan(0.25);
+    expect(containers().memory(one.container, one.command)).toBeLessThan(0.25);
     await one.stop(500, () => {});
     expect(alive([pid])).toEqual([pid]);
   });
@@ -143,7 +144,7 @@ describe.skipIf(onWindows)("a container", () => {
   });
 
   test("tells the wrapper, and writes nothing itself, when the command cannot be started", async () => {
-    const one = await containers.start(["/nonexistent/program"], process.env);
+    const one = await containers().start(["/nonexistent/program"], process.env);
     started.push(one);
     one.release();
     expect(await one.exited).toBe(127);
@@ -154,7 +155,7 @@ describe.skipIf(onWindows)("a container", () => {
     const bystander = Bun.spawn(["sleep", "60"]);
     bystanders.push(bystander.pid);
     const stale = { kind: "session" as const, id: bystander.pid, born: "another time" };
-    expect(containers.members(stale, { pid: 1, born: "x" })).toEqual([]);
+    expect(containers().members(stale, { pid: 1, born: "x" })).toEqual([]);
   });
 
   test("tells its status once its guard reports it, and says nothing for a guard killed alone", async () => {
@@ -182,13 +183,13 @@ describe.skipIf(onWindows)("a container that cannot be made", () => {
 
   test("is said when the program that starts is not a guard: it ends without a word", async () => {
     program("not-a-guard.js", "process.exit(0);");
-    await expect(containers.start(["true"], process.env)).rejects.toBeInstanceOf(NoContainer);
+    await expect(containers().start(["true"], process.env)).rejects.toBeInstanceOf(NoContainer);
   });
 
   test("is said when the guard speaks another protocol", async () => {
     // The guard of an older or newer menisk answers with its exit status and nothing on the channel.
     program("other-guard.js", "process.exit(2);");
-    await expect(containers.start(["true"], process.env)).rejects.toBeInstanceOf(NoContainer);
+    await expect(containers().start(["true"], process.env)).rejects.toBeInstanceOf(NoContainer);
   });
 
   test("leaves the streams of the job clean when the program is an older menisk that prints its help", async () => {

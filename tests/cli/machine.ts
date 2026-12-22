@@ -3,12 +3,20 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
+import { jobContainers, membersOf, stopMembers } from "../../src/adapters/containers.ts";
 import { readCapacity } from "../../src/adapters/machine.ts";
-import { forceHolding, holdingOf, identityOf, sessionLedBy } from "../../src/adapters/processes.ts";
+import {
+  identityOf,
+  lookAtProcesses,
+  rootOf,
+  startsOf,
+  stopTree,
+} from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { sessionLedBy } from "../../src/domain/container.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { parseJson } from "../../src/domain/json.ts";
-import type { ProcessIdentity } from "../../src/domain/processes.ts";
+import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { onWindows } from "../platform.ts";
 import { createRepository } from "../repository.ts";
@@ -407,6 +415,24 @@ async function lateAfter(children: readonly Bun.Subprocess[]): Promise<number[]>
     children.filter(({ exitCode, signalCode }) => exitCode === null && signalCode === null);
   await within(() => late().length === 0, STOP_BOUND);
   return late().map(({ pid }) => pid);
+}
+
+/**
+ * What a command that leads its session holds now, itself included while it is the process it was: its session
+ * where the system has containers, else the tree below it (see `heldBy`). Throws `NoAnswer` when the system does
+ * not list its processes.
+ */
+export function holdingOf(root: ProcessIdentity): number[] {
+  const look = lookAtProcesses();
+  const roots = rootOf(look, root);
+  if (jobContainers.available) return [...roots, ...membersOf(sessionLedBy(root), root)];
+  return roots.length === 0 ? [] : heldBy(look.processes(), roots, startsOf(look));
+}
+
+/** Ends at once all that a command that leads its session holds (see `holdingOf`): a stop with no grace. */
+async function forceHolding(root: ProcessIdentity): Promise<void> {
+  if (jobContainers.available) stopMembers(sessionLedBy(root), root, true);
+  else await stopTree(root, 0);
 }
 
 /**

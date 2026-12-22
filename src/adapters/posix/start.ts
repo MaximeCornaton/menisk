@@ -5,6 +5,7 @@ import {
   NoContainer,
   PROTOCOL,
   type Running,
+  sessionLedBy,
 } from "../../domain/container.ts";
 import { BYTES_PER_GB } from "../../domain/machine.ts";
 import { Roster } from "../../domain/processes.ts";
@@ -112,7 +113,7 @@ export async function startInSession(
     guard.kill("SIGKILL");
     throw new NoContainer("its guard did not answer, this program was probably replaced");
   }
-  const container: Container = { kind: "session", id: guard.pid, born };
+  const container = sessionLedBy({ pid: guard.pid, born });
   const report = reportOf(channel);
 
   // What the signals reach: the first one forwarded may end a shell, so what the job holds is noted just

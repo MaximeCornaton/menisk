@@ -1,6 +1,7 @@
 import { clock } from "../adapters/clock.ts";
+import { membersOf, stopMembers } from "../adapters/containers.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import { membersOf, startTimes, stopMembers, stopTree } from "../adapters/processes.ts";
+import { startTimes, stopTree } from "../adapters/processes.ts";
 import type { QueueStore, StoredJob } from "../adapters/queue-store.ts";
 import type { Reading } from "../domain/awake.ts";
 import {

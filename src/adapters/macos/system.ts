@@ -1,8 +1,7 @@
 import { totalmem } from "node:os";
 import { BYTES_PER_GB } from "../../domain/machine.ts";
-import type { System } from "../../domain/system.ts";
 import { NoAnswer } from "../no-answer.ts";
-import { posixContainers } from "../posix/containers.ts";
+import { type PosixSystem, posixContainers } from "../posix/containers.ts";
 import { posixEnd } from "../posix/end.ts";
 import { posixLook } from "../posix/look.ts";
 import { posixBelowScreen } from "../posix/priority.ts";
@@ -16,7 +15,7 @@ const born = (pid: number) => startOf(pid)?.toString();
 
 const reads = { pids, parentOf, startOf: born, pathOf, memoryOf: footprintOf };
 
-export const macos: System = {
+export const macos: PosixSystem = {
   look: () => posixLook(reads),
   end: posixEnd(born),
   keepAwake: (pid) => startHolder(...holdAwake(pid)),

@@ -1,4 +1,6 @@
-import { system } from "../adapters/system.ts";
+import { jobContainers } from "../adapters/containers.ts";
+import { NoAnswer } from "../adapters/no-answer.ts";
+import type { Containers } from "../domain/container.ts";
 import { splitCommand } from "./arguments.ts";
 
 const NO_GUARD = 2;
@@ -9,7 +11,13 @@ const NO_GUARD = 2;
  */
 export async function guard(args: string[]): Promise<number> {
   const { options, command } = splitCommand(args);
-  const run = system.containers?.guard;
-  if (!run) return NO_GUARD;
-  process.exit(await run(Number(options[0]), command));
+  let containers: Containers;
+  try {
+    containers = jobContainers.ofThisSystem();
+  } catch (error) {
+    // A system with no container has no guard to be.
+    if (error instanceof NoAnswer) return NO_GUARD;
+    throw error;
+  }
+  process.exit(await containers.guard(Number(options[0]), command));
 }

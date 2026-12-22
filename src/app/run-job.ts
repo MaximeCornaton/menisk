@@ -1,19 +1,11 @@
 import { clock } from "../adapters/clock.ts";
+import { jobContainers, startInContainer } from "../adapters/containers.ts";
 import { contentOf } from "../adapters/git.ts";
 import { Busy, Unsupported } from "../adapters/no-answer.ts";
-import {
-  enterContainers,
-  identityOf,
-  keepAwake,
-  launch,
-  runningTree,
-  startInContainer,
-  startsInContainer,
-  thisProcess,
-} from "../adapters/processes.ts";
+import { identityOf, keepAwake, launch, runningTree, thisProcess } from "../adapters/processes.ts";
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
-import { type Contained, NoContainer, type Running } from "../domain/container.ts";
+import { type Contained, type Containers, NoContainer, type Running } from "../domain/container.ts";
 import { PATIENCE } from "../domain/end-of-place.ts";
 import { measured, outcomeOf } from "../domain/history.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
@@ -60,8 +52,6 @@ export interface Queue extends Waiting {
 export async function runJob(request: JobRequest, queue: Queue): Promise<number> {
   const { command, env } = request;
   const { store, stopped, say } = queue;
-  // Before anything is started, `knownCommand` included: some systems must join the job's container first.
-  enterContainers();
   const { rule, task, checks } = await knownCommand(command, request.folder, queue.rules);
   if (isRefused(rule, request.allowRefused)) {
     say(`refused, ${rule.why}`);
@@ -166,7 +156,8 @@ async function begin(
   placed: Placed | undefined,
   { store, say }: Queue,
 ): Promise<Running | undefined> {
-  const started = placed && startsInContainer() ? await inContainer(argv, env, say) : undefined;
+  const holder = placed ? jobContainers.forNewJob() : undefined;
+  const started = holder ? await inContainer(holder, argv, env, say) : undefined;
   if (started && placed) {
     if (!(await hold(store, placed, started, say))) {
       started.abort();
@@ -186,12 +177,13 @@ async function begin(
 }
 
 async function inContainer(
+  containers: Containers,
   argv: string[],
   env: Environment,
   say: Queue["say"],
 ): Promise<Contained | undefined> {
   try {
-    return await startInContainer(argv, env);
+    return await startInContainer(containers, argv, env);
   } catch (error) {
     if (!(error instanceof NoContainer)) throw error;
     say(`no container (${error.message}), so the command runs as it did before them`);

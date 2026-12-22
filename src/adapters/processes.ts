@@ -1,4 +1,4 @@
-import type { Container, Containers, Running } from "../domain/container.ts";
+import type { Running } from "../domain/container.ts";
 import { BYTES_PER_GB } from "../domain/machine.ts";
 import type { Found, Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
@@ -55,9 +55,15 @@ export function identityOf(pid: number): ProcessIdentity | undefined {
   return born === undefined ? undefined : { pid, born };
 }
 
+/** The starts of this look as a stop and a measure read them (see `readableStart`). */
+export const startsOf =
+  (look: ProcessLook) =>
+  (pid: number): string | undefined =>
+    readableStart(look.startOf, pid);
+
 /** The roots of a stored command: itself while it is the process it was, else none. */
 export function rootOf(look: ProcessLook, { pid, born }: ProcessIdentity): number[] {
-  return readableStart(look.startOf, pid) === born ? [pid] : [];
+  return startsOf(look)(pid) === born ? [pid] : [];
 }
 
 /**
@@ -65,7 +71,7 @@ export function rootOf(look: ProcessLook, { pid, born }: ProcessIdentity): numbe
  * what was compressed or swapped, so it falls just when the machine is full; the system's own count does not.
  */
 export function memoryOf(look: ProcessLook, roots: readonly number[]): number {
-  const held = heldBy(look.processes(), roots, (pid) => readableStart(look.startOf, pid));
+  const held = heldBy(look.processes(), roots, startsOf(look));
   return held.reduce((sum, pid) => sum + look.memoryOf(pid), 0) / BYTES_PER_GB;
 }
 
@@ -73,7 +79,7 @@ export function memoryOf(look: ProcessLook, roots: readonly number[]): number {
  * The one way a command is started below the screen in priority: `start` is given the command that carries the
  * priority where the system can (see `BelowScreen`), and what it started is lowered once it has, where it could not.
  */
-async function startBelowScreen<Started>(
+export async function startBelowScreen<Started>(
   command: readonly string[],
   start: (command: string[]) => Started | Promise<Started>,
   pidOf: (started: Started) => number,
@@ -123,76 +129,6 @@ export function runningTree(child: Command, port: StopPort = system): Running {
     stop: (grace, say) => stopHeld(roots, grace, say, { look: port.look, end }),
     detach: () => {},
   };
-}
-
-/** A container is only asked about on a system that has them: a stored job holds none elsewhere. */
-function containers(): Containers {
-  if (!system.containers) throw new NoAnswer("this system has no container");
-  return system.containers;
-}
-
-/** The pids in a container now, without its guard. Throws `NoAnswer` when the system does not tell. */
-export function membersOf(container: Container, wrapper: ProcessIdentity): number[] {
-  return containers().members(container, wrapper);
-}
-
-/** Starts a command in a container of its own, below the screen in priority. */
-export function startInContainer(command: readonly string[], env: Environment) {
-  return startBelowScreen(
-    command,
-    (lowered) => containers().start(lowered, env),
-    (started) => started.command.pid,
-  );
-}
-
-/**
- * Whether a command is started in a container of its own: the system has containers, and this program
- * has no controlling terminal, which keeps the way v0.2.0 reached its commands.
- */
-export function startsInContainer(): boolean {
-  return system.containers !== undefined && !system.containers.hasTerminal();
-}
-
-/** GB that all the members of a container need, the guard apart. Throws `NoAnswer` when it cannot tell. */
-export function memoryOfMembers(container: Container, wrapper: ProcessIdentity): number {
-  return containers().memory(container, wrapper);
-}
-
-/** The session that a command leads when it is started in a session of its own (`detached`). */
-export function sessionLedBy({ pid, born }: ProcessIdentity): Container {
-  return { kind: "session", id: pid, born };
-}
-
-/**
- * What a command that leads its session holds now, itself included while it is the process it was: its session
- * where the system has containers, else the tree below it (see `heldBy`). Throws `NoAnswer` when the system does
- * not list its processes.
- */
-export function holdingOf(root: ProcessIdentity): number[] {
-  const look = lookAtProcesses();
-  if (system.containers) {
-    return [...rootOf(look, root), ...membersOf(sessionLedBy(root), root)];
-  }
-  const roots = rootOf(look, root);
-  return roots.length === 0
-    ? []
-    : heldBy(look.processes(), roots, (pid) => readableStart(look.startOf, pid));
-}
-
-/** Ends at once all that a command that leads its session holds (see `holdingOf`): a stop with no grace. */
-export async function forceHolding(root: ProcessIdentity): Promise<void> {
-  if (system.containers) stopMembers(sessionLedBy(root), root, true);
-  else await stopTree(root, 0);
-}
-
-/** One step of the end of a container that nobody watches: asks all of it to end, or forces it. */
-export function stopMembers(container: Container, wrapper: ProcessIdentity, force: boolean): void {
-  containers().stop(container, wrapper, force);
-}
-
-/** What runs first in `menisk run`, before any process is started: see `Containers.enter`. */
-export function enterContainers(): void {
-  system.containers?.enter();
 }
 
 /**
@@ -245,7 +181,7 @@ export async function stopHeld(
       // One look for each step of the stop: what is held is read where it is, never from an earlier look.
       look: () => {
         const look = port.look();
-        const startOf = (pid: number) => readableStart(look.startOf, pid);
+        const startOf = startsOf(look);
         const rooted = roots(look);
         const found = rooted.length === 0 ? [] : heldBy(listed(look), rooted, startOf);
         return roster.look(found, startOf);

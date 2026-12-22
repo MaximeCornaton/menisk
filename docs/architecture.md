@@ -425,9 +425,10 @@ of `System`).
   the way of v0.2.0, where the terminal itself gives Ctrl-C, Ctrl-Z and the input to the command. A nested job
   (decided on the turn outcome "inside") never makes a container.
 - The seams for containers: the port gives facts (a terminal, a container created, the members, their memory, the
-  identity of the command) and the application decides. `Containers.enter` is the first step of `menisk run`,
-  before anything is started (`knownCommand` runs `git`): nothing on macOS and Linux, and a system without
-  containers (Windows for now) has none to enter. `tests/architecture.test.ts` checks the order in `app/run-job.ts`.
+  identity of the command) and the application decides. Whether a system has containers is asked of one reader,
+  `JobContainers` (`adapters/containers.ts`): `forNewJob` (a container when the system has them and the program has no
+  terminal), `ofThisSystem` (what only containers have: a stored container, the guard; `NoAnswer` elsewhere). No other
+  code reads `System.containers` (`tests/architecture.test.ts`). A system that has containers gives each a guard.
 - The guard does not hold the job's output and errors before it has proved the protocol: it is started through
   `sh -c 'exec ... 4>&1 5>&2 >/dev/null 2>&1'`, so an older menisk that does not know `__guard` prints its help
   into /dev/null, and the guard gives fds 4 and 5 to the command.

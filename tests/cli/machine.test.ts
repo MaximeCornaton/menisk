@@ -1,15 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import {
-  holdingOf,
-  identityOf,
-  membersOf,
-  sessionLedBy,
-  startTimes,
-} from "../../src/adapters/processes.ts";
+import { membersOf } from "../../src/adapters/containers.ts";
+import { identityOf, startTimes } from "../../src/adapters/processes.ts";
+import { sessionLedBy } from "../../src/domain/container.ts";
 import { bun, WAIT } from "../children.ts";
 import { onWindows } from "../platform.ts";
 import { until } from "../until.ts";
-import { forceSessions, HAS_TERMINAL_TOOL, leftAfter, TestMachine } from "./machine.ts";
+import { forceSessions, HAS_TERMINAL_TOOL, holdingOf, leftAfter, TestMachine } from "./machine.ts";
 
 /** Milliseconds a test that starts programs has: Windows takes seconds to start a few of them. */
 const PROGRAMS_BOUND = 60_000;

@@ -1,13 +1,8 @@
 import { clock } from "../adapters/clock.ts";
+import { membersOf, memoryOfMembers } from "../adapters/containers.ts";
 import { readHardware, readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import {
-  lookAtProcesses,
-  membersOf,
-  memoryOf,
-  memoryOfMembers,
-  rootOf,
-} from "../adapters/processes.ts";
+import { lookAtProcesses, memoryOf, rootOf } from "../adapters/processes.ts";
 import type {
   FinishedStep,
   QueueStore,

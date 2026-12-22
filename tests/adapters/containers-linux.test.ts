@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { linuxAt } from "../../src/adapters/linux/system.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import type { Container } from "../../src/domain/container.ts";
-import { containersOf } from "../containers.ts";
 import { onWindows } from "../platform.ts";
 
 // Linux only: the groups of a command are those of its terminal and its sessions.
@@ -36,7 +35,7 @@ const process = (
 };
 const LEADER: Container = { kind: "session", id: 50, born: "boot:100" };
 const members = (container = LEADER) =>
-  containersOf(linuxAt(root)).members(container, { pid: 1, born: "x" });
+  linuxAt(root).containers.members(container, { pid: 1, born: "x" });
 
 describe.skipIf(onWindows)("the members of a session", () => {
   test("are the processes whose session is its leader, in any group, the leader apart", () => {
@@ -112,9 +111,7 @@ describe.skipIf(onWindows)("the members that left their session", () => {
 
   test("are not told by a fallback when the processes cannot be listed", () => {
     rmSync(join(root, "proc"), { recursive: true });
-    expect(() => containersOf(linuxAt(root)).members(LEADER, { pid: 1, born: "x" })).toThrow(
-      NoAnswer,
-    );
+    expect(() => linuxAt(root).containers.members(LEADER, { pid: 1, born: "x" })).toThrow(NoAnswer);
   });
 });
 
@@ -133,7 +130,7 @@ describe.skipIf(onWindows)("a /proc that hides the processes of others (hidepid)
     unreadable(60);
     const here = statSync(join(root, "proc/60")).uid;
     const reads = linuxAt(root, here + 1);
-    expect(containersOf(reads).members(LEADER, { pid: 1, born: "x" })).toEqual([51]);
+    expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([51]);
   });
 
   test.skipIf(asRoot)("does not let one of its own that cannot be read pass as none", () => {
@@ -141,7 +138,7 @@ describe.skipIf(onWindows)("a /proc that hides the processes of others (hidepid)
     process(60, 60, 60);
     unreadable(60);
     const here = statSync(join(root, "proc/60")).uid;
-    expect(() => containersOf(linuxAt(root, here)).members(LEADER, { pid: 1, born: "x" })).toThrow(
+    expect(() => linuxAt(root, here).containers.members(LEADER, { pid: 1, born: "x" })).toThrow(
       NoAnswer,
     );
   });

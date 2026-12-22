@@ -2,9 +2,8 @@ import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { BYTES_PER_GB } from "../../domain/machine.ts";
 import type { Room } from "../../domain/room.ts";
-import type { System } from "../../domain/system.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
-import { posixContainers } from "../posix/containers.ts";
+import { type PosixSystem, posixContainers } from "../posix/containers.ts";
 import { posixEnd } from "../posix/end.ts";
 import { posixLook } from "../posix/look.ts";
 import { posixBelowScreen } from "../posix/priority.ts";
@@ -30,7 +29,7 @@ const CPUS = "/sys/devices/system/cpu";
 const NO_LIMIT = Number.POSITIVE_INFINITY;
 
 /** Linux as seen from `root`: the real one is "", a test makes its own. */
-export function linuxAt(root: string, user: number | undefined = process.getuid?.()): System {
+export function linuxAt(root: string, user: number | undefined = process.getuid?.()): PosixSystem {
   const path = (name: string) => join(root, name);
   const read = (name: string) => readText(path(name));
 

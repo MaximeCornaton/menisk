@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { membersOf } from "../../src/adapters/containers.ts";
 import { holdAwake, startHolder } from "../../src/adapters/macos/holder.ts";
-import { identityOf, lookAtProcesses, membersOf } from "../../src/adapters/processes.ts";
+import { identityOf, lookAtProcesses } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { heldBy } from "../../src/domain/processes.ts";
 import { onMacOs } from "../platform.ts";
