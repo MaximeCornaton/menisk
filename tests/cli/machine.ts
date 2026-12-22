@@ -193,7 +193,13 @@ export class TestMachine {
       stdout: "pipe",
       stderr: "pipe",
     });
-    this.#started.push({ child, root: identityOf(child.pid) });
+    // Kept even when its identity cannot be read: a child the machine does not know is one no stop ends.
+    let root: ProcessIdentity | undefined;
+    try {
+      root = identityOf(child.pid);
+    } finally {
+      this.#started.push({ child, root });
+    }
     return child;
   }
 
@@ -361,8 +367,9 @@ export class TestMachine {
     const abandoned = this.#leaders.splice(0);
     try {
       for (const { child } of started) child.kill("SIGTERM");
-      const inTime = await endsWithin(Promise.all(started.map(({ child }) => child.exited)));
-      const stragglers = inTime ? [] : started.flatMap(({ root }) => (root ? [root] : []));
+      const late = await lateAfter(started.map(({ child }) => child));
+      const stragglers =
+        late.length === 0 ? [] : started.flatMap(({ root }) => (root ? [root] : []));
       const [stuck, ended] = await Promise.all([
         forceSessions(stragglers),
         forceSessions(abandoned),
@@ -371,9 +378,9 @@ export class TestMachine {
       if (survivors.length > 0) {
         throw new Error(`these outlived SIGKILL by ${STOP_BOUND} ms: ${survivors.join(", ")}`);
       }
-      if (stuck.forced.length > 0) {
+      if (late.length > 0) {
         throw new Error(
-          `these did not end within ${STOP_BOUND} ms and were killed: ${stuck.forced.join(", ")}`,
+          `these did not end within ${STOP_BOUND} ms: ${late.join(", ")}, and were killed: ${stuck.forced.join(", ")}`,
         );
       }
     } finally {
@@ -382,9 +389,12 @@ export class TestMachine {
   }
 }
 
-/** Whether every one of them ends within the bound: the harness never waits without one. */
-async function endsWithin(ended: Promise<unknown>): Promise<boolean> {
-  return Promise.race([ended.then(() => true), Bun.sleep(STOP_BOUND).then(() => false)]);
+/** The pids of the children that have not ended once the bound has passed: the harness never waits without one. */
+async function lateAfter(children: readonly Bun.Subprocess[]): Promise<number[]> {
+  const late = () =>
+    children.filter(({ exitCode, signalCode }) => exitCode === null && signalCode === null);
+  await within(() => late().length === 0, STOP_BOUND);
+  return late().map(({ pid }) => pid);
 }
 
 /** The session that a root of the machine leads: `detached` starts each in a session of its own. */
@@ -392,7 +402,11 @@ export function sessionOf({ pid, born }: ProcessIdentity): Container {
   return { kind: "session", id: pid, born };
 }
 
-/** What is left of the session of a root: the root while it is the process it was, and the members of its session. */
+/**
+ * What is left of the session of a root: the root while it is the process it was, and the members of its session.
+ * The root stands as the wrapper the port asks for (see `Containers.members`): a session of the machine has no other
+ * process that watches it.
+ */
 function leftOf(root: ProcessIdentity): number[] {
   return [...rootOf(root), ...membersOf(sessionOf(root), root)];
 }
@@ -400,7 +414,8 @@ function leftOf(root: ProcessIdentity): number[] {
 /**
  * Forces the sessions of these roots with the one stop of a container (see `stopMembers`), which reaches every
  * process they hold, at a terminal too, then waits until nothing of them is left. Gives what they held when forced,
- * and what is still there after the bound.
+ * and what is still there after the bound. A system that cannot list its processes fails every root alike (see
+ * `NoAnswer`), so the first failure ends the force.
  */
 export async function forceSessions(
   roots: readonly ProcessIdentity[],

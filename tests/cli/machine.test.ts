@@ -40,18 +40,31 @@ describe("the test machine", () => {
     await landed;
   });
 
-  test("a forced session ends whole: its leader and what it started, and the force names them", async () => {
-    const leader = Bun.spawn(["/bin/sh", "-c", "sleep 99 & sleep 99; wait"], { detached: true });
+  test("a forced session ends whole, what left its group too, and the force names it all", async () => {
+    // The leader keeps one sleep in its group and starts another in a session of its own: killing the leader's group
+    // alone would leave that one.
+    const leader = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        'Bun.spawn(["sleep", "99"]); Bun.spawn(["sleep", "99"], { detached: true }); await Bun.sleep(99_000);',
+      ],
+      { detached: true },
+    );
     const root = identityOf(leader.pid);
     if (!root) throw new Error("the session ended before it was read");
-    const SLEEPS = 2;
-    const members = await until(() => {
-      const found = membersOf(sessionOf(root), root);
-      return found.length === SLEEPS && found;
-    });
-    const { forced, survivors } = await forceSessions([root]);
-    expect(survivors).toEqual([]);
-    expect(new Set(forced)).toEqual(new Set([root.pid, ...members]));
-    expect([...startTimes(forced).keys()]).toEqual([]);
+    try {
+      const SLEEPS = 2;
+      const members = await until(() => {
+        const found = membersOf(sessionOf(root), root);
+        return found.length === SLEEPS && found;
+      });
+      const { forced, survivors } = await forceSessions([root]);
+      expect(survivors).toEqual([]);
+      expect(new Set(forced)).toEqual(new Set([root.pid, ...members]));
+      expect([...startTimes(forced).keys()]).toEqual([]);
+    } finally {
+      await forceSessions([root]);
+    }
   });
 });
