@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { startTimes } from "../../src/adapters/processes.ts";
+import { identityOf, membersOf, startTimes } from "../../src/adapters/processes.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
+import { forceSessions, HAS_TERMINAL_TOOL, leftAfter, sessionOf, TestMachine } from "./machine.ts";
 
 let machine: TestMachine;
 beforeEach(() => {
@@ -29,4 +29,42 @@ describe("the test machine", () => {
     },
     60_000,
   );
+
+  test("the wait after a force lasts until what was forced is gone, not until the kill returns", async () => {
+    const lingering = Bun.spawn(["sleep", "99"], { detached: true });
+    const root = identityOf(lingering.pid);
+    if (!root) throw new Error("the sleep ended before it was read");
+    const KILL_LANDS_AFTER = 300;
+    const landed = Bun.sleep(KILL_LANDS_AFTER).then(() => lingering.kill("SIGKILL"));
+    expect(await leftAfter([root])).toEqual([]);
+    await landed;
+  });
+
+  test("a forced session ends whole, what left its group too, and the force names it all", async () => {
+    // The leader keeps one sleep in its group and starts another in a session of its own: killing the leader's group
+    // alone would leave that one.
+    const leader = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        'Bun.spawn(["sleep", "99"]); Bun.spawn(["sleep", "99"], { detached: true }); await Bun.sleep(99_000);',
+      ],
+      { detached: true },
+    );
+    const root = identityOf(leader.pid);
+    if (!root) throw new Error("the session ended before it was read");
+    try {
+      const SLEEPS = 2;
+      const members = await until(() => {
+        const found = membersOf(sessionOf(root), root);
+        return found.length === SLEEPS && found;
+      });
+      const { forced, survivors } = await forceSessions([root]);
+      expect(survivors).toEqual([]);
+      expect(new Set(forced)).toEqual(new Set([root.pid, ...members]));
+      expect([...startTimes(forced).keys()]).toEqual([]);
+    } finally {
+      await forceSessions([root]);
+    }
+  });
 });

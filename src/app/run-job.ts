@@ -73,9 +73,10 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const line = command.join(" ");
   const queued = clock.now();
   // Said once for this run: a clock that cannot be read is kept so for the life of the process, which cannot know
-  // whether another run said it. The limits and the times then count the sleep, as before.
+  // whether another run said it. The times and the sweeps then count the sleep, as before. The limit of this run falls
+  // back to the timer of the process, which counts the sleep on Linux and not on macOS, so the line does not claim it.
   if (clock.unread)
-    say(`${clock.unread}, so the limits and the times count the sleep of the machine`);
+    say(`${clock.unread}, so the times and the sweeps count the sleep of the machine`);
   const job = {
     ...thisProcess(),
     session: request.session,
