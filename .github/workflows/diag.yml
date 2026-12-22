@@ -7,23 +7,6 @@ on:
 permissions:
   contents: read
 jobs:
-  macos:
-    runs-on: macos-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.3.14
-      - name: EXP2 nice and setPriority
-        shell: bash
-        run: |
-          echo "EXP2 nice -n 10 sh:"; nice -n 10 sh -c 'ps -o ni= -p $$' 2>&1; echo "EXP2 exit $?"
-          echo "EXP2 own ni:"; ps -o ni= -p $$
-          echo "EXP2 setPriority:"; bun -e 'import {setPriority,getPriority} from "node:os"; setPriority(10); console.log(getPriority())'
-          echo "EXP2 setPriority on a child pid:"; sleep 5 & CHILD=$!; bun -e "import {setPriority,getPriority} from 'node:os'; setPriority($CHILD, 10); console.log(getPriority($CHILD))"; ps -o ni= -p $CHILD
-          echo "EXP2 renice:"; sleep 5 & C2=$!; renice -n 10 -p $C2 2>&1; ps -o ni= -p $C2
-          echo "EXP2 uname:"; uname -a; id -un
   windows:
     runs-on: windows-latest
     timeout-minutes: 10
@@ -35,83 +18,27 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.3.14
-      - name: EXP3 denied folders
+      - name: EXP12 where the seconds go
         run: |
-          "EXP3 whoami /priv"; whoami /priv
-          $root = Join-Path $env:RUNNER_TEMP "exp3"; New-Item -ItemType Directory $root | Out-Null
-          $script = Join-Path $root "try.ts"
-          Set-Content $script @'
-          import { mkdirSync, openSync, closeSync, writeFileSync } from "node:fs";
-          const [mode, dir] = process.argv.slice(2);
-          if (mode === "make") { mkdirSync(dir); console.log("made", dir); }
-          if (mode === "try") {
-            for (const how of ["open w", "writeFile"]) {
-              try { how === "open w" ? closeSync(openSync(dir + "\\" + how.replace(" ", "_"), "w")) : writeFileSync(dir + "\\" + how, ""); console.log("EXP3", mode, how, "created: yes"); }
-              catch (e) { console.log("EXP3", mode, how, "created: no", e.code); }
-            }
-          }
-          '@
-          # A. folder made by a Bun process, denied by icacls, tried from a second fresh bun
-          $a = Join-Path $root "a-bun-made"
-          bun $script make $a
-          icacls $a /deny "*S-1-1-0:(WD,AD)" | Out-Null
-          "EXP3 A owner: $((Get-Acl $a).Owner)"; icacls $a
-          bun $script try $a
-          # B. folder made by PowerShell, denied, tried from a fresh bun
-          $b = Join-Path $root "b-pwsh-made"
-          New-Item -ItemType Directory $b | Out-Null
-          icacls $b /deny "*S-1-1-0:(WD,AD)" | Out-Null
-          "EXP3 B owner: $((Get-Acl $b).Owner)"; icacls $b
-          bun $script try $b
-          # C. folder made by PowerShell, denied by Bun in the same process that then tries it
-          $c = Join-Path $root "c-pwsh-made-bun-denied"
-          New-Item -ItemType Directory $c | Out-Null
-          Set-Content (Join-Path $root "inproc.ts") @'
+          $root = Join-Path $env:RUNNER_TEMP "exp12"; New-Item -ItemType Directory $root | Out-Null
+          Set-Content (Join-Path $root "t.ts") @'
+          import { Database } from "bun:sqlite";
           import { openSync, closeSync, writeFileSync } from "node:fs";
-          const dir = process.argv[2];
-          Bun.spawnSync(["icacls", dir, "/deny", "*S-1-1-0:(WD,AD)"]);
-          for (const how of ["open w", "writeFile"]) {
-            try { how === "open w" ? closeSync(openSync(dir + "\\" + how.replace(" ", "_"), "w")) : writeFileSync(dir + "\\" + how, ""); console.log("EXP3 C in-process", how, "created: yes"); }
-            catch (e) { console.log("EXP3 C in-process", how, "created: no", e.code); }
+          const [mode, file] = process.argv.slice(2);
+          const timed = (name, f) => { const t = performance.now(); let r = "ok"; try { f(); } catch (e) { r = `${e.code ?? e.name} ${String(e.message).slice(0, 60)}`; } console.log("EXP12", mode, name, r, Math.round(performance.now() - t), "ms"); };
+          if (mode === "make") { const d = new Database(file, { create: true }); d.run("pragma journal_mode = wal"); d.run("create table t (a)"); d.close(); }
+          if (mode === "make-and-try") { const d = new Database(file, { create: true }); d.run("pragma journal_mode = wal"); d.run("create table t (a)"); d.close(); Bun.spawnSync(["icacls", file, "/deny", "*S-1-1-0:(W)"]); }
+          if (mode !== "make") {
+            timed("openSync r+", () => closeSync(openSync(file, "r+")));
+            timed("Database readonly", () => { const d = new Database(file, { readonly: true }); d.close(); });
+            timed("Database readwrite", () => { const d = new Database(file); d.close(); });
           }
           '@
-          bun (Join-Path $root "inproc.ts") $c
-          "EXP3 C owner: $((Get-Acl $c).Owner)"; icacls $c
-          # D. folder made by a Bun process, denied by PowerShell, tried by the same fresh bun twice (cache?)
-          bun $script try $a
-      - name: EXP8 real bytes
-        run: |
-          $root = Join-Path $env:RUNNER_TEMP "exp8"; New-Item -ItemType Directory $root | Out-Null
-          Set-Content (Join-Path $root "hold.js") 'globalThis.held = Buffer.alloc(100 * 1024 ** 2, 1); await Bun.sleep(60000);'
-          $held = Start-Process bun -ArgumentList (Join-Path $root "hold.js") -PassThru -WindowStyle Hidden
-          Start-Sleep -Seconds 3
-          $held.Refresh()
-          $cim = Get-CimInstance Win32_Process -Filter "ProcessId = $($held.Id)"
-          $os = Get-CimInstance Win32_OperatingSystem
-          $cores = (Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfCores -Sum).Sum
-          "EXP8 expect " + (ConvertTo-Json -Compress @{ pid = $held.Id; parent = [int]$cim.ParentProcessId; born = [string]$held.StartTime.ToFileTime(); privateBytes = $held.PrivateMemorySize64; visibleKB = $os.TotalVisibleMemorySize; cores = [int]$cores })
-          Set-Content (Join-Path $root "record.ts") @'
-          import { dlopen, FFIType } from "bun:ffi";
-          import { PROCESS_RECORD } from "./src/adapters/windows/parse.ts";
-          import { performance, coreRecords } from "./src/adapters/windows/win32.ts";
-          const { symbols } = dlopen("ntdll.dll", { NtQuerySystemInformation: { args: [FFIType.i32, FFIType.ptr, FFIType.u32, FFIType.ptr], returns: FFIType.i32 } });
-          const bytes = new Uint8Array(4 * 1024 * 1024);
-          const needed = new Uint32Array(1);
-          symbols.NtQuerySystemInformation(5, bytes, bytes.length, needed);
-          const view = new DataView(bytes.buffer);
-          const hex = (a) => Buffer.from(a).toString("hex");
-          const wanted = new Set(process.argv.slice(2).map(Number));
-          for (let at = 0; ; ) {
-            const pid = Number(view.getBigUint64(at + PROCESS_RECORD.pid, true) & 0xffffffffn);
-            if (wanted.has(pid)) console.log("EXP8 record", pid, hex(bytes.subarray(at, at + PROCESS_RECORD.size)));
-            const next = view.getUint32(at + PROCESS_RECORD.next, true);
-            if (next === 0) break;
-            at += next;
-          }
-          console.log("EXP8 performance", hex(performance()));
-          const cores = coreRecords();
-          console.log("EXP8 cores", cores.used, hex(cores.records.subarray(0, cores.used)));
-          '@
-          Copy-Item (Join-Path $root "record.ts") ./record-exp8.ts
-          bun ./record-exp8.ts $held.Id $cim.ParentProcessId
-          Stop-Process -Id $held.Id -Force
+          $f = Join-Path $root "q.db"
+          bun (Join-Path $root "t.ts") make $f
+          icacls $f /deny "*S-1-1-0:(W)" | Out-Null
+          icacls $f
+          bun (Join-Path $root "t.ts") fresh $f
+          icacls $f /remove:d "*S-1-1-0" | Out-Null
+          Remove-Item $f* -Force
+          bun (Join-Path $root "t.ts") make-and-try $f
