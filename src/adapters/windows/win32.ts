@@ -1,14 +1,17 @@
 import { dlopen, FFIType } from "bun:ffi";
+import { LITTLE_ENDIAN } from "../byte-order.ts";
 import { NoAnswer } from "../no-answer.ts";
 import {
+  FIRST_SNAPSHOT,
+  grownSnapshot,
   PERFORMANCE,
-  type ProcessRecord,
   parentIfOlder,
   processesOf,
   RELATION_PROCESSOR_CORE,
   STATUS_INFO_LENGTH_MISMATCH,
   statusOf,
 } from "./parse.ts";
+import { type Processes, Snapshots } from "./snapshot.ts";
 
 const { i32, u32, u64, ptr } = FFIType;
 // A HANDLE is not an address: u64, never ptr (Bun's FFI documentation).
@@ -27,9 +30,6 @@ const { symbols: ntdll } = dlopen("ntdll.dll", {
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 const SYSTEM_PROCESS_INFORMATION = 5;
 const LONGEST_PATH = 4096;
-/** 1 MiB holds a few thousand processes: one call is usual. */
-const FIRST_SNAPSHOT = 1024 * 1024;
-const SNAPSHOT_MARGIN = 64 * 1024;
 /** The list can grow between two reads, so a read is tried again, but not for ever. */
 const MAX_SNAPSHOT_TRIES = 5;
 
@@ -49,7 +49,7 @@ export function pathOf(pid: number): string {
 }
 
 /** Reads every process at once, with the buffer that fits it. */
-function readSnapshot(): Map<number, ProcessRecord> {
+function readSnapshot(): Processes {
   let size = FIRST_SNAPSHOT;
   for (let tries = 0; tries < MAX_SNAPSHOT_TRIES; tries++) {
     const bytes = new Uint8Array(size);
@@ -60,46 +60,32 @@ function readSnapshot(): Map<number, ProcessRecord> {
     if (status === 0) return new Map(processesOf(bytes).map((record) => [record.pid, record]));
     if (status !== STATUS_INFO_LENGTH_MISMATCH) break;
     // The list grew while it was read: ask again with room for what Windows now says, and a margin.
-    size = (needed[0] ?? size) + SNAPSHOT_MARGIN;
+    size = grownSnapshot(size, needed[0] ?? 0);
   }
   throw new NoAnswer("Windows does not list the processes");
 }
 
-let snapshotOfThisTurn: Map<number, ProcessRecord> | undefined;
+const snapshots = new Snapshots(readSnapshot, queueMicrotask);
 
-/**
- * Every process that lives, read once for the whole synchronous turn: a pid, its parent, its start and its
- * memory are all asked of the same instant, and the next turn reads again.
- */
-function snapshot(): Map<number, ProcessRecord> {
-  if (snapshotOfThisTurn === undefined) {
-    snapshotOfThisTurn = readSnapshot();
-    queueMicrotask(() => {
-      snapshotOfThisTurn = undefined;
-    });
-  }
-  return snapshotOfThisTurn;
-}
-
-export const allPids = (): number[] => [...snapshot().keys()];
+export const allPids = (): number[] => [...snapshots.all().keys()];
 
 /** The start of a process as FILETIME, undefined for one that has ended. */
-export const creationTimeOf = (pid: number): bigint | undefined => snapshot().get(pid)?.born;
+export const creationTimeOf = (pid: number): bigint | undefined => snapshots.record(pid)?.born;
 
 /** Undefined for a process that has ended; 0 when the parent it names cannot be vouched for. */
 export function parentOf(pid: number): number | undefined {
-  const record = snapshot().get(pid);
+  const record = snapshots.record(pid);
   if (record === undefined) return undefined;
-  return parentIfOlder(record.parent, snapshot().get(record.parent)?.born, record.born);
+  return parentIfOlder(record.parent, snapshots.all().get(record.parent)?.born, record.born);
 }
 
 /** Bytes of private memory committed (the commit charge); 0 for a process that has ended, which needs nothing. */
-export const privateBytesOf = (pid: number): number => snapshot().get(pid)?.privateBytes ?? 0;
+export const privateBytesOf = (pid: number): number => snapshots.record(pid)?.privateBytes ?? 0;
 
 /** `PERFORMANCE_INFORMATION`, as written. */
 export function performance(): Uint8Array {
   const information = new Uint8Array(PERFORMANCE.size);
-  new DataView(information.buffer).setUint32(0, information.length, true);
+  new DataView(information.buffer).setUint32(PERFORMANCE.cb, information.length, LITTLE_ENDIAN);
   if (kernel32.K32GetPerformanceInfo(information, information.length) === 0)
     throw new NoAnswer("Windows does not tell its memory");
   return information;

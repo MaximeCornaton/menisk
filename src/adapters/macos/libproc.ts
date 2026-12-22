@@ -1,4 +1,5 @@
 import { dlopen, FFIType } from "bun:ffi";
+import { LITTLE_ENDIAN } from "../byte-order.ts";
 import { NoAnswer } from "../no-answer.ts";
 
 const { i32, u32, u64, ptr } = FFIType;
@@ -17,7 +18,6 @@ const FULL_INFO = { flavor: 3, size: 136, startSeconds: 120, startMicroseconds: 
 const RUSAGE = { flavor: 0, size: 96, footprint: 72 };
 /** PROC_PIDPATHINFO_MAXSIZE of <sys/proc_info.h>. */
 const LONGEST_PATH = 4096;
-const LITTLE_ENDIAN = true;
 
 /** The pid of every process, those that ended and were not read by their parent included. */
 export function allPids(): Int32Array {

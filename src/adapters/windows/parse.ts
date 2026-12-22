@@ -1,7 +1,7 @@
 import type { Room } from "../../domain/room.ts";
+import { LITTLE_ENDIAN } from "../byte-order.ts";
 
 /** What the Win32 calls write, read as the 64-bit layouts Microsoft Learn documents. Pure: tested on recorded bytes. */
-export const LITTLE_ENDIAN = true;
 const viewOf = (bytes: Uint8Array) =>
   new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
@@ -27,6 +27,8 @@ export type ProcessRecord = {
 
 /** `PERFORMANCE_INFORMATION` (psapi.h). The counts are in pages. */
 export const PERFORMANCE = {
+  /** `cb`: the size of the structure, which the caller writes before the call. */
+  cb: 0,
   size: 104,
   commitTotal: 8,
   commitLimit: 16,
@@ -39,6 +41,17 @@ export const RELATION_PROCESSOR_CORE = 0;
 const RECORD_HEAD = { relationship: 0, size: 4, length: 8 };
 
 const LOW_32_BITS = 0xffffffffn;
+
+/** 1 MiB holds a few thousand processes: one call is usual. */
+export const FIRST_SNAPSHOT = 1024 * 1024;
+const SNAPSHOT_MARGIN = 64 * 1024;
+
+/**
+ * The size of the buffer to try again with, when the list grew while it was read: what Windows now says it needs,
+ * and a margin for what is made since. A buffer never shrinks: a needed size of 0 (Windows said nothing) keeps it.
+ */
+export const grownSnapshot = (size: number, needed: number): number =>
+  Math.max(size, needed) + SNAPSHOT_MARGIN;
 
 /** `STATUS_INFO_LENGTH_MISMATCH`: the buffer was too small for the snapshot. */
 export const STATUS_INFO_LENGTH_MISMATCH = 0xc0000004;
