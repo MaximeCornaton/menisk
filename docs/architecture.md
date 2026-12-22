@@ -147,6 +147,11 @@ asks of the system is the port `System` of `src/domain/system.ts`: every pid, an
 its program and its memory; for the machine its memory, its physical cores and its memory pressure. Nothing else
 differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
+Each `menisk run` also asks the system, once, before it waits for its turn, not to sleep for being idle until
+that run ends (`System.keepAwake`): `caffeinate -i -w <pid>` on macOS, `systemd-inhibit --what=idle` on Linux where
+it exists, nothing where it does not. The holder is started without keeping the run alive, ends with the run even
+when the run is killed, and holds idle sleep only: the lid, a low battery and the heat still put the machine to sleep.
+
 - macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows.
 - Linux (`adapters/linux`): files of `/proc` and `/sys/fs/cgroup`. `parse.ts` is pure and tested on text as the
   kernel writes it (`tests/adapters/linux-parse.test.ts`); `system.ts` reads the files.

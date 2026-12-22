@@ -3,7 +3,9 @@ import { join } from "node:path";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
+import { startHolder } from "../posix/holder.ts";
 import type { Place } from "../posix/sessions.ts";
+import { holdAwake } from "./awake.ts";
 import {
   hasEnded,
   parseAllowedCpus,
@@ -143,6 +145,7 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
       }
     },
     memoryOf,
+    keepAwake: (pid) => startHolder(holdAwake(pid)),
     hardware() {
       const { memory, cpu } = limits();
       const bound = Math.min(meminfo().total, ...memory.map(({ limit }) => limit));

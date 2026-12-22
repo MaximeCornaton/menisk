@@ -265,6 +265,10 @@ export const architecture: Doc = {
           text: "Everything the program asks of the system is the port `System` of `src/domain/system.ts`: for every pid its parent, its start, its program and its memory; for the machine its memory, its physical cores and its memory pressure. `adapters/system.ts` is the one place that chooses.",
         },
         {
+          kind: "text",
+          text: "Each `menisk run` also asks the system, once, before it waits for its turn, not to sleep for being idle until that run ends (`System.keepAwake`): `caffeinate -i -w <pid>` on macOS, `systemd-inhibit --what=idle` on Linux where it exists, nothing where it does not. The holder is started without keeping the run alive, ends with the run even when the run is killed, and holds idle sleep only: the lid, a low battery and the heat still put the machine to sleep.",
+        },
+        {
           kind: "details",
           title: "How Linux is read",
           blocks: [

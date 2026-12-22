@@ -268,6 +268,10 @@ export const architecture: Doc = {
           text: "Tout ce que le programme demande au système est le port `System` de `src/domain/system.ts` : pour chaque pid son parent, son démarrage, son programme et sa mémoire ; pour la machine sa mémoire, ses cœurs physiques et sa pression mémoire. `adapters/system.ts` est le seul endroit qui choisit.",
         },
         {
+          kind: "text",
+          text: "Chaque `menisk run` demande aussi au système, une fois, avant d’attendre son tour, de ne pas se mettre en veille pour cause d’inactivité jusqu’à la fin de ce run (`System.keepAwake`) : `caffeinate -i -w <pid>` sur macOS, `systemd-inhibit --what=idle` sur Linux là où il existe, rien là où il n’existe pas. Le gardien est lancé sans retenir le run, s’arrête avec lui même si le run est tué, et ne retient que la veille d’inactivité : le capot, une batterie faible et la chaleur mettent toujours la machine en veille.",
+        },
+        {
           kind: "details",
           title: "Comment Linux est lu",
           blocks: [
