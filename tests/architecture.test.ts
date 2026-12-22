@@ -116,13 +116,19 @@ describe("architecture", () => {
   };
   // `busy_timeout` of SQLite is the one wait that is not ours: its own retries, summed, whatever the clock.
   const RAW_TIMER = /\b(?:Bun\.sleep|setTimeout|setInterval)\(/;
-  test("a timer is raw only in the files of the list of waits that say so", () => {
+  // Both ways: a raw timer outside the list fails, and so does an entry that says raw where no raw timer is left.
+  test("a timer is raw in exactly the files of the list of waits that say so", () => {
     expect(
       files
         .filter(({ source }) => RAW_TIMER.test(source))
         .map(({ name }) => name)
-        .filter((name) => !WAITS[name]?.raw),
-    ).toEqual([]);
+        .sort(),
+    ).toEqual(
+      Object.entries(WAITS)
+        .filter(([, wait]) => wait.raw)
+        .map(([name]) => name)
+        .sort(),
+    );
     expect(
       files.filter(({ source }) => source.includes("busy_timeout")).map(({ name }) => name),
     ).toEqual(["adapters/database.ts"]);
