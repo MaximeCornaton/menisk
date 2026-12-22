@@ -2,12 +2,19 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { WRITE_WAIT } from "../../src/adapters/database.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
 setDefaultTimeout(90_000);
+
+/** Seconds the job of the busy queue test runs before it writes its end. */
+const JOB_RUNS = 2;
+/** Milliseconds the queue stays held past the first attempt of the job's end, so that attempt fails. */
+const PAST_ONE_ATTEMPT = 3_000;
+const MILLISECONDS_PER_SECOND = 1_000;
 
 let machine: TestMachine;
 beforeEach(() => {
@@ -231,14 +238,18 @@ describe("a command in a container", () => {
   });
 
   test("ends by the exit status it had, and its end is written when the queue is busy for a while", async () => {
-    const holder = run("--cost", "1000", ...sh("echo start >> $LOG; sleep 2; exit 5"));
+    const holder = run("--cost", "1000", ...sh(`echo start >> $LOG; sleep ${JOB_RUNS}; exit 5`));
     await until(() => machine.logged().length === 1);
     const db = new Database(join(machine.home, ".menisk", "queue.db"));
-    db.run("begin immediate");
-    // Longer than the 10 s that one attempt waits.
-    await Bun.sleep(13_000);
-    db.run("commit");
-    db.close();
+    try {
+      // Held as a writer of the product holds it: exclusive from the start, so the commit never waits for a reader.
+      db.run(`pragma busy_timeout = ${WRITE_WAIT}`);
+      db.run("begin exclusive");
+      await Bun.sleep(JOB_RUNS * MILLISECONDS_PER_SECOND + WRITE_WAIT + PAST_ONE_ATTEMPT);
+      db.run("commit");
+    } finally {
+      db.close();
+    }
     expect((await machine.result(holder)).code).toBe(5);
     expect(await running()).toEqual([]);
   });

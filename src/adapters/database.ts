@@ -4,7 +4,7 @@ import { dirname } from "node:path";
 import { NoAnswer, Unsupported } from "./no-answer.ts";
 
 /** Milliseconds a writer waits for the process that holds the database. */
-const WRITE_WAIT = 10_000;
+export const WRITE_WAIT = 10_000;
 
 /** How a database is opened to write: whether it is made where there is none, and how long it waits for a holder. */
 export interface Making {
