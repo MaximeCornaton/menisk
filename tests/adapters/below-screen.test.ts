@@ -49,23 +49,47 @@ describe("a command started below the screen", () => {
           stderr: "inherit",
         });
         belowScreen.started(child.pid);
-        await Bun.sleep(2000);
+        const variants: Record<
+          string,
+          Bun.SpawnOptions.OptionsObject<
+            "ignore" | "inherit",
+            "ignore" | "inherit",
+            "ignore" | "inherit"
+          >
+        > = {
+          "ignore/noenv": { stdout: "ignore", stderr: "inherit" },
+          "inherit/env": { stdio: ["inherit", "inherit", "inherit"], env: process.env },
+          "inherit/noenv": { stdio: ["inherit", "inherit", "inherit"] },
+          "ignore/env": { stdout: "ignore", stderr: "inherit", env: process.env },
+          "stdin ignore": { stdio: ["ignore", "ignore", "inherit"] },
+        };
+        const sleepers: Bun.Subprocess[] = [];
+        for (const [name, options] of Object.entries(variants)) {
+          const sleeper = Bun.spawn(
+            belowScreen.command([process.execPath, "-e", "await Bun.sleep(8000)"]),
+            options,
+          );
+          sleepers.push(sleeper);
+          await Bun.sleep(1500);
+          console.error(
+            "DIAG",
+            name,
+            Bun.spawnSync(["ps", "-o", "ni=", "-p", String(sleeper.pid)])
+              .stdout.toString()
+              .trim(),
+          );
+        }
         console.error(
-          "DIAG",
-          JSON.stringify(belowScreen.command(["x"])),
-          Bun.spawnSync([
-            "ps",
-            "-o",
-            "pid,ppid,ni,nice,command",
-            "-p",
-            String(child.pid),
-          ]).stdout.toString(),
-          Bun.spawnSync(["ps", "-o", "pid,ppid,ni,command", "-x"])
+          "DIAG shell",
+          Bun.spawnSync(["/usr/bin/nice", "-n", "10", "/bin/sh", "-c", "ps -o ni= -p $$"])
             .stdout.toString()
-            .split("\n")
-            .filter((l) => l.includes("menisk-priority"))
-            .join("|"),
+            .trim(),
+          "nice alone:",
+          Bun.spawnSync(["/usr/bin/nice"]).stdout.toString().trim(),
+          "nice -n 10 nice:",
+          Bun.spawnSync(["/usr/bin/nice", "-n", "10", "/usr/bin/nice"]).stdout.toString().trim(),
         );
+        for (const sleeper of sleepers) sleeper.kill();
         await child.exited;
         expect(Number(readFileSync(report, "utf8"))).toBeGreaterThanOrEqual(BELOW_SCREEN);
       } finally {
