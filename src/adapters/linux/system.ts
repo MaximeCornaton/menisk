@@ -143,7 +143,7 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
       }
     },
     memoryOf,
-    // No hold yet: `systemd-inhibit` is not validated on a real desktop (GNOME, KDE), so none is claimed.
+    // No hold yet: the inhibitor of systemd is not validated on a real desktop (GNOME, KDE), so none is claimed.
     keepAwake() {},
     hardware() {
       const { memory, cpu } = limits();
