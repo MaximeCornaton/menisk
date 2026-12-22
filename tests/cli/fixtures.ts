@@ -10,10 +10,16 @@ import { statusDoc } from "../../src/cli/status.ts";
 import { type ScreenData, threadsDoc } from "../../src/cli/status-threads.ts";
 import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
 import { tokensDoc } from "../../src/cli/tokens.ts";
+import type { Reading } from "../../src/domain/awake.ts";
 import { summarize } from "../../src/domain/history.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { laneOf, type Machine } from "../../src/domain/queue.ts";
 import { MINUTE, type Rule } from "../../src/domain/rule.ts";
+import { spanOf } from "../support.ts";
+
+/** A span the awake clock measured: the calendar saw a sleep more, so a number taken from the calendar shows. */
+const awakeSpan = (ms: number) => spanOf(ms + SLEEP, ms);
+const SLEEP = 10_000_000;
 
 export const job = (pid: number, session: number, line: string, folder: string) => ({
   pid,
@@ -22,6 +28,7 @@ export const job = (pid: number, session: number, line: string, folder: string) 
   line,
   folder,
   priority: false,
+  queuedAt: 0,
   waited: 252_000,
   estimate: 4,
 });
@@ -36,6 +43,7 @@ export const busy: QueueStatus = {
       running: [
         {
           ...job(100, 48213, "bunx tsc --noEmit -p tsconfig.build.json", "/Users/ana/DEV/shop"),
+          startedAt: 0,
           ran: 725_000,
           used: 3.7,
         },
@@ -72,8 +80,8 @@ const finished = (
   class: klass,
   lane,
   outcome,
-  waited: 3_000,
-  ran,
+  waited: awakeSpan(3_000),
+  ran: awakeSpan(ran),
   peak: outcome === "kept" ? null : 1.2,
   estimate: 1,
 });
@@ -98,12 +106,12 @@ const report: TokenReport = {
   ],
 };
 
-const NOW = 1_800_000_000_000;
+const NOW = { wall: 1_800_000_000_000, awake: 90_000_000, local: 5_000 } satisfies Reading;
 const ended = (klass: string, outcome: "passed" | "failed", ran: number, ago: number) => ({
   class: klass,
   outcome,
-  ran,
-  at: NOW - ago,
+  ran: awakeSpan(ran),
+  at: NOW.wall - ago,
 });
 
 /** The machine of the screen, and what it may take: the capacity is the one the program computes for it. */
@@ -125,20 +133,24 @@ const stored = (pid: number, session: number, klass: string, cost: number, folde
   defaultCost: cost,
   givenCost: null,
   timeout: 30,
-  queuedAt: NOW,
+  queuedAt: NOW.wall,
+  queuedAwake: NOW.awake,
   cost,
   lane: laneOf(cost, MACHINE.capacity),
 });
 const runs = (klass: string, session: number, pid: number, cost: number, ran: number) => ({
   ...stored(pid, session, klass, cost, "/Users/ana/DEV/shop"),
-  startedAt: NOW - ran,
+  startedAt: NOW.wall - ran,
+  startedAwake: NOW.awake - ran,
   command: null,
   container: null,
 });
 const waits = (klass: string, session: number, pid: number, cost: number, waited: number) => ({
   ...stored(pid, session, klass, cost, "/Users/ana/DEV/shop"),
-  queuedAt: NOW - waited,
+  queuedAt: NOW.wall - waited,
+  queuedAwake: NOW.awake - waited,
   startedAt: null,
+  startedAwake: null,
   command: null,
   container: null,
   servedAt: null,
@@ -202,9 +214,9 @@ export const screen: ScreenData = {
   sessions: groupBySession(
     reading,
     new Map<number, SessionFacts>([
-      [10, { pid: 10, name: "shop", state: { is: "working", since: NOW - 5 * MINUTE } }],
+      [10, { pid: 10, name: "shop", state: { is: "working", since: NOW.wall - 5 * MINUTE } }],
       [20, { pid: 20, name: "mobile" }],
-      [30, { pid: 30, name: "blog", state: { is: "waits", since: NOW - 4 * MINUTE } }],
+      [30, { pid: 30, name: "blog", state: { is: "waits", since: NOW.wall - 4 * MINUTE } }],
     ]),
   ),
 };

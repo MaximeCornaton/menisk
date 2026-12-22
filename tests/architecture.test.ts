@@ -56,18 +56,108 @@ describe("architecture", () => {
     expect(source).not.toMatch(/(spawn|exec|execFile)Sync/);
   });
 
-  // One place chooses the system: the rest asks `system` and cannot tell macOS from Linux.
+  // Two places choose the system: the rest asks `system`, or reads the awake clock through `clock`, and cannot tell
+  // macOS from Linux. The awake clock has a chooser of its own: `system` is loaded by the code that waits on it.
   test.each(files)(
     "$name reaches into a system only through adapters/system.ts",
     ({ name, source }) => {
       const own = name.match(/^adapters\/(macos|linux)\//)?.[1];
-      const allowed = name === "adapters/system.ts" ? ["macos", "linux"] : own ? [own] : [];
+      const choosers = ["adapters/system.ts", "adapters/awake.ts"];
+      const allowed = choosers.includes(name) ? ["macos", "linux"] : own ? [own] : [];
       const reached = [...source.matchAll(/\b(?:from |import\()"[^"]*\/(macos|linux)\//g)];
       expect(
         reached.map((one) => one[1]).filter((system) => !allowed.includes(system ?? "")),
       ).toEqual([]);
     },
   );
+
+  // One place reads which system this is, so the two choosers (`system`, `awake`) cannot disagree.
+  test.each(files)(
+    "$name reads process.platform only in adapters/platform.ts",
+    ({ name, source }) => {
+      if (name === "adapters/platform.ts") return;
+      expect(
+        source.match(/\bprocess\.platform\b|\bos\.platform\(|\bplatform\(\)/)?.[0],
+      ).toBeUndefined();
+    },
+  );
+
+  // One way to read time. A duration is told by the awake clock, an instant by the calendar, and both come from one
+  // reading of `clock`: no file reads either on its own, so no limit, wait or history can count a sleep by a slip.
+  // The one calendar read that is no instant of a job is the stamp of a backup file name.
+  const READS_TIME =
+    /\bDate\.now\(|\bnew Date\(|\bperformance\.now\(|\bhrtime\b|\bBun\.nanoseconds\b|\bprocess\.uptime\b|\bAbortSignal\.timeout\b/;
+  test.each(files)("$name reads time only through adapters/clock.ts", ({ name, source }) => {
+    if (name === "adapters/clock.ts" || name === "adapters/hook-file.ts") return;
+    expect(source.match(READS_TIME)?.[0]).toBeUndefined();
+  });
+
+  // Every file that waits on a timer, with why and how: the one list that the two tests below read. A timer is armed
+  // on the awake clock by `within`, or it is raw, and then it is one of these: a pause between two looks at a deadline
+  // that `clock` tells, or the period of a sampling or of a screen. A file that is not `raw` may only call `within`.
+  // None of them ends anything by itself.
+  const WAITS: Record<string, { why: string; raw: boolean }> = {
+    "adapters/agents/claude.ts": { why: "the limit of one question to `ps`", raw: false },
+    "adapters/posix/start.ts": { why: "the wait for the guard to say it is ready", raw: false },
+    "adapters/release.ts": { why: "the limit of one request for a release", raw: false },
+    "adapters/stop.ts": { why: "the ladder", raw: true },
+    "adapters/within.ts": { why: "the timer `within` is made of", raw: true },
+    "app/supervise.ts": { why: "the time limit and the last wait of a job", raw: true },
+    "app/wait-for-turn.ts": { why: "the poll of a waiting job", raw: false },
+    "app/while-busy.ts": { why: "the pause of a job that waits for the machine", raw: true },
+    "cli/terminal/loop.ts": {
+      why: "the pace of the live screen: when it reads again, no process is stopped",
+      raw: true,
+    },
+    "cli/terminal/writer.ts": {
+      why: "the bound of one write to a terminal that may have stopped taking output",
+      raw: false,
+    },
+  };
+  // `busy_timeout` of SQLite is the one wait that is not ours: its own retries, summed, whatever the clock.
+  const RAW_TIMER = /\b(?:Bun\.sleep|setTimeout|setInterval)\(/;
+  // Both ways: a raw timer outside the list fails, and so does an entry that says raw where no raw timer is left.
+  test("a timer is raw in exactly the files of the list of waits that say so", () => {
+    expect(
+      files
+        .filter(({ source }) => RAW_TIMER.test(source))
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual(
+      Object.entries(WAITS)
+        .filter(([, wait]) => wait.raw)
+        .map(([name]) => name)
+        .sort(),
+    );
+    expect(
+      files.filter(({ source }) => source.includes("busy_timeout")).map(({ name }) => name),
+    ).toEqual(["adapters/database.ts"]);
+  });
+
+  // A hook loads the clock for the limits it shares and never reads it: the read of the awake clock is made by the
+  // first `now`, and the C library of Linux is bound by it too.
+  test("loading the clock reads nothing and opens no library", () => {
+    const source = PATHS.get("adapters/clock.ts") ?? "";
+    expect(source).not.toMatch(/dlopen|node:fs|Bun\.file|spawn/);
+    expect(source.match(/^(?:export )?const \w+ = .*\.now\(/m)?.[0]).toBeUndefined();
+    const linux = PATHS.get("adapters/linux/awake.ts") ?? "";
+    expect(linux.match(/^\S[^\n]*\bdlopen\(/m)?.[0]).toBeUndefined();
+  });
+
+  // A library loaded at the top of a file is loaded by whatever imports the file: three files do it, and the rest
+  // share them (`libsystem` is the one load of libSystem for the sysctl and the awake clock).
+  test("a library is loaded at the top of a file only in these files", () => {
+    expect(
+      files
+        .filter(({ source }) => /^\S[^\n]*\bdlopen\(/m.test(source))
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual([
+      "adapters/macos/libproc.ts",
+      "adapters/macos/libsystem.ts",
+      "adapters/macos/session.ts",
+    ]);
+  });
 
   // The network has one door. Asking which version is the latest and fetching its installer are courtesies
   // of two commands, and nothing that runs on every call of an agent may wait for them.
@@ -187,17 +277,7 @@ describe("architecture", () => {
     const TIMER = /\b(?:Bun\.sleep|setTimeout|setInterval|within)\(/;
     // Every file that waits on a timer, by name: a stop cannot be written with one of them anywhere else.
     const timers = files.filter(({ source }) => TIMER.test(source)).map(({ name }) => name);
-    expect(timers.sort()).toEqual([
-      "adapters/agents/claude.ts", // the limit of one question to `ps`
-      "adapters/posix/start.ts", // the wait for the guard to say it is ready
-      "adapters/stop.ts", // the ladder
-      "adapters/within.ts", // the timer `within` is made of
-      "app/supervise.ts", // the time limit and the last wait of a job
-      "app/wait-for-turn.ts", // the poll of a waiting job
-      "app/while-busy.ts", // the pause of a job that waits for the machine
-      "cli/terminal/loop.ts", // the pace of the live screen: when it reads again, no process is stopped
-      "cli/terminal/writer.ts", // the bound of one write to a terminal that may have stopped taking output
-    ]);
+    expect(timers.sort()).toEqual(Object.keys(WAITS).sort());
     // Of those, the one that starts a guard may only wait for its answer, never between two looks.
     expect(
       text("adapters/posix/start.ts").match(/\b(?:Bun\.sleep|setTimeout|setInterval)\(/)?.[0],

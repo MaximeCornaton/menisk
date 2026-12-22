@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import type { Span } from "../../src/domain/awake.ts";
 import {
-  elapsed,
+  countsSleep,
   type Finished,
   outcomeOf,
   percentile,
@@ -8,12 +9,17 @@ import {
   usual,
 } from "../../src/domain/history.ts";
 
+/** A span measured on the awake clock: its calendar time is far above, as a sleeping machine's is. */
+const awake = (ms: number): Span => ({ wall: ms + 10_000_000, awake: ms });
+/** A span of a row that has no awake time: only the calendar told it. */
+const calendar = (ms: number): Span => ({ wall: ms, awake: null });
+
 const job = (given: Partial<Finished> = {}): Finished => ({
   class: "tests",
   lane: "small",
   outcome: "passed",
-  waited: 0,
-  ran: 1000,
+  waited: awake(0),
+  ran: awake(1000),
   peak: 0.4,
   estimate: 0.5,
   ...given,
@@ -40,8 +46,8 @@ describe("a day", () => {
   test("says how long each lane waited, in the median and for 9 in 10", () => {
     const waits = [0, 0, 0, 0, 0, 0, 0, 0, 0, 9000];
     const day = summarize([
-      ...waits.map((waited) => job({ waited })),
-      job({ lane: "large", waited: 60_000 }),
+      ...waits.map((waited) => job({ waited: awake(waited) })),
+      job({ lane: "large", waited: awake(60_000) }),
     ]);
     const [small, large] = day.lanes;
     expect(small?.waited).toEqual({ median: 0, ninetieth: 0 });
@@ -51,9 +57,9 @@ describe("a day", () => {
 
   test("a pass that saved a run is counted apart, never as a run nor as a wait", () => {
     const day = summarize([
-      job({ waited: 100 }),
-      job({ outcome: "kept", waited: 5000, ran: 30_000, peak: null }),
-      job({ outcome: "kept", waited: 5000, ran: null, peak: null }),
+      job({ waited: awake(100) }),
+      job({ outcome: "kept", waited: awake(5000), ran: awake(30_000), peak: null }),
+      job({ outcome: "kept", waited: awake(5000), ran: null, peak: null }),
     ]);
     expect(day.total).toMatchObject({ runs: 1, kept: 2, saved: 30_000 });
     expect(day.total.waited.ninetieth).toBe(100);
@@ -85,14 +91,10 @@ describe("a day", () => {
   });
 });
 
-test("a clock set back gives no negative time", () => {
-  expect([elapsed(10, 25), elapsed(25, 10)]).toEqual([15, 0]);
-});
-
 test("the wait of the passes that followed another run is told apart from the waits of runs", () => {
   const day = summarize([
-    job({ waited: 100 }),
-    job({ outcome: "kept", waited: 4000, ran: null, peak: null }),
+    job({ waited: awake(100) }),
+    job({ outcome: "kept", waited: awake(4000), ran: null, peak: null }),
   ]);
   expect(day.total.keptWaited).toEqual({ median: 4000, ninetieth: 4000 });
   expect(day.total.waited.ninetieth).toBe(100);
@@ -100,14 +102,44 @@ test("the wait of the passes that followed another run is told apart from the wa
 
 test("the usual run time is the median, and the estimate of runs that showed their peak", () => {
   const day = summarize([
-    ...[100, 200, 300, 400, 1000].map((ran) => job({ ran })),
-    job({ outcome: "stopped", estimate: 9, ran: 300 }),
-    job({ outcome: "stopped", estimate: 9, ran: 300 }),
-    job({ outcome: "stopped", estimate: 9, ran: 300 }),
-    job({ outcome: "stopped", estimate: 9, ran: 300 }),
-    job({ outcome: "stopped", estimate: 9, ran: 300 }),
-    job({ outcome: "stopped", estimate: 9, ran: 300 }),
+    ...[100, 200, 300, 400, 1000].map((ran) => job({ ran: awake(ran) })),
+    job({ outcome: "stopped", estimate: 9, ran: awake(300) }),
+    job({ outcome: "stopped", estimate: 9, ran: awake(300) }),
+    job({ outcome: "stopped", estimate: 9, ran: awake(300) }),
+    job({ outcome: "stopped", estimate: 9, ran: awake(300) }),
+    job({ outcome: "stopped", estimate: 9, ran: awake(300) }),
+    job({ outcome: "stopped", estimate: 9, ran: awake(300) }),
   ]);
   expect(day.total.ran.median).toBe(300);
   expect(day.total.estimate.median).toBe(0.5);
+});
+
+describe("rows that have no awake time", () => {
+  const rows = [
+    job({ waited: awake(10), ran: awake(100) }),
+    job({ waited: calendar(40), ran: awake(200) }),
+    job({ waited: awake(10), ran: calendar(900) }),
+    job({ outcome: "kept", waited: calendar(2), ran: calendar(5000), peak: null }),
+    job({ outcome: "kept", waited: awake(2), ran: awake(7), peak: null }),
+  ];
+
+  test("count the sleep of the machine, and say so: a partial row is one of them", () => {
+    expect(rows.map(countsSleep)).toEqual([false, true, true, true, false]);
+    expect(summarize(rows).total.older).toBe(3);
+  });
+
+  test("are in the times by their calendar time, as no other number tells them", () => {
+    expect(summarize(rows).total).toMatchObject({
+      runs: 3,
+      kept: 2,
+      saved: 5007,
+      waited: { median: 10, ninetieth: 40 },
+      ran: { median: 200 },
+    });
+  });
+
+  test("a row whose usual time is unknown counts for nothing in what the passes saved", () => {
+    const day = summarize([job({ outcome: "kept", waited: awake(1), ran: null, peak: null })]);
+    expect(day.total).toMatchObject({ older: 0, saved: 0 });
+  });
 });

@@ -1,6 +1,8 @@
+import { clock } from "../adapters/clock.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { membersOf, startTimes, stopMembers, stopTree } from "../adapters/processes.ts";
 import type { QueueStore, StoredJob } from "../adapters/queue-store.ts";
+import type { Reading } from "../domain/awake.ts";
 import {
   type Alive,
   isAbandoned,
@@ -34,7 +36,7 @@ export async function settle(store: QueueStore): Promise<Held> {
  */
 export async function stopLeftBehind(store: QueueStore, { grace } = PATIENCE): Promise<void> {
   const jobs = store.transaction(() => followed(store));
-  const left = judged(jobs, new Map(), Date.now()).filter(({ leftBehind }) => leftBehind);
+  const left = judged(jobs, new Map(), clock.now()).filter(({ leftBehind }) => leftBehind);
   await Promise.all(left.map(({ job }) => job.command && stopTree(job.command, grace)));
 }
 
@@ -65,7 +67,7 @@ export function watchContainers(
 ): Held {
   const jobs = store.transaction(() => followed(store));
   const held = holdingsOf(jobs, members);
-  const now = Date.now();
+  const now = clock.now();
   for (const { job } of judged(jobs, held, now).filter(({ abandoned }) => abandoned)) {
     if (!job.container) continue;
     // One sweeper acts on each step, and none waits: TERM now, KILL at a later sweep once the grace passed.
@@ -78,11 +80,11 @@ export function watchContainers(
 type Followed = { job: StoredJob; alive: Alive };
 
 /**
- * Each job with what the rules of a sweep say of it at `now`: the one place where `isFree`, `isLeftBehind` and
+ * Each job with what the rules of a sweep say of it at a reading: the one place where `isFree`, `isLeftBehind` and
  * `isAbandoned` are applied, for the sweep and for who only looks. An abandoned container is one whose members
  * were read: one that could not be read is never judged.
  */
-function judged(jobs: Followed[], held: Held, now: number) {
+function judged(jobs: Followed[], held: Held, now: Reading) {
   return jobs.map(({ job, alive }) => {
     const seen = { ...alive, members: job.container ? held.get(job.id) !== "empty" : undefined };
     return {
@@ -96,8 +98,8 @@ function judged(jobs: Followed[], held: Held, now: number) {
   });
 }
 
-/** The jobs whose place has ended, by id, at `now`. Reads only. */
-export function endedAt(store: QueueStore, held: Held = new Map(), now = Date.now()): Set<number> {
+/** The jobs whose place has ended, by id, at a reading. Reads only. */
+export function endedAt(store: QueueStore, held: Held = new Map(), now = clock.now()): Set<number> {
   return placesIn(followed(store), held, now).ended;
 }
 
@@ -108,7 +110,7 @@ export function endedAt(store: QueueStore, held: Held = new Map(), now = Date.no
 export function placesSeen(
   store: QueueStore,
   members: typeof membersOf = membersOf,
-  now = Date.now(),
+  now = clock.now(),
 ): Places {
   const jobs = followed(store);
   return placesIn(jobs, holdingsOf(jobs, members), now);
@@ -120,7 +122,7 @@ export function placesSeen(
  */
 type Places = { ended: Set<number>; alive: Set<number>; stranded: Map<number, Stranded> };
 
-function placesIn(followed: Followed[], held: Held, now: number): Places {
+function placesIn(followed: Followed[], held: Held, now: Reading): Places {
   const jobs = judged(followed, held, now);
   const idsWhere = (test: (one: (typeof jobs)[number]) => boolean) =>
     new Set(jobs.filter(test).map(({ job }) => job.id));

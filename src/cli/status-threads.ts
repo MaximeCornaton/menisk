@@ -9,6 +9,7 @@ import type { FinishedStep } from "../adapters/queue-store.ts";
 import type { MemoryShares, QueueView, SeenView } from "../app/queue-status.ts";
 import { memoryShares } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
+import { duration } from "../domain/awake.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
 import type { WaitReason } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
@@ -49,7 +50,7 @@ function doneSteps(recent: readonly FinishedStep[]): Step[] {
     .reverse()
     .map((run): Step => {
       const [first] = run;
-      const time = sum(run.map((step) => step.ran));
+      const time = sum(run.map((step) => (step.ran === null ? null : duration(step.ran))));
       const why = first.outcome === "passed" || first.outcome === "failed" ? [] : [first.outcome];
       return {
         mark: first.outcome === "passed" ? "passed" : "failed",
@@ -194,7 +195,7 @@ export function threadsDoc(
     ]),
     ...(alert ? [b.warning(alert)] : []),
     memoryBar(shares, shown.jobs),
-    ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, reasons, now)),
+    ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, reasons, now.wall)),
     ...(hidden > 0
       ? [b.note([`${hidden} more ${hidden === 1 ? "session" : "sessions"} hidden`])]
       : []),

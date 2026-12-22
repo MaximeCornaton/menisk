@@ -11,6 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
+import { type Clock, clock } from "../src/adapters/clock.ts";
+import type { Reading, Span } from "../src/domain/awake.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
 import { present } from "../src/domain/present.ts";
@@ -22,8 +24,93 @@ export const GONE_RUN = { pid: 2_147_483_000, born: "not any process" };
 /** The command of a job whose run is `GONE_RUN`: no process has it either. */
 export const GONE_COMMAND = { pid: GONE_RUN.pid + 1, born: "not any command" };
 
+/**
+ * Where the three clocks of the tests start. They are far apart on purpose: a value read from the wrong clock, or
+ * written in the wrong column, is off by days or years and cannot pass for the right one.
+ */
+export const ORIGIN = { wall: 1_800_000_000_000, awake: 100_000_000, local: 5_000 };
+
+/** A reading `ms` after the origin, on the three clocks: while a machine is awake, they run alike. */
+export const readingAt = (ms: number): Reading => ({
+  wall: ORIGIN.wall + ms,
+  awake: ORIGIN.awake + ms,
+  local: ORIGIN.local + ms,
+});
+
+/** What passed in a span, as each clock tells it: `awake` is null for a span that no awake clock measured. */
+export const spanOf = (wall: number, awake: number | null = wall): Span => ({ wall, awake });
+
+/** How many readings a test clock allows: a loop that never ends fails the test instead of hanging it. */
+const READ_LIMIT = 100;
+
+/** The awake part of a reading of the real clock, which every machine the tests run on reads. */
+export function awakeOf(reading: Reading): number {
+  if (reading.awake === null) throw new Error("the real clock did not read the awake time");
+  return reading.awake;
+}
+
+/**
+ * A clock that moves only when told: the machine runs (all clocks), sleeps, or has its calendar set. A sleep moves the
+ * calendar and the clock of the process but not the awake clock: the worst case of the two systems, since on Linux
+ * the clock of the process counts a sleep, and a rule that drops the awake clock would then count it again.
+ */
+export interface TestClock extends Clock {
+  run(ms: number): void;
+  /** The machine sleeps `ms`: the calendar and the clock of the process move, the awake clock does not. */
+  sleep(ms: number): void;
+  /** The calendar is set `ms` forward (negative: back): nothing else moves. */
+  setCalendar(ms: number): void;
+  /** The awake clock cannot be read from now on, as a `Clock` says it after a failure. */
+  lose(): void;
+}
+
+export function testClock(from: Reading = readingAt(0)): TestClock {
+  let reading: Reading = { ...from };
+  let unread: string | undefined;
+  let reads = 0;
+  return {
+    get unread() {
+      return unread;
+    },
+    now() {
+      reads += 1;
+      if (reads > READ_LIMIT)
+        throw new Error(`the test clock was read more than ${READ_LIMIT} times`);
+      return { ...reading, awake: unread === undefined ? reading.awake : null };
+    },
+    run(ms) {
+      const awake = reading.awake === null ? null : reading.awake + ms;
+      reading = { wall: reading.wall + ms, awake, local: reading.local + ms };
+    },
+    sleep(ms) {
+      reading = { ...reading, wall: reading.wall + ms, local: reading.local + ms };
+    },
+    setCalendar(ms) {
+      reading = { ...reading, wall: reading.wall + ms };
+    },
+    lose() {
+      unread = "the awake clock cannot be read";
+    },
+  };
+}
+
+/** The reading that the calendar puts `wallAgo` milliseconds before another and the machine `awakeAgo`: it slept between. */
+export const readingSlept = (
+  wallAgo: number,
+  awakeAgo: number,
+  from: Reading = clock.now(),
+): Reading => ({
+  wall: from.wall - wallAgo,
+  awake: from.awake === null ? null : from.awake - awakeAgo,
+  local: from.local - awakeAgo,
+});
+
+/** The reading `ago` milliseconds before another: while a machine is awake, the clocks run alike. */
+export const readingAgo = (ago: number, from: Reading = clock.now()): Reading =>
+  readingSlept(ago, ago, from);
+
 /** A job of `LEFT_LIMIT_MINUTES` whose run is `GONE_RUN`, started `startedAgo` milliseconds before `now`. */
-export const leftJob = (startedAgo: number, now = Date.now()) => ({
+export const leftJob = (startedAgo: number, now: Reading = clock.now()) => ({
   ...GONE_RUN,
   session: 1,
   class: "tests",
@@ -35,7 +122,8 @@ export const leftJob = (startedAgo: number, now = Date.now()) => ({
   defaultCost: 1,
   givenCost: null,
   timeout: LEFT_LIMIT_MINUTES,
-  queuedAt: now - startedAgo,
+  queuedAt: now.wall - startedAgo,
+  queuedAwake: now.awake === null ? null : now.awake - startedAgo,
 });
 
 /** The limit, in minutes, of the jobs that tests leave behind. */

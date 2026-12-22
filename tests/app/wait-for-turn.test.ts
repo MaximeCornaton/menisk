@@ -2,6 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { clock } from "../../src/adapters/clock.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
@@ -9,6 +10,7 @@ import { type Place, waitForTurn } from "../../src/app/wait-for-turn.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import type { Machine, Pressure } from "../../src/domain/queue.ts";
+import { awakeOf, readingAgo, spanOf } from "../support.ts";
 import { until } from "../until.ts";
 
 // A turn is asked every 2 seconds.
@@ -44,6 +46,7 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
   givenCost: null,
   timeout: 1,
   queuedAt: Date.now(),
+  queuedAwake: clock.now().awake,
   ...given,
 });
 
@@ -68,7 +71,7 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
   const other = new QueueStore(path);
   // Neither fits beside the other.
   const large = job({ defaultCost: 1000 });
-  other.transaction(() => other.start(other.add(large), 1000, Date.now()));
+  other.transaction(() => other.start(other.add(large), 1000, clock.now()));
 
   const store = new QueueStore(path);
   const said: string[] = [];
@@ -187,13 +190,14 @@ test("a bug is not waited out", async () => {
 
 test("a started turn says its lane, its estimate and when it started", async () => {
   const store = new QueueStore(":memory:");
-  const before = Date.now();
+  const before = clock.now();
   const turn = await waitForTurn(
     { job: job({ defaultCost: 0.1 }), parent: undefined, fresh: false },
     { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
   );
   expect(turn).toMatchObject({ outcome: "started", lane: "small", cost: 0.1 });
-  expect(turn.outcome === "started" && turn.startedAt).toBeGreaterThanOrEqual(before);
+  expect(turn.outcome === "started" && turn.started.wall).toBeGreaterThanOrEqual(before.wall);
+  expect(turn.outcome === "started" && turn.started.awake).toBeGreaterThanOrEqual(awakeOf(before));
   store.close();
 });
 
@@ -207,17 +211,21 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
       class: "other",
       lane: "large",
       outcome: "passed",
-      waited: 0,
-      ran: 40_000,
+      waited: spanOf(0),
+      ran: spanOf(40_000_000, 40_000),
       peak: 3,
       estimate: 3,
     },
     Date.now(),
   );
   store.savePass("content", Date.now());
-  const queuedAt = Date.now() - 250;
+  const queued = readingAgo(250);
   const turn = await waitForTurn(
-    { job: job({ content: "content", queuedAt }), parent: undefined, fresh: false },
+    {
+      job: job({ content: "content", queuedAt: queued.wall, queuedAwake: queued.awake }),
+      parent: undefined,
+      fresh: false,
+    },
     { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
   );
   expect(turn).toEqual({ outcome: "passed" });
@@ -225,11 +233,12 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
   expect(kept).toMatchObject({
     outcome: "kept",
     lane: "large",
-    ran: 40_000,
+    ran: spanOf(40_000_000, 40_000),
     peak: null,
     estimate: 3,
   });
-  expect(kept?.waited).toBeGreaterThanOrEqual(250);
+  expect(kept?.waited.wall).toBeGreaterThanOrEqual(250);
+  expect(kept?.waited.awake).toBeGreaterThanOrEqual(250);
   expect(store.jobs()).toEqual([]);
   store.close();
 });
@@ -261,11 +270,15 @@ test("a history that cannot be written is said, and the pass still answers", asy
 test("a clock set back never gives a negative wait", async () => {
   const store = new QueueStore(":memory:");
   store.savePass("content", Date.now());
-  const queuedAt = Date.now() + 60_000;
+  const queued = readingAgo(-60_000);
   await waitForTurn(
-    { job: job({ content: "content", queuedAt }), parent: undefined, fresh: false },
+    {
+      job: job({ content: "content", queuedAt: queued.wall, queuedAwake: queued.awake }),
+      parent: undefined,
+      fresh: false,
+    },
     { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
   );
-  expect(store.finishedSince(0)).toMatchObject([{ outcome: "kept", waited: 0 }]);
+  expect(store.finishedSince(0)).toMatchObject([{ outcome: "kept", waited: spanOf(0, null) }]);
   store.close();
 });

@@ -1,3 +1,4 @@
+import { type Clock, clock } from "../adapters/clock.ts";
 import { within } from "../adapters/within.ts";
 import type { Running } from "../domain/container.ts";
 import { forwardedBefore, PATIENCE } from "../domain/end-of-place.ts";
@@ -18,7 +19,7 @@ export type Supervised = End & {
 };
 
 /**
- * Follows a command to its end, or stops all of it at the limit (in minutes), on request, or when nobody
+ * Follows a command to its end, or stops all of it at the limit (in minutes of awake time, so a sleep of the machine does not count), on request, or when nobody
  * watches it any more. A signal asked for is first given to the command, then it is stopped: it answers
  * as it would have to the caller. A TERM is not given first: the stop gives it, once. It always returns, even when the command never ends.
  */
@@ -28,6 +29,7 @@ export async function supervise(
   stopped: Promise<NodeJS.Signals>,
   { grace, lastWait } = PATIENCE,
   say: (text: string) => void = () => {},
+  at: Clock = clock,
 ): Promise<Supervised> {
   let peak = 0;
   const measure = () => {
@@ -50,12 +52,12 @@ export async function supervise(
         return { end: "stopped" };
       }),
     ]);
-    const end = (await within(limit * MINUTE, ends)) ?? { end: "too long" };
+    const end = (await within(limit * MINUTE, ends, at)) ?? { end: "too long" };
     if (end.end !== "exited") {
       const first = asked.signal && forwardedBefore(asked.signal);
       if (first) command.forward(first);
       await command.stop(grace, say);
-      await within(lastWait, command.exited);
+      await within(lastWait, command.exited, at);
     }
     return { ...end, peak };
   } finally {

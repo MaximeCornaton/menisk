@@ -24,6 +24,7 @@ const jobOf = (given: Partial<NewJob>): NewJob => ({
   givenCost: null,
   timeout: 1,
   queuedAt: 1,
+  queuedAwake: 1,
   ...given,
 });
 

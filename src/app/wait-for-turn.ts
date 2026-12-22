@@ -1,8 +1,9 @@
+import { clock } from "../adapters/clock.ts";
 import { readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import { within } from "../adapters/within.ts";
-import { elapsed } from "../domain/history.ts";
+import { type Reading, spanBetween } from "../domain/awake.ts";
 import type { Capacity } from "../domain/machine.ts";
 import {
   inLane,
@@ -57,7 +58,7 @@ export type Turn =
       capacity: Capacity;
       lane: Lane;
       cost: number;
-      startedAt: number;
+      started: Reading;
     }
   | { outcome: "inside"; capacity: Capacity }
   | { outcome: "passed" }
@@ -130,9 +131,10 @@ function arrive(
   describe: Waiting["describe"],
 ): Step {
   const shared = fresh ? null : job.content;
-  if (shared !== null && store.hasPassed(shared, Date.now())) {
+  const now = clock.now();
+  if (shared !== null && store.hasPassed(shared, now.wall)) {
     const { cost, lane } = expectedOf(store, job, machine.capacity);
-    const waited = elapsed(job.queuedAt, Date.now());
+    const waited = spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, now);
     const kept: Remembered = {
       task: job.task,
       session: job.session,
@@ -167,16 +169,16 @@ function askForTurn(
   const { starting, blocked } = serve(waiting, running, machine);
   const turn = starting.find((job) => job.id === id);
   if (turn) {
-    const startedAt = Date.now();
-    store.start(id, turn.cost, startedAt);
-    if (isTurnOfSession(turn, waiting)) store.serve(turn.lane, turn.session, startedAt);
+    const started = clock.now();
+    store.start(id, turn.cost, started);
+    if (isTurnOfSession(turn, waiting)) store.serve(turn.lane, turn.session, started.wall);
     return {
       outcome: "started",
       id,
       capacity: machine.capacity,
       lane: turn.lane,
       cost: turn.cost,
-      startedAt,
+      started,
     };
   }
   const mine = waiting.find((job) => job.id === id);

@@ -208,7 +208,7 @@ export const usage: Doc = {
             },
             {
               command: "menisk history --days 3",
-              text: "Ce qu’a fait la file : attentes, durées, estimations. `--days` va jusqu’à 7.",
+              text: "Ce qu’a fait la file : attentes, durées, estimations, en temps d’éveil. `--days` va jusqu’à 7. Une ligne écrite par une version plus ancienne compte son temps du calendrier, et une note dit combien (`older` dans `--json`).",
               lines: [
                 "Last 24 hours: 18 commands ran.",
                 "",
@@ -250,7 +250,10 @@ export const usage: Doc = {
           text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier, et une commande qu’aucune règle ne décrit apprend aussi du même programme sur d’autres fichiers : rien à régler. Quand il le faut :",
           items: [
             { term: "`--cost GB`", text: "Fixe la mémoire dont cette commande a besoin, en Go." },
-            { term: "`--timeout MIN`", text: "Fixe sa limite de temps, en minutes." },
+            {
+              term: "`--timeout MIN`",
+              text: "Fixe sa limite de temps, en minutes d’éveil de la machine.",
+            },
             { term: "`--priority`", text: "La sert en premier dans sa voie." },
             {
               term: "`--allow-refused`",
@@ -310,7 +313,7 @@ export const usage: Doc = {
             },
             {
               term: "`timeout`",
-              text: "Minutes d’exécution, jusqu’à 1440 (24 heures). À la limite, la commande est arrêtée.",
+              text: "Minutes d’exécution pendant que la machine est éveillée (sa veille n’est pas comptée), jusqu’à 1440 (24 heures). À la limite, la commande est arrêtée.",
             },
             {
               term: "`cached`",

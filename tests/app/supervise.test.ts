@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { supervise } from "../../src/app/supervise.ts";
 import { parseJson } from "../../src/domain/json.ts";
-import { jsonAt } from "../support.ts";
+import { MINUTE } from "../../src/domain/rule.ts";
+import { jsonAt, testClock } from "../support.ts";
 
 setDefaultTimeout(30_000);
 
@@ -79,4 +80,34 @@ test.each<[NodeJS.Signals, string[]]>([
   };
   await supervise(command, 1, Promise.resolve(asked), { grace: 0, lastWait: 10 });
   expect(calls).toEqual([...given, "stop"]);
+});
+
+/** A command that never ends and cannot be told anything: only the clock can end it. */
+const endless = () => ({
+  exited: new Promise<number | undefined>(() => {}),
+  measure: () => 0,
+  forward() {},
+  stop: async () => {},
+  detach() {},
+});
+
+test("the time limit counts the time the machine runs: a sleep does not end the job, awake time does", async () => {
+  const LIMIT = 0.001;
+  const limitMs = LIMIT * MINUTE;
+  const machine = testClock();
+  const ended: string[] = [];
+  const watching = supervise(
+    endless(),
+    LIMIT,
+    new Promise(() => {}),
+    { grace: 0, lastWait: 0 },
+    () => {},
+    machine,
+  ).then(({ end }) => ended.push(end));
+  machine.sleep(60 * MINUTE);
+  await Bun.sleep(3 * limitMs);
+  expect(ended).toEqual([]);
+  machine.run(limitMs);
+  await watching;
+  expect(ended).toEqual(["too long"]);
 });

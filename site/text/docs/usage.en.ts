@@ -195,7 +195,7 @@ export const usage: Doc = {
             },
             {
               command: "menisk history --days 3",
-              text: "What the queue did: waits, run times, estimates. `--days` goes up to 7.",
+              text: "What the queue did: waits, run times, estimates, as awake time. `--days` goes up to 7. A row written by an older version counts its calendar time, and a note says how many (`older` in `--json`).",
               lines: [
                 "Last 24 hours: 18 commands ran.",
                 "",
@@ -237,7 +237,10 @@ export const usage: Doc = {
           text: "A command starts when the memory it needs is free. That memory is measured on the past runs of the same command in the same folder, and a command no rule describes also learns from the same program on other files, so there is nothing to set. When you need to:",
           items: [
             { term: "`--cost GB`", text: "Sets the memory this command needs, in GB." },
-            { term: "`--timeout MIN`", text: "Sets its time limit, in minutes." },
+            {
+              term: "`--timeout MIN`",
+              text: "Sets its time limit, in minutes the machine is awake.",
+            },
             { term: "`--priority`", text: "Serves it first inside its lane." },
             {
               term: "`--allow-refused`",
@@ -294,7 +297,7 @@ export const usage: Doc = {
             { term: "`cost`", text: "GB the command needs, until it has been measured enough." },
             {
               term: "`timeout`",
-              text: "Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped.",
+              text: "Minutes of run time while the machine is awake (its sleep is not counted), up to 1440 (24 hours). At the limit, the command is stopped.",
             },
             { term: "`cached`", text: "Whether it is a check whose pass is kept for a day." },
             {
