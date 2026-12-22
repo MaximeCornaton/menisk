@@ -59,6 +59,8 @@ jobs:
           Run ".\$env:PROGRAM" --help
           Run ".\$env:PROGRAM" status
           Run ".\$env:PROGRAM" run "--" cmd /c exit 0
+          $said = & ".\$env:PROGRAM" run "--" cmd /c exit 0 2>&1 | Out-String
+          if ($said -match "no container") { throw "a system with no container says so: $said" }
       - name: The memory and the cores it reads are the ones Windows reports
         run: |
           $own = bun -e 'import { system } from "./src/adapters/system.ts"; console.log(JSON.stringify(system.hardware()))' | ConvertFrom-Json
@@ -97,3 +99,27 @@ jobs:
           sleep 8
           bun src/cli/main.ts status
           bun src/cli/main.ts status --json | grep -F '"pressure":"critical"'
+      - name: The free memory it reads is the free memory Windows reports
+        env:
+          FREE_TOLERANCE_MB: 512
+        run: |
+          $own = bun -e 'import { machineOf } from "./src/adapters/windows/parse.ts"; import { performance } from "./src/adapters/windows/win32.ts"; const m = machineOf(performance()); console.log(JSON.stringify({ physical: m.physical.left, commit: m.commit.left }))' | ConvertFrom-Json
+          $os = Get-CimInstance Win32_OperatingSystem
+          $physical = $os.FreePhysicalMemory * 1KB
+          $commit = $os.FreeVirtualMemory * 1KB
+          $tolerance = [int]$env:FREE_TOLERANCE_MB * 1MB
+          Write-Output "physical: Windows $([math]::Round($physical / 1MB)) MB, Menisk $([math]::Round($own.physical / 1MB)) MB; commit: Windows $([math]::Round($commit / 1MB)) MB, Menisk $([math]::Round($own.commit / 1MB)) MB."
+          if ([math]::Abs($own.physical - $physical) -gt $tolerance) { throw "the free physical memory differs by more than $env:FREE_TOLERANCE_MB MB" }
+          if ([math]::Abs($own.commit - $commit) -gt $tolerance) { throw "the free commit differs by more than $env:FREE_TOLERANCE_MB MB" }
+      - name: The memory of a process it reads is the private bytes Windows reports
+        run: |
+          $held = Start-Process bun -ArgumentList '-e', 'globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1); await Bun.sleep(60000)' -PassThru -WindowStyle Hidden
+          try {
+            Start-Sleep -Seconds 3
+            $own = [double](bun -e "import { system } from './src/adapters/system.ts'; console.log(system.memoryOf($($held.Id)))")
+            $held.Refresh()
+            $windows = [double]$held.PrivateMemorySize64
+            Write-Output "private bytes: Windows $([math]::Round($windows / 1MB)) MB, Menisk $([math]::Round($own / 1MB)) MB."
+            if ($own -lt 200MB) { throw "less than what the process holds" }
+            if ([math]::Abs($own - $windows) / $windows -gt 0.05) { throw "the memory of the process differs by more than 5%" }
+          } finally { Stop-Process -Id $held.Id -Force }
