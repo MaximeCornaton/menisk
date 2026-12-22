@@ -42,10 +42,7 @@ jobs:
           at("restore", () => restore());
           '@
           bun test tests/adapters/database.test.ts -t "file that cannot be written" 2>&1 | Select-String "pass|fail|ms"
-          $t = Get-Content tests/adapters/database.test.ts
-          $t = $t -replace 'expect\(\(\) => open\(file, looking\("1", "1"\)\)\)\.toThrow\(Unsupported\);', '$& console.log("OPENED", performance.now());'
-          $t = $t -replace 'unwritable\(file, "file"\);', '$& console.log("DENIED", performance.now());'
-          $t = $t -replace '^(\s*)restore\(\);', '$1restore(); console.log("RESTORED", performance.now());'
-          $t = $t -replace 'openDatabase\(file, SCHEMA\)\.close\(\);', '$& console.log("CREATED", performance.now());'
-          Set-Content tests/adapters/database-timed.test.ts $t
-          bun test tests/adapters/database-timed.test.ts -t "file that cannot be written" 2>&1 | Select-String "OPENED|DENIED|RESTORED|CREATED|pass|fail"
+          "EXP12 whole file"; bun test tests/adapters/database.test.ts 2>&1 | Select-String "cannot be written"
+          "EXP12 reader describe only"; bun test tests/adapters/database.test.ts -t "as a reader" 2>&1 | Select-String "cannot be written"
+          "EXP12 two tests"; bun test tests/adapters/database.test.ts -t "(folder that cannot be written|file that cannot be written)" 2>&1 | Select-String "cannot be written"
+          "EXP12 probe cost then file"; bun test tests/adapters/database.test.ts -t "(folder probe costs|file that cannot be written)" 2>&1 | Select-String "cannot be written|probe"
