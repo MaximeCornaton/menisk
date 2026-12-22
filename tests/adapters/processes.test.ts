@@ -18,7 +18,7 @@ import { system } from "../../src/adapters/system.ts";
 import { supervise } from "../../src/app/supervise.ts";
 import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
-import { SH } from "../children.ts";
+import { bun, SH, WAIT } from "../children.ts";
 import { onMacOs, onWindows } from "../platform.ts";
 import { until } from "../until.ts";
 
@@ -32,6 +32,12 @@ const posixTest = test.skipIf(onWindows);
 const started: Bun.Subprocess[] = [];
 const start = (script: string, ...args: string[]) => {
   const child = Bun.spawn([SH, "-c", script, ...args], { stdout: "ignore" });
+  started.push(child);
+  return child;
+};
+/** A program (see `bun` of the children), started like a script of `start`. */
+const startProgram = (program: string[]) => {
+  const child = Bun.spawn(program, { stdout: "ignore" });
   started.push(child);
   return child;
 };
@@ -132,28 +138,36 @@ posixDescribe("memoryOf", () => {
   });
 });
 
-posixDescribe("stopTree", () => {
+describe("stopTree", () => {
+  /** A program of bun that starts one that starts one that waits: three levels, on every system. */
+  const LEVELS = bun(
+    `Bun.spawn(${JSON.stringify(bun(`Bun.spawn(${JSON.stringify(bun(WAIT))}); ${WAIT}`))}); ${WAIT}`,
+  );
+
   test("stops every level", async () => {
-    const root = start("sleep 30 & sh -c 'sleep 30 & wait' & wait");
+    const root = startProgram(LEVELS);
     const tree = await until(() => {
       const below = treeOf(root.pid);
-      return below.length === 3 && below;
+      return below.length === 2 && below;
     });
     await stopTree(identified(root), 10_000);
     expect(startTimes([root.pid, ...tree]).size).toBe(0);
   });
 
+  test("never stops another process that was given the same pid", async () => {
+    const other = startProgram(bun(WAIT));
+    await until(() => startTimes([other.pid]).size === 1);
+    await stopTree({ pid: other.pid, born: "before" }, 300);
+    expect(startTimes([other.pid]).size).toBe(1);
+  });
+});
+
+posixDescribe("stopTree, by signals", () => {
   test("forces what does not stop when asked", async () => {
     const root = start("trap '' TERM; while true; do sleep 0.1; done");
     await until(() => treeOf(root.pid).length > 0);
     await stopTree(identified(root), 300);
     expect(await root.exited).toBe(137);
-  });
-
-  test("never stops another process that was given the same pid", async () => {
-    const other = start("sleep 30");
-    await stopTree({ pid: other.pid, born: "before" }, 300);
-    expect(startTimes([other.pid]).size).toBe(1);
   });
 });
 

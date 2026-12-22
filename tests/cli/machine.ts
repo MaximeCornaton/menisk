@@ -4,9 +4,8 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { readCapacity } from "../../src/adapters/machine.ts";
-import { identityOf, membersOf, rootOf, stopMembers } from "../../src/adapters/processes.ts";
+import { forceHolding, holdingOf, identityOf, sessionLedBy } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
-import type { Container } from "../../src/domain/container.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
@@ -315,7 +314,7 @@ export class TestMachine {
     const id = store.add(leftJob(startedAgo, now));
     store.start(id, 1, readingAgo(startedAgo, now));
     store.holdContainer(id, {
-      container: sessionOf(identity),
+      container: sessionLedBy(identity),
       wrapper: GONE_RUN,
       command: GONE_COMMAND,
       startedAt: now.wall - startedAgo,
@@ -410,31 +409,17 @@ async function lateAfter(children: readonly Bun.Subprocess[]): Promise<number[]>
   return late().map(({ pid }) => pid);
 }
 
-/** The session that a root of the machine leads: `detached` starts each in a session of its own. */
-export function sessionOf({ pid, born }: ProcessIdentity): Container {
-  return { kind: "session", id: pid, born };
-}
-
 /**
- * What is left of the session of a root: the root while it is the process it was, and the members of its session.
- * The root stands as the wrapper the port asks for (see `Containers.members`): a session of the machine has no other
- * process that watches it.
- */
-function leftOf(root: ProcessIdentity): number[] {
-  return [...rootOf(root), ...membersOf(sessionOf(root), root)];
-}
-
-/**
- * Forces the sessions of these roots with the one stop of a container (see `stopMembers`), which reaches every
- * process they hold, at a terminal too, then waits until nothing of them is left. Gives what they held when forced,
- * and what is still there after the bound. A system that cannot list its processes fails every root alike (see
- * `NoAnswer`), so the first failure ends the force.
+ * Forces what these roots hold (see `forceHolding`), which reaches every process of their sessions, at a terminal too,
+ * then waits until nothing of them is left. Gives what they held when forced, and what is still there after the
+ * bound. A system that cannot list its processes fails every root alike (see `NoAnswer`), so the first failure ends
+ * the force.
  */
 export async function forceSessions(
   roots: readonly ProcessIdentity[],
 ): Promise<{ forced: number[]; survivors: number[] }> {
-  const forced = roots.flatMap(leftOf);
-  for (const root of roots) stopMembers(sessionOf(root), root, true);
+  const forced = roots.flatMap(holdingOf);
+  await Promise.all(roots.map(forceHolding));
   return { forced, survivors: await leftAfter(roots) };
 }
 
@@ -443,7 +428,7 @@ export async function forceSessions(
  * moment after it is sent, not when `kill` returns.
  */
 export async function leftAfter(roots: readonly ProcessIdentity[]): Promise<number[]> {
-  const left = () => roots.flatMap(leftOf);
+  const left = () => roots.flatMap(holdingOf);
   await within(() => left().length === 0, STOP_BOUND);
   return left();
 }

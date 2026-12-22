@@ -126,20 +126,26 @@ export function readRepairing<T>(
   }
 }
 
-/** The file a folder is tried with: made and removed at once, so that the same name serves every process. */
-const PROBE = ".menisk-probe";
+/**
+ * The file a folder is tried with, named by the process that tries it: every reader of the queue makes one, and two
+ * processes that meet on one name would make and remove the same file under each other (a refused open on Windows).
+ */
+export const probeName = (pid: number): string => `.menisk-probe-${pid}`;
 
 /**
- * Whether the system lets this program write in a folder, or to a file: it is tried, because the permission
- * bits say nothing of an access control list (Windows), a read-only mount or a quota. Both throw what the
- * system says, `ENOENT` included.
+ * Whether the system lets this program write in a folder: a file is made in it and removed, which is what SQLite
+ * does when it opens a queue (its journal). The permission bits say nothing of an access control list (Windows), a
+ * read-only mount or a quota, so they are not asked. Throws what the system says, `ENOENT` included.
+ *
+ * The file is written, not opened: on windows-latest `openSync(path, "w")` made a file in a folder whose list
+ * denies it, but only in the process that had made the folder itself (`mkdirSync`, `mkdtempSync`), as a test does;
+ * a fresh process was refused (EPERM), and `writeFileSync` was refused in both. Why the open is let through is not
+ * known, so nothing here relies on it.
  */
 function proveFolderWritable(folder: string): void {
-  const probe = join(folder, PROBE);
-  // Written, not opened: on Windows, Bun's `openSync(path, "w")` makes a file in a folder whose access control list
-  // denies it, `writeFileSync` does not.
+  const probe = join(folder, probeName(process.pid));
   writeFileSync(probe, "");
-  // Another process may be removing the same file: it is gone, which is all that is asked.
+  // The file is this process's own: it is gone, or it is removed now.
   rmSync(probe, { force: true });
 }
 

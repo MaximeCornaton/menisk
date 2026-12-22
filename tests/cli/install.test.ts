@@ -240,6 +240,6 @@ describe.skipIf(onWindows)("menisk uninstall", () => {
   });
 });
 
-test.skipIf(onWindows)("--version tells the version of package.json", async () => {
+test("--version tells the version of package.json", async () => {
   expect((await menisk("--version")).output).toBe(`menisk ${version}\n`);
 });

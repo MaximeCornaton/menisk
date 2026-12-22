@@ -315,11 +315,13 @@ describe("architecture", () => {
   );
 
   // What a job holds is one rule, `heldBy`: the members of a container, the memory and the stop of a command at a
-  // terminal and the stop of a command left behind all ask it.
+  // terminal, the stop of a command left behind and the look at what a command holds where there is no container all
+  // ask it.
   test("every read of what a job holds goes through heldBy, and no tree is walked on the side", () => {
     const text = (name: string) => PATHS.get(name) ?? "";
     expect(text("adapters/posix/sessions.ts")).toMatch(/heldBy\(/);
-    expect(text("adapters/processes.ts").match(/\bheldBy\(/g)).toHaveLength(2);
+    // The memory of a command, the look of its stop, and `holdingOf`.
+    expect(text("adapters/processes.ts").match(/\bheldBy\(/g)).toHaveLength(3);
     expect(files.filter(({ source }) => /\bdescendantsOf\b/.test(source))).toEqual([]);
   });
 
@@ -439,12 +441,14 @@ describe("architecture", () => {
   // The machine is kept from idle sleep by one act: `menisk run` asks `System.keepAwake`, once, before it waits
   // for its turn (tests/cli/keep-awake.test.ts holds the behaviour). Only macOS holds it, with `caffeinate` for
   // idle sleep (never `-s`), and no power setting is changed.
+  /** The files of src that a pattern is found in. */
+  const naming = (word: RegExp) =>
+    files
+      .filter(({ source }) => word.test(source))
+      .map(({ name }) => name)
+      .sort();
+
   test("idle sleep is held in one place, by one caller, and no power setting is written", () => {
-    const naming = (word: RegExp) =>
-      files
-        .filter(({ source }) => word.test(source))
-        .map(({ name }) => name)
-        .sort();
     expect(naming(/pmset|disablesleep/i)).toEqual([]);
     expect(naming(/caffeinate/)).toEqual(["adapters/macos/holder.ts"]);
     expect(naming(/systemd-inhibit/)).toEqual([]);
@@ -455,6 +459,14 @@ describe("architecture", () => {
       "app/run-job.ts", // the only caller
       "domain/system.ts", // the port
     ]);
+  });
+
+  // A command is started below the screen by one act, which asks the port for the command and tells it what
+  // started (`startBelowScreen`): no other code reads the port for it. The byte order of what a system writes is
+  // said once, for every adapter that reads such bytes.
+  test("a command is started below the screen in one place, and the byte order is said in one", () => {
+    expect(naming(/\bbelowScreen\.(?:command|started)\(/)).toEqual(["adapters/processes.ts"]);
+    expect(naming(/\bconst LITTLE_ENDIAN\b/)).toEqual(["adapters/byte-order.ts"]);
   });
 
   // What is printed has one design: the blocks and the values of src/cli/terminal/ decide the padding, the

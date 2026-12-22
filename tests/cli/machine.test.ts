@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { identityOf, membersOf, startTimes } from "../../src/adapters/processes.ts";
+import {
+  holdingOf,
+  identityOf,
+  membersOf,
+  sessionLedBy,
+  startTimes,
+} from "../../src/adapters/processes.ts";
+import { bun, WAIT } from "../children.ts";
 import { until } from "../until.ts";
-import { forceSessions, HAS_TERMINAL_TOOL, leftAfter, sessionOf, TestMachine } from "./machine.ts";
+import { forceSessions, HAS_TERMINAL_TOOL, leftAfter, TestMachine } from "./machine.ts";
 
 let machine: TestMachine;
 beforeEach(() => {
@@ -40,6 +47,26 @@ describe("the test machine", () => {
     await landed;
   });
 
+  test("forcing the root of a program ends it and all it started, on every system", async () => {
+    const leader = Bun.spawn(bun(`Bun.spawn(${JSON.stringify(bun(WAIT))}); ${WAIT}`), {
+      detached: true,
+    });
+    const root = identityOf(leader.pid);
+    if (!root) throw new Error("the program ended before it was read");
+    try {
+      const members = await until(() => {
+        const held = holdingOf(root);
+        return held.length === 2 && held;
+      });
+      const { forced, survivors } = await forceSessions([root]);
+      expect(survivors).toEqual([]);
+      expect(new Set(forced)).toEqual(new Set(members));
+      expect([...startTimes(forced).keys()]).toEqual([]);
+    } finally {
+      await forceSessions([root]);
+    }
+  });
+
   test("a forced session ends whole, what left its group too, and the force names it all", async () => {
     // The leader keeps one sleep in its group and starts another in a session of its own: killing the leader's group
     // alone would leave that one.
@@ -56,7 +83,7 @@ describe("the test machine", () => {
     try {
       const SLEEPS = 2;
       const members = await until(() => {
-        const found = membersOf(sessionOf(root), root);
+        const found = membersOf(sessionLedBy(root), root);
         return found.length === SLEEPS && found;
       });
       const { forced, survivors } = await forceSessions([root]);

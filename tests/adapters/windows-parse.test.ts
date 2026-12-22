@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { CLAUDE_CODE } from "../../src/adapters/agents/claude.ts";
 import {
   coresOf,
+  FIRST_SNAPSHOT,
+  grownSnapshot,
   machineOf,
   PERFORMANCE,
   PROCESS_RECORD,
@@ -16,7 +18,8 @@ import { pressureOfRoom, worstOf } from "../../src/domain/room.ts";
 import { sessionOf } from "../../src/domain/session.ts";
 import { onWindows } from "../platform.ts";
 
-// No Windows ran these: the bytes are laid out as the 64-bit structures of Microsoft Learn say.
+// Laid out by hand, from the offsets of the code and the 64-bit structures of Microsoft Learn: the bytes that
+// Windows really wrote are in windows-recorded.test.ts.
 const bytes = (size: number, write: (view: DataView) => void) => {
   const array = new Uint8Array(size);
   write(new DataView(array.buffer));
@@ -197,4 +200,15 @@ describe("a process that Windows will not open", () => {
       expect(system.memoryOf(process.pid)).toBeGreaterThan(0);
     },
   );
+});
+
+describe("the buffer of the snapshot, when the list grew while it was read", () => {
+  test("it grows to what Windows says it needs, with a margin", () => {
+    expect(grownSnapshot(FIRST_SNAPSHOT, 3 * FIRST_SNAPSHOT)).toBeGreaterThan(3 * FIRST_SNAPSHOT);
+  });
+
+  test("it never shrinks: a size of 0 that Windows reported keeps the buffer, and grows it", () => {
+    expect(grownSnapshot(FIRST_SNAPSHOT, 0)).toBeGreaterThan(FIRST_SNAPSHOT);
+    expect(grownSnapshot(FIRST_SNAPSHOT, 1)).toBeGreaterThan(FIRST_SNAPSHOT);
+  });
 });

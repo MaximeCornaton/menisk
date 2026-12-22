@@ -16,7 +16,7 @@ setDefaultTimeout(60_000);
 
 const RULE = { why: "reason", cost: 1, timeout: 5, cached: false };
 const RULES = [
-  { ...RULE, class: "suite", match: "^suite", refused: "unless-allowed" },
+  { ...RULE, class: "suite", match: "suite", refused: "unless-allowed" },
   { ...RULE, class: "check", match: "check\\.js", cached: true },
 ];
 
@@ -96,9 +96,13 @@ describe("what stops a job", () => {
   });
 
   test("a refused command does not run, unless the caller may", async () => {
-    const refused = await run("--", "suite");
+    const refused = await run(...sh("echo suite"));
     expect(refused).toEqual({ output: "", errors: "menisk: refused, reason\n", code: 2 });
-    if (!onWindows) expect((await run("--allow-refused", "--", "suite")).code).toBe(127);
+    expect(await run("--allow-refused", ...sh("echo suite"))).toEqual({
+      output: "suite\n",
+      errors: "",
+      code: 0,
+    });
   });
 
   test("a time limit above a day is refused before anything runs", async () => {

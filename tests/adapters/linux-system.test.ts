@@ -102,6 +102,16 @@ test("an unreadable PSI is no stall, an unreadable MemAvailable is no answer", (
   expect(() => machine({ "/proc/meminfo": "MemTotal: 1 kB\n" }).pressure()).toThrow(NoAnswer);
 });
 
+test("a memory with no size is no answer, never a calm one: the machine's, or a cgroup's limit of 0", () => {
+  expect(() => machine({ "/proc/meminfo": meminfo(0, 0) }).pressure()).toThrow(NoAnswer);
+  const limited = {
+    "/proc/meminfo": meminfo(16, 8),
+    "/sys/fs/cgroup/memory.max": "0\n",
+    "/sys/fs/cgroup/memory.current": "0\n",
+  };
+  expect(() => machine(limited).pressure()).toThrow(NoAnswer);
+});
+
 test("the memory is the smallest limit of the cgroup and of every one above it, memory.high included", () => {
   const system = machine({
     "/proc/self/cgroup": "0::/a/b\n",

@@ -84,16 +84,32 @@ export function memoryOf(processes: readonly Process[], roots: readonly number[]
   );
 }
 
+/**
+ * The one way a command is started below the screen in priority: `start` is given the command that carries the
+ * priority where the system can (see `BelowScreen`), and what it started is lowered once it has, where it could not.
+ */
+async function startBelowScreen<Started>(
+  command: readonly string[],
+  start: (command: string[]) => Started | Promise<Started>,
+  pidOf: (started: Started) => number,
+): Promise<Started> {
+  const started = await start(system.belowScreen.command(command));
+  system.belowScreen.started(pidOf(started));
+  return started;
+}
+
 /** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
-export function launch(command: readonly string[], env: Environment): Bun.Subprocess {
-  const child = Bun.spawn(system.belowScreen.command(command), {
-    stdio: ["inherit", "inherit", "inherit"],
-    env,
-  });
-  system.belowScreen.started(child.pid);
-  // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
-  child.unref();
-  return child;
+export function launch(command: readonly string[], env: Environment): Promise<Bun.Subprocess> {
+  return startBelowScreen(
+    command,
+    (lowered) => {
+      const child = Bun.spawn(lowered, { stdio: ["inherit", "inherit", "inherit"], env });
+      // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
+      child.unref();
+      return child;
+    },
+    (child) => child.pid,
+  );
 }
 
 /** What the stop of a command at a terminal needs of it: its pid is a root only while it has not ended. */
@@ -135,10 +151,12 @@ export function membersOf(container: Container, wrapper: ProcessIdentity): numbe
 }
 
 /** Starts a command in a container of its own, below the screen in priority. */
-export async function startInContainer(command: readonly string[], env: Environment) {
-  const started = await containers().start(system.belowScreen.command(command), env);
-  system.belowScreen.started(started.command.pid);
-  return started;
+export function startInContainer(command: readonly string[], env: Environment) {
+  return startBelowScreen(
+    command,
+    (lowered) => containers().start(lowered, env),
+    (started) => started.command.pid,
+  );
 }
 
 /**
@@ -152,6 +170,28 @@ export function startsInContainer(): boolean {
 /** GB that all the members of a container need, the guard apart. Throws `NoAnswer` when it cannot tell. */
 export function memoryOfMembers(container: Container, wrapper: ProcessIdentity): number {
   return containers().memory(container, wrapper);
+}
+
+/** The session that a command leads when it is started in a session of its own (`detached`). */
+export function sessionLedBy({ pid, born }: ProcessIdentity): Container {
+  return { kind: "session", id: pid, born };
+}
+
+/**
+ * What a command that leads its session holds now, itself included while it is the process it was: its session
+ * where the system has containers, else the tree below it (see `heldBy`). Throws `NoAnswer` when the system does
+ * not list its processes.
+ */
+export function holdingOf(root: ProcessIdentity): number[] {
+  if (system.containers) return [...rootOf(root), ...membersOf(sessionLedBy(root), root)];
+  const roots = rootOf(root);
+  return roots.length === 0 ? [] : heldBy(processes(), roots, readableStart);
+}
+
+/** Ends at once all that a command that leads its session holds (see `holdingOf`): a stop with no grace. */
+export async function forceHolding(root: ProcessIdentity): Promise<void> {
+  if (system.containers) stopMembers(sessionLedBy(root), root, true);
+  else await stopTree(root, 0);
 }
 
 /** One step of the end of a container that nobody watches: asks all of it to end, or forces it. */

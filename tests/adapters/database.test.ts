@@ -18,6 +18,7 @@ import {
   isBusy,
   type Making,
   openDatabase,
+  probeName,
   readDatabase,
   readRepairing,
   type Schema,
@@ -69,6 +70,28 @@ test("the folder probe costs an open of the queue little, and leaves nothing in 
   expect(p95).toBeLessThan(PROBE_P95_MS);
   expect(readdirSync(folder).filter((name) => name.startsWith(".menisk-probe"))).toEqual([]);
   rmSync(folder, { recursive: true });
+});
+
+test("the processes that read the queue at once do not meet on the file of the folder probe", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const file = join(folder, "queue.db");
+  openDatabase(file, SCHEMA).close();
+  const script = `
+    const { readDatabase } = await import(${JSON.stringify(SOURCE)});
+    await Bun.sleep(${Date.now() + 1500} - Date.now());
+    for (let n = 0; n < ${PROBE_CALLS}; n++) readDatabase(${JSON.stringify(file)}, 0)?.close();`;
+  const readers = Array.from({ length: PROCESSES }, () =>
+    Bun.spawn([process.execPath, "-e", script], { stderr: "inherit" }),
+  );
+  const codes = await Promise.all(readers.map((reader) => reader.exited));
+  expect(codes).toEqual(Array(PROCESSES).fill(0));
+  expect(readdirSync(folder).filter((name) => name.startsWith(".menisk-probe"))).toEqual([]);
+  rmSync(folder, { recursive: true });
+});
+
+test("two processes have two probe files", () => {
+  expect(probeName(1)).not.toBe(probeName(2));
+  expect(probeName(process.pid)).toContain(String(process.pid));
 });
 
 test("what an open that found no file means, from the file before it and the one after", () => {

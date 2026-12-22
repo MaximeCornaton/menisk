@@ -37,6 +37,8 @@ export async function climb<Held>(
 /**
  * Gives a signal to a process, or to a group when `target` is negative; signal 0 only asks. Tells whether the
  * target exists: one that has ended is not an error, nor one that another user owns (a command behind sudo).
+ * On Windows every signal ends the process at once (`TerminateProcess`): a TERM there has no grace, so a stop
+ * only waits for what it has ended.
  */
 export function signalTo(target: number, name: NodeJS.Signals | 0): boolean {
   try {

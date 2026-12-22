@@ -5,7 +5,9 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - Menisk reads and runs commands on Windows (x64): processes, memory (the private bytes of each process), the room left in memory and in the commit limit of the system, and the cores. A command there is started below the screen in priority, as `nice` does elsewhere. There is no container, no stop by job object and no hold against sleep yet: a stop ends the command and what it started in turn may live on.
-- A folder or a queue file that cannot be written is now found by writing to it, not by reading its permission bits. So a read-only mount, a quota and the access list of a Windows folder are seen as what they are: a queue that cannot be used (exit 2), on every system. `menisk` makes and removes a file `.menisk-probe` in the folder of the queue to know.
+- A folder or a queue file that cannot be written is now found by writing to it, not by reading its permission bits. So a read-only mount, a quota and the access list of a Windows folder are seen as what they are: a queue that cannot be used (exit 2), on every system. Each `menisk` process makes and removes a file `.menisk-probe-<pid>` in the folder of the queue to know.
+- On Linux, a memory that has no size (a `/proc/meminfo` that says 0, or a cgroup limit of 0) is no answer for the pressure; it read as a calm memory before.
+- Stopping a `menisk run` on Windows ends its command but may leave what the command started: Windows is a preview where descendants can outlive a stopped job.
 
 ## v0.7.0
 
