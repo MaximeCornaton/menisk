@@ -105,6 +105,8 @@ describe("a read-only folder with no queue yet (the sandbox of an agent on a mac
   });
 
   const READERS: Record<string, string[]> = {
+    status: ["status"],
+    "status --json": ["status", "--json"],
     history: ["history"],
     explain: ["explain", "--", "true"],
   };

@@ -33,7 +33,8 @@ function made(db: Database, { create, steps }: Schema): void {
 /**
  * Opens a local database to write in it, shared by several processes and readable by its owner only. Without
  * `create` it is a database that is there or none (`undefined`), and it makes neither the file nor its folder:
- * the same rule as the readers' (`absence`) says whether it was there. A queue is made by `menisk run`, no other command.
+ * the same rule as the readers' (`opening`) says whether it was there, and a folder that cannot be written is
+ * `Unsupported`, there or none. A queue is made by `menisk run`, no other command.
  */
 export function openDatabase(path: string, schema: Schema): Database;
 export function openDatabase(

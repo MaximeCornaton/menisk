@@ -73,6 +73,27 @@ test("no file and an empty file are no queue, a made one is read, and one that c
   rmSync(folder, { recursive: true });
 });
 
+test("the id of a real file holds through a write from another connection and changes when it is deleted and made again", () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const file = join(folder, "queue.db");
+  try {
+    openDatabase(file, SCHEMA).close();
+    const before = fileIdOf(file);
+    expect(before).toBeDefined();
+    const other = openDatabase(file, SCHEMA);
+    other.run("insert into one (id) values (1)");
+    other.close();
+    expect(fileIdOf(file)).toBe(before);
+    rmSync(file);
+    openDatabase(file, SCHEMA).close();
+    const after = fileIdOf(file);
+    expect(after).toBeDefined();
+    expect(after).not.toBe(before);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
 /** How a file is looked for, answering `ids` one after the other (none left: no file) and counting the looks. */
 const looking = (...ids: (string | undefined)[]) => {
   const answers = [...ids];
