@@ -9,6 +9,8 @@ const WRITE_WAIT = 10_000;
 /** Whether a database is made where there is none. */
 interface Making {
   create: boolean;
+  /** Milliseconds to wait for the process that holds the database. */
+  wait?: number;
 }
 
 /**
@@ -26,7 +28,7 @@ export function openDatabase(
 export function openDatabase(
   path: string,
   schema: string,
-  { create }: Making = { create: true },
+  { create, wait = WRITE_WAIT }: Making = { create: true },
   lookFor: typeof fileIdOf = fileIdOf,
 ): Database | undefined {
   const existed = lookFor(path) !== undefined;
@@ -34,7 +36,7 @@ export function openDatabase(
   try {
     if (create && path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     db = new Database(path, { readwrite: true, create, strict: true });
-    db.run(`pragma busy_timeout = ${WRITE_WAIT}`);
+    db.run(`pragma busy_timeout = ${Math.trunc(wait)}`);
     // Exclusive from the start: a lock that has to grow may fail at once instead of waiting, so the first two
     // jobs of a new machine could not both create the schema. The journal is the default one, a file beside the
     // database and not WAL: a reader holds a shared lock for the length of its transaction and a writer waits for it.
@@ -55,30 +57,49 @@ const isHotJournal = (error: unknown): boolean => codeOf(error) === HOT_JOURNAL;
 /** What a repair runs: nothing, for the exclusive transaction that opens the file is what rolls the journal back. */
 const NOTHING = "select 1";
 
+const HALFWAY =
+  "a write to the queue stopped halfway: the next `menisk run` or `menisk status` repairs it";
+
+/** How a half-written queue is repaired: the writer's open, which tests replace. */
+type Repair = (path: string, schema: string, making: Making) => Database | undefined;
+
 /**
- * A reader that met a half-written queue repairs it, as a writer does at its open, and reads again: the existing file
- * is opened for writing (never made) and closed. No data changes. When that fails, the reader says what it met.
+ * Runs a read, and when it meets the journal of a write that died halfway (only a writer can roll that back, and a
+ * reader meets it at its first read, however long it was open) repairs it as a writer does at its open, then reads
+ * again: the existing file is opened for writing (never made) for `wait` milliseconds at most, and closed. No data
+ * changes. `retire` lets go of what the read holds, so that the next one opens afresh. When the repair fails, or the
+ * journal is still there, the reader says so in one sentence, with the cause.
  */
-function repair(path: string, met: unknown): void {
+export function readRepairing<T>(
+  path: string,
+  wait: number,
+  read: () => T,
+  retire: () => void = () => undefined,
+  repairWith: Repair = openDatabase,
+): T {
   try {
-    openDatabase(path, NOTHING, { create: false })?.close();
-  } catch {
-    throw asMessage(met);
+    return read();
+  } catch (met) {
+    if (!isHotJournal(met)) throw met;
+  }
+  retire();
+  try {
+    repairWith(path, NOTHING, { create: false, wait })?.close();
+  } catch (failed) {
+    throw new NoAnswer(HALFWAY, { cause: failed });
+  }
+  try {
+    return read();
+  } catch (again) {
+    throw isHotJournal(again) ? new NoAnswer(HALFWAY, { cause: again }) : again;
   }
 }
+
 /**
- * Says what stops the queue from being used: a write that died halfway, which the next writer repairs, is an answer
- * to ask for again; what makes the queue unusable for good is `Unsupported`. Any other error stays as it is.
+ * Says what stops the queue from being used: what makes it unusable for good is `Unsupported`. Any other error stays
+ * as it is (a half-written queue is left to `readRepairing`).
  */
 export function asMessage(error: unknown): unknown {
-  if (isHotJournal(error)) {
-    return new NoAnswer(
-      "a write to the queue stopped halfway: the next `menisk run` or `menisk status` repairs it",
-      {
-        cause: error,
-      },
-    );
-  }
   return unusable(error) ? new Unsupported(`the queue cannot be used (${codeOf(error)})`) : error;
 }
 
@@ -87,7 +108,7 @@ export function asMessage(error: unknown): unknown {
  * the next time. Whoever asks goes on without the queue, as it does on a system it cannot read.
  */
 function unusable(error: unknown): boolean {
-  if (isDeleted(error)) return false;
+  if (isDeleted(error) || isHotJournal(error)) return false;
   return /^(SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH|IOERR|FULL)|EACCES|EROFS|EPERM)/.test(
     codeOf(error),
   );
@@ -106,21 +127,6 @@ export function readDatabase(
   /** How the file is looked for, before the open and after its failure: the one way both are seen. */
   lookFor: typeof fileIdOf = fileIdOf,
 ): Database | undefined {
-  try {
-    return openToRead(path, wait, lookFor);
-  } catch (error) {
-    if (!isHotJournal(error)) throw error;
-    repair(path, error);
-    try {
-      return openToRead(path, wait, lookFor);
-    } catch (again) {
-      throw asMessage(again);
-    }
-  }
-}
-
-/** One try at opening to read: a hot journal is met by the first read, and is left to the caller to repair. */
-function openToRead(path: string, wait: number, lookFor: typeof fileIdOf): Database | undefined {
   const existed = lookFor(path) !== undefined;
   let db: Database | undefined;
   try {
@@ -133,25 +139,11 @@ function openToRead(path: string, wait: number, lookFor: typeof fileIdOf): Datab
       return undefined;
     }
     db.run(`pragma busy_timeout = ${Math.trunc(wait)}`);
-    meetJournal(db);
     return db;
   } catch (error) {
     db?.close();
-    if (isHotJournal(error)) throw error;
     if (lacksFile(error, path, existed, lookFor)) return undefined;
     throw asMessage(error);
-  }
-}
-
-/**
- * The first read is the one that meets the journal of a write that died halfway. A writer that is still at work
- * holds the file and has no such journal to roll back: the wait it asks is the caller's, at its own read.
- */
-function meetJournal(db: Database): void {
-  try {
-    db.query("select 1 from sqlite_master").get();
-  } catch (error) {
-    if (!isBusy(error)) throw error;
   }
 }
 

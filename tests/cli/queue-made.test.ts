@@ -1,9 +1,8 @@
-import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
-import { SCHEMA_V1 } from "../adapters/queue-store-v1.ts";
+import { leaveHotJournal } from "../adapters/hot-journal.ts";
 import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
 import { writeOldQueue } from "./old-queue.ts";
 import { ask, READERS, updateCheckOn } from "./readers.ts";
@@ -76,26 +75,10 @@ describe("a queue that is there and has run nothing yet", () => {
   });
 });
 
-/** Rows enough that a transaction with a tiny cache writes pages into the file before it ends. */
-const SPILLED_ROWS = 20_000;
-
-/**
- * What a program that died in a write leaves: the queue with pages of a transaction in it, and its journal, which
- * holds the pages as they were. Made by copying both while that transaction is open, so that no lock holds them.
- */
+/** What a program that died in a write leaves in the queue of the machine. */
 function writeHotJournal(): void {
-  const origin = join(machine.home, "origin.db");
-  const db = new Database(origin, { strict: true });
-  db.run(SCHEMA_V1);
-  db.run("pragma cache_spill = 1; pragma cache_size = -4");
-  db.run("begin");
-  for (let row = 0; row < SPILLED_ROWS; row++)
-    db.run("insert into pass (content, at) values (?, ?)", [`pass ${row}`, row]);
   mkdirSync(folder(), { recursive: true });
-  cpSync(origin, queueFile());
-  cpSync(`${origin}-journal`, `${queueFile()}-journal`);
-  db.run("rollback");
-  db.close();
+  leaveHotJournal(queueFile());
 }
 
 describe("a queue that a program died in the middle of writing", () => {

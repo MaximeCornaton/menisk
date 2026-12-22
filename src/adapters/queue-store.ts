@@ -14,6 +14,7 @@ import {
   lostQueue,
   openDatabase,
   readDatabase,
+  readRepairing,
 } from "./database.ts";
 import { Busy } from "./no-answer.ts";
 
@@ -192,8 +193,6 @@ export class QueueStore {
   readonly #create: boolean;
   #opened: Database | undefined;
   #file: string | undefined;
-  /** The store reads an empty queue of its own, because no queue lies where it looked. */
-  #standIn = false;
 
   /**
    * `create` is for the life of the store: a store that writes makes the queue only when it is `menisk run`'s.
@@ -220,21 +219,27 @@ export class QueueStore {
 
   /** Opened by the first transaction, which says when the database is busy. */
   get #db(): Database {
-    if (!this.#opened) {
-      const { db, file, standIn } = openedOf(this.#path, () =>
-        this.#readOnly
-          ? readDatabase(this.#path, this.#wait)
-          : openDatabase(this.#path, SCHEMA, { create: this.#create }),
-      );
-      [this.#opened, this.#file, this.#standIn] = [db, file, standIn];
-    }
+    this.#opened ??= this.#open();
     return this.#opened;
   }
 
-  /** Whether a queue lies where the store looked: it is opened to say so, and none is made. */
+  #open(): Database {
+    const { db, file } = openedOf(this.#path, () =>
+      this.#readOnly
+        ? readDatabase(this.#path, this.#wait)
+        : openDatabase(this.#path, SCHEMA, { create: this.#create }),
+    );
+    this.#file = file;
+    return db;
+  }
+
+  /**
+   * Whether a queue lies where the store looked: the store is opened to say so (no transaction, so no lock beyond
+   * the open), and none is made.
+   */
   hasQueue(): boolean {
-    this.upgrade();
-    return !this.#standIn;
+    this.#said(() => this.#db);
+    return this.#file !== undefined;
   }
 
   /** Opens the queue now: one that is there is brought to the current schema, none is made. */
@@ -253,14 +258,19 @@ export class QueueStore {
       if (!this.#readOnly && this.#file !== undefined) this.#lost();
       this.close();
     }
-    try {
+    const run = (): T => {
       const transaction = this.#db.transaction(work);
       return this.#readOnly ? transaction.deferred() : transaction.exclusive();
-    } catch (error) {
-      if (isBusy(error)) throw new Busy("the queue is busy", { cause: error });
-      if (isDeleted(error)) this.#lost(error);
-      throw asMessage(error);
-    }
+    };
+    // A reader meets a half-written queue at any of its readings, the first or not: it repairs it and reads again.
+    return this.#said(() =>
+      this.#readOnly ? readRepairing(this.#path, this.#wait, run, () => this.close()) : run(),
+    );
+  }
+
+  /** What this store does is said as `toldOf` says it; a file it lost is closed first. */
+  #said<T>(act: () => T): T {
+    return toldOf(act, BUSY_NOW, (cause) => this.#lost(cause));
   }
 
   /**
@@ -571,7 +581,10 @@ export class QueueStore {
  * is a file with no `run` table (empty, or made by something else): the first `menisk run` makes it.
  */
 export function readRuns(path: string, task: string, wait: number): Run[] {
-  return pastRunsOf(openedOf(path, () => readDatabase(path, wait)).db, task);
+  return readRepairing(path, wait, () => {
+    const { db } = toldOf(() => openedOf(path, () => readDatabase(path, wait)), BUSY_LATER);
+    return pastRunsOf(db, task);
+  });
 }
 
 /** What `readRuns` reads, in a database opened for it and closed after: the file may be deleted while it is read. */
@@ -582,13 +595,34 @@ export function pastRunsOf(
   readFrom: typeof storedRunsOf = storedRunsOf,
 ): Run[] {
   try {
-    return readFrom(db, task);
-  } catch (error) {
-    if (isBusy(error)) throw new Busy("the queue is busy, try again in a moment", { cause: error });
-    if (isDeleted(error)) throw lostQueue(error);
-    throw asMessage(error);
+    return toldOf(() => readFrom(db, task), BUSY_LATER);
   } finally {
     db.close();
+  }
+}
+
+/** What is said when a writer holds the queue for longer than a store waits for it, by a store and by a reading of the runs. */
+const BUSY_NOW = "the queue is busy";
+const BUSY_LATER = "the queue is busy, try again in a moment";
+
+/**
+ * Says what an act on the queue met, once and in one place: a writer that held it for too long is `Busy`, a file that
+ * is gone is `lostQueue` (or what `lost` makes of it), what cannot be used is `Unsupported`. A half-written queue is
+ * left as it is, for `readRepairing` to repair.
+ */
+function toldOf<T>(
+  act: () => T,
+  busy: string,
+  lost: (cause: unknown) => never = (cause) => {
+    throw lostQueue(cause);
+  },
+): T {
+  try {
+    return act();
+  } catch (error) {
+    if (isBusy(error)) throw new Busy(busy, { cause: error });
+    if (isDeleted(error)) lost(error);
+    throw asMessage(error);
   }
 }
 
@@ -601,11 +635,9 @@ export function pastRunsOf(
 function openedOf(
   path: string,
   open: () => Database | undefined,
-): { db: Database; file: string | undefined; standIn: boolean } {
+): { db: Database; file: string | undefined } {
   const db = open();
-  return db
-    ? { db, file: fileIdOf(path), standIn: false }
-    : { db: emptyDatabase(SCHEMA), file: undefined, standIn: true };
+  return db ? { db, file: fileIdOf(path) } : { db: emptyDatabase(SCHEMA), file: undefined };
 }
 
 /** The table is the fact asked for, not an error read for what it says. */

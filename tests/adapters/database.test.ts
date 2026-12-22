@@ -1,8 +1,8 @@
-import { expect, setDefaultTimeout, test } from "bun:test";
+import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { absence, openDatabase, readDatabase } from "../../src/adapters/database.ts";
+import { absence, openDatabase, readDatabase, readRepairing } from "../../src/adapters/database.ts";
 import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 
 setDefaultTimeout(60_000);
@@ -90,4 +90,88 @@ test("a database opened without making one is none where no file lies, and makes
   expect(made).toBeDefined();
   made?.close();
   rmSync(folder, { recursive: true });
+});
+
+describe("a read that meets a write that died halfway", () => {
+  const hot = () => Object.assign(new Error("hot journal"), { code: "SQLITE_READONLY_ROLLBACK" });
+  const WAIT = 50;
+  /** A read that meets the journal the first time and answers the second. */
+  const meetsOnce = () => {
+    let reads = 0;
+    return () => {
+      if (++reads === 1) throw hot();
+      return "answered";
+    };
+  };
+
+  test("repairs it through the existing file, never making one, for the wait of the reader, and reads again", () => {
+    const making: unknown[] = [];
+    const repairWith = (
+      _path: string,
+      _schema: string,
+      how: { create: boolean; wait?: number },
+    ) => {
+      making.push(how);
+      return undefined;
+    };
+    expect(readRepairing("/queue.db", WAIT, meetsOnce(), undefined, repairWith)).toBe("answered");
+    expect(making).toEqual([{ create: false, wait: WAIT }]);
+  });
+
+  test("does not make a queue that is gone when it is repaired", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    expect(readRepairing(file, WAIT, meetsOnce())).toBe("answered");
+    expect(existsSync(file)).toBe(false);
+    rmSync(folder, { recursive: true });
+  });
+
+  test("says it in one sentence, with the cause of the repair, when the repair fails or the journal stays", () => {
+    const failure = new Error("cannot repair");
+    const failing = () => {
+      throw failure;
+    };
+    const failed = (() => {
+      try {
+        readRepairing("/queue.db", WAIT, meetsOnce(), undefined, failing);
+      } catch (error) {
+        return error;
+      }
+    })();
+    if (!(failed instanceof NoAnswer)) throw new Error("the failure was not said");
+    expect(failed.message).toContain("stopped halfway");
+    expect(failed.cause).toBe(failure);
+
+    const stays = () => {
+      throw hot();
+    };
+    expect(() => readRepairing("/queue.db", WAIT, stays, undefined, () => undefined)).toThrow(
+      NoAnswer,
+    );
+  });
+
+  test("lets go of what the read holds before the repair, and leaves any other error alone", () => {
+    const steps: string[] = [];
+    const read = meetsOnce();
+    readRepairing(
+      "/queue.db",
+      WAIT,
+      () => {
+        steps.push("read");
+        return read();
+      },
+      () => steps.push("retire"),
+      () => {
+        steps.push("repair");
+        return undefined;
+      },
+    );
+    expect(steps).toEqual(["read", "retire", "repair", "read"]);
+    const other = new Error("other");
+    expect(() =>
+      readRepairing("/queue.db", WAIT, () => {
+        throw other;
+      }),
+    ).toThrow(other);
+  });
 });

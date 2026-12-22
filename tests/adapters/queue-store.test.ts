@@ -19,6 +19,7 @@ import {
   type Remembered,
   readRuns,
 } from "../../src/adapters/queue-store.ts";
+import { leaveHotJournal } from "./hot-journal.ts";
 import { SCHEMA_V1 } from "./queue-store-v1.ts";
 
 let store: QueueStore;
@@ -501,6 +502,57 @@ describe("a store that only reads", () => {
       expect(() => pastRunsOf(db, "tests", deleted)).toThrow(NoAnswer);
       // The database is closed whatever the reading did.
       expect(() => db.query("select 1")).toThrow();
+    },
+  );
+});
+
+describe("a queue that a program died in the middle of writing", () => {
+  let folder: string;
+  let file: string;
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    file = join(folder, "queue.db");
+  });
+  afterEach(() => rmSync(folder, { recursive: true }));
+
+  const journal = () => `${file}-journal`;
+
+  test("a reading store that meets it after it was open repairs it and reads", () => {
+    const writer = new QueueStore(file);
+    writer.saveRun("tests", { peak: 2, passed: true });
+    writer.close();
+    const reader = QueueStore.reading(file, 50);
+    expect(reader.transaction(() => reader.runs("tests"))).toHaveLength(1);
+    const before = statSync(file).ino;
+    leaveHotJournal(file);
+    // The file is the one the reader has open: it meets the journal at its next reading.
+    expect(statSync(file).ino).toBe(before);
+    expect(reader.transaction(() => reader.runs("tests"))).toEqual([]);
+    expect(existsSync(journal())).toBe(false);
+    reader.close();
+  });
+
+  test("readRuns repairs it and reads", () => {
+    leaveHotJournal(file);
+    expect(readRuns(file, "tests", 50)).toEqual([]);
+    expect(existsSync(journal())).toBe(false);
+  });
+
+  test.each([300, 700])(
+    "a reader under a busy writer waits for it once, not twice (%i ms)",
+    (wait) => {
+      const writer = new QueueStore(file);
+      const asked = performance.now();
+      writer.transaction(() => {
+        expect(() => {
+          const reader = QueueStore.reading(file, wait);
+          reader.transaction(() => reader.runs("tests"));
+        }).toThrow("busy");
+        expect(() => readRuns(file, "tests", wait)).toThrow("busy");
+      });
+      // Two readings, each waits `wait` for the writer: twice that, and not four times.
+      expect(performance.now() - asked).toBeLessThan(2 * 2 * wait);
+      writer.close();
     },
   );
 });

@@ -11,8 +11,8 @@ export const NOTICE_TIMEOUT = 1500;
  * The newer version to tell of, if one is known. With `ask`, it asks at most once a day, and a question that
  * failed counts as asked: it is repeated the next day, not at every `status`. The day is claimed in the
  * transaction that finds it due, so two `status` at that moment ask once. Without `ask` it only tells what
- * is remembered and writes nothing. With no queue there is no check at all: nothing has run yet, the install is
- * fresh, and a check that cannot be remembered would ask at every `status`. Store errors reach the caller.
+ * is remembered and writes nothing. With no queue there is no check at all: a check that cannot be
+ * remembered would ask at every `status`. Store errors reach the caller.
  */
 export async function newerVersion(
   store: QueueStore,
