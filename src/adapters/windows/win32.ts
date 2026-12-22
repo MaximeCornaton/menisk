@@ -1,14 +1,15 @@
 import { dlopen, FFIType } from "bun:ffi";
+import { mayBeChildOf } from "../../domain/processes.ts";
 import { LITTLE_ENDIAN } from "../byte-order.ts";
 import { NoAnswer } from "../no-answer.ts";
 import {
   FIRST_SNAPSHOT,
   grownSnapshot,
   PERFORMANCE,
-  parentIfOlder,
   processesOf,
   RELATION_PROCESSOR_CORE,
   STATUS_INFO_LENGTH_MISMATCH,
+  startText,
   statusOf,
 } from "./parse.ts";
 import { type Processes, Snapshots } from "./snapshot.ts";
@@ -69,14 +70,23 @@ const snapshots = new Snapshots(readSnapshot, queueMicrotask);
 
 export const allPids = (): number[] => [...snapshots.all().keys()];
 
-/** The start of a process as FILETIME, undefined for one that has ended. */
-export const creationTimeOf = (pid: number): bigint | undefined => snapshots.record(pid)?.born;
+/** The start of a process, undefined for one that has ended. */
+export const startOf = (pid: number): string | undefined => {
+  const record = snapshots.record(pid);
+  return record && startText(record.born);
+};
 
-/** Undefined for a process that has ended; 0 when the parent it names cannot be vouched for. */
+/**
+ * Undefined for a process that has ended; 0 when the parent it names is no parent: one that has ended, or is not
+ * ours to open, cannot be vouched for, and one that started after the child is a pid given again.
+ */
 export function parentOf(pid: number): number | undefined {
   const record = snapshots.record(pid);
   if (record === undefined) return undefined;
-  return parentIfOlder(record.parent, snapshots.all().get(record.parent)?.born, record.born);
+  const parent = snapshots.all().get(record.parent);
+  const vouched =
+    parent !== undefined && mayBeChildOf(startText(record.born), startText(parent.born));
+  return vouched ? record.parent : 0;
 }
 
 /** Bytes of private memory committed (the commit charge); 0 for a process that has ended, which needs nothing. */

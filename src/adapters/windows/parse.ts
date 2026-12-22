@@ -16,6 +16,9 @@ export const PROCESS_RECORD = {
   /** The record ends here: a shorter one is not a process. */
   size: 208,
 };
+/** The start of a process as the system text that names it: the FILETIME, which no other process ever has. */
+export const startText = (filetime: bigint): string => filetime.toString();
+
 /** What the snapshot says of one process. */
 export type ProcessRecord = {
   pid: number;
@@ -81,19 +84,6 @@ export function processesOf(bytes: Uint8Array): ProcessRecord[] {
     at += next;
   }
   return records;
-}
-
-/**
- * Windows never gives a child to another parent and gives a pid again: the parent a child names is its own
- * only if it was created before it, or in the same tick of the clock (a child may start as fast as that).
- * A parent that cannot be told (ended, or not ours to open) is no parent.
- */
-export function parentIfOlder(
-  parent: number,
-  parentBorn: bigint | undefined,
-  born: bigint,
-): number {
-  return parentBorn !== undefined && parentBorn <= born ? parent : 0;
 }
 
 /** How many cores: one record of `RelationProcessorCore` for each, in every processor group. */

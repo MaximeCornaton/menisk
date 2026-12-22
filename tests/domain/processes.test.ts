@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AGENTS } from "../../src/adapters/agents/index.ts";
-import { heldBy, Roster } from "../../src/domain/processes.ts";
+import { heldBy, mayBeChildOf, Roster } from "../../src/domain/processes.ts";
 import { sessionOf } from "../../src/domain/session.ts";
 
 const isAgent = (path: string) => AGENTS.some((agent) => agent.processes.test(path));
@@ -157,5 +157,45 @@ describe("Roster", () => {
     const startOf = (pid: number) => starts.get(pid);
     expect(roster.look([9], startOf)).toEqual([9]);
     expect(roster.look([], startOf)).toEqual([]);
+  });
+});
+
+describe("mayBeChildOf", () => {
+  // A FILETIME is above 2^53: a Number gives the same value to two starts that are a tick apart.
+  const TICK = 133_500_000_000_000_001n;
+  const BEFORE = (TICK - 1n).toString();
+  const AFTER = TICK.toString();
+
+  test("a parent that started before the child, or in the same tick, may be its parent", () => {
+    expect(mayBeChildOf(AFTER, BEFORE)).toBe(true);
+    expect(mayBeChildOf(AFTER, AFTER)).toBe(true);
+  });
+
+  test("a parent that started after the child is a pid given again, even by one tick", () => {
+    expect(mayBeChildOf(BEFORE, AFTER)).toBe(false);
+  });
+
+  test("the digits after the last colon are the start, as Linux writes them behind its boot", () => {
+    expect(mayBeChildOf("boot-a:200", "boot-a:100")).toBe(true);
+    expect(mayBeChildOf("boot-a:100", "boot-a:200")).toBe(false);
+  });
+
+  test("two starts that cannot both be read cannot say it: the process is held", () => {
+    expect(mayBeChildOf(undefined, AFTER)).toBe(true);
+    expect(mayBeChildOf(BEFORE, undefined)).toBe(true);
+    expect(mayBeChildOf("not digits", AFTER)).toBe(true);
+  });
+
+  test("heldBy tells two starts a tick apart", () => {
+    const starts = new Map([
+      [1, BEFORE],
+      [2, AFTER],
+      [3, BEFORE],
+    ]);
+    const processes = [
+      { pid: 2, parent: 1 },
+      { pid: 3, parent: 2 },
+    ];
+    expect(heldBy(processes, [1], (pid) => starts.get(pid))).toEqual([1, 2]);
   });
 });

@@ -30,6 +30,6 @@ export function pressureOfRooms(
 const LEVELS: Pressure[] = ["critical", "warning"];
 
 /** The worst of the levels told: one that is short is short, whatever the others say. */
-export function worstOf(levels: readonly Pressure[]): Pressure {
+function worstOf(levels: readonly Pressure[]): Pressure {
   return LEVELS.find((level) => levels.includes(level)) ?? "normal";
 }

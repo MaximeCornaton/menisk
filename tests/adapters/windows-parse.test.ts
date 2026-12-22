@@ -8,13 +8,12 @@ import {
   PERFORMANCE,
   PROCESS_RECORD,
   type ProcessRecord,
-  parentIfOlder,
   processesOf,
   programName,
   STATUS_INFO_LENGTH_MISMATCH,
   statusOf,
 } from "../../src/adapters/windows/parse.ts";
-import { pressureOfRoom, worstOf } from "../../src/domain/room.ts";
+import { pressureOfRoom, pressureOfRooms } from "../../src/domain/room.ts";
 import { sessionOf } from "../../src/domain/session.ts";
 import { onWindows } from "../platform.ts";
 
@@ -95,21 +94,6 @@ describe("the snapshot of the processes", () => {
   });
 });
 
-describe("the parent of a process", () => {
-  test("is the parent only if it was created before the child, or in the same tick", () => {
-    expect(parentIfOlder(4242, 100n, 200n)).toBe(4242);
-    expect(parentIfOlder(4242, 200n, 200n)).toBe(4242);
-  });
-
-  test("a pid given again to a later process is no parent", () => {
-    expect(parentIfOlder(4242, 300n, 200n)).toBe(0);
-  });
-
-  test("a parent that cannot be told is no parent: it is never taken for one to stop", () => {
-    expect(parentIfOlder(4242, undefined, 200n)).toBe(0);
-  });
-});
-
 describe("the cores", () => {
   /** A record: Relationship, Size, then a payload that is none of our business. */
   const record = (relationship: number, size: number) =>
@@ -159,7 +143,7 @@ describe("the machine", () => {
     const { physical, commit } = machineOf(information(5_800_000n));
     expect(pressureOfRoom(physical)).toBe("normal");
     expect(pressureOfRoom(commit)).toBe("critical");
-    expect(worstOf([pressureOfRoom(physical), pressureOfRoom(commit)])).toBe("critical");
+    expect(pressureOfRooms([], [physical, commit])).toBe("critical");
   });
 });
 

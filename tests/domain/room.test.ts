@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { pressureOfRoom, pressureOfRooms, worstOf } from "../../src/domain/room.ts";
+import { pressureOfRoom, pressureOfRooms } from "../../src/domain/room.ts";
 
 test("a room is short under a tenth left and full under a twentieth", () => {
   expect(pressureOfRoom({ size: 100, left: 10 })).toBe("normal");
@@ -9,9 +9,9 @@ test("a room is short under a tenth left and full under a twentieth", () => {
 });
 
 test("the worst level wins, and nothing told is calm", () => {
-  expect(worstOf(["normal", "warning", "normal"])).toBe("warning");
-  expect(worstOf(["warning", "critical"])).toBe("critical");
-  expect(worstOf([])).toBe("normal");
+  expect(pressureOfRooms(["normal", "warning", "normal"], [])).toBe("warning");
+  expect(pressureOfRooms(["warning", "critical"], [])).toBe("critical");
+  expect(pressureOfRooms([], [])).toBe("normal");
 });
 
 test("the rooms and the levels told are judged as one: the worst wins", () => {

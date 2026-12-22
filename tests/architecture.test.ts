@@ -469,6 +469,16 @@ describe("architecture", () => {
     expect(naming(/\bconst LITTLE_ENDIAN\b/)).toEqual(["adapters/byte-order.ts"]);
   });
 
+  // Two starts are compared in one place: `mayBeChildOf`, exact on BigInt. A FILETIME is above 2^53, where a Number
+  // loses its last digits, and a second comparison would read it otherwise.
+  test("two starts are compared only by mayBeChildOf", () => {
+    const outside = files.filter(({ name }) => name !== "domain/processes.ts");
+    const asked = (word: RegExp) =>
+      outside.filter(({ source }) => word.test(source)).map(({ name }) => name);
+    expect(asked(/\bstartedAt\(/)).toEqual([]);
+    expect(asked(/\bstartOf\([^)]*\)\s*(?:<|>)=?(?!=)/)).toEqual([]);
+  });
+
   // What is printed has one design: the blocks and the values of src/cli/terminal/ decide the padding, the
   // colour and the unit of everything. Nothing else pads, writes an escape sequence or rounds a number to
   // show it, measures it or cuts it. What an agent reads on stderr or in a hook answer goes through forAgent,
