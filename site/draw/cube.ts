@@ -1,9 +1,10 @@
 import { writeText } from "../dom.ts";
 import { draw, ink } from "./svg.ts";
 
-/** The commands the page shows, in the order their hues turn. */
+/** The commands the page draws, in the order of their cubes. */
 export const COMMANDS = ["build", "tsc", "jest", "vitest", "eslint"] as const;
 export type Command = (typeof COMMANDS)[number];
+
 const HUES = {
   build: "orange",
   tsc: "violet",
@@ -11,6 +12,7 @@ const HUES = {
   vitest: "pink",
   eslint: "green",
 } as const satisfies Record<Command, string>;
+
 export const hueOf = (command: Command) => ink(HUES[command]);
 
 /** GB that the commands of the page need. */

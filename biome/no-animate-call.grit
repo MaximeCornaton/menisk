@@ -1,0 +1,11 @@
+language js(typescript)
+
+// A motion of code starts through `animate` of site/arrival.ts, which cancels it when its arrival ends and stops it for
+// who asks for less movement. This is a tripwire against a mistake, not a wall against intent: a call written another way
+// would pass it.
+or {
+  JsCallExpression(callee=JsStaticMemberExpression(member=`animate`)),
+  JsCallExpression(callee=JsComputedMemberExpression(member=`"animate"`))
+} as $call where {
+  register_diagnostic(span=$call, message="An animation starts through animate of site/arrival.ts only.", severity="error")
+}

@@ -1,8 +1,9 @@
-import { lstatSync, readFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isObject, parseJson } from "../../domain/json.ts";
 import { system } from "../system.ts";
-import type { Agent } from "./agent.ts";
+import type { Agent, SessionFacts } from "./agent.ts";
 import { answerPreToolUse, askPreToolUse } from "./pre-tool-use.ts";
 import { preToolUseShape } from "./pre-tool-use-shape.ts";
 
@@ -32,36 +33,73 @@ async function startedAccordingToPs(pid: number): Promise<string | undefined> {
 }
 
 /**
- * Claude Code writes `sessions/<pid>.json` for each session that runs, with the name it shows and the start of
- * its process (`procStart`). As observed: not a documented contract. A name is shown only for a process shown
- * to be the one that wrote it, because a pid is reused: it must run the program of Claude Code and have started
- * when the file says. A file that is not a plain small file (a pipe would block, a huge one would cost) is not
- * read.
+ * What `ps` said of a process that lives, by pid and the start the system itself gave it: that pair names one
+ * process for ever, so the answer never changes, and a screen that looks every second asks `ps` once.
  */
-export async function sessionNameOf(
-  pid: number,
-  proof: {
-    program: (pid: number) => string;
-    started: (pid: number) => Promise<string | undefined>;
-  } = {
-    program: (one) => system.pathOf(one),
-    started: startedAccordingToPs,
-  },
-): Promise<string | undefined> {
+const askedBefore = new Map<string, string>();
+async function started(pid: number): Promise<string | undefined> {
+  const born = system.startOf(pid);
+  if (born === undefined) return undefined;
+  const key = `${pid}@${born}`;
+  const known = askedBefore.get(key);
+  if (known !== undefined) return known;
+  const asked = await startedAccordingToPs(pid);
+  if (asked !== undefined) askedBefore.set(key, asked);
+  return asked;
+}
+
+interface Proof {
+  program: (pid: number) => string;
+  started: (pid: number) => Promise<string | undefined>;
+}
+const SYSTEM_PROOF: Proof = { program: (one) => system.pathOf(one), started };
+
+/** The only values of `status` that were seen in the files; an unknown one says nothing. */
+const STATE = new Map<string, "working" | "waits">([["busy", "working"]]);
+
+/**
+ * Claude Code writes `sessions/<pid>.json` for each session that runs, with the name it shows, where it works,
+ * what it is doing and the start of its process (`procStart`). As observed: not a documented contract. What
+ * it says is taken only for a process shown to be the one that wrote it, because a pid is reused: it must run
+ * the program of Claude Code and have started when the file says. A file that is not a plain small file (a pipe
+ * would block, a huge one would cost) is not read.
+ */
+export async function sessionFacts(pid: number, proof: Proof): Promise<SessionFacts | undefined> {
   try {
     const file = join(claudeFolder(), "sessions", `${pid}.json`);
     const info = lstatSync(file);
     if (!info.isFile() || info.size > SESSION_FILE_MAX) return undefined;
     if (!CLAUDE_CODE.processes.test(proof.program(pid))) return undefined;
-    const { name, procStart } = JSON.parse(readFileSync(file, "utf8")) as {
-      name?: unknown;
-      procStart?: unknown;
+    const said: unknown = parseJson(readFileSync(file, "utf8"));
+    if (!isObject(said) || typeof said.procStart !== "string") return undefined;
+    const born = await proof.started(pid);
+    if (born !== said.procStart.replaceAll(/\s+/g, " ").trim()) return undefined;
+    const is = typeof said.status === "string" ? STATE.get(said.status) : undefined;
+    const name = typeof said.name === "string" ? said.name.trim() : "";
+    return {
+      pid,
+      ...(name ? { name } : {}),
+      ...(is && typeof said.statusUpdatedAt === "number"
+        ? { state: { is, since: said.statusUpdatedAt } }
+        : {}),
     };
-    if (typeof name !== "string" || !name.trim() || typeof procStart !== "string") return undefined;
-    const started = await proof.started(pid);
-    return started === procStart.replaceAll(/\s+/g, " ").trim() ? name.trim() : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** At most this many session files are looked at: a folder of strangers costs the same as one of ours. */
+const MOST_SESSIONS = 200;
+
+export async function openSessionsOf(proof: Proof = SYSTEM_PROOF): Promise<SessionFacts[]> {
+  try {
+    const pids = readdirSync(join(claudeFolder(), "sessions"))
+      .flatMap((file) => (/^\d+\.json$/.test(file) ? [Number.parseInt(file, 10)] : []))
+      .slice(0, MOST_SESSIONS);
+    const read = await Promise.all(pids.map((pid) => sessionFacts(pid, proof)));
+    return read.filter((one): one is SessionFacts => one !== undefined);
+  } catch {
+    return [];
   }
 }
 
@@ -76,7 +114,7 @@ export const CLAUDE_CODE: Agent = {
   shape: preToolUseShape,
   hooksOff: (settings) => (settings.disableAllHooks === true ? "disableAllHooks" : undefined),
   pidVariable: "CLAUDE_PID",
-  sessionName: (pid) => sessionNameOf(pid),
+  sessions: () => openSessionsOf(),
   processes: /\/claude$|\/claude\/versions\/[^/]+$/,
   ask: askPreToolUse,
   answer: answerPreToolUse,

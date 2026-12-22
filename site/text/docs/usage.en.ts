@@ -176,12 +176,17 @@ export const usage: Doc = {
               ],
             },
             {
+              command: "menisk status --live",
+              text: "A live screen by session: what each did lately, what runs, what waits. It needs a terminal, `q` leaves and leaves the last picture. Without a terminal it prints once.",
+            },
+            {
               command: "menisk explain -- pnpm type-check",
               text: "Its class and the memory it needs. Runs nothing.",
               lines: [
                 "pnpm type-check goes to the large jobs and needs about 4.0 GB.",
                 "",
                 "  class   type-check",
+                "  folder  the top of the repository",
                 "  memory  about 4.0 GB, from its rule: not measured enough yet",
                 "  lane    large jobs",
                 "  limit   30 min",
@@ -296,6 +301,10 @@ export const usage: Doc = {
             {
               term: "`repositoryHas`",
               text: "Optional. Applies only in a repository whose top folder holds this path.",
+            },
+            {
+              term: "`folder`",
+              text: "Optional. Applies only inside a repository, in a folder matching this expression. The folder is relative to the top of the repository, with a trailing slash, and empty at the top: `^(apps/web/.*)?$` matches the top and everything under `apps/web`; `^(apps/web/)?$` matches the top and `apps/web` only, not its subfolders. Any repository the command runs in is meant: pair it with `repositoryHas` to name one.",
             },
             {
               term: "`refused`",

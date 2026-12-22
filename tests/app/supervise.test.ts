@@ -1,8 +1,9 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
-import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { supervise } from "../../src/app/supervise.ts";
+import { parseJson } from "../../src/domain/json.ts";
+import { jsonAt } from "../support.ts";
 
 setDefaultTimeout(30_000);
 
@@ -22,7 +23,6 @@ test.each([
       measure: () => 0,
       forward() {},
       stop: async () => {},
-      stopGroup: async () => {},
       detach() {},
     };
     const stopped = ${stops} ? Promise.resolve("SIGTERM") : new Promise(() => {});
@@ -34,25 +34,23 @@ test.each([
     stderr: "inherit",
   });
   expect(await wrapper.exited).toBe(0);
-  const told = wrapper.stdout.getReader();
-  const [pid, ended] = JSON.parse(new TextDecoder().decode((await told.read()).value));
+  const reader = wrapper.stdout.getReader();
+  const told = parseJson(new TextDecoder().decode((await reader.read()).value));
+  const pid = jsonAt(told, 0);
+  const ended = jsonAt(told, 1);
+  if (typeof pid !== "number") throw new Error("the wrapper did not tell the pid");
   expect(ended).toBe(end);
   expect(startTimes([pid]).has(pid)).toBe(true);
   process.kill(pid, "SIGKILL");
 });
 
-test("a stop that cannot list the processes falls back to the group of the command, says so, and never crashes", async () => {
-  const calls: string[] = [];
+test("the stop is asked once, with the way to say what it could not do", async () => {
   const said: string[] = [];
   const command = {
     exited: new Promise<number | undefined>(() => {}),
     measure: () => 0,
     forward() {},
-    stop: async () => {
-      calls.push("stop");
-      throw new NoAnswer("no list");
-    },
-    stopGroup: async () => void calls.push("group"),
+    stop: async (_grace: number, say: (text: string) => void) => say("partial"),
     detach() {},
   };
   const result = await supervise(
@@ -63,12 +61,10 @@ test("a stop that cannot list the processes falls back to the group of the comma
     (text) => said.push(text),
   );
   expect(result.end).toBe("too long");
-  expect(calls).toEqual(["stop", "group"]);
-  expect(said).toHaveLength(1);
-  expect(said[0]).toContain("only its own group was stopped");
+  expect(said).toEqual(["partial"]);
 });
 
-test.each([
+test.each<[NodeJS.Signals, string[]]>([
   ["SIGTERM", []],
   ["SIGINT", ["SIGINT"]],
   ["SIGHUP", ["SIGHUP"]],
@@ -79,9 +75,8 @@ test.each([
     measure: () => 0,
     forward: (signal: string) => void calls.push(signal),
     stop: async () => void calls.push("stop"),
-    stopGroup: async () => {},
     detach() {},
   };
-  await supervise(command, 1, Promise.resolve(asked as NodeJS.Signals), { grace: 0, lastWait: 10 });
+  await supervise(command, 1, Promise.resolve(asked), { grace: 0, lastWait: 10 });
   expect(calls).toEqual([...given, "stop"]);
 });

@@ -45,8 +45,8 @@ function go(from: DocPage, next: DocPage, push: boolean): void {
 
 // Only a doc turns into another in place: from the legal page, a link to a doc is a change of page like any other.
 document.addEventListener("click", (event) => {
-  if (!(event.target instanceof Element)) return;
-  const link = event.target.closest<HTMLAnchorElement>("a[data-doc]");
+  const link =
+    event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-doc]") : null;
   const next = DOCS.find((one) => one === link?.dataset.doc);
   if (
     !isDoc(page) ||

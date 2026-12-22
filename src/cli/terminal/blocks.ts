@@ -29,6 +29,8 @@ export type Value =
   /** `name` is what the agent calls it, when Menisk can know. */
   | { t: "session"; pid: number; name: string | undefined }
   | { t: "state"; is: "running" | "waiting" | "priority"; place: number }
+  /** The places of waiting jobs in their lane, in the order given: 2 and 5 read 2nd, 5th; 2 to 4 read 2nd to 4th. */
+  | { t: "places"; n: readonly number[] }
   /** No value: a dash. */
   | { t: "none" }
   /** A value that exists and that Menisk could not read: a question mark, never counted as 0. */
@@ -54,6 +56,34 @@ export interface Column {
 
 export type Row = readonly Value[];
 
+/** One line of the key of a bar: the part it names, what is reserved for it, and what it uses now. */
+export interface BarKey {
+  name: string;
+  reserved: Value;
+  /** Nothing for what is not used by a process (the free memory). */
+  used?: Value;
+  /** What the part is a share of, dim after the numbers. */
+  of?: Value;
+}
+
+/** One part of a bar: `gb` of the memory, drawn as `look`, and its line in the key (none for a part left unnamed). */
+export interface BarPart {
+  gb: number;
+  /** `job` is one that runs, `free` is what nothing uses, `small` is the share of the small jobs that runs. */
+  look: "job" | "free" | "small";
+  key?: BarKey;
+}
+
+/** What a step stands for. Each is told by a sign as well as by colour; `more` has no sign. */
+export type Mark = "passed" | "failed" | "running" | "waiting" | "you" | "more";
+
+/** One line of a thread: a sign, a name, and facts about it (a time, a place, what it waits for). */
+export interface Step {
+  mark: Mark;
+  name: string;
+  facts: Inline;
+}
+
 export interface Fact {
   /** A label is dim text, or a value (a name) in its own look. */
   label: string | Value;
@@ -72,6 +102,16 @@ export type Block =
   /** Aligned labels and their text. */
   | { kind: "facts"; rows: readonly Fact[] }
   | { kind: "table"; columns: readonly Column[]; rows: readonly Row[] }
+  /** A bar cut into parts, in the order they are given, with its key in columns under it: `hidden` is the number of key lines left out. */
+  | { kind: "bar"; parts: readonly BarPart[]; hidden: number }
+  /** One thread of work: what a session did, what runs for it, and what it waits for, side by side or stacked. */
+  | {
+      kind: "thread";
+      title: Value;
+      done: readonly Step[];
+      now: readonly Step[];
+      next: readonly Step[];
+    }
   /** Secondary, dim. */
   | { kind: "note"; text: Inline }
   /** Needs attention; it sticks to the summary above it. */
@@ -105,6 +145,7 @@ export const v = {
   id: (text: string): Value => ({ t: "id", v: text }),
   session: (pid: number, name?: string): Value => ({ t: "session", pid, name }),
   state: (is: "running" | "waiting" | "priority", place = 0): Value => ({ t: "state", is, place }),
+  places: (n: readonly number[]): Value => ({ t: "places", n }),
   none: (): Value => ({ t: "none" }),
   unknown: (): Value => ({ t: "unknown" }),
 };
@@ -118,11 +159,20 @@ export const b = {
   }),
   section: (title: string, aside: Inline = []): Block => ({ kind: "section", title, aside }),
   facts: (rows: readonly Fact[]): Block => ({ kind: "facts", rows }),
-  table: (columns: readonly Column[], rows: readonly Row[]): Block => ({
-    kind: "table",
-    columns,
-    rows,
-  }),
+  /** Every row has a value under each column: a table is read the same in a pipe and by a person. */
+  table: (columns: readonly Column[], rows: readonly Row[]): Block => {
+    for (const [at, row] of rows.entries())
+      if (row.length !== columns.length)
+        throw new Error(
+          `row ${at} of a table has ${row.length} values for ${columns.length} columns`,
+        );
+    return { kind: "table", columns, rows };
+  },
+  bar: (parts: readonly BarPart[], hidden = 0): Block => ({ kind: "bar", parts, hidden }),
+  thread: (
+    title: Value,
+    steps: { done: readonly Step[]; now: readonly Step[]; next: readonly Step[] },
+  ): Block => ({ kind: "thread", title, ...steps }),
   note: (text: Inline): Block => ({ kind: "note", text }),
   warning: (text: Inline): Block => ({ kind: "warning", text }),
   legend: (text: Inline): Block => ({ kind: "legend", text }),

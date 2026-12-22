@@ -6,8 +6,8 @@ import { countIn, figureIn } from "./numbers.ts";
 
 export type Text = typeof en;
 /** The languages of the site, in the order they are offered. */
-export const SPOKEN = ["en", "fr"] as const;
-export type Language = (typeof SPOKEN)[number];
+export const LANGUAGE_CODES = ["en", "fr"] as const;
+export type Language = (typeof LANGUAGE_CODES)[number];
 
 /** Everything a section needs to speak: the text, and numbers written the way the language does. */
 export interface Words extends Text {

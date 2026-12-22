@@ -1,4 +1,3 @@
-import { NoAnswer } from "../adapters/no-answer.ts";
 import { within } from "../adapters/within.ts";
 import type { Running } from "../domain/container.ts";
 import { forwardedBefore, PATIENCE } from "../domain/end-of-place.ts";
@@ -55,25 +54,12 @@ export async function supervise(
     if (end.end !== "exited") {
       const first = asked.signal && forwardedBefore(asked.signal);
       if (first) command.forward(first);
-      await endOf(command, grace, say);
+      await command.stop(grace, say);
       await within(lastWait, command.exited);
     }
     return { ...end, peak };
   } finally {
     clearInterval(sampling);
     command.detach();
-  }
-}
-
-/** Stops all of it; when the processes cannot be listed, its own group is what is stopped, and it is said. */
-async function endOf(command: Running, grace: number, say: (text: string) => void) {
-  try {
-    await command.stop(grace);
-  } catch (error) {
-    if (!(error instanceof NoAnswer)) throw error;
-    say(
-      `the processes of the job cannot be listed (${error.message}), so only its own group was stopped`,
-    );
-    await command.stopGroup(grace);
   }
 }

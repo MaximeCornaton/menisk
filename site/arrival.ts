@@ -50,9 +50,17 @@ function ended(signal: AbortSignal): Promise<never> {
     screen as it lives. */
 export const cameFromOutside = (): boolean => !document.referrer.startsWith(location.origin);
 
+/** An animation that runs: the end of its arrival cancels it, and its end is awaited. */
+export type Running = Pick<Animation, "cancel"> & { finished: Promise<unknown> };
+
+/** What starts an animation: an element, or whatever stands for one. */
+export interface Animatable<Moving extends Running> {
+  animate(keyframes: Keyframe[], timing: KeyframeAnimationOptions): Moving;
+}
+
 /** One motion of a part: the end of its arrival cancels it. The only place of the site that starts an animation. */
-export function animate<Moving extends Pick<Animation, "cancel">>(
-  element: { animate: (keyframes: Keyframe[], timing: KeyframeAnimationOptions) => Moving },
+export function animate<Moving extends Running>(
+  element: Animatable<Moving>,
   keyframes: Keyframe[],
   timing: KeyframeAnimationOptions,
   signal: AbortSignal,
@@ -63,7 +71,7 @@ export function animate<Moving extends Pick<Animation, "cancel">>(
 }
 
 /** Resolves when every one of the animations has finished; rejects when one is cancelled. */
-export async function finished(moving: { finished: Promise<unknown> }[]): Promise<void> {
+export async function finished(moving: Running[]): Promise<void> {
   await Promise.all(moving.map((animation) => animation.finished));
 }
 

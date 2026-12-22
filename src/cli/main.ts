@@ -4,7 +4,8 @@
 // program has the same two, in the `build` script of package.json.
 //
 // It imports nothing itself, and each command loads its own code only: `menisk hook` runs before
-// every Bash command of every agent.
+// every Bash command of every agent. The one exception is the writer of the terminal, read after any command for
+// the one fact the exit needs; measured in the compiled program, loading it costs 0.2 ms.
 
 import type { Report } from "./terminal/blocks.ts";
 
@@ -25,6 +26,12 @@ async function terminalFor(args: string[]) {
     unicode: /utf-?8/i.test(LC_ALL || LC_CTYPE || LANG || ""),
     json: own.includes("--json"),
     home: homedir(),
+    interactive:
+      process.stdout.isTTY === true &&
+      process.stdin.isTTY === true &&
+      Boolean(process.stdout.columns) &&
+      Boolean(process.stdout.rows) &&
+      TERM !== "dumb",
   });
 }
 
@@ -45,7 +52,10 @@ const COMMANDS: Record<string, Load> = {
   run: async () => (await import("./run.ts")).run,
   // What `menisk run` starts to lead the session of a command: not for people, so not in the help.
   __guard: async () => (await import("./guard.ts")).guard,
-  status: async () => printed((await import("./status.ts")).status),
+  status: async () => {
+    const { status } = await import("./status.ts");
+    return async (args) => status(args, await terminalFor(args));
+  },
   history: async () => printed((await import("./history.ts")).history),
   explain: async () => printed((await import("./explain.ts")).explain),
   tokens: async () => printed((await import("./tokens.ts")).tokens),
@@ -67,16 +77,37 @@ const COMMANDS: Record<string, Load> = {
   "--help": help,
 };
 
+/** The code of a command that failed, or that does not exist, and of one that crashed on a bug. */
+const FAILED = 2;
+const CRASHED = 1;
+
 const [name = "help", ...args] = process.argv.slice(2);
 const load = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
-try {
-  const command = await (load ?? help)();
-  const code = await command(args);
-  process.exitCode = load ? code : 2;
-} catch (error) {
-  const { isForThePerson } = await import("./for-the-person.ts");
-  if (!isForThePerson(error)) throw error;
+/**
+ * What the command gave, or what it threw: the program ends in one place, from either, and the code of an error is
+ * decided here, once: a message for the person is a failure, anything else is a bug that crashes.
+ */
+const outcome = await (async () => {
+  try {
+    const command = await (load ?? help)();
+    const code = await command(args);
+    return { code: load ? code : FAILED };
+  } catch (error) {
+    const { isForThePerson } = await import("./for-the-person.ts");
+    return isForThePerson(error) ? { code: FAILED, said: error } : { code: CRASHED, bug: error };
+  }
+})();
+
+// A terminal that stopped taking output holds the process by a write nothing cancels, and anything written to it
+// now would hold it too, a message included: the program ends at once, whatever the command did, with the code it
+// has. This is decided before anything is said.
+const { terminalStalled } = await import("./terminal/writer.ts");
+if (terminalStalled()) process.exit(outcome.code);
+
+// A bug is said with its stack, as an uncaught error is, and ends with the one code of a crash.
+if ("bug" in outcome) console.error(outcome.bug);
+if ("said" in outcome) {
   const { forAgent } = await import("./terminal/terminal.ts");
-  console.error(`menisk: ${forAgent(error.message)}`);
-  process.exitCode = 2;
+  console.error(`menisk: ${forAgent(outcome.said.message)}`);
 }
+process.exitCode = outcome.code;

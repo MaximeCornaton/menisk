@@ -1,15 +1,21 @@
 {
-  "files": { "includes": ["**", "!**/dist"] },
+  "files": { "includes": ["**", "!**/dist", "!**/*.md"] },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
   "linter": {
     "enabled": true,
-    "rules": { "style": { "noDescendingSpecificity": "off", "noNonNullAssertion": "error" } }
+    "rules": {
+      "style": { "noDescendingSpecificity": "off", "noNonNullAssertion": "error" },
+      "suspicious": { "noExplicitAny": "error" }
+    }
   },
   "javascript": { "formatter": { "quoteStyle": "double" } },
+  "plugins": ["./biome/no-type-assertion.grit"],
   "overrides": [
+    { "includes": ["**", "!src/domain/json.ts"], "plugins": ["./biome/no-untyped-json.grit"] },
     {
-      "includes": ["site/**", "tests/site.test.ts", "tests/arrival.test.ts"],
-      "plugins": ["./biome/no-type-assertion.grit"]
-    }
+      "includes": ["site/**", "!site/text/**", "!site/build/**"],
+      "plugins": ["./biome/no-measure-literal.grit"]
+    },
+    { "includes": ["site/**", "!site/arrival.ts"], "plugins": ["./biome/no-animate-call.grit"] }
   ]
 }

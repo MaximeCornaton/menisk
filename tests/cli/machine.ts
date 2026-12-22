@@ -3,12 +3,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
-import type { QueueStatus } from "../../src/app/queue-status.ts";
+import { parseJson } from "../../src/domain/json.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
+import { jsonAt, jsonObjects } from "../support.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 const TERMINAL = join(import.meta.dir, "terminal.py");
+const SCREEN = join(import.meta.dir, "screen.py");
 /** A terminal for a test is made by python3; where there is none, those tests are skipped. */
 export const HAS_TERMINAL_TOOL = Bun.which("python3") !== null;
 
@@ -34,6 +36,30 @@ const SET_BY_A_JOB = Object.fromEntries(
   ]),
 );
 
+/** What a test gives a program it starts: the variables it sees (undefined takes one away). */
+interface Given {
+  env?: Record<string, string | undefined>;
+}
+
+/** How `onScreen` runs a program: the size of its terminal, its environment, how the terminal ends or stalls. */
+interface ScreenOptions {
+  rows?: number;
+  columns?: number;
+  env?: Record<string, string>;
+  hangup?: boolean;
+  stall?: number;
+  program?: string;
+}
+
+/** What `status --json` tells that the tests read: the jobs of each lane, as the objects they are. */
+interface StatusRead {
+  lanes: {
+    lane: unknown;
+    running: Record<string, unknown>[];
+    waiting: Record<string, unknown>[];
+  }[];
+}
+
 /** A temporary home with its own queue and rules, and a repository to work in. */
 export class TestMachine {
   readonly home = mkdtempSync(join(tmpdir(), "menisk-home-"));
@@ -52,7 +78,16 @@ export class TestMachine {
    * Without a controlling terminal, as an agent's shell tool runs it, whatever terminal the tests run in:
    * a new session. `terminal` runs it on a pseudo-terminal instead (see `inTerminal`).
    */
-  start(program: string[], given: { env?: Record<string, string>; input?: string | "typed" } = {}) {
+  start(program: string[], given: Given & { input?: string } = {}) {
+    return this.#spawn(program, given.env, new Blob([given.input ?? ""]));
+  }
+
+  /** As `start`, with a standard input that stays open for the test to write to. */
+  startTyped(program: string[], given: Given = {}) {
+    return this.#spawn(program, given.env, "pipe");
+  }
+
+  #spawn<In extends "pipe" | Blob>(program: string[], env: Given["env"], stdin: In) {
     const child = Bun.spawn(program, {
       detached: true,
       cwd: this.repository,
@@ -63,9 +98,9 @@ export class TestMachine {
         LOG: this.log,
         // A test never asks GitHub which version is the latest: the ones that look at it say where.
         MENISK_NO_UPDATE_CHECK: "1",
-        ...given.env,
+        ...env,
       },
-      stdin: given.input === "typed" ? "pipe" : new Blob([given.input ?? ""]),
+      stdin,
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -79,7 +114,44 @@ export class TestMachine {
 
   /** The program with a controlling terminal, as in a person's shell; its first line of output is its pid. */
   inTerminal(...args: string[]) {
-    return this.start(["python3", TERMINAL, MAIN, ...args], { input: "typed" });
+    return this.startTyped(["python3", TERMINAL, MAIN, ...args]);
+  }
+
+  /**
+   * `menisk` in a terminal of its own size that no coding agent is above, as a person's is (see `screen.py`): the
+   * first line of output is the pid of its shell, the last two say whether it put the terminal settings back and
+   * how it ended, said through a file so that a terminal that takes no output does not hide them. With `stall`, the
+   * terminal takes no output for that many seconds, for ever if it is 0. `program` is the file that runs, `menisk` by
+   * default. `CLAUDE_PID` is cleared: the tests may run
+   * under that agent.
+   */
+  onScreen(
+    args: string[],
+    {
+      rows = 30,
+      columns = 100,
+      env = {},
+      hangup = false,
+      stall,
+      program = MAIN,
+    }: ScreenOptions = {},
+  ) {
+    const size = [String(rows), String(columns)];
+    return this.startTyped(
+      [
+        "python3",
+        SCREEN,
+        join(this.home, `outcome-${crypto.randomUUID()}`),
+        ...(hangup ? ["--hangup"] : stall === undefined ? [] : ["--stall", String(stall)]),
+        ...size,
+        "bun",
+        program,
+        ...args,
+      ],
+      {
+        env: { CLAUDE_PID: undefined, TERM: "xterm-256color", ...env },
+      },
+    );
   }
 
   /** Reads the queue as it is now, for what the program does not say. */
@@ -94,7 +166,9 @@ export class TestMachine {
     }
   }
 
-  async result(child: ReturnType<TestMachine["start"]>) {
+  async result(
+    child: Pick<Bun.Subprocess<"pipe", "pipe", "pipe">, "stdout" | "stderr" | "exited">,
+  ) {
     const [output, errors, code] = await Promise.all([
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
@@ -103,8 +177,15 @@ export class TestMachine {
     return { output, errors, code };
   }
 
-  async status(): Promise<QueueStatus> {
-    return JSON.parse((await this.result(this.menisk("status", "--json"))).output);
+  async status(): Promise<StatusRead> {
+    const told = parseJson((await this.result(this.menisk("status", "--json"))).output);
+    return {
+      lanes: jsonObjects(jsonAt(told, "lanes")).map((lane) => ({
+        lane: lane.lane,
+        running: jsonObjects(lane.running),
+        waiting: jsonObjects(lane.waiting),
+      })),
+    };
   }
 
   /** The lines the jobs wrote in $LOG. */

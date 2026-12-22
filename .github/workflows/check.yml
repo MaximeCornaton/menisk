@@ -3,7 +3,7 @@ name: check
 # counts for ten. The four systems are checked before a release, or when somebody asks for it.
 on:
   pull_request:
-    paths-ignore: ["site/**", "docs/**", "**.md"]
+    paths-ignore: ["docs/**", "**.md"]
   push:
     tags: ["v*"]
   workflow_dispatch:

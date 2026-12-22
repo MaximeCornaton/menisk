@@ -8,6 +8,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { version } from "../../package.json";
+import { parseJson } from "../../src/domain/json.ts";
+import { jsonAt, keysAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -44,9 +47,9 @@ describe("menisk install", () => {
     expect(lines[1]).toBe("Claude Code: ~/.claude/settings.json");
     expect(lines[2]).toStartWith("  copy kept as ~/.claude/settings.json.menisk-");
     expect(lines[3]).toBe("Next: menisk status");
-    const after = JSON.parse(readFileSync(settings, "utf8"));
-    expect(Object.keys(after)).toEqual(["model", "hooks"]);
-    expect(after.hooks).toEqual({
+    const after = parseJson(readFileSync(settings, "utf8"));
+    expect(keysAt(after)).toEqual(["model", "hooks"]);
+    expect(jsonAt(after, "hooks")).toEqual({
       PostToolUse: [],
       PreToolUse: [
         {
@@ -127,7 +130,9 @@ describe("menisk install", () => {
     expect(output).toStartWith(
       "Added the Menisk hook to 1 coding agent.\nClaude Code: ~/config/settings.json\n",
     );
-    expect(JSON.parse(readFileSync(join(elsewhere, "settings.json"), "utf8")).hooks).toBeDefined();
+    expect(
+      jsonAt(parseJson(readFileSync(join(elsewhere, "settings.json"), "utf8")), "hooks"),
+    ).toBeDefined();
     expect(readdirSync(machine.home)).not.toContain(".claude");
   });
 
@@ -188,7 +193,7 @@ describe("menisk uninstall", () => {
       "Data: rm -r ~/.menisk",
       "  Its queue, history and rules.",
     ]);
-    expect(JSON.parse(readFileSync(settings, "utf8"))).toEqual(JSON.parse(before));
+    expect(parseJson(readFileSync(settings, "utf8"))).toEqual(parseJson(before));
   });
 
   test("deletes no data: the program and ~/.menisk are still there", async () => {
@@ -233,6 +238,5 @@ describe("menisk uninstall", () => {
 });
 
 test("--version tells the version of package.json", async () => {
-  const { version } = JSON.parse(readFileSync(join(import.meta.dir, "../../package.json"), "utf8"));
   expect((await menisk("--version")).output).toBe(`menisk ${version}\n`);
 });

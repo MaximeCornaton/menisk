@@ -79,45 +79,100 @@ export function isTurnOfSession(job: WaitingJob, waiting: readonly WaitingJob[])
   );
 }
 
+/** Why a job is not started now: what `refusal` says, and nothing else. */
+export type WaitReason =
+  /** The machine is out of memory: a job starts only when no other runs. */
+  | { why: "out of memory" }
+  /** The machine is short of memory: a large job starts only when no other large job runs. */
+  | { why: "short of memory" }
+  /**
+   * A job needs more memory than its lane holds, and a job of that size runs alone: `itself` when it is this
+   * one, which waits for the lane to be empty, `another` when it is one that runs or starts before it, which it
+   * waits to end.
+   */
+  | { why: "alone"; big: "itself" | "another" }
+  /** As many jobs run in its lane as it takes at once. */
+  | { why: "at once"; jobs: number }
+  /** Its lane holds `gb` GB too little for it beside what runs and what starts before it. */
+  | { why: "memory"; gb: number };
+
+const OUT_OF_MEMORY: WaitReason = { why: "out of memory" };
+const SHORT_OF_MEMORY: WaitReason = { why: "short of memory" };
+
+/** What the pressure of the machine alone holds back, whatever the job: nothing when it is normal. */
+export function pressureReason(pressure: Pressure): WaitReason | undefined {
+  if (pressure === "critical") return OUT_OF_MEMORY;
+  return pressure === "warning" ? SHORT_OF_MEMORY : undefined;
+}
+
+/** What one pass over the waiting jobs gives: who starts, and for each lane that is stopped, the first it stops and why. */
+export interface Service<J extends Job> {
+  starting: J[];
+  /** The first job each lane does not start, with its refusal: the jobs after it wait for it. */
+  blocked: Map<Lane, { job: J; reason: WaitReason }>;
+}
+
 /**
  * The jobs that may start now: in each lane, the first ones of the order that fit together beside
  * what runs. Each starts itself when it asks, so the place of those before it is kept: a job starts
  * without waiting for them, and never in their place. The first that does not fit ends its lane, so
- * a large job is never overtaken for ever; the lanes do not wait for each other. When one place is
- * left for both, the priority job has it, then the oldest: a stream of small jobs never holds a
- * large one.
+ * a large job is never overtaken for ever; the lanes do not wait for each other, but for one place
+ * when the machine is out of memory: the priority job has it, then the oldest, so a stream of small
+ * jobs never holds a large one. The only place where the rules are applied is `refusal`: a screen
+ * and a line to an agent read its answer through `blocked`, and weigh nothing again.
  */
-export function admit<J extends WaitingJob>(
+export function serve<J extends WaitingJob>(
   waiting: readonly J[],
   running: readonly Job[],
   machine: Machine,
-): J[] {
-  const orders = LANES.map((lane) => inOrder(inLane(waiting, lane)));
-  if (machine.pressure === "critical") {
-    if (running.length > 0) return [];
-    return orders
-      .flatMap((order) => order.slice(0, 1))
-      .sort(byPriorityThenAge)
-      .slice(0, 1);
+): Service<J> {
+  const orders = LANES.flatMap((lane) => {
+    const order = inOrder(inLane(waiting, lane));
+    const [first] = order;
+    return first ? [{ first, order }] : [];
+  }).sort((a, b) => byPriorityThenAge(a.first, b.first));
+  const taken: Job[] = [...running];
+  const starting: J[] = [];
+  const blocked = new Map<Lane, { job: J; reason: WaitReason }>();
+  for (const { order } of orders) {
+    for (const job of order) {
+      const reason = refusal(job, taken, machine);
+      if (reason) {
+        blocked.set(job.lane, { job, reason });
+        break;
+      }
+      taken.push(job);
+      starting.push(job);
+    }
   }
-  return orders.flatMap((order) => {
-    const blocked = order.findIndex(
-      (job, place) => !fits(job, [...running, ...order.slice(0, place)], machine),
-    );
-    return blocked === -1 ? order : order.slice(0, blocked);
-  });
+  // In the order of the lanes, whichever was weighed first.
+  starting.sort((a, b) => LANES.indexOf(a.lane) - LANES.indexOf(b.lane));
+  return { starting, blocked };
 }
 
 export function inLane<J extends Job>(jobs: readonly J[], lane: Lane): J[] {
   return jobs.filter((job) => job.lane === lane);
 }
 
-function fits(job: Job, running: readonly Job[], { capacity, pressure }: Machine): boolean {
+/**
+ * Whether a job may start beside `taken`, what runs and what starts before it: why not, or undefined. Alone in
+ * its lane a job always starts, so one that needs more than the budget would not wait for ever.
+ */
+export function refusal(
+  job: Job,
+  taken: readonly Job[],
+  { capacity, pressure }: Machine,
+): WaitReason | undefined {
+  if (pressure === "critical") return taken.length > 0 ? OUT_OF_MEMORY : undefined;
   const { memory, jobs } = capacity[job.lane];
-  const beside = inLane(running, job.lane);
-  // Alone, a job always fits: one that needs more than the budget would otherwise never run.
-  if (beside.length === 0) return true;
-  if (job.lane === "large" && pressure !== "normal") return false;
+  const beside = inLane(taken, job.lane);
+  if (beside.length === 0) return undefined;
+  if (job.lane === "large" && pressure !== "normal") return SHORT_OF_MEMORY;
+  // Alone in its lane a job always fits, whatever it needs: so one that needs more than the lane holds is not
+  // short of a figure, it is waiting for the lane to be empty (or for the job that needs it to end).
+  if (job.cost > memory) return { why: "alone", big: "itself" };
+  if (beside.some((other) => other.cost > memory)) return { why: "alone", big: "another" };
+  if (beside.length >= jobs) return { why: "at once", jobs };
   const together = beside.reduce((sum, other) => sum + other.cost, job.cost);
-  return beside.length < jobs && together <= memory;
+  return together > memory ? { why: "memory", gb: together - memory } : undefined;
 }

@@ -1,0 +1,13 @@
+language js(typescript)
+
+// theme.css is the one home of the distances and angles of the site: code names them through its tokens. A string or a
+// template of code that holds a measure (a number, then px, deg, %, em, rem, vh or vw, a negative one too) writes one a
+// second time. Zero is no measure, and a comment is no code to this rule. A regex of a pattern must match the whole
+// text, and its groups must not capture.
+or {
+  JsStringLiteralExpression(),
+  JsTemplateChunkElement()
+} as $text where {
+  $text <: r"(?s).*(?:^|[^\w.])(?:\d*\.\d+|[1-9]\d*)(?:px|deg|%|r?em|vh|vw).*",
+  register_diagnostic(span=$text, message="A distance or an angle is named in theme.css and used through its token, never written in code.", severity="error")
+}

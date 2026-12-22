@@ -7,6 +7,10 @@ export interface Visitor extends Hardware {
   machine: Machine;
 }
 
+/** The memory a browser tells is rounded to a power of two, and this much often means "this much or more": up to it, it
+    says nothing. */
+const SAYS_NOTHING_UP_TO = 8;
+
 /** When the browser says nothing: a common Mac. */
 const USUAL: Hardware = { memory: 16, cores: 10 };
 
@@ -17,10 +21,6 @@ function machineOf(userAgent: string): Machine {
   if (/Linux|X11/.test(userAgent)) return "linux";
   return "mac";
 }
-
-/** The memory a browser tells is rounded to a power of two, and this much often means "this much or more": up to it, it
-    says nothing. */
-const SAYS_NOTHING_UP_TO = 8;
 
 function read(): Visitor {
   const machine = machineOf(navigator.userAgent);

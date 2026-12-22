@@ -1,9 +1,5 @@
-import {
-  deleteHookFile,
-  isFileSystemError,
-  readHookFile,
-  writeHookFile,
-} from "../adapters/hook-file.ts";
+import { isFileSystemError } from "../adapters/file-system-error.ts";
+import { deleteHookFile, readHookFile, writeHookFile } from "../adapters/hook-file.ts";
 import type { Settings, Unusable } from "../domain/hook-file.ts";
 
 /** What became of the settings; `copy` is the one kept before a change, none when there was nothing to keep. */
@@ -16,7 +12,7 @@ export type Change<Said extends { status: string }> =
 const ATTEMPTS = 3;
 
 /** What an edit gives: the settings, and whether the file goes whole, because it was Menisk's and holds nothing else. */
-type Edited<Said> = (Said & { settings: Settings; erase?: boolean }) | Unusable;
+type Edited<Said> = { said: Said; settings: Settings; erase?: boolean } | Unusable;
 
 /**
  * Applies one edit of the settings. An edit that returns the settings it was given changes nothing:
@@ -37,13 +33,13 @@ export function changeHookFile<Said extends { status: string }>(
       if (!("settings" in edited)) {
         return { status: "left", because: "its hooks are in a shape Menisk does not merge into" };
       }
-      const { settings, erase, ...said } = edited;
-      if (settings === found.settings) return { ...(said as unknown as Said), copy: undefined };
+      const { settings, erase, said } = edited;
+      if (settings === found.settings) return { ...said, copy: undefined };
       const written =
         erase && found.file
           ? deleteHookFile(path, found.file, agentFolder)
           : writeHookFile(path, settings, found.file);
-      if (written.kind === "written") return { ...(said as unknown as Said), copy: written.copy };
+      if (written.kind === "written") return { ...said, copy: written.copy };
     }
     return { status: "left", because: "it kept changing while Menisk worked on it" };
   } catch (error) {

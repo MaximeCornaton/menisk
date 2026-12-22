@@ -42,8 +42,11 @@ function parseBase(base: string): URL {
   return url;
 }
 
+/** What Menisk asks of the network: one request, its answer. A test gives its own. */
+export type Web = (url: string, init: RequestInit) => Promise<Response>;
+
 /** GitHub itself: https for the address and for every redirect, asked through `web`, which a test replaces. */
-export function githubRelease(web: typeof fetch = fetch): Release {
+export function githubRelease(web: Web = fetch): Release {
   const allowed = ["https:"];
   return {
     latestVersion: (timeout) => tagOfRedirect(PROJECT, { timeout, allowed, web }),
@@ -56,7 +59,7 @@ interface Options {
   timeout: number;
   /** The protocols of the address and of each redirect. */
   allowed: string[];
-  web?: typeof fetch;
+  web?: Web;
 }
 
 /** The tag a release page redirects to: one HEAD request, no token, nothing else sent. */
@@ -114,7 +117,7 @@ function resolve(location: string, from: string): URL {
 }
 
 async function ask(
-  web: typeof fetch,
+  web: Web,
   url: string,
   method: "HEAD" | "GET",
   signal: AbortSignal,

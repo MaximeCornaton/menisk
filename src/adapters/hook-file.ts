@@ -12,6 +12,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
+import { parseJson } from "../domain/json.ts";
+import { isFileSystemError } from "./file-system-error.ts";
 
 /** The file as it was read: the bytes a copy and a later comparison need, and how it is laid out. */
 interface SettingsFile {
@@ -27,10 +29,6 @@ type Found =
   | { kind: "left"; because: string; at?: string }
   /** `file` is undefined when the agent has no file yet. */
   | { kind: "readable"; settings: unknown; file: SettingsFile | undefined };
-
-/** A file system error on the person's file: one more reason to leave it alone. */
-export const isFileSystemError = (error: unknown): error is NodeJS.ErrnoException =>
-  error instanceof Error && typeof (error as NodeJS.ErrnoException).code === "string";
 
 /** The agent leaves its folder behind the first time it runs: without it, there is nobody to hook. */
 export function readHookFile(path: string, agentFolder = dirname(path)): Found {
@@ -58,7 +56,7 @@ export function readHookFile(path: string, agentFolder = dirname(path)): Found {
   }
   let settings: unknown;
   try {
-    settings = JSON.parse(text);
+    settings = parseJson(text);
   } catch {
     return { kind: "left", because: "it is not valid JSON" };
   }
@@ -87,7 +85,7 @@ const lstatOrNothing = (path: string) => lstatSync(path, { throwIfNoEntry: false
  */
 const withoutSpacing = (text: string) =>
   text.replace(/("(?:[^"\\]|\\.)*")|\s+/g, (_, string?: string) =>
-    string === undefined ? "" : JSON.stringify(JSON.parse(string)),
+    string === undefined ? "" : JSON.stringify(parseJson(string)),
   );
 
 type Written = { kind: "written"; copy: string | undefined } | { kind: "moved" };
@@ -119,7 +117,7 @@ export function writeHookFile(
     try {
       linkSync(temporary, path);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+      if (!isFileSystemError(error) || error.code !== "EEXIST") {
         if (copy) putBack(copy, path);
         throw error;
       }

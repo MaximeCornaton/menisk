@@ -3,8 +3,11 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
+import { parseJson } from "../../src/domain/json.ts";
+import { stringAt } from "../support.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { everyClauseShape, shapeOf } from "./reasons.ts";
 
 // These tests run real processes, on a machine that may be busy.
 setDefaultTimeout(60_000);
@@ -97,9 +100,14 @@ describe("the place of a job", () => {
     await until(() => machine.logged().length === 1);
     const waiter = machine.menisk("run", "--cost", "2", ...sh("true"));
     const reader = waiter.stderr.getReader();
-    expect(new TextDecoder().decode((await reader.read()).value)).toMatch(
-      /^menisk: waiting, place 1 of 1 in the large jobs, needs about [\d.]+GB(, the machine is short of memory)?\n/,
-    );
+    // Why it waits is the pressure of the machine this runs on, or the 1000 GB that run: a reason of the queue,
+    // whichever it is, with the words that say it (the reasons themselves are tested with the rule).
+    const line = new TextDecoder().decode((await reader.read()).value);
+    const [, why] =
+      /^menisk: waiting, place 1 of 1 in the large jobs, needs about [\d.]+GB, (.+)\n$/.exec(
+        line,
+      ) ?? [];
+    expect(everyClauseShape()).toContain(shapeOf(why ?? ""));
     const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
     expect(await large()).toMatchObject({
       running: [{ estimate: 1000, folder: expect.stringContaining("repository") }],
@@ -135,7 +143,7 @@ describe("the place of a job", () => {
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("the place of a job run from a terminal", () => {
   /** The wrapper is the first line of what the terminal program says. */
-  const wrapperOf = async (child: ReturnType<TestMachine["start"]>) => {
+  const wrapperOf = async (child: ReturnType<TestMachine["startTyped"]>) => {
     const reader = child.stdout.getReader();
     const first = new TextDecoder().decode((await reader.read()).value);
     return Number(first.split("\n")[0]);
@@ -341,6 +349,6 @@ describe("the rules file", () => {
     rmSync(file());
     expect(await told("status")).toContain(notice);
     expect(await told("explain", "--", "true")).toContain(notice);
-    expect(JSON.parse(await told("status", "--json")).notice).toContain(notice);
+    expect(stringAt(parseJson(await told("status", "--json")), "notice")).toContain(notice);
   });
 });

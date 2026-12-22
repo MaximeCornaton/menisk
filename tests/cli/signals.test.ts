@@ -25,7 +25,7 @@ const SIGNALS = [
   "INT",
   "TERM",
   "KILL",
-];
+] as const;
 
 /** What a shell reports of a command it ran: 128 and the number of the signal that ended it. */
 async function direct(script: string): Promise<number> {
@@ -42,9 +42,7 @@ for (const name of SIGNALS) {
     const script = `kill -s ${name} $$`;
     const { code } = await machine.result(machine.menisk("run", "--", "/bin/sh", "-c", script));
     expect(code).toBe(await direct(script));
-    expect(code).toBe(
-      128 + (constants.signals[`SIG${name}` as keyof typeof constants.signals] ?? 0),
-    );
+    expect(code).toBe(128 + constants.signals[`SIG${name}`]);
   });
 }
 
@@ -57,7 +55,10 @@ for (const status of [0, 1, 7]) {
   });
 }
 
-/** Cleans up for 2 s on a first TERM, and force-quits on a second one: each TERM it hears is logged. */
+/**
+ * Logs each TERM it hears and force-quits on a second one. It never ends on its own: the stop's KILL ends it after
+ * the grace, so every TERM given before is heard, however slow the machine.
+ */
 const FORCES_ON_SECOND_TERM = `
 const fs = require("fs");
 let heard = 0;
@@ -65,26 +66,26 @@ const log = (text) => fs.appendFileSync(process.env.LOG, text + "\\n");
 process.on("SIGTERM", () => {
   log("term");
   if (++heard > 1) { log("forced"); process.exit(1); }
-  setTimeout(() => { log("clean"); process.exit(0); }, 2000);
 });
 log("ready");
 setInterval(() => {}, 1000);
 `;
 
-/** Logs each TERM it hears, and ends 1.5 s after the first. */
+/** The TERMs a job that holds another job must give its inner command: one per `menisk run`. */
+const TERMS_PER_NESTED_STOP = 2;
+
+/**
+ * Logs each TERM it hears, and ends at the last one it is owed. No clock: if one never comes, the stop's grace
+ * ends it with KILL and the count shows the missing TERM, however slow the machine. A TERM given twice by one
+ * `menisk run` is caught by the tests above, whose program is forced on a second TERM.
+ */
 const COUNTS_TERM = `
 const fs = require("fs");
-process.on("SIGTERM", () => { fs.appendFileSync(process.env.LOG, "term\\n"); setTimeout(() => process.exit(0), 1500); });
+let heard = 0;
+process.on("SIGTERM", () => { fs.appendFileSync(process.env.LOG, "term\\n"); if (++heard === ${TERMS_PER_NESTED_STOP}) process.exit(0); });
 fs.appendFileSync(process.env.LOG, "ready\\n");
 setInterval(() => {}, 1000);
 `;
-
-/** What the program logged once it ended: polled, never waited for a fixed time. */
-const ended = (machine: TestMachine) =>
-  until(
-    () =>
-      machine.logged().some((line) => line === "clean" || line === "forced") && machine.logged(),
-  );
 
 test("a TERM given to a command in a container reaches it once, so it is not forced", async () => {
   const program = join(machine.home, "forces.js");
@@ -92,8 +93,8 @@ test("a TERM given to a command in a container reaches it once, so it is not for
   const holder = machine.menisk("run", "--", process.execPath, program);
   await until(() => machine.logged().includes("ready"));
   holder.kill("SIGTERM");
-  expect(await ended(machine)).toEqual(["ready", "term", "clean"]);
   await machine.result(holder);
+  expect(machine.logged()).toEqual(["ready", "term"]);
 });
 
 // The two terminal tests pass on main by design: at a terminal the wrapper never forwarded. They guard against a
@@ -107,8 +108,8 @@ test.skipIf(!HAS_TERMINAL_TOOL)(
     await until(() => machine.logged().includes("ready"));
     const wrapper = await until(() => machine.rows<{ pid: number }>("select pid from job")[0]?.pid);
     process.kill(wrapper, "SIGTERM");
-    expect(await ended(machine)).toEqual(["ready", "term", "clean"]);
     await machine.result(holder);
+    expect(machine.logged()).toEqual(["ready", "term"]);
   },
 );
 
@@ -121,7 +122,7 @@ test("a TERM given to a job that holds another job reaches the inner command onc
   await until(() => machine.logged().includes("ready"));
   holder.kill("SIGTERM");
   await machine.result(holder);
-  expect(machine.logged().filter((line) => line === "term")).toHaveLength(2);
+  expect(machine.logged().filter((line) => line === "term")).toHaveLength(TERMS_PER_NESTED_STOP);
 });
 
 test.skipIf(!HAS_TERMINAL_TOOL)(
@@ -134,6 +135,6 @@ test.skipIf(!HAS_TERMINAL_TOOL)(
     const wrapper = await until(() => machine.rows<{ pid: number }>("select pid from job")[0]?.pid);
     process.kill(wrapper, "SIGTERM");
     await machine.result(holder);
-    expect(machine.logged().filter((line) => line === "term")).toHaveLength(2);
+    expect(machine.logged().filter((line) => line === "term")).toHaveLength(TERMS_PER_NESTED_STOP);
   },
 );

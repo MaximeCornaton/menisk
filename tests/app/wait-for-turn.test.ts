@@ -6,6 +6,7 @@ import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import { type Place, waitForTurn } from "../../src/app/wait-for-turn.ts";
+import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import type { Machine, Pressure } from "../../src/domain/queue.ts";
 import { until } from "../until.ts";
@@ -76,7 +77,7 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
     { store, stopped: new Promise(() => {}), say: (text) => said.push(text), describe: words },
   );
   await until(() => said.length === 1);
-  expect(JSON.parse(said[0] ?? "")).toMatchObject({ place: 1, of: 1, lane: "large", cost: 1000 });
+  expect(parseJson(said[0] ?? "")).toMatchObject({ place: 1, of: 1, lane: "large", cost: 1000 });
   const [first] = other.transaction(() => other.waiting());
   if (lost === "its row") {
     other.transaction(() => {
@@ -121,7 +122,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
     );
     const started = store.transaction(() => store.running()).map((one) => one.cost);
     store.close();
-    return { turn, started, said: said.map((text) => JSON.parse(text)) };
+    return { turn, started, said: said.map((text) => parseJson(text)) };
   }
 
   test("starts at once when all of them fit together", async () => {
@@ -134,13 +135,22 @@ describe("a job that arrives behind others that have not asked yet", () => {
     const { turn, started, said } = await arriveBehind([4, 4], 3);
     expect(turn).toEqual({ outcome: "stopped" });
     expect(started).toEqual([]);
-    expect(said).toMatchObject([{ place: 3, of: 3, lane: "large", cost: 3 }]);
+    // The same figure serve weighs it by: 4 + 4 + 3 against the 10 GB of the lane.
+    expect(said).toMatchObject([
+      { place: 3, of: 3, lane: "large", cost: 3, reason: { why: "memory", gb: 1 } },
+    ]);
   });
 
   test("waits when the machine is short of memory", async () => {
     const { turn, said } = await arriveBehind([4], 3, "warning");
     expect(turn).toEqual({ outcome: "stopped" });
-    expect(said).toMatchObject([{ place: 2, of: 2, short: true }]);
+    expect(said).toMatchObject([{ place: 2, of: 2, reason: { why: "short of memory" } }]);
+  });
+
+  test("waits for the job that starts first when the machine is out of memory", async () => {
+    const { turn, said } = await arriveBehind([4], 3, "critical");
+    expect(turn).toEqual({ outcome: "stopped" });
+    expect(said).toMatchObject([{ place: 2, of: 2, reason: { why: "out of memory" } }]);
   });
 });
 

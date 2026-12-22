@@ -9,5 +9,5 @@ export const installHook = (agent: Agent) =>
     const done = addHook(agent.shape, settings);
     if (done.status === "unusable") return done;
     const off = isObject(settings) ? agent.hooksOff?.(settings) : undefined;
-    return { ...done, off };
+    return { settings: done.settings, said: { status: done.status, off } };
   });

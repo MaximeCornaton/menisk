@@ -67,7 +67,7 @@ export function drawWater(
   const svg = draw("svg", { "aria-hidden": "true", height: HEIGHT });
   svg.classList.add("surface");
   // The far wave and what floats end above the lower edge: only the near wave joins the box.
-  const window = { y: -HEIGHT, width: "100%", height: 2 * HEIGHT - 8, style: "overflow: hidden" };
+  const window = { y: -HEIGHT, height: 2 * HEIGHT - 8, class: "swell-window" };
   const behind = draw("g", { transform: `translate(0 ${HEIGHT})` }, draw("svg", window, svg));
   const farWave = draw("path", { fill: ink("far-wave") }, behind);
   const place = float?.(behind);

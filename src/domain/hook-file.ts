@@ -4,7 +4,7 @@
  * Nothing here names an agent.
  */
 
-import { isObject } from "./json.ts";
+import { isList, isObject } from "./json.ts";
 
 type Entry = Record<string, unknown>;
 
@@ -59,13 +59,13 @@ export const flatShape = (description: Described) => make(false, description);
  * Any other line, even one that ends like ours, is the person's.
  */
 const EARLIER = /^(?:[\w.@%+=:,~-]*\/)*menisk hook(?: \|\| exit [01])?$/;
-const isOurs = (shape: HookShape, hook: unknown): hook is Entry =>
-  isObject(hook) &&
-  (!shape.grouped || hook.type === "command") &&
-  typeof hook[shape.field] === "string" &&
-  (hook[shape.field] === shape.line ||
-    hook[shape.field] === PREVIOUS ||
-    EARLIER.test(hook[shape.field] as string));
+const isOurs = (shape: HookShape, hook: unknown): hook is Entry => {
+  if (!isObject(hook) || (shape.grouped && hook.type !== "command")) return false;
+  const line = hook[shape.field];
+  return (
+    typeof line === "string" && (line === shape.line || line === PREVIOUS || EARLIER.test(line))
+  );
+};
 
 const same = (a: Entry, b: Entry) =>
   Object.keys(a).length === Object.keys(b).length &&
@@ -98,9 +98,10 @@ function listOf(shape: HookShape, settings: unknown): { hooks: Entry; list: Entr
   const hooks = settings.hooks ?? {};
   if (!isObject(hooks)) return undefined;
   const list = hooks[shape.event] ?? [];
-  const wellFormed = (item: unknown) =>
-    isObject(item) && (!shape.grouped || item.hooks === undefined || Array.isArray(item.hooks));
-  return Array.isArray(list) && list.every(wellFormed) ? { hooks, list } : undefined;
+  if (!isList(list) || !list.every(isObject)) return undefined;
+  // A group holds its hooks in a list, or in none yet.
+  const holdsHooks = (item: Entry) => item.hooks === undefined || isList(item.hooks);
+  return !shape.grouped || list.every(holdsHooks) ? { hooks, list } : undefined;
 }
 
 type Added =
@@ -131,7 +132,7 @@ export function addHook(shape: HookShape, settings: unknown): Added {
   const list = found.list.map((item) => {
     // A flat entry with a matcher (an agent may read it on the command) does not cover every command.
     if (!shape.grouped) return item.matcher === undefined ? mend(item) : item;
-    if (!Array.isArray(item.hooks) || !covers(item.matcher, shape.tool)) return item;
+    if (!isList(item.hooks) || !covers(item.matcher, shape.tool)) return item;
     return { ...item, hooks: item.hooks.map(mend) };
   });
   if (!present) list.push(shape.grouped ? { matcher: shape.tool, hooks: [entry] } : entry);
@@ -164,8 +165,7 @@ export function removeHook(shape: HookShape, settings: unknown): Removed {
       removed = true;
       return [];
     }
-    if (!Array.isArray(item.hooks) || !item.hooks.some((hook) => isOurs(shape, hook)))
-      return [item];
+    if (!isList(item.hooks) || !item.hooks.some((hook) => isOurs(shape, hook))) return [item];
     removed = true;
     const left = item.hooks.filter((hook) => !isOurs(shape, hook));
     return left.length > 0 ? [{ ...item, hooks: left }] : [];

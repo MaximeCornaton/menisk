@@ -1,4 +1,4 @@
-import { animate, finished } from "./arrival.ts";
+import { type Animatable, animate, finished, type Running } from "./arrival.ts";
 import { PLACE, REEL } from "./motion.ts";
 
 /**
@@ -23,13 +23,12 @@ export type Value = Pick<Element, "setAttribute" | "removeAttribute"> & {
   style: Pick<CSSStyleDeclaration, "setProperty">;
 };
 
-/** What a reel needs of a turn that moves it: to cancel it, to read where it is, and to know when it ends. */
-export type Turned = Pick<Animation, "cancel" | "effect"> & { finished: Promise<unknown> };
+/** What a reel needs of a turn that moves it: a running animation, and where it is. */
+export type Turned = Running & Pick<Animation, "effect">;
 
 /** What a reel needs of its window: to hold the values, and to move them. */
-export interface Roll<Held extends Value> {
+export interface Roll<Held extends Value> extends Animatable<Turned> {
   replaceChildren(...values: Held[]): void;
-  animate: (keyframes: Keyframe[], timing: KeyframeAnimationOptions) => Turned;
 }
 
 /** Puts the values in the window, the reel at rest on the first. */

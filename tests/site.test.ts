@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, normalize } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
 import { leaving } from "../site/dom.ts";
 import {
@@ -26,29 +26,16 @@ import {
   addressIn,
   FRACTION_TOLERANCE,
   FRACTIONS,
+  LANGUAGE_CODES,
   type Language,
-  SPOKEN,
   wordsIn,
 } from "../site/text/words.ts";
+import { parseJson } from "../src/domain/json.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8" })
   .filter((name) => /\.(ts|css|html)$/.test(name) && !name.startsWith("dist"))
   .map((name) => ({ name, source: readFileSync(join(ROOT, "site", name), "utf8") }));
-
-/** The code of the site: its TypeScript, and the tests written for it. */
-const scripts = [
-  ...files.filter(({ name }) => name.endsWith(".ts")),
-  ...["site.test.ts", "arrival.test.ts"].map((name) => ({
-    name: `tests/${name}`,
-    source: readFileSync(join(ROOT, "tests", name), "utf8"),
-  })),
-];
-
-/** What mutes the type checker: a directive of a comment that tells it to ignore, expect an error, or look away. */
-const CHECKER_DIRECTIVES = ["ignore", "expect-error", "nocheck"];
-const mutesTheChecker = (source: string) =>
-  new RegExp(`@ts-(?:${CHECKER_DIRECTIVES.join("|")})\\b`).test(source);
 
 const sourceOf = (name: string) => files.find((file) => file.name === name)?.source ?? "";
 /** The files that draw frames: the drawings, the scene, the reel, and any that runs a frame loop. */
@@ -60,58 +47,6 @@ const drawing = files.filter(
       /whileSeen\(|frameLoop\(/.test(source)),
 );
 
-/** The arguments of a call that opens at `start`, as written, split at their top-level commas. */
-function argumentsAt(source: string, start: number): string[] {
-  const found: string[] = [];
-  let depth = 0;
-  let from = start;
-  let quote = "";
-  for (let at = start; at < source.length; at++) {
-    const char = source.charAt(at);
-    if (quote) {
-      if (char === "\\") at++;
-      else if (char === quote) quote = "";
-    } else if (char === '"' || char === "'" || char === "`") quote = char;
-    else if ("([{".includes(char)) depth++;
-    else if (")]}".includes(char) && depth > 0) depth--;
-    else if (char === ")" || (char === "," && depth === 0)) {
-      found.push(source.slice(from, at).trim());
-      if (char === ")") return found;
-      from = at + 1;
-    }
-  }
-  return found;
-}
-
-/** What a constant of a source is set to, up to the end of its statement; undefined when the name is no constant. */
-function constantIn(source: string, name: string): string | undefined {
-  const declared = new RegExp(`\\bconst ${name}\\b[^=]*=`).exec(source);
-  if (!declared) return undefined;
-  const start = declared.index + declared[0].length;
-  return argumentsAt(`${source.slice(start).split(/;\s*\n/)[0]})`, 0)[0];
-}
-
-/**
- * The keyframes of a source: every `Keyframe[]` constant, and what every call of `animate` is given as keyframes (the
- * first argument of an element's own, the second of the helper of site/arrival.ts), written in the call or in a
- * constant of the file. What is neither (a parameter) is listed apart.
- */
-function keyframesIn(source: string): { written: string[]; passed: string[] } {
-  const named = [...source.matchAll(/: Keyframe\[\] = \[[\s\S]*?\n\];/g)].map(([block]) => block);
-  const given = [...source.matchAll(/(?<!function )(\.)?\banimate\(/g)].flatMap((call) => {
-    const keyframes = argumentsAt(source, call.index + call[0].length)[call[1] ? 0 : 1];
-    return keyframes === undefined ? [] : [keyframes];
-  });
-  const passed = given.filter(
-    (keyframes) => !keyframes.startsWith("[") && !constantIn(source, keyframes),
-  );
-  const written = given.flatMap((keyframes) =>
-    keyframes.startsWith("[") ? [keyframes] : (constantIn(source, keyframes) ?? []),
-  );
-  return { written: [...named, ...written], passed };
-}
-/** A distance or an angle that is not nothing. */
-const MEASURE = /(?<![\w.-])(?:\d*\.\d+|[1-9]\d*)(?:px|r?em|deg|turn|rad|v[hw]|%)/g;
 /** What makes the page tell where things stand, or what style they have. */
 const READS_THE_PAGE =
   /\b(?:(?:client|offset|scroll)(?:Width|Height|Top|Left)|getComputedStyle|getBoundingClientRect|getAnimations)\b/g;
@@ -209,15 +144,6 @@ describe("site", () => {
     expect(readers.map(({ name }) => name)).toEqual(["motion.ts"]);
   });
 
-  // Code starts motion only as an arrival (site/arrival.ts), which stops it for who asks for less. This is a tripwire
-  // against a mistake, not a wall against intent: a call written another way would pass it.
-  test("only site/arrival.ts starts an animation", () => {
-    const starting = files.filter(
-      ({ name, source }) => name.endsWith(".ts") && source.includes(".animate("),
-    );
-    expect(starting.map(({ name }) => name)).toEqual(["arrival.ts"]);
-  });
-
   // "Less motion" has one decider per motion. In CSS a reduce rule is only one of its two homes there: the tokens of
   // the interface (theme.css) and the changes of page.
   test("in CSS, a reduce rule is one of the homes of less motion", () => {
@@ -280,14 +206,12 @@ describe("site", () => {
     );
     expect(css).toContain(`translate: 0 calc((var(${PLACE}) - var(${REEL})) * 100%);`);
     const theme = sourceOf("theme.css");
-    const keyframed = files
+    const named = files
       .filter(({ name }) => name.endsWith(".ts"))
-      .flatMap(({ source }) => keyframesIn(source).written)
-      .flatMap((block) =>
-        [...block.matchAll(/var\((--[\w-]+)\)/g)].map(([, token]) => token ?? ""),
-      );
-    expect(keyframed.length).toBeGreaterThan(0);
-    for (const token of [...TIMES, ...EASES, ...DISTANCES, ...keyframed])
+      .flatMap(({ source }) => [...source.matchAll(/var\((--[\w-]+)\)/g)])
+      .map(([, token]) => token ?? "");
+    expect(named.length).toBeGreaterThan(0);
+    for (const token of [...TIMES, ...EASES, ...DISTANCES, ...named])
       expect([token, new RegExp(`(?<![\\w-])${token}:`).test(theme)]).toEqual([token, true]);
   });
 
@@ -313,25 +237,6 @@ describe("site", () => {
     ]);
   });
 
-  // Keyframes of code name the theme's distances and angles, never their own: theme.css is their one home. Every
-  // keyframes given to `animate` is read, written in the call or in a constant; the only ones passed through are the
-  // parameters of the helper itself and of the hero's sequence, whose arrays are its named RISE and DROP.
-  test("no keyframe of code names a distance or an angle", () => {
-    const code = files.filter(({ name }) => name.endsWith(".ts"));
-    const passed = code.flatMap(({ name, source }) =>
-      keyframesIn(source).passed.map((keyframes) => `${name}: ${keyframes}`),
-    );
-    expect(passed).toEqual(["arrival.ts: keyframes", "sections/hero.ts: keyframes"]);
-    const read = code.flatMap(({ source }) => keyframesIn(source).written);
-    expect(read.some((block) => block.includes("REEL"))).toBe(true);
-    const named = code.flatMap(({ name, source }) =>
-      keyframesIn(source).written.flatMap((block) =>
-        [...block.matchAll(MEASURE)].map(([measure]) => `${name}: ${measure}`),
-      ),
-    );
-    expect(named).toEqual([]);
-  });
-
   // A frame loop draws what it was told; it never asks the page where things stand, which would make the page lay
   // itself out again on every frame. A drawing reads the page only when its size changes, in its ResizeObserver.
   // A tripwire on the files that draw frames, not a proof: a read hidden in another module would pass it.
@@ -343,77 +248,6 @@ describe("site", () => {
       ),
     );
     expect(reads).toEqual([]);
-  });
-
-  // The type checker is never silenced. Biome reads the code (biome.json, biome/no-type-assertion.grit): no assertion
-  // but `as const`, no `!`. A comment is no code to it, so the directives that mute the checker are read here.
-  test("no comment of the site mutes the type checker", () => {
-    expect(CHECKER_DIRECTIVES.map((directive) => mutesTheChecker(`// @ts-${directive}`))).toEqual([
-      true,
-      true,
-      true,
-    ]);
-    expect(["// a @ts- directive", "const as = 1;"].map(mutesTheChecker)).toEqual([false, false]);
-    expect(scripts.filter(({ source }) => mutesTheChecker(source)).map(({ name }) => name)).toEqual(
-      [],
-    );
-  });
-
-  describe("biome", () => {
-    const FIXTURES = {
-      "asserts.ts": "export const a = x as string;",
-      "asserts-through-unknown.ts": "export const a = x as unknown as string;",
-      "asserts-with-brackets.ts": "export const a = <string>x;",
-      "asserts-non-null.ts": "export const a = x!;",
-      "asserts-const-in-name.ts": "export const a = x as constant;",
-      "narrows-as-const.ts": "export const a = [1, 2] as const;",
-      "renames-in-import.ts": 'import { b as c } from "./d.ts";\nexport { c as e };',
-      "maps-keys.ts": 'export type A = { [K in keyof B as Exclude<K, "z">]: 1 };',
-    };
-    const FLAGGED = [
-      "asserts.ts",
-      "asserts-through-unknown.ts",
-      "asserts-with-brackets.ts",
-      "asserts-non-null.ts",
-      "asserts-const-in-name.ts",
-    ];
-
-    test("flags every assertion of a type but `as const`, in the site", () => {
-      // The fixtures are written where the override of biome.json reaches, and taken away.
-      const folder = mkdtempSync(join(ROOT, "site", "fixtures-"));
-      try {
-        for (const [name, source] of Object.entries(FIXTURES))
-          writeFileSync(join(folder, name), `${source}\n`);
-        const run = Bun.spawnSync(
-          [join(ROOT, "node_modules", ".bin", "biome"), "lint", folder, "--reporter=github"],
-          { cwd: ROOT, env: { ...process.env, NO_COLOR: "1" } },
-        );
-        const flagged = new Set(
-          [...run.stdout.toString().matchAll(/^::error [^\n]*file=([^,]+),/gm)].map(([, file]) =>
-            basename(file ?? ""),
-          ),
-        );
-        expect([...flagged].sort()).toEqual([...FLAGGED].sort());
-      } finally {
-        rmSync(folder, { recursive: true });
-      }
-    });
-  });
-
-  // The helpers of the keyframes guard read a call as written: its arguments, and what a constant is set to.
-  test("the arguments of a call are read as written", () => {
-    expect(argumentsAt("a, [b, c], f(d, e), { g: 1, h: 2 }, `i, j`, 'k, )')", 0)).toEqual([
-      "a",
-      "[b, c]",
-      "f(d, e)",
-      "{ g: 1, h: 2 }",
-      "`i, j`",
-      "'k, )'",
-    ]);
-    expect(argumentsAt("a) + b, c", 0)).toEqual(["a"]);
-    expect(constantIn("const A = [1, 2];\nconst B = f(3, 4);\n", "B")).toBe("f(3, 4)");
-    expect(constantIn("const A: Keyframe[] = [{ x: 1 }];\n", "A")).toBe("[{ x: 1 }]");
-    expect(constantIn("const AB = 1;\n", "A")).toBeUndefined();
   });
 
   // A frame loop writes text through writeText, which leaves the same words alone: site/dom.ts is its one home.
@@ -568,11 +402,11 @@ describe("site", () => {
     leaving(
       {
         classList: {
-          add: (...names: string[]) => {
+          add: (...names) => {
             for (const one of names) classes.add(one);
           },
         },
-        setAttribute: (key: string, value: string) => {
+        setAttribute: (key, value) => {
           attributes.set(key, value);
         },
       },
@@ -676,7 +510,7 @@ describe("site metadata", () => {
     for (const page of homes) {
       const json =
         page.html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1] ?? "";
-      expect(JSON.parse(json)).toMatchObject({
+      expect(parseJson(json)).toMatchObject({
         "@type": "SoftwareApplication",
         name: "Menisk",
         operatingSystem: "macOS, Linux",
@@ -730,7 +564,7 @@ describe("the measured commands", () => {
 
   // What the page says of the measured facts takes every count and share it states; none is written in a text.
   test("the texts of the measured facts take every count and share they say", () => {
-    for (const language of SPOKEN) {
+    for (const language of LANGUAGE_CODES) {
       const { memory, footer } = wordsIn(language);
       const said = memory.title("<big>", "<all>", "<share>");
       for (const part of ["<big>", "<all>", "<share>"])
@@ -743,7 +577,7 @@ describe("the measured commands", () => {
   });
 
   test("the page says the measured facts as the formatters of its language write them", () => {
-    for (const language of SPOKEN) {
+    for (const language of LANGUAGE_CODES) {
       const words = wordsIn(language);
       const { count, figure, fraction, percent } = words;
       expect(memoryTitle(words)).toBe(
@@ -766,7 +600,7 @@ describe("the measured commands", () => {
 });
 
 describe("a share in words", () => {
-  for (const language of SPOKEN)
+  for (const language of LANGUAGE_CODES)
     test(`is the nearest simple fraction within the tolerance, else a percentage (${language})`, () => {
       const words = wordsIn(language);
       for (const { name, part } of FRACTIONS) {
@@ -782,7 +616,7 @@ describe("a share in words", () => {
 });
 
 describe("a count in a sentence", () => {
-  for (const language of SPOKEN)
+  for (const language of LANGUAGE_CODES)
     test(`is in words up to the limit, in figures above it (${language})`, () => {
       const { count, figure } = wordsIn(language);
       for (let amount = 0; amount <= IN_WORDS_UP_TO; amount++)

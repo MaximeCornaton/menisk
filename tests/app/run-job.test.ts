@@ -1,12 +1,10 @@
 import { expect, test } from "bun:test";
 import { remembered } from "../../src/app/run-job.ts";
 
-const job = { task: "t", session: 5, class: "tests", queuedAt: 1000 } as Parameters<
+const job = { task: "t", session: 5, class: "tests", queuedAt: 1000 } satisfies Parameters<
   typeof remembered
 >[0];
-const turn = { outcome: "started", id: 1, lane: "large", cost: 2, startedAt: 4000 } as Parameters<
-  typeof remembered
->[1];
+const turn = { lane: "large", cost: 2, startedAt: 4000 } satisfies Parameters<typeof remembered>[1];
 
 test("the row of a job that ended: its lane, its waits and its estimate come from its turn", () => {
   const result = { end: "exited", exitCode: 0, peak: 1.5 } as const;

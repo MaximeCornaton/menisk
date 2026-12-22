@@ -1,4 +1,8 @@
+import { LIGHT, SMALL_AT_MOST } from "../../../src/domain/machine.ts";
+import { wordsIn } from "../words.ts";
 import type { Doc } from "./types.ts";
+
+const { gigabytes } = wordsIn("en");
 
 export const architecture: Doc = {
   title: "Architecture",
@@ -88,7 +92,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "No daemon",
-              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `admit(waiting, running, machine)` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds.",
+              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `serve(waiting, running, machine).starting` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds.",
             },
             {
               hue: "orange",
@@ -145,7 +149,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Small jobs",
-                  text: "They share half of what is left after the large ones, at most one for each core and at least two. One of them needs at most half of that share, never more than 1.5 GB.",
+                  text: `They share half of what is left after the large ones, at most one for each core and at least two at once, if their weight allows it. One of them needs at most half of that share, never more than ${gigabytes(SMALL_AT_MOST)}, never less than the ${gigabytes(LIGHT)} of the lightest command, and never more than the share itself.`,
                 },
                 {
                   term: "Priority",
@@ -361,6 +365,10 @@ export const architecture: Doc = {
                   text: "`https://github.com/.../releases/latest`, or the folder `MENISK_BASE_URL` names (https or file), with a `VERSION` file where GitHub has the redirect: that makes both commands testable offline.",
                 },
                 {
+                  term: "The live screen",
+                  text: "`menisk status --live` is a live screen, asked for and never guessed: input and output are terminals, `TERM` is not `dumb` and `--json` is not given, otherwise it prints once and says why on stderr. It reads the queue with a read-only connection every second (the queue keeps a rollback journal, not WAL, so a reading holds a shared lock for a few milliseconds), stops nothing and frees no place, and `q` or Ctrl-C gives the terminal back and leaves the last picture. If its terminal goes away, it ends. What it shows is drawn by one pure function of the reading (`cli/status-threads.ts`), so the layout can change without touching how the queue is read. `menisk status` alone, a pipe, `--json` and an agent get the same text as before. Why a job waits comes from one rule of the queue, read by the screen and by the wait line of an agent.",
+                },
+                {
                   term: "The notice",
                   text: "`menisk status` ends with a line when a newer version is out (`app/update-notice.ts`). When to ask is one pure function (`isDue`, once in 24 hours, `src/domain/update-check.ts`), and versions are compared by semver in `src/domain/version.ts`. The time and the last answer are one row of `update_check` in `queue.db`, a table of its own created by the first read or write, so an older menisk is not affected. A question that fails counts as asked and keeps the last answer. It waits 1.5 s and any failure is silent.",
                 },
@@ -495,6 +503,10 @@ export const architecture: Doc = {
               term: "`repositoryHas`",
               text: "Optional. Applies only in a repository whose top folder holds this path.",
             },
+            {
+              term: "`folder`",
+              text: "Optional. Applies only inside a repository, in a folder matching this expression. The folder is relative to the top of the repository, with a trailing slash, and empty at the top: `^(apps/web/.*)?$` matches the top and everything under `apps/web`; `^(apps/web/)?$` matches the top and `apps/web` only, not its subfolders. Any repository the command runs in is meant: pair it with `repositoryHas` to name one.",
+            },
             { term: "`cost`", text: "GB, until the command has been measured enough." },
             {
               term: "`timeout`",
@@ -581,6 +593,10 @@ export const architecture: Doc = {
           kind: "facts",
           items: [
             {
+              term: "An old and a new program",
+              text: "An old and a new program that share the queue can disagree on the lane of a job while both run, since each computes the lane from its own rules and limits.",
+            },
+            {
               term: "Jobs in the background",
               text: "A job inside a job that is left in the background outlives the place of its parent, and several inside the same parent are not counted. Memory pressure still holds back new jobs.",
             },
@@ -657,7 +673,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "It runs the rules it shows",
-              text: "The agents of “How it works” and the machine of “Your memory” go through the program’s own `admit` and `capacityOf`: the site imports `src/domain` and nothing else of the program.",
+              text: "The agents of “How it works” and the machine of “Your memory” go through the program’s own `serve` and `capacityOf`: the site imports `src/domain` and nothing else of the program.",
             },
             {
               hue: "orange",

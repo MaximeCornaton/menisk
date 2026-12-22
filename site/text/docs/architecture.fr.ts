@@ -1,4 +1,8 @@
+import { LIGHT, SMALL_AT_MOST } from "../../../src/domain/machine.ts";
+import { wordsIn } from "../words.ts";
 import type { Doc } from "./types.ts";
+
+const { gigabytes } = wordsIn("fr");
 
 export const architecture: Doc = {
   title: "Architecture",
@@ -91,7 +95,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Pas de démon",
-              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `admit(waiting, running, machine)` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes.",
+              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `serve(waiting, running, machine).starting` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes.",
             },
             {
               hue: "orange",
@@ -148,7 +152,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Petits travaux",
-                  text: "Ils se partagent la moitié de ce qui reste après les gros, au plus un par cœur et au moins deux. Chacun demande au plus la moitié de cette part, jamais plus de 1,5 Go.",
+                  text: `Ils se partagent la moitié de ce qui reste après les gros, au plus un par cœur et au moins deux à la fois, si leur poids le permet. Chacun demande au plus la moitié de cette part, jamais plus de ${gigabytes(SMALL_AT_MOST)}, jamais moins des ${gigabytes(LIGHT)} de la commande la plus légère, et jamais plus que la part elle-même.`,
                 },
                 {
                   term: "Priorité",
@@ -364,6 +368,10 @@ export const architecture: Doc = {
                   text: "`https://github.com/.../releases/latest`, ou le dossier que nomme `MENISK_BASE_URL` (https ou file), avec un fichier `VERSION` là où GitHub a la redirection : cela rend les deux commandes testables hors ligne.",
                 },
                 {
+                  term: "L’écran vivant",
+                  text: "`menisk status --live` est un écran vivant, demandé et jamais deviné : l’entrée et la sortie sont des terminaux, `TERM` n’est pas `dumb` et `--json` n’est pas donné, sinon il imprime une fois et dit pourquoi sur stderr. Il lit la file avec une connexion en lecture seule chaque seconde (la file garde un journal de retour arrière, pas WAL, donc une lecture tient un verrou partagé quelques millisecondes), n’arrête rien et ne libère aucune place, et `q` ou Ctrl-C rend le terminal et laisse la dernière image. Si son terminal disparaît, il s’arrête. Ce qu’il montre est dessiné par une seule fonction pure de la lecture (`cli/status-threads.ts`), donc la mise en page peut changer sans toucher à la lecture de la file. `menisk status` seul, un tube, `--json` et un agent reçoivent le même texte qu’avant. Pourquoi un travail attend vient d’une seule règle de la file, lue par l’écran et par la ligne d’attente d’un agent.",
+                },
+                {
                   term: "L’avis",
                   text: "`menisk status` finit par une ligne quand une version plus récente existe (`app/update-notice.ts`). Quand demander est une fonction pure (`isDue`, une fois en 24 heures, `src/domain/update-check.ts`), et les versions sont comparées en semver dans `src/domain/version.ts`. L’heure et la dernière réponse sont une ligne de `update_check` dans `queue.db`, une table à elle créée par la première lecture ou écriture, donc un menisk plus ancien n’est pas touché. Une question qui échoue compte comme posée et garde la dernière réponse. Elle attend 1,5 s et tout échec est silencieux.",
                 },
@@ -501,6 +509,10 @@ export const architecture: Doc = {
               term: "`repositoryHas`",
               text: "Facultatif. S’applique seulement dans un dépôt dont le dossier racine contient ce chemin.",
             },
+            {
+              term: "`folder`",
+              text: "Facultatif. S’applique seulement dans un dépôt, dans un dossier correspondant à cette expression. Le dossier est relatif à la racine du dépôt, avec une barre finale, et vide à la racine : `^(apps/web/.*)?$` correspond à la racine et à tout ce qui est sous `apps/web` ; `^(apps/web/)?$` correspond à la racine et à `apps/web` seulement, pas à ses sous-dossiers. Tout dépôt où la commande s’exécute est visé : associez-le à `repositoryHas` pour en nommer un.",
+            },
             { term: "`cost`", text: "Des Go, tant que la commande n’a pas été assez mesurée." },
             {
               term: "`timeout`",
@@ -587,6 +599,10 @@ export const architecture: Doc = {
           kind: "facts",
           items: [
             {
+              term: "Un ancien et un nouveau programme",
+              text: "Un ancien et un nouveau programme qui partagent la file peuvent différer sur la voie d’un travail tant que les deux tournent, chacun la calculant avec ses propres règles et limites.",
+            },
+            {
               term: "Travaux en arrière-plan",
               text: "Un travail dans un travail laissé en arrière-plan survit à la place de son parent, et plusieurs dans le même parent ne sont pas comptés. La pression mémoire retient quand même les nouveaux travaux.",
             },
@@ -666,7 +682,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Il fait tourner les règles qu’il montre",
-              text: "Les agents de « How it works » et la machine de « Your memory » passent par les vrais `admit` et `capacityOf` du programme : le site importe `src/domain` et rien d’autre du programme.",
+              text: "Les agents de « How it works » et la machine de « Your memory » passent par les vrais `serve` et `capacityOf` du programme : le site importe `src/domain` et rien d’autre du programme.",
             },
             {
               hue: "orange",

@@ -3,7 +3,7 @@ import { LIGHTS, lightNow, shine } from "../light.ts";
 import { menu } from "../menu.ts";
 import { DOCS, pageAt } from "../pages.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
-import { LANGUAGES, type Language, SPOKEN, type Words } from "../text/words.ts";
+import { LANGUAGE_CODES, LANGUAGES, type Language, type Words } from "../text/words.ts";
 import { change } from "../transition.ts";
 import { homeOf } from "./header.ts";
 
@@ -49,14 +49,13 @@ function columns(words: Words): HTMLElement[] {
 
 /** `note` is the line under the brand: what the page says of itself. */
 export function showFooter(words: Words, note: string, speak: (language: Language) => void): void {
-  const languages = SPOKEN;
-  const names = languages.map((language) => LANGUAGES[language]);
+  const names = LANGUAGE_CODES.map((language) => LANGUAGES[language]);
   offer(
     find("languages"),
     names,
-    languages.indexOf(words.language),
+    LANGUAGE_CODES.indexOf(words.language),
     (index) => {
-      const language = languages[index];
+      const language = LANGUAGE_CODES[index];
       if (language && language !== words.language) speak(language);
     },
     (apply, button) => void change("language", apply, { from: button }),

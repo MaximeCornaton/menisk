@@ -26,6 +26,13 @@ before changing anything: it holds the layers, the decisions and their reasons.
 - Nothing is tuned for one Mac: a limit is computed from what macOS says of the machine (memory, cores, pressure).
 - Small files with one job, names that say what things are. A comment gives a reason the code cannot show.
 - No switch, no option nobody asked for, no dead code, no runtime dependency.
+- The type checker is never silenced: no type assertion but `as const`, no `!` or `p!: T` or `let v!: T`, no `any`, no
+  `@ts-ignore`, `@ts-expect-error` or `@ts-nocheck`, no `biome-ignore` of the rules that guard these. Type the code
+  instead. A type argument given to a library that is typed by what it reads (`db.query<Row>` for the schema of the
+  database, `closest<HTMLAnchorElement>` for the page) is a typed boundary, not an assertion. JSON is read by `parseJson`
+  and a list is told by `isList` (both in `src/domain/json.ts`), which say `unknown`; the code narrows it, by a guard or by a reader. Biome enforces this
+  (`biome/no-type-assertion.grit`, `biome/no-untyped-json.grit`, `noNonNullAssertion`, `noExplicitAny`) and
+  `tests/type-checker.test.ts` the comments.
 - A fix that opens a new hole means the design is wrong: change the design.
 - In doubt, Menisk lets the work pass: a bug here must never block an agent.
 

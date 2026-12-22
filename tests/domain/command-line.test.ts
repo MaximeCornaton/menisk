@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { isDirect, namesOnlyFiles, withoutWrappers } from "../../src/domain/command-line.ts";
 
+test.each([
+  "menisk status",
+  "menisk explain -- tsc --noEmit",
+  "menisk history --days 7",
+  "~/.local/bin/menisk status",
+  "/anywhere/menisk tokens",
+])("the hook never sees `%s` as a command to queue, whatever the size of the machine", (line) => {
+  expect(isDirect(line.split(" "))).toBe(false);
+});
+
 describe("isDirect", () => {
   test.each([
     "tsc --noEmit",

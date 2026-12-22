@@ -392,6 +392,11 @@ nav a:focus-visible {
   bottom: calc(100% - 4px);
   width: 100%;
 }
+/* The window of the far wave: as wide as the water, and what passes its edge is cut. */
+.swell-window {
+  width: 100%;
+  overflow: hidden;
+}
 .agents {
   position: relative;
   display: grid;
