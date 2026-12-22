@@ -3,7 +3,9 @@
  * what needs attention, bold is the answer or what you type, dim is what is secondary. The width is the one of
  * the terminal: the prose wraps, a command is cut in the middle, and columns leave in the order a table declares.
  */
-import type { Block, Column, Doc, Fact, Inline, Value } from "./blocks.ts";
+
+import { cellsOf } from "./bar.ts";
+import type { Block, Column, Doc, Fact, Inline, Mark, Step, Value } from "./blocks.ts";
 import { type Context, NUMBERS, text } from "./values.ts";
 import { cells, head, tail } from "./width.ts";
 
@@ -15,6 +17,7 @@ const width = (shown: string) => cells(shown.replaceAll(ANSI, ""));
 const INDENT = 2;
 const GAP = 2;
 const GAP_TEXT = " ".repeat(GAP);
+const INDENT_TEXT = " ".repeat(INDENT);
 /** The room a column that takes what is left keeps, before the other text columns are cut. */
 const FLEX_MIN = 30;
 /** What it keeps when nothing else can give any more. */
@@ -31,6 +34,21 @@ const WHOLE: ReadonlySet<string> = new Set(["state", "id"]);
 const WORD_MIN = 8;
 /** How much of a cut line is kept at its end: the end of a command tells which it is. */
 const TAIL = 0.45;
+/** A bar is never longer than this, and keeps the margin of the other blocks on both sides. */
+const BAR_MAX = 60;
+/** The colour of each job in a bar, in turn: they tell parts apart, and the glyphs do it without colour. */
+const JOB_COLOURS = [35, 34, 95, 94] as const;
+const SMALL_COLOUR = 36;
+/** The heads of the two number columns of the key of a bar, and the space between its columns. */
+const KEY_HEADS = { reserved: "reserved", used: "in use" } as const;
+const KEY_GAP = "   ";
+/** Threads go side by side from this width; below it, each is stacked, the three parts one under the other. */
+const SIDE_FROM = 100;
+/** A title is cut to this in the first column. */
+const TITLE_MAX = 22;
+const BESIDE_GAP = 3;
+/** A column of steps is not squeezed below this: the window then stacks them. */
+const STEP_MIN = 16;
 
 type Table = Extract<Block, { kind: "table" }>;
 type Painter = (shown: string) => string;
@@ -251,6 +269,206 @@ export function renderPerson(doc: Doc, context: Context): string {
     });
   };
 
+  const glyphs = context.unicode
+    ? { jobs: ["█", "▓"], small: "▒", free: "░" }
+    : { jobs: ["#", "="], small: "%", free: "." };
+  const bar = ({ parts, hidden }: Extract<Block, { kind: "bar" }>): string[] => {
+    const room = context.columns - INDENT;
+    const cellsOfParts = cellsOf(
+      parts.map((part) => part.gb),
+      Math.min(BAR_MAX, room - INDENT),
+    );
+    let jobs = 0;
+    const looks = parts.map((part) => {
+      if (part.look === "free") return { glyph: glyphs.free, paint: dim };
+      if (part.look === "small") return { glyph: glyphs.small, paint: paint(SMALL_COLOUR, 39) };
+      const at = jobs++;
+      return {
+        glyph: glyphs.jobs[at % glyphs.jobs.length] ?? "#",
+        paint: paint(JOB_COLOURS[at % JOB_COLOURS.length] ?? 35, 39),
+      };
+    });
+    const drawn = parts.map((_, at) => (looks[at]?.glyph ?? "").repeat(cellsOfParts[at] ?? 0));
+    // The key: one line for each named part, its swatch the glyph of its segment, in the columns reserved and in use.
+    const named = parts.flatMap((part, at) => {
+      const look = looks[at];
+      return part.key && look ? [{ key: part.key, look }] : [];
+    });
+    const reserved = named.map(({ key }) => written(key.reserved));
+    const used = named.map(({ key }) => (key.used ? written(key.used) : ""));
+    const ofs = named.map(({ key }) => (key.of ? `of ${written(key.of)}` : ""));
+    const [reservedWidth, usedWidth, ofWidth] = [
+      Math.max(width(KEY_HEADS.reserved), ...reserved.map(width)),
+      Math.max(width(KEY_HEADS.used), ...used.map(width)),
+      Math.max(0, ...ofs.map(width)),
+    ];
+    // A narrow window drops what explains least, in turn: the share a part belongs to, then the use, and only
+    // then cuts the names.
+    const swatch = INDENT + 2;
+    const longest = Math.max(0, ...named.map(({ key }) => width(key.name)));
+    const after = (used: boolean, of: boolean) =>
+      KEY_GAP.length +
+      reservedWidth +
+      (used ? KEY_GAP.length + usedWidth : 0) +
+      (of ? KEY_GAP.length + ofWidth : 0);
+    const fits = (used: boolean, of: boolean) =>
+      swatch + longest + after(used, of) <= context.columns;
+    const showOf = ofWidth > 0 && fits(true, true);
+    const showUsed = showOf || fits(true, false);
+    const names = Math.min(
+      longest,
+      Math.max(4, context.columns - swatch - after(showUsed, showOf)),
+    );
+    const lines = named.map(({ key, look }, at) => {
+      const tone = look.glyph === glyphs.free ? dim : (shown: string) => shown;
+      return (
+        INDENT_TEXT +
+        look.paint(look.glyph) +
+        " " +
+        look.paint(pad(cut(key.name, names, false), names, false)) +
+        KEY_GAP +
+        tone(pad(reserved[at] ?? "", reservedWidth, true)) +
+        (showUsed && key.used ? KEY_GAP + pad(used[at] ?? "", usedWidth, true) : "") +
+        (showOf && key.of
+          ? KEY_GAP + (key.used ? "" : " ".repeat(usedWidth + KEY_GAP.length)) + dim(ofs[at] ?? "")
+          : "")
+      );
+    });
+    return [
+      INDENT_TEXT + drawn.map((one, at) => looks[at]?.paint(one) ?? one).join(""),
+      ...(lines.length > 0
+        ? [
+            "",
+            INDENT_TEXT +
+              dim(
+                " ".repeat(2 + names) +
+                  KEY_GAP +
+                  pad(KEY_HEADS.reserved, reservedWidth, true) +
+                  (showUsed ? KEY_GAP + pad(KEY_HEADS.used, usedWidth, true) : ""),
+              ),
+            ...lines,
+          ]
+        : []),
+      ...(hidden > 0 ? [`${INDENT_TEXT}${dim(`+${hidden} more`)}`] : []),
+    ];
+  };
+  const text_ = (parts: Inline) =>
+    parts.map((part) => (typeof part === "string" ? part : written(part))).join("");
+
+  const bad = paint(31, 39);
+  const signs: Record<Mark, string> = context.unicode
+    ? {
+        passed: good("✓"),
+        failed: bad("✗"),
+        running: good("●"),
+        waiting: "○",
+        you: warn("!"),
+        more: " ",
+      }
+    : {
+        passed: good("ok"),
+        failed: bad("x "),
+        running: good("* "),
+        waiting: "o ",
+        you: warn("!!"),
+        more: "  ",
+      };
+  /** One step as text without escapes, then painted: the sign, the name in the tone of its part, the facts dim. */
+  const stepText = (step: Step) => step.name + (step.facts.length ? ` ${text_(step.facts)}` : "");
+  const stepWidth = (step: Step) => markWidth + 1 + cells(stepText(step));
+  const stepShown = (step: Step, room: number, tone: Painter): string => {
+    const sign = `${signs[step.mark]} `;
+    const left = Math.max(WORD_MIN, room - markWidth - 1);
+    const facts = step.facts.length ? ` ${text_(step.facts)}` : "";
+    const nameTone = step.mark === "you" ? warn : tone;
+    if (cells(step.name) + cells(facts) <= left)
+      return sign + nameTone(step.name) + (facts ? dim(facts) : "");
+    // Too long: the facts keep their room as far as the name can still be read, else the whole line is cut.
+    const nameRoom = left - cells(facts);
+    if (facts && nameRoom >= TEXT_COMFORT)
+      return sign + nameTone(cut(step.name, nameRoom, false)) + dim(facts);
+    return sign + nameTone(cut(step.name + facts, left, false));
+  };
+  const same = (parts: readonly Step[]) => Math.max(0, ...parts.map(stepWidth));
+
+  const threads = doc.flatMap((block) => (block.kind === "thread" ? [block] : []));
+  type Thread = (typeof threads)[number];
+  const PARTS = ["done", "now", "next"] as const;
+  const tones: Record<(typeof PARTS)[number], Painter> = {
+    done: dim,
+    now: bold,
+    next: (shown) => shown,
+  };
+  const titleOf = (one: Thread, room: number) => {
+    const shown = cut(written(one.title), room, false);
+    return one.title.t === "session" && !one.title.name ? dim(shown) : bold(shown);
+  };
+  /** The widths of title, done, now, next when the window holds them side by side, or undefined when it does not. */
+  const beside = (): number[] | undefined => {
+    if (context.columns < SIDE_FROM) return undefined;
+    const title = Math.min(
+      TITLE_MAX,
+      Math.max(0, ...threads.map((one) => cells(written(one.title)))),
+    );
+    const parts = PARTS.map((part) =>
+      Math.max(cells(part), same(threads.flatMap((one) => one[part]))),
+    );
+    const widths = [title, ...parts];
+    const avail = context.columns - BESIDE_GAP * (widths.length - 1);
+    while (widths.reduce((sum, one) => sum + one, 0) > avail) {
+      let widest = 1;
+      for (let at = 2; at < widths.length; at++)
+        if ((widths[at] ?? 0) > (widths[widest] ?? 0)) widest = at;
+      if ((widths[widest] ?? 0) <= STEP_MIN) return undefined;
+      widths[widest] = (widths[widest] ?? 0) - 1;
+    }
+    return widths;
+  };
+  const side = beside();
+  const thread = (one: Thread, first: boolean): string[] => {
+    if (!side) {
+      const labels = Math.max(...PARTS.map((part) => part.length));
+      const hang = INDENT + labels + GAP;
+      return [
+        titleOf(one, context.columns),
+        ...PARTS.flatMap((part) =>
+          one[part].map(
+            (step, at) =>
+              INDENT_TEXT +
+              (at === 0 ? dim(part.padEnd(labels)) : " ".repeat(labels)) +
+              GAP_TEXT +
+              stepShown(step, context.columns - hang, tones[part]),
+          ),
+        ),
+      ];
+    }
+    const [titleRoom = 0, ...rooms] = side;
+    const height = Math.max(1, ...PARTS.map((part) => one[part].length));
+    const heads = first
+      ? [
+          " ".repeat(titleRoom + BESIDE_GAP) +
+            PARTS.map((part, at) => pad(dim(part), rooms[at] ?? 0, false))
+              .join(" ".repeat(BESIDE_GAP))
+              .trimEnd(),
+        ]
+      : [];
+    return [
+      ...heads,
+      ...Array.from({ length: height }, (_, row) => {
+        const cellsOfRow = PARTS.map((part, at) => {
+          const step = one[part][row];
+          return pad(
+            step ? stepShown(step, rooms[at] ?? 0, tones[part]) : "",
+            rooms[at] ?? 0,
+            false,
+          );
+        });
+        const title = row === 0 ? titleOf(one, titleRoom) : "";
+        return [pad(title, titleRoom, false), ...cellsOfRow].join(" ".repeat(BESIDE_GAP)).trimEnd();
+      }),
+    ];
+  };
+
   const lines: string[] = [];
   doc.forEach((block, at) => {
     const before = doc[at - 1];
@@ -262,7 +480,11 @@ export function renderPerson(doc: Doc, context: Context): string {
         lines.push(...wrap(block.text, 0, 0, block.tone === "good" ? good : bold));
         break;
       case "section": {
-        const [first = "", ...rest] = wrap(block.aside, width(block.title) + GAP, GAP, dim);
+        // A title that leaves no room for a word of its aside keeps the whole aside for the lines below.
+        const crowded = context.columns - width(block.title) - GAP < WORD_MIN;
+        const [first = "", ...rest] = crowded
+          ? ["", ...wrap(block.aside, GAP, GAP, dim)]
+          : wrap(block.aside, width(block.title) + GAP, GAP, dim);
         lines.push(
           `${bold(block.title)}${first ? GAP_TEXT + first : ""}`,
           ...rest.map((line) => GAP_TEXT + line),
@@ -274,6 +496,12 @@ export function renderPerson(doc: Doc, context: Context): string {
         break;
       case "table":
         lines.push(...table(block));
+        break;
+      case "bar":
+        lines.push(...bar(block));
+        break;
+      case "thread":
+        lines.push(...thread(block, block === threads[0]));
         break;
       case "note":
       case "legend":

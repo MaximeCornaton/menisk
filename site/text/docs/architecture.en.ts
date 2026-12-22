@@ -92,7 +92,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "No daemon",
-              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `admit(waiting, running, machine)` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds.",
+              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `serve(waiting, running, machine).starting` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds.",
             },
             {
               hue: "orange",
@@ -363,6 +363,10 @@ export const architecture: Doc = {
                 {
                   term: "The release",
                   text: "`https://github.com/.../releases/latest`, or the folder `MENISK_BASE_URL` names (https or file), with a `VERSION` file where GitHub has the redirect: that makes both commands testable offline.",
+                },
+                {
+                  term: "The live screen",
+                  text: "`menisk status --live` is a live screen, asked for and never guessed: input and output are terminals, `TERM` is not `dumb` and `--json` is not given, otherwise it prints once and says why on stderr. It reads the queue with a read-only connection every second (the queue keeps a rollback journal, not WAL, so a reading holds a shared lock for a few milliseconds), stops nothing and frees no place, and `q` or Ctrl-C gives the terminal back and leaves the last picture. If its terminal goes away, it ends. What it shows is drawn by one pure function of the reading (`cli/status-threads.ts`), so the layout can change without touching how the queue is read. `menisk status` alone, a pipe, `--json` and an agent get the same text as before. Why a job waits comes from one rule of the queue, read by the screen and by the wait line of an agent.",
                 },
                 {
                   term: "The notice",
@@ -665,7 +669,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "It runs the rules it shows",
-              text: "The agents of “How it works” and the machine of “Your memory” go through the program’s own `admit` and `capacityOf`: the site imports `src/domain` and nothing else of the program.",
+              text: "The agents of “How it works” and the machine of “Your memory” go through the program’s own `serve` and `capacityOf`: the site imports `src/domain` and nothing else of the program.",
             },
             {
               hue: "orange",

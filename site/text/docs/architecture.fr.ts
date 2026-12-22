@@ -95,7 +95,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Pas de démon",
-              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `admit(waiting, running, machine)` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes.",
+              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `serve(waiting, running, machine).starting` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes.",
             },
             {
               hue: "orange",
@@ -366,6 +366,10 @@ export const architecture: Doc = {
                 {
                   term: "La version",
                   text: "`https://github.com/.../releases/latest`, ou le dossier que nomme `MENISK_BASE_URL` (https ou file), avec un fichier `VERSION` là où GitHub a la redirection : cela rend les deux commandes testables hors ligne.",
+                },
+                {
+                  term: "L’écran vivant",
+                  text: "`menisk status --live` est un écran vivant, demandé et jamais deviné : l’entrée et la sortie sont des terminaux, `TERM` n’est pas `dumb` et `--json` n’est pas donné, sinon il imprime une fois et dit pourquoi sur stderr. Il lit la file avec une connexion en lecture seule chaque seconde (la file garde un journal de retour arrière, pas WAL, donc une lecture tient un verrou partagé quelques millisecondes), n’arrête rien et ne libère aucune place, et `q` ou Ctrl-C rend le terminal et laisse la dernière image. Si son terminal disparaît, il s’arrête. Ce qu’il montre est dessiné par une seule fonction pure de la lecture (`cli/status-threads.ts`), donc la mise en page peut changer sans toucher à la lecture de la file. `menisk status` seul, un tube, `--json` et un agent reçoivent le même texte qu’avant. Pourquoi un travail attend vient d’une seule règle de la file, lue par l’écran et par la ligne d’attente d’un agent.",
                 },
                 {
                   term: "L’avis",
@@ -674,7 +678,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Il fait tourner les règles qu’il montre",
-              text: "Les agents de « How it works » et la machine de « Your memory » passent par les vrais `admit` et `capacityOf` du programme : le site importe `src/domain` et rien d’autre du programme.",
+              text: "Les agents de « How it works » et la machine de « Your memory » passent par les vrais `serve` et `capacityOf` du programme : le site importe `src/domain` et rien d’autre du programme.",
             },
             {
               hue: "orange",

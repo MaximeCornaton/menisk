@@ -1,21 +1,21 @@
 import type { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
 import type { Container } from "../domain/container.ts";
 import { REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
-import { type Finished, HISTORY_LIFE, USUAL_RUNS, usual } from "../domain/history.ts";
+import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane } from "../domain/queue.ts";
 import {
   asUnsupported,
+  emptyDatabase,
   fileIdOf,
   isBusy,
   isDeleted,
+  lostQueue,
   openDatabase,
   readDatabase,
-  refuseUnwritable,
 } from "./database.ts";
-import { Busy, NoAnswer } from "./no-answer.ts";
+import { Busy } from "./no-answer.ts";
 
 const SCHEMA = `
   create table if not exists job (
@@ -71,6 +71,7 @@ const HISTORY = `
   create table if not exists history_session (
     id integer primary key, session integer not null
   ) strict;
+  create index if not exists history_session_session on history_session (session, id);
 `;
 
 /**
@@ -173,21 +174,50 @@ function containerOf({ kind, value }: ContainerRow): Container | null {
   return { kind, id: Number(value.slice(0, at)), born: value.slice(at + 1) };
 }
 
+/** A job of a session that ended and was run (not one a pass answered), for a person who looks. */
+export interface FinishedStep {
+  class: string;
+  outcome: Outcome;
+  /** Milliseconds of run time, null when not known. */
+  ran: number | null;
+  /** Epoch milliseconds when it ended. */
+  at: number;
+}
+
 /** The state of the queue: the jobs that live now, and what past ones taught. */
 export class QueueStore {
   readonly #path: string;
+  readonly #readOnly: boolean;
+  readonly #wait: number;
   #opened: Database | undefined;
   #file: string | undefined;
 
-  constructor(path: string) {
+  constructor(path: string, { readOnly = false, wait = 0 } = {}) {
     this.#path = path;
+    this.#readOnly = readOnly;
+    this.#wait = wait;
+  }
+
+  /**
+   * A store that only reads, for a screen that looks every second: it creates nothing, a missing queue is an empty
+   * one (see `readerOf`), and its transactions are deferred. The queue keeps its journal in a file (not WAL), so a reading holds a shared lock for the
+   * milliseconds it lasts, which a writer waits for, and it waits at most `wait` milliseconds for a writer.
+   * Only the methods that read may be called on it.
+   */
+  static reading(path: string, wait: number): QueueStore {
+    return new QueueStore(path, { readOnly: true, wait });
   }
 
   /** Opened by the first transaction, which says when the database is busy. */
   get #db(): Database {
     if (!this.#opened) {
-      this.#opened = openDatabase(this.#path, SCHEMA);
-      this.#file = fileIdOf(this.#path);
+      if (this.#readOnly) {
+        const { db, file } = readerOf(this.#path, this.#wait);
+        [this.#opened, this.#file] = [db, file];
+      } else {
+        this.#opened = openDatabase(this.#path, SCHEMA);
+        this.#file = fileIdOf(this.#path);
+      }
     }
     return this.#opened;
   }
@@ -197,19 +227,29 @@ export class QueueStore {
    * the next transaction opens a new one.
    */
   transaction<T>(work: () => T): T {
-    if (this.#opened && fileIdOf(this.#path) !== this.#file) this.#lost();
+    // A reader has no queue to lose: the file it read is another one, or none, and it reads what lies there now.
+    if (this.#opened && fileIdOf(this.#path) !== this.#file) {
+      if (!this.#readOnly) this.#lost();
+      this.close();
+    }
     try {
-      return this.#db.transaction(work).exclusive();
+      const transaction = this.#db.transaction(work);
+      return this.#readOnly ? transaction.deferred() : transaction.exclusive();
     } catch (error) {
       if (isBusy(error)) throw new Busy("the queue is busy", { cause: error });
-      if (!isDeleted(error)) throw asUnsupported(error);
-      return this.#lost(error);
+      if (isDeleted(error)) this.#lost(error);
+      throw asUnsupported(error);
     }
   }
 
+  /**
+   * The file this store opened is gone: said, and the next transaction opens what lies there. A writer's work is
+   * lost with it; a reader asks again at its next reading (the screen keeps its last picture until then), so no
+   * reading ever retries itself.
+   */
   #lost(cause?: unknown): never {
     this.close();
-    throw new NoAnswer("the queue was deleted", { cause });
+    throw lostQueue(cause);
   }
 
   add(job: NewJob): number {
@@ -415,6 +455,36 @@ export class QueueStore {
       .all(since);
   }
 
+  /**
+   * Inside a transaction, reads only (history is made by the first job that ends, and this makes no table): for
+   * each session, the jobs it ran that ended since `since`, newest first, at most `most` of them.
+   */
+  finishedSteps(since: number, most: number): Map<number, FinishedStep[]> {
+    const made = this.#db
+      .query("select 1 from sqlite_master where type = 'table' and name = 'history_session'")
+      .get();
+    const steps = new Map<number, FinishedStep[]>();
+    if (made === null) return steps;
+    // The sessions of the rows from the first one of the window on, then for each the newest `most` of its own,
+    // newest first: the index of `history_session` ends each walk after `most` rows, so no step is numbered to
+    // be left out, and none is joined to find who it belongs to.
+    const sessions = this.#db
+      .query<{ session: number }, [number]>(
+        `select distinct session from history_session
+         where id >= (select min(id) from history where at >= ?1)`,
+      )
+      .all(since);
+    const newest = this.#db.query<FinishedStep, [number, number, number]>(
+      `select h.class, h.outcome, h.ran, h.at from history_session s join history h on h.id = s.id
+       where s.session = ?1 and h.outcome != 'kept' and h.at >= ?2 order by s.id desc limit ?3`,
+    );
+    for (const { session } of sessions) {
+      const own = newest.all(session, since, most);
+      if (own.length > 0) steps.set(session, own);
+    }
+    return steps;
+  }
+
   /** Inside a transaction. Reads only: a store that never asked has no table, and this does not make one. */
   updateCheck(): UpdateCheck | undefined {
     const made = this.#db
@@ -478,19 +548,36 @@ export class QueueStore {
  * is a file with no `run` table (empty, or made by something else): the first `menisk run` makes it.
  */
 export function readRuns(path: string, task: string, wait: number): Run[] {
-  if (!existsSync(path)) {
-    refuseUnwritable(path);
-    return [];
-  }
-  const db = readDatabase(path, wait);
+  return pastRunsOf(readerOf(path, wait).db, task);
+}
+
+/** What `readRuns` reads, in a database opened for it and closed after: the file may be deleted while it is read. */
+export function pastRunsOf(
+  db: Database,
+  task: string,
+  /** How the runs are read, so that what a system says of a deleted file can be said to it on any system. */
+  readFrom: typeof storedRunsOf = storedRunsOf,
+): Run[] {
   try {
-    return hasRuns(db) ? runsIn(db, task) : [];
+    return readFrom(db, task);
   } catch (error) {
     if (isBusy(error)) throw new Busy("the queue is busy, try again in a moment", { cause: error });
+    if (isDeleted(error)) throw lostQueue(error);
     throw asUnsupported(error);
   } finally {
     db.close();
   }
+}
+
+/**
+ * The one way every reader opens the queue: to read only, and no queue is an empty queue (a new machine, where
+ * nothing has run yet, a queue deleted since, or one whose schema is not made yet). A reader never makes the file:
+ * the first `menisk run` does, and the next reading finds it. `file` is the one that was opened, none for the
+ * empty queue: a reader whose file is another one reads what lies there now.
+ */
+function readerOf(path: string, wait: number): { db: Database; file: string | undefined } {
+  const db = readDatabase(path, wait);
+  return db ? { db, file: fileIdOf(path) } : { db: emptyDatabase(SCHEMA), file: undefined };
 }
 
 /** The table is the fact asked for, not an error read for what it says. */
@@ -498,6 +585,10 @@ function hasRuns(db: Database): boolean {
   return (
     db.query("select 1 from sqlite_master where type = 'table' and name = 'run'").get() !== null
   );
+}
+
+function storedRunsOf(db: Database, task: string): Run[] {
+  return hasRuns(db) ? runsIn(db, task) : [];
 }
 
 function runsIn(db: Database, task: string): Run[] {

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type Capacity, capacityOf, type Hardware } from "../../src/domain/machine.ts";
 import {
-  admit,
   inLane,
   inOrder,
   isTurnOfSession,
@@ -9,6 +8,7 @@ import {
   laneOf,
   type Machine,
   type Pressure,
+  serve,
   type WaitingJob,
 } from "../../src/domain/queue.ts";
 
@@ -42,7 +42,7 @@ const small = (id: number, given: Partial<WaitingJob> = {}) => job(id, { cost: 0
 const ids = (jobs: readonly Job[]) => jobs.map((one) => one.id);
 const MACHINE: Machine = { capacity: CAPACITY, pressure: "normal" };
 const admitted = (waiting: WaitingJob[], running: Job[], machine = MACHINE) =>
-  ids(admit(waiting, running, machine));
+  ids(serve(waiting, running, machine).starting);
 
 describe("inOrder", () => {
   test("the oldest first", () => {
@@ -102,7 +102,7 @@ test("the lane follows from the memory a job needs", () => {
   expect(lanes).toEqual(["small", "small", "large", "large"]);
 });
 
-describe("admit", () => {
+describe("serve", () => {
   test("nothing waits, nothing starts", () => {
     expect(admitted([], [])).toEqual([]);
   });
@@ -231,7 +231,7 @@ describe("the turn of a session", () => {
       const jobs = Array.from({ length: 2 + pick(6) }, (_, n) => some(n, n));
       const arrival = some(jobs.length, NOW + 1);
       const waiting = jobs.map((one) => ({ ...one, servedAt: served.get(one.session) ?? null }));
-      const others = admit(waiting, [], MACHINE).slice(1);
+      const others = serve(waiting, [], MACHINE).starting.slice(1);
       const starts = others[pick(others.length || 1)];
       if (!starts) continue;
       const after = isTurnOfSession(starts, waiting)
@@ -295,7 +295,7 @@ describe("nobody waits for ever", () => {
       running = running.filter((one) => one.ends > turn);
       // All those that may start do within the turn, the last of them first.
       for (;;) {
-        const next = admit(waiting.map(known), running, { capacity, pressure }).at(-1);
+        const next = serve(waiting.map(known), running, { capacity, pressure }).starting.at(-1);
         if (!next) break;
         if (next.id === last) return turn;
         if (isTurnOfSession(next, waiting.map(known))) {

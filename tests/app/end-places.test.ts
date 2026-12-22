@@ -6,6 +6,7 @@ import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, thisProcess } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { freePlaces, stopLeftBehind, watchContainers } from "../../src/app/end-places.ts";
+import { seenView } from "../../src/app/queue-status.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
 import { until } from "../until.ts";
 
@@ -140,7 +141,7 @@ describe("a job with a container", () => {
     const unreadable = () => {
       throw new NoAnswer("not told");
     };
-    expect([...(await watchContainers(store, unreadable)).entries()]).toEqual([[id, true]]);
+    expect([...(await watchContainers(store, unreadable)).entries()]).toEqual([[id, "unread"]]);
   });
 
   test("holds its place while it has members, even without the process that watched it", async () => {
@@ -157,10 +158,10 @@ describe("a job with a container", () => {
 
   test("ends when its members are gone, or when what holds it has waited for long enough", async () => {
     const id = withContainer(70_000);
-    freePlaces(store, new Map([[id, false]]));
+    freePlaces(store, new Map([[id, "empty" as const]]));
     expect(store.jobs()).toEqual([]);
     withContainer(120_000);
-    freePlaces(store, new Map([[2, true]]));
+    freePlaces(store, new Map([[2, "holds" as const]]));
     expect(store.jobs()).toEqual([]);
   });
 
@@ -242,5 +243,18 @@ describe("a job with a container", () => {
     await watchContainers(store, unreadable, async (one) => void stopped.push(one.id), PATIENCE);
     expect(stopped).toEqual([]);
     expect(lives()).toBe(true);
+  });
+
+  test("is abandoned when its members were read and its limit and last wait have passed, never when unread", () => {
+    const id = withContainer(120_000);
+    const holds = () => [1];
+    const unread = () => {
+      throw new NoAnswer("not told");
+    };
+    const seen = (members: typeof holds) => seenView(store, members).stranded;
+    expect([...seen(holds).values()]).toEqual(["abandoned"]);
+    expect(seen(unread).size).toBe(0);
+    expect(seen(() => []).size).toBe(0);
+    expect(store.jobs().map((one) => one.id)).toEqual([id]);
   });
 });

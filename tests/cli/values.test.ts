@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { Place } from "../../src/app/wait-for-turn.ts";
 import { v } from "../../src/cli/terminal/blocks.ts";
 import { forAgent } from "../../src/cli/terminal/terminal.ts";
 import { duration, money, percent, size } from "../../src/cli/terminal/values.ts";
@@ -44,11 +45,23 @@ describe("the one home of every unit", () => {
 });
 
 describe("the line an agent reads while its command waits", () => {
-  test("is one short line, and says the machine is short only when it is", () => {
-    const place = { place: 1, of: 3, lane: "large", cost: 4, short: false } as const;
+  test("is one short line, and says what stops the lane only when something does", () => {
+    const place = { place: 1, of: 3, lane: "large", cost: 4, reason: undefined } as const;
     expect(waitLine(place)).toBe("waiting, place 1 of 3 in the large jobs, needs about 4.0GB");
-    expect(waitLine({ ...place, short: true })).toBe(
-      "waiting, place 1 of 3 in the large jobs, needs about 4.0GB, the machine is short of memory",
+    const say = (reason: Place["reason"]) => waitLine({ ...place, reason });
+    expect(say({ why: "short of memory" })).toBe(
+      "waiting, place 1 of 3 in the large jobs, needs about 4.0GB, the machine is short of memory: large jobs run one at a time",
     );
+    expect(say({ why: "out of memory" })).toContain(
+      ", the machine is out of memory: a job starts only when none runs",
+    );
+    expect(say({ why: "alone", big: "itself" })).toContain(
+      ", this job needs more than its lane holds: it waits for the lane to be empty",
+    );
+    expect(say({ why: "alone", big: "another" })).toContain(
+      ", a job in this lane needs more than it holds: this one waits for it to end",
+    );
+    expect(say({ why: "at once", jobs: 3 })).toContain(", 3 jobs already run at once in this lane");
+    expect(say({ why: "memory", gb: 2 })).toContain(", this lane lacks 2.0GB for the first one");
   });
 });

@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   type NewJob,
+  pastRunsOf,
   QueueStore,
   type Remembered,
   readRuns,
@@ -209,6 +210,42 @@ describe("history", () => {
     rmSync(join(file, ".."), { recursive: true });
   });
 
+  test("tells what a session ended lately: newest first, as many as asked, what was run only", () => {
+    store.remember(ended({ class: "a", ran: 1 }), 1000);
+    store.remember(ended({ class: "b", outcome: "kept", ran: null, peak: null }), 2000);
+    store.remember(ended({ class: "c", outcome: "failed", ran: 3 }), 3000);
+    store.remember(ended({ class: "d", session: 8, ran: 4 }), 4000);
+    store.remember(ended({ class: "e", ran: 5 }), 5000);
+    const steps = store.finishedSteps(0, 2);
+    expect(steps.get(100)?.map((one) => one.class)).toEqual(["e", "c"]);
+    expect(steps.get(8)).toEqual([{ class: "d", outcome: "passed", ran: 4, at: 4000 }]);
+    expect(
+      store
+        .finishedSteps(3000, 9)
+        .get(100)
+        ?.map((one) => one.class),
+    ).toEqual(["e", "c"]);
+  });
+
+  test("a queue where no job ever ended has no steps, and a reader makes no table to say so", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const made = new QueueStore(file);
+    made.transaction(() => made.jobs());
+    made.close();
+    const tables = () =>
+      new Database(file, { readonly: true })
+        .query<{ name: string }, []>("select name from sqlite_master where type = 'table'")
+        .all()
+        .map((one) => one.name);
+    expect(tables()).not.toContain("history_session");
+    const reader = QueueStore.reading(file, 100);
+    expect(reader.transaction(() => reader.finishedSteps(0, 9)).size).toBe(0);
+    reader.close();
+    expect(tables()).not.toContain("history_session");
+    rmSync(folder, { recursive: true });
+  });
+
   test("forgets what is older than a week, and only that", () => {
     store.remember(ended({ class: "old" }), 1000);
     store.remember(ended({ class: "week" }), 1000 + 7 * DAY - 1);
@@ -283,4 +320,130 @@ describe("the container of a job", () => {
     store.forgetOrphanContainers();
     expect(store.containers().map((one) => one.jobId)).toEqual([kept]);
   });
+});
+
+describe("a store that only reads", () => {
+  test("reads what another wrote, and changes nothing in the file", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const writer = new QueueStore(file);
+    const id = writer.add(job());
+    writer.start(id, 3, 20);
+    writer.remember(
+      {
+        task: "run tests here",
+        session: 100,
+        class: "tests",
+        lane: "small",
+        outcome: "passed",
+        waited: 1,
+        ran: 9,
+        peak: 0.4,
+        estimate: 0.5,
+      },
+      1000,
+    );
+    writer.close();
+    const before = readFileSync(file);
+    const reader = QueueStore.reading(file, 100);
+    expect(reader.transaction(() => reader.running())).toMatchObject([{ id, cost: 3 }]);
+    expect(reader.transaction(() => reader.finishedSteps(0, 5).get(100))).toHaveLength(1);
+    expect(() => reader.transaction(() => reader.add(job()))).toThrow();
+    reader.close();
+    expect(readFileSync(file).equals(before)).toBe(true);
+    // The check can see a change: a writer's job changes the same bytes.
+    const again = new QueueStore(file);
+    again.add(job());
+    again.close();
+    expect(readFileSync(file).equals(before)).toBe(false);
+    rmSync(folder, { recursive: true });
+  });
+
+  test("no queue file is an empty queue: nothing is made, and the queue is picked up when it appears", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const reader = QueueStore.reading(file, 100);
+    expect(reader.transaction(() => reader.running())).toEqual([]);
+    expect(reader.transaction(() => reader.waiting())).toEqual([]);
+    expect(reader.transaction(() => reader.finishedSteps(0, 5)).size).toBe(0);
+    expect(existsSync(file)).toBe(false);
+    const writer = new QueueStore(file);
+    const id = writer.add(job());
+    writer.close();
+    expect(reader.transaction(() => reader.waiting()).map((one) => one.id)).toEqual([id]);
+    reader.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a queue deleted while it is read is an empty one, and read again once it is made", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const writer = new QueueStore(file);
+    writer.add(job());
+    writer.close();
+    const reader = QueueStore.reading(file, 100);
+    expect(reader.transaction(() => reader.waiting())).toHaveLength(1);
+    rmSync(file);
+    expect(reader.transaction(() => reader.waiting())).toEqual([]);
+    expect(existsSync(file)).toBe(false);
+    const made = new QueueStore(file);
+    made.add(job());
+    made.close();
+    expect(reader.transaction(() => reader.waiting())).toHaveLength(1);
+    reader.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a file with no schema yet is an empty queue, read again once the schema is made", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    writeFileSync(file, "");
+    const reader = QueueStore.reading(file, 100);
+    expect(reader.transaction(() => reader.waiting())).toEqual([]);
+    const writer = new QueueStore(file);
+    const id = writer.add(job());
+    writer.close();
+    expect(reader.transaction(() => reader.waiting()).map((one) => one.id)).toEqual([id]);
+    reader.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a queue deleted during a reading is read once: a reader that is told asks again at its next reading", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const writer = new QueueStore(file);
+    writer.add(job());
+    writer.close();
+    const reader = QueueStore.reading(file, 100);
+    let reads = 0;
+    const deleting = () => {
+      reads++;
+      rmSync(file, { force: true });
+      return reader.waiting();
+    };
+    // Where the system tells a reader at once the reading is no answer, where it does not the reading is whole.
+    try {
+      expect(reader.transaction(deleting)).toHaveLength(1);
+    } catch (error) {
+      expect(error).toBeInstanceOf(NoAnswer);
+    }
+    expect(reads).toBe(1);
+    expect(reader.transaction(() => reader.waiting())).toEqual([]);
+    reader.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test.each(["SQLITE_IOERR_VNODE", "SQLITE_READONLY_DBMOVED"])(
+    "the past runs of a queue deleted while they are read (%s) are no answer, never an unusable queue",
+    (code) => {
+      const db = new Database(":memory:");
+      // What each system says of a deleted file, said on every one: macOS and Linux do not say the same of a real one.
+      const deleted = () => {
+        throw Object.assign(new Error("the file is gone"), { code });
+      };
+      expect(() => pastRunsOf(db, "tests", deleted)).toThrow(NoAnswer);
+      // The database is closed whatever the reading did.
+      expect(() => db.query("select 1")).toThrow();
+    },
+  );
 });

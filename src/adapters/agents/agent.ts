@@ -7,6 +7,15 @@ export interface Question {
   cwd: string;
 }
 
+/** What an agent says of one of its sessions, for the process that wrote it. Every part may be missing. */
+export interface SessionFacts {
+  pid: number;
+  /** What the person or the agent called it. */
+  name?: string;
+  /** What it is doing: `working`, or `waits` for the person. Absent when it says nothing, or something not known. */
+  state?: { is: "working" | "waits"; since: number };
+}
+
 /**
  * A coding agent that runs a command before it uses a tool, and lets that command refuse it with a reason.
  * One file of this folder holds everything about one agent; nothing outside the folder names an agent.
@@ -27,12 +36,8 @@ export interface Agent {
   hooksOff?: (settings: Settings) => string | undefined;
   /** The variable in which it gives its own pid to its commands, when it does. */
   pidVariable?: string;
-  /**
-   * The name its person gave the session of this pid, or the agent gave it, when the agent keeps one. Not a
-   * documented contract of the agent: it tolerates every absence and never fails or waits. A name is given only
-   * for a process shown to be the one that wrote it.
-   */
-  sessionName?: (pid: number) => Promise<string | undefined>;
+  /** The sessions it says are open and whose process is shown to be the one that wrote them. Never fails or waits. */
+  sessions?: () => Promise<SessionFacts[]>;
   /** The program of its process, as the system names the file; from the documentation or the binary name. */
   processes: RegExp;
   /** Reads what the agent sends to the hook; undefined when this is not what this agent sends. */

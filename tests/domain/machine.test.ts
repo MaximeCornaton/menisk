@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { ruleFor } from "../../src/domain/classify.ts";
 import { DEFAULT_RULES } from "../../src/domain/default-rules.ts";
 import { capacityOf, LIGHT } from "../../src/domain/machine.ts";
-import { admit, laneOf } from "../../src/domain/queue.ts";
+import { laneOf, serve } from "../../src/domain/queue.ts";
 
 /** Memory, cores; then GB for large jobs, how many, GB for small ones, GB of one at most, threads, workers. */
 const MACS = [
@@ -129,5 +129,7 @@ test("on the smallest machine, one large job and one light job at a time", () =>
   const machine = { capacity, pressure: "normal" } as const;
   expect(capacity.large.jobs).toBe(1);
   // Two light jobs weigh more than the lane has: the second waits for the first.
-  expect(admit([small(1), small(2), large], [], machine).map((job) => job.id)).toEqual([1, 9]);
+  expect(serve([small(1), small(2), large], [], machine).starting.map((job) => job.id)).toEqual([
+    1, 9,
+  ]);
 });

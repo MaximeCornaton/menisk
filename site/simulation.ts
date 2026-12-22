@@ -1,5 +1,5 @@
 import { type Capacity, capacityOf, type Hardware } from "../src/domain/machine.ts";
-import { admit } from "../src/domain/queue.ts";
+import { serve } from "../src/domain/queue.ts";
 import { type Command, MEMORY } from "./draw/cube.ts";
 import { type Job, jobOf } from "./queue.ts";
 
@@ -64,7 +64,7 @@ export function simulate(hardware: Hardware, work = AGENTS, pause = 9): Simulati
         Object.assign(agent, { state: "waiting", since: 0, waited: 0, job });
       }
     }
-    const started = admit(jobsThat("waiting"), jobsThat("running"), {
+    const { starting: started } = serve(jobsThat("waiting"), jobsThat("running"), {
       capacity,
       pressure: "normal",
     });

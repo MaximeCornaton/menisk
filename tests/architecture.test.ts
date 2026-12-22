@@ -150,6 +150,27 @@ describe("architecture", () => {
     }
   });
 
+  // The program ends in two places: `main.ts` after any command, and the guard, which ends with the status of its
+  // command. A screen never exits the process: its ending is a fact that `main.ts` acts on.
+  test.each(files)(
+    "$name does not exit the process, unless it is an end of the program",
+    ({ name, source }) => {
+      if (name === "cli/main.ts" || name === "cli/guard.ts") return;
+      expect(source.match(/\bprocess\.exit\(/)?.[0]).toBeUndefined();
+    },
+  );
+
+  // That the terminal stopped taking output is a fact of the writer: the screen reads it to leave the modes alone,
+  // and the exit of the program to leave at once. Nothing else keeps a copy of it or decides by it.
+  test.each(files)(
+    "$name reads whether the terminal is stalled only if it ends a screen or the program",
+    ({ name, source }) => {
+      if (["cli/main.ts", "cli/terminal/screen.ts", "cli/terminal/writer.ts"].includes(name))
+        return;
+      expect(source.match(/\bterminalStalled\b/)?.[0]).toBeUndefined();
+    },
+  );
+
   // What a job holds is one rule, `heldBy`: the members of a container, the memory and the stop of a command at a
   // terminal and the stop of a command left behind all ask it.
   test("every read of what a job holds goes through heldBy, and no tree is walked on the side", () => {
@@ -174,6 +195,8 @@ describe("architecture", () => {
       "app/supervise.ts", // the time limit and the last wait of a job
       "app/wait-for-turn.ts", // the poll of a waiting job
       "app/while-busy.ts", // the pause of a job that waits for the machine
+      "cli/terminal/loop.ts", // the pace of the live screen: when it reads again, no process is stopped
+      "cli/terminal/writer.ts", // the bound of one write to a terminal that may have stopped taking output
     ]);
     // Of those, the one that starts a guard may only wait for its answer, never between two looks.
     expect(
