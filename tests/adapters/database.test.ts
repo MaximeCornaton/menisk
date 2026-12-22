@@ -8,6 +8,7 @@ import {
   fileIdOf,
   idOf,
   isBusy,
+  type Making,
   openDatabase,
   readDatabase,
   readRepairing,
@@ -264,7 +265,6 @@ describe("a read that meets a write that died halfway", () => {
   const hot = () => Object.assign(new Error("hot journal"), { code: "SQLITE_READONLY_ROLLBACK" });
   const busy = () => Object.assign(new Error("busy"), { code: "SQLITE_BUSY" });
   const WAIT = 50;
-  type Making = { create: boolean; wait?: number };
   /** A read that meets the journal the first time and answers the second. */
   const meetsOnce = () => {
     let reads = 0;
