@@ -288,6 +288,27 @@ describe("architecture", () => {
     }
   });
 
+  // The machine is kept from idle sleep by one act: `menisk run` asks `System.keepAwake`, once, before it waits
+  // for its turn (tests/cli/keep-awake.test.ts holds the behaviour). Only macOS holds it, with `caffeinate` for
+  // idle sleep (never `-s`), and no power setting is changed.
+  test("idle sleep is held in one place, by one caller, and no power setting is written", () => {
+    const naming = (word: RegExp) =>
+      files
+        .filter(({ source }) => word.test(source))
+        .map(({ name }) => name)
+        .sort();
+    expect(naming(/pmset|disablesleep/i)).toEqual([]);
+    expect(naming(/caffeinate/)).toEqual(["adapters/macos/holder.ts"]);
+    expect(naming(/systemd-inhibit/)).toEqual([]);
+    expect(naming(/\bkeepAwake\(/)).toEqual([
+      "adapters/linux/system.ts", // which does nothing
+      "adapters/processes.ts", // the facade of the adapters
+      "adapters/windows/system.ts", // which does nothing yet
+      "app/run-job.ts", // the only caller
+      "domain/system.ts", // the port
+    ]);
+  });
+
   // What is printed has one design: the blocks and the values of src/cli/terminal/ decide the padding, the
   // colour and the unit of everything. Nothing else pads, writes an escape sequence or rounds a number to
   // show it, measures it or cuts it. What an agent reads on stderr or in a hook answer goes through forAgent,

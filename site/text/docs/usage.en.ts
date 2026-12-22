@@ -163,7 +163,7 @@ export const usage: Doc = {
           items: [
             {
               command: "menisk run -- pnpm type-check",
-              text: "Runs the command when there is room. Its input, output and exit code pass through, as if Menisk was not there.",
+              text: "Runs the command when there is room. Its input, output and exit code pass through, as if Menisk was not there. While it waits or runs, the Mac does not go to sleep for being idle.",
             },
             {
               command: "menisk status",

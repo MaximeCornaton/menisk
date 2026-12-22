@@ -25,9 +25,9 @@ beforeEach(() => {
   machine = new TestMachine(RULES);
   folder = join(machine.home, ".menisk");
 });
-afterEach(() => {
+afterEach(async () => {
   chmodSync(folder, 0o700);
-  machine.stop();
+  await machine.stop();
 });
 
 /** The damage a file takes after a first job has made it: here, not before. */
@@ -86,4 +86,38 @@ describe.each(Object.entries(broken))("the queue is %s", (name, spoil) => {
       expect(passed).toEqual({ output: "", errors: "", code: 0 });
     },
   );
+});
+
+describe("a read-only folder with no queue yet (the sandbox of an agent on a machine where nothing ran)", () => {
+  beforeEach(() => {
+    mkdirSync(folder, { recursive: true });
+    chmodSync(folder, 0o500);
+  });
+
+  test("the hook lets everything pass, without a word", async () => {
+    const input = JSON.stringify({
+      cwd: machine.repository,
+      tool_name: "Bash",
+      tool_input: { command: "bun test" },
+    });
+    const bin = join(machine.home, "bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "menisk"), "#!/bin/sh\n", { mode: 0o755 });
+    const passed = await machine.result(
+      machine.start([...MENISK, "hook"], { input, env: { PATH: `${bin}:${process.env.PATH}` } }),
+    );
+    expect(passed).toEqual({ output: "", errors: "", code: 0 });
+  });
+
+  const READERS: Record<string, string[]> = {
+    status: ["status"],
+    "status --json": ["status", "--json"],
+    history: ["history"],
+    explain: ["explain", "--", "true"],
+  };
+  test.each(Object.entries(READERS))("%s says the queue cannot be used", async (_, args) => {
+    const { errors, code } = await machine.result(machine.menisk(...args));
+    expect(errors).toMatch(/the queue cannot be used/);
+    expect(code).not.toBe(0);
+  });
 });

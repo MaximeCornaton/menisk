@@ -8,6 +8,11 @@ import { NoAnswer } from "./no-answer.ts";
 import { cannotList, climb, type Send, signalTo } from "./stop.ts";
 import { system } from "./system.ts";
 
+/** The machine does not sleep for being idle while this process lives (see `System.keepAwake`). */
+export function keepAwake(pid: number): void {
+  system.keepAwake(pid);
+}
+
 /** Every process that lives. */
 export function processes(): Process[] {
   return system.pids().flatMap((pid) => {

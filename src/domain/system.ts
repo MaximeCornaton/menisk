@@ -21,4 +21,11 @@ export interface System {
   containers: Containers;
   /** The command to run to start `command` below the screen in priority, or `command` itself where the system has no way Menisk asks for. */
   lowered(command: readonly string[]): string[];
+  /**
+   * Keeps the machine from sleeping for being idle until this process ends, and only that: the lid, a low battery
+   * and the heat still put it to sleep. Does nothing where the system has no tool for it: Linux, and Windows until
+   * the containers stage, which holds `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` in the wrapper
+   * itself, for as long as it lives.
+   */
+  keepAwake(pid: number): void;
 }

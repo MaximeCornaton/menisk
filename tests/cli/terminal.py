@@ -1,17 +1,27 @@
 """Runs a command as a person's terminal would: on a pseudo-terminal that is its controlling terminal.
 
 The first line of the output is its pid. What this program reads on its input goes to the terminal, so a
-test types Ctrl-C by writing the byte 3. It ends with the status of the command (128 + n for a signal), when the command ends.
+test types Ctrl-C by writing the byte 3. A TERM it gets goes on to the command. It ends with the status of the command (128 + n for a signal), when the command ends.
 """
 import os
 import pty
 import select
+import signal
 import sys
 
 pid, master = pty.fork()
 if pid == 0:
     os.execvp(sys.argv[1], sys.argv[1:])
 os.write(1, f"{pid}\n".encode())
+# Asked to stop, it passes the request on: a command that is the only one to hear it would outlive the test.
+def pass_on(signum, frame):
+    try:
+        os.kill(pid, signum)
+    except ProcessLookupError:
+        pass  # the command has ended already
+
+
+signal.signal(signal.SIGTERM, pass_on)
 typing = True
 status = None
 while status is None:
