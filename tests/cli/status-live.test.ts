@@ -124,7 +124,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
     const screen = watch(machine.onScreen(["status", "--live"]));
     await until(() => screen.text().includes("place freed"));
     expect(screen.text()).toContain("left behind, to be stopped, place freed");
-    expect(screen.text()).toContain("Nothing counted runs; 1 still runs, place freed.");
+    expect(screen.text()).toContain("Nothing holds a place; 1 still runs, its place freed.");
     expect(screen.text()).not.toContain("Idle");
     screen.type("q");
     await screen.ended();
@@ -138,7 +138,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
     await machine.abandonOne(PLACE_FREED_AGO);
     const screen = watch(machine.onScreen(["status", "--live"]));
     await until(() => screen.text().includes("abandoned, to be stopped, place freed"));
-    expect(screen.text()).toContain("Nothing counted runs; 1 still runs, place freed.");
+    expect(screen.text()).toContain("Nothing holds a place; 1 still runs, its place freed.");
     screen.type("q");
     await screen.ended();
     expect(machine.rows("select job_id from job_stop")).toEqual([]);

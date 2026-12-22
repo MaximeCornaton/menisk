@@ -28,10 +28,10 @@ export function summaryLine(lanes: QueueView["status"]["lanes"], uncounted = 0):
   const still =
     uncounted === 0
       ? ""
-      : `${uncounted} still ${uncounted === 1 ? "runs, place" : "run, places"} freed`;
+      : `${uncounted} still ${uncounted === 1 ? "runs, its place" : "run, their places"} freed`;
   if (running + waiting > 0)
     return `${running} running, ${waiting} waiting${still && `; ${still}`}.`;
-  return still ? `Nothing counted runs; ${still}.` : "Idle. Nothing runs and nothing waits.";
+  return still ? `Nothing holds a place; ${still}.` : "Idle. Nothing runs and nothing waits.";
 }
 
 /** One name for a run of jobs of one class: `tests x3`. */

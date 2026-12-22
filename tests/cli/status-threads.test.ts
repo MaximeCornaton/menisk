@@ -152,10 +152,10 @@ describe("the threads of the live screen", () => {
   test("the headline never says nothing runs above a row that does", () => {
     const idle = [{ lane: "small" as const, running: [], waiting: [] }];
     expect(summaryLine(idle)).toBe("Idle. Nothing runs and nothing waits.");
-    expect(summaryLine(idle, 1)).toBe("Nothing counted runs; 1 still runs, place freed.");
-    expect(summaryLine(idle, 2)).toBe("Nothing counted runs; 2 still run, places freed.");
+    expect(summaryLine(idle, 1)).toBe("Nothing holds a place; 1 still runs, its place freed.");
+    expect(summaryLine(idle, 2)).toBe("Nothing holds a place; 2 still run, their places freed.");
     const busy = [{ lane: "small" as const, running: [at(shop.running, 0)], waiting: [] }];
-    expect(summaryLine(busy, 1)).toBe("1 running, 0 waiting; 1 still runs, place freed.");
+    expect(summaryLine(busy, 1)).toBe("1 running, 0 waiting; 1 still runs, its place freed.");
   });
 
   test("the key lists what is reserved, the share serve counts, and what is in use, as a second fact", () => {
