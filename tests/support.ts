@@ -1,3 +1,15 @@
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
 import { isList, isObject } from "../src/domain/json.ts";
 import { present } from "../src/domain/present.ts";
@@ -39,4 +51,78 @@ export function stringAt(value: unknown, ...path: (string | number)[]): string {
 export function keysAt(value: unknown, ...path: (string | number)[]): string[] {
   const found = jsonAt(value, ...path);
   return isObject(found) ? Object.keys(found) : [];
+}
+
+const REPOSITORY = join(import.meta.dir, "..");
+const BIOME = join(REPOSITORY, "node_modules", ".bin", "biome");
+const BIOME_CONFIG = "biome.json";
+const PLUGIN_FOLDER = "biome";
+/** A line of the GitHub reporter of Biome: the file it speaks of, and what it says. */
+const DIAGNOSTIC_LINE = /^::error [^\n]*?file=([^,]+),[^\n]*?::(.*)$/gm;
+/** What a Grit plugin of the repository tells when it flags something. */
+const PLUGIN_MESSAGE = /register_diagnostic\([^)]*message="([^"]+)"/;
+
+/** What Biome says of a file: where, and what. */
+export interface Diagnostic {
+  file: string;
+  message: string;
+}
+
+/**
+ * What Biome says of files written in a copy of the configuration of the repository and of its plugins, in the folder
+ * for temporary files: the overrides of the configuration reach files by their path, and nothing is ever written
+ * inside the repository. The paths are those of the files, from the root of the copy.
+ */
+export function lintInCopy(files: Record<string, string>): Diagnostic[] {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "menisk-biome-")));
+  try {
+    copyFileSync(join(REPOSITORY, BIOME_CONFIG), join(folder, BIOME_CONFIG));
+    mkdirSync(join(folder, PLUGIN_FOLDER));
+    for (const plugin of readdirSync(join(REPOSITORY, PLUGIN_FOLDER)))
+      copyFileSync(join(REPOSITORY, PLUGIN_FOLDER, plugin), join(folder, PLUGIN_FOLDER, plugin));
+    for (const [name, source] of Object.entries(files)) {
+      mkdirSync(dirname(join(folder, name)), { recursive: true });
+      writeFileSync(join(folder, name), `${source}\n`);
+    }
+    const run = Bun.spawnSync([BIOME, "lint", ".", "--reporter=github"], {
+      cwd: folder,
+      env: { ...process.env, NO_COLOR: "1" },
+    });
+    return [...run.stdout.toString().matchAll(DIAGNOSTIC_LINE)].map(([, file, message]) => ({
+      file: relative(folder, file ?? ""),
+      message: message ?? "",
+    }));
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+}
+
+/** What a Grit plugin of the repository says when it flags something: read in the plugin, never written twice. */
+export function messageOf(plugin: string): string {
+  const source = readFileSync(join(REPOSITORY, PLUGIN_FOLDER, plugin), "utf8");
+  return present(PLUGIN_MESSAGE.exec(source)?.[1], `the message of ${plugin}`);
+}
+
+/** The rules of a stylesheet, each with the at-rules it stands in (comments left out). */
+export function rulesOf(
+  css: string,
+): { within: string[]; selector: string; declarations: string[] }[] {
+  const rules: { within: string[]; selector: string; declarations: string[] }[] = [];
+  const open: string[] = [];
+  let text = "";
+  for (const char of css.replace(/\/\*[\s\S]*?\*\//g, "")) {
+    if (char === "{") {
+      open.push(text.trim());
+      text = "";
+    } else if (char === "}") {
+      const selector = open.pop() ?? "";
+      const declarations = text
+        .split(";")
+        .map((one) => one.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")").trim())
+        .filter(Boolean);
+      if (declarations.length) rules.push({ within: [...open], selector, declarations });
+      text = "";
+    } else text += char;
+  }
+  return rules;
 }

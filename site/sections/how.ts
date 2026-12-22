@@ -2,8 +2,9 @@ import { inOrder } from "../../src/domain/queue.ts";
 import { find, heading, make, terminal, whileSeen } from "../dom.ts";
 import { type Command, cubeAlone, hueOf, sideOf } from "../draw/cube.ts";
 import { drawWater } from "../draw/water.ts";
+import { page, type Rendering } from "../lifetime.ts";
 import { type Job, memoryOf } from "../queue.ts";
-import { type Agent, simulate } from "../simulation.ts";
+import { type Agent, advanceByFrame, simulate } from "../simulation.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
 
@@ -27,10 +28,11 @@ const OPENS_AT = 234;
 const simulation = simulate(VISITOR);
 // The page opens on agents already at work.
 simulation.advance(OPENS_AT);
-let words: Words | undefined;
+/** What the section is drawn with, and the moment of the simulation it shows: a frame that would show the same moment
+    draws nothing. */
+let drawn: { words: Words; moment: string } | undefined;
 
-export function showHow(spoken: Words): void {
-  words = spoken;
+export function showHow(words: Words, rendering: Rendering): void {
   const { title, lead, steps, note, path } = words.how;
   const sea = make("div.sea");
   find("how").replaceChildren(
@@ -38,7 +40,7 @@ export function showHow(spoken: Words): void {
       "div.page",
       heading(title, lead(words.machines[VISITOR.machine].one, words.gigabytes(VISITOR.memory))),
       make("div.stage", sea, make("div.agents"), make("div.queue-window")),
-      make("p.small.note", note),
+      make("p.small.note", note(words.count(SPEED))),
       make("h3.path", path),
       make(
         "ol",
@@ -48,28 +50,54 @@ export function showHow(spoken: Words): void {
       ),
     ),
   );
-  drawWater(sea);
+  drawWater(sea, rendering.life);
+  // A new drawing has shown no moment yet.
+  drawn = { words, moment: "" };
   refresh();
 }
 
-whileSeen(find("how"), (elapsed) => {
-  simulation.advance((elapsed / 1000) * SPEED);
-  refresh();
-});
+whileSeen(
+  find("how"),
+  (elapsed) => {
+    advanceByFrame(simulation, elapsed, SPEED);
+    refresh();
+  },
+  page.life,
+);
+
+/** What the section shows of the agents, in short: their states, their clocks to the second, their jobs. */
+const momentOf = (agents: Agent[]) =>
+  JSON.stringify(
+    agents.map(({ state, since, waited, job, folder }) => [
+      state,
+      clock(since),
+      clock(waited),
+      job.id,
+      folder,
+    ]),
+  );
 
 function refresh(): void {
-  if (!words) return;
+  if (!drawn) return;
   const { agents, capacity } = simulation;
+  const moment = momentOf(agents);
+  if (moment === drawn.moment) return;
+  drawn.moment = moment;
+  const { words } = drawn;
   const waiting = inOrder(agents.filter(({ state }) => state === "waiting").map(({ job }) => job));
   const places = new Map(waiting.map((job, index) => [job, index + 1]));
   const placeOf = (agent: Agent) => places.get(agent.job) ?? 0;
-  show(".agents", ...agents.map((agent, index) => agentWindow(agent, index, placeOf(agent))));
+  show(
+    ".agents",
+    ...agents.map((agent, index) => agentWindow(agent, index, placeOf(agent), words)),
+  );
   show(
     ".queue-window",
     queueWindow(
       agents
         .filter(({ state }) => state !== "thinking")
         .sort((a, b) => placeOf(a) - placeOf(b) || a.job.id - b.job.id),
+      words,
     ),
   );
 
@@ -118,22 +146,23 @@ function agentWindow(
   { folder, state, since, job }: Agent,
   index: number,
   place: number,
+  words: Words,
 ): HTMLElement {
   const says =
     state === "waiting"
       ? `menisk: waiting with the large jobs, place ${place}`
       : state === "running"
         ? `Running\u2026 ${clock(since)}`
-        : (words?.how.done ?? "");
+        : words.how.done;
   const call = make("p", make("b", "Bash"), `(menisk run -- ${TYPED[job.command]})`);
-  const window = terminal(`${words?.how.agent} ${index + 1}`, folder, call, make("p.says", says));
+  const window = terminal(`${words.how.agent} ${index + 1}`, folder, call, make("p.says", says));
   window.classList.add(state);
   window.append(cubeAlone(job.command, 33 * Math.sqrt(job.cost), true));
   return window;
 }
 
 /** What `menisk status` prints. */
-function queueWindow(agents: Agent[]): HTMLElement {
+function queueWindow(agents: Agent[], words: Words): HTMLElement {
   const { jobs, memory } = simulation.capacity.large;
   const head = make(
     "tr",
@@ -150,7 +179,7 @@ function queueWindow(agents: Agent[]): HTMLElement {
     return row;
   });
   const window = terminal(
-    words?.how.queue ?? "",
+    words.how.queue,
     "menisk status",
     make("p", `large jobs, ${jobs} at once, ${memory.toFixed(1)} GB together`),
     make("table", make("thead", head), make("tbody", ...rows)),

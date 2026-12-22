@@ -1,3 +1,5 @@
+import { onEnd } from "./lifetime.ts";
+import { lessMotion, onLessMotionChange } from "./motion.ts";
 /** An element of the page that index.html promises. */
 export function find(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -60,28 +62,79 @@ export function offer(
   choose(chosen);
 }
 
-/** Calls `frame` while the element is on the screen and the reader accepts movement. */
-export function whileSeen(element: Element, frame: (elapsed: number) => void): void {
-  const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  let seen = false;
+/** The longest step a frame may take, in milliseconds: a tab that comes back does not play what it missed. */
+const LONGEST_FRAME = 50;
+/** The time between two frames, within LONGEST_FRAME, and never below 0: the first frame may be stamped before it was
+    asked for. */
+const stepOf = (last: number, time: number) => Math.min(LONGEST_FRAME, Math.max(0, time - last));
+
+/**
+ * The frames of a drawing: `frame` is called on each one while the drawing is seen and the reader accepts movement, as
+ * long as `life` lasts. Returns what tells it whether the drawing is seen. Nothing waits for these frames: a frame loop
+ * draws, it never decides when something is over.
+ */
+export function frameLoop(
+  frame: (elapsed: number) => void,
+  life: AbortSignal,
+): (seenNow: boolean) => void {
+  let seenNow = false;
   let asked = 0;
   let last = 0;
   const ask = () => {
-    if (!asked && seen && !calm.matches) asked = requestAnimationFrame(run);
+    if (!asked && seenNow && !life.aborted && !lessMotion()) asked = requestAnimationFrame(run);
   };
   const run = (time: number) => {
     asked = 0;
-    // A tab that comes back does not play what it missed.
-    frame(Math.min(50, time - last));
+    frame(stepOf(last, time));
     last = time;
     ask();
   };
-  calm.addEventListener("change", ask);
-  new IntersectionObserver(([entry]) => {
-    seen = entry?.isIntersecting ?? false;
+  onLessMotionChange(ask, life);
+  onEnd(life, () => cancelAnimationFrame(asked));
+  return (now) => {
+    seenNow = now;
     last = performance.now();
     ask();
-  }).observe(element);
+  };
+}
+
+/** Calls `frame` on each frame while the element is on the screen and the reader accepts movement, as long as `life`
+    lasts. */
+export function whileSeen(
+  element: Element,
+  frame: (elapsed: number) => void,
+  life: AbortSignal,
+): void {
+  const seenNow = frameLoop(frame, life);
+  const watch = new IntersectionObserver(([entry]) => seenNow(entry?.isIntersecting ?? false));
+  watch.observe(element);
+  onEnd(life, () => watch.disconnect());
+}
+
+/** Writes `text` in the element when it says something else: the same words again would make the page lay itself out
+    again, on every frame that writes them. */
+export function writeText(element: Pick<Element, "textContent">, text: string): void {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+/** Resolves the first time the element is on the screen as `how` says; rejects when `life` ends first. */
+export function seen(
+  element: Element,
+  life: AbortSignal,
+  how: IntersectionObserverInit,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const watch = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      watch.disconnect();
+      resolve();
+    }, how);
+    watch.observe(element);
+    onEnd(life, () => {
+      watch.disconnect();
+      reject(life.reason);
+    });
+  });
 }
 
 /** A window of a terminal: whose it is, where, then its lines. */
@@ -92,19 +145,6 @@ export function terminal(name: string, place: string, ...lines: Node[]): HTMLEle
 /** What opens a section. */
 export function heading(title: string, lead: string, ...more: Node[]): HTMLElement {
   return make("div.heading", make("h2", title), make("p.lead", lead), ...more);
-}
-
-/** Adds the class `seen` the first time the element comes on the screen: its animation starts then. */
-export function onceSeen(element: Element): void {
-  const watch = new IntersectionObserver(
-    ([entry]) => {
-      if (!entry?.isIntersecting) return;
-      element.classList.add("seen");
-      watch.disconnect();
-    },
-    { threshold: 0.35 },
-  );
-  watch.observe(element);
 }
 
 /** Where the reader reads: this far down the window. */

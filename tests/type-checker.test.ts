@@ -1,9 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { parseJson } from "../src/domain/json.ts";
-import { jsonAt, keysAt } from "./support.ts";
+import { jsonAt, keysAt, lintInCopy } from "./support.ts";
 
 // The type checker, and the lint that stands in for it, are never silenced, anywhere in the repository. Biome reads the
 // code (biome.json: the plugin biome/no-type-assertion.grit takes every assertion of a type, `p!: T` and `let v!: T`;
@@ -12,7 +11,6 @@ import { jsonAt, keysAt } from "./support.ts";
 // them are read here, over every file of TypeScript of the repository.
 
 const ROOT = join(import.meta.dir, "..");
-const BIOME = join(ROOT, "node_modules", ".bin", "biome");
 const TYPESCRIPT_FILES = ["*.ts", "*.tsx", "*.mts", "*.cts"];
 
 /** What tells the type checker to look away. It reads the case of none, and the text around it is no concern. */
@@ -198,33 +196,21 @@ describe("the type checker", () => {
   });
 
   test("is silenced by no assertion, no `!`, no `any`, no raw JSON, no comment, whatever its spelling", () => {
-    // Written in the folder for temporary files: the configuration of the repository reaches them by its path.
-    const folder = mkdtempSync(join(tmpdir(), "menisk-fixtures-"));
-    try {
-      for (const [name, { source }] of Object.entries(FIXTURES))
-        writeFileSync(join(folder, name), `${source}\n`);
-      const run = Bun.spawnSync(
-        [BIOME, "lint", folder, `--config-path=${ROOT}`, "--reporter=github"],
-        { cwd: ROOT, env: { ...process.env, NO_COLOR: "1" } },
-      );
-      // `x as unknown as T` is two assertions: a file may be told of more than once.
-      const byBiome = new Set(
-        [...run.stdout.toString().matchAll(/^::error [^\n]*file=([^,]+),/gm)].map(([, file]) =>
-          basename(file ?? ""),
-        ),
-      );
-      const byComment = Object.entries(FIXTURES)
-        .filter(([, { source }]) => silencedByComment(source))
-        .map(([name]) => name);
-      expect([...byBiome].sort()).toEqual(named("biome"));
-      expect(byComment.sort()).toEqual([...named("suppressed"), ...named("directive")].sort());
-      // Biome is the oracle: where a violation is, it is silent exactly when the reading of the comments flags it.
-      for (const name of [...named("biome"), ...named("suppressed")]) {
-        const source = FIXTURES[name]?.source ?? "";
-        expect([name, byBiome.has(name)]).toEqual([name, !silencedByComment(source)]);
-      }
-    } finally {
-      rmSync(folder, { recursive: true });
+    // `x as unknown as T` is two assertions: a file may be told of more than once.
+    const byBiome = new Set(
+      lintInCopy(
+        Object.fromEntries(Object.entries(FIXTURES).map(([name, { source }]) => [name, source])),
+      ).map(({ file }) => file),
+    );
+    const byComment = Object.entries(FIXTURES)
+      .filter(([, { source }]) => silencedByComment(source))
+      .map(([name]) => name);
+    expect([...byBiome].sort()).toEqual(named("biome"));
+    expect(byComment.sort()).toEqual([...named("suppressed"), ...named("directive")].sort());
+    // Biome is the oracle: where a violation is, it is silent exactly when the reading of the comments flags it.
+    for (const name of [...named("biome"), ...named("suppressed")]) {
+      const source = FIXTURES[name]?.source ?? "";
+      expect([name, byBiome.has(name)]).toEqual([name, !silencedByComment(source)]);
     }
   });
 
@@ -232,15 +218,21 @@ describe("the type checker", () => {
     expect(filesOfTheRepository(BIOME_CONFIGS)).toEqual(["biome.json"]);
   });
 
-  test("is guarded by a configuration that turns nothing off: one exemption, in src/domain/json.ts", () => {
+  test("is guarded by a configuration that turns nothing off: one exemption, in src/domain/json.ts, and the rules of the site", () => {
     const config = parseJson(readFileSync(join(ROOT, "biome.json"), "utf8"));
     expect(jsonAt(config, "linter", "enabled")).toBe(true);
     expect(jsonAt(config, "linter", "rules", "style", "noNonNullAssertion")).toBe("error");
     expect(jsonAt(config, "linter", "rules", "suspicious", "noExplicitAny")).toBe("error");
     expect(jsonAt(config, "plugins")).toEqual(["./biome/no-type-assertion.grit"]);
-    // The overrides are the home of `parseJson` and `isList`, which read what a library tells as `any`, and no more.
+    // The overrides are the home of `parseJson` and `isList`, which read what a library tells as `any`, and the rules
+    // of the site (tests/site-rules.test.ts): no measure and no font size in code, and no animation but through arrival.ts.
     expect(jsonAt(config, "overrides")).toEqual([
       { includes: ["**", "!src/domain/json.ts"], plugins: ["./biome/no-untyped-json.grit"] },
+      {
+        includes: ["site/**", "!site/text/docs/**"],
+        plugins: ["./biome/no-measure-literal.grit", "./biome/no-font-size.grit"],
+      },
+      { includes: ["site/**", "!site/arrival.ts"], plugins: ["./biome/no-animate-call.grit"] },
     ]);
     // The files are all of them but the built site and the prose.
     expect(jsonAt(config, "files", "includes")).toEqual(["**", "!**/dist", "!**/*.md"]);

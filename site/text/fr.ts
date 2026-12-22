@@ -1,8 +1,8 @@
 import type { Marks } from "./marks.ts";
+import { capitalised, countIn } from "./numbers.ts";
 import type { Text } from "./words.ts";
 
-const count = (n: number) =>
-  ["Aucune", "Une", "Deux", "Trois", "Quatre", "Cinq", "Six"][n] ?? String(n);
+const count = countIn("fr");
 
 export const fr: Text = {
   meta: {
@@ -19,6 +19,14 @@ export const fr: Text = {
     install: "Installer",
   },
   lights: { system: "Auto", day: "Clair", night: "Sombre" },
+  fractions: {
+    quarter: "un quart",
+    third: "un tiers",
+    half: "la moitié",
+    twoThirds: "les deux tiers",
+    threeQuarters: "les trois quarts",
+    percent: (percent) => percent,
+  },
   machines: {
     mac: { name: "Mac", one: "un Mac" },
     linux: { name: "machine", one: "une machine" },
@@ -47,7 +55,8 @@ export const fr: Text = {
     title: "Menisk fait la queue à leur place.",
     lead: (machine, memory) =>
       `Quatre agents, ${machine} de ${memory}. Chaque commande passe par la file, et la file répond à l’agent là où il travaille.`,
-    note: "Commandes inventées, vraies règles de Menisk, huit fois plus vite que la réalité.",
+    note: (speed: string) =>
+      `Commandes inventées, vraies règles de Menisk, ${speed} fois plus vite que la réalité.`,
     done: "Fini",
     agent: "Agent",
     queue: "La file",
@@ -71,14 +80,17 @@ export const fr: Text = {
     ],
   },
   memory: {
-    title: "Cinq commandes sur cent prennent la moitié de la mémoire.",
+    title: (big, all, share) =>
+      `${capitalised(big)} commandes sur ${all} prennent ${share} de la mémoire.`,
     lead: "Alors Menisk partage la vôtre\u00a0: une part pour les grosses, une part pour les petites, le reste pour le système. Mac ou Linux, il calcule les tailles tout seul.",
     big: "grosses commandes",
     few: "petites",
     part: "de la mémoire",
     choose: "Mémoire de la machine",
-    run: (n) => (n === 1 ? "Une tourne" : `${count(n)} tournent`),
-    wait: (n) => (n === 1 ? "une attend" : `${count(n).toLowerCase()} attendent`),
+    // None is "aucune", and its verb is negated: "aucune ne tourne".
+    run: (n) =>
+      n === 0 ? "Aucune ne tourne" : `${capitalised(count(n))} ${n === 1 ? "tourne" : "tournent"}`,
+    wait: (n) => (n === 0 ? "aucune n’attend" : `${count(n)} ${n === 1 ? "attend" : "attendent"}`),
     system: "système",
     small: "petites",
     large: "grosses commandes",
@@ -165,6 +177,6 @@ export const fr: Text = {
     lead: "Il n’y a rien à cette adresse. Le reste de Menisk est toujours là.",
     back: "Retour à Menisk",
   },
-  footer:
-    "Les cent cubes suivent 4\u00a0042 vraies commandes mesurées sur un Mac. Le reste tourne avec le code de Menisk lui-même.",
+  footer: (commands) =>
+    `Les cubes viennent de ${commands} vraies commandes mesurées, et la file tourne avec le vrai code de Menisk.`,
 };

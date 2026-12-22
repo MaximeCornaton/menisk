@@ -3,8 +3,12 @@
   box-sizing: border-box;
 }
 html {
-  scroll-behavior: smooth;
-  scroll-padding-top: 72px;
+  scroll-padding-top: var(--header-height);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 body {
   margin: 0;
@@ -102,7 +106,7 @@ section {
 }
 /* What opens a section: its name, and under it what it means */
 .heading {
-  max-width: 720px;
+  max-width: var(--doc-width);
   margin-inline: auto;
   text-align: center;
 }
@@ -142,7 +146,7 @@ header .page {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  height: 72px;
+  height: var(--header-height);
 }
 .brand {
   display: flex;
@@ -206,57 +210,47 @@ nav a:focus-visible {
   align-items: center;
   padding-top: var(--space-6);
 }
-/* Calm water in the digits: a level that stays, under small waves that drift slowly */
-@keyframes drift {
-  to {
-    background-position-x: var(--wave), 0;
-  }
-}
-/* How full the digits are: 1 at rest, from 0 as the page comes in */
-@property --fill {
+/* Where a reel stands, in values (site/reel.ts): turning it moves this one number. At rest it shows its first */
+@property --reel {
   syntax: "<number>";
   inherits: true;
-  initial-value: 1;
+  initial-value: 0;
 }
 .amount {
   white-space: nowrap;
 }
-/* The amount rolls in its own window, one amount over the other. The
-   window is cut to the height of the letters, not of the line, so the old
-   amount leaves as the new one comes, like a counter */
+/* The amount turns in its own window, a reel: every value stands in it at its place, and the reel's position moves
+   them all at once. The window is cut to the height of the letters, not of the line, so one value leaves as the next
+   comes, like a counter */
 .roll {
   display: inline-grid;
+  justify-items: start;
   vertical-align: bottom;
   clip-path: inset(0.13em -0.1em 0.14em);
 }
 .roll > * {
   grid-area: 1 / 1;
+  translate: 0 calc((var(--place) - var(--reel)) * 100%);
 }
-.water {
-  --wave: 0.74em;
-  --level: calc(1.1em - var(--fill) * 0.58em);
+/* A word that holds water (site/draw/liquid.ts): its text is the dry part, and two copies in the colours of the water,
+   cut to the shape of two swells, lie over it, the far one behind */
+.liquid {
+  position: relative;
+  display: inline-block;
   font-variant-numeric: tabular-nums;
   /* Tight letters end a little after their box: room for the last one */
   margin-right: -0.04em;
   padding-right: 0.04em;
-  background-image:
-    radial-gradient(50% 100% at 50% 100%, var(--accent) 96%, transparent),
-    linear-gradient(var(--ink) var(--level), var(--accent) var(--level));
-  background-position:
-    0 calc(var(--level) - 0.07em),
-    0 0;
-  background-size:
-    var(--wave) 0.11em,
-    100% 100%;
-  background-repeat: repeat-x, no-repeat;
-  background-clip: text;
-  color: transparent;
-  animation: drift 9s linear infinite;
 }
-@media (prefers-reduced-motion: reduce) {
-  .water {
-    animation: none;
-  }
+.wet {
+  position: absolute;
+  inset: 0;
+  color: var(--far-water);
+  user-select: none;
+  pointer-events: none;
+}
+.wet.near {
+  color: var(--accent);
 }
 .agents-word {
   color: var(--agents);
@@ -274,67 +268,9 @@ nav a:focus-visible {
 #hero p .wait {
   color: var(--waits);
 }
-/* A section comes in as it enters the screen: its blocks rise one after the other */
-@media (prefers-reduced-motion: no-preference) {
-  .coming {
-    opacity: 0;
-    translate: 0 28px;
-  }
-  .coming.in {
-    opacity: 1;
-    translate: 0 0;
-    transition:
-      opacity var(--rise-time) ease,
-      translate var(--rise-time) var(--rise-ease);
-    transition-delay: calc(var(--i) * var(--stagger));
-  }
-}
-/* The first screen comes in: the words of the title one by one, the water in the digits, then the rest */
-@keyframes rise {
-  from {
-    opacity: 0;
-    translate: 0 0.45em;
-  }
-}
-@keyframes drop {
-  0% {
-    opacity: 0;
-    translate: 0 -0.7em;
-    rotate: -5deg;
-  }
-  60% {
-    opacity: 1;
-    translate: 0 0.06em;
-    rotate: 2deg;
-  }
-}
-@keyframes fill-up {
-  from {
-    --fill: 0;
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .arriving .rise,
-  .arriving > :not(h1) {
-    display: inline-block;
-    animation: rise var(--rise-time) var(--rise-ease) both;
-    animation-delay: calc(var(--i) * var(--stagger));
-  }
-  .arriving > :not(h1) {
-    display: revert;
-  }
-  .arriving > .command {
-    display: flex;
-  }
-  .arriving .agents-word {
-    animation-name: drop;
-  }
-  /* The water rises on the curve the number counts up on (countUp in sections/hero.ts) */
-  .arriving .fills {
-    animation:
-      fill-up var(--fill-time) cubic-bezier(0.5, 1, 0.89, 1) both calc(var(--i) * var(--stagger)),
-      drift 9s linear infinite;
-  }
+/* A word of the title moves in a box of its own as it comes in (site/sections/hero.ts) */
+.word {
+  display: inline-block;
 }
 #hero p {
   max-width: 34ch;
@@ -455,6 +391,10 @@ nav a:focus-visible {
   /* A little over the box: no seam, whatever the zoom. */
   bottom: calc(100% - 4px);
   width: 100%;
+}
+/* The window of the far wave: what passes its edge is cut. */
+.swell-window {
+  overflow: hidden;
 }
 .agents {
   position: relative;
@@ -644,7 +584,7 @@ nav a:focus-visible {
 /* Each side says what it holds, under its plate and beside the foot */
 .sides {
   position: absolute;
-  inset: auto 0 6px;
+  inset: auto 0 var(--space-1);
   display: grid;
   grid-template-columns: 1fr 1fr;
   column-gap: 22%;
@@ -727,7 +667,7 @@ nav a:focus-visible {
 }
 .jobs span {
   display: block;
-  padding: 7px 10px;
+  padding: 7px var(--space-2);
   color: var(--on-cube);
   font: var(--text-small);
   font-weight: 700;
@@ -759,14 +699,14 @@ nav a:focus-visible {
   cursor: pointer;
 }
 /* Small words in a drawing are text, not titles */
-.home #hood svg .note {
+.home #hood svg :is(.zone-more, .system-used) {
   font-family: var(--sans);
   font-weight: 600;
 }
-.home #hood svg .code {
+.home #hood svg :is(.code-title, .code-typed, .code-row) {
   font-family: var(--mono);
 }
-.home #hood svg .block {
+.home #hood svg :is(.hook-label, .run-label) {
   font-family: var(--display);
   font-weight: 800;
 }
@@ -832,32 +772,6 @@ figcaption b {
 }
 .home #install .terminal p {
   color: var(--soft);
-}
-/* The line types itself, then what it prints comes line by line */
-@keyframes type {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0);
-  }
-}
-@keyframes print {
-  from {
-    opacity: 0;
-  }
-}
-.home #install .seen code {
-  animation: type 1.4s steps(70) backwards;
-}
-.home #install .seen p {
-  animation: print 0.01s 1.9s backwards;
-}
-.home #install .seen p:nth-of-type(2) {
-  animation-delay: 2.3s;
-}
-.home #install .seen p:nth-of-type(3) {
-  animation-delay: 2.6s;
 }
 .home #install .page {
   position: relative;
@@ -1059,7 +973,7 @@ footer p {
     font: var(--text-small);
   }
   .jobs span {
-    padding-inline: 6px;
+    padding-inline: var(--space-1);
     font: var(--text-small);
   }
   .home #hood figure {
@@ -1079,14 +993,14 @@ footer p {
   .home #hood li b {
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: var(--step-badge);
+    height: var(--step-badge);
     border-radius: 50%;
     background: var(--orange);
     color: var(--on-cube);
   }
   .home #hood li p {
-    padding-left: calc(28px + var(--space-2));
+    padding-left: calc(var(--step-badge) + var(--space-2));
     color: var(--soft);
   }
   .home #install ul {
@@ -1297,7 +1211,7 @@ footer .page {
 /* The rail is the nav of the home page, standing: the link of the part being read fills as the reader goes down */
 #docs-rail {
   position: sticky;
-  top: calc(72px + var(--space-4));
+  top: calc(var(--header-height) + var(--space-4));
   display: grid;
   font: var(--text-small);
   color: var(--soft);
@@ -1371,7 +1285,7 @@ footer .page {
   width: 44px;
   height: 44px;
   margin-bottom: var(--space-3);
-  border-radius: 14px;
+  border-radius: var(--round-2);
   background: var(--hue);
   box-shadow:
     inset 0 3px 0 var(--shine),
@@ -1774,133 +1688,207 @@ header#top {
 #docs-crest {
   view-transition-name: glass;
 }
-::view-transition-group(glass) {
-  animation-duration: var(--page-time);
-  animation-timing-function: var(--page-ease);
-}
-::view-transition-old(root) {
-  animation: page-out var(--page-time) var(--page-ease) both;
-}
-::view-transition-new(root) {
-  animation: page-in var(--page-time) var(--page-ease) both;
-}
-:root:active-view-transition-type(back)::view-transition-old(root) {
-  animation-name: page-out-back;
-}
-:root:active-view-transition-type(back)::view-transition-new(root) {
-  animation-name: page-in-back;
-}
-@keyframes page-out {
-  to {
-    opacity: 0;
-    translate: calc(-0.5 * var(--page-shift)) 0;
-  }
-}
-@keyframes page-in {
-  from {
-    opacity: 0;
-    translate: var(--page-shift) 0;
-  }
-}
-@keyframes page-out-back {
-  to {
-    opacity: 0;
-    translate: calc(0.5 * var(--page-shift)) 0;
-  }
-}
-@keyframes page-in-back {
-  from {
-    opacity: 0;
-    translate: calc(-1 * var(--page-shift)) 0;
-  }
-}
-
-/* The changes inside a page (site/transition.ts): each group moves with the time and the easing of the theme */
-::view-transition-group(*) {
-  animation-duration: var(--page-time);
-  animation-timing-function: var(--page-ease);
-}
-/* The pressed segment of the switch of the docs is a part of its own: it glides from one segment to the other */
+/* The parts a change inside a page moves on their own: the pressed segment of the switch of the docs, the band and the
+   body of a doc; in a change of light, the header and the glass are in the light like the rest */
 html[data-change="doc"] #docs-switch a[aria-current] {
   view-transition-name: pill;
 }
-
-/* A doc for the other: the band stays, its words cross, and the body slides the way the reader goes */
 html[data-change="doc"] #docs-opening {
   view-transition-name: opening;
 }
 html[data-change="doc"] #docs-body {
   view-transition-name: body;
 }
-html[data-change="doc"]::view-transition-old(root),
-html[data-change="doc"]::view-transition-new(root),
-::view-transition-group(opening),
-::view-transition-group(body) {
-  animation: none;
-}
-/* Two different texts are never on the screen together: the old one leaves first, then the new one comes in with a small rise */
-html[data-change="doc"]::view-transition-old(opening) {
-  animation: text-out calc(var(--page-time) / 3) ease-in both;
-  mix-blend-mode: normal;
-}
-html[data-change="doc"]::view-transition-new(opening) {
-  animation: text-in calc(var(--page-time) * 2 / 3) var(--page-ease) calc(var(--page-time) / 3) both;
-  mix-blend-mode: normal;
-}
-@keyframes text-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes text-in {
-  from {
-    opacity: 0;
-    translate: 0 var(--page-rise);
-  }
-}
-html[data-direction="forward"]::view-transition-old(body) {
-  animation: page-out var(--page-time) var(--page-ease) both;
-}
-html[data-direction="forward"]::view-transition-new(body) {
-  animation: page-in var(--page-time) var(--page-ease) both;
-}
-html[data-direction="back"]::view-transition-old(body) {
-  animation: page-out-back var(--page-time) var(--page-ease) both;
-}
-html[data-direction="back"]::view-transition-new(body) {
-  animation: page-in-back var(--page-time) var(--page-ease) both;
-}
-
-/* A theme: the new light grows from the switch that was pressed. The header and the glass are in the light too. */
 html[data-change="theme"] header#top,
 html[data-change="theme"] #scene,
 html[data-change="theme"] #docs-crest {
   view-transition-name: none;
 }
-html[data-change="theme"]::view-transition-group(root) {
-  animation: none;
-}
-html[data-change="theme"]::view-transition-old(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-html[data-change="theme"]::view-transition-new(root) {
-  animation: reveal var(--page-time) var(--page-ease) both;
-  mix-blend-mode: normal;
-}
-@keyframes reveal {
-  from {
-    clip-path: circle(0 at var(--reveal-x) var(--reveal-y));
+
+/* How a change of page moves, for who accepts movement: the glass goes from one page to the other and the rest slides
+   in; inside a page, each change moves its own way */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(glass) {
+    animation-duration: var(--page-time);
+    animation-timing-function: var(--page-ease);
   }
-  to {
-    clip-path: circle(var(--reveal-radius) at var(--reveal-x) var(--reveal-y));
+  ::view-transition-old(root) {
+    animation: page-out var(--page-time) var(--page-ease) both;
+  }
+  ::view-transition-new(root) {
+    animation: page-in var(--page-time) var(--page-ease) both;
+  }
+  :root:active-view-transition-type(back)::view-transition-old(root) {
+    animation-name: page-out-back;
+  }
+  :root:active-view-transition-type(back)::view-transition-new(root) {
+    animation-name: page-in-back;
+  }
+  @keyframes page-out {
+    to {
+      opacity: 0;
+      translate: calc(-0.5 * var(--page-shift)) 0;
+    }
+  }
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      translate: var(--page-shift) 0;
+    }
+  }
+  @keyframes page-out-back {
+    to {
+      opacity: 0;
+      translate: calc(0.5 * var(--page-shift)) 0;
+    }
+  }
+  @keyframes page-in-back {
+    from {
+      opacity: 0;
+      translate: calc(-1 * var(--page-shift)) 0;
+    }
+  }
+
+  /* The changes inside a page (site/transition.ts): each group moves with the time and the easing of the theme */
+  ::view-transition-group(*) {
+    animation-duration: var(--page-time);
+    animation-timing-function: var(--page-ease);
+  }
+
+  /* A doc for the other: the band stays, its words cross, and the body slides the way the reader goes */
+  html[data-change="doc"]::view-transition-old(root),
+  html[data-change="doc"]::view-transition-new(root),
+  ::view-transition-group(opening),
+  ::view-transition-group(body) {
+    animation: none;
+  }
+  /* Two different texts are never on the screen together: the old one leaves first, then the new one comes in with a small rise */
+  html[data-change="doc"]::view-transition-old(opening) {
+    animation: text-out calc(var(--page-time) / 3) ease-in both;
+    mix-blend-mode: normal;
+  }
+  html[data-change="doc"]::view-transition-new(opening) {
+    animation: text-in calc(var(--page-time) * 2 / 3) var(--page-ease) calc(var(--page-time) / 3)
+      both;
+    mix-blend-mode: normal;
+  }
+  @keyframes text-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes text-in {
+    from {
+      opacity: 0;
+      translate: 0 var(--page-rise);
+    }
+  }
+  html[data-direction="forward"]::view-transition-old(body) {
+    animation: page-out var(--page-time) var(--page-ease) both;
+  }
+  html[data-direction="forward"]::view-transition-new(body) {
+    animation: page-in var(--page-time) var(--page-ease) both;
+  }
+  html[data-direction="back"]::view-transition-old(body) {
+    animation: page-out-back var(--page-time) var(--page-ease) both;
+  }
+  html[data-direction="back"]::view-transition-new(body) {
+    animation: page-in-back var(--page-time) var(--page-ease) both;
+  }
+
+  /* A theme: the new light grows from the switch that was pressed */
+  html[data-change="theme"]::view-transition-group(root) {
+    animation: none;
+  }
+  html[data-change="theme"]::view-transition-old(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+  html[data-change="theme"]::view-transition-new(root) {
+    animation: reveal var(--page-time) var(--page-ease) both;
+    mix-blend-mode: normal;
+  }
+  @keyframes reveal {
+    from {
+      clip-path: circle(0 at var(--reveal-x) var(--reveal-y));
+    }
+    to {
+      clip-path: circle(var(--reveal-radius) at var(--reveal-x) var(--reveal-y));
+    }
   }
 }
 
+/* Calm: no change of page moves, not even the browser's own cross-fade */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none;
   }
+}
+
+/* The size of the letters of a drawing (site/theme.css), by the words that take them */
+.zone-name {
+  font-size: var(--size-zone-name);
+}
+.zone-more {
+  font-size: var(--size-zone-more);
+}
+.system-name {
+  font-size: var(--size-system-name);
+}
+.system-used {
+  font-size: var(--size-system-used);
+}
+.code-title {
+  font-size: var(--size-code-title);
+}
+.code-typed {
+  font-size: var(--size-code-typed);
+}
+.code-row {
+  font-size: var(--size-code-row);
+}
+.hook-label {
+  font-size: var(--size-hook);
+}
+.run-label {
+  font-size: var(--size-run);
+}
+.step-number,
+.step-label {
+  font-size: var(--size-step);
+}
+.glass-number {
+  font-size: var(--size-glass-number);
+}
+.glass-reading {
+  font-size: var(--size-glass-reading);
+}
+.badge-label {
+  font-size: var(--size-badge);
+}
+/* The letters of a cube's label fit its face: --face and --letters are written by drawLabel (site/draw/label.ts) */
+.cube-label {
+  font-size: min(
+    var(--size-cube-label-max),
+    calc(
+      var(--face) *
+      var(--user-unit) *
+      var(--label-fill) /
+      (var(--letters) * var(--letter-advance))
+    )
+  );
+}
+/* A text of a drawing stands on the baseline that its letters give it, from the middle of the line it is written at:
+   every class of LABELS (site/draw/label.ts) is here (tests/labels.test.ts) */
+.hook-label,
+.run-label,
+.step-number,
+.step-label,
+.glass-number,
+.glass-reading,
+.badge-label,
+.cube-label {
+  transform: translateY(var(--label-drop));
 }

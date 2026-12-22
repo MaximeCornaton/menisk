@@ -7,8 +7,8 @@ const INSTALL = `curl -fsSL ${INSTALL_SCRIPT} | sh`;
 const inPieces = () => INSTALL.split(/(?<=[^/]\/)(?!\/)/).flatMap((piece) => [piece, make("wbr")]);
 const COPIED_FOR = 1600;
 
-/** The line that installs Menisk, and the button that copies it. */
-export function showCommand(box: Element, words: Words): void {
+/** The line that installs Menisk, and the button that copies it. Returns the line. */
+export function showCommand(box: Element, words: Words): HTMLElement {
   const line = make("code", ...inPieces());
   const button = make("button", words.copy);
   button.setAttribute("type", "button");
@@ -29,4 +29,5 @@ export function showCommand(box: Element, words: Words): void {
     if (event.target !== button) button.click();
   });
   box.replaceChildren(line, button);
+  return line;
 }
