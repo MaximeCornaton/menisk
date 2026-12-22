@@ -1,4 +1,4 @@
-import { drawLabel, LABELS, type Label, LETTERS } from "./label.ts";
+import { drawLabel, LABELS, type Label } from "./label.ts";
 import { draw, ink } from "./svg.ts";
 
 /** The commands the page draws, in the order of their cubes. */
@@ -29,7 +29,7 @@ const SIDE_OF_ONE_GB = 41;
 export const sideOf = (memory: number) => SIDE_OF_ONE_GB * Math.sqrt(memory);
 
 /** The face is 100 wide, around the origin; its edge goes down and a little to the right. */
-const SIDE = 100;
+export const SIDE = 100;
 const EDGE =
   "M48-32.400L54-17.400A28 28 0 0 1 56-7V37A28 28 0 0 1 28 65H-16A28 28 0 0 1-42 47.400L-48 32.400Z";
 
@@ -66,8 +66,12 @@ function drawBlock(
   if (label) {
     const fill = ink(hue === "yellow" ? "on-yellow" : "on-cube");
     const [words, voice] = label;
-    const letters = { style: `${LETTERS}: ${words.length}` };
-    drawLabel(cube, voice, { "text-anchor": "middle", fill, ...letters }, words);
+    drawLabel(
+      cube,
+      voice,
+      { "text-anchor": "middle", fill, letters: words.length, face: SIDE },
+      words,
+    );
   }
   return cube;
 }

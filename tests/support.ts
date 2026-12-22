@@ -118,7 +118,7 @@ export function rulesOf(
       const selector = open.pop() ?? "";
       const declarations = text
         .split(";")
-        .map((one) => one.trim())
+        .map((one) => one.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")").trim())
         .filter(Boolean);
       if (declarations.length) rules.push({ within: [...open], selector, declarations });
       text = "";

@@ -99,8 +99,12 @@
   --size-glass-reading: 19px;
   --size-cube-label-max: 34px;
   --size-badge: 46px;
-  /* The room that the letters of a cube's label share: a word of n letters has letters of this over n, up to the max */
-  --cube-label-room: 160px;
+  /* A cube's label: its word fills this share of the face, and a letter of Gabarito bold is this wide, in em (the
+     widest of the five commands, measured at 700 100px with canvas measureText in a browser: 0.452 for tsc, 0.410
+     jest, 0.443 build, 0.424 vitest, 0.409 eslint). --face and --letters come from the code (site/draw/label.ts) */
+  --label-fill: 0.72;
+  --letter-advance: 0.45;
+  --user-unit: 1px;
   /* The baseline of a label that is centred, below its middle: a third of its letters */
   --label-drop: 0.3333em;
 

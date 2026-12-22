@@ -1868,9 +1868,17 @@ html[data-change="theme"] #docs-crest {
 .badge-label {
   font-size: var(--size-badge);
 }
-/* The letters of a cube's label fit its face: its word's length is --letters (site/draw/label.ts) */
+/* The letters of a cube's label fit its face: --face and --letters are written by drawLabel (site/draw/label.ts) */
 .cube-label {
-  font-size: min(var(--size-cube-label-max), calc(var(--cube-label-room) / var(--letters)));
+  font-size: min(
+    var(--size-cube-label-max),
+    calc(
+      var(--face) *
+      var(--user-unit) *
+      var(--label-fill) /
+      (var(--letters) * var(--letter-advance))
+    )
+  );
 }
 /* A text of a drawing stands on the baseline that its letters give it, from the middle of the line it is written at:
    every class of LABELS (site/draw/label.ts) is here (tests/labels.test.ts) */

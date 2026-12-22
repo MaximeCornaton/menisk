@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { blockAlone, COMMANDS, drawCube } from "../site/draw/cube.ts";
-import { LABELS, LETTERS } from "../site/draw/label.ts";
+import { blockAlone, COMMANDS, drawCube, SIDE } from "../site/draw/cube.ts";
+import { FACE, LABEL_ATTRIBUTES, LABELS, LETTERS } from "../site/draw/label.ts";
 import { draw } from "../site/draw/svg.ts";
 import { drawGlass, levelOf } from "../site/scene/glass.ts";
 import { drawBlock, drawStep, type Step } from "../site/sections/hood.ts";
@@ -15,9 +15,20 @@ const PAGE = rulesOf(readFileSync(join(import.meta.dir, "..", "site", "page.css"
 const THEME = readFileSync(join(import.meta.dir, "..", "site", "theme.css"), "utf8");
 const DROP = "transform: translateY(var(--label-drop))";
 const SIZE = /^font-size:\s*(?:var\(--size-[a-z-]+\)|min\(.*\))$/;
+/** The one rule that sizes a cube's label, as page.css writes it. */
+const FIT = `min(var(--size-cube-label-max), calc(var(${FACE}) * var(--user-unit) * var(--label-fill) / (var(${LETTERS}) * var(--letter-advance))))`;
+/** The most of a cube's face that a word may take: the face has rounded corners and a shine, three quarters crowd them. */
+const MOST_OF_FACE = 0.75;
 const CENTRED = Object.values(LABELS);
-/** The attributes that a centred label may carry: its place is x, y and its anchor, and nothing else moves it. */
-const ALLOWED = ["x", "y", "text-anchor", "class", "fill", "opacity", "style"];
+/** What drawLabel writes on a text: the attributes of its closed type, its class, and the custom properties. */
+const WRITTEN = [...LABEL_ATTRIBUTES, "class", "style"];
+/** The only thing a label's style says: the facts its fit is computed from. */
+const FACTS = new RegExp(`^(?:(?:${LETTERS}|${FACE}): \\d+)(?:; (?:${LETTERS}|${FACE}): \\d+)*$`);
+/**
+ * The width in em of each command in Gabarito bold, measured in a browser with canvas measureText at "700 100px
+ * Gabarito" (width over 100): what a token change must keep within the face.
+ */
+const EM_OF = { build: 2.2128, tsc: 1.3563, jest: 1.6384, vitest: 2.5426, eslint: 2.4529 };
 
 /** What the drawing functions need of the page: elements that keep their attributes and their words. */
 class Node {
@@ -71,15 +82,34 @@ describe("the labels of a drawing", () => {
     expect(dropped.sort()).toEqual([...CENTRED].sort());
   });
 
-  test("a cube's label fits its face: one rule, from the length of its word", () => {
+  test("a cube's label size is one rule, from the facts the code writes", () => {
     const [rule] = rulesOfClass(LABELS.cube).filter(({ declarations }) =>
       declarations.some((one) => SIZE.test(one)),
     );
-    expect(rule?.declarations).toContain(
-      `font-size: min(var(--size-cube-label-max), calc(var(--cube-label-room) / var(${LETTERS})))`,
-    );
-    for (const token of ["--size-cube-label-max", "--cube-label-room"])
+    expect(rule?.declarations).toContain(`font-size: ${FIT}`);
+    for (const token of [
+      "--size-cube-label-max",
+      "--label-fill",
+      "--letter-advance",
+      "--user-unit",
+    ])
       expect([token, THEME.includes(`${token}:`)]).toEqual([token, true]);
+  });
+
+  test("each command's label fits its face, at the size the rule gives it", () => {
+    const token = (name: string) =>
+      Number.parseFloat(THEME.match(new RegExp(`${name}:\\s*([\\d.]+)`))?.[1] ?? "");
+    const [cap, fill, advance] = [
+      token("--size-cube-label-max"),
+      token("--label-fill"),
+      token("--letter-advance"),
+    ];
+    expect([cap, fill, advance].every(Number.isFinite)).toBe(true);
+    expect(fill).toBeLessThanOrEqual(MOST_OF_FACE);
+    for (const command of COMMANDS) {
+      const size = Math.min(cap, (SIDE * fill) / (command.length * advance));
+      expect([command, size * EM_OF[command] <= SIDE * fill]).toEqual([command, true]);
+    }
   });
 
   test("a label carries no position but x, y and its anchor", () => {
@@ -93,7 +123,11 @@ describe("the labels of a drawing", () => {
       textsOf(voice).flatMap((node) => [...node.attributes.keys()]),
     );
     expect(attributes.length).toBeGreaterThan(0);
-    expect(attributes.filter((name) => !ALLOWED.includes(name))).toEqual([]);
+    expect(attributes.filter((name) => !WRITTEN.includes(name))).toEqual([]);
+    const styles = CENTRED.flatMap((voice) =>
+      textsOf(voice).map((node) => node.getAttribute("style")),
+    );
+    expect(styles.filter((one) => one !== null && !FACTS.test(one))).toEqual([]);
   });
 
   test("no label is drawn at an offset of its line", () => {
@@ -112,7 +146,7 @@ describe("the labels of a drawing", () => {
     for (const command of COMMANDS) drawCube(command, { x: 0, y: 0, side: 100 }, svg);
     expect(linesOf(LABELS.cube)).toEqual(COMMANDS.map(() => null));
     expect(textsOf(LABELS.cube).map((node) => node.getAttribute("style"))).toEqual(
-      COMMANDS.map((command) => `${LETTERS}: ${command.length}`),
+      COMMANDS.map((command) => `${LETTERS}: ${command.length}; ${FACE}: ${SIDE}`),
     );
     // The badge of the install is at the middle of its block.
     blockAlone("orange", "4", 52);
