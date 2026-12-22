@@ -2,12 +2,16 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { WRITE_WAIT } from "../../src/adapters/database.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
 setDefaultTimeout(90_000);
+
+/** Milliseconds the queue stays held past one attempt of a writer, so the writer has to try again. */
+const PAST_ONE_ATTEMPT = 3_000;
 
 let machine: TestMachine;
 beforeEach(() => {
@@ -234,11 +238,15 @@ describe("a command in a container", () => {
     const holder = run("--cost", "1000", ...sh("echo start >> $LOG; sleep 2; exit 5"));
     await until(() => machine.logged().length === 1);
     const db = new Database(join(machine.home, ".menisk", "queue.db"));
-    db.run("begin immediate");
-    // Longer than the 10 s that one attempt waits.
-    await Bun.sleep(13_000);
-    db.run("commit");
-    db.close();
+    try {
+      // The journal is not WAL: the commit waits for the readers of the queue, as a writer of the product does.
+      db.run(`pragma busy_timeout = ${WRITE_WAIT}`);
+      db.run("begin immediate");
+      await Bun.sleep(WRITE_WAIT + PAST_ONE_ATTEMPT);
+      db.run("commit");
+    } finally {
+      db.close();
+    }
     expect((await machine.result(holder)).code).toBe(5);
     expect(await running()).toEqual([]);
   });
