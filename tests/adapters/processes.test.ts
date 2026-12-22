@@ -18,13 +18,20 @@ import { system } from "../../src/adapters/system.ts";
 import { supervise } from "../../src/app/supervise.ts";
 import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
+import { SH } from "../children.ts";
+import { onWindows } from "../platform.ts";
 import { until } from "../until.ts";
 
 setDefaultTimeout(30_000);
 
+// These suites run `sh` and `ps` children and read their trees: POSIX only. The program of a process
+// and the parsing of what Windows tells are proved by their own tests and by the Windows CI job.
+const posixDescribe = describe.skipIf(onWindows);
+const posixTest = test.skipIf(onWindows);
+
 const started: Bun.Subprocess[] = [];
 const start = (script: string, ...args: string[]) => {
-  const child = Bun.spawn(["/bin/sh", "-c", script, ...args], { stdout: "ignore" });
+  const child = Bun.spawn([SH, "-c", script, ...args], { stdout: "ignore" });
   started.push(child);
   return child;
 };
@@ -51,7 +58,7 @@ async function ps() {
   });
 }
 
-describe("what the system tells is what ps tells", () => {
+posixDescribe("what the system tells is what ps tells", () => {
   test("the processes, their parents and their start", async () => {
     const list = () => new Map(processes().map(({ pid, parent }) => [pid, parent]));
     const before = list();
@@ -87,18 +94,18 @@ describe("what the system tells is what ps tells", () => {
     expect((await ps()).find(({ pid }) => pid === zombie)?.state).toStartWith("Z");
     expect(treeOf(parent.pid)).toEqual([]);
   });
+});
 
-  test("the program of a process", () => {
-    const self = namedProcesses().find(({ pid }) => pid === process.pid);
-    expect(self).toEqual({
-      pid: process.pid,
-      parent: process.ppid,
-      path: realpathSync(process.execPath),
-    });
+test("the program of a process", () => {
+  const self = namedProcesses().find(({ pid }) => pid === process.pid);
+  expect(self).toEqual({
+    pid: process.pid,
+    parent: process.ppid,
+    path: realpathSync(process.execPath),
   });
 });
 
-describe("memoryOf", () => {
+posixDescribe("memoryOf", () => {
   const HOLD_200_MB =
     "globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1); await Bun.sleep(60_000);";
 
@@ -123,7 +130,7 @@ describe("memoryOf", () => {
   });
 });
 
-describe("stopTree", () => {
+posixDescribe("stopTree", () => {
   test("stops every level", async () => {
     const root = start("sleep 30 & sh -c 'sleep 30 & wait' & wait");
     const tree = await until(() => {
@@ -171,7 +178,7 @@ const readIfThere = (file: string) => {
   }
 };
 
-describe("the stop of a command at a terminal", () => {
+posixDescribe("the stop of a command at a terminal", () => {
   test("ends the command when the processes cannot be listed", async () => {
     const root = start("sleep 30 & wait");
     await until(() => treeOf(root.pid).length === 1);
@@ -263,7 +270,7 @@ const NO_LIST = () => {
   throw new NoAnswer("injected");
 };
 
-describe("the stop of a command at a terminal, said and measured", () => {
+posixDescribe("the stop of a command at a terminal, said and measured", () => {
   test("says once that only its command could be stopped when the processes cannot be listed", async () => {
     const root = start("sleep 30 & wait");
     await until(() => treeOf(root.pid).length === 1);
@@ -324,7 +331,7 @@ const ENDED: Command = {
   },
 };
 
-describe("the stop of a command at a terminal, as a stop asked of the wrapper goes", () => {
+posixDescribe("the stop of a command at a terminal, as a stop asked of the wrapper goes", () => {
   // The terminal gives its command the INT and the HUP itself, and the stop gives it one TERM: a `menisk run` gives
   // its command one TERM, so a job that holds another job gives its inner command one per run.
   test.each(["SIGTERM", "SIGINT", "SIGHUP"] as const)(
@@ -362,7 +369,7 @@ describe("the stop of a command at a terminal, as a stop asked of the wrapper go
   );
 });
 
-describe("the stop ladder at a terminal, on a table of processes", () => {
+posixDescribe("the stop ladder at a terminal, on a table of processes", () => {
   const BORN = (pid: number) => `b:${pid}`;
   /** Processes 100, 101 and 102, each the child of the one before; returns each signal and who got it. */
   async function onMachine(
@@ -414,17 +421,20 @@ describe("the stop ladder at a terminal, on a table of processes", () => {
   });
 });
 
-test("a child that a sample saw below the command and that left before the stop is spared", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "menisk-held-"));
-  const daemonFile = join(folder, "daemon");
-  // The subshell holds a child for a while, then ends: the child is below the command at the first sample only.
-  const root = start(`(sleep 30 & echo $! > "$0"; sleep 0.6) & sleep 30`, daemonFile);
-  const daemon = Number(await until(() => readIfThere(daemonFile)));
-  const stopAt = Bun.sleep(1_200).then(() => "SIGINT" as const);
-  const result = await supervise(runningTree(root), 1, stopAt, { grace: 300, lastWait: 5_000 });
-  expect(result.end).toBe("stopped");
-  expect(alive([root.pid])).toBe(0);
-  // A sample saw it below the command; it left before the stop, so the stop does not touch it.
-  expect(alive([daemon])).toBe(1);
-  process.kill(daemon, "SIGKILL");
-});
+posixTest(
+  "a child that a sample saw below the command and that left before the stop is spared",
+  async () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-held-"));
+    const daemonFile = join(folder, "daemon");
+    // The subshell holds a child for a while, then ends: the child is below the command at the first sample only.
+    const root = start(`(sleep 30 & echo $! > "$0"; sleep 0.6) & sleep 30`, daemonFile);
+    const daemon = Number(await until(() => readIfThere(daemonFile)));
+    const stopAt = Bun.sleep(1_200).then(() => "SIGINT" as const);
+    const result = await supervise(runningTree(root), 1, stopAt, { grace: 300, lastWait: 5_000 });
+    expect(result.end).toBe("stopped");
+    expect(alive([root.pid])).toBe(0);
+    // A sample saw it below the command; it left before the stop, so the stop does not touch it.
+    expect(alive([daemon])).toBe(1);
+    process.kill(daemon, "SIGKILL");
+  },
+);

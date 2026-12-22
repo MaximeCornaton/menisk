@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { AGENTS, askedBy } from "../../src/adapters/agents/index.ts";
 import { hookByHand } from "../../src/cli/hook-words.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { SH } from "../children.ts";
 import { jsonAt, stringAt } from "../support.ts";
 import { piped } from "../terminal.ts";
 import { MAIN } from "./machine.ts";
@@ -240,7 +241,7 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     test("refuses a heavy command, in the words of the agent, with a reason the model reads", async () => {
       const line = agent.lineIn(await installed());
       const { output, errors, code } = await run(
-        ["/bin/sh", "-c", line],
+        [SH, "-c", line],
         JSON.stringify(agent.shell(root, "pnpm type-check")),
       );
       expect([errors, code]).toEqual(["", 0]);
@@ -250,7 +251,7 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     test("says nothing of a light command, nor of another tool whose text looks heavy", async () => {
       const line = agent.lineIn(await installed());
       for (const call of [agent.shell(root, "ls"), agent.other(root)]) {
-        expect(await run(["/bin/sh", "-c", line], JSON.stringify(call))).toEqual({
+        expect(await run([SH, "-c", line], JSON.stringify(call))).toEqual({
           output: "",
           errors: "",
           code: 0,
@@ -261,7 +262,7 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     // Whatever goes wrong must look to every agent like a silent pass: exit 0, nothing on stdout.
     const silent = async (line: string, input: unknown) => {
       const { output, code } = await run(
-        ["/bin/sh", "-c", line],
+        [SH, "-c", line],
         typeof input === "string" ? input : JSON.stringify(input),
       );
       expect([output, code]).toEqual(["", 0]);

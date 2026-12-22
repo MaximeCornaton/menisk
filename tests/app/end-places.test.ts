@@ -8,6 +8,8 @@ import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { freePlaces, stopLeftBehind, watchContainers } from "../../src/app/end-places.ts";
 import { seenView } from "../../src/app/queue-status.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
+import { bun, WAIT } from "../children.ts";
+import { onWindows } from "../platform.ts";
 import { until } from "../until.ts";
 
 setDefaultTimeout(30_000);
@@ -21,15 +23,17 @@ beforeEach(async () => {
   store = new QueueStore(":memory:");
   // Does not stop when asked.
   command = Bun.spawn(
-    ["/bin/sh", "-c", "trap '' TERM; sleep 300 & echo ready; while true; do sleep 0.1; done"],
-    { detached: true },
+    onWindows
+      ? bun(`process.on("SIGTERM", () => {}); console.log("ready"); ${WAIT}`)
+      : ["/bin/sh", "-c", "trap '' TERM; sleep 300 & echo ready; while true; do sleep 0.1; done"],
+    { detached: !onWindows, stdout: "pipe" },
   );
   await command.stdout.getReader().read();
 });
 afterEach(async () => {
   store.close();
   try {
-    process.kill(-command.pid, "SIGKILL");
+    process.kill(onWindows ? command.pid : -command.pid, "SIGKILL");
   } catch {
     // Gone already.
   }
@@ -89,7 +93,8 @@ test("another process with the pid of the command is left alone", async () => {
   expect(store.jobs()).toEqual([]);
 });
 
-describe("a job with a container", () => {
+// Sessions are a POSIX container: Windows keeps none yet.
+describe.skipIf(onWindows)("a job with a container", () => {
   const container = { kind: "session" as const, id: 0, born: "" };
 
   /** Its command is the process of the test, its guard is the command: started two minutes ago. */

@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, normalize } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join, posix } from "node:path";
+import { filesBelow } from "./tree.ts";
 
 const SRC = join(import.meta.dir, "..", "src");
-const files = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+const files = filesBelow(SRC)
   .filter((name) => name.endsWith(".ts"))
   .map((name) => ({ name, source: readFileSync(join(SRC, name), "utf8") }));
 
@@ -25,7 +26,7 @@ describe("architecture", () => {
         // The version has one home, read by the one file that tells it.
         expect(name).toBe("cli/version.ts");
       } else if (target.startsWith(".")) {
-        const imported = normalize(join(dirname(name), target)).split("/")[0];
+        const imported = posix.normalize(posix.join(posix.dirname(name), target)).split("/")[0];
         expect([layer, ...allowed.layers]).toContain(imported ?? "");
       } else {
         expect({ target, allowed: allowed.runtime }).toEqual({ target, allowed: true });
@@ -110,7 +111,7 @@ describe("architecture", () => {
       for (const [, target = ""] of (PATHS.get(name) ?? "").matchAll(
         /\b(?:from |import\()"(\.[^"]+)"/g,
       )) {
-        todo.push(normalize(join(dirname(name), target)));
+        todo.push(posix.normalize(posix.join(posix.dirname(name), target)));
       }
     }
     return seen;

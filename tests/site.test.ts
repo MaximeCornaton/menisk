@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, normalize } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join, posix } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
 import { leaving } from "../site/dom.ts";
 import {
@@ -32,9 +32,10 @@ import {
 } from "../site/text/words.ts";
 import { parseJson } from "../src/domain/json.ts";
 import { rulesOf } from "./support.ts";
+import { filesBelow } from "./tree.ts";
 
 const ROOT = join(import.meta.dir, "..");
-const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8" })
+const files = filesBelow(join(ROOT, "site"))
   .filter((name) => /\.(ts|css|html)$/.test(name) && !name.startsWith("dist"))
   .map((name) => ({ name, source: readFileSync(join(ROOT, "site", name), "utf8") }));
 
@@ -118,7 +119,7 @@ describe("site", () => {
     "$name imports only the site and the domain",
     ({ name, source }) => {
       for (const [, target = ""] of source.matchAll(/\bfrom "([^"]+)"/g)) {
-        const path = normalize(join("site", dirname(name), target));
+        const path = posix.normalize(posix.join("site", posix.dirname(name), target));
         expect(target.startsWith(".") && /^(site|src\/domain)\//.test(path)).toBe(true);
       }
     },
@@ -521,9 +522,7 @@ describe("site metadata", () => {
   // The pages are the ones the build makes now, not the ones a build left behind.
   const made = Bun.spawnSync(["bun", join(ROOT, "site", "build.ts")], { stderr: "pipe" });
   if (!made.success) throw new Error(made.stderr.toString());
-  const built = readdirSync(DIST, { recursive: true, encoding: "utf8" }).filter((name) =>
-    name.endsWith("index.html"),
-  );
+  const built = filesBelow(DIST).filter((name) => name.endsWith("index.html"));
   const pages = built.map((name) => {
     const html = readFileSync(join(DIST, name), "utf8");
     const one = (pattern: RegExp) => html.match(pattern)?.[1] ?? "";

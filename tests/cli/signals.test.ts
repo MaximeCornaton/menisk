@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { constants } from "node:os";
 import { exitCodeOf } from "../../src/domain/signals.ts";
+import { SH } from "../children.ts";
+import { onWindows } from "../platform.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
@@ -37,7 +39,8 @@ async function direct(script: string): Promise<number> {
   return Number((await new Response(child.stdout).text()).trim());
 }
 
-for (const name of SIGNALS) {
+// A signal that ends a process does not exist on Windows: it ends by an exit code, which the loop below gives.
+for (const name of onWindows ? [] : SIGNALS) {
   test(`the command that ends by SIG${name} ends the same with and without a container`, async () => {
     const script = `kill -s ${name} $$`;
     const { code } = await machine.result(machine.menisk("run", "--", "/bin/sh", "-c", script));
@@ -48,18 +51,19 @@ for (const name of SIGNALS) {
 
 for (const status of [0, 1, 7]) {
   test(`the command that exits with ${status} gives ${status}`, async () => {
-    const { code } = await machine.result(
-      machine.menisk("run", "--", "/bin/sh", "-c", `exit ${status}`),
-    );
+    const { code } = await machine.result(machine.menisk("run", "--", SH, "-c", `exit ${status}`));
     expect(code).toBe(status);
   });
 }
+
+// Windows has no TERM to give or to hear: a stop there ends the process outright.
+const posixTest = test.skipIf(onWindows);
 
 // A program that logs each TERM it hears: a TERM given twice by one `menisk run` shows as two lines.
 const LOGS_TERM = { term: "logged" } as const;
 const ENDS_ON_TERM = { term: "ends" } as const;
 
-test("a TERM given to a command in a container is heard once", async () => {
+posixTest("a TERM given to a command in a container is heard once", async () => {
   const holder = machine.menisk("run", "--", ...(await machine.program(LOGS_TERM)));
   await until(() => machine.logged().includes("ready"));
   holder.kill("SIGTERM");
@@ -84,14 +88,17 @@ test.skipIf(!HAS_TERMINAL_TOOL)(
 // A job that holds another job ends the inner command by TERM. How many TERMs it is given, one per `menisk run`,
 // cannot be seen here: two TERMs pending at once are delivered as one. The count is asserted where it is
 // countable, in the stops (tests/adapters/processes.test.ts, tests/adapters/posix-sessions.test.ts).
-test("a TERM given to a job that holds another job ends the inner command by TERM", async () => {
-  const program = await machine.program(ENDS_ON_TERM);
-  const holder = machine.menisk("run", "--", MAIN, "run", "--", ...program);
-  await until(() => machine.logged().includes("ready"));
-  holder.kill("SIGTERM");
-  await machine.result(holder);
-  expect(machine.logged()).toEqual(["ready", "term"]);
-});
+posixTest(
+  "a TERM given to a job that holds another job ends the inner command by TERM",
+  async () => {
+    const program = await machine.program(ENDS_ON_TERM);
+    const holder = machine.menisk("run", "--", MAIN, "run", "--", ...program);
+    await until(() => machine.logged().includes("ready"));
+    holder.kill("SIGTERM");
+    await machine.result(holder);
+    expect(machine.logged()).toEqual(["ready", "term"]);
+  },
+);
 
 test.skipIf(!HAS_TERMINAL_TOOL)(
   "a TERM given to a job at a terminal that holds another job ends the inner command by TERM",
@@ -107,7 +114,7 @@ test.skipIf(!HAS_TERMINAL_TOOL)(
 );
 
 // An agent can stop the inner `menisk run` alone: it is what gives its command the TERM, nothing else does.
-test("a TERM given to the inner menisk run alone ends its command by TERM", async () => {
+posixTest("a TERM given to the inner menisk run alone ends its command by TERM", async () => {
   const program = await machine.program(ENDS_ON_TERM);
   const holder = machine.menisk("run", "--", MAIN, "run", "--", ...program);
   await until(() => machine.logged().includes("ready"));

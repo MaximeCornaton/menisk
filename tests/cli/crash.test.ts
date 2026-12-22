@@ -14,16 +14,7 @@ afterEach(() => machine.stop());
 
 test("a command that throws what no person is told of ends with the code of a crash, and its stack on stderr", async () => {
   const { output, errors, code } = await machine.result(
-    machine.start([
-      process.execPath,
-      "--preload",
-      BUG,
-      "--no-env-file",
-      MAIN,
-      "run",
-      "--",
-      "/bin/true",
-    ]),
+    machine.start([process.execPath, "--preload", BUG, "--no-env-file", MAIN, "run", "--", "true"]),
   );
   expect([output, code]).toEqual(["", CRASHED]);
   expect(errors).toContain("a bug in the program");

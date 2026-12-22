@@ -1,12 +1,14 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { knownCommand } from "../../src/app/known-command.ts";
 import { addHook } from "../../src/domain/hook-file.ts";
 import { isList, isObject, parseJson } from "../../src/domain/json.ts";
+import { forShell, SH } from "../children.ts";
+import { onWindows } from "../platform.ts";
 import { at, jsonAt, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -40,11 +42,19 @@ afterEach(() => machine.stop());
 const withMenisk = () => {
   const bin = join(machine.home, "bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, "menisk"), "#!/bin/sh\n", { mode: 0o755 });
-  return `${bin}:${process.env.PATH}`;
+  // What the PATH finds on Windows is menisk.exe.
+  writeFileSync(join(bin, onWindows ? "menisk.exe" : "menisk"), "#!/bin/sh\n", {
+    mode: 0o755,
+  });
+  return `${bin}${delimiter}${process.env.PATH}`;
 };
 const hook = (input: string, env: Record<string, string> = {}) =>
-  machine.result(machine.start([MAIN, "hook"], { input, env: { PATH: withMenisk(), ...env } }));
+  machine.result(
+    machine.start([process.execPath, "--no-env-file", MAIN, "hook"], {
+      input,
+      env: { PATH: withMenisk(), ...env },
+    }),
+  );
 const call = (command: string) =>
   JSON.stringify({ cwd: machine.repository, tool_name: "Bash", tool_input: { command } });
 const PASSED = { output: "", errors: "", code: 0 };
@@ -232,12 +242,14 @@ describe("the settings of Claude Code", () => {
       writeFileSync(program, `#!/bin/sh\n${script}\n`, { mode: 0o755 });
     }
     const line = command;
-    return machine.result(machine.start(["/bin/sh", "-c", line], { input: call("npx tsc") }));
+    return machine.result(machine.start([SH, "-c", line], { input: call("npx tsc") }));
   }
 
   test("call the hook before each Bash command, and wait 2 seconds at most", async () => {
     expect([matcher, type, timeout]).toEqual(["Bash", "command", 2]);
-    const { output, code } = await withProgram(`exec "${MAIN}" "$@"`);
+    const { output, code } = await withProgram(
+      `exec "${forShell(process.execPath)}" --no-env-file "${forShell(MAIN)}" "$@"`,
+    );
     expect([jsonAt(parseJson(output), "hookSpecificOutput", "permissionDecision"), code]).toEqual([
       "deny",
       0,

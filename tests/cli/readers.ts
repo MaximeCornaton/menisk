@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { minorsAfterThisOne } from "../support.ts";
 import type { TestMachine } from "./machine.ts";
-import { MAIN } from "./machine.ts";
+import { MENISK } from "./machine.ts";
 
 /** The way each command that never makes the queue is asked, the command first: `person` runs it at a terminal. */
 export const READERS: Record<string, { args: string[]; input?: string; person?: true }> = {
@@ -30,7 +30,7 @@ export function ask(
   env: Record<string, string>,
 ) {
   if (person) return machine.inTerminalWith(env, ...args);
-  return machine.start([MAIN, ...args], { env, ...(input === undefined ? {} : { input }) });
+  return machine.start([...MENISK, ...args], { env, ...(input === undefined ? {} : { input }) });
 }
 
 /**

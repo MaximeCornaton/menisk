@@ -62,7 +62,7 @@ function watch(child: ReturnType<TestMachine["startTyped"]>) {
 
 /** A job that holds a place of the large lane until the test ends. */
 async function aJobRuns() {
-  machine.menisk("run", "--cost", "1000", "--", "/bin/sleep", "60");
+  machine.menisk("run", "--cost", "1000", "--", "sleep", "60");
   await until(async () => (await machine.status()).lanes.some((lane) => lane.running.length > 0));
 }
 

@@ -4,6 +4,8 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { forShell, SH } from "../children.ts";
+import { onWindows } from "../platform.ts";
 import { at, jsonAt, jsonObjects } from "../support.ts";
 import { until } from "../until.ts";
 import { TestMachine } from "./machine.ts";
@@ -13,7 +15,7 @@ setDefaultTimeout(60_000);
 const RULE = { why: "reason", cost: 1, timeout: 5, cached: false };
 const RULES = [
   { ...RULE, class: "check", match: "check\\.js", cached: true },
-  { ...RULE, class: "plain", match: "^/bin/sh" },
+  { ...RULE, class: "plain", match: "^(/bin/)?sh" },
 ];
 
 let machine: TestMachine;
@@ -23,9 +25,9 @@ beforeEach(() => {
 afterEach(() => machine.stop());
 
 const run = (...args: string[]) => machine.result(machine.menisk("run", ...args));
-const sh = (script: string) => ["--", "/bin/sh", "-c", script];
+const sh = (script: string) => ["--", SH, "-c", script];
 /** Holds 60 MB for a second: long enough to be measured, whatever the load. */
-const HOLDS = `${process.execPath} -e 'globalThis.h = Buffer.alloc(60 * 1024 ** 2, 1); await Bun.sleep(1000)'`;
+const HOLDS = `"${forShell(process.execPath)}" -e 'globalThis.h = Buffer.alloc(60 * 1024 ** 2, 1); await Bun.sleep(1000)'`;
 const day = async (...args: string[]) => {
   const told = parseJson(
     (await machine.result(machine.menisk("history", "--json", ...args))).output,
@@ -93,7 +95,9 @@ describe("what a finished job leaves", () => {
     expect(ran).toBeLessThan(2500);
   });
 
-  test("a stop on request is remembered as a stop", async () => {
+  // Windows ends a process another one kills without letting it write: the place is freed by the
+  // next call, and no row is written.
+  test.skipIf(onWindows)("a stop on request is remembered as a stop", async () => {
     const stopped = machine.menisk("run", ...sh("echo start >> $LOG; sleep 60"));
     await until(() => machine.logged().length === 1);
     stopped.kill("SIGTERM");

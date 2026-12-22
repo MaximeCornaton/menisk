@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { onWindows } from "./platform.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "install.sh");
 
@@ -75,7 +76,8 @@ async function install(system = ["Linux", "x86_64"], script = readFileSync(SCRIP
 
 const placed = () => join(home, ".local", "bin", "menisk");
 
-describe("install.sh", () => {
+// install.sh installs on macOS and Linux with a POSIX shell; Windows has its own installer.
+describe.skipIf(onWindows)("install.sh", () => {
   test.each(SYSTEMS)(
     "on %s %s it installs the program %s, checked, and runs menisk install",
     async (os, machine, asset) => {

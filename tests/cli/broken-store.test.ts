@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, closeSync, mkdirSync, openSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { MAIN, TestMachine } from "./machine.ts";
+import { SH } from "../children.ts";
+import { MENISK, TestMachine } from "./machine.ts";
 
 setDefaultTimeout(60_000);
 
@@ -44,7 +45,7 @@ const broken = {
 
 /** A job has run: the queue exists, as it does after any earlier use. */
 async function oneJob() {
-  const first = await machine.result(machine.menisk("run", "--", "/bin/echo", "first"));
+  const first = await machine.result(machine.menisk("run", "--", "echo", "first"));
   expect([first.output, first.code]).toEqual(["first\n", 0]);
 }
 
@@ -53,7 +54,7 @@ describe.each(Object.entries(broken))("the queue is %s", (name, spoil) => {
     await oneJob();
     spoil();
     const { output, errors, code } = await machine.result(
-      machine.menisk("run", "--", "/bin/sh", "-c", "echo ran; exit 3"),
+      machine.menisk("run", "--", SH, "-c", "echo ran; exit 3"),
     );
     expect([output, code]).toEqual(["ran\n", 3]);
     expect(errors).toMatch(
@@ -76,7 +77,7 @@ describe.each(Object.entries(broken))("the queue is %s", (name, spoil) => {
       mkdirSync(bin, { recursive: true });
       writeFileSync(join(bin, "menisk"), "#!/bin/sh\n", { mode: 0o755 });
       const passed = await machine.result(
-        machine.start([MAIN, "hook"], { input, env: { PATH: `${bin}:${process.env.PATH}` } }),
+        machine.start([...MENISK, "hook"], { input, env: { PATH: `${bin}:${process.env.PATH}` } }),
       );
       expect(passed).toEqual({ output: "", errors: "", code: 0 });
     },

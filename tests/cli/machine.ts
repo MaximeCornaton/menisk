@@ -7,10 +7,13 @@ import { identityOf } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
+import { onWindows } from "../platform.ts";
 import { createRepository } from "../repository.ts";
 import { GONE_COMMAND, GONE_RUN, jsonAt, jsonObjects, leftJob } from "../support.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
+/** The program as a command: Windows does not run a script by its first line. */
+export const MENISK = onWindows ? [process.execPath, "--no-env-file", MAIN] : [MAIN];
 /** A session of its own, led by a process that sleeps, with one `sleep` in it: its first line of output is the leader's pid. */
 const SESSION_OF_ONE_SLEEP = `
 import os, subprocess, sys, time
@@ -30,7 +33,7 @@ else:
 const TERMINAL = join(import.meta.dir, "terminal.py");
 const SCREEN = join(import.meta.dir, "screen.py");
 /** A terminal for a test is made by python3; where there is none, those tests are skipped. */
-export const HAS_TERMINAL_TOOL = Bun.which("python3") !== null;
+export const HAS_TERMINAL_TOOL = !onWindows && Bun.which("python3") !== null;
 
 /**
  * A check for the tests, run by `bun check.js`. It fails when its first argument says so or while
@@ -173,6 +176,7 @@ export class TestMachine {
         ...process.env,
         ...SET_BY_A_JOB,
         HOME: this.home,
+        USERPROFILE: this.home,
         LOG: this.log,
         // A test never asks GitHub which version is the latest: the ones that look at it say where.
         MENISK_NO_UPDATE_CHECK: "1",
@@ -199,7 +203,7 @@ export class TestMachine {
   }
 
   menisk(...args: string[]) {
-    return this.start([MAIN, ...args]);
+    return this.start([...MENISK, ...args]);
   }
 
   /** The program with a controlling terminal, as in a person's shell; its first line of output is its pid. */

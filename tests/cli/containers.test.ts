@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { startTimes } from "../../src/adapters/processes.ts";
+import { onWindows } from "../platform.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
@@ -31,7 +32,8 @@ const guardOf = () => Number(containers()[0]?.value.split(":")[0]);
 const logged = () => machine.logged().map(Number);
 const DAEMON = `perl -MPOSIX -e 'POSIX::setsid(); open F, ">>$ENV{LOG}"; print F "$$\\n"; close F; sleep 60' >/dev/null 2>&1 </dev/null &`;
 
-describe("a command in a container", () => {
+// A session led by a guard, and the signals of POSIX: Windows keeps no container yet.
+describe.skipIf(onWindows)("a command in a container", () => {
   test("is stopped at once with all it started when its wrapper is killed", async () => {
     const holder = run(
       "--cost",
@@ -250,7 +252,7 @@ describe("a command in a container", () => {
   });
 });
 
-describe("the signals a command is given", () => {
+describe.skipIf(onWindows)("the signals a command is given", () => {
   test.each([
     ["SIGINT", 4],
     ["SIGHUP", 5],

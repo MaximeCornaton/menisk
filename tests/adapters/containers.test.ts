@@ -11,6 +11,7 @@ import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
 import { present } from "../../src/domain/present.ts";
 import { MAIN } from "../cli/machine.ts";
+import { onWindows } from "../platform.ts";
 import { until } from "../until.ts";
 
 // What a container does with real processes, on the system these tests run on.
@@ -67,7 +68,8 @@ const written = (path: string) => {
 };
 const members = (one: Contained) => containers.members(one.container, one.command);
 
-describe("a container", () => {
+// A session led by a guard, and the signals of POSIX: Windows keeps no container yet.
+describe.skipIf(onWindows)("a container", () => {
   test("holds a command and what it starts, whatever their group, and not its guard", async () => {
     const out = file("tree");
     const one = await run(`echo $$ >> ${out}; sleep 60 & echo $! >> ${out}; wait`);
@@ -170,7 +172,7 @@ describe("a container", () => {
   });
 });
 
-describe("a container that cannot be made", () => {
+describe.skipIf(onWindows)("a container that cannot be made", () => {
   const program = (name: string, code: string) => {
     const path = file(name);
     writeFileSync(path, code);
@@ -233,7 +235,7 @@ describe("a container that cannot be made", () => {
   });
 });
 
-describe("a container stopped after a forwarded signal", () => {
+describe.skipIf(onWindows)("a container stopped after a forwarded signal", () => {
   // What ignores the forwarded signal (a job in the background of a shell ignores INT, a program under nohup HUP)
   // is still asked to end with TERM, and ends at once.
   const CLEANS_ON_TERM = (out: string) => `trap 'echo term >> ${out}; exit 0' TERM`;
@@ -268,7 +270,7 @@ describe("a container stopped after a forwarded signal", () => {
   );
 });
 
-describe("a container whose processes cannot be listed", () => {
+describe.skipIf(onWindows)("a container whose processes cannot be listed", () => {
   const GRACE = 1_000;
   const SLACK = 300;
   /** The failure comes late in the first grace, after most of it has gone. */

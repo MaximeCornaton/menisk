@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseJson } from "../../src/domain/json.ts";
+import { SH } from "../children.ts";
 import { jsonAt, keysAt, stringAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
 
@@ -153,7 +154,7 @@ describe("the hook line of Codex, run as Codex runs it, from a home where nothin
 
   test("refuses a heavy command with a reason the agent reads", async () => {
     const { output, errors, code } = await run(
-      ["/bin/sh", "-c", await line()],
+      [SH, "-c", await line()],
       codexCall("pnpm type-check"),
     );
     expect([errors, code]).toEqual(["", 0]);
@@ -166,7 +167,7 @@ describe("the hook line of Codex, run as Codex runs it, from a home where nothin
   test("says nothing of a light command, and nothing of a patch whose text looks like a heavy one", async () => {
     const shell = await line();
     for (const call of [codexCall("ls"), codexCall("pnpm type-check", "apply_patch")]) {
-      expect(await run(["/bin/sh", "-c", shell], call)).toEqual({
+      expect(await run([SH, "-c", shell], call)).toEqual({
         output: "",
         errors: "",
         code: 0,
