@@ -26,7 +26,7 @@ before changing anything: it holds the layers, the decisions and their reasons.
   `@ts-ignore`, `@ts-expect-error` or `@ts-nocheck`, no `biome-ignore` of the rules that guard these. Type the code
   instead. A type argument given to a library that is typed by what it reads (`db.query<Row>` for the schema of the
   database, `closest<HTMLAnchorElement>` for the page) is a typed boundary, not an assertion. JSON is read by `parseJson`
-  (`src/domain/json.ts`), which says `unknown`; the code narrows it, by a guard or by a reader. Biome enforces this
+  and a list is told by `isList` (both in `src/domain/json.ts`), which say `unknown`; the code narrows it, by a guard or by a reader. Biome enforces this
   (`biome/no-type-assertion.grit`, `biome/no-untyped-json.grit`, `noNonNullAssertion`, `noExplicitAny`) and
   `tests/type-checker.test.ts` the comments.
 - A fix that opens a new hole means the design is wrong: change the design.

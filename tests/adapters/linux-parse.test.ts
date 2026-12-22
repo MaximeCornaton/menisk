@@ -15,7 +15,7 @@ import {
   pressureOfStall,
   roomOfCgroup,
 } from "../../src/adapters/linux/parse.ts";
-import { present } from "../support.ts";
+import { present } from "../../src/domain/present.ts";
 
 // Text as the kernel writes it (proc(5), the PSI and cgroup v2 documents of the kernel).
 const STAT_INIT =

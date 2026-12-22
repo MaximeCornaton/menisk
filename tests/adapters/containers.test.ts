@@ -9,8 +9,8 @@ import { startTimes } from "../../src/adapters/processes.ts";
 import { LOOK_EVERY } from "../../src/adapters/stop.ts";
 import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
+import { present } from "../../src/domain/present.ts";
 import { MAIN } from "../cli/machine.ts";
-import { present } from "../support.ts";
 import { until } from "../until.ts";
 
 // What a container does with real processes, on the system these tests run on.

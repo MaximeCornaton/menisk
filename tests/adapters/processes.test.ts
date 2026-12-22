@@ -17,8 +17,8 @@ import {
 } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
 import { supervise } from "../../src/app/supervise.ts";
+import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
-import { present } from "../support.ts";
 import { until } from "../until.ts";
 
 setDefaultTimeout(30_000);

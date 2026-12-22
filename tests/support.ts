@@ -1,11 +1,6 @@
 import { version } from "../package.json";
-import { isObject } from "../src/domain/json.ts";
-
-/** A value that must be there: a test that reads what is not, is wrong, and says so, where a cast would not. */
-export function present<T>(value: T | undefined, what: string): T {
-  if (value === undefined) throw new Error(`there is no ${what}`);
-  return value;
-}
+import { isList, isObject } from "../src/domain/json.ts";
+import { present } from "../src/domain/present.ts";
 
 /** The item of a list at an index. */
 export const at = <T>(list: readonly T[], index: number): T =>
@@ -17,15 +12,17 @@ export function minorsAfterThisOne(count: number): string {
   return `${present(major, "major version")}.${present(minor, "minor version") + count}.0`;
 }
 
-/** The objects of a parsed JSON list; whatever else it holds is left out. */
-export const jsonObjects = (value: unknown): Record<string, unknown>[] =>
-  Array.isArray(value) ? value.filter(isObject) : [];
+/** The objects of a parsed JSON list: a JSON that holds anything else there is not the one a test expects. */
+export function jsonObjects(value: unknown): Record<string, unknown>[] {
+  if (!isList(value) || !value.every(isObject)) throw new Error("there is no list of objects");
+  return value;
+}
 
 /** What a parsed JSON holds at a path of keys and indexes: unknown until a test narrows it, undefined where there is nothing. */
 export function jsonAt(value: unknown, ...path: (string | number)[]): unknown {
   let here = value;
   for (const step of path) {
-    if (typeof step === "number") here = Array.isArray(here) ? here[step] : undefined;
+    if (typeof step === "number") here = isList(here) ? here[step] : undefined;
     else here = isObject(here) ? here[step] : undefined;
   }
   return here;

@@ -1,8 +1,23 @@
 language js(typescript)
 
+// What a library tells as `any` is read in one place, src/domain/json.ts, which says `unknown`: `parseJson` for JSON,
+// `isList` for `Array.isArray`. Any reference is refused, not only the call: `JSON.parse`, `JSON?.parse`,
+// `JSON["parse"]`, `globalThis.JSON`, `const { parse } = JSON`, a `.json` member of a response, and the like.
+// Writing JSON (`JSON.stringify`) tells nothing and is free.
 or {
-  `JSON.parse($text)`,
-  `$source.json()`
+  JsStaticMemberExpression(object=`JSON`, member=$member) where { $member <: not r"stringify" },
+  JsComputedMemberExpression(object=`JSON`),
+  `JSON` as $json where {
+    $json <: not within or {
+      JsStaticMemberExpression(),
+      JsComputedMemberExpression()
+    }
+  },
+  JsStaticMemberExpression(member=`JSON`),
+  JsStaticMemberExpression(member=`json`),
+  `$_["json"]`,
+  JsStaticMemberExpression(object=`Array`, member=`isArray`),
+  JsComputedMemberExpression(object=`Array`)
 } as $reading where {
-  register_diagnostic(span=$reading, message="JSON is read by parseJson (src/domain/json.ts) only: it says unknown, so no any flows from it.", severity="error")
+  register_diagnostic(span=$reading, message="What a library tells as any is read in src/domain/json.ts only: parseJson for JSON, isList for Array.isArray.", severity="error")
 }

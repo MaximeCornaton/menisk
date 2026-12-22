@@ -4,6 +4,7 @@
  * the terminal: the prose wraps, a command is cut in the middle, and columns leave in the order a table declares.
  */
 
+import { present } from "../../domain/present.ts";
 import { cellsOf } from "./bar.ts";
 import type { Block, Column, Doc, Fact, Inline, Mark, Row, Step, Value } from "./blocks.ts";
 import { type Context, NUMBERS, text } from "./values.ts";
@@ -88,8 +89,9 @@ export function renderPerson(doc: Doc, context: Context): string {
     const end = Math.floor(kept * TAIL);
     return head(shown, kept - end) + dots + tail(shown, end);
   };
-  /** The value of a row under a column: a row has one under each (`b.table` sees to it), so the list holds one. */
-  const valuesAt = (row: Row, at: number): Value[] => row.slice(at, at + 1);
+  /** The value of a row under a column: a row has one under each, `b.table` guarantees the width. */
+  const valueAt = (row: Row, at: number): Value =>
+    present(row[at], `value ${at} in a row of ${row.length}: b.table guarantees the width`);
   const middled = (value: Value) => value.t === "command" || value.t === "path";
 
   /**
@@ -183,8 +185,7 @@ export function renderPerson(doc: Doc, context: Context): string {
         cells(column.head),
         ...siblings(one)
           .flatMap((other) => other.rows)
-          .flatMap((row) => valuesAt(row, at))
-          .map((value) => width(written(value))),
+          .map((row) => width(written(valueAt(row, at)))),
       );
     const isText = (one: Shown) => !NUMBERS.has(one.column.of);
     // A state or an id is read whole or not at all: only the other texts give way.
@@ -245,9 +246,7 @@ export function renderPerson(doc: Doc, context: Context): string {
       fit(look(value, cut(written(value), room(one), middled(value))), one);
     return [
       line(shown.map((one) => fit(dim(cut(one.column.head, room(one), false)), one))),
-      ...one.rows.map((row) =>
-        line(shown.flatMap((one) => valuesAt(row, one.at).map((value) => cell(value, one)))),
-      ),
+      ...one.rows.map((row) => line(shown.map((one) => cell(valueAt(row, one.at), one)))),
     ];
   };
 

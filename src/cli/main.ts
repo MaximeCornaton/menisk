@@ -24,7 +24,7 @@ async function terminalFor(args: string[]) {
     columns: process.stdout.columns,
     plain: Boolean(NO_COLOR) || TERM === "dumb",
     unicode: /utf-?8/i.test(LC_ALL || LC_CTYPE || LANG || ""),
-    json: own.includes("--json"),
+    jsonAsked: own.includes("--json"),
     home: homedir(),
     interactive:
       process.stdout.isTTY === true &&

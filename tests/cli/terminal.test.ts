@@ -130,6 +130,17 @@ describe("a table", () => {
   });
 });
 
+describe("a table not built by b.table", () => {
+  test("is not read by a person with its cells shifted: a short row is a fault", () => {
+    const columns = [
+      { head: "Job", key: "job", of: "text" },
+      { head: "Used", key: "used", of: "text" },
+    ] as const;
+    const doc: Doc = [{ kind: "table", columns, rows: [[v.text("a")]] }];
+    expect(() => atTerminal(doc)).toThrow("b.table guarantees the width");
+  });
+});
+
 describe("a number that is not one", () => {
   test("never prints NaN, and money never goes below zero", () => {
     expect(duration(Number.NaN, "person")).toBe("-");

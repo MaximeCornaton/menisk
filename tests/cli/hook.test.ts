@@ -6,7 +6,7 @@ import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { knownCommand } from "../../src/app/known-command.ts";
 import { addHook } from "../../src/domain/hook-file.ts";
-import { isObject, parseJson } from "../../src/domain/json.ts";
+import { isList, isObject, parseJson } from "../../src/domain/json.ts";
 import { at, jsonAt, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -202,10 +202,10 @@ describe("the settings of Claude Code", () => {
   const isGroup = (value: unknown): value is Group =>
     isObject(value) &&
     typeof value.matcher === "string" &&
-    Array.isArray(value.hooks) &&
+    isList(value.hooks) &&
     value.hooks.every(isHook);
   const groups = isObject(settings.settings.hooks) ? settings.settings.hooks.PreToolUse : undefined;
-  if (!Array.isArray(groups) || !groups.every(isGroup))
+  if (!isList(groups) || !groups.every(isGroup))
     throw new Error("the hook is not in a group of PreToolUse");
   const { matcher, hooks } = at(groups, 0);
   const { type, command, timeout } = at(hooks, 0);

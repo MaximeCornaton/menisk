@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { parseJson } from "../src/domain/json.ts";
+import { jsonAt, keysAt } from "./support.ts";
 
 // The type checker, and the lint that stands in for it, are never silenced, anywhere in the repository. Biome reads the
 // code (biome.json: the plugin biome/no-type-assertion.grit takes every assertion of a type, `p!: T` and `let v!: T`;
@@ -18,7 +20,7 @@ const CHECKER_DIRECTIVES = ["ignore", "expect-error", "nocheck"];
 /** What guards the types, and the groups that hold it: a suppression of a group suppresses what it holds. */
 const GUARDING_CATEGORIES = [
   "lint",
-  "lint/plugin",
+  "lint/plugin(?:/[\\w-]+)?",
   "lint/style",
   "lint/suspicious",
   "lint/style/noNonNullAssertion",
@@ -27,7 +29,7 @@ const GUARDING_CATEGORIES = [
 
 const CHECKER_MUTED = new RegExp(`@ts-(?:${CHECKER_DIRECTIVES.join("|")})`, "i");
 const BIOME_MUTED = new RegExp(
-  `biome-ignore[\\w-]*\\s+(?:${GUARDING_CATEGORIES.join("|")})(?=[\\s:])`,
+  `biome-ignore[\\w-]*\\s+(?:${GUARDING_CATEGORIES.join("|")})(?=[\\s:(]|$)`,
   "i",
 );
 
@@ -45,8 +47,11 @@ const filesOfTheRepository = () =>
     // Git still lists a file that was deleted and not yet staged.
     .filter((file) => file && existsSync(join(ROOT, file)));
 
-/** What flags a fixture: Biome (the code), the reading of the comments, or nothing (the fixture is fine). */
-type FlaggedBy = "biome" | "comment" | "nothing";
+/**
+ * What flags a fixture: Biome (a violation in the code), the reading of the comments of a violation that a suppression
+ * hides from Biome (`suppressed`) or of a directive of the checker, or nothing (the fixture is fine).
+ */
+type FlaggedBy = "biome" | "suppressed" | "directive" | "nothing";
 
 interface Fixture {
   source: string;
@@ -73,16 +78,29 @@ const MUTING_FORMS: Record<string, (directive: string) => string> = {
  * a list that both made the rule and the fixtures would lose the fixture with it.
  */
 const TSC_HONOURS = ["ignore", "expect-error", "nocheck"];
-/** A suppression of Biome: the family `biome-ignore`, `-all`, `-start`. */
-const BIOME_HONOURS = ["ignore", "ignore-all", "ignore-start"];
-const BIOME_SILENCED_BY = [
-  "lint",
-  "lint/plugin",
-  "lint/style",
-  "lint/suspicious",
-  "lint/style/noNonNullAssertion",
-  "lint/suspicious/noExplicitAny",
-];
+/** What each suppression silences, with a real violation of it: Biome says whether the comment is honoured. */
+const ASSERTION = "export const a = x as string;";
+const NON_NULL = "export const a = x!;";
+const ANY = "export const a: any = 1;";
+const RAW_JSON = 'export const a = JSON.parse("1");';
+const BIOME_SILENCED_BY: Record<string, string> = {
+  lint: ASSERTION,
+  "lint/plugin": ASSERTION,
+  "lint/plugin/no-type-assertion": ASSERTION,
+  "lint/plugin/no-untyped-json": RAW_JSON,
+  "lint/plugin(no-type-assertion)": ASSERTION,
+  "lint/style": NON_NULL,
+  "lint/suspicious": ANY,
+  "lint/style/noNonNullAssertion": NON_NULL,
+  "lint/suspicious/noExplicitAny": ANY,
+};
+/** A suppression of Biome, round a violation: the pair `-start` and `-end` holds it between them. */
+const SUPPRESSIONS: Record<string, (category: string, violation: string) => string> = {
+  ignore: (category, violation) => `// biome-ignore ${category}: why\n${violation}`,
+  "ignore-all": (category, violation) => `// biome-ignore-all ${category}: why\n${violation}`,
+  "ignore-start": (category, violation) =>
+    `// biome-ignore-start ${category}: why\n${violation}\n// biome-ignore-end ${category}: why`,
+};
 
 const BY_BIOME: Record<string, string> = {
   asserts: "export const a = x as string;",
@@ -92,9 +110,20 @@ const BY_BIOME: Record<string, string> = {
   "asserts-const-in-name": "export const a = x as constant;",
   "asserts-a-property": "export class C { p!: string }",
   "asserts-a-variable": "export let v!: string;",
-  "is-any": "export const a: any = 1;",
-  "parses-json": 'export const a = JSON.parse("1");',
+  "is-any": ANY,
+  "parses-json": RAW_JSON,
+  "parses-json-optionally": 'export const a = JSON?.parse("1");',
+  "parses-json-by-brackets": 'export const a = JSON["parse"]("1");',
+  "parses-json-through-the-global": 'export const a = globalThis.JSON.parse("1");',
+  "destructures-json": "export const { parse } = JSON;",
+  "aliases-json": "export const J = JSON;",
+  "aliases-the-parser": "export const p = JSON.parse;",
   "reads-json": "export const a = (r: Response) => r.json();",
+  "reads-json-optionally": "export const a = (r?: Response) => r?.json();",
+  "reads-json-by-brackets": 'export const a = (r: Response) => r["json"]();',
+  "tells-a-list": "export const a = (x: unknown) => Array.isArray(x);",
+  "tells-a-list-optionally": "export const a = (x: unknown) => Array?.isArray(x);",
+  "tells-a-list-by-brackets": 'export const a = (x: unknown) => Array["isArray"](x);',
 };
 
 const FINE: Record<string, string> = {
@@ -102,6 +131,8 @@ const FINE: Record<string, string> = {
   "renames-in-import": 'import { b as c } from "./d.ts";\nexport { c as e };',
   "maps-keys": 'export type A = { [K in keyof B as Exclude<K, "z">]: 1 };',
   "suppresses-another-rule": "// biome-ignore lint/style/useConst: why\nexport let a = 1;",
+  "writes-json": "export const a = JSON.stringify({ a: [1] }, null, 2);",
+  "writes-json-and-reads-it-by-parseJson": 'export const a = JSON.stringify(parseJson("1"));',
 };
 
 const flagged = (sources: Record<string, string>, by: FlaggedBy): [string, Fixture][] =>
@@ -113,17 +144,17 @@ const FIXTURES: Record<string, Fixture> = Object.fromEntries([
   ...TSC_HONOURS.flatMap((directive) =>
     Object.entries(MUTING_FORMS).map(([form, comment]): [string, Fixture] => [
       `${directive}-${form}.ts`,
-      { source: under(comment(directive)), by: "comment" },
+      { source: under(comment(directive)), by: "directive" },
     ]),
   ),
-  ...BIOME_HONOURS.flatMap((suppression) =>
-    BIOME_SILENCED_BY.map((category): [string, Fixture] => [
-      `${suppression}-${category.replaceAll("/", "-")}.ts`,
-      {
-        source: `// biome-${suppression} ${category}: why\nexport const a = 1;`,
-        by: "comment",
-      },
-    ]),
+  ...Object.entries(SUPPRESSIONS).flatMap(([suppression, written]) =>
+    Object.entries(BIOME_SILENCED_BY)
+      // Biome does not honour a range over the whole of `lint`: there is nothing to write about it.
+      .filter(([category]) => !(suppression === "ignore-start" && category === "lint"))
+      .map(([category, violation]): [string, Fixture] => [
+        `${suppression}-${category.replace(/\W+/g, "-")}.ts`,
+        { source: written(category, violation), by: "suppressed" },
+      ]),
   ),
 ]);
 
@@ -162,9 +193,32 @@ describe("the type checker", () => {
         .filter(([, { source }]) => silencedByComment(source))
         .map(([name]) => name);
       expect([...byBiome].sort()).toEqual(named("biome"));
-      expect(byComment.sort()).toEqual(named("comment"));
+      expect(byComment.sort()).toEqual([...named("suppressed"), ...named("directive")].sort());
+      // Biome is the oracle: where a violation is, it is silent exactly when the reading of the comments flags it.
+      for (const name of [...named("biome"), ...named("suppressed")]) {
+        const source = FIXTURES[name]?.source ?? "";
+        expect([name, byBiome.has(name)]).toEqual([name, !silencedByComment(source)]);
+      }
     } finally {
       rmSync(folder, { recursive: true });
     }
+  });
+
+  test("is guarded by a configuration that turns nothing off: one exemption, in src/domain/json.ts", () => {
+    const config = parseJson(readFileSync(join(ROOT, "biome.json"), "utf8"));
+    expect(jsonAt(config, "linter", "enabled")).toBe(true);
+    expect(jsonAt(config, "linter", "rules", "style", "noNonNullAssertion")).toBe("error");
+    expect(jsonAt(config, "linter", "rules", "suspicious", "noExplicitAny")).toBe("error");
+    expect(jsonAt(config, "plugins")).toEqual(["./biome/no-type-assertion.grit"]);
+    // The overrides are the home of `parseJson` and `isList`, which read what a library tells as `any`, and no more.
+    expect(jsonAt(config, "overrides")).toEqual([
+      { includes: ["**", "!src/domain/json.ts"], plugins: ["./biome/no-untyped-json.grit"] },
+    ]);
+    // The files are all of them but the built site and the prose.
+    expect(jsonAt(config, "files", "includes")).toEqual(["**", "!**/dist", "!**/*.md"]);
+    expect(keysAt(config).sort()).toEqual(
+      ["files", "formatter", "javascript", "linter", "overrides", "plugins"].sort(),
+    );
+    expect(keysAt(config, "linter").sort()).toEqual(["enabled", "rules"]);
   });
 });

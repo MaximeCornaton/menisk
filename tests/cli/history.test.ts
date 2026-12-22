@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { parseJson } from "../../src/domain/json.ts";
-import { jsonAt, jsonObjects } from "../support.ts";
+import { at, jsonAt, jsonObjects } from "../support.ts";
 import { until } from "../until.ts";
 import { TestMachine } from "./machine.ts";
 
@@ -31,10 +31,11 @@ const day = async (...args: string[]) => {
   return { total: jsonAt(told, "total"), classes: jsonObjects(jsonAt(told, "classes")) };
 };
 const queueDb = () => join(machine.home, ".menisk", "queue.db");
-const table = <T>(query: string, write = false): T[] => {
+/** The rows of a query as the database gives them: what each holds is for the test to narrow. */
+const table = (query: string, write = false) => {
   const db = new Database(queueDb(), write ? undefined : { readonly: true });
   try {
-    return db.query<T, []>(query).all();
+    return db.query<Record<string, unknown>, []>(query).all();
   } finally {
     db.close();
   }
@@ -51,14 +52,14 @@ const refuseHistory = () => {
 describe("what a finished job leaves", () => {
   test("the whole row of a job: class, lane, wait, run time, peak, estimate, end", async () => {
     await run("--cost", "0.2", ...sh(HOLDS));
-    const [row] = table<Record<string, number | string>>("select * from history");
+    const row = at(table("select * from history"), 0);
     expect(row).toMatchObject({ class: "plain", lane: "small", outcome: "passed", estimate: 0.2 });
-    expect(row?.ran).toBeGreaterThanOrEqual(1000);
-    expect(row?.ran).toBeLessThan(5000);
-    expect(row?.peak).toBeGreaterThan(0.05);
-    expect(row?.waited).toBeLessThan(5000);
-    expect(row?.at).toBeGreaterThan(Date.now() - 20_000);
-    expect(Object.keys(row ?? {})).not.toContain("queued_at");
+    expect(jsonAt(row, "ran")).toBeGreaterThanOrEqual(1000);
+    expect(jsonAt(row, "ran")).toBeLessThan(5000);
+    expect(jsonAt(row, "peak")).toBeGreaterThan(0.05);
+    expect(jsonAt(row, "waited")).toBeLessThan(5000);
+    expect(jsonAt(row, "at")).toBeGreaterThan(Date.now() - 20_000);
+    expect(Object.keys(row)).not.toContain("queued_at");
   });
 
   test("how it ended, whatever its exit code or its end", async () => {
@@ -80,13 +81,14 @@ describe("what a finished job leaves", () => {
     await until(async () => (await machine.status()).lanes[1]?.running.length === 1);
     await run("--cost", "1000", ...sh("sleep 0.5"));
     await holder.exited;
-    const [waiter] = table<{ waited: number; ran: number }>(
-      "select waited, ran from history order by id desc limit 1",
-    );
-    expect(waiter?.waited).toBeGreaterThan(800);
-    expect(waiter?.ran).toBeGreaterThanOrEqual(500);
-    expect(waiter?.ran).toBeLessThan((waiter?.waited ?? 0) + 500);
-    expect(waiter?.ran).toBeLessThan(2500);
+    const waiter = at(table("select waited, ran from history order by id desc limit 1"), 0);
+    const { waited, ran } = waiter;
+    if (typeof waited !== "number" || typeof ran !== "number")
+      throw new Error("the history holds no times for the job");
+    expect(waited).toBeGreaterThan(800);
+    expect(ran).toBeGreaterThanOrEqual(500);
+    expect(ran).toBeLessThan(waited + 500);
+    expect(ran).toBeLessThan(2500);
   });
 
   test("a stop on request is remembered as a stop", async () => {

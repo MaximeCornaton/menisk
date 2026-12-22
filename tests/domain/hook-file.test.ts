@@ -7,7 +7,7 @@ import {
   removeHook,
 } from "../../src/domain/hook-file.ts";
 import { isObject } from "../../src/domain/json.ts";
-import { present } from "../support.ts";
+import { present } from "../../src/domain/present.ts";
 
 /** The shape of an agent that reads `PreToolUse` groups: this file tests the rules, not an agent. */
 const SHAPE = groupedShape({

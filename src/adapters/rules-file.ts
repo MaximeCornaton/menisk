@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { isObject, parseJson } from "../domain/json.ts";
+import { isList, isObject, parseJson } from "../domain/json.ts";
 import { isPositive, isTimeout, LONGEST_TIMEOUT, type Rule } from "../domain/rule.ts";
 import { isFileSystemError } from "./file-system-error.ts";
 
@@ -85,8 +85,7 @@ export function readRules(path: string, caller = CALLER): MachineRules {
 
 export function parseRules(content: string, fallback = CALLER): MachineRules {
   const file = jsonOf(content);
-  if (!isObject(file) || !Array.isArray(file.rules))
-    throw new RulesFileError('"rules" must be a list');
+  if (!isObject(file) || !isList(file.rules)) throw new RulesFileError('"rules" must be a list');
   const { caller = fallback } = file;
   if (typeof caller !== "string" || caller === "")
     throw new RulesFileError('"caller" must be a text');
