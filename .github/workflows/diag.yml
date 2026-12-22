@@ -41,4 +41,19 @@ jobs:
           at("readDatabase denied empty", () => readDatabase(file, 0, () => "1"));
           at("restore", () => restore());
           '@
-          bun ./exp12.ts
+          bun test tests/adapters/database.test.ts -t "file that cannot be written" 2>&1 | Select-String "pass|fail|ms"
+          $t = Get-Content tests/adapters/database.test.ts -Raw
+          $t = $t.Replace('openDatabase(file, SCHEMA).close();
+        let restore = unwritable(file, "file");', 'console.log("T0", performance.now()); openDatabase(file, SCHEMA).close(); console.log("T1 created", performance.now());
+        let restore = unwritable(file, "file"); console.log("T2 denied", performance.now());')
+          $t = $t.Replace('expect(() => open(file, looking("1", "1"))).toThrow(Unsupported);
+        } finally {
+          restore();
+        }
+        rmSync(file);', 'expect(() => open(file, looking("1", "1"))).toThrow(Unsupported); console.log("T3 opened", performance.now());
+        } finally {
+          restore(); console.log("T4 restored", performance.now());
+        }
+        rmSync(file); console.log("T5 removed", performance.now());')
+          Set-Content tests/adapters/database-timed.test.ts $t
+          bun test tests/adapters/database-timed.test.ts -t "file that cannot be written" 2>&1 | Select-String "T[0-9]|pass|fail"
