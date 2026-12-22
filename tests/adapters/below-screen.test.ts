@@ -50,7 +50,22 @@ describe("a command started below the screen", () => {
         });
         belowScreen.started(child.pid);
         await Bun.sleep(2000);
-        console.error("DIAG", JSON.stringify(belowScreen.command(["x"])), Bun.spawnSync(["ps", "-o", "pid,ppid,ni,nice,command", "-p", String(child.pid)]).stdout.toString(), Bun.spawnSync(["ps", "-o", "pid,ppid,ni,command", "-x"]).stdout.toString().split("\n").filter((l) => l.includes("menisk-priority")).join("|"));
+        console.error(
+          "DIAG",
+          JSON.stringify(belowScreen.command(["x"])),
+          Bun.spawnSync([
+            "ps",
+            "-o",
+            "pid,ppid,ni,nice,command",
+            "-p",
+            String(child.pid),
+          ]).stdout.toString(),
+          Bun.spawnSync(["ps", "-o", "pid,ppid,ni,command", "-x"])
+            .stdout.toString()
+            .split("\n")
+            .filter((l) => l.includes("menisk-priority"))
+            .join("|"),
+        );
         await child.exited;
         expect(Number(readFileSync(report, "utf8"))).toBeGreaterThanOrEqual(BELOW_SCREEN);
       } finally {
