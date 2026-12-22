@@ -15,6 +15,7 @@ import {
   pressureOfStall,
   roomOfCgroup,
 } from "../../src/adapters/linux/parse.ts";
+import { present } from "../support.ts";
 
 // Text as the kernel writes it (proc(5), the PSI and cgroup v2 documents of the kernel).
 const STAT_INIT =
@@ -90,8 +91,8 @@ describe("/proc/<pid>/stat", () => {
   });
 
   test("a zombie has ended, a sleeping process has not", () => {
-    expect(hasEnded(parseStat(STAT_ZOMBIE) as never)).toBe(true);
-    expect(hasEnded(parseStat(STAT_INIT) as never)).toBe(false);
+    expect(hasEnded(present(parseStat(STAT_ZOMBIE), "stat of a zombie"))).toBe(true);
+    expect(hasEnded(present(parseStat(STAT_INIT), "stat of init"))).toBe(false);
   });
 
   test("a line cut short says nothing", () => {

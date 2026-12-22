@@ -4,7 +4,9 @@ import { en } from "./en.ts";
 import { fr } from "./fr.ts";
 
 export type Text = typeof en;
-export type Language = "en" | "fr";
+/** The languages of the site, in the order they are offered. */
+export const LANGUAGE_CODES = ["en", "fr"] as const;
+export type Language = (typeof LANGUAGE_CODES)[number];
 
 /** Everything a section needs to speak: the text, and numbers written the way the language does. */
 export interface Words extends Text {

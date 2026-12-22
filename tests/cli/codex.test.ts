@@ -146,7 +146,9 @@ describe("the hook line of Codex, run as Codex runs it, from a home where nothin
   const line = async () => {
     codex();
     await menisk("install");
-    return read().hooks.PreToolUse[0].hooks[0].command as string;
+    const command: unknown = read().hooks.PreToolUse[0].hooks[0].command;
+    if (typeof command !== "string") throw new Error("the hook has no command");
+    return command;
   };
 
   test("refuses a heavy command with a reason the agent reads", async () => {

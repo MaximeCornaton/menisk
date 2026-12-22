@@ -1,15 +1,17 @@
 import { draw, ink } from "./svg.ts";
 
+/** The commands the page draws, in the order of their cubes. */
+export const COMMANDS = ["build", "tsc", "jest", "vitest", "eslint"] as const;
+export type Command = (typeof COMMANDS)[number];
+
 const HUES = {
   build: "orange",
   tsc: "violet",
   jest: "yellow",
   vitest: "pink",
   eslint: "green",
-} as const;
+} as const satisfies Record<Command, string>;
 
-export type Command = keyof typeof HUES;
-export const COMMANDS = Object.keys(HUES) as Command[];
 export const hueOf = (command: Command) => ink(HUES[command]);
 
 /** GB that the commands of the page need. */

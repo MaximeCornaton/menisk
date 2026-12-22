@@ -29,7 +29,7 @@ const queueDb = () => join(machine.home, ".menisk", "queue.db");
 const table = <T>(query: string, write = false): T[] => {
   const db = new Database(queueDb(), write ? undefined : { readonly: true });
   try {
-    return db.query(query).all() as T[];
+    return db.query<T, []>(query).all();
   } finally {
     db.close();
   }

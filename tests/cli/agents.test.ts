@@ -37,7 +37,7 @@ interface Documented {
   /** The line of our hook, read from the file the agent reads. */
   lineIn: (file: Json) => string;
   /** What the file holds once installed on an empty file. */
-  installed: (line: string) => unknown;
+  installed: (line: string) => Record<string, unknown>;
   /** The file is Menisk's own: uninstall deletes it. */
   own: boolean;
   /** A file of the person's that turns every hook off, and the setting the message names. */
@@ -229,10 +229,7 @@ describe.each(DOCUMENTED)("$name", (agent) => {
 
   test("uninstall keeps a file of its own that holds something of the person's, version included", async () => {
     folder();
-    const mine = agent.installed('"$HOME/.local/bin/menisk" hook || exit 0') as Record<
-      string,
-      unknown
-    >;
+    const mine = agent.installed('"$HOME/.local/bin/menisk" hook || exit 0');
     mkdirSync(dirname(path()), { recursive: true });
     writeFileSync(path(), JSON.stringify({ ...mine, note: "mine" }));
     await menisk("uninstall");

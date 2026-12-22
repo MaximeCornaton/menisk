@@ -76,19 +76,13 @@ function reveal(root: HTMLElement, from: Element): void {
   );
 }
 
-/** What a browser tells a page that another is about to replace it (Chrome: `pageswap`). */
-interface Swap extends Event {
-  viewTransition?: { types: Set<string> } | null;
-  activation?: { entry: { url: string } } | null;
-}
-
 /**
  * The glass is one element in two pages: the one of the home page and the one of the docs. The browser may morph one into
  * the other, but only when it is on the screen: from nowhere it would fly in.
  */
 export function carryGlass(id: string): void {
   addEventListener("pageswap", (event) => {
-    const { viewTransition, activation } = event as Swap;
+    const { viewTransition, activation } = event;
     const glass = document.getElementById(id);
     if (glass) {
       const box = glass.getBoundingClientRect();
@@ -98,7 +92,8 @@ export function carryGlass(id: string): void {
       );
     }
     // To a page of text the new page comes from the right, back to the home page from the left.
-    const going = activation ? !!pageOf(new URL(activation.entry.url).pathname) : true;
+    const arriving = activation?.entry.url;
+    const going = arriving ? !!pageOf(new URL(arriving).pathname) : true;
     viewTransition?.types.add(going ? "forward" : "back");
   });
 }

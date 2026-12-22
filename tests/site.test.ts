@@ -154,12 +154,16 @@ describe("site", () => {
         append: () => {},
         setAttribute: (key: string, value: string) => attributes.set(key, value),
       };
-      const saved = globalThis.document;
-      globalThis.document = { createElement: () => link } as unknown as Document;
+      const saved = Object.getOwnPropertyDescriptor(globalThis, "document");
+      Object.defineProperty(globalThis, "document", {
+        value: { createElement: () => link },
+        configurable: true,
+      });
       try {
         outside(name, href);
       } finally {
-        globalThis.document = saved;
+        if (saved) Object.defineProperty(globalThis, "document", saved);
+        else Reflect.deleteProperty(globalThis, "document");
       }
       return { attributes, classes };
     };

@@ -23,11 +23,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { version } from "../../package.json";
+import { minorsAfterThisOne } from "../support.ts";
 
 /** A version above the one of this program, whatever it is: the next minor. */
-const NEWER = ((major: string, minor: string) => `${major}.${Number(minor) + 1}.0`)(
-  ...(version.split(".") as [string, string]),
-);
+const NEWER = minorsAfterThisOne(1);
 
 const ROOT = join(import.meta.dir, "..", "..");
 

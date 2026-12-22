@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import type { Call } from "../domain/call.ts";
+import { isObject } from "../domain/json.ts";
 
 /** The only file that knows how Claude Code stores its transcripts. */
 
@@ -135,8 +136,7 @@ function parse(source: string): Json | undefined {
     return undefined;
   }
 }
-const object = (value: unknown): Json | undefined =>
-  typeof value === "object" && value !== null ? (value as Json) : undefined;
+const object = (value: unknown): Json | undefined => (isObject(value) ? value : undefined);
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 /** Every count of a call is built here: a number of tokens is never negative, nor infinite, whatever a line says. */
 const count = (value: unknown): number =>

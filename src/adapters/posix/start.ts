@@ -92,11 +92,7 @@ export async function startInSession(
         env,
         detached: true,
         // The fourth is a socket pair, whose other end the guard reads and writes as its fd 3.
-        stdio: ["inherit", "inherit", "inherit", "pipe"] as unknown as [
-          "inherit",
-          "inherit",
-          "inherit",
-        ],
+        stdio: ["inherit", "inherit", "inherit", "pipe"],
       },
     );
   } catch (error) {
@@ -104,7 +100,12 @@ export async function startInSession(
   }
   // A guard that never ends must not keep this process alive: whoever waits for it does.
   guard.unref();
-  const channel = new Channel((guard as unknown as { stdio: number[] }).stdio[3] as number);
+  const [, , , socket] = guard.stdio;
+  if (typeof socket !== "number") {
+    guard.kill("SIGKILL");
+    throw new NoContainer("its guard has no channel to answer on");
+  }
+  const channel = new Channel(socket);
   const born = reads.startOf(guard.pid);
   if (born === undefined || (await within(READY_WAIT, channel.next())) !== "ready") {
     channel.close();

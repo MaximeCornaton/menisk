@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
+import { isObject } from "../../src/domain/json.ts";
 import { MAIN } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -92,9 +93,15 @@ describe("the line of the settings, whatever the home is called", () => {
 });
 
 describe("what a refusal tells an agent to put before the command works from where it is read", () => {
-  const reason = async (env: Record<string, string>) =>
-    JSON.parse((await menisk(["hook"], { input: call("pnpm type-check"), env })).output)
-      .hookSpecificOutput.permissionDecisionReason as string;
+  const reason = async (env: Record<string, string>) => {
+    const answer: unknown = JSON.parse(
+      (await menisk(["hook"], { input: call("pnpm type-check"), env })).output,
+    );
+    const given = isObject(answer) ? answer.hookSpecificOutput : undefined;
+    if (!isObject(given) || typeof given.permissionDecisionReason !== "string")
+      throw new Error("the hook gave no reason");
+    return given.permissionDecisionReason;
+  };
 
   test("menisk, when the PATH of the hook finds it", async () => {
     expect(await reason({ PATH: `${join(home, ".local", "bin")}:${USEFUL}` })).toEndWith(

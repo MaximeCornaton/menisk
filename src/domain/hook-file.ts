@@ -59,13 +59,13 @@ export const flatShape = (description: Described) => make(false, description);
  * Any other line, even one that ends like ours, is the person's.
  */
 const EARLIER = /^(?:[\w.@%+=:,~-]*\/)*menisk hook(?: \|\| exit [01])?$/;
-const isOurs = (shape: HookShape, hook: unknown): hook is Entry =>
-  isObject(hook) &&
-  (!shape.grouped || hook.type === "command") &&
-  typeof hook[shape.field] === "string" &&
-  (hook[shape.field] === shape.line ||
-    hook[shape.field] === PREVIOUS ||
-    EARLIER.test(hook[shape.field] as string));
+const isOurs = (shape: HookShape, hook: unknown): hook is Entry => {
+  if (!isObject(hook) || (shape.grouped && hook.type !== "command")) return false;
+  const line = hook[shape.field];
+  return (
+    typeof line === "string" && (line === shape.line || line === PREVIOUS || EARLIER.test(line))
+  );
+};
 
 const same = (a: Entry, b: Entry) =>
   Object.keys(a).length === Object.keys(b).length &&

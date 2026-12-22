@@ -4,16 +4,13 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { version } from "../../package.json";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
+import { minorsAfterThisOne } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 /** A version above the one of this program, whatever it is: the next minor. */
-const NEWER = ((major: string, minor: string) => `${major}.${Number(minor) + 1}.0`)(
-  ...(version.split(".") as [string, string]),
-);
+const NEWER = minorsAfterThisOne(1);
 /** A version after NEWER, for a release that came out the next day. */
-const LATER = ((major: string, minor: string) => `${major}.${Number(minor) + 2}.0`)(
-  ...(version.split(".") as [string, string]),
-);
+const LATER = minorsAfterThisOne(2);
 
 setDefaultTimeout(60_000);
 

@@ -59,7 +59,7 @@ test("the stop is asked once, with the way to say what it could not do", async (
   expect(said).toEqual(["partial"]);
 });
 
-test.each([
+test.each<[NodeJS.Signals, string[]]>([
   ["SIGTERM", []],
   ["SIGINT", ["SIGINT"]],
   ["SIGHUP", ["SIGHUP"]],
@@ -72,6 +72,6 @@ test.each([
     stop: async () => void calls.push("stop"),
     detach() {},
   };
-  await supervise(command, 1, Promise.resolve(asked as NodeJS.Signals), { grace: 0, lastWait: 10 });
+  await supervise(command, 1, Promise.resolve(asked), { grace: 0, lastWait: 10 });
   expect(calls).toEqual([...given, "stop"]);
 });

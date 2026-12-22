@@ -3,9 +3,8 @@
 import { PAGES, type Page, pageAt } from "../pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../repository.ts";
 import { docIn } from "../text/docs/index.ts";
-import { type Language, wordsIn } from "../text/words.ts";
+import { LANGUAGE_CODES, type Language, wordsIn } from "../text/words.ts";
 
-export const LANGUAGES: readonly Language[] = ["en", "fr"];
 const LOCALES: Record<Language, string> = { en: "en_US", fr: "fr_FR" };
 /** The card the links show, served from the folder of the site. */
 export const IMAGE = { file: "social.png", width: 1280, height: 640 };
@@ -23,10 +22,12 @@ export function addressOfPage(kind: Kind, language: Language | ""): string {
   return kind === "home" ? home : pageAt(home, kind);
 }
 
+const KINDS: readonly Kind[] = ["home", ...PAGES];
+
 /** Every page of the site, in every language folder and without one. */
 export const allPages = (): { kind: Kind; language: Language | "" }[] =>
-  (["home", ...PAGES] as Kind[]).flatMap((kind) =>
-    (["", ...LANGUAGES] as const).map((language) => ({ kind, language })),
+  KINDS.flatMap((kind) =>
+    (["", ...LANGUAGE_CODES] as const).map((language) => ({ kind, language })),
   );
 
 export function textOf(kind: Kind, language: Language): { title: string; description: string } {
@@ -78,12 +79,12 @@ export function headOf(
   const spoken: Language = language || "en";
   const text = textOf(kind, spoken);
   const url = addressOfPage(kind, language);
-  const other = LANGUAGES.filter((one) => one !== spoken);
+  const other = LANGUAGE_CODES.filter((one) => one !== spoken);
   const lines = [
     `<title>${attribute(text.title)}</title>`,
     tag("meta", { name: "description", content: text.description }),
     tag("link", { rel: "canonical", href: url }),
-    ...LANGUAGES.map((one) =>
+    ...LANGUAGE_CODES.map((one) =>
       tag("link", { rel: "alternate", hreflang: one, href: addressOfPage(kind, one) }),
     ),
     tag("link", { rel: "alternate", hreflang: "x-default", href: addressOfPage(kind, "") }),
@@ -128,7 +129,7 @@ export const robots = () => `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.
 export function sitemap(): string {
   const entries = allPages().map(({ kind, language }) => {
     const alternates = [
-      ...LANGUAGES.map((one) => ({ hreflang: one, href: addressOfPage(kind, one) })),
+      ...LANGUAGE_CODES.map((one) => ({ hreflang: one, href: addressOfPage(kind, one) })),
       { hreflang: "x-default", href: addressOfPage(kind, "") },
     ].map(
       ({ hreflang, href }) =>

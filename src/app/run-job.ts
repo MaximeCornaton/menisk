@@ -231,8 +231,8 @@ function statusOf(result: Supervised, queue: Queue, minutes: number, line: strin
 }
 
 export function remembered(
-  job: NewJob,
-  turn: Started,
+  job: Pick<NewJob, "task" | "session" | "class" | "queuedAt">,
+  turn: Pick<Started, "lane" | "cost" | "startedAt">,
   result: Supervised,
   endedAt: number,
 ): Remembered {

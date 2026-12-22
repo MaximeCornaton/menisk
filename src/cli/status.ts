@@ -179,8 +179,8 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
   if (lane.running.length + lane.waiting.length === 0) {
     return [b.section(title, [`up to ${limit.jobs} at once, `, ...together])];
   }
-  const measured = lane.running.filter((job) => typeof job.used === "number");
-  const used = measured.reduce((sum, job) => sum + (job.used as number), 0);
+  const measured = lane.running.flatMap((job) => (typeof job.used === "number" ? [job.used] : []));
+  const used = measured.reduce((sum, gb) => sum + gb, 0);
   const unknown = lane.running.length - measured.length;
   const session = (job: JobStatus) => v.session(job.session, names.get(job.session));
   const common = (job: JobStatus): Row => [v.folder(job.folder), session(job), v.command(job.line)];

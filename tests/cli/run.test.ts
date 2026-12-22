@@ -141,7 +141,7 @@ describe("the place of a job", () => {
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("the place of a job run from a terminal", () => {
   /** The wrapper is the first line of what the terminal program says. */
-  const wrapperOf = async (child: ReturnType<TestMachine["start"]>) => {
+  const wrapperOf = async (child: ReturnType<TestMachine["startTyped"]>) => {
     const reader = child.stdout.getReader();
     const first = new TextDecoder().decode((await reader.read()).value);
     return Number(first.split("\n")[0]);

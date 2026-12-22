@@ -208,8 +208,11 @@ export const screen: ScreenData = {
 };
 
 /** Every Doc the commands build, from fixed data: what they say, whoever shows it. */
+/** The status of a busy machine, which tests read apart from the others. */
+export const BUSY_STATUS = statusDoc(busy, names);
+
 export const DOCS: Record<string, Doc> = {
-  "status, busy": statusDoc(busy, names),
+  "status, busy": BUSY_STATUS,
   "status, idle": statusDoc(
     {
       ...busy,

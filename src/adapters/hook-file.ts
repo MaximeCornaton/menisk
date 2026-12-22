@@ -30,7 +30,7 @@ type Found =
 
 /** A file system error on the person's file: one more reason to leave it alone. */
 export const isFileSystemError = (error: unknown): error is NodeJS.ErrnoException =>
-  error instanceof Error && typeof (error as NodeJS.ErrnoException).code === "string";
+  error instanceof Error && "code" in error && typeof error.code === "string";
 
 /** The agent leaves its folder behind the first time it runs: without it, there is nobody to hook. */
 export function readHookFile(path: string, agentFolder = dirname(path)): Found {
@@ -119,7 +119,7 @@ export function writeHookFile(
     try {
       linkSync(temporary, path);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+      if (!isFileSystemError(error) || error.code !== "EEXIST") {
         if (copy) putBack(copy, path);
         throw error;
       }

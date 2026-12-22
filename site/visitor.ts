@@ -7,6 +7,13 @@ export interface Visitor extends Hardware {
   machine: Machine;
 }
 
+declare global {
+  interface Navigator {
+    /** Chrome and its kin only. */
+    readonly deviceMemory?: number;
+  }
+}
+
 /** When the browser says nothing: a common Mac. */
 const USUAL: Hardware = { memory: 16, cores: 10 };
 
@@ -22,7 +29,7 @@ function read(): Visitor {
   const machine = machineOf(navigator.userAgent);
   if (machine === "phone") return { machine, ...USUAL };
   // Rounded to a power of two, by Chrome and its kin only; 8 often means "8 or more", so it says nothing.
-  const { deviceMemory = 0 } = navigator as { deviceMemory?: number };
+  const { deviceMemory = 0 } = navigator;
   // Threads, not cores: the closest the browser tells.
   const cores = navigator.hardwareConcurrency || USUAL.cores;
   return { machine, memory: deviceMemory > 8 ? deviceMemory : USUAL.memory, cores };

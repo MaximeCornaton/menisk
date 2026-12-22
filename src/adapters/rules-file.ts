@@ -62,9 +62,8 @@ export function parseRules(content: string, fallback = CALLER): MachineRules {
   const { caller = fallback } = file;
   if (typeof caller !== "string" || caller === "") throw new Error('"caller" must be a text');
   const rules = file.rules.map((rule: unknown, index) => {
-    const problem = problemOf(rule);
-    if (problem) throw new Error(`rule ${index + 1}: ${problem}`);
-    return ruleOf(rule as RawRule);
+    assertRule(rule, index);
+    return ruleOf(rule);
   });
   return { rules, caller };
 }
@@ -74,6 +73,11 @@ type RawRule = Omit<Rule, "match" | "onlyFiles"> & { match: string; onlyFiles?: 
 function ruleOf({ match, onlyFiles, ...rest }: RawRule): Rule {
   const rule = { ...rest, match: new RegExp(match) };
   return onlyFiles === undefined ? rule : { ...rule, onlyFiles: new RegExp(onlyFiles) };
+}
+
+function assertRule(rule: unknown, index: number): asserts rule is RawRule {
+  const problem = problemOf(rule);
+  if (problem) throw new Error(`rule ${index + 1}: ${problem}`);
 }
 
 function problemOf(rule: unknown): string | undefined {

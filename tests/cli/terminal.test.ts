@@ -6,7 +6,7 @@ import { duration, money, size } from "../../src/cli/terminal/values.ts";
 import { cells, head, tail } from "../../src/cli/terminal/width.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { atTerminal, piped } from "../terminal.ts";
-import { busy, DOCS, job, names } from "./fixtures.ts";
+import { BUSY_STATUS, busy, DOCS, job, names } from "./fixtures.ts";
 import { MAIN } from "./machine.ts";
 
 const ESC = String.fromCharCode(27);
@@ -52,7 +52,7 @@ describe("a person line is never wider than the window", () => {
   }
 
   test("a session stays when the line fits (100 columns)", () => {
-    const shown = atTerminal(DOCS["status, busy"] as Doc, { columns: 100 });
+    const shown = atTerminal(BUSY_STATUS, { columns: 100 });
     expect(shown).toContain("SESSION");
     expect(shown).toContain("payment refactor");
   });
@@ -107,7 +107,7 @@ describe("width counts what is seen", () => {
 
 describe("a pipe table", () => {
   test("is tab-separated, with the full folder", () => {
-    const rows = piped(DOCS["status, busy"] as Doc)
+    const rows = piped(BUSY_STATUS)
       .split("\n")
       .filter((line) => line.includes("\t"));
     expect(rows.length).toBeGreaterThan(1);
@@ -132,7 +132,7 @@ describe("a job whose memory is not known", () => {
       ...busy,
       lanes: busy.lanes.map((lane) => ({
         ...lane,
-        running: lane.running.map((one) => ({ ...one, used: null as unknown as number })),
+        running: lane.running.map((one) => ({ ...one, used: null })),
       })),
     };
     const shown = piped(statusDoc(unknown, names));

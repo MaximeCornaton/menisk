@@ -22,6 +22,9 @@ before changing anything: it holds the layers, the decisions and their reasons.
 - Nothing is tuned for one Mac: a limit is computed from what macOS says of the machine (memory, cores, pressure).
 - Small files with one job, names that say what things are. A comment gives a reason the code cannot show.
 - No switch, no option nobody asked for, no dead code, no runtime dependency.
+- The type checker is never silenced: no type assertion but `as const`, no `!`, no `@ts-ignore`, `@ts-expect-error` or
+  `@ts-nocheck`. Type the code instead. Biome enforces the first two (`biome/no-type-assertion.grit`,
+  `noNonNullAssertion`), `tests/type-checker.test.ts` the comments.
 - A fix that opens a new hole means the design is wrong: change the design.
 - In doubt, Menisk lets the work pass: a bug here must never block an agent.
 
