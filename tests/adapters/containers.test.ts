@@ -11,11 +11,12 @@ import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
 import { present } from "../../src/domain/present.ts";
 import { MAIN } from "../cli/machine.ts";
+import { containersOf } from "../containers.ts";
 import { onWindows } from "../platform.ts";
 import { until } from "../until.ts";
 
 // What a container does with real processes, on the system these tests run on.
-const { containers } = system;
+const containers = containersOf(system);
 const program = present(process.argv[1], "program in argv");
 // The guard is this program started again: here that is the sources.
 beforeEach(() => {

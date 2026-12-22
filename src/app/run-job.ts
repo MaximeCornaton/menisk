@@ -3,12 +3,12 @@ import { contentOf } from "../adapters/git.ts";
 import { Busy, Unsupported } from "../adapters/no-answer.ts";
 import {
   enterContainers,
-  hasTerminal,
   identityOf,
   keepAwake,
   launch,
   runningTree,
   startInContainer,
+  startsInContainer,
   thisProcess,
 } from "../adapters/processes.ts";
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
@@ -165,7 +165,7 @@ async function begin(
   placed: Placed | undefined,
   { store, say }: Queue,
 ): Promise<Running | undefined> {
-  const started = placed && !hasTerminal() ? await inContainer(argv, env, say) : undefined;
+  const started = placed && startsInContainer() ? await inContainer(argv, env, say) : undefined;
   if (started && placed) {
     if (!(await hold(store, placed, started, say))) {
       started.abort();

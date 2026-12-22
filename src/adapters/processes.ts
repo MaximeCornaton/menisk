@@ -1,4 +1,4 @@
-import type { Container, Running } from "../domain/container.ts";
+import type { Container, Containers, Running } from "../domain/container.ts";
 import { BYTES_PER_GB } from "../domain/machine.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
@@ -122,34 +122,43 @@ export function runningTree(child: Command): Running {
   };
 }
 
+/** A container is only asked about on a system that has them: a stored job holds none elsewhere. */
+function containers(): Containers {
+  if (!system.containers) throw new NoAnswer("this system has no container");
+  return system.containers;
+}
+
 /** The pids in a container now, without its guard. Throws `NoAnswer` when the system does not tell. */
 export function membersOf(container: Container, wrapper: ProcessIdentity): number[] {
-  return system.containers.members(container, wrapper);
+  return containers().members(container, wrapper);
 }
 
 /** Starts a command in a container of its own, below the screen in priority. */
 export function startInContainer(command: readonly string[], env: Environment) {
-  return system.containers.start(system.lowered(command), env);
+  return containers().start(system.lowered(command), env);
 }
 
-/** Whether this program has a controlling terminal, which keeps the way v0.2.0 reached its commands. */
-export function hasTerminal(): boolean {
-  return system.containers.hasTerminal();
+/**
+ * Whether a command is started in a container of its own: the system has containers, and this program
+ * has no controlling terminal, which keeps the way v0.2.0 reached its commands.
+ */
+export function startsInContainer(): boolean {
+  return system.containers !== undefined && !system.containers.hasTerminal();
 }
 
 /** GB that all the members of a container need, the guard apart. Throws `NoAnswer` when it cannot tell. */
 export function memoryOfMembers(container: Container, wrapper: ProcessIdentity): number {
-  return system.containers.memory(container, wrapper);
+  return containers().memory(container, wrapper);
 }
 
 /** One step of the end of a container that nobody watches: asks all of it to end, or forces it. */
 export function stopMembers(container: Container, wrapper: ProcessIdentity, force: boolean): void {
-  system.containers.stop(container, wrapper, force);
+  containers().stop(container, wrapper, force);
 }
 
 /** What runs first in `menisk run`, before any process is started: see `Containers.enter`. */
 export function enterContainers(): void {
-  system.containers.enter();
+  system.containers?.enter();
 }
 
 /**

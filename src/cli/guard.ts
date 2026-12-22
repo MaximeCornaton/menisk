@@ -9,7 +9,7 @@ const NO_GUARD = 2;
  */
 export async function guard(args: string[]): Promise<number> {
   const { options, command } = splitCommand(args);
-  const run = system.containers.guard;
+  const run = system.containers?.guard;
   if (!run) return NO_GUARD;
   process.exit(await run(Number(options[0]), command));
 }

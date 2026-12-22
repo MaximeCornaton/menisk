@@ -2,7 +2,6 @@ import { BYTES_PER_GB } from "../../domain/machine.ts";
 import { pressureOfRoom, worstOf } from "../../domain/room.ts";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer } from "../no-answer.ts";
-import { windowsContainers } from "./containers.ts";
 import { coresOf, machineOf, programName } from "./parse.ts";
 import {
   allPids,
@@ -23,7 +22,7 @@ export const windows: System = {
   pathOf: (pid) => programName(pathOf(pid)),
   memoryOf: privateBytesOf,
   keepAwake() {},
-  containers: windowsContainers,
+  containers: undefined,
   // Windows has no priority that Menisk asks for: the command runs at its own.
   lowered: (command) => [...command],
   hardware() {
