@@ -1,5 +1,6 @@
 import type { Containers } from "./container.ts";
 import type { Hardware } from "./machine.ts";
+import type { Process } from "./processes.ts";
 import type { Pressure } from "./queue.ts";
 
 /**
@@ -17,18 +18,29 @@ export interface BelowScreen {
   started(pid: number): void;
 }
 
-/** Everything Menisk asks of the system it runs on, answered by macOS, Linux and Windows alike. */
-export interface System {
-  /** Every process that lives. Throws `NoAnswer` when the system does not list them. */
-  pids(): readonly number[];
-  /** Undefined for a process that has ended, even when its parent has not read its exit code yet. */
-  parentOf(pid: number): number | undefined;
-  /** When it started, as a text that never names another process, even after a reboot. Undefined for a process that has ended. */
+/**
+ * The processes as one look finds them: a pid, its parent, its start and its memory are all asked of the same look,
+ * and none is older than it. Windows reads one snapshot at the first question of a look; macOS and Linux read each
+ * fact when it is asked. The next look reads again: a look is made by the act that needs it (see `System.look`).
+ */
+export interface ProcessLook {
+  /** Every process that lives, with its parent: 0 where the parent named is no parent. Throws `NoAnswer` when the system does not list them. */
+  processes(): readonly Process[];
+  /**
+   * When it started, as a text that never names another process, even after a reboot. Undefined for a process that
+   * has ended. May throw `NoAnswer` where the system cannot tell (the snapshot of Windows, the boot of Linux).
+   */
   startOf(pid: number): string | undefined;
   /** The file of its program, empty when the system does not tell. */
   pathOf(pid: number): string;
   /** Bytes it needs, swapped or compressed memory included. 0 for a process that has ended. */
   memoryOf(pid: number): number;
+}
+
+/** Everything Menisk asks of the system it runs on, answered by macOS, Linux and Windows alike. */
+export interface System {
+  /** A new look at the processes: made once by each act that reads them, never kept from one act to the next. */
+  look(): ProcessLook;
   /** Throws `NoAnswer` when the system does not tell. */
   hardware(): Hardware;
   /** Throws `NoAnswer` when the system does not tell. */

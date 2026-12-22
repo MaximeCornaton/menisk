@@ -1,7 +1,13 @@
 import { clock } from "../adapters/clock.ts";
 import { readHardware, readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import { membersOf, memoryOf, memoryOfMembers, processes, rootOf } from "../adapters/processes.ts";
+import {
+  lookAtProcesses,
+  membersOf,
+  memoryOf,
+  memoryOfMembers,
+  rootOf,
+} from "../adapters/processes.ts";
 import type {
   FinishedStep,
   QueueStore,
@@ -11,7 +17,6 @@ import type {
 import { lasted, type Reading, type Stamp } from "../domain/awake.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
 import type { Capacity, Hardware } from "../domain/machine.ts";
-import type { Process } from "../domain/processes.ts";
 import {
   inLane,
   inOrder,
@@ -23,6 +28,7 @@ import {
   type WaitReason,
 } from "../domain/queue.ts";
 import { MINUTE } from "../domain/rule.ts";
+import type { ProcessLook } from "../domain/system.ts";
 import { freePlaces, placesSeen, settle } from "./end-places.ts";
 import { type QueueState, queueState } from "./queue-state.ts";
 
@@ -203,12 +209,12 @@ function statusOf(job: StoredJob, waitedUntil: Stamp, cost: number): JobStatus {
 
 /** What the jobs hold now, as the system says it: the processes are listed once for all of them. */
 function measuredBy(): (job: StoredRunningJob) => number | null {
-  const all = processes();
-  return (job) => usedBy(job, all);
+  const look = lookAtProcesses();
+  return (job) => usedBy(job, look);
 }
 
 /** What all of a job needs now: what its container holds, else the tree below its command. */
-function usedBy(job: StoredRunningJob, all: Process[]): number | null {
+function usedBy(job: StoredRunningJob, look: ProcessLook): number | null {
   if (job.container) {
     try {
       return memoryOfMembers(job.container, job);
@@ -217,7 +223,7 @@ function usedBy(job: StoredRunningJob, all: Process[]): number | null {
       return null;
     }
   }
-  return job.command ? memoryOf(all, rootOf(job.command)) : 0;
+  return job.command ? memoryOf(look, rootOf(look, job.command)) : 0;
 }
 
 /**

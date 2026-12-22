@@ -165,7 +165,7 @@ A command goes through six steps. The rest of this section is the detail of each
 
 The program runs on macOS, on Linux (x64 and arm64: a real machine, a virtual one, a container) and on Windows (x64).
 Everything it asks of the system is the port `System` of `src/domain/system.ts`, and every method of it is named
-here: `pids`, `parentOf`, `startOf`, `pathOf` and `memoryOf` for the processes; `hardware` and `pressure` for the
+here: `look` for the processes (one `ProcessLook`: `processes`, `startOf`, `pathOf` and `memoryOf`, made by each act that reads them and never kept from one act to the next); `hardware` and `pressure` for the
 machine; `containers` (undefined where a system has none), `belowScreen` (how a command is started below the screen
 in priority) and `keepAwake` for a run. Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
@@ -202,13 +202,16 @@ in priority) and `keepAwake` for a run. Nothing else differs: the rules of `src/
   of the structures as Microsoft Learn lays them out (`tests/adapters/windows-parse.test.ts`); `win32.ts` makes the
   calls; `machine.ts` answers the machine; `system.ts` is only the table of references.
   - Every look at the processes is one snapshot (`NtQuerySystemInformation`, `SystemProcessInformation`), which needs
-    no access right: it gives each live process its pid, its parent, its start and its private bytes at one instant,
-    and is shared by the reads of one synchronous turn. So no handle is opened to read a process, a process that
+    no access right: it gives each live process its pid, its parent, its start and its private bytes at one instant.
+    The look reads it at its first question and keeps it for itself alone (`windowsLook`): the next act, a stop
+    that looks again for example, makes its own look and reads the list again, so nothing is decided on an older
+    list. `SnapshotReader` keeps the buffer size that fitted. So no handle is opened to read a process, a process that
     cannot be opened (an elevated one) is read like any other, and no start is "unreadable". Only the program of a
     process (`pathOf`) opens it, and answers an empty path when Windows refuses. `ntdll` is the one undocumented
     layer: Microsoft says it may change, so the layout is read by `parse.ts` and checked on a real Windows by the CI.
-  - A process is its pid and its creation time (a FILETIME). A parent that was created after the child it names is a
-    pid given again, and is no parent.
+  - A process is its pid and its creation time (a FILETIME, written by `startText`, which `GetProcessTimes` also
+    uses). A parent that was created after the child it names is a pid given again, and is no parent
+    (`mayBeChildOf`, the one rule of every system).
   - Memory is the private bytes of the process (its commit charge, in RAM or in the pagefile): macOS counts the
     footprint, Linux `Pss`, and this is the nearest that Windows tells without a handle. A process that has ended
     needs nothing.

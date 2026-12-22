@@ -8,7 +8,6 @@ import {
   identityOf,
   memoryOf,
   namedProcesses,
-  processes,
   runningTree,
   startTimes,
   stopHeld,
@@ -20,6 +19,7 @@ import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { bun, SH, WAIT } from "../children.ts";
 import { onMacOs, onWindows } from "../platform.ts";
+import { portOf, portWith } from "../ports.ts";
 import { until } from "../until.ts";
 
 setDefaultTimeout(30_000);
@@ -48,8 +48,10 @@ afterEach(() => {
 const identified = (child: Bun.Subprocess): ProcessIdentity =>
   present(identityOf(child.pid), `identity of process ${child.pid}`);
 /** What a job holds below its command (see `heldBy`). */
-const treeOf = (pid: number) =>
-  heldBy(processes(), [pid], system.startOf).filter((below) => below !== pid);
+const treeOf = (pid: number) => {
+  const look = system.look();
+  return heldBy(look.processes(), [pid], look.startOf).filter((below) => below !== pid);
+};
 
 /** What `ps` says of every process, its start in epoch seconds. */
 async function ps() {
@@ -66,7 +68,13 @@ async function ps() {
 
 posixDescribe("what the system tells is what ps tells", () => {
   test("the processes, their parents and their start", async () => {
-    const list = () => new Map(processes().map(({ pid, parent }) => [pid, parent]));
+    const list = () =>
+      new Map(
+        system
+          .look()
+          .processes()
+          .map(({ pid, parent }) => [pid, parent]),
+      );
     const before = list();
     const told = await ps();
     const born = startTimes(told.map(({ pid }) => pid));
@@ -122,19 +130,19 @@ posixDescribe("memoryOf", () => {
     const script = `trap 'kill $!' TERM; "$0" -e "$1" & wait`;
     const root = start(script, process.execPath, HOLD_200_MB);
     const held = await until(() => {
-      const memory = memoryOf(processes(), [root.pid]);
+      const memory = memoryOf(system.look(), [root.pid]);
       return memory > 0.19 && memory;
     });
     expect(held).toBeLessThan(0.5);
     const [bun = 0] = treeOf(root.pid);
-    expect(memoryOf(processes(), [bun])).toBeGreaterThan(0.19);
+    expect(memoryOf(system.look(), [bun])).toBeGreaterThan(0.19);
     await stopTree(identified(root), 1000);
   });
 
   test("a process that is gone needs nothing", async () => {
     const gone = start("true");
     await gone.exited;
-    expect(memoryOf(processes(), [gone.pid])).toBe(0);
+    expect(memoryOf(system.look(), [gone.pid])).toBe(0);
   });
 });
 
@@ -171,19 +179,9 @@ posixDescribe("stopTree, by signals", () => {
   });
 });
 
-/** Runs `read` with a system that says what a test wants of `pids`, `parentOf` or `startOf`, and puts it back. */
-async function withSystem(
-  change: Partial<Pick<typeof system, "pids" | "parentOf" | "startOf">>,
-  read: () => Promise<void>,
-) {
-  const kept = { pids: system.pids, parentOf: system.parentOf, startOf: system.startOf };
-  Object.assign(system, change);
-  try {
-    await read();
-  } finally {
-    Object.assign(system, kept);
-  }
-}
+const NO_LIST = () => {
+  throw new NoAnswer("injected");
+};
 const alive = (pids: number[]) => startTimes(pids).size;
 const folder = mkdtempSync(join(tmpdir(), "menisk-tree-"));
 const readIfThere = (file: string) => {
@@ -198,14 +196,7 @@ posixDescribe("the stop of a command at a terminal", () => {
   test("ends the command when the processes cannot be listed", async () => {
     const root = start("sleep 30 & wait");
     await until(() => treeOf(root.pid).length === 1);
-    await withSystem(
-      {
-        pids: () => {
-          throw new NoAnswer("injected");
-        },
-      },
-      () => runningTree(root).stop(1000, () => {}),
-    );
+    await runningTree(root, portWith({ processes: NO_LIST })).stop(1000, () => {});
     await until(() => alive([root.pid]) === 0);
   });
 
@@ -225,20 +216,22 @@ posixDescribe("the stop of a command at a terminal", () => {
       const below = treeOf(root.pid);
       return below.length === 1 && below;
     });
-    const startOf = system.startOf;
-    await withSystem({ startOf: (pid) => (pid === kid ? undefined : startOf(pid)) }, () =>
-      runningTree(root).stop(300, () => {}),
-    );
+    const real = system.look();
+    const unreadable = portWith({
+      startOf: (pid) => (pid === kid ? undefined : real.startOf(pid)),
+    });
+    await runningTree(root, unreadable).stop(300, () => {});
     await until(() => alive([kid]) === 0);
   });
 
   test("is not stopped from reading its own start: the command still ends", async () => {
     const root = start("sleep 30 & wait");
     await until(() => treeOf(root.pid).length === 1);
-    const startOf = system.startOf;
-    await withSystem({ startOf: (pid) => (pid === process.pid ? undefined : startOf(pid)) }, () =>
-      runningTree(root).stop(500, () => {}),
-    );
+    const real = system.look();
+    const blind = portWith({
+      startOf: (pid) => (pid === process.pid ? undefined : real.startOf(pid)),
+    });
+    await runningTree(root, blind).stop(500, () => {});
     await until(() => alive([root.pid]) === 0);
   });
 
@@ -282,18 +275,12 @@ posixDescribe("the stop of a command at a terminal", () => {
   });
 });
 
-const NO_LIST = () => {
-  throw new NoAnswer("injected");
-};
-
 posixDescribe("the stop of a command at a terminal, said and measured", () => {
   test("says once that only its command could be stopped when the processes cannot be listed", async () => {
     const root = start("sleep 30 & wait");
     await until(() => treeOf(root.pid).length === 1);
     const said: string[] = [];
-    await withSystem({ pids: NO_LIST }, () =>
-      runningTree(root).stop(300, (text) => said.push(text)),
-    );
+    await runningTree(root, portWith({ processes: NO_LIST })).stop(300, (text) => said.push(text));
     expect(said).toHaveLength(1);
     expect(said[0]).toContain("cannot be listed");
     await until(() => alive([root.pid]) === 0);
@@ -309,7 +296,7 @@ posixDescribe("the stop of a command at a terminal, said and measured", () => {
   test("ends when the system cannot tell the start of a process, as a start that is unreadable", async () => {
     const root = start("sleep 30 & wait");
     await until(() => treeOf(root.pid).length === 1);
-    await withSystem({ startOf: NO_LIST }, () => runningTree(root).stop(500, () => {}));
+    await runningTree(root, portWith({ startOf: NO_LIST })).stop(500, () => {});
     await until(() => alive([root.pid]) === 0);
   });
 
@@ -322,16 +309,14 @@ posixDescribe("the stop of a command at a terminal, said and measured", () => {
 
   test("lists nothing when it has no root: a stop of a process that ended is not a look at the machine", async () => {
     let listings = 0;
-    await withSystem(
-      {
-        pids: () => {
-          listings += 1;
-          return [];
-        },
-        startOf: () => "another",
+    const counting = portWith({
+      processes: () => {
+        listings += 1;
+        return [];
       },
-      () => stopTree({ pid: 1, born: "before" }, 0),
-    );
+      startOf: () => "another",
+    });
+    await stopTree({ pid: 1, born: "before" }, 0, counting);
     expect(listings).toBe(0);
   });
 });
@@ -347,7 +332,7 @@ const ENDED: Command = {
   },
 };
 
-posixDescribe("the stop of a command at a terminal, as a stop asked of the wrapper goes", () => {
+describe("the stop of a command at a terminal, as a stop asked of the wrapper goes", () => {
   // The terminal gives its command the INT and the HUP itself, and the stop gives it one TERM: a `menisk run` gives
   // its command one TERM, so a job that holds another job gives its inner command one per run.
   test.each(["SIGTERM", "SIGINT", "SIGHUP"] as const)(
@@ -367,19 +352,14 @@ posixDescribe("the stop of a command at a terminal, as a stop asked of the wrapp
           ended = true;
         },
       };
-      await withSystem(
-        {
-          pids: () => (ended ? [] : [100]),
-          parentOf: () => 1,
-          startOf: () => (ended ? undefined : "born"),
-        },
-        async () => {
-          await supervise(runningTree(command), 1, Promise.resolve(asked), {
-            grace: 10_000,
-            lastWait: 10,
-          });
-        },
-      );
+      const port = portWith({
+        processes: () => (ended ? [] : [{ pid: 100, parent: 1 }]),
+        startOf: () => (ended ? undefined : "born"),
+      });
+      await supervise(runningTree(command, port), 1, Promise.resolve(asked), {
+        grace: 10_000,
+        lastWait: 10,
+      });
       expect(given).toEqual(["SIGTERM"]);
     },
   );
@@ -387,39 +367,37 @@ posixDescribe("the stop of a command at a terminal, as a stop asked of the wrapp
 
 describe("the stop ladder at a terminal, on a table of processes", () => {
   const BORN = (pid: number) => `b:${pid}`;
-  /** Processes 100, 101 and 102, each the child of the one before; returns each signal and who got it. */
-  async function onMachine(
-    ends: ReadonlySet<NodeJS.Signals>,
-    grace: number,
-  ): Promise<Array<[number, string]>> {
+  /** Processes 100, 101 and 102, each the child of the one before; returns each signal, who got it, and the looks made. */
+  async function onMachine(ends: ReadonlySet<NodeJS.Signals>, grace: number) {
     const table = new Map([
       [100, 1],
       [101, 100],
       [102, 101],
     ]);
     const given: Array<[number, string]> = [];
-    await withSystem(
-      {
-        pids: () => [...table.keys()],
-        parentOf: (pid) => table.get(pid),
-        startOf: (pid) => (table.has(pid) ? BORN(pid) : undefined),
+    const port = portOf(table, BORN);
+    let looks = 0;
+    const counted = {
+      look: () => {
+        looks += 1;
+        return port.look();
       },
-      () =>
-        stopHeld(
-          () => (table.has(100) ? [100] : []),
-          (pid, name) => {
-            given.push([pid, name]);
-            if (ends.has(name)) table.delete(pid);
-          },
-          grace,
-          () => {},
-        ),
+    };
+    await stopHeld(
+      () => (table.has(100) ? [100] : []),
+      (pid, name) => {
+        given.push([pid, name]);
+        if (ends.has(name)) table.delete(pid);
+      },
+      grace,
+      () => {},
+      counted,
     );
-    return given;
+    return { given, looks };
   }
 
   test("gives each signal to the children before their parent", async () => {
-    expect(await onMachine(new Set(), 0)).toEqual([
+    expect((await onMachine(new Set(), 0)).given).toEqual([
       [102, "SIGTERM"],
       [101, "SIGTERM"],
       [100, "SIGTERM"],
@@ -429,10 +407,11 @@ describe("the stop ladder at a terminal, on a table of processes", () => {
     ]);
   });
 
-  test("does not wait for the grace once all of it ended, and forces nothing", async () => {
-    const before = Date.now();
-    const given = await onMachine(new Set(["SIGTERM"]), 10_000);
-    expect(Date.now() - before).toBeLessThan(2_000);
+  // Each step reads the machine where it is: the look that asks, the look that finds nothing left, and the look
+  // before the force. A look reused from the first step would find all of it still there, and wait for the grace.
+  test("looks again after the ask, finds nothing, and forces nothing: three looks, no wait", async () => {
+    const { given, looks } = await onMachine(new Set(["SIGTERM"]), 10_000);
+    expect(looks).toBe(3);
     expect(given.filter(([, name]) => name === "SIGKILL")).toEqual([]);
   });
 });

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { holdAwake, startHolder } from "../../src/adapters/macos/holder.ts";
-import { identityOf, membersOf, processes, startTimes } from "../../src/adapters/processes.ts";
+import { identityOf, lookAtProcesses, membersOf } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { heldBy } from "../../src/domain/processes.ts";
 import { onMacOs } from "../platform.ts";
@@ -160,7 +160,8 @@ describe.skipIf(!onMacOs)("the holder of a run", () => {
       const [command = 0] = await until(
         () => machine.logged().length === 1 && machine.logged().map(Number),
       );
-      const held = heldBy(processes(), [command], (pid) => startTimes([pid]).get(pid));
+      const look = lookAtProcesses();
+      const held = heldBy(look.processes(), [command], look.startOf);
       expect(held).toContain(command);
       expect(held).not.toContain(holderPid());
     },

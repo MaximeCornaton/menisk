@@ -41,11 +41,11 @@ test.skipIf(!onWindows)(
     const held = BigInt(win.open(child.pid));
     try {
       const ask = (pid: number) => {
-        system.startOf(pid);
-        system.parentOf(pid);
-        system.pathOf(pid);
-        system.memoryOf(pid);
-        system.pids();
+        const look = system.look();
+        look.startOf(pid);
+        look.pathOf(pid);
+        look.memoryOf(pid);
+        look.processes();
       };
       const before = win.handlesHeld();
       for (let call = 0; call < CALLS; call++)

@@ -2,6 +2,7 @@ import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isObject, parseJson } from "../../domain/json.ts";
+import type { ProcessLook } from "../../domain/system.ts";
 import { system } from "../system.ts";
 import { within } from "../within.ts";
 import type { Agent, SessionFacts } from "./agent.ts";
@@ -40,8 +41,8 @@ async function startedAccordingToPs(pid: number): Promise<string | undefined> {
  * process for ever, so the answer never changes, and a screen that looks every second asks `ps` once.
  */
 const askedBefore = new Map<string, string>();
-async function started(pid: number): Promise<string | undefined> {
-  const born = system.startOf(pid);
+async function started(look: ProcessLook, pid: number): Promise<string | undefined> {
+  const born = look.startOf(pid);
   if (born === undefined) return undefined;
   const key = `${pid}@${born}`;
   const known = askedBefore.get(key);
@@ -55,7 +56,11 @@ interface Proof {
   program: (pid: number) => string;
   started: (pid: number) => Promise<string | undefined>;
 }
-const SYSTEM_PROOF: Proof = { program: (one) => system.pathOf(one), started };
+/** What the system says of the processes of one look: the sessions of a look are all asked of the same one. */
+const proofOf = (look: ProcessLook): Proof => ({
+  program: (one) => look.pathOf(one),
+  started: (one) => started(look, one),
+});
 
 /** The only values of `status` that were seen in the files; an unknown one says nothing. */
 const STATE = new Map<string, "working" | "waits">([["busy", "working"]]);
@@ -94,7 +99,9 @@ export async function sessionFacts(pid: number, proof: Proof): Promise<SessionFa
 /** At most this many session files are looked at: a folder of strangers costs the same as one of ours. */
 const MOST_SESSIONS = 200;
 
-export async function openSessionsOf(proof: Proof = SYSTEM_PROOF): Promise<SessionFacts[]> {
+export async function openSessionsOf(
+  proof: Proof = proofOf(system.look()),
+): Promise<SessionFacts[]> {
   try {
     const pids = readdirSync(join(claudeFolder(), "sessions"))
       .flatMap((file) => (/^\d+\.json$/.test(file) ? [Number.parseInt(file, 10)] : []))

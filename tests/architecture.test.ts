@@ -418,6 +418,8 @@ describe("architecture", () => {
   // The docs name what the code has: each method of the port, and each system that has a folder.
   const ARCHITECTURE = readFileSync(join(import.meta.dir, "..", "docs", "architecture.md"), "utf8");
   const portSource = files.find(({ name }) => name === "domain/system.ts")?.source ?? "";
+  /** `look`, `hardware`, `pressure`, `containers`, `belowScreen` and `keepAwake`: a port that has fewer was read wrong. */
+  const MIN_PORT_METHODS = 6;
   const methodsOfPort = [
     ...(portSource.split("export interface System {")[1] ?? "").matchAll(/^ {2}(\w+)[(:]/gm),
   ].map((one) => one[1] ?? "");
@@ -427,7 +429,7 @@ describe("architecture", () => {
   });
 
   test("the port has methods, so that the test above reads something", () => {
-    expect(methodsOfPort.length).toBeGreaterThan(8);
+    expect(methodsOfPort.length).toBeGreaterThanOrEqual(MIN_PORT_METHODS);
   });
 
   test("the systems that docs/architecture.md names are the folders that exist", () => {

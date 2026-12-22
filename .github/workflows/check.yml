@@ -81,6 +81,9 @@ jobs:
           Write-Output "physical: Windows $([math]::Round($physical / 1MB)) MB, Menisk $([math]::Round($own.physical / 1MB)) MB; commit: Windows $([math]::Round($commit / 1MB)) MB, Menisk $([math]::Round($own.commit / 1MB)) MB."
           if ([math]::Abs($own.physical - $physical) -gt $tolerance) { throw "the free physical memory differs by more than $env:FREE_TOLERANCE_MB MB" }
           if ([math]::Abs($own.commit - $commit) -gt $tolerance) { throw "the free commit differs by more than $env:FREE_TOLERANCE_MB MB" }
+      - name: Temporary experiments, removed in the next commit and never gated (how a child ends, what an open for writing says)
+        continue-on-error: true
+        run: bun .github/experiments/windows-a2.ts
       - name: The memory of a process it reads is the private bytes Windows reports
         run: |
           $script = Join-Path $env:RUNNER_TEMP "hold.js"
@@ -88,7 +91,7 @@ jobs:
           $held = Start-Process bun -ArgumentList $script -PassThru -WindowStyle Hidden
           try {
             Start-Sleep -Seconds 3
-            $own = [double](bun -e "import { system } from './src/adapters/system.ts'; console.log(system.memoryOf($($held.Id)))")
+            $own = [double](bun -e "import { system } from './src/adapters/system.ts'; console.log(system.look().memoryOf($($held.Id)))")
             $held.Refresh()
             $windows = [double]$held.PrivateMemorySize64
             Write-Output "private bytes: Windows $([math]::Round($windows / 1MB)) MB, Menisk $([math]::Round($own / 1MB)) MB."

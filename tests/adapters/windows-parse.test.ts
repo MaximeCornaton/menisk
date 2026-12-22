@@ -177,11 +177,12 @@ describe("a process that Windows will not open", () => {
     "is read from the snapshot, and a pid that nobody has is not",
     async () => {
       const { system } = await import("../../src/adapters/system.ts");
-      expect(system.startOf(4)).toBeDefined();
-      expect(system.startOf(2 ** 22 - 4)).toBeUndefined();
-      expect(system.pids()).toContain(process.pid);
-      expect(system.parentOf(process.pid)).toBeGreaterThan(0);
-      expect(system.memoryOf(process.pid)).toBeGreaterThan(0);
+      const look = system.look();
+      const self = look.processes().find(({ pid }) => pid === process.pid);
+      expect(look.startOf(4)).toBeDefined();
+      expect(look.startOf(2 ** 22 - 4)).toBeUndefined();
+      expect(self?.parent).toBeGreaterThan(0);
+      expect(look.memoryOf(process.pid)).toBeGreaterThan(0);
     },
   );
 });

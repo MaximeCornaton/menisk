@@ -8,13 +8,14 @@ import { onLinux } from "../platform.ts";
 test.if(onLinux)("the real stat of this process says who its parent is", () => {
   const stat = parseStat(readFileSync("/proc/self/stat", "utf8"));
   expect(stat?.parent).toBe(process.ppid);
-  expect(system.startOf(process.pid)).toMatch(/^[0-9a-f-]{36}:\d+$/);
+  expect(system.look().startOf(process.pid)).toMatch(/^[0-9a-f-]{36}:\d+$/);
 });
 
 test.if(onLinux)("the real rollup of this process, and its cost", () => {
   const rounds = 200;
+  const look = system.look();
   const began = performance.now();
-  for (let round = 0; round < rounds; round++) system.memoryOf(process.pid);
+  for (let round = 0; round < rounds; round++) look.memoryOf(process.pid);
   const each = (performance.now() - began) / rounds;
   console.log(`memoryOf(one process): ${each.toFixed(3)} ms`);
   expect(each).toBeLessThan(25);
@@ -37,11 +38,12 @@ test.if(onLinux)(
     try {
       await holder.stdout.getReader().read();
       const rounds = 20;
+      const look = system.look();
       const began = performance.now();
-      for (let round = 0; round < rounds; round++) system.memoryOf(holder.pid);
+      for (let round = 0; round < rounds; round++) look.memoryOf(holder.pid);
       const each = (performance.now() - began) / rounds;
       console.log(`memoryOf(a process of 2 GB): ${each.toFixed(3)} ms`);
-      expect(system.memoryOf(holder.pid)).toBeGreaterThan(1.9 * 1024 ** 3);
+      expect(look.memoryOf(holder.pid)).toBeGreaterThan(1.9 * 1024 ** 3);
       expect(each).toBeLessThan(250);
     } finally {
       holder.kill("SIGKILL");

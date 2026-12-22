@@ -3,6 +3,7 @@ import { BYTES_PER_GB } from "../domain/machine.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
+import type { ProcessLook, System } from "../domain/system.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
 import { cannotList, climb, type Send, signalTo } from "./stop.ts";
@@ -13,38 +14,37 @@ export function keepAwake(pid: number): void {
   system.keepAwake(pid);
 }
 
-/** Every process that lives. */
-export function processes(): Process[] {
-  return system.pids().flatMap((pid) => {
-    const parent = system.parentOf(pid);
-    return parent === undefined ? [] : [{ pid, parent }];
-  });
+/** A new look at the processes: the one entry of every act that reads them, which keeps it for that act only. */
+export function lookAtProcesses(): ProcessLook {
+  return system.look();
 }
 
 /** Every process that lives, with its program. */
 export function namedProcesses(): NamedProcess[] {
-  return processes().map((process) => ({ ...process, path: system.pathOf(process.pid) }));
+  const look = lookAtProcesses();
+  return look.processes().map((process) => ({ ...process, path: look.pathOf(process.pid) }));
 }
 
 /** When each of these processes started; one that has ended has no entry. */
 export function startTimes(pids: readonly number[]): Map<number, string> {
+  const look = lookAtProcesses();
   // Read as "they all ended", a system that does not answer would start every waiting job at once.
-  startOfThisProcess();
+  startOfThisProcess(look);
   return new Map(
     pids.flatMap((pid) => {
-      const start = system.startOf(pid);
+      const start = look.startOf(pid);
       return start === undefined ? [] : [[pid, start]];
     }),
   );
 }
 
 export function thisProcess(): ProcessIdentity {
-  return { pid: process.pid, born: startOfThisProcess() };
+  return { pid: process.pid, born: startOfThisProcess(lookAtProcesses()) };
 }
 
 /** A system that cannot describe this very process describes none: it is a failure to answer, not an ended process. */
-function startOfThisProcess(): string {
-  const born = system.startOf(process.pid);
+function startOfThisProcess(look: ProcessLook): string {
+  const born = look.startOf(process.pid);
   if (born === undefined) throw new NoAnswer("the system does not describe processes");
   return born;
 }
@@ -59,9 +59,9 @@ export function identityOf(pid: number): ProcessIdentity | undefined {
  * The start of a process as a stop and a measure read it: a system that cannot say reads as an unreadable
  * start, which holds a process (see `heldBy`) and is never taken for the same one (see `Roster`).
  */
-function readableStart(pid: number): string | undefined {
+function readableStart(look: ProcessLook, pid: number): string | undefined {
   try {
-    return system.startOf(pid);
+    return look.startOf(pid);
   } catch (error) {
     if (error instanceof NoAnswer) return undefined;
     throw error;
@@ -69,19 +69,17 @@ function readableStart(pid: number): string | undefined {
 }
 
 /** The roots of a stored command: itself while it is the process it was, else none. */
-export function rootOf({ pid, born }: ProcessIdentity): number[] {
-  return readableStart(pid) === born ? [pid] : [];
+export function rootOf(look: ProcessLook, { pid, born }: ProcessIdentity): number[] {
+  return readableStart(look, pid) === born ? [pid] : [];
 }
 
 /**
  * The memory all that a job holds below these roots needs, in GB (see `heldBy`). The resident size leaves out
  * what was compressed or swapped, so it falls just when the machine is full; the system's own count does not.
  */
-export function memoryOf(processes: readonly Process[], roots: readonly number[]): number {
-  return (
-    heldBy(processes, roots, readableStart).reduce((sum, pid) => sum + system.memoryOf(pid), 0) /
-    BYTES_PER_GB
-  );
+export function memoryOf(look: ProcessLook, roots: readonly number[]): number {
+  const held = heldBy(look.processes(), roots, (pid) => readableStart(look, pid));
+  return held.reduce((sum, pid) => sum + look.memoryOf(pid), 0) / BYTES_PER_GB;
 }
 
 /**
@@ -119,14 +117,14 @@ export type Command = Pick<Bun.Subprocess, "pid" | "exitCode" | "signalCode" | "
  * A command started beside the queue, or by a wrapper that has a terminal, as it always was: its whole
  * process tree is what it needs, and what is stopped. The terminal gives it its signals itself.
  */
-export function runningTree(child: Command): Running {
+export function runningTree(child: Command, port: Pick<System, "look"> = system): Running {
   // Bun reaps the command itself, so its pid may be another process's once it ended: it is a root only while
   // it lives. Bun marks the end after the reap, so on a system without pidfd a pid reused in between is
   // possible, practically never.
   const roots = () => (child.exitCode === null && child.signalCode === null ? [child.pid] : []);
   return {
     exited: child.exited,
-    measure: () => memoryOf(processes(), roots()),
+    measure: () => memoryOf(port.look(), roots()),
     forward: () => {},
     stop: (grace, say) =>
       stopHeld(
@@ -134,6 +132,7 @@ export function runningTree(child: Command): Running {
         (pid, name) => (pid === child.pid ? child.kill(name) : signalTo(pid, name)),
         grace,
         say,
+        port,
       ),
     detach: () => {},
   };
@@ -183,9 +182,14 @@ export function sessionLedBy({ pid, born }: ProcessIdentity): Container {
  * not list its processes.
  */
 export function holdingOf(root: ProcessIdentity): number[] {
-  if (system.containers) return [...rootOf(root), ...membersOf(sessionLedBy(root), root)];
-  const roots = rootOf(root);
-  return roots.length === 0 ? [] : heldBy(processes(), roots, readableStart);
+  const look = lookAtProcesses();
+  if (system.containers) {
+    return [...rootOf(look, root), ...membersOf(sessionLedBy(root), root)];
+  }
+  const roots = rootOf(look, root);
+  return roots.length === 0
+    ? []
+    : heldBy(look.processes(), roots, (pid) => readableStart(look, pid));
 }
 
 /** Ends at once all that a command that leads its session holds (see `holdingOf`): a stop with no grace. */
@@ -208,12 +212,17 @@ export function enterContainers(): void {
  * Asks a process and all those below it to stop, then forces what is left after `grace` ms. Does
  * nothing when the process has ended, even if its pid is now the one of another.
  */
-export async function stopTree(root: ProcessIdentity, grace: number): Promise<void> {
+export async function stopTree(
+  root: ProcessIdentity,
+  grace: number,
+  port: Pick<System, "look"> = system,
+): Promise<void> {
   await stopHeld(
-    () => rootOf(root),
+    (look) => rootOf(look, root),
     (pid, name) => signalTo(pid, name),
     grace,
     () => {},
+    port,
   );
 }
 
@@ -223,16 +232,17 @@ export async function stopTree(root: ProcessIdentity, grace: number): Promise<vo
  * one: it says so once, and ends what it can find without it.
  */
 export async function stopHeld(
-  roots: () => number[],
+  roots: (look: ProcessLook) => number[],
   send: Send,
   grace: number,
   say: (text: string) => void,
+  port: Pick<System, "look"> = system,
 ): Promise<void> {
   const roster = new Roster();
   let said = false;
-  const listed = (): Process[] => {
+  const listed = (look: ProcessLook): readonly Process[] => {
     try {
-      return processes();
+      return look.processes();
     } catch (error) {
       if (!(error instanceof NoAnswer)) throw error;
       if (!said) say(cannotList(error, "its command"));
@@ -242,10 +252,13 @@ export async function stopHeld(
   };
   await climb(
     {
+      // One look for each step of the stop: what is held is read where it is, never from an earlier look.
       look: () => {
-        const rooted = roots();
-        const found = rooted.length === 0 ? [] : heldBy(listed(), rooted, readableStart);
-        return roster.look(found, readableStart);
+        const look = port.look();
+        const startOf = (pid: number) => readableStart(look, pid);
+        const rooted = roots(look);
+        const found = rooted.length === 0 ? [] : heldBy(listed(look), rooted, startOf);
+        return roster.look(found, startOf);
       },
       // The children before their parent.
       ask: (held) => {

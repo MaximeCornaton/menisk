@@ -287,8 +287,8 @@ describe.skipIf(onWindows)("a container whose processes cannot be listed", () =>
           if (looks >= failFrom) throw new NoAnswer("injected");
           return [leader];
         },
-        startOf: system.startOf,
-        memoryOf: system.memoryOf,
+        startOf: system.look().startOf,
+        memoryOf: system.look().memoryOf,
         placeOf: (pid) =>
           pid === leader ? { session: leader, group: leader, parent: 1 } : undefined,
       },

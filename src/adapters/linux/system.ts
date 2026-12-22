@@ -5,6 +5,7 @@ import type { Room } from "../../domain/room.ts";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
+import { posixLook } from "../posix/look.ts";
 import { posixBelowScreen } from "../posix/priority.ts";
 import type { Place } from "../posix/sessions.ts";
 import {
@@ -130,21 +131,20 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
       : { session: stat.session, group: stat.group, parent: stat.parent };
   };
 
+  const pathOf = (pid: number) => {
+    try {
+      // A program replaced on disk while it runs is still the same one.
+      return readlinkSync(path(`/proc/${pid}/exe`)).replace(/ \(deleted\)$/, "");
+    } catch {
+      return "";
+    }
+  };
+  const reads = { pids, parentOf: (pid: number) => alive(pid)?.parent, startOf, pathOf, memoryOf };
+
   return {
-    pids,
-    parentOf: (pid) => alive(pid)?.parent,
-    startOf,
+    look: () => posixLook(reads),
     containers: posixContainers({ pids, startOf, memoryOf, placeOf }),
     belowScreen: posixBelowScreen,
-    pathOf(pid) {
-      try {
-        // A program replaced on disk while it runs is still the same one.
-        return readlinkSync(path(`/proc/${pid}/exe`)).replace(/ \(deleted\)$/, "");
-      } catch {
-        return "";
-      }
-    },
-    memoryOf,
     // No hold yet: the inhibitor of systemd is not validated on a real desktop (GNOME, KDE), so none is claimed.
     keepAwake() {},
     hardware() {

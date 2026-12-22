@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { totalmem } from "node:os";
 import { readCapacity, readMachine } from "../../src/adapters/machine.ts";
-import { processes, startTimes } from "../../src/adapters/processes.ts";
+import { lookAtProcesses, startTimes } from "../../src/adapters/processes.ts";
 import { BYTES_PER_GB, capacityOf } from "../../src/domain/machine.ts";
 import { onLinux, onMacOs } from "../platform.ts";
 
@@ -46,7 +46,10 @@ test("the machine answers every time it is asked", () => {
     expect(capacity.large.memory).toBeGreaterThan(1);
     expect(capacity.threads).toBeGreaterThanOrEqual(1);
     expect(["normal", "warning", "critical"]).toContain(pressure);
-    expect(processes()).toContainEqual({ pid: process.pid, parent: process.ppid });
+    expect(lookAtProcesses().processes()).toContainEqual({
+      pid: process.pid,
+      parent: process.ppid,
+    });
     expect(startTimes([process.pid]).size).toBe(1);
   }
 });
