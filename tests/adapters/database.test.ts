@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -73,7 +73,7 @@ test("no file and an empty file are no queue, a made one is read, and one that c
   rmSync(folder, { recursive: true });
 });
 
-test("the id of a real file holds through a write from another connection and changes when it is deleted and made again", () => {
+test("the id of a real file holds through a write from another connection and changes when another file takes its place", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const file = join(folder, "queue.db");
   try {
@@ -84,7 +84,8 @@ test("the id of a real file holds through a write from another connection and ch
     other.run("insert into one (id) values (1)");
     other.close();
     expect(fileIdOf(file)).toBe(before);
-    rmSync(file);
+    // The first file is kept aside, not deleted, so the new one cannot reuse its inode on a system with no birth time.
+    renameSync(file, `${file}.first`);
     openDatabase(file, SCHEMA).close();
     const after = fileIdOf(file);
     expect(after).toBeDefined();
