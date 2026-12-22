@@ -8,7 +8,7 @@ import type {
   StoredJob,
   StoredRunningJob,
 } from "../adapters/queue-store.ts";
-import { awakeSince, type Reading } from "../domain/awake.ts";
+import { lasted, type Reading, type Stamp } from "../domain/awake.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
 import type { Capacity, Hardware } from "../domain/machine.ts";
 import type { Process } from "../domain/processes.ts";
@@ -35,8 +35,8 @@ export interface JobStatus {
   priority: boolean;
   /** Epoch milliseconds of its arrival: an instant, which orders the activity of a session. */
   queuedAt: number;
-  /** Awake milliseconds spent in the queue; null for a job that an older menisk queued, whose time is not known. */
-  waited: number | null;
+  /** Milliseconds spent in the queue (`lasted`). */
+  waited: number;
   /** GB it is expected to need. */
   estimate: number;
 }
@@ -44,8 +44,8 @@ export interface JobStatus {
 export interface RunningJobStatus extends JobStatus {
   /** Epoch milliseconds of its start. */
   startedAt: number;
-  /** Awake milliseconds since it started; null for a job that an older menisk started. */
-  ran: number | null;
+  /** Milliseconds since it started (`lasted`). */
+  ran: number;
   /** GB its whole process tree uses now; null when the system does not tell. */
   used: number | null;
 }
@@ -84,7 +84,7 @@ export interface SeenRunning extends RunningJobStatus {
  * `status` is what admission counts (the lanes, the reasons, the bar); `running` is what lives.
  */
 export interface SeenView extends QueueView {
-  /** The one reading of this view: the instants are read on its wall part, the durations on its awake part. */
+  /** The one reading of this view: the instants are read on its wall part, the durations through `lasted`. */
   now: Reading;
   running: SeenRunning[];
   /** By session, what its jobs ended since `STEPS.within`, newest first. */
@@ -124,7 +124,7 @@ export function seenView(store: QueueStore, members: typeof membersOf = membersO
   const machine = readMachine(hardware);
   const state = store.transaction(() => {
     const now = clock.now();
-    const { ended, alive, stranded } = placesSeen(store, members, now.awake);
+    const { ended, alive, stranded } = placesSeen(store, members, now);
     const all = queueState(store, machine.capacity);
     return {
       now,
@@ -169,7 +169,7 @@ export function viewOf(
   const lanes = LANES.map((lane) => ({
     lane,
     running: inLane(running, lane).map((job) => runningOf(job, now, used(job))),
-    waiting: inOrder(inLane(waiting, lane)).map((job) => statusOf(job, now.awake, job.cost)),
+    waiting: inOrder(inLane(waiting, lane)).map((job) => statusOf(job, now, job.cost)),
   }));
   const { blocked } = serve(waiting, running, { capacity, pressure });
   const reasons = new Map([...blocked.values()].map(({ job, reason }) => [job.pid, reason]));
@@ -179,15 +179,15 @@ export function viewOf(
 /** A running job at `now`, with what it holds. */
 function runningOf(job: StoredRunningJob, now: Reading, used: number | null): RunningJobStatus {
   return {
-    ...statusOf(job, job.startedAwake, job.cost),
+    ...statusOf(job, { wall: job.startedAt, awake: job.startedAwake }, job.cost),
     startedAt: job.startedAt,
-    ran: awakeSince(job.startedAwake, now.awake),
+    ran: lasted({ wall: job.startedAt, awake: job.startedAwake }, now),
     used,
   };
 }
 
-/** `waitedUntil` is the awake reading of the end of its wait, null when it is not known. */
-function statusOf(job: StoredJob, waitedUntil: number | null, cost: number): JobStatus {
+/** `waitedUntil` is the stamp of the end of its wait: its start, or now for a job that still waits. */
+function statusOf(job: StoredJob, waitedUntil: Stamp, cost: number): JobStatus {
   return {
     pid: job.pid,
     session: job.session,
@@ -196,7 +196,7 @@ function statusOf(job: StoredJob, waitedUntil: number | null, cost: number): Job
     folder: job.folder,
     priority: job.priority,
     queuedAt: job.queuedAt,
-    waited: waitedUntil === null ? null : awakeSince(job.queuedAwake, waitedUntil),
+    waited: lasted({ wall: job.queuedAt, awake: job.queuedAwake }, waitedUntil),
     estimate: cost,
   };
 }

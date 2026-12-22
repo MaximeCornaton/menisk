@@ -15,6 +15,11 @@ import { summarize } from "../../src/domain/history.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { laneOf, type Machine } from "../../src/domain/queue.ts";
 import { MINUTE, type Rule } from "../../src/domain/rule.ts";
+import { spanOf } from "../support.ts";
+
+/** A span the awake clock measured: the calendar saw a sleep more, so a number taken from the calendar shows. */
+const awakeSpan = (ms: number) => spanOf(ms + SLEEP, ms);
+const SLEEP = 10_000_000;
 
 export const job = (pid: number, session: number, line: string, folder: string) => ({
   pid,
@@ -75,8 +80,8 @@ const finished = (
   class: klass,
   lane,
   outcome,
-  waited: 3_000,
-  ran,
+  waited: awakeSpan(3_000),
+  ran: awakeSpan(ran),
   peak: outcome === "kept" ? null : 1.2,
   estimate: 1,
 });
@@ -101,11 +106,11 @@ const report: TokenReport = {
   ],
 };
 
-const NOW: Reading = { wall: 1_800_000_000_000, awake: 90_000_000 };
+const NOW = { wall: 1_800_000_000_000, awake: 90_000_000, local: 5_000 } satisfies Reading;
 const ended = (klass: string, outcome: "passed" | "failed", ran: number, ago: number) => ({
   class: klass,
   outcome,
-  ran,
+  ran: awakeSpan(ran),
   at: NOW.wall - ago,
 });
 

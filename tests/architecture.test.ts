@@ -71,6 +71,17 @@ describe("architecture", () => {
     },
   );
 
+  // One place reads which system this is, so the two choosers (`system`, `awake`) cannot disagree.
+  test.each(files)(
+    "$name reads process.platform only in adapters/platform.ts",
+    ({ name, source }) => {
+      if (name === "adapters/platform.ts") return;
+      expect(
+        source.match(/\bprocess\.platform\b|\bos\.platform\(|\bplatform\(\)/)?.[0],
+      ).toBeUndefined();
+    },
+  );
+
   // One way to read time. A duration is told by the awake clock, an instant by the calendar, and both come from one
   // reading of `clock`: no file reads either on its own, so no limit, wait or history can count a sleep by a slip.
   // The one calendar read that is no instant of a job is the stamp of a backup file name.
@@ -81,23 +92,29 @@ describe("architecture", () => {
     expect(source.match(READS_TIME)?.[0]).toBeUndefined();
   });
 
-  // A timer is armed on the awake clock by `within`, or it is one of these: a pause between two looks at a
-  // deadline that `clock` tells, or the period of a sampling or of a screen. None of them ends anything by itself.
+  // Every file that waits on a timer, with why: the one list that the two tests below read. A timer is armed on the
+  // awake clock by `within`, or it is one of these: a pause between two looks at a deadline that `clock` tells, or
+  // the period of a sampling or of a screen. None of them ends anything by itself.
+  const WAITS: Record<string, string> = {
+    "adapters/agents/claude.ts": "the limit of one question to `ps`",
+    "adapters/posix/start.ts": "the wait for the guard to say it is ready",
+    "adapters/release.ts": "the limit of one request for a release",
+    "adapters/stop.ts": "the ladder",
+    "adapters/within.ts": "the timer `within` is made of",
+    "app/supervise.ts": "the time limit and the last wait of a job",
+    "app/wait-for-turn.ts": "the poll of a waiting job",
+    "app/while-busy.ts": "the pause of a job that waits for the machine",
+    "cli/terminal/loop.ts":
+      "the pace of the live screen: when it reads again, no process is stopped",
+    "cli/terminal/writer.ts":
+      "the bound of one write to a terminal that may have stopped taking output",
+  };
   // `busy_timeout` of SQLite is the one wait that is not ours: its own retries, summed, whatever the clock.
   const RAW_TIMER = /\b(?:Bun\.sleep|setTimeout|setInterval)\(/;
-  test("a timer is raw only in the files that pause, sample or arm `within`", () => {
+  test("a timer is raw only in the files of the list of waits", () => {
     expect(
-      files
-        .filter(({ source }) => RAW_TIMER.test(source))
-        .map(({ name }) => name)
-        .sort(),
-    ).toEqual([
-      "adapters/stop.ts",
-      "adapters/within.ts",
-      "app/supervise.ts",
-      "app/while-busy.ts",
-      "cli/terminal/loop.ts",
-    ]);
+      files.filter(({ source }) => RAW_TIMER.test(source)).filter(({ name }) => !(name in WAITS)),
+    ).toEqual([]);
     expect(
       files.filter(({ source }) => source.includes("busy_timeout")).map(({ name }) => name),
     ).toEqual(["adapters/database.ts"]);
@@ -246,18 +263,7 @@ describe("architecture", () => {
     const TIMER = /\b(?:Bun\.sleep|setTimeout|setInterval|within)\(/;
     // Every file that waits on a timer, by name: a stop cannot be written with one of them anywhere else.
     const timers = files.filter(({ source }) => TIMER.test(source)).map(({ name }) => name);
-    expect(timers.sort()).toEqual([
-      "adapters/agents/claude.ts", // the limit of one question to `ps`
-      "adapters/posix/start.ts", // the wait for the guard to say it is ready
-      "adapters/release.ts", // the limit of one request for a release
-      "adapters/stop.ts", // the ladder
-      "adapters/within.ts", // the timer `within` is made of
-      "app/supervise.ts", // the time limit and the last wait of a job
-      "app/wait-for-turn.ts", // the poll of a waiting job
-      "app/while-busy.ts", // the pause of a job that waits for the machine
-      "cli/terminal/loop.ts", // the pace of the live screen: when it reads again, no process is stopped
-      "cli/terminal/writer.ts", // the bound of one write to a terminal that may have stopped taking output
-    ]);
+    expect(timers.sort()).toEqual(Object.keys(WAITS).sort());
     // Of those, the one that starts a guard may only wait for its answer, never between two looks.
     expect(
       text("adapters/posix/start.ts").match(/\b(?:Bun\.sleep|setTimeout|setInterval)\(/)?.[0],

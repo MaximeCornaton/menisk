@@ -9,10 +9,11 @@ import type { FinishedStep } from "../adapters/queue-store.ts";
 import type { MemoryShares, QueueView, SeenView } from "../app/queue-status.ts";
 import { memoryShares } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
+import { duration } from "../domain/awake.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
 import type { WaitReason } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
-import { type Block, b, type Doc, type Inline, type Step, v } from "./terminal/blocks.ts";
+import { type Block, b, type Doc, type Step, v } from "./terminal/blocks.ts";
 import { bannerOf, clauseOf } from "./wait-reason-text.ts";
 
 /** The most lines each part of a thread shows. */
@@ -49,7 +50,7 @@ function doneSteps(recent: readonly FinishedStep[]): Step[] {
     .reverse()
     .map((run): Step => {
       const [first] = run;
-      const time = sum(run.map((step) => step.ran));
+      const time = sum(run.map((step) => (step.ran === null ? null : duration(step.ran))));
       const why = first.outcome === "passed" || first.outcome === "failed" ? [] : [first.outcome];
       return {
         mark: first.outcome === "passed" ? "passed" : "failed",
@@ -69,12 +70,6 @@ const STRANDED_NOTE: Record<Stranded, string> = {
 /** What a screen says of a job that lives on after its place was freed. */
 const NOT_COUNTED_NOTE = "place freed";
 
-/** The time of the longest of a run, none when no job of it has a known one (an older menisk started it). */
-function longest(run: readonly { ran: number | null }[]): Inline {
-  const known = run.flatMap((job) => (job.ran === null ? [] : [job.ran]));
-  return known.length === 0 ? [] : [v.duration(Math.max(...known))];
-}
-
 /** What runs, with the time of the longest of a run; a job nobody watches, or that no longer holds its place, says so. */
 function nowSteps(running: SessionView["running"]): Step[] {
   return runsOf(
@@ -86,7 +81,7 @@ function nowSteps(running: SessionView["running"]): Step[] {
       mark: "running",
       name: labelOf(first.class, others.length + 1),
       facts: [
-        ...longest([first, ...others]),
+        v.duration(Math.max(first.ran, ...others.map((job) => job.ran))),
         ...(first.stranded ? [` ${STRANDED_NOTE[first.stranded]}`] : []),
         ...(first.counted ? [] : [`, ${NOT_COUNTED_NOTE}`]),
       ],

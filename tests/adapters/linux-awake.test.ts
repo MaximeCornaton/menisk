@@ -7,8 +7,12 @@ const NO_LIBRARY = () => {
 };
 
 test("a system without a C library does not fail: the clock falls back and says so", () => {
-  const clock = clockOf(awakeReader(NO_LIBRARY), () => 5_000);
-  expect(clock.now()).toEqual({ wall: 5_000, awake: 5_000 });
+  const clock = clockOf(
+    awakeReader(NO_LIBRARY),
+    () => 5_000,
+    () => 7,
+  );
+  expect(clock.now()).toEqual({ wall: 5_000, awake: null, local: 7 });
   expect(clock.unread).toContain("C library");
 });
 

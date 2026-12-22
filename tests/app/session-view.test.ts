@@ -4,8 +4,9 @@ import type { FinishedStep } from "../../src/adapters/queue-store.ts";
 import type { JobStatus, QueueStatus } from "../../src/app/queue-status.ts";
 import { groupBySession } from "../../src/app/session-view.ts";
 import type { Stranded } from "../../src/domain/end-of-place.ts";
+import { spanOf } from "../support.ts";
 
-const NOW = { wall: 1_000_000, awake: 400_000 };
+const NOW = { wall: 1_000_000, awake: 400_000, local: 50_000 };
 /** A job that waited `waited` ms awake, since the instant `queuedAt` (the wall clock is ahead of it by the sleep, if any). */
 const waiting = (
   pid: number,
@@ -42,7 +43,7 @@ const status = (large: QueueStatus["lanes"][number]): QueueStatus => ({
 const ended = (at: number, klass = "lint"): FinishedStep => ({
   class: klass,
   outcome: "passed",
-  ran: 1,
+  ran: spanOf(1),
   at,
 });
 

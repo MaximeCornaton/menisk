@@ -1,34 +1,55 @@
-import { elapsed } from "./history.ts";
+/** Milliseconds between two readings of a clock that may have been set back: never below 0. */
+export const elapsed = (from: number, to: number) => Math.max(0, to - from);
 
 /**
- * One look at time. `wall` places an event in the calendar and orders events. `awake` counts the milliseconds the
- * machine has run since it started, and stops while it sleeps: it is the only one that measures how long
- * something lasted, since a machine that sleeps runs nothing and serves nobody. Only readings of one boot compare.
+ * A look at time that was written down: `wall` places an event in the calendar and orders events; `awake` counts
+ * the milliseconds the machine has run since it started, and stops while it sleeps. `awake` is null when the awake
+ * clock was not read (an older menisk wrote the row, or the machine cannot read it): it is never the wall clock
+ * under another name, so a value of one scale is never read as the other.
  */
-export interface Reading {
+export interface Stamp {
   wall: number;
-  awake: number;
+  awake: number | null;
 }
 
-/** What passed between two readings, as each clock tells it. */
+/** A look at time in this process: a stamp, and `local`, the milliseconds this process has run (never stored). */
+export interface Reading extends Stamp {
+  local: number;
+}
+
+/** What passed between two stamps, as each clock tells it. `awake` is null unless the two can be compared on it. */
 export interface Span {
   wall: number;
-  awake: number;
+  awake: number | null;
 }
 
-export function spanBetween(from: Reading, to: Reading): Span {
-  return { wall: elapsed(from.wall, to.wall), awake: elapsed(from.awake, to.awake) };
+/** The one place where the awake clock is compared: both stamps know it, and the later is not before the earlier. */
+export function spanBetween(
+  { wall: from, awake: awakeFrom }: Stamp,
+  { wall: to, awake: awakeTo }: Stamp,
+): Span {
+  const comparable = awakeFrom !== null && awakeTo !== null && awakeTo >= awakeFrom;
+  return { wall: elapsed(from, to), awake: comparable ? awakeTo - awakeFrom : null };
+}
+
+/** The one place that chooses the number of a span: awake time when it is known, the calendar otherwise. */
+export function duration(span: Span): number {
+  return span.awake ?? span.wall;
 }
 
 /**
- * Awake milliseconds since a stamp, null when there is none: a row that an older menisk wrote has no awake stamp,
- * and what it lasted is not known. The one rule for a missing stamp; `hasLasted` and the views read it.
+ * How long ago a stamp was, for a stamp that another process may have written: the only rule of an age and of a
+ * limit that is read across processes. The calendar is the one clock they share, so it is what an age falls back to.
  */
-export function awakeSince(stamp: number | null, awake: number): number | null {
-  return stamp === null ? null : elapsed(stamp, awake);
+export function lasted(stamp: Stamp, now: Stamp): number {
+  return duration(spanBetween(stamp, now));
 }
 
-/** Whether `milliseconds` of awake time have passed since a stamp. A stamp that is missing counts as passed: in doubt the place is freed. */
-export function hasLasted(stamp: number | null, awake: number, milliseconds: number): boolean {
-  return (awakeSince(stamp, awake) ?? Number.POSITIVE_INFINITY) >= milliseconds;
+/**
+ * How long this process has waited since a reading of its own: the only rule of a duration inside one process
+ * (`within`, `climb`, `whileBusy`). It falls back to the milliseconds this process has run, which no change of the
+ * calendar moves, and never to the calendar.
+ */
+export function elapsedHere(start: Reading, now: Reading): number {
+  return spanBetween(start, now).awake ?? elapsed(start.local, now.local);
 }

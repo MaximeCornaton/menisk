@@ -16,7 +16,7 @@ const KEPT_DAYS = HISTORY_LIFE / DAY;
 export const HISTORY_HELP: HelpEntry = {
   name: "history",
   about:
-    "What the queue did: how many commands, how long they waited, whether the estimates were right.",
+    "What the queue did: how many commands, how long they waited (awake time), whether the estimates were right.",
   options: "--days 1  --json",
 };
 
@@ -143,8 +143,9 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
       ? []
       : [
           b.note([
+            "Rows whose times count the sleep of the machine: ",
             v.count(total.older),
-            " older rows were measured with the sleep of the machine: they are in the counts, not in the times.",
+            " (an older menisk wrote them, or the machine could not read its awake time). They are in the times as measured.",
           ]),
         ]),
     b.note([

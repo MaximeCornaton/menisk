@@ -198,13 +198,13 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
     b.table(COLUMNS, [
       ...lane.running.map((job) => [
         v.state("running"),
-        job.ran === null ? v.none() : v.duration(job.ran),
+        v.duration(job.ran),
         typeof job.used === "number" ? v.size(job.used) : v.unknown(),
         ...common(job),
       ]),
       ...lane.waiting.map((job, at) => [
         v.state(job.priority ? "priority" : "waiting", at + 1),
-        job.waited === null ? v.none() : v.duration(job.waited),
+        v.duration(job.waited),
         v.expected(job.estimate),
         ...common(job),
       ]),

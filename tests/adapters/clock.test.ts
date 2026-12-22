@@ -9,27 +9,49 @@ const SEVERAL_TICKS = 150;
 const TICK = 30;
 const NEVER = new Promise<never>(() => {});
 
-test("a reading says the calendar and the awake time, each from its own clock", () => {
+const HOUR = 3_600_000;
+
+test("a reading says the calendar, the awake time and the time of this process, each from its own clock", () => {
   const clock = clockOf(
     () => 7,
     () => 100,
+    () => 33,
   );
-  expect(clock.now()).toEqual({ wall: 100, awake: 7 });
+  expect(clock.now()).toEqual({ wall: 100, awake: 7, local: 33 });
   expect(clock.unread).toBeUndefined();
 });
 
-test("an awake clock that cannot be read counts as the calendar does, says why once, and fails nothing", () => {
+test("an awake clock that cannot be read leaves the awake part empty, says why once, and fails nothing", () => {
   let wall = 100;
   const clock = clockOf(
     () => {
       throw new NoAnswer("no awake clock here");
     },
     () => wall,
+    () => 33,
   );
-  expect(clock.now()).toEqual({ wall: 100, awake: 100 });
+  expect(clock.now()).toEqual({ wall: 100, awake: null, local: 33 });
   expect(clock.unread).toBe("no awake clock here");
   wall = 250;
-  expect(clock.now()).toEqual({ wall: 250, awake: 250 });
+  expect(clock.now()).toEqual({ wall: 250, awake: null, local: 33 });
+});
+
+test("a clock that fails is read as failed for the rest of the process, even when it answers again", () => {
+  let answers = [7, null, 9];
+  const clock = clockOf(
+    () => {
+      const next = answers.shift();
+      if (next === null || next === undefined) throw new NoAnswer("one failure");
+      return next;
+    },
+    () => 100,
+    () => 33,
+  );
+  expect(clock.now().awake).toBe(7);
+  expect(clock.now().awake).toBeNull();
+  answers = [9];
+  expect(clock.now().awake).toBeNull();
+  expect(clock.unread).toBe("one failure");
 });
 
 test("an error that is not an answer lacking is not hidden", () => {
@@ -48,6 +70,22 @@ test("a limit is armed again after a sleep: only the awake time ends it", async 
   machine.sleep(10 * TICK);
   await Bun.sleep(SEVERAL_TICKS);
   expect(state.over).toBe(false);
+  machine.run(TICK);
+  await watching;
+  expect(state.over).toBe(true);
+});
+
+test("a limit under a lost awake clock ends at its own time, whatever the calendar does", async () => {
+  const machine = testClock();
+  const state = { over: false };
+  const watching = within(TICK, NEVER, machine).then(() => {
+    state.over = true;
+  });
+  machine.lose();
+  machine.sleep(HOUR);
+  await Bun.sleep(SEVERAL_TICKS);
+  expect(state.over).toBe(false);
+  machine.sleep(-2 * HOUR);
   machine.run(TICK);
   await watching;
   expect(state.over).toBe(true);

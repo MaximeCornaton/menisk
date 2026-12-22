@@ -1,3 +1,4 @@
+import { duration, type Span } from "./awake.ts";
 import { LANES, type Lane } from "./queue.ts";
 
 /** Milliseconds a finished job is remembered: enough to compare the days of a week. */
@@ -14,20 +15,22 @@ export interface Finished {
   lane: Lane;
   outcome: Outcome;
   /**
-   * Awake milliseconds from its arrival to its start, or to the answer of the pass (which may wait for another run).
-   * Null for a row that an older menisk wrote, which measured the sleep of the machine too: its times are not known.
+   * From its arrival to its start, or to the answer of the pass (which may wait for another run). `duration` tells
+   * the milliseconds: awake time when the row has it, the calendar otherwise (a row an older menisk wrote, or one
+   * written where the awake clock cannot be read), which counts the sleep of the machine too.
    */
-  waited: number | null;
-  /** Awake milliseconds of run time. For `kept`, what this command usually takes; null if unknown. */
-  ran: number | null;
+  waited: Span;
+  /** Run time, as `waited`. For `kept`, what this command usually takes; null if unknown. */
+  ran: Span | null;
   /** GB, null for `kept` and for a job that ended before its first measure. */
   peak: number | null;
   /** GB the queue expected it to need. */
   estimate: number;
 }
 
-/** Milliseconds between two readings of a clock that may have been set back: never below 0. */
-export const elapsed = (from: number, to: number) => Math.max(0, to - from);
+/** Whether a time shown for a row came from the calendar: the row counts the sleep of the machine. */
+export const countsSleep = (job: Finished) =>
+  job.waited.awake === null || (job.ran !== null && job.ran.awake === null);
 
 /** A peak of 0 is a command that ended before its first measure: it has shown nothing. */
 export const measured = (peak: number) => (peak > 0 ? peak : null);
@@ -45,7 +48,7 @@ export function outcomeOf(
 
 /** The facts of one lane or one class. */
 export interface Digest {
-  /** Rows with no awake time, which are counted below but are in none of the times. */
+  /** Rows with a time that counts the sleep of the machine (`countsSleep`): they are in the counts and the times. */
   older: number;
   /** Commands that ran. */
   runs: number;
@@ -81,48 +84,21 @@ export function summarize(finished: readonly Finished[]): Day {
   return { total: digest(finished), lanes, classes };
 }
 
-/** A row with its times: the others were written before the awake clock, and are left out of every time. */
-type Timed = Finished & { waited: number };
-const isTimed = (job: Finished): job is Timed => job.waited !== null;
-
 function digest(finished: readonly Finished[]): Digest {
   const ended = finished.filter((job) => job.outcome !== "kept");
   const kept = finished.filter((job) => job.outcome === "kept");
-  const timedEnded = ended.filter(isTimed);
-  const timedKept = kept.filter(isTimed);
   const measured = ended.filter((job) => job.outcome !== "stopped" && job.peak !== null);
   const peaks = measured.map((job) => job.peak ?? 0);
+  const waits = (jobs: readonly Finished[]) => jobs.map((job) => duration(job.waited));
+  const runs = (jobs: readonly Finished[]) => jobs.map((job) => (job.ran ? duration(job.ran) : 0));
   return {
-    older: finished.length - timedEnded.length - timedKept.length,
+    older: finished.filter(countsSleep).length,
     runs: ended.length,
     kept: kept.length,
-    saved: sum(timedKept.map((job) => job.ran ?? 0)),
-    keptWaited: {
-      median: percentile(
-        timedKept.map((job) => job.waited),
-        50,
-      ),
-      ninetieth: percentile(
-        timedKept.map((job) => job.waited),
-        90,
-      ),
-    },
-    waited: {
-      median: percentile(
-        timedEnded.map((job) => job.waited),
-        50,
-      ),
-      ninetieth: percentile(
-        timedEnded.map((job) => job.waited),
-        90,
-      ),
-    },
-    ran: {
-      median: percentile(
-        timedEnded.map((job) => job.ran ?? 0),
-        50,
-      ),
-    },
+    saved: sum(runs(kept)),
+    keptWaited: { median: percentile(waits(kept), 50), ninetieth: percentile(waits(kept), 90) },
+    waited: { median: percentile(waits(ended), 50), ninetieth: percentile(waits(ended), 90) },
+    ran: { median: percentile(runs(ended), 50) },
     peak: { median: percentile(peaks, 50), largest: Math.max(0, ...peaks) },
     estimate: {
       median: percentile(

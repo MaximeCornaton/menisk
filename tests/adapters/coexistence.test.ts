@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import { taskOf } from "../../src/domain/task.ts";
-import { bothAt } from "../support.ts";
+import { ORIGIN, readingAt, spanOf } from "../support.ts";
 import { OldMenisk } from "./queue-store-v1.ts";
 
 // The installed menisk is replaced one process at a time: dozens of the old one and the new one
@@ -32,8 +32,8 @@ const job = (task: string): NewJob => ({
   defaultCost: 1,
   givenCost: null,
   timeout: 30,
-  queuedAt: 10,
-  queuedAwake: 10,
+  queuedAt: ORIGIN.wall + 10,
+  queuedAwake: ORIGIN.awake + 10,
 });
 
 const ended = (task: string) => ({
@@ -42,8 +42,8 @@ const ended = (task: string) => ({
   class: "tests",
   lane: "small" as const,
   outcome: "passed" as const,
-  waited: bothAt(5),
-  ran: bothAt(100),
+  waited: spanOf(5_000, 5),
+  ran: spanOf(100_000, 100),
   peak: 0.4,
   estimate: 0.5,
 });
@@ -81,7 +81,7 @@ test("a job queued by the old one is started and finished by the new one, and th
     "by new",
   ]);
   expect(old.waiting().map((one) => one.task)).toEqual(["by old", "by new"]);
-  fresh.transaction(() => fresh.start(byOld, 1, bothAt(20)));
+  fresh.transaction(() => fresh.start(byOld, 1, readingAt(20)));
   old.start(byNew, 21);
   expect(old.running().map((one) => one.id)).toEqual([byOld, byNew]);
   expect(fresh.transaction(() => fresh.running().map((one) => one.id))).toEqual([byOld, byNew]);
@@ -138,6 +138,63 @@ test("a history written before the session table is completed by the new one, an
   fresh.close();
 });
 
+test("a reader reads a missing awake column as unknown, in every list, whatever wrote the file", () => {
+  const old = new OldMenisk(path);
+  const running = old.queue("running", 10);
+  old.start(running, 11);
+  old.queue("waiting", 12);
+  old.close();
+  const upgraded = new QueueStore(path);
+  upgraded.transaction(() => upgraded.jobs());
+  upgraded.close();
+  // What a file has when an older menisk made its tables after the others were upgraded.
+  const db = new Database(path);
+  for (const column of ["queued_awake", "started_awake"])
+    db.run(`alter table job drop column ${column}`);
+  db.run(
+    `create table history (
+      id integer primary key autoincrement, at integer not null, task text not null,
+      class text not null, lane text not null, outcome text not null,
+      waited integer not null, ran integer, peak real, estimate real not null) strict`,
+  );
+  db.run("create table history_session (id integer primary key, session integer not null) strict");
+  db.run(
+    `insert into history (at, task, class, lane, outcome, waited, ran, estimate) values (${Date.now()}, 't', 'c', 'small', 'passed', 7, 9, 1)`,
+  );
+  db.run("insert into history_session values (1, 100)");
+  db.close();
+  const reader = QueueStore.reading(path, 100);
+  reader.transaction(() => {
+    expect(reader.jobs().map((one) => [one.task, one.queuedAwake, one.startedAwake])).toEqual([
+      ["running", null, null],
+      ["waiting", null, null],
+    ]);
+    expect(reader.waiting().map((one) => one.queuedAwake)).toEqual([null]);
+    expect(reader.running().map((one) => one.startedAwake)).toEqual([null]);
+    expect(reader.finishedSince(0)).toMatchObject([
+      { waited: spanOf(7, null), ran: spanOf(9, null) },
+    ]);
+    expect(reader.finishedSteps(0, 5).get(100)).toMatchObject([{ ran: spanOf(9, null) }]);
+  });
+  reader.close();
+});
+
+test("a reader with the awake clock reads the calendar of a row that a machine without it wrote", () => {
+  const fresh = new QueueStore(path);
+  fresh.transaction(() =>
+    fresh.remember(
+      { ...ended("unread"), waited: spanOf(5_000, null), ran: spanOf(100_000, null) },
+      Date.now(),
+    ),
+  );
+  const reader = QueueStore.reading(path, 100);
+  expect(reader.transaction(() => reader.finishedSince(0))).toMatchObject([
+    { waited: spanOf(5_000, null), ran: spanOf(100_000, null) },
+  ]);
+  reader.close();
+  fresh.close();
+});
+
 test("the table of the update check is one the old one does not know, and neither touches the other", () => {
   const old = new OldMenisk(path);
   const id = old.queue("old task", 10);
@@ -179,7 +236,7 @@ test("the table of the containers is one the old one does not know, and it works
   const fresh = new QueueStore(path);
   const id = fresh.add(job("by new"));
   fresh.transaction(() => {
-    fresh.start(id, 1, bothAt(20));
+    fresh.start(id, 1, readingAt(20));
     fresh.holdContainer(id, held());
   });
   const old = new OldMenisk(path);
@@ -196,7 +253,7 @@ test("a job that the old one ended leaves a row that the new one forgets, and st
   const fresh = new QueueStore(path);
   const id = fresh.add(job("by new"));
   fresh.transaction(() => {
-    fresh.start(id, 1, bothAt(20));
+    fresh.start(id, 1, readingAt(20));
     fresh.holdContainer(id, held());
   });
   // An old menisk frees the place of a job whose wrapper died, as it did, and knows nothing of the row.
@@ -273,12 +330,12 @@ test("a history of an older menisk has no awake time: it is read as unknown, and
   );
   before.close();
   const fresh = new QueueStore(path);
-  expect(fresh.finishedSince(0)).toMatchObject([{ waited: null, ran: null }]);
+  expect(fresh.finishedSince(0)).toMatchObject([{ waited: spanOf(7, null), ran: spanOf(9, null) }]);
   fresh.transaction(() => fresh.remember(ended("new task"), 2));
   expect(columnsOf("history")).toEqual(expect.arrayContaining(["waited_awake", "ran_awake"]));
   expect(fresh.finishedSince(0)).toMatchObject([
-    { waited: null, ran: null },
-    { waited: 5, ran: 100 },
+    { waited: spanOf(7, null), ran: spanOf(9, null) },
+    { waited: spanOf(5_000, 5), ran: spanOf(100_000, 100) },
   ]);
   fresh.close();
 });

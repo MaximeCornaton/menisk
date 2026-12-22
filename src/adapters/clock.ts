@@ -6,32 +6,38 @@ import { NoAnswer } from "./no-answer.ts";
 export interface Clock {
   now(): Reading;
   /**
-   * Why the awake clock could not be read, when it could not: every reading then counts as the wall clock does, so
-   * the machine behaves as it did before the awake clock, and nothing fails. Undefined while the clock is read.
+   * Why the awake clock could not be read, when it could not. From the first failure to the end of the process every
+   * reading has no awake part (`awake: null`), and the rules fall back as they say (`lasted`, `elapsedHere`), so the
+   * machine behaves as it did before the awake clock and nothing fails. Undefined while the clock is read.
    */
   readonly unread: string | undefined;
 }
 
 /**
- * A clock from the awake clock of the system and the wall clock. A reading is made at the first call, never at the
- * load of the module: a hook loads it and never reads it. This is the only code of Menisk that reads the wall clock
- * (`tests/architecture.test.ts` keeps it so).
+ * A clock from the awake clock of the system, the wall clock and the clock of this process. A reading is made at the
+ * first call, never at the load of the module: a hook loads it and never reads it. A failure of the awake clock is
+ * kept for the life of the process: a clock that fails and answers again would mix two states in one process. This
+ * is the only code of Menisk that reads a clock (`tests/architecture.test.ts` keeps it so).
  */
-export function clockOf(awake: () => number, wall: () => number = Date.now): Clock {
+export function clockOf(
+  awake: () => number,
+  wall: () => number = Date.now,
+  local: () => number = performance.now.bind(performance),
+): Clock {
   let unread: string | undefined;
   return {
     get unread() {
       return unread;
     },
     now() {
-      const at = wall();
-      if (unread !== undefined) return { wall: at, awake: at };
+      const at = { wall: wall(), local: local() };
+      if (unread !== undefined) return { ...at, awake: null };
       try {
-        return { wall: at, awake: awake() };
+        return { ...at, awake: awake() };
       } catch (error) {
         if (!(error instanceof NoAnswer)) throw error;
         unread = error.message;
-        return { wall: at, awake: at };
+        return { ...at, awake: null };
       }
     },
   };

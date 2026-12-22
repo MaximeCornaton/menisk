@@ -71,7 +71,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const content = await readContent();
   const line = command.join(" ");
   const queued = clock.now();
-  // Said once, by the first run that reads the clock: the limits and the history then count the sleep, as before.
+  // Said once for this run: a clock that cannot be read is kept so for the life of the process, which cannot know
+  // whether another run said it. The limits and the times then count the sleep, as before.
   if (clock.unread)
     say(`${clock.unread}, so the limits and the times count the sleep of the machine`);
   const job = {

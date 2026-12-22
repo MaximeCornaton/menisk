@@ -10,7 +10,7 @@ import { type Place, waitForTurn } from "../../src/app/wait-for-turn.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import type { Machine, Pressure } from "../../src/domain/queue.ts";
-import { bothAt, readingAgo } from "../support.ts";
+import { awakeOf, readingAgo, spanOf } from "../support.ts";
 import { until } from "../until.ts";
 
 // A turn is asked every 2 seconds.
@@ -197,7 +197,7 @@ test("a started turn says its lane, its estimate and when it started", async () 
   );
   expect(turn).toMatchObject({ outcome: "started", lane: "small", cost: 0.1 });
   expect(turn.outcome === "started" && turn.started.wall).toBeGreaterThanOrEqual(before.wall);
-  expect(turn.outcome === "started" && turn.started.awake).toBeGreaterThanOrEqual(before.awake);
+  expect(turn.outcome === "started" && turn.started.awake).toBeGreaterThanOrEqual(awakeOf(before));
   store.close();
 });
 
@@ -211,8 +211,8 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
       class: "other",
       lane: "large",
       outcome: "passed",
-      waited: bothAt(0),
-      ran: bothAt(40_000),
+      waited: spanOf(0),
+      ran: spanOf(40_000_000, 40_000),
       peak: 3,
       estimate: 3,
     },
@@ -233,11 +233,12 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
   expect(kept).toMatchObject({
     outcome: "kept",
     lane: "large",
-    ran: 40_000,
+    ran: spanOf(40_000_000, 40_000),
     peak: null,
     estimate: 3,
   });
-  expect(kept?.waited).toBeGreaterThanOrEqual(250);
+  expect(kept?.waited.wall).toBeGreaterThanOrEqual(250);
+  expect(kept?.waited.awake).toBeGreaterThanOrEqual(250);
   expect(store.jobs()).toEqual([]);
   store.close();
 });
@@ -278,6 +279,6 @@ test("a clock set back never gives a negative wait", async () => {
     },
     { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
   );
-  expect(store.finishedSince(0)).toMatchObject([{ outcome: "kept", waited: 0 }]);
+  expect(store.finishedSince(0)).toMatchObject([{ outcome: "kept", waited: spanOf(0, null) }]);
   store.close();
 });

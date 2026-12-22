@@ -8,7 +8,14 @@ import { identityOf } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { memoryShares, seenView } from "../../src/app/queue-status.ts";
 import type { Reading } from "../../src/domain/awake.ts";
-import { leftJob, OVER_ITS_LIMIT_AGO, PLACE_FREED_AGO, readingAgo } from "../support.ts";
+import {
+  awakeOf,
+  leftJob,
+  OVER_ITS_LIMIT_AGO,
+  PLACE_FREED_AGO,
+  readingAgo,
+  readingSlept,
+} from "../support.ts";
 
 let store: QueueStore;
 beforeEach(() => {
@@ -97,7 +104,10 @@ test("one reading is one transaction, and its steps and its clock are those of t
   const after = clock.now();
   expect(transactions).toBe(1);
   expect([view.now.wall >= before.wall, view.now.wall <= after.wall]).toEqual([true, true]);
-  expect([view.now.awake >= before.awake, view.now.awake <= after.awake]).toEqual([true, true]);
+  expect([awakeOf(view.now) >= awakeOf(before), awakeOf(view.now) <= awakeOf(after)]).toEqual([
+    true,
+    true,
+  ]);
 });
 
 const MINUTE = 60_000;
@@ -106,15 +116,26 @@ const SLEPT = { wall: 10 * MINUTE, awake: MINUTE };
 /** What the clock may move between two reads in a test. */
 const READ_DRIFT = 1_000;
 
-test("what a job waited and ran is the awake time: the sleep of the machine is not in it", () => {
+/** A job queued at the start of a sleep and started halfway, and one that still waits. */
+function queuedAndStarted(into: QueueStore) {
   const now = clock.now();
-  const queued = { wall: now.wall - SLEPT.wall, awake: now.awake - SLEPT.awake };
-  queue(queued);
-  const started = { wall: now.wall - SLEPT.wall / 2, awake: now.awake - SLEPT.awake / 2 };
-  store.start(queue(queued), 1, started);
-  const [lane] = seenView(store).status.lanes;
-  const [waiting] = lane?.waiting ?? [];
-  const [running] = lane?.running ?? [];
+  const queued = readingSlept(SLEPT.wall, SLEPT.awake, now);
+  queueIn(into, queued);
+  into.start(queueIn(into, queued), 1, readingSlept(SLEPT.wall / 2, SLEPT.awake / 2, now));
+}
+
+/** The one running job and the one waiting job of a view, wherever their lane is. */
+function shownOf(reader: QueueStore) {
+  const lanes = seenView(reader).status.lanes;
+  return {
+    running: lanes.flatMap((lane) => lane.running)[0],
+    waiting: lanes.flatMap((lane) => lane.waiting)[0],
+  };
+}
+
+test("what a job waited and ran is the awake time: the sleep of the machine is not in it", () => {
+  queuedAndStarted(store);
+  const { running, waiting } = shownOf(store);
   expect(waiting?.waited).toBeGreaterThanOrEqual(SLEPT.awake);
   expect(waiting?.waited).toBeLessThan(SLEPT.awake + READ_DRIFT);
   expect(running?.waited).toBe(SLEPT.awake / 2);
@@ -122,26 +143,24 @@ test("what a job waited and ran is the awake time: the sleep of the machine is n
   expect(running?.ran).toBeLessThan(SLEPT.awake / 2 + READ_DRIFT);
 });
 
-test("a job that an older menisk wrote has no awake time to show: none, not 0", () => {
+test("a job that an older menisk wrote has no awake time: what it waited and ran is the calendar's, as it was", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
   const written = new QueueStore(path);
-  const now = clock.now();
-  written.start(queueIn(written, now), 1, now);
-  queueIn(written, now);
+  queuedAndStarted(written);
   written.close();
   const db = new Database(path);
   db.run("update job set queued_awake = null, started_awake = null");
   db.close();
   const reader = new QueueStore(path);
-  const [lane] = seenView(reader).status.lanes;
+  const { running, waiting } = shownOf(reader);
   reader.close();
   rmSync(folder, { recursive: true });
-  expect([lane?.running[0]?.waited, lane?.running[0]?.ran, lane?.waiting[0]?.waited]).toEqual([
-    null,
-    null,
-    null,
-  ]);
+  expect(running?.waited).toBe(SLEPT.wall / 2);
+  expect(running?.ran).toBeGreaterThanOrEqual(SLEPT.wall / 2);
+  expect(running?.ran).toBeLessThan(SLEPT.wall / 2 + READ_DRIFT);
+  expect(waiting?.waited).toBeGreaterThanOrEqual(SLEPT.wall);
+  expect(waiting?.waited).toBeLessThan(SLEPT.wall + READ_DRIFT);
 });
 
 test("the memory the bar shares is what the jobs are expected to need, not what they use", () => {

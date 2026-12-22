@@ -23,7 +23,7 @@ import {
 } from "../../src/adapters/queue-store.ts";
 import { type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { taskOf } from "../../src/domain/task.ts";
-import { bothAt, WAIT_SLACK } from "../support.ts";
+import { ORIGIN, readingAt, spanOf, WAIT_SLACK } from "../support.ts";
 import { leaveHotJournal } from "./hot-journal.ts";
 import { OldMenisk, SCHEMA_V1 } from "./queue-store-v1.ts";
 
@@ -36,6 +36,9 @@ beforeEach(() => {
   store = new QueueStore(":memory:");
 });
 afterEach(() => store.close());
+
+/** A span that the awake clock measured: the machine slept, so the calendar saw a thousand times more. */
+const awakeSpan = (ms: number) => spanOf(ms * 1000, ms);
 
 const job = (given: Partial<NewJob> = {}): NewJob => ({
   pid: 1,
@@ -50,8 +53,8 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
   defaultCost: 4,
   givenCost: null,
   timeout: 30,
-  queuedAt: 10,
-  queuedAwake: 10,
+  queuedAt: ORIGIN.wall + 10,
+  queuedAwake: ORIGIN.awake + 10,
   ...given,
 });
 
@@ -70,9 +73,17 @@ describe("jobs", () => {
     ]);
     expect(store.running()).toEqual([]);
 
-    store.start(id, 3, bothAt(20));
+    store.start(id, 3, readingAt(20));
     expect(store.waiting()).toEqual([]);
-    expect(store.running()).toMatchObject([{ id, cost: 3, startedAt: 20, priority: true }]);
+    expect(store.running()).toMatchObject([
+      {
+        id,
+        cost: 3,
+        startedAt: readingAt(20).wall,
+        startedAwake: readingAt(20).awake,
+        priority: true,
+      },
+    ]);
     store.holdFor(id, { pid: 2, born: "later" });
     expect(store.running()).toMatchObject([{ id, command: { pid: 2, born: "later" } }]);
 
@@ -82,7 +93,7 @@ describe("jobs", () => {
 
   test("a session is served lane by lane, and stays so when its job has left", () => {
     const first = store.add(job());
-    store.start(first, 4, bothAt(20));
+    store.start(first, 4, readingAt(20));
     store.serve("large", 100, 20);
     store.remove(first);
     expect(store.servedAt("large", 100)).toBe(20);
@@ -315,8 +326,8 @@ describe("history", () => {
     class: "tests",
     lane: "small",
     outcome: "passed",
-    waited: bothAt(5),
-    ran: bothAt(100),
+    waited: awakeSpan(5),
+    ran: awakeSpan(100),
     peak: 0.4,
     estimate: 0.5,
     ...given,
@@ -330,8 +341,8 @@ describe("history", () => {
         class: "tests",
         lane: "small",
         outcome: "failed",
-        waited: 5,
-        ran: 100,
+        waited: awakeSpan(5),
+        ran: awakeSpan(100),
         peak: 0.4,
         estimate: 0.5,
       },
@@ -353,14 +364,14 @@ describe("history", () => {
   });
 
   test("tells what a session ended lately: newest first, as many as asked, what was run only", () => {
-    store.remember(ended({ class: "a", ran: bothAt(1) }), 1000);
+    store.remember(ended({ class: "a", ran: awakeSpan(1) }), 1000);
     store.remember(ended({ class: "b", outcome: "kept", ran: null, peak: null }), 2000);
-    store.remember(ended({ class: "c", outcome: "failed", ran: bothAt(3) }), 3000);
-    store.remember(ended({ class: "d", session: 8, ran: bothAt(4) }), 4000);
-    store.remember(ended({ class: "e", ran: bothAt(5) }), 5000);
+    store.remember(ended({ class: "c", outcome: "failed", ran: awakeSpan(3) }), 3000);
+    store.remember(ended({ class: "d", session: 8, ran: awakeSpan(4) }), 4000);
+    store.remember(ended({ class: "e", ran: awakeSpan(5) }), 5000);
     const steps = store.finishedSteps(0, 2);
     expect(steps.get(100)?.map((one) => one.class)).toEqual(["e", "c"]);
-    expect(steps.get(8)).toEqual([{ class: "d", outcome: "passed", ran: 4, at: 4000 }]);
+    expect(steps.get(8)).toEqual([{ class: "d", outcome: "passed", ran: awakeSpan(4), at: 4000 }]);
     expect(
       store
         .finishedSteps(3000, 9)
@@ -402,10 +413,33 @@ describe("history", () => {
     };
     expect(kept()).toBeNull();
     for (const ran of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1000])
-      store.remember(ended({ ran: bothAt(ran) }), 1);
-    store.remember(ended({ outcome: "failed", ran: bothAt(99_999) }), 1);
-    store.remember(ended({ task: "other", ran: bothAt(99_999) }), 1);
-    expect(kept()).toBe(6);
+      store.remember(ended({ ran: awakeSpan(ran) }), 1);
+    store.remember(ended({ outcome: "failed", ran: awakeSpan(99_999) }), 1);
+    store.remember(ended({ task: "other", ran: awakeSpan(99_999) }), 1);
+    expect(kept()).toEqual(awakeSpan(6));
+  });
+
+  test("the usual run of a command is the median on each clock on its own: an unread awake time hides no calendar one", () => {
+    for (const ran of [spanOf(1000, 10), spanOf(2000, null), spanOf(3000, 30)])
+      store.remember(ended({ ran }), 1);
+    store.remember(ended({ outcome: "kept", ran: null, peak: null }), 1);
+    expect(store.finishedSince(0).at(-1)?.ran).toEqual(spanOf(2000, 10));
+  });
+
+  test("the usual run of a command whose passes read no awake time has none, and still has its calendar time", () => {
+    for (const ran of [spanOf(1000, null), spanOf(3000, null)]) store.remember(ended({ ran }), 1);
+    store.remember(ended({ outcome: "kept", ran: null, peak: null }), 1);
+    expect(store.finishedSince(0).at(-1)?.ran).toEqual(spanOf(1000, null));
+  });
+
+  test("a machine that cannot read the awake clock writes no awake time, and a reader that can reads the calendar's", () => {
+    store.remember(ended({ waited: spanOf(5000, null), ran: spanOf(9000, null) }), 1000);
+    expect(store.finishedSince(0)).toMatchObject([
+      { waited: spanOf(5000, null), ran: spanOf(9000, null) },
+    ]);
+    expect(store.finishedSteps(0, 5).get(100)).toEqual([
+      { class: "tests", outcome: "passed", ran: spanOf(9000, null), at: 1000 },
+    ]);
   });
 
   test("does not touch the runs that estimate a job", () => {
@@ -420,12 +454,12 @@ describe("the container of a job", () => {
     container: { kind: "session" as const, id, born: "then" },
     wrapper: { pid: 1, born: "then" },
     command: { pid: id, born: "then" },
-    startedAt: 20,
+    startedAt: readingAt(20).wall,
   });
 
   test("is kept with the job, and ends with it", () => {
     const id = store.add(job());
-    store.start(id, 1, bothAt(20));
+    store.start(id, 1, readingAt(20));
     store.holdContainer(id, held());
     expect(store.jobs()[0]?.container).toEqual({ kind: "session", id: 7, born: "then" });
     expect(store.containers()).toHaveLength(1);
@@ -471,7 +505,7 @@ describe("a store that only reads", () => {
     const file = join(folder, "queue.db");
     const writer = new QueueStore(file);
     const id = writer.add(job());
-    writer.start(id, 3, bothAt(20));
+    writer.start(id, 3, readingAt(20));
     writer.remember(
       {
         task: "run tests here",
@@ -479,8 +513,8 @@ describe("a store that only reads", () => {
         class: "tests",
         lane: "small",
         outcome: "passed",
-        waited: bothAt(1),
-        ran: bothAt(9),
+        waited: awakeSpan(1),
+        ran: awakeSpan(9),
         peak: 0.4,
         estimate: 0.5,
       },
@@ -738,27 +772,69 @@ describe("a queue that a program died in the middle of writing", () => {
 describe("a stop that waits on the awake clock", () => {
   const GRACE = 10;
   const id = () => store.add(job());
+  /** A reading of the three clocks, far apart on purpose. */
+  const at = (wallMs: number, awake: number | null) => ({
+    wall: ORIGIN.wall + wallMs,
+    awake,
+    local: 0,
+  });
+  const AWAKE = ORIGIN.awake;
+
+  /** A store on a file, so that a test can change what an older menisk would have written. */
+  function filed(body: (file: QueueStore, path: string) => void) {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const path = join(folder, "queue.db");
+    const file = new QueueStore(path);
+    try {
+      body(file, path);
+    } finally {
+      file.close();
+      rmSync(folder, { recursive: true });
+    }
+  }
 
   test("a sleep of the machine between TERM and KILL gives the command no extra time, nor takes it", () => {
     const stopping = id();
-    expect(store.claimStop(stopping, { wall: 1_000, awake: 5_000 }, GRACE)).toBe("term");
+    expect(store.claimStop(stopping, at(1_000, AWAKE), GRACE)).toBe("term");
     // The calendar says an hour passed, the machine ran 5 ms.
-    expect(store.claimStop(stopping, { wall: 3_601_000, awake: 5_005 }, GRACE)).toBeUndefined();
-    expect(store.claimStop(stopping, { wall: 3_601_010, awake: 5_010 }, GRACE)).toBe("kill");
-    expect(store.claimStop(stopping, { wall: 9_999_999, awake: 9_999_999 }, GRACE)).toBeUndefined();
+    expect(store.claimStop(stopping, at(3_601_000, AWAKE + 5), GRACE)).toBeUndefined();
+    expect(store.claimStop(stopping, at(3_601_010, AWAKE + 10), GRACE)).toBe("kill");
+    expect(store.claimStop(stopping, at(9_999_999, AWAKE + 9_999_999), GRACE)).toBeUndefined();
   });
 
-  test("a TERM that an older menisk gave, with no awake stamp, is followed by KILL at once", () => {
-    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-    const path = join(folder, "queue.db");
-    const filed = new QueueStore(path);
-    const stopping = filed.add(job());
-    filed.claimStop(stopping, { wall: 1_000, awake: 5_000 }, GRACE);
-    const db = new Database(path);
-    db.run("update job_stop set term_awake = null");
-    db.close();
-    expect(filed.claimStop(stopping, { wall: 1_001, awake: 5_001 }, GRACE)).toBe("kill");
-    filed.close();
-    rmSync(folder, { recursive: true });
+  test("a TERM that an older menisk gave, with no awake stamp, keeps the grace of the calendar", () => {
+    filed((file, path) => {
+      const stopping = file.add(job());
+      file.claimStop(stopping, at(1_000, AWAKE), GRACE);
+      const db = new Database(path);
+      db.run("update job_stop set term_awake = null");
+      db.close();
+      expect(file.claimStop(stopping, at(1_001, AWAKE + 1_000_000), GRACE)).toBeUndefined();
+      expect(file.claimStop(stopping, at(1_010, AWAKE + 1_000_000), GRACE)).toBe("kill");
+    });
+  });
+
+  test("a menisk that cannot read the awake clock stamps nothing as awake and reads the calendar", () => {
+    filed((file, path) => {
+      const stopping = file.add(job());
+      file.claimStop(stopping, at(1_000, null), GRACE);
+      const db = new Database(path);
+      expect(db.query("select term_at, term_awake from job_stop").get()).toEqual({
+        term_at: ORIGIN.wall + 1_000,
+        term_awake: null,
+      });
+      db.close();
+      expect(file.claimStop(stopping, at(1_009, AWAKE), GRACE)).toBeUndefined();
+      expect(file.claimStop(stopping, at(1_010, AWAKE), GRACE)).toBe("kill");
+    });
+  });
+
+  test("a reader that started again since the TERM, with an awake time below the stamp, reads the calendar", () => {
+    filed((file) => {
+      const stopping = file.add(job());
+      file.claimStop(stopping, at(1_000, AWAKE), GRACE);
+      expect(file.claimStop(stopping, at(1_009, 3), GRACE)).toBeUndefined();
+      expect(file.claimStop(stopping, at(1_010, 3), GRACE)).toBe("kill");
+    });
   });
 });

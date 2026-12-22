@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { hasLasted, type Reading, type Span } from "../domain/awake.ts";
+import { lasted, type Reading, type Span } from "../domain/awake.ts";
 import type { Container } from "../domain/container.ts";
 import { type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
@@ -33,14 +33,22 @@ function addShape(db: Database): void {
 }
 
 /**
- * The awake stamps, added after the first schema, nullable: a row that an older menisk wrote has none, and the rules
- * read that as an unknown time (`awakeSince`). An older menisk names its columns, so it never sees these. Its one
- * home is this list: the step of `QUEUE_SCHEMA` and the first write of a history, which makes its table later, both
- * run `addAwake`.
+ * The awake stamps, added after the first schema, nullable: a row that an older menisk wrote has none, and so has a
+ * row written where the awake clock cannot be read. A null is an unknown, never the wall clock under another name,
+ * and the rules read it as such (`lasted`, `duration`). An older menisk names its columns, so it never sees these.
+ * The upgrade step of `QUEUE_SCHEMA` adds them; the history table is made later, by the first write of a history,
+ * which may be an older menisk's after the step ran, so every write of a history adds its columns too (`addAwake`).
+ * Their one home is these lists.
  */
-const JOB_AWAKE = { table: "job", columns: ["queued_awake", "started_awake"] } as const;
-const STOP_AWAKE = { table: "job_stop", columns: ["term_awake"] } as const;
-const HISTORY_AWAKE = { table: "history", columns: ["waited_awake", "ran_awake"] } as const;
+interface AwakeColumns {
+  table: string;
+  columns: readonly string[];
+}
+const JOB_AWAKE: AwakeColumns = { table: "job", columns: ["queued_awake", "started_awake"] };
+const STOP_AWAKE: AwakeColumns = { table: "job_stop", columns: ["term_awake"] };
+const HISTORY_AWAKE: AwakeColumns = { table: "history", columns: ["waited_awake", "ran_awake"] };
+/** What an awake column is read as where a queue has not been upgraded: a missing column reads as null, everywhere. */
+const UNREAD = "null";
 
 /** The columns of a table that exist, none for a table that does not (history is made by its first write). */
 function columnsOf(db: Database, table: string): Set<string> {
@@ -53,7 +61,7 @@ function columnsOf(db: Database, table: string): Set<string> {
 }
 
 /** Adds the awake columns that a table lacks, if the table exists. Idempotent. */
-function addAwake(db: Database, { table, columns }: { table: string; columns: readonly string[] }) {
+function addAwake(db: Database, { table, columns }: AwakeColumns) {
   const present = columnsOf(db, table);
   if (present.size === 0) return;
   for (const column of columns) {
@@ -112,7 +120,9 @@ export const QUEUE_SCHEMA: Schema = { create: CREATE, steps: [addShape, addAwake
  * what decides or ends a job never depends on it. Apart from run, which an older menisk still writes and
  * prunes to 10 per command: history is pruned by age, and nothing of it changes how a job is estimated.
  * The session of a row is in a table of its own: the processes that wrote `history` before it do not
- * know it, and a column added to their table would be a change of what they run on.
+ * know it, and a column added to their table would be a change of what they run on. The awake columns of a row are
+ * not here: history gains them lazily, by each write (`addAwake`), because an older menisk can create the table
+ * after the upgrade step ran, with no awake column.
  */
 const HISTORY = `
   create table if not exists history (
@@ -144,12 +154,6 @@ export interface UpdateCheck {
   latest: string | null;
 }
 
-const JOB_COLUMNS = `
-  id, pid, born, session, class, task, line, folder, content, priority,
-  default_cost as defaultCost, given_cost as givenCost, timeout, queued_at as queuedAt,
-  queued_awake as queuedAwake, started_at as startedAt, started_awake as startedAwake,
-  command_pid as commandPid, command_born as commandBorn`;
-
 /** Its own identity is the one of the `menisk run` that waits for it. */
 export interface NewJob extends ProcessIdentity {
   session: number;
@@ -167,27 +171,22 @@ export interface NewJob extends ProcessIdentity {
   timeout: number;
   /** Epoch milliseconds of its arrival, and the awake reading of it. */
   queuedAt: number;
-  queuedAwake: number;
+  /** Null where the awake clock could not be read. */
+  queuedAwake: number | null;
 }
 
 /** What a finished job leaves. */
-export interface Remembered extends Omit<Finished, "waited" | "ran"> {
+export interface Remembered extends Finished {
   task: string;
   /** The coding agent process the job came from. */
   session: number;
-  /** As each clock tells it: an older menisk reads the wall one, this one reads the awake one. */
-  waited: Span;
-  /** Null for a job that did not run. */
-  ran: Span | null;
 }
 
-export interface StoredJob extends Omit<NewJob, "queuedAwake"> {
+export interface StoredJob extends NewJob {
   id: number;
-  /** Null for a job that an older menisk queued: how long it waited is not known. */
-  queuedAwake: number | null;
   /** Epoch milliseconds, null while it waits. */
   startedAt: number | null;
-  /** Null while it waits, and for a job that an older menisk started. */
+  /** Null while it waits, and where no awake clock was read (an older menisk, or a machine that cannot). */
   startedAwake: number | null;
   /** The command itself (behind its guard, in a container), null until it is started. */
   command: ProcessIdentity | null;
@@ -243,11 +242,21 @@ function containerOf({ kind, value }: ContainerRow): Container | null {
 export interface FinishedStep {
   class: string;
   outcome: Outcome;
-  /** Awake milliseconds of run time, null when not known. */
-  ran: number | null;
+  /** Run time, null when not known; `duration` tells the milliseconds. */
+  ran: Span | null;
   /** Epoch milliseconds when it ended. */
   at: number;
 }
+
+/** A row of history as the table gives it: both clocks of each time, to be read through `duration`. */
+interface TimedRow extends Omit<Finished, "waited" | "ran"> {
+  waited: number;
+  waitedAwake: number | null;
+  ran: number | null;
+  ranAwake: number | null;
+}
+
+type StepRow = Omit<FinishedStep, "ran"> & { ran: number | null; ranAwake: number | null };
 
 /** The state of the queue: the jobs that live now, and what past ones taught. */
 export class QueueStore {
@@ -359,7 +368,7 @@ export class QueueStore {
 
   jobs(): StoredJob[] {
     return this.#withContainers(
-      this.#db.query<Row<StoredJob>, []>(`select ${JOB_COLUMNS} from job`).all().map(jobOf),
+      this.#db.query<Row<StoredJob>, []>(`select ${this.#jobColumns()} from job`).all().map(jobOf),
     );
   }
 
@@ -367,7 +376,7 @@ export class QueueStore {
     return this.#withContainers(
       this.#db
         .query<Row<StoredJob>, []>(
-          `select ${JOB_COLUMNS} from job where started_at is null order by id`,
+          `select ${this.#jobColumns()} from job where started_at is null order by id`,
         )
         .all()
         .map(jobOf),
@@ -378,11 +387,29 @@ export class QueueStore {
     return this.#withContainers(
       this.#db
         .query<Row<StoredRunningJob>, []>(
-          `select ${JOB_COLUMNS}, cost from job where started_at is not null order by id`,
+          `select ${this.#jobColumns()}, cost from job where started_at is not null order by id`,
         )
         .all()
         .map(jobOf),
     );
+  }
+
+  /** The columns of a job; the awake ones read as null on a queue that no writer of this version has upgraded. */
+  #jobColumns(): string {
+    const [queued = UNREAD, started = UNREAD] = this.#awakeColumns(JOB_AWAKE);
+    return `id, pid, born, session, class, task, line, folder, content, priority,
+      default_cost as defaultCost, given_cost as givenCost, timeout, queued_at as queuedAt,
+      ${queued} as queuedAwake, started_at as startedAt, ${started} as startedAwake,
+      command_pid as commandPid, command_born as commandBorn`;
+  }
+
+  /**
+   * What reads the awake columns of a table: each column, or null for each that the table lacks. The one rule for a
+   * missing column, for every reader: a reader cannot add it.
+   */
+  #awakeColumns({ table, columns }: AwakeColumns): string[] {
+    const present = columnsOf(this.#db, table);
+    return columns.map((column) => (present.has(column) ? column : UNREAD));
   }
 
   #withContainers<J extends StoredJob>(jobs: J[]): J[] {
@@ -471,15 +498,15 @@ export class QueueStore {
   }
 
   /**
-   * Claims the next step of the stop of an abandoned job, for the one sweeper that asks first: TERM, then
-   * KILL once `grace` ms of awake time have passed since the TERM (at once for a TERM that an older menisk sent,
-   * which has no awake stamp). Undefined when the other step is done or not yet due. Call it inside a transaction.
-   * `term_at` stays for the older sweeper, which reads it.
+   * Claims the next step of the stop of an abandoned job, for the one sweeper that asks first: TERM, then KILL once
+   * `grace` ms have passed since the TERM (`lasted`: awake time when the TERM has an awake stamp and this sweeper
+   * reads one, the calendar otherwise, so a TERM of an older menisk keeps its grace). Undefined when the other step
+   * is done or not yet due. Call it inside a transaction.
    */
   claimStop(id: number, now: Reading, grace: number): "term" | "kill" | undefined {
     const row = this.#db
-      .query<{ termAwake: number | null; killAt: number | null }, [number]>(
-        "select term_awake as termAwake, kill_at as killAt from job_stop where job_id = ?",
+      .query<{ termAt: number; termAwake: number | null; killAt: number | null }, [number]>(
+        "select term_at as termAt, term_awake as termAwake, kill_at as killAt from job_stop where job_id = ?",
       )
       .get(id);
     if (!row) {
@@ -488,7 +515,8 @@ export class QueueStore {
         .run(id, now.wall, now.awake);
       return "term";
     }
-    if (row.killAt !== null || !hasLasted(row.termAwake, now.awake, grace)) return undefined;
+    const termed = { wall: row.termAt, awake: row.termAwake };
+    if (row.killAt !== null || lasted(termed, now) < grace) return undefined;
     this.#db.query("update job_stop set kill_at = ? where job_id = ?").run(now.wall, id);
     return "kill";
   }
@@ -528,8 +556,8 @@ export class QueueStore {
     this.transaction(() => {
       this.#db.run(HISTORY);
       addAwake(this.#db, HISTORY_AWAKE);
-      const { session, waited, ran: lasted, ...finished } = job;
-      const ran = job.outcome === "kept" ? this.#usualRun(job.task) : lasted;
+      const { session, waited, ran: lived, ...finished } = job;
+      const ran = job.outcome === "kept" ? this.#usualRun(job.task) : lived;
       const { lastInsertRowid } = this.#db
         .query(
           `insert into history (at, task, class, lane, outcome, waited, waited_awake, ran, ran_awake, peak, estimate)
@@ -552,28 +580,23 @@ export class QueueStore {
   }
 
   /**
-   * What jobs finished since `since` (epoch milliseconds), inside a transaction. Reads only: no history is none. The
-   * times are awake ones; a row without them (an older menisk wrote it) has none.
+   * What jobs finished since `since` (epoch milliseconds), inside a transaction. Reads only: no history is none. Each
+   * time comes with both clocks, the awake one null for a row that has none: the choice is `duration`'s.
    */
   finishedSince(since: number): Finished[] {
     if (!this.#made("history")) return [];
-    const [waited, ran] = this.#awakeTimes();
+    const [waitedAwake = UNREAD, ranAwake = UNREAD] = this.#awakeColumns(HISTORY_AWAKE);
     return this.#db
-      .query<Finished, [number]>(
-        `select class, lane, outcome, ${waited} as waited, ${ran} as ran, peak, estimate
-         from history where at >= ?`,
+      .query<TimedRow, [number]>(
+        `select class, lane, outcome, waited, ${waitedAwake} as waitedAwake, ran, ${ranAwake} as ranAwake,
+           peak, estimate from history where at >= ?`,
       )
-      .all(since);
-  }
-
-  /**
-   * What reads the awake times of a row: their columns, or null for each where the history is one that no writer of
-   * this version has written to yet.
-   */
-  #awakeTimes(): [string, string] {
-    const present = columnsOf(this.#db, HISTORY_AWAKE.table);
-    const [waited, ran] = HISTORY_AWAKE.columns;
-    return [present.has(waited) ? waited : "null", present.has(ran) ? ran : "null"];
+      .all(since)
+      .map(({ waited, waitedAwake: awake, ran, ranAwake: ranned, ...row }) => ({
+        ...row,
+        waited: { wall: waited, awake },
+        ran: ran === null ? null : { wall: ran, awake: ranned },
+      }));
   }
 
   /**
@@ -583,7 +606,7 @@ export class QueueStore {
   finishedSteps(since: number, most: number): Map<number, FinishedStep[]> {
     const steps = new Map<number, FinishedStep[]>();
     if (!this.#made("history_session")) return steps;
-    const [, ran] = this.#awakeTimes();
+    const [, ranAwake = UNREAD] = this.#awakeColumns(HISTORY_AWAKE);
     // The sessions of the rows from the first one of the window on, then for each the newest `most` of its own,
     // newest first: the index of `history_session` ends each walk after `most` rows, so no step is numbered to
     // be left out, and none is joined to find who it belongs to.
@@ -593,12 +616,16 @@ export class QueueStore {
          where id >= (select min(id) from history where at >= ?1)`,
       )
       .all(since);
-    const newest = this.#db.query<FinishedStep, [number, number, number]>(
-      `select h.class, h.outcome, ${ran} as ran, h.at from history_session s join history h on h.id = s.id
+    const newest = this.#db.query<StepRow, [number, number, number]>(
+      `select h.class, h.outcome, h.ran, ${ranAwake} as ranAwake, h.at
+       from history_session s join history h on h.id = s.id
        where s.session = ?1 and h.outcome != 'kept' and h.at >= ?2 order by s.id desc limit ?3`,
     );
     for (const { session } of sessions) {
-      const own = newest.all(session, since, most);
+      const own = newest.all(session, since, most).map(({ ran, ranAwake: awake, ...step }) => ({
+        ...step,
+        ran: ran === null ? null : { wall: ran, awake },
+      }));
       if (own.length > 0) steps.set(session, own);
     }
     return steps;
@@ -634,7 +661,10 @@ export class QueueStore {
     );
   }
 
-  /** The median of the last passes of a task, on each clock; null when either is not known. */
+  /**
+   * The median of the last passes of a task, on each clock on its own: the calendar one is known whenever a pass ran,
+   * the awake one only from the passes that read it. Null when no pass ran.
+   */
   #usualRun(task: string): Span | null {
     const times = this.#db
       .query<{ ran: number; ranAwake: number | null }, [string, number]>(
@@ -644,7 +674,7 @@ export class QueueStore {
       .all(task, USUAL_RUNS);
     const wall = usual(times.map(({ ran }) => ran));
     const awake = usual(times.flatMap(({ ranAwake }) => (ranAwake === null ? [] : [ranAwake])));
-    return wall === null || awake === null ? null : { wall, awake };
+    return wall === null ? null : { wall, awake };
   }
 
   hasPassed(content: string, now: number): boolean {
