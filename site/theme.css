@@ -97,12 +97,10 @@
   --size-step: 15px;
   --size-glass-number: 13px;
   --size-glass-reading: 19px;
-  --size-cube-build: 30px;
-  --size-cube-tsc: 34px;
-  --size-cube-jest: 34px;
-  --size-cube-vitest: 27px;
-  --size-cube-eslint: 27px;
+  --size-cube-label-max: 34px;
   --size-badge: 46px;
+  /* The room that the letters of a cube's label share: a word of n letters has letters of this over n, up to the max */
+  --cube-label-room: 160px;
   /* The baseline of a label that is centred, below its middle: a third of its letters */
   --label-drop: 0.3333em;
 

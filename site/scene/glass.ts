@@ -1,5 +1,5 @@
 import { writeText } from "../dom.ts";
-import { LABELS } from "../draw/label.ts";
+import { drawLabel, LABELS } from "../draw/label.ts";
 import { draw, ink, set } from "../draw/svg.ts";
 
 /** The glass, seen a little from above. It is 16 GB of memory, and the water is what is taken. */
@@ -57,14 +57,8 @@ function drawMarks(marks: number[], numbered: boolean, svg: Element, scale = 1):
     const fine = { stroke: ink("ink"), "stroke-width": 1.5, opacity: 0.5 };
     draw("path", { d: `M${x} ${y}h12`, ...fine }, svg);
     if (!numbered) continue;
-    const number = {
-      x: x + NUMBER_X,
-      y,
-      fill: ink("ink"),
-      opacity: 0.7,
-      class: LABELS.glassNumber,
-    };
-    writeText(draw("text", number, svg), String(mark * scale));
+    const number = { x: x + NUMBER_X, y, fill: ink("ink"), opacity: 0.7 };
+    drawLabel(svg, LABELS.glassNumber, number, String(mark * scale));
   }
 }
 
@@ -103,7 +97,7 @@ export function drawGlass(svg: Element, scale: number): Glass {
   draw("path", { d: front, fill: ink("shine"), opacity: 0.85 }, svg);
   const outside = draw("g", {}, svg);
   const pointer = draw("path", { stroke: ink("ink"), "stroke-width": 1.5 }, svg);
-  const reading = draw("text", { x: READING_X, fill: ink("ink"), class: LABELS.glassReading }, svg);
+  const reading = drawLabel(svg, LABELS.glassReading, { x: READING_X, fill: ink("ink") });
   let written: (memory: number) => string = String;
 
   function pour(level: number, ring: number): void {

@@ -1,5 +1,4 @@
-import { writeText } from "../dom.ts";
-import { LABELS } from "./label.ts";
+import { drawLabel, LABELS, type Label, LETTERS } from "./label.ts";
 import { draw, ink } from "./svg.ts";
 
 /** The commands the page draws, in the order of their cubes. */
@@ -47,18 +46,15 @@ export const poseOf = ({ x, y, side, turn = 0 }: Pose) =>
 
 /** A command is a cube, and the area of its face is the memory it takes. */
 export function drawCube(command: Command, pose: Pose, parent: Element, named = true): SVGGElement {
-  return drawBlock(HUES[command], named ? [command, cubeLabel(command)] : undefined, pose, parent);
+  return drawBlock(HUES[command], named ? [command, LABELS.cube] : undefined, pose, parent);
 }
 
 type Hue = (typeof HUES)[Command];
 
-/** The class of the label of a command's cube: its size is in page.css, by command. */
-export const cubeLabel = (command: Command) => `cube-label-${command}`;
-
 /** A block of a hue, with a word on it when it has `label`: its words and the class that gives them their size. */
 function drawBlock(
   hue: Hue,
-  label: [words: string, voice: string] | undefined,
+  label: [words: string, voice: Label] | undefined,
   pose: Pose,
   parent: Element,
 ): SVGGElement {
@@ -70,7 +66,8 @@ function drawBlock(
   if (label) {
     const fill = ink(hue === "yellow" ? "on-yellow" : "on-cube");
     const [words, voice] = label;
-    writeText(draw("text", { "text-anchor": "middle", fill, class: voice }, cube), words);
+    const letters = { style: `${LETTERS}: ${words.length}` };
+    drawLabel(cube, voice, { "text-anchor": "middle", fill, ...letters }, words);
   }
   return cube;
 }

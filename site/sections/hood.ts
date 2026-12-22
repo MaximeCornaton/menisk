@@ -1,7 +1,7 @@
 import { capacityOf } from "../../src/domain/machine.ts";
 import { find, heading, make, whileSeen, writeText } from "../dom.ts";
 import { drawCube, hueOf, MEMORY, poseOf } from "../draw/cube.ts";
-import { LABELS } from "../draw/label.ts";
+import { drawLabel, LABELS, type Label } from "../draw/label.ts";
 import { draw, ink, set } from "../draw/svg.ts";
 import type { Rendering } from "../lifetime.ts";
 import type { Words } from "../text/words.ts";
@@ -28,9 +28,7 @@ type Voice =
   | "system-used"
   | "code-title"
   | "code-typed"
-  | "code-row"
-  | typeof LABELS.hook
-  | typeof LABELS.run;
+  | "code-row";
 /** Milliseconds on each step, and the part of them in which something moves. */
 const STAYS = 3200;
 const MOVES = 0.5;
@@ -69,10 +67,8 @@ export function drawStep(svg: Element, { path, at: [x, y] }: Step, index: number
   if (oneWay !== path) set(line, { "marker-start": "url(#head)" });
   const number = draw("g", { class: "number", transform: `translate(${x} ${y})` }, group);
   draw("circle", { r: 14 }, number);
-  const digit = { "text-anchor": "middle", class: LABELS.stepNumber };
-  writeText(draw("text", digit, number), String(index + 1));
-  const label = { x: x + LABEL_OFFSET, y, class: LABELS.step, fill: ink("ink") };
-  writeText(draw("text", label, group), words);
+  drawLabel(number, LABELS.stepNumber, { "text-anchor": "middle" }, String(index + 1));
+  drawLabel(group, LABELS.step, { x: x + LABEL_OFFSET, y, fill: ink("ink") }, words);
   return group;
 }
 
@@ -234,7 +230,7 @@ export function drawBlock(
   width: number,
   height: number,
   name: string,
-  voice: Voice,
+  voice: Label,
 ): void {
   const shape = { width, height, rx: BLOCK_ROUND };
   draw("rect", { x: x + BLOCK_EDGE.x, y: y + BLOCK_EDGE.y, ...shape, fill: ink("night") }, svg);
@@ -243,8 +239,8 @@ export function drawBlock(
   const [left, top] = [x + SHINE.corner, y + SHINE.corner];
   const d = `M${left} ${y + SHINE.start}V${y + SHINE.rise}Q${left} ${top} ${x + SHINE.curve} ${top}H${x + SHINE.end}`;
   draw("path", { d, "stroke-width": 6.5, ...shine }, svg);
-  const label = { x: x + width / 2, y: y + height / 2, "text-anchor": "middle", class: voice };
-  writeText(draw("text", { ...label, fill: ink("on-cube") }, svg), name);
+  const middle = { x: x + width / 2, y: y + height / 2, "text-anchor": "middle" };
+  drawLabel(svg, voice, { ...middle, fill: ink("on-cube") }, name);
 }
 
 function write(svg: Element, x: number, y: number, words: string, voice: Voice, hue: string): void {

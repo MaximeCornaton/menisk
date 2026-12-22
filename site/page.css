@@ -1865,26 +1865,15 @@ html[data-change="theme"] #docs-crest {
 .glass-reading {
   font-size: var(--size-glass-reading);
 }
-.cube-label-build {
-  font-size: var(--size-cube-build);
-}
-.cube-label-tsc {
-  font-size: var(--size-cube-tsc);
-}
-.cube-label-jest {
-  font-size: var(--size-cube-jest);
-}
-.cube-label-vitest {
-  font-size: var(--size-cube-vitest);
-}
-.cube-label-eslint {
-  font-size: var(--size-cube-eslint);
-}
 .badge-label {
   font-size: var(--size-badge);
 }
+/* The letters of a cube's label fit its face: its word's length is --letters (site/draw/label.ts) */
+.cube-label {
+  font-size: min(var(--size-cube-label-max), calc(var(--cube-label-room) / var(--letters)));
+}
 /* A text of a drawing stands on the baseline that its letters give it, from the middle of the line it is written at:
-   every class of site/draw/label.ts and of cubeLabel is here (tests/labels.test.ts) */
+   every class of LABELS (site/draw/label.ts) is here (tests/labels.test.ts) */
 .hook-label,
 .run-label,
 .step-number,
@@ -1892,10 +1881,6 @@ html[data-change="theme"] #docs-crest {
 .glass-number,
 .glass-reading,
 .badge-label,
-.cube-label-build,
-.cube-label-tsc,
-.cube-label-jest,
-.cube-label-vitest,
-.cube-label-eslint {
+.cube-label {
   transform: translateY(var(--label-drop));
 }
