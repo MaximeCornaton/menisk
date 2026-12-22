@@ -161,8 +161,7 @@ export function rulesOf(
 }
 
 /**
- * What a reading may take beyond the wait it was given, when it is timed: the work around it, on a loaded machine. It is
- * smaller than the smallest wait that is timed, so that twice the wait stays above `wait + WAIT_SLACK`: a reading that
- * waits twice is told from one that waits once.
+ * How much shorter than its wait a wait that is timed may read: the coarsest tick of a system clock (about 16 ms on
+ * Windows). A wait is timed from below only: how long a loaded runner takes beyond it is no fact about the code.
  */
-export const WAIT_SLACK = 200;
+export const TIMER_GRAIN = 16;

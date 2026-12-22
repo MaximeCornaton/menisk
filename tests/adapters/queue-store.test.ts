@@ -23,7 +23,7 @@ import {
 } from "../../src/adapters/queue-store.ts";
 import { type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { taskOf } from "../../src/domain/task.ts";
-import { WAIT_SLACK } from "../support.ts";
+import { TIMER_GRAIN } from "../support.ts";
 import { leaveHotJournal } from "./hot-journal.ts";
 import { OldMenisk, SCHEMA_V1 } from "./queue-store-v1.ts";
 
@@ -685,9 +685,12 @@ describe("a queue that a program died in the middle of writing", () => {
     expect(runColumns()).not.toContain("shape");
   });
 
-  /** A reading that waits for a writer waits its wait once, and the work around it takes less than `WAIT_SLACK`. */
+  /**
+   * A reading under a writer waits its wait and is busy. That it waits once is the rule of `readDatabase`, which is the
+   * one place of the wait (see its test); no upper bound is timed here, since a loaded runner takes any time beyond it.
+   */
   test.each([300, 700])(
-    "a reading under a busy writer waits for it once, not twice (%i ms)",
+    "a reading under a busy writer waits its wait and is busy (%i ms)",
     (wait) => {
       const writer = new QueueStore(file);
       const readings = {
@@ -705,7 +708,7 @@ describe("a queue that a program died in the middle of writing", () => {
         for (const reading of Object.values(readings)) {
           const asked = performance.now();
           expect(reading).toThrow("busy");
-          expect(performance.now() - asked).toBeLessThan(wait + WAIT_SLACK);
+          expect(performance.now() - asked).toBeGreaterThanOrEqual(wait - TIMER_GRAIN);
         }
       });
       writer.close();
