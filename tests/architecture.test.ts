@@ -487,7 +487,7 @@ describe("architecture", () => {
   // (`startBelowScreen`): no other code reads the port for it. The byte order of what a system writes is
   // said once, for every adapter that reads such bytes.
   test("a command is started below the screen in one place, and the byte order is said in one", () => {
-    expect(naming(/\bbelowScreen\.start\(/)).toEqual(["adapters/processes.ts"]);
+    expect(naming(/\bbelow(?:Screen)?\.start\(/)).toEqual(["adapters/processes.ts"]);
     expect(naming(/\bconst LITTLE_ENDIAN\b/)).toEqual(["adapters/byte-order.ts"]);
   });
 

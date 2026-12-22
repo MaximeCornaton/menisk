@@ -8,16 +8,22 @@ import { BELOW_SCREEN } from "../../src/domain/system.ts";
 
 describe("the priority below the screen on a POSIX system", () => {
   test("a command goes below the screen in priority with nice", () => {
-    const spawned = belowScreenWith("/bin/nice").start(["tsc", "-b"], (command) => command);
+    const spawned = belowScreenWith(BELOW_SCREEN, "/bin/nice").start(
+      ["tsc", "-b"],
+      (command) => command,
+    );
     expect(spawned).toEqual(["/bin/nice", "-n", String(BELOW_SCREEN), "tsc", "-b"]);
   });
 
   test("without nice in the path it still runs", () => {
-    expect(belowScreenWith(null).start(["tsc", "-b"], (command) => command)).toEqual(["tsc", "-b"]);
+    expect(belowScreenWith(BELOW_SCREEN, null).start(["tsc", "-b"], (command) => command)).toEqual([
+      "tsc",
+      "-b",
+    ]);
   });
 
   test("gives what the spawn gives", () => {
-    expect(belowScreenWith(null).start(["tsc"], () => 42)).toBe(42);
+    expect(belowScreenWith(BELOW_SCREEN, null).start(["tsc"], () => 42)).toBe(42);
   });
 });
 
@@ -25,7 +31,7 @@ describe("the priority of a command on Windows", () => {
   /** What this process has, as `node:os` would say, and the order in which it was set and the command spawned. */
   function started(current: number | Error, refuse = false) {
     const seen: string[] = [];
-    const below = windowsBelowScreenWith({
+    const below = windowsBelowScreenWith(BELOW_SCREEN, {
       get: () => {
         if (current instanceof Error) throw current;
         return current;
@@ -62,17 +68,29 @@ describe("the priority of a command on Windows", () => {
   });
 });
 
+/** The highest number on the scale of `nice`, which a system keeps a priority within. */
+const LOWEST_PRIORITY = 19;
+/** One class of Windows below the one it is in: classes are this far apart on the scale of `nice`. */
+const ONE_CLASS_LOWER = 10;
+
 describe("a command started below the screen", () => {
-  // `nice` adds to the priority of whoever starts the command, and a Mac of CI runs its shell at -10: the least
-  // that a command may have is what its starter has, plus the priority below the screen, up to that priority.
-  const asked = Math.min(BELOW_SCREEN, getPriority() + BELOW_SCREEN);
+  // The level asked is strictly below what this process has (the runner of the tests may sit below normal already),
+  // so that a command started with no priority at all would not reach it: the test proves the lowering wherever it runs.
+  const asked = Math.min(LOWEST_PRIORITY, getPriority() + ONE_CLASS_LOWER);
 
   // The starter runs in a process of its own: on Windows it is lowered, and this one would run below normal.
   test("both the command and what it starts run at the priority that is asked, or lower", async () => {
+    expect(asked).toBeGreaterThan(getPriority());
     const folder = mkdtempSync(join(tmpdir(), "menisk-priority-"));
     try {
       const starter = Bun.spawn(
-        [process.execPath, "--no-env-file", join(import.meta.dir, "launch-priority.ts"), folder],
+        [
+          process.execPath,
+          "--no-env-file",
+          join(import.meta.dir, "launch-priority.ts"),
+          folder,
+          String(asked),
+        ],
         { stdout: "ignore", stderr: "inherit" },
       );
       expect(await starter.exited).toBe(0);

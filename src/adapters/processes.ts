@@ -3,7 +3,7 @@ import { BYTES_PER_GB } from "../domain/machine.ts";
 import type { Found, Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
-import type { Ending, ProcessLook, System } from "../domain/system.ts";
+import type { BelowScreen, Ending, ProcessLook, System } from "../domain/system.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
 import { cannotList, climb, readableStart, SIGNAL_OF } from "./stop.ts";
@@ -82,23 +82,33 @@ export function memoryOf(look: ProcessLook, roots: readonly number[]): number {
 
 /**
  * The one way a command is started below the screen in priority: `spawn` is given the command that carries the
- * priority where the system can (see `BelowScreen`).
+ * priority where the system can (see `BelowScreen`). The strategy is the system's, and the one place a test asks
+ * another level (the one default of `below`).
  */
 export function startBelowScreen<Started>(
   command: readonly string[],
   spawn: (command: string[]) => Started,
+  below: BelowScreen = system.belowScreen,
 ): Started {
-  return system.belowScreen.start(command, spawn);
+  return below.start(command, spawn);
 }
 
 /** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
-export function launch(command: readonly string[], env: Environment): Bun.Subprocess {
-  return startBelowScreen(command, (lowered) => {
-    const child = Bun.spawn(lowered, { stdio: ["inherit", "inherit", "inherit"], env });
-    // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
-    child.unref();
-    return child;
-  });
+export function launch(
+  command: readonly string[],
+  env: Environment,
+  below?: BelowScreen,
+): Bun.Subprocess {
+  return startBelowScreen(
+    command,
+    (lowered) => {
+      const child = Bun.spawn(lowered, { stdio: ["inherit", "inherit", "inherit"], env });
+      // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
+      child.unref();
+      return child;
+    },
+    below,
+  );
 }
 
 /** What a stop asks of the system: a look at the processes, and the end of one of them. */
