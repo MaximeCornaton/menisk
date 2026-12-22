@@ -202,6 +202,10 @@ describe("the runs of commands of one kind", () => {
   test("a queue that stands in for none still answers, with the kind", () => {
     const empty = QueueStore.reading(join(tmpdir(), "menisk-no-such-queue", "queue.db"), 0);
     expect(empty.transaction(() => empty.past(lint("a.ts")))).toEqual(NOTHING);
+    empty.transaction(() => empty.saveRun(lint("a.ts"), { peak: 1, passed: true }));
+    expect(empty.transaction(() => empty.past(lint("a.ts"))).own).toEqual([
+      { peak: 1, passed: true },
+    ]);
     empty.close();
   });
 });
