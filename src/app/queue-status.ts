@@ -1,3 +1,4 @@
+import { clock } from "../adapters/clock.ts";
 import { readHardware, readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { membersOf, memoryOf, memoryOfMembers, processes, rootOf } from "../adapters/processes.ts";
@@ -7,8 +8,8 @@ import type {
   StoredJob,
   StoredRunningJob,
 } from "../adapters/queue-store.ts";
+import { awakeSince, type Reading } from "../domain/awake.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
-import { elapsed } from "../domain/history.ts";
 import type { Capacity, Hardware } from "../domain/machine.ts";
 import type { Process } from "../domain/processes.ts";
 import {
@@ -32,15 +33,19 @@ export interface JobStatus {
   line: string;
   folder: string;
   priority: boolean;
-  /** Milliseconds spent in the queue. */
-  waited: number;
+  /** Epoch milliseconds of its arrival: an instant, which orders the activity of a session. */
+  queuedAt: number;
+  /** Awake milliseconds spent in the queue; null for a job that an older menisk queued, whose time is not known. */
+  waited: number | null;
   /** GB it is expected to need. */
   estimate: number;
 }
 
 export interface RunningJobStatus extends JobStatus {
-  /** Milliseconds since it started. */
-  ran: number;
+  /** Epoch milliseconds of its start. */
+  startedAt: number;
+  /** Awake milliseconds since it started; null for a job that an older menisk started. */
+  ran: number | null;
   /** GB its whole process tree uses now; null when the system does not tell. */
   used: number | null;
 }
@@ -79,8 +84,8 @@ export interface SeenRunning extends RunningJobStatus {
  * `status` is what admission counts (the lanes, the reasons, the bar); `running` is what lives.
  */
 export interface SeenView extends QueueView {
-  /** Epoch milliseconds: the one clock of this reading. */
-  now: number;
+  /** The one reading of this view: the instants are read on its wall part, the durations on its awake part. */
+  now: Reading;
   running: SeenRunning[];
   /** By session, what its jobs ended since `STEPS.within`, newest first. */
   finished: ReadonlyMap<number, readonly FinishedStep[]>;
@@ -102,7 +107,7 @@ export async function settledView(store: QueueStore): Promise<QueueView> {
   const state = store.transaction(() => {
     freePlaces(store, held);
     // The clock is read with the queue: a job another process queues meanwhile is not after "now".
-    return { ...queueState(store, machine.capacity), now: Date.now() };
+    return { ...queueState(store, machine.capacity), now: clock.now() };
   });
   return viewOf(state, machine, hardware, measuredBy());
 }
@@ -118,8 +123,8 @@ export function seenView(store: QueueStore, members: typeof membersOf = membersO
   const hardware = readHardware();
   const machine = readMachine(hardware);
   const state = store.transaction(() => {
-    const now = Date.now();
-    const { ended, alive, stranded } = placesSeen(store, members, now);
+    const now = clock.now();
+    const { ended, alive, stranded } = placesSeen(store, members, now.awake);
     const all = queueState(store, machine.capacity);
     return {
       now,
@@ -127,7 +132,7 @@ export function seenView(store: QueueStore, members: typeof membersOf = membersO
       running: all.running.filter((job) => !ended.has(job.id)),
       uncounted: all.running.filter((job) => ended.has(job.id) && alive.has(job.id)),
       stranded,
-      finished: store.finishedSteps(now - STEPS.within, STEPS.most),
+      finished: store.finishedSteps(now.wall - STEPS.within, STEPS.most),
     };
   });
   const { now, finished, stranded } = state;
@@ -155,7 +160,7 @@ export function seenView(store: QueueStore, members: typeof membersOf = membersO
  * pure and a test gives it the same state as a machine would.
  */
 export function viewOf(
-  state: QueueState & { now: number },
+  state: QueueState & { now: Reading },
   { capacity, pressure }: Machine,
   hardware: Hardware,
   used: (job: StoredRunningJob) => number | null,
@@ -164,7 +169,7 @@ export function viewOf(
   const lanes = LANES.map((lane) => ({
     lane,
     running: inLane(running, lane).map((job) => runningOf(job, now, used(job))),
-    waiting: inOrder(inLane(waiting, lane)).map((job) => statusOf(job, now, job.cost)),
+    waiting: inOrder(inLane(waiting, lane)).map((job) => statusOf(job, now.awake, job.cost)),
   }));
   const { blocked } = serve(waiting, running, { capacity, pressure });
   const reasons = new Map([...blocked.values()].map(({ job, reason }) => [job.pid, reason]));
@@ -172,11 +177,17 @@ export function viewOf(
 }
 
 /** A running job at `now`, with what it holds. */
-function runningOf(job: StoredRunningJob, now: number, used: number | null): RunningJobStatus {
-  return { ...statusOf(job, job.startedAt, job.cost), ran: elapsed(job.startedAt, now), used };
+function runningOf(job: StoredRunningJob, now: Reading, used: number | null): RunningJobStatus {
+  return {
+    ...statusOf(job, job.startedAwake, job.cost),
+    startedAt: job.startedAt,
+    ran: awakeSince(job.startedAwake, now.awake),
+    used,
+  };
 }
 
-function statusOf(job: StoredJob, waitedUntil: number, cost: number): JobStatus {
+/** `waitedUntil` is the awake reading of the end of its wait, null when it is not known. */
+function statusOf(job: StoredJob, waitedUntil: number | null, cost: number): JobStatus {
   return {
     pid: job.pid,
     session: job.session,
@@ -184,7 +195,8 @@ function statusOf(job: StoredJob, waitedUntil: number, cost: number): JobStatus 
     line: job.line,
     folder: job.folder,
     priority: job.priority,
-    waited: elapsed(job.queuedAt, waitedUntil),
+    queuedAt: job.queuedAt,
+    waited: waitedUntil === null ? null : awakeSince(job.queuedAwake, waitedUntil),
     estimate: cost,
   };
 }

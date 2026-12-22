@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- A time limit, a wait and the history count the time the machine is awake: a night of sleep no longer ends a job for its time limit. The waits and run times of `menisk history` leave out the sleep too; rows written by an older version are counted in it but not in its times, and it says how many there are. `queue.db` gains nullable awake columns, which older versions do not read.
+
 ## v0.6.0
 
 A live screen, rules scoped to folders, and one stop for every job.

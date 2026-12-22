@@ -12,7 +12,7 @@ import type { SessionView } from "../app/session-view.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
 import type { WaitReason } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
-import { type Block, b, type Doc, type Step, v } from "./terminal/blocks.ts";
+import { type Block, b, type Doc, type Inline, type Step, v } from "./terminal/blocks.ts";
 import { bannerOf, clauseOf } from "./wait-reason-text.ts";
 
 /** The most lines each part of a thread shows. */
@@ -69,6 +69,12 @@ const STRANDED_NOTE: Record<Stranded, string> = {
 /** What a screen says of a job that lives on after its place was freed. */
 const NOT_COUNTED_NOTE = "place freed";
 
+/** The time of the longest of a run, none when no job of it has a known one (an older menisk started it). */
+function longest(run: readonly { ran: number | null }[]): Inline {
+  const known = run.flatMap((job) => (job.ran === null ? [] : [job.ran]));
+  return known.length === 0 ? [] : [v.duration(Math.max(...known))];
+}
+
 /** What runs, with the time of the longest of a run; a job nobody watches, or that no longer holds its place, says so. */
 function nowSteps(running: SessionView["running"]): Step[] {
   return runsOf(
@@ -80,7 +86,7 @@ function nowSteps(running: SessionView["running"]): Step[] {
       mark: "running",
       name: labelOf(first.class, others.length + 1),
       facts: [
-        v.duration(Math.max(first.ran, ...others.map((job) => job.ran))),
+        ...longest([first, ...others]),
         ...(first.stranded ? [` ${STRANDED_NOTE[first.stranded]}`] : []),
         ...(first.counted ? [] : [`, ${NOT_COUNTED_NOTE}`]),
       ],
@@ -194,7 +200,7 @@ export function threadsDoc(
     ]),
     ...(alert ? [b.warning(alert)] : []),
     memoryBar(shares, shown.jobs),
-    ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, reasons, now)),
+    ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, reasons, now.wall)),
     ...(hidden > 0
       ? [b.note([`${hidden} more ${hidden === 1 ? "session" : "sessions"} hidden`])]
       : []),

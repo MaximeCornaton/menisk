@@ -5,19 +5,27 @@ import type { JobStatus, QueueStatus } from "../../src/app/queue-status.ts";
 import { groupBySession } from "../../src/app/session-view.ts";
 import type { Stranded } from "../../src/domain/end-of-place.ts";
 
-const NOW = 1_000_000;
-const waiting = (pid: number, session: number, waited: number): JobStatus => ({
+const NOW = { wall: 1_000_000, awake: 400_000 };
+/** A job that waited `waited` ms awake, since the instant `queuedAt` (the wall clock is ahead of it by the sleep, if any). */
+const waiting = (
+  pid: number,
+  session: number,
+  waited: number,
+  queuedAt = NOW.wall - waited,
+): JobStatus => ({
   pid,
   session,
   class: "tests",
   line: "bun test",
   folder: "/work/shop",
   priority: false,
+  queuedAt,
   waited,
   estimate: 1,
 });
-const running = (pid: number, session: number, ran: number) => ({
+const running = (pid: number, session: number, ran: number, startedAt = NOW.wall - ran) => ({
   ...waiting(pid, session, 0),
+  startedAt,
   ran,
   used: 1,
 });
@@ -77,11 +85,30 @@ describe("the sessions of a reading", () => {
     expect(places).toEqual({ 10: [1], 20: [2] });
   });
 
+  test("the activity of a session is an instant: a sleep that shortened the awake times changes no order", () => {
+    // 50 s ago by the wall clock for session 10, 10 s ago for 20; but 10 only waited 10 ms awake (the machine slept).
+    const sessions = group({
+      lane: "large",
+      running: [],
+      waiting: [waiting(1, 10, 10, NOW.wall - 50_000), waiting(2, 20, 9_000, NOW.wall - 10_000)],
+    });
+    expect(sessions.map((one) => one.pid)).toEqual([20, 10]);
+  });
+
+  test("the longest running comes first, by its start", () => {
+    const [session] = group({
+      lane: "large",
+      running: [running(1, 10, 10, NOW.wall - 1_000), running(2, 10, 5_000, NOW.wall - 50_000)],
+      waiting: [],
+    });
+    expect(session?.running.map((job) => job.pid)).toEqual([2, 1]);
+  });
+
   test("those that run or wait come first, then the others, each the most recent first", () => {
     const sessions = group(
       { lane: "large", running: [], waiting: [waiting(1, 30, 1_000)] },
-      { 40: { pid: 40, state: { is: "waits", since: NOW - 9_000 } } },
-      { 50: [ended(NOW - 1_000)], 60: [ended(NOW - 5_000)] },
+      { 40: { pid: 40, state: { is: "waits", since: NOW.wall - 9_000 } } },
+      { 50: [ended(NOW.wall - 1_000)], 60: [ended(NOW.wall - 5_000)] },
     );
     expect(sessions.map((one) => one.pid)).toEqual([30, 50, 60, 40]);
   });
@@ -98,7 +125,7 @@ describe("the sessions of a reading", () => {
   test("a session that is quiet and says nothing is left out", () => {
     const sessions = group(
       { lane: "large", running: [], waiting: [] },
-      { 40: { pid: 40, name: "idle" }, 41: { pid: 41, state: { is: "working", since: NOW } } },
+      { 40: { pid: 40, name: "idle" }, 41: { pid: 41, state: { is: "working", since: NOW.wall } } },
     );
     expect(sessions).toEqual([]);
   });
@@ -106,7 +133,7 @@ describe("the sessions of a reading", () => {
   test("shows what the agent says of itself: its name, and that it waits for the person", () => {
     const [session] = group(
       { lane: "large", running: [running(1, 10, 5_000)], waiting: [] },
-      { 10: { pid: 10, name: "shop", state: { is: "waits", since: NOW - 60_000 } } },
+      { 10: { pid: 10, name: "shop", state: { is: "waits", since: NOW.wall - 60_000 } } },
     );
     expect(session).toMatchObject({ name: "shop", state: { is: "waits" } });
   });

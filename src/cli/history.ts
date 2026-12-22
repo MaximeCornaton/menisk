@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { clock } from "../adapters/clock.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { historyReport } from "../app/history-report.ts";
 import { type Day, type Digest, HISTORY_LIFE } from "../domain/history.ts";
@@ -28,7 +29,7 @@ export async function history(args: string[]): Promise<Report> {
   if (days > KEPT_DAYS) throw new UsageError(`--days takes at most ${KEPT_DAYS}, what is kept`);
   const store = QueueStore.reading(meniskFile("queue.db"), PERSON_WAIT);
   try {
-    const report = store.transaction(() => historyReport(store, Date.now() - days * DAY));
+    const report = store.transaction(() => historyReport(store, clock.now().wall - days * DAY));
     return { doc: historyDoc(report, days), json: { days, ...report } };
   } finally {
     store.close();
@@ -136,8 +137,16 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
       classes.map((one) => row(one.class, one)),
     ),
     b.legend([
-      "WAIT, RAN, ESTIMATE and PEAK are medians. SLOW WAIT is what 9 in 10 waited under. UNDER is the share of runs that needed more memory than estimated. PASSES did not run; SAVED is their time.",
+      "WAIT, RAN, ESTIMATE and PEAK are medians; the times leave out the sleep of the machine. SLOW WAIT is what 9 in 10 waited under. UNDER is the share of runs that needed more memory than estimated. PASSES did not run; SAVED is their time.",
     ]),
+    ...(total.older === 0
+      ? []
+      : [
+          b.note([
+            v.count(total.older),
+            " older rows were measured with the sleep of the machine: they are in the counts, not in the times.",
+          ]),
+        ]),
     b.note([
       "The largest peaks and every unrounded figure: ",
       v.name("menisk history --json"),

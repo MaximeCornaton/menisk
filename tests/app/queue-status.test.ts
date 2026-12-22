@@ -1,8 +1,14 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { clock } from "../../src/adapters/clock.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { memoryShares, seenView } from "../../src/app/queue-status.ts";
-import { leftJob, OVER_ITS_LIMIT_AGO, PLACE_FREED_AGO } from "../support.ts";
+import type { Reading } from "../../src/domain/awake.ts";
+import { leftJob, OVER_ITS_LIMIT_AGO, PLACE_FREED_AGO, readingAgo } from "../support.ts";
 
 let store: QueueStore;
 beforeEach(() => {
@@ -11,8 +17,9 @@ beforeEach(() => {
 afterEach(() => store.close());
 
 const own = identityOf(process.pid);
-const queue = (queuedAt: number) =>
-  store.add({
+const queue = (queued: Reading) => queueIn(store, queued);
+const queueIn = (into: QueueStore, queued: Reading) =>
+  into.add({
     pid: process.pid,
     born: own?.born ?? "",
     session: 1,
@@ -25,11 +32,12 @@ const queue = (queuedAt: number) =>
     defaultCost: 1,
     givenCost: null,
     timeout: 1,
-    queuedAt,
+    queuedAt: queued.wall,
+    queuedAwake: queued.awake,
   });
 
 test("no duration is ever negative, whatever another process wrote or the clock did", () => {
-  const ahead = Date.now() + 5_000;
+  const ahead = readingAgo(-5_000);
   queue(ahead);
   const running = queue(ahead);
   store.start(running, 1, ahead);
@@ -43,9 +51,9 @@ test("no duration is ever negative, whatever another process wrote or the clock 
 });
 
 const left = (startedAgo: number, commandLives = true) => {
-  const now = Date.now();
+  const now = clock.now();
   const id = store.add(leftJob(startedAgo, now));
-  store.start(id, 1, now - startedAgo);
+  store.start(id, 1, readingAgo(startedAgo, now));
   if (own && commandLives) store.holdFor(id, own);
   return id;
 };
@@ -84,11 +92,56 @@ test("one reading is one transaction, and its steps and its clock are those of t
     transactions++;
     return original(work);
   };
-  const before = Date.now();
+  const before = clock.now();
   const view = seenView(store);
+  const after = clock.now();
   expect(transactions).toBe(1);
-  expect(view.now).toBeGreaterThanOrEqual(before);
-  expect(view.now).toBeLessThanOrEqual(Date.now());
+  expect([view.now.wall >= before.wall, view.now.wall <= after.wall]).toEqual([true, true]);
+  expect([view.now.awake >= before.awake, view.now.awake <= after.awake]).toEqual([true, true]);
+});
+
+const MINUTE = 60_000;
+/** A machine that slept: the calendar says ten minutes, the machine ran one. */
+const SLEPT = { wall: 10 * MINUTE, awake: MINUTE };
+/** What the clock may move between two reads in a test. */
+const READ_DRIFT = 1_000;
+
+test("what a job waited and ran is the awake time: the sleep of the machine is not in it", () => {
+  const now = clock.now();
+  const queued = { wall: now.wall - SLEPT.wall, awake: now.awake - SLEPT.awake };
+  queue(queued);
+  const started = { wall: now.wall - SLEPT.wall / 2, awake: now.awake - SLEPT.awake / 2 };
+  store.start(queue(queued), 1, started);
+  const [lane] = seenView(store).status.lanes;
+  const [waiting] = lane?.waiting ?? [];
+  const [running] = lane?.running ?? [];
+  expect(waiting?.waited).toBeGreaterThanOrEqual(SLEPT.awake);
+  expect(waiting?.waited).toBeLessThan(SLEPT.awake + READ_DRIFT);
+  expect(running?.waited).toBe(SLEPT.awake / 2);
+  expect(running?.ran).toBeGreaterThanOrEqual(SLEPT.awake / 2);
+  expect(running?.ran).toBeLessThan(SLEPT.awake / 2 + READ_DRIFT);
+});
+
+test("a job that an older menisk wrote has no awake time to show: none, not 0", () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const path = join(folder, "queue.db");
+  const written = new QueueStore(path);
+  const now = clock.now();
+  written.start(queueIn(written, now), 1, now);
+  queueIn(written, now);
+  written.close();
+  const db = new Database(path);
+  db.run("update job set queued_awake = null, started_awake = null");
+  db.close();
+  const reader = new QueueStore(path);
+  const [lane] = seenView(reader).status.lanes;
+  reader.close();
+  rmSync(folder, { recursive: true });
+  expect([lane?.running[0]?.waited, lane?.running[0]?.ran, lane?.waiting[0]?.waited]).toEqual([
+    null,
+    null,
+    null,
+  ]);
 });
 
 test("the memory the bar shares is what the jobs are expected to need, not what they use", () => {
@@ -99,6 +152,8 @@ test("the memory the bar shares is what the jobs are expected to need, not what 
     line: "x",
     folder: "/",
     priority: false,
+    queuedAt: 0,
+    startedAt: 0,
     waited: 0,
     estimate,
     ran: 1,

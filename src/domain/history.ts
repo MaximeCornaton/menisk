@@ -13,9 +13,12 @@ export interface Finished {
   /** The lane the command would have taken. */
   lane: Lane;
   outcome: Outcome;
-  /** Milliseconds from its arrival to its start, or to the answer of the pass (which may wait for another run). */
-  waited: number;
-  /** Milliseconds of run time. For `kept`, what this command usually takes, null if unknown. */
+  /**
+   * Awake milliseconds from its arrival to its start, or to the answer of the pass (which may wait for another run).
+   * Null for a row that an older menisk wrote, which measured the sleep of the machine too: its times are not known.
+   */
+  waited: number | null;
+  /** Awake milliseconds of run time. For `kept`, what this command usually takes; null if unknown. */
   ran: number | null;
   /** GB, null for `kept` and for a job that ended before its first measure. */
   peak: number | null;
@@ -42,6 +45,8 @@ export function outcomeOf(
 
 /** The facts of one lane or one class. */
 export interface Digest {
+  /** Rows with no awake time, which are counted below but are in none of the times. */
+  older: number;
   /** Commands that ran. */
   runs: number;
   /** Commands not run because a pass answered. */
@@ -76,38 +81,45 @@ export function summarize(finished: readonly Finished[]): Day {
   return { total: digest(finished), lanes, classes };
 }
 
+/** A row with its times: the others were written before the awake clock, and are left out of every time. */
+type Timed = Finished & { waited: number };
+const isTimed = (job: Finished): job is Timed => job.waited !== null;
+
 function digest(finished: readonly Finished[]): Digest {
   const ended = finished.filter((job) => job.outcome !== "kept");
   const kept = finished.filter((job) => job.outcome === "kept");
+  const timedEnded = ended.filter(isTimed);
+  const timedKept = kept.filter(isTimed);
   const measured = ended.filter((job) => job.outcome !== "stopped" && job.peak !== null);
   const peaks = measured.map((job) => job.peak ?? 0);
   return {
+    older: finished.length - timedEnded.length - timedKept.length,
     runs: ended.length,
     kept: kept.length,
-    saved: sum(kept.map((job) => job.ran ?? 0)),
+    saved: sum(timedKept.map((job) => job.ran ?? 0)),
     keptWaited: {
       median: percentile(
-        kept.map((job) => job.waited),
+        timedKept.map((job) => job.waited),
         50,
       ),
       ninetieth: percentile(
-        kept.map((job) => job.waited),
+        timedKept.map((job) => job.waited),
         90,
       ),
     },
     waited: {
       median: percentile(
-        ended.map((job) => job.waited),
+        timedEnded.map((job) => job.waited),
         50,
       ),
       ninetieth: percentile(
-        ended.map((job) => job.waited),
+        timedEnded.map((job) => job.waited),
         90,
       ),
     },
     ran: {
       median: percentile(
-        ended.map((job) => job.ran ?? 0),
+        timedEnded.map((job) => job.ran ?? 0),
         50,
       ),
     },

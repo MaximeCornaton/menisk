@@ -1,3 +1,4 @@
+import { clock } from "../adapters/clock.ts";
 import { contentOf } from "../adapters/git.ts";
 import { Busy, Unsupported } from "../adapters/no-answer.ts";
 import {
@@ -10,9 +11,10 @@ import {
   thisProcess,
 } from "../adapters/processes.ts";
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
+import { type Reading, spanBetween } from "../domain/awake.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
 import { PATIENCE } from "../domain/end-of-place.ts";
-import { elapsed, measured, outcomeOf } from "../domain/history.ts";
+import { measured, outcomeOf } from "../domain/history.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
 import { exitCodeOf } from "../domain/signals.ts";
@@ -68,6 +70,10 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const readContent = async () => (checks === undefined ? undefined : contentOf(task, checks));
   const content = await readContent();
   const line = command.join(" ");
+  const queued = clock.now();
+  // Said once, by the first run that reads the clock: the limits and the history then count the sleep, as before.
+  if (clock.unread)
+    say(`${clock.unread}, so the limits and the times count the sleep of the machine`);
   const job = {
     ...thisProcess(),
     session: request.session,
@@ -80,7 +86,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     defaultCost: rule.cost,
     givenCost: request.cost ?? null,
     timeout: request.timeout ?? rule.timeout,
-    queuedAt: Date.now(),
+    queuedAt: queued.wall,
+    queuedAwake: queued.awake,
   };
   const parent = env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined;
   let turn: Turn;
@@ -106,13 +113,13 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   };
   const argv = limitedCommand(command, turn.capacity);
   const placed =
-    turn.outcome === "started" ? { id: turn.id, startedAt: turn.startedAt, job } : undefined;
+    turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
   const running = await begin(argv, environment, placed, queue);
   if (running === undefined) return 1;
   const result = await supervise(running, job.timeout, stopped, PATIENCE, say);
   const told = running.said?.();
   if (told) say(told);
-  const endedAt = Date.now();
+  const ended = clock.now();
   const peak = measured(result.peak);
   await record(say, async () => {
     const passed = hasPassed(result);
@@ -123,13 +130,13 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
         if (id !== undefined) store.remove(id);
         // Stopped on request, or lost from sight, a job has not shown what it needs.
         if (teaches(result) && peak !== null) store.saveRun(task, { peak, passed });
-        if (proven) store.savePass(content.key, Date.now());
+        if (proven) store.savePass(content.key, clock.now().wall);
         if (content && hasFailed(result)) store.forgetPass(content.key);
       }),
     );
   });
   if (turn.outcome === "started") {
-    remember(store, remembered(job, turn, result, endedAt), say);
+    remember(store, remembered(job, turn, result, ended), say);
   }
   return statusOf(result, queue, job.timeout, line);
 }
@@ -231,10 +238,10 @@ function statusOf(result: Supervised, queue: Queue, minutes: number, line: strin
 }
 
 export function remembered(
-  job: Pick<NewJob, "task" | "session" | "class" | "queuedAt">,
-  turn: Pick<Started, "lane" | "cost" | "startedAt">,
+  job: Pick<NewJob, "task" | "session" | "class" | "queuedAt" | "queuedAwake">,
+  turn: Pick<Started, "lane" | "cost" | "started">,
   result: Supervised,
-  endedAt: number,
+  ended: Reading,
 ): Remembered {
   return {
     task: job.task,
@@ -242,8 +249,8 @@ export function remembered(
     class: job.class,
     lane: turn.lane,
     outcome: outcomeOf(result),
-    waited: elapsed(job.queuedAt, turn.startedAt),
-    ran: elapsed(turn.startedAt, endedAt),
+    waited: spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, turn.started),
+    ran: spanBetween(turn.started, ended),
     peak: measured(result.peak),
     estimate: turn.cost,
   };

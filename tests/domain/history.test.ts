@@ -111,3 +111,20 @@ test("the usual run time is the median, and the estimate of runs that showed the
   expect(day.total.ran.median).toBe(300);
   expect(day.total.estimate.median).toBe(0.5);
 });
+
+test("rows with no awake time are counted, and are in none of the times", () => {
+  const day = summarize([
+    job({ waited: 10, ran: 100 }),
+    job({ waited: null, ran: null }),
+    job({ outcome: "kept", waited: null, ran: 5000 }),
+    job({ outcome: "kept", waited: 2, ran: 7 }),
+  ]);
+  expect(day.total).toMatchObject({
+    older: 2,
+    runs: 2,
+    kept: 2,
+    saved: 7,
+    waited: { median: 10, ninetieth: 10 },
+    ran: { median: 100 },
+  });
+});

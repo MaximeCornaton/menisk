@@ -42,7 +42,7 @@ describe("the threads of the live screen", () => {
         class: klass,
         outcome: "passed" as const,
         ran: 1000,
-        at: screen.view.now - at * 1000,
+        at: screen.view.now.wall - at * 1000,
       })),
     };
     const lines = shown([many]).split("\n");
@@ -75,9 +75,9 @@ describe("the threads of the live screen", () => {
   test("says a session waits for the person, with its time, only when the agent said so", () => {
     expect(shown([blog])).toContain("waits for you 4m 00s");
     expect(shown([{ ...blog, state: undefined }])).not.toContain("waits for you");
-    expect(shown([{ ...blog, state: { is: "working", since: screen.view.now } }])).not.toContain(
-      "waits for you",
-    );
+    expect(
+      shown([{ ...blog, state: { is: "working", since: screen.view.now.wall } }]),
+    ).not.toContain("waits for you");
   });
 
   test("below 100 columns the three parts are stacked, never cut", () => {

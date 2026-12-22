@@ -1,3 +1,4 @@
+import { clock } from "../adapters/clock.ts";
 import type { QueueStore } from "../adapters/queue-store.ts";
 import type { Release } from "../adapters/release.ts";
 import { isDue } from "../domain/update-check.ts";
@@ -18,7 +19,7 @@ export async function newerVersion(
   store: QueueStore,
   release: Release,
   current: string,
-  { ask, now = Date.now() }: { ask: boolean; now?: number },
+  { ask, now = clock.now().wall }: { ask: boolean; now?: number },
 ): Promise<string | undefined> {
   if (!store.hasQueue()) return undefined;
   const { last, claimed } = store.transaction(() => {

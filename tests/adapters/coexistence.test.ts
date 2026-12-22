@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import { taskOf } from "../../src/domain/task.ts";
+import { bothAt } from "../support.ts";
 import { OldMenisk } from "./queue-store-v1.ts";
 
 // The installed menisk is replaced one process at a time: dozens of the old one and the new one
@@ -32,6 +33,7 @@ const job = (task: string): NewJob => ({
   givenCost: null,
   timeout: 30,
   queuedAt: 10,
+  queuedAwake: 10,
 });
 
 const ended = (task: string) => ({
@@ -40,8 +42,8 @@ const ended = (task: string) => ({
   class: "tests",
   lane: "small" as const,
   outcome: "passed" as const,
-  waited: 5,
-  ran: 100,
+  waited: bothAt(5),
+  ran: bothAt(100),
   peak: 0.4,
   estimate: 0.5,
 });
@@ -79,7 +81,7 @@ test("a job queued by the old one is started and finished by the new one, and th
     "by new",
   ]);
   expect(old.waiting().map((one) => one.task)).toEqual(["by old", "by new"]);
-  fresh.transaction(() => fresh.start(byOld, 1, 20));
+  fresh.transaction(() => fresh.start(byOld, 1, bothAt(20)));
   old.start(byNew, 21);
   expect(old.running().map((one) => one.id)).toEqual([byOld, byNew]);
   expect(fresh.transaction(() => fresh.running().map((one) => one.id))).toEqual([byOld, byNew]);
@@ -177,7 +179,7 @@ test("the table of the containers is one the old one does not know, and it works
   const fresh = new QueueStore(path);
   const id = fresh.add(job("by new"));
   fresh.transaction(() => {
-    fresh.start(id, 1, 20);
+    fresh.start(id, 1, bothAt(20));
     fresh.holdContainer(id, held());
   });
   const old = new OldMenisk(path);
@@ -194,7 +196,7 @@ test("a job that the old one ended leaves a row that the new one forgets, and st
   const fresh = new QueueStore(path);
   const id = fresh.add(job("by new"));
   fresh.transaction(() => {
-    fresh.start(id, 1, 20);
+    fresh.start(id, 1, bothAt(20));
     fresh.holdContainer(id, held());
   });
   // An old menisk frees the place of a job whose wrapper died, as it did, and knows nothing of the row.
@@ -232,5 +234,51 @@ test("a run the old one writes has no kind: it stays its own, and teaches no com
   expect(fresh.transaction(() => fresh.past(task).own)).toHaveLength(2);
   expect(old.runs(task)).toHaveLength(2);
   old.close();
+  fresh.close();
+});
+
+const columnsOf = (table: string) => {
+  const db = new Database(path);
+  const names = db
+    .query<{ name: string }, [string]>("select name from pragma_table_info(?)")
+    .all(table)
+    .map(({ name }) => name);
+  db.close();
+  return names;
+};
+
+test("the awake columns are added to the file of an older menisk, which has none, and its jobs have no awake stamp", () => {
+  const old = new OldMenisk(path);
+  const byOld = old.queue("by old", 10);
+  old.start(byOld, 20);
+  const fresh = new QueueStore(path);
+  expect(fresh.running()).toMatchObject([{ id: byOld, queuedAwake: null, startedAwake: null }]);
+  expect(columnsOf("job")).toEqual(expect.arrayContaining(["queued_awake", "started_awake"]));
+  expect(columnsOf("job_stop")).toContain("term_awake");
+  // The older one goes on, with the columns it does not know in the table.
+  const again = old.queue("again", 30);
+  expect(old.waiting().map((one) => one.id)).toEqual([again]);
+  old.close();
+  fresh.close();
+});
+
+test("a history of an older menisk has no awake time: it is read as unknown, and a write completes it", () => {
+  const before = new Database(path);
+  before.run(`create table history (
+    id integer primary key autoincrement, at integer not null, task text not null,
+    class text not null, lane text not null, outcome text not null,
+    waited integer not null, ran integer, peak real, estimate real not null) strict`);
+  before.run(
+    "insert into history (at, task, class, lane, outcome, waited, ran, estimate) values (1, 't', 'c', 'small', 'passed', 7, 9, 1)",
+  );
+  before.close();
+  const fresh = new QueueStore(path);
+  expect(fresh.finishedSince(0)).toMatchObject([{ waited: null, ran: null }]);
+  fresh.transaction(() => fresh.remember(ended("new task"), 2));
+  expect(columnsOf("history")).toEqual(expect.arrayContaining(["waited_awake", "ran_awake"]));
+  expect(fresh.finishedSince(0)).toMatchObject([
+    { waited: null, ran: null },
+    { waited: 5, ran: 100 },
+  ]);
   fresh.close();
 });

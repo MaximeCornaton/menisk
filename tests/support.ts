@@ -11,6 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
+import { type Clock, clock } from "../src/adapters/clock.ts";
+import type { Reading } from "../src/domain/awake.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
 import { present } from "../src/domain/present.ts";
@@ -22,8 +24,37 @@ export const GONE_RUN = { pid: 2_147_483_000, born: "not any process" };
 /** The command of a job whose run is `GONE_RUN`: no process has it either. */
 export const GONE_COMMAND = { pid: GONE_RUN.pid + 1, born: "not any command" };
 
+/** A reading or a span of `ms` on both clocks: while a machine is awake, they run alike. */
+export const bothAt = (ms: number): Reading => ({ wall: ms, awake: ms });
+
+/** A clock that moves only when told: the machine runs (both clocks) or sleeps (only the calendar). */
+export interface TestClock extends Clock {
+  run(ms: number): void;
+  sleep(ms: number): void;
+}
+
+export function testClock(from: Reading = bothAt(1_000_000)): TestClock {
+  let reading = { ...from };
+  return {
+    unread: undefined,
+    now: () => ({ ...reading }),
+    run(ms) {
+      reading = { wall: reading.wall + ms, awake: reading.awake + ms };
+    },
+    sleep(ms) {
+      reading = { wall: reading.wall + ms, awake: reading.awake };
+    },
+  };
+}
+
+/** The reading `ago` milliseconds before another: while a machine is awake, the two clocks run alike. */
+export const readingAgo = (ago: number, from: Reading = clock.now()): Reading => ({
+  wall: from.wall - ago,
+  awake: from.awake - ago,
+});
+
 /** A job of `LEFT_LIMIT_MINUTES` whose run is `GONE_RUN`, started `startedAgo` milliseconds before `now`. */
-export const leftJob = (startedAgo: number, now = Date.now()) => ({
+export const leftJob = (startedAgo: number, now: Reading = clock.now()) => ({
   ...GONE_RUN,
   session: 1,
   class: "tests",
@@ -35,7 +66,8 @@ export const leftJob = (startedAgo: number, now = Date.now()) => ({
   defaultCost: 1,
   givenCost: null,
   timeout: LEFT_LIMIT_MINUTES,
-  queuedAt: now - startedAgo,
+  queuedAt: now.wall - startedAgo,
+  queuedAwake: now.awake - startedAgo,
 });
 
 /** The limit, in minutes, of the jobs that tests leave behind. */

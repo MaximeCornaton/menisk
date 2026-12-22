@@ -23,7 +23,7 @@ import {
 } from "../../src/adapters/queue-store.ts";
 import { type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { taskOf } from "../../src/domain/task.ts";
-import { WAIT_SLACK } from "../support.ts";
+import { bothAt, WAIT_SLACK } from "../support.ts";
 import { leaveHotJournal } from "./hot-journal.ts";
 import { OldMenisk, SCHEMA_V1 } from "./queue-store-v1.ts";
 
@@ -51,6 +51,7 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
   givenCost: null,
   timeout: 30,
   queuedAt: 10,
+  queuedAwake: 10,
   ...given,
 });
 
@@ -58,11 +59,18 @@ describe("jobs", () => {
   test("a job waits, runs, then leaves", () => {
     const id = store.add(job({ priority: true }));
     expect(store.waiting()).toEqual([
-      { ...job({ priority: true }), id, startedAt: null, command: null, container: null },
+      {
+        ...job({ priority: true }),
+        id,
+        startedAt: null,
+        startedAwake: null,
+        command: null,
+        container: null,
+      },
     ]);
     expect(store.running()).toEqual([]);
 
-    store.start(id, 3, 20);
+    store.start(id, 3, bothAt(20));
     expect(store.waiting()).toEqual([]);
     expect(store.running()).toMatchObject([{ id, cost: 3, startedAt: 20, priority: true }]);
     store.holdFor(id, { pid: 2, born: "later" });
@@ -74,7 +82,7 @@ describe("jobs", () => {
 
   test("a session is served lane by lane, and stays so when its job has left", () => {
     const first = store.add(job());
-    store.start(first, 4, 20);
+    store.start(first, 4, bothAt(20));
     store.serve("large", 100, 20);
     store.remove(first);
     expect(store.servedAt("large", 100)).toBe(20);
@@ -307,8 +315,8 @@ describe("history", () => {
     class: "tests",
     lane: "small",
     outcome: "passed",
-    waited: 5,
-    ran: 100,
+    waited: bothAt(5),
+    ran: bothAt(100),
     peak: 0.4,
     estimate: 0.5,
     ...given,
@@ -345,11 +353,11 @@ describe("history", () => {
   });
 
   test("tells what a session ended lately: newest first, as many as asked, what was run only", () => {
-    store.remember(ended({ class: "a", ran: 1 }), 1000);
+    store.remember(ended({ class: "a", ran: bothAt(1) }), 1000);
     store.remember(ended({ class: "b", outcome: "kept", ran: null, peak: null }), 2000);
-    store.remember(ended({ class: "c", outcome: "failed", ran: 3 }), 3000);
-    store.remember(ended({ class: "d", session: 8, ran: 4 }), 4000);
-    store.remember(ended({ class: "e", ran: 5 }), 5000);
+    store.remember(ended({ class: "c", outcome: "failed", ran: bothAt(3) }), 3000);
+    store.remember(ended({ class: "d", session: 8, ran: bothAt(4) }), 4000);
+    store.remember(ended({ class: "e", ran: bothAt(5) }), 5000);
     const steps = store.finishedSteps(0, 2);
     expect(steps.get(100)?.map((one) => one.class)).toEqual(["e", "c"]);
     expect(steps.get(8)).toEqual([{ class: "d", outcome: "passed", ran: 4, at: 4000 }]);
@@ -393,9 +401,10 @@ describe("history", () => {
       return store.finishedSince(0).at(-1)?.ran;
     };
     expect(kept()).toBeNull();
-    for (const ran of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1000]) store.remember(ended({ ran }), 1);
-    store.remember(ended({ outcome: "failed", ran: 99_999 }), 1);
-    store.remember(ended({ task: "other", ran: 99_999 }), 1);
+    for (const ran of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1000])
+      store.remember(ended({ ran: bothAt(ran) }), 1);
+    store.remember(ended({ outcome: "failed", ran: bothAt(99_999) }), 1);
+    store.remember(ended({ task: "other", ran: bothAt(99_999) }), 1);
     expect(kept()).toBe(6);
   });
 
@@ -416,7 +425,7 @@ describe("the container of a job", () => {
 
   test("is kept with the job, and ends with it", () => {
     const id = store.add(job());
-    store.start(id, 1, 20);
+    store.start(id, 1, bothAt(20));
     store.holdContainer(id, held());
     expect(store.jobs()[0]?.container).toEqual({ kind: "session", id: 7, born: "then" });
     expect(store.containers()).toHaveLength(1);
@@ -462,7 +471,7 @@ describe("a store that only reads", () => {
     const file = join(folder, "queue.db");
     const writer = new QueueStore(file);
     const id = writer.add(job());
-    writer.start(id, 3, 20);
+    writer.start(id, 3, bothAt(20));
     writer.remember(
       {
         task: "run tests here",
@@ -470,8 +479,8 @@ describe("a store that only reads", () => {
         class: "tests",
         lane: "small",
         outcome: "passed",
-        waited: 1,
-        ran: 9,
+        waited: bothAt(1),
+        ran: bothAt(9),
         peak: 0.4,
         estimate: 0.5,
       },
@@ -723,5 +732,33 @@ describe("a queue that a program died in the middle of writing", () => {
     } finally {
       holder.close();
     }
+  });
+});
+
+describe("a stop that waits on the awake clock", () => {
+  const GRACE = 10;
+  const id = () => store.add(job());
+
+  test("a sleep of the machine between TERM and KILL gives the command no extra time, nor takes it", () => {
+    const stopping = id();
+    expect(store.claimStop(stopping, { wall: 1_000, awake: 5_000 }, GRACE)).toBe("term");
+    // The calendar says an hour passed, the machine ran 5 ms.
+    expect(store.claimStop(stopping, { wall: 3_601_000, awake: 5_005 }, GRACE)).toBeUndefined();
+    expect(store.claimStop(stopping, { wall: 3_601_010, awake: 5_010 }, GRACE)).toBe("kill");
+    expect(store.claimStop(stopping, { wall: 9_999_999, awake: 9_999_999 }, GRACE)).toBeUndefined();
+  });
+
+  test("a TERM that an older menisk gave, with no awake stamp, is followed by KILL at once", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const path = join(folder, "queue.db");
+    const filed = new QueueStore(path);
+    const stopping = filed.add(job());
+    filed.claimStop(stopping, { wall: 1_000, awake: 5_000 }, GRACE);
+    const db = new Database(path);
+    db.run("update job_stop set term_awake = null");
+    db.close();
+    expect(filed.claimStop(stopping, { wall: 1_001, awake: 5_001 }, GRACE)).toBe("kill");
+    filed.close();
+    rmSync(folder, { recursive: true });
   });
 });

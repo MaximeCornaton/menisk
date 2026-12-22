@@ -628,7 +628,7 @@ export const architecture: Doc = {
             },
             {
               term: "Veille",
-              text: "La veille du Mac compte dans les attentes et les durées de `menisk history` ; seule la limite de temps la laisse de côté.",
+              text: "Les attentes et les durées de `menisk history` laissent de côté la veille de la machine, comme la limite de temps. Avant cette version elles la comptaient : une ligne sans durée d'éveil est comptée dans `menisk history` mais n'est dans aucune de ses durées, et `menisk history` dit combien il y en a.",
             },
           ],
         },

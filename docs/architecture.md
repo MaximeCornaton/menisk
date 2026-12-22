@@ -104,7 +104,7 @@ A command goes through six steps. The rest of this section is the detail of each
   of both, and a row whose two processes have ended is dropped in the same transaction as the decision. So
   a wrapper killed outright does not free the memory its command still uses.
 - A place always ends (`src/domain/end-of-place.ts`). While the wrapper lives, its own timer rules, which
-  does not count the sleep of the Mac: at the limit it stops the command, TERM then KILL, waits 30 seconds at
+  counts the time the machine is awake and not the sleep of the Mac: at the limit it stops the command, TERM then KILL, waits 30 seconds at
   most for the end, and leaves. A command run from a terminal has no container (see below): once its wrapper
   is gone, the next `menisk run` (every run sweeps on arrival), or `menisk status`, stops the process tree of the command when
   the limit has passed on the clock. A command in a container is never stopped by a sweep: see "A job
@@ -124,6 +124,20 @@ A command goes through six steps. The rest of this section is the detail of each
   Rows older than 7 days are deleted by the insert of the next one. The session of each row (the Claude Code
   or Codex process) is in `history_session`, a table of its own, so that the waits
   and costs of sessions can be told apart; no decision reads it.
+- Time has one facade, `adapters/clock.ts`: a reading is `{wall, awake}`. `wall` is the calendar and places an
+  event or orders events; `awake` is the milliseconds the machine has run since it started, which stop while it
+  sleeps, and it tells every duration (limits, waits, grace of a stop, run times). The awake clock is
+  `clock_gettime_nsec_np(CLOCK_UPTIME_RAW)` on macOS and `clock_gettime(CLOCK_MONOTONIC)` on Linux, through
+  `bun:ffi`, chosen by `adapters/awake.ts` (a second chooser of the system next to `adapters/system.ts`, since the
+  code that starts a job waits on this clock and `system.ts` is loaded by that code). It reads nothing when it is
+  loaded: the hook loads it and never reads it. A Linux that cannot read it falls back to the calendar for both
+  parts, `menisk run` says so once, and nothing fails. `within` waits on the awake clock and arms its timer again
+  for what is left, so it holds whatever clock the runtime timer counts. `queue.db` gains the nullable columns
+  `job.queued_awake`, `job.started_awake`, `job_stop.term_awake`, `history.waited_awake` and `history.ran_awake`,
+  added by `QUEUE_SCHEMA` and by the first write of a history. A row an older menisk wrote has none: the rules
+  read a missing stamp as an unknown time, and in doubt (`hasLasted` in `domain/awake.ts`) the place is freed,
+  the status shows no time, and the history leaves the row out of its times. `tests/architecture.test.ts` keeps
+  every read of time in `clock.ts` and every raw timer in the files that pause or sample.
 - The history is written in a transaction of its own, after the one that decides or ends a job, and its table is
   created there. What decides, frees a place, teaches an estimate or keeps a pass never depends on it: on a full
   disk the queue says it has not recorded the job, and the command, its estimate and its pass are as without a
@@ -393,7 +407,7 @@ of `System`).
   the TERM and that ignores TERM is not found by the KILL step of a later sweep.
 - `pkill -9 menisk` kills the wrapper and the guard together: the command lives on, its place is held until its limit
   plus 30 seconds, then the next sweep stops what is left of the job and frees the place.
-- The sleep of the Mac counts in the waits and run times of `menisk history`; only the time limit leaves it out.
+- The waits and run times of `menisk history` leave out the sleep of the machine, like the time limit. Before this version they counted it: a row without awake times is counted in `menisk history` but is in none of its times, and `menisk history` says how many there are.
 - The history of a job that died with its wrapper, or was freed after its time limit by another process, is not
   written: only the process that ended a job knows how it ended.
 

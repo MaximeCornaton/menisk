@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { isObject, parseJson } from "../../domain/json.ts";
 import { system } from "../system.ts";
+import { within } from "../within.ts";
 import type { Agent, SessionFacts } from "./agent.ts";
 import { answerPreToolUse, askPreToolUse } from "./pre-tool-use.ts";
 import { preToolUseShape } from "./pre-tool-use-shape.ts";
@@ -23,9 +24,11 @@ async function startedAccordingToPs(pid: number): Promise<string | undefined> {
       stdout: "pipe",
       stderr: "ignore",
     });
-    const timer = setTimeout(() => child.kill(), ASK_PS);
-    const out = await new Response(child.stdout).text();
-    clearTimeout(timer);
+    const out = await within(ASK_PS, new Response(child.stdout).text());
+    if (out === undefined) {
+      child.kill();
+      return undefined;
+    }
     return out.replaceAll(/\s+/g, " ").trim() || undefined;
   } catch {
     return undefined;

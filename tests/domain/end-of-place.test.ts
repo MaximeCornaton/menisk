@@ -6,8 +6,8 @@ import {
   isLeftBehind,
 } from "../../src/domain/end-of-place.ts";
 
-/** Started at 0 with a limit of one minute. */
-const JOB = { startedAt: 0, timeout: 1 };
+/** Started at 0 with a limit of one minute, on both clocks. */
+const JOB = { startedAt: 0, startedAwake: 0, timeout: 1 };
 const BOTH = { wrapper: true, command: true };
 const WRAPPER = { wrapper: true, command: false };
 const COMMAND = { wrapper: false, command: true };
@@ -29,8 +29,26 @@ describe("the end of a place", () => {
   });
 
   test("a job that waits has no limit yet", () => {
-    const waiting = { startedAt: null, timeout: 1 };
+    const waiting = { startedAt: null, startedAwake: null, timeout: 1 };
     expect([isFree(waiting, WRAPPER, DAYS), isFree(waiting, NONE, 0)]).toEqual([false, true]);
+  });
+});
+
+describe("a job that an older menisk started has no awake stamp", () => {
+  // In doubt the place is freed: the one rule of `hasLasted`, read by every judgement of a sweep, whatever the time.
+  const UNKNOWN = { startedAt: 0, startedAwake: null, timeout: 1 };
+  const HELD = { wrapper: false, command: false, members: true };
+
+  test.each([
+    ["is left behind", () => isLeftBehind(UNKNOWN, { ...COMMAND }, 1)],
+    ["has its place freed", () => isFree(UNKNOWN, COMMAND, 1)],
+    ["has its container stopped", () => isAbandoned(UNKNOWN, HELD, 1)],
+  ])("%s at once", (_, judged) => {
+    expect(judged()).toBe(true);
+  });
+
+  test("but one with a wrapper that lives keeps its place", () => {
+    expect(isFree(UNKNOWN, WRAPPER, DAYS)).toBe(false);
   });
 });
 

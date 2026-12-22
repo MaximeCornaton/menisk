@@ -1,3 +1,4 @@
+import { clock } from "./clock.ts";
 import type { NoAnswer } from "./no-answer.ts";
 
 /** Milliseconds between two looks while a stop waits for what it asked to end. */
@@ -17,13 +18,13 @@ export interface Steps<Held> {
 
 /**
  * The one stop: asks all of it to end once, looks again every `LOOK_EVERY` ms until nothing is left or `grace` ms
- * are over, then forces what the last look finds. It is the only code that waits for a job to end.
+ * of awake time are over, then forces what the last look finds. It is the only code that waits for a job to end.
  */
 export async function climb<Held>(steps: Steps<Held>, grace: number): Promise<void> {
   const left = steps.left ?? ((held: readonly Held[]) => held.length > 0);
   steps.ask(steps.look());
-  const deadline = Date.now() + grace;
-  while (Date.now() < deadline && left(steps.look())) await Bun.sleep(LOOK_EVERY);
+  const deadline = clock.now().awake + grace;
+  while (clock.now().awake < deadline && left(steps.look())) await Bun.sleep(LOOK_EVERY);
   steps.force(steps.look());
 }
 

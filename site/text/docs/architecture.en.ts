@@ -625,7 +625,7 @@ export const architecture: Doc = {
             },
             {
               term: "Sleep",
-              text: "The sleep of the Mac counts in the waits and run times of `menisk history`; only the time limit leaves it out.",
+              text: "The waits and run times of `menisk history` leave out the sleep of the machine, like the time limit. Before this version they counted it: a row without awake times is counted in `menisk history` but is in none of its times, and `menisk history` says how many there are.",
             },
           ],
         },

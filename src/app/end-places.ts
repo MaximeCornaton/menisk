@@ -1,3 +1,4 @@
+import { clock } from "../adapters/clock.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { membersOf, startTimes, stopMembers, stopTree } from "../adapters/processes.ts";
 import type { QueueStore, StoredJob } from "../adapters/queue-store.ts";
@@ -34,7 +35,7 @@ export async function settle(store: QueueStore): Promise<Held> {
  */
 export async function stopLeftBehind(store: QueueStore, { grace } = PATIENCE): Promise<void> {
   const jobs = store.transaction(() => followed(store));
-  const left = judged(jobs, new Map(), Date.now()).filter(({ leftBehind }) => leftBehind);
+  const left = judged(jobs, new Map(), clock.now().awake).filter(({ leftBehind }) => leftBehind);
   await Promise.all(left.map(({ job }) => job.command && stopTree(job.command, grace)));
 }
 
@@ -65,8 +66,8 @@ export function watchContainers(
 ): Held {
   const jobs = store.transaction(() => followed(store));
   const held = holdingsOf(jobs, members);
-  const now = Date.now();
-  for (const { job } of judged(jobs, held, now).filter(({ abandoned }) => abandoned)) {
+  const now = clock.now();
+  for (const { job } of judged(jobs, held, now.awake).filter(({ abandoned }) => abandoned)) {
     if (!job.container) continue;
     // One sweeper acts on each step, and none waits: TERM now, KILL at a later sweep once the grace passed.
     const step = store.transaction(() => store.claimStop(job.id, now, grace));
@@ -78,27 +79,31 @@ export function watchContainers(
 type Followed = { job: StoredJob; alive: Alive };
 
 /**
- * Each job with what the rules of a sweep say of it at `now`: the one place where `isFree`, `isLeftBehind` and
+ * Each job with what the rules of a sweep say of it at an awake reading: the one place where `isFree`, `isLeftBehind` and
  * `isAbandoned` are applied, for the sweep and for who only looks. An abandoned container is one whose members
  * were read: one that could not be read is never judged.
  */
-function judged(jobs: Followed[], held: Held, now: number) {
+function judged(jobs: Followed[], held: Held, awake: number) {
   return jobs.map(({ job, alive }) => {
     const seen = { ...alive, members: job.container ? held.get(job.id) !== "empty" : undefined };
     return {
       job,
       alive: isAlive(seen),
-      free: isFree(job, seen, now),
-      leftBehind: isLeftBehind(job, seen, now),
-      abandoned: held.get(job.id) === "holds" && isAbandoned(job, seen, now),
+      free: isFree(job, seen, awake),
+      leftBehind: isLeftBehind(job, seen, awake),
+      abandoned: held.get(job.id) === "holds" && isAbandoned(job, seen, awake),
       unread: held.get(job.id) === "unread",
     };
   });
 }
 
-/** The jobs whose place has ended, by id, at `now`. Reads only. */
-export function endedAt(store: QueueStore, held: Held = new Map(), now = Date.now()): Set<number> {
-  return placesIn(followed(store), held, now).ended;
+/** The jobs whose place has ended, by id, at an awake reading. Reads only. */
+export function endedAt(
+  store: QueueStore,
+  held: Held = new Map(),
+  awake = clock.now().awake,
+): Set<number> {
+  return placesIn(followed(store), held, awake).ended;
 }
 
 /**
@@ -108,10 +113,10 @@ export function endedAt(store: QueueStore, held: Held = new Map(), now = Date.no
 export function placesSeen(
   store: QueueStore,
   members: typeof membersOf = membersOf,
-  now = Date.now(),
+  awake = clock.now().awake,
 ): Places {
   const jobs = followed(store);
-  return placesIn(jobs, holdingsOf(jobs, members), now);
+  return placesIn(jobs, holdingsOf(jobs, members), awake);
 }
 
 /**
@@ -120,8 +125,8 @@ export function placesSeen(
  */
 type Places = { ended: Set<number>; alive: Set<number>; stranded: Map<number, Stranded> };
 
-function placesIn(followed: Followed[], held: Held, now: number): Places {
-  const jobs = judged(followed, held, now);
+function placesIn(followed: Followed[], held: Held, awake: number): Places {
+  const jobs = judged(followed, held, awake);
   const idsWhere = (test: (one: (typeof jobs)[number]) => boolean) =>
     new Set(jobs.filter(test).map(({ job }) => job.id));
   return {
