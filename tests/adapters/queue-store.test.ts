@@ -19,6 +19,7 @@ import {
   type Remembered,
   readRuns,
 } from "../../src/adapters/queue-store.ts";
+import { SCHEMA_V1 } from "./queue-store-v1.ts";
 
 let store: QueueStore;
 beforeEach(() => {
@@ -372,6 +373,62 @@ describe("a store that only reads", () => {
     writer.close();
     expect(reader.transaction(() => reader.waiting()).map((one) => one.id)).toEqual([id]);
     reader.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a store that does not create is an empty queue where none lies: what it writes is lost, and nothing is made", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const unmade = new QueueStore(file, { create: false });
+    unmade.upgrade();
+    unmade.transaction(() => unmade.saveUpdateCheck(1, "9.9.9"));
+    expect(unmade.transaction(() => unmade.updateCheck())).toEqual({ askedAt: 1, latest: "9.9.9" });
+    expect(existsSync(file)).toBe(false);
+    unmade.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a store that stood in for no queue reads the queue a run makes meanwhile, and does not call it lost", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const unmade = new QueueStore(file, { create: false });
+    unmade.upgrade();
+    const writer = new QueueStore(file);
+    const id = writer.add(job());
+    writer.close();
+    expect(unmade.transaction(() => unmade.jobs()).map((one) => one.id)).toEqual([id]);
+    unmade.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a store that opened a file still says it is lost when that file is deleted", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const made = new QueueStore(file);
+    made.upgrade();
+    made.close();
+    const opened = new QueueStore(file, { create: false });
+    opened.upgrade();
+    rmSync(file);
+    expect(() => opened.transaction(() => opened.jobs())).toThrow(NoAnswer);
+    opened.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a store that does not create brings a queue that is there to the current schema, once", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const old = new Database(file, { strict: true });
+    old.run(SCHEMA_V1);
+    old.close();
+    const upgraded = new QueueStore(file, { create: false });
+    upgraded.upgrade();
+    upgraded.close();
+    const db = new Database(file, { readonly: true });
+    expect(
+      db.query("select name from sqlite_master where name = 'job_container'").all(),
+    ).toHaveLength(1);
+    db.close();
     rmSync(folder, { recursive: true });
   });
 

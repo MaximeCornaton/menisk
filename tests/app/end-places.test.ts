@@ -251,10 +251,12 @@ describe("a job with a container", () => {
     const unread = () => {
       throw new NoAnswer("not told");
     };
-    const seen = (members: typeof holds) => seenView(store, members).stranded;
-    expect([...seen(holds).values()]).toEqual(["abandoned"]);
-    expect(seen(unread).size).toBe(0);
-    expect(seen(() => []).size).toBe(0);
+    const seen = (members: typeof holds) => seenView(store, members).running;
+    expect(seen(holds).map((job) => [job.stranded, job.counted])).toEqual([["abandoned", false]]);
+    expect(seen(unread).map((job) => [job.stranded, job.counted])).toEqual([
+      ["cannot be read", false],
+    ]);
+    expect(seen(() => [])).toEqual([]);
     expect(store.jobs().map((one) => one.id)).toEqual([id]);
   });
 });

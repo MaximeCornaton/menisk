@@ -1,7 +1,15 @@
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { membersOf, startTimes, stopMembers, stopTree } from "../adapters/processes.ts";
 import type { QueueStore, StoredJob } from "../adapters/queue-store.ts";
-import { type Alive, isAbandoned, isFree, isLeftBehind, PATIENCE } from "../domain/end-of-place.ts";
+import {
+  type Alive,
+  isAbandoned,
+  isAlive,
+  isFree,
+  isLeftBehind,
+  PATIENCE,
+  type Stranded,
+} from "../domain/end-of-place.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 
 /** What a container whose watchers are gone holds: members, none, or it could not be read (which holds as much). */
@@ -79,19 +87,18 @@ function judged(jobs: Followed[], held: Held, now: number) {
     const seen = { ...alive, members: job.container ? held.get(job.id) !== "empty" : undefined };
     return {
       job,
+      alive: isAlive(seen),
       free: isFree(job, seen, now),
       leftBehind: isLeftBehind(job, seen, now),
       abandoned: held.get(job.id) === "holds" && isAbandoned(job, seen, now),
+      unread: held.get(job.id) === "unread",
     };
   });
 }
 
-/**
- * The jobs whose place has ended, those left behind (a command that outlived its limit and its `menisk run`)
- * and those abandoned (a container nobody watches that outlived its limit), by id, at `now`. Reads only.
- */
-export function placesAt(store: QueueStore, held: Held = new Map(), now = Date.now()): Places {
-  return placesIn(followed(store), held, now);
+/** The jobs whose place has ended, by id, at `now`. Reads only. */
+export function endedAt(store: QueueStore, held: Held = new Map(), now = Date.now()): Set<number> {
+  return placesIn(followed(store), held, now).ended;
 }
 
 /**
@@ -107,7 +114,11 @@ export function placesSeen(
   return placesIn(jobs, holdingsOf(jobs, members), now);
 }
 
-type Places = { ended: Set<number>; leftBehind: Set<number>; abandoned: Set<number> };
+/**
+ * What a look at the jobs finds, by id. `ended`: the place is free (admission does not count the job). `alive`:
+ * something of the job lives, so a view shows it, counted or not. `stranded`: the one word for a job nobody watches.
+ */
+type Places = { ended: Set<number>; alive: Set<number>; stranded: Map<number, Stranded> };
 
 function placesIn(followed: Followed[], held: Held, now: number): Places {
   const jobs = judged(followed, held, now);
@@ -115,14 +126,24 @@ function placesIn(followed: Followed[], held: Held, now: number): Places {
     new Set(jobs.filter(test).map(({ job }) => job.id));
   return {
     ended: idsWhere((one) => one.free),
-    leftBehind: idsWhere((one) => one.leftBehind),
-    abandoned: idsWhere((one) => one.abandoned),
+    alive: idsWhere((one) => one.alive),
+    stranded: new Map(
+      jobs.flatMap(({ job, leftBehind, abandoned, unread }): [number, Stranded][] =>
+        leftBehind
+          ? [[job.id, "left behind"]]
+          : abandoned
+            ? [[job.id, "abandoned"]]
+            : unread
+              ? [[job.id, "cannot be read"]]
+              : [],
+      ),
+    ),
   };
 }
 
 /** Frees the places that have ended, in the transaction that gives them to others. */
 export function freePlaces(store: QueueStore, held: Held = new Map()): void {
-  for (const id of placesAt(store, held).ended) store.remove(id);
+  for (const id of endedAt(store, held)) store.remove(id);
   store.forgetOrphanContainers();
 }
 

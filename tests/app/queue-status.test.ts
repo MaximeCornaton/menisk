@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { identityOf } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { memoryShares, seenView } from "../../src/app/queue-status.ts";
+import { leftJob, OVER_ITS_LIMIT_AGO, PLACE_FREED_AGO } from "../support.ts";
 
 let store: QueueStore;
 beforeEach(() => {
@@ -41,40 +42,39 @@ test("no duration is ever negative, whatever another process wrote or the clock 
   }
 });
 
-const FOREIGN = "not any process";
-const left = (startedAgo: number) => {
+const left = (startedAgo: number, commandLives = true) => {
   const now = Date.now();
-  const id = store.add({
-    pid: 2_147_483_000,
-    born: FOREIGN,
-    session: 1,
-    class: "tests",
-    task: "left",
-    line: "sleep 99",
-    folder: "/",
-    content: null,
-    priority: false,
-    defaultCost: 1,
-    givenCost: null,
-    timeout: 1,
-    queuedAt: now - startedAgo,
-  });
+  const id = store.add(leftJob(startedAgo, now));
   store.start(id, 1, now - startedAgo);
-  if (own) store.holdFor(id, own);
+  if (own && commandLives) store.holdFor(id, own);
   return id;
 };
 
 test("a command that outlived its limit and its run is shown as left behind, and nothing is stopped or freed", () => {
-  const id = left(70_000);
+  const id = left(OVER_ITS_LIMIT_AGO);
   const view = seenView(store);
-  expect([...view.stranded.values()]).toEqual(["left behind"]);
+  expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["left behind", true]]);
   expect(view.status.lanes.flatMap((lane) => lane.running)).toHaveLength(1);
+  expect(store.jobs().map((one) => one.id)).toEqual([id]);
+});
+
+test("a command that lives on after its place was freed is shown, not counted, with what it holds", () => {
+  const id = left(PLACE_FREED_AGO);
+  const view = seenView(store);
+  expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["left behind", false]]);
+  expect(view.status.lanes.flatMap((lane) => lane.running)).toEqual([]);
+  expect(store.jobs().map((one) => one.id)).toEqual([id]);
+});
+
+test("a job that ended, whose command and run are gone, is not shown", () => {
+  const id = left(PLACE_FREED_AGO, false);
+  expect(seenView(store).running).toEqual([]);
   expect(store.jobs().map((one) => one.id)).toEqual([id]);
 });
 
 test("a job still inside its limit is not left behind", () => {
   left(10_000);
-  expect(seenView(store).stranded.size).toBe(0);
+  expect(seenView(store).running.map((job) => job.stranded)).toEqual([null]);
 });
 
 test("one reading is one transaction, and its steps and its clock are those of the same moment", () => {

@@ -7,6 +7,7 @@ import type {
   StoredJob,
   StoredRunningJob,
 } from "../adapters/queue-store.ts";
+import type { Stranded } from "../domain/end-of-place.ts";
 import { elapsed } from "../domain/history.ts";
 import type { Capacity, Hardware } from "../domain/machine.ts";
 import type { Process } from "../domain/processes.ts";
@@ -64,15 +65,23 @@ export interface QueueView {
   reasons: ReadonlyMap<number, WaitReason>;
 }
 
-/** A running job nobody watches: its command outlived its limit and its `menisk run`, or its container outlived both. */
-export type Stranded = "left behind" | "abandoned";
+/** A running job as the screen shows it: one that lives, whether admission counts it or not. */
+export interface SeenRunning extends RunningJobStatus {
+  lane: Lane;
+  /** False when its place is free (it outlived its limit and the last wait) but something of it lives: it is shown, not counted. */
+  counted: boolean;
+  /** Why nobody watches it; the next sweep stops it, or asks again for what it could not read. */
+  stranded: Stranded | null;
+}
 
-/** What a screen that refreshes reads in one transaction, so that every part of it is true at the same `now`. */
+/**
+ * What a screen that refreshes reads in one transaction, so that every part of it is true at the same `now`.
+ * `status` is what admission counts (the lanes, the reasons, the bar); `running` is what lives.
+ */
 export interface SeenView extends QueueView {
   /** Epoch milliseconds: the one clock of this reading. */
   now: number;
-  /** The pids of the jobs that run on after their `menisk run`, past their limit: the next sweep stops them. */
-  stranded: ReadonlyMap<number, Stranded>;
+  running: SeenRunning[];
   /** By session, what its jobs ended since `STEPS.within`, newest first. */
   finished: ReadonlyMap<number, readonly FinishedStep[]>;
 }
@@ -100,34 +109,44 @@ export async function settledView(store: QueueStore): Promise<QueueView> {
 
 /**
  * The same facts for a screen that refreshes all the time: it decides nothing and writes nothing. It stops
- * and frees no place, and leaves out the jobs whose processes have ended, which the next sweep frees. A
- * job left behind or abandoned shows as it is until that sweep (the containers nobody watches are read for that). One transaction and one clock for all of it.
+ * and frees no place. It shows every job of which something lives and counts, for the lanes, the reasons and
+ * the bar, what admission counts: a job whose place is free but whose command or container lives is shown, not
+ * counted, until a sweep ends it (the containers nobody watches are read for that). One transaction and one clock
+ * for all of it.
  */
 export function seenView(store: QueueStore, members: typeof membersOf = membersOf): SeenView {
   const hardware = readHardware();
   const machine = readMachine(hardware);
   const state = store.transaction(() => {
     const now = Date.now();
-    const { ended, leftBehind, abandoned } = placesSeen(store, members, now);
+    const { ended, alive, stranded } = placesSeen(store, members, now);
     const all = queueState(store, machine.capacity);
     return {
       now,
       waiting: all.waiting.filter((job) => !ended.has(job.id)),
       running: all.running.filter((job) => !ended.has(job.id)),
-      stranded: new Map(
-        all.running.flatMap((job): [number, Stranded][] =>
-          leftBehind.has(job.id)
-            ? [[job.pid, "left behind"]]
-            : abandoned.has(job.id)
-              ? [[job.pid, "abandoned"]]
-              : [],
-        ),
-      ),
+      uncounted: all.running.filter((job) => ended.has(job.id) && alive.has(job.id)),
+      stranded,
       finished: store.finishedSteps(now - STEPS.within, STEPS.most),
     };
   });
-  const { stranded, finished, now } = state;
-  return { ...viewOf(state, machine, hardware, measuredBy()), now, stranded, finished };
+  const { now, finished, stranded } = state;
+  // What each job holds is read once, for the lanes and for the list of what lives.
+  const measure = measuredBy();
+  const held = new Map([...state.running, ...state.uncounted].map((job) => [job.id, measure(job)]));
+  const used = (job: StoredRunningJob) => held.get(job.id) ?? null;
+  const shown = (counted: boolean) => (job: QueueState["running"][number]) => ({
+    ...runningOf(job, now, used(job)),
+    lane: job.lane,
+    counted,
+    stranded: stranded.get(job.id) ?? null,
+  });
+  return {
+    ...viewOf(state, machine, hardware, used),
+    now,
+    running: [...state.running.map(shown(true)), ...state.uncounted.map(shown(false))],
+    finished,
+  };
 }
 
 /**
@@ -144,16 +163,17 @@ export function viewOf(
   const { waiting, running, now } = state;
   const lanes = LANES.map((lane) => ({
     lane,
-    running: inLane(running, lane).map((job) => ({
-      ...statusOf(job, job.startedAt, job.cost),
-      ran: elapsed(job.startedAt, now),
-      used: used(job),
-    })),
+    running: inLane(running, lane).map((job) => runningOf(job, now, used(job))),
     waiting: inOrder(inLane(waiting, lane)).map((job) => statusOf(job, now, job.cost)),
   }));
   const { blocked } = serve(waiting, running, { capacity, pressure });
   const reasons = new Map([...blocked.values()].map(({ job, reason }) => [job.pid, reason]));
   return { hardware, status: { capacity, pressure, lanes }, reasons };
+}
+
+/** A running job at `now`, with what it holds. */
+function runningOf(job: StoredRunningJob, now: number, used: number | null): RunningJobStatus {
+  return { ...statusOf(job, job.startedAt, job.cost), ran: elapsed(job.startedAt, now), used };
 }
 
 function statusOf(job: StoredJob, waitedUntil: number, cost: number): JobStatus {

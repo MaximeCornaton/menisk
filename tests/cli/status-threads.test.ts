@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionView } from "../../src/app/session-view.ts";
-import { threadsDoc } from "../../src/cli/status-threads.ts";
+import { summaryLine, threadsDoc } from "../../src/cli/status-threads.ts";
 import { at } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { screen } from "./fixtures.ts";
@@ -125,13 +125,37 @@ describe("the threads of the live screen", () => {
         ...shop,
         running: [
           { ...job, stranded: "left behind" as const },
-          { ...job, pid: 90, stranded: undefined },
+          { ...job, pid: 90, stranded: null },
         ],
       },
     ]);
     expect(text).toContain("type-check 26s left behind, to be stopped");
     expect(text).toContain("type-check 26s");
     expect(text.match(/type-check x2/)).toBeNull();
+  });
+
+  test("a job that lives on after its place was freed says so, and so does one that cannot be read", () => {
+    const job = at(shop.running, 0);
+    const text = shown([
+      {
+        ...shop,
+        running: [
+          { ...job, counted: false, stranded: "abandoned" as const },
+          { ...job, pid: 90, stranded: "cannot be read" as const },
+        ],
+      },
+    ]);
+    expect(text).toContain("type-check 26s abandoned, to be stopped, place freed");
+    expect(text).toContain("type-check 26s cannot be read");
+  });
+
+  test("the headline never says nothing runs above a row that does", () => {
+    const idle = [{ lane: "small" as const, running: [], waiting: [] }];
+    expect(summaryLine(idle)).toBe("Idle. Nothing runs and nothing waits.");
+    expect(summaryLine(idle, 1)).toBe("Nothing holds a place; 1 still runs, its place freed.");
+    expect(summaryLine(idle, 2)).toBe("Nothing holds a place; 2 still run, their places freed.");
+    const busy = [{ lane: "small" as const, running: [at(shop.running, 0)], waiting: [] }];
+    expect(summaryLine(busy, 1)).toBe("1 running, 0 waiting; 1 still runs, its place freed.");
   });
 
   test("the key lists what is reserved, the share serve counts, and what is in use, as a second fact", () => {

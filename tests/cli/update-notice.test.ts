@@ -1,8 +1,9 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { version } from "../../package.json";
+import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
 import { jsonAt, minorsAfterThisOne } from "../support.ts";
@@ -22,6 +23,10 @@ beforeEach(() => {
   release = join(machine.home, "release");
   mkdirSync(release);
   say(NEWER);
+  // The memo is kept in a queue that is there: `menisk run` makes it, and a status never does.
+  const queue = new QueueStore(join(machine.home, ".menisk", "queue.db"));
+  queue.transaction(() => queue.jobs());
+  queue.close();
 });
 afterEach(() => machine.stop());
 
@@ -122,6 +127,12 @@ describe("the notice of menisk status, for a person at a terminal", () => {
     const { output } = await atTerminal({ MENISK_BASE_URL: "http://127.0.0.1:1/release" });
     expect(output).not.toContain("is out");
     expect(output).not.toMatch(/error|http/i);
+  });
+
+  test("with no queue it still tells, and remembers nothing: no queue is made for it", async () => {
+    rmSync(join(machine.home, ".menisk"), { recursive: true });
+    expect((await atTerminal()).output).toContain(LINE(NEWER));
+    expect(existsSync(join(machine.home, ".menisk", "queue.db"))).toBe(false);
   });
 
   test("MENISK_NO_UPDATE_CHECK turns it off: no line, no question, nothing kept", async () => {

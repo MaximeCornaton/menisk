@@ -177,7 +177,9 @@ const reading = (() => {
   return {
     ...view,
     now: NOW,
-    stranded: new Map(),
+    running: view.status.lanes.flatMap(({ lane, running }) =>
+      running.map((job) => ({ ...job, lane, counted: true, stranded: null })),
+    ),
     finished: new Map<number, FinishedStep[]>([
       [
         10,

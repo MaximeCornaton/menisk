@@ -6,7 +6,7 @@ import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane } from "../domain/queue.ts";
 import {
-  asUnsupported,
+  asMessage,
   emptyDatabase,
   fileIdOf,
   isBusy,
@@ -76,7 +76,7 @@ const HISTORY = `
 
 /**
  * When the latest version was last asked for, and what was answered: one row, in a table of its own that
- * an older menisk does not know. Created by the first read or write, in the same transaction.
+ * an older menisk does not know. Created by the first write, in the same transaction.
  */
 const UPDATE_CHECK = `
   create table if not exists update_check (
@@ -189,18 +189,26 @@ export class QueueStore {
   readonly #path: string;
   readonly #readOnly: boolean;
   readonly #wait: number;
+  readonly #create: boolean;
   #opened: Database | undefined;
   #file: string | undefined;
 
-  constructor(path: string, { readOnly = false, wait = 0 } = {}) {
+  /**
+   * `create` is for the life of the store: a store that writes makes the queue only when it is `menisk run`'s.
+   * Any other command opens the queue that is there, and where there is none it works on an empty one that is
+   * never written to disk (see `#db`), so that what it writes (the memory of the update check, a sweep that has
+   * nothing to sweep) is lost with the process, and the queue is still made by the first `menisk run` only.
+   */
+  constructor(path: string, { readOnly = false, wait = 0, create = true } = {}) {
     this.#path = path;
     this.#readOnly = readOnly;
     this.#wait = wait;
+    this.#create = create;
   }
 
   /**
    * A store that only reads, for a screen that looks every second: it creates nothing, a missing queue is an empty
-   * one (see `readerOf`), and its transactions are deferred. The queue keeps its journal in a file (not WAL), so a reading holds a shared lock for the
+   * one (see `openedOf`), and its transactions are deferred. The queue keeps its journal in a file (not WAL), so a reading holds a shared lock for the
    * milliseconds it lasts, which a writer waits for, and it waits at most `wait` milliseconds for a writer.
    * Only the methods that read may be called on it.
    */
@@ -211,15 +219,19 @@ export class QueueStore {
   /** Opened by the first transaction, which says when the database is busy. */
   get #db(): Database {
     if (!this.#opened) {
-      if (this.#readOnly) {
-        const { db, file } = readerOf(this.#path, this.#wait);
-        [this.#opened, this.#file] = [db, file];
-      } else {
-        this.#opened = openDatabase(this.#path, SCHEMA);
-        this.#file = fileIdOf(this.#path);
-      }
+      const { db, file } = openedOf(this.#path, () =>
+        this.#readOnly
+          ? readDatabase(this.#path, this.#wait)
+          : openDatabase(this.#path, SCHEMA, { create: this.#create }),
+      );
+      [this.#opened, this.#file] = [db, file];
     }
     return this.#opened;
+  }
+
+  /** Opens the queue now: one that is there is brought to the current schema, none is made. */
+  upgrade(): void {
+    this.transaction(() => undefined);
   }
 
   /**
@@ -227,9 +239,10 @@ export class QueueStore {
    * the next transaction opens a new one.
    */
   transaction<T>(work: () => T): T {
-    // A reader has no queue to lose: the file it read is another one, or none, and it reads what lies there now.
+    // Only a writer that opened a file can lose it. A reader, and a store that stood in for no queue, read what lies
+    // there now.
     if (this.#opened && fileIdOf(this.#path) !== this.#file) {
-      if (!this.#readOnly) this.#lost();
+      if (!this.#readOnly && this.#file !== undefined) this.#lost();
       this.close();
     }
     try {
@@ -238,7 +251,7 @@ export class QueueStore {
     } catch (error) {
       if (isBusy(error)) throw new Busy("the queue is busy", { cause: error });
       if (isDeleted(error)) this.#lost(error);
-      throw asUnsupported(error);
+      throw asMessage(error);
     }
   }
 
@@ -445,9 +458,9 @@ export class QueueStore {
     });
   }
 
-  /** What jobs finished since `since` (epoch milliseconds), inside a transaction. */
+  /** What jobs finished since `since` (epoch milliseconds), inside a transaction. Reads only: no history is none. */
   finishedSince(since: number): Finished[] {
-    this.#db.run(HISTORY);
+    if (!this.#made("history")) return [];
     return this.#db
       .query<Finished, [number]>(
         "select class, lane, outcome, waited, ran, peak, estimate from history where at >= ?",
@@ -460,11 +473,8 @@ export class QueueStore {
    * each session, the jobs it ran that ended since `since`, newest first, at most `most` of them.
    */
   finishedSteps(since: number, most: number): Map<number, FinishedStep[]> {
-    const made = this.#db
-      .query("select 1 from sqlite_master where type = 'table' and name = 'history_session'")
-      .get();
     const steps = new Map<number, FinishedStep[]>();
-    if (made === null) return steps;
+    if (!this.#made("history_session")) return steps;
     // The sessions of the rows from the first one of the window on, then for each the newest `most` of its own,
     // newest first: the index of `history_session` ends each walk after `most` rows, so no step is numbered to
     // be left out, and none is joined to find who it belongs to.
@@ -487,10 +497,7 @@ export class QueueStore {
 
   /** Inside a transaction. Reads only: a store that never asked has no table, and this does not make one. */
   updateCheck(): UpdateCheck | undefined {
-    const made = this.#db
-      .query("select 1 from sqlite_master where type = 'table' and name = 'update_check'")
-      .get();
-    if (made === null) return undefined;
+    if (!this.#made("update_check")) return undefined;
     return (
       this.#db
         .query<UpdateCheck, []>("select asked_at as askedAt, latest from update_check")
@@ -508,6 +515,14 @@ export class QueueStore {
            latest = coalesce(excluded.latest, latest)`,
       )
       .run({ askedAt, latest });
+  }
+
+  /** Whether a table exists: a table made by the first write that needs it is no error for who only reads. */
+  #made(table: string): boolean {
+    return (
+      this.#db.query("select 1 from sqlite_master where type = 'table' and name = ?").get(table) !==
+      null
+    );
   }
 
   #usualRun(task: string): number | null {
@@ -548,7 +563,7 @@ export class QueueStore {
  * is a file with no `run` table (empty, or made by something else): the first `menisk run` makes it.
  */
 export function readRuns(path: string, task: string, wait: number): Run[] {
-  return pastRunsOf(readerOf(path, wait).db, task);
+  return pastRunsOf(openedOf(path, () => readDatabase(path, wait)).db, task);
 }
 
 /** What `readRuns` reads, in a database opened for it and closed after: the file may be deleted while it is read. */
@@ -563,20 +578,23 @@ export function pastRunsOf(
   } catch (error) {
     if (isBusy(error)) throw new Busy("the queue is busy, try again in a moment", { cause: error });
     if (isDeleted(error)) throw lostQueue(error);
-    throw asUnsupported(error);
+    throw asMessage(error);
   } finally {
     db.close();
   }
 }
 
 /**
- * The one way every reader opens the queue: to read only, and no queue is an empty queue (a new machine, where
- * nothing has run yet, a queue deleted since, or one whose schema is not made yet). A reader never makes the file:
- * the first `menisk run` does, and the next reading finds it. `file` is the one that was opened, none for the
- * empty queue: a reader whose file is another one reads what lies there now.
+ * The one way every store opens the queue, whatever it does with it: no queue is an empty queue (a new machine,
+ * where nothing has run yet, a queue deleted since, or one whose schema is not made yet), held in memory. A store
+ * that does not create never makes the file: the first `menisk run` does, and the next transaction finds it.
+ * `file` is the one that was opened, none for the empty queue: a store with none opens what lies there now.
  */
-function readerOf(path: string, wait: number): { db: Database; file: string | undefined } {
-  const db = readDatabase(path, wait);
+function openedOf(
+  path: string,
+  open: () => Database | undefined,
+): { db: Database; file: string | undefined } {
+  const db = open();
   return db ? { db, file: fileIdOf(path) } : { db: emptyDatabase(SCHEMA), file: undefined };
 }
 
