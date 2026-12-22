@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { startHolder } from "../../src/adapters/macos/holder.ts";
+import { holdAwake, startHolder } from "../../src/adapters/macos/holder.ts";
+import { identityOf, membersOf, processes, startTimes } from "../../src/adapters/processes.ts";
+import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { heldBy } from "../../src/domain/processes.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
@@ -53,7 +56,7 @@ const PLACE_OF_SELF = "ps -o ppid=,pgid= -p $$ | tr -s ' '";
 const AFTER_THE_HOLDER = 'while [ ! -s "$LOG.hold" ]; do sleep 0.1; done';
 
 /**
- * A `caffeinate` that comes first in the PATH of the programs a test starts: it writes its parent and its
+ * A `caffeinate` that comes first in the PATH of the programs a test starts: it writes its pid, its parent and its
  * group in `$LOG.hold`, then ends with the pid it is given, as the real one does.
  */
 function fakeHolder(): Record<string, string> {
@@ -62,16 +65,32 @@ function fakeHolder(): Record<string, string> {
   const program = join(folder, "caffeinate");
   writeFileSync(
     program,
-    `#!/bin/sh\necho "$@ $(${PLACE_OF_SELF})" >> "$LOG.hold"\nwhile kill -0 "$3" 2>/dev/null; do sleep 0.2; done\n`,
+    `#!/bin/sh\necho "$@ $$ $(${PLACE_OF_SELF})" >> "$LOG.hold"\nwhile kill -0 "$3" 2>/dev/null; do sleep 0.2; done\n`,
   );
   chmodSync(program, 0o755);
   return { PATH: `${folder}:${process.env.PATH}` };
 }
 
+/** The pid of the first holder that ran. */
+const holderPid = () => Number((holds()[0] ?? "").trim().split(/\s+/)[3]);
+
 const holds = () =>
   existsSync(`${machine.log}.hold`)
     ? readFileSync(`${machine.log}.hold`, "utf8").trim().split("\n")
     : [];
+
+/** The flags of `caffeinate` that hold more than idle sleep: system, display, disk, user activity. */
+const STRONGER_THAN_IDLE = ["-s", "-d", "-m", "-u"];
+
+describe("what holds the machine awake on macOS", () => {
+  test("caffeinate holds idle sleep only, and ends with the pid", () => {
+    expect(holdAwake(4242)).toEqual(["caffeinate", "-i", "-w", "4242"]);
+  });
+
+  test.each(STRONGER_THAN_IDLE)("caffeinate never takes %s", (flag) => {
+    expect(holdAwake(4242)).not.toContain(flag);
+  });
+});
 
 describe("a holder that cannot start", () => {
   test("starts nothing and throws nothing", () => {
@@ -104,43 +123,61 @@ describe.skipIf(!ON_MACOS)("the holder of a run", () => {
     expect(await run.exited).toBe(0);
     await until(() => holds().length > 0);
     await Bun.sleep(NOTHING_STARTS_MS);
-    expect(holds().map((line) => line.trim().split(/\s+/).slice(0, 3))).toEqual([
-      ["-i", "-w", String(run.pid)],
-    ]);
+    const [, ...flags] = holdAwake(run.pid);
+    expect(holds().map((line) => line.trim().split(/\s+/).slice(0, flags.length))).toEqual([flags]);
   });
 
-  // A job holds the processes below its command and, in a container, its session: the holder is neither.
-  test("the holder is not below the command of the job, nor in its container", async () => {
-    const env = fakeHolder();
-    const placeOfJob = sh(`${AFTER_THE_HOLDER}; ${PLACE_OF_SELF} >> $LOG`);
-    const container = machine.start([MAIN, "run", ...placeOfJob], { env });
-    expect(await container.exited).toBe(0);
-    await until(() => holds().length === 1);
-    const [job = "", inContainer = ""] = [machine.logged()[0], holds()[0]];
-    const [jobParent, jobGroup] = job.trim().split(/\s+/);
-    const [, , , holderParent, holderGroup] = inContainer.trim().split(/\s+/);
-    expect(holderParent).toBe(String(container.pid));
-    expect(holderParent).not.toBe(jobParent);
-    // The session of the container is made apart from the wrapper, which leads the group of this one.
-    expect(holderGroup).toBe(String(container.pid));
-    expect(jobGroup).not.toBe(holderGroup);
+  // What a job holds is what Menisk computes of it: the members of its container, or what is below its command.
+  test("the holder is in no member of the container of the job", async () => {
+    const wrapper = machine.start(
+      [MAIN, "run", ...sh(`${AFTER_THE_HOLDER}; echo $$ >> $LOG; exec sleep 60`)],
+      {
+        env: fakeHolder(),
+      },
+    );
+    const [command = 0] = await until(
+      () => machine.logged().length === 1 && machine.logged().map(Number),
+    );
+    const store = new QueueStore(join(machine.home, ".menisk", "queue.db"));
+    const container = store.running()[0]?.container;
+    store.close();
+    if (!container) throw new Error("the job has no container");
+    const identity = identityOf(wrapper.pid);
+    if (!identity) throw new Error("the wrapper is gone");
+    const members = membersOf(container, identity);
+    expect(members).toContain(command);
+    expect(members).not.toContain(holderPid());
   });
 
   test.skipIf(!HAS_TERMINAL_TOOL)(
-    "at a terminal, the holder and the command are both children of the wrapper",
+    "at a terminal, the holder is not below the command",
     async () => {
-      const terminal = machine.inTerminalWith(
+      machine.inTerminalWith(
         fakeHolder(),
         "run",
-        ...sh(`${AFTER_THE_HOLDER}; ${PLACE_OF_SELF} >> $LOG`),
+        ...sh(`${AFTER_THE_HOLDER}; echo $$ >> $LOG; exec sleep 60`),
       );
-      await terminal.stdin.end();
-      await terminal.exited;
-      await until(() => holds().length === 1 && machine.logged().length === 1);
-      const [jobParent] = (machine.logged()[0] ?? "").trim().split(/\s+/);
-      const [, , , holderParent] = (holds()[0] ?? "").trim().split(/\s+/);
-      // Siblings: the holder is no descendant of the command, which is all the memory of the job counts.
-      expect(holderParent).toBe(jobParent);
+      const [command = 0] = await until(
+        () => machine.logged().length === 1 && machine.logged().map(Number),
+      );
+      const held = heldBy(processes(), [command], (pid) => startTimes([pid]).get(pid));
+      expect(held).toContain(command);
+      expect(held).not.toContain(holderPid());
+    },
+  );
+
+  test.skipIf(!HAS_TERMINAL_TOOL)(
+    "a wrapper at a terminal that ignores TERM and HUP leaves nothing once stopped",
+    async () => {
+      const hung = machine.inTerminalRunning(
+        sh("trap '' TERM HUP; echo ready >> $LOG; while :; do sleep 1; done").slice(1),
+      );
+      const wrapper = Number(
+        new TextDecoder().decode((await hung.stdout.getReader().read()).value).split("\n")[0],
+      );
+      await until(() => machine.logged().length === 1);
+      await expect(machine.stop()).rejects.toThrow(String(wrapper));
+      expect([...startTimes([wrapper]).keys()]).toEqual([]);
     },
   );
 

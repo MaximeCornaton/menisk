@@ -290,7 +290,7 @@ describe("architecture", () => {
         .map(({ name }) => name)
         .sort();
     expect(naming(/pmset|disablesleep/i)).toEqual([]);
-    expect(naming(/caffeinate/)).toEqual(["adapters/macos/system.ts"]);
+    expect(naming(/caffeinate/)).toEqual(["adapters/macos/holder.ts"]);
     expect(naming(/systemd-inhibit/)).toEqual([]);
     expect(naming(/\bkeepAwake\(/)).toEqual([
       "adapters/linux/system.ts", // which does nothing

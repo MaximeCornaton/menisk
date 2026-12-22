@@ -14,7 +14,14 @@ if pid == 0:
     os.execvp(sys.argv[1], sys.argv[1:])
 os.write(1, f"{pid}\n".encode())
 # Asked to stop, it passes the request on: a command that is the only one to hear it would outlive the test.
-signal.signal(signal.SIGTERM, lambda signum, frame: os.kill(pid, signum))
+def pass_on(signum, frame):
+    try:
+        os.kill(pid, signum)
+    except ProcessLookupError:
+        pass  # the command has ended already
+
+
+signal.signal(signal.SIGTERM, pass_on)
 typing = True
 status = None
 while status is None:
