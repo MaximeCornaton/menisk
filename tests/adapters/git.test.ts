@@ -142,6 +142,8 @@ describe("readFolder", () => {
   test.each([
     ["GIT_DIR", ".git"],
     ["GIT_WORK_TREE", "apps"],
+    ["GIT_COMMON_DIR", "apps"],
+    ["GIT_INDEX_FILE", "apps"],
   ])("%s in the environment does not decide the folder", async (name, inside) => {
     const source = join(import.meta.dir, "..", "..", "src", "adapters", "git.ts");
     const script = `

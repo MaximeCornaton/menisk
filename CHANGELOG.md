@@ -14,7 +14,7 @@ Each version has its section; the release of a tag takes its notes from here.
 - The wait line an agent reads, `menisk status` and the live screen all say why a job waits from one rule of the
   queue, so they never differ.
 - A rule of `rules.json` may name the folders it is about, with `folder`: a regular expression on the folder of the command, relative to the top of the repository, with a trailing slash and empty at the top (`^(apps/a/)?$` is the top and `apps/a`). It applies only inside a repository. A rule that named a repository with `repositoryHas` can now leave out the other folders of it, which fall back to the default rule and to their own history. The default type-check rule keeps no pass, so a pass in such a folder is no longer kept. `menisk explain` shows the folder a rule reads (`folder`), or that the command is outside a repository.
-- A `GIT_DIR` or `GIT_WORK_TREE` in the environment no longer makes every folder read as the top of a repository: Menisk lets git find the repository of the command's folder.
+- A variable of the environment that points git at a repository (`GIT_DIR`, `GIT_WORK_TREE` and the others `git rev-parse --local-env-vars` lists) no longer makes every folder read as the top of a repository: Menisk lets git find the repository of the command's folder.
 
 ## v0.5.0
 

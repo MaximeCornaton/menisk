@@ -140,8 +140,7 @@ function ruleOf(written: unknown, label: string): Rule {
 
 /** A rule built field by field names every field of a `Rule`, the optional ones too, or it does not compile. */
 function wholeRule<Built extends Rule>(
-  built: Built,
-  ..._complete: [Exclude<keyof Rule, keyof Built>] extends [never] ? [] : [never]
+  built: Built & Record<Exclude<keyof Rule, keyof Built>, never>,
 ): Rule {
   return built;
 }
