@@ -227,7 +227,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Two programs, one file",
-                  text: "`queue.db` is shared by the installed binary and a newer one for as long as old processes live, so a change of schema only adds a table, and the one nullable column of `run` that records the kind of a command. `tests/adapters/coexistence.test.ts` runs the frozen schema and statements of the old one against the current ones, in both directions.",
+                  text: "`queue.db` is shared by the installed binary and a newer one for as long as old processes live, so a change of schema only adds a table, and a nullable column that the old one never names. `tests/adapters/coexistence.test.ts` runs the frozen schema and statements of the old one against the current ones, in both directions.",
                 },
                 {
                   term: "No ps, no sysctl",
@@ -493,7 +493,10 @@ export const architecture: Doc = {
         {
           kind: "facts",
           items: [
-            { term: "`class`", text: "Its name, shown by `menisk explain` and `menisk status`." },
+            {
+              term: "`class`",
+              text: "Its name, shown by `menisk explain` and `menisk status`. Not `other`, the class of a command no rule describes.",
+            },
             {
               term: "`why`",
               text: "The reason, shown by `menisk explain` and when the command is refused.",

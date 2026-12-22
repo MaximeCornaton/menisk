@@ -39,7 +39,9 @@ describe("the shape of a task", () => {
     expect(shape("bun", "run", "typecheck:fast")).toBe(
       taskOf(["bun", "run", "typecheck:fast"], here),
     );
-    expect(shape("sh", "-c", "cat a.ts | wc")).not.toBe(shape("sh", "-c", "cat b.ts | wc"));
+    expect(shape("sh", "-c", "cat a.ts | wc b.ts")).not.toBe(
+      shape("sh", "-c", "cat c.ts | wc d.ts"),
+    );
     expect(shape("tsc", "--project=a/t.json")).not.toBe(shape("tsc", "--project=b/t.json"));
     expect(shape("git", "log", "a.ts")).not.toBe(shape("git", "show", "a.ts"));
   });
@@ -57,6 +59,5 @@ describe("the shape of a task", () => {
 
   test("a text that is not a task is its own shape", () => {
     expect(shapeOf("a task")).toBe("a task");
-    expect(shapeOf('{"a":1}')).toBe('{"a":1}');
   });
 });

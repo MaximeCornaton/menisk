@@ -46,7 +46,7 @@ const SCHEMA = `
   ) strict;
   create table if not exists run (
     id integer primary key autoincrement, task text not null, peak real not null,
-    passed integer not null
+    passed integer not null, shape text
   ) strict;
   create index if not exists run_task on run (task);
   create table if not exists pass (content text primary key, at integer not null) strict;
@@ -429,11 +429,6 @@ export class QueueStore {
     );
   }
 
-  /** The last runs of a task. */
-  runs(task: string): Run[] {
-    return runsIn(this.#db, task);
-  }
-
   /** What the last runs of a task, and of commands of its kind, taught. */
   past(task: string): Past {
     return pastIn(this.#db, task);
@@ -611,9 +606,7 @@ function openedOf(
   open: () => Database | undefined,
 ): { db: Database; file: string | undefined } {
   const db = open();
-  return db
-    ? { db, file: fileIdOf(path) }
-    : { db: emptyDatabase(SCHEMA, addShape), file: undefined };
+  return db ? { db, file: fileIdOf(path) } : { db: emptyDatabase(SCHEMA), file: undefined };
 }
 
 /** The table is the fact asked for, not an error read for what it says. */

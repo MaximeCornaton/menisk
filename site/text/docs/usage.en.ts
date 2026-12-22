@@ -282,7 +282,10 @@ export const usage: Doc = {
           kind: "facts",
           title: "The fields",
           items: [
-            { term: "`class`", text: "Its name, shown by `explain` and `status`." },
+            {
+              term: "`class`",
+              text: "Its name, shown by `explain` and `status`. Not `other`: that is a command no rule describes.",
+            },
             {
               term: "`why`",
               text: "The reason, shown by `explain` and when the command is refused.",

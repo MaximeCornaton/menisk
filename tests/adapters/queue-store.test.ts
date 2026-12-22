@@ -102,8 +102,8 @@ describe("jobs", () => {
 test("only the last 10 runs of a task are kept", () => {
   store.saveRun("other", { peak: 99, passed: false });
   for (let peak = 1; peak <= 12; peak++) store.saveRun("tests", { peak, passed: true });
-  expect(store.runs("tests").map((run) => run.peak)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-  expect(store.runs("other")).toEqual([{ peak: 99, passed: false }]);
+  expect(store.past("tests").own.map((run) => run.peak)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  expect(store.past("other").own).toEqual([{ peak: 99, passed: false }]);
 });
 
 describe("the runs of commands of one kind", () => {
@@ -129,7 +129,7 @@ describe("the runs of commands of one kind", () => {
     expect(alike.map((run) => run.peak)).toEqual(
       Array.from({ length: REMEMBERED_RUNS }, (_, at) => 12 - at),
     );
-    expect(store.runs(lint("1.ts"))).toEqual([{ peak: 1, passed: true }]);
+    expect(store.past(lint("1.ts")).own).toEqual([{ peak: 1, passed: true }]);
   });
 
   /** A queue as an older menisk left it: runs with no kind. */
@@ -141,6 +141,15 @@ describe("the runs of commands of one kind", () => {
     old.close();
     return { path, folder };
   }
+  const indexesOf = (path: string) => {
+    const db = new Database(path, { readonly: true });
+    const names = db
+      .query<{ name: string }, []>("select name from pragma_index_list('run')")
+      .all()
+      .map(({ name }) => name);
+    db.close();
+    return names;
+  };
   const columnsOf = (path: string) => {
     const db = new Database(path, { readonly: true });
     const names = db
@@ -168,13 +177,25 @@ describe("the runs of commands of one kind", () => {
     const onDisk = new QueueStore(path);
     onDisk.upgrade();
     expect(columnsOf(path)).toContain("shape");
+    expect(indexesOf(path)).toContain("run_shape");
     onDisk.saveRun(lint("b.ts"), { peak: 1, passed: true });
     expect(onDisk.past(lint("c.ts"))).toEqual({ own: [], alike: [{ peak: 1, passed: true }] });
-    expect(onDisk.runs(lint("a.ts"))).toEqual([{ peak: 3, passed: true }]);
+    expect(onDisk.past(lint("a.ts")).own).toEqual([{ peak: 3, passed: true }]);
     expect(readRuns(path, lint("c.ts"), 50).alike).toEqual([{ peak: 1, passed: true }]);
     onDisk.close();
     onDisk.upgrade();
     onDisk.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a queue made new has the column and its index", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const path = join(folder, "queue.db");
+    const made = new QueueStore(path);
+    made.upgrade();
+    made.close();
+    expect(columnsOf(path)).toContain("shape");
+    expect(indexesOf(path)).toContain("run_shape");
     rmSync(folder, { recursive: true });
   });
 
@@ -354,7 +375,7 @@ describe("history", () => {
   test("does not touch the runs that estimate a job", () => {
     store.saveRun("run tests here", { peak: 1, passed: true });
     store.remember(ended(), 1);
-    expect(store.runs("run tests here")).toEqual([{ peak: 1, passed: true }]);
+    expect(store.past("run tests here").own).toEqual([{ peak: 1, passed: true }]);
   });
 });
 

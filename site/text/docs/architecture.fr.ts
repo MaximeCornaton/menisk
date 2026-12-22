@@ -230,7 +230,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Deux programmes, un fichier",
-                  text: "`queue.db` est partagé par le binaire installé et un plus récent tant que d’anciens processus vivent : un changement de schéma n’ajoute donc qu’une table, et l’unique colonne nulle de `run` qui note le genre d’une commande. `tests/adapters/coexistence.test.ts` fait tourner le schéma et les requêtes figés de l’ancien contre les actuels, dans les deux sens.",
+                  text: "`queue.db` est partagé par le binaire installé et un plus récent tant que d’anciens processus vivent : un changement de schéma n’ajoute donc qu’une table, et une colonne nulle que l’ancien ne nomme jamais. `tests/adapters/coexistence.test.ts` fait tourner le schéma et les requêtes figés de l’ancien contre les actuels, dans les deux sens.",
                 },
                 {
                   term: "Ni ps, ni sysctl",
@@ -498,7 +498,7 @@ export const architecture: Doc = {
           items: [
             {
               term: "`class`",
-              text: "Son nom, montré par `menisk explain` et `menisk status`.",
+              text: "Son nom, montré par `menisk explain` et `menisk status`. Pas `other`, la classe d’une commande qu’aucune règle ne décrit.",
             },
             {
               term: "`why`",

@@ -219,7 +219,7 @@ Then `menisk explain -- pnpm e2e` answers `class e2e`, `estimate 6.0 GB` and `li
 
 | Field           | Meaning                                                                                       |
 | --------------- | --------------------------------------------------------------------------------------------- |
-| `class`         | Its name, shown by `explain` and `status`.                                                    |
+| `class`         | Its name, shown by `explain` and `status`. Not `other`: that is a command no rule describes.  |
 | `why`           | The reason, shown by `explain` and when the command is refused.                               |
 | `match`         | A regular expression on the command line.                                                     |
 | `cost`          | GB the command needs, until it has been measured enough. A positive, finite number.           |

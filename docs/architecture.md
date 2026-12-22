@@ -131,11 +131,10 @@ A command goes through six steps. The rest of this section is the detail of each
 - A job inside a job that runs has no row: its parent's place holds its time. One answered by a pass has a `kept`
   row like any other. Times are never below 0 when the clock is set back.
 - `queue.db` is shared by the installed binary and a newer one for as long as old processes live. So a change
-  of schema only adds: a table the old one does not know, and never a constraint or a statement that the old one
-  runs on a table it knows. The one column added to a table it knows is `run.shape`, nullable (a run the old one
-  writes has none and teaches no kind): the writer that opens a queue adds it when missing, in the exclusive
-  transaction of the open, with no backfill (old rows leave with the last 10 runs of their command); a reader or an
-  old binary that meets a file without it reads no kind. `tests/adapters/coexistence.test.ts` runs the frozen schema and
+  of schema only adds: a table the old one does not know, or a nullable column that no statement of the old one
+  names (`run.shape`). It never adds a constraint, and never changes a statement that the old one runs on a table
+  it knows. Any writer's open adds such a column when it is missing, in the exclusive transaction of the open,
+  with no backfill; a reader or an old binary that meets a file without it reads nothing of it. `tests/adapters/coexistence.test.ts` runs the frozen schema and
   statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions.
 - A job gets the environment of its caller, plus `MENISK_JOB` and a limit on the threads and the workers of
   test runners and linters, which start one per core by default. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
@@ -406,7 +405,7 @@ to put before a heavy command, `menisk run --` by default.
 
 | Field           | Meaning                                                                                                                  |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `class`         | Its name, shown by `menisk explain` and `menisk status`.                                                                 |
+| `class`         | Its name, shown by `menisk explain` and `menisk status`. Not `other`, the class of a command no rule describes.        |
 | `why`           | The reason, shown by `menisk explain` and when the command is refused.                                                   |
 | `match`         | A regular expression on the command line.                                                                                |
 | `onlyFiles`     | Optional. Applies only when the targets, after what `match` found, are all files, at least one matching this expression. |
