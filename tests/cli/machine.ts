@@ -27,18 +27,43 @@ if (does === "wait") while (!existsSync(log + ".gate")) await Bun.sleep(50);
 process.exit(does === "fail" || existsSync(log + ".broken") ? 3 : 0);
 `;
 
+/** What a program of `TestMachine.program` does with a TERM: nothing, log it, or log it and end. */
+type TermIs = "ignored" | "logged" | "ends";
+const TERM_HANDLERS: Record<TermIs, string> = {
+  ignored: 'process.on("SIGTERM", () => {});',
+  logged: 'process.on("SIGTERM", () => log("term"));',
+  ends: 'process.on("SIGTERM", () => { log("term"); process.exit(0); });',
+};
+
+/** A signal that a program of `TestMachine.program` ends on: it logs `marker` and ends by `status`. */
+interface EndingSignal {
+  signal: "SIGINT" | "SIGHUP";
+  marker: string;
+  status: number;
+}
+
+/** What a program of `TestMachine.program` does: how it handles a TERM, and the signal it ends on, if any. */
+interface SignalProgram {
+  term: TermIs;
+  ends?: EndingSignal;
+}
+
 /**
- * A program that logs `ready` once it handles its signals, then waits for `signal`: it logs `marker` and ends by
- * `status`. It ignores TERM, which a stop gives after the signal it forwards, so that TERM cannot end it before
- * the signal it waits for is handled. It never forks: a shell that loops on `sleep` can lose a signal that
- * arrives while it forks.
+ * The source of a program that logs `ready` once it handles its signals, and the pid of its parent in
+ * `$LOG.parent` before. It never forks: a shell that loops on `sleep` can lose a signal that arrives while it
+ * forks. A TERM that follows a forwarded signal must be `ignored` by what waits for that signal, or it could end
+ * the program before the signal is handled; elsewhere it is `logged`, so that a stray one shows in the log.
  */
-export function endsOnSignal(signal: "SIGINT" | "SIGHUP", marker: string, status: number): string {
+function signalProgram({ term, ends }: SignalProgram): string {
+  const endsOn = ends
+    ? `process.on("${ends.signal}", () => { log("${ends.marker}"); process.exit(${ends.status}); });`
+    : "";
   return `
-const { appendFileSync } = require("node:fs");
+const { appendFileSync, writeFileSync } = require("node:fs");
 const log = (text) => appendFileSync(process.env.LOG, text + "\\n");
-process.on("SIGTERM", () => {});
-process.on("${signal}", () => { log("${marker}"); process.exit(${status}); });
+${TERM_HANDLERS[term]}
+${endsOn}
+writeFileSync(process.env.LOG + ".parent", String(process.ppid));
 log("ready");
 setInterval(() => {}, 1000);
 `;
@@ -105,11 +130,16 @@ export class TestMachine {
     return child;
   }
 
-  /** The command that runs `source` as a program of `bun`, written in the home. */
-  async program(source: string): Promise<string[]> {
+  /** The command that runs a program of `bun` that handles signals as `what` says, written in the home. */
+  async program(what: SignalProgram): Promise<readonly [string, string]> {
     const file = join(this.home, `program-${this.#programs++}.js`);
-    await Bun.write(file, source);
+    await Bun.write(file, signalProgram(what));
     return [process.execPath, file];
+  }
+
+  /** The pid of the parent of the program, as it logged it. */
+  parentOfProgram(): number {
+    return Number(readFileSync(`${this.log}.parent`, "utf8"));
   }
 
   menisk(...args: string[]) {

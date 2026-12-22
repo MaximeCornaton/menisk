@@ -15,7 +15,6 @@ import {
   stopHeld,
   stopTree,
 } from "../../src/adapters/processes.ts";
-import type { Send } from "../../src/adapters/stop.ts";
 import { system } from "../../src/adapters/system.ts";
 import { supervise } from "../../src/app/supervise.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
@@ -324,13 +323,50 @@ const ENDED: Command = {
   },
 };
 
+describe("the stop of a command at a terminal, as a stop asked of the wrapper goes", () => {
+  // The terminal gives its command the INT and the HUP itself, and the stop gives it one TERM: a `menisk run` gives
+  // its command one TERM, so a job that holds another job gives its inner command one per run.
+  test.each(["SIGTERM", "SIGINT", "SIGHUP"] as const)(
+    "a stop asked by %s gives the command one TERM and nothing before it",
+    async (asked) => {
+      const given: Array<Parameters<Command["kill"]>[0]> = [];
+      let ended = false;
+      const command: Command = {
+        pid: 100,
+        get exitCode() {
+          return ended ? 0 : null;
+        },
+        signalCode: null,
+        exited: new Promise(() => {}),
+        kill: (signal) => {
+          given.push(signal);
+          ended = true;
+        },
+      };
+      await withSystem(
+        {
+          pids: () => (ended ? [] : [100]),
+          parentOf: () => 1,
+          startOf: () => (ended ? undefined : "born"),
+        },
+        async () => {
+          await supervise(runningTree(command), 1, Promise.resolve(asked), {
+            grace: 10_000,
+            lastWait: 10,
+          });
+        },
+      );
+      expect(given).toEqual(["SIGTERM"]);
+    },
+  );
+});
+
 describe("the stop ladder at a terminal, on a table of processes", () => {
   const BORN = (pid: number) => `b:${pid}`;
   /** Processes 100, 101 and 102, each the child of the one before; returns each signal and who got it. */
   async function onMachine(
     ends: ReadonlySet<NodeJS.Signals>,
     grace: number,
-    asked: NodeJS.Signals = "SIGTERM",
   ): Promise<Array<[number, string]>> {
     const table = new Map([
       [100, 1],
@@ -338,26 +374,22 @@ describe("the stop ladder at a terminal, on a table of processes", () => {
       [102, 101],
     ]);
     const given: Array<[number, string]> = [];
-    const send: Send = (pid, name) => {
-      given.push([pid, name]);
-      if (ends.has(name)) table.delete(pid);
-    };
-    const command = {
-      exited: new Promise<number | undefined>(() => {}),
-      measure: () => 0,
-      forward: (signal: NodeJS.Signals) => send(100, signal),
-      stop: (wait: number, say: (text: string) => void) =>
-        stopHeld(() => (table.has(100) ? [100] : []), send, wait, say),
-      detach() {},
-    };
     await withSystem(
       {
         pids: () => [...table.keys()],
         parentOf: (pid) => table.get(pid),
         startOf: (pid) => (table.has(pid) ? BORN(pid) : undefined),
       },
-      async () =>
-        void (await supervise(command, 1, Promise.resolve(asked), { grace, lastWait: 10 })),
+      () =>
+        stopHeld(
+          () => (table.has(100) ? [100] : []),
+          (pid, name) => {
+            given.push([pid, name]);
+            if (ends.has(name)) table.delete(pid);
+          },
+          grace,
+          () => {},
+        ),
     );
     return given;
   }
@@ -370,25 +402,6 @@ describe("the stop ladder at a terminal, on a table of processes", () => {
       [102, "SIGKILL"],
       [101, "SIGKILL"],
       [100, "SIGKILL"],
-    ]);
-  });
-
-  // A job that holds another job is stopped by each `menisk run` in turn, so each run's one TERM per member is
-  // what a nested job gets, the count that a program cannot see (two TERMs before it runs are heard as one).
-  test("a stop asked by TERM gives each member one TERM and nothing before it", async () => {
-    expect(await onMachine(new Set(["SIGTERM"]), 10_000)).toEqual([
-      [102, "SIGTERM"],
-      [101, "SIGTERM"],
-      [100, "SIGTERM"],
-    ]);
-  });
-
-  test("a stop asked by INT gives the command that INT first, then one TERM to each member", async () => {
-    expect(await onMachine(new Set(["SIGTERM"]), 10_000, "SIGINT")).toEqual([
-      [100, "SIGINT"],
-      [102, "SIGTERM"],
-      [101, "SIGTERM"],
-      [100, "SIGTERM"],
     ]);
   });
 

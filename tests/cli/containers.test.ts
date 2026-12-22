@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { until } from "../until.ts";
-import { endsOnSignal, HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
 setDefaultTimeout(90_000);
@@ -173,8 +173,11 @@ describe("a command in a container", () => {
 
   test("gives INT to the group of the command only, not to the groups of what it started", async () => {
     const child = `perl -MPOSIX -e 'POSIX::setsid(); $SIG{INT}=sub{ open F, ">>$ENV{LOG}"; print F "childint\\n"; close F }; $SIG{TERM}=sub{ exit 0 }; open F, ">>$ENV{LOG}"; print F "childready\\n"; close F; sleep 60' >/dev/null 2>&1 </dev/null &`;
-    const [bun, file] = await machine.program(endsOnSignal("SIGINT", "int", 0));
-    const holder = run(...sh(`${child} exec ${bun} ${file}`));
+    const program = await machine.program({
+      term: "ignored",
+      ends: { signal: "SIGINT", marker: "int", status: 0 },
+    });
+    const holder = run("--", "/bin/sh", "-c", `${child} exec "$@"`, "sh", ...program);
     await until(() => machine.logged().length === 2);
     holder.kill("SIGINT");
     await machine.result(holder);
@@ -253,7 +256,12 @@ describe("the signals a command is given", () => {
   ] as const)(
     "%s given to the group of its guard reaches the command, which ends by itself",
     async (signal, status) => {
-      const holder = run("--", ...(await machine.program(endsOnSignal(signal, "caught", status))));
+      // A TERM is logged: the exact log below fails on one nobody should give.
+      const program = await machine.program({
+        term: "logged",
+        ends: { signal, marker: "caught", status },
+      });
+      const holder = run("--", ...program);
       await until(() => machine.logged().length === 1);
       await until(() => containers().length === 1);
       process.kill(-guardOf(), signal);
@@ -266,7 +274,8 @@ describe("the signals a command is given", () => {
 
   // The program writes its marker on the INT and ends. The TERM that follows the forwarded INT is ignored, so
   // however the two signals meet, the program handles the INT and the log is exact.
-  const handlesInt = () => machine.program(endsOnSignal("SIGINT", "int", 9));
+  const handlesInt = () =>
+    machine.program({ term: "ignored", ends: { signal: "SIGINT", marker: "int", status: 9 } });
 
   test("reach it first when its wrapper receives them, as without a wrapper", async () => {
     const holder = run("--", ...(await handlesInt()));

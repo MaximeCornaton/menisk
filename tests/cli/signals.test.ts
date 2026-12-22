@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { constants } from "node:os";
+import { exitCodeOf } from "../../src/domain/signals.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
@@ -56,32 +57,12 @@ for (const status of [0, 1, 7]) {
   });
 }
 
-/**
- * Logs each TERM it hears and force-quits on a second one. It never ends on its own: the stop's KILL ends it after
- * the grace, so every TERM given before is heard, however slow the machine.
- */
-const FORCES_ON_SECOND_TERM = `
-const fs = require("fs");
-let heard = 0;
-const log = (text) => fs.appendFileSync(process.env.LOG, text + "\\n");
-process.on("SIGTERM", () => {
-  log("term");
-  if (++heard > 1) { log("forced"); process.exit(1); }
-});
-log("ready");
-setInterval(() => {}, 1000);
-`;
-
-/** Logs the TERM it hears and ends on it: no count, no clock, no KILL of a stop to wait for. */
-const ENDS_ON_TERM = `
-const fs = require("fs");
-process.on("SIGTERM", () => { fs.appendFileSync(process.env.LOG, "term\\n"); process.exit(0); });
-fs.appendFileSync(process.env.LOG, "ready\\n");
-setInterval(() => {}, 1000);
-`;
+// A program that logs each TERM it hears: a TERM given twice by one `menisk run` shows as two lines.
+const LOGS_TERM = { term: "logged" } as const;
+const ENDS_ON_TERM = { term: "ends" } as const;
 
 test("a TERM given to a command in a container reaches it once, so it is not forced", async () => {
-  const holder = machine.menisk("run", "--", ...(await machine.program(FORCES_ON_SECOND_TERM)));
+  const holder = machine.menisk("run", "--", ...(await machine.program(LOGS_TERM)));
   await until(() => machine.logged().includes("ready"));
   holder.kill("SIGTERM");
   await machine.result(holder);
@@ -93,11 +74,7 @@ test("a TERM given to a command in a container reaches it once, so it is not for
 test.skipIf(!HAS_TERMINAL_TOOL)(
   "a TERM given to the wrapper of a command at a terminal reaches it once, so it is not forced",
   async () => {
-    const holder = machine.inTerminal(
-      "run",
-      "--",
-      ...(await machine.program(FORCES_ON_SECOND_TERM)),
-    );
+    const holder = machine.inTerminal("run", "--", ...(await machine.program(LOGS_TERM)));
     await until(() => machine.logged().includes("ready"));
     const wrapper = await until(() => machine.rows<{ pid: number }>("select pid from job")[0]?.pid);
     process.kill(wrapper, "SIGTERM");
@@ -107,8 +84,8 @@ test.skipIf(!HAS_TERMINAL_TOOL)(
 );
 
 // A job that holds another job ends the inner command by TERM. How many TERMs it is given, one per `menisk run`,
-// cannot be seen here: a signal is not queued, so two given before the command runs are heard as one. That count is
-// the test of the stop that sends them (tests/adapters/processes.test.ts).
+// cannot be seen here: two TERMs pending at once are delivered as one. The count is asserted where it is
+// countable, in the stops (tests/adapters/processes.test.ts, tests/adapters/posix-sessions.test.ts).
 test("a TERM given to a job that holds another job ends the inner command by TERM", async () => {
   const program = await machine.program(ENDS_ON_TERM);
   const holder = machine.menisk("run", "--", MAIN, "run", "--", ...program);
@@ -130,3 +107,16 @@ test.skipIf(!HAS_TERMINAL_TOOL)(
     expect(machine.logged()).toEqual(["ready", "term"]);
   },
 );
+
+// An agent can stop the inner `menisk run` alone: it is what gives its command the TERM, nothing else does.
+test("a TERM given to the inner menisk run alone ends its command by TERM", async () => {
+  const program = await machine.program(ENDS_ON_TERM);
+  const holder = machine.menisk("run", "--", MAIN, "run", "--", ...program);
+  await until(() => machine.logged().includes("ready"));
+  process.kill(machine.parentOfProgram(), "SIGTERM");
+  const { code } = await machine.result(holder);
+  expect({ code, log: machine.logged() }).toEqual({
+    code: exitCodeOf("SIGTERM"),
+    log: ["ready", "term"],
+  });
+});

@@ -153,6 +153,26 @@ describe("what a job held, from one look to the next", () => {
   });
 });
 
+describe("the ask of a stop of a container", () => {
+  // A job that holds another job is stopped by each `menisk run` in turn: each gives one TERM to each group.
+  test("gives one TERM to each group of the job, however many processes a group holds", () => {
+    const { reads, put } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 10, 10, 110);
+    put(12, 10, 10, 11, 110);
+    put(13, 13, 13, 12, 120);
+    const sent: [number, NodeJS.Signals][] = [];
+    const steps = sessionSteps(reads, LEADER, (pid, name) => void sent.push([pid, name]), {
+      own: 10,
+    });
+    steps.ask(steps.look());
+    expect(sent.sort(([a], [b]) => a - b)).toEqual([
+      [-13, "SIGTERM"],
+      [-10, "SIGTERM"],
+    ]);
+  });
+});
+
 describe("the one look of a stop of a container", () => {
   // Numbers of groups for a stop that sends nothing: the signals are recorded, no number reaches the system.
   const OWN_GROUP = 20;
