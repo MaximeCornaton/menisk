@@ -48,17 +48,19 @@ export function openDatabase(
   making: Making = { create: true },
   lookFor: typeof fileIdOf = fileIdOf,
 ): Database | undefined {
-  return openFile(path, schema, making, lookFor, lookFor(path) !== undefined);
+  const attempt = () => openOnce(path, schema, making);
+  if (making.create) {
+    try {
+      return attempt();
+    } catch (error) {
+      throw asMessage(error);
+    }
+  }
+  return opening(path, lookFor, attempt);
 }
 
-/** One open of the file, `existed` saying whether a file lay there before it. */
-function openFile(
-  path: string,
-  schema: Schema,
-  { create, wait = WRITE_WAIT }: Making,
-  lookFor: typeof fileIdOf,
-  existed: boolean,
-): Database | undefined {
+/** One open of the file to write, which closes what it opened when it fails. */
+function openOnce(path: string, schema: Schema, { create, wait = WRITE_WAIT }: Making): Database {
   let db: Database | undefined;
   try {
     if (create && path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -72,12 +74,7 @@ function openFile(
     return opened;
   } catch (error) {
     db?.close();
-    if (!create) {
-      const found = absenceOf(error, path, existed, lookFor);
-      if (found === "no queue") return undefined;
-      if (found === "just made") return openFile(path, schema, { create, wait }, lookFor, true);
-    }
-    throw asMessage(error);
+    throw error;
   }
 }
 
@@ -159,16 +156,11 @@ export function readDatabase(
   /** How the file is looked for, before the open and after its failure: the one way both are seen. */
   lookFor: typeof fileIdOf = fileIdOf,
 ): Database | undefined {
-  return readFile(path, wait, lookFor, lookFor(path) !== undefined);
+  return opening(path, lookFor, () => readOnce(path, wait));
 }
 
-/** One read-only open of the file, `existed` saying whether a file lay there before it. */
-function readFile(
-  path: string,
-  wait: number,
-  lookFor: typeof fileIdOf,
-  existed: boolean,
-): Database | undefined {
+/** One open of the file to read only, which closes what it opened when it fails. */
+function readOnce(path: string, wait: number): Database | undefined {
   let db: Database | undefined;
   try {
     // A folder that cannot be written is one where no job can be queued: nothing to read there.
@@ -183,11 +175,38 @@ function readFile(
     return db;
   } catch (error) {
     db?.close();
-    const found = absenceOf(error, path, existed, lookFor);
-    if (found === "no queue") return undefined;
-    if (found === "just made") return readFile(path, wait, lookFor, true);
-    throw asMessage(error);
+    throw error;
   }
+}
+
+/**
+ * The one home of the rule for an open that can find no file: the file is looked for before the open, and only
+ * after its failure (`absenceOf`). A file made while it opened is opened again, once, as a file that was there; at
+ * most two attempts are written here, and the second one that meets a file made meanwhile fails as unusable.
+ */
+function opening(
+  path: string,
+  lookFor: typeof fileIdOf,
+  attempt: () => Database | undefined,
+): Database | undefined {
+  const before = lookFor(path) !== undefined;
+  try {
+    return attempt();
+  } catch (error) {
+    const found = absenceOf(error, path, before, lookFor);
+    if (found !== "just made") return lacking(found, error);
+  }
+  try {
+    return attempt();
+  } catch (error) {
+    return lacking(absenceOf(error, path, true, lookFor), error);
+  }
+}
+
+/** What an open that failed with no attempt left says: no queue is `undefined`, anything else is thrown. */
+function lacking(found: Absence | undefined, error: unknown): undefined {
+  if (found === "no queue") return undefined;
+  throw asMessage(error);
 }
 
 /** What an open that could not find its file means (see `absence`). */
@@ -210,9 +229,9 @@ function absenceOf(
 
 /**
  * What an open that could not find its file means, from whether a file lay there before it and whether one lies
- * there now: none is no queue; one that was not there and is, was made while it opened, and the open runs again as
- * an open of a file that was there (so it is never "just made" twice); one that was there and cannot be opened is
- * a file that will not open.
+ * there now: none is no queue; one that was not there and is, was made while it opened, and `opening` runs the
+ * open again as an open of a file that was there; one that was there and cannot be opened is a file that will not
+ * open.
  */
 export function absence(existed: boolean, exists: boolean): Absence {
   if (!exists) return "no queue";
