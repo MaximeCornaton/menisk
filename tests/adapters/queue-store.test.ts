@@ -654,6 +654,13 @@ describe("a queue that a program died in the middle of writing", () => {
 
   const journal = () => `${file}-journal`;
 
+  const runColumns = () => {
+    const db = new Database(file, { readonly: true });
+    const names = db.query<{ name: string }, []>("pragma table_info(run)").all();
+    db.close();
+    return names.map(({ name }) => name);
+  };
+
   test("a reading store that meets it after it was open repairs it and reads", () => {
     const writer = new QueueStore(file);
     writer.saveRun("tests", { peak: 2, passed: true });
@@ -666,6 +673,7 @@ describe("a queue that a program died in the middle of writing", () => {
     expect(statSync(file).ino).toBe(before);
     expect(reader.transaction(() => reader.past("tests"))).toEqual(NOTHING);
     expect(existsSync(journal())).toBe(false);
+    expect(runColumns()).not.toContain("shape");
     reader.close();
   });
 
@@ -673,6 +681,8 @@ describe("a queue that a program died in the middle of writing", () => {
     leaveHotJournal(file);
     expect(readRuns(file, "tests", 50)).toEqual(NOTHING);
     expect(existsSync(journal())).toBe(false);
+    // The repair only rolls the journal back: an older queue is not brought up to date by a reader.
+    expect(runColumns()).not.toContain("shape");
   });
 
   /** A reading that waits for a writer waits its wait once, and the work around it takes less than `WAIT_SLACK`. */
