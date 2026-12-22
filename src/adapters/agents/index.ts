@@ -1,4 +1,4 @@
-import type { Agent, Question } from "./agent.ts";
+import type { Agent, Question, SessionFacts } from "./agent.ts";
 import { CLAUDE_CODE } from "./claude.ts";
 import { CODEX } from "./codex.ts";
 import { COPILOT } from "./copilot.ts";
@@ -22,14 +22,12 @@ export function askedBy(
   return undefined;
 }
 
-/** What an agent calls the session of this pid, when one of them knows. Never throws. */
-export async function sessionName(
-  pid: number,
+/** The sessions the agents say are open, by pid. Never throws. */
+export async function openSessions(
   agents: readonly Agent[] = AGENTS,
-): Promise<string | undefined> {
-  for (const agent of agents) {
-    const name = await agent.sessionName?.(pid);
-    if (name) return name;
-  }
-  return undefined;
+): Promise<Map<number, SessionFacts>> {
+  const open = new Map<number, SessionFacts>();
+  for (const agent of agents)
+    for (const facts of (await agent.sessions?.()) ?? []) open.set(facts.pid, facts);
+  return open;
 }

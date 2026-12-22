@@ -1,7 +1,9 @@
 import { fstatSync } from "node:fs";
 import { type Container, GUARD_GRACE, PROTOCOL } from "../../domain/container.ts";
+import { ENDING_SIGNALS, exitCodeOf } from "../../domain/signals.ts";
+import { climb, signalTo } from "../stop.ts";
 import { Channel } from "./channel.ts";
-import { endSession, type SessionReads } from "./sessions.ts";
+import { type SessionReads, sessionSteps } from "./sessions.ts";
 
 /** The descriptor of the socket its wrapper gives it (`stdio[3]` of `Bun.spawn`). */
 const CHANNEL = 3;
@@ -15,7 +17,7 @@ export const JOB_ERRORS = 5;
 /** What a shell says of a command it cannot start, and what this process says of a protocol it does not speak. */
 const NOT_FOUND = 127;
 const OTHER_PROTOCOL = 2;
-const WRAPPER_GONE = 143;
+const WRAPPER_GONE = exitCodeOf("SIGTERM");
 
 /**
  * The process that leads the session of a job, behind `menisk run`. It reads one socket, starts one command
@@ -35,7 +37,7 @@ export async function guard(
   command: readonly string[],
 ): Promise<number> {
   if (protocol !== PROTOCOL) return OTHER_PROTOCOL;
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => {});
+  for (const signal of ENDING_SIGNALS) process.on(signal, () => {});
   const channel = new Channel(CHANNEL);
   channel.tell("ready\n");
   if ((await channel.next()) !== "go") return 0;
@@ -60,12 +62,10 @@ export async function guard(
   if (status === undefined) {
     const own: Container = { kind: "session", id: process.pid, born: born ?? "" };
     try {
-      await endSession(reads, own, GUARD_GRACE, process.pid);
+      await climb(sessionSteps(reads, own, signalTo, { own: process.pid }), GUARD_GRACE);
     } catch {
       // The processes cannot be read: the whole group is what is left to end.
-      try {
-        process.kill(-process.pid, "SIGKILL");
-      } catch {}
+      signalTo(-process.pid, "SIGKILL");
     }
     return WRAPPER_GONE;
   }

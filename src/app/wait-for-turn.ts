@@ -5,12 +5,13 @@ import { within } from "../adapters/within.ts";
 import { elapsed } from "../domain/history.ts";
 import type { Capacity } from "../domain/machine.ts";
 import {
-  admit,
   inLane,
   inOrder,
   isTurnOfSession,
   type Lane,
   type Machine,
+  serve,
+  type WaitReason,
 } from "../domain/queue.ts";
 import { freePlaces, settle } from "./end-places.ts";
 import { expectedOf, queueState } from "./queue-state.ts";
@@ -35,8 +36,8 @@ export interface Place {
   lane: Lane;
   /** GB it needs. */
   cost: number;
-  /** The machine is short of memory: that is why it waits. */
-  short: boolean;
+  /** What stops the first job of its lane: the one it waits for, or itself. Undefined when it starts at the next turn of a job before it. */
+  reason: WaitReason | undefined;
 }
 
 export interface Waiting {
@@ -163,7 +164,8 @@ function askForTurn(
   describe: Waiting["describe"],
 ): Step {
   const { waiting, running } = queueState(store, machine.capacity);
-  const turn = admit(waiting, running, machine).find((job) => job.id === id);
+  const { starting, blocked } = serve(waiting, running, machine);
+  const turn = starting.find((job) => job.id === id);
   if (turn) {
     const startedAt = Date.now();
     store.start(id, turn.cost, startedAt);
@@ -185,7 +187,7 @@ function askForTurn(
     of: order.length,
     lane,
     cost: mine?.cost ?? 0,
-    short: machine.pressure !== "normal",
+    reason: blocked.get(lane)?.reason,
   });
   return { outcome: "queued", id, reason };
 }

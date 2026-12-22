@@ -5,6 +5,7 @@ import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { everyClauseShape, shapeOf } from "./reasons.ts";
 
 // These tests run real processes, on a machine that may be busy.
 setDefaultTimeout(60_000);
@@ -97,9 +98,14 @@ describe("the place of a job", () => {
     await until(() => machine.logged().length === 1);
     const waiter = machine.menisk("run", "--cost", "2", ...sh("true"));
     const reader = waiter.stderr.getReader();
-    expect(new TextDecoder().decode((await reader.read()).value)).toMatch(
-      /^menisk: waiting, place 1 of 1 in the large jobs, needs about [\d.]+GB(, the machine is short of memory)?\n/,
-    );
+    // Why it waits is the pressure of the machine this runs on, or the 1000 GB that run: a reason of the queue,
+    // whichever it is, with the words that say it (the reasons themselves are tested with the rule).
+    const line = new TextDecoder().decode((await reader.read()).value);
+    const [, why] =
+      /^menisk: waiting, place 1 of 1 in the large jobs, needs about [\d.]+GB, (.+)\n$/.exec(
+        line,
+      ) ?? [];
+    expect(everyClauseShape()).toContain(shapeOf(why ?? ""));
     const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
     expect(await large()).toMatchObject({
       running: [{ estimate: 1000, folder: expect.stringContaining("repository") }],

@@ -16,6 +16,11 @@ export interface Surroundings {
   /** `--json` was asked. */
   json: boolean;
   home: string;
+  /**
+   * A screen that can be redrawn: input and output are both terminals that say their size, it is not a dumb one,
+   * and `--json` was not asked. It says nothing of who started the command: only `--live` asks for a screen.
+   */
+  interactive: boolean;
 }
 
 /** A line is never wider than this, however wide the window: prose is read in short lines. */
@@ -27,6 +32,10 @@ export interface Terminal {
   /** A person at a terminal: what only they should read (an update to make) is for them. */
   person: boolean;
   json: boolean;
+  /** The surroundings are those of a screen that can be redrawn (see `Surroundings`). */
+  interactive: boolean;
+  /** The same surroundings, in a window of another width: what a resize makes. */
+  resized: (columns: number | undefined) => Terminal;
   /** What a command gave, as it is printed. */
   print: (report: Report) => string;
   /** One document, as it is printed. */
@@ -45,6 +54,8 @@ export function terminalOf(here: Surroundings): Terminal {
   return {
     person,
     json: here.json,
+    interactive: here.interactive && !here.json,
+    resized: (width) => terminalOf({ ...here, columns: width }),
     render: (doc) => draw(doc, person),
     // `--json` is for the commands that have data to give; the others print what they print.
     print: ({ doc, json }) =>
@@ -60,6 +71,7 @@ const AGENT: Surroundings = {
   unicode: false,
   json: false,
   home: "",
+  interactive: false,
 };
 
 /** One line for an agent, as the pipe renderer writes it: its units, and no control character. */

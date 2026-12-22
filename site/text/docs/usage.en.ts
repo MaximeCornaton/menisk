@@ -176,6 +176,10 @@ export const usage: Doc = {
               ],
             },
             {
+              command: "menisk status --live",
+              text: "A live screen by session: what each did lately, what runs, what waits. It needs a terminal, `q` leaves and leaves the last picture. Without a terminal it prints once.",
+            },
+            {
               command: "menisk explain -- pnpm type-check",
               text: "Its class and the memory it needs. Runs nothing.",
               lines: [
