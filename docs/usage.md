@@ -84,7 +84,7 @@ Add `--json` to `status`, `history` and `tokens` when a script reads the answer.
 
 The command waits for its turn. Its input, output and exit code pass through, as if Menisk was not there.
 
-A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder. What the machine can take is computed from its memory and its cores. There is nothing to set.
+A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder. A command no rule describes also learns from the same program on other files. What the machine can take is computed from its memory and its cores. There is nothing to set.
 
 When you need to, `menisk run` takes these options:
 

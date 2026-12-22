@@ -4,6 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
+- A command no rule describes learns its memory from commands like it: the same program on other files. The hook queues such a command once its kind has measured it large. Other commands keep the cost of their rule. `menisk explain` says "measured on commands like it". `run` gains a `shape` column, added when `menisk run` opens the queue; an older Menisk keeps working.
 - `menisk status` and `history` no longer make `~/.menisk/queue.db`; `status` still tidies a queue that exists. The live screen shows a command that still runs after its place was freed.
 - A stop at a terminal ends the command when the processes cannot be listed, and says so. Every stop (container, terminal, sweep) is one ladder with one pace: TERM once to everything the job holds, a look every 100 ms, KILL after the grace. One rule says what a job holds, at a terminal and in a container, and the memory of a command at a terminal counts it too: nothing left by a double fork or a `setsid` whose parent ended is touched, and a process whose start cannot be read is a member in a container too.
 - `menisk status --live` opens a live screen: one block for each session with what it did lately, what runs and what

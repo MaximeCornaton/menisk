@@ -40,6 +40,7 @@ describe("the shape of a task", () => {
       taskOf(["bun", "run", "typecheck:fast"], here),
     );
     expect(shape("sh", "-c", "cat a.ts | wc")).not.toBe(shape("sh", "-c", "cat b.ts | wc"));
+    expect(shape("tsc", "--project=a/t.json")).not.toBe(shape("tsc", "--project=b/t.json"));
     expect(shape("git", "log", "a.ts")).not.toBe(shape("git", "show", "a.ts"));
   });
 
