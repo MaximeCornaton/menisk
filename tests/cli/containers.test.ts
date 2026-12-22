@@ -10,8 +10,11 @@ import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
 setDefaultTimeout(90_000);
 
-/** Milliseconds the queue stays held past one attempt of a writer, so the writer has to try again. */
+/** Seconds the job of the busy queue test runs before it writes its end. */
+const JOB_RUNS = 2;
+/** Milliseconds the queue stays held past the first attempt of the job's end, so that attempt fails. */
 const PAST_ONE_ATTEMPT = 3_000;
+const MILLISECONDS_PER_SECOND = 1_000;
 
 let machine: TestMachine;
 beforeEach(() => {
@@ -235,14 +238,14 @@ describe("a command in a container", () => {
   });
 
   test("ends by the exit status it had, and its end is written when the queue is busy for a while", async () => {
-    const holder = run("--cost", "1000", ...sh("echo start >> $LOG; sleep 2; exit 5"));
+    const holder = run("--cost", "1000", ...sh(`echo start >> $LOG; sleep ${JOB_RUNS}; exit 5`));
     await until(() => machine.logged().length === 1);
     const db = new Database(join(machine.home, ".menisk", "queue.db"));
     try {
-      // The journal is not WAL: the commit waits for the readers of the queue, as a writer of the product does.
+      // Held as a writer of the product holds it: exclusive from the start, so the commit never waits for a reader.
       db.run(`pragma busy_timeout = ${WRITE_WAIT}`);
-      db.run("begin immediate");
-      await Bun.sleep(WRITE_WAIT + PAST_ONE_ATTEMPT);
+      db.run("begin exclusive");
+      await Bun.sleep(JOB_RUNS * MILLISECONDS_PER_SECOND + WRITE_WAIT + PAST_ONE_ATTEMPT);
       db.run("commit");
     } finally {
       db.close();
