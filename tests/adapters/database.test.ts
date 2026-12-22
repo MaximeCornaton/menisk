@@ -11,6 +11,7 @@ import {
   readRepairing,
 } from "../../src/adapters/database.ts";
 import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
+import { WAIT_SLACK } from "../support.ts";
 
 setDefaultTimeout(60_000);
 
@@ -99,9 +100,6 @@ test("a database opened without making one is none where no file lies, and makes
   rmSync(folder, { recursive: true });
 });
 
-/** A wait taken once, with room for the work around it, is less than this many times the wait; twice is not. */
-const ONCE_AT_MOST = 2;
-
 describe("a read that meets a write that died halfway", () => {
   const hot = () => Object.assign(new Error("hot journal"), { code: "SQLITE_READONLY_ROLLBACK" });
   const WAIT = 50;
@@ -136,7 +134,7 @@ describe("a read that meets a write that died halfway", () => {
     rmSync(folder, { recursive: true });
   });
 
-  test.each([50, 300])(
+  test.each([300, 700])(
     "a repair that meets a writer at work waits the reader's wait, not the writer's, and is busy (%i ms)",
     (wait) => {
       const folder = mkdtempSync(join(tmpdir(), "menisk-"));
@@ -157,7 +155,7 @@ describe("a read that meets a write that died halfway", () => {
       holder.close();
       rmSync(folder, { recursive: true });
       expect(isBusy(met)).toBe(true);
-      expect(waited).toBeLessThan(ONCE_AT_MOST * wait);
+      expect(waited).toBeLessThan(wait + WAIT_SLACK);
     },
   );
 

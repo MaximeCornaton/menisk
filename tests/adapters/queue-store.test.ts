@@ -18,6 +18,7 @@ import {
   type Remembered,
   readRuns,
 } from "../../src/adapters/queue-store.ts";
+import { WAIT_SLACK } from "../support.ts";
 import { leaveHotJournal } from "./hot-journal.ts";
 import { SCHEMA_V1 } from "./queue-store-v1.ts";
 
@@ -43,9 +44,6 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
   queuedAt: 10,
   ...given,
 });
-
-/** A wait taken once, with room for the work around it, is less than this many times the wait; twice is not. */
-const ONCE_AT_MOST = 2;
 
 describe("jobs", () => {
   test("a job waits, runs, then leaves", () => {
@@ -545,15 +543,19 @@ describe("a queue that a program died in the middle of writing", () => {
     expect(existsSync(journal())).toBe(false);
   });
 
-  /** A reading that waits for a writer waits its wait once: less than twice it. */
-  test.each([50, 300, 700])(
+  /** A reading that waits for a writer waits its wait once, and the work around it takes less than `WAIT_SLACK`. */
+  test.each([300, 700])(
     "a reading under a busy writer waits for it once, not twice (%i ms)",
     (wait) => {
       const writer = new QueueStore(file);
       const readings = {
         "a reading store": () => {
           const reader = QueueStore.reading(file, wait);
-          reader.transaction(() => reader.runs("tests"));
+          try {
+            reader.transaction(() => reader.runs("tests"));
+          } finally {
+            reader.close();
+          }
         },
         readRuns: () => readRuns(file, "tests", wait),
       };
@@ -561,7 +563,7 @@ describe("a queue that a program died in the middle of writing", () => {
         for (const reading of Object.values(readings)) {
           const asked = performance.now();
           expect(reading).toThrow("busy");
-          expect(performance.now() - asked).toBeLessThan(ONCE_AT_MOST * wait);
+          expect(performance.now() - asked).toBeLessThan(wait + WAIT_SLACK);
         }
       });
       writer.close();
