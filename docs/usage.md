@@ -305,7 +305,7 @@ A command that an agent runs through `menisk run` with no controlling terminal r
 processes it starts stay together, whatever their process group, and end together. If its `menisk run` is killed,
 even with `kill -9`, the command and what it started (its children, and their children, including one that called
 `setsid`, while its parent still lives at the stop, like a browser started by a test runner) are stopped within seconds and the place
-is freed. A daemon that left by a double fork, once its parent ended, is not part of the job: it is left alone, and
+is freed. A daemon that left the session of its job (a double fork with `setsid`), once its parent ended, is not part of the job: it is left alone, and
 holds no place.
 The same holds for a command at a terminal. A command that ends and leaves a child behind leaves it there: the
 terminal gave Ctrl-C to its group already. A stop gives the signal it received to the command, then TERM once to everything the job

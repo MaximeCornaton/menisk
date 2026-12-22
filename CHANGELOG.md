@@ -6,17 +6,19 @@ Each version has its section; the release of a tag takes its notes from here.
 
 A live screen, rules scoped to folders, and one stop for every job.
 
-- A stop at a terminal ends the command when the processes cannot be listed, and says so. Every stop (container, terminal, sweep) is one ladder with one pace: TERM once to everything the job holds, a look every 100 ms, KILL after the grace. One rule says what a job holds, at a terminal and in a container, and the memory of a command at a terminal counts it too: nothing left by a double fork or a `setsid` whose parent ended is touched, and a process whose start cannot be read is a member in a container too.
-- `menisk status --live` opens a live screen: one block for each session with what it did lately, what runs and what
-  waits (with its real place), over one bar of the memory. `q` leaves and leaves the last picture. It starts only when
-  you ask, at a terminal for both input and output; without one it prints once and says why on stderr. `menisk status`
-  alone prints once, as before. The screen only reads, shows a command left behind as left behind, and ends when its
-  terminal goes away.
-- With no queue yet, `menisk status --live` shows an idle one and picks the queue up when a `menisk run` makes it. No command that only reads ever makes the queue. A job abandoned by its run shows as such, as a job left behind does. If the terminal stops taking output, the screen still hears its signals and ends: every cause of an end (a key, a signal, the terminal lost, a failing reading) goes through one ending, a signal during it does nothing more, and the program exits at once with its code (129 for a Ctrl-Z that finds the terminal stuck). A job larger than its lane now says so (it waits for the lane to be empty) instead of a memory shortage. `menisk --help` says that `--live` is for a person, not an agent.
-- The wait line an agent reads, `menisk status` and the live screen all say why a job waits from one rule of the
-  queue, so they never differ.
-- A rule of `rules.json` may name the folders it is about, with `folder`: a regular expression on the folder of the command, relative to the top of the repository, with a trailing slash and empty at the top (`^(apps/a/)?$` is the top and `apps/a`). It applies only inside a repository. A rule that named a repository with `repositoryHas` can now leave out the other folders of it, which fall back to the default rule and to their own history. The default type-check rule keeps no pass, so a pass in such a folder is no longer kept. `menisk explain` shows the folder a rule reads (`folder`), or that the command is outside a repository.
-- A variable of the environment that points git at a repository (`GIT_DIR`, `GIT_WORK_TREE` and the others `git rev-parse --local-env-vars` lists) no longer makes every folder read as the top of a repository: Menisk lets git find the repository of the command's folder.
+- `menisk status --live` opens a live screen. It shows one block for each session, with what it did lately, what runs and what waits (with its real place), over one bar of the memory. `q` quits and keeps the last picture on the screen. It starts only when you ask, at a terminal for both input and output. Without one it prints once and says why on stderr. `menisk status` alone prints once, as before. `menisk --help` says that `--live` is for a person, not an agent.
+- The screen only reads. It shows a command left behind as left behind, and a job abandoned by its run as such. With no queue yet it shows an idle one, and picks the queue up when a `menisk run` makes it. It ends when its terminal goes away, or stops taking output. Every cause of an end (a key, a signal, the terminal lost, a failing reading) goes through one ending. A signal during it does nothing more, and the program exits at once with its code (129 for a Ctrl-Z that finds the terminal stuck).
+- A rule of `rules.json` may name the folders it is about, with `folder`: a regular expression on the folder of the command, relative to the top of the repository, with a trailing slash and empty at the top. `^(apps/a/)?$` is the top and `apps/a`. It applies only inside a repository. `menisk explain` shows the folder a rule reads, or that the command is outside a repository.
+- With `folder`, a rule that names a repository with `repositoryHas` can leave out the other folders of it. They fall back to the default rule and to their own history. If your rule kept a pass (`cached`), a folder you leave out gets the default type-check rule, which keeps none.
+- The line an agent reads while it waits now says why it waits: the lane already runs as many jobs as it may, the lane lacks memory for the first one, or a job larger than its lane waits for the lane to be empty. The wait line and the live screen take the reason from one rule of the queue, so they never differ.
+- Every stop of a running job (in a container, at a terminal, and the sweep of a command left behind) is one ladder with one pace: TERM once to everything the job holds, a look every 100 ms, KILL after the grace. One rule says what a job holds, at a terminal and in a container. The memory of a command at a terminal counts it too. A daemon that left the session of its job (a double fork with `setsid`) once its parent ended is not touched.
+- `queue.db` gets an index on the session of the history, added if it is missing: older versions read the file as before.
+
+Fixes.
+
+- A stop at a terminal ends the command when the processes cannot be listed, and says so.
+- A process whose start cannot be read is a member of its job in a container too, as at a terminal.
+- A variable of the environment that points git at a repository (`GIT_DIR`, `GIT_WORK_TREE` and the others `git rev-parse --local-env-vars` lists) no longer makes every folder read as the top of a repository. Menisk lets git find the repository of the command's folder.
 
 ## v0.5.0
 
