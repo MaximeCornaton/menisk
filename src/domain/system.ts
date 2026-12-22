@@ -19,4 +19,6 @@ export interface System {
   /** Throws `NoAnswer` when the system does not tell. */
   pressure(): Pressure;
   containers: Containers;
+  /** The command to run to start `command` below the screen in priority, or `command` itself where the system has no way Menisk asks for. */
+  lowered(command: readonly string[]): string[];
 }

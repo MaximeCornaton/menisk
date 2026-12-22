@@ -6,6 +6,7 @@ import {
   PROTOCOL,
   type Running,
 } from "../../domain/container.ts";
+import { BYTES_PER_GB } from "../../domain/machine.ts";
 import { Roster } from "../../domain/processes.ts";
 import type { Environment } from "../../domain/workers.ts";
 import { NoAnswer } from "../no-answer.ts";
@@ -30,7 +31,6 @@ const READY_WAIT = 10_000;
  * the guard by `exec`, so the process is the same.
  */
 const WITHOUT_THE_JOB_STREAMS = 'exec "$@" 4>&1 5>&2 >/dev/null 2>&1';
-const BYTES_PER_GB = 1024 ** 3;
 
 export interface PosixReads extends SessionReads {
   memoryOf(pid: number): number;

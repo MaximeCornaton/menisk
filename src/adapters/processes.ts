@@ -1,4 +1,5 @@
 import type { Container, Running } from "../domain/container.ts";
+import { BYTES_PER_GB } from "../domain/machine.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
@@ -6,8 +7,6 @@ import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
 import { cannotList, climb, type Send, signalTo } from "./stop.ts";
 import { system } from "./system.ts";
-
-const BYTES_PER_GB = 1024 ** 3;
 
 /** Every process that lives. */
 export function processes(): Process[] {
@@ -82,7 +81,7 @@ export function memoryOf(processes: readonly Process[], roots: readonly number[]
 
 /** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
 export function launch(command: readonly string[], env: Environment): Bun.Subprocess {
-  const child = Bun.spawn(niced(command, Bun.which("nice")), {
+  const child = Bun.spawn(system.lowered(command), {
     stdio: ["inherit", "inherit", "inherit"],
     env,
   });
@@ -125,7 +124,7 @@ export function membersOf(container: Container, wrapper: ProcessIdentity): numbe
 
 /** Starts a command in a container of its own, below the screen in priority. */
 export function startInContainer(command: readonly string[], env: Environment) {
-  return system.containers.start(niced(command, Bun.which("nice")), env);
+  return system.containers.start(system.lowered(command), env);
 }
 
 /** Whether this program has a controlling terminal, which keeps the way v0.2.0 reached its commands. */
@@ -146,11 +145,6 @@ export function stopMembers(container: Container, wrapper: ProcessIdentity, forc
 /** What runs first in `menisk run`, before any process is started: see `Containers.enter`. */
 export function enterContainers(): void {
   system.containers.enter();
-}
-
-/** Without a `nice` in the path (a minimal image) the command runs at its own priority: it still runs. */
-export function niced(command: readonly string[], nice: string | null): string[] {
-  return nice ? [nice, "-n", "10", ...command] : [...command];
 }
 
 /**

@@ -56,18 +56,25 @@ describe("architecture", () => {
     expect(source).not.toMatch(/(spawn|exec|execFile)Sync/);
   });
 
-  // One place chooses the system: the rest asks `system` and cannot tell macOS from Linux.
+  // One place chooses the system: the rest asks `system` and cannot tell one from another.
   test.each(files)(
     "$name reaches into a system only through adapters/system.ts",
     ({ name, source }) => {
-      const own = name.match(/^adapters\/(macos|linux)\//)?.[1];
-      const allowed = name === "adapters/system.ts" ? ["macos", "linux"] : own ? [own] : [];
-      const reached = [...source.matchAll(/\b(?:from |import\()"[^"]*\/(macos|linux)\//g)];
+      const own = name.match(/^adapters\/(macos|linux|windows)\//)?.[1];
+      const allowed =
+        name === "adapters/system.ts" ? ["macos", "linux", "windows"] : own ? [own] : [];
+      const reached = [...source.matchAll(/\b(?:from |import\()"[^"]*\/(macos|linux|windows)\//g)];
       expect(
         reached.map((one) => one[1]).filter((system) => !allowed.includes(system ?? "")),
       ).toEqual([]);
     },
   );
+
+  // The same place is the only one that reads which system this is.
+  test.each(files)("$name does not read the platform", ({ name, source }) => {
+    const reads = /\bprocess\.platform\b|\bplatform\(\)/.test(source);
+    expect({ name, reads: reads && name !== "adapters/system.ts" }).toEqual({ name, reads: false });
+  });
 
   // The network has one door. Asking which version is the latest and fetching its installer are courtesies
   // of two commands, and nothing that runs on every call of an agent may wait for them.

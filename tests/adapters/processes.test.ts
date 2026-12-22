@@ -8,7 +8,6 @@ import {
   identityOf,
   memoryOf,
   namedProcesses,
-  niced,
   processes,
   runningTree,
   startTimes,
@@ -428,14 +427,4 @@ test("a child that a sample saw below the command and that left before the stop 
   // A sample saw it below the command; it left before the stop, so the stop does not touch it.
   expect(alive([daemon])).toBe(1);
   process.kill(daemon, "SIGKILL");
-});
-
-describe("niced", () => {
-  test("a command goes below the screen in priority", () => {
-    expect(niced(["tsc", "-b"], "/bin/nice")).toEqual(["/bin/nice", "-n", "10", "tsc", "-b"]);
-  });
-
-  test("without nice in the path it still runs", () => {
-    expect(niced(["tsc", "-b"], null)).toEqual(["tsc", "-b"]);
-  });
 });
