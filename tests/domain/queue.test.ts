@@ -258,12 +258,22 @@ describe("nobody waits for ever", () => {
   const SERVED_BEFORE = 1;
 
   type Arrived = Omit<WaitingJob, "servedAt">;
+  /** The memory the last job needs once `at` turns have passed. */
+  interface Reestimate {
+    at: number;
+    cost: number;
+  }
 
   /**
    * How many turns the last of these jobs waits, on a machine that never catches up: others wait
    * in both lanes already, and each job that starts is replaced at once by one of a new session.
    */
-  function turnsOf(jobs: Partial<WaitingJob>[], hardware: Hardware, pressure: Pressure): number {
+  function turnsOf(
+    jobs: Partial<WaitingJob>[],
+    hardware: Hardware,
+    pressure: Pressure,
+    reestimated?: Reestimate,
+  ): number {
     const capacity = capacityOf(hardware);
     const job = jobOn(capacity);
     let waiting: Arrived[] = [];
@@ -289,6 +299,14 @@ describe("nobody waits for ever", () => {
     const last = jobs.map((one) => arrive(0, one)).at(-1);
     for (let turn = 1; turn < END; turn++) {
       running = running.filter((one) => one.ends > turn);
+      // A job that finished taught what the jobs like it need: the lane of a waiting one follows.
+      if (reestimated?.at === turn) {
+        waiting = waiting.map((one) =>
+          one.id === last
+            ? { ...one, cost: reestimated.cost, lane: laneOf(reestimated.cost, capacity) }
+            : one,
+        );
+      }
       // All those that may start do within the turn, the last of them first.
       for (;;) {
         const next = serve(waiting.map(known), running, { capacity, pressure }).starting.at(-1);
@@ -329,6 +347,17 @@ describe("nobody waits for ever", () => {
       expect(turnsOf(jobs, situation, situation.pressure)).toBeLessThan(
         (jobs.length + 1) * 2 * (OTHERS + 1) * RUNS_FOR,
       );
+    });
+
+    test.each([
+      ["a large job that turns small", large, small],
+      ["a small job that turns large", small, large],
+    ])("%s while it waits starts", (_, before, after) => {
+      const MOVES_AT = 3;
+      const bound = 2 * 2 * (OTHERS + 1) * RUNS_FOR;
+      expect(
+        turnsOf([before], situation, situation.pressure, { at: MOVES_AT, cost: after.cost }),
+      ).toBeLessThan(bound);
     });
   });
 });

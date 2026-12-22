@@ -9,7 +9,11 @@ const WRITE_WAIT = 10_000;
 /** Whether a database is made where there is none. */
 interface Making {
   create: boolean;
+  /** Brings what a database made by an older program lacks, in the transaction that makes the schema. */
+  upgrade?: Upgrade;
 }
+
+type Upgrade = (db: Database) => void;
 
 /**
  * Opens a local database to write in it, shared by several processes and readable by its owner only. Without
@@ -26,20 +30,26 @@ export function openDatabase(
 export function openDatabase(
   path: string,
   schema: string,
-  { create }: Making = { create: true },
+  { create, upgrade }: Making = { create: true },
   lookFor: typeof fileIdOf = fileIdOf,
 ): Database | undefined {
   const existed = lookFor(path) !== undefined;
   let db: Database | undefined;
   try {
     if (create && path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    db = new Database(path, { readwrite: true, create, strict: true });
-    db.run(`pragma busy_timeout = ${WRITE_WAIT}`);
+    const opened = new Database(path, { readwrite: true, create, strict: true });
+    db = opened;
+    opened.run(`pragma busy_timeout = ${WRITE_WAIT}`);
     // Exclusive from the start: a lock that has to grow may fail at once instead of waiting, so the first two
     // jobs of a new machine could not both create the schema. The journal is the default one, a file beside the
     // database and not WAL: a reader holds a shared lock for the length of its transaction and a writer waits for it.
-    db.transaction(() => db?.run(schema)).exclusive();
-    return db;
+    opened
+      .transaction(() => {
+        opened.run(schema);
+        upgrade?.(opened);
+      })
+      .exclusive();
+    return opened;
   } catch (error) {
     db?.close();
     if (!create && lacksFile(error, path, existed, lookFor)) return undefined;
@@ -139,9 +149,10 @@ export function absence(existed: boolean, exists: boolean): "no queue" | "just m
 }
 
 /** A queue with nothing in it, held in memory: what a reader reads where no file lies. */
-export function emptyDatabase(schema: string): Database {
+export function emptyDatabase(schema: string, upgrade?: Upgrade): Database {
   const db = new Database(":memory:", { strict: true });
   db.run(schema);
+  upgrade?.(db);
   return db;
 }
 

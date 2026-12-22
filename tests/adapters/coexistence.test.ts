@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
+import { taskOf } from "../../src/domain/task.ts";
 import { OldMenisk } from "./queue-store-v1.ts";
 
 // The installed menisk is replaced one process at a time: dozens of the old one and the new one
@@ -213,6 +214,23 @@ test("a job that a new one started before the table existed in this one has no c
   old.start(id, 11);
   const fresh = new QueueStore(path);
   expect(fresh.jobs().map((one) => one.container)).toEqual([null]);
+  old.close();
+  fresh.close();
+});
+
+test("a run the old one writes has no kind: it stays its own, and teaches no command like it", () => {
+  const task = taskOf(["scripts/lint.sh", "a.ts"], { repository: undefined, folder: "/" });
+  const like = taskOf(["scripts/lint.sh", "b.ts"], { repository: undefined, folder: "/" });
+  const fresh = new QueueStore(path);
+  fresh.transaction(() => fresh.saveRun(task, { peak: 1, passed: true }));
+  const old = new OldMenisk(path);
+  old.finish(old.queue(task, 1), task, 7, true);
+  expect(fresh.transaction(() => fresh.past(like))).toEqual({
+    own: [],
+    alike: [{ peak: 1, passed: true }],
+  });
+  expect(fresh.transaction(() => fresh.runs(task))).toHaveLength(2);
+  expect(old.runs(task)).toHaveLength(2);
   old.close();
   fresh.close();
 });

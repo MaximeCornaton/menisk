@@ -1,4 +1,4 @@
-import type { Run } from "../domain/estimate.ts";
+import type { Past } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
 import { needsQueue } from "../domain/needs-queue.ts";
 import type { Rule } from "../domain/rule.ts";
@@ -19,12 +19,12 @@ const cheapest = (word: string) => (/[$`]/.test(word) ? `${word}.test.ts` : word
 export async function heavyCommands(
   commands: readonly SimpleCommand[],
   rules: readonly Rule[],
-  runsOf: (task: string) => readonly Run[],
+  pastOf: (task: string) => Past,
   capacity: Capacity,
 ): Promise<HeavyCommand[]> {
   const explained = await Promise.all(
     commands.map(async ({ words, folder = NOWHERE }) => ({
-      ...(await explainCommand(words.map(cheapest), folder, rules, runsOf, capacity)),
+      ...(await explainCommand(words.map(cheapest), folder, rules, pastOf, capacity)),
       words,
     })),
   );
