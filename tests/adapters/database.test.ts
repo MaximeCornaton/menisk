@@ -14,6 +14,7 @@ import {
   type Schema,
 } from "../../src/adapters/database.ts";
 import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
+import { onWindows } from "../platform.ts";
 import { WAIT_SLACK } from "../support.ts";
 
 setDefaultTimeout(60_000);
@@ -178,18 +179,22 @@ describe.each(Object.entries(OPENS))(
         expect(() => open(file, looking("1", "1"))).toThrow(Unsupported);
       }));
 
-    test("a folder that cannot be written is unusable before the file is looked for", () =>
-      inFolder((file) => {
-        if (process.getuid?.() === 0) return;
-        const looked = looking(undefined);
-        chmodSync(dirname(file), 0o500);
-        try {
-          expect(() => open(file, looked)).toThrow(Unsupported);
-        } finally {
-          chmodSync(dirname(file), 0o700);
-        }
-        expect(looked.looks()).toBe(0);
-      }));
+    // Windows has no folder that its owner cannot write.
+    test.skipIf(onWindows)(
+      "a folder that cannot be written is unusable before the file is looked for",
+      () =>
+        inFolder((file) => {
+          if (process.getuid?.() === 0) return;
+          const looked = looking(undefined);
+          chmodSync(dirname(file), 0o500);
+          try {
+            expect(() => open(file, looked)).toThrow(Unsupported);
+          } finally {
+            chmodSync(dirname(file), 0o700);
+          }
+          expect(looked.looks()).toBe(0);
+        }),
+    );
 
     test("no folder is no queue", () =>
       inFolder((file) => {
