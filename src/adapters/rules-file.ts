@@ -51,7 +51,8 @@ type Fields<T> = { [Name in keyof T]-?: Field<T[Name]> };
 const fieldOf = <T, Name extends keyof T>(fields: Fields<T>, name: Name): Field<T[Name]> =>
   fields[name];
 
-const FIELDS: Fields<Rule> = {
+/** Every field of a rule, each with the reader that says what it holds. */
+export const FIELDS: Fields<Rule> = {
   class: TEXT,
   why: TEXT,
   match: PATTERN,
@@ -63,14 +64,6 @@ const FIELDS: Fields<Rule> = {
   cached: { read: readFlag, expected: "true or false" },
   refused: { read: readRefusal, expected: REFUSALS.join(" or ") },
 };
-
-/** Every field of a rule, for the docs that must name them all. */
-export const RULE_FIELDS = Object.keys(FIELDS);
-
-/** The fields written as a regular expression: said once, by the field table. */
-export const PATTERN_FIELDS = Object.entries(FIELDS)
-  .filter(([, { read }]) => read === readPattern)
-  .map(([name]) => name);
 
 /** {"rules": [...], "caller": "..."}, the caller being optional. No rule without a file. */
 export function readRules(path: string, caller = CALLER): MachineRules {
@@ -94,15 +87,7 @@ export function parseRules(content: string, fallback = CALLER): MachineRules {
   if (!isObject(file) || !Array.isArray(file.rules)) throw new Error('"rules" must be a list');
   const { caller = fallback } = file;
   if (typeof caller !== "string" || caller === "") throw new Error('"caller" must be a text');
-  const rules = file.rules.map((rule: unknown, index) => {
-    try {
-      if (!isObject(rule)) throw new Problem("must be an object");
-      return ruleOf(rule);
-    } catch (error) {
-      if (error instanceof Problem) throw new Error(`rule ${index + 1}: ${error.message}`);
-      throw error;
-    }
-  });
+  const rules = file.rules.map((rule: unknown, index) => ruleOf(rule, `rule ${index + 1}`));
   return { rules, caller };
 }
 
@@ -111,37 +96,30 @@ type OptionalName = {
   [Name in keyof Rule]-?: undefined extends Rule[Name] ? Name : never;
 }[keyof Rule];
 
-/** What is wrong with a rule: its message is for the person who wrote it. */
-class Problem extends Error {}
-
-/** The rule as written, field by field through the reader of each, so the compiler checks its shape. */
-function ruleOf(written: Record<string, unknown>): Rule {
+/** The rule as written, field by field in the order of the table, through the reader of each. */
+function ruleOf(written: unknown, label: string): Rule {
+  const refuse = (message: string) => new RulesFileError(`${label}: ${message}`);
+  if (!isObject(written)) throw refuse("must be an object");
   const unknown = Object.keys(written).find((name) => !Object.hasOwn(FIELDS, name));
-  if (unknown) throw new Problem(`"${unknown}" is not a field of a rule`);
+  if (unknown) throw refuse(`"${unknown}" is not a field of a rule`);
   const field = <Name extends keyof Rule>(name: Name): NonNullable<Rule[Name]> => {
     const { read, expected } = fieldOf<Rule, Name>(FIELDS, name);
     const value = read(written[name]);
-    if (value === undefined) throw new Problem(`"${name}" must be ${expected}`);
+    if (value === undefined) throw refuse(`"${name}" must be ${expected}`);
     return value;
   };
-  const optional = <Name extends OptionalName>(name: Name): NonNullable<Rule[Name]> | undefined =>
-    written[name] === undefined ? undefined : field(name);
-  const [onlyFiles, repositoryHas, folder, refused] = [
-    optional("onlyFiles"),
-    optional("repositoryHas"),
-    optional("folder"),
-    optional("refused"),
-  ];
+  const optional = (name: OptionalName): Partial<Rule> =>
+    written[name] === undefined ? {} : Object.fromEntries([[name, field(name)]]);
   return {
     class: field("class"),
     why: field("why"),
     match: field("match"),
+    ...optional("onlyFiles"),
+    ...optional("repositoryHas"),
+    ...optional("folder"),
     cost: field("cost"),
     timeout: field("timeout"),
     cached: field("cached"),
-    ...(onlyFiles && { onlyFiles }),
-    ...(repositoryHas && { repositoryHas }),
-    ...(folder && { folder }),
-    ...(refused && { refused }),
+    ...optional("refused"),
   };
 }

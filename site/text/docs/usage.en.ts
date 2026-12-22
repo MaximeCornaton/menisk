@@ -303,7 +303,7 @@ export const usage: Doc = {
             },
             {
               term: "`folder`",
-              text: "Optional. Applies only inside a repository, in a folder matching this expression. The folder is relative to the top of the repository, with a trailing slash, and empty at the top: `^(apps/a/)?$` is the top and `apps/a`.",
+              text: "Optional. Applies only inside a repository, in a folder matching this expression. The folder is relative to the top of the repository, with a trailing slash, and empty at the top: `^(apps/a/)?$` is the top and `apps/a`. Any repository the command runs in is meant: pair it with `repositoryHas` to name one.",
             },
             {
               term: "`refused`",

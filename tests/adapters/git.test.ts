@@ -138,7 +138,7 @@ describe("readFolder", () => {
     rmSync(other, { recursive: true });
   });
 
-  test("the top of a repository is the empty folder", async () => {
+  test("pin: the top of a repository is the empty folder, as the `folder` of a rule reads it", async () => {
     expect((await readFolder(root)).folder).toBe("");
   });
 

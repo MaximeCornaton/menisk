@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { PAGES } from "../site/pages.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import type { Block } from "../site/text/docs/types.ts";
-import { RULE_FIELDS } from "../src/adapters/rules-file.ts";
+import { FIELDS } from "../src/adapters/rules-file.ts";
 import { HELP_GROUPS, help } from "../src/cli/help.ts";
 import { atTerminal, piped } from "./terminal.ts";
 
@@ -122,18 +122,23 @@ describe("docs", () => {
   });
 
   test("the fields of a rule and the files of the agents are in the docs", () => {
-    const table =
-      (read("docs/architecture.md").split("### A rule of")[1] ?? "").split("\n#")[0] ?? "";
-    const fields = [...table.matchAll(/^\| `([a-zA-Z]+)`\s*\|/gm)].map((one) => one[1] ?? "");
-    expect(fields.toSorted()).toEqual(RULE_FIELDS.toSorted());
+    const fieldsIn = (table: string) =>
+      [...table.matchAll(/^\| `([a-zA-Z]+)`\s*\|/gm)].map((one) => one[1] ?? "").toSorted();
+    const architecture = (read("docs/architecture.md").split("### A rule of")[1] ?? "").split(
+      "\n#",
+    )[0];
+    const usage = (read("docs/usage.md").split("| Field ")[1] ?? "").split("\n\n")[0];
+    const fields = Object.keys(FIELDS).toSorted();
+    expect(fieldsIn(architecture ?? "")).toEqual(fields);
+    expect(fieldsIn(usage ?? "")).toEqual(fields);
     const agents = [...read("docs/usage.md").matchAll(/^\| [^|]+\| `([^`]+)`\s*\|/gm)].map(
       (one) => one[1] ?? "",
     );
     expect(agents.length).toBe(4);
     for (const language of LANGUAGES) {
       for (const field of fields) {
-        expect(everything("usage", language)).toContain(field);
-        expect(everything("architecture", language)).toContain(field);
+        expect(everything("usage", language)).toContain(`\`${field}\``);
+        expect(everything("architecture", language)).toContain(`\`${field}\``);
       }
       for (const file of agents) expect(everything("usage", language)).toContain(file);
     }

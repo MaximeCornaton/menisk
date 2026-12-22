@@ -511,7 +511,7 @@ export const architecture: Doc = {
             },
             {
               term: "`folder`",
-              text: "Facultatif. S’applique seulement dans un dépôt, dans un dossier correspondant à cette expression. Le dossier est relatif à la racine du dépôt, avec une barre finale, et vide à la racine : `^(apps/a/)?$` est la racine et `apps/a`.",
+              text: "Facultatif. S’applique seulement dans un dépôt, dans un dossier correspondant à cette expression. Le dossier est relatif à la racine du dépôt, avec une barre finale, et vide à la racine : `^(apps/a/)?$` est la racine et `apps/a`. Tout dépôt où la commande s’exécute est visé : associez-le à `repositoryHas` pour en nommer un.",
             },
             { term: "`cost`", text: "Des Go, tant que la commande n’a pas été assez mesurée." },
             {

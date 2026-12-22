@@ -2,13 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  PATTERN_FIELDS,
-  parseRules,
-  RULE_FIELDS,
-  RulesFileError,
-  readRules,
-} from "../../src/adapters/rules-file.ts";
+import { FIELDS, parseRules, RulesFileError, readRules } from "../../src/adapters/rules-file.ts";
 
 const RULE = {
   class: "type-check",
@@ -58,7 +52,7 @@ describe("parseRules", () => {
     expect(() => parse(rule)).toThrow(message);
   });
 
-  test("every field that is a pattern becomes a regular expression, and no other does", () => {
+  test("a rule is its fields as their readers give them, none dropped and none added", () => {
     const full = {
       ...RULE,
       onlyFiles: "x$",
@@ -66,11 +60,16 @@ describe("parseRules", () => {
       folder: "a/$",
       refused: "always",
     };
-    const parsed = new Map(Object.entries(parse(full).rules[0] ?? {}));
-    expect(PATTERN_FIELDS).toContain("folder");
-    expect(new Set(Object.keys(full))).toEqual(new Set(RULE_FIELDS));
-    for (const name of RULE_FIELDS)
-      expect(parsed.get(name) instanceof RegExp).toBe(PATTERN_FIELDS.includes(name));
+    expect(Object.keys(full).toSorted()).toEqual(Object.keys(FIELDS).toSorted());
+    const rule = new Map(Object.entries(parse(full).rules[0] ?? {}));
+    expect([...rule.keys()].toSorted()).toEqual(Object.keys(FIELDS).toSorted());
+    const written = new Map(Object.entries(full));
+    for (const [name, { read }] of Object.entries(FIELDS))
+      expect(rule.get(name)).toEqual(read(written.get(name)));
+  });
+
+  test("the first error in the order of the fields is the one told", () => {
+    expect(() => parse({ ...RULE, cost: 0, match: "(" })).toThrow('"match" must be');
   });
 
   test("what the machine puts before a command, menisk run when the file does not say", () => {
