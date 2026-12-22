@@ -1,5 +1,5 @@
 import { Database, SQLiteError } from "bun:sqlite";
-import { closeSync, mkdirSync, openSync, rmSync, statSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { NoAnswer, Unsupported } from "./no-answer.ts";
 
@@ -136,8 +136,9 @@ const PROBE = ".menisk-probe";
  */
 function proveFolderWritable(folder: string): void {
   const probe = join(folder, PROBE);
-  // `w` makes the file or empties it.
-  closeSync(openSync(probe, "w"));
+  // Written, not opened: on Windows, Bun's `openSync(path, "w")` makes a file in a folder whose access control list
+  // denies it, `writeFileSync` does not.
+  writeFileSync(probe, "");
   // Another process may be removing the same file: it is gone, which is all that is asked.
   rmSync(probe, { force: true });
 }

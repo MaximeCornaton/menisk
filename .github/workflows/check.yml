@@ -69,58 +69,6 @@ jobs:
           Write-Output "Windows says $([math]::Round($memory, 2)) GB and $cores cores; Menisk says $([math]::Round($own.memory, 2)) GB and $($own.cores) cores."
           if ([math]::Abs($own.memory - $memory) / $memory -gt 0.05) { throw "the memory differs by more than 5%" }
           if ($own.cores -ne $cores) { throw "the cores differ" }
-      - name: DIAG
-        run: |
-          $d = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "acl")
-          icacls $d.FullName /deny "*S-1-1-0:(WD,AD)"
-          icacls $d.FullName
-          try { Set-Content -Path (Join-Path $d.FullName "x") -Value "a" -ErrorAction Stop; "created: yes" } catch { "created: no $_" }
-          bun -e "import {openSync,closeSync} from 'node:fs'; try { closeSync(openSync(process.argv[1] + '/y','w')); console.log('bun created: yes') } catch (e) { console.log('bun created: no', e.code) }" $d.FullName
-          bun -e "import { mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path'; import { unwritable } from './tests/unwritable.ts'; import { readDatabase } from './src/adapters/database.ts'; const f = mkdtempSync(join(tmpdir(), 'menisk-')); const undo = unwritable(f, 'folder'); try { console.log('folder', f); console.log(Bun.spawnSync(['icacls', f]).stdout.toString()); console.log('read ->', String(readDatabase(join(f, 'queue.db'), 0, () => '1'))) } catch (e) { console.log('threw', e?.constructor?.name, e?.code, e?.message) } finally { undo() }"
-      - name: DIAG2
-        shell: bash
-        run: |
-          cat > diag.ts <<'EOT'
-          import { mkdtempSync } from "node:fs";
-          import { tmpdir } from "node:os";
-          import { join } from "node:path";
-          import { unwritable } from "./tests/unwritable.ts";
-          import { readDatabase } from "./src/adapters/database.ts";
-          const f = mkdtempSync(join(tmpdir(), "menisk-"));
-          const undo = unwritable(f, "folder");
-          try {
-            console.log("folder", f);
-            console.log(Bun.spawnSync(["icacls", f]).stdout.toString());
-            console.log("read ->", String(readDatabase(join(f, "queue.db"), 0, () => "1")));
-          } catch (e) { console.log("threw", (e as Error)?.constructor?.name, (e as { code?: string })?.code, (e as Error)?.message); }
-          finally { undo(); }
-          EOT
-          cat > probe.ts <<'EOT'
-          import { mkdtempSync, mkdirSync, openSync, closeSync, writeFileSync, existsSync } from "node:fs";
-          import { tmpdir } from "node:os";
-          import { join } from "node:path";
-          import { unwritable } from "./tests/unwritable.ts";
-          const made = {
-            mkdtemp: () => mkdtempSync(join(tmpdir(), "menisk-")),
-            mkdir: () => { const d = join(tmpdir(), `m-${Math.random().toString(36).slice(2)}`); mkdirSync(d); return d; },
-          };
-          const tries: Record<string, (d: string) => void> = {
-            "w back": (d) => closeSync(openSync(join(d, "y"), "w")),
-            "w fwd": (d) => closeSync(openSync(`${d}/y`, "w")),
-            "writeFile": (d) => writeFileSync(join(d, "y"), "a"),
-            "wx": (d) => closeSync(openSync(join(d, "y"), "wx")),
-          };
-          for (const [m, make] of Object.entries(made)) for (const [t, how] of Object.entries(tries)) {
-            const d = make();
-            const undo = unwritable(d, "folder");
-            let r = "yes";
-            try { how(d); } catch (e) { r = `no ${(e as { code?: string }).code}`; }
-            const there = existsSync(join(d, "y"));
-            undo();
-            console.log(`${m} / ${t}: created ${r}, file there ${there}`);
-          }
-          EOT
-          bun probe.ts
       - name: The free memory it reads is the free memory Windows reports
         env:
           FREE_TOLERANCE_MB: 512
