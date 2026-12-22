@@ -11,7 +11,8 @@ import type { Pressure } from "./queue.ts";
 export const BELOW_SCREEN = 10;
 
 /**
- * How a system starts a command below the screen in priority. The command and all it starts are created below:
+ * How a system starts a command below the screen in priority (a strategy: each system brings its own, and `System`
+ * is the port every caller goes through). The command and all it starts are created below:
  * the priority is in place before the command exists, never set once it runs.
  */
 export interface BelowScreen {

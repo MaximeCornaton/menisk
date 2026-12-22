@@ -15,6 +15,7 @@ const born = (pid: number) => startOf(pid)?.toString();
 
 const reads = { pids, parentOf, startOf: born, pathOf, memoryOf: footprintOf };
 
+/** The macOS adapter of `System`: assembles the port from libproc and the POSIX factories; `system.ts` chooses it. */
 export const macos: PosixSystem = {
   look: () => posixLook(reads),
   end: posixEnd(born),

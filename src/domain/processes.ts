@@ -69,7 +69,7 @@ export function heldBy(
 }
 
 /**
- * What a stop held, remembered from one look to the next of that stop, and from its first look. The first TERM
+ * A class, since it owns state across looks. What a stop held, remembered from one look to the next of that stop, and from its first look. The first TERM
  * may end a shell, and what the shell started is then no more found through its parent: those found at an
  * earlier look stay held while they are the process that was seen (same start). What is found now is held
  * whatever its start says; a start that cannot be read is never remembered.

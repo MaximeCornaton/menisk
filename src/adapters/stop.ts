@@ -19,7 +19,8 @@ export interface Steps<Held> {
 }
 
 /**
- * The one stop: asks all of it to end once, looks again every `LOOK_EVERY` ms until nothing is left or `grace` ms
+ * The one stop, a plain function (a class would own no state of its own: the held set is the caller's `Steps`):
+ * asks all of it to end once, looks again every `LOOK_EVERY` ms until nothing is left or `grace` ms
  * of awake time are over (`elapsedHere`), then forces what the last look finds. It is the only code that waits for a
  * job to end.
  */

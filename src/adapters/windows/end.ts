@@ -12,7 +12,8 @@ export interface ProcessHandles {
 }
 
 /**
- * `System.end` of Windows: while the handle is open the pid cannot be given to another process, so the check of
+ * `System.end` of Windows, made by a factory function over the `ProcessHandles` port (the FFI one in `win32.ts`, or
+ * a stand-in in a test): while the handle is open the pid cannot be given to another process, so the check of
  * the start and the end name the same process. Windows has no TERM: an ask ends at once as a force does. A `born`
  * that is undefined names no process, so nothing is ended for it.
  */

@@ -9,7 +9,8 @@ import { system } from "./system.ts";
 const NO_CONTAINERS = "this system has no container";
 
 /**
- * The one reader of `System.containers`: whether a system has containers is asked here and nowhere else, so
+ * The one reader of `System.containers`, a facade in a class (it owns the containers of this system, which are set
+ * once) over a port that some systems do not have: whether a system has containers is asked here and nowhere else, so
  * that no caller tests for their absence on its own.
  */
 export class JobContainers {

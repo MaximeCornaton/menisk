@@ -14,6 +14,11 @@ export function keepAwake(pid: number): void {
   system.keepAwake(pid);
 }
 
+/**
+ * The stop facade (`stopHeld`, `stopTree`, `runningTree`): every caller that ends processes goes through it, and it
+ * reaches the system only through the `StopPort` (`look` and `end` of `System`). Plain functions: they own no state.
+ */
+
 /** A new look at the processes: the one entry of every act that reads them, which keeps it for that act only. */
 export function lookAtProcesses(): ProcessLook {
   return system.look();

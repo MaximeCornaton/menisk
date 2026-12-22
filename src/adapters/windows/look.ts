@@ -18,7 +18,7 @@ export type Processes = Map<number, ProcessRecord>;
 const MAX_SNAPSHOT_TRIES = 5;
 
 /**
- * Reads the list of the processes of Windows: `query` fills a buffer and gives the status of the call (and, in
+ * A class, since it owns state (the size). Reads the list of the processes of Windows: `query` fills a buffer and gives the status of the call (and, in
  * `needed`, the size it wants when the buffer is too small). The size that last fitted is kept, so that a machine
  * with many processes asks for it once, and never less.
  */

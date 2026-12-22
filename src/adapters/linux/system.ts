@@ -28,7 +28,7 @@ const CGROUP = "/sys/fs/cgroup";
 const CPUS = "/sys/devices/system/cpu";
 const NO_LIMIT = Number.POSITIVE_INFINITY;
 
-/** Linux as seen from `root`: the real one is "", a test makes its own. */
+/** The Linux adapter of `System` (`system.ts` chooses it), as seen from `root`: the real one is "", a test makes its own. */
 export function linuxAt(root: string, user: number | undefined = process.getuid?.()): PosixSystem {
   const path = (name: string) => join(root, name);
   const read = (name: string) => readText(path(name));

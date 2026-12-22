@@ -5,6 +5,10 @@ import type { ProcessHandles } from "./end.ts";
 import { SnapshotReader } from "./look.ts";
 import { PERFORMANCE, RELATION_PROCESSOR_CORE, startText } from "./parse.ts";
 
+/**
+ * The FFI facade of Windows: the only module that calls kernel32 and ntdll. It owns the `SnapshotReader`
+ * (`snapshots`) and the `ProcessHandles` (`handles`) that the Windows adapter is built from.
+ */
 const { i32, u32, u64, ptr } = FFIType;
 // A HANDLE is not an address: u64, never ptr (Bun's FFI documentation).
 const { symbols: kernel32 } = dlopen("kernel32.dll", {

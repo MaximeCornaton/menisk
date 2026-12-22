@@ -99,6 +99,17 @@ describe("architecture", () => {
     },
   );
 
+  // The factory is the choice: `systemName` is read by the two choosers only (and defined in platform.ts), so no
+  // third place picks an adapter by system, whether by import, by table or by a branch on the name.
+  test.each(files)(
+    "$name does not choose an adapter by system, only adapters/system.ts and adapters/awake.ts do",
+    ({ name, source }) => {
+      if (["adapters/platform.ts", "adapters/system.ts", "adapters/awake.ts"].includes(name))
+        return;
+      expect(source.match(/\bsystemName\b|\bLOADERS\b/)?.[0]).toBeUndefined();
+    },
+  );
+
   test.each(testFiles)(
     "tests/$name reads process.platform only in tests/platform.ts",
     ({ name, source }) => {
