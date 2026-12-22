@@ -72,17 +72,10 @@ log("ready");
 setInterval(() => {}, 1000);
 `;
 
-/** The TERMs a job that holds another job gives its inner command: one per `menisk run`. */
-const TERMS_PER_NESTED_STOP = 2;
-
-/**
- * Logs each TERM it hears, and ends at the last one it is owed. No clock: a TERM that does not come as a second
- * one is ended by the stop's KILL after the grace, whatever the machine.
- */
-const COUNTS_TERM = `
+/** Logs the TERM it hears and ends on it: no count, no clock, no KILL of a stop to wait for. */
+const ENDS_ON_TERM = `
 const fs = require("fs");
-let heard = 0;
-process.on("SIGTERM", () => { fs.appendFileSync(process.env.LOG, "term\\n"); if (++heard === ${TERMS_PER_NESTED_STOP}) process.exit(0); });
+process.on("SIGTERM", () => { fs.appendFileSync(process.env.LOG, "term\\n"); process.exit(0); });
 fs.appendFileSync(process.env.LOG, "ready\\n");
 setInterval(() => {}, 1000);
 `;
@@ -113,37 +106,27 @@ test.skipIf(!HAS_TERMINAL_TOOL)(
   },
 );
 
-/**
- * "Once per `menisk run`" is a bound, not a count: a signal that is not a real-time one is not queued, so two TERMs
- * given to a program that has not run between them are heard as one (the command runs at a low priority, and a busy
- * machine keeps it from running for a while). The program hears one TERM at least, and never more than one per run.
- */
-function expectBoundedTerms(log: string[]): void {
-  const heard = log.filter((line) => line === "term").length;
-  expect(heard).toBeGreaterThanOrEqual(1);
-  expect(heard).toBeLessThanOrEqual(TERMS_PER_NESTED_STOP);
-}
-
-// "Once" is per `menisk run`: the stop of an outer job gives TERM to every process it holds, the inner command
-// included, and the inner `menisk run` gives it its own. The inner command hears the outer stop and its own.
-test("a TERM given to a job that holds another job reaches the inner command at most once per menisk run", async () => {
-  const program = await machine.program(COUNTS_TERM);
+// A job that holds another job ends the inner command by TERM. How many TERMs it is given, one per `menisk run`,
+// cannot be seen here: a signal is not queued, so two given before the command runs are heard as one. That count is
+// the test of the stop that sends them (tests/adapters/processes.test.ts).
+test("a TERM given to a job that holds another job ends the inner command by TERM", async () => {
+  const program = await machine.program(ENDS_ON_TERM);
   const holder = machine.menisk("run", "--", MAIN, "run", "--", ...program);
   await until(() => machine.logged().includes("ready"));
   holder.kill("SIGTERM");
   await machine.result(holder);
-  expectBoundedTerms(machine.logged());
+  expect(machine.logged()).toEqual(["ready", "term"]);
 });
 
 test.skipIf(!HAS_TERMINAL_TOOL)(
-  "a TERM given to a job at a terminal that holds another job reaches the inner command at most once per menisk run",
+  "a TERM given to a job at a terminal that holds another job ends the inner command by TERM",
   async () => {
-    const program = await machine.program(COUNTS_TERM);
+    const program = await machine.program(ENDS_ON_TERM);
     const holder = machine.inTerminal("run", "--", MAIN, "run", "--", ...program);
     await until(() => machine.logged().includes("ready"));
     const wrapper = await until(() => machine.rows<{ pid: number }>("select pid from job")[0]?.pid);
     process.kill(wrapper, "SIGTERM");
     await machine.result(holder);
-    expectBoundedTerms(machine.logged());
+    expect(machine.logged()).toEqual(["ready", "term"]);
   },
 );
