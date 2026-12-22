@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { climb } from "../../src/adapters/stop.ts";
-import { testClock } from "../support.ts";
+import { type TestClock, testClock } from "../support.ts";
 
 const HOUR = 3_600_000;
 const GRACE = 1_000;
@@ -8,7 +8,7 @@ const GRACE = 1_000;
 const PER_LOOK = 250;
 
 /** A stop of a job that never ends by itself: every look finds it held and lets the machine run `PER_LOOK`. */
-function stubborn(machine: ReturnType<typeof testClock>, calendar: number) {
+function stubborn(machine: TestClock, between: (machine: TestClock) => void) {
   const seen = { asked: 0, forced: 0, looks: 0 };
   return {
     seen,
@@ -16,7 +16,7 @@ function stubborn(machine: ReturnType<typeof testClock>, calendar: number) {
       look() {
         seen.looks += 1;
         machine.run(PER_LOOK);
-        machine.sleep(calendar);
+        between(machine);
         return [1];
       },
       ask() {
@@ -30,9 +30,14 @@ function stubborn(machine: ReturnType<typeof testClock>, calendar: number) {
 }
 
 test("a stop forces what is held once the grace is run, however the calendar moved meanwhile", async () => {
-  for (const calendar of [HOUR, -HOUR]) {
+  const moves = [
+    (machine: TestClock) => machine.setCalendar(HOUR),
+    (machine: TestClock) => machine.setCalendar(-HOUR),
+    (machine: TestClock) => machine.sleep(HOUR),
+  ];
+  for (const between of moves) {
     const machine = testClock();
-    const { seen, steps } = stubborn(machine, calendar);
+    const { seen, steps } = stubborn(machine, between);
     await climb(steps, GRACE, machine);
     expect(seen).toMatchObject({ asked: 1, forced: 1 });
     // The first look is the ask; each look after runs `PER_LOOK` of the grace.
@@ -43,7 +48,7 @@ test("a stop forces what is held once the grace is run, however the calendar mov
 test("a stop under a lost awake clock waits the grace of its own time, not of the calendar", async () => {
   const machine = testClock();
   machine.lose();
-  const { seen, steps } = stubborn(machine, HOUR);
+  const { seen, steps } = stubborn(machine, (one) => one.setCalendar(HOUR));
   await climb(steps, GRACE, machine);
   expect(seen).toMatchObject({ asked: 1, forced: 1 });
   expect(seen.looks).toBe(GRACE / PER_LOOK + 2);

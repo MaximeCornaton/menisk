@@ -92,28 +92,36 @@ describe("architecture", () => {
     expect(source.match(READS_TIME)?.[0]).toBeUndefined();
   });
 
-  // Every file that waits on a timer, with why: the one list that the two tests below read. A timer is armed on the
-  // awake clock by `within`, or it is one of these: a pause between two looks at a deadline that `clock` tells, or
-  // the period of a sampling or of a screen. None of them ends anything by itself.
-  const WAITS: Record<string, string> = {
-    "adapters/agents/claude.ts": "the limit of one question to `ps`",
-    "adapters/posix/start.ts": "the wait for the guard to say it is ready",
-    "adapters/release.ts": "the limit of one request for a release",
-    "adapters/stop.ts": "the ladder",
-    "adapters/within.ts": "the timer `within` is made of",
-    "app/supervise.ts": "the time limit and the last wait of a job",
-    "app/wait-for-turn.ts": "the poll of a waiting job",
-    "app/while-busy.ts": "the pause of a job that waits for the machine",
-    "cli/terminal/loop.ts":
-      "the pace of the live screen: when it reads again, no process is stopped",
-    "cli/terminal/writer.ts":
-      "the bound of one write to a terminal that may have stopped taking output",
+  // Every file that waits on a timer, with why and how: the one list that the two tests below read. A timer is armed
+  // on the awake clock by `within`, or it is raw, and then it is one of these: a pause between two looks at a deadline
+  // that `clock` tells, or the period of a sampling or of a screen. A file that is not `raw` may only call `within`.
+  // None of them ends anything by itself.
+  const WAITS: Record<string, { why: string; raw: boolean }> = {
+    "adapters/agents/claude.ts": { why: "the limit of one question to `ps`", raw: false },
+    "adapters/posix/start.ts": { why: "the wait for the guard to say it is ready", raw: false },
+    "adapters/release.ts": { why: "the limit of one request for a release", raw: false },
+    "adapters/stop.ts": { why: "the ladder", raw: true },
+    "adapters/within.ts": { why: "the timer `within` is made of", raw: true },
+    "app/supervise.ts": { why: "the time limit and the last wait of a job", raw: true },
+    "app/wait-for-turn.ts": { why: "the poll of a waiting job", raw: false },
+    "app/while-busy.ts": { why: "the pause of a job that waits for the machine", raw: true },
+    "cli/terminal/loop.ts": {
+      why: "the pace of the live screen: when it reads again, no process is stopped",
+      raw: true,
+    },
+    "cli/terminal/writer.ts": {
+      why: "the bound of one write to a terminal that may have stopped taking output",
+      raw: false,
+    },
   };
   // `busy_timeout` of SQLite is the one wait that is not ours: its own retries, summed, whatever the clock.
   const RAW_TIMER = /\b(?:Bun\.sleep|setTimeout|setInterval)\(/;
-  test("a timer is raw only in the files of the list of waits", () => {
+  test("a timer is raw only in the files of the list of waits that say so", () => {
     expect(
-      files.filter(({ source }) => RAW_TIMER.test(source)).filter(({ name }) => !(name in WAITS)),
+      files
+        .filter(({ source }) => RAW_TIMER.test(source))
+        .map(({ name }) => name)
+        .filter((name) => !WAITS[name]?.raw),
     ).toEqual([]);
     expect(
       files.filter(({ source }) => source.includes("busy_timeout")).map(({ name }) => name),

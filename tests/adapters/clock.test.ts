@@ -82,10 +82,10 @@ test("a limit under a lost awake clock ends at its own time, whatever the calend
     state.over = true;
   });
   machine.lose();
-  machine.sleep(HOUR);
+  machine.setCalendar(HOUR);
   await Bun.sleep(SEVERAL_TICKS);
   expect(state.over).toBe(false);
-  machine.sleep(-2 * HOUR);
+  machine.setCalendar(-2 * HOUR);
   machine.run(TICK);
   await watching;
   expect(state.over).toBe(true);

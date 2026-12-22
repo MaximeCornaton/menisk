@@ -1,4 +1,4 @@
-import { duration, type Span } from "./awake.ts";
+import { duration, isMeasured, type Span } from "./awake.ts";
 import { LANES, type Lane } from "./queue.ts";
 
 /** Milliseconds a finished job is remembered: enough to compare the days of a week. */
@@ -30,7 +30,7 @@ export interface Finished {
 
 /** Whether a time shown for a row came from the calendar: the row counts the sleep of the machine. */
 export const countsSleep = (job: Finished) =>
-  job.waited.awake === null || (job.ran !== null && job.ran.awake === null);
+  !isMeasured(job.waited) || (job.ran !== null && !isMeasured(job.ran));
 
 /** A peak of 0 is a command that ended before its first measure: it has shown nothing. */
 export const measured = (peak: number) => (peak > 0 ? peak : null);

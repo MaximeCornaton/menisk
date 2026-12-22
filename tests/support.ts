@@ -49,11 +49,17 @@ export function awakeOf(reading: Reading): number {
   return reading.awake;
 }
 
-/** A clock that moves only when told: the machine runs (all clocks) or sleeps (only the calendar). */
+/**
+ * A clock that moves only when told: the machine runs (all clocks), sleeps, or has its calendar set. A sleep moves the
+ * calendar and the clock of the process but not the awake clock: the worst case of the two systems, since on Linux
+ * the clock of the process counts a sleep, and a rule that drops the awake clock would then count it again.
+ */
 export interface TestClock extends Clock {
   run(ms: number): void;
-  /** The calendar moves and the machine does not run: a sleep, or the calendar set by `ms` (negative: set back). */
+  /** The machine sleeps `ms`: the calendar and the clock of the process move, the awake clock does not. */
   sleep(ms: number): void;
+  /** The calendar is set `ms` forward (negative: back): nothing else moves. */
+  setCalendar(ms: number): void;
   /** The awake clock cannot be read from now on, as a `Clock` says it after a failure. */
   lose(): void;
 }
@@ -77,6 +83,9 @@ export function testClock(from: Reading = readingAt(0)): TestClock {
       reading = { wall: reading.wall + ms, awake, local: reading.local + ms };
     },
     sleep(ms) {
+      reading = { ...reading, wall: reading.wall + ms, local: reading.local + ms };
+    },
+    setCalendar(ms) {
       reading = { ...reading, wall: reading.wall + ms };
     },
     lose() {

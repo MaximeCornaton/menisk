@@ -32,9 +32,12 @@ export function spanBetween(
   return { wall: elapsed(from, to), awake: comparable ? awakeTo - awakeFrom : null };
 }
 
+/** A span with an awake time. The one predicate that tells it from a span that only the calendar measured. */
+export const isMeasured = (span: Span): span is Span & { awake: number } => span.awake !== null;
+
 /** The one place that chooses the number of a span: awake time when it is known, the calendar otherwise. */
 export function duration(span: Span): number {
-  return span.awake ?? span.wall;
+  return isMeasured(span) ? span.awake : span.wall;
 }
 
 /**
@@ -51,5 +54,6 @@ export function lasted(stamp: Stamp, now: Stamp): number {
  * calendar moves, and never to the calendar.
  */
 export function elapsedHere(start: Reading, now: Reading): number {
-  return spanBetween(start, now).awake ?? elapsed(start.local, now.local);
+  const span = spanBetween(start, now);
+  return isMeasured(span) ? span.awake : elapsed(start.local, now.local);
 }
