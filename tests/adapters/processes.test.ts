@@ -325,6 +325,44 @@ const ENDED: Command = {
   },
 };
 
+describe("the stop of a command at a terminal, as a stop asked of the wrapper goes", () => {
+  // The terminal gives its command the INT and the HUP itself, and the stop gives it one TERM: a `menisk run` gives
+  // its command one TERM, so a job that holds another job gives its inner command one per run.
+  test.each(["SIGTERM", "SIGINT", "SIGHUP"] as const)(
+    "a stop asked by %s gives the command one TERM and nothing before it",
+    async (asked) => {
+      const given: Array<Parameters<Command["kill"]>[0]> = [];
+      let ended = false;
+      const command: Command = {
+        pid: 100,
+        get exitCode() {
+          return ended ? 0 : null;
+        },
+        signalCode: null,
+        exited: new Promise(() => {}),
+        kill: (signal) => {
+          given.push(signal);
+          ended = true;
+        },
+      };
+      await withSystem(
+        {
+          pids: () => (ended ? [] : [100]),
+          parentOf: () => 1,
+          startOf: () => (ended ? undefined : "born"),
+        },
+        async () => {
+          await supervise(runningTree(command), 1, Promise.resolve(asked), {
+            grace: 10_000,
+            lastWait: 10,
+          });
+        },
+      );
+      expect(given).toEqual(["SIGTERM"]);
+    },
+  );
+});
+
 describe("the stop ladder at a terminal, on a table of processes", () => {
   const BORN = (pid: number) => `b:${pid}`;
   /** Processes 100, 101 and 102, each the child of the one before; returns each signal and who got it. */

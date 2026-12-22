@@ -28,6 +28,63 @@ if (does === "wait") while (!existsSync(log + ".gate")) await Bun.sleep(50);
 process.exit(does === "fail" || existsSync(log + ".broken") ? 3 : 0);
 `;
 
+/** What a program of `TestMachine.program` does with a TERM: nothing, log it, or log it and end. */
+type TermIs = "ignored" | "logged" | "ends";
+
+/**
+ * Milliseconds that a program which logs a TERM stays after its ending signal, so that it can log a TERM that came
+ * late. A bound, not a proof: a TERM that comes later than this is missed (the test passes when it should not), and
+ * a TERM that nobody gave is never logged, so the window cannot make a test fail by itself.
+ */
+const STRAY_TERM_WINDOW = 300;
+
+const TERM_PROGRAMS: Record<TermIs, { handler: string; windowAfterEnd: number }> = {
+  ignored: { handler: 'process.on("SIGTERM", () => {});', windowAfterEnd: 0 },
+  logged: {
+    handler: 'process.on("SIGTERM", () => log("term"));',
+    windowAfterEnd: STRAY_TERM_WINDOW,
+  },
+  ends: {
+    handler: 'process.on("SIGTERM", () => { log("term"); process.exit(0); });',
+    windowAfterEnd: 0,
+  },
+};
+
+/** A signal that a program of `TestMachine.program` ends on: it logs `marker`, then ends by `status`. */
+interface EndingSignal {
+  signal: "SIGINT" | "SIGHUP";
+  marker: string;
+  status: number;
+}
+
+/** What a program of `TestMachine.program` does: how it handles a TERM, and the signal it ends on, if any. */
+interface SignalProgram {
+  term: TermIs;
+  ends?: EndingSignal;
+}
+
+/**
+ * The source of a program that logs `ready` once it handles its signals, and the pid of its parent in
+ * `$LOG.parent` before. It never forks: a shell that loops on `sleep` can lose a signal that arrives while it
+ * forks. A TERM that follows a forwarded signal must be `ignored` by what waits for that signal, or it could end
+ * the program before the signal is handled; elsewhere it is `logged`, so that a stray one shows in the log.
+ */
+function signalProgram({ term, ends }: SignalProgram): string {
+  const { handler, windowAfterEnd } = TERM_PROGRAMS[term];
+  const endsOn = ends
+    ? `process.on("${ends.signal}", () => { log("${ends.marker}"); setTimeout(() => process.exit(${ends.status}), ${windowAfterEnd}); });`
+    : "";
+  return `
+const { appendFileSync, writeFileSync } = require("node:fs");
+const log = (text) => appendFileSync(process.env.LOG, text + "\\n");
+${handler}
+${endsOn}
+writeFileSync(process.env.LOG + ".parent", String(process.ppid));
+log("ready");
+setInterval(() => {}, 1000);
+`;
+}
+
 /** What an outer job sets: these tests may run inside one of the real queue. */
 const SET_BY_A_JOB = Object.fromEntries(
   ["MENISK_JOB", ...Object.keys(limitedEnvironment({}, readCapacity()))].map((name) => [
@@ -67,6 +124,7 @@ export class TestMachine {
   /** Outside of the repository: what a job writes in it does not change the content it checks. */
   readonly log = join(this.home, "log");
   readonly #started: Bun.Subprocess[] = [];
+  #programs = 0;
 
   constructor(rules: object[] = []) {
     mkdirSync(join(this.home, ".menisk"));
@@ -106,6 +164,18 @@ export class TestMachine {
     });
     this.#started.push(child);
     return child;
+  }
+
+  /** The command that runs a program of `bun` that handles signals as `what` says, written in the home. */
+  async program(what: SignalProgram): Promise<readonly [string, string]> {
+    const file = join(this.home, `program-${this.#programs++}.js`);
+    await Bun.write(file, signalProgram(what));
+    return [process.execPath, file];
+  }
+
+  /** The pid of the parent of the program, as it logged it. */
+  parentOfProgram(): number {
+    return Number(readFileSync(`${this.log}.parent`, "utf8"));
   }
 
   menisk(...args: string[]) {
