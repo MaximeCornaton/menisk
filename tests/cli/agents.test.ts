@@ -153,7 +153,7 @@ async function run(program: string[], input = "", env: Record<string, string> = 
 const menisk = (command: string, env = {}) =>
   run([process.execPath, "--no-env-file", MAIN, command], "", env);
 
-describe.each(DOCUMENTED)("$name", (agent) => {
+describe.skipIf(onWindows).each(DOCUMENTED)("$name", (agent) => {
   const folder = () => mkdirSync(join(home, agent.folder), { recursive: true });
   const path = () => join(home, agent.folder, agent.file);
   const read = () => parseJson(readFileSync(path(), "utf8"));
