@@ -201,12 +201,17 @@ describe("site", () => {
     expect(moving).toEqual([]);
   });
 
-  // The languages are named once, in site/text/words.ts: no other code writes one of them, or a list of them.
-  test("no code writes a language code but the words of the site", () => {
-    const writing = files
-      .filter(({ name }) => name.endsWith(".ts") && !/^text\/(?:words|en|fr|docs\/)/.test(name))
-      .filter(({ source }) => /["'`](?:en|fr)["'`]|\(en\|fr\)/.test(TS.transformSync(source)));
-    expect(writing.map(({ name }) => name)).toEqual([]);
+  // The languages are named once, in the list of site/text/words.ts: no other code writes a code of one, or a pattern
+  // of them. The texts of a language (en.ts, fr.ts) name their own.
+  test("no code writes a language code but the list of the words of the site", () => {
+    const LANGUAGE_WRITTEN = /["'`](?:en|fr)["'`]|\(en\|fr\)/g;
+    const written = Object.fromEntries(
+      files
+        .filter(({ name }) => name.endsWith(".ts") && !/^text\/(?:en|fr|docs\/)/.test(name))
+        .map(({ name, source }) => [name, TS.transformSync(source).match(LANGUAGE_WRITTEN)?.length])
+        .filter(([, count]) => count),
+    );
+    expect(written).toEqual({ "text/words.ts": LANGUAGE_CODES.length });
   });
 
   // The names code moves and CSS defines are checked on both sides: a rename on one side fails here.
