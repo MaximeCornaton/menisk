@@ -511,7 +511,7 @@ export const architecture: Doc = {
             },
             {
               term: "`folder`",
-              text: "Facultatif. S’applique seulement dans un dépôt, dans un dossier correspondant à cette expression. Le dossier est relatif à la racine du dépôt, avec une barre finale, et vide à la racine : `^(apps/web/.*)?$` est la racine et tout ce qui est sous `apps/web` ; un sous-dossier ne correspond que si l’expression le dit, comme `^(apps/web/)?$` ne le dit pas. Tout dépôt où la commande s’exécute est visé : associez-le à `repositoryHas` pour en nommer un.",
+              text: "Facultatif. S’applique seulement dans un dépôt, dans un dossier correspondant à cette expression. Le dossier est relatif à la racine du dépôt, avec une barre finale, et vide à la racine : `^(apps/web/.*)?$` correspond à la racine et à tout ce qui est sous `apps/web` ; `^(apps/web/)?$` correspond à la racine et à `apps/web` seulement, pas à ses sous-dossiers. Tout dépôt où la commande s’exécute est visé : associez-le à `repositoryHas` pour en nommer un.",
             },
             { term: "`cost`", text: "Des Go, tant que la commande n’a pas été assez mesurée." },
             {
