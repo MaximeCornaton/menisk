@@ -14,7 +14,6 @@ import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   type NewJob,
-  pastRunsOf,
   QueueStore,
   type Remembered,
   readRuns,
@@ -44,6 +43,9 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
   queuedAt: 10,
   ...given,
 });
+
+/** A wait taken once, with room for the work around it, is less than this many times the wait; twice is not. */
+const ONCE_AT_MOST = 2;
 
 describe("jobs", () => {
   test("a job waits, runs, then leaves", () => {
@@ -494,14 +496,19 @@ describe("a store that only reads", () => {
   test.each(["SQLITE_IOERR_VNODE", "SQLITE_READONLY_DBMOVED"])(
     "the past runs of a queue deleted while they are read (%s) are no answer, never an unusable queue",
     (code) => {
-      const db = new Database(":memory:");
+      const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+      const path = join(folder, "queue.db");
+      new QueueStore(path).close();
+      let read: Database | undefined;
       // What each system says of a deleted file, said on every one: macOS and Linux do not say the same of a real one.
-      const deleted = () => {
+      const deleted = (db: Database) => {
+        read = db;
         throw Object.assign(new Error("the file is gone"), { code });
       };
-      expect(() => pastRunsOf(db, "tests", deleted)).toThrow(NoAnswer);
+      expect(() => readRuns(path, "tests", 50, deleted)).toThrow(NoAnswer);
       // The database is closed whatever the reading did.
-      expect(() => db.query("select 1")).toThrow();
+      expect(() => read?.query("select 1")).toThrow();
+      rmSync(folder, { recursive: true });
     },
   );
 });
@@ -538,21 +545,39 @@ describe("a queue that a program died in the middle of writing", () => {
     expect(existsSync(journal())).toBe(false);
   });
 
+  /** A reading that waits for a writer waits its wait once: less than twice it. */
   test.each([50, 300, 700])(
-    "a reader under a busy writer waits for it once, not twice (%i ms)",
+    "a reading under a busy writer waits for it once, not twice (%i ms)",
     (wait) => {
       const writer = new QueueStore(file);
-      const asked = performance.now();
-      writer.transaction(() => {
-        expect(() => {
+      const readings = {
+        "a reading store": () => {
           const reader = QueueStore.reading(file, wait);
           reader.transaction(() => reader.runs("tests"));
-        }).toThrow("busy");
-        expect(() => readRuns(file, "tests", wait)).toThrow("busy");
+        },
+        readRuns: () => readRuns(file, "tests", wait),
+      };
+      writer.transaction(() => {
+        for (const reading of Object.values(readings)) {
+          const asked = performance.now();
+          expect(reading).toThrow("busy");
+          expect(performance.now() - asked).toBeLessThan(ONCE_AT_MOST * wait);
+        }
       });
-      // Two readings, each waits `wait` for the writer: twice that, and not four times.
-      expect(performance.now() - asked).toBeLessThan(4 * wait + 50);
       writer.close();
     },
   );
+
+  test("a repair that meets a reader still at work is busy, and is said as busy", () => {
+    new QueueStore(file).close();
+    const holder = new Database(file);
+    holder.run("begin");
+    holder.query("select 1 from sqlite_master").get();
+    leaveHotJournal(file);
+    try {
+      expect(() => readRuns(file, "tests", 50)).toThrow("the queue is busy, try again in a moment");
+    } finally {
+      holder.close();
+    }
+  });
 });

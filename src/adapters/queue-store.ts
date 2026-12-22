@@ -578,25 +578,26 @@ export class QueueStore {
  * says the queue is busy. No file is no history, as on a new machine where nothing has run yet, and so
  * is a file with no `run` table (empty, or made by something else): the first `menisk run` makes it.
  */
-export function readRuns(path: string, task: string, wait: number): Run[] {
+export function readRuns(
+  path: string,
+  task: string,
+  wait: number,
+  /** How the runs are read, so that what a system says of a deleted file can be said to it on any system. */
+  readFrom: typeof storedRunsOf = storedRunsOf,
+): Run[] {
   return toldOf(
     () =>
       readRepairing(path, wait, () =>
-        pastRunsOf(openedOf(path, () => readDatabase(path, wait)).db, task),
+        pastRunsOf(openedOf(path, () => readDatabase(path, wait)).db, task, readFrom),
       ),
     BUSY_LATER,
   );
 }
 
 /** What `readRuns` reads, in a database opened for it and closed after: the file may be deleted while it is read. */
-export function pastRunsOf(
-  db: Database,
-  task: string,
-  /** How the runs are read, so that what a system says of a deleted file can be said to it on any system. */
-  readFrom: typeof storedRunsOf = storedRunsOf,
-): Run[] {
+function pastRunsOf(db: Database, task: string, readFrom: typeof storedRunsOf): Run[] {
   try {
-    return toldOf(() => readFrom(db, task), BUSY_LATER);
+    return readFrom(db, task);
   } finally {
     db.close();
   }
