@@ -69,6 +69,14 @@ jobs:
           Write-Output "Windows says $([math]::Round($memory, 2)) GB and $cores cores; Menisk says $([math]::Round($own.memory, 2)) GB and $($own.cores) cores."
           if ([math]::Abs($own.memory - $memory) / $memory -gt 0.05) { throw "the memory differs by more than 5%" }
           if ($own.cores -ne $cores) { throw "the cores differ" }
+      - name: DIAG
+        run: |
+          $d = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "acl")
+          icacls $d.FullName /deny "*S-1-1-0:(WD,AD)"
+          icacls $d.FullName
+          try { Set-Content -Path (Join-Path $d.FullName "x") -Value "a" -ErrorAction Stop; "created: yes" } catch { "created: no $_" }
+          bun -e "import {openSync,closeSync} from 'node:fs'; try { closeSync(openSync(process.argv[1] + '/y','w')); console.log('bun created: yes') } catch (e) { console.log('bun created: no', e.code) }" $d.FullName
+          whoami /groups | Select-String "Mandatory|Administrators"
       - name: The free memory it reads is the free memory Windows reports
         env:
           FREE_TOLERANCE_MB: 512
@@ -83,7 +91,9 @@ jobs:
           if ([math]::Abs($own.commit - $commit) -gt $tolerance) { throw "the free commit differs by more than $env:FREE_TOLERANCE_MB MB" }
       - name: The memory of a process it reads is the private bytes Windows reports
         run: |
-          $held = Start-Process bun -ArgumentList '-e', 'globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1); await Bun.sleep(60000)' -PassThru -WindowStyle Hidden
+          $script = Join-Path $env:RUNNER_TEMP "hold.js"
+          Set-Content -Path $script -Value 'globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1); await Bun.sleep(60000);'
+          $held = Start-Process bun -ArgumentList $script -PassThru -WindowStyle Hidden
           try {
             Start-Sleep -Seconds 3
             $own = [double](bun -e "import { system } from './src/adapters/system.ts'; console.log(system.memoryOf($($held.Id)))")
@@ -93,14 +103,6 @@ jobs:
             if ($own -lt 200MB) { throw "less than what the process holds" }
             if ([math]::Abs($own - $windows) / $windows -gt 0.05) { throw "the memory of the process differs by more than 5%" }
           } finally { Stop-Process -Id $held.Id -Force }
-      - name: DIAG
-        run: |
-          $d = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "acl")
-          icacls $d.FullName /deny "*S-1-1-0:(WD,AD)"
-          icacls $d.FullName
-          try { Set-Content -Path (Join-Path $d.FullName "x") -Value "a" -ErrorAction Stop; "created: yes" } catch { "created: no $_" }
-          bun -e "import {openSync,closeSync} from 'node:fs'; try { closeSync(openSync(process.argv[1] + '/y','w')); console.log('bun created: yes') } catch (e) { console.log('bun created: no', e.code) }" $d.FullName
-          whoami /groups | Select-String "Mandatory|Administrators"
 
   # A container with less than its machine: its limits count, not the hardware under it. As a user
   # that is not root, like an agent: a file it cannot read is one it cannot read.
