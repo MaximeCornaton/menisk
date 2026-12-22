@@ -9,6 +9,7 @@ import type { FinishedStep } from "../adapters/queue-store.ts";
 import type { MemoryShares, QueueView, SeenView } from "../app/queue-status.ts";
 import { memoryShares } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
+import type { Stranded } from "../domain/end-of-place.ts";
 import type { WaitReason } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
 import { type Block, b, type Doc, type Step, v } from "./terminal/blocks.ts";
@@ -51,16 +52,30 @@ function doneSteps(recent: readonly FinishedStep[]): Step[] {
     });
 }
 
-/** What runs, with the time of the longest of a run; a job left behind by its `menisk run` says so. */
+/** What a screen says of a job nobody watches: the next sweep stops the first two, and asks again for the third. */
+const STRANDED_NOTE: Record<Stranded, string> = {
+  "left behind": "left behind, to be stopped",
+  abandoned: "abandoned, to be stopped",
+  "cannot be read": "cannot be read",
+};
+
+/** What a screen says of a job that lives on after its place was freed. */
+const NOT_COUNTED_NOTE = "place freed";
+
+/** What runs, with the time of the longest of a run; a job nobody watches, or that no longer holds its place, says so. */
 function nowSteps(running: SessionView["running"]): Step[] {
-  return runsOf(running, (a, c) => a.class === c.class && a.stranded === c.stranded)
+  return runsOf(
+    running,
+    (a, c) => a.class === c.class && a.stranded === c.stranded && a.counted === c.counted,
+  )
     .slice(0, MOST_LINES)
     .map(([first, ...others]) => ({
       mark: "running",
       name: labelOf(first.class, others.length + 1),
       facts: [
         v.duration(Math.max(first.ran, ...others.map((job) => job.ran))),
-        ...(first.stranded ? [` ${first.stranded}, to be stopped`] : []),
+        ...(first.stranded ? [` ${STRANDED_NOTE[first.stranded]}`] : []),
+        ...(first.counted ? [] : [`, ${NOT_COUNTED_NOTE}`]),
       ],
     }));
 }

@@ -1,6 +1,8 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { at, jsonAt, jsonObjects } from "../support.ts";
 import { until } from "../until.ts";
@@ -141,7 +143,7 @@ describe("menisk history", () => {
   test("says there is nothing before anything ran", async () => {
     const { output, code } = await machine.result(machine.menisk("history"));
     expect({ output, code }).toEqual({ output: "No command in the last 24 hours.\n", code: 0 });
-    expect(table("select name from sqlite_master where name = 'history'")).toHaveLength(1);
+    expect(existsSync(queueDb())).toBe(false);
   });
 
   test("answers in text a person reads", async () => {
@@ -184,8 +186,10 @@ describe("menisk history", () => {
   });
 
   test("on a busy database, says so in a line", async () => {
-    const holder = new Database(queueDb(), { create: true });
-    holder.run("pragma journal_mode = wal");
+    const made = new QueueStore(queueDb());
+    made.transaction(() => made.jobs());
+    made.close();
+    const holder = new Database(queueDb());
     holder.run("begin exclusive");
     try {
       const { errors, code } = await machine.result(machine.menisk("history"));

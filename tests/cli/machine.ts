@@ -3,14 +3,17 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
+import { identityOf } from "../../src/adapters/processes.ts";
+import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
-import { jsonAt, jsonObjects } from "../support.ts";
+import { jsonAt, jsonObjects, LEFT_LIMIT_MINUTES } from "../support.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 const TERMINAL = join(import.meta.dir, "terminal.py");
 const SCREEN = join(import.meta.dir, "screen.py");
+const FOREIGN_PID = 2_147_483_000;
 /** A terminal for a test is made by python3; where there is none, those tests are skipped. */
 export const HAS_TERMINAL_TOOL = Bun.which("python3") !== null;
 
@@ -184,7 +187,12 @@ export class TestMachine {
 
   /** The program with a controlling terminal, as in a person's shell; its first line of output is its pid. */
   inTerminal(...args: string[]) {
-    return this.startTyped(["python3", TERMINAL, MAIN, ...args]);
+    return this.inTerminalWith({}, ...args);
+  }
+
+  /** As `inTerminal`, with the variables of `env` set over those of a test. */
+  inTerminalWith(env: NonNullable<Given["env"]>, ...args: string[]) {
+    return this.startTyped(["python3", TERMINAL, MAIN, ...args], { env });
   }
 
   /**
@@ -222,6 +230,36 @@ export class TestMachine {
         env: { CLAUDE_PID: undefined, TERM: "xterm-256color", ...env },
       },
     );
+  }
+
+  /**
+   * A running job whose `menisk run` is gone and whose command still lives (a `sleep` of the machine), started
+   * `startedAgo` milliseconds ago and with a limit of `LEFT_LIMIT_MINUTES`. The queue is made by this call: a test of a
+   * queue that must not be made does not call it.
+   */
+  leaveOneBehind(startedAgo: number): number {
+    const command = identityOf(this.start(["sleep", "99"]).pid);
+    const store = new QueueStore(join(this.home, ".menisk", "queue.db"));
+    const now = Date.now();
+    const id = store.add({
+      pid: FOREIGN_PID,
+      born: "not any process",
+      session: 1,
+      class: "tests",
+      task: "left",
+      line: "sleep 99",
+      folder: "/",
+      content: null,
+      priority: false,
+      defaultCost: 1,
+      givenCost: null,
+      timeout: LEFT_LIMIT_MINUTES,
+      queuedAt: now - startedAgo,
+    });
+    store.start(id, 1, now - startedAgo);
+    if (command) store.holdFor(id, command);
+    store.close();
+    return id;
   }
 
   /** Reads the queue as it is now, for what the program does not say. */

@@ -127,13 +127,13 @@ Press `q` or Ctrl-C to leave. The last picture stays in your terminal, written o
 - The bar is the memory the large jobs may take, counted as the queue counts it: the share each running large job holds, what is free, a gap, then the share of the small jobs. Under it a key in columns gives, for each part, `reserved` (that share) and `in use` (what its processes hold now, a second fact that never decides what is free). The swatch of a line is the glyph of its part in the bar, so the link reads without colour. When the window is short, the key lists the first jobs and says `+N more`.
 - A step is a command Menisk ran for the session, shown by the name of its class. Steps of the same class and outcome that follow each other are one line, with their count and their total time. Passed is `✓` and failed is `✗` (`ok` and `x` without Unicode), never colour alone. At most three lines in each part, `+N more` for what waits beyond.
 - The jobs of `next` are listed in the order they will be served, priority included. A line that groups jobs shows every place it covers (`3rd, 4th`). For the first job that does not fit, the line says what it waits for: a place in the lane, memory, a job larger than the lane (it waits for the lane to be empty, or for the large job beside it to end), or the machine being short of memory. The wait line an agent reads says the same, from the same rule.
-- A command left behind by a run that is gone, or abandoned, shows as such, to be stopped. The screen stops nothing: the next `menisk run` or `menisk status` does.
+- What lives is shown, and only what holds a place is counted. A command that its `menisk run` left behind (left behind), a container that nobody watches any more (abandoned) and one whose members could not be read (cannot be read, asked again and never given up) show as such, to be stopped; one whose place was freed (its limit and the last wait passed) is still shown, with its place freed, and counts for nothing in the bar, the lanes and the reasons. The screen stops nothing: the next `menisk run` (every run sweeps on arrival) or `menisk status` does.
 - `waits for you` and its time are shown only when the agent says so in its own session file. When it does not say, or says something Menisk does not know, nothing is shown. Menisk sees the commands that were asked for, never what the agent plans to do next.
 - A session with nothing running, nothing waiting and no step in the last hour is left out. Sessions that run or wait come first, then the others, the most recent first.
 
 The screen only reads. It stops nothing, frees no place and writes nothing in the queue, and it keeps nothing awake. It costs the queue next to nothing: a reading takes a few milliseconds of processor time, and the database is held for well under a millisecond.
 
-`--live` needs a terminal for both input and output, `TERM` not `dumb` and no `--json`. Without one, `status --live` prints once, as `status` does, and says why on stderr. It is never started for you: an agent that runs `menisk status` always gets one answer and the command ends. If the terminal goes away (a closed window), the screen ends. A queue that a writer keeps is waited for, at least 5 seconds: the screen keeps its last picture meanwhile, and ends with a failure only when its readings get no answer for that long in a row. With no queue yet, it shows an idle one and picks the queue up when a `menisk run` makes it: `status` never makes it. `menisk --help` says that `--live` is for a person, not an agent. `NO_COLOR` is honoured. Ctrl-Z stops the screen and `fg` resumes it.
+`--live` needs a terminal for both input and output, `TERM` not `dumb` and no `--json`. Without one, `status --live` prints once, as `status` does, and says why on stderr. It is never started for you: an agent that runs `menisk status` always gets one answer and the command ends. If the terminal goes away (a closed window), the screen ends. A queue that a writer keeps is waited for, at least 5 seconds: the screen keeps its last picture meanwhile, and ends with a failure only when its readings get no answer for that long in a row. With no queue yet, it shows an idle one and picks the queue up when a `menisk run` makes it: no command but `menisk run` makes the queue, and `status` tidies one that exists (before the screen opens it brings an older queue to the current schema, as the printed `status` does when it stops what a run left behind and frees the places that ended). A queue is one user's: a process of another user reads as ended on macOS. `menisk --help` says that `--live` is for a person, not an agent. `NO_COLOR` is honoured. Ctrl-Z stops the screen and `fg` resumes it.
 
 For a program, the text of `status` through a pipe is the same as it always was:
 
@@ -269,7 +269,7 @@ it prints no such line and asks nothing, so that an agent never reads "menisk up
 `menisk status --json` never asks either: its `newerVersion` is the version remembered from an earlier day, or `null`.
 Only `status` does this: never the hook, never `menisk run`. At most once a day, at a terminal, it asks GitHub for the
 latest version, and remembers the answer and the time in `~/.menisk/queue.db` (the table `update_check`; two
-`status` at the same moment ask once), so the other times it tells what it remembers and asks nothing. The question
+`status` at the same moment ask once; with no queue it asks and remembers nothing, and makes none), so the other times it tells what it remembers and asks nothing. The question
 waits 1.5 seconds at most. When it fails (no network, no answer), `status` says nothing and the question is asked
 again the next day, not at the next `status`. Versions are compared as [semver](https://semver.org).
 
@@ -320,7 +320,7 @@ holds, and forces what is left after 10 seconds: a process that cannot be signal
 | No guard can be started                                                                              | no: one line says so, and the command runs as before                               |
 
 - If the wrapper and its guard are both gone (`pkill -9 menisk`), the place is held while the command lives, until
-  its time limit plus 30 seconds. Then the next `menisk run` that waits, or `menisk status`, stops what is left
+  its time limit plus 30 seconds. Then the next `menisk run` (every run sweeps on arrival), or `menisk status`, stops what is left
   of the job (TERM first, KILL at a later sweep 10 seconds on, so no command waits for it) (its session, and the processes below it, each checked by pid and start) and frees the place.
 - If Menisk cannot make a container, it says so in one line and runs the command as before.
 

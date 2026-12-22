@@ -145,7 +145,7 @@ describe("architecture", () => {
     if (name.startsWith("adapters/")) return;
     expect(source.match(/\bprocess\.kill\(|\.kill\(/)?.[0]).toBeUndefined();
     // Only the command line names the hidden command.
-    if (name !== "cli/main.ts" && name !== "cli/guard.ts") {
+    if (name !== "cli/commands.ts" && name !== "cli/guard.ts") {
       expect(source.match(/__guard/)?.[0]).toBeUndefined();
     }
   });

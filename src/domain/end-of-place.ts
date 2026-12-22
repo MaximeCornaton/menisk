@@ -61,6 +61,18 @@ export function isAbandoned(job: TimedJob, alive: Alive, now: number): boolean {
   );
 }
 
+/** Something of the job lives: its `menisk run`, its command, or what its container holds (or could not be read). */
+export function isAlive(alive: Alive): boolean {
+  return alive.wrapper || alive.command || alive.members === true;
+}
+
+/**
+ * A job that runs on and nobody watches, as a view says it: its command outlived its limit and its `menisk run`;
+ * its container still holds members past its limit; or its container holds what could not be read, which is said
+ * whatever the clock says (asked again at the next look). Three words that cannot overlap.
+ */
+export type Stranded = "left behind" | "abandoned" | "cannot be read";
+
 /** Nothing of the job lives any more, or what is left of it has been waited for long enough. */
 export function isFree(job: TimedJob, alive: Alive, now: number): boolean {
   const holds = alive.command || alive.members === true;

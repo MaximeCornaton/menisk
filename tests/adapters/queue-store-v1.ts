@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 
 /**
- * The database layer of Menisk before `history`, frozen: the schema and the statements of
+ * The database layer of Menisk before `history` (`HISTORY_V1` is what v0.1.1 made of it), frozen: the schema and the statements of
  * `src/adapters/queue-store.ts` at commit d3fe70e, which the installed binary still runs. Never
  * update it to follow the sources: it is the other process the new one must live beside.
  */
@@ -25,6 +25,20 @@ export const SCHEMA_V1 = `
   ) strict;
   create index if not exists run_task on run (task);
   create table if not exists pass (content text primary key, at integer not null) strict;
+`;
+
+/** What v0.1.1 added, made by the first write of a history: the oldest queue a current program still opens. */
+export const HISTORY_V1 = `
+  create table if not exists history (
+    id integer primary key autoincrement, at integer not null, task text not null,
+    class text not null, lane text not null, outcome text not null,
+    waited integer not null, ran integer, peak real, estimate real not null
+  ) strict;
+  create index if not exists history_at on history (at);
+  create index if not exists history_task on history (task);
+  create table if not exists history_session (
+    id integer primary key, session integer not null
+  ) strict;
 `;
 
 const KEPT_RUNS = 10;

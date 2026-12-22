@@ -125,13 +125,28 @@ describe("the threads of the live screen", () => {
         ...shop,
         running: [
           { ...job, stranded: "left behind" as const },
-          { ...job, pid: 90, stranded: undefined },
+          { ...job, pid: 90, stranded: null },
         ],
       },
     ]);
     expect(text).toContain("type-check 26s left behind, to be stopped");
     expect(text).toContain("type-check 26s");
     expect(text.match(/type-check x2/)).toBeNull();
+  });
+
+  test("a job that lives on after its place was freed says so, and so does one that cannot be read", () => {
+    const job = at(shop.running, 0);
+    const text = shown([
+      {
+        ...shop,
+        running: [
+          { ...job, counted: false, stranded: "abandoned" as const },
+          { ...job, pid: 90, stranded: "cannot be read" as const },
+        ],
+      },
+    ]);
+    expect(text).toContain("type-check 26s abandoned, to be stopped, place freed");
+    expect(text).toContain("type-check 26s cannot be read");
   });
 
   test("the key lists what is reserved, the share serve counts, and what is in use, as a second fact", () => {

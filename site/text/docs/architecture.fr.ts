@@ -187,7 +187,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Après le lanceur",
-                  text: "Une fois le lanceur parti, le prochain `menisk run` qui attend, ou `menisk status`, arrête la commande quand sa limite est passée à l’horloge.",
+                  text: "Une fois le lanceur parti, le prochain `menisk run` (chaque run balaie à son arrivée), ou `menisk status`, arrête la commande quand sa limite est passée à l’horloge.",
                 },
                 {
                   term: "Un travail dans un travail",
@@ -373,7 +373,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "L’avis",
-                  text: "`menisk status` finit par une ligne quand une version plus récente existe (`app/update-notice.ts`). Quand demander est une fonction pure (`isDue`, une fois en 24 heures, `src/domain/update-check.ts`), et les versions sont comparées en semver dans `src/domain/version.ts`. L’heure et la dernière réponse sont une ligne de `update_check` dans `queue.db`, une table à elle créée par la première lecture ou écriture, donc un menisk plus ancien n’est pas touché. Une question qui échoue compte comme posée et garde la dernière réponse. Elle attend 1,5 s et tout échec est silencieux.",
+                  text: "`menisk status` finit par une ligne quand une version plus récente existe (`app/update-notice.ts`). Quand demander est une fonction pure (`isDue`, une fois en 24 heures, `src/domain/update-check.ts`), et les versions sont comparées en semver dans `src/domain/version.ts`. L’heure et la dernière réponse sont une ligne de `update_check` dans `queue.db`, une table à elle créée par la première écriture qui en a besoin, donc un menisk plus ancien n’est pas touché. Elle est écrite dans une file qui existe : sans file, `status` demande et ne retient rien, et n’en crée aucune. Une question qui échoue compte comme posée et garde la dernière réponse. Elle attend 1,5 s et tout échec est silencieux.",
                 },
                 {
                   term: "Qui est prévenu",

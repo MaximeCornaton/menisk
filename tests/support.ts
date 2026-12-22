@@ -1,6 +1,17 @@
 import { version } from "../package.json";
+import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
 import { present } from "../src/domain/present.ts";
+import { MINUTE } from "../src/domain/rule.ts";
+
+/** The limit, in minutes, of the jobs that tests leave behind. */
+export const LEFT_LIMIT_MINUTES = 1;
+/** Past the last wait by more than a clock reading can undo. */
+const MARGIN = 5_000;
+/** How long ago a job of that limit started when its place is free by the sweep's rule, and its command lives. */
+export const PLACE_FREED_AGO = LEFT_LIMIT_MINUTES * MINUTE + PATIENCE.lastWait + MARGIN;
+/** How long ago it started when its limit has passed and its place is not free yet. */
+export const OVER_ITS_LIMIT_AGO = LEFT_LIMIT_MINUTES * MINUTE + MARGIN;
 
 /** The item of a list at an index. */
 export const at = <T>(list: readonly T[], index: number): T =>

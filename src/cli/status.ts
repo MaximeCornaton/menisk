@@ -48,8 +48,11 @@ export async function status(args: string[], terminal: Terminal): Promise<number
       live: { type: "boolean", default: false },
     },
   });
-  const store = new QueueStore(meniskFile("queue.db"));
+  // The queue is made by `menisk run`, never here: one that is there is opened for writing, once, which brings an
+  // older one to the current schema before the screen reads it, and where there is none it is read as an empty one.
+  const store = new QueueStore(meniskFile("queue.db"), { create: false });
   try {
+    store.upgrade();
     // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
     const latest = await newerThanThis(store, terminal.person);
     const notice = rulesNotice();

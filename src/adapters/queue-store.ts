@@ -6,7 +6,7 @@ import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane } from "../domain/queue.ts";
 import {
-  asUnsupported,
+  asMessage,
   emptyDatabase,
   fileIdOf,
   isBusy,
@@ -76,7 +76,7 @@ const HISTORY = `
 
 /**
  * When the latest version was last asked for, and what was answered: one row, in a table of its own that
- * an older menisk does not know. Created by the first read or write, in the same transaction.
+ * an older menisk does not know. Created by the first write, in the same transaction.
  */
 const UPDATE_CHECK = `
   create table if not exists update_check (
@@ -189,13 +189,21 @@ export class QueueStore {
   readonly #path: string;
   readonly #readOnly: boolean;
   readonly #wait: number;
+  readonly #create: boolean;
   #opened: Database | undefined;
   #file: string | undefined;
 
-  constructor(path: string, { readOnly = false, wait = 0 } = {}) {
+  /**
+   * `create` is for the life of the store: a store that writes makes the queue only when it is `menisk run`'s.
+   * Any other command opens the queue that is there, and where there is none it works on an empty one that is
+   * never written to disk (see `#db`), so that what it writes (the memory of the update check, a sweep that has
+   * nothing to sweep) is lost with the process, and the queue is still made by the first `menisk run` only.
+   */
+  constructor(path: string, { readOnly = false, wait = 0, create = true } = {}) {
     this.#path = path;
     this.#readOnly = readOnly;
     this.#wait = wait;
+    this.#create = create;
   }
 
   /**
@@ -215,11 +223,18 @@ export class QueueStore {
         const { db, file } = readerOf(this.#path, this.#wait);
         [this.#opened, this.#file] = [db, file];
       } else {
-        this.#opened = openDatabase(this.#path, SCHEMA);
-        this.#file = fileIdOf(this.#path);
+        const db = openDatabase(this.#path, SCHEMA, { create: this.#create });
+        [this.#opened, this.#file] = db
+          ? [db, fileIdOf(this.#path)]
+          : [emptyDatabase(SCHEMA), undefined];
       }
     }
     return this.#opened;
+  }
+
+  /** Opens the queue now: one that is there is brought to the current schema, none is made. */
+  upgrade(): void {
+    this.transaction(() => undefined);
   }
 
   /**
@@ -238,7 +253,7 @@ export class QueueStore {
     } catch (error) {
       if (isBusy(error)) throw new Busy("the queue is busy", { cause: error });
       if (isDeleted(error)) this.#lost(error);
-      throw asUnsupported(error);
+      throw asMessage(error);
     }
   }
 
@@ -445,9 +460,9 @@ export class QueueStore {
     });
   }
 
-  /** What jobs finished since `since` (epoch milliseconds), inside a transaction. */
+  /** What jobs finished since `since` (epoch milliseconds), inside a transaction. Reads only: no history is none. */
   finishedSince(since: number): Finished[] {
-    this.#db.run(HISTORY);
+    if (!this.#made("history")) return [];
     return this.#db
       .query<Finished, [number]>(
         "select class, lane, outcome, waited, ran, peak, estimate from history where at >= ?",
@@ -460,11 +475,8 @@ export class QueueStore {
    * each session, the jobs it ran that ended since `since`, newest first, at most `most` of them.
    */
   finishedSteps(since: number, most: number): Map<number, FinishedStep[]> {
-    const made = this.#db
-      .query("select 1 from sqlite_master where type = 'table' and name = 'history_session'")
-      .get();
     const steps = new Map<number, FinishedStep[]>();
-    if (made === null) return steps;
+    if (!this.#made("history_session")) return steps;
     // The sessions of the rows from the first one of the window on, then for each the newest `most` of its own,
     // newest first: the index of `history_session` ends each walk after `most` rows, so no step is numbered to
     // be left out, and none is joined to find who it belongs to.
@@ -487,10 +499,7 @@ export class QueueStore {
 
   /** Inside a transaction. Reads only: a store that never asked has no table, and this does not make one. */
   updateCheck(): UpdateCheck | undefined {
-    const made = this.#db
-      .query("select 1 from sqlite_master where type = 'table' and name = 'update_check'")
-      .get();
-    if (made === null) return undefined;
+    if (!this.#made("update_check")) return undefined;
     return (
       this.#db
         .query<UpdateCheck, []>("select asked_at as askedAt, latest from update_check")
@@ -508,6 +517,14 @@ export class QueueStore {
            latest = coalesce(excluded.latest, latest)`,
       )
       .run({ askedAt, latest });
+  }
+
+  /** Whether a table exists: a table made by the first write that needs it is no error for who only reads. */
+  #made(table: string): boolean {
+    return (
+      this.#db.query("select 1 from sqlite_master where type = 'table' and name = ?").get(table) !==
+      null
+    );
   }
 
   #usualRun(task: string): number | null {
@@ -563,7 +580,7 @@ export function pastRunsOf(
   } catch (error) {
     if (isBusy(error)) throw new Busy("the queue is busy, try again in a moment", { cause: error });
     if (isDeleted(error)) throw lostQueue(error);
-    throw asUnsupported(error);
+    throw asMessage(error);
   } finally {
     db.close();
   }

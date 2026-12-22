@@ -5,6 +5,7 @@ import { type Day, type Digest, HISTORY_LIFE } from "../domain/history.ts";
 import { positive } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { PERSON_WAIT } from "./past-runs.ts";
 import { b, type Column, type Doc, type Report, type Row, v } from "./terminal/blocks.ts";
 import { UsageError } from "./usage-error.ts";
 
@@ -25,7 +26,7 @@ export async function history(args: string[]): Promise<Report> {
   });
   const days = positive("--days", values.days);
   if (days > KEPT_DAYS) throw new UsageError(`--days takes at most ${KEPT_DAYS}, what is kept`);
-  const store = new QueueStore(meniskFile("queue.db"));
+  const store = QueueStore.reading(meniskFile("queue.db"), PERSON_WAIT);
   try {
     const report = store.transaction(() => historyReport(store, Date.now() - days * DAY));
     return { doc: historyDoc(report, days), json: { days, ...report } };
