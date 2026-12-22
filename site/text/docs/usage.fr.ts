@@ -446,7 +446,7 @@ export const usage: Doc = {
                 },
                 {
                   term: "Seulement status",
-                  text: "Jamais le crochet, jamais `menisk run`. Au plus une fois par jour, il demande à GitHub la dernière version, et retient la réponse et l’heure dans `~/.menisk/queue.db` (la table `update_check` ; deux `status` au même moment ne demandent qu’une fois ; sans file, il n’y a aucune vérification : rien n’a encore tourné, rien n’est demandé ni créé).",
+                  text: "Jamais le crochet, jamais `menisk run`. Au plus une fois par jour, il demande à GitHub la dernière version, et retient la réponse et l’heure dans `~/.menisk/queue.db` (la table `update_check` ; deux `status` au même moment ne demandent qu’une fois ; sans file, il n’y a aucune vérification, car une vérification qu’on ne peut pas retenir demanderait à chaque `status` : rien n’est demandé ni créé).",
                 },
                 {
                   term: "Quand ça échoue",

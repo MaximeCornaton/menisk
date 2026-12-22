@@ -263,9 +263,7 @@ export class QueueStore {
       return this.#readOnly ? transaction.deferred() : transaction.exclusive();
     };
     // A reader meets a half-written queue at any of its readings, the first or not: it repairs it and reads again.
-    return this.#said(() =>
-      this.#readOnly ? readRepairing(this.#path, this.#wait, run, () => this.close()) : run(),
-    );
+    return this.#said(() => (this.#readOnly ? readRepairing(this.#path, this.#wait, run) : run()));
   }
 
   /** What this store does is said as `toldOf` says it; a file it lost is closed first. */
@@ -581,10 +579,13 @@ export class QueueStore {
  * is a file with no `run` table (empty, or made by something else): the first `menisk run` makes it.
  */
 export function readRuns(path: string, task: string, wait: number): Run[] {
-  return readRepairing(path, wait, () => {
-    const { db } = toldOf(() => openedOf(path, () => readDatabase(path, wait)), BUSY_LATER);
-    return pastRunsOf(db, task);
-  });
+  return toldOf(
+    () =>
+      readRepairing(path, wait, () =>
+        pastRunsOf(openedOf(path, () => readDatabase(path, wait)).db, task),
+      ),
+    BUSY_LATER,
+  );
 }
 
 /** What `readRuns` reads, in a database opened for it and closed after: the file may be deleted while it is read. */

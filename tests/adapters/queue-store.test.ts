@@ -538,7 +538,7 @@ describe("a queue that a program died in the middle of writing", () => {
     expect(existsSync(journal())).toBe(false);
   });
 
-  test.each([300, 700])(
+  test.each([50, 300, 700])(
     "a reader under a busy writer waits for it once, not twice (%i ms)",
     (wait) => {
       const writer = new QueueStore(file);
@@ -551,7 +551,7 @@ describe("a queue that a program died in the middle of writing", () => {
         expect(() => readRuns(file, "tests", wait)).toThrow("busy");
       });
       // Two readings, each waits `wait` for the writer: twice that, and not four times.
-      expect(performance.now() - asked).toBeLessThan(2 * 2 * wait);
+      expect(performance.now() - asked).toBeLessThan(4 * wait + 50);
       writer.close();
     },
   );

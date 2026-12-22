@@ -1,8 +1,15 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { absence, openDatabase, readDatabase, readRepairing } from "../../src/adapters/database.ts";
+import {
+  absence,
+  isBusy,
+  openDatabase,
+  readDatabase,
+  readRepairing,
+} from "../../src/adapters/database.ts";
 import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 
 setDefaultTimeout(60_000);
@@ -114,7 +121,7 @@ describe("a read that meets a write that died halfway", () => {
       making.push(how);
       return undefined;
     };
-    expect(readRepairing("/queue.db", WAIT, meetsOnce(), undefined, repairWith)).toBe("answered");
+    expect(readRepairing("/queue.db", WAIT, meetsOnce(), repairWith)).toBe("answered");
     expect(making).toEqual([{ create: false, wait: WAIT }]);
   });
 
@@ -126,6 +133,31 @@ describe("a read that meets a write that died halfway", () => {
     rmSync(folder, { recursive: true });
   });
 
+  test.each([50, 300])(
+    "a repair that meets a writer at work waits the reader's wait, not the writer's, and is busy (%i ms)",
+    (wait) => {
+      const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+      const file = join(folder, "queue.db");
+      openDatabase(file, "create table if not exists one (id integer)").close();
+      const holder = new Database(file);
+      holder.run("begin exclusive");
+      const asked = performance.now();
+      const met = (() => {
+        try {
+          readRepairing(file, wait, meetsOnce());
+        } catch (error) {
+          return error;
+        }
+      })();
+      const waited = performance.now() - asked;
+      holder.run("rollback");
+      holder.close();
+      rmSync(folder, { recursive: true });
+      expect(isBusy(met)).toBe(true);
+      expect(waited).toBeLessThan(3 * wait);
+    },
+  );
+
   test("says it in one sentence, with the cause of the repair, when the repair fails or the journal stays", () => {
     const failure = new Error("cannot repair");
     const failing = () => {
@@ -133,7 +165,7 @@ describe("a read that meets a write that died halfway", () => {
     };
     const failed = (() => {
       try {
-        readRepairing("/queue.db", WAIT, meetsOnce(), undefined, failing);
+        readRepairing("/queue.db", WAIT, meetsOnce(), failing);
       } catch (error) {
         return error;
       }
@@ -145,28 +177,10 @@ describe("a read that meets a write that died halfway", () => {
     const stays = () => {
       throw hot();
     };
-    expect(() => readRepairing("/queue.db", WAIT, stays, undefined, () => undefined)).toThrow(
-      NoAnswer,
-    );
+    expect(() => readRepairing("/queue.db", WAIT, stays, () => undefined)).toThrow(NoAnswer);
   });
 
-  test("lets go of what the read holds before the repair, and leaves any other error alone", () => {
-    const steps: string[] = [];
-    const read = meetsOnce();
-    readRepairing(
-      "/queue.db",
-      WAIT,
-      () => {
-        steps.push("read");
-        return read();
-      },
-      () => steps.push("retire"),
-      () => {
-        steps.push("repair");
-        return undefined;
-      },
-    );
-    expect(steps).toEqual(["read", "retire", "repair", "read"]);
+  test("leaves any other error alone", () => {
     const other = new Error("other");
     expect(() =>
       readRepairing("/queue.db", WAIT, () => {

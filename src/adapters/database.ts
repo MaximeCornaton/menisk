@@ -67,14 +67,14 @@ type Repair = (path: string, schema: string, making: Making) => Database | undef
  * Runs a read, and when it meets the journal of a write that died halfway (only a writer can roll that back, and a
  * reader meets it at its first read, however long it was open) repairs it as a writer does at its open, then reads
  * again: the existing file is opened for writing (never made) for `wait` milliseconds at most, and closed. No data
- * changes. `retire` lets go of what the read holds, so that the next one opens afresh. When the repair fails, or the
- * journal is still there, the reader says so in one sentence, with the cause.
+ * changes. When the repair meets a writer at work the queue is busy, which
+ * whoever asks words; when it fails otherwise, or the journal is still there, the reader says so in one sentence,
+ * with the cause.
  */
 export function readRepairing<T>(
   path: string,
   wait: number,
   read: () => T,
-  retire: () => void = () => undefined,
   repairWith: Repair = openDatabase,
 ): T {
   try {
@@ -82,11 +82,10 @@ export function readRepairing<T>(
   } catch (met) {
     if (!isHotJournal(met)) throw met;
   }
-  retire();
   try {
     repairWith(path, NOTHING, { create: false, wait })?.close();
   } catch (failed) {
-    throw new NoAnswer(HALFWAY, { cause: failed });
+    throw isBusy(failed) ? failed : new NoAnswer(HALFWAY, { cause: failed });
   }
   try {
     return read();

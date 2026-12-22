@@ -269,7 +269,7 @@ it prints no such line and asks nothing, so that an agent never reads "menisk up
 `menisk status --json` never asks either: its `newerVersion` is the version remembered from an earlier day, or `null`.
 Only `status` does this: never the hook, never `menisk run`. At most once a day, at a terminal, it asks GitHub for the
 latest version, and remembers the answer and the time in `~/.menisk/queue.db` (the table `update_check`; two
-`status` at the same moment ask once; with no queue there is no check at all: nothing has run yet, and nothing is asked or made), so the other times it tells what it remembers and asks nothing. The question
+`status` at the same moment ask once; with no queue there is no check at all, because a check that cannot be remembered would ask at every `status`: nothing is asked or made), so the other times it tells what it remembers and asks nothing. The question
 waits 1.5 seconds at most. When it fails (no network, no answer), `status` says nothing and the question is asked
 again the next day, not at the next `status`. Versions are compared as [semver](https://semver.org).
 

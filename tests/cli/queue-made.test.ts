@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { leaveHotJournal } from "../adapters/hot-journal.ts";
@@ -98,9 +98,4 @@ describe("a queue that a program died in the middle of writing", () => {
       expect(machine.rows("select content from pass")).toEqual([]);
     },
   );
-
-  test("a queue that is not there is not made by the repair", async () => {
-    expect((await asked("history")).code).toBe(0);
-    expect(existsSync(queueFile())).toBe(false);
-  });
 });

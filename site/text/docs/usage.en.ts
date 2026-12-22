@@ -427,7 +427,7 @@ export const usage: Doc = {
                 },
                 {
                   term: "Only status",
-                  text: "Never the hook, never `menisk run`. At most once a day it asks GitHub for the latest version, and remembers the answer and the time in `~/.menisk/queue.db` (the table `update_check`; two `status` at the same moment ask once; with no queue there is no check at all: nothing has run yet, and nothing is asked or made).",
+                  text: "Never the hook, never `menisk run`. At most once a day it asks GitHub for the latest version, and remembers the answer and the time in `~/.menisk/queue.db` (the table `update_check`; two `status` at the same moment ask once; with no queue there is no check at all, because a check that cannot be remembered would ask at every `status`: nothing is asked or made).",
                 },
                 {
                   term: "When it fails",
