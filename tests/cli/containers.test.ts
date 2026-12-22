@@ -287,12 +287,13 @@ describe("the signals a command is given", () => {
     async () => {
       // At a terminal, `menisk run -- x | cat` has a pipe for its output and a terminal still: v0.2.0 way.
       const line = `${MAIN} run --cost 1000 -- /bin/sh -c 'echo ready >> $LOG; sleep 3' | cat`;
-      const holder = machine.start(
-        ["python3", join(import.meta.dir, "terminal.py"), "/bin/sh", "-c", line],
-        {
-          input: "typed",
-        },
-      );
+      const holder = machine.startTyped([
+        "python3",
+        join(import.meta.dir, "terminal.py"),
+        "/bin/sh",
+        "-c",
+        line,
+      ]);
       await until(() => machine.logged().length === 1);
       expect(containers()).toEqual([]);
       expect(await running()).toEqual(["large"]);
@@ -304,7 +305,7 @@ describe("the signals a command is given", () => {
     const holder = machine.inTerminal("run", ...sh(TRAP));
     await until(() => machine.logged().length === 1);
     // Ctrl-C reaches the command from the terminal itself, then the wrapper stops it.
-    const typed = holder.stdin as unknown as { write(text: string): void; flush(): unknown };
+    const typed = holder.stdin;
     typed.write("\x03");
     await typed.flush();
     await machine.result(holder);
@@ -314,7 +315,7 @@ describe("the signals a command is given", () => {
   });
 
   const type = async (holder: ReturnType<typeof machine.inTerminal>, text: string) => {
-    const typed = holder.stdin as unknown as { write(text: string): void; flush(): unknown };
+    const typed = holder.stdin;
     typed.write(text);
     await typed.flush();
   };

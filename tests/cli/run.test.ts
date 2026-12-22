@@ -3,6 +3,8 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
+import { parseJson } from "../../src/domain/json.ts";
+import { stringAt } from "../support.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 import { everyClauseShape, shapeOf } from "./reasons.ts";
@@ -141,7 +143,7 @@ describe("the place of a job", () => {
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("the place of a job run from a terminal", () => {
   /** The wrapper is the first line of what the terminal program says. */
-  const wrapperOf = async (child: ReturnType<TestMachine["start"]>) => {
+  const wrapperOf = async (child: ReturnType<TestMachine["startTyped"]>) => {
     const reader = child.stdout.getReader();
     const first = new TextDecoder().decode((await reader.read()).value);
     return Number(first.split("\n")[0]);
@@ -347,6 +349,6 @@ describe("the rules file", () => {
     rmSync(file());
     expect(await told("status")).toContain(notice);
     expect(await told("explain", "--", "true")).toContain(notice);
-    expect(JSON.parse(await told("status", "--json")).notice).toContain(notice);
+    expect(stringAt(parseJson(await told("status", "--json")), "notice")).toContain(notice);
   });
 });

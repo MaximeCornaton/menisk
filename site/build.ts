@@ -4,9 +4,10 @@
 // site/text/docs/.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { headOf, IMAGE, type Kind, LANGUAGES, paperOf, robots, sitemap } from "./build/head.ts";
+import { version } from "../package.json";
+import { headOf, IMAGE, type Kind, paperOf, robots, sitemap } from "./build/head.ts";
 import { FOLDERS, homeFrom, PAGES } from "./pages.ts";
-import type { Language } from "./text/words.ts";
+import { LANGUAGE_CODES, type Language } from "./text/words.ts";
 
 const OUT = join(import.meta.dir, "dist");
 rmSync(OUT, { recursive: true, force: true });
@@ -14,11 +15,9 @@ const built = await Bun.build({
   entrypoints: ["index.html", "404.html", "docs.html"].map((name) => join(import.meta.dir, name)),
   outdir: OUT,
   minify: true,
-  // The version the site shows is the one of the program, read once here.
+  // The version the site shows is the one of the program.
   define: {
-    MENISK_VERSION: JSON.stringify(
-      (await Bun.file(join(import.meta.dir, "..", "package.json")).json()).version,
-    ),
+    MENISK_VERSION: JSON.stringify(version),
   },
 });
 if (!built.success) {
@@ -37,12 +36,12 @@ const withHead = (html: string, kind: Kind, language: Language | "") =>
 
 const home = await Bun.file(join(OUT, "index.html")).text();
 await Bun.write(join(OUT, "index.html"), withHead(home, "home", ""));
-for (const language of LANGUAGES)
+for (const language of LANGUAGE_CODES)
   await Bun.write(join(OUT, language, "index.html"), deeper(withHead(home, "home", language), 1));
 
 const template = await Bun.file(join(OUT, "docs.html")).text();
 rmSync(join(OUT, "docs.html"));
-for (const language of ["", ...LANGUAGES] as const) {
+for (const language of ["", ...LANGUAGE_CODES] as const) {
   for (const page of PAGES) {
     const folder = join(language, FOLDERS[page]);
     const html = deeper(withHead(template, page, language), folder.split("/").length)

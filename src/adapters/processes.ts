@@ -25,8 +25,7 @@ export function namedProcesses(): NamedProcess[] {
 /** When each of these processes started; one that has ended has no entry. */
 export function startTimes(pids: readonly number[]): Map<number, string> {
   // Read as "they all ended", a system that does not answer would start every waiting job at once.
-  if (system.startOf(process.pid) === undefined)
-    throw new NoAnswer("the system does not describe processes");
+  startOfThisProcess();
   return new Map(
     pids.flatMap((pid) => {
       const start = system.startOf(pid);
@@ -36,8 +35,14 @@ export function startTimes(pids: readonly number[]): Map<number, string> {
 }
 
 export function thisProcess(): ProcessIdentity {
-  // startTimes reads this process, or throws.
-  return identityOf(process.pid) as ProcessIdentity;
+  return { pid: process.pid, born: startOfThisProcess() };
+}
+
+/** A system that cannot describe this very process describes none: it is a failure to answer, not an ended process. */
+function startOfThisProcess(): string {
+  const born = system.startOf(process.pid);
+  if (born === undefined) throw new NoAnswer("the system does not describe processes");
+  return born;
 }
 
 /** Undefined when the process has ended. */

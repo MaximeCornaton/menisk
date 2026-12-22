@@ -159,11 +159,15 @@ export const b = {
   }),
   section: (title: string, aside: Inline = []): Block => ({ kind: "section", title, aside }),
   facts: (rows: readonly Fact[]): Block => ({ kind: "facts", rows }),
-  table: (columns: readonly Column[], rows: readonly Row[]): Block => ({
-    kind: "table",
-    columns,
-    rows,
-  }),
+  /** Every row has a value under each column: a table is read the same in a pipe and by a person. */
+  table: (columns: readonly Column[], rows: readonly Row[]): Block => {
+    for (const [at, row] of rows.entries())
+      if (row.length !== columns.length)
+        throw new Error(
+          `row ${at} of a table has ${row.length} values for ${columns.length} columns`,
+        );
+    return { kind: "table", columns, rows };
+  },
   bar: (parts: readonly BarPart[], hidden = 0): Block => ({ kind: "bar", parts, hidden }),
   thread: (
     title: Value,

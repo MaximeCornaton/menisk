@@ -45,7 +45,7 @@ export async function guard(
   let started: Bun.Subprocess;
   try {
     started = Bun.spawn([...command], {
-      stdio: ["inherit", given(JOB_OUTPUT), given(JOB_ERRORS)] as ["inherit", "ignore", "ignore"],
+      stdio: ["inherit", given(JOB_OUTPUT), given(JOB_ERRORS)],
     });
   } catch (error) {
     // Said to the wrapper, which prints it as every line an agent reads: this process writes none.

@@ -43,13 +43,14 @@ export function showHero(words: Words): void {
     wait: (part) => make("b.wait", part),
   });
   const promise = find("promise");
-  promise.replaceChildren(heading, make("p", ...marked), command, supports(words));
+  const following = [make("p", ...marked), command, supports(words)];
+  promise.replaceChildren(heading, ...following);
   if (!arrives) return;
   promise.classList.add("arriving");
   // What follows the title comes in after its last word.
   const words_ = heading.querySelectorAll(".rise").length;
-  for (const [index, element] of [...promise.children].slice(1).entries())
-    (element as HTMLElement).style.setProperty("--i", String(words_ + 2 + index * 2));
+  for (const [index, element] of following.entries())
+    element.style.setProperty("--i", String(words_ + 2 + index * 2));
   countUp(
     water,
     FIRST,

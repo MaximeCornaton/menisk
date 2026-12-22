@@ -1,6 +1,7 @@
 import { answerPreToolUse, askPreToolUse } from "../adapters/agents/pre-tool-use.ts";
 import { Unsupported } from "../adapters/no-answer.ts";
 import { isDirect, withoutWrappers } from "../domain/command-line.ts";
+import { parseJson } from "../domain/json.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { simpleCommands } from "../domain/shell-line.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -21,7 +22,7 @@ export async function hook(): Promise<number> {
   try {
     // What a job starts is already under the queue.
     if (process.env[JOB_VARIABLE]) return 0;
-    const asked = await askedBy(await Bun.stdin.json());
+    const asked = await askedBy(parseJson(await Bun.stdin.text()));
     // Not what any agent known sends, or not a shell command: nothing to say.
     if (!asked || asked.question.command === undefined) return 0;
     const commands = simpleCommands(asked.question.command, asked.question.cwd)

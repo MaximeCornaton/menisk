@@ -38,7 +38,7 @@ const alive = (pid: number) => {
 };
 
 /** What the terminal program writes, as it comes, and the way to type on it. */
-function watch(child: ReturnType<TestMachine["start"]>) {
+function watch(child: ReturnType<TestMachine["startTyped"]>) {
   let output = "";
   void (async () => {
     const decoder = new TextDecoder();
@@ -47,11 +47,8 @@ function watch(child: ReturnType<TestMachine["start"]>) {
   return {
     text: () => output,
     type: (text: string) => {
-      const { stdin } = child;
-      if (!stdin || typeof stdin === "number")
-        throw new Error("the program was not started with typed input");
-      stdin.write(BYTE(text));
-      stdin.flush();
+      child.stdin.write(BYTE(text));
+      child.stdin.flush();
     },
     /** The pid of the shell that runs the program, the first line. */
     shell: () => Number(output.split("\n")[0]),

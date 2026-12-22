@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import type { AddressInfo } from "node:net";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +9,7 @@ import {
   ReleaseError,
   releaseOf,
   tagOfRedirect,
+  type Web,
 } from "../../src/adapters/release.ts";
 
 const HTTP = ["http:"];
@@ -75,7 +75,9 @@ describe("the tag of the latest release page", () => {
       });
     });
     await new Promise<void>((done) => socket.listen(0, "127.0.0.1", done));
-    const { port } = socket.address() as AddressInfo;
+    const address = socket.address();
+    if (address === null || typeof address === "string") throw new Error("the server has no port");
+    const { port } = address;
     await tagOfRedirect(`http://127.0.0.1:${port}/o/r/releases/latest`, {
       timeout: 2000,
       allowed: HTTP,
@@ -184,13 +186,13 @@ describe("a folder named by MENISK_BASE_URL", () => {
 
 /** What github.com answers, without the network: the options the real object sends are what is checked. */
 describe("the release of GitHub, as it runs in production", () => {
-  type Ask = { url: string; init: RequestInit | undefined };
+  type Ask = { url: string; init: RequestInit };
   const web = (answers: (url: string, at: number) => Response | Promise<Response>) => {
     const asked: Ask[] = [];
-    const doFetch = (async (url: string, init?: RequestInit) => {
+    const doFetch: Web = async (url, init) => {
       asked.push({ url, init });
       return answers(url, asked.length - 1);
-    }) as unknown as typeof fetch;
+    };
     return { asked, doFetch };
   };
   const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
@@ -199,16 +201,16 @@ describe("the release of GitHub, as it runs in production", () => {
   test("the version is one HEAD on the release page, not followed, with the timeout it was given", async () => {
     const { asked, doFetch } = web(() => redirect("/MaximeCornaton/menisk/releases/tag/v0.3.0"));
     expect(await githubRelease(doFetch).latestVersion(1500)).toBe("v0.3.0");
-    expect(asked.map(({ url, init }) => [url, init?.method, init?.redirect])).toEqual([
+    expect(asked.map(({ url, init }) => [url, init.method, init.redirect])).toEqual([
       [PAGE, "HEAD", "manual"],
     ]);
   });
 
   test("the HEAD gives up at its timeout", async () => {
-    const waiting = ((_: string, init?: RequestInit) =>
+    const waiting: Web = (_, init) =>
       new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
-      })) as unknown as typeof fetch;
+        init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
     const started = Date.now();
     await expect(githubRelease(waiting).latestVersion(200)).rejects.toThrow(ReleaseError);
     expect(Date.now() - started).toBeGreaterThanOrEqual(150);

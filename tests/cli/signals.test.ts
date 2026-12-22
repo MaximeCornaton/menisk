@@ -25,7 +25,7 @@ const SIGNALS = [
   "INT",
   "TERM",
   "KILL",
-];
+] as const;
 
 /** What a shell reports of a command it ran: 128 and the number of the signal that ended it. */
 async function direct(script: string): Promise<number> {
@@ -42,9 +42,7 @@ for (const name of SIGNALS) {
     const script = `kill -s ${name} $$`;
     const { code } = await machine.result(machine.menisk("run", "--", "/bin/sh", "-c", script));
     expect(code).toBe(await direct(script));
-    expect(code).toBe(
-      128 + (constants.signals[`SIG${name}` as keyof typeof constants.signals] ?? 0),
-    );
+    expect(code).toBe(128 + constants.signals[`SIG${name}`]);
   });
 }
 

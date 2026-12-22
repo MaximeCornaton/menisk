@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { parseJson } from "../../src/domain/json.ts";
+import { jsonAt, keysAt, stringAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -41,7 +43,7 @@ const menisk = (command: string, env = {}) =>
 const codex = () => mkdirSync(join(home, ".codex"), { recursive: true });
 const claude = () => mkdirSync(join(home, ".claude"), { recursive: true });
 const hooksFile = () => join(home, ".codex", "hooks.json");
-const read = () => JSON.parse(readFileSync(hooksFile(), "utf8"));
+const read = () => parseJson(readFileSync(hooksFile(), "utf8"));
 
 /** The fields the Codex documentation lists for a PreToolUse hook, with a shell command. */
 const codexCall = (command: string, tool = "Bash") =>
@@ -69,8 +71,8 @@ describe("menisk install, with Codex", () => {
     expect(lines[1]).toBe("Codex: ~/.codex/hooks.json");
     expect(lines[2]).toStartWith("  copy kept as ~/.codex/hooks.json.menisk-");
     expect(lines[3]).toBe("  Codex runs it once you trust it: open /hooks in Codex.");
-    expect(Object.keys(read())).toEqual(["description", "hooks"]);
-    expect(read().hooks.PreToolUse[0].matcher).toBe("Bash");
+    expect(keysAt(read())).toEqual(["description", "hooks"]);
+    expect(jsonAt(read(), "hooks", "PreToolUse", 0, "matcher")).toBe("Bash");
     expect(readdirSync(home)).not.toContain(".claude");
   });
 
@@ -146,7 +148,7 @@ describe("the hook line of Codex, run as Codex runs it, from a home where nothin
   const line = async () => {
     codex();
     await menisk("install");
-    return read().hooks.PreToolUse[0].hooks[0].command as string;
+    return stringAt(read(), "hooks", "PreToolUse", 0, "hooks", 0, "command");
   };
 
   test("refuses a heavy command with a reason the agent reads", async () => {
@@ -155,10 +157,10 @@ describe("the hook line of Codex, run as Codex runs it, from a home where nothin
       codexCall("pnpm type-check"),
     );
     expect([errors, code]).toEqual(["", 0]);
-    const decision = JSON.parse(output).hookSpecificOutput;
-    expect(decision.hookEventName).toBe("PreToolUse");
-    expect(decision.permissionDecision).toBe("deny");
-    expect(decision.permissionDecisionReason).toContain("run --");
+    const decision = jsonAt(parseJson(output), "hookSpecificOutput");
+    expect(jsonAt(decision, "hookEventName")).toBe("PreToolUse");
+    expect(jsonAt(decision, "permissionDecision")).toBe("deny");
+    expect(stringAt(decision, "permissionDecisionReason")).toContain("run --");
   });
 
   test("says nothing of a light command, and nothing of a patch whose text looks like a heavy one", async () => {

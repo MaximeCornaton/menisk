@@ -4,8 +4,9 @@
  * the terminal: the prose wraps, a command is cut in the middle, and columns leave in the order a table declares.
  */
 
+import { present } from "../../domain/present.ts";
 import { cellsOf } from "./bar.ts";
-import type { Block, Column, Doc, Fact, Inline, Mark, Step, Value } from "./blocks.ts";
+import type { Block, Column, Doc, Fact, Inline, Mark, Row, Step, Value } from "./blocks.ts";
 import { type Context, NUMBERS, text } from "./values.ts";
 import { cells, head, tail } from "./width.ts";
 
@@ -88,6 +89,9 @@ export function renderPerson(doc: Doc, context: Context): string {
     const end = Math.floor(kept * TAIL);
     return head(shown, kept - end) + dots + tail(shown, end);
   };
+  /** The value of a row under a column: a row has one under each, `b.table` guarantees the width. */
+  const valueAt = (row: Row, at: number): Value =>
+    present(row[at], `value ${at} in a row of ${row.length}: b.table guarantees the width`);
   const middled = (value: Value) => value.t === "command" || value.t === "path";
 
   /**
@@ -114,10 +118,10 @@ export function renderPerson(doc: Doc, context: Context): string {
       // A word wider than a whole line is cut: no line is ever wider than the window.
       const whole = Math.max(WORD_MIN, context.columns - (lines.length === 0 ? first : hang));
       const original = parts.find(
-        (part) => typeof part !== "string" && written(part) === word.text,
+        (part): part is Value => typeof part !== "string" && written(part) === word.text,
       );
       if (cells(word.text.trimEnd()) > whole) {
-        const kept = cut(word.text.trimEnd(), whole, original ? middled(original as Value) : false);
+        const kept = cut(word.text.trimEnd(), whole, original ? middled(original) : false);
         word.shown = original ? piece({ t: "text", v: kept }, tone) : undefined;
         word.text = kept;
       }
@@ -181,7 +185,7 @@ export function renderPerson(doc: Doc, context: Context): string {
         cells(column.head),
         ...siblings(one)
           .flatMap((other) => other.rows)
-          .map((row) => width(written(row[at] as Value))),
+          .map((row) => width(written(valueAt(row, at)))),
       );
     const isText = (one: Shown) => !NUMBERS.has(one.column.of);
     // A state or an id is read whole or not at all: only the other texts give way.
@@ -242,7 +246,7 @@ export function renderPerson(doc: Doc, context: Context): string {
       fit(look(value, cut(written(value), room(one), middled(value))), one);
     return [
       line(shown.map((one) => fit(dim(cut(one.column.head, room(one), false)), one))),
-      ...one.rows.map((row) => line(shown.map((one) => cell(row[one.at] as Value, one)))),
+      ...one.rows.map((row) => line(shown.map((one) => cell(valueAt(row, one.at), one)))),
     ];
   };
 

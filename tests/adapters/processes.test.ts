@@ -17,6 +17,7 @@ import {
 } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
 import { supervise } from "../../src/app/supervise.ts";
+import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { until } from "../until.ts";
 
@@ -32,7 +33,8 @@ afterEach(() => {
   for (const child of started.splice(0)) child.kill("SIGKILL");
 });
 
-const identified = (child: Bun.Subprocess) => identityOf(child.pid) as ProcessIdentity;
+const identified = (child: Bun.Subprocess): ProcessIdentity =>
+  present(identityOf(child.pid), `identity of process ${child.pid}`);
 /** What a job holds below its command (see `heldBy`). */
 const treeOf = (pid: number) =>
   heldBy(processes(), [pid], system.startOf).filter((below) => below !== pid);

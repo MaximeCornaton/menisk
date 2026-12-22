@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deleteHookFile, readHookFile, writeHookFile } from "../../src/adapters/hook-file.ts";
+import { parseJson } from "../../src/domain/json.ts";
 
 let root: string;
 let folder: string;
@@ -112,7 +113,7 @@ describe("what is left alone, because it is not the person's plain settings file
       '{"a":"é \\" \\\\ \\n","b":[1,2.5,-300,true,null],"c":{}}',
       '{\r\n\t"a" : 1\r\n}\r\n',
     ]) {
-      expect(readable(text).settings).toEqual(JSON.parse(text));
+      expect(readable(text).settings).toEqual(parseJson(text));
     }
   });
 });
@@ -233,7 +234,7 @@ describe("an agent whose file is in a folder of its own", () => {
     mkdirSync(folder);
     const own = join(folder, "hooks", "menisk.json");
     expect(writeHookFile(own, { a: 1 }, undefined).kind).toBe("written");
-    expect(JSON.parse(readFileSync(own, "utf8"))).toEqual({ a: 1 });
+    expect(parseJson(readFileSync(own, "utf8"))).toEqual({ a: 1 });
   });
 });
 

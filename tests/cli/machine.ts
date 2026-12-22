@@ -3,9 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
-import type { QueueStatus } from "../../src/app/queue-status.ts";
+import { parseJson } from "../../src/domain/json.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
+import { jsonAt, jsonObjects } from "../support.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 const TERMINAL = join(import.meta.dir, "terminal.py");
@@ -35,6 +36,11 @@ const SET_BY_A_JOB = Object.fromEntries(
   ]),
 );
 
+/** What a test gives a program it starts: the variables it sees (undefined takes one away). */
+interface Given {
+  env?: Record<string, string | undefined>;
+}
+
 /** How `onScreen` runs a program: the size of its terminal, its environment, how the terminal ends or stalls. */
 interface ScreenOptions {
   rows?: number;
@@ -43,6 +49,15 @@ interface ScreenOptions {
   hangup?: boolean;
   stall?: number;
   program?: string;
+}
+
+/** What `status --json` tells that the tests read: the jobs of each lane, as the objects they are. */
+interface StatusRead {
+  lanes: {
+    lane: unknown;
+    running: Record<string, unknown>[];
+    waiting: Record<string, unknown>[];
+  }[];
 }
 
 /** A temporary home with its own queue and rules, and a repository to work in. */
@@ -63,10 +78,16 @@ export class TestMachine {
    * Without a controlling terminal, as an agent's shell tool runs it, whatever terminal the tests run in:
    * a new session. `terminal` runs it on a pseudo-terminal instead (see `inTerminal`).
    */
-  start(
-    program: string[],
-    given: { env?: Record<string, string | undefined>; input?: string | "typed" } = {},
-  ) {
+  start(program: string[], given: Given & { input?: string } = {}) {
+    return this.#spawn(program, given.env, new Blob([given.input ?? ""]));
+  }
+
+  /** As `start`, with a standard input that stays open for the test to write to. */
+  startTyped(program: string[], given: Given = {}) {
+    return this.#spawn(program, given.env, "pipe");
+  }
+
+  #spawn<In extends "pipe" | Blob>(program: string[], env: Given["env"], stdin: In) {
     const child = Bun.spawn(program, {
       detached: true,
       cwd: this.repository,
@@ -77,9 +98,9 @@ export class TestMachine {
         LOG: this.log,
         // A test never asks GitHub which version is the latest: the ones that look at it say where.
         MENISK_NO_UPDATE_CHECK: "1",
-        ...given.env,
+        ...env,
       },
-      stdin: given.input === "typed" ? "pipe" : new Blob([given.input ?? ""]),
+      stdin,
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -93,7 +114,7 @@ export class TestMachine {
 
   /** The program with a controlling terminal, as in a person's shell; its first line of output is its pid. */
   inTerminal(...args: string[]) {
-    return this.start(["python3", TERMINAL, MAIN, ...args], { input: "typed" });
+    return this.startTyped(["python3", TERMINAL, MAIN, ...args]);
   }
 
   /**
@@ -116,7 +137,7 @@ export class TestMachine {
     }: ScreenOptions = {},
   ) {
     const size = [String(rows), String(columns)];
-    return this.start(
+    return this.startTyped(
       [
         "python3",
         SCREEN,
@@ -128,7 +149,6 @@ export class TestMachine {
         ...args,
       ],
       {
-        input: "typed",
         env: { CLAUDE_PID: undefined, TERM: "xterm-256color", ...env },
       },
     );
@@ -146,7 +166,9 @@ export class TestMachine {
     }
   }
 
-  async result(child: ReturnType<TestMachine["start"]>) {
+  async result(
+    child: Pick<Bun.Subprocess<"pipe", "pipe", "pipe">, "stdout" | "stderr" | "exited">,
+  ) {
     const [output, errors, code] = await Promise.all([
       new Response(child.stdout).text(),
       new Response(child.stderr).text(),
@@ -155,8 +177,15 @@ export class TestMachine {
     return { output, errors, code };
   }
 
-  async status(): Promise<QueueStatus> {
-    return JSON.parse((await this.result(this.menisk("status", "--json"))).output);
+  async status(): Promise<StatusRead> {
+    const told = parseJson((await this.result(this.menisk("status", "--json"))).output);
+    return {
+      lanes: jsonObjects(jsonAt(told, "lanes")).map((lane) => ({
+        lane: lane.lane,
+        running: jsonObjects(lane.running),
+        waiting: jsonObjects(lane.waiting),
+      })),
+    };
   }
 
   /** The lines the jobs wrote in $LOG. */

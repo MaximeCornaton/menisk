@@ -195,14 +195,10 @@ describe("serve", () => {
 
 describe("the turn of a session", () => {
   test("is the start of its first job in the lane, not of one that passes before it", () => {
-    const older = job(0, { session: 200 });
-    const waiting = [
-      job(1, { session: 100 }),
-      job(2, { session: 100 }),
-      small(3, { session: 100 }),
-      older,
-    ];
-    const [first, second, other] = waiting as [WaitingJob, WaitingJob, WaitingJob];
+    const first = job(1, { session: 100 });
+    const second = job(2, { session: 100 });
+    const other = small(3, { session: 100 });
+    const waiting = [first, second, other, job(0, { session: 200 })];
     expect(isTurnOfSession(first, waiting)).toBe(true);
     expect(isTurnOfSession(second, waiting)).toBe(false);
     expect(isTurnOfSession(other, waiting)).toBe(true);

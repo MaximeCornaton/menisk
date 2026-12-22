@@ -2,6 +2,8 @@ import { expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseJson } from "../../src/domain/json.ts";
+import { jsonAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -33,7 +35,7 @@ test("the transcripts are read where CLAUDE_CONFIG_DIR says, not in ~/.claude", 
     });
     const output = await new Response(child.stdout).text();
     await child.exited;
-    expect(JSON.parse(output).total.calls).toBe(1);
+    expect(jsonAt(parseJson(output), "total", "calls")).toBe(1);
   } finally {
     rmSync(root, { recursive: true });
   }

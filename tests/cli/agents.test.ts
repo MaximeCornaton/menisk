@@ -13,13 +13,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { AGENTS, askedBy } from "../../src/adapters/agents/index.ts";
 import { hookByHand } from "../../src/cli/hook-words.ts";
+import { parseJson } from "../../src/domain/json.ts";
+import { jsonAt, stringAt } from "../support.ts";
 import { piped } from "../terminal.ts";
 import { MAIN } from "./machine.ts";
 
 setDefaultTimeout(60_000);
-
-// biome-ignore lint/suspicious/noExplicitAny: the JSON of an agent, read by key below
-type Json = any;
 
 /**
  * The agents added after Claude Code and Codex, one description each: what its documentation says it
@@ -35,15 +34,15 @@ interface Documented {
   shell: (cwd: string, command: string) => unknown;
   other: (cwd: string) => unknown;
   /** The line of our hook, read from the file the agent reads. */
-  lineIn: (file: Json) => string;
+  lineIn: (file: unknown) => string;
   /** What the file holds once installed on an empty file. */
-  installed: (line: string) => unknown;
+  installed: (line: string) => Record<string, unknown>;
   /** The file is Menisk's own: uninstall deletes it. */
   own: boolean;
   /** A file of the person's that turns every hook off, and the setting the message names. */
   off: { file: unknown; setting: string };
   /** The reason the agent gives the model, read from the answer. */
-  reasonOf: (answer: Json) => string;
+  reasonOf: (answer: unknown) => string;
 }
 
 const DOCUMENTED: Documented[] = [
@@ -71,7 +70,7 @@ const DOCUMENTED: Documented[] = [
     }),
     own: false,
     off: { file: { hooksConfig: { enabled: false } }, setting: "hooksConfig.enabled" },
-    lineIn: (file) => file.hooks.BeforeTool[0].hooks[0].command,
+    lineIn: (file) => stringAt(file, "hooks", "BeforeTool", 0, "hooks", 0, "command"),
     installed: (line) => ({
       hooks: {
         BeforeTool: [
@@ -83,8 +82,8 @@ const DOCUMENTED: Documented[] = [
       },
     }),
     reasonOf: (answer) => {
-      expect(answer.decision).toBe("deny");
-      return answer.reason;
+      expect(jsonAt(answer, "decision")).toBe("deny");
+      return stringAt(answer, "reason");
     },
   },
   {
@@ -107,14 +106,14 @@ const DOCUMENTED: Documented[] = [
     }),
     own: true,
     off: { file: { version: 1, disableAllHooks: true }, setting: "disableAllHooks" },
-    lineIn: (file) => file.hooks.preToolUse[0].bash,
+    lineIn: (file) => stringAt(file, "hooks", "preToolUse", 0, "bash"),
     installed: (line) => ({
       version: 1,
       hooks: { preToolUse: [{ type: "command", bash: line, timeoutSec: 2 }] },
     }),
     reasonOf: (answer) => {
-      expect(answer.permissionDecision).toBe("deny");
-      return answer.permissionDecisionReason;
+      expect(jsonAt(answer, "permissionDecision")).toBe("deny");
+      return stringAt(answer, "permissionDecisionReason");
     },
   },
 ];
@@ -153,7 +152,7 @@ const menisk = (command: string, env = {}) =>
 describe.each(DOCUMENTED)("$name", (agent) => {
   const folder = () => mkdirSync(join(home, agent.folder), { recursive: true });
   const path = () => join(home, agent.folder, agent.file);
-  const read = () => JSON.parse(readFileSync(path(), "utf8"));
+  const read = () => parseJson(readFileSync(path(), "utf8"));
   const installed = async () => {
     folder();
     await menisk("install");
@@ -229,10 +228,7 @@ describe.each(DOCUMENTED)("$name", (agent) => {
 
   test("uninstall keeps a file of its own that holds something of the person's, version included", async () => {
     folder();
-    const mine = agent.installed('"$HOME/.local/bin/menisk" hook || exit 0') as Record<
-      string,
-      unknown
-    >;
+    const mine = agent.installed('"$HOME/.local/bin/menisk" hook || exit 0');
     mkdirSync(dirname(path()), { recursive: true });
     writeFileSync(path(), JSON.stringify({ ...mine, note: "mine" }));
     await menisk("uninstall");
@@ -248,7 +244,7 @@ describe.each(DOCUMENTED)("$name", (agent) => {
         JSON.stringify(agent.shell(root, "pnpm type-check")),
       );
       expect([errors, code]).toEqual(["", 0]);
-      expect(agent.reasonOf(JSON.parse(output))).toContain("run --");
+      expect(agent.reasonOf(parseJson(output))).toContain("run --");
     });
 
     test("says nothing of a light command, nor of another tool whose text looks heavy", async () => {
@@ -450,13 +446,13 @@ describe("a third agent is a file of agents/ and a line of its index", () => {
       answer: (reason: string) => ({ no: reason }),
     };
     expect(piped(install([], [fake]))).toContain(`${folder}/rules.json`);
-    const file = JSON.parse(readFileSync(join(folder, "rules.json"), "utf8"));
-    expect(file.hooks.before[0].run).toEndWith("hook || exit 0");
+    const file = parseJson(readFileSync(join(folder, "rules.json"), "utf8"));
+    expect(stringAt(file, "hooks", "before", 0, "run")).toEndWith("hook || exit 0");
     const asked = askedBy({ "made-up": "pnpm test" }, [fake, ...AGENTS]);
     expect(asked?.question).toEqual({ command: "pnpm test", cwd: "/" });
     expect(asked?.agent.answer("why")).toEqual({ no: "why" });
     expect(askedBy({ "made-up": "ls" })).toBeUndefined();
     expect(piped(uninstall([], [fake]))).toContain("Removed the Menisk hook");
-    expect(JSON.parse(readFileSync(join(folder, "rules.json"), "utf8"))).toEqual({});
+    expect(parseJson(readFileSync(join(folder, "rules.json"), "utf8"))).toEqual({});
   });
 });

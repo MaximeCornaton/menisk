@@ -6,6 +6,8 @@ import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { knownCommand } from "../../src/app/known-command.ts";
 import { addHook } from "../../src/domain/hook-file.ts";
+import { isList, isObject, parseJson } from "../../src/domain/json.ts";
+import { at, jsonAt, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 // These tests run real processes, on a machine that may be busy.
@@ -49,13 +51,13 @@ const PASSED = { output: "", errors: "", code: 0 };
 
 async function reasonFor(command: string): Promise<string> {
   const { output, code } = await hook(call(command));
-  const { hookSpecificOutput: answer } = JSON.parse(output);
-  expect([code, answer.hookEventName, answer.permissionDecision]).toEqual([
+  const answer = jsonAt(parseJson(output), "hookSpecificOutput");
+  expect([code, jsonAt(answer, "hookEventName"), jsonAt(answer, "permissionDecision")]).toEqual([
     0,
     "PreToolUse",
     "deny",
   ]);
-  return answer.permissionDecisionReason;
+  return stringAt(answer, "permissionDecisionReason");
 }
 
 test("a heavy command is refused, with what to put before it", async () => {
@@ -190,9 +192,23 @@ test("a question that no agent known asks passes in silence", async () => {
 describe("the settings of Claude Code", () => {
   const settings = addHook(preToolUseShape, {});
   if (settings.status !== "added") throw new Error("the hook was not added");
-  type Group = { matcher: string; hooks: { type: string; command: string; timeout: number }[] };
-  const [{ matcher, hooks }] = (settings.settings.hooks as { PreToolUse: [Group] }).PreToolUse;
-  const [{ type, command, timeout }] = hooks as [Group["hooks"][number]];
+  type Hook = { type: string; command: string; timeout: number };
+  type Group = { matcher: string; hooks: Hook[] };
+  const isHook = (value: unknown): value is Hook =>
+    isObject(value) &&
+    typeof value.type === "string" &&
+    typeof value.command === "string" &&
+    typeof value.timeout === "number";
+  const isGroup = (value: unknown): value is Group =>
+    isObject(value) &&
+    typeof value.matcher === "string" &&
+    isList(value.hooks) &&
+    value.hooks.every(isHook);
+  const groups = isObject(settings.settings.hooks) ? settings.settings.hooks.PreToolUse : undefined;
+  if (!isList(groups) || !groups.every(isGroup))
+    throw new Error("the hook is not in a group of PreToolUse");
+  const { matcher, hooks } = at(groups, 0);
+  const { type, command, timeout } = at(hooks, 0);
 
   /** Runs the command of the setting with this program in place of menisk. */
   async function withProgram(script: string | undefined) {
@@ -208,7 +224,10 @@ describe("the settings of Claude Code", () => {
   test("call the hook before each Bash command, and wait 2 seconds at most", async () => {
     expect([matcher, type, timeout]).toEqual(["Bash", "command", 2]);
     const { output, code } = await withProgram(`exec "${MAIN}" "$@"`);
-    expect([JSON.parse(output).hookSpecificOutput.permissionDecision, code]).toEqual(["deny", 0]);
+    expect([jsonAt(parseJson(output), "hookSpecificOutput", "permissionDecision"), code]).toEqual([
+      "deny",
+      0,
+    ]);
   });
 
   test.each([

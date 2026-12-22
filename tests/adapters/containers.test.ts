@@ -9,18 +9,19 @@ import { startTimes } from "../../src/adapters/processes.ts";
 import { LOOK_EVERY } from "../../src/adapters/stop.ts";
 import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
+import { present } from "../../src/domain/present.ts";
 import { MAIN } from "../cli/machine.ts";
 import { until } from "../until.ts";
 
 // What a container does with real processes, on the system these tests run on.
 const { containers } = system;
-const program = process.argv[1];
+const program = present(process.argv[1], "program in argv");
 // The guard is this program started again: here that is the sources.
 beforeEach(() => {
   process.argv[1] = MAIN;
 });
 afterAll(() => {
-  process.argv[1] = program as string;
+  process.argv[1] = program;
 });
 
 const folder = mkdtempSync(join(tmpdir(), "menisk-container-"));
