@@ -251,7 +251,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "macOS",
-              text: "`adapters/macos`: calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows.",
+              text: "`adapters/macos`: calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. It also starts `caffeinate -i -w <pid>` for each `menisk run`, once, before it waits for its turn: the Mac does not sleep for being idle until the run ends. The holder ends with the run even when it is killed and holds idle sleep only: the lid, a low battery and the heat still put the Mac to sleep. A wrapper suspended with Ctrl-Z keeps its hold while it is stopped. A `menisk run` inside a job puts its own holder (about 2 MB) in the container of its parent, which is harmless. Linux holds nothing: its tool is not validated on a real desktop yet.",
             },
             {
               hue: "yellow",
@@ -262,7 +262,7 @@ export const architecture: Doc = {
         },
         {
           kind: "text",
-          text: "Everything the program asks of the system is the port `System` of `src/domain/system.ts`: for every pid its parent, its start, its program and its memory; for the machine its memory, its physical cores and its memory pressure. `adapters/system.ts` is the one place that chooses.",
+          text: "Everything the program asks of the system is the port `System` of `src/domain/system.ts`: for every pid its parent, its start, its program and its memory; for the machine its memory, its physical cores and its memory pressure; for a run, to keep the machine awake. `adapters/system.ts` is the one place that chooses.",
         },
         {
           kind: "details",

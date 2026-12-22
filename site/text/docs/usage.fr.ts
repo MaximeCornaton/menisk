@@ -176,7 +176,7 @@ export const usage: Doc = {
           items: [
             {
               command: "menisk run -- pnpm type-check",
-              text: "Lance la commande quand il y a de la place. Son entrée, sa sortie et son code de sortie passent tels quels, comme si Menisk n’était pas là.",
+              text: "Lance la commande quand il y a de la place. Son entrée, sa sortie et son code de sortie passent tels quels, comme si Menisk n’était pas là. Tant qu’elle attend ou tourne, le Mac ne se met pas en veille pour cause d’inactivité.",
             },
             {
               command: "menisk status",

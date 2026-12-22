@@ -19,4 +19,9 @@ export interface System {
   /** Throws `NoAnswer` when the system does not tell. */
   pressure(): Pressure;
   containers: Containers;
+  /**
+   * Keeps the machine from sleeping for being idle until this process ends, and only that: the lid, a low battery
+   * and the heat still put it to sleep. Does nothing where the system has no tool for it.
+   */
+  keepAwake(pid: number): void;
 }

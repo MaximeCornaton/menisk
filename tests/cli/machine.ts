@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { readCapacity } from "../../src/adapters/machine.ts";
-import { identityOf } from "../../src/adapters/processes.ts";
+import { identityOf, processes } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
@@ -46,6 +47,11 @@ if (does === "fix") writeFileSync("file.txt", "fixed");
 if (does === "wait") while (!existsSync(log + ".gate")) await Bun.sleep(50);
 process.exit(does === "fail" || existsSync(log + ".broken") ? 3 : 0);
 `;
+
+/** Milliseconds on top of the grace of a stop that a wrapper has to finish its ladder (TERM, look, KILL, last look). */
+const STOP_MARGIN = 5000;
+/** Milliseconds a program started by a test has to end when it is asked to: a hang after that is a defect of the test. */
+const STOP_BOUND = PATIENCE.grace + STOP_MARGIN;
 
 /** What a program of `TestMachine.program` does with a TERM: nothing, log it, or log it and end. */
 type TermIs = "ignored" | "logged" | "ends";
@@ -210,7 +216,12 @@ export class TestMachine {
 
   /** As `inTerminal`, with the variables of `env` set over those of a test. */
   inTerminalWith(env: NonNullable<Given["env"]>, ...args: string[]) {
-    return this.startTyped(["python3", TERMINAL, MAIN, ...args], { env });
+    return this.inTerminalRunning([MAIN, ...args], env);
+  }
+
+  /** As `inTerminalWith`, for any program in place of `menisk`. */
+  inTerminalRunning(program: string[], env: NonNullable<Given["env"]> = {}) {
+    return this.startTyped(["python3", TERMINAL, ...program], { env });
   }
 
   /**
@@ -335,17 +346,59 @@ export class TestMachine {
     return existsSync(this.log) ? readFileSync(this.log, "utf8").trim().split("\n") : [];
   }
 
-  /** Asked to stop, a wrapper takes its own children with it. */
+  /**
+   * Asked to stop, a wrapper takes its own children with it. One that does not end in time is killed, with its
+   * group and the group of what it started (at a terminal, the program is the leader of its own session), and
+   * the test fails: a hang is a defect, not something to clean up silently. What outlives the kill fails it too,
+   * after the same bound, so a stop never waits without one.
+   */
   async stop(): Promise<void> {
-    for (const child of this.#started) child.kill("SIGTERM");
-    await Promise.all(this.#started.map((child) => child.exited));
-    for (const leader of this.#leaders) {
-      try {
-        process.kill(-leader, "SIGKILL");
-      } catch {
-        // Gone already.
-      }
+    const started = this.#started.splice(0);
+    for (const child of started) child.kill("SIGTERM");
+    const ended = Promise.all(started.map((child) => child.exited));
+    const inTime = await endsWithin(ended);
+    const killed = inTime ? [] : killStragglers(started);
+    const survivors = inTime || (await endsWithin(ended)) ? [] : started.filter(isAlive);
+    for (const leader of this.#leaders) killGroup(leader);
+    rmSync(this.home, { recursive: true, force: true });
+    if (survivors.length > 0) {
+      const pids = survivors.map((child) => child.pid).join(", ");
+      throw new Error(`these outlived SIGKILL by ${STOP_BOUND} ms: ${pids}`);
     }
-    rmSync(this.home, { recursive: true });
+    if (killed.length > 0) {
+      throw new Error(
+        `these did not end within ${STOP_BOUND} ms and were killed: ${killed.join(", ")}`,
+      );
+    }
+  }
+}
+
+/** Whether every one of them ends within the bound: the harness never waits without one. */
+async function endsWithin(ended: Promise<unknown>): Promise<boolean> {
+  return Promise.race([ended.then(() => true), Bun.sleep(STOP_BOUND).then(() => false)]);
+}
+
+/**
+ * Kills, with their groups, the started wrappers still alive and what they started; returns the pids killed.
+ * Only those still alive: a pid that ended may already name another process, and its group.
+ */
+function killStragglers(started: readonly Bun.Subprocess[]): number[] {
+  const parents = new Set(started.filter(isAlive).map((child) => child.pid));
+  const below = processes().filter(({ parent }) => parents.has(parent));
+  return [...parents, ...below.map((one) => one.pid)].filter(killGroup);
+}
+
+/** Whether a started wrapper has neither exited nor been ended by a signal. */
+function isAlive(child: Bun.Subprocess): boolean {
+  return child.exitCode === null && child.signalCode === null;
+}
+
+/** Whether a group that was there is killed. */
+function killGroup(leader: number): boolean {
+  try {
+    process.kill(-leader, "SIGKILL");
+    return true;
+  } catch {
+    return false;
   }
 }

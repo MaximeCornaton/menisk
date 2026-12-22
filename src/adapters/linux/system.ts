@@ -143,6 +143,8 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
       }
     },
     memoryOf,
+    // No hold yet: the inhibitor of systemd is not validated on a real desktop (GNOME, KDE), so none is claimed.
+    keepAwake() {},
     hardware() {
       const { memory, cpu } = limits();
       const bound = Math.min(meminfo().total, ...memory.map(({ limit }) => limit));

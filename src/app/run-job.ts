@@ -5,6 +5,7 @@ import {
   enterContainers,
   hasTerminal,
   identityOf,
+  keepAwake,
   launch,
   runningTree,
   startInContainer,
@@ -91,6 +92,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     queuedAwake: queued.awake,
   };
   const parent = env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined;
+  // Held from the arrival to the end of this run: its wait and its run, and nothing else.
+  keepAwake(process.pid);
   let turn: Turn;
   try {
     turn = await waitForTurn({ job, parent, fresh: request.fresh }, queue);
