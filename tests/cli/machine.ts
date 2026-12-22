@@ -35,7 +35,10 @@ const TERM_HANDLERS: Record<TermIs, string> = {
   ends: 'process.on("SIGTERM", () => { log("term"); process.exit(0); });',
 };
 
-/** A signal that a program of `TestMachine.program` ends on: it logs `marker` and ends by `status`. */
+/** Milliseconds a program waits after its ending signal before it ends, to hear a signal that nobody should give. */
+const STRAY_SIGNAL_WINDOW = 300;
+
+/** A signal that a program of `TestMachine.program` ends on: it logs `marker`, then ends by `status`. */
 interface EndingSignal {
   signal: "SIGINT" | "SIGHUP";
   marker: string;
@@ -56,7 +59,7 @@ interface SignalProgram {
  */
 function signalProgram({ term, ends }: SignalProgram): string {
   const endsOn = ends
-    ? `process.on("${ends.signal}", () => { log("${ends.marker}"); process.exit(${ends.status}); });`
+    ? `process.on("${ends.signal}", () => { log("${ends.marker}"); setTimeout(() => process.exit(${ends.status}), ${STRAY_SIGNAL_WINDOW}); });`
     : "";
   return `
 const { appendFileSync, writeFileSync } = require("node:fs");
