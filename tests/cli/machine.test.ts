@@ -54,16 +54,22 @@ describe("the test machine", () => {
   test(
     "forcing the root of a program ends it and all it started, on every system",
     async () => {
-      const leader = Bun.spawn(bun(`Bun.spawn(${JSON.stringify(bun(WAIT))}); ${WAIT}`), {
-        detached: true,
-      });
+      // The leader says the pid of the program it started: a system may hold more than those two (a console host).
+      const leader = Bun.spawn(
+        bun(`console.log(Bun.spawn(${JSON.stringify(bun(WAIT))}).pid); ${WAIT}`),
+        { detached: true, stdout: "pipe" },
+      );
       const root = identityOf(leader.pid);
       if (!root) throw new Error("the program ended before it was read");
       try {
+        const started = Number(
+          new TextDecoder().decode((await leader.stdout.getReader().read()).value).trim(),
+        );
         const members = await until(() => {
           const held = holdingOf(root);
-          return held.length === 2 && held;
+          return held.includes(started) && held;
         });
+        expect(members).toContain(root.pid);
         const { forced, survivors } = await forceSessions([root]);
         expect(survivors).toEqual([]);
         expect(new Set(forced)).toEqual(new Set(members));
