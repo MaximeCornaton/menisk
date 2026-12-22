@@ -26,7 +26,7 @@ jobs:
           import { join } from "node:path";
           import { openDatabase, readDatabase } from "./src/adapters/database.ts";
           import { unwritable } from "./tests/unwritable.ts";
-          const SCHEMA = "create table if not exists t (a)";
+          const SCHEMA = { create: "create table if not exists one (id integer)", steps: [] };
           const at = (name, f) => { const t = performance.now(); let r = "ok"; try { f(); } catch (e) { r = `${e?.constructor?.name} ${e?.code ?? ""} ${String(e?.message).slice(0, 50)}`; } console.log("EXP12", name, r, Math.round(performance.now() - t), "ms"); };
           const folder = mkdtempSync(join(tmpdir(), "menisk-"));
           const file = join(folder, "queue.db");
