@@ -1,10 +1,11 @@
 import type { Database } from "bun:sqlite";
 import type { Container } from "../domain/container.ts";
-import { REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
+import { type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane } from "../domain/queue.ts";
+import { shapeOf } from "../domain/task.ts";
 import {
   asMessage,
   emptyDatabase,
@@ -15,10 +16,22 @@ import {
   openDatabase,
   readDatabase,
   readRepairing,
+  type Schema,
 } from "./database.ts";
 import { Busy } from "./no-answer.ts";
 
-const SCHEMA = `
+/**
+ * What a run is the kind of (`shapeOf`), null for a run an older menisk wrote, which does not know the column: they
+ * age out with the last 10 runs of their command. Its one home is this step of `QUEUE_SCHEMA`, which every writer open
+ * and the empty queue that stands in for none run: `create table if not exists` cannot add a column, and a reader
+ * that meets a queue without it reads no kind.
+ */
+function addShape(db: Database): void {
+  if (!hasShape(db)) db.run("alter table run add column shape text");
+  db.run("create index if not exists run_shape on run (shape)");
+}
+
+const CREATE = `
   create table if not exists job (
     id integer primary key autoincrement, pid integer not null, born text not null,
     session integer not null, class text not null, task text not null, line text not null,
@@ -53,6 +66,9 @@ const SCHEMA = `
     job_id integer primary key, term_at integer not null, kill_at integer
   ) strict;
 `;
+
+/** The queue: the one pair that every writer open and the empty queue that stands in for none are made from. */
+export const QUEUE_SCHEMA: Schema = { create: CREATE, steps: [addShape] };
 
 /**
  * What a job lived, for the days. Created by the first write of a history, in a transaction of its own:
@@ -227,7 +243,7 @@ export class QueueStore {
     const { db, file } = openedOf(this.#path, () =>
       this.#readOnly
         ? readDatabase(this.#path, this.#wait)
-        : openDatabase(this.#path, SCHEMA, { create: this.#create }),
+        : openDatabase(this.#path, QUEUE_SCHEMA, { create: this.#create }),
     );
     this.#file = file;
     return db;
@@ -434,15 +450,15 @@ export class QueueStore {
     );
   }
 
-  /** The last runs of a task. */
-  runs(task: string): Run[] {
-    return runsIn(this.#db, task);
+  /** What the last runs of a task, and of commands of its kind, taught. */
+  past(task: string): Past {
+    return pastIn(this.#db, task);
   }
 
   saveRun(task: string, { peak, passed }: Run): void {
     this.#db
-      .query("insert into run (task, peak, passed) values (?, ?, ?)")
-      .run(task, peak, passed ? 1 : 0);
+      .query("insert into run (task, shape, peak, passed) values (?, ?, ?, ?)")
+      .run(task, shapeOf(task), peak, passed ? 1 : 0);
     this.#db
       .query(
         `delete from run where task = $task and id not in
@@ -583,8 +599,8 @@ export function readRuns(
   task: string,
   wait: number,
   /** How the runs are read, so that what a system says of a deleted file can be said to it on any system. */
-  readFrom: typeof storedRunsOf = storedRunsOf,
-): Run[] {
+  readFrom: typeof storedPastOf = storedPastOf,
+): Past {
   return toldOf(
     () =>
       readRepairing(path, wait, () =>
@@ -595,7 +611,7 @@ export function readRuns(
 }
 
 /** What `readRuns` reads, in a database opened for it and closed after: the file may be deleted while it is read. */
-function pastRunsOf(db: Database, task: string, readFrom: typeof storedRunsOf): Run[] {
+function pastRunsOf(db: Database, task: string, readFrom: typeof storedPastOf): Past {
   try {
     return readFrom(db, task);
   } finally {
@@ -639,7 +655,7 @@ function openedOf(
   open: () => Database | undefined,
 ): { db: Database; file: string | undefined } {
   const db = open();
-  return db ? { db, file: fileIdOf(path) } : { db: emptyDatabase(SCHEMA), file: undefined };
+  return db ? { db, file: fileIdOf(path) } : { db: emptyDatabase(QUEUE_SCHEMA), file: undefined };
 }
 
 /** The table is the fact asked for, not an error read for what it says. */
@@ -649,15 +665,40 @@ function hasRuns(db: Database): boolean {
   );
 }
 
-function storedRunsOf(db: Database, task: string): Run[] {
-  return hasRuns(db) ? runsIn(db, task) : [];
+function storedPastOf(db: Database, task: string): Past {
+  return hasRuns(db) ? pastIn(db, task) : { own: [], alike: [] };
+}
+
+function pastIn(db: Database, task: string): Past {
+  return { own: runsIn(db, task), alike: hasShape(db) ? alikeIn(db, task) : [] };
+}
+
+/** Whether the queue knows the kind of a run: one made by an older menisk, read before any writer upgraded it, does not. */
+function hasShape(db: Database): boolean {
+  return db.query("select 1 from pragma_table_info('run') where name = 'shape'").get() !== null;
+}
+
+function toRuns(rows: { peak: number; passed: number }[]): Run[] {
+  return rows.map(({ peak, passed }) => ({ peak, passed: passed === 1 }));
 }
 
 function runsIn(db: Database, task: string): Run[] {
-  return db
-    .query<{ peak: number; passed: number }, [string]>(
-      "select peak, passed from run where task = ? order by id",
-    )
-    .all(task)
-    .map(({ peak, passed }) => ({ peak, passed: passed === 1 }));
+  return toRuns(
+    db
+      .query<{ peak: number; passed: number }, [string]>(
+        "select peak, passed from run where task = ? order by id",
+      )
+      .all(task),
+  );
+}
+
+/** Read with a limit, never pruned: the pruning of each task already keeps the last runs of every kind. */
+export const ALIKE_RUNS = "select peak, passed from run where shape = ? order by id desc limit ?";
+
+function alikeIn(db: Database, task: string): Run[] {
+  return toRuns(
+    db
+      .query<{ peak: number; passed: number }, [string, number]>(ALIKE_RUNS)
+      .all(shapeOf(task), REMEMBERED_RUNS),
+  );
 }

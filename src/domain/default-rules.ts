@@ -154,3 +154,7 @@ export const ANY_COMMAND: Rule = {
   ...LONG,
   cached: false,
 };
+
+/** Whether a rule is the one of a command no rule describes, whose cost is a precaution until it is measured. */
+export const describesNothing = ({ class: name }: Pick<Rule, "class">): boolean =>
+  name === ANY_COMMAND.class;

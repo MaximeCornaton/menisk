@@ -45,6 +45,8 @@ describe("parseRules", () => {
     ['rule 1: "folder" must be a regular expression', { ...RULE, folder: "(" }],
     ['rule 1: "folder" must be a regular expression', { ...RULE, folder: "" }],
     ['rule 1: "why" must be a text', { ...RULE, why: "" }],
+    ['rule 1: "class" must be a text, and not "other"', { ...RULE, class: "other" }],
+    ['rule 1: "class" must be a text, and not "other"', { ...RULE, class: "" }],
     ['rule 1: "refused" must be always or unless-allowed', { ...RULE, refused: true }],
     ['rule 1: "time" is not a field of a rule', { ...RULE, time: 3 }],
     ["rule 1: must be an object", "tsc"],

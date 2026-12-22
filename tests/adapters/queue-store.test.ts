@@ -11,16 +11,25 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { emptyDatabase, type Schema } from "../../src/adapters/database.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
+  ALIKE_RUNS,
   type NewJob,
+  QUEUE_SCHEMA,
   QueueStore,
   type Remembered,
   readRuns,
 } from "../../src/adapters/queue-store.ts";
+import { type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
+import { taskOf } from "../../src/domain/task.ts";
 import { WAIT_SLACK } from "../support.ts";
 import { leaveHotJournal } from "./hot-journal.ts";
-import { SCHEMA_V1 } from "./queue-store-v1.ts";
+import { OldMenisk, SCHEMA_V1 } from "./queue-store-v1.ts";
+
+const NOTHING: Past = { own: [], alike: [] };
+const HERE = { repository: "/r/.git", folder: "" };
+const lint = (...files: string[]) => taskOf(["scripts/lint.sh", ...files], HERE);
 
 let store: QueueStore;
 beforeEach(() => {
@@ -97,19 +106,142 @@ describe("jobs", () => {
 test("only the last 10 runs of a task are kept", () => {
   store.saveRun("other", { peak: 99, passed: false });
   for (let peak = 1; peak <= 12; peak++) store.saveRun("tests", { peak, passed: true });
-  expect(store.runs("tests").map((run) => run.peak)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-  expect(store.runs("other")).toEqual([{ peak: 99, passed: false }]);
+  expect(store.past("tests").own.map((run) => run.peak)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  expect(store.past("other").own).toEqual([{ peak: 99, passed: false }]);
+});
+
+describe("the runs of commands of one kind", () => {
+  test("a run is read with the runs of the commands like it, not with those of another kind", () => {
+    store.saveRun(lint("a.ts"), { peak: 1, passed: true });
+    store.saveRun(lint("b.ts"), { peak: 2, passed: true });
+    store.saveRun(lint("a.ts", "b.ts"), { peak: 9, passed: true });
+    store.saveRun(taskOf(["scripts/other.sh", "a.ts"], HERE), { peak: 8, passed: true });
+    expect(store.past(lint("c.ts"))).toEqual({
+      own: [],
+      alike: [
+        { peak: 2, passed: true },
+        { peak: 1, passed: true },
+      ],
+    });
+    expect(store.past(lint("a.ts")).own).toEqual([{ peak: 1, passed: true }]);
+  });
+
+  test("only the last runs of the kind are read, and none is forgotten for it", () => {
+    for (let peak = 1; peak <= 12; peak++)
+      store.saveRun(lint(`${peak}.ts`), { peak, passed: true });
+    const { alike } = store.past(lint("new.ts"));
+    expect(alike.map((run) => run.peak)).toEqual(
+      Array.from({ length: REMEMBERED_RUNS }, (_, at) => 12 - at),
+    );
+    expect(store.past(lint("1.ts")).own).toEqual([{ peak: 1, passed: true }]);
+  });
+
+  /** A queue as an older menisk left it: runs with no kind. */
+  function oldFile(): { path: string; folder: string } {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const path = join(folder, "queue.db");
+    const old = new OldMenisk(path);
+    old.finish(old.queue(lint("a.ts"), 1), lint("a.ts"), 3, true);
+    old.close();
+    return { path, folder };
+  }
+  /** What SQLite says it reads for the kind of a run: a scan of the table, or one index. */
+  const planOf = (path: string) => {
+    const db = new Database(path, { readonly: true });
+    const plan = db
+      .query<{ detail: string }, [string, number]>(`explain query plan ${ALIKE_RUNS}`)
+      .all("kind", REMEMBERED_RUNS)
+      .map(({ detail }) => detail);
+    db.close();
+    return plan.join("\n");
+  };
+  const columnsOf = (path: string) => {
+    const db = new Database(path, { readonly: true });
+    const names = db
+      .query<{ name: string }, []>("select name from pragma_table_info('run')")
+      .all()
+      .map(({ name }) => name);
+    db.close();
+    return names;
+  };
+
+  test("a reader of a queue made before the kind reads its runs, no kind, and changes nothing", () => {
+    const { path, folder } = oldFile();
+    const before = readFileSync(path);
+    expect(readRuns(path, lint("a.ts"), 50)).toEqual({
+      own: [{ peak: 3, passed: true }],
+      alike: [],
+    });
+    expect(readFileSync(path).equals(before)).toBe(true);
+    rmSync(folder, { recursive: true });
+  });
+
+  test("the writer that opens a queue made before the kind adds it, and keeps what was there", () => {
+    const { path, folder } = oldFile();
+    expect(columnsOf(path)).not.toContain("shape");
+    const onDisk = new QueueStore(path);
+    onDisk.upgrade();
+    expect(columnsOf(path)).toContain("shape");
+    expect(planOf(path)).toContain("USING INDEX run_shape (shape=?)");
+    onDisk.saveRun(lint("b.ts"), { peak: 1, passed: true });
+    expect(onDisk.past(lint("c.ts"))).toEqual({ own: [], alike: [{ peak: 1, passed: true }] });
+    expect(onDisk.past(lint("a.ts")).own).toEqual([{ peak: 3, passed: true }]);
+    expect(readRuns(path, lint("c.ts"), 50).alike).toEqual([{ peak: 1, passed: true }]);
+    onDisk.close();
+    onDisk.upgrade();
+    onDisk.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a queue made new has the column and its index", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const path = join(folder, "queue.db");
+    const made = new QueueStore(path);
+    made.upgrade();
+    made.close();
+    expect(columnsOf(path)).toContain("shape");
+    expect(planOf(path)).toContain("USING INDEX run_shape (shape=?)");
+    rmSync(folder, { recursive: true });
+  });
+
+  test("only an upgrade step adds a column: every table the first schema made keeps its columns", () => {
+    const columns = (schema: Schema) => {
+      const db = emptyDatabase(schema);
+      const names = db
+        .query<{ table: string; column: string }, []>(
+          `select m.name as "table", c.name as "column" from sqlite_master m, pragma_table_info(m.name) c
+           where m.type = 'table' order by m.name, c.cid`,
+        )
+        .all();
+      db.close();
+      return names;
+    };
+    const first = columns({ create: SCHEMA_V1, steps: [] });
+    const firstTables = new Set(first.map(({ table }) => table));
+    const now = columns({ create: QUEUE_SCHEMA.create, steps: [] });
+    expect(now.filter(({ table }) => firstTables.has(table))).toEqual(first);
+  });
+
+  test("a queue that stands in for none still answers, with the kind", () => {
+    const empty = QueueStore.reading(join(tmpdir(), "menisk-no-such-queue", "queue.db"), 0);
+    expect(empty.transaction(() => empty.past(lint("a.ts")))).toEqual(NOTHING);
+    empty.transaction(() => empty.saveRun(lint("a.ts"), { peak: 1, passed: true }));
+    expect(empty.transaction(() => empty.past(lint("a.ts"))).own).toEqual([
+      { peak: 1, passed: true },
+    ]);
+    empty.close();
+  });
 });
 
 test("the hook reads the runs of a task without creating the queue nor waiting for it", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
-  expect(readRuns(path, "tests", 50)).toEqual([]);
+  expect(readRuns(path, "tests", 50)).toEqual(NOTHING);
   expect(existsSync(path)).toBe(false);
 
   const onDisk = new QueueStore(path);
   onDisk.saveRun("tests", { peak: 2, passed: true });
-  expect(readRuns(path, "tests", 50)).toEqual([{ peak: 2, passed: true }]);
+  expect(readRuns(path, "tests", 50).own).toEqual([{ peak: 2, passed: true }]);
   const asked = performance.now();
   onDisk.transaction(() =>
     expect(() => readRuns(path, "tests", 50)).toThrow("the queue is busy, try again in a moment"),
@@ -123,14 +255,14 @@ test("a file with no table of runs is no history: read, nothing is made or writt
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
   writeFileSync(path, "");
-  expect(readRuns(path, "tests", 50)).toEqual([]);
+  expect(readRuns(path, "tests", 50)).toEqual(NOTHING);
   expect(statSync(path).size).toBe(0);
 
   const other = new Database(path);
   other.run("create table notes (id integer primary key)");
   other.close();
   const before = readFileSync(path);
-  expect(readRuns(path, "tests", 50)).toEqual([]);
+  expect(readRuns(path, "tests", 50)).toEqual(NOTHING);
   expect(readFileSync(path).equals(before)).toBe(true);
   expect(readdirSync(folder)).toEqual(["queue.db"]);
   rmSync(folder, { recursive: true });
@@ -270,7 +402,7 @@ describe("history", () => {
   test("does not touch the runs that estimate a job", () => {
     store.saveRun("run tests here", { peak: 1, passed: true });
     store.remember(ended(), 1);
-    expect(store.runs("run tests here")).toEqual([{ peak: 1, passed: true }]);
+    expect(store.past("run tests here").own).toEqual([{ peak: 1, passed: true }]);
   });
 });
 
@@ -527,19 +659,19 @@ describe("a queue that a program died in the middle of writing", () => {
     writer.saveRun("tests", { peak: 2, passed: true });
     writer.close();
     const reader = QueueStore.reading(file, 50);
-    expect(reader.transaction(() => reader.runs("tests"))).toHaveLength(1);
+    expect(reader.transaction(() => reader.past("tests")).own).toHaveLength(1);
     const before = statSync(file).ino;
     leaveHotJournal(file);
     // The file is the one the reader has open: it meets the journal at its next reading.
     expect(statSync(file).ino).toBe(before);
-    expect(reader.transaction(() => reader.runs("tests"))).toEqual([]);
+    expect(reader.transaction(() => reader.past("tests"))).toEqual(NOTHING);
     expect(existsSync(journal())).toBe(false);
     reader.close();
   });
 
   test("readRuns repairs it and reads", () => {
     leaveHotJournal(file);
-    expect(readRuns(file, "tests", 50)).toEqual([]);
+    expect(readRuns(file, "tests", 50)).toEqual(NOTHING);
     expect(existsSync(journal())).toBe(false);
   });
 
@@ -552,7 +684,7 @@ describe("a queue that a program died in the middle of writing", () => {
         "a reading store": () => {
           const reader = QueueStore.reading(file, wait);
           try {
-            reader.transaction(() => reader.runs("tests"));
+            reader.transaction(() => reader.past("tests"));
           } finally {
             reader.close();
           }

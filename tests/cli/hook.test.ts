@@ -169,6 +169,20 @@ test("so does a command its own runs have measured small, and one inside a job",
   expect(await hook(call("npx tsc"))).toEqual(PASSED);
 });
 
+test("a command no rule describes is as large as the commands like it have measured", async () => {
+  const store = new QueueStore(queue);
+  const teach = async (file: string, peak: number) => {
+    const { task } = await knownCommand(["bunx", "cowsay", file], machine.repository, []);
+    store.saveRun(task, { peak, passed: true });
+  };
+  for (const file of ["a.txt", "b.txt", "c.txt"]) await teach(file, 5);
+  store.close();
+  expect(await reasonFor("bunx cowsay d.txt")).toBe(
+    "`bunx cowsay d.txt` needs 5.0GB: put menisk run -- before it",
+  );
+  expect(await hook(call("bunx moo d.txt"))).toEqual(PASSED);
+});
+
 test("Menisk broken says why on stderr and exits 1: the hook line turns that into a silent pass", async () => {
   const broken = async (input: string) => {
     const { output, errors, code } = await hook(input);

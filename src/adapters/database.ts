@@ -13,21 +13,38 @@ interface Making {
   wait?: number;
 }
 
+/** One change that a database made by an older program lacks, applied where the schema is made. */
+type Step = (db: Database) => void;
+
+/**
+ * What a database holds: the statements that make it, then the steps that bring one made before them up to date. A
+ * column added after the first schema is a step only, so that every database made from this has it, whatever its age.
+ */
+export interface Schema {
+  create: string;
+  steps: readonly Step[];
+}
+
+function made(db: Database, { create, steps }: Schema): void {
+  db.run(create);
+  for (const step of steps) step(db);
+}
+
 /**
  * Opens a local database to write in it, shared by several processes and readable by its owner only. Without
  * `create` it is a database that is there or none (`undefined`), and it makes neither the file nor its folder:
  * the same rule as the readers' (`absence`) says whether it was there. A queue is made by `menisk run`, no other command.
  */
-export function openDatabase(path: string, schema: string): Database;
+export function openDatabase(path: string, schema: Schema): Database;
 export function openDatabase(
   path: string,
-  schema: string,
+  schema: Schema,
   making: Making,
   lookFor?: typeof fileIdOf,
 ): Database | undefined;
 export function openDatabase(
   path: string,
-  schema: string,
+  schema: Schema,
   { create, wait = WRITE_WAIT }: Making = { create: true },
   lookFor: typeof fileIdOf = fileIdOf,
 ): Database | undefined {
@@ -35,13 +52,14 @@ export function openDatabase(
   let db: Database | undefined;
   try {
     if (create && path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    db = new Database(path, { readwrite: true, create, strict: true });
-    db.run(`pragma busy_timeout = ${Math.trunc(wait)}`);
+    const opened = new Database(path, { readwrite: true, create, strict: true });
+    db = opened;
+    opened.run(`pragma busy_timeout = ${Math.trunc(wait)}`);
     // Exclusive from the start: a lock that has to grow may fail at once instead of waiting, so the first two
     // jobs of a new machine could not both create the schema. The journal is the default one, a file beside the
     // database and not WAL: a reader holds a shared lock for the length of its transaction and a writer waits for it.
-    db.transaction(() => db?.run(schema)).exclusive();
-    return db;
+    opened.transaction(() => made(opened, schema)).exclusive();
+    return opened;
   } catch (error) {
     db?.close();
     if (!create && lacksFile(error, path, existed, lookFor)) return undefined;
@@ -55,13 +73,13 @@ const HOT_JOURNAL = "SQLITE_READONLY_ROLLBACK";
 const isHotJournal = (error: unknown): boolean => codeOf(error) === HOT_JOURNAL;
 
 /** What a repair runs: nothing, for the exclusive transaction that opens the file is what rolls the journal back. */
-const NOTHING = "select 1";
+const NOTHING: Schema = { create: "select 1", steps: [] };
 
 const HALFWAY =
   "a write to the queue stopped halfway: the next `menisk run` or `menisk status` repairs it";
 
 /** How a half-written queue is repaired: the writer's open, which tests replace. */
-type Repair = (path: string, schema: string, making: Making) => Database | undefined;
+type Repair = (path: string, schema: Schema, making: Making) => Database | undefined;
 
 /**
  * Runs a read, and when it meets the journal of a write that died halfway (only a writer can roll that back, and a
@@ -175,9 +193,9 @@ export function absence(existed: boolean, exists: boolean): "no queue" | "just m
 }
 
 /** A queue with nothing in it, held in memory: what a reader reads where no file lies. */
-export function emptyDatabase(schema: string): Database {
+export function emptyDatabase(schema: Schema): Database {
   const db = new Database(":memory:", { strict: true });
-  db.run(schema);
+  made(db, schema);
   return db;
 }
 

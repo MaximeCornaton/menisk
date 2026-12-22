@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
 import type { Call } from "../domain/call.ts";
 import type { Conversation } from "./claude-transcripts.ts";
-import { openDatabase } from "./database.ts";
+import { openDatabase, type Schema } from "./database.ts";
 
-const SCHEMA = `
+const CREATE = `
   create table if not exists transcript (path text primary key, next integer not null) strict;
   create table if not exists conversation (
     id text primary key, session text not null, kind text not null,
@@ -16,6 +16,8 @@ const SCHEMA = `
   ) strict;
   create index if not exists call_conversation_at on call (conversation, at);
 `;
+
+const SCHEMA: Schema = { create: CREATE, steps: [] };
 
 interface CallRow {
   id: string;

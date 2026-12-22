@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { ANY_COMMAND, describesNothing } from "../domain/default-rules.ts";
 import { isList, isObject, parseJson } from "../domain/json.ts";
 import { isPositive, isTimeout, LONGEST_TIMEOUT, type Rule } from "../domain/rule.ts";
 import { isFileSystemError } from "./file-system-error.ts";
@@ -42,6 +43,12 @@ const readFlag: Reader<boolean> = (value) => (typeof value === "boolean" ? value
 const readRefusal: Reader<(typeof REFUSALS)[number]> = (value) =>
   REFUSALS.find((refusal) => refusal === value);
 
+/** `other` is what a command no rule describes is called: a rule of a person never takes the name. */
+const readClass: Reader<string> = (value) => {
+  const name = readText(value);
+  return name === undefined || describesNothing({ class: name }) ? undefined : name;
+};
+
 const PATTERN = { read: readPattern, expected: "a regular expression" };
 const TEXT = { read: readText, expected: "a text" };
 
@@ -54,7 +61,10 @@ const fieldOf = <T, Name extends keyof T>(fields: Fields<T>, name: Name): Field<
 
 /** Every field of a rule, each with the reader that says what it holds. */
 export const FIELDS: Fields<Rule> = {
-  class: TEXT,
+  class: {
+    read: readClass,
+    expected: `a text, and not "${ANY_COMMAND.class}", the class of a command no rule describes`,
+  },
   why: TEXT,
   match: PATTERN,
   onlyFiles: PATTERN,
