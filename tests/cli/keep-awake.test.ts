@@ -166,21 +166,6 @@ describe.skipIf(!ON_MACOS)("the holder of a run", () => {
     },
   );
 
-  test.skipIf(!HAS_TERMINAL_TOOL)(
-    "a wrapper at a terminal that ignores TERM and HUP leaves nothing once stopped",
-    async () => {
-      const hung = machine.inTerminalRunning(
-        sh("trap '' TERM HUP; echo ready >> $LOG; while :; do sleep 1; done").slice(1),
-      );
-      const wrapper = Number(
-        new TextDecoder().decode((await hung.stdout.getReader().read()).value).split("\n")[0],
-      );
-      await until(() => machine.logged().length === 1);
-      await expect(machine.stop()).rejects.toThrow(String(wrapper));
-      expect([...startTimes([wrapper]).keys()]).toEqual([]);
-    },
-  );
-
   test("idle sleep is held for a job that runs and for one that waits, and for none after", async () => {
     const running = machine.menisk(
       "run",

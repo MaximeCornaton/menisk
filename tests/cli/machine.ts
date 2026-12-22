@@ -348,33 +348,46 @@ export class TestMachine {
   /**
    * Asked to stop, a wrapper takes its own children with it. One that does not end in time is killed, with its
    * group and the group of what it started (at a terminal, the program is the leader of its own session), and
-   * the test fails: a hang is a defect, not something to clean up silently.
+   * the test fails: a hang is a defect, not something to clean up silently. What outlives the kill fails it too,
+   * after the same bound, so a stop never waits without one.
    */
   async stop(): Promise<void> {
     const started = this.#started.splice(0);
     for (const child of started) child.kill("SIGTERM");
     const ended = Promise.all(started.map((child) => child.exited));
-    const inTime = await Promise.race([
-      ended.then(() => true),
-      Bun.sleep(STOP_BOUND).then(() => false),
-    ]);
-    const killed: number[] = [];
-    if (!inTime) {
-      const parents = new Set(started.map((child) => child.pid));
-      const below = processes().filter(({ parent }) => parents.has(parent));
-      for (const pid of [...parents, ...below.map((one) => one.pid)]) {
-        if (killGroup(pid)) killed.push(pid);
-      }
-      await ended;
-    }
+    const inTime = await endsWithin(ended);
+    const killed = inTime ? [] : killStragglers(started);
+    const survived = !inTime && !(await endsWithin(ended));
     for (const leader of this.#leaders) killGroup(leader);
     rmSync(this.home, { recursive: true, force: true });
+    if (survived) {
+      throw new Error(`these outlived SIGKILL by ${STOP_BOUND} ms: ${killed.join(", ")}`);
+    }
     if (killed.length > 0) {
       throw new Error(
         `these did not end within ${STOP_BOUND} ms and were killed: ${killed.join(", ")}`,
       );
     }
   }
+}
+
+/** Whether every one of them ends within the bound: the harness never waits without one. */
+async function endsWithin(ended: Promise<unknown>): Promise<boolean> {
+  return Promise.race([ended.then(() => true), Bun.sleep(STOP_BOUND).then(() => false)]);
+}
+
+/**
+ * Kills, with their groups, the started wrappers still alive and what they started; returns the pids killed.
+ * Only those still alive: a pid that ended may already name another process, and its group.
+ */
+function killStragglers(started: readonly Bun.Subprocess[]): number[] {
+  const parents = new Set(
+    started
+      .filter((child) => child.exitCode === null && child.signalCode === null)
+      .map((child) => child.pid),
+  );
+  const below = processes().filter(({ parent }) => parents.has(parent));
+  return [...parents, ...below.map((one) => one.pid)].filter(killGroup);
 }
 
 /** Whether a group that was there is killed. */
