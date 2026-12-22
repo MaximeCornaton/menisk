@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import type { SessionFacts } from "../adapters/agents/agent.ts";
 import { openSessions } from "../adapters/agents/index.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import { QueueStore } from "../adapters/queue-store.ts";
+import { QueueStore, UpdateMemo } from "../adapters/queue-store.ts";
 import { suspendThisProcess } from "../adapters/suspend.ts";
 import {
   type JobStatus,
@@ -10,13 +10,13 @@ import {
   memoryShares,
   type QueueStatus,
   seenView,
-  settledView,
 } from "../app/queue-status.ts";
 import { groupBySession } from "../app/session-view.ts";
 import type { Share } from "../domain/machine.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { PERSON_WAIT } from "./past-runs.ts";
 import { type Fit, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
 import { type Block, b, type Column, type Doc, type Row, v } from "./terminal/blocks.ts";
 import { fitted, showLive } from "./terminal/screen.ts";
@@ -48,31 +48,35 @@ export async function status(args: string[], terminal: Terminal): Promise<number
       live: { type: "boolean", default: false },
     },
   });
-  const store = new QueueStore(meniskFile("queue.db"));
+  const screen = values.live && terminal.interactive;
+  // Every form only reads: the queue is read where it lies, and no queue is an idle one. Stopping what a
+  // `menisk run` left behind is the sweep of the next `menisk run` that waits.
+  const store = QueueStore.reading(meniskFile("queue.db"), screen ? READ_WAIT : PERSON_WAIT);
   try {
     // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
-    const latest = await newerThanThis(store, terminal.person);
+    const latest = await newerThanThis(
+      new UpdateMemo(meniskFile("queue.db"), PERSON_WAIT),
+      terminal.person,
+    );
     const notice = rulesNotice();
     const extra: Block[] = [
       ...(notice ? [notice] : []),
       ...(terminal.person && latest ? [noticeOf(latest)] : []),
     ];
-    if (values.live && terminal.interactive) {
-      return await live(terminal, extra);
-    }
+    if (screen) return await live(store, terminal, extra);
     // Asked for and not possible: said once, on the channel that is not the answer.
     if (values.live)
       console.error(
         "menisk: --live needs a terminal for both input and output, and not --json. Printed once.",
       );
-    const view = await settledView(store);
+    const { status } = seenView(store);
     const names = terminal.person ? namesOf(await openSessions()) : new Map<number, string>();
     const json = {
-      ...view.status,
+      ...status,
       notice: notice ? terminal.render([notice]) : undefined,
       newerVersion: latest ?? null,
     };
-    console.log(terminal.print({ doc: [...statusDoc(view.status, names), ...extra], json }));
+    console.log(terminal.print({ doc: [...statusDoc(status, names), ...extra], json }));
     return 0;
   } finally {
     store.close();
@@ -90,62 +94,61 @@ async function lookAt(store: QueueStore): Promise<ScreenData> {
   return { view, sessions: groupBySession(view, await openSessions()) };
 }
 
-async function live(terminal: Terminal, extra: readonly Block[]): Promise<number> {
-  const reader = QueueStore.reading(meniskFile("queue.db"), READ_WAIT);
-  try {
-    // The first reading is made before the screen opens, so that it never shows nothing and its failure is plain.
-    let data = await lookAt(reader);
-    let failed = 0;
-    const doc = (shown?: Fit) => threadsDoc(data, extra, shown);
-    return await showLive(
-      {
-        async look() {
-          try {
-            data = await lookAt(reader);
-            failed = 0;
-          } catch (error) {
-            if (!(error instanceof NoAnswer) || ++failed >= PATIENCE) throw error;
-          }
-        },
-        lines: (columns, rows) => {
-          const at = terminal.resized(columns);
-          const draw = (shown: Fit) => at.render(doc(shown)).split("\n");
-          const room = rows - FOOTER;
-          // The most of a count that fits above the footer: the others are counted, not cut in the middle.
-          const most = (limit: number, fitsWith: (count: number) => boolean) => {
-            let [fits, over] = [0, limit + 1];
-            while (over - fits > 1) {
-              const middle = Math.floor((fits + over) / 2);
-              if (fitsWith(middle)) fits = middle;
-              else over = middle;
-            }
-            return fits;
-          };
-          // The key of the bar keeps the lines that fit with one session, so that it never hides them all; the sessions fill the rest.
-          const jobs = most(
-            memoryShares(data.view.status).jobs.length,
-            (count) =>
-              draw({ sessions: Math.min(1, data.sessions.length), jobs: count }).length <= room,
-          );
-          const sessions = most(
-            data.sessions.length,
-            (count) => draw({ sessions: count, jobs }).length <= room,
-          );
-          return fitted(
-            draw({ sessions, jobs }),
-            at.render([b.note(["q to leave"])]),
-            rows,
-            (hidden) =>
-              at.render([b.note([`${hidden} more ${hidden === 1 ? "line" : "lines"} hidden`])]),
-          );
-        },
-        last: () => terminal.render(doc()),
+async function live(
+  reader: QueueStore,
+  terminal: Terminal,
+  extra: readonly Block[],
+): Promise<number> {
+  // The first reading is made before the screen opens, so that it never shows nothing and its failure is plain.
+  let data = await lookAt(reader);
+  let failed = 0;
+  const doc = (shown?: Fit) => threadsDoc(data, extra, shown);
+  return await showLive(
+    {
+      async look() {
+        try {
+          data = await lookAt(reader);
+          failed = 0;
+        } catch (error) {
+          if (!(error instanceof NoAnswer) || ++failed >= PATIENCE) throw error;
+        }
       },
-      { every: EVERY, suspend: suspendThisProcess },
-    );
-  } finally {
-    reader.close();
-  }
+      lines: (columns, rows) => {
+        const at = terminal.resized(columns);
+        const draw = (shown: Fit) => at.render(doc(shown)).split("\n");
+        const room = rows - FOOTER;
+        // The most of a count that fits above the footer: the others are counted, not cut in the middle.
+        const most = (limit: number, fitsWith: (count: number) => boolean) => {
+          let [fits, over] = [0, limit + 1];
+          while (over - fits > 1) {
+            const middle = Math.floor((fits + over) / 2);
+            if (fitsWith(middle)) fits = middle;
+            else over = middle;
+          }
+          return fits;
+        };
+        // The key of the bar keeps the lines that fit with one session, so that it never hides them all; the sessions fill the rest.
+        const jobs = most(
+          memoryShares(data.view.status).jobs.length,
+          (count) =>
+            draw({ sessions: Math.min(1, data.sessions.length), jobs: count }).length <= room,
+        );
+        const sessions = most(
+          data.sessions.length,
+          (count) => draw({ sessions: count, jobs }).length <= room,
+        );
+        return fitted(
+          draw({ sessions, jobs }),
+          at.render([b.note(["q to leave"])]),
+          rows,
+          (hidden) =>
+            at.render([b.note([`${hidden} more ${hidden === 1 ? "line" : "lines"} hidden`])]),
+        );
+      },
+      last: () => terminal.render(doc()),
+    },
+    { every: EVERY, suspend: suspendThisProcess },
+  );
 }
 
 const LANE_TITLE = { small: "Small jobs", large: "Large jobs" };

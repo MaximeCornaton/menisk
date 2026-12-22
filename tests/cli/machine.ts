@@ -184,7 +184,12 @@ export class TestMachine {
 
   /** The program with a controlling terminal, as in a person's shell; its first line of output is its pid. */
   inTerminal(...args: string[]) {
-    return this.startTyped(["python3", TERMINAL, MAIN, ...args]);
+    return this.inTerminalWith({}, ...args);
+  }
+
+  /** As `inTerminal`, with the variables the program sees. */
+  inTerminalWith(env: Record<string, string | undefined>, ...args: string[]) {
+    return this.startTyped(["python3", TERMINAL, MAIN, ...args], { env });
   }
 
   /**

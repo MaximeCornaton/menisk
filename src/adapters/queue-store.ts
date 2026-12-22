@@ -76,7 +76,7 @@ const HISTORY = `
 
 /**
  * When the latest version was last asked for, and what was answered: one row, in a table of its own that
- * an older menisk does not know. Created by the first read or write, in the same transaction.
+ * an older menisk does not know. Created by the first write, in the same transaction.
  */
 const UPDATE_CHECK = `
   create table if not exists update_check (
@@ -445,9 +445,9 @@ export class QueueStore {
     });
   }
 
-  /** What jobs finished since `since` (epoch milliseconds), inside a transaction. */
+  /** What jobs finished since `since` (epoch milliseconds), inside a transaction. Reads only: no history is none. */
   finishedSince(since: number): Finished[] {
-    this.#db.run(HISTORY);
+    if (!this.#made("history")) return [];
     return this.#db
       .query<Finished, [number]>(
         "select class, lane, outcome, waited, ran, peak, estimate from history where at >= ?",
@@ -460,11 +460,8 @@ export class QueueStore {
    * each session, the jobs it ran that ended since `since`, newest first, at most `most` of them.
    */
   finishedSteps(since: number, most: number): Map<number, FinishedStep[]> {
-    const made = this.#db
-      .query("select 1 from sqlite_master where type = 'table' and name = 'history_session'")
-      .get();
     const steps = new Map<number, FinishedStep[]>();
-    if (made === null) return steps;
+    if (!this.#made("history_session")) return steps;
     // The sessions of the rows from the first one of the window on, then for each the newest `most` of its own,
     // newest first: the index of `history_session` ends each walk after `most` rows, so no step is numbered to
     // be left out, and none is joined to find who it belongs to.
@@ -487,10 +484,7 @@ export class QueueStore {
 
   /** Inside a transaction. Reads only: a store that never asked has no table, and this does not make one. */
   updateCheck(): UpdateCheck | undefined {
-    const made = this.#db
-      .query("select 1 from sqlite_master where type = 'table' and name = 'update_check'")
-      .get();
-    if (made === null) return undefined;
+    if (!this.#made("update_check")) return undefined;
     return (
       this.#db
         .query<UpdateCheck, []>("select asked_at as askedAt, latest from update_check")
@@ -508,6 +502,14 @@ export class QueueStore {
            latest = coalesce(excluded.latest, latest)`,
       )
       .run({ askedAt, latest });
+  }
+
+  /** Whether a table exists: a table made by the first write that needs it is no error for who only reads. */
+  #made(table: string): boolean {
+    return (
+      this.#db.query("select 1 from sqlite_master where type = 'table' and name = ?").get(table) !==
+      null
+    );
   }
 
   #usualRun(task: string): number | null {
@@ -539,6 +541,67 @@ export class QueueStore {
   close(): void {
     this.#opened?.close();
     this.#opened = undefined;
+  }
+}
+
+/**
+ * Where the update check is remembered: in the queue, and only in a queue that exists. A command that only reads
+ * asks the network as it would and writes nothing where there is no queue: the first `menisk run` makes it, and
+ * the memo is kept from then on. What is read goes through `QueueStore.reading`, what is written through a short
+ * writable connection, closed at once.
+ */
+export class UpdateMemo {
+  readonly #path: string;
+  readonly #wait: number;
+
+  /** `wait` is how many milliseconds a reading waits for a writer of the queue. */
+  constructor(path: string, wait: number) {
+    this.#path = path;
+    this.#wait = wait;
+  }
+
+  /** What is remembered, without a write. */
+  recall(): UpdateCheck | undefined {
+    const reader = QueueStore.reading(this.#path, this.#wait);
+    try {
+      return reader.transaction(() => reader.updateCheck());
+    } finally {
+      reader.close();
+    }
+  }
+
+  /**
+   * In one transaction: whether `due` says to ask given what is remembered and, when it does, the question is
+   * remembered as asked, so that two commands at that moment ask once. With no queue nothing is remembered.
+   */
+  claim(
+    due: (last: UpdateCheck | undefined) => boolean,
+    now: number,
+  ): { last: UpdateCheck | undefined; claimed: boolean } {
+    return (
+      this.#writing((store) => {
+        const last = store.updateCheck();
+        const claimed = due(last);
+        if (claimed) store.saveUpdateCheck(now, null);
+        return { last, claimed };
+      }) ?? { last: undefined, claimed: due(undefined) }
+    );
+  }
+
+  /** The answer of a question, remembered. A question without an answer keeps the last answer. */
+  save(askedAt: number, latest: string): void {
+    this.#writing((store) => store.saveUpdateCheck(askedAt, latest));
+  }
+
+  /** Runs `work` in a transaction of a writable store, none when there is no queue. */
+  #writing<T>(work: (store: QueueStore) => T): T | undefined {
+    if (fileIdOf(this.#path) === undefined) return undefined;
+    const store = new QueueStore(this.#path);
+    try {
+      return store.transaction(() => work(store));
+    } finally {
+      store.close();
+    }
   }
 }
 

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { version } from "../../package.json";
+import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
 import { jsonAt, minorsAfterThisOne } from "../support.ts";
@@ -22,6 +23,11 @@ beforeEach(() => {
   release = join(machine.home, "release");
   mkdirSync(release);
   say(NEWER);
+  // The queue exists, as it does once a `menisk run` has made it: the question is remembered in it, never in a queue
+  // that a command which only reads would have to make.
+  const queue = new QueueStore(join(machine.home, ".menisk", "queue.db"));
+  queue.transaction(() => queue.jobs());
+  queue.close();
 });
 afterEach(() => machine.stop());
 

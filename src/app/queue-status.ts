@@ -21,7 +21,7 @@ import {
   type WaitReason,
 } from "../domain/queue.ts";
 import { MINUTE } from "../domain/rule.ts";
-import { freePlaces, placesSeen, settle } from "./end-places.ts";
+import { placesSeen } from "./end-places.ts";
 import { type QueueState, queueState } from "./queue-state.ts";
 
 export interface JobStatus {
@@ -80,27 +80,9 @@ export interface SeenView extends QueueView {
 /** How far back a finished job is still a step of a session, and how many of each session are read. */
 export const STEPS = { within: 60 * MINUTE, most: 30 };
 
-/** What runs and what waits, in the order it will be served. */
-export async function queueStatus(store: QueueStore): Promise<QueueStatus> {
-  return (await settledView(store)).status;
-}
-
-/** After a sweep: the places that ended are freed and what a `menisk run` left behind is stopped, as `menisk run` does. */
-export async function settledView(store: QueueStore): Promise<QueueView> {
-  const held = await settle(store);
-  const hardware = readHardware();
-  const machine = readMachine(hardware);
-  const state = store.transaction(() => {
-    freePlaces(store, held);
-    // The clock is read with the queue: a job another process queues meanwhile is not after "now".
-    return { ...queueState(store, machine.capacity), now: Date.now() };
-  });
-  return viewOf(state, machine, hardware, measuredBy());
-}
-
 /**
- * The same facts for a screen that refreshes all the time: it decides nothing and writes nothing. It stops
- * and frees no place, and leaves out the jobs whose processes have ended, which the next sweep frees. A
+ * What `status` shows, once or on a screen that refreshes all the time: it decides nothing and writes nothing. It stops
+ * and frees no place, and leaves out the jobs whose processes have ended, which the next sweep (the one of a `menisk run` that waits) frees. A
  * job left behind or abandoned shows as it is until that sweep (the containers nobody watches are read for that). One transaction and one clock for all of it.
  */
 export function seenView(store: QueueStore, members: typeof membersOf = membersOf): SeenView {
