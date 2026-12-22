@@ -7,6 +7,8 @@ import { countIn, figureIn } from "./numbers.ts";
 export type Text = typeof en;
 /** The languages of the site, in the order they are offered. */
 export const LANGUAGE_CODES = ["en", "fr"] as const;
+/** The language a page speaks when nothing says otherwise: the first offered. */
+export const [DEFAULT_LANGUAGE] = LANGUAGE_CODES;
 export type Language = (typeof LANGUAGE_CODES)[number];
 
 /** Everything a section needs to speak: the text, and numbers written the way the language does. */
@@ -80,7 +82,7 @@ export function firstLanguage(): Language {
   if (isLanguage(asked)) return asked;
   const chosen = kept("language");
   if (isLanguage(chosen)) return chosen;
-  return LANGUAGE_CODES.find((code) => navigator.language.startsWith(code)) ?? LANGUAGE_CODES[0];
+  return LANGUAGE_CODES.find((code) => navigator.language.startsWith(code)) ?? DEFAULT_LANGUAGE;
 }
 
 /** The part of an address that leads to the home page: the folder of the page itself is taken off. */

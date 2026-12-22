@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { version } from "../package.json";
 import { headOf, IMAGE, type Kind, paperOf, robots, sitemap } from "./build/head.ts";
 import { FOLDERS, homeFrom, PAGES } from "./pages.ts";
-import { LANGUAGE_CODES, type Language } from "./text/words.ts";
+import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language } from "./text/words.ts";
 
 const OUT = join(import.meta.dir, "dist");
 rmSync(OUT, { recursive: true, force: true });
@@ -32,7 +32,7 @@ const paper = paperOf(await Bun.file(join(import.meta.dir, "theme.css")).text())
 const withHead = (html: string, kind: Kind, language: Language | "") =>
   html
     .replace(/<title>[^<]*<\/title>/, () => headOf(kind, language, paper))
-    .replace('<html lang="en">', `<html lang="${language || "en"}">`);
+    .replace(`<html lang="${DEFAULT_LANGUAGE}">`, `<html lang="${language || DEFAULT_LANGUAGE}">`);
 
 const home = await Bun.file(join(OUT, "index.html")).text();
 await Bun.write(join(OUT, "index.html"), withHead(home, "home", ""));

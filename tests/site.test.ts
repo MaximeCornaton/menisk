@@ -201,6 +201,14 @@ describe("site", () => {
     expect(moving).toEqual([]);
   });
 
+  // The languages are named once, in site/text/words.ts: no other code writes one of them, or a list of them.
+  test("no code writes a language code but the words of the site", () => {
+    const writing = files
+      .filter(({ name }) => name.endsWith(".ts") && !/^text\/(?:words|en|fr|docs\/)/.test(name))
+      .filter(({ source }) => /["'`](?:en|fr)["'`]|\(en\|fr\)/.test(TS.transformSync(source)));
+    expect(writing.map(({ name }) => name)).toEqual([]);
+  });
+
   // The names code moves and CSS defines are checked on both sides: a rename on one side fails here.
   test("what code moves with is defined by CSS, at rest where code expects it", () => {
     const css = sourceOf("page.css");

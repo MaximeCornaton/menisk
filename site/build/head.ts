@@ -3,7 +3,7 @@
 import { PAGES, type Page, pageAt } from "../pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../repository.ts";
 import { docIn } from "../text/docs/index.ts";
-import { LANGUAGE_CODES, type Language, wordsIn } from "../text/words.ts";
+import { DEFAULT_LANGUAGE, LANGUAGE_CODES, type Language, wordsIn } from "../text/words.ts";
 
 const LOCALES: Record<Language, string> = { en: "en_US", fr: "fr_FR" };
 /** The card the links show, served from the folder of the site. */
@@ -76,7 +76,7 @@ export function headOf(
   language: Language | "",
   paper: { light: string; dark: string },
 ): string {
-  const spoken: Language = language || "en";
+  const spoken: Language = language || DEFAULT_LANGUAGE;
   const text = textOf(kind, spoken);
   const url = addressOfPage(kind, language);
   const other = LANGUAGE_CODES.filter((one) => one !== spoken);
