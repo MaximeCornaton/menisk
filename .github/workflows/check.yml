@@ -96,26 +96,31 @@ jobs:
           finally { undo(); }
           EOT
           cat > probe.ts <<'EOT'
-          import { mkdtempSync, openSync, closeSync, writeFileSync } from "node:fs";
+          import { mkdtempSync, mkdirSync, openSync, closeSync, writeFileSync, existsSync } from "node:fs";
           import { tmpdir } from "node:os";
           import { join } from "node:path";
           import { unwritable } from "./tests/unwritable.ts";
-          const base = process.argv[2] ?? tmpdir();
-          const f = mkdtempSync(join(base, "menisk-"));
-          const undo = unwritable(f, "folder");
-          const tryOne = (name: string, how: () => void) => { try { how(); console.log(base, name, "created: yes"); } catch (e) { console.log(base, name, "created: no", (e as { code?: string }).code); } };
-          try {
-            tryOne("openSync w", () => closeSync(openSync(join(f, "y"), "w")));
-            tryOne("writeFileSync", () => writeFileSync(join(f, "z"), "a"));
-            tryOne("openSync wx", () => closeSync(openSync(join(f, "q"), "wx")));
-          } finally { undo(); }
+          const made = {
+            mkdtemp: () => mkdtempSync(join(tmpdir(), "menisk-")),
+            mkdir: () => { const d = join(tmpdir(), `m-${Math.random().toString(36).slice(2)}`); mkdirSync(d); return d; },
+          };
+          const tries: Record<string, (d: string) => void> = {
+            "w back": (d) => closeSync(openSync(join(d, "y"), "w")),
+            "w fwd": (d) => closeSync(openSync(`${d}/y`, "w")),
+            "writeFile": (d) => writeFileSync(join(d, "y"), "a"),
+            "wx": (d) => closeSync(openSync(join(d, "y"), "wx")),
+          };
+          for (const [m, make] of Object.entries(made)) for (const [t, how] of Object.entries(tries)) {
+            const d = make();
+            const undo = unwritable(d, "folder");
+            let r = "yes";
+            try { how(d); } catch (e) { r = `no ${(e as { code?: string }).code}`; }
+            const there = existsSync(join(d, "y"));
+            undo();
+            console.log(`${m} / ${t}: created ${r}, file there ${there}`);
+          }
           EOT
           bun probe.ts
-          bun probe.ts "$RUNNER_TEMP"
-          bun probe.ts "$GITHUB_WORKSPACE"
-          fsutil fsinfo volumeinfo C:\\ | head -8
-          fsutil fsinfo volumeinfo D:\\ | head -8
-          whoami //priv | head -30
       - name: The free memory it reads is the free memory Windows reports
         env:
           FREE_TOLERANCE_MB: 512
