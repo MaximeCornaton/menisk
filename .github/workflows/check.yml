@@ -79,7 +79,7 @@ jobs:
           bun -e "import { mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path'; import { unwritable } from './tests/unwritable.ts'; import { readDatabase } from './src/adapters/database.ts'; const f = mkdtempSync(join(tmpdir(), 'menisk-')); const undo = unwritable(f, 'folder'); try { console.log('folder', f); console.log(Bun.spawnSync(['icacls', f]).stdout.toString()); console.log('read ->', String(readDatabase(join(f, 'queue.db'), 0, () => '1'))) } catch (e) { console.log('threw', e?.constructor?.name, e?.code, e?.message) } finally { undo() }"
       - name: DIAG2
         run: |
-          bun test tests/adapters/database.test.ts -t "folder that cannot be written" 2>&1 | Select-Object -First 40
+          bun test tests/adapters/database.test.ts 2>&1 | Select-String "fail|pass" | Select-Object -First 60
       - name: The free memory it reads is the free memory Windows reports
         env:
           FREE_TOLERANCE_MB: 512
