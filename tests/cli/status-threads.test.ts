@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionView } from "../../src/app/session-view.ts";
 import { summaryLine, threadsDoc } from "../../src/cli/status-threads.ts";
-import { at } from "../support.ts";
+import { at, spanOf } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { screen } from "./fixtures.ts";
 
@@ -23,6 +23,16 @@ describe("the threads of the live screen", () => {
     expect(shown([shop])).toContain("✓ tests x2 41s");
   });
 
+  test("a step with no awake time shows its calendar time, and none is missing", () => {
+    const older: SessionView = {
+      ...shop,
+      recent: [
+        { class: "lint", outcome: "passed", ran: spanOf(7_000, null), at: screen.view.now.wall },
+      ],
+    };
+    expect(shown([older])).toContain("✓ lint 7s");
+  });
+
   test("tells passed from failed by a sign, in the text, and by NO_COLOR without escapes", () => {
     const text = shown([shop]);
     expect(text).toContain("✓");
@@ -41,8 +51,8 @@ describe("the threads of the live screen", () => {
       recent: ["a", "b", "c", "d", "e"].map((klass, at) => ({
         class: klass,
         outcome: "passed" as const,
-        ran: 1000,
-        at: screen.view.now - at * 1000,
+        ran: spanOf(1000),
+        at: screen.view.now.wall - at * 1000,
       })),
     };
     const lines = shown([many]).split("\n");
@@ -75,9 +85,9 @@ describe("the threads of the live screen", () => {
   test("says a session waits for the person, with its time, only when the agent said so", () => {
     expect(shown([blog])).toContain("waits for you 4m 00s");
     expect(shown([{ ...blog, state: undefined }])).not.toContain("waits for you");
-    expect(shown([{ ...blog, state: { is: "working", since: screen.view.now } }])).not.toContain(
-      "waits for you",
-    );
+    expect(
+      shown([{ ...blog, state: { is: "working", since: screen.view.now.wall } }]),
+    ).not.toContain("waits for you");
   });
 
   test("below 100 columns the three parts are stacked, never cut", () => {

@@ -12,7 +12,7 @@ export interface SessionView {
   pid: number;
   name: string | undefined;
   state: { is: "working" | "waits"; since: number } | undefined;
-  /** The longest running first. */
+  /** The longest running first (the earliest start). */
   running: (SessionJob<RunningJobStatus> & { counted: boolean; stranded: Stranded | null })[];
   /** In the order they are served: by place in their lane, the lanes, which do not wait for each other, small first. */
   waiting: SessionJob<JobStatus>[];
@@ -26,7 +26,7 @@ export interface SessionView {
  * moves only when something happens, so the lines of a screen do not jump between two readings.
  */
 export function groupBySession(
-  { status: { lanes }, running, finished: recent, now }: SeenView,
+  { status: { lanes }, running, finished: recent }: SeenView,
   open: ReadonlyMap<number, SessionFacts>,
 ): SessionView[] {
   const views = new Map<number, SessionView>();
@@ -50,13 +50,13 @@ export function groupBySession(
   for (const [pid, session] of open) if (session.state?.is === "waits") of(pid);
   for (const pid of recent.keys()) of(pid);
   for (const view of views.values()) {
-    view.running.sort((a, b) => b.ran - a.ran);
+    view.running.sort((a, b) => a.startedAt - b.startedAt);
     view.waiting.sort((a, b) => a.place - b.place || LANES.indexOf(a.lane) - LANES.indexOf(b.lane));
   }
   const activity = (view: SessionView): number =>
     Math.max(
-      ...view.running.map((job) => now - job.ran),
-      ...view.waiting.map((job) => now - job.waited),
+      ...view.running.map((job) => job.startedAt),
+      ...view.waiting.map((job) => job.queuedAt),
       ...view.recent.map((step) => step.at),
       view.state?.is === "waits" ? view.state.since : 0,
     );

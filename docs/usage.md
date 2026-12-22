@@ -91,7 +91,7 @@ When you need to, `menisk run` takes these options:
 | Option            | What it does                                                         |
 | ----------------- | -------------------------------------------------------------------- |
 | `--cost GB`       | Sets the memory this command needs, in GB.                           |
-| `--timeout MIN`   | Sets its time limit, in minutes.                                     |
+| `--timeout MIN`   | Sets its time limit, in minutes the machine is awake.                |
 | `--priority`      | Serves it first inside its lane.                                     |
 | `--allow-refused` | Runs a command that one of your rules refuses with `unless-allowed`. |
 | `--fresh`         | Runs a check again, even when it has passed on the same files.       |
@@ -180,7 +180,7 @@ Nothing is run. If the estimate looks wrong, write a rule (next section).
     By class
       ...the same columns, one line per class.
 
-`--days` goes up to 7. The Memory line tells you whether the estimates were right. Every unrounded figure, and the largest peaks, are in `menisk history --json`.
+`--days` goes up to 7. The Memory line tells you whether the estimates were right. The times are awake time: the sleep of the machine is not in them. A row written by an older version, or on a machine that cannot read its awake time, is in the times with its calendar time, and a note under the report says how many such rows there are (`older` in `menisk history --json`). Every unrounded figure, and the largest peaks, are in `menisk history --json`.
 
 ### Follow your tokens
 
@@ -223,7 +223,7 @@ Then `menisk explain -- pnpm e2e` answers `class e2e`, `estimate 6.0 GB` and `li
 | `why`           | The reason, shown by `explain` and when the command is refused.                               |
 | `match`         | A regular expression on the command line.                                                     |
 | `cost`          | GB the command needs, until it has been measured enough. A positive, finite number.           |
-| `timeout`       | Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped.             |
+| `timeout`       | Minutes of run time while the machine is awake (its sleep is not counted), up to 1440 (24 hours). At the limit, the command is stopped. |
 | `cached`        | Whether it is a check whose pass is kept for a day.                                           |
 | `onlyFiles`     | Optional. Applies only when the targets are all files, at least one matching this expression. |
 | `repositoryHas` | Optional. Applies only in a repository whose top folder holds this path.                      |

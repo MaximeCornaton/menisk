@@ -7,7 +7,7 @@ import { NoAnswer, Unsupported } from "./no-answer.ts";
 const WRITE_WAIT = 10_000;
 
 /** How a database is opened to write: whether it is made where there is none, and how long it waits for a holder. */
-interface Making {
+export interface Making {
   create: boolean;
   /** Milliseconds to wait for the process that holds the database. */
   wait?: number;
@@ -18,7 +18,9 @@ type Step = (db: Database) => void;
 
 /**
  * What a database holds: the statements that make it, then the steps that bring one made before them up to date. A
- * column added after the first schema is a step only, so that every database made from this has it, whatever its age.
+ * column added after the first schema is a step, so that every database made from this has it, whatever its age. The
+ * one exception is a table that an older program can still create after the steps ran: its writer adds the column
+ * itself, at each write (the history of the queue).
  */
 export interface Schema {
   create: string;

@@ -27,7 +27,7 @@ const long = (() => {
       { lane: "small" as const, running: [], waiting: [] },
       {
         lane: "large" as const,
-        running: [{ ...mine(1, 1), ran: 5000, used: 3.2 }],
+        running: [{ ...mine(1, 1), startedAt: 0, ran: 5000, used: 3.2 }],
         waiting: [mine(2, 2), mine(3, 3, true)],
       },
     ],

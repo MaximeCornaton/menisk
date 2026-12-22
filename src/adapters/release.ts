@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { within } from "./within.ts";
 
 /** The latest release cannot be reached or read: the message is for the person who asked. */
 export class ReleaseError extends Error {}
@@ -69,7 +70,7 @@ export async function tagOfRedirect(
 ): Promise<string> {
   if (!allowed.includes(new URL(page).protocol))
     throw new ReleaseError(`${page} is not an address Menisk asks`);
-  const response = await ask(web, page, "HEAD", AbortSignal.timeout(timeout));
+  const response = await limited(timeout, (signal) => ask(web, page, "HEAD", signal));
   const location = response.headers.get("location");
   // Only read, never followed: the tag is all that is wanted of the page.
   const tag = location && /\/releases\/tag\/([^/?#]+)$/.exec(resolve(location, page).pathname);
@@ -82,11 +83,35 @@ export async function tagOfRedirect(
 }
 
 /** A GET that follows redirects by hand, so that none can leave the allowed protocols. */
-export async function fetchText(
+export function fetchText(
   first: string,
   { timeout, allowed, web = fetch }: Options,
 ): Promise<string> {
-  const deadline = AbortSignal.timeout(timeout);
+  return limited(timeout, (deadline) => followRedirects(first, allowed, web, deadline));
+}
+
+/**
+ * Runs a request that `signal` can abort, and aborts it when `timeout` ms of awake time have passed: the one deadline
+ * of the network, which a sleep of the machine does not end. What the aborted request says is what is thrown.
+ */
+async function limited<T>(
+  timeout: number,
+  request: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const running = request(controller.signal);
+  const answer = await within(timeout, running);
+  if (answer !== undefined) return answer;
+  controller.abort();
+  return running;
+}
+
+async function followRedirects(
+  first: string,
+  allowed: string[],
+  web: Web,
+  deadline: AbortSignal,
+): Promise<string> {
   let url = first;
   for (let hops = 0; hops <= MOST_REDIRECTS; hops++) {
     if (!allowed.includes(new URL(url).protocol))

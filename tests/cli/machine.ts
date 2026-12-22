@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { clock } from "../../src/adapters/clock.ts";
 import { readCapacity } from "../../src/adapters/machine.ts";
 import { identityOf, processes } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
@@ -10,7 +11,7 @@ import { parseJson } from "../../src/domain/json.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { onWindows } from "../platform.ts";
 import { createRepository } from "../repository.ts";
-import { GONE_COMMAND, GONE_RUN, jsonAt, jsonObjects, leftJob } from "../support.ts";
+import { GONE_COMMAND, GONE_RUN, jsonAt, jsonObjects, leftJob, readingAgo } from "../support.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 /** The program as a command: Windows does not run a script by its first line. */
@@ -272,9 +273,9 @@ export class TestMachine {
   leaveOneBehind(startedAgo: number): number {
     const command = identityOf(this.start(["sleep", "99"]).pid);
     const store = new QueueStore(join(this.home, ".menisk", "queue.db"));
-    const now = Date.now();
+    const now = clock.now();
     const id = store.add(leftJob(startedAgo, now));
-    store.start(id, 1, now - startedAgo);
+    store.start(id, 1, readingAgo(startedAgo, now));
     if (command) store.holdFor(id, command);
     store.close();
     return id;
@@ -291,14 +292,14 @@ export class TestMachine {
     const identity = identityOf(leader);
     if (!identity) throw new Error("the leader of the container is gone");
     const store = new QueueStore(join(this.home, ".menisk", "queue.db"));
-    const now = Date.now();
+    const now = clock.now();
     const id = store.add(leftJob(startedAgo, now));
-    store.start(id, 1, now - startedAgo);
+    store.start(id, 1, readingAgo(startedAgo, now));
     store.holdContainer(id, {
       container: { kind: "session", id: leader, born: identity.born },
       wrapper: GONE_RUN,
       command: GONE_COMMAND,
-      startedAt: now - startedAgo,
+      startedAt: now.wall - startedAgo,
     });
     store.close();
     return id;

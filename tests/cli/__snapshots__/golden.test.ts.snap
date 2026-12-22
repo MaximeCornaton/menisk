@@ -206,9 +206,10 @@ exports[`what each command says, in every way it is shown history, 76 columns 1`
   lint           1    3s         3s      4s    1.0 GB  1.2 GB   100%     4s
   type-check     1    3s         3s  1m 30s    1.0 GB  1.2 GB   100%      \x1B[2m-\x1B[22m
 
-\x1B[2mWAIT, RAN, ESTIMATE and PEAK are medians. SLOW WAIT is what 9 in 10 waited\x1B[22m
-\x1B[2munder. UNDER is the share of runs that needed more memory than estimated.\x1B[22m
-\x1B[2mPASSES did not run; SAVED is their time.\x1B[22m
+\x1B[2mWAIT, RAN, ESTIMATE and PEAK are medians; the times leave out the sleep of\x1B[22m
+\x1B[2mthe machine. SLOW WAIT is what 9 in 10 waited under. UNDER is the share of\x1B[22m
+\x1B[2mruns that needed more memory than estimated. PASSES did not run; SAVED is\x1B[22m
+\x1B[2mtheir time.\x1B[22m
 
 \x1B[2mThe largest peaks and every unrounded figure: \x1B[22m\x1B[2m\x1B[1mmenisk history --json\x1B[22m\x1B[22m\x1B[2m.\x1B[22m"
 `;
@@ -230,8 +231,9 @@ exports[`what each command says, in every way it is shown history, 100 columns 1
   lint           1       1    3s         3s      4s    1.0 GB  1.2 GB   100%     4s
   type-check     1       \x1B[2m-\x1B[22m    3s         3s  1m 30s    1.0 GB  1.2 GB   100%      \x1B[2m-\x1B[22m
 
-\x1B[2mWAIT, RAN, ESTIMATE and PEAK are medians. SLOW WAIT is what 9 in 10 waited under. UNDER is the share\x1B[22m
-\x1B[2mof runs that needed more memory than estimated. PASSES did not run; SAVED is their time.\x1B[22m
+\x1B[2mWAIT, RAN, ESTIMATE and PEAK are medians; the times leave out the sleep of the machine. SLOW WAIT is\x1B[22m
+\x1B[2mwhat 9 in 10 waited under. UNDER is the share of runs that needed more memory than estimated. PASSES\x1B[22m
+\x1B[2mdid not run; SAVED is their time.\x1B[22m
 
 \x1B[2mThe largest peaks and every unrounded figure: \x1B[22m\x1B[2m\x1B[1mmenisk history --json\x1B[22m\x1B[22m\x1B[2m.\x1B[22m"
 `;
@@ -253,8 +255,9 @@ By class
   lint           1       1    3s         3s      4s    1.0 GB  1.2 GB   100%     4s
   type-check     1       -    3s         3s  1m 30s    1.0 GB  1.2 GB   100%      -
 
-WAIT, RAN, ESTIMATE and PEAK are medians. SLOW WAIT is what 9 in 10 waited under. UNDER is the share
-of runs that needed more memory than estimated. PASSES did not run; SAVED is their time.
+WAIT, RAN, ESTIMATE and PEAK are medians; the times leave out the sleep of the machine. SLOW WAIT is
+what 9 in 10 waited under. UNDER is the share of runs that needed more memory than estimated. PASSES
+did not run; SAVED is their time.
 
 The largest peaks and every unrounded figure: menisk history --json."
 `;
@@ -362,7 +365,7 @@ exports[`what each command says, in every way it is shown help, pipe 1`] = `
 Look
 status: What runs and what waits, in the order it will be served, printed once. --live is for a person at a terminal, not for an agent: it opens a screen by session that stays up until q is pressed. At a terminal, once a day, it also asks which version is the latest and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).
   --json  --live
-history: What the queue did: how many commands, how long they waited, whether the estimates were right.
+history: What the queue did: how many commands, how long they waited (awake time), whether the estimates were right.
   --days 1  --json
 explain: What the queue knows of a command: its class, the memory it needs, its lane. Runs nothing.
   -- <command...>
@@ -392,8 +395,8 @@ exports[`what each command says, in every way it is shown help, 76 columns 1`] =
              is the latest and says so when yours is older
              (MENISK_NO_UPDATE_CHECK=1 turns that off).
              \x1B[2m--json  --live\x1B[22m
-  \x1B[1mhistory\x1B[22m    What the queue did: how many commands, how long they waited,
-             whether the estimates were right.
+  \x1B[1mhistory\x1B[22m    What the queue did: how many commands, how long they waited
+             (awake time), whether the estimates were right.
              \x1B[2m--days 1  --json\x1B[22m
   \x1B[1mexplain\x1B[22m    What the queue knows of a command: its class, the memory it
              needs, its lane. Runs nothing.
@@ -437,8 +440,8 @@ exports[`what each command says, in every way it is shown help, 100 columns 1`] 
              until q is pressed. At a terminal, once a day, it also asks which version is the latest
              and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).
              \x1B[2m--json  --live\x1B[22m
-  \x1B[1mhistory\x1B[22m    What the queue did: how many commands, how long they waited, whether the estimates were
-             right.
+  \x1B[1mhistory\x1B[22m    What the queue did: how many commands, how long they waited (awake time), whether the
+             estimates were right.
              \x1B[2m--days 1  --json\x1B[22m
   \x1B[1mexplain\x1B[22m    What the queue knows of a command: its class, the memory it needs, its lane. Runs
              nothing.
@@ -477,8 +480,8 @@ Look
              until q is pressed. At a terminal, once a day, it also asks which version is the latest
              and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).
              --json  --live
-  history    What the queue did: how many commands, how long they waited, whether the estimates were
-             right.
+  history    What the queue did: how many commands, how long they waited (awake time), whether the
+             estimates were right.
              --days 1  --json
   explain    What the queue knows of a command: its class, the memory it needs, its lane. Runs
              nothing.

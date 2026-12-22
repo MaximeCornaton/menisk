@@ -5,6 +5,7 @@
  * (EIO, EPIPE, EBADF, ...), says it once.
  */
 import { createWriteStream, writeSync } from "node:fs";
+import { within } from "../../adapters/within.ts";
 
 export interface Writer {
   /** Whether what was written has all reached the terminal: a screen draws a new picture only then. */
@@ -70,21 +71,18 @@ export function terminalWriter({ gone, free }: Listener): Writer {
       return pending === 0;
     },
     write: (text) => write(text),
-    flush: (text, bound) =>
-      new Promise((resolve) => {
-        if (lost) return resolve();
-        const settle = () => {
-          clearTimeout(timer);
-          waiting.delete(settle);
-          resolve();
-        };
-        const timer = setTimeout(() => {
-          stalled = true;
-          settle();
-        }, bound);
-        waiting.add(settle);
-        write(text, settle);
-      }),
+    flush: async (text, bound) => {
+      if (lost) return;
+      const taken = Promise.withResolvers<"taken">();
+      const settle = () => taken.resolve("taken");
+      waiting.add(settle);
+      write(text, settle);
+      try {
+        if ((await within(bound, taken.promise)) === undefined) stalled = true;
+      } finally {
+        waiting.delete(settle);
+      }
+    },
     close: () => stream.destroy(),
     lastTry: (text) => {
       try {

@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,9 +8,12 @@ import { identityOf, thisProcess } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { freePlaces, stopLeftBehind, watchContainers } from "../../src/app/end-places.ts";
 import { seenView } from "../../src/app/queue-status.ts";
+import type { Reading } from "../../src/domain/awake.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
+import { MINUTE } from "../../src/domain/rule.ts";
 import { bun, WAIT } from "../children.ts";
 import { onWindows } from "../platform.ts";
+import { ORIGIN, readingAgo, readingAt, readingSlept } from "../support.ts";
 import { until } from "../until.ts";
 
 setDefaultTimeout(30_000);
@@ -43,8 +47,13 @@ afterEach(async () => {
 const lives = () => identityOf(command.pid) !== undefined;
 
 /** A job of one minute, started two minutes ago. */
-function pastItsLimit(wrapper: ProcessIdentity, born = identityOf(command.pid)?.born ?? ""): void {
-  const id = store.add({
+function pastItsLimit(
+  wrapper: ProcessIdentity,
+  born = identityOf(command.pid)?.born ?? "",
+  started: Reading = readingAgo(120_000),
+  into = store,
+): void {
+  const id = into.add({
     ...wrapper,
     session: 1,
     class: "other",
@@ -56,10 +65,11 @@ function pastItsLimit(wrapper: ProcessIdentity, born = identityOf(command.pid)?.
     defaultCost: 1,
     givenCost: null,
     timeout: 1,
-    queuedAt: 0,
+    queuedAt: ORIGIN.wall,
+    queuedAwake: ORIGIN.awake,
   });
-  store.start(id, 1, Date.now() - 120_000);
-  store.holdFor(id, { pid: command.pid, born });
+  into.start(id, 1, started);
+  into.holdFor(id, { pid: command.pid, born });
 }
 
 test("a command left behind by a killed wrapper is forced to stop at its limit", async () => {
@@ -68,6 +78,47 @@ test("a command left behind by a killed wrapper is forced to stop at its limit",
   await until(() => !lives());
   freePlaces(store);
   expect(store.jobs()).toEqual([]);
+});
+
+test("a command is left alone while the machine has not run its limit, whatever the calendar says", async () => {
+  // Twenty minutes by the calendar, thirty seconds awake: the machine slept.
+  pastItsLimit(KILLED, undefined, readingSlept(20 * MINUTE, 30_000));
+  await stopLeftBehind(store, PATIENCE);
+  freePlaces(store);
+  expect(lives()).toBe(true);
+  expect(store.running()).toHaveLength(1);
+});
+
+/** A job that an older menisk started has no awake stamp: the sweep reads the calendar, as it did. */
+describe("a job that an older menisk started, with no awake stamp", () => {
+  async function sweptAfter(startedAgo: number) {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    try {
+      const path = join(folder, "queue.db");
+      const filed = new QueueStore(path);
+      pastItsLimit(KILLED, undefined, readingAgo(startedAgo), filed);
+      const db = new Database(path);
+      db.run("update job set started_awake = null");
+      db.close();
+      await stopLeftBehind(filed, PATIENCE);
+      freePlaces(filed);
+      const left = filed.jobs();
+      filed.close();
+      return left;
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
+  }
+
+  test("has its place freed and its command stopped once the calendar says its limit has passed", async () => {
+    expect(await sweptAfter(2 * MINUTE)).toEqual([]);
+    await until(() => !lives());
+  });
+
+  test("is left alone before: the missing stamp is not an end", async () => {
+    expect(await sweptAfter(30_000)).toHaveLength(1);
+    expect(lives()).toBe(true);
+  });
 });
 
 test("its place ends even when nothing stops it", () => {
@@ -112,9 +163,10 @@ describe.skipIf(onWindows)("a job with a container", () => {
       defaultCost: 1,
       givenCost: null,
       timeout: 1,
-      queuedAt: 0,
+      queuedAt: ORIGIN.wall,
+      queuedAwake: ORIGIN.awake,
     });
-    store.start(id, 1, Date.now() - ageMs);
+    store.start(id, 1, readingAgo(ageMs));
     store.holdFor(id, KILLED);
     // The leader is the process the test started: its session is that of this test, not its own.
     store.holdContainer(id, {
@@ -213,19 +265,22 @@ describe.skipIf(onWindows)("a job with a container", () => {
           defaultCost: 1,
           givenCost: null,
           timeout: 1,
-          queuedAt: 0,
+          queuedAt: ORIGIN.wall,
+          queuedAwake: ORIGIN.awake,
         }),
       );
       const claims = await Promise.all(
         [a, b, a, b].map((one) =>
-          Promise.resolve().then(() => one.transaction(() => one.claimStop(id, 1000, 10))),
+          Promise.resolve().then(() =>
+            one.transaction(() => one.claimStop(id, readingAt(1000), 10)),
+          ),
         ),
       );
       expect(claims.filter((claim) => claim === "term")).toHaveLength(1);
       expect(claims.filter((claim) => claim === undefined)).toHaveLength(3);
-      expect(a.transaction(() => a.claimStop(id, 1005, 10))).toBeUndefined();
-      expect(b.transaction(() => b.claimStop(id, 1010, 10))).toBe("kill");
-      expect(a.transaction(() => a.claimStop(id, 5000, 10))).toBeUndefined();
+      expect(a.transaction(() => a.claimStop(id, readingAt(1005), 10))).toBeUndefined();
+      expect(b.transaction(() => b.claimStop(id, readingAt(1010), 10))).toBe("kill");
+      expect(a.transaction(() => a.claimStop(id, readingAt(5000), 10))).toBeUndefined();
       a.close();
       b.close();
     } finally {
