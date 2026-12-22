@@ -50,11 +50,15 @@ describe("what passes through", () => {
     expect(await machine.result(child)).toEqual({ output: "hello", errors: "problem\n", code: 7 });
   });
 
-  test("the code of a command killed by a signal, and of one that does not exist", async () => {
-    // 137 is the shell's word for a kill: Windows has no such status.
-    if (!onWindows) expect((await run(...sh("kill -9 $$"))).code).toBe(137);
-    expect((await run("--", "no-such-command")).code).toBe(127);
-  });
+  // 137 and 127 are the words of a shell for a kill and a missing command: Windows has no such status, and a
+  // command it cannot find is an error of the spawn there.
+  test.skipIf(onWindows)(
+    "the code of a command killed by a signal, and of one that does not exist",
+    async () => {
+      expect((await run(...sh("kill -9 $$"))).code).toBe(137);
+      expect((await run("--", "no-such-command")).code).toBe(127);
+    },
+  );
 
   test("the environment of the caller, not the .env of the folder", async () => {
     writeFileSync(join(machine.repository, ".env"), "SECRET=leaked");
@@ -93,7 +97,7 @@ describe("what stops a job", () => {
   test("a refused command does not run, unless the caller may", async () => {
     const refused = await run("--", "suite");
     expect(refused).toEqual({ output: "", errors: "menisk: refused, reason\n", code: 2 });
-    expect((await run("--allow-refused", "--", "suite")).code).toBe(127);
+    if (!onWindows) expect((await run("--allow-refused", "--", "suite")).code).toBe(127);
   });
 
   test("a time limit above a day is refused before anything runs", async () => {

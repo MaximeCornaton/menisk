@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { chmodSync, closeSync, mkdirSync, openSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { SH } from "../children.ts";
+import { onWindows } from "../platform.ts";
 import { MENISK, TestMachine } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -36,7 +37,10 @@ const damaged = (at: number, length = 32768) => {
   closeSync(file);
 };
 const broken = {
-  "a read-only folder (the sandbox of an agent)": () => chmodSync(folder, 0o500),
+  // Windows has no folder that its owner cannot write.
+  ...(onWindows
+    ? {}
+    : { "a read-only folder (the sandbox of an agent)": () => chmodSync(folder, 0o500) }),
   "a read-only file": () => chmodSync(join(folder, "queue.db"), 0o444),
   "a file that is not a database": () => damaged(0),
   "a file damaged after its header": () => damaged(4096),

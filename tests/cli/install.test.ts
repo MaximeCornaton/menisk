@@ -10,8 +10,11 @@ import {
 import { dirname, join } from "node:path";
 import { version } from "../../package.json";
 import { parseJson } from "../../src/domain/json.ts";
+import { onWindows } from "../platform.ts";
 import { jsonAt, keysAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
+
+// menisk install on Windows comes with its installer: what it says and where it writes are proved there.
 
 setDefaultTimeout(60_000);
 
@@ -33,7 +36,7 @@ const claude = (text: string) => {
 const copies = () => readdirSync(dirname(settings)).filter((name) => name.includes(".menisk-"));
 const COMMAND = '"$HOME/.local/bin/menisk" hook || exit 0';
 
-describe("menisk install", () => {
+describe.skipIf(onWindows)("menisk install", () => {
   test("adds the hook, keeps the rest and a copy, and says it in four lines", async () => {
     const before = JSON.stringify({ model: "sonnet", hooks: { PostToolUse: [] } }, null, 2);
     claude(`${before}\n`);
@@ -173,7 +176,7 @@ describe("menisk install", () => {
   });
 });
 
-describe("menisk uninstall", () => {
+describe.skipIf(onWindows)("menisk uninstall", () => {
   test("takes back the hook and nothing else, and says how to delete the rest", async () => {
     const before = `${JSON.stringify({ model: "sonnet", hooks: { PostToolUse: [] } }, null, 2)}\n`;
     claude(before);
@@ -237,6 +240,6 @@ describe("menisk uninstall", () => {
   });
 });
 
-test("--version tells the version of package.json", async () => {
+test.skipIf(onWindows)("--version tells the version of package.json", async () => {
   expect((await menisk("--version")).output).toBe(`menisk ${version}\n`);
 });

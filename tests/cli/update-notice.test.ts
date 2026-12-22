@@ -6,8 +6,11 @@ import { version } from "../../package.json";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
+import { onWindows } from "../platform.ts";
 import { jsonAt, minorsAfterThisOne } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
+
+// These read the screen through a terminal tool of POSIX systems.
 
 /** A version above the one of this program, whatever it is: the next minor. */
 const NEWER = minorsAfterThisOne(1);
@@ -90,7 +93,7 @@ function rows(): number | undefined {
   }
 }
 
-describe("the notice of menisk status, for a person at a terminal", () => {
+describe.skipIf(onWindows)("the notice of menisk status, for a person at a terminal", () => {
   test("one line, last, when a newer version is out", async () => {
     const { output } = await atTerminal();
     expect(output.trimEnd().split("\n").at(-1)).toBe(LINE(NEWER));
@@ -143,7 +146,7 @@ describe("the notice of menisk status, for a person at a terminal", () => {
   });
 });
 
-describe("what an agent gets: it reads status through a pipe", () => {
+describe.skipIf(onWindows)("what an agent gets: it reads status through a pipe", () => {
   test("no line and no question, whatever is out", async () => {
     const { output, errors, code } = await piped();
     expect([errors, code]).toEqual(["", 0]);

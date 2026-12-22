@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deleteHookFile, readHookFile, writeHookFile } from "../../src/adapters/hook-file.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { onWindows } from "../platform.ts";
 
 let root: string;
 let folder: string;
@@ -119,17 +120,21 @@ describe("what is left alone, because it is not the person's plain settings file
 });
 
 describe("writing", () => {
-  test("saves the bytes that were read, keeps the indentation and the mode, leaves nothing else", () => {
-    const before = '{\n    "model": "sonnet"\n}\n';
-    claude(before);
-    chmodSync(path, 0o640);
-    const { file } = readable();
-    const written = writeHookFile(path, { model: "sonnet", hooks: {} }, file);
-    expect(written.kind === "written" && readFileSync(written.copy ?? "", "utf8")).toBe(before);
-    expect(readFileSync(path, "utf8")).toBe('{\n    "model": "sonnet",\n    "hooks": {}\n}\n');
-    expect(statSync(path).mode & 0o777).toBe(0o640);
-    expect(files()).toHaveLength(2);
-  });
+  // Windows keeps no mode of a file, and no folder it cannot write.
+  test.skipIf(onWindows)(
+    "saves the bytes that were read, keeps the indentation and the mode, leaves nothing else",
+    () => {
+      const before = '{\n    "model": "sonnet"\n}\n';
+      claude(before);
+      chmodSync(path, 0o640);
+      const { file } = readable();
+      const written = writeHookFile(path, { model: "sonnet", hooks: {} }, file);
+      expect(written.kind === "written" && readFileSync(written.copy ?? "", "utf8")).toBe(before);
+      expect(readFileSync(path, "utf8")).toBe('{\n    "model": "sonnet",\n    "hooks": {}\n}\n');
+      expect(statSync(path).mode & 0o777).toBe(0o640);
+      expect(files()).toHaveLength(2);
+    },
+  );
 
   test.each([
     ["tabs", '{\n\t"a": 1\n}\n', '{\n\t"a": 1,\n\t"b": 2\n}\n'],
@@ -142,7 +147,8 @@ describe("writing", () => {
     expect(readFileSync(path, "utf8")).toBe(after);
   });
 
-  test("a settings file made here is private and has no copy", () => {
+  // Windows keeps no mode of a file, and no folder it cannot write.
+  test.skipIf(onWindows)("a settings file made here is private and has no copy", () => {
     mkdirSync(folder);
     expect(writeHookFile(path, { a: 1 }, undefined)).toEqual({
       kind: "written",
@@ -212,14 +218,18 @@ describe("writing", () => {
     }
   });
 
-  test("each write has a temporary file of its own, and a failed one leaves none", () => {
-    const { file } = readable('{"a": 1}');
-    chmodSync(folder, 0o500);
-    if (process.getuid?.() !== 0) {
-      expect(() => writeHookFile(path, { a: 2 }, file)).toThrow();
-      expect(files()).toEqual(["settings.json"]);
-    }
-  });
+  // Windows keeps no mode of a file, and no folder it cannot write.
+  test.skipIf(onWindows)(
+    "each write has a temporary file of its own, and a failed one leaves none",
+    () => {
+      const { file } = readable('{"a": 1}');
+      chmodSync(folder, 0o500);
+      if (process.getuid?.() !== 0) {
+        expect(() => writeHookFile(path, { a: 2 }, file)).toThrow();
+        expect(files()).toEqual(["settings.json"]);
+      }
+    },
+  );
 });
 
 describe("an agent whose file is in a folder of its own", () => {

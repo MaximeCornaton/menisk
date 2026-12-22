@@ -372,11 +372,17 @@ describe("history", () => {
     const made = new QueueStore(file);
     made.transaction(() => made.jobs());
     made.close();
-    const tables = () =>
-      new Database(file, { readonly: true })
-        .query<{ name: string }, []>("select name from sqlite_master where type = 'table'")
-        .all()
-        .map((one) => one.name);
+    const tables = () => {
+      const database = new Database(file, { readonly: true });
+      try {
+        return database
+          .query<{ name: string }, []>("select name from sqlite_master where type = 'table'")
+          .all()
+          .map((one) => one.name);
+      } finally {
+        database.close();
+      }
+    };
     expect(tables()).not.toContain("history_session");
     const reader = QueueStore.reading(file, 100);
     expect(reader.transaction(() => reader.finishedSteps(0, 9)).size).toBe(0);
@@ -542,19 +548,23 @@ describe("a store that only reads", () => {
     rmSync(folder, { recursive: true });
   });
 
-  test("a store that opened a file still says it is lost when that file is deleted", () => {
-    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-    const file = join(folder, "queue.db");
-    const made = new QueueStore(file);
-    made.upgrade();
-    made.close();
-    const opened = new QueueStore(file, { create: false });
-    opened.upgrade();
-    rmSync(file);
-    expect(() => opened.transaction(() => opened.jobs())).toThrow(NoAnswer);
-    opened.close();
-    rmSync(folder, { recursive: true });
-  });
+  // Windows refuses to delete a file that is open: nobody deletes the database of a queue there.
+  test.skipIf(onWindows)(
+    "a store that opened a file still says it is lost when that file is deleted",
+    () => {
+      const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+      const file = join(folder, "queue.db");
+      const made = new QueueStore(file);
+      made.upgrade();
+      made.close();
+      const opened = new QueueStore(file, { create: false });
+      opened.upgrade();
+      rmSync(file);
+      expect(() => opened.transaction(() => opened.jobs())).toThrow(NoAnswer);
+      opened.close();
+      rmSync(folder, { recursive: true });
+    },
+  );
 
   test("a store that does not create brings a queue that is there to the current schema, once", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
@@ -573,24 +583,28 @@ describe("a store that only reads", () => {
     rmSync(folder, { recursive: true });
   });
 
-  test("a queue deleted while it is read is an empty one, and read again once it is made", () => {
-    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-    const file = join(folder, "queue.db");
-    const writer = new QueueStore(file);
-    writer.add(job());
-    writer.close();
-    const reader = QueueStore.reading(file, 100);
-    expect(reader.transaction(() => reader.waiting())).toHaveLength(1);
-    rmSync(file);
-    expect(reader.transaction(() => reader.waiting())).toEqual([]);
-    expect(existsSync(file)).toBe(false);
-    const made = new QueueStore(file);
-    made.add(job());
-    made.close();
-    expect(reader.transaction(() => reader.waiting())).toHaveLength(1);
-    reader.close();
-    rmSync(folder, { recursive: true });
-  });
+  // Windows refuses to delete a file that is open: nobody deletes the database of a queue there.
+  test.skipIf(onWindows)(
+    "a queue deleted while it is read is an empty one, and read again once it is made",
+    () => {
+      const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+      const file = join(folder, "queue.db");
+      const writer = new QueueStore(file);
+      writer.add(job());
+      writer.close();
+      const reader = QueueStore.reading(file, 100);
+      expect(reader.transaction(() => reader.waiting())).toHaveLength(1);
+      rmSync(file);
+      expect(reader.transaction(() => reader.waiting())).toEqual([]);
+      expect(existsSync(file)).toBe(false);
+      const made = new QueueStore(file);
+      made.add(job());
+      made.close();
+      expect(reader.transaction(() => reader.waiting())).toHaveLength(1);
+      reader.close();
+      rmSync(folder, { recursive: true });
+    },
+  );
 
   test("a file with no schema yet is an empty queue, read again once the schema is made", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
@@ -606,30 +620,34 @@ describe("a store that only reads", () => {
     rmSync(folder, { recursive: true });
   });
 
-  test("a queue deleted during a reading is read once: a reader that is told asks again at its next reading", () => {
-    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-    const file = join(folder, "queue.db");
-    const writer = new QueueStore(file);
-    writer.add(job());
-    writer.close();
-    const reader = QueueStore.reading(file, 100);
-    let reads = 0;
-    const deleting = () => {
-      reads++;
-      rmSync(file, { force: true });
-      return reader.waiting();
-    };
-    // Where the system tells a reader at once the reading is no answer, where it does not the reading is whole.
-    try {
-      expect(reader.transaction(deleting)).toHaveLength(1);
-    } catch (error) {
-      expect(error).toBeInstanceOf(NoAnswer);
-    }
-    expect(reads).toBe(1);
-    expect(reader.transaction(() => reader.waiting())).toEqual([]);
-    reader.close();
-    rmSync(folder, { recursive: true });
-  });
+  // Windows refuses to delete a file that is open: nobody deletes the database of a queue there.
+  test.skipIf(onWindows)(
+    "a queue deleted during a reading is read once: a reader that is told asks again at its next reading",
+    () => {
+      const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+      const file = join(folder, "queue.db");
+      const writer = new QueueStore(file);
+      writer.add(job());
+      writer.close();
+      const reader = QueueStore.reading(file, 100);
+      let reads = 0;
+      const deleting = () => {
+        reads++;
+        rmSync(file, { force: true });
+        return reader.waiting();
+      };
+      // Where the system tells a reader at once the reading is no answer, where it does not the reading is whole.
+      try {
+        expect(reader.transaction(deleting)).toHaveLength(1);
+      } catch (error) {
+        expect(error).toBeInstanceOf(NoAnswer);
+      }
+      expect(reads).toBe(1);
+      expect(reader.transaction(() => reader.waiting())).toEqual([]);
+      reader.close();
+      rmSync(folder, { recursive: true });
+    },
+  );
 
   test.each(["SQLITE_IOERR_VNODE", "SQLITE_READONLY_DBMOVED"])(
     "the past runs of a queue deleted while they are read (%s) are no answer, never an unusable queue",

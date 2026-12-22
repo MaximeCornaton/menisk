@@ -5,6 +5,9 @@ import { join } from "node:path";
 import { linuxAt } from "../../src/adapters/linux/system.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import type { Container } from "../../src/domain/container.ts";
+import { onWindows } from "../platform.ts";
+
+// Linux only: the groups of a command are those of its terminal and its sessions.
 
 // A Linux that is a folder: which processes are in a session, from what /proc/<pid>/stat says.
 let root: string;
@@ -34,7 +37,7 @@ const LEADER: Container = { kind: "session", id: 50, born: "boot:100" };
 const members = (container = LEADER) =>
   linuxAt(root).containers.members(container, { pid: 1, born: "x" });
 
-describe("the members of a session", () => {
+describe.skipIf(onWindows)("the members of a session", () => {
   test("are the processes whose session is its leader, in any group, the leader apart", () => {
     process(50, 50, 50);
     process(51, 50, 50);
@@ -77,7 +80,7 @@ describe("the members of a session", () => {
   });
 });
 
-describe("the members that left their session", () => {
+describe.skipIf(onWindows)("the members that left their session", () => {
   test("are those whose parent is a member and that started after it, whatever they call", () => {
     process(50, 50, 50);
     process(51, 50, 50, 110);
@@ -112,7 +115,7 @@ describe("the members that left their session", () => {
   });
 });
 
-describe("a /proc that hides the processes of others (hidepid)", () => {
+describe.skipIf(onWindows)("a /proc that hides the processes of others (hidepid)", () => {
   const unreadable = (pid: number) => {
     // A stat that cannot be opened, as the kernel does for another user's process.
     chmodSync(join(root, "proc", String(pid), "stat"), 0);

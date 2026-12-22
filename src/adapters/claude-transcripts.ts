@@ -45,7 +45,7 @@ export function findTranscripts(root: string): TranscriptFile[] {
 
 function conversationOf(name: string, path: string): Conversation {
   const id = basename(name, ".jsonl");
-  const session = name.match(/([^/]+)\/subagents\//)?.[1];
+  const session = name.match(/([^/\\]+)[/\\]subagents[/\\]/)?.[1];
   if (!session) return { id, session: id, kind: "session", agentType: "", title: "" };
   const meta = subagentMeta(path.replace(/\.jsonl$/, ".meta.json"));
   return { id, session, kind: "subagent", agentType: meta.agentType, title: meta.description };

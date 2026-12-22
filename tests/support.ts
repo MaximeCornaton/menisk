@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, posix, relative, sep } from "node:path";
 import { version } from "../package.json";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
@@ -90,7 +90,7 @@ const REPOSITORY = join(import.meta.dir, "..");
 const BIOME = join(REPOSITORY, "node_modules", ".bin", "biome");
 const BIOME_CONFIG = "biome.json";
 const PLUGIN_FOLDER = "biome";
-/** A line of the GitHub reporter of Biome: the file it speaks of, and what it says. */
+/** A line of the GitHub reporter of Biome: the file it speaks of (escaped as a property is), and what it says. */
 const DIAGNOSTIC_LINE = /^::error [^\n]*?file=([^,]+),[^\n]*?::(.*)$/gm;
 /** What a Grit plugin of the repository tells when it flags something. */
 const PLUGIN_MESSAGE = /register_diagnostic\([^)]*message="([^"]+)"/;
@@ -122,7 +122,9 @@ export function lintInCopy(files: Record<string, string>): Diagnostic[] {
       env: { ...process.env, NO_COLOR: "1" },
     });
     return [...run.stdout.toString().matchAll(DIAGNOSTIC_LINE)].map(([, file, message]) => ({
-      file: relative(folder, file ?? ""),
+      file: relative(folder, decodeURIComponent(file ?? ""))
+        .split(sep)
+        .join(posix.sep),
       message: message ?? "",
     }));
   } finally {

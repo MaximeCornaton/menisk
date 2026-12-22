@@ -23,7 +23,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { version } from "../../package.json";
+import { onWindows } from "../platform.ts";
 import { minorsAfterThisOne } from "../support.ts";
+
+// menisk update on Windows comes with its installer: the program it replaces is `menisk.exe` there.
 
 /** A version above the one of this program, whatever it is: the next minor. */
 const NEWER = minorsAfterThisOne(1);
@@ -117,7 +120,7 @@ async function updateWith(program: string, env: Record<string, string>, ...args:
   return { output, errors, code };
 }
 
-describe("menisk update", () => {
+describe.skipIf(onWindows)("menisk update", () => {
   test("a newer release is installed by the installer of that release, and says what changed", async () => {
     const { output, errors, code } = await update();
     expect([errors, code]).toEqual(["", 0]);

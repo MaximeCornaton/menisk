@@ -15,9 +15,12 @@ import { AGENTS, askedBy } from "../../src/adapters/agents/index.ts";
 import { hookByHand } from "../../src/cli/hook-words.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { SH } from "../children.ts";
+import { onWindows } from "../platform.ts";
 import { jsonAt, stringAt } from "../support.ts";
 import { piped } from "../terminal.ts";
 import { MAIN } from "./machine.ts";
+
+// menisk install on Windows comes with its installer: what it says and where it writes are proved there.
 
 setDefaultTimeout(60_000);
 
@@ -310,7 +313,7 @@ describe.each(DOCUMENTED)("$name", (agent) => {
   });
 });
 
-describe("the folder of an agent follows the variable it documents", () => {
+describe.skipIf(onWindows)("the folder of an agent follows the variable it documents", () => {
   test("Gemini CLI: GEMINI_CLI_HOME holds .gemini, in place of the home", async () => {
     const elsewhere = join(root, "elsewhere");
     mkdirSync(join(elsewhere, ".gemini"), { recursive: true });
@@ -329,41 +332,44 @@ describe("the folder of an agent follows the variable it documents", () => {
   });
 });
 
-describe("uninstall leaves nothing behind that Menisk made, and nothing of the person's", () => {
-  const hooks = () => join(home, ".copilot", "hooks");
+describe.skipIf(onWindows)(
+  "uninstall leaves nothing behind that Menisk made, and nothing of the person's",
+  () => {
+    const hooks = () => join(home, ".copilot", "hooks");
 
-  test("Copilot: the copy made by an update goes with the file, and the hooks folder stays when it holds another file", async () => {
-    mkdirSync(join(home, ".copilot"));
-    await menisk("install");
-    // An earlier version wrote the line ending on exit 1: the update keeps a copy of that file.
-    writeFileSync(
-      join(hooks(), "menisk.json"),
-      JSON.stringify({
-        version: 1,
-        hooks: {
-          preToolUse: [
-            { type: "command", bash: '"$HOME/.local/bin/menisk" hook || exit 1', timeoutSec: 2 },
-          ],
-        },
-      }),
-    );
-    await menisk("install");
-    expect(readdirSync(hooks()).filter((name) => name.includes(".menisk-"))).toHaveLength(1);
-    writeFileSync(join(hooks(), "hers.json"), "{}");
-    const { output } = await menisk("uninstall");
-    expect(output).toContain("GitHub Copilot CLI: ~/.copilot/hooks/menisk.json");
-    expect(readdirSync(hooks())).toEqual(["hers.json"]);
-  });
+    test("Copilot: the copy made by an update goes with the file, and the hooks folder stays when it holds another file", async () => {
+      mkdirSync(join(home, ".copilot"));
+      await menisk("install");
+      // An earlier version wrote the line ending on exit 1: the update keeps a copy of that file.
+      writeFileSync(
+        join(hooks(), "menisk.json"),
+        JSON.stringify({
+          version: 1,
+          hooks: {
+            preToolUse: [
+              { type: "command", bash: '"$HOME/.local/bin/menisk" hook || exit 1', timeoutSec: 2 },
+            ],
+          },
+        }),
+      );
+      await menisk("install");
+      expect(readdirSync(hooks()).filter((name) => name.includes(".menisk-"))).toHaveLength(1);
+      writeFileSync(join(hooks(), "hers.json"), "{}");
+      const { output } = await menisk("uninstall");
+      expect(output).toContain("GitHub Copilot CLI: ~/.copilot/hooks/menisk.json");
+      expect(readdirSync(hooks())).toEqual(["hers.json"]);
+    });
 
-  test("Copilot: the hooks folder goes when nothing else is in it", async () => {
-    mkdirSync(join(home, ".copilot"));
-    await menisk("install");
-    await menisk("uninstall");
-    expect(readdirSync(join(home, ".copilot"))).toEqual([]);
-  });
-});
+    test("Copilot: the hooks folder goes when nothing else is in it", async () => {
+      mkdirSync(join(home, ".copilot"));
+      await menisk("install");
+      await menisk("uninstall");
+      expect(readdirSync(join(home, ".copilot"))).toEqual([]);
+    });
+  },
+);
 
-describe("no link on the way from the folder of an agent to its file", () => {
+describe.skipIf(onWindows)("no link on the way from the folder of an agent to its file", () => {
   test("a hooks folder of Copilot that is a link is left alone, and so is what it points to", async () => {
     const real = join(root, "dotfiles-hooks");
     mkdirSync(real);
@@ -386,7 +392,7 @@ describe("no link on the way from the folder of an agent to its file", () => {
   });
 });
 
-describe("the agents recognise what they are sent, never a flag", () => {
+describe.skipIf(onWindows)("the agents recognise what they are sent, never a flag", () => {
   const payloads = DOCUMENTED.map((agent) => ({
     name: agent.name,
     call: agent.shell(root ?? "/", "ls"),
@@ -427,7 +433,7 @@ describe("the agents recognise what they are sent, never a flag", () => {
   });
 });
 
-describe("a third agent is a file of agents/ and a line of its index", () => {
+describe.skipIf(onWindows)("a third agent is a file of agents/ and a line of its index", () => {
   test("a made-up agent installs, is asked, answers and uninstalls with no other change", async () => {
     const { flatShape } = await import("../../src/domain/hook-file.ts");
     const { install } = await import("../../src/cli/install.ts");

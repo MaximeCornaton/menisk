@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { onWindows } from "../platform.ts";
 import { MENISK, TestMachine } from "./machine.ts";
 
 const machine = new TestMachine();
@@ -98,7 +99,8 @@ test.each([
 /** Three runs of a script that lasts a second each, on a machine that may be busy. */
 const THREE_RUNS = 60_000;
 
-test(
+// The command is a script that starts with `#!/bin/sh`.
+test.skipIf(onWindows)(
   "a command no rule describes learns its memory from the same program on other files",
   async () => {
     const script = join(machine.repository, "tool.sh");

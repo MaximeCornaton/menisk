@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   type Command,
@@ -98,11 +98,13 @@ posixDescribe("what the system tells is what ps tells", () => {
 
 test("the program of a process", () => {
   const self = namedProcesses().find(({ pid }) => pid === process.pid);
-  expect(self).toEqual({
-    pid: process.pid,
-    parent: process.ppid,
-    path: realpathSync(process.execPath),
-  });
+  expect(self?.parent).toBe(process.ppid);
+  if (onWindows) {
+    // Windows tells the program with `/` and no extension.
+    expect(basename(self?.path ?? "").toLowerCase()).toMatch(/^bun(\.exe)?$/);
+  } else {
+    expect(self?.path).toBe(realpathSync(process.execPath));
+  }
 });
 
 posixDescribe("memoryOf", () => {
