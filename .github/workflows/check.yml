@@ -95,9 +95,21 @@ jobs:
           } catch (e) { console.log("threw", (e as Error)?.constructor?.name, (e as { code?: string })?.code, (e as Error)?.message); }
           finally { undo(); }
           EOT
-          bun diag.ts
-          which icacls
-          sed -n 1,40p tests/adapters/database.test.ts | grep -n "mkdtemp\|tmpdir\|TMP" 
+          cat > probe.ts <<'EOT'
+          import { mkdtempSync, openSync, closeSync } from "node:fs";
+          import { tmpdir } from "node:os";
+          import { join } from "node:path";
+          import { unwritable } from "./tests/unwritable.ts";
+          const f = mkdtempSync(join(tmpdir(), "menisk-"));
+          const undo = unwritable(f, "folder");
+          try { closeSync(openSync(join(f, "y"), "w")); console.log("created: yes"); } catch (e) { console.log("created: no", (e as { code?: string }).code); }
+          finally { undo(); }
+          EOT
+          echo "from bash:"; bun probe.ts
+          echo "from pwsh:"; pwsh -NoProfile -Command "bun probe.ts"
+          echo "from cmd:"; cmd //c "bun probe.ts"
+          echo "from bash with MSYS off:"; MSYS2_ARG_CONV_EXCL='*' bun probe.ts
+          whoami
       - name: The free memory it reads is the free memory Windows reports
         env:
           FREE_TOLERANCE_MB: 512
