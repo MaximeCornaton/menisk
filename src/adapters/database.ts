@@ -7,7 +7,7 @@ import { NoAnswer, Unsupported } from "./no-answer.ts";
 const WRITE_WAIT = 10_000;
 
 /** How a database is opened to write: whether it is made where there is none, and how long it waits for a holder. */
-interface Making {
+export interface Making {
   create: boolean;
   /** Milliseconds to wait for the process that holds the database. */
   wait?: number;
