@@ -7,6 +7,9 @@ const NUMBERS: Record<EndingSignal, number> = { SIGHUP: 1, SIGINT: 2, SIGTERM: 1
 /** What a shell adds to the number of the signal that ended a command, to tell its exit status. */
 const SHELL_SIGNAL_BASE = 128;
 
+/** What a shell says of a command it cannot start. */
+export const NOT_FOUND_STATUS = 127;
+
 /** The exit status of a program that ended by `signal`, as a shell tells it: 130 for SIGINT, 143 for SIGTERM. */
 export function exitCodeOf(signal: EndingSignal): number {
   return SHELL_SIGNAL_BASE + NUMBERS[signal];

@@ -50,15 +50,24 @@ describe("what passes through", () => {
     expect(await machine.result(child)).toEqual({ output: "hello", errors: "problem\n", code: 7 });
   });
 
-  // 137 and 127 are the words of a shell for a kill and a missing command: Windows has no such status, and a
-  // command it cannot find is an error of the spawn there.
-  test.skipIf(onWindows)(
-    "the code of a command killed by a signal, and of one that does not exist",
-    async () => {
-      expect((await run(...sh("kill -9 $$"))).code).toBe(137);
-      expect((await run("--", "no-such-command")).code).toBe(127);
-    },
-  );
+  // 137 is the word of a shell for a kill: Windows has no such status.
+  test.skipIf(onWindows)("the code of a command killed by a signal", async () => {
+    expect((await run(...sh("kill -9 $$"))).code).toBe(137);
+  });
+
+  // A program that is missing is the spawn's own error, with no `nice` in front of it to say it as a status:
+  // `menisk run` says it in one line and gives the status a shell gives (127), on every system. A command that
+  // ends with 127 by itself keeps it.
+  test("a program that does not exist: its name in one line, and 127", async () => {
+    const { output, errors, code } = await run("--", "no-such-command");
+    expect({ code, output, lines: errors.trimEnd().split("\n").length }).toEqual({
+      code: 127,
+      output: "",
+      lines: 1,
+    });
+    expect(errors).toContain("no-such-command");
+    expect((await run(...sh("exit 127"))).code).toBe(127);
+  });
 
   test("the environment of the caller, not the .env of the folder", async () => {
     writeFileSync(join(machine.repository, ".env"), "SECRET=leaked");

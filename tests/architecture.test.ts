@@ -438,8 +438,8 @@ describe("architecture", () => {
   // The docs name what the code has: each method of the port, and each system that has a folder.
   const ARCHITECTURE = readFileSync(join(import.meta.dir, "..", "docs", "architecture.md"), "utf8");
   const portSource = files.find(({ name }) => name === "domain/system.ts")?.source ?? "";
-  /** `look`, `end`, `hardware`, `pressure`, `containers`, `belowScreen` and `keepAwake`: a port that has fewer was read wrong. */
-  const MIN_PORT_METHODS = 7;
+  /** `look`, `end`, `hardware`, `pressure`, `containers` and `keepAwake`: a port that has fewer was read wrong. */
+  const MIN_PORT_METHODS = 6;
   const methodsOfPort = [
     ...(portSource.split("export interface System {")[1] ?? "").matchAll(/^ {2}(\w+)[(:]/gm),
   ].map((one) => one[1] ?? "");
@@ -483,11 +483,15 @@ describe("architecture", () => {
     ]);
   });
 
-  // A command is started below the screen by one act, which gives the port the act that spawns
-  // (`startBelowScreen`): no other code reads the port for it. The byte order of what a system writes is
-  // said once, for every adapter that reads such bytes.
+  // A command is started below the screen by one act, which gives the rule the act that spawns
+  // (`startBelowScreen`): the priority of this process is read and set in one place, and the rule is applied in one.
+  // The byte order of what a system writes is said once, for every adapter that reads such bytes.
   test("a command is started below the screen in one place, and the byte order is said in one", () => {
-    expect(naming(/\bbelow(?:Screen)?\.start\(/)).toEqual(["adapters/processes.ts"]);
+    expect(naming(/\blowerSelfThenSpawn\b/)).toEqual([
+      "adapters/priority.ts",
+      "adapters/processes.ts",
+    ]);
+    expect(naming(/\b(?:set|get)Priority\b/)).toEqual(["adapters/priority.ts"]);
     expect(naming(/\bconst LITTLE_ENDIAN\b/)).toEqual(["adapters/byte-order.ts"]);
   });
 

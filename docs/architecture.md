@@ -166,8 +166,7 @@ A command goes through six steps. The rest of this section is the detail of each
 The program runs on macOS, on Linux (x64 and arm64: a real machine, a virtual one, a container) and on Windows (x64).
 Everything it asks of the system is the port `System` of `src/domain/system.ts`, and every method of it is named
 here: `look` for the processes (one `ProcessLook`: `processes`, `startOf`, `pathOf` and `memoryOf`, made by each act that reads them and never kept from one act to the next); `end` for ending one process, only while it is still the process that was found; `hardware` and `pressure` for the
-machine; `containers` (undefined where a system has none), `belowScreen` (how a command is started below the screen
-in priority) and `keepAwake` for a run. Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
+machine; `containers` (undefined where a system has none) and `keepAwake` for a run. Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
 - macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. The adapter also starts `caffeinate -i -w <pid>`
   for each `menisk run`, once, before it waits for its turn: the Mac does not sleep for being idle until the run ends.
@@ -196,8 +195,8 @@ in priority) and `keepAwake` for a run. Nothing else differs: the rules of `src/
     the 2 seconds a waiting job asks again); and what is left, of the machine (`MemAvailable`) and of every
     cgroup with a limit (limit - `memory.current` + `inactive_file`, which the kernel drops first): warning under
     a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
-  - `nice -n 10`, found in the path (without one, the command runs at its own priority), is `belowScreen`, shared
-    with macOS (`adapters/posix/priority.ts`); the signals (`TERM`, then `KILL`) are the same on both.
+  - The signals (`TERM`, then `KILL`) are the same as on macOS. The priority is not a port: it is one rule, the same
+    on every system (`adapters/priority.ts`, below).
 - Windows (`adapters/windows`): `bun:ffi` calls of `kernel32` and `ntdll`. `parse.ts` is pure and tested on the bytes
   of the structures as Microsoft Learn lays them out (`tests/adapters/windows-parse.test.ts`); `win32.ts` makes the
   calls; `machine.ts` answers the machine; `system.ts` is only the table of references.
@@ -227,16 +226,23 @@ in priority) and `keepAwake` for a run. Nothing else differs: the rules of `src/
     and what it started in turn is not held (job objects are the next stage). The runtime kills the command itself when
     the wrapper ends, and only it. A stop is a `TerminateProcess` through `System.end` (there is no TERM to answer and
     no console to send a control event to), then the grace ends at once when nothing is left.
-  - The priority is set before the command exists: `belowScreen.start` lowers this very process (`os.setPriority`,
-    never raised) and then spawns, and Windows gives a child the priority class of its parent, so the command and all
-    it starts are below the screen. POSIX starts the command with `nice`: the same number (`BELOW_SCREEN`) is asked of
-    both. The cost: the wrapper (`menisk run`) itself runs below normal for its life.
+  - The priority is set before the command exists, by the same rule as on macOS and Linux
+    (`lowerSelfThenSpawn`): see the priority rule below. Windows gives a child the priority class of its parent, so the
+    command and all it starts are below the screen.
   - Nothing keeps the machine awake yet: `keepAwake` does nothing (`SetThreadExecutionState` is the plan, in the wrapper).
 - The cost of one reading of `smaps_rollup`, measured by `tests/adapters/linux-live.test.ts` on the machines of GitHub:
   0.4 to 1.6 ms for a small process, 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, because the kernel walks its
   page tables. A tree of large processes can then take more than the 250 ms between two readings. Should it show,
   the next step is to read the large ones less often (the memory of a process changes slowly), not to read `status`,
   which counts shared pages twice.
+
+The priority rule is one, and the same on every system (`adapters/priority.ts`, not a port): the wrapper
+(`menisk run`) lowers its own priority to `BELOW_SCREEN` (10 on the scale of `nice`, a level and not an amount added)
+right before it spawns, and the command and all it starts inherit it from their first instruction. It never raises
+it: a wrapper already lower keeps its own, and one that may not change it leaves it. The cost: the wrapper itself
+runs below normal for its life. There is no `nice` in front of the command, so a program that is missing is the
+spawn's own error: `menisk run` says it in one line and exits 127, as a shell does, and a command's own 127 stays its
+own.
 
 ### Install
 

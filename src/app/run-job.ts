@@ -2,6 +2,7 @@ import { clock } from "../adapters/clock.ts";
 import { jobContainers, startInContainer } from "../adapters/containers.ts";
 import { contentOf } from "../adapters/git.ts";
 import { Busy, Unsupported } from "../adapters/no-answer.ts";
+import { NotStarted } from "../adapters/not-started.ts";
 import { identityOf, keepAwake, launch, runningTree, thisProcess } from "../adapters/processes.ts";
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
@@ -10,7 +11,7 @@ import { PATIENCE } from "../domain/end-of-place.ts";
 import { measured, outcomeOf } from "../domain/history.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
-import { exitCodeOf } from "../domain/signals.ts";
+import { exitCodeOf, NOT_FOUND_STATUS } from "../domain/signals.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { knownCommand } from "./known-command.ts";
 import { remember } from "./remember.ts";
@@ -47,6 +48,9 @@ export interface Queue extends Waiting {
   /** A time limit, in the units of whoever reads it. */
   minutes: (minutes: number) => string;
 }
+
+/** The status of a run that did not start its command because the queue stayed busy. */
+const NOT_ALLOWED_STATUS = 1;
 
 /** Runs a command when the machine has room for it, and gives its exit code. */
 export async function runJob(request: JobRequest, queue: Queue): Promise<number> {
@@ -92,8 +96,12 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     if (!(error instanceof Unsupported)) throw error;
     // No queue is possible here: in doubt, the work goes on.
     say(`${error.message}, so the command runs beside the queue`);
-    const result = await supervise(runningTree(launch(command, env)), job.timeout, stopped);
-    return statusOf(result, queue, job.timeout, line);
+    try {
+      const result = await supervise(runningTree(launch(command, env)), job.timeout, stopped);
+      return statusOf(result, queue, job.timeout, line);
+    } catch (error) {
+      return notStarted(error, say);
+    }
   }
   if (turn.outcome === "stopped") return STOPPED;
   if (turn.outcome === "passed") {
@@ -110,7 +118,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const placed =
     turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
   const running = await begin(argv, environment, placed, queue);
-  if (running === undefined) return 1;
+  if (typeof running === "number") return running;
   const result = await supervise(running, job.timeout, stopped, PATIENCE, say);
   const told = running.said?.();
   if (told) say(told);
@@ -136,6 +144,16 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   return statusOf(result, queue, job.timeout, line);
 }
 
+/**
+ * The one place that tells a command the system could not start (a program that is missing): the line of the
+ * system, and the status a shell gives it. Anything else that went wrong is not this.
+ */
+function notStarted(error: unknown, say: Queue["say"]): number {
+  if (!(error instanceof NotStarted)) throw error;
+  say(error.message);
+  return NOT_FOUND_STATUS;
+}
+
 /** A job that has its own place: the one inside another is not placed, and holds nothing. */
 interface Placed {
   id: number;
@@ -145,8 +163,8 @@ interface Placed {
 }
 
 /**
- * Starts the command, once the queue knows what holds its place; undefined when it was not allowed to run,
- * and said why. The sequence is the same everywhere: start, the rows, release. Only a job with its own
+ * Starts the command, once the queue knows what holds its place; gives the status to exit with when it was not
+ * allowed to run or could not be started, and said why. The sequence is the same everywhere: start, the rows, release. Only a job with its own
  * place and no terminal gets a container: with one, the terminal reaches the command as it always did; and
  * a job inside another stays a member of its parent's container.
  */
@@ -155,19 +173,25 @@ async function begin(
   env: Environment,
   placed: Placed | undefined,
   { store, say }: Queue,
-): Promise<Running | undefined> {
+): Promise<Running | number> {
   const holder = placed ? jobContainers.forNewJob() : undefined;
   const started = holder ? await inContainer(holder, argv, env, say) : undefined;
   if (started && placed) {
     if (!(await hold(store, placed, started, say))) {
       started.abort();
       say("the queue stayed busy for a minute: the command was not started");
-      return undefined;
+      return NOT_ALLOWED_STATUS;
     }
     started.release();
     return started;
   }
-  const child = launch(argv, env);
+  let child: Bun.Subprocess;
+  try {
+    child = launch(argv, env);
+  } catch (error) {
+    if (placed) await whileBusy(() => store.transaction(() => store.remove(placed.id)));
+    return notStarted(error, say);
+  }
   // Before anything else: killed in between, this process would leave a command without a place.
   await record(say, () => {
     const identity = identityOf(child.pid);

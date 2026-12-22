@@ -4,27 +4,6 @@ import type { Found, Process } from "./processes.ts";
 import type { Pressure } from "./queue.ts";
 
 /**
- * How far below the screen a command runs, on the scale of `nice` (the higher, the lower): the same number is asked
- * of every system. `nice` adds it to the priority of the one that starts the command; Windows sets it on the one that
- * starts the command, and leaves one that is already lower than that as it is.
- */
-export const BELOW_SCREEN = 10;
-
-/**
- * How a system starts a command below the screen in priority (a strategy: each system brings its own, and `System`
- * is the port every caller goes through). The command and all it starts are created below:
- * the priority is in place before the command exists, never set once it runs.
- */
-export interface BelowScreen {
-  /**
-   * Calls `spawn` with the command to start, which carries the priority itself where the system can (`nice`), and
-   * gives what `spawn` gives. Where it cannot, the system lowers the very process that starts the command first
-   * (Windows gives a child the priority class of its parent), and never raises it.
-   */
-  start<Started>(command: readonly string[], spawn: (command: string[]) => Started): Started;
-}
-
-/**
  * The processes as one look finds them: a pid, its parent, its start and its memory are all asked of the same look,
  * and none is older than it. Windows reads one snapshot at the first question of a look; macOS and Linux read each
  * fact when it is asked. The next look reads again: a look is made by the act that needs it (see `System.look`).
@@ -65,8 +44,6 @@ export interface System {
   pressure(): Pressure;
   /** Undefined where the system has no container to hold a job: its commands are started and reached directly. */
   containers: Containers | undefined;
-  /** How a command is started below the screen in priority. */
-  belowScreen: BelowScreen;
   /**
    * Keeps the machine from sleeping for being idle until this process ends, and only that: the lid, a low battery
    * and the heat still put it to sleep. Does nothing where the system has no tool for it: Linux and Windows.

@@ -1,6 +1,7 @@
 import { fstatSync } from "node:fs";
 import { type Container, GUARD_GRACE, PROTOCOL } from "../../domain/container.ts";
-import { ENDING_SIGNALS, exitCodeOf } from "../../domain/signals.ts";
+import { ENDING_SIGNALS, exitCodeOf, NOT_FOUND_STATUS } from "../../domain/signals.ts";
+import { whyNotStarted } from "../not-started.ts";
 import { climb, signalTo } from "../stop.ts";
 import { Channel } from "./channel.ts";
 import { type SessionReads, sessionSteps } from "./sessions.ts";
@@ -14,8 +15,7 @@ const CHANNEL = 3;
  */
 export const JOB_OUTPUT = 4;
 export const JOB_ERRORS = 5;
-/** What a shell says of a command it cannot start, and what this process says of a protocol it does not speak. */
-const NOT_FOUND = 127;
+/** What this process says of a protocol it does not speak. */
 const OTHER_PROTOCOL = 2;
 const WRAPPER_GONE = exitCodeOf("SIGTERM");
 
@@ -49,9 +49,8 @@ export async function guard(
     });
   } catch (error) {
     // Said to the wrapper, which prints it as every line an agent reads: this process writes none.
-    const why = (error instanceof Error ? error.message : String(error)).replaceAll(/\s+/g, " ");
-    channel.tell(`failed ${why}\nstatus ${NOT_FOUND}\n`);
-    return NOT_FOUND;
+    channel.tell(`failed ${whyNotStarted(error)}\nstatus ${NOT_FOUND_STATUS}\n`);
+    return NOT_FOUND_STATUS;
   }
   const born = reads.startOf(process.pid);
   const wrapperGone = (async () => {

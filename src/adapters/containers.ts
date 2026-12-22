@@ -62,5 +62,5 @@ export function startInContainer(
   command: readonly string[],
   env: Environment,
 ) {
-  return startBelowScreen(command, (lowered) => containers.start(lowered, env));
+  return startBelowScreen(() => containers.start(command, env));
 }

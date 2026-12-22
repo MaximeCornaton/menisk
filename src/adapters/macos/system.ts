@@ -4,7 +4,6 @@ import { NoAnswer } from "../no-answer.ts";
 import { type PosixSystem, posixContainers } from "../posix/containers.ts";
 import { posixEnd } from "../posix/end.ts";
 import { posixLook } from "../posix/look.ts";
-import { posixBelowScreen } from "../posix/priority.ts";
 import { holdAwake, startHolder } from "./holder.ts";
 import { allPids, footprintOf, parentOf, pathOf, startOf } from "./libproc.ts";
 import { placeOf } from "./session.ts";
@@ -21,7 +20,6 @@ export const macos: PosixSystem = {
   end: posixEnd(born),
   keepAwake: (pid) => startHolder(...holdAwake(pid)),
   containers: posixContainers({ pids, startOf: born, memoryOf: footprintOf, placeOf }),
-  belowScreen: posixBelowScreen,
   hardware() {
     const cores = sysctlNumber("hw.physicalcpu");
     if (!cores) throw new NoAnswer("macOS does not tell its number of cores");

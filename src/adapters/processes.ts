@@ -3,9 +3,11 @@ import { BYTES_PER_GB } from "../domain/machine.ts";
 import type { Found, Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
-import type { BelowScreen, Ending, ProcessLook, System } from "../domain/system.ts";
+import type { Ending, ProcessLook, System } from "../domain/system.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
+import { NotStarted, whyNotStarted } from "./not-started.ts";
+import { BELOW_SCREEN, lowerSelfThenSpawn, ownPriorities } from "./priority.ts";
 import { cannotList, climb, readableStart, SIGNAL_OF } from "./stop.ts";
 import { system } from "./system.ts";
 
@@ -81,34 +83,36 @@ export function memoryOf(look: ProcessLook, roots: readonly number[]): number {
 }
 
 /**
- * The one way a command is started below the screen in priority: `spawn` is given the command that carries the
- * priority where the system can (see `BelowScreen`). The strategy is the system's, and the one place a test asks
- * another level (the one default of `below`).
+ * The one way a command is started below the screen in priority: this process is lowered to `level` right before
+ * `spawn` (see `lowerSelfThenSpawn`), and what `spawn` starts inherits it. `level` is the one place a test asks
+ * another one.
  */
 export function startBelowScreen<Started>(
-  command: readonly string[],
-  spawn: (command: string[]) => Started,
-  below: BelowScreen = system.belowScreen,
+  spawn: () => Started,
+  level: number = BELOW_SCREEN,
 ): Started {
-  return below.start(command, spawn);
+  return lowerSelfThenSpawn(level, ownPriorities, spawn);
 }
 
-/** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
+/**
+ * Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. Throws `NotStarted`
+ * when the system cannot start it (a program that is missing): the command's own status is its own.
+ */
 export function launch(
   command: readonly string[],
   env: Environment,
-  below?: BelowScreen,
+  level?: number,
 ): Bun.Subprocess {
-  return startBelowScreen(
-    command,
-    (lowered) => {
-      const child = Bun.spawn(lowered, { stdio: ["inherit", "inherit", "inherit"], env });
+  return startBelowScreen(() => {
+    try {
+      const child = Bun.spawn([...command], { stdio: ["inherit", "inherit", "inherit"], env });
       // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
       child.unref();
       return child;
-    },
-    below,
-  );
+    } catch (error) {
+      throw new NotStarted(whyNotStarted(error), { cause: error });
+    }
+  }, level);
 }
 
 /** What a stop asks of the system: a look at the processes, and the end of one of them. */
