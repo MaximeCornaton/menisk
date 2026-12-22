@@ -10,6 +10,7 @@ import {
 } from "../../src/adapters/posix/sessions.ts";
 import type { Container } from "../../src/domain/container.ts";
 import { Roster } from "../../src/domain/processes.ts";
+import { onWindows } from "../platform.ts";
 
 // Which processes belong to a job, from a table of processes that a test changes between two looks.
 const LEADER: Container = { kind: "session", id: 10, born: "b:100" };
@@ -212,17 +213,21 @@ describe("the one look of a stop of a container", () => {
     expect(sent).toEqual([[-OTHER_GROUP, "SIGKILL"]]);
   });
 
-  test("is the leader of the group of the command, while that group lives", async () => {
-    const ended = Bun.spawn(["true"], { detached: true });
-    await ended.exited;
-    expect(leaderOnly({ ...LEADER, id: ended.pid })).toEqual([]);
-    const leader = Bun.spawn(["sleep", "30"], { detached: true });
-    try {
-      expect(leaderOnly({ ...LEADER, id: leader.pid })).toEqual([
-        { pid: leader.pid, group: leader.pid },
-      ]);
-    } finally {
-      leader.kill("SIGKILL");
-    }
-  });
+  // It reads the groups of real processes, which Windows has none of.
+  test.skipIf(onWindows)(
+    "is the leader of the group of the command, while that group lives",
+    async () => {
+      const ended = Bun.spawn(["true"], { detached: true });
+      await ended.exited;
+      expect(leaderOnly({ ...LEADER, id: ended.pid })).toEqual([]);
+      const leader = Bun.spawn(["sleep", "30"], { detached: true });
+      try {
+        expect(leaderOnly({ ...LEADER, id: leader.pid })).toEqual([
+          { pid: leader.pid, group: leader.pid },
+        ]);
+      } finally {
+        leader.kill("SIGKILL");
+      }
+    },
+  );
 });
