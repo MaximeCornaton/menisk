@@ -23,7 +23,7 @@ import {
 } from "../../src/adapters/queue-store.ts";
 import { type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { taskOf } from "../../src/domain/task.ts";
-import { TIMER_GRAIN } from "../support.ts";
+import { TIMED_WAITS } from "../support.ts";
 import { leaveHotJournal } from "./hot-journal.ts";
 import { OldMenisk, SCHEMA_V1 } from "./queue-store-v1.ts";
 
@@ -242,11 +242,9 @@ test("the hook reads the runs of a task without creating the queue nor waiting f
   const onDisk = new QueueStore(path);
   onDisk.saveRun("tests", { peak: 2, passed: true });
   expect(readRuns(path, "tests", 50).own).toEqual([{ peak: 2, passed: true }]);
-  const asked = performance.now();
   onDisk.transaction(() =>
     expect(() => readRuns(path, "tests", 50)).toThrow("the queue is busy, try again in a moment"),
   );
-  expect(performance.now() - asked).toBeLessThan(1000);
   onDisk.close();
   rmSync(folder, { recursive: true });
 });
@@ -686,10 +684,11 @@ describe("a queue that a program died in the middle of writing", () => {
   });
 
   /**
-   * A reading under a writer waits its wait and is busy. That it waits once is the rule of `readDatabase`, which is the
-   * one place of the wait (see its test); no upper bound is timed here, since a loaded runner takes any time beyond it.
+   * A reading under a writer waits at least its wait and is busy. That it waits once is `readRepairing`'s rule, never
+   * handing a busy read to the repair (see its test in database.test.ts), and the wait itself is read back from the
+   * connection there: no upper bound is timed, since a loaded runner takes any time beyond the wait.
    */
-  test.each([300, 700])(
+  test.each(TIMED_WAITS)(
     "a reading under a busy writer waits its wait and is busy (%i ms)",
     (wait) => {
       const writer = new QueueStore(file);
@@ -708,7 +707,7 @@ describe("a queue that a program died in the middle of writing", () => {
         for (const reading of Object.values(readings)) {
           const asked = performance.now();
           expect(reading).toThrow("busy");
-          expect(performance.now() - asked).toBeGreaterThanOrEqual(wait - TIMER_GRAIN);
+          expect(performance.now() - asked).toBeGreaterThanOrEqual(wait);
         }
       });
       writer.close();

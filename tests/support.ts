@@ -160,8 +160,5 @@ export function rulesOf(
   return rules;
 }
 
-/**
- * How much shorter than its wait a wait that is timed may read: the coarsest tick of a system clock (about 16 ms on
- * Windows). A wait is timed from below only: how long a loaded runner takes beyond it is no fact about the code.
- */
-export const TIMER_GRAIN = 16;
+/** The waits for a busy writer that tests time, each in its own case. */
+export const TIMED_WAITS = [300, 700];
