@@ -160,9 +160,5 @@ export function rulesOf(
   return rules;
 }
 
-/**
- * What a reading may take beyond the wait it was given, when it is timed: the work around it, on a loaded machine. It is
- * smaller than the smallest wait that is timed, so that twice the wait stays above `wait + WAIT_SLACK`: a reading that
- * waits twice is told from one that waits once.
- */
-export const WAIT_SLACK = 200;
+/** The waits for a busy writer that tests time, each in its own case. */
+export const TIMED_WAITS = [300, 700];

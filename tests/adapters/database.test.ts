@@ -8,13 +8,14 @@ import {
   fileIdOf,
   idOf,
   isBusy,
+  type Making,
   openDatabase,
   readDatabase,
   readRepairing,
   type Schema,
 } from "../../src/adapters/database.ts";
 import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
-import { WAIT_SLACK } from "../support.ts";
+import { TIMED_WAITS } from "../support.ts";
 
 setDefaultTimeout(60_000);
 
@@ -69,6 +70,18 @@ test("no file and an empty file are no queue, a made one is read, and one that c
   if (process.getuid?.() !== 0) {
     chmodSync(file, 0o000);
     expect(() => readDatabase(file, 100)).toThrow(Unsupported);
+  }
+  rmSync(folder, { recursive: true });
+});
+
+test("a database opened to read waits for a writer for the wait it is given", () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const file = join(folder, "queue.db");
+  openDatabase(file, SCHEMA).close();
+  for (const wait of TIMED_WAITS) {
+    const reader = readDatabase(file, wait);
+    expect(reader?.query("pragma busy_timeout").get()).toEqual({ timeout: wait });
+    reader?.close();
   }
   rmSync(folder, { recursive: true });
 });
@@ -250,6 +263,7 @@ test("a database opened without making one is none where no file lies, and makes
 
 describe("a read that meets a write that died halfway", () => {
   const hot = () => Object.assign(new Error("hot journal"), { code: "SQLITE_READONLY_ROLLBACK" });
+  const busy = () => Object.assign(new Error("busy"), { code: "SQLITE_BUSY" });
   const WAIT = 50;
   /** A read that meets the journal the first time and answers the second. */
   const meetsOnce = () => {
@@ -262,11 +276,7 @@ describe("a read that meets a write that died halfway", () => {
 
   test("repairs it through the existing file, never making one, for the wait of the reader, and reads again", () => {
     const making: unknown[] = [];
-    const repairWith = (
-      _path: string,
-      _schema: Schema,
-      how: { create: boolean; wait?: number },
-    ) => {
+    const repairWith = (_path: string, _schema: Schema, how: Making) => {
       making.push(how);
       return undefined;
     };
@@ -282,8 +292,46 @@ describe("a read that meets a write that died halfway", () => {
     rmSync(folder, { recursive: true });
   });
 
-  test.each([300, 700])(
-    "a repair that meets a writer at work waits the reader's wait, not the writer's, and is busy (%i ms)",
+  test("a busy read is said as it is: never repaired, never read again", () => {
+    // One busy wait per step and busy is never retried; there is no total deadline for a reading.
+    let reads = 0;
+    const repairs: unknown[] = [];
+    const reading = () => {
+      reads++;
+      throw busy();
+    };
+    const repairWith = (path: string, _schema: Schema, how: Making) => {
+      repairs.push([path, how]);
+      return undefined;
+    };
+    expect(() => readRepairing("/queue.db", WAIT, reading, repairWith)).toThrow("busy");
+    expect(reads).toBe(1);
+    expect(repairs).toEqual([]);
+  });
+
+  test("the repair opens the file with the wait of the reader, never the writer's", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    openDatabase(file, SCHEMA).close();
+    for (const wait of TIMED_WAITS) {
+      const seen: unknown[] = [];
+      const repairWith = (path: string, schema: Schema, how: Making) => {
+        const repair = openDatabase(path, schema, how);
+        seen.push(repair?.query("pragma busy_timeout").get());
+        return repair;
+      };
+      readRepairing(file, wait, meetsOnce(), repairWith);
+      expect(seen).toEqual([{ timeout: wait }]);
+    }
+    rmSync(folder, { recursive: true });
+  });
+
+  /**
+   * The repair waits at least the wait it is given and is busy. That the wait is the reader's is the test above; no
+   * upper bound is timed here, since a loaded runner takes any time beyond the wait.
+   */
+  test.each(TIMED_WAITS)(
+    "a repair that meets a writer at work waits the reader's wait and is busy (%i ms)",
     (wait) => {
       const folder = mkdtempSync(join(tmpdir(), "menisk-"));
       const file = join(folder, "queue.db");
@@ -303,7 +351,7 @@ describe("a read that meets a write that died halfway", () => {
       holder.close();
       rmSync(folder, { recursive: true });
       expect(isBusy(met)).toBe(true);
-      expect(waited).toBeLessThan(wait + WAIT_SLACK);
+      expect(waited).toBeGreaterThanOrEqual(wait);
     },
   );
 
