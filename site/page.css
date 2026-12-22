@@ -721,10 +721,6 @@ nav a:focus-visible {
   fill: var(--ink);
   transition: fill var(--quick);
 }
-.number text,
-.step-label {
-  font-size: var(--size-3);
-}
 .number text {
   fill: var(--paper);
 }
@@ -1833,49 +1829,56 @@ html[data-change="theme"] #docs-crest {
 
 /* The size of the letters of a drawing (site/theme.css), by the words that take them */
 .zone-name {
-  font-size: var(--size-6);
+  font-size: var(--size-name);
 }
 .zone-more,
 .code-typed {
-  font-size: var(--size-2);
+  font-size: var(--size-aside);
 }
 .system-name {
-  font-size: var(--size-4);
+  font-size: var(--size-body);
 }
 .system-used,
 .code-row,
 .glass-number {
-  font-size: var(--size-1);
+  font-size: var(--size-fine);
 }
-.code-title {
-  font-size: var(--size-3);
+.code-title,
+.number text,
+.step-label {
+  font-size: var(--size-small);
 }
 .glass-reading {
-  font-size: var(--size-5);
+  font-size: var(--size-step);
 }
 .hook-label {
-  font-size: var(--size-10);
+  font-size: var(--size-hook);
 }
 .run-label {
-  font-size: var(--size-12);
+  font-size: var(--size-run);
 }
 .cube-label-xs {
-  font-size: var(--size-7);
+  font-size: var(--size-cube-long);
 }
 .cube-label-s {
-  font-size: var(--size-8);
+  font-size: var(--size-cube-five);
 }
 .cube-label-m {
-  font-size: var(--size-9);
+  font-size: var(--size-figure);
 }
 .cube-label-l {
-  font-size: var(--size-11);
+  font-size: var(--size-heading-top);
 }
+/* A text of a drawing stands on the baseline that its letters give it, from the middle of the line it is written at */
 .hook-label,
 .run-label,
 .cube-label-xs,
 .cube-label-s,
 .cube-label-m,
-.cube-label-l {
+.cube-label-l,
+.number text,
+.step-label,
+.glass-number,
+.glass-reading {
   transform: translateY(var(--label-drop));
 }

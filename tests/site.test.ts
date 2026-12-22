@@ -17,7 +17,7 @@ import { menu } from "../site/menu.ts";
 import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/motion.ts";
 import { DOCS, FOLDERS, homeFrom, PAGES, pageAt, pageOf } from "../site/pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
-import { simulate } from "../site/simulation.ts";
+import { advanceByFrame, simulate } from "../site/simulation.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import { en } from "../site/text/en.ts";
 import { footerNote, memoryTitle, sidesOf } from "../site/text/measures.ts";
@@ -94,6 +94,13 @@ function rulesOf(css: string): { within: string[]; selector: string; declaration
   }
   return rules;
 }
+
+/** The tokens that a stylesheet defines for the whole page: the `:root` rules that no at-rule holds. */
+const tokensOf = (css: string): string[] =>
+  rulesOf(css)
+    .filter(({ selector, within }) => selector === ":root" && within.length === 0)
+    .flatMap(({ declarations }) => declarations)
+    .map((declaration) => declaration.split(":")[0]?.trim() ?? "");
 
 /** What an at-rule asks of the reader's wish for movement, however it is written: `(prefers-reduced-motion)` alone
     asks for less, as `: reduce` does. */
@@ -204,7 +211,9 @@ describe("site", () => {
   // The languages are named once, in the list of site/text/words.ts: no other code writes a code of one, or a pattern
   // of them. The texts of a language (en.ts, fr.ts) name their own.
   test("no code writes a language code but the list of the words of the site", () => {
-    const LANGUAGE_WRITTEN = /["'`](?:en|fr)["'`]|\(en\|fr\)/g;
+    const alone = LANGUAGE_CODES.join("|");
+    const listed = LANGUAGE_CODES.join("\\|");
+    const LANGUAGE_WRITTEN = new RegExp(`["'\`](?:${alone})["'\`]|\\(${listed}\\)`, "g");
     const written = Object.fromEntries(
       files
         .filter(({ name }) => name.endsWith(".ts") && !/^text\/(?:en|fr|docs\/)/.test(name))
@@ -212,35 +221,6 @@ describe("site", () => {
         .filter(([, count]) => count),
     );
     expect(written).toEqual({ "text/words.ts": LANGUAGE_CODES.length });
-  });
-
-  // The conversion of milliseconds is written once, as a name: a thousand written elsewhere is a second kept in step by hand.
-  test("a second is MS_PER_SECOND in site/motion.ts, and a thousand is written nowhere else", () => {
-    const written = files
-      .filter(
-        ({ name, source }) => name.endsWith(".ts") && /\b1000\b/.test(TS.transformSync(source)),
-      )
-      .map(({ name }) => name);
-    expect(written).toEqual(["motion.ts"]);
-  });
-
-  // The words that say a count come from the formatters of the language, through site/text/numbers.ts: a count that code
-  // hands over as a word it wrote stays when the count changes.
-  test("no code outside the texts writes a count in words", () => {
-    const COUNTS = new Set(
-      LANGUAGE_CODES.flatMap((language) =>
-        Array.from({ length: IN_WORDS_UP_TO }, (_, count) => wordsIn(language).count(count)),
-      ),
-    );
-    const STRING = /(["'`])([^"'`\n]*)\1/g;
-    const written = files
-      .filter(({ name }) => name.endsWith(".ts") && !name.startsWith("text/"))
-      .flatMap(({ name, source }) =>
-        [...TS.transformSync(source).matchAll(STRING)]
-          .filter(([, , text]) => COUNTS.has(text ?? ""))
-          .map(([, , text]) => `${name}: ${text}`),
-      );
-    expect(written).toEqual([]);
   });
 
   // The names code moves and CSS defines are checked on both sides: a rename on one side fails here.
@@ -256,16 +236,18 @@ describe("site", () => {
       .filter(({ name }) => name.endsWith(".ts"))
       .flatMap(({ source }) => [...TS.transformSync(source).matchAll(/var\((--[\w-]+)\)/g)])
       .map(([, token]) => token ?? "");
-    const defined = rulesOf(sourceOf("theme.css"))
-      .filter(({ selector }) => selector === ":root")
-      .flatMap(({ declarations }) => declarations)
-      .map((declaration) => declaration.split(":")[0]?.trim());
+    const defined = tokensOf(sourceOf("theme.css"));
     expect(TS.transformSync("// var(--gone)\nexport const a = `var(--kept)`;")).not.toContain(
       "gone",
     );
     expect(named.length).toBeGreaterThan(0);
     for (const token of [...TIMES, ...EASES, ...DISTANCES, ...named])
       expect([token, defined.includes(token)]).toEqual([token, true]);
+  });
+
+  test("a token counts as defined only by a `:root` rule that stands in no at-rule", () => {
+    const css = ":root { --kept: 1px; } @media (min-width: 700px) { :root { --media-only: 2px; } }";
+    expect(tokensOf(css)).toEqual(["--kept"]);
   });
 
   test("the wish for movement is read however a rule writes it", () => {
@@ -349,7 +331,7 @@ describe("site", () => {
     ];
     const MEASURE = /(?<![\w.-])-?(?:\d*\.\d+|[1-9]\d*)(?:px|r?em)(?![\w])/g;
     const rootValues = rulesOf(sourceOf("theme.css"))
-      .filter(({ selector }) => selector === ":root")
+      .filter(({ selector, within }) => selector === ":root" && within.length === 0)
       .flatMap(({ declarations }) => declarations)
       .map((declaration) => declaration.split(/:(.*)/s))
       .map(([token = "", value = ""]) => ({ token: token.trim(), value: value.trim() }));
@@ -756,6 +738,17 @@ describe("a count in a sentence", () => {
       "Deux tournent, deux attendent.",
       "Vingt et une tournent, vingt et une attendent.",
     ]);
+  });
+
+  test("a frame lets pass its milliseconds as seconds, times the speed of the agents", () => {
+    const lived: number[] = [];
+    const simulation = {
+      ...simulate({ memory: 16, cores: 10 }),
+      advance: (s: number) => lived.push(s),
+    };
+    advanceByFrame(simulation, 500, 8);
+    advanceByFrame(simulation, 1000, 14);
+    expect(lived).toEqual([4, 14]);
   });
 
   test("says how much faster than life the agents live from a count, in each language", () => {

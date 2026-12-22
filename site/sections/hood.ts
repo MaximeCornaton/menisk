@@ -8,9 +8,8 @@ import { VISITOR } from "../visitor.ts";
 
 const WIDTH = 1180;
 const HEIGHT = 720;
-/** A step's words stand this far at the right of its number, and their baseline this far below its middle. */
+/** A step's words stand this far at the right of its number. */
 const LABEL_OFFSET = 23;
-const LABEL_BASELINE = 5;
 /** A card's edge shows this far at the right of the card and below it, a block's edge a little more. */
 const CARD_EDGE = { x: 3, y: 7 };
 const BLOCK_EDGE = { x: 4, y: 9 };
@@ -76,17 +75,10 @@ export function showHood(words: Words, rendering: Rendering): void {
     if (oneWay !== path) set(line, { "marker-start": "url(#head)" });
     const number = draw("g", { class: "number", transform: `translate(${x} ${y})` }, group);
     draw("circle", { r: 14 }, number);
-    writeText(
-      draw("text", { y: LABEL_BASELINE, "text-anchor": "middle" }, number),
-      String(index + 1),
-    );
+    writeText(draw("text", { "text-anchor": "middle" }, number), String(index + 1));
     const label = steps[index]?.[0] ?? "";
     writeText(
-      draw(
-        "text",
-        { x: x + LABEL_OFFSET, y: y + LABEL_BASELINE, class: "step-label", fill: ink("ink") },
-        group,
-      ),
+      draw("text", { x: x + LABEL_OFFSET, y, class: "step-label", fill: ink("ink") }, group),
       label,
     );
     group.addEventListener("click", () => go(index));

@@ -15,14 +15,13 @@ export const levelOf = (memory: number) => FLOOR - memory * GB;
 const memoryAt = (level: number) => (FLOOR - level) / GB;
 /** Where the reading is written, left of the glass. */
 const READING_END = 26;
-/** Where a graduation's number stands, from the end of its tick: at its right, its baseline a little below the tick. */
-const NUMBER = { x: 17, y: 4.5 };
+/** A graduation's number stands this far at the right of the end of its tick, on the line of the tick. */
+const NUMBER_X = 17;
 /** The shadow of the glass, as wide as its rim: how far below its foot and at the right of its middle, and how flat. */
 export const SHADOW_DROP = 13;
 const SHADOW = { shift: 10, flat: 12 };
-/** Where the text of the reading starts, and how far its baseline is below the level it reads. */
+/** Where the text of the reading starts. */
 const READING_X = -54;
-const READING_BASELINE = 6.5;
 /** How far water climbs along the glass: the meniscus. */
 const CLIMB = 7;
 
@@ -58,8 +57,8 @@ function drawMarks(marks: number[], numbered: boolean, svg: Element, scale = 1):
     draw("path", { d: `M${x} ${y}h12`, ...fine }, svg);
     if (!numbered) continue;
     const number = {
-      x: x + NUMBER.x,
-      y: y + NUMBER.y,
+      x: x + NUMBER_X,
+      y,
       fill: ink("ink"),
       opacity: 0.7,
       class: "glass-number",
@@ -125,7 +124,7 @@ export function drawGlass(svg: Element, scale: number): Glass {
     // A glass that says nothing of its level draws no line to it either.
     const said = written(memoryAt(level) * scale);
     set(pointer, { d: said ? `M${READING_END} ${level}H${CENTRE - halfAt(level) - 6}` : "" });
-    set(reading, { y: level + READING_BASELINE });
+    set(reading, { y: level });
     writeText(reading, said);
     set(ringShape, {
       cy: level,

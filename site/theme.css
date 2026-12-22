@@ -72,33 +72,34 @@
   --sans: Nunito, system-ui, sans-serif;
   --display: Gabarito, system-ui, sans-serif;
   --mono: ui-monospace, Menlo, monospace;
-  --text-title: 700 clamp(42px, 5.4vw, 64px) / 1.05 var(--display);
-  --text-heading: 700 clamp(33px, 4vw, 46px) / 1.1 var(--display);
-  --text-figure: 700 34px / 42px var(--display);
-  --text-name: 700 22px / 28px var(--display);
-  --text-step: 700 19px / 25px var(--display);
-  --text-brand: 700 26px / 1 var(--display);
-  --text-lead: 500 20px / 32px var(--sans);
-  --text-body: 500 18px / 29px var(--sans);
-  --text-note: 500 16px / 25px var(--sans);
-  --text-small: 500 15px / 23px var(--sans);
-  --text-button: 700 15px / 1 var(--sans);
-  --text-code: 500 13.5px / 22px var(--mono);
-  /* The letters of a drawing, from the smallest: page.css says which words take which */
-  --size-1: 13px;
-  --size-2: 14px;
-  --size-3: 15px;
-  --size-4: 18px;
-  --size-5: 19px;
-  --size-6: 22px;
-  --size-7: 27px;
-  --size-8: 30px;
-  --size-9: 34px;
-  --size-10: 38px;
-  --size-11: 46px;
-  --size-12: 52px;
+  /* The size of letters, by what they are: the texts below and the drawings take them from here */
+  --size-heading-top: 46px;
+  --size-figure: 34px;
+  --size-name: 22px;
+  --size-step: 19px;
+  --size-body: 18px;
+  --size-small: 15px;
+  /* The sizes that only the letters of a drawing take */
+  --size-fine: 13px;
+  --size-aside: 14px;
+  --size-cube-long: 27px;
+  --size-cube-five: 30px;
+  --size-hook: 38px;
+  --size-run: 52px;
   /* The baseline of a label that is centred, below its middle: a third of its letters */
   --label-drop: 0.3333em;
+  --text-title: 700 clamp(42px, 5.4vw, 64px) / 1.05 var(--display);
+  --text-heading: 700 clamp(33px, 4vw, var(--size-heading-top)) / 1.1 var(--display);
+  --text-figure: 700 var(--size-figure) / 42px var(--display);
+  --text-name: 700 var(--size-name) / 28px var(--display);
+  --text-step: 700 var(--size-step) / 25px var(--display);
+  --text-brand: 700 26px / 1 var(--display);
+  --text-lead: 500 20px / 32px var(--sans);
+  --text-body: 500 var(--size-body) / 29px var(--sans);
+  --text-note: 500 16px / 25px var(--sans);
+  --text-small: 500 var(--size-small) / 23px var(--sans);
+  --text-button: 700 var(--size-small) / 1 var(--sans);
+  --text-code: 500 13.5px / 22px var(--mono);
 
   /* Distances: each about half as much again as the one before */
   --space-1: 6px;
@@ -243,8 +244,8 @@
   :root {
     --text-figure: 700 31px / 38px var(--display);
     --text-lead: 600 18px / 29px var(--sans);
-    --text-body: 600 18px / 28px var(--sans);
-    --text-code: 500 13px / 21px var(--mono);
+    --text-body: 600 var(--size-body) / 28px var(--sans);
+    --text-code: 500 var(--size-fine) / 21px var(--mono);
     --space-5: 34px;
     --space-6: 46px;
     --space-7: 104px;

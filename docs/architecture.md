@@ -486,11 +486,11 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   (`biome/no-animate-call.grit`, `biome/no-measure-literal.grit`, `biome/no-font-size.grit`, in the overrides of
   `biome.json`): no `.animate(` call, `new Animation(` or `new KeyframeEffect(` outside that file; no string or template
   of site code, but the prose of `site/text/docs`, that holds a number with a CSS length, angle or percentage unit; and
-  no font size set by code (the key `"font-size"` or `fontSize`, `setAttribute`, `style.fontSize = ...`). What the second
+  no font size set by code (the key `font-size`, `fontSize` or `font`, `setAttribute`, `setProperty`, `style.fontSize = ...`). What the second
   one guards: site code names no measure, CSS is the home of measures, and a value that is a token of `site/theme.css` is
   written as the token (`tests/site.test.ts` refuses a measure of `site/page.css` that is a scale of the theme, for the
   job of that scale). The size of a letter is CSS too: a text of a drawing takes a class, `site/page.css` gives the class a
-  size, and the size is a rung of the scale `--size-N` of `site/theme.css`; an offset in an SVG attribute is a named
+  size, and the size is a role token of `site/theme.css` (`--size-name`, `--size-fine`), the one that the texts of the page of that size take too, and the baseline of a centred label is `--label-drop`; an offset in an SVG attribute is a named
   constant. The bound: a constant joined to a unit in a template (`${LIFT}px`) is for review, since a computed `${x}px`
   is legitimate and the rule cannot tell them apart. `tests/site-rules.test.ts` holds the fixtures of the three rules. Code decides less motion through `lessMotion()` (`site/motion.ts`), the one place
   that asks the browser: it asks once, then follows the changes, since a list that is read while it is listened to can

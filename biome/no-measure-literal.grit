@@ -3,12 +3,12 @@ language js(typescript)
 // The distances and angles of the site are written in CSS, and nowhere else: site code names no measure. A value that
 // is a token of theme.css is written as the token. A string or a template of code that holds a number with a CSS
 // length, angle or percentage unit (any case, a negative one too) is refused; zero is no measure, and a comment is no
-// code to this rule. A unit ends at a space, a separator or a quote, so that SVG path data ("20Q-38") is not read as
+// code to this rule. A unit ends at a space, a separator, `!` (as in `!important`) or a quote, so that SVG path data ("20Q-38") is not read as
 // a measure. A regex of a pattern must match the whole text, and its groups must not capture.
 or {
   JsStringLiteralExpression(),
   JsTemplateChunkElement()
 } as $text where {
-  $text <: r"(?is).*(?:^|[^\w.])(?:\d*\.\d+|[1-9]\d*)(?:%|(?:px|deg|rem|em|vh|vw|turn|rad|grad|vmin|vmax|dvh|dvw|svh|svw|lvh|lvw|ch|ex|cap|ic|lh|rlh|cqw|cqh|cqi|cqb|cqmin|cqmax|pt|pc|in|cm|mm|q)(?:[\s,;)}/*\x22\x27`]|$)).*",
+  $text <: r"(?is).*(?:^|[^\w.])(?:\d*\.\d+|[1-9]\d*)(?:%|(?:px|deg|rem|em|vh|vw|turn|rad|grad|vmin|vmax|dvh|dvw|svh|svw|lvh|lvw|ch|ex|cap|ic|lh|rlh|cqw|cqh|cqi|cqb|cqmin|cqmax|pt|pc|in|cm|mm|q)(?:[\s,;)}/*!\x22\x27`]|$)).*",
   register_diagnostic(span=$text, message="Site code names no measure: distances and angles are written in CSS, and a value that is a token of theme.css is written as the token.", severity="error")
 }
