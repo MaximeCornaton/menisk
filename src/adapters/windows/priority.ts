@@ -1,26 +1,31 @@
 import { getPriority, setPriority } from "node:os";
 import { BELOW_SCREEN, type BelowScreen } from "../../domain/system.ts";
 
-/** What reads and sets the priority of a process, on the scale of `nice`: `node:os`, or a stand-in in a test. */
+/** What reads and sets the priority of this very process, on the scale of `nice`: `node:os`, or a stand-in in a test. */
 export interface Priorities {
-  get(pid: number): number;
-  set(pid: number, priority: number): void;
+  get(): number;
+  set(priority: number): void;
 }
 
 /**
- * Windows has no `nice` to start a command with: the command starts as it is and is lowered once it has. It is
- * lowered to `BELOW_SCREEN`, never raised: a command that is already lower (a higher number) keeps its own. One that
- * has ended already, or that this user may not change, keeps its own too: it still runs.
+ * Windows has no `nice` to start a command with, and gives a child the priority class of its parent: this process
+ * is lowered to `BELOW_SCREEN` before the command is created, so that the command and all it starts are below the
+ * screen from their first instruction. Never raised: a process that is already lower (a higher number) keeps its
+ * own. One that this user may not change keeps its own too: the command still runs. The wrapper stays below the
+ * screen for its life.
  */
 export const windowsBelowScreenWith = (priorities: Priorities): BelowScreen => ({
-  command: (command) => [...command],
-  started(pid) {
+  start(command, spawn) {
     try {
-      if (priorities.get(pid) < BELOW_SCREEN) priorities.set(pid, BELOW_SCREEN);
+      if (priorities.get() < BELOW_SCREEN) priorities.set(BELOW_SCREEN);
     } catch {
-      // Ended already, or not ours to change.
+      // Not ours to change.
     }
+    return spawn([...command]);
   },
 });
 
-export const windowsBelowScreen = windowsBelowScreenWith({ get: getPriority, set: setPriority });
+export const windowsBelowScreen = windowsBelowScreenWith({
+  get: getPriority,
+  set: setPriority,
+});

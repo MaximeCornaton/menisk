@@ -5,17 +5,22 @@ import type { Pressure } from "./queue.ts";
 
 /**
  * How far below the screen a command runs, on the scale of `nice` (the higher, the lower): the same number is asked
- * of every system. `nice` adds it to the priority of the one that starts the command; Windows sets it, and leaves a
- * command that is already lower than that as it is.
+ * of every system. `nice` adds it to the priority of the one that starts the command; Windows sets it on the one that
+ * starts the command, and leaves one that is already lower than that as it is.
  */
 export const BELOW_SCREEN = 10;
 
-/** How a system starts a command below the screen in priority: before it starts, and once it has. */
+/**
+ * How a system starts a command below the screen in priority. The command and all it starts are created below:
+ * the priority is in place before the command exists, never set once it runs.
+ */
 export interface BelowScreen {
-  /** The command to start, which carries the priority itself where the system can do it (`nice`). */
-  command(command: readonly string[]): string[];
-  /** Called with the pid of what was started from `command`: lowers it where the command could not, and never raises it. */
-  started(pid: number): void;
+  /**
+   * Calls `spawn` with the command to start, which carries the priority itself where the system can (`nice`), and
+   * gives what `spawn` gives. Where it cannot, the system lowers the very process that starts the command first
+   * (Windows gives a child the priority class of its parent), and never raises it.
+   */
+  start<Started>(command: readonly string[], spawn: (command: string[]) => Started): Started;
 }
 
 /**

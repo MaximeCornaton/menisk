@@ -5,8 +5,8 @@ import { BELOW_SCREEN, type BelowScreen } from "../../domain/system.ts";
  * own priority: it still runs.
  */
 export const belowScreenWith = (nice: string | null): BelowScreen => ({
-  command: (command) => (nice ? [nice, "-n", String(BELOW_SCREEN), ...command] : [...command]),
-  started() {},
+  start: (command, spawn) =>
+    spawn(nice ? [nice, "-n", String(BELOW_SCREEN), ...command] : [...command]),
 });
 
 export const posixBelowScreen = belowScreenWith(Bun.which("nice"));

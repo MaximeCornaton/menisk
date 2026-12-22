@@ -19,7 +19,7 @@ test.each([
   const script = `
     const { launch } = await import(${JSON.stringify(join(SRC, "adapters", "processes.ts"))});
     const { supervise } = await import(${JSON.stringify(join(SRC, "app", "supervise.ts"))});
-    const child = await launch(${JSON.stringify(bun("await Bun.sleep(20_000);"))}, process.env);
+    const child = launch(${JSON.stringify(bun("await Bun.sleep(20_000);"))}, process.env);
     // Nothing can be told to survive KILL: a command that cannot be stopped leaves it alive.
     const command = {
       exited: child.exited,

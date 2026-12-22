@@ -92,7 +92,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     if (!(error instanceof Unsupported)) throw error;
     // No queue is possible here: in doubt, the work goes on.
     say(`${error.message}, so the command runs beside the queue`);
-    const result = await supervise(runningTree(await launch(command, env)), job.timeout, stopped);
+    const result = await supervise(runningTree(launch(command, env)), job.timeout, stopped);
     return statusOf(result, queue, job.timeout, line);
   }
   if (turn.outcome === "stopped") return STOPPED;
@@ -167,7 +167,7 @@ async function begin(
     started.release();
     return started;
   }
-  const child = await launch(argv, env);
+  const child = launch(argv, env);
   // Before anything else: killed in between, this process would leave a command without a place.
   await record(say, () => {
     const identity = identityOf(child.pid);

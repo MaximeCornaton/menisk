@@ -76,31 +76,24 @@ export function memoryOf(look: ProcessLook, roots: readonly number[]): number {
 }
 
 /**
- * The one way a command is started below the screen in priority: `start` is given the command that carries the
- * priority where the system can (see `BelowScreen`), and what it started is lowered once it has, where it could not.
+ * The one way a command is started below the screen in priority: `spawn` is given the command that carries the
+ * priority where the system can (see `BelowScreen`).
  */
-export async function startBelowScreen<Started>(
+export function startBelowScreen<Started>(
   command: readonly string[],
-  start: (command: string[]) => Started | Promise<Started>,
-  pidOf: (started: Started) => number,
-): Promise<Started> {
-  const started = await start(system.belowScreen.command(command));
-  system.belowScreen.started(pidOf(started));
-  return started;
+  spawn: (command: string[]) => Started,
+): Started {
+  return system.belowScreen.start(command, spawn);
 }
 
 /** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
-export function launch(command: readonly string[], env: Environment): Promise<Bun.Subprocess> {
-  return startBelowScreen(
-    command,
-    (lowered) => {
-      const child = Bun.spawn(lowered, { stdio: ["inherit", "inherit", "inherit"], env });
-      // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
-      child.unref();
-      return child;
-    },
-    (child) => child.pid,
-  );
+export function launch(command: readonly string[], env: Environment): Bun.Subprocess {
+  return startBelowScreen(command, (lowered) => {
+    const child = Bun.spawn(lowered, { stdio: ["inherit", "inherit", "inherit"], env });
+    // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
+    child.unref();
+    return child;
+  });
 }
 
 /** What a stop asks of the system: a look at the processes, and the end of one of them. */

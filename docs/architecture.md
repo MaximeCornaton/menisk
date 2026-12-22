@@ -227,8 +227,10 @@ in priority) and `keepAwake` for a run. Nothing else differs: the rules of `src/
     and what it started in turn is not held (job objects are the next stage). The runtime kills the command itself when
     the wrapper ends, and only it. A stop is a `TerminateProcess` through `System.end` (there is no TERM to answer and
     no console to send a control event to), then the grace ends at once when nothing is left.
-  - The priority is lowered once the command has started (`os.setPriority`), where POSIX starts it with `nice`: the
-    same number (`BELOW_SCREEN`) is asked of both.
+  - The priority is set before the command exists: `belowScreen.start` lowers this very process (`os.setPriority`,
+    never raised) and then spawns, and Windows gives a child the priority class of its parent, so the command and all
+    it starts are below the screen. POSIX starts the command with `nice`: the same number (`BELOW_SCREEN`) is asked of
+    both. The cost: the wrapper (`menisk run`) itself runs below normal for its life.
   - Nothing keeps the machine awake yet: `keepAwake` does nothing (`SetThreadExecutionState` is the plan, in the wrapper).
 - The cost of one reading of `smaps_rollup`, measured by `tests/adapters/linux-live.test.ts` on the machines of GitHub:
   0.4 to 1.6 ms for a small process, 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, because the kernel walks its

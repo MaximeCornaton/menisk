@@ -472,11 +472,11 @@ describe("architecture", () => {
     ]);
   });
 
-  // A command is started below the screen by one act, which asks the port for the command and tells it what
-  // started (`startBelowScreen`): no other code reads the port for it. The byte order of what a system writes is
+  // A command is started below the screen by one act, which gives the port the act that spawns
+  // (`startBelowScreen`): no other code reads the port for it. The byte order of what a system writes is
   // said once, for every adapter that reads such bytes.
   test("a command is started below the screen in one place, and the byte order is said in one", () => {
-    expect(naming(/\bbelowScreen\.(?:command|started)\(/)).toEqual(["adapters/processes.ts"]);
+    expect(naming(/\bbelowScreen\.start\(/)).toEqual(["adapters/processes.ts"]);
     expect(naming(/\bconst LITTLE_ENDIAN\b/)).toEqual(["adapters/byte-order.ts"]);
   });
 
