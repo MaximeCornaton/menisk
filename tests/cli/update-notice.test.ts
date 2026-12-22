@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { version } from "../../package.json";
+import { parseJson } from "../../src/domain/json.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
-import { minorsAfterThisOne } from "../support.ts";
+import { jsonAt, minorsAfterThisOne } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 /** A version above the one of this program, whatever it is: the next minor. */
@@ -144,17 +145,17 @@ describe("what an agent gets: it reads status through a pipe", () => {
   });
 
   test("--json never asks, and carries only the remembered version, never the words of the line", async () => {
-    const first = JSON.parse((await piped({}, "--json")).output);
-    expect(first.newerVersion).toBeNull();
+    const first = parseJson((await piped({}, "--json")).output);
+    expect(jsonAt(first, "newerVersion")).toBeNull();
     expect(rows()).toBeUndefined();
     await atTerminal();
     const second = (await piped({}, "--json")).output;
-    expect(JSON.parse(second).newerVersion).toBe(NEWER);
+    expect(jsonAt(parseJson(second), "newerVersion")).toBe(NEWER);
     expect(second).not.toContain("menisk update");
     // Even at a terminal, json is for a program: it does not ask.
     say("0.9.0");
     asked(CHECK_EVERY);
-    expect(JSON.parse((await atTerminal({}, "--json")).output).newerVersion).toBe(NEWER);
+    expect(jsonAt(parseJson((await atTerminal({}, "--json")).output), "newerVersion")).toBe(NEWER);
   });
 
   test("a job and the hook leave no question behind", async () => {

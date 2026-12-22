@@ -1,9 +1,5 @@
-import {
-  deleteHookFile,
-  isFileSystemError,
-  readHookFile,
-  writeHookFile,
-} from "../adapters/hook-file.ts";
+import { isFileSystemError } from "../adapters/file-system-error.ts";
+import { deleteHookFile, readHookFile, writeHookFile } from "../adapters/hook-file.ts";
 import type { Settings, Unusable } from "../domain/hook-file.ts";
 
 /** What became of the settings; `copy` is the one kept before a change, none when there was nothing to keep. */

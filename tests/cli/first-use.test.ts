@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
-import { isObject } from "../../src/domain/json.ts";
+import { isObject, parseJson } from "../../src/domain/json.ts";
+import { jsonAt, stringAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -54,13 +55,14 @@ const menisk = (args: string[], options = {}) =>
 const sh = (line: string, options = {}) => run(["/bin/sh", "-c", line], options);
 const call = (command: string) =>
   JSON.stringify({ cwd: root, tool_name: "Bash", tool_input: { command } });
-const denial = (output: string) => JSON.parse(output).hookSpecificOutput.permissionDecision;
+const denial = (output: string) =>
+  jsonAt(parseJson(output), "hookSpecificOutput", "permissionDecision");
 
 describe("from the install to the first refusal, on a home where nothing has ever run", () => {
   test("the hook of the settings refuses a heavy command", async () => {
     expect((await menisk(["install"])).code).toBe(0);
-    const settings = JSON.parse(readFileSync(join(home, ".claude", "settings.json"), "utf8"));
-    const line = settings.hooks.PreToolUse[0].hooks[0].command;
+    const settings = parseJson(readFileSync(join(home, ".claude", "settings.json"), "utf8"));
+    const line = stringAt(settings, "hooks", "PreToolUse", 0, "hooks", 0, "command");
     const { output, errors, code } = await sh(line, { input: call("pnpm type-check") });
     expect([errors, code, denial(output)]).toEqual(["", 0, "deny"]);
   });
@@ -94,7 +96,7 @@ describe("the line of the settings, whatever the home is called", () => {
 
 describe("what a refusal tells an agent to put before the command works from where it is read", () => {
   const reason = async (env: Record<string, string>) => {
-    const answer: unknown = JSON.parse(
+    const answer: unknown = parseJson(
       (await menisk(["hook"], { input: call("pnpm type-check"), env })).output,
     );
     const given = isObject(answer) ? answer.hookSpecificOutput : undefined;

@@ -19,7 +19,14 @@ export function make(name: string, ...content: (Node | string)[]): HTMLElement {
  * a tab of its own, without giving that tab a hold on this one.
  */
 export function outside(name: string, href: string): HTMLElement {
-  const link = make("a.external", name);
+  return leaving(make("a", name), href);
+}
+
+/** What makes a link one that leaves the site, whatever made it. */
+export function leaving<
+  Link extends Pick<Element, "setAttribute"> & { classList: Pick<DOMTokenList, "add"> },
+>(link: Link, href: string): Link {
+  link.classList.add("external");
   link.setAttribute("href", href);
   link.setAttribute("target", "_blank");
   link.setAttribute("rel", "noopener noreferrer");

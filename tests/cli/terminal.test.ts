@@ -116,6 +116,20 @@ describe("a pipe table", () => {
   });
 });
 
+describe("a table", () => {
+  const columns = [
+    { head: "Job", key: "job", of: "text" },
+    { head: "Used", key: "used", of: "text" },
+  ] as const;
+
+  test("has a value under each of its columns, in every row", () => {
+    expect(() => b.table(columns, [[v.text("a"), v.text("b")]])).not.toThrow();
+    expect(() => b.table(columns, [[v.text("a"), v.text("b")], [v.text("c")]])).toThrow(
+      "row 1 of a table has 1 values for 2 columns",
+    );
+  });
+});
+
 describe("a number that is not one", () => {
   test("never prints NaN, and money never goes below zero", () => {
     expect(duration(Number.NaN, "person")).toBe("-");

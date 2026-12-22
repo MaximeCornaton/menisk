@@ -1,7 +1,8 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
-import type { Day } from "../../src/domain/history.ts";
+import { parseJson } from "../../src/domain/json.ts";
+import { jsonAt, jsonObjects } from "../support.ts";
 import { until } from "../until.ts";
 import { TestMachine } from "./machine.ts";
 
@@ -23,8 +24,12 @@ const run = (...args: string[]) => machine.result(machine.menisk("run", ...args)
 const sh = (script: string) => ["--", "/bin/sh", "-c", script];
 /** Holds 60 MB for a second: long enough to be measured, whatever the load. */
 const HOLDS = `${process.execPath} -e 'globalThis.h = Buffer.alloc(60 * 1024 ** 2, 1); await Bun.sleep(1000)'`;
-const day = async (...args: string[]): Promise<Day> =>
-  JSON.parse((await machine.result(machine.menisk("history", "--json", ...args))).output);
+const day = async (...args: string[]) => {
+  const told = parseJson(
+    (await machine.result(machine.menisk("history", "--json", ...args))).output,
+  );
+  return { total: jsonAt(told, "total"), classes: jsonObjects(jsonAt(told, "classes")) };
+};
 const queueDb = () => join(machine.home, ".menisk", "queue.db");
 const table = <T>(query: string, write = false): T[] => {
   const db = new Database(queueDb(), write ? undefined : { readonly: true });
@@ -98,7 +103,7 @@ describe("what a finished job leaves", () => {
     await run(...check);
     const { total, classes } = await day();
     expect(total).toMatchObject({ runs: 1, kept: 1 });
-    expect(total.saved).toBeGreaterThan(0);
+    expect(jsonAt(total, "saved")).toBeGreaterThan(0);
     expect(classes).toMatchObject([{ class: "check", runs: 1, kept: 1 }]);
   });
 });

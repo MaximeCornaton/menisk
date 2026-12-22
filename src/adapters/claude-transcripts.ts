@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import type { Call } from "../domain/call.ts";
-import { isObject } from "../domain/json.ts";
+import { isObject, parseJson } from "../domain/json.ts";
 
 /** The only file that knows how Claude Code stores its transcripts. */
 
@@ -131,7 +131,7 @@ type Json = Record<string, unknown>;
 
 function parse(source: string): Json | undefined {
   try {
-    return object(JSON.parse(source));
+    return object(parseJson(source));
   } catch {
     return undefined;
   }

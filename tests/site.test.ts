@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
-import { outside } from "../site/dom.ts";
+import { leaving } from "../site/dom.ts";
 import { menu } from "../site/menu.ts";
 import { DOCS, FOLDERS, homeFrom, PAGES, pageAt, pageOf } from "../site/pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
@@ -10,6 +10,7 @@ import { simulate } from "../site/simulation.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import { en } from "../site/text/en.ts";
 import { addressIn, wordsIn } from "../site/text/words.ts";
+import { parseJson } from "../src/domain/json.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8" })
@@ -142,32 +143,22 @@ describe("site", () => {
       ({ name, source }) => name.endsWith(".ts") && /["'.]external\b|_blank|noopener/.test(source),
     );
     expect(marking.map(({ name }) => name)).toEqual(["dom.ts"]);
-    const made = (name: string, href: string) => {
-      const attributes = new Map<string, string>();
-      const classes = new Set<string>();
-      const link = {
+    const attributes = new Map<string, string>();
+    const classes = new Set<string>();
+    leaving(
+      {
         classList: {
-          add: (...names: string[]) => {
+          add: (...names) => {
             for (const one of names) classes.add(one);
           },
         },
-        append: () => {},
-        setAttribute: (key: string, value: string) => attributes.set(key, value),
-      };
-      const saved = Object.getOwnPropertyDescriptor(globalThis, "document");
-      Object.defineProperty(globalThis, "document", {
-        value: { createElement: () => link },
-        configurable: true,
-      });
-      try {
-        outside(name, href);
-      } finally {
-        if (saved) Object.defineProperty(globalThis, "document", saved);
-        else Reflect.deleteProperty(globalThis, "document");
-      }
-      return { attributes, classes };
-    };
-    const { attributes, classes } = made("GitHub", "https://github.com/x/y");
+        setAttribute: (key, value) => {
+          attributes.set(key, value);
+        },
+      },
+      "https://github.com/x/y",
+    );
+    expect(attributes.get("href")).toBe("https://github.com/x/y");
     expect(classes.has("external")).toBe(true);
     expect(attributes.get("target")).toBe("_blank");
     expect(attributes.get("rel")).toBe("noopener noreferrer");
@@ -265,7 +256,7 @@ describe("site metadata", () => {
     for (const page of homes) {
       const json =
         page.html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)?.[1] ?? "";
-      expect(JSON.parse(json)).toMatchObject({
+      expect(parseJson(json)).toMatchObject({
         "@type": "SoftwareApplication",
         name: "Menisk",
         operatingSystem: "macOS, Linux",

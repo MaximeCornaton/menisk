@@ -6,8 +6,8 @@ import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { knownCommand } from "../../src/app/known-command.ts";
 import { addHook } from "../../src/domain/hook-file.ts";
-import { isObject } from "../../src/domain/json.ts";
-import { at } from "../support.ts";
+import { isObject, parseJson } from "../../src/domain/json.ts";
+import { at, jsonAt, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 // These tests run real processes, on a machine that may be busy.
@@ -51,13 +51,13 @@ const PASSED = { output: "", errors: "", code: 0 };
 
 async function reasonFor(command: string): Promise<string> {
   const { output, code } = await hook(call(command));
-  const { hookSpecificOutput: answer } = JSON.parse(output);
-  expect([code, answer.hookEventName, answer.permissionDecision]).toEqual([
+  const answer = jsonAt(parseJson(output), "hookSpecificOutput");
+  expect([code, jsonAt(answer, "hookEventName"), jsonAt(answer, "permissionDecision")]).toEqual([
     0,
     "PreToolUse",
     "deny",
   ]);
-  return answer.permissionDecisionReason;
+  return stringAt(answer, "permissionDecisionReason");
 }
 
 test("a heavy command is refused, with what to put before it", async () => {
@@ -224,7 +224,10 @@ describe("the settings of Claude Code", () => {
   test("call the hook before each Bash command, and wait 2 seconds at most", async () => {
     expect([matcher, type, timeout]).toEqual(["Bash", "command", 2]);
     const { output, code } = await withProgram(`exec "${MAIN}" "$@"`);
-    expect([JSON.parse(output).hookSpecificOutput.permissionDecision, code]).toEqual(["deny", 0]);
+    expect([jsonAt(parseJson(output), "hookSpecificOutput", "permissionDecision"), code]).toEqual([
+      "deny",
+      0,
+    ]);
   });
 
   test.each([

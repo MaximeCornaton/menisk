@@ -42,7 +42,7 @@ for (const name of SIGNALS) {
     const script = `kill -s ${name} $$`;
     const { code } = await machine.result(machine.menisk("run", "--", "/bin/sh", "-c", script));
     expect(code).toBe(await direct(script));
-    expect(code).toBe(128 + (constants.signals[`SIG${name}`] ?? 0));
+    expect(code).toBe(128 + constants.signals[`SIG${name}`]);
   });
 }
 

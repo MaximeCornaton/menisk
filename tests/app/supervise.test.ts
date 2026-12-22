@@ -2,6 +2,8 @@ import { expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { supervise } from "../../src/app/supervise.ts";
+import { parseJson } from "../../src/domain/json.ts";
+import { jsonAt } from "../support.ts";
 
 setDefaultTimeout(30_000);
 
@@ -32,8 +34,11 @@ test.each([
     stderr: "inherit",
   });
   expect(await wrapper.exited).toBe(0);
-  const told = wrapper.stdout.getReader();
-  const [pid, ended] = JSON.parse(new TextDecoder().decode((await told.read()).value));
+  const reader = wrapper.stdout.getReader();
+  const told = parseJson(new TextDecoder().decode((await reader.read()).value));
+  const pid = jsonAt(told, 0);
+  const ended = jsonAt(told, 1);
+  if (typeof pid !== "number") throw new Error("the wrapper did not tell the pid");
   expect(ended).toBe(end);
   expect(startTimes([pid]).has(pid)).toBe(true);
   process.kill(pid, "SIGKILL");

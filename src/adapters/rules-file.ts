@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { isObject } from "../domain/json.ts";
+import { isObject, parseJson } from "../domain/json.ts";
 import { isPositive, isTimeout, LONGEST_TIMEOUT, type Rule } from "../domain/rule.ts";
+import { isFileSystemError } from "./file-system-error.ts";
 
 /** The rules file is wrong: its message is for the person who wrote it. */
 export class RulesFileError extends Error {}
@@ -71,8 +72,7 @@ export function readRules(path: string, caller = CALLER): MachineRules {
   try {
     content = readFileSync(path, "utf8");
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT")
-      return { rules: [], caller };
+    if (isFileSystemError(error) && error.code === "ENOENT") return { rules: [], caller };
     throw error;
   }
   try {
@@ -96,7 +96,7 @@ export function parseRules(content: string, fallback = CALLER): MachineRules {
 
 function jsonOf(content: string): unknown {
   try {
-    return JSON.parse(content);
+    return parseJson(content);
   } catch (error) {
     throw new RulesFileError(error instanceof Error ? error.message : String(error));
   }

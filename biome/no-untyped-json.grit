@@ -1,0 +1,8 @@
+language js(typescript)
+
+or {
+  `JSON.parse($text)`,
+  `$source.json()`
+} as $reading where {
+  register_diagnostic(span=$reading, message="JSON is read by parseJson (src/domain/json.ts) only: it says unknown, so no any flows from it.", severity="error")
+}

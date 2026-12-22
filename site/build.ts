@@ -4,6 +4,7 @@
 // site/text/docs/.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { version } from "../package.json";
 import { headOf, IMAGE, type Kind, paperOf, robots, sitemap } from "./build/head.ts";
 import { FOLDERS, homeFrom, PAGES } from "./pages.ts";
 import { LANGUAGE_CODES, type Language } from "./text/words.ts";
@@ -14,11 +15,9 @@ const built = await Bun.build({
   entrypoints: ["index.html", "404.html", "docs.html"].map((name) => join(import.meta.dir, name)),
   outdir: OUT,
   minify: true,
-  // The version the site shows is the one of the program, read once here.
+  // The version the site shows is the one of the program.
   define: {
-    MENISK_VERSION: JSON.stringify(
-      (await Bun.file(join(import.meta.dir, "..", "package.json")).json()).version,
-    ),
+    MENISK_VERSION: JSON.stringify(version),
   },
 });
 if (!built.success) {

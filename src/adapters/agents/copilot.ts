@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { flatShape } from "../../domain/hook-file.ts";
-import { isObject } from "../../domain/json.ts";
+import { isObject, parseJson } from "../../domain/json.ts";
 import type { Agent } from "./agent.ts";
 
 /**
@@ -38,7 +38,7 @@ export const COPILOT: Agent = {
 
 function parse(text: string): unknown {
   try {
-    return JSON.parse(text);
+    return parseJson(text);
   } catch {
     return undefined;
   }

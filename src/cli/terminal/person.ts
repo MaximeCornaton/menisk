@@ -5,18 +5,7 @@
  */
 
 import { cellsOf } from "./bar.ts";
-import {
-  type Block,
-  type Column,
-  type Doc,
-  type Fact,
-  type Inline,
-  type Mark,
-  type Row,
-  type Step,
-  type Value,
-  v,
-} from "./blocks.ts";
+import type { Block, Column, Doc, Fact, Inline, Mark, Row, Step, Value } from "./blocks.ts";
 import { type Context, NUMBERS, text } from "./values.ts";
 import { cells, head, tail } from "./width.ts";
 
@@ -99,8 +88,8 @@ export function renderPerson(doc: Doc, context: Context): string {
     const end = Math.floor(kept * TAIL);
     return head(shown, kept - end) + dots + tail(shown, end);
   };
-  /** A row shorter than its table leaves the cell blank. */
-  const valueAt = (row: Row, at: number): Value => row[at] ?? v.text("");
+  /** The value of a row under a column: a row has one under each (`b.table` sees to it), so the list holds one. */
+  const valuesAt = (row: Row, at: number): Value[] => row.slice(at, at + 1);
   const middled = (value: Value) => value.t === "command" || value.t === "path";
 
   /**
@@ -194,7 +183,8 @@ export function renderPerson(doc: Doc, context: Context): string {
         cells(column.head),
         ...siblings(one)
           .flatMap((other) => other.rows)
-          .map((row) => width(written(valueAt(row, at)))),
+          .flatMap((row) => valuesAt(row, at))
+          .map((value) => width(written(value))),
       );
     const isText = (one: Shown) => !NUMBERS.has(one.column.of);
     // A state or an id is read whole or not at all: only the other texts give way.
@@ -255,7 +245,9 @@ export function renderPerson(doc: Doc, context: Context): string {
       fit(look(value, cut(written(value), room(one), middled(value))), one);
     return [
       line(shown.map((one) => fit(dim(cut(one.column.head, room(one), false)), one))),
-      ...one.rows.map((row) => line(shown.map((one) => cell(valueAt(row, one.at), one)))),
+      ...one.rows.map((row) =>
+        line(shown.flatMap((one) => valuesAt(row, one.at).map((value) => cell(value, one)))),
+      ),
     ];
   };
 

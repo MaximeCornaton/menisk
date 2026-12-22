@@ -3,6 +3,8 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
+import { parseJson } from "../../src/domain/json.ts";
+import { stringAt } from "../support.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 import { everyClauseShape, shapeOf } from "./reasons.ts";
@@ -347,6 +349,6 @@ describe("the rules file", () => {
     rmSync(file());
     expect(await told("status")).toContain(notice);
     expect(await told("explain", "--", "true")).toContain(notice);
-    expect(JSON.parse(await told("status", "--json")).notice).toContain(notice);
+    expect(stringAt(parseJson(await told("status", "--json")), "notice")).toContain(notice);
   });
 });

@@ -3,9 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
-import type { QueueStatus } from "../../src/app/queue-status.ts";
+import { parseJson } from "../../src/domain/json.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
+import { jsonAt, jsonObjects } from "../support.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 const TERMINAL = join(import.meta.dir, "terminal.py");
@@ -35,12 +36,12 @@ const SET_BY_A_JOB = Object.fromEntries(
   ]),
 );
 
-/** How `onScreen` runs a program: the size of its terminal, its environment, how the terminal ends or stalls. */
 /** What a test gives a program it starts: the variables it sees (undefined takes one away). */
 interface Given {
   env?: Record<string, string | undefined>;
 }
 
+/** How `onScreen` runs a program: the size of its terminal, its environment, how the terminal ends or stalls. */
 interface ScreenOptions {
   rows?: number;
   columns?: number;
@@ -48,6 +49,15 @@ interface ScreenOptions {
   hangup?: boolean;
   stall?: number;
   program?: string;
+}
+
+/** What `status --json` tells that the tests read: the jobs of each lane, as the objects they are. */
+interface StatusRead {
+  lanes: {
+    lane: unknown;
+    running: Record<string, unknown>[];
+    waiting: Record<string, unknown>[];
+  }[];
 }
 
 /** A temporary home with its own queue and rules, and a repository to work in. */
@@ -167,8 +177,15 @@ export class TestMachine {
     return { output, errors, code };
   }
 
-  async status(): Promise<QueueStatus> {
-    return JSON.parse((await this.result(this.menisk("status", "--json"))).output);
+  async status(): Promise<StatusRead> {
+    const told = parseJson((await this.result(this.menisk("status", "--json"))).output);
+    return {
+      lanes: jsonObjects(jsonAt(told, "lanes")).map((lane) => ({
+        lane: lane.lane,
+        running: jsonObjects(lane.running),
+        waiting: jsonObjects(lane.waiting),
+      })),
+    };
   }
 
   /** The lines the jobs wrote in $LOG. */
