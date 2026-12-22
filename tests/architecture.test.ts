@@ -8,6 +8,23 @@ const files = filesBelow(SRC)
   .filter((name) => name.endsWith(".ts"))
   .map((name) => ({ name, source: readFileSync(join(SRC, name), "utf8") }));
 
+const TESTS = join(import.meta.dir);
+const testFiles = filesBelow(TESTS)
+  .filter((name) => name.endsWith(".ts"))
+  .map((name) => ({ name, source: readFileSync(join(TESTS, name), "utf8") }));
+
+/** Every way to ask which system or processor this is. */
+const READS_PLATFORM = new RegExp(
+  [
+    String.raw`\bprocess\s*\.\s*(?:platform|arch)\b`,
+    String.raw`\bprocess\s*\[\s*["'\x60](?:platform|arch)["'\x60]\s*\]`,
+    String.raw`\{[^}]*\b(?:platform|arch)\b[^}]*\}\s*=\s*process\b`,
+    String.raw`\bos\.(?:platform|type|release|arch)\(`,
+    String.raw`\b(?:platform|arch)\(\)`,
+    String.raw`import\s*\{[^}]*\b(?:platform|type|release|arch)\b[^}]*\}\s*from\s*["']node:os["']`,
+  ].join("|"),
+);
+
 /** What each layer may import, besides itself. The domain holds the rules and touches nothing. */
 const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
   domain: { layers: [], runtime: false },
@@ -72,16 +89,49 @@ describe("architecture", () => {
     },
   );
 
-  // One place reads which system this is, so the two choosers (`system`, `awake`) cannot disagree.
+  // One place reads which system this is, so the two choosers (`system`, `awake`) cannot disagree; the tests
+  // read it in one place too (tests/platform.ts).
   test.each(files)(
     "$name reads process.platform only in adapters/platform.ts",
     ({ name, source }) => {
       if (name === "adapters/platform.ts") return;
-      expect(
-        source.match(/\bprocess\.platform\b|\bos\.platform\(|\bplatform\(\)/)?.[0],
-      ).toBeUndefined();
+      expect(source.match(READS_PLATFORM)?.[0]).toBeUndefined();
     },
   );
+
+  test.each(testFiles)(
+    "tests/$name reads process.platform only in tests/platform.ts",
+    ({ name, source }) => {
+      if (name === "platform.ts" || name === "architecture.test.ts") return;
+      expect(source.match(READS_PLATFORM)?.[0]).toBeUndefined();
+    },
+  );
+
+  // The ways to read the system, so that none is a way round: each is a line of a fixture.
+  test.each([
+    "process.platform",
+    "process.arch",
+    'process["platform"]',
+    "const { platform } = process;",
+    "const { arch: cpu } = process;",
+    'import { platform } from "node:os";',
+    'import { type, release } from "node:os";',
+    "os.platform()",
+    "os.type()",
+    "os.release()",
+    "os.arch()",
+    "platform()",
+  ])("the guard on the system sees %s", (line) => {
+    expect(line.match(READS_PLATFORM)?.[0]).toBeDefined();
+  });
+
+  test.each([
+    "const platformName = systemName;",
+    'import { tmpdir } from "node:os";',
+    "const types = os.cpus();",
+  ])("the guard on the system leaves %s alone", (line) => {
+    expect(line.match(READS_PLATFORM)).toBeNull();
+  });
 
   // One way to read time. A duration is told by the awake clock, an instant by the calendar, and both come from one
   // reading of `clock`: no file reads either on its own, so no limit, wait or history can count a sleep by a slip.
@@ -363,6 +413,29 @@ describe("architecture", () => {
     }
   });
 
+  // The docs name what the code has: each method of the port, and each system that has a folder.
+  const ARCHITECTURE = readFileSync(join(import.meta.dir, "..", "docs", "architecture.md"), "utf8");
+  const portSource = files.find(({ name }) => name === "domain/system.ts")?.source ?? "";
+  const methodsOfPort = [
+    ...(portSource.split("export interface System {")[1] ?? "").matchAll(/^ {2}(\w+)[(:]/gm),
+  ].map((one) => one[1] ?? "");
+
+  test.each(methodsOfPort)("docs/architecture.md names the port method %s", (method) => {
+    expect(ARCHITECTURE).toContain(`\`${method}\``);
+  });
+
+  test("the port has methods, so that the test above reads something", () => {
+    expect(methodsOfPort.length).toBeGreaterThan(8);
+  });
+
+  test("the systems that docs/architecture.md names are the folders that exist", () => {
+    const onDisk = new Set(
+      files.flatMap(({ name }) => name.match(/^adapters\/(macos|linux|windows)\//)?.[1] ?? []),
+    );
+    const named = [...ARCHITECTURE.matchAll(/^- \w+ \(`adapters\/(\w+)`\)/gm)].map((one) => one[1]);
+    expect(named.sort()).toEqual([...onDisk].sort());
+  });
+
   // The machine is kept from idle sleep by one act: `menisk run` asks `System.keepAwake`, once, before it waits
   // for its turn (tests/cli/keep-awake.test.ts holds the behaviour). Only macOS holds it, with `caffeinate` for
   // idle sleep (never `-s`), and no power setting is changed.
@@ -375,10 +448,10 @@ describe("architecture", () => {
     expect(naming(/pmset|disablesleep/i)).toEqual([]);
     expect(naming(/caffeinate/)).toEqual(["adapters/macos/holder.ts"]);
     expect(naming(/systemd-inhibit/)).toEqual([]);
-    expect(naming(/\bkeepAwake\(/)).toEqual([
-      "adapters/linux/system.ts", // which does nothing
+    // The system of each platform answers it, whatever it does: that is a pattern, not a list of names.
+    const ANSWERS_IT = /^adapters\/(?:macos|linux|windows)\/system\.ts$/;
+    expect(naming(/\bkeepAwake\(/).filter((name) => !ANSWERS_IT.test(name))).toEqual([
       "adapters/processes.ts", // the facade of the adapters
-      "adapters/windows/system.ts", // which does nothing yet
       "app/run-job.ts", // the only caller
       "domain/system.ts", // the port
     ]);

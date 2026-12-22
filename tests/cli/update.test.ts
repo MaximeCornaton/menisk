@@ -23,7 +23,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { version } from "../../package.json";
-import { onWindows } from "../platform.ts";
+import { onWindows, RELEASE_SUFFIX } from "../platform.ts";
 import { minorsAfterThisOne } from "../support.ts";
 
 // menisk update on Windows comes with its installer: the program it replaces is `menisk.exe` there.
@@ -158,12 +158,7 @@ describe.skipIf(onWindows)("menisk update", () => {
   });
 
   test("a download that fails leaves the installed program untouched, and the exit code says it", async () => {
-    rmSync(
-      join(
-        release,
-        `menisk-${process.platform === "darwin" ? "darwin" : "linux"}-${process.arch === "arm64" ? "arm64" : "x64"}`,
-      ),
-    );
+    rmSync(join(release, `menisk-${RELEASE_SUFFIX}`));
     const { errors, code } = await update();
     expect(code).toBe(1);
     expect(errors).toContain("menisk install: could not download file://");

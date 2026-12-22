@@ -2,6 +2,7 @@ import { expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { onMacOs } from "../platform.ts";
 import { awakeOf } from "../support.ts";
 
 setDefaultTimeout(30_000);
@@ -20,18 +21,15 @@ test("the real clock reads the awake time, which never goes back and is less tha
   expect(awakeOf(first)).toBeLessThan(BOOT_SPAN);
 });
 
-test.skipIf(process.platform !== "darwin")(
-  "on macOS it is the uptime clock of the system",
-  async () => {
-    const { libSystem } = await import("../../src/adapters/macos/libsystem.ts");
-    const CLOCK_UPTIME_RAW = 8;
-    const before = Number(libSystem.clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e6;
-    const read = awakeOf(clock.now());
-    const after = Number(libSystem.clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e6;
-    expect(read).toBeGreaterThanOrEqual(Math.floor(before));
-    expect(read).toBeLessThanOrEqual(after);
-  },
-);
+test.skipIf(!onMacOs)("on macOS it is the uptime clock of the system", async () => {
+  const { libSystem } = await import("../../src/adapters/macos/libsystem.ts");
+  const CLOCK_UPTIME_RAW = 8;
+  const before = Number(libSystem.clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e6;
+  const read = awakeOf(clock.now());
+  const after = Number(libSystem.clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e6;
+  expect(read).toBeGreaterThanOrEqual(Math.floor(before));
+  expect(read).toBeLessThanOrEqual(after);
+});
 
 test("two processes read one awake clock: what a child reads lies between two readings of its parent", async () => {
   const script = `const { clock } = await import(${JSON.stringify(CLOCK)}); console.log(JSON.stringify(clock.now().awake));`;

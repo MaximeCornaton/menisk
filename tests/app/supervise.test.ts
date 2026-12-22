@@ -43,8 +43,9 @@ test.each([
   const ended = jsonAt(told, 1);
   if (typeof pid !== "number") throw new Error("the wrapper did not tell the pid");
   expect(ended).toBe(end);
-  // On macOS and Linux the command outlives a wrapper that could not stop it. On Windows it ends
-  // with the wrapper: the system there closes what a process started when the process ends.
+  // On macOS and Linux the command outlives a wrapper that could not stop it. On Windows it ends with the
+  // wrapper: the runtime puts what it starts in a job object that kills on close, and that holds for the
+  // direct child only. What the command starts in turn is not reached (stage 2 of the Windows plan: job objects).
   const lives = startTimes([pid]).has(pid);
   expect(lives).toBe(!onWindows);
   if (lives) process.kill(pid, "SIGKILL");

@@ -5,13 +5,12 @@ import { holdAwake, startHolder } from "../../src/adapters/macos/holder.ts";
 import { identityOf, membersOf, processes, startTimes } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { heldBy } from "../../src/domain/processes.ts";
+import { onMacOs } from "../platform.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
 setDefaultTimeout(60_000);
 
-/** Only macOS holds the machine awake: the other systems do nothing, and have nothing to see. */
-const ON_MACOS = process.platform === "darwin";
 /** Longer than a run of `true` takes on a busy machine; a run that never ends is a hang, not a slow run. */
 const EXIT_BOUND_MS = 15_000;
 /** What a start that must not happen is given to show itself: the wrapper has ended long before. */
@@ -98,7 +97,8 @@ describe("a holder that cannot start", () => {
   });
 });
 
-describe.skipIf(!ON_MACOS)("the holder of a run", () => {
+// Only macOS holds the machine awake: the other systems do nothing, and have nothing to see.
+describe.skipIf(!onMacOs)("the holder of a run", () => {
   test("a run ends by itself, and no holder is left behind it", async () => {
     const wrapper = machine.menisk("run", "--", "true");
     const bound = Bun.sleep(EXIT_BOUND_MS).then(() => "hung");

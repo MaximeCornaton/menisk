@@ -13,7 +13,7 @@ export interface BelowScreen {
   started(pid: number): void;
 }
 
-/** Everything Menisk asks of the system it runs on, answered by macOS and by Linux alike. */
+/** Everything Menisk asks of the system it runs on, answered by macOS, Linux and Windows alike. */
 export interface System {
   /** Every process that lives. Throws `NoAnswer` when the system does not list them. */
   pids(): readonly number[];
@@ -35,9 +35,7 @@ export interface System {
   belowScreen: BelowScreen;
   /**
    * Keeps the machine from sleeping for being idle until this process ends, and only that: the lid, a low battery
-   * and the heat still put it to sleep. Does nothing where the system has no tool for it: Linux, and Windows until
-   * the containers stage, which holds `SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)` in the wrapper
-   * itself, for as long as it lives.
+   * and the heat still put it to sleep. Does nothing where the system has no tool for it: Linux and Windows.
    */
   keepAwake(pid: number): void;
 }

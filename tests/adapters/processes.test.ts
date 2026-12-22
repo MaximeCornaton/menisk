@@ -19,7 +19,7 @@ import { supervise } from "../../src/app/supervise.ts";
 import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { SH } from "../children.ts";
-import { onWindows } from "../platform.ts";
+import { onMacOs, onWindows } from "../platform.ts";
 import { until } from "../until.ts";
 
 setDefaultTimeout(30_000);
@@ -75,7 +75,7 @@ posixDescribe("what the system tells is what ps tells", () => {
       lasting.map((pid) => ({ pid, parent: byPid.get(pid)?.parent })),
     );
     // Linux counts a start in ticks of its boot, which ps turns into a date: only macOS gives one.
-    if (process.platform !== "darwin") return;
+    if (!onMacOs) return;
     const mine = lasting.filter((pid) => byPid.get(pid)?.user === process.getuid?.());
     expect(mine.map((pid) => ({ pid, start: Math.floor(Number(born.get(pid)) / 1e6) }))).toEqual(
       mine.map((pid) => ({ pid, start: byPid.get(pid)?.start ?? 0 })),

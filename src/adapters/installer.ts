@@ -6,8 +6,7 @@ import { ReleaseError } from "./release.ts";
 /**
  * The one installer of this system, which is also what a stranger runs the first time. Menisk downloads,
  * checks and places nothing itself: it hands the script of the latest release to the shell and lets
- * its output through. Another system (Windows, with its own script) adds its entry here, chosen by
- * the platform, and nowhere else.
+ * its output through. Another system adds its entry here, chosen by the platform, and nowhere else.
  */
 export interface Installer {
   /** The file of a release that holds it. */

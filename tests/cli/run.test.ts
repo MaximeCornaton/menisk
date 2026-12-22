@@ -83,8 +83,9 @@ describe("what stops a job", () => {
     expect(errors).toContain("stopped after 0min");
   });
 
-  // Windows gives a process no TERM to answer and keeps no container yet: a wrapper that is ended leaves its tree.
-  test.skipIf(onWindows)("stopping the wrapper stops the whole tree", async () => {
+  // Known to fail on Windows: no job object holds the tree yet (stage 2 of the Windows plan), so what the
+  // command started outlives a wrapper that is ended. It is run there, and must fail until that is built.
+  test.failingIf(onWindows)("stopping the wrapper stops the whole tree", async () => {
     const script = "sleep 60 & echo $! >> $LOG; sh -c 'echo $$ >> $LOG; sleep 60; true' & wait";
     const wrapper = machine.menisk("run", ...sh(script));
     const pids = await until(() => machine.logged().length === 2 && machine.logged().map(Number));

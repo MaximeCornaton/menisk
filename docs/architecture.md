@@ -12,12 +12,12 @@ Menisk fills one machine to its limit, never over it, and shows where your token
 | Folder         | Holds                                                                                                                                                                                                                  | May import       |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | `src/domain`   | The rules: prices, cache rebuilds, usage; what a command is, the order of the queue, who may start. Pure functions, no file, no clock.                                                                                 | nothing          |
-| `src/adapters` | The outside world, one file each: Claude Code transcripts, the SQLite databases, processes, the machine, git, the rules file. Beside them, `macos/` and `linux/` hold the two ways to answer what the system is asked. | domain           |
+| `src/adapters` | The outside world, one file each: Claude Code transcripts, the SQLite databases, processes, the machine, git, the rules file. Beside them, `macos/`, `linux/` and `windows/` hold the three ways to answer what the system is asked. | domain           |
 | `src/app`      | One file per use case.                                                                                                                                                                                                 | domain, adapters |
 | `src/cli`      | Arguments in, text out.                                                                                                                                                                                                | all of them      |
 
 > [!IMPORTANT]
-> `tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`.
+> `tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` and `adapters/awake.ts` reach into `macos/`, `linux/` and `windows/`, and that only `adapters/platform.ts` (and `tests/platform.ts`, for the tests) asks which system this is.
 
 Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their
 own rules.
@@ -161,12 +161,13 @@ A command goes through six steps. The rest of this section is the detail of each
   test runners and linters, which start one per core by default. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
   `package.json` (the release workflow runs the same one); see Install.
 
-### Two systems, one port
+### Three systems, one port
 
-The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container). Everything it
-asks of the system is the port `System` of `src/domain/system.ts`: every pid, and for a pid its parent, its start,
-its program and its memory; for the machine its memory, its physical cores and its memory pressure; for a run, to
-keep the machine awake (`keepAwake`). Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
+The program runs on macOS, on Linux (x64 and arm64: a real machine, a virtual one, a container) and on Windows (x64).
+Everything it asks of the system is the port `System` of `src/domain/system.ts`, and every method of it is named
+here: `pids`, `parentOf`, `startOf`, `pathOf` and `memoryOf` for the processes; `hardware` and `pressure` for the
+machine; `containers` (undefined where a system has none), `belowScreen` (how a command is started below the screen
+in priority) and `keepAwake` for a run. Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
 - macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. The adapter also starts `caffeinate -i -w <pid>`
   for each `menisk run`, once, before it waits for its turn: the Mac does not sleep for being idle until the run ends.
@@ -195,8 +196,32 @@ keep the machine awake (`keepAwake`). Nothing else differs: the rules of `src/do
     the 2 seconds a waiting job asks again); and what is left, of the machine (`MemAvailable`) and of every
     cgroup with a limit (limit - `memory.current` + `inactive_file`, which the kernel drops first): warning under
     a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
-  - `nice -n 10`, found in the path (without one, the command runs at its own priority), and the signals
-    (`TERM`, then `KILL`) are the same on both: they need no port.
+  - `nice -n 10`, found in the path (without one, the command runs at its own priority), is `belowScreen`, shared
+    with macOS (`adapters/posix/priority.ts`); the signals (`TERM`, then `KILL`) are the same on both.
+- Windows (`adapters/windows`): `bun:ffi` calls of `kernel32` and `ntdll`. `parse.ts` is pure and tested on the bytes
+  of the structures as Microsoft Learn lays them out (`tests/adapters/windows-parse.test.ts`); `win32.ts` makes the
+  calls; `machine.ts` answers the machine; `system.ts` is only the table of references.
+  - Every look at the processes is one snapshot (`NtQuerySystemInformation`, `SystemProcessInformation`), which needs
+    no access right: it gives each live process its pid, its parent, its start and its private bytes at one instant,
+    and is shared by the reads of one synchronous turn. So no handle is opened to read a process, a process that
+    cannot be opened (an elevated one) is read like any other, and no start is "unreadable". Only the program of a
+    process (`pathOf`) opens it, and answers an empty path when Windows refuses. `ntdll` is the one undocumented
+    layer: Microsoft says it may change, so the layout is read by `parse.ts` and checked on a real Windows by the CI.
+  - A process is its pid and its creation time (a FILETIME). A parent that was created after the child it names is a
+    pid given again, and is no parent.
+  - Memory is the private bytes of the process (its commit charge, in RAM or in the pagefile): macOS counts the
+    footprint, Linux `Pss`, and this is the nearest that Windows tells without a handle. A process that has ended
+    needs nothing.
+  - Pressure is the worst of two rooms: the physical memory that is left, and the room that is left of the commit
+    limit of the system (`CommitLimit`, as it is now: the pagefile may grow, and the room is judged without counting on
+    it). Under a tenth is a warning, under a twentieth is critical, as on Linux (`domain/room.ts`).
+  - There is no container yet: `System.containers` is undefined, so a job is started and reached as before containers,
+    and what it started in turn is not held (job objects are the next stage). The runtime kills the command itself when
+    the wrapper ends, and only it. A stop is a `TerminateProcess` (there is no TERM to answer and no console to send a
+    control event to), then the grace ends at once when nothing is left.
+  - The priority is lowered once the command has started (`os.setPriority`), where POSIX starts it with `nice`: the
+    same number (`BELOW_SCREEN`) is asked of both.
+  - Nothing keeps the machine awake yet: `keepAwake` does nothing (`SetThreadExecutionState` is the plan, in the wrapper).
 - The cost of one reading of `smaps_rollup`, measured by `tests/adapters/linux-live.test.ts` on the machines of GitHub:
   0.4 to 1.6 ms for a small process, 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, because the kernel walks its
   page tables. A tree of large processes can then take more than the 250 ms between two readings. Should it show,
@@ -386,10 +411,10 @@ of `System`).
 - The terminal path is unchanged: a wrapper with a controlling terminal (opening `/dev/tty` works) keeps
   the way of v0.2.0, where the terminal itself gives Ctrl-C, Ctrl-Z and the input to the command. A nested job
   (decided on the turn outcome "inside") never makes a container.
-- The seams for Windows: the port gives facts (a terminal, a container created, the members, their memory, the
+- The seams for containers: the port gives facts (a terminal, a container created, the members, their memory, the
   identity of the command) and the application decides. `Containers.enter` is the first step of `menisk run`,
-  before anything is started (`knownCommand` runs `git`): nothing on macOS and Linux, the join of the job on
-  Windows. `tests/architecture.test.ts` checks the order in `app/run-job.ts`.
+  before anything is started (`knownCommand` runs `git`): nothing on macOS and Linux, and a system without
+  containers (Windows for now) has none to enter. `tests/architecture.test.ts` checks the order in `app/run-job.ts`.
 - The guard does not hold the job's output and errors before it has proved the protocol: it is started through
   `sh -c 'exec ... 4>&1 5>&2 >/dev/null 2>&1'`, so an older menisk that does not know `__guard` prints its help
   into /dev/null, and the guard gives fds 4 and 5 to the command.
