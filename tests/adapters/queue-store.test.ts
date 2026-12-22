@@ -203,18 +203,22 @@ describe("the runs of commands of one kind", () => {
     rmSync(folder, { recursive: true });
   });
 
-  test("only the upgrade step adds the column: the schema alone is the one of main", () => {
+  test("only an upgrade step adds a column: every table the first schema made keeps its columns", () => {
     const columns = (schema: Schema) => {
       const db = emptyDatabase(schema);
       const names = db
-        .query<{ name: string }, []>("select name from pragma_table_info('run')")
+        .query<{ table: string; column: string }, []>(
+          `select m.name as "table", c.name as "column" from sqlite_master m, pragma_table_info(m.name) c
+           where m.type = 'table' order by m.name, c.cid`,
+        )
         .all();
       db.close();
       return names;
     };
-    expect(columns({ create: QUEUE_SCHEMA.create, steps: [] })).toEqual(
-      columns({ create: SCHEMA_V1, steps: [] }),
-    );
+    const first = columns({ create: SCHEMA_V1, steps: [] });
+    const firstTables = new Set(first.map(({ table }) => table));
+    const now = columns({ create: QUEUE_SCHEMA.create, steps: [] });
+    expect(now.filter(({ table }) => firstTables.has(table))).toEqual(first);
   });
 
   test("a queue that stands in for none still answers, with the kind", () => {
