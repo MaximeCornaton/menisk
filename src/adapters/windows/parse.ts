@@ -1,14 +1,30 @@
 import type { Room } from "../../domain/room.ts";
 
 /** What the Win32 calls write, read as the 64-bit layouts Microsoft Learn documents. Pure: tested on recorded bytes. */
-const LITTLE_ENDIAN = true;
+export const LITTLE_ENDIAN = true;
 const viewOf = (bytes: Uint8Array) =>
   new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-/** `PROCESS_BASIC_INFORMATION` (winternl.h): `InheritedFromUniqueProcessId` follows five 8-byte fields. */
-export const BASIC_INFORMATION = { size: 48, parent: 40 };
-/** `PROCESS_MEMORY_COUNTERS_EX` (psapi.h): `cb` first, `PrivateUsage` last. */
-export const MEMORY_COUNTERS = { size: 80, privateUsage: 72 };
+/** `SYSTEM_PROCESS_INFORMATION` (winternl.h, 64-bit): where each field of one process starts. */
+export const PROCESS_RECORD = {
+  next: 0,
+  threads: 4,
+  created: 32,
+  pid: 80,
+  parent: 88,
+  privateBytes: 200,
+  /** The record ends here: a shorter one is not a process. */
+  size: 208,
+};
+/** What the snapshot says of one process. */
+export type ProcessRecord = {
+  pid: number;
+  parent: number;
+  born: bigint;
+  privateBytes: number;
+  threads: number;
+};
+
 /** `PERFORMANCE_INFORMATION` (psapi.h). The counts are in pages. */
 export const PERFORMANCE = {
   size: 104,
@@ -22,30 +38,36 @@ export const PERFORMANCE = {
 export const RELATION_PROCESSOR_CORE = 0;
 const RECORD_HEAD = { relationship: 0, size: 4, length: 8 };
 
-/** WaitForSingleObject on a process: signaled once it has ended, even while handles keep its object. */
-const WAIT_OBJECT_0 = 0;
-export const hasEnded = (waited: number): boolean => waited === WAIT_OBJECT_0;
+const LOW_32_BITS = 0xffffffffn;
 
-/** The array of `K32EnumProcesses`: a DWORD per process, `used` bytes of it written. */
-export function pidsOf(bytes: Uint8Array, used: number): number[] {
+/** `STATUS_INFO_LENGTH_MISMATCH`: the buffer was too small for the snapshot. */
+export const STATUS_INFO_LENGTH_MISMATCH = 0xc0000004;
+/** An NTSTATUS comes back as a signed 32-bit number: its unsigned form is the one Microsoft writes. */
+export const statusOf = (returned: number): number => returned >>> 0;
+
+/**
+ * The records of a `SystemProcessInformation` snapshot, chained by `NextEntryOffset` (0 on the last).
+ * A process that has ended and is still held by a handle stays in the list with no thread: it is not one.
+ */
+export function processesOf(bytes: Uint8Array): ProcessRecord[] {
   const view = viewOf(bytes);
-  return Array.from({ length: Math.floor(used / 4) }, (_, n) =>
-    view.getUint32(n * 4, LITTLE_ENDIAN),
-  );
-}
-
-/** A list that fills its buffer may have lost its end. */
-export const mayBeCut = (used: number, size: number): boolean => used >= size;
-
-/** The creation time of `GetProcessTimes`: the first FILETIME, 100 ns since 1601. */
-export function creationOf(time: Uint8Array): bigint {
-  return viewOf(time).getBigUint64(0, LITTLE_ENDIAN);
-}
-
-export function parentFrom(information: Uint8Array): number {
-  return Number(
-    viewOf(information).getBigUint64(BASIC_INFORMATION.parent, LITTLE_ENDIAN) & 0xffffffffn,
-  );
+  const records: ProcessRecord[] = [];
+  for (let at = 0; at + PROCESS_RECORD.size <= bytes.length; ) {
+    const threads = view.getUint32(at + PROCESS_RECORD.threads, LITTLE_ENDIAN);
+    const field = (offset: number) => view.getBigUint64(at + offset, LITTLE_ENDIAN);
+    if (threads > 0)
+      records.push({
+        pid: Number(field(PROCESS_RECORD.pid) & LOW_32_BITS),
+        parent: Number(field(PROCESS_RECORD.parent) & LOW_32_BITS),
+        born: field(PROCESS_RECORD.created),
+        privateBytes: Number(field(PROCESS_RECORD.privateBytes)),
+        threads,
+      });
+    const next = view.getUint32(at + PROCESS_RECORD.next, LITTLE_ENDIAN);
+    if (next === 0) break;
+    at += next;
+  }
+  return records;
 }
 
 /**
@@ -59,18 +81,6 @@ export function parentIfOlder(
   born: bigint,
 ): number {
   return parentBorn !== undefined && parentBorn <= born ? parent : 0;
-}
-
-/** `OpenProcess` fails with this when the process exists and is not ours to open (an elevated one). */
-const ERROR_ACCESS_DENIED = 5;
-
-/** Why `OpenProcess` gave no handle (`GetLastError`): only "no such process" means it has ended. */
-export const whyNoHandle = (error: number): "denied" | "gone" =>
-  error === ERROR_ACCESS_DENIED ? "denied" : "gone";
-
-/** Private bytes: the commit charge of the process, in RAM or in the pagefile. */
-export function privateBytes(counters: Uint8Array): number {
-  return Number(viewOf(counters).getBigUint64(MEMORY_COUNTERS.privateUsage, LITTLE_ENDIAN));
 }
 
 /** How many cores: one record of `RelationProcessorCore` for each, in every processor group. */

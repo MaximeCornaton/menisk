@@ -1,23 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import { CLAUDE_CODE } from "../../src/adapters/agents/claude.ts";
 import {
-  BASIC_INFORMATION,
   coresOf,
-  creationOf,
-  hasEnded,
-  MEMORY_COUNTERS,
   machineOf,
-  mayBeCut,
   PERFORMANCE,
-  parentFrom,
+  PROCESS_RECORD,
+  type ProcessRecord,
   parentIfOlder,
-  pidsOf,
-  privateBytes,
+  processesOf,
   programName,
-  whyNoHandle,
+  STATUS_INFO_LENGTH_MISMATCH,
+  statusOf,
 } from "../../src/adapters/windows/parse.ts";
 import { pressureOfRoom, worstOf } from "../../src/domain/room.ts";
 import { sessionOf } from "../../src/domain/session.ts";
+import { onWindows } from "../platform.ts";
 
 // No Windows ran these: the bytes are laid out as the 64-bit structures of Microsoft Learn say.
 const bytes = (size: number, write: (view: DataView) => void) => {
@@ -26,36 +23,76 @@ const bytes = (size: number, write: (view: DataView) => void) => {
   return array;
 };
 
-describe("the list of processes", () => {
-  test("a DWORD each, only what was written", () => {
-    const list = new Uint32Array([0, 4, 812, 9999, 7777]);
-    expect(pidsOf(new Uint8Array(list.buffer), 16)).toEqual([0, 4, 812, 9999]);
+/** One record of the snapshot, written where Microsoft Learn puts each field. */
+const record = (
+  { pid, parent, born, privateBytes, threads }: ProcessRecord,
+  next: number,
+): Uint8Array =>
+  bytes(PROCESS_RECORD.size, (view) => {
+    view.setUint32(PROCESS_RECORD.next, next, true);
+    view.setUint32(PROCESS_RECORD.threads, threads, true);
+    view.setBigUint64(PROCESS_RECORD.created, born, true);
+    view.setBigUint64(PROCESS_RECORD.pid, BigInt(pid), true);
+    view.setBigUint64(PROCESS_RECORD.parent, BigInt(parent), true);
+    view.setBigUint64(PROCESS_RECORD.privateBytes, BigInt(privateBytes), true);
   });
-
-  test("a list that fills its buffer may be cut: ask again with more room", () => {
-    expect(mayBeCut(4096, 4096)).toBe(true);
-    expect(mayBeCut(4092, 4096)).toBe(false);
-  });
+const entry = (pid: number, parent: number, threads = 1): ProcessRecord => ({
+  pid,
+  parent,
+  born: 133_500_000_000_000_000n + BigInt(pid),
+  privateBytes: pid * 1000,
+  threads,
 });
+const snapshotOf = (...processes: ProcessRecord[]) =>
+  new Uint8Array(
+    Buffer.concat(
+      processes.map((each, n) =>
+        record(each, n === processes.length - 1 ? 0 : PROCESS_RECORD.size),
+      ),
+    ),
+  );
 
-describe("a process that ended", () => {
-  test("only a signaled process object has ended: a timeout is a process that lives", () => {
-    expect(hasEnded(0x00000000)).toBe(true);
-    expect(hasEnded(0x00000102)).toBe(false);
-    expect(hasEnded(0xffffffff)).toBe(false);
+describe("the snapshot of the processes", () => {
+  test("names each process with its parent, its start and its private bytes", () => {
+    expect(processesOf(snapshotOf(entry(4, 0), entry(812, 4)))).toEqual([
+      entry(4, 0),
+      entry(812, 4),
+    ]);
+  });
+
+  test("a process with no thread has ended and is only held by a handle: it is not listed", () => {
+    expect(processesOf(snapshotOf(entry(4, 0), entry(812, 4, 0), entry(9, 4)))).toEqual([
+      entry(4, 0),
+      entry(9, 4),
+    ]);
+  });
+
+  test("follows NextEntryOffset, whatever the size between two records", () => {
+    const first = record(entry(4, 0), PROCESS_RECORD.size + 24);
+    const second = record(entry(8, 4), 0);
+    const gap = new Uint8Array(24);
+    expect(
+      processesOf(new Uint8Array(Buffer.concat([first, gap, second]))).map(({ pid }) => pid),
+    ).toEqual([4, 8]);
+  });
+
+  test("a pid is read on its low 32 bits: the field is a pointer-sized HANDLE", () => {
+    const high = record({ ...entry(7, 4), pid: 7 }, 0);
+    new DataView(high.buffer).setBigUint64(PROCESS_RECORD.pid, (1n << 40n) | 7n, true);
+    expect(processesOf(high).map(({ pid }) => pid)).toEqual([7]);
+  });
+
+  test("a buffer shorter than one record holds no process", () => {
+    expect(processesOf(new Uint8Array(PROCESS_RECORD.size - 1))).toEqual([]);
+  });
+
+  test("a status is read as the unsigned number Microsoft writes", () => {
+    expect(statusOf(-1073741820)).toBe(STATUS_INFO_LENGTH_MISMATCH);
+    expect(statusOf(0)).toBe(0);
   });
 });
 
 describe("the parent of a process", () => {
-  const information = bytes(BASIC_INFORMATION.size, (view) => {
-    view.setBigUint64(32, 5120n, true); // UniqueProcessId
-    view.setBigUint64(BASIC_INFORMATION.parent, 4242n, true);
-  });
-
-  test("is InheritedFromUniqueProcessId, not the pid itself", () => {
-    expect(parentFrom(information)).toBe(4242);
-  });
-
   test("is the parent only if it was created before the child, or in the same tick", () => {
     expect(parentIfOlder(4242, 100n, 200n)).toBe(4242);
     expect(parentIfOlder(4242, 200n, 200n)).toBe(4242);
@@ -67,22 +104,6 @@ describe("the parent of a process", () => {
 
   test("a parent that cannot be told is no parent: it is never taken for one to stop", () => {
     expect(parentIfOlder(4242, undefined, 200n)).toBe(0);
-  });
-});
-
-test("the start is the creation FILETIME, first of the four times", () => {
-  const time = bytes(8, (view) => view.setBigUint64(0, 133_500_000_000_000_000n, true));
-  expect(creationOf(time).toString()).toBe("133500000000000000");
-});
-
-describe("the memory of a process", () => {
-  test("is its private bytes: not the working set, which leaves out what was paged out", () => {
-    const counters = bytes(MEMORY_COUNTERS.size, (view) => {
-      view.setBigUint64(16, 111n, true); // WorkingSetSize
-      view.setBigUint64(56, 222n, true); // PagefileUsage
-      view.setBigUint64(MEMORY_COUNTERS.privateUsage, 4_000_000_000n, true);
-    });
-    expect(privateBytes(counters)).toBe(4_000_000_000);
   });
 });
 
@@ -164,16 +185,16 @@ describe("the name of a program", () => {
 });
 
 describe("a process that Windows will not open", () => {
-  test("lives: only ERROR_INVALID_PARAMETER (no such pid) and the like mean it has ended", () => {
-    expect(whyNoHandle(5)).toBe("denied");
-    expect(whyNoHandle(87)).toBe("gone");
-    expect(whyNoHandle(0)).toBe("gone");
-  });
-
-  // The System process (pid 4) cannot be opened by a user: it lives, so the place of its like is never freed.
-  test.skipIf(process.platform !== "win32")("is told from a pid that nobody has", async () => {
-    const { system } = await import("../../src/adapters/system.ts");
-    expect(system.startOf(4)).toBeDefined();
-    expect(system.startOf(2 ** 22 - 4)).toBeUndefined();
-  });
+  // The System process (pid 4) cannot be opened by a user, and the snapshot reads it all the same.
+  test.skipIf(!onWindows)(
+    "is read from the snapshot, and a pid that nobody has is not",
+    async () => {
+      const { system } = await import("../../src/adapters/system.ts");
+      expect(system.startOf(4)).toBeDefined();
+      expect(system.startOf(2 ** 22 - 4)).toBeUndefined();
+      expect(system.pids()).toContain(process.pid);
+      expect(system.parentOf(process.pid)).toBeGreaterThan(0);
+      expect(system.memoryOf(process.pid)).toBeGreaterThan(0);
+    },
+  );
 });

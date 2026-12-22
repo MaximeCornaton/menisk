@@ -8,19 +8,13 @@ import {
   allPids,
   coreRecords,
   creationTimeOf,
-  isDenied,
   parentOf,
   pathOf,
   performance,
   privateBytesOf,
 } from "./win32.ts";
 
-/** Stands for the start of a process that lives and is not ours to open: it names it as long as it lives. */
-const DENIED = "denied";
-
-// A process that Windows will not open (an elevated command) lives: read as ended, its place would be freed.
-const startOf = (pid: number) =>
-  creationTimeOf(pid)?.toString() ?? (isDenied(pid) ? DENIED : undefined);
+const startOf = (pid: number) => creationTimeOf(pid)?.toString();
 
 export const windows: System = {
   pids: allPids,

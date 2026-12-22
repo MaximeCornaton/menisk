@@ -1,156 +1,100 @@
 import { dlopen, FFIType } from "bun:ffi";
 import { NoAnswer } from "../no-answer.ts";
 import {
-  BASIC_INFORMATION,
-  creationOf,
-  hasEnded,
-  MEMORY_COUNTERS,
-  mayBeCut,
   PERFORMANCE,
-  parentFrom,
+  type ProcessRecord,
   parentIfOlder,
-  pidsOf,
-  privateBytes,
+  processesOf,
   RELATION_PROCESSOR_CORE,
-  whyNoHandle,
+  STATUS_INFO_LENGTH_MISMATCH,
+  statusOf,
 } from "./parse.ts";
 
 const { i32, u32, u64, ptr } = FFIType;
 // A HANDLE is not an address: u64, never ptr (Bun's FFI documentation).
 const { symbols: kernel32 } = dlopen("kernel32.dll", {
-  K32EnumProcesses: { args: [ptr, u32, ptr], returns: i32 },
   OpenProcess: { args: [u32, i32, u32], returns: u64 },
   CloseHandle: { args: [u64], returns: i32 },
-  WaitForSingleObject: { args: [u64, u32], returns: u32 },
-  GetProcessTimes: { args: [u64, ptr, ptr, ptr, ptr], returns: i32 },
   QueryFullProcessImageNameW: { args: [u64, u32, ptr, ptr], returns: i32 },
-  K32GetProcessMemoryInfo: { args: [u64, ptr, u32], returns: i32 },
   K32GetPerformanceInfo: { args: [ptr, u32], returns: i32 },
   GetLogicalProcessorInformationEx: { args: [u32, ptr, ptr], returns: i32 },
-  GetLastError: { args: [], returns: u32 },
 });
 // Undocumented for the future (Microsoft says it may be altered): see docs/architecture.md.
 const { symbols: ntdll } = dlopen("ntdll.dll", {
-  NtQueryInformationProcess: { args: [u64, i32, ptr, u32, ptr], returns: i32 },
+  NtQuerySystemInformation: { args: [i32, ptr, u32, ptr], returns: i32 },
 });
 
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
-/** WaitForSingleObject needs it on the handle. */
-const SYNCHRONIZE = 0x100000;
-const PROCESS_BASIC_INFORMATION_CLASS = 0;
+const SYSTEM_PROCESS_INFORMATION = 5;
 const LONGEST_PATH = 4096;
-const FIRST_LIST = 1024;
+/** 1 MiB holds a few thousand processes: one call is usual. */
+const FIRST_SNAPSHOT = 1024 * 1024;
+const SNAPSHOT_MARGIN = 64 * 1024;
+/** The list can grow between two reads, so a read is tried again, but not for ever. */
+const MAX_SNAPSHOT_TRIES = 5;
 
-/** What `OpenProcess` made of a pid: a handle, a process that is not ours to open, or no process. */
-type Opened = { handle: bigint } | "denied" | "gone";
-
-function open(pid: number): Opened {
-  if (pid <= 0) return "gone";
-  const handle = BigInt(
-    kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, pid),
-  );
-  if (handle !== 0n) return { handle };
-  // A process we may not open (elevated, another session) lives: only "no such process" means gone.
-  return whyNoHandle(kernel32.GetLastError());
-}
-
-/** Runs `use` on a process that lives and that this user may query; undefined for any other. */
-function withLive<T>(pid: number, use: (handle: bigint) => T): T | undefined {
-  const opened = open(pid);
-  if (opened === "denied" || opened === "gone") return undefined;
+/** The file of its program, empty when Windows does not tell or the process is not ours to open. */
+export function pathOf(pid: number): string {
+  if (pid <= 0) return "";
+  const handle = BigInt(kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid));
+  if (handle === 0n) return "";
   try {
-    return hasEnded(kernel32.WaitForSingleObject(opened.handle, 0))
-      ? undefined
-      : use(opened.handle);
+    const path = new Uint16Array(LONGEST_PATH);
+    const length = new Uint32Array([path.length]);
+    if (kernel32.QueryFullProcessImageNameW(handle, 0, path, length) === 0) return "";
+    return new TextDecoder("utf-16le").decode(path.subarray(0, length[0]));
   } finally {
-    kernel32.CloseHandle(opened.handle);
+    kernel32.CloseHandle(handle);
   }
 }
 
-/** True for a process that exists and cannot be opened: it lives, and nothing more of it can be read. */
-export const isDenied = (pid: number): boolean => open(pid) === "denied";
-
-/** The pid of every process, those that ended and still have a handle open included. */
-export function allPids(): number[] {
-  for (let size = FIRST_LIST; ; size *= 2) {
-    const pids = new Uint32Array(size);
-    const used = new Uint32Array(1);
-    if (kernel32.K32EnumProcesses(pids, pids.byteLength, used) === 0)
-      throw new NoAnswer("Windows does not list the processes");
-    // Twice what there is now would not fit: ask again with more room.
-    if (!mayBeCut(used[0] ?? 0, pids.byteLength))
-      return pidsOf(new Uint8Array(pids.buffer), used[0] ?? 0);
-  }
-}
-
-const newFiletime = () => new Uint8Array(8);
-
-/** Creation time of an open process as FILETIME, undefined when Windows does not tell. */
-function creationOfHandle(handle: bigint): bigint | undefined {
-  const [creation, exit, kernel, user] = [
-    newFiletime(),
-    newFiletime(),
-    newFiletime(),
-    newFiletime(),
-  ];
-  return kernel32.GetProcessTimes(handle, creation, exit, kernel, user) === 0
-    ? undefined
-    : creationOf(creation);
-}
-
-/** Creation time as FILETIME, undefined for a process that has ended or is not ours to open. */
-export function creationTimeOf(pid: number): bigint | undefined {
-  return withLive(pid, creationOfHandle);
-}
-
-/** The parent a process names, whether it lives or not, with the time the process was created. One handle serves both. */
-function namedParentOf(pid: number): { parent: number; born: bigint } | undefined {
-  return withLive(pid, (handle) => {
-    const born = creationOfHandle(handle);
-    const information = new Uint8Array(BASIC_INFORMATION.size);
-    const read = ntdll.NtQueryInformationProcess(
-      handle,
-      PROCESS_BASIC_INFORMATION_CLASS,
-      information,
-      information.length,
-      null,
+/** Reads every process at once, with the buffer that fits it. */
+function readSnapshot(): Map<number, ProcessRecord> {
+  let size = FIRST_SNAPSHOT;
+  for (let tries = 0; tries < MAX_SNAPSHOT_TRIES; tries++) {
+    const bytes = new Uint8Array(size);
+    const needed = new Uint32Array(1);
+    const status = statusOf(
+      ntdll.NtQuerySystemInformation(SYSTEM_PROCESS_INFORMATION, bytes, bytes.length, needed),
     );
-    return born === undefined || read < 0 ? undefined : { parent: parentFrom(information), born };
-  });
+    if (status === 0) return new Map(processesOf(bytes).map((record) => [record.pid, record]));
+    if (status !== STATUS_INFO_LENGTH_MISMATCH) break;
+    // The list grew while it was read: ask again with room for what Windows now says, and a margin.
+    size = (needed[0] ?? size) + SNAPSHOT_MARGIN;
+  }
+  throw new NoAnswer("Windows does not list the processes");
 }
+
+let snapshotOfThisTurn: Map<number, ProcessRecord> | undefined;
+
+/**
+ * Every process that lives, read once for the whole synchronous turn: a pid, its parent, its start and its
+ * memory are all asked of the same instant, and the next turn reads again.
+ */
+function snapshot(): Map<number, ProcessRecord> {
+  if (snapshotOfThisTurn === undefined) {
+    snapshotOfThisTurn = readSnapshot();
+    queueMicrotask(() => {
+      snapshotOfThisTurn = undefined;
+    });
+  }
+  return snapshotOfThisTurn;
+}
+
+export const allPids = (): number[] => [...snapshot().keys()];
+
+/** The start of a process as FILETIME, undefined for one that has ended. */
+export const creationTimeOf = (pid: number): bigint | undefined => snapshot().get(pid)?.born;
 
 /** Undefined for a process that has ended; 0 when the parent it names cannot be vouched for. */
 export function parentOf(pid: number): number | undefined {
-  const named = namedParentOf(pid);
-  if (named === undefined) return undefined;
-  return parentIfOlder(named.parent, creationTimeOf(named.parent), named.born);
+  const record = snapshot().get(pid);
+  if (record === undefined) return undefined;
+  return parentIfOlder(record.parent, snapshot().get(record.parent)?.born, record.born);
 }
 
-/** The file of its program, empty when Windows does not tell. */
-export function pathOf(pid: number): string {
-  return (
-    withLive(pid, (handle) => {
-      const path = new Uint16Array(LONGEST_PATH);
-      const length = new Uint32Array([path.length]);
-      if (kernel32.QueryFullProcessImageNameW(handle, 0, path, length) === 0) return "";
-      return new TextDecoder("utf-16le").decode(path.subarray(0, length[0]));
-    }) ?? ""
-  );
-}
-
-/** Bytes of private memory committed by the process of this handle; 0 when Windows does not tell. */
-function privateBytesOfHandle(handle: bigint): number {
-  const counters = new Uint8Array(MEMORY_COUNTERS.size);
-  new DataView(counters.buffer).setUint32(0, counters.length, true);
-  return kernel32.K32GetProcessMemoryInfo(handle, counters, counters.length) === 0
-    ? 0
-    : privateBytes(counters);
-}
-
-/** Bytes of private memory committed; 0 for a process that has ended, which needs nothing. */
-export function privateBytesOf(pid: number): number {
-  return withLive(pid, privateBytesOfHandle) ?? 0;
-}
+/** Bytes of private memory committed (the commit charge); 0 for a process that has ended, which needs nothing. */
+export const privateBytesOf = (pid: number): number => snapshot().get(pid)?.privateBytes ?? 0;
 
 /** `PERFORMANCE_INFORMATION`, as written. */
 export function performance(): Uint8Array {
