@@ -68,8 +68,20 @@ describe("parseRules", () => {
       expect(rule.get(name)).toEqual(read(written.get(name)));
   });
 
-  test("the first error in the order of the fields is the one told", () => {
-    expect(() => parse({ ...RULE, cost: 0, match: "(" })).toThrow('"match" must be');
+  test("the first error in the order of the table is the one told", () => {
+    const valid = {
+      ...RULE,
+      onlyFiles: "x$",
+      repositoryHas: "apps/a",
+      folder: "a/$",
+      refused: "always",
+    };
+    const names = Object.keys(FIELDS);
+    expect(names.toSorted()).toEqual(Object.keys(valid).toSorted());
+    names.forEach((name, index) => {
+      const wrong = Object.fromEntries(names.slice(index).map((later) => [later, {}]));
+      expect(() => parse({ ...valid, ...wrong })).toThrow(`"${name}" must be`);
+    });
   });
 
   test("what the machine puts before a command, menisk run when the file does not say", () => {
@@ -77,6 +89,13 @@ describe("parseRules", () => {
     expect(parseRules('{"caller": "/tools/heavy.sh", "rules": []}').caller).toBe("/tools/heavy.sh");
     expect(() => parseRules('{"caller": 3, "rules": []}')).toThrow('"caller" must be a text');
   });
+
+  test.each(["{", "[]", '{"caller": 3, "rules": []}', '{"rules": ["tsc"]}'])(
+    "every refusal of the file is one kind of error: %s",
+    (content) => {
+      expect(() => parseRules(content)).toThrow(RulesFileError);
+    },
+  );
 
   test("the file is a list of rules", () => {
     expect(() => parseRules("[]")).toThrow('"rules" must be a list');

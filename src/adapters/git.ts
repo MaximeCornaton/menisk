@@ -85,6 +85,9 @@ function hidesFiles(change: string): boolean {
   return /^\S+ \S+ S(?!\.\.\.)/.test(change);
 }
 
+/** Git finds the repository of the folder it is given, whatever the environment of the person says. */
+const NO_FIXED_REPOSITORY = { GIT_DIR: undefined, GIT_WORK_TREE: undefined };
+
 /**
  * Undefined when git refuses, and when there is no git: a machine without it has no repository.
  * Takes no lock: other agents work in the same repository.
@@ -93,6 +96,7 @@ async function git(folder: string, ...args: string[]): Promise<string | undefine
   let child: Bun.Subprocess<"ignore", "pipe", "ignore">;
   try {
     child = Bun.spawn(["git", "--no-optional-locks", "-C", folder, ...args], {
+      env: { ...process.env, ...NO_FIXED_REPOSITORY },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "ignore",

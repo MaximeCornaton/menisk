@@ -169,8 +169,8 @@ describe("the rules of the machine", () => {
     });
 
     test("never outside a repository, where the folder is a whole path", () => {
-      const outside = place({ repository: undefined, folder: "/home/x/apps/x/" });
-      const anywhere = [rule({ class: "named", match: /type-check/, folder: /apps\/x\/$/ })];
+      const outside = place({ repository: undefined, folder: "/home/x/apps/x" });
+      const anywhere = [rule({ class: "named", match: /type-check/, folder: /apps\/x$/ })];
       expect(classOf("pnpm type-check", anywhere, outside)).toBe("type-check");
     });
 

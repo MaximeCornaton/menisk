@@ -186,6 +186,7 @@ export const usage: Doc = {
                 "pnpm type-check goes to the large jobs and needs about 4.0 GB.",
                 "",
                 "  class   type-check",
+                "  folder  the top of the repository",
                 "  memory  about 4.0 GB, from its rule: not measured enough yet",
                 "  lane    large jobs",
                 "  limit   30 min",
@@ -303,7 +304,7 @@ export const usage: Doc = {
             },
             {
               term: "`folder`",
-              text: "Optional. Applies only inside a repository, in a folder matching this expression. The folder is relative to the top of the repository, with a trailing slash, and empty at the top: `^(apps/a/)?$` is the top and `apps/a`. Any repository the command runs in is meant: pair it with `repositoryHas` to name one.",
+              text: "Optional. Applies only inside a repository, in a folder matching this expression. The folder is relative to the top of the repository, with a trailing slash, and empty at the top: `^(apps/web/.*)?$` is the top and everything under `apps/web`; a subfolder matches only if the pattern says so, as `^(apps/web/)?$` does not. Any repository the command runs in is meant: pair it with `repositoryHas` to name one.",
             },
             {
               term: "`refused`",

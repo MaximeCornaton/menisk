@@ -78,17 +78,28 @@ export function readRules(path: string, caller = CALLER): MachineRules {
   try {
     return parseRules(content, caller);
   } catch (error) {
-    throw new RulesFileError(`${path}: ${error instanceof Error ? error.message : error}`);
+    if (error instanceof RulesFileError) throw new RulesFileError(`${path}: ${error.message}`);
+    throw error;
   }
 }
 
 export function parseRules(content: string, fallback = CALLER): MachineRules {
-  const file: unknown = JSON.parse(content);
-  if (!isObject(file) || !Array.isArray(file.rules)) throw new Error('"rules" must be a list');
+  const file = jsonOf(content);
+  if (!isObject(file) || !Array.isArray(file.rules))
+    throw new RulesFileError('"rules" must be a list');
   const { caller = fallback } = file;
-  if (typeof caller !== "string" || caller === "") throw new Error('"caller" must be a text');
+  if (typeof caller !== "string" || caller === "")
+    throw new RulesFileError('"caller" must be a text');
   const rules = file.rules.map((rule: unknown, index) => ruleOf(rule, `rule ${index + 1}`));
   return { rules, caller };
+}
+
+function jsonOf(content: string): unknown {
+  try {
+    return JSON.parse(content);
+  } catch (error) {
+    throw new RulesFileError(error instanceof Error ? error.message : String(error));
+  }
 }
 
 /** The fields a rule may leave out. */
@@ -108,9 +119,12 @@ function ruleOf(written: unknown, label: string): Rule {
     if (value === undefined) throw refuse(`"${name}" must be ${expected}`);
     return value;
   };
-  const optional = (name: OptionalName): Partial<Rule> =>
-    written[name] === undefined ? {} : Object.fromEntries([[name, field(name)]]);
-  return {
+  const optional = <Name extends OptionalName>(name: Name): { [Key in Name]?: Rule[Key] } => {
+    const one: { [Key in Name]?: Rule[Key] } = {};
+    if (written[name] !== undefined) one[name] = field(name);
+    return one;
+  };
+  return wholeRule({
     class: field("class"),
     why: field("why"),
     match: field("match"),
@@ -121,5 +135,13 @@ function ruleOf(written: unknown, label: string): Rule {
     timeout: field("timeout"),
     cached: field("cached"),
     ...optional("refused"),
-  };
+  });
+}
+
+/** A rule built field by field names every field of a `Rule`, the optional ones too, or it does not compile. */
+function wholeRule<Built extends Rule>(
+  built: Built,
+  ..._complete: [Exclude<keyof Rule, keyof Built>] extends [never] ? [] : [never]
+): Rule {
+  return built;
 }
