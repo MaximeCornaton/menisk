@@ -16,7 +16,6 @@ import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   ALIKE_RUNS,
   type NewJob,
-  pastRunsOf,
   QUEUE_SCHEMA,
   QueueStore,
   type Remembered,
@@ -24,6 +23,8 @@ import {
 } from "../../src/adapters/queue-store.ts";
 import { type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { taskOf } from "../../src/domain/task.ts";
+import { WAIT_SLACK } from "../support.ts";
+import { leaveHotJournal } from "./hot-journal.ts";
 import { OldMenisk, SCHEMA_V1 } from "./queue-store-v1.ts";
 
 const NOTHING: Past = { own: [], alike: [] };
@@ -625,14 +626,102 @@ describe("a store that only reads", () => {
   test.each(["SQLITE_IOERR_VNODE", "SQLITE_READONLY_DBMOVED"])(
     "the past runs of a queue deleted while they are read (%s) are no answer, never an unusable queue",
     (code) => {
-      const db = new Database(":memory:");
+      const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+      const path = join(folder, "queue.db");
+      new QueueStore(path).close();
+      let read: Database | undefined;
       // What each system says of a deleted file, said on every one: macOS and Linux do not say the same of a real one.
-      const deleted = () => {
+      const deleted = (db: Database) => {
+        read = db;
         throw Object.assign(new Error("the file is gone"), { code });
       };
-      expect(() => pastRunsOf(db, "tests", deleted)).toThrow(NoAnswer);
+      expect(() => readRuns(path, "tests", 50, deleted)).toThrow(NoAnswer);
       // The database is closed whatever the reading did.
-      expect(() => db.query("select 1")).toThrow();
+      expect(() => read?.query("select 1")).toThrow();
+      rmSync(folder, { recursive: true });
     },
   );
+});
+
+describe("a queue that a program died in the middle of writing", () => {
+  let folder: string;
+  let file: string;
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    file = join(folder, "queue.db");
+  });
+  afterEach(() => rmSync(folder, { recursive: true }));
+
+  const journal = () => `${file}-journal`;
+
+  const runColumns = () => {
+    const db = new Database(file, { readonly: true });
+    const names = db.query<{ name: string }, []>("pragma table_info(run)").all();
+    db.close();
+    return names.map(({ name }) => name);
+  };
+
+  test("a reading store that meets it after it was open repairs it and reads", () => {
+    const writer = new QueueStore(file);
+    writer.saveRun("tests", { peak: 2, passed: true });
+    writer.close();
+    const reader = QueueStore.reading(file, 50);
+    expect(reader.transaction(() => reader.past("tests")).own).toHaveLength(1);
+    const before = statSync(file).ino;
+    leaveHotJournal(file);
+    // The file is the one the reader has open: it meets the journal at its next reading.
+    expect(statSync(file).ino).toBe(before);
+    expect(reader.transaction(() => reader.past("tests"))).toEqual(NOTHING);
+    expect(existsSync(journal())).toBe(false);
+    expect(runColumns()).not.toContain("shape");
+    reader.close();
+  });
+
+  test("readRuns repairs it and reads", () => {
+    leaveHotJournal(file);
+    expect(readRuns(file, "tests", 50)).toEqual(NOTHING);
+    expect(existsSync(journal())).toBe(false);
+    // The repair only rolls the journal back: an older queue is not brought up to date by a reader.
+    expect(runColumns()).not.toContain("shape");
+  });
+
+  /** A reading that waits for a writer waits its wait once, and the work around it takes less than `WAIT_SLACK`. */
+  test.each([300, 700])(
+    "a reading under a busy writer waits for it once, not twice (%i ms)",
+    (wait) => {
+      const writer = new QueueStore(file);
+      const readings = {
+        "a reading store": () => {
+          const reader = QueueStore.reading(file, wait);
+          try {
+            reader.transaction(() => reader.past("tests"));
+          } finally {
+            reader.close();
+          }
+        },
+        readRuns: () => readRuns(file, "tests", wait),
+      };
+      writer.transaction(() => {
+        for (const reading of Object.values(readings)) {
+          const asked = performance.now();
+          expect(reading).toThrow("busy");
+          expect(performance.now() - asked).toBeLessThan(wait + WAIT_SLACK);
+        }
+      });
+      writer.close();
+    },
+  );
+
+  test("a repair that meets a reader still at work is busy, and is said as busy", () => {
+    new QueueStore(file).close();
+    const holder = new Database(file);
+    holder.run("begin");
+    holder.query("select 1 from sqlite_master").get();
+    leaveHotJournal(file);
+    try {
+      expect(() => readRuns(file, "tests", 50)).toThrow("the queue is busy, try again in a moment");
+    } finally {
+      holder.close();
+    }
+  });
 });
