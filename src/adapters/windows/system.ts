@@ -3,6 +3,7 @@ import { pressureOfRoom, worstOf } from "../../domain/room.ts";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { coresOf, machineOf, programName } from "./parse.ts";
+import { windowsBelowScreen } from "./priority.ts";
 import {
   allPids,
   coreRecords,
@@ -23,8 +24,7 @@ export const windows: System = {
   memoryOf: privateBytesOf,
   keepAwake() {},
   containers: undefined,
-  // Windows has no priority that Menisk asks for: the command runs at its own.
-  lowered: (command) => [...command],
+  belowScreen: windowsBelowScreen,
   hardware() {
     const { records, used } = coreRecords();
     const cores = coresOf(records, used);

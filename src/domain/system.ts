@@ -2,6 +2,17 @@ import type { Containers } from "./container.ts";
 import type { Hardware } from "./machine.ts";
 import type { Pressure } from "./queue.ts";
 
+/** The priority of a command below the screen, on the scale of `nice`: the same number is asked of every system. */
+export const BELOW_SCREEN = 10;
+
+/** How a system starts a command below the screen in priority: before it starts, and once it has. */
+export interface BelowScreen {
+  /** The command to start, which carries the priority itself where the system can do it (`nice`). */
+  command(command: readonly string[]): string[];
+  /** Called with the pid of what was started from `command`: lowers it where the command could not. */
+  started(pid: number): void;
+}
+
 /** Everything Menisk asks of the system it runs on, answered by macOS and by Linux alike. */
 export interface System {
   /** Every process that lives. Throws `NoAnswer` when the system does not list them. */
@@ -20,8 +31,8 @@ export interface System {
   pressure(): Pressure;
   /** Undefined where the system has no container to hold a job: its commands are started and reached directly. */
   containers: Containers | undefined;
-  /** The command to run to start `command` below the screen in priority, or `command` itself where the system has no way Menisk asks for. */
-  lowered(command: readonly string[]): string[];
+  /** How a command is started below the screen in priority. */
+  belowScreen: BelowScreen;
   /**
    * Keeps the machine from sleeping for being idle until this process ends, and only that: the lid, a low battery
    * and the heat still put it to sleep. Does nothing where the system has no tool for it: Linux, and Windows until

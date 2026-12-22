@@ -86,10 +86,11 @@ export function memoryOf(processes: readonly Process[], roots: readonly number[]
 
 /** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
 export function launch(command: readonly string[], env: Environment): Bun.Subprocess {
-  const child = Bun.spawn(system.lowered(command), {
+  const child = Bun.spawn(system.belowScreen.command(command), {
     stdio: ["inherit", "inherit", "inherit"],
     env,
   });
+  system.belowScreen.started(child.pid);
   // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
   child.unref();
   return child;
@@ -134,8 +135,10 @@ export function membersOf(container: Container, wrapper: ProcessIdentity): numbe
 }
 
 /** Starts a command in a container of its own, below the screen in priority. */
-export function startInContainer(command: readonly string[], env: Environment) {
-  return containers().start(system.lowered(command), env);
+export async function startInContainer(command: readonly string[], env: Environment) {
+  const started = await containers().start(system.belowScreen.command(command), env);
+  system.belowScreen.started(started.command.pid);
+  return started;
 }
 
 /**
