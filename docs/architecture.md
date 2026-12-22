@@ -306,7 +306,7 @@ of `System`).
   command at a terminal), each not older than its parent. A start that cannot be read does not say it is older,
   so that process is a member. So a child that calls `setsid` while its parent lives (a browser started by a test
   runner, Node's `detached: true`) is still the job's, and its memory is counted and stopped. A daemon that left
-  by a double fork, whose parent ended, is not part of the job: it is reparented to init, spared, and holds no
+  the session by a double fork with `setsid`, whose parent ended, is not part of the job: it is reparented to init, spared, and holds no
   place. The same rule serves the memory of a container (the peak, `status` USES) and every stop, in a container, at
   a terminal and in the sweep (a command's memory at a terminal too). A `Roster` (same file) keeps what the first look of a stop found, because the
   first TERM may end a shell and orphan its children; it keeps nothing from before the stop, so a child that
