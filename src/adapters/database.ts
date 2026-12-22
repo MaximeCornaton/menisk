@@ -180,62 +180,66 @@ function readOnce(path: string, wait: number): Database | undefined {
 }
 
 /**
- * The one home of the rule for an open that can find no file: the file is looked for before the open, and only
- * after its failure (`absenceOf`). A file made while it opened is opened again, once, as a file that was there; at
- * most two attempts are written here, and the second one that meets a file made meanwhile fails as unusable.
+ * The one home of the rule for an open of a file that may not be there. The file is looked for first, and none is no
+ * queue: it is not opened, because SQLite opens a file read and write, and when that fails tries again read only,
+ * so a file made between its two tries gives a connection that can never write (and a schema it cannot make). A
+ * file that was replaced while it opened (deleted and made again, another file at the path) is opened again, once.
+ * At most two attempts are written here; a file that changes again is `NoAnswer`, which whoever asks asks again.
  */
 function opening(
   path: string,
   lookFor: typeof fileIdOf,
   attempt: () => Database | undefined,
 ): Database | undefined {
-  const before = lookFor(path) !== undefined;
+  const first = lookFor(path);
+  if (first === undefined) return undefined;
   try {
     return attempt();
   } catch (error) {
-    const found = absenceOf(error, path, before, lookFor);
-    if (found !== "just made") return lacking(found, error);
-  }
-  try {
-    return attempt();
-  } catch (error) {
-    return lacking(absenceOf(error, path, true, lookFor), error);
+    const replacedBy = afterFailure(error, path, first, lookFor);
+    if (replacedBy === undefined) return undefined;
+    try {
+      return attempt();
+    } catch (again) {
+      if (afterFailure(again, path, replacedBy, lookFor) === undefined) return undefined;
+      throw new NoAnswer("the queue keeps changing", { cause: again });
+    }
   }
 }
-
-/** What an open that failed with no attempt left says: no queue is `undefined`, anything else is thrown. */
-function lacking(found: Absence | undefined, error: unknown): undefined {
-  if (found === "no queue") return undefined;
-  throw asMessage(error);
-}
-
-/** What an open that could not find its file means (see `absence`). */
-type Absence = "no queue" | "just made" | "unusable";
 
 /**
- * What an open that failed says of its file, `undefined` for a failure of another kind (left to the caller). SQLite
- * and the system say that no file lies there as the open fails, and the file is looked for only then, so that
+ * What a failed open says, from the file that lay there before it: `undefined` for no queue, the id of the file that
+ * replaced it when one did. A file that is there and cannot be opened, and a failure of another kind, are thrown.
+ * SQLite and the system say that no file lies there as the open fails, and the file is looked for only then, so that
  * nothing lies between the answer and the fact.
  */
-function absenceOf(
+function afterFailure(
   error: unknown,
   path: string,
-  existed: boolean,
+  before: string,
   lookFor: typeof fileIdOf,
-): Absence | undefined {
-  if (!["ENOENT", "SQLITE_CANTOPEN"].includes(codeOf(error))) return undefined;
-  return absence(existed, lookFor(path) !== undefined);
+): string | undefined {
+  if (!MISSING_FILE.includes(codeOf(error))) throw asMessage(error);
+  const found = absence(before, lookFor(path));
+  if (found.is === "no queue") return undefined;
+  if (found.is === "unusable") throw asMessage(error);
+  return found.by;
 }
 
+/** What an open that could not find its file means (see `absence`): `by` is the id of the file made in its place. */
+type Absence = { is: "no queue" } | { is: "unusable" } | { is: "replaced"; by: string };
+
+/** Codes of an open that found no file where one was looked for. */
+const MISSING_FILE = ["ENOENT", "SQLITE_CANTOPEN"];
+
 /**
- * What an open that could not find its file means, from whether a file lay there before it and whether one lies
- * there now: none is no queue; one that was not there and is, was made while it opened, and `opening` runs the
- * open again as an open of a file that was there; one that was there and cannot be opened is a file that will not
- * open.
+ * What an open that could not find its file means, from the id of the file that lay there before it and of the one
+ * that lies there now (`fileIdOf`): none is no queue; another one was made in its place while it opened; the same one
+ * is a file that will not open, the next time either.
  */
-export function absence(existed: boolean, exists: boolean): Absence {
-  if (!exists) return "no queue";
-  return existed ? "unusable" : "just made";
+export function absence(before: string, after: string | undefined): Absence {
+  if (after === undefined) return { is: "no queue" };
+  return after === before ? { is: "unusable" } : { is: "replaced", by: after };
 }
 
 /** A queue with nothing in it, held in memory: what a reader reads where no file lies. */

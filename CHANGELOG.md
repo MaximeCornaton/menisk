@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- `menisk status` and the commands that read the queue no longer fail when they run exactly as the first `menisk run` makes the queue.
+- `menisk status` and the commands that read the queue no longer fail when they run exactly as the first `menisk run` makes the queue: a queue that is being made is no queue yet, and one replaced while it is read is read again.
 
 ## v0.6.0
 
