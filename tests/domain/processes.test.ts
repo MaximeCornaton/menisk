@@ -137,8 +137,25 @@ describe("Roster", () => {
     const starts = fresh();
     const roster = new Roster();
     const startOf = (pid: number) => starts.get(pid);
-    expect(roster.look([1, 2], startOf).sort()).toEqual([1, 2]);
-    expect(roster.look([], startOf).sort()).toEqual([1, 2]);
+    expect(roster.look([1, 2], startOf)).toEqual([
+      { pid: 1, born: "a" },
+      { pid: 2, born: "b" },
+    ]);
+    expect(roster.look([], startOf)).toEqual([
+      { pid: 1, born: "a" },
+      { pid: 2, born: "b" },
+    ]);
+  });
+
+  test("gives each the start of this look, and a remembered one the start it was remembered with", () => {
+    const starts = fresh();
+    const roster = new Roster();
+    const startOf = (pid: number) => starts.get(pid);
+    roster.look([1, 2], startOf);
+    expect(roster.look([2], startOf)).toEqual([
+      { pid: 2, born: "b" },
+      { pid: 1, born: "a" },
+    ]);
   });
 
   test("drops one that ended, or whose pid another process has now", () => {
@@ -155,7 +172,7 @@ describe("Roster", () => {
     const starts = fresh();
     const roster = new Roster();
     const startOf = (pid: number) => starts.get(pid);
-    expect(roster.look([9], startOf)).toEqual([9]);
+    expect(roster.look([9], startOf)).toEqual([{ pid: 9, born: undefined }]);
     expect(roster.look([], startOf)).toEqual([]);
   });
 });

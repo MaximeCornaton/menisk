@@ -11,6 +11,16 @@ export interface Process {
 }
 
 /**
+ * A process as a look found it, with the start that look read: what an end checks, so that only this process is
+ * ended and never another that was given its pid. `born` is undefined for a start the system would not tell (a
+ * setuid program on macOS).
+ */
+export interface Found {
+  pid: number;
+  born: string | undefined;
+}
+
+/**
  * The moment a process started, from what the system says: the digits after the last colon (ticks, microseconds
  * or a FILETIME). Exact: a FILETIME is above 2^53, where a `Number` no more tells two starts apart. Undefined when
  * those are no digits.
@@ -67,8 +77,11 @@ export function heldBy(
 export class Roster {
   readonly #starts = new Map<number, string>();
 
-  /** What is held now, then what an earlier look found and still is the same process. */
-  look(found: readonly number[], startOf: (pid: number) => string | undefined): number[] {
+  /**
+   * What is held now with the start of this look, then what an earlier look found and still is the same process,
+   * with the start that was remembered: the identity an end checks.
+   */
+  look(found: readonly number[], startOf: (pid: number) => string | undefined): Found[] {
     for (const pid of found) {
       const start = startOf(pid);
       if (start === undefined) this.#starts.delete(pid);
@@ -78,7 +91,10 @@ export class Roster {
     for (const [pid, start] of this.#starts) {
       if (!here.has(pid) && startOf(pid) !== start) this.#starts.delete(pid);
     }
-    return [...new Set([...found, ...this.#starts.keys()])];
+    return [
+      ...found.map((pid) => ({ pid, born: this.#starts.get(pid) })),
+      ...[...this.#starts].filter(([pid]) => !here.has(pid)).map(([pid, born]) => ({ pid, born })),
+    ];
   }
 
   forget(pid: number): void {

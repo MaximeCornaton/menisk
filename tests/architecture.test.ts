@@ -348,6 +348,21 @@ describe("architecture", () => {
     expect(sweep).toMatch(/\bstopHeld\(/);
   });
 
+  // A process is ended through `System.end`, which checks that it is still the one that was found. The signal
+  // itself has one door, `signalTo` (stop.ts), which only the sessions of posix/ and a screen's own suspension
+  // use besides; Windows ends a process in win32.ts, with the handle that `windowsEnd` checked.
+  test("a process is signalled only through stop.ts, and ended on Windows only by win32.ts", () => {
+    const uses = (call: RegExp) =>
+      files.filter(({ source }) => call.test(source)).map(({ name }) => name);
+    expect(uses(/\bprocess\.kill\(/)).toEqual(["adapters/stop.ts"]);
+    expect(
+      uses(/\bsignalTo\(/).filter(
+        (name) => !/^adapters\/(posix\/|stop\.ts$|suspend\.ts$)/.test(name),
+      ),
+    ).toEqual([]);
+    expect(uses(/\bTerminateProcess\b/)).toEqual(["adapters/windows/win32.ts"]);
+  });
+
   // What both systems do alike is written once, in adapters/posix/, and only the two systems load it.
   test.each(files)(
     "$name loads adapters/posix/ only as a system or as itself",
@@ -418,8 +433,8 @@ describe("architecture", () => {
   // The docs name what the code has: each method of the port, and each system that has a folder.
   const ARCHITECTURE = readFileSync(join(import.meta.dir, "..", "docs", "architecture.md"), "utf8");
   const portSource = files.find(({ name }) => name === "domain/system.ts")?.source ?? "";
-  /** `look`, `hardware`, `pressure`, `containers`, `belowScreen` and `keepAwake`: a port that has fewer was read wrong. */
-  const MIN_PORT_METHODS = 6;
+  /** `look`, `end`, `hardware`, `pressure`, `containers`, `belowScreen` and `keepAwake`: a port that has fewer was read wrong. */
+  const MIN_PORT_METHODS = 7;
   const methodsOfPort = [
     ...(portSource.split("export interface System {")[1] ?? "").matchAll(/^ {2}(\w+)[(:]/gm),
   ].map((one) => one[1] ?? "");

@@ -1,6 +1,6 @@
 import type { Containers } from "./container.ts";
 import type { Hardware } from "./machine.ts";
-import type { Process } from "./processes.ts";
+import type { Found, Process } from "./processes.ts";
 import type { Pressure } from "./queue.ts";
 
 /**
@@ -37,10 +37,22 @@ export interface ProcessLook {
   memoryOf(pid: number): number;
 }
 
+/** How an end is asked: `ask` lets the process answer where the system can (TERM), `force` does not (KILL). */
+export type Ending = "ask" | "force";
+
 /** Everything Menisk asks of the system it runs on, answered by macOS, Linux and Windows alike. */
 export interface System {
   /** A new look at the processes: made once by each act that reads them, never kept from one act to the next. */
   look(): ProcessLook;
+  /**
+   * Ends `target` only while it is the process that was found, as the system itself tells at the end: a process
+   * that has ended, or whose pid was given to another, is left alone. macOS and Linux read the start just before
+   * the signal, and signal when `target.born` and that start are both unreadable (a setuid program on macOS);
+   * the window between the read and the signal remains. Windows holds a handle of the process, so its pid cannot
+   * change hands while it is checked; it never ends a process for a `born` that is undefined, and an ask ends at
+   * once, as Windows has no TERM.
+   */
+  end(target: Found, how: Ending): void;
   /** Throws `NoAnswer` when the system does not tell. */
   hardware(): Hardware;
   /** Throws `NoAnswer` when the system does not tell. */

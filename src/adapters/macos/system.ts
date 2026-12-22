@@ -3,6 +3,7 @@ import { BYTES_PER_GB } from "../../domain/machine.ts";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
+import { posixEnd } from "../posix/end.ts";
 import { posixLook } from "../posix/look.ts";
 import { posixBelowScreen } from "../posix/priority.ts";
 import { holdAwake, startHolder } from "./holder.ts";
@@ -17,6 +18,7 @@ const reads = { pids, parentOf, startOf: born, pathOf, memoryOf: footprintOf };
 
 export const macos: System = {
   look: () => posixLook(reads),
+  end: posixEnd(born),
   keepAwake: (pid) => startHolder(...holdAwake(pid)),
   containers: posixContainers({ pids, startOf: born, memoryOf: footprintOf, placeOf }),
   belowScreen: posixBelowScreen,

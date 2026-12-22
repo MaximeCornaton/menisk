@@ -32,7 +32,7 @@ async function windows() {
 }
 
 test.skipIf(!onWindows)(
-  "no reader of the system leaves a handle open, whether the process lives, ended or is not ours",
+  "no reader or end of the system leaves a handle open, whether the process lives, ended or is not ours",
   async () => {
     const { system } = await import("../../src/adapters/system.ts");
     const win = await windows();
@@ -46,6 +46,8 @@ test.skipIf(!onWindows)(
         look.pathOf(pid);
         look.memoryOf(pid);
         look.processes();
+        // An end that finds another start opens the process to read it, and closes it.
+        system.end({ pid, born: "before" }, "force");
       };
       const before = win.handlesHeld();
       for (let call = 0; call < CALLS; call++)

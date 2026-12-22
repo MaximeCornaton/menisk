@@ -1,7 +1,7 @@
 import type { Container } from "../../domain/container.ts";
 import { heldBy, Roster } from "../../domain/processes.ts";
 import { NoAnswer } from "../no-answer.ts";
-import { type Send, type Steps, signalTo } from "../stop.ts";
+import { type Steps, signalTo } from "../stop.ts";
 
 /** Where a process stands: its session, its process group and its parent. */
 export interface Place {
@@ -19,6 +19,9 @@ export interface SessionReads {
   /** Undefined for a process that has ended; throws `NoAnswer` when it lives and the system does not tell. */
   placeOf(pid: number): Place | undefined;
 }
+
+/** Gives a signal to a process, or to the group of a negative number: how a session is stopped. */
+export type Send = (pid: number, name: NodeJS.Signals) => void;
 
 export interface Inside {
   pid: number;
@@ -61,7 +64,7 @@ export function lookAt(reads: SessionReads, container: Container, roster: Roster
   const found = insideOf(reads, container);
   const groups = new Map(found.map(({ pid, group }) => [pid, group]));
   const here: Inside[] = [];
-  for (const pid of roster.look(
+  for (const { pid } of roster.look(
     found.map(({ pid }) => pid),
     reads.startOf,
   )) {

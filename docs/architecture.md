@@ -165,7 +165,7 @@ A command goes through six steps. The rest of this section is the detail of each
 
 The program runs on macOS, on Linux (x64 and arm64: a real machine, a virtual one, a container) and on Windows (x64).
 Everything it asks of the system is the port `System` of `src/domain/system.ts`, and every method of it is named
-here: `look` for the processes (one `ProcessLook`: `processes`, `startOf`, `pathOf` and `memoryOf`, made by each act that reads them and never kept from one act to the next); `hardware` and `pressure` for the
+here: `look` for the processes (one `ProcessLook`: `processes`, `startOf`, `pathOf` and `memoryOf`, made by each act that reads them and never kept from one act to the next); `end` for ending one process, only while it is still the process that was found; `hardware` and `pressure` for the
 machine; `containers` (undefined where a system has none), `belowScreen` (how a command is started below the screen
 in priority) and `keepAwake` for a run. Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
@@ -215,13 +215,18 @@ in priority) and `keepAwake` for a run. Nothing else differs: the rules of `src/
   - Memory is the private bytes of the process (its commit charge, in RAM or in the pagefile): macOS counts the
     footprint, Linux `Pss`, and this is the nearest that Windows tells without a handle. A process that has ended
     needs nothing.
+  - A process is ended by `System.end` (`windowsEnd`): a handle is opened (`PROCESS_TERMINATE` and
+    `PROCESS_QUERY_LIMITED_INFORMATION`), its creation time (`GetProcessTimes`) is compared with the start the look
+    found, and only the same process is ended (`TerminateProcess`, exit code `TERMINATED_EXIT_CODE`, the one the
+    runtime's own kill leaves). While the handle is open the pid cannot be given to another process, so the check
+    and the end name one. A process whose start was not told is never ended. Windows has no TERM: an ask ends at once.
   - Pressure is the worst of two rooms: the physical memory that is left, and the room that is left of the commit
     limit of the system (`CommitLimit`, as it is now: the pagefile may grow, and the room is judged without counting on
     it). Under a tenth is a warning, under a twentieth is critical, as on Linux (`domain/room.ts`).
   - There is no container yet: `System.containers` is undefined, so a job is started and reached as before containers,
     and what it started in turn is not held (job objects are the next stage). The runtime kills the command itself when
-    the wrapper ends, and only it. A stop is a `TerminateProcess` (there is no TERM to answer and no console to send a
-    control event to), then the grace ends at once when nothing is left.
+    the wrapper ends, and only it. A stop is a `TerminateProcess` through `System.end` (there is no TERM to answer and
+    no console to send a control event to), then the grace ends at once when nothing is left.
   - The priority is lowered once the command has started (`os.setPriority`), where POSIX starts it with `nice`: the
     same number (`BELOW_SCREEN`) is asked of both.
   - Nothing keeps the machine awake yet: `keepAwake` does nothing (`SetThreadExecutionState` is the plan, in the wrapper).
@@ -382,8 +387,13 @@ of `System`).
 - A job is stopped by one ladder (`climb`, `adapters/stop.ts`): TERM to what the job holds, a look every
   `LOOK_EVERY` (100 ms) until nothing is left or `grace` is over, then KILL to what the last look finds. It is
   the only code that waits for a job to end, and the same for a container, a command at a terminal and the sweep;
-  each only says how it is looked at and signalled (`sessionSteps` in groups, `stopHeld` in processes, children
-  before their parent).
+  each only says how it is looked at and signalled (`sessionSteps` in groups, `stopHeld` in processes through
+  `System.end`, children before their parent). `System.end` is given what a look found (`Found`: the pid and the start
+  that look read, or the one a `Roster` remembered) and ends it only while it is that process: macOS and Linux read
+  the start just before the signal (`posixEnd`; a window of that length remains, and a start unreadable at both reads
+  is signalled, as a setuid program on macOS), Windows holds a handle (see above). A process whose start reads
+  differently at the end (an exec of a setuid program, a failed read) is spared, and the climb does not look again
+  after the force. The command of a wrapper is ended through the runtime's own handle (`child.kill`).
 - When the wrapper asks to stop (time limit, signal), it first gives the signal it received to the group of the
   command, except a TERM, which the ladder gives (`forwardedBefore`: in a container the command hears a TERM
   once, and a program that force-quits on a second one is not forced; at a terminal the wrapper never forwarded,

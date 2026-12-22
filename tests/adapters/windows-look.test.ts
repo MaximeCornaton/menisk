@@ -177,12 +177,18 @@ describe.skipIf(!onWindows)("the processes that Windows lists", () => {
   // A stop that decides who it ends from the start of the list must read the same value as the system call that
   // it ends with: when they differ, every end fails closed and nothing is stopped.
   test("the creation time of the snapshot is the one GetProcessTimes tells, for a live child", async () => {
-    const { createdAtOf } = await import("../../src/adapters/windows/win32.ts");
+    const { handles } = await import("../../src/adapters/windows/win32.ts");
     const child = Bun.spawn(bun(WAIT), { stdout: "ignore", stderr: "ignore" });
     try {
       const listed = system.look().startOf(child.pid);
       expect(listed).toBeDefined();
-      expect(createdAtOf(child.pid)).toBe(listed);
+      const handle = handles.open(child.pid);
+      expect(handle).toBeDefined();
+      try {
+        expect(handle && handles.createdAt(handle)).toBe(listed);
+      } finally {
+        if (handle !== undefined) handles.close(handle);
+      }
     } finally {
       child.kill();
     }

@@ -16,7 +16,8 @@ import {
 import { system } from "../../src/adapters/system.ts";
 import { supervise } from "../../src/app/supervise.ts";
 import { present } from "../../src/domain/present.ts";
-import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
+import { type Found, heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
+import type { Ending } from "../../src/domain/system.ts";
 import { bun, SH, WAIT } from "../children.ts";
 import { onMacOs, onWindows } from "../platform.ts";
 import { portOf, portWith } from "../ports.ts";
@@ -367,52 +368,61 @@ describe("the stop of a command at a terminal, as a stop asked of the wrapper go
 
 describe("the stop ladder at a terminal, on a table of processes", () => {
   const BORN = (pid: number) => `b:${pid}`;
-  /** Processes 100, 101 and 102, each the child of the one before; returns each signal, who got it, and the looks made. */
-  async function onMachine(ends: ReadonlySet<NodeJS.Signals>, grace: number) {
+  /** Processes 100, 101 and 102, each the child of the one before; returns each end, who got it, and the looks made. */
+  async function onMachine(ends: ReadonlySet<Ending>, grace: number) {
     const table = new Map([
       [100, 1],
       [101, 100],
       [102, 101],
     ]);
-    const given: Array<[number, string]> = [];
-    const port = portOf(table, BORN);
+    const given: Array<[Found, Ending]> = [];
+    const port = portOf(table, BORN, (found, how) => {
+      given.push([found, how]);
+      if (ends.has(how)) table.delete(found.pid);
+    });
     let looks = 0;
     const counted = {
       look: () => {
         looks += 1;
         return port.look();
       },
+      end: port.end,
     };
     await stopHeld(
       () => (table.has(100) ? [100] : []),
-      (pid, name) => {
-        given.push([pid, name]);
-        if (ends.has(name)) table.delete(pid);
-      },
       grace,
       () => {},
       counted,
     );
     return { given, looks };
   }
+  const pidsAndHow = (given: Array<[Found, Ending]>) => given.map(([{ pid }, how]) => [pid, how]);
 
-  test("gives each signal to the children before their parent", async () => {
-    expect((await onMachine(new Set(), 0)).given).toEqual([
-      [102, "SIGTERM"],
-      [101, "SIGTERM"],
-      [100, "SIGTERM"],
-      [102, "SIGKILL"],
-      [101, "SIGKILL"],
-      [100, "SIGKILL"],
+  test("gives each end to the children before their parent", async () => {
+    expect(pidsAndHow((await onMachine(new Set(), 0)).given)).toEqual([
+      [102, "ask"],
+      [101, "ask"],
+      [100, "ask"],
+      [102, "force"],
+      [101, "force"],
+      [100, "force"],
     ]);
   });
 
   // Each step reads the machine where it is: the look that asks, the look that finds nothing left, and the look
   // before the force. A look reused from the first step would find all of it still there, and wait for the grace.
   test("looks again after the ask, finds nothing, and forces nothing: three looks, no wait", async () => {
-    const { given, looks } = await onMachine(new Set(["SIGTERM"]), 10_000);
+    const { given, looks } = await onMachine(new Set<Ending>(["ask"]), 10_000);
     expect(looks).toBe(3);
-    expect(given.filter(([, name]) => name === "SIGKILL")).toEqual([]);
+    expect(pidsAndHow(given).filter(([, how]) => how === "force")).toEqual([]);
+  });
+
+  // What an end checks is the start its own look read: never one read later, which would name another process.
+  test("gives every end the start that its look read", async () => {
+    const { given } = await onMachine(new Set(), 0);
+    expect(given.map(([found]) => found)).toEqual(
+      given.map(([{ pid }]) => ({ pid, born: BORN(pid) })),
+    );
   });
 });
 

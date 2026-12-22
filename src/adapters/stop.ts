@@ -1,6 +1,7 @@
 import { elapsedHere } from "../domain/awake.ts";
+import type { Ending } from "../domain/system.ts";
 import { type Clock, clock } from "./clock.ts";
-import type { NoAnswer } from "./no-answer.ts";
+import { NoAnswer } from "./no-answer.ts";
 
 /** Milliseconds between two looks while a stop waits for what it asked to end. */
 export const LOOK_EVERY = 100;
@@ -34,11 +35,32 @@ export async function climb<Held>(
   steps.force(steps.look());
 }
 
+/** The one signal of each way to end a process: the one table, for the stop of a command and for `posixEnd`. */
+export const SIGNAL_OF = { ask: "SIGTERM", force: "SIGKILL" } as const satisfies Record<
+  Ending,
+  NodeJS.Signals
+>;
+
+/**
+ * The start of a process as a stop and a measure read it: a system that cannot say reads as an unreadable
+ * start, which holds a process (see `heldBy`) and is never taken for the same one (see `Roster`).
+ */
+export function readableStart(
+  startOf: (pid: number) => string | undefined,
+  pid: number,
+): string | undefined {
+  try {
+    return startOf(pid);
+  } catch (error) {
+    if (error instanceof NoAnswer) return undefined;
+    throw error;
+  }
+}
+
 /**
  * Gives a signal to a process, or to a group when `target` is negative; signal 0 only asks. Tells whether the
  * target exists: one that has ended is not an error, nor one that another user owns (a command behind sudo).
- * On Windows every signal ends the process at once (`TerminateProcess`): a TERM there has no grace, so a stop
- * only waits for what it has ended.
+ * The one place that signals: a stop ends through `System.end`, the groups of a session through here.
  */
 export function signalTo(target: number, name: NodeJS.Signals | 0): boolean {
   try {
@@ -51,9 +73,6 @@ export function signalTo(target: number, name: NodeJS.Signals | 0): boolean {
     throw error;
   }
 }
-
-/** Gives a signal to a process, or to the group of a negative number: the one way a stop reaches the system. */
-export type Send = (pid: number, name: NodeJS.Signals) => void;
 
 /** What a stop says when it could only end part of a job. */
 export function cannotList(error: NoAnswer, stopped: string): string {

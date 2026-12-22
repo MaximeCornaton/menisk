@@ -1,12 +1,12 @@
 import type { Container, Containers, Running } from "../domain/container.ts";
 import { BYTES_PER_GB } from "../domain/machine.ts";
-import type { Process, ProcessIdentity } from "../domain/processes.ts";
+import type { Found, Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
-import type { ProcessLook, System } from "../domain/system.ts";
+import type { Ending, ProcessLook, System } from "../domain/system.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
-import { cannotList, climb, type Send, signalTo } from "./stop.ts";
+import { cannotList, climb, readableStart, SIGNAL_OF } from "./stop.ts";
 import { system } from "./system.ts";
 
 /** The machine does not sleep for being idle while this process lives (see `System.keepAwake`). */
@@ -55,22 +55,9 @@ export function identityOf(pid: number): ProcessIdentity | undefined {
   return born === undefined ? undefined : { pid, born };
 }
 
-/**
- * The start of a process as a stop and a measure read it: a system that cannot say reads as an unreadable
- * start, which holds a process (see `heldBy`) and is never taken for the same one (see `Roster`).
- */
-function readableStart(look: ProcessLook, pid: number): string | undefined {
-  try {
-    return look.startOf(pid);
-  } catch (error) {
-    if (error instanceof NoAnswer) return undefined;
-    throw error;
-  }
-}
-
 /** The roots of a stored command: itself while it is the process it was, else none. */
 export function rootOf(look: ProcessLook, { pid, born }: ProcessIdentity): number[] {
-  return readableStart(look, pid) === born ? [pid] : [];
+  return readableStart(look.startOf, pid) === born ? [pid] : [];
 }
 
 /**
@@ -78,7 +65,7 @@ export function rootOf(look: ProcessLook, { pid, born }: ProcessIdentity): numbe
  * what was compressed or swapped, so it falls just when the machine is full; the system's own count does not.
  */
 export function memoryOf(look: ProcessLook, roots: readonly number[]): number {
-  const held = heldBy(look.processes(), roots, (pid) => readableStart(look, pid));
+  const held = heldBy(look.processes(), roots, (pid) => readableStart(look.startOf, pid));
   return held.reduce((sum, pid) => sum + look.memoryOf(pid), 0) / BYTES_PER_GB;
 }
 
@@ -110,6 +97,9 @@ export function launch(command: readonly string[], env: Environment): Promise<Bu
   );
 }
 
+/** What a stop asks of the system: a look at the processes, and the end of one of them. */
+export type StopPort = Pick<System, "look" | "end">;
+
 /** What the stop of a command at a terminal needs of it: its pid is a root only while it has not ended. */
 export type Command = Pick<Bun.Subprocess, "pid" | "exitCode" | "signalCode" | "exited" | "kill">;
 
@@ -117,23 +107,20 @@ export type Command = Pick<Bun.Subprocess, "pid" | "exitCode" | "signalCode" | "
  * A command started beside the queue, or by a wrapper that has a terminal, as it always was: its whole
  * process tree is what it needs, and what is stopped. The terminal gives it its signals itself.
  */
-export function runningTree(child: Command, port: Pick<System, "look"> = system): Running {
+export function runningTree(child: Command, port: StopPort = system): Running {
   // Bun reaps the command itself, so its pid may be another process's once it ended: it is a root only while
   // it lives. Bun marks the end after the reap, so on a system without pidfd a pid reused in between is
   // possible, practically never.
   const roots = () => (child.exitCode === null && child.signalCode === null ? [child.pid] : []);
+  // The command is ended through the runtime's own handle on it, which needs no list of the processes and is a
+  // no-op once the command has exited; everything below it through the system, which checks who it ends.
+  const end: System["end"] = (found, how) =>
+    found.pid === child.pid ? child.kill(SIGNAL_OF[how]) : port.end(found, how);
   return {
     exited: child.exited,
     measure: () => memoryOf(port.look(), roots()),
     forward: () => {},
-    stop: (grace, say) =>
-      stopHeld(
-        roots,
-        (pid, name) => (pid === child.pid ? child.kill(name) : signalTo(pid, name)),
-        grace,
-        say,
-        port,
-      ),
+    stop: (grace, say) => stopHeld(roots, grace, say, { look: port.look, end }),
     detach: () => {},
   };
 }
@@ -189,7 +176,7 @@ export function holdingOf(root: ProcessIdentity): number[] {
   const roots = rootOf(look, root);
   return roots.length === 0
     ? []
-    : heldBy(look.processes(), roots, (pid) => readableStart(look, pid));
+    : heldBy(look.processes(), roots, (pid) => readableStart(look.startOf, pid));
 }
 
 /** Ends at once all that a command that leads its session holds (see `holdingOf`): a stop with no grace. */
@@ -215,11 +202,10 @@ export function enterContainers(): void {
 export async function stopTree(
   root: ProcessIdentity,
   grace: number,
-  port: Pick<System, "look"> = system,
+  port: StopPort = system,
 ): Promise<void> {
   await stopHeld(
     (look) => rootOf(look, root),
-    (pid, name) => signalTo(pid, name),
     grace,
     () => {},
     port,
@@ -228,15 +214,15 @@ export async function stopTree(
 
 /**
  * The stop of a command that has no container: what it holds, as read at each look (see `heldBy`, `Roster`),
- * ended by the one stop. It needs no list of the processes to end its roots, and so never fails for want of
- * one: it says so once, and ends what it can find without it.
+ * ended by the one stop through `port.end`, which gives the start each was found with. It needs no list of the
+ * processes to end its roots, and so never fails for want of one: it says so once, and ends what it can find
+ * without it.
  */
 export async function stopHeld(
   roots: (look: ProcessLook) => number[],
-  send: Send,
   grace: number,
   say: (text: string) => void,
-  port: Pick<System, "look"> = system,
+  port: StopPort = system,
 ): Promise<void> {
   const roster = new Roster();
   let said = false;
@@ -250,23 +236,22 @@ export async function stopHeld(
       return [];
     }
   };
+  // The children before their parent.
+  const endAll = (held: readonly Found[], how: Ending) => {
+    for (const found of held.toReversed()) port.end(found, how);
+  };
   await climb(
     {
       // One look for each step of the stop: what is held is read where it is, never from an earlier look.
       look: () => {
         const look = port.look();
-        const startOf = (pid: number) => readableStart(look, pid);
+        const startOf = (pid: number) => readableStart(look.startOf, pid);
         const rooted = roots(look);
         const found = rooted.length === 0 ? [] : heldBy(listed(look), rooted, startOf);
         return roster.look(found, startOf);
       },
-      // The children before their parent.
-      ask: (held) => {
-        for (const pid of held.toReversed()) send(pid, "SIGTERM");
-      },
-      force: (held) => {
-        for (const pid of held.toReversed()) send(pid, "SIGKILL");
-      },
+      ask: (held) => endAll(held, "ask"),
+      force: (held) => endAll(held, "force"),
     },
     grace,
   );

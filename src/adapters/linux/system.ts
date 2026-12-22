@@ -5,6 +5,7 @@ import type { Room } from "../../domain/room.ts";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
+import { posixEnd } from "../posix/end.ts";
 import { posixLook } from "../posix/look.ts";
 import { posixBelowScreen } from "../posix/priority.ts";
 import type { Place } from "../posix/sessions.ts";
@@ -143,6 +144,7 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
 
   return {
     look: () => posixLook(reads),
+    end: posixEnd(startOf),
     containers: posixContainers({ pids, startOf, memoryOf, placeOf }),
     belowScreen: posixBelowScreen,
     // No hold yet: the inhibitor of systemd is not validated on a real desktop (GNOME, KDE), so none is claimed.
