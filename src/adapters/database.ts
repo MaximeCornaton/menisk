@@ -144,11 +144,10 @@ function unusable(error: unknown): boolean {
 
 /**
  * Opens it to read only, and waits `wait` milliseconds for a writer at most. No queue is said by `undefined`: no
- * file, or one with nothing in it yet (the file exists a moment before its schema does). SQLite says that no file
- * lies there as it opens (a read-only open does not make one), and the file is looked for only then, so that
- * nothing lies between the answer and the fact (`absence`). A file made while it opened is opened again, once, as
- * a file that was there. A file that is there and cannot be opened is another matter: it will not be, the next time
- * either.
+ * folder, no file, or one with nothing in it yet (the file exists a moment before its schema does). The file is
+ * looked for first, and a file that is not there is not opened (`opening`). A folder or a file that cannot be
+ * written is a queue that cannot be used, for good. A file that is there and cannot be opened is the same: it will
+ * not be, the next time either.
  */
 export function readDatabase(
   path: string,
@@ -163,10 +162,7 @@ export function readDatabase(
 function readOnce(path: string, wait: number): Database | undefined {
   let db: Database | undefined;
   try {
-    // A folder that cannot be written is one where no job can be queued: nothing to read there.
-    accessSync(dirname(path), constants.W_OK);
     db = new Database(path, { readonly: true, strict: true });
-    accessSync(path, constants.W_OK);
     if (statSync(path).size === 0) {
       db.close();
       return undefined;
@@ -180,19 +176,32 @@ function readOnce(path: string, wait: number): Database | undefined {
 }
 
 /**
- * The one home of the rule for an open of a file that may not be there. The file is looked for first, and none is no
- * queue: it is not opened, because SQLite opens a file read and write, and when that fails tries again read only,
- * so a file made between its two tries gives a connection that can never write (and a schema it cannot make). A
- * file that was replaced while it opened (deleted and made again, another file at the path) is opened again, once.
- * At most two attempts are written here; a file that changes again is `NoAnswer`, which whoever asks asks again.
+ * The one home of the rule for an open of a file that may not be there. A folder that cannot be written is one
+ * where no job can be queued: it is checked first, and is a queue that cannot be used (no folder is no queue). Then
+ * the file is looked for, and none is no queue: it is not opened, because SQLite opens a file read and write, and
+ * when that fails tries again read only, so a file made between its two tries gives a connection that can never
+ * write. A file that cannot be written is checked before each attempt, for the same reason. After any failure
+ * the file is looked for again, and its id decides: gone is no queue, the same file is a failure to say as it is,
+ * another file in its place is opened again, once. At most two attempts are written here; a file that changes
+ * again is `NoAnswer`, which whoever asks asks again.
  */
 function opening(
   path: string,
   lookFor: typeof fileIdOf,
-  attempt: () => Database | undefined,
+  open: () => Database | undefined,
 ): Database | undefined {
+  try {
+    accessSync(dirname(path), constants.W_OK);
+  } catch (error) {
+    if (codeOf(error) === "ENOENT") return undefined;
+    throw asMessage(error);
+  }
   const first = lookFor(path);
   if (first === undefined) return undefined;
+  const attempt = () => {
+    accessSync(path, constants.W_OK);
+    return open();
+  };
   try {
     return attempt();
   } catch (error) {
@@ -209,9 +218,8 @@ function opening(
 
 /**
  * What a failed open says, from the file that lay there before it: `undefined` for no queue, the id of the file that
- * replaced it when one did. A file that is there and cannot be opened, and a failure of another kind, are thrown.
- * SQLite and the system say that no file lies there as the open fails, and the file is looked for only then, so that
- * nothing lies between the answer and the fact.
+ * replaced it when one did. The same file is a failure that is thrown, said by `asMessage`. The file is looked for
+ * only after the failure, so that nothing lies between the answer and the fact.
  */
 function afterFailure(
   error: unknown,
@@ -219,27 +227,23 @@ function afterFailure(
   before: string,
   lookFor: typeof fileIdOf,
 ): string | undefined {
-  if (!MISSING_FILE.includes(codeOf(error))) throw asMessage(error);
   const found = absence(before, lookFor(path));
   if (found.is === "no queue") return undefined;
-  if (found.is === "unusable") throw asMessage(error);
+  if (found.is === "same file") throw asMessage(error);
   return found.by;
 }
 
-/** What an open that could not find its file means (see `absence`): `by` is the id of the file made in its place. */
-type Absence = { is: "no queue" } | { is: "unusable" } | { is: "replaced"; by: string };
-
-/** Codes of an open that found no file where one was looked for. */
-const MISSING_FILE = ["ENOENT", "SQLITE_CANTOPEN"];
+/** What a failed open means (see `absence`): `by` is the id of the file made in its place. */
+type Absence = { is: "no queue" } | { is: "same file" } | { is: "replaced"; by: string };
 
 /**
- * What an open that could not find its file means, from the id of the file that lay there before it and of the one
- * that lies there now (`fileIdOf`): none is no queue; another one was made in its place while it opened; the same one
- * is a file that will not open, the next time either.
+ * What a failed open means, from the id of the file that lay there before it and of the one that lies there now
+ * (`fileIdOf`): none is no queue; another one was made in its place while it opened; the same one is a file that
+ * fails to open, the next time either.
  */
 export function absence(before: string, after: string | undefined): Absence {
   if (after === undefined) return { is: "no queue" };
-  return after === before ? { is: "unusable" } : { is: "replaced", by: after };
+  return after === before ? { is: "same file" } : { is: "replaced", by: after };
 }
 
 /** A queue with nothing in it, held in memory: what a reader reads where no file lies. */
@@ -259,10 +263,23 @@ export function isBusy(error: unknown): boolean {
   return codeOf(error).startsWith("SQLITE_BUSY");
 }
 
+/** What tells one file from another: the device and inode, and the birth time that tells a reused inode. */
+interface Identity {
+  dev: bigint;
+  ino: bigint;
+  /** Nanoseconds; 0 where the system keeps no birth time, and the id then holds the inode alone. */
+  birthtimeNs: bigint;
+}
+
+/** The id of a file, from what tells it from every other that lay at the same path. */
+export function idOf({ dev, ino, birthtimeNs }: Identity): string {
+  return `${dev}:${ino}:${birthtimeNs}`;
+}
+
 /** Which file lies at this path now, undefined when none does: another one after a delete and a create. */
 export function fileIdOf(path: string): string | undefined {
   try {
-    return String(statSync(path, { bigint: true }).ino);
+    return idOf(statSync(path, { bigint: true }));
   } catch {
     return undefined;
   }

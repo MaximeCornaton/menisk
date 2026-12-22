@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- `menisk status` and the commands that read the queue no longer fail when they run exactly as the first `menisk run` makes the queue: a queue that is being made is no queue yet, and one replaced while it is read is read again.
+- `menisk status` and the commands that read the queue no longer fail when they run exactly as the first `menisk run` makes the queue. A queue that does not exist yet is no queue: the readers do not open it, and one made a moment later is read the next time. A file with nothing in it yet is no queue yet for the readers, while `status` makes its tables there. A queue deleted and made again while it is read is read again, once. A folder or a queue file that cannot be written is still a queue that cannot be used, so that the hook lets everything pass in a read-only sandbox.
 
 ## v0.6.0
 

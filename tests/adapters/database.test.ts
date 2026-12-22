@@ -2,10 +2,11 @@ import { Database } from "bun:sqlite";
 import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   absence,
   fileIdOf,
+  idOf,
   isBusy,
   openDatabase,
   readDatabase,
@@ -43,7 +44,15 @@ test("what an open that found no file means, from the file before it and the one
   expect(absence("1", undefined)).toEqual({ is: "no queue" });
   expect(absence("1", "2")).toEqual({ is: "replaced", by: "2" });
   // The same file before and after, and the open failed: it will not open the next time either.
-  expect(absence("1", "1")).toEqual({ is: "unusable" });
+  expect(absence("1", "1")).toEqual({ is: "same file" });
+});
+
+test("a reused inode is not the same file: the birth time tells them apart", () => {
+  const file = { dev: 1n, ino: 7n, birthtimeNs: 100n };
+  expect(idOf(file)).toBe(idOf({ ...file }));
+  expect(idOf({ ...file, birthtimeNs: 200n })).not.toBe(idOf(file));
+  expect(idOf({ ...file, dev: 2n })).not.toBe(idOf(file));
+  expect(idOf({ ...file, ino: 8n })).not.toBe(idOf(file));
 });
 
 test("no file and an empty file are no queue, a made one is read, and one that cannot be opened is unusable", () => {
@@ -135,11 +144,34 @@ describe.each(Object.entries(OPENS))(
         expect(seen.looks()).toBe(3);
       }));
 
-    test("a file there all along that does not open is unusable", () =>
+    test("a file that cannot be written is unusable, empty or not, and is not opened", () =>
       inFolder((file) => {
-        const seen = looking("1", "1");
-        expect(() => open(file, seen)).toThrow(Unsupported);
-        expect(seen.looks()).toBe(2);
+        if (process.getuid?.() === 0) return;
+        openDatabase(file, SCHEMA).close();
+        chmodSync(file, 0o444);
+        expect(() => open(file, looking("1", "1"))).toThrow(Unsupported);
+        rmSync(file);
+        writeFileSync(file, "");
+        chmodSync(file, 0o444);
+        expect(() => open(file, looking("1", "1"))).toThrow(Unsupported);
+      }));
+
+    test("a folder that cannot be written is unusable before the file is looked for", () =>
+      inFolder((file) => {
+        if (process.getuid?.() === 0) return;
+        const looked = looking(undefined);
+        chmodSync(dirname(file), 0o500);
+        try {
+          expect(() => open(file, looked)).toThrow(Unsupported);
+        } finally {
+          chmodSync(dirname(file), 0o700);
+        }
+        expect(looked.looks()).toBe(0);
+      }));
+
+    test("no folder is no queue", () =>
+      inFolder((file) => {
+        expect(open(join(dirname(file), "none", "queue.db"), looking("1"))).toBeUndefined();
       }));
 
     test("a file made in its place that cannot be opened is unusable, after two opens", () =>
@@ -153,6 +185,33 @@ describe.each(Object.entries(OPENS))(
       }));
   },
 );
+
+test("a failure of any code is judged by the file id: another file in its place is opened again", () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const file = join(folder, "queue.db");
+  writeFileSync(file, "this is not a database, and is long enough to be read as a header");
+  const made = () => {
+    rmSync(file);
+    openDatabase(file, SCHEMA).close();
+  };
+  // The open fails as a file that is not a database; the look finds another file, made meanwhile: it is read.
+  let looks = 0;
+  const look: typeof fileIdOf = () => {
+    looks += 1;
+    if (looks === 1) return "garbage";
+    made();
+    return fileIdOf(file);
+  };
+  const found = openDatabase(file, SCHEMA, { create: false }, look);
+  expect(found).toBeDefined();
+  found?.close();
+  // The same file, still not a database: said as it is.
+  writeFileSync(file, "this is not a database, and is long enough to be read as a header");
+  expect(() => openDatabase(file, SCHEMA, { create: false }, looking("1", "1"))).toThrow(
+    Unsupported,
+  );
+  rmSync(folder, { recursive: true });
+});
 
 test("a database opened without making one is none where no file lies, and makes neither file nor folder", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
