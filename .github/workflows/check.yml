@@ -76,7 +76,7 @@ jobs:
           icacls $d.FullName
           try { Set-Content -Path (Join-Path $d.FullName "x") -Value "a" -ErrorAction Stop; "created: yes" } catch { "created: no $_" }
           bun -e "import {openSync,closeSync} from 'node:fs'; try { closeSync(openSync(process.argv[1] + '/y','w')); console.log('bun created: yes') } catch (e) { console.log('bun created: no', e.code) }" $d.FullName
-          whoami /groups | Select-String "Mandatory|Administrators"
+          bun -e "import { mkdtempSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path'; import { unwritable } from './tests/unwritable.ts'; import { readDatabase } from './src/adapters/database.ts'; const f = mkdtempSync(join(tmpdir(), 'menisk-')); const undo = unwritable(f, 'folder'); try { console.log('folder', f); console.log(Bun.spawnSync(['icacls', f]).stdout.toString()); console.log('read ->', String(readDatabase(join(f, 'queue.db'), 0, () => '1'))) } catch (e) { console.log('threw', e?.constructor?.name, e?.code, e?.message) } finally { undo() }"
       - name: The free memory it reads is the free memory Windows reports
         env:
           FREE_TOLERANCE_MB: 512
