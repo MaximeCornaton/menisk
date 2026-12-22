@@ -1,6 +1,7 @@
 import { capacityOf } from "../../src/domain/machine.ts";
 import { find, heading, make, whileSeen, writeText } from "../dom.ts";
 import { drawCube, hueOf, MEMORY, poseOf } from "../draw/cube.ts";
+import { LABELS } from "../draw/label.ts";
 import { draw, ink, set } from "../draw/svg.ts";
 import type { Rendering } from "../lifetime.ts";
 import type { Words } from "../text/words.ts";
@@ -28,13 +29,13 @@ type Voice =
   | "code-title"
   | "code-typed"
   | "code-row"
-  | "hook-label"
-  | "run-label";
+  | typeof LABELS.hook
+  | typeof LABELS.run;
 /** Milliseconds on each step, and the part of them in which something moves. */
 const STAYS = 3200;
 const MOVES = 0.5;
 
-interface Step {
+export interface Step {
   /** From where to where. */
   path: string;
   /** Where its number is, its words at the right. */
@@ -59,6 +60,22 @@ const STEPS: Step[] = [
 /** A path that goes down and comes back up. */
 const BACK_AND_FORTH = /^(M\d+ \d+V\d+)V\d+$/;
 
+/** A step of the drawing: its way, its number, and its words at the right of the number, on the line of its middle. */
+export function drawStep(svg: Element, { path, at: [x, y] }: Step, index: number, words: string) {
+  const group = draw("g", { class: "step" }, svg);
+  // A question and its answer take the same way: one line, a head at each end.
+  const [, oneWay = path] = path.match(BACK_AND_FORTH) ?? [];
+  const line = draw("path", { d: oneWay, class: "arrow", "marker-end": "url(#head)" }, group);
+  if (oneWay !== path) set(line, { "marker-start": "url(#head)" });
+  const number = draw("g", { class: "number", transform: `translate(${x} ${y})` }, group);
+  draw("circle", { r: 14 }, number);
+  const digit = { "text-anchor": "middle", class: LABELS.stepNumber };
+  writeText(draw("text", digit, number), String(index + 1));
+  const label = { x: x + LABEL_OFFSET, y, class: LABELS.step, fill: ink("ink") };
+  writeText(draw("text", label, group), words);
+  return group;
+}
+
 export function showHood(words: Words, rendering: Rendering): void {
   const { title, lead, steps } = words.hood;
   const svg = draw("svg", { viewBox: `0 0 ${WIDTH} ${HEIGHT}`, "aria-hidden": "true" });
@@ -67,20 +84,8 @@ export function showHood(words: Words, rendering: Rendering): void {
   let current = 0;
   let spent = 0;
 
-  const marks = STEPS.map(({ path, at: [x, y] }, index) => {
-    const group = draw("g", { class: "step" }, svg);
-    // A question and its answer take the same way: one line, a head at each end.
-    const [, oneWay = path] = path.match(BACK_AND_FORTH) ?? [];
-    const line = draw("path", { d: oneWay, class: "arrow", "marker-end": "url(#head)" }, group);
-    if (oneWay !== path) set(line, { "marker-start": "url(#head)" });
-    const number = draw("g", { class: "number", transform: `translate(${x} ${y})` }, group);
-    draw("circle", { r: 14 }, number);
-    writeText(draw("text", { "text-anchor": "middle" }, number), String(index + 1));
-    const label = steps[index]?.[0] ?? "";
-    writeText(
-      draw("text", { x: x + LABEL_OFFSET, y, class: "step-label", fill: ink("ink") }, group),
-      label,
-    );
+  const marks = STEPS.map((step, index) => {
+    const group = drawStep(svg, step, index, steps[index]?.[0] ?? "");
     group.addEventListener("click", () => go(index));
     return group;
   });
@@ -170,8 +175,8 @@ function drawPlaces(svg: Element, { hood, gigabytes }: Words): void {
   draw("rect", { x: 44, y: 184, width: 9, height: 17, rx: 2, fill: ink("orange") }, svg);
 
   // Menisk: two blocks of its own colour, shining like the cubes.
-  block(svg, 480, 96, 264, 116, "hook", "hook-label");
-  block(svg, 480, 310, 264, 198, "run", "run-label");
+  drawBlock(svg, 480, 96, 264, 116, "hook", LABELS.hook);
+  drawBlock(svg, 480, 310, 264, 198, "run", LABELS.run);
 
   // The system: the bar of the memory section, the command and another one in the share of the large.
   card(svg, 942, 92, 216, 120);
@@ -222,7 +227,7 @@ function card(svg: Element, x: number, y: number, width: number, height: number)
 }
 
 /** A block of Menisk's colour, its edge in the shade and its reflection, like the cubes. */
-function block(
+export function drawBlock(
   svg: Element,
   x: number,
   y: number,

@@ -88,6 +88,42 @@ const FONT_SIZE_FIXTURES: Fixtures = {
   "site/style-text-first.ts": [FLAGGED, 'export const a = "font-size:1";'],
   "site/template.ts": [FLAGGED, `export const a = (x: string) => \`font-size: \${x}\`;`],
   "site/text/words.ts": [FLAGGED, 'export const a = { "font-size": 1 };'],
+  "site/set-ns.ts": [
+    FLAGGED,
+    'export const a = (e: Element) => e.setAttributeNS(null, "font-size", "13");',
+  ],
+  "site/set-optional.ts": [
+    FLAGGED,
+    'export const a = (e?: Element) => e?.setAttribute("font-size", "13");',
+  ],
+  "site/set-important.ts": [
+    FLAGGED,
+    'export const a = (e: HTMLElement) => e.style.setProperty("font-size", "13px", "important");',
+  ],
+  "site/style-brackets.ts": [
+    FLAGGED,
+    'export const a = (e: HTMLElement) => { e.style["font"] = x; };',
+  ],
+  "site/style-brackets-size.ts": [
+    FLAGGED,
+    'export const a = (e: HTMLElement) => { e.style["font-size"] = x; };',
+  ],
+  "site/destructuring-rename.ts": [
+    FINE,
+    "export const a = (w: Element) => { const { fontSize: size } = getComputedStyle(w); return size; };",
+  ],
+  "site/interface.ts": [FINE, "export interface Look { font: string }"],
+  "site/type.ts": [FINE, "export type Look = { fontSize?: string; font: string };"],
+  "site/class-field.ts": [FINE, 'export class Label { font = "x"; fontSize = 3; }'],
+  "site/set-other.ts": [
+    FINE,
+    'export const a = (e: Element) => e.setAttribute("class", "font-size");',
+  ],
+  "site/set-ns-other.ts": [
+    FINE,
+    'export const a = (e: Element) => e.setAttributeNS(null, "fill", "red");',
+  ],
+  "site/style-brackets-read.ts": [FINE, 'export const a = (e: HTMLElement) => e.style["font"];'],
   "site/class.ts": [FINE, 'export const a = { class: "glass-number" };'],
   "site/read.ts": [
     FINE,

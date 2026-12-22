@@ -31,6 +31,7 @@ import {
   wordsIn,
 } from "../site/text/words.ts";
 import { parseJson } from "../src/domain/json.ts";
+import { rulesOf } from "./support.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8" })
@@ -71,28 +72,6 @@ function withoutCallbacksOf(source: string, opening: string): string {
     from = end;
   }
   return kept + source.slice(from);
-}
-
-/** The rules of a stylesheet, each with the at-rules it stands in (comments left out). */
-function rulesOf(css: string): { within: string[]; selector: string; declarations: string[] }[] {
-  const rules: { within: string[]; selector: string; declarations: string[] }[] = [];
-  const open: string[] = [];
-  let text = "";
-  for (const char of css.replace(/\/\*[\s\S]*?\*\//g, "")) {
-    if (char === "{") {
-      open.push(text.trim());
-      text = "";
-    } else if (char === "}") {
-      const selector = open.pop() ?? "";
-      const declarations = text
-        .split(";")
-        .map((one) => one.trim())
-        .filter(Boolean);
-      if (declarations.length) rules.push({ within: [...open], selector, declarations });
-      text = "";
-    } else text += char;
-  }
-  return rules;
 }
 
 /** The tokens that a stylesheet defines for the whole page: the `:root` rules that no at-rule holds. */
@@ -321,42 +300,67 @@ describe("site", () => {
   // it is written as the token. A scale is told by its jobs: spaces are left to padding, margins and gaps, corners to
   // radius, widths to widths.
   describe("a scale of the theme is written as its token in page.css", () => {
+    const SPACES = /^--space-\d$/;
     const SCALES = [
       {
-        tokens: /^--space-\d$/,
+        tokens: SPACES,
         jobs: /^(?:padding|margin|gap|row-gap|column-gap|inset|top|right|bottom|left|scroll-padding)(?:-[a-z]+)*$/,
       },
       { tokens: /^--round-\d$/, jobs: /^border(?:-[a-z]+)*-radius$/ },
       { tokens: /^--(?:[a-z]+-)?(?:width|column)$|^--page$/, jobs: /^(?:min-|max-)?width$/ },
     ];
     const MEASURE = /(?<![\w.-])-?(?:\d*\.\d+|[1-9]\d*)(?:px|r?em)(?![\w])/g;
-    const rootValues = rulesOf(sourceOf("theme.css"))
-      .filter(({ selector, within }) => selector === ":root" && within.length === 0)
-      .flatMap(({ declarations }) => declarations)
-      .map((declaration) => declaration.split(/:(.*)/s))
-      .map(([token = "", value = ""]) => ({ token: token.trim(), value: value.trim() }));
+    const themed = rulesOf(sourceOf("theme.css"))
+      .filter(({ selector }) => selector === ":root")
+      .flatMap(({ within, declarations }) =>
+        declarations
+          .map((declaration) => declaration.split(/:(.*)/s))
+          .map(([token = "", value = ""]) => ({
+            within,
+            token: token.trim(),
+            value: value.trim(),
+          })),
+      );
+    /** The tokens of the theme with the value they have in a rule standing in `within`: the root's, then those of the
+        same at-rule (the phone's). */
+    const inForce = (within: string[]) => {
+      const values = new Map<string, string>();
+      for (const rule of themed)
+        if (rule.within.length === 0 || rule.within.join() === within.join())
+          values.set(rule.token, rule.value);
+      return [...values].map(([token, value]) => ({ token, value }));
+    };
+    const rootValues = inForce([]);
 
     test("is held by tokens of the theme", () => {
       for (const { tokens } of SCALES)
         expect(rootValues.filter(({ token }) => tokens.test(token)).length).toBeGreaterThan(1);
     });
 
-    test("is not written again", () => {
-      const copies = rulesOf(sourceOf("page.css")).flatMap(({ selector, declarations }) =>
+    /** The declarations of page.css that write a measure which a token of the theme has, in force where they stand. */
+    const copiesIn = (css: string) =>
+      rulesOf(css).flatMap(({ within, selector, declarations }) =>
         declarations.flatMap((declaration) => {
           const [property = "", value = ""] = declaration.split(/:(.*)/s).map((one) => one.trim());
           return SCALES.filter(({ jobs }) => jobs.test(property)).flatMap(({ tokens }) =>
             [...value.matchAll(MEASURE)]
               .map(([measure]) => measure)
               .flatMap((measure) =>
-                rootValues
+                inForce(within)
                   .filter((root) => tokens.test(root.token) && root.value === measure)
                   .map((root) => `${selector} { ${declaration} } is ${root.token}`),
               ),
           );
         }),
       );
-      expect(copies).toEqual([]);
+
+    test("is not written again, where the phone changes a token too", () => {
+      expect(copiesIn(sourceOf("page.css"))).toEqual([]);
+      const phone = themed.find(({ within, token }) => within.length > 0 && SPACES.test(token));
+      expect(phone).toBeDefined();
+      const copy = `@media (max-width: 700px) { .a { padding-top: ${phone?.value}; } }`;
+      expect(copiesIn(copy)).toEqual([`.a { padding-top: ${phone?.value} } is ${phone?.token}`]);
+      expect(copiesIn(`.a { padding-top: ${phone?.value}; }`)).toEqual([]);
     });
   });
 

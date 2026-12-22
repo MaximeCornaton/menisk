@@ -102,3 +102,27 @@ export function messageOf(plugin: string): string {
   const source = readFileSync(join(REPOSITORY, PLUGIN_FOLDER, plugin), "utf8");
   return present(PLUGIN_MESSAGE.exec(source)?.[1], `the message of ${plugin}`);
 }
+
+/** The rules of a stylesheet, each with the at-rules it stands in (comments left out). */
+export function rulesOf(
+  css: string,
+): { within: string[]; selector: string; declarations: string[] }[] {
+  const rules: { within: string[]; selector: string; declarations: string[] }[] = [];
+  const open: string[] = [];
+  let text = "";
+  for (const char of css.replace(/\/\*[\s\S]*?\*\//g, "")) {
+    if (char === "{") {
+      open.push(text.trim());
+      text = "";
+    } else if (char === "}") {
+      const selector = open.pop() ?? "";
+      const declarations = text
+        .split(";")
+        .map((one) => one.trim())
+        .filter(Boolean);
+      if (declarations.length) rules.push({ within: [...open], selector, declarations });
+      text = "";
+    } else text += char;
+  }
+  return rules;
+}

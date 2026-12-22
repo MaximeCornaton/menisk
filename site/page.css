@@ -1829,27 +1829,25 @@ html[data-change="theme"] #docs-crest {
 
 /* The size of the letters of a drawing (site/theme.css), by the words that take them */
 .zone-name {
-  font-size: var(--size-name);
+  font-size: var(--size-zone-name);
 }
-.zone-more,
-.code-typed {
-  font-size: var(--size-aside);
+.zone-more {
+  font-size: var(--size-zone-more);
 }
 .system-name {
-  font-size: var(--size-body);
+  font-size: var(--size-system-name);
 }
-.system-used,
-.code-row,
-.glass-number {
-  font-size: var(--size-fine);
+.system-used {
+  font-size: var(--size-system-used);
 }
-.code-title,
-.number text,
-.step-label {
-  font-size: var(--size-small);
+.code-title {
+  font-size: var(--size-code-title);
 }
-.glass-reading {
-  font-size: var(--size-step);
+.code-typed {
+  font-size: var(--size-code-typed);
+}
+.code-row {
+  font-size: var(--size-code-row);
 }
 .hook-label {
   font-size: var(--size-hook);
@@ -1857,28 +1855,47 @@ html[data-change="theme"] #docs-crest {
 .run-label {
   font-size: var(--size-run);
 }
-.cube-label-xs {
-  font-size: var(--size-cube-long);
+.step-number,
+.step-label {
+  font-size: var(--size-step);
 }
-.cube-label-s {
-  font-size: var(--size-cube-five);
+.glass-number {
+  font-size: var(--size-glass-number);
 }
-.cube-label-m {
-  font-size: var(--size-figure);
+.glass-reading {
+  font-size: var(--size-glass-reading);
 }
-.cube-label-l {
-  font-size: var(--size-heading-top);
+.cube-label-build {
+  font-size: var(--size-cube-build);
 }
-/* A text of a drawing stands on the baseline that its letters give it, from the middle of the line it is written at */
+.cube-label-tsc {
+  font-size: var(--size-cube-tsc);
+}
+.cube-label-jest {
+  font-size: var(--size-cube-jest);
+}
+.cube-label-vitest {
+  font-size: var(--size-cube-vitest);
+}
+.cube-label-eslint {
+  font-size: var(--size-cube-eslint);
+}
+.badge-label {
+  font-size: var(--size-badge);
+}
+/* A text of a drawing stands on the baseline that its letters give it, from the middle of the line it is written at:
+   every class of site/draw/label.ts and of cubeLabel is here (tests/labels.test.ts) */
 .hook-label,
 .run-label,
-.cube-label-xs,
-.cube-label-s,
-.cube-label-m,
-.cube-label-l,
-.number text,
+.step-number,
 .step-label,
 .glass-number,
-.glass-reading {
+.glass-reading,
+.badge-label,
+.cube-label-build,
+.cube-label-tsc,
+.cube-label-jest,
+.cube-label-vitest,
+.cube-label-eslint {
   transform: translateY(var(--label-drop));
 }
