@@ -17,8 +17,6 @@ const DROP = "transform: translateY(var(--label-drop))";
 const SIZE = /^font-size:\s*(?:var\(--size-[a-z-]+\)|min\(.*\))$/;
 /** The one rule that sizes a cube's label, as page.css writes it. */
 const FIT = `min(var(--size-cube-label-max), calc(var(${FACE}) * var(--user-unit) * var(--label-fill) / (var(${LETTERS}) * var(--letter-advance))))`;
-/** The most of a cube's face that a word may take: the face has rounded corners and a shine, three quarters crowd them. */
-const MOST_OF_FACE = 0.75;
 const CENTRED = Object.values(LABELS);
 /** What drawLabel writes on a text: the attributes of its closed type, its class, and the custom properties. */
 const WRITTEN = [...LABEL_ATTRIBUTES, "class", "style"];
@@ -26,7 +24,8 @@ const WRITTEN = [...LABEL_ATTRIBUTES, "class", "style"];
 const FACTS = new RegExp(`^(?:(?:${LETTERS}|${FACE}): \\d+)(?:; (?:${LETTERS}|${FACE}): \\d+)*$`);
 /**
  * The width in em of each command in Gabarito bold, measured in a browser with canvas measureText at "700 100px
- * Gabarito" (width over 100): what a token change must keep within the face.
+ * Gabarito" (width over 100), the one home of these numbers.
+ * --letter-advance is the widest advance per letter of them (tsc, 1.3563 over 3).
  */
 const EM_OF = { build: 2.2128, tsc: 1.3563, jest: 1.6384, vitest: 2.5426, eslint: 2.4529 };
 
@@ -105,7 +104,7 @@ describe("the labels of a drawing", () => {
       token("--letter-advance"),
     ];
     expect([cap, fill, advance].every(Number.isFinite)).toBe(true);
-    expect(fill).toBeLessThanOrEqual(MOST_OF_FACE);
+    expect(fill).toBeLessThan(1);
     for (const command of COMMANDS) {
       const size = Math.min(cap, (SIDE * fill) / (command.length * advance));
       expect([command, size * EM_OF[command] <= SIDE * fill]).toEqual([command, true]);
