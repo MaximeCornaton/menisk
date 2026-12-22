@@ -11,10 +11,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { emptyDatabase, type Schema } from "../../src/adapters/database.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
+  ALIKE_RUNS,
   type NewJob,
   pastRunsOf,
+  QUEUE_SCHEMA,
   QueueStore,
   type Remembered,
   readRuns,
@@ -141,14 +144,15 @@ describe("the runs of commands of one kind", () => {
     old.close();
     return { path, folder };
   }
-  const indexesOf = (path: string) => {
+  /** What SQLite says it reads for the kind of a run: a scan of the table, or one index. */
+  const planOf = (path: string) => {
     const db = new Database(path, { readonly: true });
-    const names = db
-      .query<{ name: string }, []>("select name from pragma_index_list('run')")
-      .all()
-      .map(({ name }) => name);
+    const plan = db
+      .query<{ detail: string }, [string, number]>(`explain query plan ${ALIKE_RUNS}`)
+      .all("kind", REMEMBERED_RUNS)
+      .map(({ detail }) => detail);
     db.close();
-    return names;
+    return plan.join("\n");
   };
   const columnsOf = (path: string) => {
     const db = new Database(path, { readonly: true });
@@ -177,7 +181,7 @@ describe("the runs of commands of one kind", () => {
     const onDisk = new QueueStore(path);
     onDisk.upgrade();
     expect(columnsOf(path)).toContain("shape");
-    expect(indexesOf(path)).toContain("run_shape");
+    expect(planOf(path)).toContain("USING INDEX run_shape (shape=?)");
     onDisk.saveRun(lint("b.ts"), { peak: 1, passed: true });
     expect(onDisk.past(lint("c.ts"))).toEqual({ own: [], alike: [{ peak: 1, passed: true }] });
     expect(onDisk.past(lint("a.ts")).own).toEqual([{ peak: 3, passed: true }]);
@@ -195,8 +199,22 @@ describe("the runs of commands of one kind", () => {
     made.upgrade();
     made.close();
     expect(columnsOf(path)).toContain("shape");
-    expect(indexesOf(path)).toContain("run_shape");
+    expect(planOf(path)).toContain("USING INDEX run_shape (shape=?)");
     rmSync(folder, { recursive: true });
+  });
+
+  test("only the upgrade step adds the column: the schema alone is the one of main", () => {
+    const columns = (schema: Schema) => {
+      const db = emptyDatabase(schema);
+      const names = db
+        .query<{ name: string }, []>("select name from pragma_table_info('run')")
+        .all();
+      db.close();
+      return names;
+    };
+    expect(columns({ create: QUEUE_SCHEMA.create, steps: [] })).toEqual(
+      columns({ create: SCHEMA_V1, steps: [] }),
+    );
   });
 
   test("a queue that stands in for none still answers, with the kind", () => {

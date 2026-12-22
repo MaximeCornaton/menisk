@@ -15,13 +15,14 @@ import {
   lostQueue,
   openDatabase,
   readDatabase,
+  type Schema,
 } from "./database.ts";
 import { Busy } from "./no-answer.ts";
 
 /**
  * What a run is the kind of (`shapeOf`), null for a run an older menisk wrote, which does not know the column: they
- * age out with the last 10 runs of their command. Its one home is this upgrade, which every open runs (a new queue,
- * an old one, the empty one that stands in for none): `create table if not exists` cannot add a column, and a reader
+ * age out with the last 10 runs of their command. Its one home is this step of `QUEUE_SCHEMA`, which every writer open
+ * and the empty queue that stands in for none run: `create table if not exists` cannot add a column, and a reader
  * that meets a queue without it reads no kind.
  */
 function addShape(db: Database): void {
@@ -29,7 +30,7 @@ function addShape(db: Database): void {
   db.run("create index if not exists run_shape on run (shape)");
 }
 
-const SCHEMA = `
+const CREATE = `
   create table if not exists job (
     id integer primary key autoincrement, pid integer not null, born text not null,
     session integer not null, class text not null, task text not null, line text not null,
@@ -64,6 +65,9 @@ const SCHEMA = `
     job_id integer primary key, term_at integer not null, kill_at integer
   ) strict;
 `;
+
+/** The queue: the one pair that every writer open and the empty queue that stands in for none are made from. */
+export const QUEUE_SCHEMA: Schema = { create: CREATE, steps: [addShape] };
 
 /**
  * What a job lived, for the days. Created by the first write of a history, in a transaction of its own:
@@ -234,7 +238,7 @@ export class QueueStore {
       const { db, file } = openedOf(this.#path, () =>
         this.#readOnly
           ? readDatabase(this.#path, this.#wait)
-          : openDatabase(this.#path, SCHEMA, { create: this.#create, upgrade: addShape }),
+          : openDatabase(this.#path, QUEUE_SCHEMA, { create: this.#create }),
       );
       [this.#opened, this.#file] = [db, file];
     }
@@ -607,9 +611,7 @@ function openedOf(
   open: () => Database | undefined,
 ): { db: Database; file: string | undefined } {
   const db = open();
-  return db
-    ? { db, file: fileIdOf(path) }
-    : { db: emptyDatabase(SCHEMA, addShape), file: undefined };
+  return db ? { db, file: fileIdOf(path) } : { db: emptyDatabase(QUEUE_SCHEMA), file: undefined };
 }
 
 /** The table is the fact asked for, not an error read for what it says. */
@@ -647,12 +649,12 @@ function runsIn(db: Database, task: string): Run[] {
 }
 
 /** Read with a limit, never pruned: the pruning of each task already keeps the last runs of every kind. */
+export const ALIKE_RUNS = "select peak, passed from run where shape = ? order by id desc limit ?";
+
 function alikeIn(db: Database, task: string): Run[] {
   return toRuns(
     db
-      .query<{ peak: number; passed: number }, [string, number]>(
-        "select peak, passed from run where shape = ? order by id desc limit ?",
-      )
+      .query<{ peak: number; passed: number }, [string, number]>(ALIKE_RUNS)
       .all(shapeOf(task), REMEMBERED_RUNS),
   );
 }

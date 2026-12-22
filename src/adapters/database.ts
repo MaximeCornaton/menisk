@@ -9,28 +9,41 @@ const WRITE_WAIT = 10_000;
 /** Whether a database is made where there is none. */
 interface Making {
   create: boolean;
-  /** Brings what a database made by an older program lacks, in the transaction that makes the schema. */
-  upgrade?: Upgrade;
 }
 
-type Upgrade = (db: Database) => void;
+/** One change that a database made by an older program lacks, applied where the schema is made. */
+type Step = (db: Database) => void;
+
+/**
+ * What a database holds: the statements that make it, then the steps that bring one made before them up to date. A
+ * column added after the first schema is a step only, so that every database made from this has it, whatever its age.
+ */
+export interface Schema {
+  create: string;
+  steps: readonly Step[];
+}
+
+function made(db: Database, { create, steps }: Schema): void {
+  db.run(create);
+  for (const step of steps) step(db);
+}
 
 /**
  * Opens a local database to write in it, shared by several processes and readable by its owner only. Without
  * `create` it is a database that is there or none (`undefined`), and it makes neither the file nor its folder:
  * the same rule as the readers' (`absence`) says whether it was there. A queue is made by `menisk run`, no other command.
  */
-export function openDatabase(path: string, schema: string): Database;
+export function openDatabase(path: string, schema: Schema): Database;
 export function openDatabase(
   path: string,
-  schema: string,
+  schema: Schema,
   making: Making,
   lookFor?: typeof fileIdOf,
 ): Database | undefined;
 export function openDatabase(
   path: string,
-  schema: string,
-  { create, upgrade }: Making = { create: true },
+  schema: Schema,
+  { create }: Making = { create: true },
   lookFor: typeof fileIdOf = fileIdOf,
 ): Database | undefined {
   const existed = lookFor(path) !== undefined;
@@ -43,12 +56,7 @@ export function openDatabase(
     // Exclusive from the start: a lock that has to grow may fail at once instead of waiting, so the first two
     // jobs of a new machine could not both create the schema. The journal is the default one, a file beside the
     // database and not WAL: a reader holds a shared lock for the length of its transaction and a writer waits for it.
-    opened
-      .transaction(() => {
-        opened.run(schema);
-        upgrade?.(opened);
-      })
-      .exclusive();
+    opened.transaction(() => made(opened, schema)).exclusive();
     return opened;
   } catch (error) {
     db?.close();
@@ -149,10 +157,9 @@ export function absence(existed: boolean, exists: boolean): "no queue" | "just m
 }
 
 /** A queue with nothing in it, held in memory: what a reader reads where no file lies. */
-export function emptyDatabase(schema: string, upgrade?: Upgrade): Database {
+export function emptyDatabase(schema: Schema): Database {
   const db = new Database(":memory:", { strict: true });
-  db.run(schema);
-  upgrade?.(db);
+  made(db, schema);
   return db;
 }
 

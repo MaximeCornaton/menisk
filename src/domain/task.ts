@@ -38,7 +38,7 @@ function fieldsOf(task: string): Field[] | undefined {
 /**
  * The kind of a command: its task, with each word that names a path replaced by `null`, which no word is.
  * Where it runs, the program and every option stay, so `tsc a.ts b.ts` is the kind of `tsc c.ts d.ts` and
- * `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an inline script never is the kind of another.
+ * `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an inline script with a space in it never is the kind of another.
  * A text that is not a task is its own kind.
  */
 export function shapeOf(task: string): string {

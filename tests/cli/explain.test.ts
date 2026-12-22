@@ -89,18 +89,25 @@ test.each([
   expect(told.output).toContain("class: bun test");
 });
 
-test("a command no rule describes learns its memory from the same program on other files", async () => {
-  const script = join(machine.repository, "tool.sh");
-  writeFileSync(script, "#!/bin/sh\nsleep 1\n", { mode: 0o755 });
-  const explained = async (file: string) =>
-    (await machine.result(machine.menisk("explain", "--", script, file))).output;
-  expect(await explained("d.txt")).toContain("from its rule: not measured enough yet");
+/** Three runs of a script that lasts a second each, on a machine that may be busy. */
+const THREE_RUNS = 60_000;
 
-  for (const file of ["a.txt", "b.txt", "c.txt"]) {
-    const ran = await machine.result(machine.menisk("run", "--", script, file));
-    expect(ran.code).toBe(0);
-  }
-  const output = await explained("d.txt");
-  expect(output).toContain("measured on commands like it");
-  expect(output).toContain("lane: small jobs");
-});
+test(
+  "a command no rule describes learns its memory from the same program on other files",
+  async () => {
+    const script = join(machine.repository, "tool.sh");
+    writeFileSync(script, "#!/bin/sh\nsleep 1\n", { mode: 0o755 });
+    const explained = async (file: string) =>
+      (await machine.result(machine.menisk("explain", "--", script, file))).output;
+    expect(await explained("d.txt")).toContain("from its rule: not measured enough yet");
+
+    for (const file of ["a.txt", "b.txt", "c.txt"]) {
+      const ran = await machine.result(machine.menisk("run", "--", script, file));
+      expect(ran.code).toBe(0);
+    }
+    const output = await explained("d.txt");
+    expect(output).toContain("measured on commands like it");
+    expect(output).toContain("lane: small jobs");
+  },
+  THREE_RUNS,
+);

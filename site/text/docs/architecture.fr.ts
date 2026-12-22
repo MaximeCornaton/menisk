@@ -230,7 +230,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Deux programmes, un fichier",
-                  text: "`queue.db` est partagé par le binaire installé et un plus récent tant que d’anciens processus vivent : un changement de schéma n’ajoute donc qu’une table, et une colonne nulle que l’ancien ne nomme jamais. `tests/adapters/coexistence.test.ts` fait tourner le schéma et les requêtes figés de l’ancien contre les actuels, dans les deux sens.",
+                  text: "`queue.db` est partagé par le binaire installé et un plus récent tant que d’anciens processus vivent : un changement de schéma n’ajoute donc qu’une table, ou une colonne qui peut rester vide (null) et que l’ancien ne nomme jamais. `tests/adapters/coexistence.test.ts` fait tourner le schéma et les requêtes figés de l’ancien contre les actuels, dans les deux sens.",
                 },
                 {
                   term: "Ni ps, ni sysctl",

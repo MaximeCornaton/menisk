@@ -72,7 +72,7 @@ A command goes through six steps. The rest of this section is the detail of each
   at every run (a file list, a test file), so its exact line is rarely run 3 times. It learns from its kind:
   `shapeOf(task)` in `src/domain/task.ts`, the one home of the kind, is the task with each word that names a path
   (no space, not an option, a `/` in it or a file extension) replaced by one placeholder. The place and the
-  program stay, so `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an inline script (`sh -c "..."`) is
+  program stay, so `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an inline script with a space in it (`sh -c "..."`) is
   never the kind of another. Once 3 runs of its kind passed (the last 10, read with a limit, never pruned), the
   estimate is the highest of the kind's peaks and of its own, so the kind never prices it below what it needed
   itself; the runs of its own still decide once they are trusted. No other class reads its kind: the cost of its
@@ -134,7 +134,7 @@ A command goes through six steps. The rest of this section is the detail of each
   of schema only adds: a table the old one does not know, or a nullable column that no statement of the old one
   names (`run.shape`). It never adds a constraint, and never changes a statement that the old one runs on a table
   it knows. Any writer's open adds such a column when it is missing, in the exclusive transaction of the open,
-  with no backfill; a column added after the first schema lives in its upgrade step only, and every open runs the steps: the writer open, on a new file and on an old one, and the empty queue that stands in for none. A reader or an old binary that meets a file without it reads nothing of it. `tests/adapters/coexistence.test.ts` runs the frozen schema and
+  with no backfill; a column added after the first schema lives in its upgrade step only, and every writer open (on a new file and on an old one) and the empty queue that stands in for none run the steps; `QUEUE_SCHEMA` holds the statements and the steps as one constant. A reader or an old binary that meets a file without it reads nothing of it. `tests/adapters/coexistence.test.ts` runs the frozen schema and
   statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions.
 - A job gets the environment of its caller, plus `MENISK_JOB` and a limit on the threads and the workers of
   test runners and linters, which start one per core by default. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
