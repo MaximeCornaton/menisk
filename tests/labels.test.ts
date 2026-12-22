@@ -28,6 +28,8 @@ const FACTS = new RegExp(`^(?:(?:${LETTERS}|${FACE}): \\d+)(?:; (?:${LETTERS}|${
  * --letter-advance is the widest advance per letter of them (tsc, 1.3563 over 3).
  */
 const EM_OF = { build: 2.2128, tsc: 1.3563, jest: 1.6384, vitest: 2.5426, eslint: 2.4529 };
+/** The decimals of --letter-advance that the measurements fix. */
+const ADVANCE_DIGITS = 3;
 
 /** What the drawing functions need of the page: elements that keep their attributes and their words. */
 class Node {
@@ -105,6 +107,8 @@ describe("the labels of a drawing", () => {
     ];
     expect([cap, fill, advance].every(Number.isFinite)).toBe(true);
     expect(fill).toBeLessThan(1);
+    const widest = Math.max(...COMMANDS.map((command) => EM_OF[command] / command.length));
+    expect(advance).toBeCloseTo(widest, ADVANCE_DIGITS);
     for (const command of COMMANDS) {
       const size = Math.min(cap, (SIDE * fill) / (command.length * advance));
       expect([command, size * EM_OF[command] <= SIDE * fill]).toEqual([command, true]);
