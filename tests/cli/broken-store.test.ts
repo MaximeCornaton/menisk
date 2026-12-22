@@ -23,9 +23,9 @@ beforeEach(() => {
   machine = new TestMachine(RULES);
   folder = join(machine.home, ".menisk");
 });
-afterEach(() => {
+afterEach(async () => {
   chmodSync(folder, 0o700);
-  machine.stop();
+  await machine.stop();
 });
 
 /** The damage a file takes after a first job has made it: here, not before. */
