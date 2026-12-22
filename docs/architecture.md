@@ -394,6 +394,7 @@ to put before a heavy command, `menisk run --` by default.
 | `match`         | A regular expression on the command line.                                                                                |
 | `onlyFiles`     | Optional. Applies only when the targets, after what `match` found, are all files, at least one matching this expression. |
 | `repositoryHas` | Optional. Applies only in a repository whose top folder holds this path.                                                 |
+| `folder`        | Optional. Applies only inside a repository, in a folder matching this expression. The folder is relative to the top of the repository, with a trailing slash, and empty at the top: `^(apps/web/.*)?$` matches the top and everything under `apps/web`; `^(apps/web/)?$` matches the top and `apps/web` only, not its subfolders. Any repository the command runs in is meant: pair it with `repositoryHas` to name one. |
 | `cost`          | GB, until the command has been measured enough. A positive, finite number, as `--cost` takes.                            |
 | `timeout`       | Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped.                                        |
 | `cached`        | Whether it is a check, whose pass is kept when the command is direct.                                                    |

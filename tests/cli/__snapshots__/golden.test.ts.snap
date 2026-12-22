@@ -263,6 +263,7 @@ exports[`what each command says, in every way it is shown explain, pipe 1`] = `
 "bunx tsc --noEmit goes to the large jobs and needs about 4.0GB.
 class: type-check
 why: a type-check loads a whole program in memory
+folder: the top of the repository
 memory: about 4.0GB, from its rule: not measured enough yet
 lane: large jobs
 limit: 30min
@@ -274,6 +275,7 @@ exports[`what each command says, in every way it is shown explain, 76 columns 1`
 
   \x1B[2mclass\x1B[22m   type-check
   \x1B[2mwhy\x1B[22m     a type-check loads a whole program in memory
+  \x1B[2mfolder\x1B[22m  the top of the repository
   \x1B[2mmemory\x1B[22m  about 4.0 GB, from its rule: not measured enough yet
   \x1B[2mlane\x1B[22m    large jobs
   \x1B[2mlimit\x1B[22m   30 min
@@ -285,6 +287,7 @@ exports[`what each command says, in every way it is shown explain, 100 columns 1
 
   \x1B[2mclass\x1B[22m   type-check
   \x1B[2mwhy\x1B[22m     a type-check loads a whole program in memory
+  \x1B[2mfolder\x1B[22m  the top of the repository
   \x1B[2mmemory\x1B[22m  about 4.0 GB, from its rule: not measured enough yet
   \x1B[2mlane\x1B[22m    large jobs
   \x1B[2mlimit\x1B[22m   30 min
@@ -296,6 +299,7 @@ exports[`what each command says, in every way it is shown explain, 100 columns, 
 
   class   type-check
   why     a type-check loads a whole program in memory
+  folder  the top of the repository
   memory  about 4.0 GB, from its rule: not measured enough yet
   lane    large jobs
   limit   30 min

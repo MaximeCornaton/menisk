@@ -58,7 +58,11 @@ test.each([
   ["npx eslint a.ts", "large"],
   ["tsc --noEmit", "large"],
 ] as const)("on the smallest Mac sold, `%s` is a %s job", (line, lane) => {
-  const where = { isFolder: () => false, repositoryHas: () => false };
+  const where = {
+    repository: undefined,
+    folder: "",
+    place: { isFolder: () => false, repositoryHas: () => false },
+  };
   const { cost } = ruleFor(line.split(" "), [], where);
   expect(laneOf(cost, capacityOf({ memory: 8, cores: 8 }))).toBe(lane);
 });

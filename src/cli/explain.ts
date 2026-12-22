@@ -34,7 +34,16 @@ const REFUSALS = {
   "unless-allowed": "refused, unless --allow-refused",
 };
 
-export function explainDoc(line: string, { rule, estimate, lane, keepsPass }: Explanation): Doc {
+/** The folder as a rule with `folder` reads it: empty at the top, said in words. */
+function folderText({ repository, folder }: Explanation["location"]): string {
+  if (repository === undefined) return "outside a repository";
+  return folder === "" ? "the top of the repository" : folder;
+}
+
+export function explainDoc(
+  line: string,
+  { rule, location, estimate, lane, keepsPass }: Explanation,
+): Doc {
   const source =
     estimate.from === "measured"
       ? ", the highest of its last runs here"
@@ -49,6 +58,7 @@ export function explainDoc(line: string, { rule, estimate, lane, keepsPass }: Ex
     b.facts([
       { label: "class", text: [rule.class] },
       { label: "why", text: [rule.why] },
+      { label: "folder", text: [folderText(location)] },
       { label: "memory", text: ["about ", v.size(estimate.cost), source] },
       { label: "lane", text: [`${lane} jobs`] },
       { label: "limit", text: [v.minutes(rule.timeout)] },

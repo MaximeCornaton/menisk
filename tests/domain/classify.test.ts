@@ -2,12 +2,26 @@ import { describe, expect, test } from "bun:test";
 import { ruleFor } from "../../src/domain/classify.ts";
 import { DEFAULT_RULES } from "../../src/domain/default-rules.ts";
 import { keepsPass } from "../../src/domain/pass.ts";
-import { isRefused, type Place, type Rule } from "../../src/domain/rule.ts";
+import { isRefused, type Rule, type Where } from "../../src/domain/rule.ts";
 import { simpleCommands } from "../../src/domain/shell-line.ts";
 
-const place = (given: { folders?: string[]; holds?: string[] } = {}): Place => ({
-  isFolder: (path) => (given.folders ?? ["src", "."]).includes(path),
-  repositoryHas: (path) => (given.holds ?? []).includes(path),
+const REPOSITORY = "/repository/.git";
+
+/** A folder of a repository, as `readFolder` says it: relative, with a trailing slash, empty at the top. */
+const place = (
+  given: {
+    folders?: string[];
+    holds?: string[];
+    folder?: string;
+    repository?: string | undefined;
+  } = {},
+): Where => ({
+  repository: "repository" in given ? given.repository : REPOSITORY,
+  folder: given.folder ?? "",
+  place: {
+    isFolder: (path) => (given.folders ?? ["src", "."]).includes(path),
+    repositoryHas: (path) => (given.holds ?? []).includes(path),
+  },
 });
 
 const rule = (given: Partial<Rule>): Rule => ({
@@ -20,7 +34,7 @@ const rule = (given: Partial<Rule>): Rule => ({
   ...given,
 });
 
-const classOf = (line: string, rules: Rule[], where: Place) =>
+const classOf = (line: string, rules: Rule[], where: Where) =>
   ruleFor(line.split(" "), rules, where).class;
 
 describe("what any repository has", () => {
@@ -139,6 +153,34 @@ describe("the rules of the machine", () => {
     const large = place({ holds: ["apps/large"] });
     expect(classOf("pnpm type-check", rules, large)).toBe("large");
     expect(classOf("pnpm type-check", rules, place())).toBe("type-check");
+  });
+
+  describe("a rule may name the folders it is about", () => {
+    const rules = [rule({ class: "named", match: /type-check/, folder: /^(apps\/x\/)?$/ })];
+    const classIn = (folder: string) => classOf("pnpm type-check", rules, place({ folder }));
+
+    test.each([
+      ["", "named"],
+      ["apps/x/", "named"],
+      ["tools/y/", "type-check"],
+      ["apps/x/src/", "type-check"],
+    ])("in `%s`", (folder, expected) => {
+      expect(classIn(folder)).toBe(expected);
+    });
+
+    test("never outside a repository, where the folder is a whole path", () => {
+      const outside = place({ repository: undefined, folder: "/home/x/apps/x" });
+      const anywhere = [rule({ class: "named", match: /type-check/, folder: /apps\/x$/ })];
+      expect(classOf("pnpm type-check", anywhere, outside)).toBe("type-check");
+    });
+
+    test("beside the other conditions, which must hold too", () => {
+      const both = [
+        rule({ class: "both", match: /type-check/, folder: /^$/, repositoryHas: "apps/x" }),
+      ];
+      expect(classOf("pnpm type-check", both, place({ holds: ["apps/x"] }))).toBe("both");
+      expect(classOf("pnpm type-check", both, place())).toBe("type-check");
+    });
   });
 
   test("a script is not a folder of the same name", () => {
