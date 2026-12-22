@@ -96,20 +96,26 @@ jobs:
           finally { undo(); }
           EOT
           cat > probe.ts <<'EOT'
-          import { mkdtempSync, openSync, closeSync } from "node:fs";
+          import { mkdtempSync, openSync, closeSync, writeFileSync } from "node:fs";
           import { tmpdir } from "node:os";
           import { join } from "node:path";
           import { unwritable } from "./tests/unwritable.ts";
-          const f = mkdtempSync(join(tmpdir(), "menisk-"));
+          const base = process.argv[2] ?? tmpdir();
+          const f = mkdtempSync(join(base, "menisk-"));
           const undo = unwritable(f, "folder");
-          try { closeSync(openSync(join(f, "y"), "w")); console.log("created: yes"); } catch (e) { console.log("created: no", (e as { code?: string }).code); }
-          finally { undo(); }
+          const tryOne = (name: string, how: () => void) => { try { how(); console.log(base, name, "created: yes"); } catch (e) { console.log(base, name, "created: no", (e as { code?: string }).code); } };
+          try {
+            tryOne("openSync w", () => closeSync(openSync(join(f, "y"), "w")));
+            tryOne("writeFileSync", () => writeFileSync(join(f, "z"), "a"));
+            tryOne("openSync wx", () => closeSync(openSync(join(f, "q"), "wx")));
+          } finally { undo(); }
           EOT
-          echo "from bash:"; bun probe.ts
-          echo "from pwsh:"; pwsh -NoProfile -Command "bun probe.ts"
-          echo "from cmd:"; cmd //c "bun probe.ts"
-          echo "from bash with MSYS off:"; MSYS2_ARG_CONV_EXCL='*' bun probe.ts
-          whoami
+          bun probe.ts
+          bun probe.ts "$RUNNER_TEMP"
+          bun probe.ts "$GITHUB_WORKSPACE"
+          fsutil fsinfo volumeinfo C:\\ | head -8
+          fsutil fsinfo volumeinfo D:\\ | head -8
+          whoami //priv | head -30
       - name: The free memory it reads is the free memory Windows reports
         env:
           FREE_TOLERANCE_MB: 512
