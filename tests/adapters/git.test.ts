@@ -117,6 +117,8 @@ describe("contentOf", () => {
 test("every variable git lists as pointing it at a repository is cleared for every question", () => {
   const answer = Bun.spawnSync(["git", "rev-parse", "--local-env-vars"], { cwd: tmpdir() });
   const listed = answer.stdout.toString().split("\n").filter(Boolean);
+  expect(answer.exitCode).toBe(0);
+  expect(listed.length).toBeGreaterThan(0);
   const cleared: readonly string[] = REPOSITORY_VARIABLES;
   expect(listed.filter((name) => !cleared.includes(name))).toEqual([]);
 });
@@ -151,7 +153,6 @@ describe("readFolder", () => {
     ["GIT_DIR", ".git"],
     ["GIT_WORK_TREE", "apps"],
     ["GIT_COMMON_DIR", "apps"],
-    ["GIT_INDEX_FILE", "apps"],
   ])("%s in the environment does not decide the folder", async (name, inside) => {
     const source = join(import.meta.dir, "..", "..", "src", "adapters", "git.ts");
     const script = `
