@@ -3,6 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
+import { identityOf } from "../../src/adapters/processes.ts";
+import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
@@ -11,6 +13,9 @@ import { jsonAt, jsonObjects } from "../support.ts";
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 const TERMINAL = join(import.meta.dir, "terminal.py");
 const SCREEN = join(import.meta.dir, "screen.py");
+const FOREIGN_PID = 2_147_483_000;
+/** A little more than the limit of one minute that its job has. */
+const OVER_ITS_LIMIT = 70_000;
 /** A terminal for a test is made by python3; where there is none, those tests are skipped. */
 export const HAS_TERMINAL_TOOL = Bun.which("python3") !== null;
 
@@ -227,6 +232,35 @@ export class TestMachine {
         env: { CLAUDE_PID: undefined, TERM: "xterm-256color", ...env },
       },
     );
+  }
+
+  /**
+   * A running job whose `menisk run` is gone, whose command still lives (a `sleep` of the machine) and whose limit has
+   * passed: the next sweep of a run stops it and frees its place.
+   */
+  leaveOneBehind(): number {
+    const command = identityOf(this.start(["sleep", "99"]).pid);
+    const store = new QueueStore(join(this.home, ".menisk", "queue.db"));
+    const now = Date.now();
+    const id = store.add({
+      pid: FOREIGN_PID,
+      born: "not any process",
+      session: 1,
+      class: "tests",
+      task: "left",
+      line: "sleep 99",
+      folder: "/",
+      content: null,
+      priority: false,
+      defaultCost: 1,
+      givenCost: null,
+      timeout: 1,
+      queuedAt: now - OVER_ITS_LIMIT,
+    });
+    store.start(id, 1, now - OVER_ITS_LIMIT);
+    if (command) store.holdFor(id, command);
+    store.close();
+    return id;
   }
 
   /** Reads the queue as it is now, for what the program does not say. */

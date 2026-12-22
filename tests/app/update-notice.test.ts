@@ -159,6 +159,15 @@ test("the text of an answer is never in the error of a bad one", async () => {
   expect(error.message).not.toMatch(/red|menisk update/);
 });
 
+test("a queue deleted since it was looked for is no queue: it is not made again to remember", async () => {
+  store.close();
+  rmSync(join(folder, "queue.db"));
+  const { release, asked } = releaseSaying(() => "0.3.0");
+  expect(await newerVersion(memo, release, "0.2.0", { ask: true, now: NOW })).toBe("0.3.0");
+  expect(asked).toHaveLength(1);
+  expect(existsSync(join(folder, "queue.db"))).toBe(false);
+});
+
 test("with no queue it asks as it would, tells the answer, and makes no queue", async () => {
   const bare = join(folder, "none", "queue.db");
   const none = new UpdateMemo(bare, 0);

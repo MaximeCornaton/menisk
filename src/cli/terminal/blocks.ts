@@ -4,7 +4,13 @@
  * each kind of value, once.
  */
 
+import type { Stranded } from "../../domain/end-of-place.ts";
+
+/** What a job is doing: it runs (or runs on with no one to watch it), or it waits at a place. */
+export type State = "running" | "waiting" | "priority" | Stranded;
+
 /** A fact with a unit, or a thing with a look of its own. Each renderer knows how to write each kind. */
+
 export type Value =
   | { t: "text"; v: string }
   /** Something the person types: a command, a flag. */
@@ -28,7 +34,7 @@ export type Value =
   | { t: "id"; v: string }
   /** `name` is what the agent calls it, when Menisk can know. */
   | { t: "session"; pid: number; name: string | undefined }
-  | { t: "state"; is: "running" | "waiting" | "priority"; place: number }
+  | { t: "state"; is: State; place: number }
   /** The places of waiting jobs in their lane, in the order given: 2 and 5 read 2nd, 5th; 2 to 4 read 2nd to 4th. */
   | { t: "places"; n: readonly number[] }
   /** No value: a dash. */
@@ -144,7 +150,7 @@ export const v = {
   path: (path: string): Value => ({ t: "path", path }),
   id: (text: string): Value => ({ t: "id", v: text }),
   session: (pid: number, name?: string): Value => ({ t: "session", pid, name }),
-  state: (is: "running" | "waiting" | "priority", place = 0): Value => ({ t: "state", is, place }),
+  state: (is: State, place = 0): Value => ({ t: "state", is, place }),
   places: (n: readonly number[]): Value => ({ t: "places", n }),
   none: (): Value => ({ t: "none" }),
   unknown: (): Value => ({ t: "unknown" }),

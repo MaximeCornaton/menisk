@@ -116,8 +116,9 @@ export function text(value: Value, mode: Mode, context: Context): string {
     case "session":
       return mode === "person" ? value.name || `pid ${value.pid}` : String(value.pid);
     case "state":
-      if (value.is === "running") return "running";
-      return mode === "person" ? `${value.is} ${value.place}` : `${value.is}#${value.place}`;
+      if (value.is === "waiting" || value.is === "priority")
+        return mode === "person" ? `${value.is} ${value.place}` : `${value.is}#${value.place}`;
+      return value.is;
     case "places":
       return mode === "person" ? placesText(value.n) : value.n.join(",");
     case "none":

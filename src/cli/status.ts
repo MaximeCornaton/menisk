@@ -197,7 +197,7 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
     ]),
     b.table(COLUMNS, [
       ...lane.running.map((job) => [
-        v.state("running"),
+        v.state(job.stranded ?? "running"),
         v.duration(job.ran),
         typeof job.used === "number" ? v.size(job.used) : v.unknown(),
         ...common(job),

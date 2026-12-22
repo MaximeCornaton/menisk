@@ -7,6 +7,7 @@ import type {
   StoredJob,
   StoredRunningJob,
 } from "../adapters/queue-store.ts";
+import type { Stranded } from "../domain/end-of-place.ts";
 import { elapsed } from "../domain/history.ts";
 import type { Capacity, Hardware } from "../domain/machine.ts";
 import type { Process } from "../domain/processes.ts";
@@ -42,6 +43,8 @@ export interface RunningJobStatus extends JobStatus {
   ran: number;
   /** GB its whole process tree uses now; null when the system does not tell. */
   used: number | null;
+  /** Null for a job that is watched; else why nobody is, and that the next sweep stops it. */
+  stranded: Stranded | null;
 }
 
 export interface LaneStatus {
@@ -64,15 +67,10 @@ export interface QueueView {
   reasons: ReadonlyMap<number, WaitReason>;
 }
 
-/** A running job nobody watches: its command outlived its limit and its `menisk run`, or its container outlived both. */
-export type Stranded = "left behind" | "abandoned";
-
 /** What a screen that refreshes reads in one transaction, so that every part of it is true at the same `now`. */
 export interface SeenView extends QueueView {
   /** Epoch milliseconds: the one clock of this reading. */
   now: number;
-  /** The pids of the jobs that run on after their `menisk run`, past their limit: the next sweep stops them. */
-  stranded: ReadonlyMap<number, Stranded>;
   /** By session, what its jobs ended since `STEPS.within`, newest first. */
   finished: ReadonlyMap<number, readonly FinishedStep[]>;
 }
@@ -108,8 +106,8 @@ export function seenView(store: QueueStore, members: typeof membersOf = membersO
       finished: store.finishedSteps(now - STEPS.within, STEPS.most),
     };
   });
-  const { stranded, finished, now } = state;
-  return { ...viewOf(state, machine, hardware, measuredBy()), now, stranded, finished };
+  const { finished, now } = state;
+  return { ...viewOf(state, machine, hardware, measuredBy()), now, finished };
 }
 
 /**
@@ -118,18 +116,23 @@ export function seenView(store: QueueStore, members: typeof membersOf = membersO
  * pure and a test gives it the same state as a machine would.
  */
 export function viewOf(
-  state: QueueState & { now: number },
+  state: QueueState & {
+    now: number;
+    /** The jobs that run on after their `menisk run`, past their limit, by pid: the next sweep stops them. */
+    stranded: ReadonlyMap<number, Stranded>;
+  },
   { capacity, pressure }: Machine,
   hardware: Hardware,
   used: (job: StoredRunningJob) => number | null,
 ): QueueView {
-  const { waiting, running, now } = state;
+  const { waiting, running, now, stranded } = state;
   const lanes = LANES.map((lane) => ({
     lane,
     running: inLane(running, lane).map((job) => ({
       ...statusOf(job, job.startedAt, job.cost),
       ran: elapsed(job.startedAt, now),
       used: used(job),
+      stranded: stranded.get(job.pid) ?? null,
     })),
     waiting: inOrder(inLane(waiting, lane)).map((job) => statusOf(job, now, job.cost)),
   }));

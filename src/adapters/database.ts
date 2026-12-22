@@ -21,6 +21,25 @@ export function openDatabase(path: string, schema: string): Database {
   }
 }
 
+/**
+ * Opens a database that is there and never makes one: a file that is not there when it is opened (or was deleted
+ * a moment after it was looked for) is `undefined`, never a new empty file. The schema is made as `openDatabase` does.
+ */
+export function openExistingDatabase(path: string, schema: string): Database | undefined {
+  let db: Database | undefined;
+  try {
+    db = new Database(path, { readwrite: true, create: false, strict: true });
+    db.run("pragma busy_timeout = 10000");
+    db.transaction(() => db?.run(schema)).exclusive();
+    return db;
+  } catch (error) {
+    db?.close();
+    if (["ENOENT", "SQLITE_CANTOPEN"].includes(codeOf(error)) && fileIdOf(path) === undefined)
+      return undefined;
+    throw asUnsupported(error);
+  }
+}
+
 /** Turns what makes the queue unusable for good into `Unsupported`; any other error stays as it is. */
 export function asUnsupported(error: unknown): unknown {
   return unusable(error) ? new Unsupported(`the queue cannot be used (${codeOf(error)})`) : error;

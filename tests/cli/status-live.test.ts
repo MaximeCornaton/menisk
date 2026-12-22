@@ -117,6 +117,14 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
     expect(screen.exit()).toBe(0);
   });
 
+  test("a job left behind shows as left behind, as in the status printed once", async () => {
+    machine.leaveOneBehind();
+    const screen = watch(machine.onScreen(["status", "--live"]));
+    await until(() => screen.text().includes("left behind, to be stopped"));
+    screen.type("q");
+    await screen.ended();
+  });
+
   test("a window of 40 columns gets no line wider than it", async () => {
     await aJobRuns();
     const screen = watch(machine.onScreen(["status", "--live"], { columns: 40, rows: 24 }));

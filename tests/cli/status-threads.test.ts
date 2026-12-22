@@ -125,7 +125,7 @@ describe("the threads of the live screen", () => {
         ...shop,
         running: [
           { ...job, stranded: "left behind" as const },
-          { ...job, pid: 90, stranded: undefined },
+          { ...job, pid: 90, stranded: null },
         ],
       },
     ]);

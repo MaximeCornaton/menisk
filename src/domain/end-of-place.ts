@@ -37,6 +37,9 @@ export interface TimedJob {
   timeout: number;
 }
 
+/** A running job nobody watches: its command outlived its limit and its `menisk run`, or its container outlived both. */
+export type Stranded = "left behind" | "abandoned";
+
 /**
  * Its command has outlived its limit and the `menisk run` that kept it. One that lives is never
  * judged here: its own timer rules, which does not count the sleep of the machine. A job with a

@@ -67,14 +67,17 @@ const left = (startedAgo: number) => {
 test("a command that outlived its limit and its run is shown as left behind, and nothing is stopped or freed", () => {
   const id = left(70_000);
   const view = seenView(store);
-  expect([...view.stranded.values()]).toEqual(["left behind"]);
-  expect(view.status.lanes.flatMap((lane) => lane.running)).toHaveLength(1);
+  expect(view.status.lanes.flatMap((lane) => lane.running).map((job) => job.stranded)).toEqual([
+    "left behind",
+  ]);
   expect(store.jobs().map((one) => one.id)).toEqual([id]);
 });
 
 test("a job still inside its limit is not left behind", () => {
   left(10_000);
-  expect(seenView(store).stranded.size).toBe(0);
+  expect(
+    seenView(store).status.lanes.flatMap((lane) => lane.running.map((job) => job.stranded)),
+  ).toEqual([null]);
 });
 
 test("one reading is one transaction, and its steps and its clock are those of the same moment", () => {
@@ -103,6 +106,7 @@ test("the memory the bar shares is what the jobs are expected to need, not what 
     estimate,
     ran: 1,
     used,
+    stranded: null,
   });
   const shares = memoryShares({
     capacity: {

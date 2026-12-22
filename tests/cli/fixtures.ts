@@ -38,6 +38,7 @@ export const busy: QueueStatus = {
           ...job(100, 48213, "bunx tsc --noEmit -p tsconfig.build.json", "/Users/ana/DEV/shop"),
           ran: 725_000,
           used: 3.7,
+          stranded: null,
         },
       ],
       waiting: [
@@ -169,7 +170,7 @@ const reading = (() => {
     [8, 0.3],
   ]);
   const view = viewOf(
-    { waiting, running, now: NOW },
+    { waiting, running, now: NOW, stranded: new Map() },
     MACHINE,
     HARDWARE,
     (job) => held.get(job.pid) ?? null,
@@ -177,7 +178,6 @@ const reading = (() => {
   return {
     ...view,
     now: NOW,
-    stranded: new Map(),
     finished: new Map<number, FinishedStep[]>([
       [
         10,

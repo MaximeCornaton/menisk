@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionFacts } from "../../src/adapters/agents/agent.ts";
 import type { FinishedStep } from "../../src/adapters/queue-store.ts";
-import type { JobStatus, QueueStatus, Stranded } from "../../src/app/queue-status.ts";
+import type { JobStatus, QueueStatus } from "../../src/app/queue-status.ts";
 import { groupBySession } from "../../src/app/session-view.ts";
+import type { Stranded } from "../../src/domain/end-of-place.ts";
 
 const NOW = 1_000_000;
 const waiting = (pid: number, session: number, waited: number): JobStatus => ({
@@ -15,10 +16,11 @@ const waiting = (pid: number, session: number, waited: number): JobStatus => ({
   waited,
   estimate: 1,
 });
-const running = (pid: number, session: number, ran: number) => ({
+const running = (pid: number, session: number, ran: number, stranded: Stranded | null = null) => ({
   ...waiting(pid, session, 0),
   ran,
   used: 1,
+  stranded,
 });
 const status = (large: QueueStatus["lanes"][number]): QueueStatus => ({
   capacity: {
@@ -41,7 +43,6 @@ const group = (
   large: QueueStatus["lanes"][number],
   open: Record<number, SessionFacts> = {},
   recent: Record<number, FinishedStep[]> = {},
-  stranded: [number, Stranded][] = [],
   small: QueueStatus["lanes"][number] = { lane: "small", running: [], waiting: [] },
 ) =>
   groupBySession(
@@ -50,7 +51,6 @@ const group = (
       status: { ...status(large), lanes: [small, large] },
       reasons: new Map(),
       now: NOW,
-      stranded: new Map(stranded),
       finished: new Map(Object.entries(recent).map(([pid, steps]) => [Number(pid), steps])),
     },
     new Map(Object.entries(open).map(([pid, facts]) => [Number(pid), facts])),
@@ -112,7 +112,6 @@ describe("the sessions of a reading", () => {
       },
       {},
       {},
-      [],
       { lane: "small", running: [], waiting: [waiting(4, 10, 2_000), waiting(5, 10, 3_000)] },
     );
     expect(session?.waiting.map((job) => [job.pid, job.lane, job.place])).toEqual([
@@ -125,14 +124,13 @@ describe("the sessions of a reading", () => {
   });
 
   test("a job that runs on after its run, past its limit, is marked and the others are not", () => {
-    const [session] = group(
-      { lane: "large", running: [running(1, 10, 5_000), running(2, 10, 4_000)], waiting: [] },
-      {},
-      {},
-      [[2, "left behind"]],
-    );
+    const [session] = group({
+      lane: "large",
+      running: [running(1, 10, 5_000), running(2, 10, 4_000, "left behind")],
+      waiting: [],
+    });
     expect(session?.running.map((job) => [job.pid, job.stranded])).toEqual([
-      [1, undefined],
+      [1, null],
       [2, "left behind"],
     ]);
   });

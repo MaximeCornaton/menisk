@@ -5,8 +5,12 @@ import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, thisProcess } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
-import { freePlaces, stopLeftBehind, watchContainers } from "../../src/app/end-places.ts";
-import { seenView } from "../../src/app/queue-status.ts";
+import {
+  freePlaces,
+  placesSeen,
+  stopLeftBehind,
+  watchContainers,
+} from "../../src/app/end-places.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
 import { until } from "../until.ts";
 
@@ -251,10 +255,10 @@ describe("a job with a container", () => {
     const unread = () => {
       throw new NoAnswer("not told");
     };
-    const seen = (members: typeof holds) => seenView(store, members).stranded;
-    expect([...seen(holds).values()]).toEqual(["abandoned"]);
-    expect(seen(unread).size).toBe(0);
-    expect(seen(() => []).size).toBe(0);
+    const seen = (members: typeof holds) => [...placesSeen(store, members).abandoned];
+    expect(seen(holds)).toEqual([id]);
+    expect(seen(unread)).toEqual([]);
+    expect(seen(() => [])).toEqual([]);
     expect(store.jobs().map((one) => one.id)).toEqual([id]);
   });
 });

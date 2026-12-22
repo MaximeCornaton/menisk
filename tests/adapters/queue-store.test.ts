@@ -117,6 +117,23 @@ test("the hook reads the runs of a task without creating the queue nor waiting f
   rmSync(folder, { recursive: true });
 });
 
+test("a store of a queue that is there writes in it; where none is, it is none and nothing is made", () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const path = join(folder, "queue.db");
+  expect(QueueStore.existing(path)).toBeUndefined();
+  expect(existsSync(path)).toBe(false);
+  const made = new QueueStore(path);
+  made.transaction(() => made.jobs());
+  made.close();
+  const existing = QueueStore.existing(path);
+  expect(existing?.transaction(() => existing.jobs())).toEqual([]);
+  existing?.close();
+  rmSync(path);
+  expect(QueueStore.existing(path)).toBeUndefined();
+  expect(existsSync(path)).toBe(false);
+  rmSync(folder, { recursive: true });
+});
+
 test("a file with no table of runs is no history: read, nothing is made or written", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");

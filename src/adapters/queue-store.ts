@@ -13,6 +13,7 @@ import {
   isDeleted,
   lostQueue,
   openDatabase,
+  openExistingDatabase,
   readDatabase,
 } from "./database.ts";
 import { Busy } from "./no-answer.ts";
@@ -184,6 +185,13 @@ export interface FinishedStep {
   at: number;
 }
 
+/** How a store is opened: the one `QueueStore.reading` and `QueueStore.existing` make, or the default one that makes the queue. */
+interface StoreOptions {
+  readOnly?: boolean;
+  wait?: number;
+  opened?: Database;
+}
+
 /** The state of the queue: the jobs that live now, and what past ones taught. */
 export class QueueStore {
   readonly #path: string;
@@ -192,10 +200,18 @@ export class QueueStore {
   #opened: Database | undefined;
   #file: string | undefined;
 
-  constructor(path: string, { readOnly = false, wait = 0 } = {}) {
+  constructor(path: string, { readOnly = false, wait = 0, opened }: StoreOptions = {}) {
     this.#path = path;
     this.#readOnly = readOnly;
     this.#wait = wait;
+    this.#opened = opened;
+    this.#file = opened ? fileIdOf(path) : undefined;
+  }
+
+  /** A store that writes, in a queue that is there: none when it is not, and it never makes one. */
+  static existing(path: string): QueueStore | undefined {
+    const opened = openExistingDatabase(path, SCHEMA);
+    return opened && new QueueStore(path, { opened });
   }
 
   /**
@@ -545,7 +561,7 @@ export class QueueStore {
 }
 
 /**
- * Where the update check is remembered: in the queue, and only in a queue that exists. A command that only reads
+ * Where the update check is remembered: in the queue, and only in a queue that exists (`QueueStore.existing`). A command that only reads
  * asks the network as it would and writes nothing where there is no queue: the first `menisk run` makes it, and
  * the memo is kept from then on. What is read goes through `QueueStore.reading`, what is written through a short
  * writable connection, closed at once.
@@ -595,8 +611,8 @@ export class UpdateMemo {
 
   /** Runs `work` in a transaction of a writable store, none when there is no queue. */
   #writing<T>(work: (store: QueueStore) => T): T | undefined {
-    if (fileIdOf(this.#path) === undefined) return undefined;
-    const store = new QueueStore(this.#path);
+    const store = QueueStore.existing(this.#path);
+    if (store === undefined) return undefined;
     try {
       return store.transaction(() => work(store));
     } finally {

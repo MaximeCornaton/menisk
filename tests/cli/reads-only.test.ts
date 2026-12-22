@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
-import { minorsAfterThisOne } from "../support.ts";
+import { parseJson } from "../../src/domain/json.ts";
+import { jsonAt, jsonObjects, minorsAfterThisOne } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -48,37 +49,10 @@ for (const [name, { args, person }] of Object.entries(READ_ONLY)) {
   });
 }
 
-const FOREIGN_PID = 2_147_483_000;
-const OVER_ITS_LIMIT = 70_000;
-
-/** A running job whose `menisk run` is gone and whose limit has passed: the next sweep stops it and frees its place. */
-function leaveOneBehind(): number {
-  const store = new QueueStore(queueFile());
-  const now = Date.now();
-  const id = store.add({
-    pid: FOREIGN_PID,
-    born: "not any process",
-    session: 1,
-    class: "tests",
-    task: "left",
-    line: "sleep 99",
-    folder: "/",
-    content: null,
-    priority: false,
-    defaultCost: 1,
-    givenCost: null,
-    timeout: 1,
-    queuedAt: now - OVER_ITS_LIMIT,
-  });
-  store.start(id, 1, now - OVER_ITS_LIMIT);
-  store.close();
-  return id;
-}
-
 const jobIds = () => machine.rows<{ id: number }>("select id from job").map(({ id }) => id);
 
 test("a command that only reads leaves a job left behind where it is: the sweep of a run frees it", async () => {
-  const id = leaveOneBehind();
+  const id = machine.leaveOneBehind();
   for (const { args } of Object.values(READ_ONLY)) {
     await machine.result(machine.start([MAIN, ...args], { env: checkOn() }));
     expect(jobIds()).toEqual([id]);
@@ -102,4 +76,14 @@ test("a queue that has run nothing yet is no history, and a command that only re
     expect((await machine.result(machine.start([MAIN, ...args], { env: checkOn() }))).code).toBe(0);
     expect(tables()).toEqual(before);
   }
+});
+
+test("a job left behind reads as left behind in status and in its json", async () => {
+  machine.leaveOneBehind();
+  const once = await machine.result(machine.menisk("status"));
+  expect(once.output).toContain("left behind");
+  expect(once.output).not.toMatch(/\brunning\b.*sleep 99/);
+  const json = parseJson((await machine.result(machine.menisk("status", "--json"))).output);
+  const running = jsonObjects(jsonAt(json, "lanes")).flatMap((lane) => jsonObjects(lane.running));
+  expect(running.map((job) => job.stranded)).toEqual(["left behind"]);
 });
