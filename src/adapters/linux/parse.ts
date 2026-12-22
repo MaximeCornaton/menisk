@@ -1,5 +1,5 @@
 import type { Pressure } from "../../domain/queue.ts";
-import { pressureOfRoom, type Room, worstOf } from "../../domain/room.ts";
+import { pressureOfRooms, type Room } from "../../domain/room.ts";
 
 const BYTES_PER_KB = 1024;
 
@@ -89,8 +89,14 @@ export function roomOfCgroup(limit: number, current: number, inactiveFile: numbe
  * the kernel often kills before it has waited, so what is left counts too, in the machine and in
  * every cgroup that has a limit (the smaller of its memory.max and memory.high).
  */
-export function pressureOf({ stalls, rooms }: { stalls: Stall[]; rooms: Room[] }): Pressure {
-  return worstOf([...stalls.map(pressureOfStall), ...rooms.map(pressureOfRoom)]);
+export function pressureOf({
+  stalls,
+  rooms,
+}: {
+  stalls: Stall[];
+  rooms: Room[];
+}): Pressure | undefined {
+  return pressureOfRooms(stalls.map(pressureOfStall), rooms);
 }
 
 /** `inactive_file` of memory.stat, in bytes: what the kernel drops first. */

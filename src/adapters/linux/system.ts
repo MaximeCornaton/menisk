@@ -167,7 +167,9 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
         const inactive = parseInactiveFile(read(join(folder, "memory.stat")) ?? "") ?? 0;
         if (current !== undefined) rooms.push(roomOfCgroup(limit, current, inactive));
       }
-      return pressureOf({ stalls, rooms });
+      const pressure = pressureOf({ stalls, rooms });
+      if (pressure === undefined) throw new NoAnswer("Linux does not tell the size of its memory");
+      return pressure;
     },
   };
 }

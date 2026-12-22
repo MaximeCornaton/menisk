@@ -1,40 +1,18 @@
-import { BYTES_PER_GB } from "../../domain/machine.ts";
-import { pressureOfRoom, worstOf } from "../../domain/room.ts";
 import type { System } from "../../domain/system.ts";
-import { NoAnswer } from "../no-answer.ts";
-import { coresOf, machineOf, programName } from "./parse.ts";
+import { hardware, pressure } from "./machine.ts";
+import { programName } from "./parse.ts";
 import { windowsBelowScreen } from "./priority.ts";
-import {
-  allPids,
-  coreRecords,
-  creationTimeOf,
-  parentOf,
-  pathOf,
-  performance,
-  privateBytesOf,
-} from "./win32.ts";
-
-const startOf = (pid: number) => creationTimeOf(pid)?.toString();
+import { allPids, creationTimeOf, parentOf, pathOf, privateBytesOf } from "./win32.ts";
 
 export const windows: System = {
   pids: allPids,
   parentOf,
-  startOf,
+  startOf: (pid) => creationTimeOf(pid)?.toString(),
   pathOf: (pid) => programName(pathOf(pid)),
   memoryOf: privateBytesOf,
   keepAwake() {},
   containers: undefined,
   belowScreen: windowsBelowScreen,
-  hardware() {
-    const { records, used } = coreRecords();
-    const cores = coresOf(records, used);
-    if (cores === 0) throw new NoAnswer("Windows does not tell its cores");
-    return { memory: machineOf(performance()).memory / BYTES_PER_GB, cores };
-  },
-  pressure() {
-    const { physical, commit } = machineOf(performance());
-    if (physical.size === 0 || commit.size === 0)
-      throw new NoAnswer("Windows does not tell its memory");
-    return worstOf([pressureOfRoom(physical), pressureOfRoom(commit)]);
-  },
+  hardware,
+  pressure,
 };
