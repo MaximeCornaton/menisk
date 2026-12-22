@@ -357,11 +357,12 @@ export class TestMachine {
     const ended = Promise.all(started.map((child) => child.exited));
     const inTime = await endsWithin(ended);
     const killed = inTime ? [] : killStragglers(started);
-    const survived = !inTime && !(await endsWithin(ended));
+    const survivors = inTime || (await endsWithin(ended)) ? [] : started.filter(isAlive);
     for (const leader of this.#leaders) killGroup(leader);
     rmSync(this.home, { recursive: true, force: true });
-    if (survived) {
-      throw new Error(`these outlived SIGKILL by ${STOP_BOUND} ms: ${killed.join(", ")}`);
+    if (survivors.length > 0) {
+      const pids = survivors.map((child) => child.pid).join(", ");
+      throw new Error(`these outlived SIGKILL by ${STOP_BOUND} ms: ${pids}`);
     }
     if (killed.length > 0) {
       throw new Error(
@@ -381,13 +382,14 @@ async function endsWithin(ended: Promise<unknown>): Promise<boolean> {
  * Only those still alive: a pid that ended may already name another process, and its group.
  */
 function killStragglers(started: readonly Bun.Subprocess[]): number[] {
-  const parents = new Set(
-    started
-      .filter((child) => child.exitCode === null && child.signalCode === null)
-      .map((child) => child.pid),
-  );
+  const parents = new Set(started.filter(isAlive).map((child) => child.pid));
   const below = processes().filter(({ parent }) => parents.has(parent));
   return [...parents, ...below.map((one) => one.pid)].filter(killGroup);
+}
+
+/** Whether a started wrapper has neither exited nor been ended by a signal. */
+function isAlive(child: Bun.Subprocess): boolean {
+  return child.exitCode === null && child.signalCode === null;
 }
 
 /** Whether a group that was there is killed. */
