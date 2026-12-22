@@ -13,6 +13,7 @@ A live screen, rules scoped to folders, and one stop for every job.
 - The line an agent reads while it waits now says why it waits. The lane may already run as many jobs as it can. It may lack memory for the first one. A job larger than its lane waits for the lane to be empty, and a job waits behind one of its lane that needs more than the lane holds. The wait line and the live screen take the reason from one rule of the queue, so they never differ.
 - Every stop of a running job (in a container, at a terminal, and the sweep of a command left behind) is one ladder with one pace: TERM once to everything the job holds, a look every 100 ms, KILL after the grace. One rule says what a job holds, at a terminal and in a container. The memory of a command at a terminal counts it too. A daemon that left the session of its job (a double fork with `setsid`) once its parent ended is not touched.
 - No command but `menisk run` makes `~/.menisk/queue.db`: `status` (every form) and `history` no longer make it on a machine where nothing ran yet. `status` still tidies a queue that exists, as before.
+- A command no rule describes learns its memory from commands like it: the same program on other files. The hook queues such a command once its kind has measured it large. Other commands keep the cost of their rule. `menisk explain` says "measured on commands like it". `queue.db` gets a `shape` column on its runs, added when `menisk run` or `menisk status` opens the queue: older versions read the file as before.
 - `queue.db` gets an index on the session of the history, added if it is missing: older versions read the file as before.
 
 Fixes.
@@ -20,6 +21,8 @@ Fixes.
 - A stop at a terminal ends the command when the processes cannot be listed, and says so.
 - A process whose start cannot be read is a member of its job in a container too, as at a terminal.
 - A variable of the environment that points git at a repository no longer makes every folder read as the top of a repository. These are `GIT_DIR`, `GIT_WORK_TREE` and the others that `git rev-parse --local-env-vars` lists. Menisk lets git find the repository of the command's folder.
+- A command that only reads the queue (`history`, `explain`, the hook and the live screen) repairs a queue whose last write stopped halfway, then reads it. Before, it could not read it until the next `menisk run` or `menisk status`.
+- With no queue, `status` does not check for a new version: a check that cannot be remembered would ask at every `status`.
 
 ## v0.5.0
 

@@ -234,7 +234,7 @@ export const usage: Doc = {
         {
           kind: "facts",
           title: "Options of `menisk run`",
-          text: "A command starts when the memory it needs is free. That memory is measured on the past runs of the same command in the same folder, so there is nothing to set. When you need to:",
+          text: "A command starts when the memory it needs is free. That memory is measured on the past runs of the same command in the same folder, and a command no rule describes also learns from the same program on other files, so there is nothing to set. When you need to:",
           items: [
             { term: "`--cost GB`", text: "Sets the memory this command needs, in GB." },
             { term: "`--timeout MIN`", text: "Sets its time limit, in minutes." },
@@ -282,7 +282,10 @@ export const usage: Doc = {
           kind: "facts",
           title: "The fields",
           items: [
-            { term: "`class`", text: "Its name, shown by `explain` and `status`." },
+            {
+              term: "`class`",
+              text: "Its name, shown by `explain` and `status`. Not `other`: that is a command no rule describes.",
+            },
             {
               term: "`why`",
               text: "The reason, shown by `explain` and when the command is refused.",
@@ -427,7 +430,7 @@ export const usage: Doc = {
                 },
                 {
                   term: "Only status",
-                  text: "Never the hook, never `menisk run`. At most once a day it asks GitHub for the latest version, and remembers the answer and the time in `~/.menisk/queue.db` (the table `update_check`; two `status` at the same moment ask once; with no queue it asks and remembers nothing, and makes none, so it asks at every `status` until the first `menisk run`).",
+                  text: "Never the hook, never `menisk run`. At most once a day it asks GitHub for the latest version, and remembers the answer and the time in `~/.menisk/queue.db` (the table `update_check`; two `status` at the same moment ask once; with no queue there is no check at all, because a check that cannot be remembered would ask at every `status`: nothing is asked or made).",
                 },
                 {
                   term: "When it fails",

@@ -84,7 +84,7 @@ Add `--json` to `status`, `history` and `tokens` when a script reads the answer.
 
 The command waits for its turn. Its input, output and exit code pass through, as if Menisk was not there.
 
-A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder. What the machine can take is computed from its memory and its cores. There is nothing to set.
+A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder. A command no rule describes also learns from the same program on other files. What the machine can take is computed from its memory and its cores. There is nothing to set.
 
 When you need to, `menisk run` takes these options:
 
@@ -219,7 +219,7 @@ Then `menisk explain -- pnpm e2e` answers `class e2e`, `estimate 6.0 GB` and `li
 
 | Field           | Meaning                                                                                       |
 | --------------- | --------------------------------------------------------------------------------------------- |
-| `class`         | Its name, shown by `explain` and `status`.                                                    |
+| `class`         | Its name, shown by `explain` and `status`. Not `other`: that is a command no rule describes.  |
 | `why`           | The reason, shown by `explain` and when the command is refused.                               |
 | `match`         | A regular expression on the command line.                                                     |
 | `cost`          | GB the command needs, until it has been measured enough. A positive, finite number.           |
@@ -269,7 +269,7 @@ it prints no such line and asks nothing, so that an agent never reads "menisk up
 `menisk status --json` never asks either: its `newerVersion` is the version remembered from an earlier day, or `null`.
 Only `status` does this: never the hook, never `menisk run`. At most once a day, at a terminal, it asks GitHub for the
 latest version, and remembers the answer and the time in `~/.menisk/queue.db` (the table `update_check`; two
-`status` at the same moment ask once; with no queue it asks and remembers nothing, and makes none, so it asks at every `status` until the first `menisk run` makes the queue), so the other times it tells what it remembers and asks nothing. The question
+`status` at the same moment ask once; with no queue there is no check at all, because a check that cannot be remembered would ask at every `status`: nothing is asked or made), so the other times it tells what it remembers and asks nothing. The question
 waits 1.5 seconds at most. When it fails (no network, no answer), `status` says nothing and the question is asked
 again the next day, not at the next `status`. Versions are compared as [semver](https://semver.org).
 

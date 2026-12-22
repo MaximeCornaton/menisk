@@ -1,5 +1,6 @@
 import { readCapacity } from "../adapters/machine.ts";
 import { type Explanation, explainCommand } from "../app/explain-command.ts";
+import type { Estimate } from "../domain/estimate.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineRules, rulesNotice } from "./machine-rules.ts";
@@ -34,6 +35,14 @@ const REFUSALS = {
   "unless-allowed": "refused, unless --allow-refused",
 };
 
+/** Where an estimate comes from, said after its size: every source has its words. */
+const SOURCES: Record<Estimate["from"], string> = {
+  given: ", as asked",
+  measured: ", the highest of its last runs here",
+  alike: ", measured on commands like it",
+  default: ", from its rule: not measured enough yet",
+};
+
 /** The folder as a rule with `folder` reads it: empty at the top, said in words. */
 function folderText({ repository, folder }: Explanation["location"]): string {
   if (repository === undefined) return "outside a repository";
@@ -44,10 +53,6 @@ export function explainDoc(
   line: string,
   { rule, location, estimate, lane, keepsPass }: Explanation,
 ): Doc {
-  const source =
-    estimate.from === "measured"
-      ? ", the highest of its last runs here"
-      : ", from its rule: not measured enough yet";
   return [
     b.summary([
       v.command(line),
@@ -59,7 +64,7 @@ export function explainDoc(
       { label: "class", text: [rule.class] },
       { label: "why", text: [rule.why] },
       { label: "folder", text: [folderText(location)] },
-      { label: "memory", text: ["about ", v.size(estimate.cost), source] },
+      { label: "memory", text: ["about ", v.size(estimate.cost), SOURCES[estimate.from]] },
       { label: "lane", text: [`${lane} jobs`] },
       { label: "limit", text: [v.minutes(rule.timeout)] },
       { label: "pass", text: [keepsPass ? "kept, not run again on the same content" : "not kept"] },

@@ -167,6 +167,10 @@ export const architecture: Doc = {
                   text: "Tant que 3 exécutions n’ont pas réussi, elles peuvent relever ce que dit la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Un travail arrêté sur demande n’est pas compté.",
                 },
                 {
+                  term: "Les commandes du même genre",
+                  text: "Une commande qu’aucune règle ne décrit apprend du même programme sur d’autres fichiers : quand 3 exécutions de ce genre ont réussi, elle demande le plus haut pic d’entre elles et des siennes. Toute autre classe garde le coût de sa règle, qui est déjà le prix mesuré de son genre.",
+                },
+                {
                   term: "Ses propres commandes",
                   text: "Une commande de Menisk lui-même (`menisk status`, pas `menisk run`) a sa propre règle, petite, pour ne jamais attendre derrière du vrai travail.",
                 },
@@ -226,7 +230,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Deux programmes, un fichier",
-                  text: "`queue.db` est partagé par le binaire installé et un plus récent tant que d’anciens processus vivent : un changement de schéma n’ajoute donc qu’une table. `tests/adapters/coexistence.test.ts` fait tourner le schéma et les requêtes figés de l’ancien contre les actuels, dans les deux sens.",
+                  text: "`queue.db` est partagé par le binaire installé et un plus récent tant que d’anciens processus vivent : un changement de schéma n’ajoute donc qu’une table, ou une colonne qui peut rester vide (null) et que l’ancien ne nomme jamais. `tests/adapters/coexistence.test.ts` fait tourner le schéma et les requêtes figés de l’ancien contre les actuels, dans les deux sens.",
                 },
                 {
                   term: "Ni ps, ni sysctl",
@@ -373,7 +377,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "L’avis",
-                  text: "`menisk status` finit par une ligne quand une version plus récente existe (`app/update-notice.ts`). Quand demander est une fonction pure (`isDue`, une fois en 24 heures, `src/domain/update-check.ts`), et les versions sont comparées en semver dans `src/domain/version.ts`. L’heure et la dernière réponse sont une ligne de `update_check` dans `queue.db`, une table à elle créée par la première écriture qui en a besoin, donc un menisk plus ancien n’est pas touché. Elle est écrite dans une file qui existe : sans file, `status` demande et ne retient rien, et n’en crée aucune ; si un `menisk run` la crée entre-temps, `status` la lit. Une question qui échoue compte comme posée et garde la dernière réponse. Elle attend 1,5 s et tout échec est silencieux.",
+                  text: "`menisk status` finit par une ligne quand une version plus récente existe (`app/update-notice.ts`). Quand demander est une fonction pure (`isDue`, une fois en 24 heures, `src/domain/update-check.ts`), et les versions sont comparées en semver dans `src/domain/version.ts`. L’heure et la dernière réponse sont une ligne de `update_check` dans `queue.db`, une table à elle créée par la première écriture qui en a besoin, donc un menisk plus ancien n’est pas touché. Elle est écrite dans une file qui existe : sans file, il n’y a aucune vérification (`QueueStore.hasQueue`, demandé une fois dans `newerVersion`), car une vérification qu’on ne peut pas retenir demanderait à chaque `status`, et aucune file n’est créée. Une question qui échoue compte comme posée et garde la dernière réponse. Elle attend 1,5 s et tout échec est silencieux.",
                 },
                 {
                   term: "Qui est prévenu",
@@ -494,7 +498,7 @@ export const architecture: Doc = {
           items: [
             {
               term: "`class`",
-              text: "Son nom, montré par `menisk explain` et `menisk status`.",
+              text: "Son nom, montré par `menisk explain` et `menisk status`. Pas `other`, la classe d’une commande qu’aucune règle ne décrit.",
             },
             {
               term: "`why`",

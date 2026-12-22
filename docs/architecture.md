@@ -68,6 +68,17 @@ A command goes through six steps. The rest of this section is the detail of each
   stopped on request is not counted. A command of Menisk itself (`menisk status`, not `menisk run`) has a
   rule of its own, light, and never waits behind real work because the hook does not know `menisk` as a heavy
   program (`DIRECT` in `src/domain/command-line.ts`), whatever the size of the machine.
+- A command no rule describes (class `other`, `describesNothing`) has no rule to lean on, and its arguments change
+  at every run (a file list, a test file), so its exact line is rarely run 3 times. It learns from its kind:
+  `shapeOf(task)` in `src/domain/task.ts`, the one home of the kind, is the task with each word that names a path
+  (no space, not an option, a `/` in it or a file extension) replaced by one placeholder. The place and the
+  program stay, so `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an inline script with a space in it (`sh -c "..."`) is
+  never the kind of another. Once 3 runs of its kind passed (the last 10, read with a limit, never pruned), the
+  estimate is the highest of the kind's peaks and of its own, so the kind never prices it below what it needed
+  itself; the runs of its own still decide once they are trusted. No other class reads its kind: the cost of its
+  rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
+  would book the light ones large. `menisk explain` says "measured on commands like it". The hook uses the same
+  estimate (`estimate` is the one function, with `Past`, what `QueueStore.past` and `readRuns` give).
 - What only looks at the queue (the hook with its refusal, and `menisk explain`) reads the past runs through one
   function, `pastRuns` in `src/cli/past-runs.ts`: the database is opened to read only and creates nothing. The caller
   says how long it waits for a writer: 50 ms for the hook, 5 s for `explain`, and past that the queue is busy, in a sentence. A `QueueStore` is for what decides or writes, and `tests/architecture.test.ts` checks that
@@ -120,8 +131,10 @@ A command goes through six steps. The rest of this section is the detail of each
 - A job inside a job that runs has no row: its parent's place holds its time. One answered by a pass has a `kept`
   row like any other. Times are never below 0 when the clock is set back.
 - `queue.db` is shared by the installed binary and a newer one for as long as old processes live. So a change
-  of schema only adds: a table the old one does not know, and never a column, a constraint or a statement
-  that the old one runs on a table it knows. `tests/adapters/coexistence.test.ts` runs the frozen schema and
+  of schema only adds: a table the old one does not know, or a nullable column that no statement of the old one
+  names (`run.shape`). It never adds a constraint, and never changes a statement that the old one runs on a table
+  it knows. Any writer's open adds such a column when it is missing, in the exclusive transaction of the open,
+  with no backfill; a column added after the first schema lives in its upgrade step only, and every writer open (on a new file and on an old one) and the empty queue that stands in for none run the steps; `QUEUE_SCHEMA` holds the statements and the steps as one constant. A reader or an old binary that meets a file without it reads nothing of it. `tests/adapters/coexistence.test.ts` runs the frozen schema and
   statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions.
 - A job gets the environment of its caller, plus `MENISK_JOB` and a limit on the threads and the workers of
   test runners and linters, which start one per core by default. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
@@ -185,8 +198,7 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
   function (`isDue`, once in 24 hours, `src/domain/update-check.ts`), versions are compared by semver in
   `src/domain/version.ts`. The time and the last answer are one row of `update_check` in `queue.db`: a table of its own,
   created by the first write that needs it, as `history` is, so an older menisk is not affected
-  (`tests/adapters/coexistence.test.ts`). It is written into the queue `status` opened and never makes one: with no queue,
-  the store of `status` is an empty queue in memory, which it leaves for the real queue if a `menisk run` makes it during the `status`. A question that fails counts as asked and keeps the last answer. The
+  (`tests/adapters/coexistence.test.ts`). It is written into the queue `status` opened and never makes one: with no queue there is no check at all (`QueueStore.hasQueue`, asked once in `newerVersion`), since a check that cannot be remembered would ask at every `status`. The store of `status` is then an empty queue in memory, which it leaves for the real queue if a `menisk run` makes it during the `status`. A question that fails counts as asked and keeps the last answer. The
   question waits 1.5 s and any failure is silent. A person at a terminal gets the line and the question;
   a pipe (an agent) gets neither, and `--json` only the remembered version, because an agent would read "menisk update" as an
   order. The day is claimed in the transaction that finds it due, before the question. `MENISK_NO_UPDATE_CHECK` turns it off, read in `cli/update-notice.ts`
@@ -217,7 +229,7 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
 - The hook refuses with a command that works from where it is said: `menisk run --` when the hook's PATH finds
   `menisk`, else the installed path, quoted. A command written with that path counts as already queued. A `caller`
   in your own rules wins.
-- No command but `menisk run` makes `queue.db`. `COMMANDS` (`src/cli/commands.ts`, lazy loaders and nothing else) lists every command, and `tests/cli/commands.test.ts` classes each as one that never makes the queue or one that may (`run`, `__guard`, `install`, `update`, `uninstall`), and runs every one of the first class on a fresh home with the update check on. One `openDatabase(path, schema, { create })` opens a queue for writing, and a store keeps its `create` flag for its life: `status` opens an existing queue once as a writer with `create: false` (which brings an older schema up to date, so the live reader never meets a missing table) and sweeps it as before; `history`, `explain`, `tokens` and the hook only read. A file made while a `create: false` open fails is `NoAnswer`, as for a reader. A write that died halfway leaves a journal that only a writer can roll back: a reader says so in one line (`NoAnswer`) and the next writer (`menisk run` or `menisk status`) repairs it. `tests/cli/queue-made.test.ts` keeps both, and a queue of v0.1.1, read byte for byte unchanged.
+- No command but `menisk run` makes `queue.db`. `COMMANDS` (`src/cli/commands.ts`, lazy loaders and nothing else) lists every command, and `tests/cli/commands.test.ts` classes each as one that never makes the queue or one that may (`run`, `__guard`, `install`, `update`, `uninstall`), and runs every one of the first class on a fresh home with the update check on. One `openDatabase(path, schema, { create })` opens a queue for writing, and a store keeps its `create` flag for its life: `status` opens an existing queue once as a writer with `create: false` (which brings an older schema up to date, so the live reader never meets a missing table) and sweeps it as before; `history`, `explain`, `tokens` and the hook only read. A file made while a `create: false` open fails is `NoAnswer`, as for a reader. A write that died halfway leaves a journal that only a writer can roll back: a reader that meets it, at any of its readings (the live screen too), repairs it, then reads: `readRepairing` opens the existing file through the one writer open with `create: false`, waiting the reader's own wait, which lets SQLite roll the journal back, closes it and reads again. Repairing makes no queue and changes no data. When the repair itself fails, the reader says so in one line (`NoAnswer`). `tests/cli/queue-made.test.ts` keeps this, and a queue of v0.1.1, read byte for byte unchanged.
 - An absent `queue.db` is "no history", not a failure; an absent git is "not a repository". A system that can never
   answer (Linux without cgroup v2, `Unsupported` in `adapters/no-answer.ts`, not the retryable `NoAnswer`) makes
   `menisk run` start the command at once beside the queue with one line saying so, and the hook let everything pass.
@@ -234,7 +246,8 @@ its own: `heavyCommands` asks the queue's rules and history.
 
 - It refuses a command that is direct (`isDirect`) and that the queue would run as a large job, or refuse. It
   never allows and never rewrites: without an answer, Claude Code decides as if there were no hook. Small jobs
-  stay free. A command no rule describes is refused only once its own runs have measured it large.
+  stay free. A command no rule describes is refused only once its own runs, or those of commands like it, have
+  measured it large.
 - `nice` and `timeout` in front of a command do not hide it, and the reason leaves them out: the queue gives a job
   its priority and its limit. What only the shell can compute (`$f`) is taken for one test file, the cheapest.
 - The reason is all an agent needs to go on: what the command needs, and what to put before it (`caller`).
@@ -391,7 +404,7 @@ to put before a heavy command, `menisk run --` by default.
 
 | Field           | Meaning                                                                                                                  |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `class`         | Its name, shown by `menisk explain` and `menisk status`.                                                                 |
+| `class`         | Its name, shown by `menisk explain` and `menisk status`. Not `other`, the class of a command no rule describes.        |
 | `why`           | The reason, shown by `menisk explain` and when the command is refused.                                                   |
 | `match`         | A regular expression on the command line.                                                                                |
 | `onlyFiles`     | Optional. Applies only when the targets, after what `match` found, are all files, at least one matching this expression. |
