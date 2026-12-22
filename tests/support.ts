@@ -41,7 +41,7 @@ export const readingAt = (ms: number): Reading => ({
 export const spanOf = (wall: number, awake: number | null = wall): Span => ({ wall, awake });
 
 /** How many readings a test clock allows: a loop that never ends fails the test instead of hanging it. */
-const READ_LIMIT = 1_000;
+const READ_LIMIT = 100;
 
 /** The awake part of a reading of the real clock, which every machine the tests run on reads. */
 export function awakeOf(reading: Reading): number {
