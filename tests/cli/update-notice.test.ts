@@ -129,9 +129,10 @@ describe("the notice of menisk status, for a person at a terminal", () => {
     expect(output).not.toMatch(/error|http/i);
   });
 
-  test("with no queue it still tells, and remembers nothing: no queue is made for it", async () => {
+  test("with no queue there is no check: nothing is asked, so nothing is told, and no queue is made", async () => {
     rmSync(join(machine.home, ".menisk"), { recursive: true });
-    expect((await atTerminal()).output).toContain(LINE(NEWER));
+    // A newer version is out and the question would be answered: a line would say so if it were asked.
+    expect((await atTerminal()).output).not.toContain("is out");
     expect(existsSync(join(machine.home, ".menisk", "queue.db"))).toBe(false);
   });
 

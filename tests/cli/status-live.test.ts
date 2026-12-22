@@ -254,12 +254,17 @@ const PAST_PATIENCE = PATIENCE * EVERY + READ_WAIT;
  */
 const WAITS_AT_LEAST = 5000;
 
+/** Milliseconds a test waits for the queue to be free to take it: the holds measured are 5 ms or less, this is far above them. */
+const TAKES_AT_MOST = 2000;
+
 /** Whether the process is stopped, as Ctrl-Z leaves it. */
 const stopped = (pid: number) => stateOf(pid).startsWith("T");
 
 /** Another process keeps the queue: the readings that follow get no answer, until the screen gives up. */
 function keepsQueue() {
   const queue = new Database(join(machine.home, ".menisk", "queue.db"));
+  // Others read and write the queue as it is taken: it is waited for, for a bound far above their holds.
+  queue.run(`pragma busy_timeout = ${TAKES_AT_MOST}`);
   queue.run("begin exclusive");
   return { kept: Date.now(), release: () => queue.close() };
 }

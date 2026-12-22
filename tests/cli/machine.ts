@@ -313,7 +313,13 @@ export class TestMachine {
   }
 
   async status(): Promise<StatusRead> {
-    const told = parseJson((await this.result(this.menisk("status", "--json"))).output);
+    const { output, errors, code } = await this.result(this.menisk("status", "--json"));
+    // A diagnostic, not a fix: a `status --json` that is not JSON says why, where a parse error says nothing.
+    if (code !== 0)
+      throw new Error(
+        `status --json exited ${code}: stdout ${JSON.stringify(output)}, stderr ${JSON.stringify(errors)}`,
+      );
+    const told = parseJson(output);
     return {
       lanes: jsonObjects(jsonAt(told, "lanes")).map((lane) => ({
         lane: lane.lane,
