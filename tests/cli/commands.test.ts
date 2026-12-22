@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { COMMANDS } from "../../src/cli/commands.ts";
-import { minorsAfterThisOne } from "../support.ts";
 import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
-import { ask, READERS } from "./readers.ts";
+import { ask, READERS, updateCheckOn } from "./readers.ts";
 
 setDefaultTimeout(60_000);
 
@@ -15,17 +14,12 @@ setDefaultTimeout(60_000);
 const WRITERS = ["run", "__guard", "install", "update", "uninstall"];
 
 let machine: TestMachine;
-let release: string;
+let checkOn: Record<string, string>;
 beforeEach(() => {
   machine = new TestMachine();
-  release = join(machine.home, "release");
-  mkdirSync(release);
-  writeFileSync(join(release, "VERSION"), `${minorsAfterThisOne(1)}\n`);
+  checkOn = updateCheckOn(machine);
 });
 afterEach(() => machine.stop());
-
-/** The update check is on, and asks a folder of the machine, never the network. */
-const checkOn = () => ({ MENISK_NO_UPDATE_CHECK: "", MENISK_BASE_URL: `file://${release}` });
 
 describe("which commands make the queue", () => {
   test("every command is one that makes it or one that never does, and a new one must say which", () => {
@@ -37,7 +31,7 @@ describe("which commands make the queue", () => {
     test.skipIf(way.person === true && !HAS_TERMINAL_TOOL)(
       `${name} on a machine with no queue makes none, the update check being on`,
       async () => {
-        expect((await machine.result(ask(machine, way, checkOn()))).code).toBe(0);
+        expect((await machine.result(ask(machine, way, checkOn))).code).toBe(0);
         expect(existsSync(join(machine.home, ".menisk", "queue.db"))).toBe(false);
       },
     );

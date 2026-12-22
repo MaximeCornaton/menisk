@@ -1,3 +1,6 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { minorsAfterThisOne } from "../support.ts";
 import type { TestMachine } from "./machine.ts";
 import { MAIN } from "./machine.ts";
 
@@ -28,4 +31,15 @@ export function ask(
 ) {
   if (person) return machine.inTerminalWith(env, ...args);
   return machine.start([MAIN, ...args], { env, ...(input === undefined ? {} : { input }) });
+}
+
+/**
+ * The update check on, asking a folder of `machine` that says a newer version is out, never the network: the
+ * variables to start a command with.
+ */
+export function updateCheckOn(machine: TestMachine): Record<string, string> {
+  const release = join(machine.home, "release");
+  mkdirSync(release);
+  writeFileSync(join(release, "VERSION"), `${minorsAfterThisOne(1)}\n`);
+  return { MENISK_NO_UPDATE_CHECK: "", MENISK_BASE_URL: `file://${release}` };
 }

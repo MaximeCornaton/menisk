@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { identityOf } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { memoryShares, seenView } from "../../src/app/queue-status.ts";
-import { LEFT_LIMIT_MINUTES, OVER_ITS_LIMIT_AGO, PLACE_FREED_AGO } from "../support.ts";
+import { leftJob, OVER_ITS_LIMIT_AGO, PLACE_FREED_AGO } from "../support.ts";
 
 let store: QueueStore;
 beforeEach(() => {
@@ -42,24 +42,9 @@ test("no duration is ever negative, whatever another process wrote or the clock 
   }
 });
 
-const FOREIGN = "not any process";
 const left = (startedAgo: number, commandLives = true) => {
   const now = Date.now();
-  const id = store.add({
-    pid: 2_147_483_000,
-    born: FOREIGN,
-    session: 1,
-    class: "tests",
-    task: "left",
-    line: "sleep 99",
-    folder: "/",
-    content: null,
-    priority: false,
-    defaultCost: 1,
-    givenCost: null,
-    timeout: LEFT_LIMIT_MINUTES,
-    queuedAt: now - startedAgo,
-  });
+  const id = store.add(leftJob(startedAgo, now));
   store.start(id, 1, now - startedAgo);
   if (own && commandLives) store.holdFor(id, own);
   return id;

@@ -124,13 +124,27 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
     const screen = watch(machine.onScreen(["status", "--live"]));
     await until(() => screen.text().includes("place freed"));
     expect(screen.text()).toContain("left behind, to be stopped, place freed");
-    expect(screen.text()).toContain("Idle");
+    expect(screen.text()).toContain("Nothing counted runs; 1 still runs, place freed.");
+    expect(screen.text()).not.toContain("Idle");
     screen.type("q");
     await screen.ended();
     expect(machine.rows("select id from job")).toHaveLength(1);
     const once = await machine.result(machine.menisk("status"));
     expect(once.output).not.toContain("left behind");
     expect(machine.rows("select id from job")).toEqual([]);
+  });
+
+  test("a container that nobody watches is shown, not counted, and untouched; a status that prints once stops it and counts it", async () => {
+    await machine.abandonOne(PLACE_FREED_AGO);
+    const screen = watch(machine.onScreen(["status", "--live"]));
+    await until(() => screen.text().includes("abandoned, to be stopped, place freed"));
+    expect(screen.text()).toContain("Nothing counted runs; 1 still runs, place freed.");
+    screen.type("q");
+    await screen.ended();
+    expect(machine.rows("select job_id from job_stop")).toEqual([]);
+    const once = await machine.result(machine.menisk("status"));
+    expect(once.output).toContain("1 running");
+    expect(machine.rows("select job_id from job_stop")).toHaveLength(1);
   });
 
   test("a queue of the oldest schema is shown once status has brought it up to date", async () => {

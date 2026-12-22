@@ -18,13 +18,20 @@ import { bannerOf, clauseOf } from "./wait-reason-text.ts";
 /** The most lines each part of a thread shows. */
 export const MOST_LINES = 3;
 
-/** The answer, in the same words wherever it is given. */
-export function summaryLine(lanes: QueueView["status"]["lanes"]): string {
+/**
+ * The answer, in the same words wherever it is given: what admission counts, then what still runs without a
+ * place (`uncounted`, shown by the live screen only), so that it never says nothing runs above a row that does.
+ */
+export function summaryLine(lanes: QueueView["status"]["lanes"], uncounted = 0): string {
   const running = lanes.reduce((sum, lane) => sum + lane.running.length, 0);
   const waiting = lanes.reduce((sum, lane) => sum + lane.waiting.length, 0);
-  return running + waiting === 0
-    ? "Idle. Nothing runs and nothing waits."
-    : `${running} running, ${waiting} waiting.`;
+  const still =
+    uncounted === 0
+      ? ""
+      : `${uncounted} still ${uncounted === 1 ? "runs, place" : "run, places"} freed`;
+  if (running + waiting > 0)
+    return `${running} running, ${waiting} waiting${still && `; ${still}`}.`;
+  return still ? `Nothing counted runs; ${still}.` : "Idle. Nothing runs and nothing waits.";
 }
 
 /** One name for a run of jobs of one class: `tests x3`. */
@@ -181,7 +188,10 @@ export function threadsDoc(
   const shares = memoryShares(status);
   const hidden = sessions.length - shown.sessions;
   return [
-    b.section(summaryLine(status.lanes), [v.size(hardware.memory), `, ${hardware.cores} cores`]),
+    b.section(summaryLine(status.lanes, view.running.filter((job) => !job.counted).length), [
+      v.size(hardware.memory),
+      `, ${hardware.cores} cores`,
+    ]),
     ...(alert ? [b.warning(alert)] : []),
     memoryBar(shares, shown.jobs),
     ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, reasons, now)),

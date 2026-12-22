@@ -4,6 +4,28 @@ import { isList, isObject } from "../src/domain/json.ts";
 import { present } from "../src/domain/present.ts";
 import { MINUTE } from "../src/domain/rule.ts";
 
+/** The pid and start of a `menisk run` that is gone: no process has them. */
+export const GONE_RUN = { pid: 2_147_483_000, born: "not any process" };
+
+/** The command of a job whose run is `GONE_RUN`: no process has it either. */
+export const GONE_COMMAND = { pid: GONE_RUN.pid + 1, born: "not any command" };
+
+/** A job of `LEFT_LIMIT_MINUTES` whose run is `GONE_RUN`, started `startedAgo` milliseconds before `now`. */
+export const leftJob = (startedAgo: number, now = Date.now()) => ({
+  ...GONE_RUN,
+  session: 1,
+  class: "tests",
+  task: "left",
+  line: "sleep 99",
+  folder: "/",
+  content: null,
+  priority: false,
+  defaultCost: 1,
+  givenCost: null,
+  timeout: LEFT_LIMIT_MINUTES,
+  queuedAt: now - startedAgo,
+});
+
 /** The limit, in minutes, of the jobs that tests leave behind. */
 export const LEFT_LIMIT_MINUTES = 1;
 /** Past the last wait by more than a clock reading can undo. */

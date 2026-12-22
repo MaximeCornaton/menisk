@@ -1,28 +1,23 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { SCHEMA_V1 } from "../adapters/queue-store-v1.ts";
-import { minorsAfterThisOne } from "../support.ts";
 import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
 import { writeOldQueue } from "./old-queue.ts";
-import { ask, READERS } from "./readers.ts";
+import { ask, READERS, updateCheckOn } from "./readers.ts";
 
 setDefaultTimeout(60_000);
 
 let machine: TestMachine;
-let release: string;
+let checkOn: Record<string, string>;
 beforeEach(() => {
   machine = new TestMachine();
-  release = join(machine.home, "release");
-  mkdirSync(release);
-  writeFileSync(join(release, "VERSION"), `${minorsAfterThisOne(1)}\n`);
+  checkOn = updateCheckOn(machine);
 });
 afterEach(() => machine.stop());
 
-/** The update check is on, and asks a folder of the machine, never the network. */
-const checkOn = () => ({ MENISK_NO_UPDATE_CHECK: "", MENISK_BASE_URL: `file://${release}` });
 const folder = () => join(machine.home, ".menisk");
 const queueFile = () => join(folder(), "queue.db");
 
@@ -50,7 +45,7 @@ describe("a queue of the oldest schema a current program opens", () => {
       async () => {
         writeOldQueue(machine);
         const before = snapshot();
-        expect((await machine.result(ask(machine, way, checkOn()))).code).toBe(0);
+        expect((await machine.result(ask(machine, way, checkOn))).code).toBe(0);
         expect(snapshot()).toEqual(before);
       },
     );
@@ -75,7 +70,7 @@ describe("a queue that is there and has run nothing yet", () => {
     expect(before).not.toContain("history");
     for (const way of Object.values(READERS)) {
       if (writesQueue(way) || (way.person === true && !HAS_TERMINAL_TOOL)) continue;
-      expect((await machine.result(ask(machine, way, checkOn()))).code).toBe(0);
+      expect((await machine.result(ask(machine, way, checkOn))).code).toBe(0);
       expect(tables()).toEqual(before);
     }
   });
@@ -103,13 +98,14 @@ function writeHotJournal(): void {
   db.close();
 }
 
-const HALFWAY = "menisk: a write to the queue stopped halfway: the next `menisk run` repairs it\n";
+const HALFWAY =
+  "menisk: a write to the queue stopped halfway: the next `menisk run` or `menisk status` repairs it\n";
 
 describe("a queue that a program died in the middle of writing", () => {
   const asked = (name: string) => {
     const way = READERS[name];
     if (!way) throw new Error(`no way to ask ${name}`);
-    return machine.result(ask(machine, way, checkOn()));
+    return machine.result(ask(machine, way, checkOn));
   };
 
   test.each(["history", "explain"])(

@@ -16,7 +16,7 @@ interface Making {
  * `create` it is a database that is there or none (`undefined`), and it makes neither the file nor its folder:
  * the same rule as the readers' (`absence`) says whether it was there. A queue is made by `menisk run`, no other command.
  */
-export function openDatabase(path: string, schema: string, making?: { create?: true }): Database;
+export function openDatabase(path: string, schema: string): Database;
 export function openDatabase(
   path: string,
   schema: string,
@@ -26,14 +26,14 @@ export function openDatabase(
 export function openDatabase(
   path: string,
   schema: string,
-  { create = true }: { create?: boolean } = {},
+  { create }: Making = { create: true },
   lookFor: typeof fileIdOf = fileIdOf,
 ): Database | undefined {
   const existed = lookFor(path) !== undefined;
   let db: Database | undefined;
   try {
     if (create && path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    db = new Database(path, create ? { strict: true } : { readwrite: true, create, strict: true });
+    db = new Database(path, { readwrite: true, create, strict: true });
     db.run(`pragma busy_timeout = ${WRITE_WAIT}`);
     // Exclusive from the start: a lock that has to grow may fail at once instead of waiting, so the first two
     // jobs of a new machine could not both create the schema. The journal is the default one, a file beside the
@@ -56,9 +56,12 @@ const HOT_JOURNAL = "SQLITE_READONLY_ROLLBACK";
  */
 export function asMessage(error: unknown): unknown {
   if (codeOf(error) === HOT_JOURNAL) {
-    return new NoAnswer("a write to the queue stopped halfway: the next `menisk run` repairs it", {
-      cause: error,
-    });
+    return new NoAnswer(
+      "a write to the queue stopped halfway: the next `menisk run` or `menisk status` repairs it",
+      {
+        cause: error,
+      },
+    );
   }
   return unusable(error) ? new Unsupported(`the queue cannot be used (${codeOf(error)})`) : error;
 }

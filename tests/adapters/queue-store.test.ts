@@ -388,6 +388,33 @@ describe("a store that only reads", () => {
     rmSync(folder, { recursive: true });
   });
 
+  test("a store that stood in for no queue reads the queue a run makes meanwhile, and does not call it lost", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const unmade = new QueueStore(file, { create: false });
+    unmade.upgrade();
+    const writer = new QueueStore(file);
+    const id = writer.add(job());
+    writer.close();
+    expect(unmade.transaction(() => unmade.jobs()).map((one) => one.id)).toEqual([id]);
+    unmade.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a store that opened a file still says it is lost when that file is deleted", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const made = new QueueStore(file);
+    made.upgrade();
+    made.close();
+    const opened = new QueueStore(file, { create: false });
+    opened.upgrade();
+    rmSync(file);
+    expect(() => opened.transaction(() => opened.jobs())).toThrow(NoAnswer);
+    opened.close();
+    rmSync(folder, { recursive: true });
+  });
+
   test("a store that does not create brings a queue that is there to the current schema, once", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");

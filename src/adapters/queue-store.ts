@@ -208,7 +208,7 @@ export class QueueStore {
 
   /**
    * A store that only reads, for a screen that looks every second: it creates nothing, a missing queue is an empty
-   * one (see `readerOf`), and its transactions are deferred. The queue keeps its journal in a file (not WAL), so a reading holds a shared lock for the
+   * one (see `openedOf`), and its transactions are deferred. The queue keeps its journal in a file (not WAL), so a reading holds a shared lock for the
    * milliseconds it lasts, which a writer waits for, and it waits at most `wait` milliseconds for a writer.
    * Only the methods that read may be called on it.
    */
@@ -219,15 +219,12 @@ export class QueueStore {
   /** Opened by the first transaction, which says when the database is busy. */
   get #db(): Database {
     if (!this.#opened) {
-      if (this.#readOnly) {
-        const { db, file } = readerOf(this.#path, this.#wait);
-        [this.#opened, this.#file] = [db, file];
-      } else {
-        const db = openDatabase(this.#path, SCHEMA, { create: this.#create });
-        [this.#opened, this.#file] = db
-          ? [db, fileIdOf(this.#path)]
-          : [emptyDatabase(SCHEMA), undefined];
-      }
+      const { db, file } = openedOf(this.#path, () =>
+        this.#readOnly
+          ? readDatabase(this.#path, this.#wait)
+          : openDatabase(this.#path, SCHEMA, { create: this.#create }),
+      );
+      [this.#opened, this.#file] = [db, file];
     }
     return this.#opened;
   }
@@ -242,9 +239,10 @@ export class QueueStore {
    * the next transaction opens a new one.
    */
   transaction<T>(work: () => T): T {
-    // A reader has no queue to lose: the file it read is another one, or none, and it reads what lies there now.
+    // Only a writer that opened a file can lose it. A reader, and a store that stood in for no queue, read what lies
+    // there now.
     if (this.#opened && fileIdOf(this.#path) !== this.#file) {
-      if (!this.#readOnly) this.#lost();
+      if (!this.#readOnly && this.#file !== undefined) this.#lost();
       this.close();
     }
     try {
@@ -565,7 +563,7 @@ export class QueueStore {
  * is a file with no `run` table (empty, or made by something else): the first `menisk run` makes it.
  */
 export function readRuns(path: string, task: string, wait: number): Run[] {
-  return pastRunsOf(readerOf(path, wait).db, task);
+  return pastRunsOf(openedOf(path, () => readDatabase(path, wait)).db, task);
 }
 
 /** What `readRuns` reads, in a database opened for it and closed after: the file may be deleted while it is read. */
@@ -587,13 +585,16 @@ export function pastRunsOf(
 }
 
 /**
- * The one way every reader opens the queue: to read only, and no queue is an empty queue (a new machine, where
- * nothing has run yet, a queue deleted since, or one whose schema is not made yet). A reader never makes the file:
- * the first `menisk run` does, and the next reading finds it. `file` is the one that was opened, none for the
- * empty queue: a reader whose file is another one reads what lies there now.
+ * The one way every store opens the queue, whatever it does with it: no queue is an empty queue (a new machine,
+ * where nothing has run yet, a queue deleted since, or one whose schema is not made yet), held in memory. A store
+ * that does not create never makes the file: the first `menisk run` does, and the next transaction finds it.
+ * `file` is the one that was opened, none for the empty queue: a store with none opens what lies there now.
  */
-function readerOf(path: string, wait: number): { db: Database; file: string | undefined } {
-  const db = readDatabase(path, wait);
+function openedOf(
+  path: string,
+  open: () => Database | undefined,
+): { db: Database; file: string | undefined } {
+  const db = open();
   return db ? { db, file: fileIdOf(path) } : { db: emptyDatabase(SCHEMA), file: undefined };
 }
 
