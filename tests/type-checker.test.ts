@@ -36,16 +36,23 @@ const BIOME_MUTED = new RegExp(
 const silencedByComment = (source: string) =>
   CHECKER_MUTED.test(source) || BIOME_MUTED.test(source);
 
-/** The files of the repository that are TypeScript: the ones git tracks or would track, and that are still there. */
-const filesOfTheRepository = () =>
+/** The files the repository holds that match these patterns: tracked or would be, and still there. */
+const filesOfTheRepository = (patterns: string[]) =>
   Bun.spawnSync(
-    ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", ...TYPESCRIPT_FILES],
-    { cwd: ROOT },
+    ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", ...patterns],
+    {
+      cwd: ROOT,
+    },
   )
     .stdout.toString()
     .split("\n")
     // Git still lists a file that was deleted and not yet staged.
     .filter((file) => file && existsSync(join(ROOT, file)));
+
+/** Every spelling of a Biome configuration, at any depth: a nested one with `linter.enabled: false` mutes the rules. */
+const BIOME_CONFIGS = ["biome.json", "biome.jsonc", ".biome.json*"].map(
+  (name) => `:(glob)**/${name}`,
+);
 
 /**
  * What flags a fixture: Biome (a violation in the code), the reading of the comments of a violation that a suppression
@@ -118,12 +125,26 @@ const BY_BIOME: Record<string, string> = {
   "destructures-json": "export const { parse } = JSON;",
   "aliases-json": "export const J = JSON;",
   "aliases-the-parser": "export const p = JSON.parse;",
+  "parses-json-after-a-comma": 'export const a = (0, JSON).parse("1");',
+  "parses-json-from-a-list": 'export const a = [JSON][0]?.parse("1");',
+  "parses-json-from-an-object": 'export const a = ({ j: JSON }).j.parse("1");',
+  "parses-json-through-the-global-by-brackets": 'export const a = globalThis["JSON"].parse("1");',
   "reads-json": "export const a = (r: Response) => r.json();",
   "reads-json-optionally": "export const a = (r?: Response) => r?.json();",
   "reads-json-by-brackets": 'export const a = (r: Response) => r["json"]();',
   "tells-a-list": "export const a = (x: unknown) => Array.isArray(x);",
   "tells-a-list-optionally": "export const a = (x: unknown) => Array?.isArray(x);",
   "tells-a-list-by-brackets": 'export const a = (x: unknown) => Array["isArray"](x);',
+  "tells-a-list-by-destructuring":
+    "const { isArray } = Array;\nexport const a = (x: unknown) => isArray(x);",
+  "tells-a-list-by-renaming":
+    "const { isArray: is } = Array;\nexport const a = (x: unknown) => is(x);",
+  "tells-a-list-through-the-global":
+    "export const a = (x: unknown) => globalThis.Array.isArray(x);",
+  "tells-a-list-by-another-object":
+    "export const a = (o: { isArray: (x: unknown) => boolean }, x: unknown) => o.isArray(x);",
+  "reads-json-by-a-call-with-optional-call":
+    "export const a = (r: { json?: () => unknown }) => r.json?.();",
 };
 
 const FINE: Record<string, string> = {
@@ -131,6 +152,9 @@ const FINE: Record<string, string> = {
   "renames-in-import": 'import { b as c } from "./d.ts";\nexport { c as e };',
   "maps-keys": 'export type A = { [K in keyof B as Exclude<K, "z">]: 1 };',
   "suppresses-another-rule": "// biome-ignore lint/style/useConst: why\nexport let a = 1;",
+  "reads-a-property-called-json": "export const a = (report: { json: unknown }) => report.json;",
+  "destructures-a-property-called-json": "export const a = ({ json }: { json: unknown }) => json;",
+  "writes-json-optionally": "export const a = JSON?.stringify(1);",
   "writes-json": "export const a = JSON.stringify({ a: [1] }, null, 2);",
   "writes-json-and-reads-it-by-parseJson": 'export const a = JSON.stringify(parseJson("1"));',
 };
@@ -166,7 +190,7 @@ const named = (by: FlaggedBy) =>
 
 describe("the type checker", () => {
   test("is muted by no comment of the repository", () => {
-    const files = filesOfTheRepository();
+    const files = filesOfTheRepository(TYPESCRIPT_FILES);
     expect(files).toContain("tests/type-checker.test.ts");
     expect(
       files.filter((file) => silencedByComment(readFileSync(join(ROOT, file), "utf8"))),
@@ -202,6 +226,10 @@ describe("the type checker", () => {
     } finally {
       rmSync(folder, { recursive: true });
     }
+  });
+
+  test("is guarded by one Biome configuration: the root one, and no other at any depth", () => {
+    expect(filesOfTheRepository(BIOME_CONFIGS)).toEqual(["biome.json"]);
   });
 
   test("is guarded by a configuration that turns nothing off: one exemption, in src/domain/json.ts", () => {

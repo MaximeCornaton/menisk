@@ -7,7 +7,7 @@ const PIPE: Surroundings = {
   columns: undefined,
   plain: true,
   unicode: false,
-  jsonAsked: false,
+  json: false,
   home: homedir(),
   interactive: false,
 };

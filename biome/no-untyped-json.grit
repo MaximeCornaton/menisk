@@ -1,23 +1,23 @@
 language js(typescript)
 
 // What a library tells as `any` is read in one place, src/domain/json.ts, which says `unknown`: `parseJson` for JSON,
-// `isList` for `Array.isArray`. Any reference is refused, not only the call: `JSON.parse`, `JSON?.parse`,
-// `JSON["parse"]`, `globalThis.JSON`, `const { parse } = JSON`, a `.json` member of a response, and the like.
-// Writing JSON (`JSON.stringify`) tells nothing and is free.
+// `isList` for `Array.isArray`. The rule is on the fact, not on the spellings:
+// - every reference to `JSON` is refused, except as the object of `.stringify` (writing JSON tells nothing);
+//   `globalThis.JSON` and `globalThis["JSON"]` name it too (a member of that name is such a reference);
+// - every member or destructured key named `isArray`, on any object, is refused;
+// - a call of a member named `json` (`r.json()`, `r?.json()`, `r["json"]()`) is refused, since only the call returns
+//   `any`; reading a property called `json` is free.
 or {
-  JsStaticMemberExpression(object=`JSON`, member=$member) where { $member <: not r"stringify" },
-  JsComputedMemberExpression(object=`JSON`),
-  `JSON` as $json where {
-    $json <: not within or {
-      JsStaticMemberExpression(),
-      JsComputedMemberExpression()
-    }
+  `JSON` as $reference where {
+    $reference <: not within JsStaticMemberExpression(object=$reference, member=`stringify`)
   },
-  JsStaticMemberExpression(member=`JSON`),
-  JsStaticMemberExpression(member=`json`),
-  `$_["json"]`,
-  JsStaticMemberExpression(object=`Array`, member=`isArray`),
-  JsComputedMemberExpression(object=`Array`)
+  JsComputedMemberExpression(member=`"JSON"`),
+  JsStaticMemberExpression(member=`isArray`),
+  JsComputedMemberExpression(member=`"isArray"`),
+  JsObjectBindingPatternShorthandProperty(identifier=`isArray`),
+  JsObjectBindingPatternProperty(member=`isArray`),
+  JsCallExpression(callee=JsStaticMemberExpression(member=`json`)),
+  JsCallExpression(callee=JsComputedMemberExpression(member=`"json"`))
 } as $reading where {
   register_diagnostic(span=$reading, message="What a library tells as any is read in src/domain/json.ts only: parseJson for JSON, isList for Array.isArray.", severity="error")
 }

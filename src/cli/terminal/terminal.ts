@@ -14,7 +14,7 @@ export interface Surroundings {
   /** The language of the terminal can draw `…` and `✓`. */
   unicode: boolean;
   /** `--json` was asked. */
-  jsonAsked: boolean;
+  json: boolean;
   home: string;
   /**
    * A screen that can be redrawn: input and output are both terminals that say their size, it is not a dumb one,
@@ -31,7 +31,7 @@ const UNKNOWN = 80;
 export interface Terminal {
   /** A person at a terminal: what only they should read (an update to make) is for them. */
   person: boolean;
-  jsonAsked: boolean;
+  json: boolean;
   /** The surroundings are those of a screen that can be redrawn (see `Surroundings`). */
   interactive: boolean;
   /** The same surroundings, in a window of another width: what a resize makes. */
@@ -43,7 +43,7 @@ export interface Terminal {
 }
 
 export function terminalOf(here: Surroundings): Terminal {
-  const person = here.tty && !here.jsonAsked;
+  const person = here.tty && !here.json;
   const columns = Math.min(WIDEST, Math.max(NARROWEST, here.columns || UNKNOWN));
   const draw = (doc: Doc, forPerson: boolean): string => {
     const safe = cleaned(doc);
@@ -53,13 +53,13 @@ export function terminalOf(here: Surroundings): Terminal {
   };
   return {
     person,
-    jsonAsked: here.jsonAsked,
-    interactive: here.interactive && !here.jsonAsked,
+    json: here.json,
+    interactive: here.interactive && !here.json,
     resized: (width) => terminalOf({ ...here, columns: width }),
     render: (doc) => draw(doc, person),
     // `--json` is for the commands that have data to give; the others print what they print.
     print: ({ doc, json }) =>
-      here.jsonAsked && json !== undefined ? JSON.stringify(json) : draw(doc, here.tty),
+      here.json && json !== undefined ? JSON.stringify(json) : draw(doc, here.tty),
   };
 }
 
@@ -69,7 +69,7 @@ const AGENT: Surroundings = {
   columns: undefined,
   plain: true,
   unicode: false,
-  jsonAsked: false,
+  json: false,
   home: "",
   interactive: false,
 };
