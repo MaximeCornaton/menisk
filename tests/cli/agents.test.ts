@@ -392,7 +392,7 @@ describe.skipIf(onWindows)("no link on the way from the folder of an agent to it
   });
 });
 
-describe.skipIf(onWindows)("the agents recognise what they are sent, never a flag", () => {
+describe("the agents recognise what they are sent, never a flag", () => {
   const payloads = DOCUMENTED.map((agent) => ({
     name: agent.name,
     call: agent.shell(root ?? "/", "ls"),

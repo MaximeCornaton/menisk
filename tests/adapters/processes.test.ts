@@ -371,7 +371,7 @@ posixDescribe("the stop of a command at a terminal, as a stop asked of the wrapp
   );
 });
 
-posixDescribe("the stop ladder at a terminal, on a table of processes", () => {
+describe("the stop ladder at a terminal, on a table of processes", () => {
   const BORN = (pid: number) => `b:${pid}`;
   /** Processes 100, 101 and 102, each the child of the one before; returns each signal and who got it. */
   async function onMachine(
