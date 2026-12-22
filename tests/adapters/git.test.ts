@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { contentOf, readFolder } from "../../src/adapters/git.ts";
+import { contentOf, REPOSITORY_VARIABLES, readFolder } from "../../src/adapters/git.ts";
 import { createRepository, runGit } from "../repository.ts";
 
 // Each content takes a few git commands, on a machine that may be busy.
@@ -111,6 +111,14 @@ describe("contentOf", () => {
     expect(await key()).toBeUndefined();
     rmSync(library, { recursive: true });
   });
+});
+
+// The list is git's own fact: a git that adds one fails here. Clearing one an older git does not know is harmless.
+test("every variable git lists as pointing it at a repository is cleared for every question", () => {
+  const answer = Bun.spawnSync(["git", "rev-parse", "--local-env-vars"], { cwd: tmpdir() });
+  const listed = answer.stdout.toString().split("\n").filter(Boolean);
+  const cleared: readonly string[] = REPOSITORY_VARIABLES;
+  expect(listed.filter((name) => !cleared.includes(name))).toEqual([]);
 });
 
 test("a git that answers nothing is an error, never an unchanged repository", async () => {
