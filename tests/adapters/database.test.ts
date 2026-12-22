@@ -1,5 +1,5 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { absence, openDatabase, readDatabase } from "../../src/adapters/database.ts";
@@ -68,5 +68,26 @@ test("a file made while the open fails is read again, not unusable; one there al
   // There at both looks, and the open still fails: it will not open the next time either.
   expect(() => readDatabase(file, 100, seen("1", "1"))).toThrow(Unsupported);
   expect(readDatabase(file, 100, seen(undefined, undefined))).toBeUndefined();
+  rmSync(folder, { recursive: true });
+});
+
+test("a database opened without making one is none where no file lies, and makes neither file nor folder", () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const file = join(folder, "made-by-run", "queue.db");
+  const schema = "create table if not exists one (id integer)";
+  expect(openDatabase(file, schema, { create: false })).toBeUndefined();
+  expect(existsSync(join(folder, "made-by-run"))).toBe(false);
+  const seen = (...ids: (string | undefined)[]) => {
+    const answers = [...ids];
+    return () => answers.shift();
+  };
+  // A file made while the open fails is read again, as a reader reads it.
+  expect(() => openDatabase(file, schema, { create: false }, seen(undefined, "1"))).toThrow(
+    NoAnswer,
+  );
+  openDatabase(file, schema).close();
+  const made = openDatabase(file, schema, { create: false });
+  expect(made).toBeDefined();
+  made?.close();
   rmSync(folder, { recursive: true });
 });

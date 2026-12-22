@@ -7,17 +7,19 @@ Each version has its section; the release of a tag takes its notes from here.
 A live screen, rules scoped to folders, and one stop for every job.
 
 - `menisk status --live` opens a live screen. It shows one block for each session, with what it did lately, what runs and what waits (with its real place), over one bar of the memory. `q` quits and keeps the last picture on the screen. It starts only when you ask, at a terminal for both input and output. Without one it prints once and says why on stderr. `menisk status` alone prints once, as before. `menisk --help` says that `--live` is for a person, not an agent.
-- The screen only reads. It shows a command left behind as left behind, and a job abandoned by its run as such. With no queue yet it shows an idle one, and picks the queue up when a `menisk run` makes it. It ends when its terminal goes away, or stops taking output. Every cause of an end (a key, a signal, the terminal lost, a failing reading) goes through one ending. A signal during it does nothing more, and the program exits at once with its code (129 for a Ctrl-Z that finds the terminal stuck).
+- The screen stops nothing and frees no place. It shows every job that still lives: a command left behind, a job abandoned by its run, or one whose processes cannot be read, even after its place was freed, without counting it in the lanes. With no queue yet it shows an idle one, and picks the queue up when a `menisk run` makes it. It ends when its terminal goes away, or stops taking output. Every cause of an end (a key, a signal, the terminal lost, a failing reading) goes through one ending. A signal during it does nothing more, and the program exits at once with its code (129 for a Ctrl-Z that finds the terminal stuck).
 - A rule of `rules.json` may name the folders it is about, with `folder`: a regular expression on the folder of the command, relative to the top of the repository, with a trailing slash and empty at the top. `^(apps/a/)?$` is the top and `apps/a`. It applies only inside a repository. `menisk explain` shows the folder a rule reads, or that the command is outside a repository.
 - With `folder`, a rule that names a repository with `repositoryHas` can leave out the other folders of it. They fall back to the default rule and to their own history. If your rule kept a pass (`cached`), a folder you leave out gets the default type-check rule, which keeps none.
 - The line an agent reads while it waits now says why it waits: the lane already runs as many jobs as it may, the lane lacks memory for the first one, or a job larger than its lane waits for the lane to be empty. The wait line and the live screen take the reason from one rule of the queue, so they never differ.
 - Every stop of a running job (in a container, at a terminal, and the sweep of a command left behind) is one ladder with one pace: TERM once to everything the job holds, a look every 100 ms, KILL after the grace. One rule says what a job holds, at a terminal and in a container. The memory of a command at a terminal counts it too. A daemon that left the session of its job (a double fork with `setsid`) once its parent ended is not touched.
+- No command but `menisk run` makes `~/.menisk/queue.db`: `status` (every form) and `history` no longer make it on a machine where nothing ran yet. `status` still tidies a queue that exists, as before.
 - `queue.db` gets an index on the session of the history, added if it is missing: older versions read the file as before.
 
 Fixes.
 
 - A stop at a terminal ends the command when the processes cannot be listed, and says so.
 - A process whose start cannot be read is a member of its job in a container too, as at a terminal.
+- A queue whose last write stopped halfway is reported in one sentence by `history`, `explain` and the hook, instead of an error; the next `menisk run` or `menisk status` repairs it.
 - A variable of the environment that points git at a repository (`GIT_DIR`, `GIT_WORK_TREE` and the others `git rev-parse --local-env-vars` lists) no longer makes every folder read as the top of a repository. Menisk lets git find the repository of the command's folder.
 
 ## v0.5.0

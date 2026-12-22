@@ -3,13 +3,38 @@ import { accessSync, constants, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { NoAnswer, Unsupported } from "./no-answer.ts";
 
-/** Opens a local database, shared by several processes and readable by its owner only. */
-export function openDatabase(path: string, schema: string): Database {
+/** Milliseconds a writer waits for the process that holds the database. */
+const WRITE_WAIT = 10_000;
+
+/** Whether a database is made where there is none. */
+interface Making {
+  create: boolean;
+}
+
+/**
+ * Opens a local database to write in it, shared by several processes and readable by its owner only. Without
+ * `create` it is a database that is there or none (`undefined`), and it makes neither the file nor its folder:
+ * the same rule as the readers' (`absence`) says whether it was there. A queue is made by `menisk run`, no other command.
+ */
+export function openDatabase(path: string, schema: string): Database;
+export function openDatabase(
+  path: string,
+  schema: string,
+  making: Making,
+  lookFor?: typeof fileIdOf,
+): Database | undefined;
+export function openDatabase(
+  path: string,
+  schema: string,
+  { create }: Making = { create: true },
+  lookFor: typeof fileIdOf = fileIdOf,
+): Database | undefined {
+  const existed = lookFor(path) !== undefined;
   let db: Database | undefined;
   try {
-    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-    db = new Database(path, { strict: true });
-    db.run("pragma busy_timeout = 10000");
+    if (create && path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    db = new Database(path, { readwrite: true, create, strict: true });
+    db.run(`pragma busy_timeout = ${WRITE_WAIT}`);
     // Exclusive from the start: a lock that has to grow may fail at once instead of waiting, so the first two
     // jobs of a new machine could not both create the schema. The journal is the default one, a file beside the
     // database and not WAL: a reader holds a shared lock for the length of its transaction and a writer waits for it.
@@ -17,12 +42,27 @@ export function openDatabase(path: string, schema: string): Database {
     return db;
   } catch (error) {
     db?.close();
-    throw asUnsupported(error);
+    if (!create && lacksFile(error, path, existed, lookFor)) return undefined;
+    throw asMessage(error);
   }
 }
 
-/** Turns what makes the queue unusable for good into `Unsupported`; any other error stays as it is. */
-export function asUnsupported(error: unknown): unknown {
+/** Code of a read-only open that met the journal of a write that never ended, which only a writer can roll back. */
+const HOT_JOURNAL = "SQLITE_READONLY_ROLLBACK";
+
+/**
+ * Says what stops the queue from being used: a write that died halfway, which the next writer repairs, is an answer
+ * to ask for again; what makes the queue unusable for good is `Unsupported`. Any other error stays as it is.
+ */
+export function asMessage(error: unknown): unknown {
+  if (codeOf(error) === HOT_JOURNAL) {
+    return new NoAnswer(
+      "a write to the queue stopped halfway: the next `menisk run` or `menisk status` repairs it",
+      {
+        cause: error,
+      },
+    );
+  }
   return unusable(error) ? new Unsupported(`the queue cannot be used (${codeOf(error)})`) : error;
 }
 
@@ -65,13 +105,27 @@ export function readDatabase(
     return db;
   } catch (error) {
     db?.close();
-    if (["ENOENT", "SQLITE_CANTOPEN"].includes(codeOf(error))) {
-      const found = absence(existed, lookFor(path) !== undefined);
-      if (found === "no queue") return undefined;
-      if (found === "just made") throw new NoAnswer("the queue was just made", { cause: error });
-    }
-    throw asUnsupported(error);
+    if (lacksFile(error, path, existed, lookFor)) return undefined;
+    throw asMessage(error);
   }
+}
+
+/**
+ * Whether an open failed for want of its file: there is no queue. A file made while it opened is `NoAnswer`, and
+ * a failure of another kind, or of a file that was there, is left to the caller. SQLite and the system say that no
+ * file lies there as the open fails, and the file is looked for only then, so that nothing lies between the answer
+ * and the fact.
+ */
+function lacksFile(
+  error: unknown,
+  path: string,
+  existed: boolean,
+  lookFor: typeof fileIdOf,
+): boolean {
+  if (!["ENOENT", "SQLITE_CANTOPEN"].includes(codeOf(error))) return false;
+  const found = absence(existed, lookFor(path) !== undefined);
+  if (found === "just made") throw new NoAnswer("the queue was just made", { cause: error });
+  return found === "no queue";
 }
 
 /**

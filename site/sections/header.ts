@@ -30,10 +30,8 @@ function backToTop(): void {
     brand.setAttribute("href", location.pathname);
     brand.onclick = (event) => {
       event.preventDefault();
-      scrollTo({
-        top: 0,
-        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-      });
+      // Smoothly or at once, as page.css says for the reader.
+      scrollTo({ top: 0 });
       clean();
     };
   }

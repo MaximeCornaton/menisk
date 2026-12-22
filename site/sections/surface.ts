@@ -3,6 +3,7 @@ import { type Command, drawCube, poseOf } from "../draw/cube.ts";
 import { drawDepths } from "../draw/depths.ts";
 import { set } from "../draw/svg.ts";
 import { drawWater } from "../draw/water.ts";
+import { page } from "../lifetime.ts";
 
 /** Where it floats, as a part of the width, and its side. */
 const FLOATING: [command: Command, at: number, side: number][] = [
@@ -14,9 +15,9 @@ const NARROW = 700;
 
 /** Where the page goes under water: cubes follow the waves, half under. The footer is deeper still. */
 export function drawSurface(): void {
-  drawDepths(find("water"));
-  drawWater(find("bottom"));
-  drawWater(find("water"), (svg) => {
+  drawDepths(find("water"), page.life);
+  drawWater(find("bottom"), page.life);
+  drawWater(find("water"), page.life, (svg) => {
     const cubes = FLOATING.map(([command, at, side]) => {
       const node = drawCube(command, { x: 0, y: 0, side }, svg);
       return { node, at, side };

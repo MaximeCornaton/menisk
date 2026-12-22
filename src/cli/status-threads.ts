@@ -9,6 +9,7 @@ import type { FinishedStep } from "../adapters/queue-store.ts";
 import type { MemoryShares, QueueView, SeenView } from "../app/queue-status.ts";
 import { memoryShares } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
+import type { Stranded } from "../domain/end-of-place.ts";
 import type { WaitReason } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
 import { type Block, b, type Doc, type Step, v } from "./terminal/blocks.ts";
@@ -17,13 +18,20 @@ import { bannerOf, clauseOf } from "./wait-reason-text.ts";
 /** The most lines each part of a thread shows. */
 export const MOST_LINES = 3;
 
-/** The answer, in the same words wherever it is given. */
-export function summaryLine(lanes: QueueView["status"]["lanes"]): string {
+/**
+ * The answer, in the same words wherever it is given: what admission counts, then what still runs without a
+ * place (`uncounted`, shown by the live screen only), so that it never says nothing runs above a row that does.
+ */
+export function summaryLine(lanes: QueueView["status"]["lanes"], uncounted = 0): string {
   const running = lanes.reduce((sum, lane) => sum + lane.running.length, 0);
   const waiting = lanes.reduce((sum, lane) => sum + lane.waiting.length, 0);
-  return running + waiting === 0
-    ? "Idle. Nothing runs and nothing waits."
-    : `${running} running, ${waiting} waiting.`;
+  const still =
+    uncounted === 0
+      ? ""
+      : `${uncounted} still ${uncounted === 1 ? "runs, its place" : "run, their places"} freed`;
+  if (running + waiting > 0)
+    return `${running} running, ${waiting} waiting${still && `; ${still}`}.`;
+  return still ? `Nothing holds a place; ${still}.` : "Idle. Nothing runs and nothing waits.";
 }
 
 /** One name for a run of jobs of one class: `tests x3`. */
@@ -51,16 +59,30 @@ function doneSteps(recent: readonly FinishedStep[]): Step[] {
     });
 }
 
-/** What runs, with the time of the longest of a run; a job left behind by its `menisk run` says so. */
+/** What a screen says of a job nobody watches: the next sweep stops the first two, and asks again for the third. */
+const STRANDED_NOTE: Record<Stranded, string> = {
+  "left behind": "left behind, to be stopped",
+  abandoned: "abandoned, to be stopped",
+  "cannot be read": "cannot be read",
+};
+
+/** What a screen says of a job that lives on after its place was freed. */
+const NOT_COUNTED_NOTE = "place freed";
+
+/** What runs, with the time of the longest of a run; a job nobody watches, or that no longer holds its place, says so. */
 function nowSteps(running: SessionView["running"]): Step[] {
-  return runsOf(running, (a, c) => a.class === c.class && a.stranded === c.stranded)
+  return runsOf(
+    running,
+    (a, c) => a.class === c.class && a.stranded === c.stranded && a.counted === c.counted,
+  )
     .slice(0, MOST_LINES)
     .map(([first, ...others]) => ({
       mark: "running",
       name: labelOf(first.class, others.length + 1),
       facts: [
         v.duration(Math.max(first.ran, ...others.map((job) => job.ran))),
-        ...(first.stranded ? [` ${first.stranded}, to be stopped`] : []),
+        ...(first.stranded ? [` ${STRANDED_NOTE[first.stranded]}`] : []),
+        ...(first.counted ? [] : [`, ${NOT_COUNTED_NOTE}`]),
       ],
     }));
 }
@@ -166,7 +188,10 @@ export function threadsDoc(
   const shares = memoryShares(status);
   const hidden = sessions.length - shown.sessions;
   return [
-    b.section(summaryLine(status.lanes), [v.size(hardware.memory), `, ${hardware.cores} cores`]),
+    b.section(summaryLine(status.lanes, view.running.filter((job) => !job.counted).length), [
+      v.size(hardware.memory),
+      `, ${hardware.cores} cores`,
+    ]),
     ...(alert ? [b.warning(alert)] : []),
     memoryBar(shares, shown.jobs),
     ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, reasons, now)),

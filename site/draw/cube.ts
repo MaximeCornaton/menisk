@@ -1,3 +1,4 @@
+import { drawLabel, LABELS, type Label } from "./label.ts";
 import { draw, ink } from "./svg.ts";
 
 /** The commands the page draws, in the order of their cubes. */
@@ -28,7 +29,7 @@ const SIDE_OF_ONE_GB = 41;
 export const sideOf = (memory: number) => SIDE_OF_ONE_GB * Math.sqrt(memory);
 
 /** The face is 100 wide, around the origin; its edge goes down and a little to the right. */
-const SIDE = 100;
+export const SIDE = 100;
 const EDGE =
   "M48-32.400L54-17.400A28 28 0 0 1 56-7V37A28 28 0 0 1 28 65H-16A28 28 0 0 1-42 47.400L-48 32.400Z";
 
@@ -45,22 +46,32 @@ export const poseOf = ({ x, y, side, turn = 0 }: Pose) =>
 
 /** A command is a cube, and the area of its face is the memory it takes. */
 export function drawCube(command: Command, pose: Pose, parent: Element, named = true): SVGGElement {
-  return drawBlock(HUES[command], named ? command : "", pose, parent);
+  return drawBlock(HUES[command], named ? [command, LABELS.cube] : undefined, pose, parent);
 }
 
 type Hue = (typeof HUES)[Command];
 
-function drawBlock(hue: Hue, label: string, pose: Pose, parent: Element): SVGGElement {
+/** A block of a hue, with a word on it when it has `label`: its words and the class that gives them their size. */
+function drawBlock(
+  hue: Hue,
+  label: [words: string, voice: Label] | undefined,
+  pose: Pose,
+  parent: Element,
+): SVGGElement {
   const cube = draw("g", { transform: poseOf(pose) }, parent);
   draw("path", { d: EDGE, fill: ink(`${hue}-edge`) }, cube);
   draw("rect", { x: -50, y: -50, width: SIDE, height: SIDE, rx: 28, fill: ink(hue) }, cube);
   const shine = { fill: "none", stroke: ink(`${hue}-shine`), "stroke-linecap": "round" };
   draw("path", { d: "M-38-12V-20Q-38-38-20-38H-8", "stroke-width": 6.5, ...shine }, cube);
   if (label) {
-    const size = label.length > 5 ? 27 : label.length > 4 ? 30 : label.length > 2 ? 34 : 46;
     const fill = ink(hue === "yellow" ? "on-yellow" : "on-cube");
-    const text = { y: size / 3, "text-anchor": "middle", "font-size": size, fill };
-    draw("text", text, cube).textContent = label;
+    const [words, voice] = label;
+    drawLabel(
+      cube,
+      voice,
+      { "text-anchor": "middle", fill, letters: words.length, face: SIDE },
+      words,
+    );
   }
   return cube;
 }
@@ -75,6 +86,6 @@ export function cubeAlone(command: Command, side: number, named: boolean): SVGSV
 /** The same cube with a word of its own. */
 export function blockAlone(hue: Hue, label: string, side: number): SVGSVGElement {
   const own = draw("svg", { viewBox: "-50 -50 107 116", width: side * 1.07, height: side * 1.16 });
-  drawBlock(hue, label, { x: 0, y: 0, side: SIDE }, own);
+  drawBlock(hue, [label, LABELS.badge], { x: 0, y: 0, side: SIDE }, own);
   return own;
 }

@@ -11,6 +11,11 @@
   "javascript": { "formatter": { "quoteStyle": "double" } },
   "plugins": ["./biome/no-type-assertion.grit"],
   "overrides": [
-    { "includes": ["**", "!src/domain/json.ts"], "plugins": ["./biome/no-untyped-json.grit"] }
+    { "includes": ["**", "!src/domain/json.ts"], "plugins": ["./biome/no-untyped-json.grit"] },
+    {
+      "includes": ["site/**", "!site/text/docs/**"],
+      "plugins": ["./biome/no-measure-literal.grit", "./biome/no-font-size.grit"]
+    },
+    { "includes": ["site/**", "!site/arrival.ts"], "plugins": ["./biome/no-animate-call.grit"] }
   ]
 }

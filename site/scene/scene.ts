@@ -1,7 +1,9 @@
+import type { Part } from "../arrival.ts";
 import { whileSeen } from "../dom.ts";
 import { type Command, drawCube, MEMORY, type Pose, sideOf } from "../draw/cube.ts";
 import { draw, ink, set } from "../draw/svg.ts";
-import { CENTRE, drawGlass, FOOT, halfAt, levelOf, RIM, RIM_HALF } from "./glass.ts";
+import { page } from "../lifetime.ts";
+import { CENTRE, drawGlass, FOOT, halfAt, levelOf, RIM, RIM_HALF, SHADOW_DROP } from "./glass.ts";
 
 const ARRIVING: Command[] = ["build", "jest", "tsc", "vitest"];
 /** GB of the glass that the system takes. */
@@ -14,6 +16,11 @@ const BEAT = 3800;
 /** Where the first commands appear, over the glass, and milliseconds until the first does. */
 const ABOVE = 20;
 const FIRST_FALL = 320;
+/** The five bubbles of a splash: the first this far from the middle of the cube, each this much further right. */
+const BUBBLE_FIRST = -18;
+const BUBBLE_STEP = 9;
+/** A command that leaves the glass rises this much. */
+const LEAVES_BY = 70;
 
 type Place = "ground" | "rim" | "air" | "glass" | "gone";
 type Point = Required<Omit<Pose, "side">>;
@@ -66,24 +73,25 @@ const onRim = (side: number): Point => ({
 const seatX = (seat: 0 | 1) => CENTRE + (seat ? 42 : -43);
 const seatTurn = (seat: 0 | 1) => (seat ? 7 : -8);
 
+/** The glass of the first screen: how it comes in, and what writes its reading in the language of the page. */
+export interface Scene {
+  arrival: Part;
+  read: (written: (memory: number) => string) => void;
+}
+
 /**
- * One command ends and leaves, the one on the rim drops in, the next climbs on the rim. `fromEmpty`
- * opens on an empty glass: the water rises and the first two commands fall in. Returns what writes the
- * reading of the glass in the language of the page.
+ * One command ends and leaves, the one on the rim drops in, the next climbs on the rim. It opens on an empty glass: the
+ * water rises and the first two commands fall in. Shown as it ends, that opening has already happened.
  */
-export function playScene(
-  svg: Element,
-  memory: number,
-  fromEmpty: boolean,
-): (written: (memory: number) => string) => void {
-  const shadow = draw("ellipse", { cy: FOOT + 13, ry: 9, fill: ink("glass") }, svg);
+export function drawScene(svg: Element, memory: number): Scene {
+  const shadow = draw("ellipse", { cy: FOOT + SHADOW_DROP, ry: 9, fill: ink("glass") }, svg);
   const glass = drawGlass(svg, memory / DRAWN_FOR);
   let cubes: Cube[] = [];
   let bits: Bit[] = [];
   let later: { at: number; act: () => void }[] = [];
   let arrived = 0;
   let now = 0;
-  let sinceBeat = fromEmpty ? 0 : 1200;
+  let sinceBeat = 0;
   let level = levelOf(SYSTEM);
   let levelSpeed = 0;
   let ring = 1;
@@ -153,7 +161,7 @@ export function playScene(
       after(120 + i * 90, () => {
         bits.push({
           node: draw("circle", { fill: ink("shine"), opacity: 0.75 }, glass.bubbles),
-          x: x - 18 + i * 9,
+          x: x + BUBBLE_FIRST + i * BUBBLE_STEP,
           y: level + side * 0.9 + (i % 2) * 14,
           radius: 2.5 + (i % 3),
           bubble: true,
@@ -171,7 +179,7 @@ export function playScene(
     if (ended) {
       ended.place = "gone";
       glass.outside.append(ended.node);
-      send(ended, { x: ended.x, y: ended.y - 70, turn: ended.turn }, 0, 460, () => {
+      send(ended, { x: ended.x, y: ended.y - LEAVES_BY, turn: ended.turn }, 0, 460, () => {
         ended.node.remove();
         cubes = cubes.filter((cube) => cube !== ended);
       });
@@ -258,6 +266,7 @@ export function playScene(
       if (!seen) bit.node.remove();
       return seen;
     });
+    if (opened()) opening.resolve();
   }
 
   function paint(): void {
@@ -274,25 +283,42 @@ export function playScene(
     for (const { node, x, y, radius } of bits) set(node, { cx: x, cy: y, r: radius });
   }
 
+  /** The opening is over: nothing in the air, nothing flying, no ring spreading, nothing due. */
+  const opened = () =>
+    !cubes.some(({ place }) => place === "air") && !bits.length && ring === 1 && !later.length;
+  const opening = Promise.withResolvers<void>();
+
   for (const seat of [0, 1] as const) {
-    const above = fromEmpty ? ABOVE : level;
-    const pose = () => ({ x: seatX(seat), y: above, turn: seatTurn(seat) });
-    const cube = arrive(fromEmpty ? "air" : "glass", pose, seat);
-    if (!fromEmpty) continue;
+    const pose = () => ({ x: seatX(seat), y: ABOVE, turn: seatTurn(seat) });
+    const cube = arrive("air", pose, seat);
     cube.grow = 0;
     after(FIRST_FALL + seat * 260, () => fall(cube, 40, 520));
   }
   arrive("rim", onRim);
   arrive("ground", onGround);
-  level = fromEmpty ? levelOf(0) : wanted();
+  level = levelOf(0);
   step();
   paint();
-  whileSeen(svg, (elapsed) => {
-    for (let left = elapsed; left > 0; left -= STEP) step();
-    paint();
-  });
-  return (written) => {
-    glass.read(written);
-    paint();
+  whileSeen(
+    svg,
+    (elapsed) => {
+      for (let left = elapsed; left > 0; left -= STEP) step();
+      paint();
+    },
+    page.life,
+  );
+  return {
+    arrival: {
+      // The frames of the glass play the opening; the arrival waits for it to be over.
+      play: () => opening.promise,
+      end: () => {
+        while (!opened()) step();
+        paint();
+      },
+    },
+    read: (written) => {
+      glass.read(written);
+      paint();
+    },
   };
 }

@@ -3,19 +3,106 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
 import { leaving } from "../site/dom.ts";
+import {
+  BIG,
+  COMMANDS_MEASURED,
+  cubesIn,
+  MEASURED,
+  MEMORY_MEASURED,
+  memoryIn,
+  SMALL,
+  shareOf,
+} from "../site/measured.ts";
 import { menu } from "../site/menu.ts";
+import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/motion.ts";
 import { DOCS, FOLDERS, homeFrom, PAGES, pageAt, pageOf } from "../site/pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
-import { simulate } from "../site/simulation.ts";
+import { advanceByFrame, simulate } from "../site/simulation.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import { en } from "../site/text/en.ts";
-import { addressIn, wordsIn } from "../site/text/words.ts";
+import { footerNote, memoryTitle, sidesOf } from "../site/text/measures.ts";
+import { capitalised, IN_WORDS_UP_TO } from "../site/text/numbers.ts";
+import {
+  addressIn,
+  FRACTION_TOLERANCE,
+  FRACTIONS,
+  LANGUAGE_CODES,
+  type Language,
+  wordsIn,
+} from "../site/text/words.ts";
 import { parseJson } from "../src/domain/json.ts";
+import { rulesOf } from "./support.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8" })
   .filter((name) => /\.(ts|css|html)$/.test(name) && !name.startsWith("dist"))
   .map((name) => ({ name, source: readFileSync(join(ROOT, "site", name), "utf8") }));
+
+/** The code of the site as the transpiler reads it: what is no code, comments first, is gone. */
+const TS = new Bun.Transpiler({ loader: "ts" });
+
+const sourceOf = (name: string) => files.find((file) => file.name === name)?.source ?? "";
+/** The files that draw frames: the drawings, the scene, the reel, and any that runs a frame loop. */
+const drawing = files.filter(
+  ({ name, source }) =>
+    name.endsWith(".ts") &&
+    (/^(?:draw|scene)\//.test(name) ||
+      name === "reel.ts" ||
+      /whileSeen\(|frameLoop\(/.test(source)),
+);
+
+/** What makes the page tell where things stand, or what style they have. */
+const READS_THE_PAGE =
+  /\b(?:(?:client|offset|scroll)(?:Width|Height|Top|Left)|getComputedStyle|getBoundingClientRect|getAnimations)\b/g;
+
+/** A source with the arguments of every call that starts with `opening` taken out, its parentheses balanced. */
+function withoutCallbacksOf(source: string, opening: string): string {
+  let kept = "";
+  let from = 0;
+  for (let at = source.indexOf(opening); at >= 0; at = source.indexOf(opening, from)) {
+    kept += source.slice(from, at);
+    let depth = 0;
+    let end = at + opening.length - 1;
+    do {
+      const char = source[end];
+      if (char === "(") depth++;
+      else if (char === ")") depth--;
+      end++;
+    } while (depth > 0 && end < source.length);
+    from = end;
+  }
+  return kept + source.slice(from);
+}
+
+/** The tokens that a stylesheet defines for the whole page: the `:root` rules that no at-rule holds. */
+const tokensOf = (css: string): string[] =>
+  rulesOf(css)
+    .filter(({ selector, within }) => selector === ":root" && within.length === 0)
+    .flatMap(({ declarations }) => declarations)
+    .map((declaration) => declaration.split(":")[0]?.trim() ?? "");
+
+/** What an at-rule asks of the reader's wish for movement, however it is written: `(prefers-reduced-motion)` alone
+    asks for less, as `: reduce` does. */
+function wishOf(atRule: string): "reduce" | "no-preference" | undefined {
+  const asked = atRule
+    .replace(/\s+/g, "")
+    .match(/\(prefers-reduced-motion(?::(reduce|no-preference))?\)/);
+  if (!asked) return undefined;
+  return asked[1] === "no-preference" ? "no-preference" : "reduce";
+}
+const forLess = (within: string[]) => within.some((rule) => wishOf(rule) === "reduce");
+const forMovement = (within: string[]) => within.some((rule) => wishOf(rule) === "no-preference");
+/** The tokens of theme.css that its reduce rule sets to 0s: what moves with them stops by itself. */
+const zeroed = rulesOf(sourceOf("theme.css"))
+  .filter(({ within }) => forLess(within))
+  .flatMap(({ declarations }) => declarations)
+  .filter((one) => /^--[\w-]+:\s*0s$/.test(one))
+  .map((one) => one.split(":")[0] ?? "");
+const MOTION = /^(?:animation|transition)(?:-[a-z-]+)?\s*:\s*(.*)$/s;
+const LITERAL_TIME = /(?<![\w-])\d*\.?\d+m?s\b/;
+/** The changes of page have their one rule of calm (page.css); every other motion of CSS is a transition of the
+    interface, on a token that calm zeroes. */
+const OF_A_CHANGE_OF_PAGE = "::view-transition-";
 
 describe("site", () => {
   test.each(files.filter(({ name }) => name !== "theme.css"))(
@@ -36,6 +123,246 @@ describe("site", () => {
       }
     },
   );
+
+  // Whether the reader asked for less movement has one reader, site/motion.ts, which follows its changes: a second one
+  // could disagree, and a list read while it is listened to can lose a change in Chrome.
+  test("only site/motion.ts asks whether the reader wants less movement", () => {
+    const readers = files.filter(
+      ({ name, source }) => name.endsWith(".ts") && /prefers-reduced-motion/.test(source),
+    );
+    expect(readers.map(({ name }) => name)).toEqual(["motion.ts"]);
+  });
+
+  // "Less motion" has one decider per motion. In CSS a reduce rule is only one of its two homes there: the tokens of
+  // the interface (theme.css) and the changes of page.
+  test("in CSS, a reduce rule is one of the homes of less motion", () => {
+    const strays = files
+      .filter(({ name }) => name.endsWith(".css"))
+      .flatMap(({ name, source }) =>
+        rulesOf(source)
+          .filter(({ within }) => forLess(within))
+          .filter(({ selector }) =>
+            name === "theme.css" ? selector !== ":root" : !selector.includes(OF_A_CHANGE_OF_PAGE),
+          )
+          .map(({ selector }) => `${name}: ${selector}`),
+      );
+    expect(strays).toEqual([]);
+    expect(zeroed).toEqual(["--quick", "--line-draws", "--settle"]);
+  });
+
+  // An arrival is decided by code alone: zeroing its rhythm in CSS would make a second decider.
+  // The motions of a change of page are written for who accepts movement (the test above); for the others, this rule
+  // stops even the browser's own cross-fade.
+  test("the calm of the changes of page stops every part of them", () => {
+    const calm = rulesOf(sourceOf("page.css")).filter(
+      ({ within, selector }) => forLess(within) && selector.includes(OF_A_CHANGE_OF_PAGE),
+    );
+    const parts = calm.flatMap(({ selector }) => selector.split(",").map((one) => one.trim()));
+    expect(parts.sort()).toEqual(
+      ["group", "new", "old"].map((part) => `${OF_A_CHANGE_OF_PAGE}${part}(*)`),
+    );
+    expect(calm.flatMap(({ declarations }) => declarations)).toEqual(["animation: none"]);
+  });
+
+  test("no time or easing that code moves with is zeroed in CSS", () => {
+    for (const token of [...TIMES, ...EASES]) expect(zeroed).not.toContain(token);
+  });
+
+  test("every animation and transition of page.css stops for who asks for less movement", () => {
+    const moving = rulesOf(sourceOf("page.css"))
+      .filter(({ within }) => !within.some((rule) => rule.startsWith("@keyframes")))
+      .flatMap(({ within, selector, declarations }) =>
+        declarations.flatMap((declaration) => {
+          const value = declaration.match(MOTION)?.[1];
+          if (value === undefined || value === "none") return [];
+          const tokens = [...value.matchAll(/var\((--[\w-]+)\)/g)].map(([, token]) => token ?? "");
+          const stops =
+            forMovement(within) ||
+            (tokens.length > 0 &&
+              tokens.every((token) => zeroed.includes(token)) &&
+              !LITERAL_TIME.test(value));
+          return stops ? [] : [`${selector} { ${declaration} }`];
+        }),
+      );
+    expect(moving).toEqual([]);
+  });
+
+  // The languages are named once, in the list of site/text/words.ts: no other code writes a code of one, or a pattern
+  // of them. The texts of a language (en.ts, fr.ts) name their own.
+  test("no code writes a language code but the list of the words of the site", () => {
+    const alone = LANGUAGE_CODES.join("|");
+    const listed = LANGUAGE_CODES.join("\\|");
+    const LANGUAGE_WRITTEN = new RegExp(`["'\`](?:${alone})["'\`]|\\(${listed}\\)`, "g");
+    const written = Object.fromEntries(
+      files
+        .filter(({ name }) => name.endsWith(".ts") && !/^text\/(?:en|fr|docs\/)/.test(name))
+        .map(({ name, source }) => [name, TS.transformSync(source).match(LANGUAGE_WRITTEN)?.length])
+        .filter(([, count]) => count),
+    );
+    expect(written).toEqual({ "text/words.ts": LANGUAGE_CODES.length });
+  });
+
+  // The names code moves and CSS defines are checked on both sides: a rename on one side fails here.
+  test("what code moves with is defined by CSS, at rest where code expects it", () => {
+    const css = sourceOf("page.css");
+    expect(css.match(new RegExp(`@property ${REEL} \\{[^}]*initial-value: ([^;]+);`))?.[1]).toBe(
+      "0",
+    );
+    expect(css).toContain(`translate: 0 calc((var(${PLACE}) - var(${REEL})) * 100%);`);
+    // Tokens that code names are read in its literals (a comment is no code to the transpiler), and the tokens that the
+    // theme defines in its `:root` rules.
+    const named = files
+      .filter(({ name }) => name.endsWith(".ts"))
+      .flatMap(({ source }) => [...TS.transformSync(source).matchAll(/var\((--[\w-]+)\)/g)])
+      .map(([, token]) => token ?? "");
+    const defined = tokensOf(sourceOf("theme.css"));
+    expect(TS.transformSync("// var(--gone)\nexport const a = `var(--kept)`;")).not.toContain(
+      "gone",
+    );
+    expect(named.length).toBeGreaterThan(0);
+    for (const token of [...TIMES, ...EASES, ...DISTANCES, ...named])
+      expect([token, defined.includes(token)]).toEqual([token, true]);
+  });
+
+  test("a token counts as defined only by a `:root` rule that stands in no at-rule", () => {
+    const css = ":root { --kept: 1px; } @media (min-width: 700px) { :root { --media-only: 2px; } }";
+    expect(tokensOf(css)).toEqual(["--kept"]);
+  });
+
+  test("the wish for movement is read however a rule writes it", () => {
+    expect(
+      [
+        "@media (prefers-reduced-motion: reduce)",
+        "@media (prefers-reduced-motion:reduce)",
+        "@media (prefers-reduced-motion)",
+        "@media screen and (prefers-reduced-motion: reduce)",
+        "@media (prefers-reduced-motion: no-preference)",
+        "@media ( prefers-reduced-motion :no-preference )",
+        "@media (min-width: 700px)",
+      ].map(wishOf),
+    ).toEqual([
+      "reduce",
+      "reduce",
+      "reduce",
+      "reduce",
+      "no-preference",
+      "no-preference",
+      undefined,
+    ]);
+  });
+
+  // A frame loop draws what it was told; it never asks the page where things stand, which would make the page lay
+  // itself out again on every frame. A drawing reads the page only when its size changes, in its ResizeObserver.
+  // A tripwire on the files that draw frames, not a proof: a read hidden in another module would pass it.
+  test("frame loops never read layout or computed style", () => {
+    expect(drawing.length).toBeGreaterThan(5);
+    const reads = drawing.flatMap(({ name, source }) =>
+      [...withoutCallbacksOf(source, "new ResizeObserver(").matchAll(READS_THE_PAGE)].map(
+        ([read]) => `${name}: ${read}`,
+      ),
+    );
+    expect(reads).toEqual([]);
+  });
+
+  // A frame loop writes text through writeText, which leaves the same words alone: site/dom.ts is its one home.
+  test("frame loops write text only when it changed", () => {
+    const writes = drawing
+      .filter(({ name }) => name !== "dom.ts")
+      .flatMap(({ name, source }) =>
+        [...source.matchAll(/\.textContent\s*=(?!=)/g)].map(([write]) => `${name}: ${write}`),
+      );
+    expect(writes).toEqual([]);
+  });
+
+  // What a drawing starts ends with its life through one helper, which also acts when the life has already ended.
+  test("only site/lifetime.ts listens for the end of a life", () => {
+    const listening = files.filter(
+      ({ name, source }) => name.endsWith(".ts") && /addEventListener\(\s*"abort"/.test(source),
+    );
+    expect(listening.map(({ name }) => name)).toEqual(["lifetime.ts"]);
+  });
+
+  // An arrival ends by time, never by frames drawn: frames come from site/dom.ts alone, and nothing there gives a promise
+  // that frames would keep.
+  test("frames are asked for in site/dom.ts only, and nothing waits for them", () => {
+    const asking = files.filter(
+      ({ name, source }) => name.endsWith(".ts") && source.includes("requestAnimationFrame("),
+    );
+    expect(asking.map(({ name }) => name)).toEqual(["dom.ts"]);
+    const helpers = sourceOf("dom.ts").split(/\n(?=export )/);
+    const waited = helpers.filter(
+      (helper) => helper.includes("requestAnimationFrame(") && helper.includes("Promise"),
+    );
+    expect(waited).toEqual([]);
+  });
+
+  // A measure of the theme that page.css writes again, for the job its token does, is a copy that nothing keeps in step:
+  // it is written as the token. A scale is told by its jobs: spaces are left to padding, margins and gaps, corners to
+  // radius, widths to widths.
+  describe("a scale of the theme is written as its token in page.css", () => {
+    const SPACES = /^--space-\d$/;
+    const SCALES = [
+      {
+        tokens: SPACES,
+        jobs: /^(?:padding|margin|gap|row-gap|column-gap|inset|top|right|bottom|left|scroll-padding)(?:-[a-z]+)*$/,
+      },
+      { tokens: /^--round-\d$/, jobs: /^border(?:-[a-z]+)*-radius$/ },
+      { tokens: /^--(?:[a-z]+-)?(?:width|column)$|^--page$/, jobs: /^(?:min-|max-)?width$/ },
+    ];
+    const MEASURE = /(?<![\w.-])-?(?:\d*\.\d+|[1-9]\d*)(?:px|r?em)(?![\w])/g;
+    const themed = rulesOf(sourceOf("theme.css"))
+      .filter(({ selector }) => selector === ":root")
+      .flatMap(({ within, declarations }) =>
+        declarations
+          .map((declaration) => declaration.split(/:(.*)/s))
+          .map(([token = "", value = ""]) => ({
+            within,
+            token: token.trim(),
+            value: value.trim(),
+          })),
+      );
+    /** The tokens of the theme with the value they have in a rule standing in `within`: the root's, then those of the
+        same at-rule (the phone's). */
+    const inForce = (within: string[]) => {
+      const values = new Map<string, string>();
+      for (const rule of themed)
+        if (rule.within.length === 0 || rule.within.join() === within.join())
+          values.set(rule.token, rule.value);
+      return [...values].map(([token, value]) => ({ token, value }));
+    };
+    const rootValues = inForce([]);
+
+    test("is held by tokens of the theme", () => {
+      for (const { tokens } of SCALES)
+        expect(rootValues.filter(({ token }) => tokens.test(token)).length).toBeGreaterThan(1);
+    });
+
+    /** The declarations of page.css that write a measure which a token of the theme has, in force where they stand. */
+    const copiesIn = (css: string) =>
+      rulesOf(css).flatMap(({ within, selector, declarations }) =>
+        declarations.flatMap((declaration) => {
+          const [property = "", value = ""] = declaration.split(/:(.*)/s).map((one) => one.trim());
+          return SCALES.filter(({ jobs }) => jobs.test(property)).flatMap(({ tokens }) =>
+            [...value.matchAll(MEASURE)]
+              .map(([measure]) => measure)
+              .flatMap((measure) =>
+                inForce(within)
+                  .filter((root) => tokens.test(root.token) && root.value === measure)
+                  .map((root) => `${selector} { ${declaration} } is ${root.token}`),
+              ),
+          );
+        }),
+      );
+
+    test("is not written again, where the phone changes a token too", () => {
+      expect(copiesIn(sourceOf("page.css"))).toEqual([]);
+      const phone = themed.find(({ within, token }) => within.length > 0 && SPACES.test(token));
+      expect(phone).toBeDefined();
+      const copy = `@media (max-width: 700px) { .a { padding-top: ${phone?.value}; } }`;
+      expect(copiesIn(copy)).toEqual([`.a { padding-top: ${phone?.value} } is ${phone?.token}`]);
+      expect(copiesIn(`.a { padding-top: ${phone?.value}; }`)).toEqual([]);
+    });
+  });
 
   // A media query cannot read a custom property: the widths are named once in the theme, and every
   // query of the site must be one of them.
@@ -284,6 +611,176 @@ describe("site metadata", () => {
   test("the page of a missing address is not indexed", () => {
     expect(readFileSync(join(DIST, "404.html"), "utf8")).toContain(
       '<meta name="robots" content="noindex">',
+    );
+  });
+});
+
+describe("the measured commands", () => {
+  // The share the page shows is computed from the cubes: the sides share all the memory, each by what its cubes weigh.
+  test("the share of each side is its cubes' part of all the memory", () => {
+    expect(MEMORY_MEASURED).toBe(memoryIn(BIG) + memoryIn(SMALL));
+    expect(shareOf(BIG)).toBe(memoryIn(BIG) / MEMORY_MEASURED);
+    expect(shareOf(BIG) + shareOf(SMALL)).toBeCloseTo(1);
+  });
+
+  // The share is said in one place: text/measures.ts writes it from the cubes with no number of its own, and the page's
+  // texts state no percentage.
+  test("nothing else states the share", () => {
+    const saying = files.filter(({ source }) => source.includes("shareOf("));
+    expect(saying.map(({ name }) => name)).toEqual(["text/measures.ts"]);
+    expect(sourceOf("text/measures.ts").match(/\d/g) ?? []).toEqual([]);
+    const stated = ["text/en.ts", "text/fr.ts"].flatMap((name) =>
+      [...sourceOf(name).matchAll(/\d[\s\u00a0\u202f]*%/g)].map(([found]) => `${name}: ${found}`),
+    );
+    expect(stated).toEqual([]);
+  });
+
+  // What the page says of the measured facts takes every count and share it states; none is written in a text.
+  test("the texts of the measured facts take every count and share they say", () => {
+    for (const language of LANGUAGE_CODES) {
+      const { memory, footer } = wordsIn(language);
+      const said = memory.title("<big>", "<all>", "<share>");
+      for (const part of ["<big>", "<all>", "<share>"])
+        expect([language, said]).toEqual([language, expect.stringContaining(part)]);
+      expect([language, footer("<commands>")]).toEqual([
+        language,
+        expect.stringContaining("<commands>"),
+      ]);
+    }
+  });
+
+  test("the page says the measured facts as the formatters of its language write them", () => {
+    for (const language of LANGUAGE_CODES) {
+      const words = wordsIn(language);
+      const { count, figure, fraction, percent } = words;
+      expect(memoryTitle(words)).toBe(
+        words.memory.title(count(cubesIn(BIG)), count(cubesIn(MEASURED)), fraction(shareOf(BIG))),
+      );
+      expect(sidesOf(words)).toEqual([
+        { cubes: `${figure(cubesIn(BIG))} ${words.memory.big}`, share: percent(shareOf(BIG)) },
+        { cubes: `${figure(cubesIn(SMALL))} ${words.memory.few}`, share: percent(shareOf(SMALL)) },
+      ]);
+      expect(footerNote(words)).toBe(words.footer(count(COMMANDS_MEASURED)));
+    }
+  });
+
+  test("the count of the commands is written in one place, never in a text", () => {
+    const typed = files.filter(
+      ({ name, source }) => name !== "measured.ts" && /4[\s,.\u00a0\u202f]?042/.test(source),
+    );
+    expect(typed.map(({ name }) => name)).toEqual([]);
+  });
+});
+
+describe("a share in words", () => {
+  for (const language of LANGUAGE_CODES)
+    test(`is the nearest simple fraction within the tolerance, else a percentage (${language})`, () => {
+      const words = wordsIn(language);
+      for (const { name, part } of FRACTIONS) {
+        expect(words.fraction(part)).toBe(words.fractions[name]);
+        expect(words.fraction(part + FRACTION_TOLERANCE / 2)).toBe(words.fractions[name]);
+        expect(words.fraction(part - FRACTION_TOLERANCE / 2)).toBe(words.fractions[name]);
+      }
+      // Half of the smallest fraction is further from every fraction than the tolerance.
+      const [smallest] = FRACTIONS;
+      const far = smallest.part / 2;
+      expect(words.fraction(far)).toBe(words.fractions.percent(words.percent(far)));
+    });
+});
+
+describe("a count in a sentence", () => {
+  for (const language of LANGUAGE_CODES)
+    test(`is in words up to the limit, in figures above it (${language})`, () => {
+      const { count, figure } = wordsIn(language);
+      for (let amount = 0; amount <= IN_WORDS_UP_TO; amount++)
+        expect([amount, count(amount)]).toEqual([amount, expect.not.stringMatching(/\d/)]);
+      for (const above of [IN_WORDS_UP_TO + 1, COMMANDS_MEASURED])
+        expect([above, count(above)]).toEqual([above, figure(above)]);
+    });
+
+  test("is written as each language writes it", () => {
+    const en = wordsIn("en");
+    const fr = wordsIn("fr");
+    expect([5, 42, 100].map(en.count)).toEqual(["five", "forty-two", "a hundred"]);
+    expect(en.count(4042)).toBe("4,042");
+    expect([1, 5, 17, 21, 71, 80, 81, 91, 100].map(fr.count)).toEqual([
+      "une",
+      "cinq",
+      "dix-sept",
+      "vingt et une",
+      "soixante et onze",
+      "quatre-vingts",
+      "quatre-vingt-une",
+      "quatre-vingt-onze",
+      "cent",
+    ]);
+    expect(fr.count(4042)).toBe("4\u00a0042");
+  });
+
+  test("begins a sentence with a capital, through one helper", () => {
+    expect(capitalised("cinq commandes")).toBe("Cinq commandes");
+    const capitalising = files.filter(({ source }) =>
+      /toUpperCase\(|toLocaleUpperCase\(/.test(source),
+    );
+    expect(capitalising.map(({ name }) => name)).toEqual(["text/numbers.ts"]);
+  });
+
+  test("says how many commands run and wait, the verb agreeing with the count", () => {
+    const say = (language: Language) => {
+      const { memory } = wordsIn(language);
+      return [0, 1, 2, 21].map((n) => `${memory.run(n)}, ${memory.wait(n)}.`);
+    };
+    expect(say("en")).toEqual([
+      "None run, none wait.",
+      "One runs, one waits.",
+      "Two run, two wait.",
+      "Twenty-one run, twenty-one wait.",
+    ]);
+    expect(say("fr")).toEqual([
+      "Aucune ne tourne, aucune n’attend.",
+      "Une tourne, une attend.",
+      "Deux tournent, deux attendent.",
+      "Vingt et une tournent, vingt et une attendent.",
+    ]);
+  });
+
+  test("a frame lets pass its milliseconds as seconds, times the speed of the agents", () => {
+    const lived: number[] = [];
+    const simulation = {
+      ...simulate({ memory: 16, cores: 10 }),
+      advance: (s: number) => lived.push(s),
+    };
+    advanceByFrame(simulation, 500, 8);
+    advanceByFrame(simulation, 1000, 14);
+    expect(lived).toEqual([4, 14]);
+  });
+
+  test("says how much faster than life the agents live from a count, in each language", () => {
+    const say = (language: Language) => {
+      const { how, count } = wordsIn(language);
+      return [3, 8].map((speed) => how.note(count(speed)));
+    };
+    expect(say("en")).toEqual([
+      expect.stringContaining("three times faster"),
+      expect.stringContaining("eight times faster"),
+    ]);
+    expect(say("fr")).toEqual([
+      expect.stringContaining("trois fois plus vite"),
+      expect.stringContaining("huit fois plus vite"),
+    ]);
+  });
+
+  // The sentences the owner approved, word for word.
+  test("reads in the page as the owner approved it", () => {
+    const en = wordsIn("en");
+    const fr = wordsIn("fr");
+    expect(memoryTitle(fr)).toBe("Cinq commandes sur cent prennent la moitié de la mémoire.");
+    expect(footerNote(fr)).toBe(
+      "Les cubes viennent de 4\u00a0042 vraies commandes mesurées, et la file tourne avec le vrai code de Menisk.",
+    );
+    expect(memoryTitle(en)).toBe("Five commands in a hundred take half the memory.");
+    expect(footerNote(en)).toBe(
+      "The cubes come from 4,042 real measured commands, and the queue runs on Menisk’s own code.",
     );
   });
 });

@@ -1,0 +1,40 @@
+language js(typescript)
+
+// The size and the font of a letter are written in CSS, and nowhere else: a text of a drawing takes a class of
+// page.css, whose size is a token of theme.css. Code that sets one is refused, whatever its door: the key `font-size`,
+// `fontSize` or `font` of an object literal (an attribute, a style), the name that `setAttribute`, `setAttributeNS` and
+// `setProperty` are given (optional call or not, whatever their other arguments), `font-size:` or `font:` in a text of
+// style, and `style.fontSize = ...`, `style.font = ...` and `style["font"] = ...`. Reading one (`getPropertyValue`,
+// `getAttribute`, `getComputedStyle(word).fontSize`, a destructuring, a type or a class that has the name) is no
+// setting, and a comment is no code to this rule. A regex of a pattern must match the whole text, and its groups must
+// not capture.
+or {
+  JsPropertyObjectMember(name=JsLiteralMemberName() as $key) as $name where {
+    $key <: r"(?is)[\x22\x27]?font(?:-?size)?[\x22\x27]?"
+  },
+  JsPropertyObjectMember(name=JsComputedMemberName() as $key) as $name where {
+    $key <: r"(?is)\[\s*[\x22\x27`]font(?:-?size)?[\x22\x27`]\s*\]"
+  },
+  JsCallExpression(callee=JsStaticMemberExpression(member=or {
+    `setAttribute`,
+    `setProperty`
+  }), arguments=JsCallArguments(args=[$key, ...])) as $name where {
+    $key <: r"(?is)[\x22\x27`]font(?:-?size)?[\x22\x27`]"
+  },
+  JsCallExpression(callee=JsStaticMemberExpression(member=`setAttributeNS`), arguments=JsCallArguments(args=[
+    $space, $key, ...
+  ])) as $name where { $key <: r"(?is)[\x22\x27`]font(?:-?size)?[\x22\x27`]" },
+  or {
+    JsStringLiteralExpression(),
+    JsTemplateChunkElement()
+  } as $name where { $name <: r"(?is).*(?:^|[^\w-])font(?:-size)?\s*:.*" },
+  JsStaticMemberAssignment(object=JsStaticMemberExpression(member=`style`), member=or {
+    `fontSize`,
+    `font`
+  }) as $name,
+  JsComputedMemberAssignment(object=JsStaticMemberExpression(member=`style`), member=JsStringLiteralExpression() as $key) as $name where {
+    $key <: r"(?is)[\x22\x27]font(?:-?size)?[\x22\x27]"
+  }
+} where {
+  register_diagnostic(span=$name, message="A font size is a class of page.css and a token of theme.css: site code sets no font size and no font.", severity="error")
+}

@@ -43,6 +43,8 @@
 
   /* The one touch of colour in the text, and the two of the queue: what runs, what waits */
   --accent: light-dark(#1d85e5, #51a2f8);
+  /* The far water of a word, behind the near one */
+  --far-water: color-mix(in srgb, var(--accent) 55%, var(--ink));
   --runs: light-dark(#04794e, #3ddc9f);
   --waits: light-dark(#b84a00, #ffb454);
   --agents: light-dark(#e8502b, #ff8a66);
@@ -82,6 +84,29 @@
   --text-small: 500 15px / 23px var(--sans);
   --text-button: 700 15px / 1 var(--sans);
   --text-code: 500 13.5px / 22px var(--mono);
+  /* The letters of the drawings, each by what it writes: page.css gives each class its size */
+  --size-zone-name: 22px;
+  --size-zone-more: 14px;
+  --size-system-name: 18px;
+  --size-system-used: 13px;
+  --size-code-title: 15px;
+  --size-code-typed: 14px;
+  --size-code-row: 13px;
+  --size-hook: 38px;
+  --size-run: 52px;
+  --size-step: 15px;
+  --size-glass-number: 13px;
+  --size-glass-reading: 19px;
+  --size-cube-label-max: 34px;
+  --size-badge: 46px;
+  /* A cube's label: its word fills this share of the face, and a letter of Gabarito bold is at most this wide, in em
+     (the widest of the five commands, measured in tests/labels.test.ts). --face and --letters come from the code
+     (site/draw/label.ts) */
+  --label-fill: 0.72;
+  --letter-advance: 0.452;
+  --user-unit: 1px;
+  /* The baseline of a label that is centred, below its middle: a third of its letters */
+  --label-drop: 0.3333em;
 
   /* Distances: each about half as much again as the one before */
   --space-1: 6px;
@@ -91,6 +116,8 @@
   --space-5: 44px;
   --space-6: 72px;
   --space-7: 180px;
+  --header-height: 72px;
+  --step-badge: 28px;
   --page: 1180px;
   --install-width: 1000px;
   --margin: clamp(20px, 3.2vw, 28px);
@@ -113,7 +140,7 @@
   --install-landing: 160px;
   /* A change of page: how long, how it eases, how far the content slides */
   --page-time: 0.42s;
-  --page-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --page-ease: var(--ease-soft);
   --page-shift: 36px;
   --page-rise: 8px;
   --rail-width: 190px;
@@ -134,16 +161,43 @@
   --round-2: 14px;
   --round-3: 28px;
 
+  /* A curve that starts quickly and lands softly: what settles, and a change of page */
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* The interface: what answers the pointer, a line that draws itself, what settles in place.
+     Zeroed below for the reader who asks for less movement */
   --quick: 0.15s ease-out;
   --line-draws: 0.25s ease-out;
-  --settle: 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --settle: 0.5s var(--ease-soft);
   /* Something that comes in: between two that come one after the other, how long each takes and
-     the little overshoot it lands with, and how long water takes to fill a word. Every arrival of
-     the site, from CSS or from code (site/motion.ts), moves with these */
+     the little overshoot it lands with. Every arrival of the site moves with these; code starts it
+     (site/arrival.ts) and code stops it for the reader who asks for less movement */
   --stagger: 80ms;
   --rise-time: 0.6s;
   --rise-ease: cubic-bezier(0.25, 1.3, 0.5, 1);
-  --fill-time: 0.9s;
+  /* How far it comes from: a word of the title rises by the first, a block of a section by the
+     second. A section starts to come in when its top is the third above the bottom of the window,
+     a part of the window that any section reaches, however tall */
+  --word-rise: 0.45em;
+  --block-rise: 28px;
+  --comes-in-above: 20%;
+  /* The agents of the title fall in from above, tilted, go a little past their place, tilted the
+     other way, and settle */
+  --drop-from: -0.7em;
+  --drop-tilt: -5deg;
+  --drop-past: 0.06em;
+  --drop-tilt-back: 2deg;
+  /* The amount of the title as it comes in: its reel spins to the first amount in one move that
+     slows down and lands; then each next one turns in with the overshoot of a rise, one beat after
+     the one before. Its water rises only as the reel turns */
+  --spin-time: 1s;
+  --spin-ease: cubic-bezier(0.15, 0.75, 0.3, 1.05);
+  --roll-time: 440ms;
+  --roll-beat: 300ms;
+  /* The install types its line, hidden at first from the right, then prints what it prints, one
+     line each beat */
+  --types-from: inset(0 100% 0 0);
+  --type-time: 1.4s;
+  --print-beat: 0.4s;
 }
 
 [data-light="day"] {
@@ -210,9 +264,5 @@
     --quick: 0s;
     --line-draws: 0s;
     --settle: 0s;
-    --stagger: 0s;
-    --rise-time: 0s;
-    --fill-time: 0s;
-    --page-time: 0s;
   }
 }

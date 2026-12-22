@@ -184,7 +184,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "After the wrapper",
-                  text: "Once the wrapper is gone, the next `menisk run` that waits, or `menisk status`, stops the command when its limit has passed on the clock.",
+                  text: "Once the wrapper is gone, the next `menisk run` (every run sweeps on arrival), or `menisk status`, stops the command when its limit has passed on the clock.",
                 },
                 {
                   term: "A job in a job",
@@ -370,7 +370,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "The notice",
-                  text: "`menisk status` ends with a line when a newer version is out (`app/update-notice.ts`). When to ask is one pure function (`isDue`, once in 24 hours, `src/domain/update-check.ts`), and versions are compared by semver in `src/domain/version.ts`. The time and the last answer are one row of `update_check` in `queue.db`, a table of its own created by the first read or write, so an older menisk is not affected. A question that fails counts as asked and keeps the last answer. It waits 1.5 s and any failure is silent.",
+                  text: "`menisk status` ends with a line when a newer version is out (`app/update-notice.ts`). When to ask is one pure function (`isDue`, once in 24 hours, `src/domain/update-check.ts`), and versions are compared by semver in `src/domain/version.ts`. The time and the last answer are one row of `update_check` in `queue.db`, a table of its own created by the first write that needs it, so an older menisk is not affected. It is written into a queue that exists: with none, `status` asks and remembers nothing, and makes no queue; if a `menisk run` makes it meanwhile, `status` reads it. A question that fails counts as asked and keeps the last answer. It waits 1.5 s and any failure is silent.",
                 },
                 {
                   term: "Who is told",

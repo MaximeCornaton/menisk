@@ -3,12 +3,30 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
+import { identityOf } from "../../src/adapters/processes.ts";
+import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
-import { jsonAt, jsonObjects } from "../support.ts";
+import { GONE_COMMAND, GONE_RUN, jsonAt, jsonObjects, leftJob } from "../support.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
+/** A session of its own, led by a process that sleeps, with one `sleep` in it: its first line of output is the leader's pid. */
+const SESSION_OF_ONE_SLEEP = `
+import os, subprocess, sys, time
+leader = os.fork()
+if leader == 0:
+    null = os.open(os.devnull, os.O_RDWR)
+    for stream in (0, 1, 2):
+        os.dup2(null, stream)
+    os.setsid()
+    subprocess.Popen(["sleep", "99"])
+    time.sleep(99)
+else:
+    print(leader)
+    sys.stdout.flush()
+    os._exit(0)
+`;
 const TERMINAL = join(import.meta.dir, "terminal.py");
 const SCREEN = join(import.meta.dir, "screen.py");
 /** A terminal for a test is made by python3; where there is none, those tests are skipped. */
@@ -124,6 +142,8 @@ export class TestMachine {
   /** Outside of the repository: what a job writes in it does not change the content it checks. */
   readonly log = join(this.home, "log");
   readonly #started: Bun.Subprocess[] = [];
+  /** The leaders of the sessions that `abandonOne` made, ended with the machine. */
+  readonly #leaders: number[] = [];
   #programs = 0;
 
   constructor(rules: object[] = []) {
@@ -184,7 +204,12 @@ export class TestMachine {
 
   /** The program with a controlling terminal, as in a person's shell; its first line of output is its pid. */
   inTerminal(...args: string[]) {
-    return this.startTyped(["python3", TERMINAL, MAIN, ...args]);
+    return this.inTerminalWith({}, ...args);
+  }
+
+  /** As `inTerminal`, with the variables of `env` set over those of a test. */
+  inTerminalWith(env: NonNullable<Given["env"]>, ...args: string[]) {
+    return this.startTyped(["python3", TERMINAL, MAIN, ...args], { env });
   }
 
   /**
@@ -222,6 +247,46 @@ export class TestMachine {
         env: { CLAUDE_PID: undefined, TERM: "xterm-256color", ...env },
       },
     );
+  }
+
+  /**
+   * A running job whose `menisk run` is gone and whose command still lives (a `sleep` of the machine), started
+   * `startedAgo` milliseconds ago and with a limit of `LEFT_LIMIT_MINUTES`. The queue is made by this call: a test of a
+   * queue that must not be made does not call it.
+   */
+  leaveOneBehind(startedAgo: number): number {
+    const command = identityOf(this.start(["sleep", "99"]).pid);
+    const store = new QueueStore(join(this.home, ".menisk", "queue.db"));
+    const now = Date.now();
+    const id = store.add(leftJob(startedAgo, now));
+    store.start(id, 1, now - startedAgo);
+    if (command) store.holdFor(id, command);
+    store.close();
+    return id;
+  }
+
+  /**
+   * A running job whose run and command are gone and whose container, a session of its own with one `sleep` in
+   * it, lives and is held by nobody: started `startedAgo` milliseconds ago, with the limit of `leaveOneBehind`.
+   */
+  async abandonOne(startedAgo: number): Promise<number> {
+    const made = Bun.spawn(["python3", "-c", SESSION_OF_ONE_SLEEP], { stdout: "pipe" });
+    const leader = Number((await new Response(made.stdout).text()).trim());
+    this.#leaders.push(leader);
+    const identity = identityOf(leader);
+    if (!identity) throw new Error("the leader of the container is gone");
+    const store = new QueueStore(join(this.home, ".menisk", "queue.db"));
+    const now = Date.now();
+    const id = store.add(leftJob(startedAgo, now));
+    store.start(id, 1, now - startedAgo);
+    store.holdContainer(id, {
+      container: { kind: "session", id: leader, born: identity.born },
+      wrapper: GONE_RUN,
+      command: GONE_COMMAND,
+      startedAt: now - startedAgo,
+    });
+    store.close();
+    return id;
   }
 
   /** Reads the queue as it is now, for what the program does not say. */
@@ -267,6 +332,13 @@ export class TestMachine {
   async stop(): Promise<void> {
     for (const child of this.#started) child.kill("SIGTERM");
     await Promise.all(this.#started.map((child) => child.exited));
+    for (const leader of this.#leaders) {
+      try {
+        process.kill(-leader, "SIGKILL");
+      } catch {
+        // Gone already.
+      }
+    }
     rmSync(this.home, { recursive: true });
   }
 }

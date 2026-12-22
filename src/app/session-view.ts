@@ -1,7 +1,8 @@
 import type { SessionFacts } from "../adapters/agents/agent.ts";
 import type { FinishedStep } from "../adapters/queue-store.ts";
+import type { Stranded } from "../domain/end-of-place.ts";
 import { LANES, type Lane } from "../domain/queue.ts";
-import type { JobStatus, RunningJobStatus, SeenView, Stranded } from "./queue-status.ts";
+import type { JobStatus, RunningJobStatus, SeenView } from "./queue-status.ts";
 
 /** A job of a session, in its lane. A waiting one has its place there. */
 export type SessionJob<J> = J & { lane: Lane; place: number };
@@ -12,7 +13,7 @@ export interface SessionView {
   name: string | undefined;
   state: { is: "working" | "waits"; since: number } | undefined;
   /** The longest running first. */
-  running: (SessionJob<RunningJobStatus> & { stranded: Stranded | undefined })[];
+  running: (SessionJob<RunningJobStatus> & { counted: boolean; stranded: Stranded | null })[];
   /** In the order they are served: by place in their lane, the lanes, which do not wait for each other, small first. */
   waiting: SessionJob<JobStatus>[];
   /** What it ran and ended lately, newest first. */
@@ -25,7 +26,7 @@ export interface SessionView {
  * moves only when something happens, so the lines of a screen do not jump between two readings.
  */
 export function groupBySession(
-  { status: { lanes }, stranded, finished: recent, now }: SeenView,
+  { status: { lanes }, running, finished: recent, now }: SeenView,
   open: ReadonlyMap<number, SessionFacts>,
 ): SessionView[] {
   const views = new Map<number, SessionView>();
@@ -42,12 +43,10 @@ export function groupBySession(
     views.set(pid, view);
     return view;
   };
-  for (const { lane, running, waiting } of lanes) {
-    for (const job of running)
-      of(job.session).running.push({ ...job, lane, place: 0, stranded: stranded.get(job.pid) });
+  for (const job of running) of(job.session).running.push({ ...job, place: 0 });
+  for (const { lane, waiting } of lanes)
     for (const [at, job] of waiting.entries())
       of(job.session).waiting.push({ ...job, lane, place: at + 1 });
-  }
   for (const [pid, session] of open) if (session.state?.is === "waits") of(pid);
   for (const pid of recent.keys()) of(pid);
   for (const view of views.values()) {

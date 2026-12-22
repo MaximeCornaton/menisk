@@ -1,4 +1,5 @@
 import { whileSeen } from "../dom.ts";
+import { onEnd } from "../lifetime.ts";
 import { type Command, drawCube, poseOf } from "./cube.ts";
 import { draw, ink, set } from "./svg.ts";
 
@@ -13,8 +14,8 @@ const SINKING: [command: Command, x: number, y: number, side: number][] = [
 /** Beside the text there is no room for them. */
 const WIDE = 1250;
 
-/** The life of the water of a box, behind what the box holds. */
-export function drawDepths(box: HTMLElement): void {
+/** The life of the water of a box, behind what the box holds, as long as `life` lasts. */
+export function drawDepths(box: HTMLElement, life: AbortSignal): void {
   const svg = draw("svg", { "aria-hidden": "true" });
   svg.classList.add("depths");
   const cubes = SINKING.map(([command, x, y, side], index) => {
@@ -28,8 +29,9 @@ export function drawDepths(box: HTMLElement): void {
   box.prepend(svg);
 
   let time = 0;
+  let width = 0;
+  let height = 0;
   const paint = () => {
-    const { clientWidth: width, clientHeight: height } = box;
     for (const { node, radius, index } of bubbles) {
       // Larger ones rise faster, and each one has its own column.
       const rise = (time * (0.022 + radius * 0.006) + index * 197) % (height + 40);
@@ -47,9 +49,19 @@ export function drawDepths(box: HTMLElement): void {
       set(node, { transform, opacity: width < WIDE ? 0 : 1 });
     }
   };
-  new ResizeObserver(paint).observe(box);
-  whileSeen(svg, (elapsed) => {
-    time += elapsed;
+  // The page is read when the box changes size, never when it is drawn.
+  const sized = new ResizeObserver(() => {
+    ({ clientWidth: width, clientHeight: height } = box);
     paint();
   });
+  sized.observe(box);
+  onEnd(life, () => sized.disconnect());
+  whileSeen(
+    svg,
+    (elapsed) => {
+      time += elapsed;
+      paint();
+    },
+    life,
+  );
 }

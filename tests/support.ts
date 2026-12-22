@@ -1,6 +1,51 @@
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
+import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
 import { present } from "../src/domain/present.ts";
+import { MINUTE } from "../src/domain/rule.ts";
+
+/** The pid and start of a `menisk run` that is gone: no process has them. */
+export const GONE_RUN = { pid: 2_147_483_000, born: "not any process" };
+
+/** The command of a job whose run is `GONE_RUN`: no process has it either. */
+export const GONE_COMMAND = { pid: GONE_RUN.pid + 1, born: "not any command" };
+
+/** A job of `LEFT_LIMIT_MINUTES` whose run is `GONE_RUN`, started `startedAgo` milliseconds before `now`. */
+export const leftJob = (startedAgo: number, now = Date.now()) => ({
+  ...GONE_RUN,
+  session: 1,
+  class: "tests",
+  task: "left",
+  line: "sleep 99",
+  folder: "/",
+  content: null,
+  priority: false,
+  defaultCost: 1,
+  givenCost: null,
+  timeout: LEFT_LIMIT_MINUTES,
+  queuedAt: now - startedAgo,
+});
+
+/** The limit, in minutes, of the jobs that tests leave behind. */
+export const LEFT_LIMIT_MINUTES = 1;
+/** Past the last wait by more than a clock reading can undo. */
+const MARGIN = 5_000;
+/** How long ago a job of that limit started when its place is free by the sweep's rule, and its command lives. */
+export const PLACE_FREED_AGO = LEFT_LIMIT_MINUTES * MINUTE + PATIENCE.lastWait + MARGIN;
+/** How long ago it started when its limit has passed and its place is not free yet. */
+export const OVER_ITS_LIMIT_AGO = LEFT_LIMIT_MINUTES * MINUTE + MARGIN;
 
 /** The item of a list at an index. */
 export const at = <T>(list: readonly T[], index: number): T =>
@@ -39,4 +84,78 @@ export function stringAt(value: unknown, ...path: (string | number)[]): string {
 export function keysAt(value: unknown, ...path: (string | number)[]): string[] {
   const found = jsonAt(value, ...path);
   return isObject(found) ? Object.keys(found) : [];
+}
+
+const REPOSITORY = join(import.meta.dir, "..");
+const BIOME = join(REPOSITORY, "node_modules", ".bin", "biome");
+const BIOME_CONFIG = "biome.json";
+const PLUGIN_FOLDER = "biome";
+/** A line of the GitHub reporter of Biome: the file it speaks of, and what it says. */
+const DIAGNOSTIC_LINE = /^::error [^\n]*?file=([^,]+),[^\n]*?::(.*)$/gm;
+/** What a Grit plugin of the repository tells when it flags something. */
+const PLUGIN_MESSAGE = /register_diagnostic\([^)]*message="([^"]+)"/;
+
+/** What Biome says of a file: where, and what. */
+export interface Diagnostic {
+  file: string;
+  message: string;
+}
+
+/**
+ * What Biome says of files written in a copy of the configuration of the repository and of its plugins, in the folder
+ * for temporary files: the overrides of the configuration reach files by their path, and nothing is ever written
+ * inside the repository. The paths are those of the files, from the root of the copy.
+ */
+export function lintInCopy(files: Record<string, string>): Diagnostic[] {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "menisk-biome-")));
+  try {
+    copyFileSync(join(REPOSITORY, BIOME_CONFIG), join(folder, BIOME_CONFIG));
+    mkdirSync(join(folder, PLUGIN_FOLDER));
+    for (const plugin of readdirSync(join(REPOSITORY, PLUGIN_FOLDER)))
+      copyFileSync(join(REPOSITORY, PLUGIN_FOLDER, plugin), join(folder, PLUGIN_FOLDER, plugin));
+    for (const [name, source] of Object.entries(files)) {
+      mkdirSync(dirname(join(folder, name)), { recursive: true });
+      writeFileSync(join(folder, name), `${source}\n`);
+    }
+    const run = Bun.spawnSync([BIOME, "lint", ".", "--reporter=github"], {
+      cwd: folder,
+      env: { ...process.env, NO_COLOR: "1" },
+    });
+    return [...run.stdout.toString().matchAll(DIAGNOSTIC_LINE)].map(([, file, message]) => ({
+      file: relative(folder, file ?? ""),
+      message: message ?? "",
+    }));
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+}
+
+/** What a Grit plugin of the repository says when it flags something: read in the plugin, never written twice. */
+export function messageOf(plugin: string): string {
+  const source = readFileSync(join(REPOSITORY, PLUGIN_FOLDER, plugin), "utf8");
+  return present(PLUGIN_MESSAGE.exec(source)?.[1], `the message of ${plugin}`);
+}
+
+/** The rules of a stylesheet, each with the at-rules it stands in (comments left out). */
+export function rulesOf(
+  css: string,
+): { within: string[]; selector: string; declarations: string[] }[] {
+  const rules: { within: string[]; selector: string; declarations: string[] }[] = [];
+  const open: string[] = [];
+  let text = "";
+  for (const char of css.replace(/\/\*[\s\S]*?\*\//g, "")) {
+    if (char === "{") {
+      open.push(text.trim());
+      text = "";
+    } else if (char === "}") {
+      const selector = open.pop() ?? "";
+      const declarations = text
+        .split(";")
+        .map((one) => one.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")").trim())
+        .filter(Boolean);
+      if (declarations.length) rules.push({ within: [...open], selector, declarations });
+      text = "";
+    } else text += char;
+  }
+  return rules;
 }
