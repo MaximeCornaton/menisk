@@ -164,6 +164,10 @@ export const architecture: Doc = {
                   text: "Until 3 runs passed, they may raise what the rule says and never lower it: a run that fails early needed little. A job stopped on request is not counted.",
                 },
                 {
+                  term: "Commands like it",
+                  text: "A command no rule describes learns from the same program on other files: once 3 such runs passed, it needs the highest peak of them and of its own. Any other class keeps the cost of its rule, which already is the measured price of its kind.",
+                },
+                {
                   term: "Its own commands",
                   text: "A command of Menisk itself (`menisk status`, not `menisk run`) has a rule of its own, small, so that it never waits behind real work.",
                 },
@@ -223,7 +227,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Two programs, one file",
-                  text: "`queue.db` is shared by the installed binary and a newer one for as long as old processes live, so a change of schema only adds a table. `tests/adapters/coexistence.test.ts` runs the frozen schema and statements of the old one against the current ones, in both directions.",
+                  text: "`queue.db` is shared by the installed binary and a newer one for as long as old processes live, so a change of schema only adds a table, or a nullable column that the old one never names. `tests/adapters/coexistence.test.ts` runs the frozen schema and statements of the old one against the current ones, in both directions.",
                 },
                 {
                   term: "No ps, no sysctl",
@@ -489,7 +493,10 @@ export const architecture: Doc = {
         {
           kind: "facts",
           items: [
-            { term: "`class`", text: "Its name, shown by `menisk explain` and `menisk status`." },
+            {
+              term: "`class`",
+              text: "Its name, shown by `menisk explain` and `menisk status`. Not `other`, the class of a command no rule describes.",
+            },
             {
               term: "`why`",
               text: "The reason, shown by `menisk explain` and when the command is refused.",

@@ -247,7 +247,7 @@ export const usage: Doc = {
         {
           kind: "facts",
           title: "Options de `menisk run`",
-          text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier : rien à régler. Quand il le faut :",
+          text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier, et une commande qu’aucune règle ne décrit apprend aussi du même programme sur d’autres fichiers : rien à régler. Quand il le faut :",
           items: [
             { term: "`--cost GB`", text: "Fixe la mémoire dont cette commande a besoin, en Go." },
             { term: "`--timeout MIN`", text: "Fixe sa limite de temps, en minutes." },
@@ -295,7 +295,10 @@ export const usage: Doc = {
           kind: "facts",
           title: "Les champs",
           items: [
-            { term: "`class`", text: "Son nom, montré par `explain` et `status`." },
+            {
+              term: "`class`",
+              text: "Son nom, montré par `explain` et `status`. Pas `other` : c’est une commande qu’aucune règle ne décrit.",
+            },
             {
               term: "`why`",
               text: "La raison, montrée par `explain` et quand la commande est refusée.",

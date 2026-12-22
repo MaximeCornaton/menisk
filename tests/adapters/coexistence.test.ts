@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
+import { taskOf } from "../../src/domain/task.ts";
 import { OldMenisk } from "./queue-store-v1.ts";
 
 // The installed menisk is replaced one process at a time: dozens of the old one and the new one
@@ -57,7 +58,7 @@ test("an old process writes after the new one changed the file", () => {
   later.finish(id, "old task", 2, true, "content");
   later.finish(later.queue("old task", 30), "old task", 2, true);
 
-  expect(fresh.transaction(() => fresh.runs("old task"))).toEqual([
+  expect(fresh.transaction(() => fresh.past("old task").own)).toEqual([
     { peak: 2, passed: true },
     { peak: 2, passed: true },
   ]);
@@ -90,7 +91,7 @@ test("a job queued by the old one is started and finished by the new one, and th
   });
   old.finish(byNew, "by new", 2, true);
   expect(old.runs("by old")).toEqual([{ peak: 1, passed: 1 }]);
-  expect(fresh.transaction(() => fresh.runs("by new"))).toEqual([{ peak: 2, passed: true }]);
+  expect(fresh.transaction(() => fresh.past("by new").own)).toEqual([{ peak: 2, passed: true }]);
   expect(fresh.jobs()).toEqual([]);
   old.close();
   fresh.close();
@@ -147,7 +148,7 @@ test("the table of the update check is one the old one does not know, and neithe
   old.finish(old.queue("old task", 30), "old task", 2, true);
   expect(old.runs("old task")).toHaveLength(2);
   expect(fresh.transaction(() => fresh.updateCheck())).toEqual({ askedAt: 2000, latest: "0.3.0" });
-  expect(fresh.transaction(() => fresh.runs("old task"))).toHaveLength(2);
+  expect(fresh.transaction(() => fresh.past("old task").own)).toHaveLength(2);
   old.close();
   fresh.close();
 });
@@ -213,6 +214,23 @@ test("a job that a new one started before the table existed in this one has no c
   old.start(id, 11);
   const fresh = new QueueStore(path);
   expect(fresh.jobs().map((one) => one.container)).toEqual([null]);
+  old.close();
+  fresh.close();
+});
+
+test("a run the old one writes has no kind: it stays its own, and teaches no command like it", () => {
+  const task = taskOf(["scripts/lint.sh", "a.ts"], { repository: undefined, folder: "/" });
+  const like = taskOf(["scripts/lint.sh", "b.ts"], { repository: undefined, folder: "/" });
+  const fresh = new QueueStore(path);
+  fresh.transaction(() => fresh.saveRun(task, { peak: 1, passed: true }));
+  const old = new OldMenisk(path);
+  old.finish(old.queue(task, 1), task, 7, true);
+  expect(fresh.transaction(() => fresh.past(like))).toEqual({
+    own: [],
+    alike: [{ peak: 1, passed: true }],
+  });
+  expect(fresh.transaction(() => fresh.past(task).own)).toHaveLength(2);
+  expect(old.runs(task)).toHaveLength(2);
   old.close();
   fresh.close();
 });

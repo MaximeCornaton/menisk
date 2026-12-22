@@ -2,7 +2,7 @@ import { expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { absence, openDatabase, readDatabase } from "../../src/adapters/database.ts";
+import { absence, openDatabase, readDatabase, type Schema } from "../../src/adapters/database.ts";
 import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 
 setDefaultTimeout(60_000);
@@ -10,6 +10,7 @@ setDefaultTimeout(60_000);
 const SOURCE = join(import.meta.dir, "..", "..", "src", "adapters", "database.ts");
 const PROCESSES = 4;
 const DATABASES = 20;
+const SCHEMA: Schema = { create: "create table if not exists one (id integer)", steps: [] };
 
 test("several processes may open the same new database at the same time", async () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
@@ -18,7 +19,7 @@ test("several processes may open the same new database at the same time", async 
     const { openDatabase } = await import(${JSON.stringify(SOURCE)});
     for (let n = 0; n < ${DATABASES}; n++) {
       await Bun.sleep(${Date.now() + 2000} + n * 50 - Date.now());
-      openDatabase(${JSON.stringify(folder)} + "/" + n, "create table if not exists one (id integer)").close();
+      openDatabase(${JSON.stringify(folder)} + "/" + n, ${JSON.stringify(SCHEMA)}).close();
     }`;
   const openers = Array.from({ length: PROCESSES }, () =>
     Bun.spawn([process.execPath, "-e", script], { stderr: "ignore" }),
@@ -43,7 +44,7 @@ test("no file and an empty file are no queue, a made one is read, and one that c
   expect(readDatabase(file, 100)).toBeUndefined();
   writeFileSync(file, "");
   expect(readDatabase(file, 100)).toBeUndefined();
-  openDatabase(file, "create table if not exists one (id integer)").close();
+  openDatabase(file, SCHEMA).close();
   const made = readDatabase(file, 100);
   expect(made).toBeDefined();
   made?.close();
@@ -74,19 +75,19 @@ test("a file made while the open fails is read again, not unusable; one there al
 test("a database opened without making one is none where no file lies, and makes neither file nor folder", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const file = join(folder, "made-by-run", "queue.db");
-  const schema = "create table if not exists one (id integer)";
-  expect(openDatabase(file, schema, { create: false })).toBeUndefined();
+
+  expect(openDatabase(file, SCHEMA, { create: false })).toBeUndefined();
   expect(existsSync(join(folder, "made-by-run"))).toBe(false);
   const seen = (...ids: (string | undefined)[]) => {
     const answers = [...ids];
     return () => answers.shift();
   };
   // A file made while the open fails is read again, as a reader reads it.
-  expect(() => openDatabase(file, schema, { create: false }, seen(undefined, "1"))).toThrow(
+  expect(() => openDatabase(file, SCHEMA, { create: false }, seen(undefined, "1"))).toThrow(
     NoAnswer,
   );
-  openDatabase(file, schema).close();
-  const made = openDatabase(file, schema, { create: false });
+  openDatabase(file, SCHEMA).close();
+  const made = openDatabase(file, SCHEMA, { create: false });
   expect(made).toBeDefined();
   made?.close();
   rmSync(folder, { recursive: true });

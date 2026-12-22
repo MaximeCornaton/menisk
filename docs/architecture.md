@@ -68,6 +68,17 @@ A command goes through six steps. The rest of this section is the detail of each
   stopped on request is not counted. A command of Menisk itself (`menisk status`, not `menisk run`) has a
   rule of its own, light, and never waits behind real work because the hook does not know `menisk` as a heavy
   program (`DIRECT` in `src/domain/command-line.ts`), whatever the size of the machine.
+- A command no rule describes (class `other`, `describesNothing`) has no rule to lean on, and its arguments change
+  at every run (a file list, a test file), so its exact line is rarely run 3 times. It learns from its kind:
+  `shapeOf(task)` in `src/domain/task.ts`, the one home of the kind, is the task with each word that names a path
+  (no space, not an option, a `/` in it or a file extension) replaced by one placeholder. The place and the
+  program stay, so `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an inline script with a space in it (`sh -c "..."`) is
+  never the kind of another. Once 3 runs of its kind passed (the last 10, read with a limit, never pruned), the
+  estimate is the highest of the kind's peaks and of its own, so the kind never prices it below what it needed
+  itself; the runs of its own still decide once they are trusted. No other class reads its kind: the cost of its
+  rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
+  would book the light ones large. `menisk explain` says "measured on commands like it". The hook uses the same
+  estimate (`estimate` is the one function, with `Past`, what `QueueStore.past` and `readRuns` give).
 - What only looks at the queue (the hook with its refusal, and `menisk explain`) reads the past runs through one
   function, `pastRuns` in `src/cli/past-runs.ts`: the database is opened to read only and creates nothing. The caller
   says how long it waits for a writer: 50 ms for the hook, 5 s for `explain`, and past that the queue is busy, in a sentence. A `QueueStore` is for what decides or writes, and `tests/architecture.test.ts` checks that
@@ -120,8 +131,10 @@ A command goes through six steps. The rest of this section is the detail of each
 - A job inside a job that runs has no row: its parent's place holds its time. One answered by a pass has a `kept`
   row like any other. Times are never below 0 when the clock is set back.
 - `queue.db` is shared by the installed binary and a newer one for as long as old processes live. So a change
-  of schema only adds: a table the old one does not know, and never a column, a constraint or a statement
-  that the old one runs on a table it knows. `tests/adapters/coexistence.test.ts` runs the frozen schema and
+  of schema only adds: a table the old one does not know, or a nullable column that no statement of the old one
+  names (`run.shape`). It never adds a constraint, and never changes a statement that the old one runs on a table
+  it knows. Any writer's open adds such a column when it is missing, in the exclusive transaction of the open,
+  with no backfill; a column added after the first schema lives in its upgrade step only, and every writer open (on a new file and on an old one) and the empty queue that stands in for none run the steps; `QUEUE_SCHEMA` holds the statements and the steps as one constant. A reader or an old binary that meets a file without it reads nothing of it. `tests/adapters/coexistence.test.ts` runs the frozen schema and
   statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions.
 - A job gets the environment of its caller, plus `MENISK_JOB` and a limit on the threads and the workers of
   test runners and linters, which start one per core by default. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
@@ -234,7 +247,8 @@ its own: `heavyCommands` asks the queue's rules and history.
 
 - It refuses a command that is direct (`isDirect`) and that the queue would run as a large job, or refuse. It
   never allows and never rewrites: without an answer, Claude Code decides as if there were no hook. Small jobs
-  stay free. A command no rule describes is refused only once its own runs have measured it large.
+  stay free. A command no rule describes is refused only once its own runs, or those of commands like it, have
+  measured it large.
 - `nice` and `timeout` in front of a command do not hide it, and the reason leaves them out: the queue gives a job
   its priority and its limit. What only the shell can compute (`$f`) is taken for one test file, the cheapest.
 - The reason is all an agent needs to go on: what the command needs, and what to put before it (`caller`).
@@ -391,7 +405,7 @@ to put before a heavy command, `menisk run --` by default.
 
 | Field           | Meaning                                                                                                                  |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `class`         | Its name, shown by `menisk explain` and `menisk status`.                                                                 |
+| `class`         | Its name, shown by `menisk explain` and `menisk status`. Not `other`, the class of a command no rule describes.        |
 | `why`           | The reason, shown by `menisk explain` and when the command is refused.                                                   |
 | `match`         | A regular expression on the command line.                                                                                |
 | `onlyFiles`     | Optional. Applies only when the targets, after what `match` found, are all files, at least one matching this expression. |
