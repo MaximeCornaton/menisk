@@ -503,6 +503,10 @@ export const architecture: Doc = {
               term: "`repositoryHas`",
               text: "Optional. Applies only in a repository whose top folder holds this path.",
             },
+            {
+              term: "`folder`",
+              text: "Optional. Applies only inside a repository, in a folder matching this expression. The folder is relative to the top of the repository, with a trailing slash, and empty at the top: `^(apps/web/.*)?$` is the top and everything under `apps/web`; a subfolder matches only if the pattern says so, as `^(apps/web/)?$` does not. Any repository the command runs in is meant: pair it with `repositoryHas` to name one.",
+            },
             { term: "`cost`", text: "GB, until the command has been measured enough." },
             {
               term: "`timeout`",

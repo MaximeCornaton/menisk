@@ -138,6 +138,26 @@ describe("readFolder", () => {
     rmSync(other, { recursive: true });
   });
 
+  // A child, since the environment of this process is read once, when it starts.
+  test.each([
+    ["GIT_DIR", ".git"],
+    ["GIT_WORK_TREE", "apps"],
+  ])("%s in the environment does not decide the folder", async (name, inside) => {
+    const source = join(import.meta.dir, "..", "..", "src", "adapters", "git.ts");
+    const script = `
+      const { readFolder } = await import(${JSON.stringify(source)});
+      console.log((await readFolder(${JSON.stringify(join(root, "apps", "large"))})).folder);`;
+    const child = Bun.spawn([process.execPath, "-e", script], {
+      env: { ...process.env, [name]: join(root, inside) },
+      stdout: "pipe",
+    });
+    expect(await new Response(child.stdout).text()).toBe("apps/large/\n");
+  });
+
+  test("pin: the top of a repository is the empty folder, as the `folder` of a rule reads it", async () => {
+    expect((await readFolder(root)).folder).toBe("");
+  });
+
   test("outside of a repository, the folder is all there is", async () => {
     expect(await readFolder(tmpdir())).toMatchObject({
       top: undefined,

@@ -156,6 +156,7 @@ One design for every command: at a terminal the output has colour, only where it
 
       class   type-check
       why     a type-check loads a whole program in memory
+      folder  the top of the repository
       memory  about 4.0 GB, from its rule: not measured enough yet
       lane    large jobs
       limit   30 min
@@ -226,6 +227,7 @@ Then `menisk explain -- pnpm e2e` answers `class e2e`, `estimate 6.0 GB` and `li
 | `cached`        | Whether it is a check whose pass is kept for a day.                                           |
 | `onlyFiles`     | Optional. Applies only when the targets are all files, at least one matching this expression. |
 | `repositoryHas` | Optional. Applies only in a repository whose top folder holds this path.                      |
+| `folder`        | Optional. Applies only inside a repository, in a folder matching this expression. The folder is relative to the top of the repository, with a trailing slash, and empty at the top: `^(apps/web/.*)?$` is the top and everything under `apps/web`; a subfolder matches only if the pattern says so, as `^(apps/web/)?$` does not. Any repository the command runs in is meant: pair it with `repositoryHas` to name one. |
 | `refused`       | Optional. `unless-allowed` (`--allow-refused` runs it) or `always`.                           |
 
 A rule file that is wrong stops every job with a message that names the rule.

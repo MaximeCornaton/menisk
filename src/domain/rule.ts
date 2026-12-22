@@ -1,3 +1,5 @@
+import type { Location } from "./task.ts";
+
 /** In milliseconds. */
 export const MINUTE = 60_000;
 
@@ -25,6 +27,11 @@ export interface Rule {
   onlyFiles?: RegExp;
   /** Applies only in a repository whose top folder holds this path. */
   repositoryHas?: string;
+  /**
+   * Applies only in a repository, and only when its folder matches this. The folder is relative to the
+   * top of the repository, with a trailing slash, and empty at the top: `^(apps/a/)?$` is the top and `apps/a`.
+   */
+  folder?: RegExp;
   /** Memory in GB, until the command has been measured enough. */
   cost: number;
   /** Minutes of run time, up to LONGEST_TIMEOUT. */
@@ -34,10 +41,15 @@ export interface Rule {
   refused?: "always" | "unless-allowed";
 }
 
-/** The folder a command runs in. */
+/** What the folder a command runs in can say about paths. */
 export interface Place {
   isFolder(path: string): boolean;
   repositoryHas(path: string): boolean;
+}
+
+/** The folder a command runs in: where it is, and what it holds. */
+export interface Where extends Location {
+  place: Place;
 }
 
 export function isRefused(rule: Rule, allowed: boolean): boolean {

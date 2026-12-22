@@ -17,6 +17,7 @@ test("explain on a machine with no queue creates nothing", async () => {
   const told = await machine.result(machine.menisk("explain", "--", "bun", "test", "a.test.ts"));
   expect(told.code).toBe(0);
   expect(told.output).toContain("class: bun test");
+  expect(told.output).toContain("folder: ");
   expect(existsSync(join(machine.home, ".menisk", "queue.db"))).toBe(false);
   expect(readdirSync(join(machine.home, ".menisk"))).toEqual(["rules.json"]);
 });

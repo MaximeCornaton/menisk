@@ -1,6 +1,18 @@
 import { expect, test } from "bun:test";
+import { tmpdir } from "node:os";
 import { explainCommand } from "../../src/app/explain-command.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
+
+test("a command outside of a repository is explained with the whole path as its folder", async () => {
+  const { location } = await explainCommand(
+    ["bun", "test", "a.test.ts"],
+    tmpdir(),
+    [],
+    () => [],
+    capacityOf({ memory: 16, cores: 10 }),
+  );
+  expect(location).toEqual({ repository: undefined, folder: tmpdir() });
+});
 
 test.each([
   [0.5, "small"],

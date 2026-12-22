@@ -232,6 +232,7 @@ export const DOCS: Record<string, Doc> = {
   ),
   explain: explainDoc("bunx tsc --noEmit", {
     rule,
+    location: { repository: "/work/app/.git", folder: "" },
     estimate: { cost: 4, from: "default" },
     lane: "large",
     keepsPass: true,

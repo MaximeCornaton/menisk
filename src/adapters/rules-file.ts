@@ -14,29 +14,55 @@ export interface MachineRules {
 
 const CALLER = "menisk run --";
 
-type Check = (value: unknown) => boolean;
+/** What a field holds once read, or undefined when what was written is not that. */
+type Reader<T> = (value: unknown) => T | undefined;
 
-const text: Check = (value) => typeof value === "string" && value !== "";
-const oneOf =
-  (values: readonly unknown[]): Check =>
-  (value) =>
-    values.includes(value);
+interface Field<T> {
+  read: Reader<T>;
+  /** What the person is told the field must be. */
+  expected: string;
+}
+
 const REFUSALS = ["always", "unless-allowed"] satisfies Rule["refused"][];
 
-const PATTERN = { check: isPattern, expected: "a regular expression" };
-const TEXT = { check: text, expected: "a text" };
-const POSITIVE = { check: isPositive, expected: "a positive number" };
+const readText: Reader<string> = (value) =>
+  typeof value === "string" && value !== "" ? value : undefined;
+const readPattern: Reader<RegExp> = (value) => {
+  try {
+    const source = readText(value);
+    return source === undefined ? undefined : new RegExp(source);
+  } catch {
+    return undefined;
+  }
+};
+const readPositive: Reader<number> = (value) => (isPositive(value) ? value : undefined);
+const readTimeout: Reader<number> = (value) => (isTimeout(value) ? value : undefined);
+const readFlag: Reader<boolean> = (value) => (typeof value === "boolean" ? value : undefined);
+const readRefusal: Reader<(typeof REFUSALS)[number]> = (value) =>
+  REFUSALS.find((refusal) => refusal === value);
 
-const FIELDS: Record<keyof Rule, { check: Check; expected: string; optional?: true }> = {
+const PATTERN = { read: readPattern, expected: "a regular expression" };
+const TEXT = { read: readText, expected: "a text" };
+
+/** A field for each of the fields of `T`, each one reading what that field holds. */
+type Fields<T> = { [Name in keyof T]-?: Field<T[Name]> };
+
+/** Generic over `T`, so that the field of a name reads the type of that name. */
+const fieldOf = <T, Name extends keyof T>(fields: Fields<T>, name: Name): Field<T[Name]> =>
+  fields[name];
+
+/** Every field of a rule, each with the reader that says what it holds. */
+export const FIELDS: Fields<Rule> = {
   class: TEXT,
   why: TEXT,
   match: PATTERN,
-  onlyFiles: { ...PATTERN, optional: true },
-  repositoryHas: { ...TEXT, optional: true },
-  cost: POSITIVE,
-  timeout: { check: isTimeout, expected: `minutes, up to ${LONGEST_TIMEOUT}` },
-  cached: { check: oneOf([true, false]), expected: "true or false" },
-  refused: { check: oneOf(REFUSALS), expected: REFUSALS.join(" or "), optional: true },
+  onlyFiles: PATTERN,
+  repositoryHas: TEXT,
+  folder: PATTERN,
+  cost: { read: readPositive, expected: "a positive number" },
+  timeout: { read: readTimeout, expected: `minutes, up to ${LONGEST_TIMEOUT}` },
+  cached: { read: readFlag, expected: "true or false" },
+  refused: { read: readRefusal, expected: REFUSALS.join(" or ") },
 };
 
 /** {"rules": [...], "caller": "..."}, the caller being optional. No rule without a file. */
@@ -52,51 +78,70 @@ export function readRules(path: string, caller = CALLER): MachineRules {
   try {
     return parseRules(content, caller);
   } catch (error) {
-    throw new RulesFileError(`${path}: ${error instanceof Error ? error.message : error}`);
+    if (error instanceof RulesFileError) throw new RulesFileError(`${path}: ${error.message}`);
+    throw error;
   }
 }
 
 export function parseRules(content: string, fallback = CALLER): MachineRules {
-  const file: unknown = JSON.parse(content);
-  if (!isObject(file) || !Array.isArray(file.rules)) throw new Error('"rules" must be a list');
+  const file = jsonOf(content);
+  if (!isObject(file) || !Array.isArray(file.rules))
+    throw new RulesFileError('"rules" must be a list');
   const { caller = fallback } = file;
-  if (typeof caller !== "string" || caller === "") throw new Error('"caller" must be a text');
-  const rules = file.rules.map((rule: unknown, index) => {
-    assertRule(rule, index);
-    return ruleOf(rule);
-  });
+  if (typeof caller !== "string" || caller === "")
+    throw new RulesFileError('"caller" must be a text');
+  const rules = file.rules.map((rule: unknown, index) => ruleOf(rule, `rule ${index + 1}`));
   return { rules, caller };
 }
 
-type RawRule = Omit<Rule, "match" | "onlyFiles"> & { match: string; onlyFiles?: string };
-
-function ruleOf({ match, onlyFiles, ...rest }: RawRule): Rule {
-  const rule = { ...rest, match: new RegExp(match) };
-  return onlyFiles === undefined ? rule : { ...rule, onlyFiles: new RegExp(onlyFiles) };
-}
-
-function assertRule(rule: unknown, index: number): asserts rule is RawRule {
-  const problem = problemOf(rule);
-  if (problem) throw new Error(`rule ${index + 1}: ${problem}`);
-}
-
-function problemOf(rule: unknown): string | undefined {
-  if (!isObject(rule)) return "must be an object";
-  const unknown = Object.keys(rule).find((name) => !Object.hasOwn(FIELDS, name));
-  if (unknown) return `"${unknown}" is not a field of a rule`;
-  for (const [name, { check, expected, optional }] of Object.entries(FIELDS)) {
-    if (rule[name] === undefined && optional) continue;
-    if (!check(rule[name])) return `"${name}" must be ${expected}`;
-  }
-  return undefined;
-}
-
-function isPattern(value: unknown): boolean {
-  if (typeof value !== "string" || value === "") return false;
+function jsonOf(content: string): unknown {
   try {
-    new RegExp(value);
-    return true;
-  } catch {
-    return false;
+    return JSON.parse(content);
+  } catch (error) {
+    throw new RulesFileError(error instanceof Error ? error.message : String(error));
   }
+}
+
+/** The fields a rule may leave out. */
+type OptionalName = {
+  [Name in keyof Rule]-?: undefined extends Rule[Name] ? Name : never;
+}[keyof Rule];
+
+/** The rule as written, field by field in the order of the table, through the reader of each. */
+function ruleOf(written: unknown, label: string): Rule {
+  const refuse = (message: string) => new RulesFileError(`${label}: ${message}`);
+  if (!isObject(written)) throw refuse("must be an object");
+  const unknown = Object.keys(written).find((name) => !Object.hasOwn(FIELDS, name));
+  if (unknown) throw refuse(`"${unknown}" is not a field of a rule`);
+  const field = <Name extends keyof Rule>(name: Name): NonNullable<Rule[Name]> => {
+    const { read, expected } = fieldOf<Rule, Name>(FIELDS, name);
+    const value = read(written[name]);
+    if (value === undefined) throw refuse(`"${name}" must be ${expected}`);
+    return value;
+  };
+  const optional = <Name extends OptionalName>(name: Name): { [Key in Name]?: Rule[Key] } => {
+    const one: { [Key in Name]?: Rule[Key] } = {};
+    if (written[name] !== undefined) one[name] = field(name);
+    return one;
+  };
+  return wholeRule({
+    class: field("class"),
+    why: field("why"),
+    match: field("match"),
+    ...optional("onlyFiles"),
+    ...optional("repositoryHas"),
+    ...optional("folder"),
+    cost: field("cost"),
+    timeout: field("timeout"),
+    cached: field("cached"),
+    ...optional("refused"),
+  });
+}
+
+/** A rule built field by field names every field of a `Rule`, the optional ones too, or it does not compile. */
+function wholeRule<Built extends Rule>(
+  built: Built,
+  ..._complete: [Exclude<keyof Rule, keyof Built>] extends [never] ? [] : [never]
+): Rule {
+  return built;
 }
