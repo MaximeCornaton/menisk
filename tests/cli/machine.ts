@@ -4,13 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { readCapacity } from "../../src/adapters/machine.ts";
-import { identityOf, processes, startTimes } from "../../src/adapters/processes.ts";
+import { identityOf, membersOf, rootOf, stopMembers } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
+import type { Container } from "../../src/domain/container.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import type { ProcessIdentity } from "../../src/domain/processes.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 import { GONE_COMMAND, GONE_RUN, jsonAt, jsonObjects, leftJob, readingAgo } from "../support.ts";
+import { within } from "../until.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 /** A session of its own, led by a process that sleeps, with one `sleep` in it: its first line of output is the leader's pid. */
@@ -52,9 +55,6 @@ process.exit(does === "fail" || existsSync(log + ".broken") ? 3 : 0);
 const STOP_MARGIN = 5000;
 /** Milliseconds a program started by a test has to end when it is asked to: a hang after that is a defect of the test. */
 const STOP_BOUND = PATIENCE.grace + STOP_MARGIN;
-
-/** Milliseconds between two looks at the processes a stop has killed. */
-const KILL_LOOK_INTERVAL = 50;
 
 /** What a program of `TestMachine.program` does with a TERM: nothing, log it, or log it and end. */
 type TermIs = "ignored" | "logged" | "ends";
@@ -151,9 +151,10 @@ export class TestMachine {
   readonly repository = join(this.home, "repository");
   /** Outside of the repository: what a job writes in it does not change the content it checks. */
   readonly log = join(this.home, "log");
-  readonly #started: Bun.Subprocess[] = [];
+  /** What the machine started, with the process it was when it started: undefined when it had already ended. */
+  readonly #started: { child: Bun.Subprocess; root: ProcessIdentity | undefined }[] = [];
   /** The leaders of the sessions that `abandonOne` made, ended with the machine. */
-  readonly #leaders: number[] = [];
+  readonly #leaders: ProcessIdentity[] = [];
   #programs = 0;
 
   constructor(rules: object[] = []) {
@@ -192,7 +193,7 @@ export class TestMachine {
       stdout: "pipe",
       stderr: "pipe",
     });
-    this.#started.push(child);
+    this.#started.push({ child, root: identityOf(child.pid) });
     return child;
   }
 
@@ -287,15 +288,15 @@ export class TestMachine {
   async abandonOne(startedAgo: number): Promise<number> {
     const made = Bun.spawn(["python3", "-c", SESSION_OF_ONE_SLEEP], { stdout: "pipe" });
     const leader = Number((await new Response(made.stdout).text()).trim());
-    this.#leaders.push(leader);
     const identity = identityOf(leader);
     if (!identity) throw new Error("the leader of the container is gone");
+    this.#leaders.push(identity);
     const store = new QueueStore(join(this.home, ".menisk", "queue.db"));
     const now = clock.now();
     const id = store.add(leftJob(startedAgo, now));
     store.start(id, 1, readingAgo(startedAgo, now));
     store.holdContainer(id, {
-      container: { kind: "session", id: leader, born: identity.born },
+      container: sessionOf(identity),
       wrapper: GONE_RUN,
       command: GONE_COMMAND,
       startedAt: now.wall - startedAgo,
@@ -350,28 +351,33 @@ export class TestMachine {
   }
 
   /**
-   * Asked to stop, a wrapper takes its own children with it. One that does not end in time is killed, with its
-   * group and the group of what it started (at a terminal, the program is the leader of its own session), and
-   * the test fails: a hang is a defect, not something to clean up silently. A SIGKILL lands after the call that
-   * sends it, so the stop then waits, within one more bound, until the wrappers and every process it killed are
-   * gone: it leaves nothing behind for the test that follows. What outlives that wait fails the test too, so a
-   * stop never waits without a bound.
+   * Asked to stop, a wrapper takes its own children with it. When one does not end in time, the sessions of the
+   * wrappers are forced (see `forceSessions`) and the test fails: a hang is a defect, not something to clean up
+   * silently. The sessions that `abandonOne` made are forced with them, as the end of the machine. What outlives a
+   * force fails the test too, and the home is removed in any case.
    */
   async stop(): Promise<void> {
     const started = this.#started.splice(0);
-    for (const child of started) child.kill("SIGTERM");
-    const inTime = await endsWithin(Promise.all(started.map((child) => child.exited)));
-    const killed = inTime ? [] : killStragglers(started);
-    const survivors = inTime ? [] : await aliveAfterKill(started, killed);
-    for (const leader of this.#leaders) killGroup(leader);
-    rmSync(this.home, { recursive: true, force: true });
-    if (survivors.length > 0) {
-      throw new Error(`these outlived SIGKILL by ${STOP_BOUND} ms: ${survivors.join(", ")}`);
-    }
-    if (killed.length > 0) {
-      throw new Error(
-        `these did not end within ${STOP_BOUND} ms and were killed: ${killed.join(", ")}`,
-      );
+    const abandoned = this.#leaders.splice(0);
+    try {
+      for (const { child } of started) child.kill("SIGTERM");
+      const inTime = await endsWithin(Promise.all(started.map(({ child }) => child.exited)));
+      const stragglers = inTime ? [] : started.flatMap(({ root }) => (root ? [root] : []));
+      const [stuck, ended] = await Promise.all([
+        forceSessions(stragglers),
+        forceSessions(abandoned),
+      ]);
+      const survivors = [...stuck.survivors, ...ended.survivors];
+      if (survivors.length > 0) {
+        throw new Error(`these outlived SIGKILL by ${STOP_BOUND} ms: ${survivors.join(", ")}`);
+      }
+      if (stuck.forced.length > 0) {
+        throw new Error(
+          `these did not end within ${STOP_BOUND} ms and were killed: ${stuck.forced.join(", ")}`,
+        );
+      }
+    } finally {
+      rmSync(this.home, { recursive: true, force: true });
     }
   }
 }
@@ -381,48 +387,35 @@ async function endsWithin(ended: Promise<unknown>): Promise<boolean> {
   return Promise.race([ended.then(() => true), Bun.sleep(STOP_BOUND).then(() => false)]);
 }
 
-/**
- * The pids of the wrappers and of the killed processes that are still alive once they have had the bound to end, or
- * at once when none is: a SIGKILL ends a process a moment after it is sent, not when `kill` returns.
- */
-export async function aliveAfterKill(
-  started: readonly Bun.Subprocess[],
-  killed: readonly number[],
-): Promise<number[]> {
-  const born = startTimes(killed);
-  const alive = () => [
-    ...new Set([
-      ...started.filter(isAlive).map((child) => child.pid),
-      ...killed.filter((pid) => born.has(pid) && startTimes([pid]).get(pid) === born.get(pid)),
-    ]),
-  ];
-  for (const end = Date.now() + STOP_BOUND; alive().length > 0 && Date.now() < end; ) {
-    await Bun.sleep(KILL_LOOK_INTERVAL);
-  }
-  return alive();
+/** The session that a root of the machine leads: `detached` starts each in a session of its own. */
+export function sessionOf({ pid, born }: ProcessIdentity): Container {
+  return { kind: "session", id: pid, born };
+}
+
+/** What is left of the session of a root: the root while it is the process it was, and the members of its session. */
+function leftOf(root: ProcessIdentity): number[] {
+  return [...rootOf(root), ...membersOf(sessionOf(root), root)];
 }
 
 /**
- * Kills, with their groups, the started wrappers still alive and what they started; returns the pids killed.
- * Only those still alive: a pid that ended may already name another process, and its group.
+ * Forces the sessions of these roots with the one stop of a container (see `stopMembers`), which reaches every
+ * process they hold, at a terminal too, then waits until nothing of them is left. Gives what they held when forced,
+ * and what is still there after the bound.
  */
-function killStragglers(started: readonly Bun.Subprocess[]): number[] {
-  const parents = new Set(started.filter(isAlive).map((child) => child.pid));
-  const below = processes().filter(({ parent }) => parents.has(parent));
-  return [...parents, ...below.map((one) => one.pid)].filter(killGroup);
+export async function forceSessions(
+  roots: readonly ProcessIdentity[],
+): Promise<{ forced: number[]; survivors: number[] }> {
+  const forced = roots.flatMap(leftOf);
+  for (const root of roots) stopMembers(sessionOf(root), root, true);
+  return { forced, survivors: await leftAfter(roots) };
 }
 
-/** Whether a started wrapper has neither exited nor been ended by a signal. */
-function isAlive(child: Bun.Subprocess): boolean {
-  return child.exitCode === null && child.signalCode === null;
-}
-
-/** Whether a group that was there is killed. */
-function killGroup(leader: number): boolean {
-  try {
-    process.kill(-leader, "SIGKILL");
-    return true;
-  } catch {
-    return false;
-  }
+/**
+ * What is left of these sessions once all of it has ended or the bound has passed: a SIGKILL ends a process a
+ * moment after it is sent, not when `kill` returns.
+ */
+export async function leftAfter(roots: readonly ProcessIdentity[]): Promise<number[]> {
+  const left = () => roots.flatMap(leftOf);
+  await within(() => left().length === 0, STOP_BOUND);
+  return left();
 }

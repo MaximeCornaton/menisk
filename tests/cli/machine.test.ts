@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { startTimes } from "../../src/adapters/processes.ts";
+import { identityOf, membersOf, startTimes } from "../../src/adapters/processes.ts";
 import { until } from "../until.ts";
-import { aliveAfterKill, HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
+import { forceSessions, HAS_TERMINAL_TOOL, leftAfter, sessionOf, TestMachine } from "./machine.ts";
 
 let machine: TestMachine;
 beforeEach(() => {
@@ -30,12 +30,28 @@ describe("the test machine", () => {
     60_000,
   );
 
-  test("the wait after a kill lasts until a process that was killed is gone, not until the kill returns", async () => {
-    const lingering = Bun.spawn(["sleep", "99"]);
+  test("the wait after a force lasts until what was forced is gone, not until the kill returns", async () => {
+    const lingering = Bun.spawn(["sleep", "99"], { detached: true });
+    const root = identityOf(lingering.pid);
+    if (!root) throw new Error("the sleep ended before it was read");
     const KILL_LANDS_AFTER = 300;
     const landed = Bun.sleep(KILL_LANDS_AFTER).then(() => lingering.kill("SIGKILL"));
-    expect(startTimes([lingering.pid]).has(lingering.pid)).toBe(true);
-    expect(await aliveAfterKill([], [lingering.pid])).toEqual([]);
+    expect(await leftAfter([root])).toEqual([]);
     await landed;
+  });
+
+  test("a forced session ends whole: its leader and what it started, and the force names them", async () => {
+    const leader = Bun.spawn(["/bin/sh", "-c", "sleep 99 & sleep 99; wait"], { detached: true });
+    const root = identityOf(leader.pid);
+    if (!root) throw new Error("the session ended before it was read");
+    const SLEEPS = 2;
+    const members = await until(() => {
+      const found = membersOf(sessionOf(root), root);
+      return found.length === SLEEPS && found;
+    });
+    const { forced, survivors } = await forceSessions([root]);
+    expect(survivors).toEqual([]);
+    expect(new Set(forced)).toEqual(new Set([root.pid, ...members]));
+    expect([...startTimes(forced).keys()]).toEqual([]);
   });
 });
