@@ -61,7 +61,7 @@ for (const status of [0, 1, 7]) {
 const LOGS_TERM = { term: "logged" } as const;
 const ENDS_ON_TERM = { term: "ends" } as const;
 
-test("a TERM given to a command in a container reaches it once, so it is not forced", async () => {
+test("a TERM given to a command in a container is heard once", async () => {
   const holder = machine.menisk("run", "--", ...(await machine.program(LOGS_TERM)));
   await until(() => machine.logged().includes("ready"));
   holder.kill("SIGTERM");
@@ -72,7 +72,7 @@ test("a TERM given to a command in a container reaches it once, so it is not for
 // The two terminal tests pass on main by design: at a terminal the wrapper never forwarded. They guard against a
 // regression there, they are not a proof of the change that made a TERM reach a command in a container once.
 test.skipIf(!HAS_TERMINAL_TOOL)(
-  "a TERM given to the wrapper of a command at a terminal reaches it once, so it is not forced",
+  "a TERM given to the wrapper of a command at a terminal is heard once",
   async () => {
     const holder = machine.inTerminal("run", "--", ...(await machine.program(LOGS_TERM)));
     await until(() => machine.logged().includes("ready"));
@@ -114,9 +114,8 @@ test("a TERM given to the inner menisk run alone ends its command by TERM", asyn
   const holder = machine.menisk("run", "--", MAIN, "run", "--", ...program);
   await until(() => machine.logged().includes("ready"));
   process.kill(machine.parentOfProgram(), "SIGTERM");
-  const { code } = await machine.result(holder);
-  expect({ code, log: machine.logged() }).toEqual({
-    code: exitCodeOf("SIGTERM"),
-    log: ["ready", "term"],
-  });
+  // Waited for before the end of the job: without the TERM of the inner run, nothing ends it for a long time.
+  await until(() => machine.logged().includes("term")).catch(() => undefined);
+  expect(machine.logged()).toEqual(["ready", "term"]);
+  expect((await machine.result(holder)).code).toBe(exitCodeOf("SIGTERM"));
 });

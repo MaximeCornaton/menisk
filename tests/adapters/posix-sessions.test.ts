@@ -166,6 +166,7 @@ describe("the ask of a stop of a container", () => {
       own: 10,
     });
     steps.ask(steps.look());
+    // The order of the groups is not a fact of the stop: what it gives is one TERM to each.
     expect(sent.sort(([a], [b]) => a - b)).toEqual([
       [-13, "SIGTERM"],
       [-10, "SIGTERM"],

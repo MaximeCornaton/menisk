@@ -29,14 +29,25 @@ process.exit(does === "fail" || existsSync(log + ".broken") ? 3 : 0);
 
 /** What a program of `TestMachine.program` does with a TERM: nothing, log it, or log it and end. */
 type TermIs = "ignored" | "logged" | "ends";
-const TERM_HANDLERS: Record<TermIs, string> = {
-  ignored: 'process.on("SIGTERM", () => {});',
-  logged: 'process.on("SIGTERM", () => log("term"));',
-  ends: 'process.on("SIGTERM", () => { log("term"); process.exit(0); });',
-};
 
-/** Milliseconds a program waits after its ending signal before it ends, to hear a signal that nobody should give. */
-const STRAY_SIGNAL_WINDOW = 300;
+/**
+ * Milliseconds that a program which logs a TERM stays after its ending signal, so that it can log a TERM that came
+ * late. A bound, not a proof: a TERM that comes later than this is missed (the test passes when it should not), and
+ * a TERM that nobody gave is never logged, so the window cannot make a test fail by itself.
+ */
+const STRAY_TERM_WINDOW = 300;
+
+const TERM_PROGRAMS: Record<TermIs, { handler: string; windowAfterEnd: number }> = {
+  ignored: { handler: 'process.on("SIGTERM", () => {});', windowAfterEnd: 0 },
+  logged: {
+    handler: 'process.on("SIGTERM", () => log("term"));',
+    windowAfterEnd: STRAY_TERM_WINDOW,
+  },
+  ends: {
+    handler: 'process.on("SIGTERM", () => { log("term"); process.exit(0); });',
+    windowAfterEnd: 0,
+  },
+};
 
 /** A signal that a program of `TestMachine.program` ends on: it logs `marker`, then ends by `status`. */
 interface EndingSignal {
@@ -58,13 +69,14 @@ interface SignalProgram {
  * the program before the signal is handled; elsewhere it is `logged`, so that a stray one shows in the log.
  */
 function signalProgram({ term, ends }: SignalProgram): string {
+  const { handler, windowAfterEnd } = TERM_PROGRAMS[term];
   const endsOn = ends
-    ? `process.on("${ends.signal}", () => { log("${ends.marker}"); setTimeout(() => process.exit(${ends.status}), ${STRAY_SIGNAL_WINDOW}); });`
+    ? `process.on("${ends.signal}", () => { log("${ends.marker}"); setTimeout(() => process.exit(${ends.status}), ${windowAfterEnd}); });`
     : "";
   return `
 const { appendFileSync, writeFileSync } = require("node:fs");
 const log = (text) => appendFileSync(process.env.LOG, text + "\\n");
-${TERM_HANDLERS[term]}
+${handler}
 ${endsOn}
 writeFileSync(process.env.LOG + ".parent", String(process.ppid));
 log("ready");

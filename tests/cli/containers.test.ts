@@ -15,7 +15,8 @@ beforeEach(() => {
 });
 afterEach(() => machine.stop());
 
-const sh = (script: string) => ["--", "/bin/sh", "-c", script];
+/** The command `/bin/sh -c script`, whose `$@` are `args`. */
+const sh = (script: string, ...args: string[]) => ["--", "/bin/sh", "-c", script, "sh", ...args];
 const run = (...args: string[]) => machine.menisk("run", ...args);
 const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid));
 const running = async () =>
@@ -177,7 +178,7 @@ describe("a command in a container", () => {
       term: "ignored",
       ends: { signal: "SIGINT", marker: "int", status: 0 },
     });
-    const holder = run("--", "/bin/sh", "-c", `${child} exec "$@"`, "sh", ...program);
+    const holder = run(...sh(`${child} exec "$@"`, ...program));
     await until(() => machine.logged().length === 2);
     holder.kill("SIGINT");
     await machine.result(holder);
