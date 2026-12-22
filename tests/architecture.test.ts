@@ -281,7 +281,8 @@ describe("architecture", () => {
   });
 
   // The machine is kept from idle sleep by one act: `menisk run` asks `System.keepAwake`, once, before it waits
-  // for its turn. Only `caffeinate` (idle, never `-s`) and `systemd-inhibit` do it: no power setting is changed.
+  // for its turn (tests/cli/keep-awake.test.ts holds the behaviour). Only macOS holds it, with `caffeinate` for
+  // idle sleep (never `-s`), and no power setting is changed.
   test("idle sleep is held in one place, by one caller, and no power setting is written", () => {
     const naming = (word: RegExp) =>
       files
@@ -289,20 +290,14 @@ describe("architecture", () => {
         .map(({ name }) => name)
         .sort();
     expect(naming(/pmset|disablesleep/i)).toEqual([]);
-    expect(naming(/caffeinate/)).toEqual(["adapters/macos/awake.ts"]);
-    expect(naming(/systemd-inhibit/)).toEqual(["adapters/linux/awake.ts"]);
+    expect(naming(/caffeinate/)).toEqual(["adapters/macos/system.ts"]);
+    expect(naming(/systemd-inhibit/)).toEqual([]);
     expect(naming(/\bkeepAwake\(/)).toEqual([
+      "adapters/linux/system.ts", // which does nothing
       "adapters/processes.ts", // the facade of the adapters
       "app/run-job.ts", // the only caller
       "domain/system.ts", // the port
     ]);
-    const source = files.find(({ name }) => name === "app/run-job.ts")?.source ?? "";
-    const refused = source.indexOf("isRefused(");
-    const held = source.indexOf("keepAwake(");
-    const waits = source.indexOf("waitForTurn(");
-    expect(refused).toBeGreaterThan(0);
-    expect(held).toBeGreaterThan(refused);
-    expect(waits).toBeGreaterThan(held);
   });
 
   // What is printed has one design: the blocks and the values of src/cli/terminal/ decide the padding, the

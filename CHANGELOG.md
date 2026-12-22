@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- While a job runs or waits, the Mac does not go to sleep for being idle. Each `menisk run` holds it with `caffeinate -i` on macOS, and with `systemd-inhibit` on Linux where it exists. The lid, a low battery and the heat still put it to sleep.
+- While a job runs or waits, the Mac does not go to sleep for being idle. Each `menisk run` holds it with `caffeinate -i`. The lid, a low battery and the heat still put it to sleep. Linux holds nothing yet.
 - With no queue, `status` does not check for a new version: a check that cannot be remembered would ask at every `status`.
 - A command no rule describes learns its memory from commands like it: the same program on other files. The hook queues such a command once its kind has measured it large. Other commands keep the cost of their rule. `menisk explain` says "measured on commands like it". `run` gains a `shape` column, added when `menisk run` or `menisk status` opens the queue; an older Menisk keeps working.
 - `menisk status` and `history` no longer make `~/.menisk/queue.db`; `status` still tidies a queue that exists. The live screen shows a command that still runs after its place was freed.

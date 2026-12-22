@@ -144,15 +144,15 @@ A command goes through six steps. The rest of this section is the detail of each
 
 The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container). Everything it
 asks of the system is the port `System` of `src/domain/system.ts`: every pid, and for a pid its parent, its start,
-its program and its memory; for the machine its memory, its physical cores and its memory pressure. Nothing else
-differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
+its program and its memory; for the machine its memory, its physical cores and its memory pressure; for a run, to
+keep the machine awake (`keepAwake`). Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
-Each `menisk run` also asks the system, once, before it waits for its turn, not to sleep for being idle until
-that run ends (`System.keepAwake`): `caffeinate -i -w <pid>` on macOS, `systemd-inhibit --what=idle` on Linux where
-it exists, nothing where it does not. The holder is started without keeping the run alive, ends with the run even
-when the run is killed, and holds idle sleep only: the lid, a low battery and the heat still put the machine to sleep.
-
-- macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows.
+- macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. The adapter also starts `caffeinate -i -w <pid>`
+  for each `menisk run`, once, before it waits for its turn: the Mac does not sleep for being idle until the run ends.
+  The holder is not kept alive by the run and ends with it even when it is killed. It holds idle sleep only: the
+  lid, a low battery and the heat still put the Mac to sleep. A wrapper suspended with Ctrl-Z keeps its hold while it
+  is stopped. A `menisk run` inside a job puts its own holder (about 2 MB) in the container of its parent, which is
+  harmless. Linux holds nothing: its tool is not validated on a real desktop yet.
 - Linux (`adapters/linux`): files of `/proc` and `/sys/fs/cgroup`. `parse.ts` is pure and tested on text as the
   kernel writes it (`tests/adapters/linux-parse.test.ts`); `system.ts` reads the files.
   - A zombie has ended: the state of `/proc/<pid>/stat` (Z, X) is read as no process. The name of the program is

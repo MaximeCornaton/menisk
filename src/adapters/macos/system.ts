@@ -2,8 +2,7 @@ import { totalmem } from "node:os";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
-import { startHolder } from "../posix/holder.ts";
-import { holdAwake } from "./awake.ts";
+import { startHolder } from "./holder.ts";
 import { allPids, footprintOf, parentOf, pathOf, startOf } from "./libproc.ts";
 import { placeOf } from "./session.ts";
 import { PRESSURE_LEVEL, sysctlNumber } from "./sysctl.ts";
@@ -19,7 +18,8 @@ export const macos: System = {
   startOf: born,
   pathOf,
   memoryOf: footprintOf,
-  keepAwake: (pid) => startHolder(holdAwake(pid)),
+  // `-i`: idle sleep only, never `-s`, which resists the lid on a charger. `-w` ends it with the pid.
+  keepAwake: (pid) => startHolder("caffeinate", "-i", "-w", String(pid)),
   containers: posixContainers({ pids, startOf: born, memoryOf: footprintOf, placeOf }),
   hardware() {
     const cores = sysctlNumber("hw.physicalcpu");

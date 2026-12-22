@@ -46,6 +46,9 @@ if (does === "wait") while (!existsSync(log + ".gate")) await Bun.sleep(50);
 process.exit(does === "fail" || existsSync(log + ".broken") ? 3 : 0);
 `;
 
+/** Milliseconds a program started by a test has to end when it is asked to, before it is killed. */
+const STOP_BOUND = 5000;
+
 /** What a program of `TestMachine.program` does with a TERM: nothing, log it, or log it and end. */
 type TermIs = "ignored" | "logged" | "ends";
 
@@ -334,10 +337,18 @@ export class TestMachine {
     return existsSync(this.log) ? readFileSync(this.log, "utf8").trim().split("\n") : [];
   }
 
-  /** Asked to stop, a wrapper takes its own children with it. */
+  /** Asked to stop, a wrapper takes its own children with it; one that does not end in time is killed. */
   async stop(): Promise<void> {
     for (const child of this.#started) child.kill("SIGTERM");
-    await Promise.all(this.#started.map((child) => child.exited));
+    const ended = Promise.all(this.#started.map((child) => child.exited));
+    const inTime = await Promise.race([
+      ended.then(() => true),
+      Bun.sleep(STOP_BOUND).then(() => false),
+    ]);
+    if (!inTime) {
+      for (const child of this.#started) child.kill("SIGKILL");
+      await ended;
+    }
     for (const leader of this.#leaders) {
       try {
         process.kill(-leader, "SIGKILL");

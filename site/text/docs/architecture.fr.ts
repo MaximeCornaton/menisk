@@ -254,7 +254,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "macOS",
-              text: "`adapters/macos` : des appels à `libproc` et `sysctl`, tels quels. L’empreinte est ce que montre le Moniteur d’activité.",
+              text: "`adapters/macos` : des appels à `libproc` et `sysctl`, tels quels. L’empreinte est ce que montre le Moniteur d’activité. Il lance aussi `caffeinate -i -w <pid>` pour chaque `menisk run`, une fois, avant d’attendre son tour : le Mac ne se met pas en veille pour cause d’inactivité jusqu’à la fin du run. Le gardien s’arrête avec le run même si celui-ci est tué et ne retient que la veille d’inactivité : le capot, une batterie faible et la chaleur mettent toujours le Mac en veille. Un wrapper suspendu par Ctrl-Z garde sa retenue tant qu’il est arrêté. Un `menisk run` dans un travail place son propre gardien (environ 2 Mo) dans le conteneur de son parent, ce qui est sans effet. Linux ne retient rien : son outil n’est pas encore validé sur un vrai poste.",
             },
             {
               hue: "yellow",
@@ -265,11 +265,7 @@ export const architecture: Doc = {
         },
         {
           kind: "text",
-          text: "Tout ce que le programme demande au système est le port `System` de `src/domain/system.ts` : pour chaque pid son parent, son démarrage, son programme et sa mémoire ; pour la machine sa mémoire, ses cœurs physiques et sa pression mémoire. `adapters/system.ts` est le seul endroit qui choisit.",
-        },
-        {
-          kind: "text",
-          text: "Chaque `menisk run` demande aussi au système, une fois, avant d’attendre son tour, de ne pas se mettre en veille pour cause d’inactivité jusqu’à la fin de ce run (`System.keepAwake`) : `caffeinate -i -w <pid>` sur macOS, `systemd-inhibit --what=idle` sur Linux là où il existe, rien là où il n’existe pas. Le gardien est lancé sans retenir le run, s’arrête avec lui même si le run est tué, et ne retient que la veille d’inactivité : le capot, une batterie faible et la chaleur mettent toujours la machine en veille.",
+          text: "Tout ce que le programme demande au système est le port `System` de `src/domain/system.ts` : pour chaque pid son parent, son démarrage, son programme et sa mémoire ; pour la machine sa mémoire, ses cœurs physiques et sa pression mémoire ; pour un run, de garder la machine éveillée. `adapters/system.ts` est le seul endroit qui choisit.",
         },
         {
           kind: "details",
