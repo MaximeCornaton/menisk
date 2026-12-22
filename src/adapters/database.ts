@@ -45,10 +45,20 @@ export function openDatabase(
 export function openDatabase(
   path: string,
   schema: Schema,
-  { create, wait = WRITE_WAIT }: Making = { create: true },
+  making: Making = { create: true },
   lookFor: typeof fileIdOf = fileIdOf,
 ): Database | undefined {
-  const existed = lookFor(path) !== undefined;
+  return openFile(path, schema, making, lookFor, lookFor(path) !== undefined);
+}
+
+/** One open of the file, `existed` saying whether a file lay there before it. */
+function openFile(
+  path: string,
+  schema: Schema,
+  { create, wait = WRITE_WAIT }: Making,
+  lookFor: typeof fileIdOf,
+  existed: boolean,
+): Database | undefined {
   let db: Database | undefined;
   try {
     if (create && path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -62,7 +72,11 @@ export function openDatabase(
     return opened;
   } catch (error) {
     db?.close();
-    if (!create && lacksFile(error, path, existed, lookFor)) return undefined;
+    if (!create) {
+      const found = absenceOf(error, path, existed, lookFor);
+      if (found === "no queue") return undefined;
+      if (found === "just made") return openFile(path, schema, { create, wait }, lookFor, true);
+    }
     throw asMessage(error);
   }
 }
@@ -135,8 +149,9 @@ function unusable(error: unknown): boolean {
  * Opens it to read only, and waits `wait` milliseconds for a writer at most. No queue is said by `undefined`: no
  * file, or one with nothing in it yet (the file exists a moment before its schema does). SQLite says that no file
  * lies there as it opens (a read-only open does not make one), and the file is looked for only then, so that
- * nothing lies between the answer and the fact (`absence`). A file that is there and cannot be opened is another
- * matter: it will not be, the next time either.
+ * nothing lies between the answer and the fact (`absence`). A file made while it opened is opened again, once, as
+ * a file that was there. A file that is there and cannot be opened is another matter: it will not be, the next time
+ * either.
  */
 export function readDatabase(
   path: string,
@@ -144,7 +159,16 @@ export function readDatabase(
   /** How the file is looked for, before the open and after its failure: the one way both are seen. */
   lookFor: typeof fileIdOf = fileIdOf,
 ): Database | undefined {
-  const existed = lookFor(path) !== undefined;
+  return readFile(path, wait, lookFor, lookFor(path) !== undefined);
+}
+
+/** One read-only open of the file, `existed` saying whether a file lay there before it. */
+function readFile(
+  path: string,
+  wait: number,
+  lookFor: typeof fileIdOf,
+  existed: boolean,
+): Database | undefined {
   let db: Database | undefined;
   try {
     // A folder that cannot be written is one where no job can be queued: nothing to read there.
@@ -159,35 +183,38 @@ export function readDatabase(
     return db;
   } catch (error) {
     db?.close();
-    if (lacksFile(error, path, existed, lookFor)) return undefined;
+    const found = absenceOf(error, path, existed, lookFor);
+    if (found === "no queue") return undefined;
+    if (found === "just made") return readFile(path, wait, lookFor, true);
     throw asMessage(error);
   }
 }
 
+/** What an open that could not find its file means (see `absence`). */
+type Absence = "no queue" | "just made" | "unusable";
+
 /**
- * Whether an open failed for want of its file: there is no queue. A file made while it opened is `NoAnswer`, and
- * a failure of another kind, or of a file that was there, is left to the caller. SQLite and the system say that no
- * file lies there as the open fails, and the file is looked for only then, so that nothing lies between the answer
- * and the fact.
+ * What an open that failed says of its file, `undefined` for a failure of another kind (left to the caller). SQLite
+ * and the system say that no file lies there as the open fails, and the file is looked for only then, so that
+ * nothing lies between the answer and the fact.
  */
-function lacksFile(
+function absenceOf(
   error: unknown,
   path: string,
   existed: boolean,
   lookFor: typeof fileIdOf,
-): boolean {
-  if (!["ENOENT", "SQLITE_CANTOPEN"].includes(codeOf(error))) return false;
-  const found = absence(existed, lookFor(path) !== undefined);
-  if (found === "just made") throw new NoAnswer("the queue was just made", { cause: error });
-  return found === "no queue";
+): Absence | undefined {
+  if (!["ENOENT", "SQLITE_CANTOPEN"].includes(codeOf(error))) return undefined;
+  return absence(existed, lookFor(path) !== undefined);
 }
 
 /**
  * What an open that could not find its file means, from whether a file lay there before it and whether one lies
- * there now: none is no queue; one that was not there and is, was made while it opened, and is read again; one
- * that was there and cannot be opened is a file that will not open.
+ * there now: none is no queue; one that was not there and is, was made while it opened, and the open runs again as
+ * an open of a file that was there (so it is never "just made" twice); one that was there and cannot be opened is
+ * a file that will not open.
  */
-export function absence(existed: boolean, exists: boolean): "no queue" | "just made" | "unusable" {
+export function absence(existed: boolean, exists: boolean): Absence {
   if (!exists) return "no queue";
   return existed ? "unusable" : "just made";
 }

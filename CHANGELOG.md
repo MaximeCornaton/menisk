@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- `menisk status` and the commands that read the queue no longer fail when they run exactly as the first `menisk run` makes the queue.
+
 ## v0.6.0
 
 A live screen, rules scoped to folders, and one stop for every job.

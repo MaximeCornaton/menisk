@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   absence,
+  fileIdOf,
   isBusy,
   openDatabase,
   readDatabase,
@@ -42,6 +43,7 @@ test("a file that is not there when the open fails is no queue, one made meanwhi
   expect(absence(false, false)).toBe("no queue");
   // It was there, and was deleted before the open: no queue either.
   expect(absence(true, false)).toBe("no queue");
+  // Made while it opened: the open runs again as one of a file that was there.
   expect(absence(false, true)).toBe("just made");
   // There before and now, and the open failed: it will not open the next time either.
   expect(absence(true, true)).toBe("unusable");
@@ -65,19 +67,61 @@ test("no file and an empty file are no queue, a made one is read, and one that c
   rmSync(folder, { recursive: true });
 });
 
-test("a file made while the open fails is read again, not unusable; one there all along that does not open is unusable", () => {
+/** What the file looks like to an open, one answer after the other: before it, then after its failure. */
+const seen = (...ids: (string | undefined)[]) => {
+  const answers = [...ids];
+  return () => answers.shift();
+};
+
+/** A look that finds no file before the open and, after its failure, a queue that `menisk run` has just made. */
+const madeBetweenLooks = (file: string, make: () => void): typeof fileIdOf => {
+  let looks = 0;
+  return () => {
+    looks += 1;
+    if (looks === 1) return undefined;
+    if (looks === 2) make();
+    return fileIdOf(file);
+  };
+};
+
+test("a file made while a reader opens is read, once, as a file that was there; one there all along that does not open is unusable", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const file = join(folder, "queue.db");
-  /** What the file looks like to the open, one answer after the other: before it, then after its failure. */
-  const seen = (...ids: (string | undefined)[]) => {
-    const answers = [...ids];
-    return () => answers.shift();
-  };
-  // The open fails because no file lies there; the second look finds one, made meanwhile.
-  expect(() => readDatabase(file, 100, seen(undefined, "1"))).toThrow(NoAnswer);
+  const made = readDatabase(
+    file,
+    100,
+    madeBetweenLooks(file, () => openDatabase(file, SCHEMA).close()),
+  );
+  expect(made).toBeDefined();
+  made?.close();
+  // A file made while it opened that is still empty is no queue yet, as an empty file is.
+  const empty = join(folder, "empty.db");
+  expect(
+    readDatabase(
+      empty,
+      100,
+      madeBetweenLooks(empty, () => writeFileSync(empty, "")),
+    ),
+  ).toBeUndefined();
   // There at both looks, and the open still fails: it will not open the next time either.
-  expect(() => readDatabase(file, 100, seen("1", "1"))).toThrow(Unsupported);
-  expect(readDatabase(file, 100, seen(undefined, undefined))).toBeUndefined();
+  expect(() => readDatabase(join(folder, "none.db"), 100, seen("1", "1"))).toThrow(Unsupported);
+  expect(readDatabase(join(folder, "none.db"), 100, seen(undefined, undefined))).toBeUndefined();
+  rmSync(folder, { recursive: true });
+});
+
+test("a file made while an open fails and that cannot be opened is unusable, and is not opened a third time", () => {
+  if (process.getuid?.() === 0) return;
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const file = join(folder, "queue.db");
+  const lock = () => {
+    openDatabase(file, SCHEMA).close();
+    chmodSync(file, 0o000);
+  };
+  expect(() => readDatabase(file, 100, madeBetweenLooks(file, lock))).toThrow(Unsupported);
+  rmSync(file, { force: true });
+  expect(() => openDatabase(file, SCHEMA, { create: false }, madeBetweenLooks(file, lock))).toThrow(
+    Unsupported,
+  );
   rmSync(folder, { recursive: true });
 });
 
@@ -87,18 +131,15 @@ test("a database opened without making one is none where no file lies, and makes
 
   expect(openDatabase(file, SCHEMA, { create: false })).toBeUndefined();
   expect(existsSync(join(folder, "made-by-run"))).toBe(false);
-  const seen = (...ids: (string | undefined)[]) => {
-    const answers = [...ids];
-    return () => answers.shift();
-  };
-  // A file made while the open fails is read again, as a reader reads it.
-  expect(() => openDatabase(file, SCHEMA, { create: false }, seen(undefined, "1"))).toThrow(
-    NoAnswer,
+  // A file made while the open fails is opened again, once, as a file that was there.
+  const meanwhile = openDatabase(
+    file,
+    SCHEMA,
+    { create: false },
+    madeBetweenLooks(file, () => openDatabase(file, SCHEMA).close()),
   );
-  openDatabase(file, SCHEMA).close();
-  const made = openDatabase(file, SCHEMA, { create: false });
-  expect(made).toBeDefined();
-  made?.close();
+  expect(meanwhile).toBeDefined();
+  meanwhile?.close();
   rmSync(folder, { recursive: true });
 });
 
