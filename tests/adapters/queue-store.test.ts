@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { StrayBusy } from "../../src/adapters/connections.ts";
+import { runEach, StrayBusy } from "../../src/adapters/connections.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   ALIKE_RUNS,
@@ -256,9 +256,9 @@ describe("the runs of commands of one kind", () => {
   });
 
   test("only an upgrade step adds a column: every table the first schema made keeps its columns", () => {
-    const columns = (create: string) => {
+    const columns = (make: (db: Database) => void) => {
       const db = new Database(":memory:", { strict: true });
-      db.run(create);
+      make(db);
       const names = db
         .query<{ table: string; column: string }, []>(
           `select m.name as "table", c.name as "column" from sqlite_master m, pragma_table_info(m.name) c
@@ -268,9 +268,9 @@ describe("the runs of commands of one kind", () => {
       db.close();
       return names;
     };
-    const first = columns(SCHEMA_V1);
+    const first = columns((db) => db.run(SCHEMA_V1));
     const firstTables = new Set(first.map(({ table }) => table));
-    const now = columns(QUEUE_SCHEMA.create);
+    const now = columns((db) => runEach(db, QUEUE_SCHEMA.create));
     expect(now.filter(({ table }) => firstTables.has(table))).toEqual(first);
   });
 

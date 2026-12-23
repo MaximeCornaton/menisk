@@ -13,7 +13,9 @@ import {
   type Connections,
   FileGone,
   type Handle,
+  runEach,
   type Schema,
+  type Statements,
 } from "./connections.ts";
 import { lostQueue } from "./database.ts";
 import { sayingBusy } from "./no-answer.ts";
@@ -71,41 +73,41 @@ function addAwakeColumns(db: Handle): void {
   for (const added of [JOB_AWAKE, STOP_AWAKE, HISTORY_AWAKE]) addAwake(db, added);
 }
 
-const CREATE = `
-  create table if not exists job (
+const CREATE: Statements = [
+  `create table if not exists job (
     id integer primary key autoincrement, pid integer not null, born text not null,
     session integer not null, class text not null, task text not null, line text not null,
     folder text not null, content text, priority integer not null, default_cost real not null,
     given_cost real, timeout real not null, queued_at integer not null, started_at integer, cost real,
     command_pid integer, command_born text
-  ) strict;
-  -- An id names one job for ever, also when the file is deleted while jobs wait and run: those of
-  -- the next database start above, at the time of its creation.
-  insert into sqlite_sequence (name, seq)
+  ) strict`,
+  // An id names one job for ever, also when the file is deleted while jobs wait and run: those of
+  // the next database start above, at the time of its creation.
+  `insert into sqlite_sequence (name, seq)
     select 'job', cast(unixepoch('subsec') * 1000 as integer)
-    where not exists (select 1 from sqlite_sequence where name = 'job');
-  create table if not exists served (
+    where not exists (select 1 from sqlite_sequence where name = 'job')`,
+  `create table if not exists served (
     lane text not null, session integer not null, at integer not null, primary key (lane, session)
-  ) strict;
-  create table if not exists run (
+  ) strict`,
+  `create table if not exists run (
     id integer primary key autoincrement, task text not null, peak real not null,
     passed integer not null
-  ) strict;
-  create index if not exists run_task on run (task);
-  create table if not exists pass (content text primary key, at integer not null) strict;
-  -- What keeps the processes of a job together, beside the job: an older menisk does not know it and
-  -- never reads or deletes it. No foreign key, so a job that it deletes does not delete this row.
-  create table if not exists job_container (
+  ) strict`,
+  "create index if not exists run_task on run (task)",
+  "create table if not exists pass (content text primary key, at integer not null) strict",
+  // What keeps the processes of a job together, beside the job: an older menisk does not know it and
+  // never reads or deletes it. No foreign key, so a job that it deletes does not delete this row.
+  `create table if not exists job_container (
     job_id integer primary key, kind text not null, value text not null,
     wrapper_pid integer not null, wrapper_born text not null,
     command_pid integer not null, command_born text not null, started_at integer not null
-  ) strict;
-  -- The stop of a job that nobody watches goes in two steps, TERM then KILL, by different sweeps: this says
-  -- which was sent and when, so that one sweeper acts on each step.
-  create table if not exists job_stop (
+  ) strict`,
+  // The stop of a job that nobody watches goes in two steps, TERM then KILL, by different sweeps: this says
+  // which was sent and when, so that one sweeper acts on each step.
+  `create table if not exists job_stop (
     job_id integer primary key, term_at integer not null, kill_at integer
-  ) strict;
-`;
+  ) strict`,
+];
 
 /**
  * The queue: the one pair that the first act of every queue store's write connection and the empty queue that stands
@@ -122,15 +124,15 @@ export const QUEUE_SCHEMA: Schema = { create: CREATE, steps: [addShape, addAwake
  * not here: history gains them lazily, by each write (`addAwake`), because an older menisk can create the table
  * after the upgrade step ran, with no awake column.
  */
-const HISTORY_ROW = `
-  create table if not exists history (
+const HISTORY_ROW: Statements = [
+  `create table if not exists history (
     id integer primary key autoincrement, at integer not null, task text not null,
     class text not null, lane text not null, outcome text not null,
     waited integer not null, ran integer, peak real, estimate real not null
-  ) strict;
-  create index if not exists history_at on history (at);
-  create index if not exists history_task on history (task);
-`;
+  ) strict`,
+  "create index if not exists history_at on history (at)",
+  "create index if not exists history_task on history (task)",
+];
 
 /** What a column of a table beside `history` holds. */
 type ColumnValue = string | number | null;
@@ -138,7 +140,7 @@ type ColumnValue = string | number | null;
 /** What the creation of the history and its prune need of a table beside it. */
 interface Annexed {
   table: string;
-  create: string;
+  create: Statements;
   /** The statement that forgets the rows whose history row is gone. */
   prune: string;
 }
@@ -161,12 +163,15 @@ function annex<Row extends Record<string, ColumnValue>>(
   const names = Object.keys(columns);
   const definitions = Object.entries(columns).map(([name, type]) => `${name} ${type}`);
   const lookup = indexed
-    ? `create index if not exists ${table}_${indexed} on ${table} (${indexed}, id);`
-    : "";
+    ? [`create index if not exists ${table}_${indexed} on ${table} (${indexed}, id)`]
+    : [];
   const insert = `insert into ${table} (id, ${names.join(", ")}) values ($id, ${names.map((name) => `$${name}`).join(", ")})`;
   return {
     table,
-    create: `create table if not exists ${table} (id integer primary key, ${definitions.join(", ")}) strict; ${lookup}`,
+    create: [
+      `create table if not exists ${table} (id integer primary key, ${definitions.join(", ")}) strict`,
+      ...lookup,
+    ],
     prune: `delete from ${table} where id < (select min(id) from history)`,
     write: (db, id, row) => void db.query(insert).run({ id, ...row }),
   };
@@ -188,7 +193,7 @@ const STRAIN = annex<{ above: number; pressure: Pressure | null }>("history_stra
 /** Every table beside `history`: the one list that creates them, and that `remember` prunes. */
 export const ANNEX_TABLES: readonly Annexed[] = [SESSION, STRAIN];
 
-const HISTORY = HISTORY_ROW + ANNEX_TABLES.map(({ create }) => create).join("\n");
+const HISTORY: Statements = [...HISTORY_ROW, ...ANNEX_TABLES.flatMap(({ create }) => create)];
 
 /**
  * When the latest version was last asked for, and what was answered: one row, in a table of its own that
@@ -676,7 +681,7 @@ export class QueueStore extends Reads {
    * or ends a job never depends on it. A `kept` job gets the time its command usually takes, on each clock.
    */
   remember(job: Remembered, now: number): void {
-    this.db.run(HISTORY);
+    runEach(this.db, HISTORY);
     addAwake(this.db, HISTORY_AWAKE);
     const { session, strain, waited, ran: lived, ...finished } = job;
     const ran = job.outcome === "kept" ? this.#usualRun(job.task) : lived;

@@ -42,7 +42,7 @@ const SQLITE_VERSION = (() => {
   return version;
 })();
 
-const SCHEMA: Schema = { create: "create table if not exists one (id integer)", steps: [] };
+const SCHEMA: Schema = { create: ["create table if not exists one (id integer)"], steps: [] };
 const SUPPORT = join(import.meta.dir, "..", "support.ts");
 
 let folder: string;
@@ -82,7 +82,7 @@ describe("one connection to a file, in one process", () => {
         const connection = simulatedProcess().open(${JSON.stringify(`${database}.`)} + n, {
           mode: "write",
           create: true,
-          schema: { create: "create table if not exists one (id integer)", steps: [] },
+          schema: { create: ["create table if not exists one (id integer)"], steps: [] },
         });
         connection.act(attempt, () => undefined);
         connection.close();
@@ -361,7 +361,7 @@ describe("what a connection makes, and what it does not", () => {
   test("the schema is made once, by the first act, inside its transaction", () => {
     const made: string[] = [];
     const counting: Schema = {
-      create: "create table if not exists one (id integer)",
+      create: ["create table if not exists one (id integer)"],
       steps: [() => void made.push("step")],
     };
     const connection = simulatedProcess().open(file, {

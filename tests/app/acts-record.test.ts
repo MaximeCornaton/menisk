@@ -55,7 +55,7 @@ const only = (lines: HistogramLine[]) =>
 const PLACE: Place = {
   mode: "write",
   create: true,
-  schema: { create: "create table if not exists one (id integer)", steps: [] },
+  schema: { create: ["create table if not exists one (id integer)"], steps: [] },
 };
 
 describe("what an act counts", () => {

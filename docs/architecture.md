@@ -91,7 +91,9 @@ A command goes through six steps. The rest of this section is the detail of each
   the same file, a symlink to it included, is `AlreadyOpen`. A second connection that meets a busy lock breaks the
   first on the system SQLite of macOS (3.43.2, `SQLITE_IOERR_LOCK` at its close), so no code makes one. A `write`
   connection begins every act exclusively and makes the schema once, inside its first act; a `read` connection begins
-  deferred, takes its first lock at once (so that its wait is the wait for the lock), and makes nothing. Whatever
+  deferred, takes its first lock at once (so that its wait is the wait for the lock), and makes nothing. A schema is
+  a list of statements, run one by one by `runEach`: Bun's `run` of a script goes on after a statement that fails and
+  says how the last one ended, so no `run` is given a script (`tests/adapters/statements.test.ts`). Whatever
   SQLite says is read once, by `failureOf`: a lock held too long is `LockBusy`, a file that is gone `FileGone`, a
   database that cannot be used `Unsupported`. Only a busy met while taking the lock is `LockBusy`, which `whileBusy`
   tries again and charges to the act; a busy met in any other step (the open, the schema, the work, the commit) is

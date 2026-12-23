@@ -9,7 +9,7 @@ import { NoAnswer, Unsupported } from "./no-answer.ts";
 const MEMORY = ":memory:";
 
 /**
- * What the work of an act holds of the database, and nothing more: statements, and the run of a script. It has no way
+ * What the work of an act holds of the database, and nothing more: statements, and the run of one. It has no way
  * to begin or end a transaction, to open or close anything, or to wait: those are the connection's, and the act's.
  */
 export type Handle = Pick<Database, "query" | "run">;
@@ -18,18 +18,29 @@ export type Handle = Pick<Database, "query" | "run">;
 export type Step = (db: Handle) => void;
 
 /**
+ * SQL statements, one in each string. A text of several is never run: `run` goes on after a statement that fails and
+ * says how the last one ended, so the failure of an earlier one is lost and the act commits.
+ */
+export type Statements = readonly string[];
+
+/** The one way several statements are run: one by one, so that the first that fails is thrown. */
+export function runEach(db: Pick<Handle, "run">, statements: Statements): void {
+  for (const statement of statements) db.run(statement);
+}
+
+/**
  * What a database holds: the statements that make it, then the steps that bring one made before them up to date. A
  * column added after the first schema is a step, so that every database made from this has it, whatever its age. The
  * one exception is a table that an older program can still create after the steps ran: its writer adds the column
  * itself, at each write (the history of the queue).
  */
 export interface Schema {
-  create: string;
+  create: Statements;
   steps: readonly Step[];
 }
 
 function made(db: Handle, { create, steps }: Schema): void {
-  db.run(create);
+  runEach(db, create);
   for (const step of steps) step(db);
 }
 
