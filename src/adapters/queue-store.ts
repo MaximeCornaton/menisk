@@ -13,11 +13,10 @@ import {
   type Connections,
   FileGone,
   type Handle,
-  LockBusy,
   type Schema,
 } from "./connections.ts";
 import { lostQueue } from "./database.ts";
-import { Busy } from "./no-answer.ts";
+import { sayingBusy } from "./no-answer.ts";
 
 /**
  * What a run is the kind of (`shapeOf`), null for a run an older menisk wrote, which does not know the column: they
@@ -318,14 +317,13 @@ export const BUSY_NOW = "the queue is busy";
 export const BUSY_LATER = "the queue is busy, try again in a moment";
 
 /**
- * Says what an act on the queue met, once and in one place: a lock held for too long is `Busy`, a file that is gone is
- * `lostQueue`. What the connection could not use (`Unsupported`), and any other error, stay as they are.
+ * Says what an act on the queue met, once and in one place: a refused lock as `sayingBusy` words it, a file that is
+ * gone as `lostQueue`. What the connection could not use (`Unsupported`), and any other error, stay as they are.
  */
 function toldOf<T>(act: () => T, busy: string): T {
   try {
-    return act();
+    return sayingBusy(act, busy);
   } catch (error) {
-    if (error instanceof LockBusy) throw new Busy(busy, { cause: error });
     if (error instanceof FileGone) throw lostQueue(error);
     throw error;
   }

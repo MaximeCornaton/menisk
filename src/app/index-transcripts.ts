@@ -1,6 +1,6 @@
 import { findTranscripts, readTranscript } from "../adapters/claude-transcripts.ts";
 import type { UsageStore } from "../adapters/usage-store.ts";
-import type { Acts } from "../domain/acts.ts";
+import type { Acts, RecordedName } from "../domain/acts.ts";
 import { blocking } from "./while-busy.ts";
 
 /**
@@ -8,7 +8,7 @@ import { blocking } from "./while-busy.ts";
  * where its reading starts to where it ends, so that two processes that index at once take turns and none reads a
  * transcript from a place the other has moved.
  */
-export function indexTranscripts(root: string, store: UsageStore, acts: Acts): void {
+export function indexTranscripts(root: string, store: UsageStore, acts: Acts<RecordedName>): void {
   for (const { path, size, conversation } of findTranscripts(root)) {
     acts.run("usage", (act) =>
       blocking(act, (attempt) =>

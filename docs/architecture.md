@@ -93,6 +93,8 @@ A command goes through six steps. The rest of this section is the detail of each
   database that cannot be used `Unsupported`. Only a busy met while taking the lock is `LockBusy`, which `whileBusy`
   tries again and charges to the act; a busy met in any other step (the open, the schema, the work, the commit) is
   `StrayBusy`, a failure that is never tried again and never charged.
+  Each store words a `LockBusy` for the person through `sayingBusy` (`src/adapters/no-answer.ts`), as `Busy`, in its
+  own words, so a held queue and a held index of `tokens` are both told in one sentence.
 - A wait is an act of `ACT_WAITS` (`src/domain/acts.ts`), the one table of the program: its executor and its budget in
   milliseconds. `Acts` makes an `Act` for a flow, and the act owns the budget of the whole flow, counted in the time
   spent taking locks and nothing else (what a transaction does, or the flow between two of them, is not a wait). A busy
@@ -102,6 +104,22 @@ A command goes through six steps. The rest of this section is the detail of each
   `performed` runs the executor the table gives (`src/app/while-busy.ts`). The end of a run is one act, `endRun`: the
   place given back and the history share one budget. `tests/architecture.test.ts` checks that no number of
   milliseconds is passed to a store, and that `busy_timeout` is set only in the connection.
+- The time it takes to lock a file (the queue, or the index of `tokens`) is recorded, to tune the budgets, as counts
+  and never as a log (`src/domain/wait-record.ts`, the one home of its shape, rules and limits). An `Act` owns its
+  outcome, from what its attempts saw of the lock: a refusal (`LockBusy`) that leaves nothing of its budget is a
+  give-up, else a lock taken is served, else it is not counted (the empty queue in memory has no lock). The executors
+  report nothing. `Acts` alone counts each closed act by kind, UTC day and budget: the served times in buckets, the
+  give-ups apart. A row of `ACT_WAITS` says `recorded: true`, or why not. The counts go through the `WaitRecord` port
+  when the process ends, and when an act ends `FLUSH_EVERY` after the last write; a process that keeps none is given
+  `NO_RECORD` and never loads the adapter. The adapter (`src/adapters/wait-record.ts`) appends one line for each count
+  to `~/.menisk/waits-<version>/<day>.<act>.jsonl` (folder 0700, files 0600), rewrites nothing and takes no lock. A
+  file at 16 MiB takes no more. After an append it keeps the files of the 7 newest days that are there, removes the
+  others and the folders of older versions. No clock enters that: a write removes at most one day for each day it
+  writes. Seven days dated ahead of the calendar therefore stop the record, every new day being removed as it is
+  written, until a person removes them; the script names them. Nothing about it is ever printed, each of its steps
+  fails alone, and no failure of it reaches the work. `bun scripts/wait-record.ts [--days 7]` reads the calendar days up
+  to today, prints for each act and budget the counts and quantiles, names the files dated after today, and says what
+  the record does not count. `WAIT_BOUNDS` and `RECORD_VERSION` change together, never one alone.
 - Memory is measured. The wrapper reads the memory of the process tree of its command at once, then
   every 250 ms. It counts what was compressed or swapped; the resident size does not, and
   showed 0.3 GB for a type-check that needed 4 on a full machine. On macOS the sum counts shared anonymous memory

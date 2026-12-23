@@ -3,6 +3,7 @@ import { clock } from "../adapters/clock.ts";
 import { BUSY_NOW, openReading } from "../adapters/queue-store.ts";
 import { historyReport } from "../app/history-report.ts";
 import { blocking } from "../app/while-busy.ts";
+import { DAY } from "../domain/day.ts";
 import { type Day, type Digest, HISTORY_LIFE } from "../domain/history.ts";
 import { positive } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -11,7 +12,6 @@ import { processActs, processConnections } from "./process-acts.ts";
 import { b, type Column, type Doc, type Report, type Row, v } from "./terminal/blocks.ts";
 import { UsageError } from "./usage-error.ts";
 
-const DAY = 86_400_000;
 const KEPT_DAYS = HISTORY_LIFE / DAY;
 
 export const HISTORY_HELP: HelpEntry = {
@@ -30,7 +30,8 @@ export async function history(args: string[]): Promise<Report> {
   if (days > KEPT_DAYS) throw new UsageError(`--days takes at most ${KEPT_DAYS}, what is kept`);
   const reading = openReading(meniskFile("queue.db"), processConnections, BUSY_NOW);
   try {
-    const report = processActs().run("history", (act) =>
+    const acts = await processActs("history");
+    const report = acts.run("history", (act) =>
       blocking(act, (attempt) =>
         reading.readAct(attempt, () => historyReport(reading, clock.now().wall - days * DAY)),
       ),

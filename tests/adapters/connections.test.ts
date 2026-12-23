@@ -20,7 +20,6 @@ import {
   FileGone,
   failureOf,
   type Handle,
-  LockBusy,
   Nested,
   NoAct,
   type Place,
@@ -29,7 +28,7 @@ import {
 } from "../../src/adapters/connections.ts";
 import { fileIdOf } from "../../src/adapters/database.ts";
 import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
-import { ACT_WAITS } from "../../src/domain/acts.ts";
+import { ACT_WAITS, LockBusy } from "../../src/domain/acts.ts";
 import { attemptOf, simulatedProcess, sqliteError, testActs } from "../support.ts";
 import { holdLock } from "./holder.ts";
 
@@ -76,8 +75,8 @@ describe("one connection to a file, in one process", () => {
     const database = join(folder, "shared.db");
     // Every process connects to the file at the same instant: each is a process of its own, with its own registry.
     const script = `
-      const { simulatedProcess } = await import(${JSON.stringify(SUPPORT)});
-      const attempt = { wait: 10000, acquire: (lock) => lock() };
+      const { attemptOf, simulatedProcess } = await import(${JSON.stringify(SUPPORT)});
+      const attempt = attemptOf();
       for (let n = 0; n < 20; n++) {
         await Bun.sleep(${Date.now() + 2000} + n * 50 - Date.now());
         const connection = simulatedProcess().open(${JSON.stringify(`${database}.`)} + n, {
@@ -149,7 +148,7 @@ describe("one connection to a file, in one process", () => {
       // The first meets the holder as busy, which is the one answer there is to a lock held by another process.
       expect(() =>
         first.act(
-          testActs({ table: { ...ACT_WAITS, runPoll: { executor: "blocking", wait: 100 } } }).run(
+          testActs({ table: { ...ACT_WAITS, runPoll: { ...ACT_WAITS.runPoll, wait: 100 } } }).run(
             "runPoll",
             (a) => a.attempt(),
           ),
@@ -378,10 +377,11 @@ describe("what a connection makes, and what it does not", () => {
 
   test("the wait of each attempt is set at each attempt, not once", () => {
     const connection = writing();
-    const waited = (wait: number) =>
-      connection.act({ wait, acquire: (lock) => lock() }, () =>
-        connection.handle.query("pragma busy_timeout").get(),
-      );
+    const waited = (wait: number) => {
+      const table = { ...ACT_WAITS, runPoll: { ...ACT_WAITS.runPoll, wait } };
+      const attempt = testActs({ table }).run("runPoll", (act) => act.attempt());
+      return connection.act(attempt, () => connection.handle.query("pragma busy_timeout").get());
+    };
     expect([waited(300), waited(700), waited(300)]).toEqual([
       { timeout: 300 },
       { timeout: 700 },

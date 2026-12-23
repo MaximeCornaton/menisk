@@ -2,6 +2,7 @@ import type { Attempt } from "../domain/acts.ts";
 import type { Call } from "../domain/call.ts";
 import type { Conversation } from "./claude-transcripts.ts";
 import type { Connection, Connections, Handle, Schema } from "./connections.ts";
+import { sayingBusy } from "./no-answer.ts";
 
 const CREATE = `
   create table if not exists transcript (path text primary key, next integer not null) strict;
@@ -18,6 +19,9 @@ const CREATE = `
 `;
 
 const SCHEMA: Schema = { create: CREATE, steps: [] };
+
+/** What is said when another `menisk tokens` holds the index for longer than an act waits for it. */
+const INDEX_BUSY = "the index of token usage is busy, try again in a moment";
 
 interface CallRow {
   id: string;
@@ -45,9 +49,9 @@ export class UsageStore {
     return this.#connection.handle;
   }
 
-  /** One act: exclusive, the one process at a time. A busy index is not told as a busy queue: it is raised as it is. */
+  /** One act: exclusive, the one process at a time. A held index is `Busy`, in the words of the index. */
   act<T>(attempt: Attempt, work: () => T): T {
-    return this.#connection.act(attempt, work);
+    return sayingBusy(() => this.#connection.act(attempt, work), INDEX_BUSY);
   }
 
   /** Where the next read of this transcript starts. */

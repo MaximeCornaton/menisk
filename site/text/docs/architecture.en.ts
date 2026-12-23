@@ -92,7 +92,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "No daemon",
-              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `serve(waiting, running, machine).starting` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds. A queue file has one connection per process (`Connections`, a second one is `AlreadyOpen`), because a second connection that meets a busy lock breaks the first on the system SQLite of macOS, and every wait for the queue is an act of one table, `ACT_WAITS`, with its own budget counted in the time spent taking locks.",
+              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `serve(waiting, running, machine).starting` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds. A queue file has one connection per process (`Connections`, a second one is `AlreadyOpen`), because a second connection that meets a busy lock breaks the first on the system SQLite of macOS, and every wait for the queue is an act of one table, `ACT_WAITS`, with its own budget counted in the time spent taking locks. The time each act takes to lock the queue's file, or that it gave up, is counted in `~/.menisk/waits-1/`, numbers only, over the last 7 days that counted something; the hook and `menisk explain` keep none.",
             },
             {
               hue: "orange",

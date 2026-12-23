@@ -1,4 +1,3 @@
-import { Busy } from "../adapters/no-answer.ts";
 import type { Act, Attempt } from "../domain/acts.ts";
 
 /** What the acts run through an executor do, given the attempt that one try is. */
@@ -9,36 +8,23 @@ const PAUSE = 100;
 
 /**
  * The executor of a blocking act: one try that waits the whole of what is left of the budget of its act, in one
- * synchronous wait, and says how it ended, once. A busy queue is `Busy`, which whoever asks words.
+ * synchronous wait. A busy queue is `Busy`, which whoever asks words.
  */
 export function blocking<T>(act: Act, work: Work<T>): T {
-  try {
-    const result = work(act.attempt());
-    act.report("served");
-    return result;
-  } catch (error) {
-    if (error instanceof Busy) act.report("gave-up");
-    throw error;
-  }
+  return work(act.attempt());
 }
 
 /**
- * The executor of a yielding act: does a write that must be done, again while the queue is busy and the budget of the
- * act is not spent (checked after each try, so that the last one is made whatever is left), with a pause between tries.
- * Only that: a queue that cannot be used at all is another answer, and is not waited for. Says how it ended, once.
+ * The executor of a yielding act: does a write that must be done, again while its act says it is worth it (asked
+ * after each try, so that the last one is made whatever is left), with a pause between tries. Any other failure is
+ * not waited for.
  */
 export async function whileBusy<T>(act: Act, work: Work<T>): Promise<T> {
   for (;;) {
     try {
-      const result = work(act.nextTry());
-      act.report("served");
-      return result;
+      return work(act.nextTry());
     } catch (error) {
-      if (!(error instanceof Busy)) throw error;
-      if (act.remaining() <= 0) {
-        act.report("gave-up");
-        throw error;
-      }
+      if (!act.triesAgain()) throw error;
     }
     await Bun.sleep(PAUSE);
   }

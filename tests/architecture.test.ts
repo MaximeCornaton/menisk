@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import { DAY } from "../src/domain/day.ts";
 import { readSourceTree } from "./source-tree.ts";
 
 const SRC = join(import.meta.dir, "..", "src");
@@ -67,6 +68,26 @@ const loads = (name: string, module: string) =>
   importsOf(name).some(({ specifier }) => specifier === module);
 
 const { files: testFiles } = readSourceTree(TESTS, "tests", (name) => name.endsWith(".ts"));
+
+/** Every file a file imports, however deep: by static and dynamic imports alike, or by those `follows` takes. */
+function reached(start: string, follows: (taken: Import) => boolean = () => true): Set<string> {
+  const seen = new Set<string>();
+  const todo = [start];
+  for (let name = todo.pop(); name !== undefined; name = todo.pop()) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    for (const taken of importsOf(name))
+      if (taken.path !== undefined && follows(taken)) todo.push(taken.path);
+  }
+  return seen;
+}
+
+/** The names of the files whose code, comments left out, holds what `pattern` says. */
+const holding = (pattern: RegExp) =>
+  files
+    .filter(({ source }) => pattern.test(withoutComments(source)))
+    .map(({ name }) => name)
+    .sort();
 
 /** What each layer may import, besides itself. The domain holds the rules and touches nothing. */
 const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
@@ -318,18 +339,6 @@ describe("architecture", () => {
         .sort(),
     ).toEqual(["adapters/git.ts", "app/content-reader.ts"]);
   });
-
-  /** Every file a file imports, however deep, by static and dynamic imports alike. */
-  function reached(start: string): Set<string> {
-    const seen = new Set<string>();
-    const todo = [start];
-    for (let name = todo.pop(); name !== undefined; name = todo.pop()) {
-      if (seen.has(name)) continue;
-      seen.add(name);
-      for (const { path } of importsOf(name)) if (path !== undefined) todo.push(path);
-    }
-    return seen;
-  }
 
   const ASKS = [
     "adapters/release.ts",
@@ -693,9 +702,9 @@ describe("architecture", () => {
         .filter(({ source }) => pattern.test(source))
         .map(({ name }) => name)
         .sort();
-    expect(makers(/\bnew Acts\(/, files)).toEqual(["cli/process-acts.ts"]);
+    expect(makers(/\bnew Acts\b/, files)).toEqual(["cli/process-acts.ts"]);
     expect(makers(/\bnew Connections\(/, files)).toEqual(["cli/process-acts.ts"]);
-    expect(makers(/\bnew Acts\(/, testFiles)).toEqual(["domain/acts.test.ts", "support.ts"]);
+    expect(makers(/\bnew Acts\b/, testFiles)).toEqual(["support.ts"]);
     expect(makers(/\bnew Connections\(/, testFiles)).toEqual(["support.ts"]);
   });
 
@@ -725,5 +734,143 @@ describe("architecture", () => {
       words.some((word) => text.toLowerCase().includes(word.toLowerCase())),
     );
     expect(named.map(([name]) => name)).toEqual([]);
+  });
+});
+
+describe("the record of waits", () => {
+  const RULES_OF_IT = "domain/wait-record.ts";
+  const ADAPTER = "adapters/wait-record.ts";
+  const FOLDER = "cli/wait-record-folder.ts";
+  const PROGRAM = "cli/process-acts.ts";
+
+  // Nothing of it is ever said: the script, which is not part of the program, is the one reader that prints.
+  test.each([RULES_OF_IT, ADAPTER, FOLDER, PROGRAM])("%s writes on no stream", (name) => {
+    expect(
+      withoutComments(sourceOf(name)).match(/console|process\.std(?:out|err)|\bsay\b/)?.[0],
+    ).toBeUndefined();
+  });
+
+  test("its folder, its append and its limits each have one home", () => {
+    expect(holding(/\bWAIT_RECORD_FOLDER\b/)).toEqual([FOLDER, RULES_OF_IT]);
+    expect(holding(/\bhomedir\b/)).not.toContain(ADAPTER);
+    expect(holding(/\bappendFileSync\b/)).toEqual([ADAPTER]);
+    for (const limit of [
+      "RECORD_VERSION",
+      "RECORD_DAYS",
+      "RECORD_FILE_BYTES",
+      "FLUSH_EVERY",
+      "WAIT_BOUNDS",
+    ]) {
+      expect([limit, holding(new RegExp(`\\b(?:const|let)\\s+${limit}\\b`))]).toEqual([
+        limit,
+        [RULES_OF_IT],
+      ]);
+    }
+  });
+
+  test("it never touches the queue, and its adapter does nothing when loaded", () => {
+    const queue = [
+      "adapters/database.ts",
+      "adapters/connections.ts",
+      "adapters/queue-store.ts",
+      "adapters/usage-store.ts",
+    ];
+    expect(queue.filter((name) => reached(ADAPTER).has(name))).toEqual([]);
+    expect(
+      sourceOf(ADAPTER).match(
+        /^\S[^\n]*\b(?:mkdir|appendFile|writeFile|readFile|readdir|rm|unlink|stat|exists|open)Sync\(/m,
+      )?.[0],
+    ).toBeUndefined();
+  });
+
+  test("the script holds no rule of its own: it reads through the domain", () => {
+    const script = "scripts/wait-record.ts";
+    const source = readFileSync(join(SRC, "..", script), "utf8");
+    const taken = importsIn(script, source);
+    expect(
+      taken.filter(
+        ({ specifier, path }) =>
+          !specifier.startsWith("node:") &&
+          !path?.startsWith("src/domain/") &&
+          path !== `src/${FOLDER}`,
+      ),
+    ).toEqual([]);
+    const rules = taken.find(({ path }) => path === `src/${RULES_OF_IT}`)?.clause ?? "";
+    for (const rule of ["decodeLine", "filesAsOf", "mergedByBudget", "quantileOf"]) {
+      expect([rule, new RegExp(`\\b${rule}\\b`).test(rules)]).toEqual([rule, true]);
+    }
+    expect(
+      files.filter(({ name }) =>
+        importsOf(name).some(({ specifier }) => specifier.includes("scripts/")),
+      ),
+    ).toEqual([]);
+  });
+
+  // One way in: the act sees its own outcome, `Acts` alone counts it and writes, and never at the cost of the work.
+  test("an act is counted and written each in one place", () => {
+    expect(holding(/\brecord\.add\(/)).toEqual(["domain/acts.ts"]);
+    expect(holding(/\bfunction quietly\b/)).toEqual(["domain/quietly.ts"]);
+    expect(holding(/process\.(?:on|once)\(\s*["']exit["'][^;]*\.flush\(/)).toEqual([PROGRAM]);
+  });
+
+  // What an act counts is what its attempts saw of the lock: no executor and no caller reads it off an error.
+  test("a refused lock is known by the act alone, and worded by its connection and one helper of the stores", () => {
+    expect(holding(/instanceof LockBusy\b/)).toEqual([
+      "adapters/connections.ts",
+      "adapters/no-answer.ts",
+      "domain/acts.ts",
+    ]);
+    expect(holding(/instanceof\b/).filter((name) => name === "app/while-busy.ts")).toEqual([]);
+  });
+
+  // The hook runs before every command of every agent, and `explain` only reads: they load nothing of the record.
+  test("what keeps no record never loads the adapter, which the program loads only when it records", () => {
+    for (const start of ["cli/hook.ts", "cli/refusal.ts", "cli/guard.ts", "cli/explain.ts"]) {
+      const loaded = reached(start, ({ form }) => form !== "dynamic");
+      expect([start, loaded.has(ADAPTER)]).toEqual([start, false]);
+    }
+    const takers = files.flatMap(({ name }) =>
+      importsOf(name)
+        .filter(({ path }) => path === ADAPTER)
+        .map(({ form }) => [name, form]),
+    );
+    expect(takers).toEqual([[PROGRAM, "dynamic"]]);
+  });
+});
+
+describe("the day", () => {
+  const NUMBER = String.raw`\d[\d_]*(?:e\d+)?`;
+  const PRODUCT = new RegExp(`(?<![\\w.])${NUMBER}(?:\\s*\\*\\s*${NUMBER})*`, "g");
+
+  const productOf = (product: string) =>
+    product.split("*").reduce((all, part) => all * Number(part.replaceAll("_", "")), 1);
+
+  /** Whether a code writes a number of days in numbers, as one literal or as a product of literals. */
+  const writesADay = (code: string) =>
+    [...code.matchAll(PRODUCT)].some(([product]) => {
+      const value = productOf(product);
+      return value > 0 && value % DAY === 0;
+    });
+
+  test("is seen in every way of writing it", () => {
+    for (const code of [
+      "86_400_000",
+      "86400000",
+      "864e5",
+      "24 * 3_600_000",
+      "const a = 60 * 60 * 24 * 1000;",
+      "7 * 24 * 3_600_000",
+    ]) {
+      expect([code, writesADay(code)]).toEqual([code, true]);
+    }
+    for (const code of ["3_600_000", "24 * 60 * 1000", "v186400000", "1.86400000"]) {
+      expect([code, writesADay(code)]).toEqual([code, false]);
+    }
+  });
+
+  test("is written in domain/day.ts only", () => {
+    expect(
+      files.filter(({ source }) => writesADay(withoutComments(source))).map(({ name }) => name),
+    ).toEqual(["domain/day.ts"]);
   });
 });

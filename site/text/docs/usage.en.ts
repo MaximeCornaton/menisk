@@ -74,7 +74,7 @@ export const usage: Doc = {
             {
               hue: "yellow",
               title: "One data folder",
-              text: "`~/.menisk/` holds the queue, the history, an index of your token usage and your rules. It is created when first used.",
+              text: "`~/.menisk/` holds the queue, the history, an index of your token usage, your rules, and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used.",
             },
             {
               hue: "green",

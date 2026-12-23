@@ -3,7 +3,7 @@ import { readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import { within } from "../adapters/within.ts";
-import type { Acts } from "../domain/acts.ts";
+import type { Acts, RecordedName } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import type { Capacity } from "../domain/machine.ts";
 import {
@@ -94,7 +94,7 @@ export interface Place {
 export interface Waiting {
   store: QueueStore;
   /** What makes the acts of this process: a poll, the pass that is kept. */
-  acts: Acts;
+  acts: Acts<RecordedName>;
   /** Settles when this process is asked to stop. */
   stopped: Promise<NodeJS.Signals>;
   say: (text: string) => void;

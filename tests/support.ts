@@ -30,6 +30,7 @@ import { isList, isObject } from "../src/domain/json.ts";
 import type { Strain } from "../src/domain/memory-watch.ts";
 import { present } from "../src/domain/present.ts";
 import { MINUTE } from "../src/domain/rule.ts";
+import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
 
 /** The pid and start of a `menisk run` that is gone: no process has them. */
 export const GONE_RUN = { pid: 2_147_483_000, born: "not any process" };
@@ -291,16 +292,19 @@ export function rulesOf(
 /**
  * The `Acts` of a test, built the way the program's are (`src/cli/process-acts.ts`) with the table of the program and
  * the real clock, unless the test gives its own: a short table goes to every store and every executor of the test,
- * so a wait is written in one place at runtime too. A test never shares one with another.
+ * so a wait is written in one place at runtime too. A test never shares one with another. It records nothing, unless
+ * the test gives its own record.
  */
 export function testActs({
   table = ACT_WAITS,
   clock: at = clock,
+  record = NO_RECORD,
 }: {
   table?: ActTable;
   clock?: ActClock;
-} = {}): Acts {
-  return new Acts({ table, clock: at });
+  record?: WaitRecord;
+} = {}): Acts<ActName> {
+  return new Acts({ table, clock: at, record });
 }
 
 /**
