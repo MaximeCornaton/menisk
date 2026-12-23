@@ -95,7 +95,8 @@ const LOST: Closing = { left: PassedThrough.signalled("SIGHUP"), keepPicture: fa
  * fact of the writer (`terminalStalled`) that the exit of the program acts on, for every ending alike.
  */
 export function showLive(picture: Picture, { every, suspend }: Options): Promise<LeftBy> {
-  const { stdin, stdout } = process;
+  const stdin = process.stdin;
+  const stdout = process.stdout;
   return new Promise((resolve, reject) => {
     let phase: Phase = "running";
     /** Moves to what follows `event`, and says whether it did: an event that does nothing here is ignored. */

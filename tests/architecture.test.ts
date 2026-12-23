@@ -293,24 +293,15 @@ describe("architecture", () => {
     }
   });
 
-  // The program ends in one module, `cli/end-with.ts`, which takes an `Exit` and gives its status to the system: nothing
-  // else names an exit place. What this does not see: a comment that holds the words (it counts), a `globalThis.process`
-  // held in a variable (`globalThis.process.exit(...)` itself is caught, since it contains `process.exit`), and the
-  // statuses nobody writes: the guard's own SIGKILL of its group (137, adapters/posix/guard.ts and sessions.ts), an
-  // uncaught rejection (1), a signal to a process with no handler (128 + n). A screen never exits the process: how it
-  // was left is a fact that `main.ts` acts on.
-  const EXIT_PLACES = [
-    /\bprocess\.(?:exit(?:Code)?|reallyExit|abort)\b/,
-    /\bprocess\s*(?:\?\.|\[)/,
-    // Anchored on the semicolon: `const { stdin, stdout } = process;` holds no exit name.
-    /\b(?:const|let|var)\s+\w+\s*=\s*process\s*;/,
-    /\{[^}]*\b(?:exit|exitCode|reallyExit|abort)\b[^}]*\}\s*=\s*process\s*;/,
-  ];
-  test.each(files)("$name has no exit place, unless it is cli/end-with.ts", ({ name, source }) => {
+  // The program ends in one module, `cli/end-with.ts`, which takes an `Exit` and gives its status to the system. The
+  // places that end it or set its status are refused by Biome (biome/no-loose-process.grit and no-exit-place.grit, over
+  // src), with every spelling of `process` but a direct `process.member` refused. What the plugins do not see, and
+  // this test does: a `process` imported (`node:process`). What neither sees: `globalThis` passed around and read
+  // from, a comment that holds the words, and the statuses nobody writes: the guard's own SIGKILL of its group (137,
+  // adapters/posix/guard.ts and sessions.ts), an uncaught rejection (1), a signal to a process with no handler
+  // (128 + n). A screen never exits the process: how it was left is a fact that `main.ts` acts on.
+  test.each(files)("$name imports no process module, unless it is cli/end-with.ts", ({ name }) => {
     if (name === "cli/end-with.ts") return;
-    expect(EXIT_PLACES.map((place) => source.match(place)?.[0])).toEqual(
-      EXIT_PLACES.map(() => undefined),
-    );
     expect(
       importsOf(name)
         .map(({ specifier }) => specifier)
@@ -398,11 +389,6 @@ describe("architecture", () => {
     expect(
       source.match(/\b(?:status|code|exitCode)\b\s*(?:[!=]==?|[<>]=?)\s*0\b/)?.[0],
     ).toBeUndefined();
-  });
-
-  // A status is made by a factory: a prototype object is an `Exit` or a `PassedThrough` for tsc, with no status.
-  test.each(files)("$name takes no prototype of Exit or PassedThrough", ({ source }) => {
-    expect(source.match(/\b(?:Exit|PassedThrough)\s*\.\s*prototype\b/)?.[0]).toBeUndefined();
   });
 
   // That the terminal stopped taking output is a fact of the writer: the screen reads it to leave the modes alone,

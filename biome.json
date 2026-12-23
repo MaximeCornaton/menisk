@@ -14,6 +14,15 @@
   "overrides": [
     { "includes": ["**", "!src/domain/json.ts"], "plugins": ["./biome/no-untyped-json.grit"] },
     {
+      "includes": ["src/**"],
+      "plugins": [
+        "./biome/no-loose-process.grit",
+        "./biome/no-exit-prototype.grit",
+        "./biome/no-escaped-identifier.grit"
+      ]
+    },
+    { "includes": ["src/**", "!src/cli/end-with.ts"], "plugins": ["./biome/no-exit-place.grit"] },
+    {
       "includes": ["site/**", "!site/text/docs/**"],
       "plugins": ["./biome/no-measure-literal.grit", "./biome/no-font-size.grit"]
     },

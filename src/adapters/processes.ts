@@ -25,7 +25,7 @@ export function processes(): Process[] {
 
 /** Every process that lives, with its program. */
 export function namedProcesses(): NamedProcess[] {
-  return processes().map((process) => ({ ...process, path: system.pathOf(process.pid) }));
+  return processes().map((live) => ({ ...live, path: system.pathOf(live.pid) }));
 }
 
 /** When each of these processes started; one that has ended has no entry. */
