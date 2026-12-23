@@ -15,9 +15,9 @@ import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts"
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
 import { PATIENCE } from "../domain/end-of-place.ts";
-import { measured, outcomeOf } from "../domain/history.ts";
+import { measured, outcomeOf, teaches } from "../domain/history.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
-import { isRefused, type Rule } from "../domain/rule.ts";
+import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import { exitCodeOf } from "../domain/signals.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { knownCommand } from "./known-command.ts";
@@ -26,9 +26,11 @@ import { type Supervised, supervise } from "./supervise.ts";
 import { type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
 import { whileBusy } from "./while-busy.ts";
 
-/** The exit codes a shell gives for a refused command, a time limit and a stop. */
+/** The exit codes a shell gives for a refused command, a time limit, a command that ran away and a stop. */
 const REFUSED = 2;
 const TOO_LONG = 124;
+/** What a shell says of a command killed, which is what the system does to one that is out of memory. */
+const RUNAWAY = exitCodeOf("SIGKILL");
 const STOPPED = exitCodeOf("SIGTERM");
 /** A command that nobody saw end: a failure, which says why. */
 const LOST = 1;
@@ -52,8 +54,11 @@ export interface JobRequest {
 
 export interface Queue extends Waiting {
   rules: readonly Rule[];
-  /** A time limit, in the units of whoever reads it. */
-  minutes: (minutes: number) => string;
+  /** The figures of a line, in the units of whoever reads it. */
+  units: {
+    minutes: (minutes: number) => string;
+    size: (gb: number) => string;
+  };
 }
 
 /** Runs a command when the machine has room for it, and gives its exit code. */
@@ -125,20 +130,12 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const told = running.said?.();
   if (told) say(told);
   const ended = clock.now();
-  const peak = measured(result.peak);
   await record(say, async () => {
-    const passed = hasPassed(result);
     // Files changed during the wait or the run: the pass says nothing of what was asked.
-    const proven = passed && content && (await readContent())?.key === content.key;
-    await whileBusy(() =>
-      store.transaction(() => {
-        if (id !== undefined) store.remove(id);
-        // Stopped on request, or lost from sight, a job has not shown what it needs.
-        if (teaches(result) && peak !== null) store.saveRun(task, { peak, passed });
-        if (proven) store.savePass(content.key, clock.now().wall);
-        if (content && hasFailed(result)) store.forgetPass(content.key);
-      }),
-    );
+    const proven =
+      hasPassed(result) && content !== undefined && (await readContent())?.key === content.key;
+    const pass = content && { key: content.key, proven };
+    await whileBusy(() => settle(store, { id, task, result, pass }));
   });
   if (turn.outcome === "started") {
     remember(store, remembered(job, turn, result, ended), say);
@@ -230,16 +227,31 @@ async function hold(
   return true;
 }
 
-function statusOf(result: Supervised, queue: Queue, minutes: number, line: string): number {
-  const { say } = queue;
-  if (result.end === "exited") return result.exitCode;
-  if (result.end === "stopped") return STOPPED;
-  if (result.end === "unwatched") {
-    say(`the guard of its container ended without a report, so the command was stopped: ${line}`);
-    return LOST;
+/** What the caller is told of a command that ended, and its exit code. Every end has its line or its silence. */
+export function statusOf(
+  result: Supervised,
+  queue: Pick<Queue, "say" | "units">,
+  minutes: number,
+  line: string,
+): number {
+  const { say, units } = queue;
+  switch (result.end) {
+    case "exited":
+      return result.exitCode;
+    case "stopped":
+      return STOPPED;
+    case "unwatched":
+      say(`the guard of its container ended without a report, so the command was stopped: ${line}`);
+      return LOST;
+    case "too long":
+      say(`stopped after ${units.minutes(minutes)} (--timeout allows more): ${line}`);
+      return TOO_LONG;
+    case "runaway":
+      say(
+        `stopped after ${units.minutes(result.span / MINUTE)} above ${units.size(result.limit)} with the memory under pressure (peak ${units.size(result.peak)}): it leaks or loops, run it again once that is fixed: ${line}`,
+      );
+      return RUNAWAY;
   }
-  say(`stopped after ${queue.minutes(minutes)} (--timeout allows more): ${line}`);
-  return TOO_LONG;
 }
 
 export function remembered(
@@ -270,7 +282,29 @@ async function record(say: Queue["say"], work: () => void | Promise<void>): Prom
   }
 }
 
-/** A job that ended by itself, or at its limit, shows what it needs. */
-const teaches = (result: Supervised) => result.end === "exited" || result.end === "too long";
 const hasPassed = (result: Supervised) => result.end === "exited" && result.exitCode === 0;
 const hasFailed = (result: Supervised) => result.end === "exited" && result.exitCode !== 0;
+
+/** What a finished run leaves in the queue. */
+interface Settled {
+  /** The place it held, none for a job inside another. */
+  id: number | undefined;
+  task: string;
+  result: Supervised;
+  /** What a pass of it would prove, undefined when a pass is not kept; `proven` when it passed on the files of its start. */
+  pass: { key: string; proven: boolean } | undefined;
+}
+
+/**
+ * In one transaction, the place is given back and what the run showed is kept: what it needs (only a run that shows
+ * it, `teaches`: a runaway or a stop does not), and the pass of its content.
+ */
+export function settle(store: QueueStore, { id, task, result, pass }: Settled): void {
+  const peak = measured(result.peak);
+  store.transaction(() => {
+    if (id !== undefined) store.remove(id);
+    if (teaches(result) && peak !== null) store.saveRun(task, { peak, passed: hasPassed(result) });
+    if (pass?.proven) store.savePass(pass.key, clock.now().wall);
+    if (pass && hasFailed(result)) store.forgetPass(pass.key);
+  });
+}

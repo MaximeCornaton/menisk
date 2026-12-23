@@ -1,17 +1,11 @@
 import { type Clock, clock } from "../adapters/clock.ts";
 import { within } from "../adapters/within.ts";
 import type { Running } from "../domain/container.ts";
+import type { End } from "../domain/end.ts";
 import { forwardedBefore, PATIENCE } from "../domain/end-of-place.ts";
 import { MINUTE } from "../domain/rule.ts";
 
 const SAMPLE = 250;
-
-type End =
-  | { end: "exited"; exitCode: number }
-  | { end: "too long" }
-  | { end: "stopped" }
-  // Its container lost the process that told its end: the command was stopped, not seen to end.
-  | { end: "unwatched" };
 
 export type Supervised = End & {
   /** The most memory all of it used, in GB; 0 when it ended before a measure. */
