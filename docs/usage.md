@@ -193,16 +193,35 @@ Nothing is run. If the estimate looks wrong, write a rule (next section).
 
 `--days` goes up to 7. The Memory line tells you whether the estimates were right. The times are awake time: the sleep of the machine is not in them. A row written by an older version, or on a machine that cannot read its awake time, is in the times with its calendar time, and a note under the report says how many such rows there are (`older` in `menisk history --json`). Every unrounded figure, and the largest peaks, are in `menisk history --json`.
 
-What the queue keeps of a command, and shows (`menisk status`, `menisk history`), hides what looks like a secret. It hides:
+What the queue keeps of a command, and shows (`menisk status`, `menisk history`), hides what looks like a secret. A secret is the value of a name: the line is read once, word after word and inside each word, as a name, what gives it a value, and the value.
 
-- the value of a variable whose name is in capitals or says a secret (`TOKEN=...`, `MyToken=...`, `api_key=...`: `token`, `secret`, `password`, `passphrase`, `pwd`, `api key`, `private key`, `access key`, `auth` (but not `author`), `credential`, in any case), also behind `env`, in a word `env -S` splits, after an `=` as in `--env=KEY=...` and in a query as in `?token=...`; every variable that an `env` line Menisk can read gives a command is hidden, whatever its name;
-- the value of a long option whose name says a secret (`--token`, `--password`, `--api-key`, `--secret`, `--auth...`), after an `=` or as the next word;
-- the value of a header whose name says a secret (`Authorization:`, `Proxy-Authorization:`, `X-Api-Key:`, `X-Auth-Token:`, `Private-Token:`): after `Bearer`, `Basic` or `Token`, or else the whole of it. A header is told from a word with a colon (`auth:test`) by how it is written: with a capital in its name, or in lowercase with a hyphen and a space after the colon; `authorization:` however it is written;
-- the user and password of an address (`https://user:password@host`, in any case, up to the last `@` before the host).
+A name is hidden when:
 
-The same is hidden inside a shell line (`sh -c '...'`). Each value is replaced by `#` and 12 hexadecimal digits, which tell equal values apart and give nothing back. The digits are an HMAC-SHA-256 keyed by `~/.menisk/digest.key`, a file of 32 random bytes that Menisk makes the first time a line holds such a value (mode 0600, in a folder of mode 0700); a file of any other length, or one that cannot be read, is an error that says what to do, not a key to replace. Copying `queue.db` alone shows which values are equal and nothing that can be guessed from it. A line written before this version is shown as it was kept.
+- it says a secret, in any case, wherever it stands in the name: `token`, `secret`, `password`, `passwd`, `passphrase`, `pwd`, `credential`, `auth` (but not `author`), `api key`, `private key`, `access key` (written together or with `-`, `_` or `.`), and `pass` when it is a whole part of the name (`--pass`, `DB_PASS`);
+- it is all capitals and given with `=` (`NODE_ENV=...`);
+- an `env` line that Menisk can read gives it to a command with `=`, whatever it is called.
 
-Everything else stays in clear: a bare argument (`mysql fake`), a short option such as `-p`, a secret whose name does not say so (`build=...`), a header written like a word with a colon (`x-api-key:...` without the space, `apikey: ...`), and the rest of a value that holds a space, when the option or the variable and its value are one word or stand in a shell line (`--password='a b'` keeps `b`). Menisk cannot tell these from a file name or a number. To keep a secret out of the history, give it to the command in a variable or an option whose name says what it is.
+Its value is what follows:
+
+- `=` or `+=`: `TOKEN=...`, `--env=API_KEY=...`, `?api-key=...`, `#access_token=...`, `:_authToken=...`, `a=b,auth.password=...`, `-Dpassword=...`, `-eTOKEN=...`, `token = "..."`;
+- a colon, after a header or a field: `Authorization:` however it is written, a name with a capital (`X-Api-Key:...`), a name in quotes (`"password":...`), or any name with a space or a quote after the colon (`x-auth-token: ...`). The whole of the rest is hidden, `Bearer` included;
+- a space or the next argument, after an option: `--token ...`, `--private-key "..."`;
+- in an address, the user and password (`https://user:password@host`, in any case, up to the last `@` before the host).
+
+The same is hidden inside a shell line (`sh -c '...'`). In doubt more is hidden than the secret: the message of `git commit -m "auth: ..."` is, and `--max-tokens 5` is told apart from `--max-tokens 6` by its digits. Too much hidden is harmless; too little is not. Each value is replaced by `#` and 12 hexadecimal digits, which tell equal values apart and give nothing back. The digits are an HMAC-SHA-256 keyed by `~/.menisk/digest.key`, a file of 32 random bytes that `menisk run` makes the first time a line holds such a value (mode 0600, in a folder of mode 0700). A file of any other length, or one that cannot be read, is an error that says what to do, not a key to replace: `menisk run` and `menisk explain` stop on it, and the hook judges a command that holds a secret without its history, and says so. The hook and `explain` never make the key: without one, a fixed word stands for every value. Where the key cannot be made, `menisk run` runs the command beside the queue. Copying `queue.db` alone shows which values are equal and nothing that can be guessed from it. A line written before this version is shown as it was kept.
+
+Everything else stays in clear, among it:
+
+- a bare argument (`mysql fake`) and a short option (`-p fake`);
+- a name that says nothing: `build=...`, `--user u:p`, `--proxy-user u:p`, `-passin pass:...`, `AccountKey=...`, `sig=...`;
+- a lowercase name with a colon and no space (`x-api-key:...`);
+- a name and its value written as two arguments when the name is not an option, as two fields (`name` and `value`), in a list, or as a tag, and `'password' => ...`;
+- a space before a colon (`"password" : "..."`), and a name in brackets (`env['API_KEY']=...`);
+- a value after an option that starts with `--` and a letter;
+- inside a shell line, the rest of a value after a space, unless quotes stand around the value or right before its name, and what is joined after the quote that closes them (`'TOKEN=a'\''b'`);
+- an address whose password holds an unescaped `/`, `?`, `#` or quote.
+
+To keep a secret out of the history, give it to the command in a variable or an option whose name says what it is.
 
 ### Follow your tokens
 

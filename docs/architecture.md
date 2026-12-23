@@ -79,27 +79,36 @@ A command goes through six steps. The rest of this section is the detail of each
   rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
   would book the light ones large. `menisk explain` says "measured on commands like it". The hook uses the same
   estimate (`estimate` is the one function, with `Past`, what `QueueStore.past` and `readRuns` give).
-- What looks like a secret is hidden before a store sees it, by one entry and one rule; what does not look like one is
-  kept as it is. `hideLine` in `src/domain/redaction.ts` takes the `NormalLine` and hides, in its `raw` words, its
-  `words` and its `assignments`: every variable a wrapper gave the command (found by the line, so one inside the word of
-  `env -S` is hidden too), the value of a `NAME=` in capitals or whose name says a secret, of a long option whose name says
-  one, of a header whose name says one (told from a word with a colon by how HTTP writes a name), and the user and password of an address, in a word and in a shell line
-  (`sh -c '...'`). The key of a job (`taskOf`) and the line the history and the status show (`displayOf`) are both made of
-  what it returns, never of the raw words, so neither decides alone what is a secret. They are the branded types `Task`
-  and `ShownLine` (`src/domain/task.ts`), the only ones `QueueStore.add`, `saveRun` and `remember` accept. Each shape of
-  text (`SHAPES`) finds its secrets on its own, what they find is merged where it overlaps and then replaced, so their
-  order says nothing and no part of a secret is left beside another; every scan reads forward, so a long word costs its
-  length. What stays in clear is named once, in `docs/usage.md`. What
-  replaces a value is a `Digest` (a port in `src/domain/digest.ts`): 12 hex digits of an HMAC-SHA-256 keyed by
-  `~/.menisk/digest.key` (`digestAt` in `src/adapters/hash.ts`, built only in `src/cli/machine-digest.ts` for `run`,
-  `explain` and the hook, so `app/` and `domain/` never import it), asked for only when there is a value to hide and once
-  for each value: a line with nothing to hide reads no key. The key has 32 bytes, mode 0600 in a folder of mode 0700, is
-  made on the first digest asked for and not before, by the helper `writePrivateOnce` that `hook-file.ts` also writes
-  through: a file linked into place or not at all, so processes that start together read one key. A key of another length,
-  or one that cannot be read or made, is a `KeyError` whose message names the file and what to do: `menisk run` stops with
-  it, and the hook judges the line as if it had never run, and says so in its reason, never letting it pass unjudged.
-  `tests/cli/redaction-agreement.test.ts` runs the real `run`, `hook` and `explain` on one home and checks that all three
-  name one task, that the pass row keys it, and what a damaged key does.
+- What looks like a secret is hidden before a store sees it, by one facade and one reader; what does not look like one
+  is kept as it is. `hideLine` in `src/domain/redaction.ts` takes the `NormalLine` and returns a `HiddenLine`: the words
+  of the line with each value replaced, and `raw`, `words` and `assignments` read again from them by `NormalLine.of`. A
+  variable a wrapper gave the command is a value whatever it is called. The reader, `replaceSecrets` in
+  `src/domain/secret-reader.ts`, reads the words joined end to end as a name, a separator and a value: one table of
+  separators (`SEPARATORS`), one function for where a value ends, and it keeps one thing, the end of the current word
+  (no quote is tracked). Which names are hidden is in `src/domain/secret-name.ts` and nowhere else. Where a word is the
+  text of a shell is told beside the shells and the wrappers (`textsForShell` in `command-line.ts`, `splitTexts` in
+  `wrappers.ts`). The hidden line decides nothing: the rule, `isDirect`, the span of the job and the kept pass read the
+  line as written, and only the key of the job (`taskOf`) and the line the history and the status show (`displayOf`)
+  are made of the hidden one, never of the raw words. They are the branded types `Task` and `ShownLine`
+  (`src/domain/task.ts`), the only ones `QueueStore.add`, `saveRun` and `remember` accept. What stays in clear is named
+  once, in `docs/usage.md`; `tests/secret-forms.ts` is the one list of hidden and clear forms, read by the unit test
+  and by the end to end test through the real program.
+- The reader reads forward, so a line costs its length, and `tests/domain/redaction.test.ts` bounds the ratio between
+  a line and one four times as long, for each kind of value and for many variables. What replaces a value is a `Digest`
+  (a port in `src/domain/digest.ts`): 12 hex digits of an HMAC-SHA-256 keyed by `~/.menisk/digest.key`, asked for only
+  when there is a value to hide and once for each value, so a line with nothing to hide reads no key. `app/` and
+  `domain/` never import the adapter: `src/cli/machine-digest.ts` builds the two factories of `src/adapters/hash.ts`.
+  `digestAt`, for `run`, makes the key when there is none (32 bytes, mode 0600 in a folder of mode 0700, through
+  `writePrivateOnce`, which `hook-file.ts` also writes through: a file linked into place or not at all, so processes
+  that start together read one key). A key that cannot be made is a queue that cannot be used (`Unsupported`): the
+  command runs beside the queue. `readingDigestAt`, for the hook and `explain`, never makes it: without a key a fixed
+  word that is not hexadecimal stands in for every value. A key of another length, or one that cannot be read, is a
+  `KeyError` whose message names the file and what to do: `menisk run` and `menisk explain` stop with it; the hook puts
+  the stand-in, so only a command that holds a secret is judged without its history, and says so in its reason.
+- `menisk run` judges a line in two steps (`src/app/known-command.ts`): `judgedCommand` finds the rule, the place and
+  the checks and needs no key, so a refusal comes before any key is read; `namedCommand` then makes the task and the
+  shown line. `tests/cli/redaction-agreement.test.ts` runs the real `run`, `hook` and `explain` on one home and checks
+  that all three name one task, that the pass row keys it, and what a damaged key does.
 - What only looks at the queue (the hook with its refusal, and `menisk explain`) reads the past runs through one
   function, `pastRuns` in `src/cli/past-runs.ts`: it is read on a read connection, which makes nothing. How long it
   waits for a writer is the act's, in `ACT_WAITS` (50 ms for the hook, 5 s for `explain`), and past that the queue is busy, in a sentence. A `QueueStore` is for what decides or writes, and `tests/architecture.test.ts` checks that
