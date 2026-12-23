@@ -1,5 +1,6 @@
 import { duration, isMeasured, type Span } from "./awake.ts";
 import type { End } from "./end.ts";
+import { succeeded } from "./exit-codes.ts";
 import { LANES, type Lane } from "./queue.ts";
 
 /** Milliseconds a finished job is remembered: enough to compare the days of a week. */
@@ -60,7 +61,7 @@ const ENDED_AS: Record<Exclude<End["end"], "exited">, Outcome> = {
 };
 
 export function outcomeOf(result: End): Outcome {
-  if (result.end === "exited") return result.exitCode === 0 ? "passed" : "failed";
+  if (result.end === "exited") return succeeded(result.status.status) ? "passed" : "failed";
   return ENDED_AS[result.end];
 }
 

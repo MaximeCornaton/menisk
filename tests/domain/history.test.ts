@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Span } from "../../src/domain/awake.ts";
 import type { End } from "../../src/domain/end.ts";
+import { PassedThrough } from "../../src/domain/exits.ts";
 import {
   countsSleep,
   type Finished,
@@ -28,8 +29,8 @@ const job = (given: Partial<Finished> = {}): Finished => ({
 });
 
 test.each([
-  [{ end: "exited", exitCode: 0 }, "passed"],
-  [{ end: "exited", exitCode: 3 }, "failed"],
+  [{ end: "exited", status: PassedThrough.exited(0) }, "passed"],
+  [{ end: "exited", status: PassedThrough.exited(3) }, "failed"],
   [{ end: "too long" }, "time limit"],
   [{ end: "stopped" }, "stopped"],
   [{ end: "unwatched" }, "stopped"],
@@ -40,7 +41,7 @@ test.each([
 
 /** One end of every kind: a kind that is not listed here does not compile. */
 const EVERY_END: Record<End["end"], End> = {
-  exited: { end: "exited", exitCode: 0 },
+  exited: { end: "exited", status: PassedThrough.exited(0) },
   "too long": { end: "too long" },
   stopped: { end: "stopped" },
   unwatched: { end: "unwatched" },

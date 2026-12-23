@@ -1,0 +1,19 @@
+language js(typescript)
+
+// A status is made by a factory: a prototype object of `Exit` or `PassedThrough` is one for tsc, and carries no status.
+// Refused: `Exit.prototype`, `Exit?.prototype`, `Exit["prototype"]`, and a `prototype` taken out of any object by
+// destructuring. Its threat model, and the spellings it does not try to stop, is written once: tests/exit-rules.test.ts.
+or {
+  JsStaticMemberExpression(object=or {
+    `Exit`,
+    `PassedThrough`
+  }, member=`prototype`),
+  JsComputedMemberExpression(object=or {
+    `Exit`,
+    `PassedThrough`
+  }, member=`"prototype"`),
+  JsObjectBindingPatternShorthandProperty(identifier=`prototype`),
+  JsObjectBindingPatternProperty(member=`prototype`)
+} as $reading where {
+  register_diagnostic(span=$reading, message="A status is made by a factory of Exit or PassedThrough: never by their prototype.", severity="error")
+}

@@ -1,3 +1,5 @@
+import type { PassedThrough } from "./exits.ts";
+
 /** What a runaway shows of itself, for the line that says why it was stopped. */
 export interface Runaway {
   /** GB it stayed above: the share of the memory at which the machine kills. */
@@ -8,7 +10,7 @@ export interface Runaway {
 
 /** How a command ended: the one home of the kinds of end. Every mapping over them is exhaustive. */
 export type End =
-  | { end: "exited"; exitCode: number }
+  | { end: "exited"; status: PassedThrough }
   | { end: "too long" }
   | { end: "stopped" }
   // Its container lost the process that told its end: the command was stopped, not seen to end.

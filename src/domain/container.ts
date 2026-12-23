@@ -1,3 +1,4 @@
+import type { GuardEnding, PassedThrough } from "./exits.ts";
 import type { ProcessIdentity } from "./processes.ts";
 import type { Environment } from "./workers.ts";
 
@@ -29,7 +30,7 @@ export interface Running {
    * Its status once it ended. Undefined when nobody can tell how it ended: the guard of its container
    * went without a report, which is not an end.
    */
-  exited: Promise<number | undefined>;
+  exited: Promise<PassedThrough | undefined>;
   /** GB that all of it needs now. Throws `NoAnswer` when the system does not tell. */
   measure(): number;
   /**
@@ -93,5 +94,5 @@ export interface Containers {
    * The body of the process that `start` runs behind the command, for a system whose containers need one
    * (a session needs a leader that outlives the wrapper). Gives its exit status.
    */
-  guard?(protocol: number, command: readonly string[]): Promise<number>;
+  guard?(protocol: number, command: readonly string[]): Promise<GuardEnding>;
 }

@@ -1,0 +1,23 @@
+language js(typescript)
+
+// A program ends in one module, cli/end-with.ts, which gives the system the status of an `Exit`. Nowhere else is a
+// member of `process` that ends the program or sets its status read or written: `exit`, `exitCode`, `reallyExit`,
+// `abort`. That `process` is only ever the object of a direct member access is the rule of no-loose-process.grit;
+// together they refuse the honest ways to reach these members.
+// Its threat model, and what it does not try to stop, is written once: tests/exit-rules.test.ts.
+or {
+  JsStaticMemberExpression(object=`process`, member=or {
+    `exit`,
+    `exitCode`,
+    `reallyExit`,
+    `abort`
+  }),
+  JsStaticMemberAssignment(object=`process`, member=or {
+    `exit`,
+    `exitCode`,
+    `reallyExit`,
+    `abort`
+  })
+} as $place where {
+  register_diagnostic(span=$place, message="Only cli/end-with.ts ends the program or sets its status: give an Exit to endWith or setExitStatus.", severity="error")
+}

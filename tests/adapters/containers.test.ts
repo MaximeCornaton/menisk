@@ -143,7 +143,7 @@ describe("a container", () => {
     const one = await containers.start(["/nonexistent/program"], process.env);
     started.push(one);
     one.release();
-    expect(await one.exited).toBe(127);
+    expect((await one.exited)?.status).toBe(127);
     expect(one.said?.()).toMatch(/\S/);
   });
 
@@ -156,7 +156,7 @@ describe("a container", () => {
 
   test("tells its status once its guard reports it, and says nothing for a guard killed alone", async () => {
     const done = await run("exit 7");
-    expect(await done.exited).toBe(7);
+    expect((await done.exited)?.status).toBe(7);
 
     const out = file("watched");
     const one = await run(`echo $$ >> ${out}; exec sleep 60`);

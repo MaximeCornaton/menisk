@@ -14,7 +14,8 @@ import {
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
-import { EXIT_CODES } from "../domain/exit-codes.ts";
+import { succeeded } from "../domain/exit-codes.ts";
+import type { RunEnding } from "../domain/exits.ts";
 import { measured, outcomeOf, teaches } from "../domain/history.ts";
 import { type MemoryWatch, memoryWatch } from "../domain/memory-watch.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
@@ -60,8 +61,8 @@ export interface Queue extends Waiting {
   };
 }
 
-/** Runs a command when the machine has room for it, and gives its exit code. */
-export async function runJob(request: JobRequest, queue: Queue): Promise<number> {
+/** Runs a command when the machine has room for it, and gives how it ended. */
+export async function runJob(request: JobRequest, queue: Queue): Promise<RunEnding> {
   const { command, env } = request;
   const { store, stopped, say } = queue;
   // Before anything is started, `knownCommand` included: some systems must join the job's container first.
@@ -69,7 +70,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const { rule, task, checks } = await knownCommand(command, request.folder, queue.rules);
   if (isRefused(rule, request.allowRefused)) {
     say(`refused, ${rule.why}`);
-    return EXIT_CODES.forThePerson;
+    return "forThePerson";
   }
 
   const readContent = contentReader(task, checks);
@@ -113,10 +114,10 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     });
     return exitOf(result, queue, job.timeout, line);
   }
-  if (turn.outcome === "stopped") return EXIT_CODES.stopped;
+  if (turn.outcome === "stopped") return "stopped";
   if (turn.outcome === "passed") {
     say(`already passed on this content (${turn.content.name}), not run again (--fresh runs it)`);
-    return EXIT_CODES.passed;
+    return "passed";
   }
   const id = turn.outcome === "started" ? turn.id : undefined;
   // What the turn is about: the files it arrived with, or that it read again before a pass answered.
@@ -137,7 +138,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     say,
     watch,
   });
-  if (result === undefined) return EXIT_CODES.catchAll;
+  if (result === undefined) return "catchAll";
   const ended = clock.now();
   await record(say, async () => {
     // Files changed during the wait or the run: the pass says nothing of what was asked.
@@ -258,30 +259,30 @@ async function hold(
   return true;
 }
 
-/** What the caller is told of a command that ended, and its exit code. Every end has its line or its silence. */
+/** What the caller is told of a command that ended, and how it ends. Every end has its line or its silence. */
 export function exitOf(
   result: Supervised,
   queue: Pick<Queue, "say" | "units">,
   minutes: number,
   line: string,
-): number {
+): RunEnding {
   const { say, units } = queue;
   switch (result.end) {
     case "exited":
-      return result.exitCode;
+      return result.status;
     case "stopped":
-      return EXIT_CODES.stopped;
+      return "stopped";
     case "unwatched":
       say(`the guard of its container ended without a report, so the command was stopped: ${line}`);
-      return EXIT_CODES.catchAll;
+      return "catchAll";
     case "too long":
       say(`stopped after ${units.minutes(minutes)} (--timeout allows more): ${line}`);
-      return EXIT_CODES.tooLong;
+      return "tooLong";
     case "runaway":
       say(
         `stopped after ${units.minutes(result.span / MINUTE)} above ${units.size(result.threshold)} with the memory under pressure (peak ${units.size(result.peak)}): it leaks or loops, run it again once that is fixed: ${line}`,
       );
-      return EXIT_CODES.runaway;
+      return "runaway";
   }
 }
 
@@ -314,8 +315,10 @@ async function record(say: Queue["say"], work: () => void | Promise<void>): Prom
   }
 }
 
-const hasPassed = (result: Supervised) => result.end === "exited" && result.exitCode === 0;
-const hasFailed = (result: Supervised) => result.end === "exited" && result.exitCode !== 0;
+const hasPassed = (result: Supervised) =>
+  result.end === "exited" && succeeded(result.status.status);
+const hasFailed = (result: Supervised) =>
+  result.end === "exited" && !succeeded(result.status.status);
 
 /** What a finished run leaves in the queue. */
 interface Settled {
