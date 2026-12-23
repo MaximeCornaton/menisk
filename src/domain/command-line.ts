@@ -4,6 +4,8 @@ import { type Span, splitTexts, wrapperOf } from "./wrappers.ts";
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
 /** `-c`, `-lc`: the option of a shell that takes the text it runs, in the next word. */
 const RUNS_TEXT = /^-[A-Za-z]*c$/;
+/** More wrappers than any line nests: past them the line is one that cannot be placed, and reading it costs its length. */
+export const DEEPEST_WRAPPERS = 16;
 /** Checkers, test runners, and the runners of the scripts a repository declares. */
 const DIRECT = new Set([
   ...["tsc", "tsgo", "eslint", "oxlint", "biome", "jest", "vitest", "playwright"],
@@ -31,13 +33,13 @@ export class NormalLine {
     readonly span: Span | undefined,
   ) {}
 
-  /** Applies the wrappers again and again until none can place its command. */
+  /** Applies the wrappers, `DEEPEST_WRAPPERS` at most, until none can place its command. */
   static of(raw: readonly string[]): NormalLine {
     let words = raw;
     let assignments: readonly string[] = [];
     let span: Span | undefined = { from: 1, to: raw.length };
-    for (;;) {
-      const inner = wrapperOf(words)?.(words);
+    for (let depth = 0; ; depth++) {
+      const inner = depth < DEEPEST_WRAPPERS ? wrapperOf(words)?.(words) : undefined;
       if (!inner) return new NormalLine(raw, words, assignments, span);
       assignments = [...assignments, ...inner.assignments];
       span = span &&

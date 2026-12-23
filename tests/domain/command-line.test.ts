@@ -133,6 +133,14 @@ describe("the normal form of a line", () => {
     expect(read.raw).toEqual(typeof line === "string" ? line.split(" ") : line);
   });
 
+  // Past `DEEPEST_WRAPPERS` of them the line is one that cannot be placed, so that reading it costs its length.
+  test.each([
+    [16, "tsc"],
+    [17, "nice tsc"],
+  ])("%i wrappers leave %s", (count, command) => {
+    expect(lineOf(`${"nice ".repeat(count)}tsc`).words.join(" ")).toBe(command);
+  });
+
   // A wrapper that cannot place its command leaves the line as it was written, so it is judged as written.
   test.each([
     "nice",
