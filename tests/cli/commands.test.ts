@@ -22,6 +22,21 @@ beforeEach(() => {
 });
 afterEach(() => machine.stop());
 
+describe("an entry cannot be made another", () => {
+  // The class is not exported, so a built entry is the way to its constructor: reflection is fine in a test.
+  const built = COMMANDS.run;
+  if (built === undefined) throw new Error("run is a command of the registry");
+
+  test("an entry is frozen", () => {
+    expect(() => Object.assign(built, { escapes: Exit.hook })).toThrow(TypeError);
+  });
+
+  test("the class is frozen: its makers cannot be swapped", () => {
+    expect(Object.isFrozen(built.constructor)).toBe(true);
+    expect(() => Object.assign(built.constructor, { making: {} })).toThrow(TypeError);
+  });
+});
+
 describe("how an error that escapes a command ends", () => {
   // main ends an escaped error with the escapes of the entry that ran: the hook speaks its protocol, the guard its own.
   test.each([
