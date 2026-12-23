@@ -61,12 +61,19 @@ describe("what is hidden of a command line", () => {
     ["a colon that ends the argument", ["x", "password:", "fake"], "x password: #d1"],
     ["a variable glued to an option", ["cmake", "-DFOO=fake"], "cmake -DFOO=#d1"],
     ["a variable up to a blank", ["sh", "-c", "A=fake b"], "sh -c A=#d1 b"],
+    ["a variable glued to an option of a digit", ["tool", "-4CONN=fake"], "tool -4CONN=#d1"],
+    ["a user part and a value that touch", ["curl", "https://Token:@host"], "curl https://#d1"],
     [
       "a variable in a script, before a command",
       ["bash", "-c", "CI=1 npx tsc"],
       "bash -c CI=#d1 npx tsc",
     ],
     ["a variable that gives another", ["tool", "A=B=fake c"], "tool A=#d1 c"],
+    [
+      "a name env gives a value of two lines, given again in a script",
+      ["env", "conn=one\nfake", "sh", "-c", "conn=fake x"],
+      "env conn=#d1 sh -c conn=#d2 x",
+    ],
     [
       "a user part before a secret",
       ["sh", "-c", "u https://u:fake-a@h token=fake-b"],
@@ -127,6 +134,7 @@ describe("what is hidden of a command line", () => {
     ["a short option", ["mysql", "-p", "fake-abc"]],
     ["a script named after a secret", ["npm", "run", "auth:test"]],
     ["a script of tokens", ["pnpm", "tokens:build", "secret:scan"]],
+    ["a script with authorization before its end", ["npm", "run", "authorization.test:unit"]],
     ["a script with a hyphen in its name", ["npm", "run", "auth-server:start"]],
     ["an image with a hyphen in its name", ["docker", "run", "my-auth-proxy:latest"]],
     ["an address of a host and a port", ["curl", "auth-host:8080"]],
