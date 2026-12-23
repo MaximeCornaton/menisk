@@ -176,29 +176,35 @@ describe("a job that arrives behind others that have not asked yet", () => {
   });
 });
 
-test("a waiter whose row is not among the waiting ones says so and asks again", async () => {
+test("a waiter whose row is not among the waiting ones says so, and is not taken for one that waits", async () => {
+  /** Reads the queue right once, then loses the row of the waiter for one reading. */
   class LosesItsRow extends QueueStore {
+    #reads = 0;
     override waiting(): ReturnType<QueueStore["waiting"]> {
-      return [];
+      this.#reads += 1;
+      return this.#reads === 2 ? [] : super.waiting();
     }
   }
+  const store = new LosesItsRow(":memory:");
+  // Something runs that takes the lane, so the waiter waits.
+  store.transaction(() => store.start(store.add(job({ defaultCost: 1000 })), 1000, clock.now()));
   const said: string[] = [];
   const stopped = Promise.withResolvers<NodeJS.Signals>();
-  const store = new LosesItsRow(":memory:");
   const turn = await waitForTurn(
-    { job: job(), parent: undefined, fresh: false },
+    { job: job({ defaultCost: 1000 }), parent: undefined, fresh: false },
     {
       store,
       stopped: stopped.promise,
       say: (text) => {
         said.push(text);
-        stopped.resolve("SIGTERM");
+        if (said.length === 2) stopped.resolve("SIGTERM");
       },
       describe: words,
     },
   );
   expect(turn).toEqual({ outcome: "stopped" });
-  expect(said).toEqual(["its place in the queue is gone, trying again"]);
+  expect(parseJson(said[0] ?? "")).toMatchObject({ place: 1, of: 1 });
+  expect(said[1]).toBe("its place in the queue is gone, trying again");
 });
 
 test("a job that starts before an older one of its session leaves it the turn", async () => {
