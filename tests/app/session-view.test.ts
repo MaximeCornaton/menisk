@@ -32,6 +32,7 @@ const running = (pid: number, session: number, ran: number, startedAt = NOW.wall
 });
 const status = (large: QueueStatus["lanes"][number]): QueueStatus => ({
   capacity: {
+    memory: 16,
     large: { memory: 10, jobs: 2 },
     small: { memory: 2, jobs: 2, each: 1 },
     threads: 1,

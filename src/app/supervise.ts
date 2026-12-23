@@ -2,7 +2,8 @@ import { type Clock, clock } from "../adapters/clock.ts";
 import { within } from "../adapters/within.ts";
 import type { Running } from "../domain/container.ts";
 import type { End } from "../domain/end.ts";
-import { forwardedBefore, PATIENCE } from "../domain/end-of-place.ts";
+import { forwardedBefore, PATIENCE, type Patience } from "../domain/end-of-place.ts";
+import { type MemoryWatch, unwatched } from "../domain/memory-watch.ts";
 import { MINUTE } from "../domain/rule.ts";
 
 const SAMPLE = 250;
@@ -12,26 +13,44 @@ export type Supervised = End & {
   peak: number;
 };
 
+/** What follows a command: `limit` and `stopped` are required, the rest has its usual value. */
+export interface Supervision {
+  /** Minutes of awake time. */
+  limit: number;
+  stopped: Promise<NodeJS.Signals>;
+  patience?: Patience;
+  say?: (text: string) => void;
+  at?: Clock;
+  /** What the memory measures of the command show, and whether it ran away. Without one, only the peak is kept. */
+  watch?: MemoryWatch;
+}
+
 /**
- * Follows a command to its end, or stops all of it at the limit (in minutes of awake time, so a sleep of the machine does not count), on request, or when nobody
- * watches it any more. A signal asked for is first given to the command, then it is stopped: it answers
+ * Follows a command to its end, or stops all of it at the limit (in minutes of awake time, so a sleep of the machine does not count), on request, when it
+ * runs away (`watch`), or when nobody watches it any more. A signal asked for is first given to the command, then it is stopped: it answers
  * as it would have to the caller. A TERM is not given first: the stop gives it, once. It always returns, even when the command never ends.
  */
 export async function supervise(
   command: Running,
-  limit: number,
-  stopped: Promise<NodeJS.Signals>,
-  { grace, lastWait } = PATIENCE,
-  say: (text: string) => void = () => {},
-  at: Clock = clock,
+  {
+    limit,
+    stopped,
+    patience: { grace, lastWait } = PATIENCE,
+    say = () => {},
+    at = clock,
+    watch = unwatched(),
+  }: Supervision,
 ): Promise<Supervised> {
-  let peak = 0;
+  const ran = Promise.withResolvers<End>();
   const measure = () => {
+    let footprint: number | undefined;
     try {
-      peak = Math.max(peak, command.measure());
+      footprint = command.measure();
     } catch {
       // A missed measure is not a reason to lose the job.
     }
+    const runaway = watch.sample(footprint, () => at.now());
+    if (runaway) ran.resolve({ end: "runaway", ...runaway });
   };
   measure();
   const sampling = setInterval(measure, SAMPLE);
@@ -45,6 +64,7 @@ export async function supervise(
         asked.signal = signal;
         return { end: "stopped" };
       }),
+      ran.promise,
     ]);
     const end = (await within(limit * MINUTE, ends, at)) ?? { end: "too long" };
     if (end.end !== "exited") {
@@ -53,7 +73,7 @@ export async function supervise(
       await command.stop(grace, say);
       await within(lastWait, command.exited, at);
     }
-    return { ...end, peak };
+    return { ...end, peak: watch.peak };
   } finally {
     clearInterval(sampling);
     command.detach();

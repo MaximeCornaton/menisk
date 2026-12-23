@@ -1,5 +1,6 @@
 import { clock } from "../adapters/clock.ts";
 import { contentOf } from "../adapters/git.ts";
+import { readPressure } from "../adapters/machine.ts";
 import { Busy, Unsupported } from "../adapters/no-answer.ts";
 import {
   enterContainers,
@@ -14,8 +15,8 @@ import {
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
-import { PATIENCE } from "../domain/end-of-place.ts";
 import { measured, outcomeOf, teaches } from "../domain/history.ts";
+import { memoryWatch } from "../domain/memory-watch.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import { exitCodeOf } from "../domain/signals.ts";
@@ -107,7 +108,10 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     if (!(error instanceof Unsupported)) throw error;
     // No queue is possible here: in doubt, the work goes on.
     say(`${error.message}, so the command runs beside the queue`);
-    const result = await supervise(runningTree(launch(command, env)), job.timeout, stopped);
+    const result = await supervise(runningTree(launch(command, env)), {
+      limit: job.timeout,
+      stopped,
+    });
     return statusOf(result, queue, job.timeout, line);
   }
   if (turn.outcome === "stopped") return STOPPED;
@@ -126,7 +130,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
   const running = await begin(argv, environment, placed, queue);
   if (running === undefined) return 1;
-  const result = await supervise(running, job.timeout, stopped, PATIENCE, say);
+  const watch = memoryWatch({ memory: turn.capacity.memory, pressure: readPressure });
+  const result = await supervise(running, { limit: job.timeout, stopped, say, watch });
   const told = running.said?.();
   if (told) say(told);
   const ended = clock.now();

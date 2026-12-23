@@ -16,6 +16,8 @@ export interface Share {
 
 /** What a machine can take. Every limit of Menisk is here, and follows from its hardware. */
 export interface Capacity {
+  /** GB the machine has, all of it: the lanes hold shares of it. */
+  memory: number;
   large: Share;
   small: Share & {
     /** GB one small job needs at most: above, it is a large one. */
@@ -49,6 +51,7 @@ export function capacityOf({ memory, cores }: Hardware): Capacity {
   // About as many jobs as each has threads, so that together they fill the cores once.
   const threads = Math.round(Math.sqrt(cores));
   return {
+    memory,
     large: { memory: forLarge, jobs: Math.round(cores / threads) },
     small: {
       memory: forSmall,

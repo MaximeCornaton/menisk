@@ -137,3 +137,7 @@ test("on the smallest machine, one large job and one light job at a time", () =>
     1, 9,
   ]);
 });
+
+test("the capacity of a machine tells the memory it has, whole: the one fact the guard against a runaway reads", () => {
+  expect(capacityOf({ memory: 24, cores: 8 }).memory).toBe(24);
+});

@@ -16,6 +16,7 @@ import {
 import { at } from "../support.ts";
 
 const CAPACITY: Capacity = {
+  memory: 32,
   large: { memory: 20, jobs: 3 },
   small: { memory: 1.2, jobs: 2, each: 0.5 },
   threads: 1,
@@ -172,6 +173,7 @@ describe("serve against the rules written again", () => {
     const cases = 20_000;
     for (let attempt = 0; attempt < cases; attempt++) {
       const capacity: Capacity = {
+        memory: 32,
         large: { memory: pick([4, 10, 20, 37.5]), jobs: pick([1, 2, 3, 4]) },
         small: { memory: pick([1, 2.4, 3, 6]), jobs: pick([1, 2, 4, 10]), each: 1.5 },
         threads: 2,
