@@ -137,7 +137,7 @@ export const architecture: Doc = {
         {
           kind: "callout",
           tone: "tip",
-          text: "Un Mac de 16 Go à 10 cœurs fait tourner trois gros travaux dans 10 Go, à 3 fils chacun, à côté de petits dans 3 Go. `menisk status` montre les limites, `tests/domain/machine.test.ts` celles de vrais Mac.",
+          text: "Un Mac de 16 Go à 10 cœurs fait tourner jusqu’à cinq gros travaux dans 10 Go, à 3 fils chacun au plus, à côté de petits dans 3 Go. `menisk status` montre les limites, `tests/domain/machine.test.ts` celles de vrais Mac.",
         },
         {
           kind: "details",

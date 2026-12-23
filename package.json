@@ -1,12 +1,12 @@
 {
   "name": "menisk",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "build": "bun build --compile --splitting --no-compile-autoload-dotenv --no-compile-autoload-bunfig src/cli/main.ts",
-    "check": "biome check . && tsc --noEmit && tsc --noEmit -p site && bun test tests",
+    "check": "biome check . && tsc --noEmit && tsc --noEmit -p site && bun scripts/test.ts",
     "fix": "biome check --write .",
     "site": "bun site/index.html",
     "site:build": "bun site/build.ts"

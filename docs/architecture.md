@@ -42,14 +42,17 @@ A command goes through six steps. The rest of this section is the detail of each
   does not fit, so a large job is never overtaken for ever.
 - What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
   and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as many
-  threads as the square root of the cores, and there are as many at once as fill the cores about once. Small jobs
+  threads as the square root of the cores, and there are as many at once as fill the cores about once, a job keeping
+  about two of them busy (`KEPT_BUSY`: it also reads files and waits for what it starts). Replayed on 24 hours of
+  work on a 10 core machine (23 Dec 2026, 3700 large jobs), five at once instead of three cut their mean wait from 506
+  to 382 s, and more than five changes nothing: what they weigh together holds them. Small jobs
   share half of what is left, at most one for each core and at least two at once, if their weight allows it: two jobs
   share the lane when their weights together fit its memory (`fits`). One of them needs at most half of that share,
   never more than `SMALL_AT_MOST`, never less than the lightest command (`LIGHT`) and never more than the share
   itself. So any job measured at `LIGHT` or less is small wherever the lane can hold it (a test of one file and
   biome are not queued behind large work); on a machine whose lane is narrower than the lightest command, that
   command is large, as the machine can hold no more. A job small only by this floor may start beside a large one
-  under warning pressure, as any small job does. A 16 GB Mac with 10 cores runs three large jobs within 10 GB, with 3 threads
+  under warning pressure, as any small job does. A 16 GB Mac with 10 cores runs up to five large jobs within 10 GB, with 3 threads
   each, beside small ones within 3 GB. Counted two at a time whatever their weight, small jobs waited 14 to 19 s
   on average, 48 s for one in ten, while two thirds of their share stayed unused; replayed on the same 50 minutes
   of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,

@@ -19,7 +19,7 @@ Check that it works:
 
     Small jobs  up to 10 at once, 3.0 GB together
 
-    Large jobs  up to 3 at once, 10.0 GB together
+    Large jobs  up to 5 at once, 10.0 GB together
 
 Menisk works on macOS (Apple silicon or Intel) and Linux (x64 or arm64).
 
@@ -128,7 +128,7 @@ The exit code of `menisk run` is the one of its command. When Menisk ends the co
              ✗ bun test 1s      ● lint 9s
              ✓ tests 14s        ● tests 1s
 
-    mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, 3 jobs already run at once in this lane
+    mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, this lane lacks 3.0 GB for this job
                                                    ○ tests x2 3rd, 4th
 
     blog     ✓ check 3m 41s                        ! waits for you 4m 00s
@@ -151,7 +151,7 @@ For a program, the text of `status` through a pipe is the same as it always was:
     $ menisk status | cat
     1 running, 1 waiting.
     Small jobs: up to 10 at once, 3.0GB together
-    Large jobs: 1 running, 1 waiting, 3.7GB used of 10.0GB, 3 at once at most
+    Large jobs: 1 running, 1 waiting, 3.7GB used of 10.0GB, 5 at once at most
     state	time	memory	project	session	command
     running	4m42s	3.7GB	~/DEV/api	4001	pnpm type-check
     waiting#1	30m08s	~7.0GB	~/DEV/web	4002	pnpm build
