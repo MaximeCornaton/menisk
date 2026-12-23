@@ -1,0 +1,192 @@
+import { describe, expect, test } from "bun:test";
+import type { Reading } from "../../src/domain/awake.ts";
+import {
+  memoryWatch,
+  RUNAWAY_SHARE,
+  SUSTAINED_FOR,
+  unwatched,
+} from "../../src/domain/memory-watch.ts";
+import type { Pressure } from "../../src/domain/queue.ts";
+import { readingAt } from "../support.ts";
+
+const MEMORY = 16;
+const LIMIT = MEMORY * RUNAWAY_SHARE;
+const SECOND = 1000;
+
+/** A watch of a 16 GB machine, and what it was asked: the pressure and the clock. */
+function watched(pressure: () => Pressure | undefined = () => "warning") {
+  const asked = { pressure: 0, now: 0 };
+  const watch = memoryWatch({
+    memory: MEMORY,
+    pressure: () => {
+      asked.pressure += 1;
+      return pressure();
+    },
+  });
+  return {
+    watch,
+    asked,
+    sample: (seconds: number, footprint: number | undefined) =>
+      watch.sample(footprint, () => {
+        asked.now += 1;
+        return readingAt(seconds * SECOND);
+      }),
+  };
+}
+
+describe("a runaway", () => {
+  test("is a command above the share of the memory, under pressure, for the whole span, counted in time and not in samples", () => {
+    const { sample } = watched();
+    expect(sample(0, 37)).toBeUndefined();
+    expect(sample(30, 37)).toBeUndefined();
+    expect(sample(61, 37)).toEqual({ limit: LIMIT, span: 61 * SECOND });
+  });
+
+  test("is not one when many samples come inside less than the span", () => {
+    const { sample } = watched();
+    const STEP = 245;
+    const found = Array.from({ length: 240 }, (_, n) => sample((n * STEP) / SECOND, 37));
+    expect(found.every((one) => one === undefined)).toBe(true);
+    expect(SUSTAINED_FOR).toBeGreaterThan(239 * STEP);
+  });
+
+  test("needs more than the share: exactly at it is not above", () => {
+    const at = watched();
+    at.sample(0, LIMIT);
+    expect(at.sample(61, LIMIT)).toBeUndefined();
+    const above = watched();
+    above.sample(0, LIMIT + 0.01);
+    expect(above.sample(61, LIMIT + 0.01)).toBeDefined();
+  });
+
+  test("needs the pressure not to be normal, and ends with a pressure that is not read", () => {
+    const calm = watched(() => "normal");
+    calm.sample(0, 37);
+    expect(calm.sample(61, 37)).toBeUndefined();
+    const blind = watched(() => undefined);
+    blind.sample(0, 37);
+    expect(blind.sample(61, 37)).toBeUndefined();
+  });
+
+  test("a critical pressure counts as a warning one", () => {
+    const { sample } = watched(() => "critical");
+    sample(0, 37);
+    expect(sample(61, 37)).toBeDefined();
+  });
+
+  test("one sample under the share starts the span again", () => {
+    const { sample } = watched();
+    sample(0, 37);
+    sample(30, 37);
+    sample(31, 20);
+    sample(32, 37);
+    expect(sample(61, 37)).toBeUndefined();
+    expect(sample(93, 37)).toEqual({ limit: LIMIT, span: 61 * SECOND });
+  });
+
+  test("a measure that was not read starts the span again: a doubtful reading stops nothing", () => {
+    const { sample } = watched();
+    sample(0, 37);
+    sample(30, undefined);
+    expect(sample(61, 37)).toBeUndefined();
+  });
+
+  test("a sleep of the machine is not time above the share", () => {
+    const { watch } = watched();
+    const HOUR = 3_600_000;
+    watch.sample(37, () => readingAt(0));
+    const slept: Reading = { ...readingAt(SECOND), wall: readingAt(0).wall + HOUR };
+    expect(watch.sample(37, () => slept)).toBeUndefined();
+  });
+
+  test("takes its share and its span as parameters, the constants being their defaults", () => {
+    const watch = memoryWatch({ memory: 1, pressure: () => "warning", share: 2, sustained: 500 });
+    watch.sample(3, () => readingAt(0));
+    expect(watch.sample(3, () => readingAt(500))).toEqual({ limit: 2, span: 500 });
+  });
+});
+
+describe("what it asks", () => {
+  test("never asks the pressure of a command at or under the memory, and never reads the clock", () => {
+    const { sample, asked } = watched();
+    sample(0, MEMORY);
+    sample(1, 3);
+    sample(2, undefined);
+    expect(asked).toEqual({ pressure: 0, now: 0 });
+  });
+
+  test("asks the pressure once per sample above the memory, and the clock once", () => {
+    const { sample, asked } = watched();
+    sample(0, MEMORY + 1);
+    sample(1, 37);
+    expect(asked).toEqual({ pressure: 2, now: 2 });
+  });
+
+  test("does not read the clock when the pressure is normal", () => {
+    const { sample, asked } = watched(() => "normal");
+    sample(0, 37);
+    expect(asked).toEqual({ pressure: 1, now: 0 });
+  });
+});
+
+describe("the peak and the strain", () => {
+  test("the peak is the most any measure showed, and 0 before one was read", () => {
+    const { watch, sample } = watched();
+    expect(watch.peak).toBe(0);
+    sample(0, 3);
+    sample(1, 5);
+    sample(2, undefined);
+    sample(3, 4);
+    expect(watch.peak).toBe(5);
+  });
+
+  test("the strain is the longest span above the memory with the pressure not normal, whatever the share", () => {
+    const { watch, sample } = watched();
+    sample(0, MEMORY + 1);
+    sample(10, MEMORY + 1);
+    sample(11, 3);
+    sample(20, MEMORY + 1);
+    sample(24, MEMORY + 1);
+    expect(watch.strain().above).toBe(10 * SECOND);
+  });
+
+  test("a long strain under the share is no runaway", () => {
+    const { sample } = watched();
+    sample(0, MEMORY + 1);
+    expect(sample(600, MEMORY + 1)).toBeUndefined();
+  });
+
+  test("the pressure at the peak is the one felt when the peak was reached", () => {
+    let felt: Pressure = "warning";
+    const { watch, sample } = watched(() => felt);
+    sample(0, 20);
+    felt = "critical";
+    sample(1, 30);
+    felt = "normal";
+    sample(2, 25);
+    expect(watch.strain().pressureAtPeak).toBe("critical");
+  });
+
+  test("the pressure at a peak under the memory is not known: it was not asked", () => {
+    const { watch, sample, asked } = watched();
+    sample(0, 5);
+    expect(watch.strain()).toEqual({ above: 0, pressureAtPeak: undefined });
+    expect(asked.pressure).toBe(0);
+  });
+
+  test("a pressure that cannot be read at the peak is not known either", () => {
+    const { watch, sample } = watched(() => undefined);
+    sample(0, 30);
+    expect(watch.strain().pressureAtPeak).toBeUndefined();
+  });
+});
+
+test("where the machine does not tell its memory, the watch keeps the peak and judges nothing", () => {
+  const watch = unwatched();
+  const never = () => {
+    throw new Error("nothing is read where nothing is judged");
+  };
+  expect(watch.sample(500, never)).toBeUndefined();
+  expect(watch.peak).toBe(500);
+  expect(watch.strain()).toEqual({ above: 0, pressureAtPeak: undefined });
+});
