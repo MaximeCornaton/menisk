@@ -26,6 +26,11 @@ describe("what is hidden of a command line", () => {
     expect(JSON.stringify(hide(...command))).not.toContain(MARKER);
   });
 
+  // The real program runs each form: a system that reads its first word as an option says it back on stderr.
+  test("each form starts with a program", () => {
+    expect(HIDDEN_FORMS.filter(({ command }) => command[0]?.startsWith("-"))).toEqual([]);
+  });
+
   // The rest of the rule, one row for each mark, each end of a value and each exception.
   test.each([
     ["a tab before the value", ["sh", "-c", "x --token\tfake"], "sh -c x --token\t#d1"],

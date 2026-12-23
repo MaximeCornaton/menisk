@@ -24,7 +24,11 @@ export const HIDDEN_FORMS: readonly HiddenForm[] = [
   // Variables.
   row("a variable in capitals", ["TOKEN=fake-abc", "npx", "tsc"], "TOKEN=#d1 npx tsc"),
   row("variables of env", ["env", "A=fake-1", "B=fake-2", "npx"], "env A=#d1 B=#d2 npx"),
-  row("after an = of an option", ["--env=API_KEY=fake-key"], "--env=API_KEY=#d1"),
+  row(
+    "after an = of an option",
+    ["docker", "run", "--env=API_KEY=fake-key"],
+    "docker run --env=API_KEY=#d1",
+  ),
   row("capitals with a digit", ["_PRIVATE9=fake-x"], "_PRIVATE9=#d1"),
   row(
     "a name of any case",
@@ -39,7 +43,11 @@ export const HIDDEN_FORMS: readonly HiddenForm[] = [
   row("a name with a hyphen, to env", ["env", "api-key=fake", "cmd"], "env api-key=#d1 cmd"),
   row("a value that holds a space", ["env", "a=fake fake-b", "tsc"], "env a=#d1 tsc"),
   row("a key of many lines", ["env", `PRIVATE_KEY=${PEM}`, "node"], "env PRIVATE_KEY=#d1 node"),
-  row("the same, after --env=", [`--env=PRIVATE_KEY=${PEM}`], "--env=PRIVATE_KEY=#d1"),
+  row(
+    "the same, after --env=",
+    ["docker", "run", `--env=PRIVATE_KEY=${PEM}`],
+    "docker run --env=PRIVATE_KEY=#d1",
+  ),
   // Variables that only the wrapper tells apart from a word.
   row("any variable of env", ["env", "name=fake-abc", "tsc"], "env name=#d1 tsc"),
   row("after a plus", ["env", "path+=/x:fake", "tsc"], "env path+=#d1 tsc"),
