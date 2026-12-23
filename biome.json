@@ -4,6 +4,7 @@
   "linter": {
     "enabled": true,
     "rules": {
+      "correctness": { "useImportExtensions": "error" },
       "style": { "noDescendingSpecificity": "off", "noNonNullAssertion": "error" },
       "suspicious": { "noExplicitAny": "error" }
     }

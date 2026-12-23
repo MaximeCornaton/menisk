@@ -7,6 +7,46 @@ const files = readdirSync(SRC, { recursive: true, encoding: "utf8" })
   .filter((name) => name.endsWith(".ts"))
   .map((name) => ({ name, source: readFileSync(join(SRC, name), "utf8") }));
 
+const PATHS = new Map(files.map(({ name, source }) => [name, source]));
+
+/** One import, export-from or dynamic import of a file, as the one reader of specifiers tells it. */
+interface Import {
+  /** The specifier as written. */
+  specifier: string;
+  /** For a relative specifier, the file of `src` it names (`domain/exits.ts`); otherwise undefined. */
+  path: string | undefined;
+  /** What stands between `import` or `export` and `from`: `{ a, b }`, `type { a }`, `* as x`; undefined with no clause. */
+  clause: string | undefined;
+  /** `export` for a re-export. */
+  keyword: "import" | "export";
+  form: "static" | "bare" | "dynamic";
+}
+
+// Every spelling of a specifier is read here and nowhere else: static, re-export, bare and dynamic forms, both quote
+// styles. The spelling of its ending (`.ts`) is closed by Biome's `useImportExtensions`, and tsc refuses a file that
+// does not exist, so a specifier read here always names the file it resolves to. A comment that holds the words counts.
+const IMPORT_FORMS = [
+  { form: "static", pattern: /\b(import|export)\b([^"';()]*?)\bfrom\s*(["'])([^"']+)\3/g },
+  { form: "bare", pattern: /\b(import)()\s*(["'])([^"']+)\3/g },
+  { form: "dynamic", pattern: /\b(import)()\s*\(\s*(["'])([^"']+)\3/g },
+] as const;
+
+/** Every import of a file of `src`, in every form. The one reader of specifiers of this file. */
+function importsOf(name: string): Import[] {
+  const source = PATHS.get(name) ?? "";
+  return IMPORT_FORMS.flatMap(({ form, pattern }) =>
+    [...source.matchAll(pattern)].map(
+      ([, keyword, clause = "", , specifier = ""]): Import => ({
+        specifier,
+        path: specifier.startsWith(".") ? normalize(join(dirname(name), specifier)) : undefined,
+        clause: form === "static" ? clause.trim() : undefined,
+        keyword: keyword === "export" ? "export" : "import",
+        form,
+      }),
+    ),
+  );
+}
+
 /** What each layer may import, besides itself. The domain holds the rules and touches nothing. */
 const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
   domain: { layers: [], runtime: false },
@@ -16,19 +56,21 @@ const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
 };
 
 describe("architecture", () => {
-  test.each(files)("$name imports only the layers below it", ({ name, source }) => {
+  test.each(files)("$name imports only the layers below it", ({ name }) => {
     const layer = name.split("/")[0] ?? "";
     const allowed = ALLOWED[layer];
     if (!allowed) throw new Error(`${layer} is not a layer`);
-    for (const [, target = ""] of source.matchAll(/\b(?:from |import\()"([^"]+)"/g)) {
-      if (target.endsWith("/package.json")) {
+    for (const { specifier, path } of importsOf(name)) {
+      if (specifier.endsWith("/package.json")) {
         // The version has one home, read by the one file that tells it.
         expect(name).toBe("cli/version.ts");
-      } else if (target.startsWith(".")) {
-        const imported = normalize(join(dirname(name), target)).split("/")[0];
-        expect([layer, ...allowed.layers]).toContain(imported ?? "");
+      } else if (path !== undefined) {
+        expect([layer, ...allowed.layers]).toContain(path.split("/")[0] ?? "");
       } else {
-        expect({ target, allowed: allowed.runtime }).toEqual({ target, allowed: true });
+        expect({ target: specifier, allowed: allowed.runtime }).toEqual({
+          target: specifier,
+          allowed: true,
+        });
       }
     }
   });
@@ -58,18 +100,17 @@ describe("architecture", () => {
 
   // Two places choose the system: the rest asks `system`, or reads the awake clock through `clock`, and cannot tell
   // macOS from Linux. The awake clock has a chooser of its own: `system` is loaded by the code that waits on it.
-  test.each(files)(
-    "$name reaches into a system only through adapters/system.ts",
-    ({ name, source }) => {
-      const own = name.match(/^adapters\/(macos|linux)\//)?.[1];
-      const choosers = ["adapters/system.ts", "adapters/awake.ts"];
-      const allowed = choosers.includes(name) ? ["macos", "linux"] : own ? [own] : [];
-      const reached = [...source.matchAll(/\b(?:from |import\()"[^"]*\/(macos|linux)\//g)];
-      expect(
-        reached.map((one) => one[1]).filter((system) => !allowed.includes(system ?? "")),
-      ).toEqual([]);
-    },
-  );
+  test.each(files)("$name reaches into a system only through adapters/system.ts", ({ name }) => {
+    const own = name.match(/^adapters\/(macos|linux)\//)?.[1];
+    const choosers = ["adapters/system.ts", "adapters/awake.ts"];
+    const allowed = choosers.includes(name) ? ["macos", "linux"] : own ? [own] : [];
+    const reached = importsOf(name).map(
+      ({ path }) => path?.match(/^adapters\/(macos|linux)\//)?.[1],
+    );
+    expect(reached.filter((system) => system !== undefined && !allowed.includes(system))).toEqual(
+      [],
+    );
+  });
 
   // One place reads which system this is, so the two choosers (`system`, `awake`) cannot disagree.
   test.each(files)(
@@ -182,7 +223,6 @@ describe("architecture", () => {
     expect(source.match(/\bimport\(\s*(?!")/)?.[0]).toBeUndefined();
   });
 
-  const PATHS = new Map(files.map(({ name, source }) => [name, source]));
   /** Every file a file imports, however deep, by static and dynamic imports alike. */
   function reached(start: string): Set<string> {
     const seen = new Set<string>();
@@ -190,11 +230,7 @@ describe("architecture", () => {
     for (let name = todo.pop(); name !== undefined; name = todo.pop()) {
       if (seen.has(name)) continue;
       seen.add(name);
-      for (const [, target = ""] of (PATHS.get(name) ?? "").matchAll(
-        /\b(?:from |import\()"(\.[^"]+)"/g,
-      )) {
-        todo.push(normalize(join(dirname(name), target)));
-      }
+      for (const { path } of importsOf(name)) if (path !== undefined) todo.push(path);
     }
     return seen;
   }
@@ -216,7 +252,7 @@ describe("architecture", () => {
 
   test("only the update and the notice of status use the adapter of the releases", () => {
     const users = files
-      .filter(({ source }) => /\/release\.ts"/.test(source))
+      .filter(({ name }) => importsOf(name).some(({ path }) => path === "adapters/release.ts"))
       .map(({ name }) => name)
       .sort();
     expect(users).toEqual([
@@ -294,14 +330,11 @@ describe("architecture", () => {
   });
 
   // What both systems do alike is written once, in adapters/posix/, and only the two systems load it.
-  test.each(files)(
-    "$name loads adapters/posix/ only as a system or as itself",
-    ({ name, source }) => {
-      const loads = [...source.matchAll(/\b(?:from |import\()"[^"]*\/?posix\//g)].length > 0;
-      const allowed = /^adapters\/(macos|linux|posix)\//.test(name);
-      expect({ name, loads: loads && !allowed }).toEqual({ name, loads: false });
-    },
-  );
+  test.each(files)("$name loads adapters/posix/ only as a system or as itself", ({ name }) => {
+    const loads = importsOf(name).some(({ path }) => path?.startsWith("adapters/posix/"));
+    const allowed = /^adapters\/(macos|linux|posix)\//.test(name);
+    expect({ name, loads: loads && !allowed }).toEqual({ name, loads: false });
+  });
 
   // The guard has no access to the queue: it reads one socket and the processes of its session.
   test("the guard never reaches the queue", () => {
@@ -341,9 +374,10 @@ describe("architecture", () => {
         .filter(({ source }) => /\bQueueStore\b|\bopenDatabase\b|bun:sqlite/.test(source))
         .map(({ name }) => name);
       expect(opening).toEqual([]);
-      const reader = files.find(({ name }) => name === "cli/past-runs.ts")?.source ?? "";
-      const imported = reader.match(/import \{([^}]*)\} from "..\/adapters\/queue-store.ts"/)?.[1];
-      expect(imported?.trim()).toBe("readRuns");
+      const taken = importsOf("cli/past-runs.ts").filter(
+        ({ path }) => path === "adapters/queue-store.ts",
+      );
+      expect(taken.map(({ clause }) => clause)).toEqual(["{ readRuns }"]);
       expect(reached(entry).has("cli/past-runs.ts")).toBe(true);
     },
   );
@@ -393,8 +427,9 @@ describe("architecture", () => {
 
   // The renderers are the only code that knows how a Doc is drawn, and a command never loads them: it builds.
   test("only the terminal chooses a renderer", () => {
+    const renderers = ["cli/terminal/person.ts", "cli/terminal/pipe.ts"];
     const users = files
-      .filter(({ source }) => /\/(?:person|pipe)(?:\.ts)?["']/.test(source))
+      .filter(({ name }) => importsOf(name).some(({ path }) => renderers.includes(path ?? "")))
       .map(({ name }) => name)
       .sort();
     expect(users).toEqual(["cli/terminal/terminal.ts"]);
