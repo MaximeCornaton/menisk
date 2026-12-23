@@ -1,13 +1,28 @@
 import { describe, expect, test } from "bun:test";
 import { FINE, type Fixtures, FLAGGED, flaggedBy, namedAs } from "./support.ts";
 
-// The rules on how a program ends and how a status is made are read by Biome, which parses the code: `process` is only
-// ever the object of a direct member access, no member of it that ends the program or sets its status is read outside
-// cli/end-with.ts, no status is made from the prototype of `Exit` or `PassedThrough`, and no name is written with a
-// unicode escape. The overrides of biome.json reach files by their path, so the fixtures are linted in a copy of the
-// configuration (tests/support.ts). A fixture counts as flagged only by the message of the rule it tests.
-// What Biome does not see, and the architecture test or the types hold: `process` imported from `node:process`, a class
-// held under another name (`const E = Exit`), `globalThis` passed around.
+// THE THREAT MODEL of the rules on how a program ends and how a status is made, written here once; the four plugins in
+// biome/ (no-loose-process, no-exit-place, no-exit-prototype, no-escaped-identifier) and the exit rules of
+// tests/architecture.test.ts point to this header.
+//
+// The guards catch honest mistakes: a bare number or a table value written as an end, a status compared to 0, an exit
+// or an exit status set outside cli/end-with.ts, a value import of PassedThrough outside its readers, an Exit or an
+// Entry built by hand, a wrong table. They do not try to stop code written to fool them: JavaScript has no end of such
+// forms, and review is their guard. Not tried, by name:
+// - dynamic code beyond the one refused in the architecture test (`Function(...)`, `eval`), and reflection:
+//   `Reflect.get(Exit, "prototype")`, `Object.getPrototypeOf`;
+// - rewriting what is not frozen, and a class held under another name (`const E = Exit`, `import { Exit as E }`),
+//   `globalThis` passed around;
+// - names written to hide: a template key `Exit[`prototype`]`, a computed key `const { ["prototype"]: p } = Exit`, an
+//   escaped key in a string;
+// - a comment shaped as code, and a quoted unicode escape in a string;
+// - `process.kill(process.pid, "SIGKILL")`: `kill` is used on other pids, and the end of a process by a signal is a
+//   status nobody writes (the guard's SIGKILL of its group, a signal to a process with no handler);
+// - `process` imported from `node:process` is refused by the architecture test, not by Biome.
+//
+// The rules are read by Biome, which parses the code. The overrides of biome.json reach files by their path, so the
+// fixtures are linted in a copy of the configuration (tests/support.ts). A fixture counts as flagged only by the
+// message of the rule it tests.
 
 const PROCESS_FIXTURES: Fixtures = {
   "src/argument.ts": [FLAGGED, "declare const end: (p: unknown) => void;\nend(process);"],
@@ -24,6 +39,17 @@ const PROCESS_FIXTURES: Fixtures = {
   "src/global-this.ts": [FLAGGED, "export const a = globalThis.process;"],
   "src/global-this-brackets.ts": [FLAGGED, 'export const a = globalThis["process"];'],
   "src/shorthand.ts": [FLAGGED, "export const a = { process };"],
+  "src/self.ts": [FLAGGED, "export const a = self.process;"],
+  "src/function-argument.ts": [FLAGGED, "export const a = [1].map(process);"],
+  "src/typeof-env.ts": [FINE, "export type E = typeof process.env;"],
+  "src/typeof-value.ts": [FINE, "export const a = typeof process;"],
+  "src/typeof-value-env.ts": [FINE, "export const a = typeof process.env;"],
+  "src/field.ts": [FINE, "export interface Row { process: number }"],
+  "src/class-field.ts": [FINE, "export class Row { process = 1; }"],
+  "src/key.ts": [FINE, "export const a = { process: 1 };"],
+  "src/key-quoted.ts": [FINE, 'export const a = { "process": 1 };'],
+  "src/row-member.ts": [FINE, "export const a = (row: { process: number }) => row.process;"],
+  "src/parameter.ts": [FINE, "export const a = (process: { pid: number }) => process.pid;"],
   "src/member.ts": [FINE, "export const a = process.pid;"],
   "src/member-chain.ts": [FINE, "export const a = process.stdout.isTTY;"],
   "src/member-call.ts": [FINE, "export const a = process.kill(1, 0);"],
@@ -64,6 +90,7 @@ const ESCAPE_FIXTURES: Fixtures = {
   "src/member.ts": [FLAGGED, "export const a = process.\\u0070id;"],
   "src/key.ts": [FLAGGED, "export const a = { \\u0061bc: 1 };"],
   "src/string.ts": [FINE, 'export const a = "\\u001b[0m";'],
+  "src/key-quoted.ts": [FINE, 'export const a = { "\\u001b[A": "up" };'],
   "src/template.ts": [FINE, "export const a = `\\u001b`;"],
   "src/regex.ts": [FINE, "export const a = /\\u001b/;"],
   "src/plain.ts": [FINE, "export const a = 1;"],

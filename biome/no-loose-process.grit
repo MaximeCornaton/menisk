@@ -1,23 +1,30 @@
 language js(typescript)
 
-// `process` is read in one form only: the object of a direct member access, `process.stdin`. Held, passed, aliased,
-// destructured, indexed or reached by `?.` or `globalThis`, it could hand `exit` to anything, and the rule on the exit
-// places (no-exit-place.grit) would not see it. The rule is on the fact, not on the spellings:
-// - every reference to `process` that is not the object of a `.member` is refused (an argument, an alias, a value in an
-//   object, `Object.assign(process, ...)`, `Reflect.set(process, ...)`, `process["exit"]`, `const { exit } = process`);
-// - `process?.member` is refused: the member is then read through a chain no rule below it reads;
-// - a member named `process` (`globalThis.process`) and `globalThis["process"]` are refused, since they name it too.
-// What this does not see: `process` held under another name by an import (`import p from "node:process"`, refused by
-// the architecture test), and `globalThis` itself passed around.
+// `process` is read as the object of a member (`process.stdin`) and nothing else: a value that is `process` itself
+// (an argument, an alias, a value in an object, a shorthand `{ process }`, `process["exit"]`, `const { exit } = process`)
+// is refused, and so is `process?.member`, which the rules on the exit places do not read. Members named `process` of
+// `globalThis` and `self` name it too. A parameter, a field or a key named `process`, `row.process`, `typeof process`
+// and `typeof process.env` in a type hold no value of it and pass.
+// Its threat model, and what it does not try to stop, is written once: tests/exit-rules.test.ts.
 or {
-  `process` as $reference where {
+  JsIdentifierExpression() as $reference where {
+    $reference <: r"process",
     $reference <: not within or {
       JsStaticMemberExpression(object=$reference),
-      JsStaticMemberAssignment(object=$reference)
+      JsStaticMemberAssignment(object=$reference),
+      JsUnaryExpression(argument=$reference)
     }
   },
+  JsShorthandPropertyObjectMember(name=`process`),
   JsStaticMemberExpression(object=`process`) as $chain where { $chain <: r"process\s*\?\.[\s\S]*" },
-  JsComputedMemberExpression(member=`"process"`)
+  JsStaticMemberExpression(object=or {
+    `globalThis`,
+    `self`
+  }, member=`process`),
+  JsComputedMemberExpression(object=or {
+    `globalThis`,
+    `self`
+  }, member=`"process"`)
 } as $reading where {
   register_diagnostic(span=$reading, message="process is read as process.member only: never held, passed, aliased, destructured, indexed or reached with ?. or globalThis.", severity="error")
 }

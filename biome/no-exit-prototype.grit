@@ -1,9 +1,8 @@
 language js(typescript)
 
 // A status is made by a factory: a prototype object of `Exit` or `PassedThrough` is one for tsc, and carries no status.
-// Refused, whatever the spelling: `Exit.prototype`, `Exit?.prototype`, `Exit["prototype"]`, and a `prototype` taken
-// out of any object by destructuring. What this does not see: a class held under another name (`const E = Exit`,
-// `import { Exit as E }`), and `Object.getPrototypeOf` of an instance.
+// Refused: `Exit.prototype`, `Exit?.prototype`, `Exit["prototype"]`, and a `prototype` taken out of any object by
+// destructuring. Its threat model, and the spellings it does not try to stop, is written once: tests/exit-rules.test.ts.
 or {
   JsStaticMemberExpression(object=or {
     `Exit`,

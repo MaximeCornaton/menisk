@@ -1,7 +1,8 @@
 language js(typescript)
 
 // A name is written as it reads: an identifier with a `\u` escape (`\u0070rocess.exit`) hides what every other rule
-// looks for by name. Strings and templates keep their escapes ("\u001b" is a terminal code): only a name is refused.
+// looks for by name. Strings and templates keep their escapes ("\u001b" is a terminal code), and so does a quoted key
+// (`{ "\u001b[A": "up" }`): only a name is refused. Its threat model is written once: tests/exit-rules.test.ts.
 or {
   JsIdentifierExpression(),
   JsReferenceIdentifier(),
@@ -11,5 +12,6 @@ or {
   JsPrivateName()
 } as $name where {
   $name <: r"[\s\S]*[\\]u[\s\S]*",
+  $name <: not r"[\x22\x27][\s\S]*",
   register_diagnostic(span=$name, message="An identifier is written as it reads, with no unicode escape.", severity="error")
 }
