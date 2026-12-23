@@ -834,13 +834,13 @@ describe("the day", () => {
   const NUMBER = String.raw`\d[\d_]*(?:e\d+)?`;
   const PRODUCT = new RegExp(`(?<![\\w.])${NUMBER}(?:\\s*\\*\\s*${NUMBER})*`, "g");
 
-  const valueOf = (product: string) =>
+  const productOf = (product: string) =>
     product.split("*").reduce((all, part) => all * Number(part.replaceAll("_", "")), 1);
 
   /** Whether a code writes a number of days in numbers, as one literal or as a product of literals. */
   const writesADay = (code: string) =>
     [...code.matchAll(PRODUCT)].some(([product]) => {
-      const value = valueOf(product);
+      const value = productOf(product);
       return value > 0 && value % DAY === 0;
     });
 
