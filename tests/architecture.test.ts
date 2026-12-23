@@ -795,8 +795,9 @@ describe("the record of waits", () => {
           path !== `src/${FOLDER}`,
       ),
     ).toEqual([]);
+    const rules = taken.find(({ path }) => path === `src/${RULES_OF_IT}`)?.clause ?? "";
     for (const rule of ["decodeLine", "keptFiles", "mergedByBudget", "quantileOf"]) {
-      expect(source).toMatch(new RegExp(`\\b${rule}\\(`));
+      expect([rule, new RegExp(`\\b${rule}\\b`).test(rules)]).toEqual([rule, true]);
     }
     expect(
       files.filter(({ name }) =>
@@ -833,12 +834,15 @@ describe("the day", () => {
   const NUMBER = String.raw`\d[\d_]*(?:e\d+)?`;
   const PRODUCT = new RegExp(`(?<![\\w.])${NUMBER}(?:\\s*\\*\\s*${NUMBER})*`, "g");
 
-  /** Whether a code writes the length of a day in numbers, as one literal or as a product of literals. */
+  const valueOf = (product: string) =>
+    product.split("*").reduce((all, part) => all * Number(part.replaceAll("_", "")), 1);
+
+  /** Whether a code writes a number of days in numbers, as one literal or as a product of literals. */
   const writesADay = (code: string) =>
-    [...code.matchAll(PRODUCT)].some(
-      ([product]) =>
-        product.split("*").reduce((all, part) => all * Number(part.replaceAll("_", "")), 1) === DAY,
-    );
+    [...code.matchAll(PRODUCT)].some(([product]) => {
+      const value = valueOf(product);
+      return value > 0 && value % DAY === 0;
+    });
 
   test("is seen in every way of writing it", () => {
     for (const code of [
@@ -847,6 +851,7 @@ describe("the day", () => {
       "864e5",
       "24 * 3_600_000",
       "const a = 60 * 60 * 24 * 1000;",
+      "7 * 24 * 3_600_000",
     ]) {
       expect([code, writesADay(code)]).toEqual([code, true]);
     }

@@ -58,6 +58,7 @@ describe("the buckets", () => {
     expect(bucketOf(0)).toBe(1);
     expect(bucketOf(12.6)).toBe(20);
     expect(bucketOf(10.4)).toBe(10);
+    expect(bucketOf(10.6)).toBe(20);
     expect(bucketOf(10)).toBe(10);
     expect(bucketOf(11)).toBe(20);
     expect(bucketOf(LARGEST_BOUND)).toBe(LARGEST_BOUND);
