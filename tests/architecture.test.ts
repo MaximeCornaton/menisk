@@ -310,6 +310,84 @@ describe("architecture", () => {
     ]);
   });
 
+  // Who may end the program: `main.ts` after any command, and the guard, which ends with the status of its command.
+  test("only main and the guard of `menisk run` import the module that ends the program", () => {
+    expect(
+      files
+        .filter(({ name }) => importsOf(name).some(({ path }) => path === "cli/end-with.ts"))
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual(["cli/guard.ts", "cli/main.ts"]);
+  });
+
+  // The status of a program that ran is made by the readers of its end: a file takes `PassedThrough` as a value (to
+  // call `exited` or `signalled`) only if it is one of these. A type-only import is free. A bare, dynamic, namespace,
+  // default, aliased or re-export import is a value import, so none of them gets round the list.
+  const READERS_OF_AN_END: Record<string, { exited: number; signalled: number }> = {
+    "adapters/installer.ts": { exited: 1, signalled: 0 },
+    "adapters/posix/guard.ts": { exited: 1, signalled: 0 },
+    "adapters/posix/start.ts": { exited: 1, signalled: 0 },
+    "adapters/processes.ts": { exited: 1, signalled: 0 },
+    "cli/terminal/screen.ts": { exited: 0, signalled: 2 },
+  };
+  const takesPassedThrough = ({ clause }: Import) => {
+    if (clause === undefined) return true;
+    if (/^type\b/.test(clause)) return false;
+    if (!clause.startsWith("{")) return true;
+    return clause
+      .slice(1, -1)
+      .split(",")
+      .map((item) => item.trim())
+      .some((item) => !item.startsWith("type ") && item.split(/\s+as\s+/)[0] === "PassedThrough");
+  };
+  test("only the readers of the end of a process take PassedThrough as a value", () => {
+    expect(
+      files
+        .filter(({ name }) =>
+          importsOf(name).some(
+            (taken) => taken.path === "domain/exits.ts" && takesPassedThrough(taken),
+          ),
+        )
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual(Object.keys(READERS_OF_AN_END).sort());
+  });
+
+  // Each reader makes a status in one place, and nowhere else: the count of its calls, spelled with a dot, `?.` or a key.
+  test.each(files)(
+    "$name makes the statuses of programs only where it reads their end",
+    ({ name, source }) => {
+      const calls = (member: string) =>
+        source.match(
+          new RegExp(`\\bPassedThrough\\s*(?:\\??\\.\\s*${member}\\b|\\[\\s*["'\`]${member})`, "g"),
+        )?.length ?? 0;
+      const allowed = READERS_OF_AN_END[name] ?? { exited: 0, signalled: 0 };
+      expect({ exited: calls("exited"), signalled: calls("signalled") }).toEqual(allowed);
+    },
+  );
+
+  // The numbers of the exit tables, and the success status, are named by the two files of the domain that hold them:
+  // everything else gives a name of a table, never reads a number of it, so no file can compare a status with one.
+  // What this does not see: `if (code)`, `case 0`, `-0`, `0x0`, `Object.is`, and a status copied into a variable of
+  // another name; the plain compare with 0 below is the one cheap check that is left.
+  const TABLES = /\b(?:EXIT_CODES|GUARD_EXIT_CODES|HOOK_EXIT_CODES|SUCCESS_STATUS)\b/;
+  test.each(files)("$name does not name the tables of exit codes", ({ name, source }) => {
+    if (["domain/exits.ts", "domain/exit-codes.ts"].includes(name)) return;
+    expect(source.match(TABLES)?.[0]).toBeUndefined();
+  });
+
+  test.each(files)("$name does not compare a status with 0", ({ name, source }) => {
+    if (name === "domain/exit-codes.ts") return;
+    expect(
+      source.match(/\b(?:status|code|exitCode)\b\s*(?:[!=]==?|[<>]=?)\s*0\b/)?.[0],
+    ).toBeUndefined();
+  });
+
+  // A status is made by a factory: a prototype object is an `Exit` or a `PassedThrough` for tsc, with no status.
+  test.each(files)("$name takes no prototype of Exit or PassedThrough", ({ source }) => {
+    expect(source.match(/\b(?:Exit|PassedThrough)\s*\.\s*prototype\b/)?.[0]).toBeUndefined();
+  });
+
   // That the terminal stopped taking output is a fact of the writer: the screen reads it to leave the modes alone,
   // and the exit of the program to leave at once. Nothing else keeps a copy of it or decides by it.
   test.each(files)(

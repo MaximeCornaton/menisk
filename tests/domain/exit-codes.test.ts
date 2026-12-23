@@ -1,6 +1,4 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   EXIT_CODES,
   GUARD_EXIT_CODES,
@@ -40,26 +38,4 @@ test("only 0 is a pass, and it is the pass of `menisk run` too", () => {
   expect(succeeded(SUCCESS_STATUS)).toBe(true);
   expect(EXIT_CODES.passed).toBe(SUCCESS_STATUS);
   for (const status of [1, 2, 124, 137, 143]) expect(succeeded(status)).toBe(false);
-});
-
-// The files where the program ends: `menisk run` and its end, the update, the other commands, the status, the live
-// screen, the hook and the guard. This checks one thing: no line of these files returns, sets a `code:`, exits or sets
-// `exitCode =` with a digit literal, in any function, exit or not. It does not see a named constant, a conditional between numbers,
-// a `let`, or a number imported. The unit of exit outcomes (MENISK-EXIT-OUTCOMES-DESIGN.md) replaces it with a type.
-const ENDS = [
-  "src/app/run-job.ts",
-  "src/cli/main.ts",
-  "src/cli/run.ts",
-  "src/cli/update.ts",
-  "src/cli/commands.ts",
-  "src/cli/status.ts",
-  "src/cli/terminal/screen.ts",
-  "src/cli/hook.ts",
-  "src/cli/guard.ts",
-  "src/adapters/posix/guard.ts",
-];
-const LITERAL = /return +\d|code: \d|exit\(\d|exitCode = \d/;
-
-test.each(ENDS)("%s writes no number in the place of an exit code", (file) => {
-  expect(readFileSync(join(import.meta.dir, "..", "..", file), "utf8")).not.toMatch(LITERAL);
 });
