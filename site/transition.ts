@@ -1,3 +1,6 @@
+import { lessMotion } from "./motion.ts";
+import { pageOf } from "./pages.ts";
+
 /**
  * Every change of view of the site goes through this file, and nowhere else calls `startViewTransition`. A change has a
  * kind, and the kind says how it moves (the motion is in page.css, under `html[data-change="..."]`, with the durations and
@@ -7,7 +10,9 @@
  *   theme     day, night or the system: the new light grows from the switch that was pressed
  *   language  the same page in the other language: made at once, with no motion (a dip or two texts at once would show)
  * The header and the switches are not part of the moving: each is its own element for the browser. When the browser
- * cannot, or the reader asks for calm, the change is made at once.
+ * cannot, or the reader asks for calm, the change is made at once. The one home of "calm" for changes of view is the
+ * `::view-transition` rule of page.css; the check below is its side in code: for a change made here, it decides whether
+ * there is a transition at all, which CSS cannot.
  */
 export type Kind = "page" | "doc" | "theme" | "language";
 
@@ -18,7 +23,6 @@ interface Options {
   from?: Element;
 }
 
-const quiet = matchMedia("(prefers-reduced-motion: reduce)");
 /** The kinds that are made at once, whatever the browser can do: the scroll still follows what was pressed. */
 export const INSTANT: readonly Kind[] = ["language"];
 let current = 0;
@@ -26,7 +30,7 @@ let current = 0;
 /** Makes `update` happen as a change of `kind`. Resolves when it has been made and its motion is over. */
 export async function change(kind: Kind, update: () => void, options: Options = {}): Promise<void> {
   const root = document.documentElement;
-  if (!document.startViewTransition || quiet.matches || INSTANT.includes(kind)) {
+  if (!document.startViewTransition || lessMotion() || INSTANT.includes(kind)) {
     inPlace(update, options.from)();
     return;
   }
@@ -74,29 +78,27 @@ function reveal(root: HTMLElement, from: Element): void {
   );
 }
 
-/** What a browser tells a page that another is about to replace it (Chrome: `pageswap`). */
-interface Swap extends Event {
-  viewTransition?: { types: Set<string> } | null;
-  activation?: { entry: { url: string } } | null;
-}
-
 /**
  * The glass is one element in two pages: the one of the home page and the one of the docs. The browser may morph one into
  * the other, but only when it is on the screen: from nowhere it would fly in.
  */
 export function carryGlass(id: string): void {
-  addEventListener("pageswap", (event) => {
-    const { viewTransition, activation } = event as Swap;
+  addEventListener("pageswap", ({ viewTransition, activation }) => {
     const glass = document.getElementById(id);
     if (glass) {
       const box = glass.getBoundingClientRect();
+      // Off the screen it is not carried. Only "none" is written on the element, the name every rule of page.css gives
+      // it when it is not carried: a page the browser keeps and brings back keeps it, and a change of light still finds
+      // the glass in its light. On the screen the name is the one of page.css.
       glass.style.setProperty(
         "view-transition-name",
-        box.bottom > 0 && box.top < innerHeight ? "glass" : "none",
+        box.bottom > 0 && box.top < innerHeight ? "" : "none",
       );
     }
-    // To the docs the new page comes from the right, back to the home page from the left.
-    const going = activation ? new URL(activation.entry.url).pathname.includes("/docs") : true;
+    // To a page of text the new page comes from the right, back to the home page from the left.
+    // An address the browser does not give (no activation, or an entry without one) counts as going forward.
+    const to = activation?.entry.url;
+    const going = to ? !!pageOf(new URL(to).pathname) : true;
     viewTransition?.types.add(going ? "forward" : "back");
   });
 }

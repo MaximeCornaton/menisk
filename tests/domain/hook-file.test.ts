@@ -6,6 +6,8 @@ import {
   holdsOnlyTop,
   removeHook,
 } from "../../src/domain/hook-file.ts";
+import { isObject } from "../../src/domain/json.ts";
+import { present } from "../../src/domain/present.ts";
 
 /** The shape of an agent that reads `PreToolUse` groups: this file tests the rules, not an agent. */
 const SHAPE = groupedShape({
@@ -63,7 +65,9 @@ describe("addHook", () => {
   test("other matchers, other events, other keys and their order stay", () => {
     const { settings } = added(SETTINGS);
     expect(Object.keys(settings)).toEqual(["permissions", "hooks", "model", "theme"]);
-    expect(Object.keys(settings.hooks as object)).toEqual(["PostToolUse", "PreToolUse"]);
+    expect(
+      Object.keys(present(isObject(settings.hooks) ? settings.hooks : undefined, "hooks")),
+    ).toEqual(["PostToolUse", "PreToolUse"]);
     expect(settings).toEqual({
       ...SETTINGS,
       hooks: { ...SETTINGS.hooks, PreToolUse: [...SETTINGS.hooks.PreToolUse, MINE] },

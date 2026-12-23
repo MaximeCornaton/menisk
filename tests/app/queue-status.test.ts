@@ -1,0 +1,200 @@
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { clock } from "../../src/adapters/clock.ts";
+import { identityOf } from "../../src/adapters/processes.ts";
+import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { memoryShares, seenView } from "../../src/app/queue-status.ts";
+import type { Reading } from "../../src/domain/awake.ts";
+import {
+  awakeOf,
+  leftJob,
+  OVER_ITS_LIMIT_AGO,
+  PLACE_FREED_AGO,
+  readingAgo,
+  readingSlept,
+} from "../support.ts";
+
+let store: QueueStore;
+beforeEach(() => {
+  store = new QueueStore(":memory:");
+});
+afterEach(() => store.close());
+
+const own = identityOf(process.pid);
+const queue = (queued: Reading) => queueIn(store, queued);
+const queueIn = (into: QueueStore, queued: Reading) =>
+  into.add({
+    pid: process.pid,
+    born: own?.born ?? "",
+    session: 1,
+    class: "other",
+    task: "task",
+    line: "command",
+    folder: "/",
+    content: null,
+    priority: false,
+    defaultCost: 1,
+    givenCost: null,
+    timeout: 1,
+    queuedAt: queued.wall,
+    queuedAwake: queued.awake,
+  });
+
+test("no duration is ever negative, whatever another process wrote or the clock did", () => {
+  const ahead = readingAgo(-5_000);
+  queue(ahead);
+  const running = queue(ahead);
+  store.start(running, 1, ahead);
+  const lanes = seenView(store).status.lanes;
+  const jobs = lanes.flatMap((lane) => [...lane.running, ...lane.waiting]);
+  expect(jobs.length).toBeGreaterThan(0);
+  for (const job of jobs) {
+    expect(job.waited).toBeGreaterThanOrEqual(0);
+    if ("ran" in job) expect(job.ran).toBeGreaterThanOrEqual(0);
+  }
+});
+
+const left = (startedAgo: number, commandLives = true) => {
+  const now = clock.now();
+  const id = store.add(leftJob(startedAgo, now));
+  store.start(id, 1, readingAgo(startedAgo, now));
+  if (own && commandLives) store.holdFor(id, own);
+  return id;
+};
+
+test("a command that outlived its limit and its run is shown as left behind, and nothing is stopped or freed", () => {
+  const id = left(OVER_ITS_LIMIT_AGO);
+  const view = seenView(store);
+  expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["left behind", true]]);
+  expect(view.status.lanes.flatMap((lane) => lane.running)).toHaveLength(1);
+  expect(store.jobs().map((one) => one.id)).toEqual([id]);
+});
+
+test("a command that lives on after its place was freed is shown, not counted, with what it holds", () => {
+  const id = left(PLACE_FREED_AGO);
+  const view = seenView(store);
+  expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["left behind", false]]);
+  expect(view.status.lanes.flatMap((lane) => lane.running)).toEqual([]);
+  expect(store.jobs().map((one) => one.id)).toEqual([id]);
+});
+
+test("a job that ended, whose command and run are gone, is not shown", () => {
+  const id = left(PLACE_FREED_AGO, false);
+  expect(seenView(store).running).toEqual([]);
+  expect(store.jobs().map((one) => one.id)).toEqual([id]);
+});
+
+test("a job still inside its limit is not left behind", () => {
+  left(10_000);
+  expect(seenView(store).running.map((job) => job.stranded)).toEqual([null]);
+});
+
+test("one reading is one transaction, and its steps and its clock are those of the same moment", () => {
+  let transactions = 0;
+  const original = store.transaction.bind(store);
+  store.transaction = (work) => {
+    transactions++;
+    return original(work);
+  };
+  const before = clock.now();
+  const view = seenView(store);
+  const after = clock.now();
+  expect(transactions).toBe(1);
+  expect([view.now.wall >= before.wall, view.now.wall <= after.wall]).toEqual([true, true]);
+  expect([awakeOf(view.now) >= awakeOf(before), awakeOf(view.now) <= awakeOf(after)]).toEqual([
+    true,
+    true,
+  ]);
+});
+
+const MINUTE = 60_000;
+/** A machine that slept: the calendar says ten minutes, the machine ran one. */
+const SLEPT = { wall: 10 * MINUTE, awake: MINUTE };
+/** What the clock may move between two reads in a test. */
+const READ_DRIFT = 1_000;
+
+/** A job queued at the start of a sleep and started halfway, and one that still waits. */
+function queuedAndStarted(into: QueueStore) {
+  const now = clock.now();
+  const queued = readingSlept(SLEPT.wall, SLEPT.awake, now);
+  queueIn(into, queued);
+  into.start(queueIn(into, queued), 1, readingSlept(SLEPT.wall / 2, SLEPT.awake / 2, now));
+}
+
+/** The one running job and the one waiting job of a view, wherever their lane is. */
+function shownOf(reader: QueueStore) {
+  const lanes = seenView(reader).status.lanes;
+  return {
+    running: lanes.flatMap((lane) => lane.running)[0],
+    waiting: lanes.flatMap((lane) => lane.waiting)[0],
+  };
+}
+
+test("what a job waited and ran is the awake time: the sleep of the machine is not in it", () => {
+  queuedAndStarted(store);
+  const { running, waiting } = shownOf(store);
+  expect(waiting?.waited).toBeGreaterThanOrEqual(SLEPT.awake);
+  expect(waiting?.waited).toBeLessThan(SLEPT.awake + READ_DRIFT);
+  expect(running?.waited).toBe(SLEPT.awake / 2);
+  expect(running?.ran).toBeGreaterThanOrEqual(SLEPT.awake / 2);
+  expect(running?.ran).toBeLessThan(SLEPT.awake / 2 + READ_DRIFT);
+});
+
+test("a job that an older menisk wrote has no awake time: what it waited and ran is the calendar's, as it was", () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const path = join(folder, "queue.db");
+  const written = new QueueStore(path);
+  queuedAndStarted(written);
+  written.close();
+  const db = new Database(path);
+  db.run("update job set queued_awake = null, started_awake = null");
+  db.close();
+  const reader = new QueueStore(path);
+  const { running, waiting } = shownOf(reader);
+  reader.close();
+  rmSync(folder, { recursive: true });
+  expect(running?.waited).toBe(SLEPT.wall / 2);
+  expect(running?.ran).toBeGreaterThanOrEqual(SLEPT.wall / 2);
+  expect(running?.ran).toBeLessThan(SLEPT.wall / 2 + READ_DRIFT);
+  expect(waiting?.waited).toBeGreaterThanOrEqual(SLEPT.wall);
+  expect(waiting?.waited).toBeLessThan(SLEPT.wall + READ_DRIFT);
+});
+
+test("the memory the bar shares is what the jobs are expected to need, not what they use", () => {
+  const job = (estimate: number, used: number | null) => ({
+    pid: 1,
+    session: 1,
+    class: "tests",
+    line: "x",
+    folder: "/",
+    priority: false,
+    queuedAt: 0,
+    startedAt: 0,
+    waited: 0,
+    estimate,
+    ran: 1,
+    used,
+  });
+  const shares = memoryShares({
+    capacity: {
+      large: { memory: 10, jobs: 3 },
+      small: { memory: 3, jobs: 4, each: 1 },
+      threads: 1,
+      workers: 1,
+    },
+    pressure: "normal",
+    lanes: [
+      { lane: "small", running: [job(0.5, 0.2), job(0.5, null)], waiting: [] },
+      { lane: "large", running: [job(4, 9), job(2, 0.1)], waiting: [] },
+    ],
+  });
+  expect(shares.free).toBe(4);
+  expect(shares.jobs.map((one) => [one.expected, one.used])).toEqual([
+    [4, 9],
+    [2, 0.1],
+  ]);
+  expect(shares.small).toEqual({ expected: 1, used: null, limit: 3 });
+});

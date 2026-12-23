@@ -1,4 +1,8 @@
+import { LIGHT, SMALL_AT_MOST } from "../../../src/domain/machine.ts";
+import { wordsIn } from "../words.ts";
 import type { Doc } from "./types.ts";
+
+const { gigabytes } = wordsIn("en");
 
 export const architecture: Doc = {
   title: "Architecture",
@@ -42,11 +46,11 @@ export const architecture: Doc = {
         {
           kind: "callout",
           tone: "important",
-          text: "`tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`, and that no word of a private list appears in the repository.",
+          text: "`tests/architecture.test.ts` enforces the table, that only `adapters/system.ts` reaches into `macos/` and `linux/`.",
         },
         {
           kind: "text",
-          text: "Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their own rules. The same test looks for the words listed in `~/.menisk/private-words.txt`, when the machine has one.",
+          text: "Nothing in the repository names a company, a repository or a person: those are facts of the people who use it, kept in their own rules.",
         },
       ],
     },
@@ -88,12 +92,12 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "No daemon",
-              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `admit(waiting, running, machine)` in `src/domain/queue.ts`. A waiting process asks again every 2 seconds.",
+              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `serve(waiting, running, machine).starting` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds.",
             },
             {
               hue: "orange",
               title: "Two lanes",
-              text: "Small and large jobs do not wait for each other. The lane of a job follows from the memory it needs, never from a declaration. Only the head of a lane may start, so a large job is never overtaken for ever.",
+              text: "Small and large jobs do not wait for each other. The lane of a job follows from the memory it needs, never from a declaration. A lane starts its first jobs, as many as fit together, and stops at the first that does not fit: a large job is never overtaken for ever.",
             },
             {
               hue: "green",
@@ -113,17 +117,17 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Memory is measured",
-              text: "The wrapper reads the memory of the process tree of its command. It counts what was compressed or swapped: the resident size does not, and showed 0.3 GB for a type-check that needed 4 on a full machine.",
+              text: "The wrapper reads the memory of the process tree of its command. It counts what was compressed or swapped: the resident size does not, and showed 0.3 GB for a type-check that needed 4 on a full machine. On macOS, shared anonymous memory counts once for each process that maps it.",
             },
             {
               hue: "orange",
               title: "The system has the last word",
-              text: "Short of memory, large jobs run one at a time. Out of memory, a job starts only when none runs.",
+              text: "Short of memory, large jobs run one at a time. Out of memory, a job starts only when none runs. A command above 1.75 times the memory at which the machine kills (the RAM, and on Linux the `memory.max` of its container, never a `memory.high`) for 1 minute, with the memory under pressure, is stopped as a runaway. That saves minutes and does not prevent the harm, and where a limit kills, the kernel usually ends such a job first.",
             },
             {
               hue: "green",
               title: "A place always ends",
-              text: "At its time limit the wrapper stops the process tree of its command, `TERM` then `KILL`. Its place is free 30 seconds after the limit even if something survives.",
+              text: "At its time limit, or when it runs away, the wrapper stops the process tree of its command, `TERM` then `KILL`. Its place is free 30 seconds after the limit even if something survives.",
             },
           ],
         },
@@ -145,7 +149,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Small jobs",
-                  text: "They share half of what is left after the large ones, at most one for each core and at least two. One of them needs at most half of that share, never more than 1.5 GB.",
+                  text: `They share half of what is left after the large ones, at most one for each core and at least two at once, if their weight allows it. One of them needs at most half of that share, never more than ${gigabytes(SMALL_AT_MOST)}, never less than the ${gigabytes(LIGHT)} of the lightest command, and never more than the share itself.`,
                 },
                 {
                   term: "Priority",
@@ -158,6 +162,10 @@ export const architecture: Doc = {
                 {
                   term: "Until it is known",
                   text: "Until 3 runs passed, they may raise what the rule says and never lower it: a run that fails early needed little. A job stopped on request is not counted.",
+                },
+                {
+                  term: "Commands like it",
+                  text: "A command no rule describes learns from the same program on other files: once 3 such runs passed, it needs the highest peak of them and of its own. Any other class keeps the cost of its rule, which already is the measured price of its kind.",
                 },
                 {
                   term: "Its own commands",
@@ -180,7 +188,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "After the wrapper",
-                  text: "Once the wrapper is gone, the next `menisk run` that waits, or `menisk status`, stops the command when its limit has passed on the clock.",
+                  text: "Once the wrapper is gone, the next `menisk run` (every run sweeps on arrival), or `menisk status`, stops the command when its limit has passed on the clock.",
                 },
                 {
                   term: "A job in a job",
@@ -211,7 +219,7 @@ export const architecture: Doc = {
               items: [
                 {
                   term: "What is kept",
-                  text: "One row for each job that ended (passed, failed, time limit, stopped), and one for each command not run because a pass answered it. Rows older than 7 days are deleted by the next insert. `menisk history` reads them.",
+                  text: "One row for each job that ended (passed, failed, time limit, runaway, stopped), and one for each command not run because a pass answered it. Rows older than 7 days are deleted by the next insert. `menisk history` reads them.",
                 },
                 {
                   term: "Never in the way",
@@ -219,7 +227,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Two programs, one file",
-                  text: "`queue.db` is shared by the installed binary and a newer one for as long as old processes live, so a change of schema only adds a table. `tests/adapters/coexistence.test.ts` runs the frozen schema and statements of the old one against the current ones, in both directions.",
+                  text: "`queue.db` is shared by the installed binary and a newer one for as long as old processes live, so a change of schema only adds a table, or a nullable column that the old one never names. `tests/adapters/coexistence.test.ts` runs the frozen schema and statements of the old one against the current ones, in both directions.",
                 },
                 {
                   term: "No ps, no sysctl",
@@ -243,7 +251,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "macOS",
-              text: "`adapters/macos`: calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows.",
+              text: "`adapters/macos`: calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. It also starts `caffeinate -i -w <pid>` for each `menisk run`, once, before it waits for its turn: the Mac does not sleep for being idle until the run ends. The holder ends with the run even when it is killed and holds idle sleep only: the lid, a low battery and the heat still put the Mac to sleep. A wrapper suspended with Ctrl-Z keeps its hold while it is stopped. A `menisk run` inside a job puts its own holder (about 2 MB) in the container of its parent, which is harmless. Linux holds nothing: its tool is not validated on a real desktop yet.",
             },
             {
               hue: "yellow",
@@ -254,7 +262,7 @@ export const architecture: Doc = {
         },
         {
           kind: "text",
-          text: "Everything the program asks of the system is the port `System` of `src/domain/system.ts`: for every pid its parent, its start, its program and its memory; for the machine its memory, its physical cores and its memory pressure. `adapters/system.ts` is the one place that chooses.",
+          text: "Everything the program asks of the system is the port `System` of `src/domain/system.ts`: for every pid its parent, its start, its program, its working folder and its memory; for the machine its memory, its physical cores and its memory pressure; for a run, to keep the machine awake. `adapters/system.ts` is the one place that chooses.",
         },
         {
           kind: "details",
@@ -277,7 +285,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Containers",
-                  text: "The smallest `memory.max` or `memory.high` and the smallest `cpu.max` of the cgroup of the process and of every one above it. Without cgroup v2 they are unknown, so the machine says so (`NoAnswer`) rather than take its host’s memory for its own.",
+                  text: "The smallest `memory.max` or `memory.high` and the smallest `cpu.max` of the cgroup of the process and of every one above it. The ceiling that the guard against a runaway reads (`ceiling`) counts the RAM and `memory.max` only. Without cgroup v2 they are unknown, so the machine says so (`Unsupported`) rather than take its host’s memory for its own.",
                 },
                 {
                   term: "Pressure",
@@ -361,8 +369,12 @@ export const architecture: Doc = {
                   text: "`https://github.com/.../releases/latest`, or the folder `MENISK_BASE_URL` names (https or file), with a `VERSION` file where GitHub has the redirect: that makes both commands testable offline.",
                 },
                 {
+                  term: "The live screen",
+                  text: "`menisk status --live` is a live screen, asked for and never guessed: input and output are terminals, `TERM` is not `dumb` and `--json` is not given, otherwise it prints once and says why on stderr. It reads the queue with a read-only connection every second (the queue keeps a rollback journal, not WAL, so a reading holds a shared lock for a few milliseconds), stops nothing and frees no place, and `q` or Ctrl-C gives the terminal back and leaves the last picture. If its terminal goes away, it ends. What it shows is drawn by one pure function of the reading (`cli/status-threads.ts`), so the layout can change without touching how the queue is read. `menisk status` alone, a pipe, `--json` and an agent get the same text as before. Why a job waits comes from one rule of the queue, read by the screen and by the wait line of an agent.",
+                },
+                {
                   term: "The notice",
-                  text: "`menisk status` ends with a line when a newer version is out (`app/update-notice.ts`). When to ask is one pure function (`isDue`, once in 24 hours, `src/domain/update-check.ts`), and versions are compared by semver in `src/domain/version.ts`. The time and the last answer are one row of `update_check` in `queue.db`, a table of its own created by the first read or write, so an older menisk is not affected. A question that fails counts as asked and keeps the last answer. It waits 1.5 s and any failure is silent.",
+                  text: "`menisk status` ends with a line when a newer version is out (`app/update-notice.ts`). When to ask is one pure function (`isDue`, once in 24 hours, `src/domain/update-check.ts`), and versions are compared by semver in `src/domain/version.ts`. The time and the last answer are one row of `update_check` in `queue.db`, a table of its own created by the first write that needs it, so an older menisk is not affected. It is written into a queue that exists: with none there is no check at all (`QueueStore.hasQueue`, asked once in `newerVersion`), since a check that cannot be remembered would ask at every `status`, and no queue is made. A question that fails counts as asked and keeps the last answer. It waits 1.5 s and any failure is silent.",
                 },
                 {
                   term: "Who is told",
@@ -466,6 +478,11 @@ export const architecture: Doc = {
           tone: "note",
           text: "The key does not hold what git ignores (installed dependencies, `.env`), nor the variables of the caller: this is why a pass lives one day only.",
         },
+        {
+          kind: "callout",
+          tone: "note",
+          text: "A pass answers for the files as they are when it answers: they are read again first, after a wait and on arrival alike. If they changed, the job arrives again with the new key. If the pass was taken back meanwhile, it arrives again. If they cannot be told, it runs. On arrival this gains little (the window there is about one read, replaced by a window of the same size) and is kept so that every pass answers by one rule. The window that remains is one read and the writing of its history row. A job that queues and runs reads its files at its arrival and at its end only: files edited and put back between the two (a stash, then a pop) give it a pass.",
+        },
       ],
     },
     {
@@ -481,7 +498,10 @@ export const architecture: Doc = {
         {
           kind: "facts",
           items: [
-            { term: "`class`", text: "Its name, shown by `menisk explain` and `menisk status`." },
+            {
+              term: "`class`",
+              text: "Its name, shown by `menisk explain` and `menisk status`. Not `other`, the class of a command no rule describes.",
+            },
             {
               term: "`why`",
               text: "The reason, shown by `menisk explain` and when the command is refused.",
@@ -494,6 +514,10 @@ export const architecture: Doc = {
             {
               term: "`repositoryHas`",
               text: "Optional. Applies only in a repository whose top folder holds this path.",
+            },
+            {
+              term: "`folder`",
+              text: "Optional. Applies only inside a repository, in a folder matching this expression. The folder is relative to the top of the repository, with a trailing slash, and empty at the top: `^(apps/web/.*)?$` matches the top and everything under `apps/web`; `^(apps/web/)?$` matches the top and `apps/web` only, not its subfolders. Any repository the command runs in is meant: pair it with `repositoryHas` to name one.",
             },
             { term: "`cost`", text: "GB, until the command has been measured enough." },
             {
@@ -581,6 +605,10 @@ export const architecture: Doc = {
           kind: "facts",
           items: [
             {
+              term: "An old and a new program",
+              text: "An old and a new program that share the queue can disagree on the lane of a job while both run, since each computes the lane from its own rules and limits.",
+            },
+            {
               term: "Jobs in the background",
               text: "A job inside a job that is left in the background outlives the place of its parent, and several inside the same parent are not counted. Memory pressure still holds back new jobs.",
             },
@@ -602,7 +630,7 @@ export const architecture: Doc = {
             },
             {
               term: "Sleep",
-              text: "The sleep of the Mac counts in the waits and run times of `menisk history`; only the time limit leaves it out.",
+              text: "The waits and run times of `menisk history` are awake time, which leaves out the sleep of the machine, like the time limit. A row with no awake time (an older version wrote it, or the machine could not read the clock) is in the times by its calendar time, which counts the sleep as before this version, and `menisk history` says how many such rows there are (`older` in `--json`).",
             },
           ],
         },
@@ -657,7 +685,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "It runs the rules it shows",
-              text: "The agents of “How it works” and the machine of “Your memory” go through the program’s own `admit` and `capacityOf`: the site imports `src/domain` and nothing else of the program.",
+              text: "The agents of “How it works” and the machine of “Your memory” go through the program’s own `serve` and `capacityOf`: the site imports `src/domain` and nothing else of the program.",
             },
             {
               hue: "orange",

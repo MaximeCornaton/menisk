@@ -1,42 +1,58 @@
-import { NoAnswer } from "../adapters/no-answer.ts";
+import { type Clock, clock } from "../adapters/clock.ts";
 import { within } from "../adapters/within.ts";
 import type { Running } from "../domain/container.ts";
-import { PATIENCE } from "../domain/end-of-place.ts";
+import type { End } from "../domain/end.ts";
+import { forwardedBefore, PATIENCE, type Patience } from "../domain/end-of-place.ts";
+import { type MemoryWatch, peakOnly, type Strain } from "../domain/memory-watch.ts";
 import { MINUTE } from "../domain/rule.ts";
 
 const SAMPLE = 250;
 
-type End =
-  | { end: "exited"; exitCode: number }
-  | { end: "too long" }
-  | { end: "stopped" }
-  // Its container lost the process that told its end: the command was stopped, not seen to end.
-  | { end: "unwatched" };
-
 export type Supervised = End & {
   /** The most memory all of it used, in GB; 0 when it ended before a measure. */
   peak: number;
+  /** What its memory did beyond the peak, for the days that remember it. */
+  strain: Strain;
 };
 
+/** What follows a command: `limit` and `stopped` are required, the rest has its usual value. */
+export interface Supervision {
+  /** Minutes of awake time. */
+  limit: number;
+  stopped: Promise<NodeJS.Signals>;
+  patience?: Patience;
+  say?: (text: string) => void;
+  at?: Clock;
+  /** What the memory measures of the command show, and whether it ran away. Without one, only the peak is kept. */
+  watch?: MemoryWatch;
+}
+
 /**
- * Follows a command to its end, or stops all of it at the limit (in minutes), on request, or when nobody
- * watches it any more. A signal asked for is first given to the command, then it is stopped: it answers
- * as it would have to the caller. It always returns, even when the command never ends.
+ * Follows a command to its end, or stops all of it at the limit (in minutes of awake time, so a sleep of the machine does not count), on request, when it
+ * runs away (`watch`), or when nobody watches it any more. A signal asked for is first given to the command, then it is stopped: it answers
+ * as it would have to the caller. A TERM is not given first: the stop gives it, once. It always returns, even when the command never ends.
  */
 export async function supervise(
   command: Running,
-  limit: number,
-  stopped: Promise<NodeJS.Signals>,
-  { grace, lastWait } = PATIENCE,
-  say: (text: string) => void = () => {},
+  {
+    limit,
+    stopped,
+    patience: { grace, lastWait } = PATIENCE,
+    say = () => {},
+    at = clock,
+    watch = peakOnly(),
+  }: Supervision,
 ): Promise<Supervised> {
-  let peak = 0;
+  const ran = Promise.withResolvers<End>();
   const measure = () => {
+    let footprint: number | undefined;
     try {
-      peak = Math.max(peak, command.measure());
+      footprint = command.measure();
     } catch {
       // A missed measure is not a reason to lose the job.
     }
+    const runaway = watch.sample(footprint, () => at.now());
+    if (runaway) ran.resolve({ end: "runaway", ...runaway });
   };
   measure();
   const sampling = setInterval(measure, SAMPLE);
@@ -50,29 +66,18 @@ export async function supervise(
         asked.signal = signal;
         return { end: "stopped" };
       }),
+      ran.promise,
     ]);
-    const end = (await within(limit * MINUTE, ends)) ?? { end: "too long" };
+    const end = (await within(limit * MINUTE, ends, at)) ?? { end: "too long" };
     if (end.end !== "exited") {
-      if (asked.signal) command.forward(asked.signal);
-      await endOf(command, grace, say);
-      await within(lastWait, command.exited);
+      const first = asked.signal && forwardedBefore(asked.signal);
+      if (first) command.forward(first);
+      await command.stop(grace, say);
+      await within(lastWait, command.exited, at);
     }
-    return { ...end, peak };
+    return { ...end, peak: watch.peak, strain: watch.strain() };
   } finally {
     clearInterval(sampling);
     command.detach();
-  }
-}
-
-/** Stops all of it; when the processes cannot be listed, its own group is what is stopped, and it is said. */
-async function endOf(command: Running, grace: number, say: (text: string) => void) {
-  try {
-    await command.stop(grace);
-  } catch (error) {
-    if (!(error instanceof NoAnswer)) throw error;
-    say(
-      `the processes of the job cannot be listed (${error.message}), so only its own group was stopped`,
-    );
-    await command.stopGroup(grace);
   }
 }

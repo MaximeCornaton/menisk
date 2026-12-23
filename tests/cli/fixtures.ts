@@ -1,13 +1,25 @@
-import type { QueueStatus } from "../../src/app/queue-status.ts";
+import type { SessionFacts } from "../../src/adapters/agents/agent.ts";
+import type { FinishedStep } from "../../src/adapters/queue-store.ts";
+import { type QueueStatus, viewOf } from "../../src/app/queue-status.ts";
+import { groupBySession } from "../../src/app/session-view.ts";
 import type { TokenReport } from "../../src/app/token-report.ts";
 import { explainDoc } from "../../src/cli/explain.ts";
 import { helpDoc } from "../../src/cli/help.ts";
 import { historyDoc } from "../../src/cli/history.ts";
 import { statusDoc } from "../../src/cli/status.ts";
+import { type ScreenData, threadsDoc } from "../../src/cli/status-threads.ts";
 import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
 import { tokensDoc } from "../../src/cli/tokens.ts";
+import type { Reading } from "../../src/domain/awake.ts";
 import { summarize } from "../../src/domain/history.ts";
-import type { Rule } from "../../src/domain/rule.ts";
+import { capacityOf } from "../../src/domain/machine.ts";
+import { laneOf, type Machine } from "../../src/domain/queue.ts";
+import { MINUTE, type Rule } from "../../src/domain/rule.ts";
+import { placed, spanOf } from "../support.ts";
+
+/** A span the awake clock measured: the calendar saw a sleep more, so a number taken from the calendar shows. */
+const awakeSpan = (ms: number) => spanOf(ms + SLEEP, ms);
+const SLEEP = 10_000_000;
 
 export const job = (pid: number, session: number, line: string, folder: string) => ({
   pid,
@@ -16,17 +28,13 @@ export const job = (pid: number, session: number, line: string, folder: string) 
   line,
   folder,
   priority: false,
+  queuedAt: 0,
   waited: 252_000,
   estimate: 4,
 });
 
 export const busy: QueueStatus = {
-  capacity: {
-    large: { jobs: 2, memory: 10 },
-    small: { jobs: 4, memory: 2.4, each: 1.5 },
-    threads: 4,
-    workers: 4,
-  },
+  capacity: capacityOf({ memory: 16, cores: 4 }),
   pressure: "warning",
   lanes: [
     { lane: "small", running: [], waiting: [] },
@@ -35,11 +43,12 @@ export const busy: QueueStatus = {
       running: [
         {
           ...job(100, 48213, "bunx tsc --noEmit -p tsconfig.build.json", "/Users/ana/DEV/shop"),
+          startedAt: 0,
           ran: 725_000,
           used: 3.7,
         },
       ],
-      waiting: [
+      waiting: placed([
         job(
           101,
           51907,
@@ -47,7 +56,7 @@ export const busy: QueueStatus = {
           "/Users/ana/DEV/api",
         ),
         { ...job(102, 77, "pnpm build", "/Users/ana/OTHER/shop"), priority: true },
-      ],
+      ]),
     },
   ],
 };
@@ -71,8 +80,8 @@ const finished = (
   class: klass,
   lane,
   outcome,
-  waited: 3_000,
-  ran,
+  waited: awakeSpan(3_000),
+  ran: awakeSpan(ran),
   peak: outcome === "kept" ? null : 1.2,
   estimate: 1,
 });
@@ -97,9 +106,127 @@ const report: TokenReport = {
   ],
 };
 
+const NOW = { wall: 1_800_000_000_000, awake: 90_000_000, local: 5_000 } satisfies Reading;
+const ended = (klass: string, outcome: "passed" | "failed", ran: number, ago: number) => ({
+  class: klass,
+  outcome,
+  ran: awakeSpan(ran),
+  at: NOW.wall - ago,
+});
+
+/** The machine of the screen, and what it may take: the capacity is the one the program computes for it. */
+const HARDWARE = { memory: 16, cores: 10 };
+const MACHINE: Machine = { capacity: capacityOf(HARDWARE), pressure: "normal" };
+
+let nextId = 0;
+const stored = (pid: number, session: number, klass: string, cost: number, folder: string) => ({
+  id: ++nextId,
+  pid,
+  born: "Mon Jan 1 00:00:00 2027",
+  session,
+  class: klass,
+  task: `bun run ${klass}`,
+  line: `bun run ${klass}`,
+  folder,
+  content: null,
+  priority: false,
+  defaultCost: cost,
+  givenCost: null,
+  timeout: 30,
+  queuedAt: NOW.wall,
+  queuedAwake: NOW.awake,
+  cost,
+  lane: laneOf(cost, MACHINE.capacity),
+});
+const runs = (klass: string, session: number, pid: number, cost: number, ran: number) => ({
+  ...stored(pid, session, klass, cost, "/Users/ana/DEV/shop"),
+  startedAt: NOW.wall - ran,
+  startedAwake: NOW.awake - ran,
+  command: null,
+  container: null,
+});
+const waits = (klass: string, session: number, pid: number, cost: number, waited: number) => ({
+  ...stored(pid, session, klass, cost, "/Users/ana/DEV/shop"),
+  queuedAt: NOW.wall - waited,
+  queuedAwake: NOW.awake - waited,
+  startedAt: null,
+  startedAwake: null,
+  command: null,
+  container: null,
+  servedAt: null,
+});
+
+/**
+ * One reading of a busy machine, with invented sessions, made by the same functions that read a real one: what
+ * the live screen draws. The three large jobs that run are the most the lane takes at once, so the first job
+ * that waits says it waits for one of them.
+ */
+const reading = (() => {
+  const running = [
+    runs("type-check", 10, 1, 4, 26_000),
+    runs("tests", 10, 2, 2, 1_000),
+    runs("build", 20, 3, 3, 58_000),
+    runs("lint", 10, 8, 0.5, 9_000),
+  ];
+  const waiting = [
+    waits("type-check", 20, 4, 4, 30_000),
+    waits("tests", 20, 5, 2, 20_000),
+    waits("tests", 20, 6, 2, 10_000),
+    waits("deploy", 10, 7, 3, 8_000),
+  ];
+  const held = new Map([
+    [1, 4.5],
+    [2, 1.8],
+    [3, 2.5],
+    [8, 0.3],
+  ]);
+  const view = viewOf(
+    { waiting, running, now: NOW },
+    MACHINE,
+    HARDWARE,
+    (job) => held.get(job.pid) ?? null,
+  );
+  return {
+    ...view,
+    now: NOW,
+    running: view.status.lanes.flatMap(({ lane, running }) =>
+      running.map((job) => ({ ...job, lane, counted: true, stranded: null })),
+    ),
+    finished: new Map<number, FinishedStep[]>([
+      [
+        10,
+        [
+          ended("tests", "passed", 14_000, MINUTE),
+          ended("bun test", "failed", 1_000, 2 * MINUTE),
+          ended("tests", "passed", 20_000, 3 * MINUTE),
+          ended("tests", "passed", 21_000, 4 * MINUTE),
+        ],
+      ],
+      [20, [ended("type-check", "failed", 10_000, 5 * MINUTE)]],
+      [30, [ended("check", "passed", 221_000, 6 * MINUTE)]],
+    ]),
+  };
+})();
+
+/** The screen: what Claude Code would say of its sessions, and the reading grouped by session. */
+export const screen: ScreenData = {
+  view: reading,
+  sessions: groupBySession(
+    reading,
+    new Map<number, SessionFacts>([
+      [10, { pid: 10, name: "shop", state: { is: "working", since: NOW.wall - 5 * MINUTE } }],
+      [20, { pid: 20, name: "mobile" }],
+      [30, { pid: 30, name: "blog", state: { is: "waits", since: NOW.wall - 4 * MINUTE } }],
+    ]),
+  ),
+};
+
+/** The status of a busy machine, which tests read apart from the others. */
+export const BUSY_STATUS = statusDoc(busy, names);
+
 /** Every Doc the commands build, from fixed data: what they say, whoever shows it. */
 export const DOCS: Record<string, Doc> = {
-  "status, busy": statusDoc(busy, names),
+  "status, busy": BUSY_STATUS,
   "status, idle": statusDoc(
     {
       ...busy,
@@ -108,6 +235,7 @@ export const DOCS: Record<string, Doc> = {
     },
     names,
   ),
+  "status, live": threadsDoc(screen),
   history: historyDoc(
     summarize([
       finished("large", "type-check", "passed", 90_000),
@@ -118,12 +246,13 @@ export const DOCS: Record<string, Doc> = {
   ),
   explain: explainDoc("bunx tsc --noEmit", {
     rule,
+    location: { repository: "/work/app/.git", folder: "" },
     estimate: { cost: 4, from: "default" },
     lane: "large",
     keepsPass: true,
   }),
   tokens: tokensDoc(report, { days: 7, split: "session", top: 10 }),
-  help: helpDoc(),
+  help: helpDoc("1.0.0"),
   "every block and value": [
     b.summary(["Every kind of block, in one place."], "good"),
     b.warning(["Memory is short: new jobs wait."]),

@@ -1,9 +1,8 @@
 import { ASSIGNS } from "./command-line.ts";
+import { LIGHT } from "./machine.ts";
 import type { Rule } from "./rule.ts";
 
 // GB measured on 17 Dec 2026: a typed eslint on named files 3.0, jest or vitest on one file 0.3 to 0.5, tsgo 2.5 to 4.0.
-/** A small job on every Mac, from 8 GB up. */
-const LIGHT = 0.5;
 const QUICK = { timeout: 10 } as const;
 const LONG = { cost: 4, timeout: 30 } as const;
 
@@ -155,3 +154,7 @@ export const ANY_COMMAND: Rule = {
   ...LONG,
   cached: false,
 };
+
+/** Whether a rule is the one of a command no rule describes, whose cost is a precaution until it is measured. */
+export const describesNothing = ({ class: name }: Pick<Rule, "class">): boolean =>
+  name === ANY_COMMAND.class;

@@ -1,10 +1,12 @@
 import { parseArgs } from "node:util";
+import { clock } from "../adapters/clock.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { historyReport } from "../app/history-report.ts";
 import { type Day, type Digest, HISTORY_LIFE } from "../domain/history.ts";
 import { positive } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { PERSON_WAIT } from "./past-runs.ts";
 import { b, type Column, type Doc, type Report, type Row, v } from "./terminal/blocks.ts";
 import { UsageError } from "./usage-error.ts";
 
@@ -14,7 +16,7 @@ const KEPT_DAYS = HISTORY_LIFE / DAY;
 export const HISTORY_HELP: HelpEntry = {
   name: "history",
   about:
-    "What the queue did: how many commands, how long they waited, whether the estimates were right.",
+    "What the queue did: how many commands, how long they waited (awake time), whether the estimates were right.",
   options: "--days 1  --json",
 };
 
@@ -25,9 +27,9 @@ export async function history(args: string[]): Promise<Report> {
   });
   const days = positive("--days", values.days);
   if (days > KEPT_DAYS) throw new UsageError(`--days takes at most ${KEPT_DAYS}, what is kept`);
-  const store = new QueueStore(meniskFile("queue.db"));
+  const store = QueueStore.reading(meniskFile("queue.db"), PERSON_WAIT);
   try {
-    const report = store.transaction(() => historyReport(store, Date.now() - days * DAY));
+    const report = store.transaction(() => historyReport(store, clock.now().wall - days * DAY));
     return { doc: historyDoc(report, days), json: { days, ...report } };
   } finally {
     store.close();
@@ -135,8 +137,17 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
       classes.map((one) => row(one.class, one)),
     ),
     b.legend([
-      "WAIT, RAN, ESTIMATE and PEAK are medians. SLOW WAIT is what 9 in 10 waited under. UNDER is the share of runs that needed more memory than estimated. PASSES did not run; SAVED is their time.",
+      "WAIT, RAN, ESTIMATE and PEAK are medians; the times leave out the sleep of the machine. SLOW WAIT is what 9 in 10 waited under. UNDER is the share of runs that needed more memory than estimated. PASSES did not run; SAVED is their time.",
     ]),
+    ...(total.older === 0
+      ? []
+      : [
+          b.note([
+            "Rows whose times count the sleep of the machine: ",
+            v.count(total.older),
+            " (an older menisk wrote them, or the machine could not read its awake time). They are in the times as measured.",
+          ]),
+        ]),
     b.note([
       "The largest peaks and every unrounded figure: ",
       v.name("menisk history --json"),

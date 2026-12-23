@@ -163,7 +163,7 @@ export const usage: Doc = {
           items: [
             {
               command: "menisk run -- pnpm type-check",
-              text: "Runs the command when there is room. Its input, output and exit code pass through, as if Menisk was not there.",
+              text: "Runs the command when there is room. Its input, output and exit code pass through, as if Menisk was not there. While it waits or runs, the Mac does not go to sleep for being idle.",
             },
             {
               command: "menisk status",
@@ -176,12 +176,17 @@ export const usage: Doc = {
               ],
             },
             {
+              command: "menisk status --live",
+              text: "A live screen by session: what each did lately, what runs, what waits. It needs a terminal, `q` leaves and leaves the last picture. Without a terminal it prints once.",
+            },
+            {
               command: "menisk explain -- pnpm type-check",
               text: "Its class and the memory it needs. Runs nothing.",
               lines: [
                 "pnpm type-check goes to the large jobs and needs about 4.0 GB.",
                 "",
                 "  class   type-check",
+                "  folder  the top of the repository",
                 "  memory  about 4.0 GB, from its rule: not measured enough yet",
                 "  lane    large jobs",
                 "  limit   30 min",
@@ -190,7 +195,7 @@ export const usage: Doc = {
             },
             {
               command: "menisk history --days 3",
-              text: "What the queue did: waits, run times, estimates. `--days` goes up to 7.",
+              text: "What the queue did: waits, run times, estimates, as awake time. `--days` goes up to 7. A row written by an older version counts its calendar time, and a note says how many (`older` in `--json`).",
               lines: [
                 "Last 24 hours: 18 commands ran.",
                 "",
@@ -229,10 +234,13 @@ export const usage: Doc = {
         {
           kind: "facts",
           title: "Options of `menisk run`",
-          text: "A command starts when the memory it needs is free. That memory is measured on the past runs of the same command in the same folder, so there is nothing to set. When you need to:",
+          text: "A command starts when the memory it needs is free. That memory is measured on the past runs of the same command in the same folder, and a command no rule describes also learns from the same program on other files, so there is nothing to set. When you need to:",
           items: [
             { term: "`--cost GB`", text: "Sets the memory this command needs, in GB." },
-            { term: "`--timeout MIN`", text: "Sets its time limit, in minutes." },
+            {
+              term: "`--timeout MIN`",
+              text: "Sets its time limit, in minutes the machine is awake.",
+            },
             { term: "`--priority`", text: "Serves it first inside its lane." },
             {
               term: "`--allow-refused`",
@@ -242,6 +250,28 @@ export const usage: Doc = {
               term: "`--fresh`",
               text: "Runs a check again, even when it has passed on the same files.",
             },
+          ],
+        },
+        {
+          kind: "facts",
+          title: "Exit codes of `menisk run`",
+          text: "The exit code is the one of the command. When Menisk ends the command or does not run it, it is the one a shell gives:",
+          items: [
+            { term: "`0`", text: "It passed, or a pass on the same files answered it." },
+            {
+              term: "`1`",
+              text: "Nobody saw it end, it was not started because the queue stayed busy (it was stopped), or Menisk crashed.",
+            },
+            {
+              term: "`2`",
+              text: "Refused by a rule of yours or a general one, an error in its arguments or in `rules.json`, or a machine or a database that did not answer.",
+            },
+            { term: "`124`", text: "Its time limit passed." },
+            {
+              term: "`137`",
+              text: "It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr. A run beside the queue is not guarded either, and its line on stderr says it runs beside the queue.",
+            },
+            { term: "`143`", text: "Menisk was asked to stop (a signal to `menisk run`)." },
           ],
         },
       ],
@@ -277,7 +307,10 @@ export const usage: Doc = {
           kind: "facts",
           title: "The fields",
           items: [
-            { term: "`class`", text: "Its name, shown by `explain` and `status`." },
+            {
+              term: "`class`",
+              text: "Its name, shown by `explain` and `status`. Not `other`: that is a command no rule describes.",
+            },
             {
               term: "`why`",
               text: "The reason, shown by `explain` and when the command is refused.",
@@ -286,7 +319,7 @@ export const usage: Doc = {
             { term: "`cost`", text: "GB the command needs, until it has been measured enough." },
             {
               term: "`timeout`",
-              text: "Minutes of run time, up to 1440 (24 hours). At the limit, the command is stopped.",
+              text: "Minutes of run time while the machine is awake (its sleep is not counted), up to 1440 (24 hours). At the limit, the command is stopped.",
             },
             { term: "`cached`", text: "Whether it is a check whose pass is kept for a day." },
             {
@@ -296,6 +329,10 @@ export const usage: Doc = {
             {
               term: "`repositoryHas`",
               text: "Optional. Applies only in a repository whose top folder holds this path.",
+            },
+            {
+              term: "`folder`",
+              text: "Optional. Applies only inside a repository, in a folder matching this expression. The folder is relative to the top of the repository, with a trailing slash, and empty at the top: `^(apps/web/.*)?$` matches the top and everything under `apps/web`; `^(apps/web/)?$` matches the top and `apps/web` only, not its subfolders. Any repository the command runs in is meant: pair it with `repositoryHas` to name one.",
             },
             {
               term: "`refused`",
@@ -314,7 +351,7 @@ export const usage: Doc = {
           blocks: [
             {
               kind: "text",
-              text: "A check that your own rule marks `cached` is not run again on the same files for a day, when the command is direct. The key is what git holds, so say `cached` only of a check that reads nothing else. `--fresh` runs it anyway.",
+              text: "A check that your own rule marks `cached` is not run again on the same files for a day, when the command is direct. The key is what git holds, so say `cached` only of a check that reads nothing else. `--fresh` runs it anyway. A pass is checked against the files again just before it is answered: files edited while a run waited for the same check are not answered with its pass.",
             },
             {
               kind: "text",
@@ -393,7 +430,7 @@ export const usage: Doc = {
             },
             {
               term: "When it fails",
-              text: "If the installer fails (a download, a checksum), the installed program is untouched and the exit code is 1. If the release cannot be reached or read, nothing runs and the exit code is 2.",
+              text: "If the installer fails (a download, a checksum), the installed program is untouched. If the release cannot be reached or read, nothing runs. In both cases the exit code is 2, as for a program the installer did not place.",
             },
             {
               term: "What it refuses",
@@ -418,7 +455,7 @@ export const usage: Doc = {
                 },
                 {
                   term: "Only status",
-                  text: "Never the hook, never `menisk run`. At most once a day it asks GitHub for the latest version, and remembers the answer and the time in `~/.menisk/queue.db` (the table `update_check`; two `status` at the same moment ask once).",
+                  text: "Never the hook, never `menisk run`. At most once a day it asks GitHub for the latest version, and remembers the answer and the time in `~/.menisk/queue.db` (the table `update_check`; two `status` at the same moment ask once; with no queue there is no check at all, because a check that cannot be remembered would ask at every `status`: nothing is asked or made).",
                 },
                 {
                   term: "When it fails",

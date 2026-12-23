@@ -1,4 +1,8 @@
+import { LIGHT, SMALL_AT_MOST } from "../../../src/domain/machine.ts";
+import { wordsIn } from "../words.ts";
 import type { Doc } from "./types.ts";
+
+const { gigabytes } = wordsIn("fr");
 
 export const architecture: Doc = {
   title: "Architecture",
@@ -42,11 +46,11 @@ export const architecture: Doc = {
         {
           kind: "callout",
           tone: "important",
-          text: "`tests/architecture.test.ts` impose ce tableau, que seul `adapters/system.ts` touche à `macos/` et `linux/`, et qu’aucun mot d’une liste privée n’apparaisse dans le dépôt.",
+          text: "`tests/architecture.test.ts` impose ce tableau, que seul `adapters/system.ts` touche à `macos/` et `linux/`.",
         },
         {
           kind: "text",
-          text: "Rien dans le dépôt ne nomme une entreprise, un dépôt ou une personne : ce sont des faits de ceux qui l’utilisent, gardés dans leurs propres règles. Le même test cherche les mots listés dans `~/.menisk/private-words.txt`, quand la machine en a un.",
+          text: "Rien dans le dépôt ne nomme une entreprise, un dépôt ou une personne : ce sont des faits de ceux qui l’utilisent, gardés dans leurs propres règles.",
         },
       ],
     },
@@ -91,12 +95,12 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Pas de démon",
-              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `admit(waiting, running, machine)` dans `src/domain/queue.ts`. Un processus qui attend redemande toutes les 2 secondes.",
+              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `serve(waiting, running, machine).starting` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes.",
             },
             {
               hue: "orange",
               title: "Deux voies",
-              text: "Les petits et les gros travaux ne s’attendent pas. La voie d’un travail découle de la mémoire dont il a besoin, jamais d’une déclaration. Seule la tête d’une voie peut démarrer : un gros travail n’est donc jamais doublé pour toujours.",
+              text: "Les petits et les gros travaux ne s’attendent pas. La voie d’un travail découle de la mémoire dont il a besoin, jamais d’une déclaration. Une voie démarre ses premiers travaux, autant qu’il en tient ensemble, et s’arrête au premier qui ne tient pas : un gros travail n’est donc jamais doublé pour toujours.",
             },
             {
               hue: "green",
@@ -116,17 +120,17 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "La mémoire est mesurée",
-              text: "Le lanceur lit la mémoire de l’arbre de processus de sa commande. Il compte ce qui a été compressé ou envoyé en swap : la taille résidente, non, et elle montrait 0,3 Go pour une vérification de types qui en demandait 4 sur une machine pleine.",
+              text: "Le lanceur lit la mémoire de l’arbre de processus de sa commande. Il compte ce qui a été compressé ou envoyé en swap : la taille résidente, non, et elle montrait 0,3 Go pour une vérification de types qui en demandait 4 sur une machine pleine. Sur macOS, la mémoire anonyme partagée compte une fois pour chaque processus qui la projette.",
             },
             {
               hue: "orange",
               title: "Le système a le dernier mot",
-              text: "À court de mémoire, les gros travaux passent un par un. Sans mémoire du tout, un travail ne démarre que si aucun ne tourne.",
+              text: "À court de mémoire, les gros travaux passent un par un. Sans mémoire du tout, un travail ne démarre que si aucun ne tourne. Une commande au-dessus de 1,75 fois la mémoire à laquelle la machine tue (la RAM, et sur Linux le `memory.max` de son conteneur, jamais un `memory.high`) pendant 1 minute, sous pression mémoire, est arrêtée comme emballée. Cela fait gagner des minutes sans empêcher le mal, et là où une limite tue, le noyau termine d’ordinaire un tel travail avant.",
             },
             {
               hue: "green",
               title: "Une place finit toujours",
-              text: "À sa limite de temps, le lanceur arrête l’arbre de processus de sa commande, `TERM` puis `KILL`. Sa place est libre 30 secondes après la limite, même si quelque chose survit.",
+              text: "À sa limite de temps, ou quand elle s’emballe, le lanceur arrête l’arbre de processus de sa commande, `TERM` puis `KILL`. Sa place est libre 30 secondes après la limite, même si quelque chose survit.",
             },
           ],
         },
@@ -148,7 +152,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Petits travaux",
-                  text: "Ils se partagent la moitié de ce qui reste après les gros, au plus un par cœur et au moins deux. Chacun demande au plus la moitié de cette part, jamais plus de 1,5 Go.",
+                  text: `Ils se partagent la moitié de ce qui reste après les gros, au plus un par cœur et au moins deux à la fois, si leur poids le permet. Chacun demande au plus la moitié de cette part, jamais plus de ${gigabytes(SMALL_AT_MOST)}, jamais moins des ${gigabytes(LIGHT)} de la commande la plus légère, et jamais plus que la part elle-même.`,
                 },
                 {
                   term: "Priorité",
@@ -161,6 +165,10 @@ export const architecture: Doc = {
                 {
                   term: "Tant qu’on ne sait pas",
                   text: "Tant que 3 exécutions n’ont pas réussi, elles peuvent relever ce que dit la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Un travail arrêté sur demande n’est pas compté.",
+                },
+                {
+                  term: "Les commandes du même genre",
+                  text: "Une commande qu’aucune règle ne décrit apprend du même programme sur d’autres fichiers : quand 3 exécutions de ce genre ont réussi, elle demande le plus haut pic d’entre elles et des siennes. Toute autre classe garde le coût de sa règle, qui est déjà le prix mesuré de son genre.",
                 },
                 {
                   term: "Ses propres commandes",
@@ -183,7 +191,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Après le lanceur",
-                  text: "Une fois le lanceur parti, le prochain `menisk run` qui attend, ou `menisk status`, arrête la commande quand sa limite est passée à l’horloge.",
+                  text: "Une fois le lanceur parti, le prochain `menisk run` (chaque run balaie à son arrivée), ou `menisk status`, arrête la commande quand sa limite est passée à l’horloge.",
                 },
                 {
                   term: "Un travail dans un travail",
@@ -214,7 +222,7 @@ export const architecture: Doc = {
               items: [
                 {
                   term: "Ce qui est gardé",
-                  text: "Une ligne pour chaque travail terminé (réussi, échoué, limite de temps, arrêté), et une pour chaque commande non lancée parce qu’une réussite répondait. Les lignes de plus de 7 jours sont supprimées par l’insertion suivante. `menisk history` les lit.",
+                  text: "Une ligne pour chaque travail terminé (réussi, échoué, limite de temps, emballé, arrêté), et une pour chaque commande non lancée parce qu’une réussite répondait. Les lignes de plus de 7 jours sont supprimées par l’insertion suivante. `menisk history` les lit.",
                 },
                 {
                   term: "Jamais dans le chemin",
@@ -222,7 +230,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Deux programmes, un fichier",
-                  text: "`queue.db` est partagé par le binaire installé et un plus récent tant que d’anciens processus vivent : un changement de schéma n’ajoute donc qu’une table. `tests/adapters/coexistence.test.ts` fait tourner le schéma et les requêtes figés de l’ancien contre les actuels, dans les deux sens.",
+                  text: "`queue.db` est partagé par le binaire installé et un plus récent tant que d’anciens processus vivent : un changement de schéma n’ajoute donc qu’une table, ou une colonne qui peut rester vide (null) et que l’ancien ne nomme jamais. `tests/adapters/coexistence.test.ts` fait tourner le schéma et les requêtes figés de l’ancien contre les actuels, dans les deux sens.",
                 },
                 {
                   term: "Ni ps, ni sysctl",
@@ -246,7 +254,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "macOS",
-              text: "`adapters/macos` : des appels à `libproc` et `sysctl`, tels quels. L’empreinte est ce que montre le Moniteur d’activité.",
+              text: "`adapters/macos` : des appels à `libproc` et `sysctl`, tels quels. L’empreinte est ce que montre le Moniteur d’activité. Il lance aussi `caffeinate -i -w <pid>` pour chaque `menisk run`, une fois, avant d’attendre son tour : le Mac ne se met pas en veille pour cause d’inactivité jusqu’à la fin du run. Le gardien s’arrête avec le run même si celui-ci est tué et ne retient que la veille d’inactivité : le capot, une batterie faible et la chaleur mettent toujours le Mac en veille. Un wrapper suspendu par Ctrl-Z garde sa retenue tant qu’il est arrêté. Un `menisk run` dans un travail place son propre gardien (environ 2 Mo) dans le conteneur de son parent, ce qui est sans effet. Linux ne retient rien : son outil n’est pas encore validé sur un vrai poste.",
             },
             {
               hue: "yellow",
@@ -257,7 +265,7 @@ export const architecture: Doc = {
         },
         {
           kind: "text",
-          text: "Tout ce que le programme demande au système est le port `System` de `src/domain/system.ts` : pour chaque pid son parent, son démarrage, son programme et sa mémoire ; pour la machine sa mémoire, ses cœurs physiques et sa pression mémoire. `adapters/system.ts` est le seul endroit qui choisit.",
+          text: "Tout ce que le programme demande au système est le port `System` de `src/domain/system.ts` : pour chaque pid son parent, son démarrage, son programme, son dossier de travail et sa mémoire ; pour la machine sa mémoire, ses cœurs physiques et sa pression mémoire ; pour un run, de garder la machine éveillée. `adapters/system.ts` est le seul endroit qui choisit.",
         },
         {
           kind: "details",
@@ -280,7 +288,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Conteneurs",
-                  text: "Le plus petit `memory.max` ou `memory.high` et le plus petit `cpu.max` du cgroup du processus et de chacun au-dessus. Sans cgroup v2 ils sont inconnus : la machine le dit (`NoAnswer`) plutôt que de prendre la mémoire de son hôte pour la sienne.",
+                  text: "Le plus petit `memory.max` ou `memory.high` et le plus petit `cpu.max` du cgroup du processus et de chacun au-dessus. Le plafond que lit la garde contre l’emballement (`ceiling`) ne compte que la RAM et `memory.max`. Sans cgroup v2 ils sont inconnus : la machine le dit (`Unsupported`) plutôt que de prendre la mémoire de son hôte pour la sienne.",
                 },
                 {
                   term: "Pression",
@@ -364,8 +372,12 @@ export const architecture: Doc = {
                   text: "`https://github.com/.../releases/latest`, ou le dossier que nomme `MENISK_BASE_URL` (https ou file), avec un fichier `VERSION` là où GitHub a la redirection : cela rend les deux commandes testables hors ligne.",
                 },
                 {
+                  term: "L’écran vivant",
+                  text: "`menisk status --live` est un écran vivant, demandé et jamais deviné : l’entrée et la sortie sont des terminaux, `TERM` n’est pas `dumb` et `--json` n’est pas donné, sinon il imprime une fois et dit pourquoi sur stderr. Il lit la file avec une connexion en lecture seule chaque seconde (la file garde un journal de retour arrière, pas WAL, donc une lecture tient un verrou partagé quelques millisecondes), n’arrête rien et ne libère aucune place, et `q` ou Ctrl-C rend le terminal et laisse la dernière image. Si son terminal disparaît, il s’arrête. Ce qu’il montre est dessiné par une seule fonction pure de la lecture (`cli/status-threads.ts`), donc la mise en page peut changer sans toucher à la lecture de la file. `menisk status` seul, un tube, `--json` et un agent reçoivent le même texte qu’avant. Pourquoi un travail attend vient d’une seule règle de la file, lue par l’écran et par la ligne d’attente d’un agent.",
+                },
+                {
                   term: "L’avis",
-                  text: "`menisk status` finit par une ligne quand une version plus récente existe (`app/update-notice.ts`). Quand demander est une fonction pure (`isDue`, une fois en 24 heures, `src/domain/update-check.ts`), et les versions sont comparées en semver dans `src/domain/version.ts`. L’heure et la dernière réponse sont une ligne de `update_check` dans `queue.db`, une table à elle créée par la première lecture ou écriture, donc un menisk plus ancien n’est pas touché. Une question qui échoue compte comme posée et garde la dernière réponse. Elle attend 1,5 s et tout échec est silencieux.",
+                  text: "`menisk status` finit par une ligne quand une version plus récente existe (`app/update-notice.ts`). Quand demander est une fonction pure (`isDue`, une fois en 24 heures, `src/domain/update-check.ts`), et les versions sont comparées en semver dans `src/domain/version.ts`. L’heure et la dernière réponse sont une ligne de `update_check` dans `queue.db`, une table à elle créée par la première écriture qui en a besoin, donc un menisk plus ancien n’est pas touché. Elle est écrite dans une file qui existe : sans file, il n’y a aucune vérification (`QueueStore.hasQueue`, demandé une fois dans `newerVersion`), car une vérification qu’on ne peut pas retenir demanderait à chaque `status`, et aucune file n’est créée. Une question qui échoue compte comme posée et garde la dernière réponse. Elle attend 1,5 s et tout échec est silencieux.",
                 },
                 {
                   term: "Qui est prévenu",
@@ -469,6 +481,11 @@ export const architecture: Doc = {
           tone: "note",
           text: "La clé ne contient pas ce que git ignore (dépendances installées, `.env`), ni les variables de l’appelant : c’est pourquoi une réussite ne vit qu’un jour.",
         },
+        {
+          kind: "callout",
+          tone: "note",
+          text: "Une réussite répond pour les fichiers tels qu’ils sont au moment de répondre : ils sont relus d’abord, après une attente comme à l’arrivée. S’ils ont changé, la tâche arrive de nouveau avec la nouvelle clé. Si la réussite a été retirée entre-temps, elle arrive de nouveau. S’ils ne peuvent pas être connus, elle tourne. À l’arrivée, cela apporte peu (la fenêtre y dure environ une lecture, remplacée par une fenêtre de même taille) et reste pour que chaque réussite réponde par une seule règle. La fenêtre qui reste dure une lecture et l’écriture de sa ligne d’historique. Une tâche qui attend puis tourne ne lit ses fichiers qu’à son arrivée et à sa fin : des fichiers modifiés puis remis entre les deux (un stash, puis un pop) lui donnent une réussite.",
+        },
       ],
     },
     {
@@ -486,7 +503,7 @@ export const architecture: Doc = {
           items: [
             {
               term: "`class`",
-              text: "Son nom, montré par `menisk explain` et `menisk status`.",
+              text: "Son nom, montré par `menisk explain` et `menisk status`. Pas `other`, la classe d’une commande qu’aucune règle ne décrit.",
             },
             {
               term: "`why`",
@@ -500,6 +517,10 @@ export const architecture: Doc = {
             {
               term: "`repositoryHas`",
               text: "Facultatif. S’applique seulement dans un dépôt dont le dossier racine contient ce chemin.",
+            },
+            {
+              term: "`folder`",
+              text: "Facultatif. S’applique seulement dans un dépôt, dans un dossier correspondant à cette expression. Le dossier est relatif à la racine du dépôt, avec une barre finale, et vide à la racine : `^(apps/web/.*)?$` correspond à la racine et à tout ce qui est sous `apps/web` ; `^(apps/web/)?$` correspond à la racine et à `apps/web` seulement, pas à ses sous-dossiers. Tout dépôt où la commande s’exécute est visé : associez-le à `repositoryHas` pour en nommer un.",
             },
             { term: "`cost`", text: "Des Go, tant que la commande n’a pas été assez mesurée." },
             {
@@ -587,6 +608,10 @@ export const architecture: Doc = {
           kind: "facts",
           items: [
             {
+              term: "Un ancien et un nouveau programme",
+              text: "Un ancien et un nouveau programme qui partagent la file peuvent différer sur la voie d’un travail tant que les deux tournent, chacun la calculant avec ses propres règles et limites.",
+            },
+            {
               term: "Travaux en arrière-plan",
               text: "Un travail dans un travail laissé en arrière-plan survit à la place de son parent, et plusieurs dans le même parent ne sont pas comptés. La pression mémoire retient quand même les nouveaux travaux.",
             },
@@ -608,7 +633,7 @@ export const architecture: Doc = {
             },
             {
               term: "Veille",
-              text: "La veille du Mac compte dans les attentes et les durées de `menisk history` ; seule la limite de temps la laisse de côté.",
+              text: "Les attentes et les durées de `menisk history` sont du temps d'éveil, qui laisse de côté la veille de la machine, comme la limite de temps. Une ligne sans temps d'éveil (écrite par une version plus ancienne, ou par une machine qui ne lit pas l'horloge) est dans les durées avec son temps du calendrier, qui compte la veille comme avant cette version, et `menisk history` dit combien il y en a (`older` dans `--json`).",
             },
           ],
         },
@@ -666,7 +691,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Il fait tourner les règles qu’il montre",
-              text: "Les agents de « How it works » et la machine de « Your memory » passent par les vrais `admit` et `capacityOf` du programme : le site importe `src/domain` et rien d’autre du programme.",
+              text: "Les agents de « How it works » et la machine de « Your memory » passent par les vrais `serve` et `capacityOf` du programme : le site importe `src/domain` et rien d’autre du programme.",
             },
             {
               hue: "orange",

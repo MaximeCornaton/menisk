@@ -1,29 +1,30 @@
 import { find, make, outside, readingLine, whenScrolled } from "../dom.ts";
+import { DOCS, homeFrom, isDoc, type Page, pageAt } from "../pages.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
-import { docIn, PAGES, type Page } from "../text/docs/index.ts";
+import { docIn } from "../text/docs/index.ts";
 import type { Words } from "../text/words.ts";
 import { drawSection, inline } from "./blocks.ts";
 
-/** The plain version of each doc, for GitHub. */
-const FILES: Record<Page, string> = {
+/** The plain version of each doc, for GitHub. The legal page has none: it is written for the site only. */
+const FILES: Partial<Record<Page, string>> = {
   usage: "docs/usage.md",
   architecture: "docs/architecture.md",
 };
 
-/** Where the page of a doc is, from the folder that holds the docs: the user guide is that folder itself. */
-export const addressOf = (root: string, page: Page) =>
-  page === "usage" ? root : `${root}architecture/`;
-
-/** The doc of this page in the language of the page: the band, the contents and the text. `root` is the folder of the docs. */
-export function showDoc(words: Words, page: Page, root: string): void {
+/** The text of this page in the language of the page: the band, the contents and the parts. */
+export function showDoc(words: Words, page: Page): void {
   const doc = docIn(words.language, page);
   document.title = `${doc.title} · Menisk`;
   find("docs-opening").replaceChildren(make("h1", doc.title), make("p", ...inline(doc.lead)));
 
+  // The switch and the glass are the docs': a page that is not one of them has neither.
+  const docs = isDoc(page) ? DOCS : [];
+  for (const id of ["docs-switch", "docs-crest"])
+    find(id).toggleAttribute("hidden", docs.length === 0);
   find("docs-switch").replaceChildren(
-    ...PAGES.map((one) => {
+    ...docs.map((one) => {
       const link = make("a", words.docs.pages[one]);
-      link.setAttribute("href", addressOf(root, one));
+      link.setAttribute("href", pageAt(homeFrom(page), one));
       link.dataset.doc = one;
       if (one === page) link.setAttribute("aria-current", "page");
       return link;
@@ -40,9 +41,10 @@ export function showDoc(words: Words, page: Page, root: string): void {
     }),
   );
 
-  const edit = outside(words.docs.edit, `${SOURCE}/blob/${BRANCH}/${FILES[page]}`);
-  edit.id = "docs-edit";
-  find("docs-text").replaceChildren(...doc.sections.map((one) => drawSection(one, words)), edit);
+  const file = FILES[page];
+  const edit = file ? [outside(words.docs.edit, `${SOURCE}/blob/${BRANCH}/${file}`)] : [];
+  if (edit[0]) edit[0].id = "docs-edit";
+  find("docs-text").replaceChildren(...doc.sections.map((one) => drawSection(one, words)), ...edit);
   follow();
 }
 

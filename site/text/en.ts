@@ -1,9 +1,30 @@
-const count = (n: number) => ["None", "One", "Two", "Three", "Four", "Five", "Six"][n] ?? String(n);
+import type { Marks } from "./marks.ts";
+import { capitalised, countIn } from "./numbers.ts";
+
+const count = countIn("en");
+/** How many run or wait: none, or a count. */
+const howMany = (n: number) => (n === 0 ? "none" : count(n));
 
 export const en = {
-  title: "Menisk",
+  /** What a search result and a shared link say of the home page. The image is the card of the site, in English. */
+  meta: {
+    title: "Menisk: a memory-aware queue for your AI coding agents",
+    description:
+      "Menisk weighs each command your AI coding agents run and starts it when there is room, so your machine never runs out of memory. Free and open source.",
+    imageAlt:
+      "Menisk. Heavy commands wait their turn. Cubes named eslint, jest, vitest, tsc and build float on the water line.",
+  },
   nav: { how: "How it works", memory: "Your memory", hood: "Under the hood", install: "Install" },
   lights: { system: "Auto", day: "Light", night: "Dark" },
+  /** A share in words, before what it is a share of (words.ts, FRACTIONS). */
+  fractions: {
+    quarter: "a quarter of",
+    third: "a third of",
+    half: "half",
+    twoThirds: "two thirds of",
+    threeQuarters: "three quarters of",
+    percent: (percent: string) => `${percent} of`,
+  },
   machines: {
     mac: { name: "Mac", one: "one Mac" },
     linux: { name: "machine", one: "one machine" },
@@ -13,9 +34,17 @@ export const en = {
   copy: "Copy",
   copied: "Copied",
   hero: {
-    /** Where the memory goes, then the words that have their own colour. */
-    title: (machine: string) => `Your ${machine} has #.\nYour *AI agents* don’t know that.`,
-    lead: "Menisk weighs every command and starts it when there is room. Otherwise, it waits.",
+    /** Where the amount goes, then the words that have their own colour. */
+    title: (machine: string) => `Your ${machine} has #?\nYour *AI agents* have no idea.`,
+    lead: <Part>({ weigh, run, wait }: Marks<Part>) => [
+      "Menisk ",
+      weigh("weighs"),
+      " every command and ",
+      run("starts it"),
+      " when there is room. Otherwise, ",
+      wait("it waits"),
+      ".",
+    ],
     on: "on",
     once: "Installed once per machine, nothing in your repositories.",
     systemNames: ["macOS", "Linux"],
@@ -25,7 +54,8 @@ export const en = {
     title: "Menisk queues them for you.",
     lead: (machine: string, memory: string) =>
       `Four agents, ${machine} of ${memory}. Each command goes through the queue, and the queue answers the agent where it works.`,
-    note: "Made-up commands, the real rules of Menisk, eight times faster than life.",
+    note: (speed: string) =>
+      `Made-up commands, the real rules of Menisk, ${speed} times faster than life.`,
     done: "Done",
     agent: "Agent",
     queue: "The queue",
@@ -43,17 +73,18 @@ export const en = {
     ],
   },
   memory: {
-    title: "Five commands in a hundred take half the memory.",
+    title: (big: string, all: string, share: string) =>
+      `${capitalised(big)} commands in ${all} take ${share} the memory.`,
     lead: "So Menisk splits yours: a share for the big ones, a share for the small ones, the rest for the system. Mac or Linux, it works out the sizes itself.",
     big: "big commands",
     few: "small ones",
     part: "of the memory",
     choose: "Memory of the machine",
-    run: (n: number) => (n === 1 ? "One runs" : `${count(n)} run`),
-    wait: (n: number) => (n === 1 ? "one waits" : `${count(n).toLowerCase()} wait`),
-    system: "for the system",
-    small: "for the small ones",
-    large: (jobs: number) => `for the big ones, ${jobs} at a time`,
+    run: (n: number) => `${capitalised(howMany(n))} ${n === 1 ? "runs" : "run"}`,
+    wait: (n: number) => `${howMany(n)} ${n === 1 ? "waits" : "wait"}`,
+    system: "system",
+    small: "small",
+    large: "big commands",
   },
   hood: {
     agentTool: "Your coding agent",
@@ -63,14 +94,7 @@ export const en = {
     menisk: "one program, nothing in the background",
     machine: "Your machine",
     systems: "Mac or Linux",
-    agent: "Your agent",
-    hook: ["looks at every command,", "small ones go straight through"],
-    run: ["one for each big command,", "it stays as long as it runs"],
     system: "The system",
-    reads: ["memory, cores,", "how full it is"],
-    command: "Your command",
-    queue: ["who runs, who waits, past weights"],
-    rules: ["your own, if you want"],
     steps: [
       [
         "before it runs",
@@ -103,7 +127,7 @@ export const en = {
   },
   install: {
     title: "Install it.",
-    lead: "No account, and nothing else to install first. This is what it prints.",
+    lead: "No account, nothing else to install. One line to paste, and it is in place.",
     facts: [
       [
         "It adds one line",
@@ -125,6 +149,7 @@ export const en = {
     releases: "Releases",
     licence: "Licence",
     security: "Security",
+    legal: "Legal and privacy",
   },
   docs: {
     contents: "On this page",
@@ -134,11 +159,14 @@ export const en = {
     tones: { note: "Note", tip: "Tip", important: "Important", warning: "Warning" },
     imports: "May import",
   },
+  /** The line under the brand, on the legal page. */
+  legalNote: "Menisk is free and open source, under the Apache 2.0 licence.",
   lost: {
     title: "This page fell out of the glass.",
     lead: "Nothing is at this address. The rest of Menisk is where it was.",
     back: "Back to Menisk",
   },
-  footer:
-    "The hundred cubes follow 4,042 real commands measured on one Mac. The rest runs on Menisk’s own code.",
+  /** The line under the brand, on the home page: how many commands the balance was measured on. */
+  footer: (commands: string) =>
+    `The cubes come from ${commands} real measured commands, and the queue runs on Menisk’s own code.`,
 };

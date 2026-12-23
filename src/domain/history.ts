@@ -1,3 +1,5 @@
+import { duration, isMeasured, type Span } from "./awake.ts";
+import type { End } from "./end.ts";
 import { LANES, type Lane } from "./queue.ts";
 
 /** Milliseconds a finished job is remembered: enough to compare the days of a week. */
@@ -6,42 +8,66 @@ export const HISTORY_LIFE = 7 * 24 * 3_600_000;
 export const USUAL_RUNS = 10;
 
 /** `kept` is a command not run because a pass answered it. */
-export type Outcome = "passed" | "failed" | "time limit" | "stopped" | "kept";
+export type Outcome = "passed" | "failed" | "time limit" | "stopped" | "runaway" | "kept";
+
+/**
+ * Whether a run of this outcome shows what its command needs: the estimate learns from it and the peak figures
+ * count it. A run that was stopped or ran away shows a peak that is not a need (the guard's own threshold sets it).
+ */
+const SHOWS_NEED: Record<Outcome, boolean> = {
+  passed: true,
+  failed: true,
+  "time limit": true,
+  stopped: false,
+  runaway: false,
+  kept: false,
+};
+
+/** A job that ended by itself, or at its limit, shows what it needs. */
+export const teaches = (result: End) => SHOWS_NEED[outcomeOf(result)];
 
 export interface Finished {
   class: string;
   /** The lane the command would have taken. */
   lane: Lane;
   outcome: Outcome;
-  /** Milliseconds from its arrival to its start, or to the answer of the pass (which may wait for another run). */
-  waited: number;
-  /** Milliseconds of run time. For `kept`, what this command usually takes, null if unknown. */
-  ran: number | null;
+  /**
+   * From its arrival to its start, or to the answer of the pass (which may wait for another run). `duration` tells
+   * the milliseconds: awake time when the row has it, the calendar otherwise (a row an older menisk wrote, or one
+   * written where the awake clock cannot be read), which counts the sleep of the machine too.
+   */
+  waited: Span;
+  /** Run time, as `waited`. For `kept`, what this command usually takes; null if unknown. */
+  ran: Span | null;
   /** GB, null for `kept` and for a job that ended before its first measure. */
   peak: number | null;
   /** GB the queue expected it to need. */
   estimate: number;
 }
 
-/** Milliseconds between two readings of a clock that may have been set back: never below 0. */
-export const elapsed = (from: number, to: number) => Math.max(0, to - from);
+/** Whether a time shown for a row came from the calendar: the row counts the sleep of the machine. */
+export const countsSleep = (job: Finished) =>
+  !isMeasured(job.waited) || (job.ran !== null && !isMeasured(job.ran));
 
 /** A peak of 0 is a command that ended before its first measure: it has shown nothing. */
 export const measured = (peak: number) => (peak > 0 ? peak : null);
 
-export function outcomeOf(
-  result:
-    | { end: "exited"; exitCode: number }
-    | { end: "too long" }
-    | { end: "stopped" }
-    | { end: "unwatched" },
-): Outcome {
+const ENDED_AS: Record<Exclude<End["end"], "exited">, Outcome> = {
+  "too long": "time limit",
+  stopped: "stopped",
+  unwatched: "stopped",
+  runaway: "runaway",
+};
+
+export function outcomeOf(result: End): Outcome {
   if (result.end === "exited") return result.exitCode === 0 ? "passed" : "failed";
-  return result.end === "too long" ? "time limit" : "stopped";
+  return ENDED_AS[result.end];
 }
 
 /** The facts of one lane or one class. */
 export interface Digest {
+  /** Rows with a time that counts the sleep of the machine (`countsSleep`): they are in the counts and the times. */
+  older: number;
   /** Commands that ran. */
   runs: number;
   /** Commands not run because a pass answered. */
@@ -79,38 +105,18 @@ export function summarize(finished: readonly Finished[]): Day {
 function digest(finished: readonly Finished[]): Digest {
   const ended = finished.filter((job) => job.outcome !== "kept");
   const kept = finished.filter((job) => job.outcome === "kept");
-  const measured = ended.filter((job) => job.outcome !== "stopped" && job.peak !== null);
+  const measured = ended.filter((job) => SHOWS_NEED[job.outcome] && job.peak !== null);
   const peaks = measured.map((job) => job.peak ?? 0);
+  const waits = (jobs: readonly Finished[]) => jobs.map((job) => duration(job.waited));
+  const runs = (jobs: readonly Finished[]) => jobs.map((job) => (job.ran ? duration(job.ran) : 0));
   return {
+    older: finished.filter(countsSleep).length,
     runs: ended.length,
     kept: kept.length,
-    saved: sum(kept.map((job) => job.ran ?? 0)),
-    keptWaited: {
-      median: percentile(
-        kept.map((job) => job.waited),
-        50,
-      ),
-      ninetieth: percentile(
-        kept.map((job) => job.waited),
-        90,
-      ),
-    },
-    waited: {
-      median: percentile(
-        ended.map((job) => job.waited),
-        50,
-      ),
-      ninetieth: percentile(
-        ended.map((job) => job.waited),
-        90,
-      ),
-    },
-    ran: {
-      median: percentile(
-        ended.map((job) => job.ran ?? 0),
-        50,
-      ),
-    },
+    saved: sum(runs(kept)),
+    keptWaited: { median: percentile(waits(kept), 50), ninetieth: percentile(waits(kept), 90) },
+    waited: { median: percentile(waits(ended), 50), ninetieth: percentile(waits(ended), 90) },
+    ran: { median: percentile(runs(ended), 50) },
     peak: { median: percentile(peaks, 50), largest: Math.max(0, ...peaks) },
     estimate: {
       median: percentile(

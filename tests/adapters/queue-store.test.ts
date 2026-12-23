@@ -1,21 +1,46 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { emptyDatabase, type Schema } from "../../src/adapters/database.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
+  ALIKE_RUNS,
+  ANNEX_TABLES,
   type NewJob,
+  QUEUE_SCHEMA,
   QueueStore,
   type Remembered,
   readRuns,
 } from "../../src/adapters/queue-store.ts";
+import { type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
+import { memoryWatch } from "../../src/domain/memory-watch.ts";
+import { taskOf } from "../../src/domain/task.ts";
+import { ORIGIN, readingAt, spanOf, TIMED_WAITS } from "../support.ts";
+import { leaveHotJournal } from "./hot-journal.ts";
+import { OldMenisk, SCHEMA_V1 } from "./queue-store-v1.ts";
+
+const NOTHING: Past = { own: [], alike: [] };
+const HERE = { repository: "/r/.git", folder: "" };
+const lint = (...files: string[]) => taskOf(["scripts/lint.sh", ...files], HERE);
 
 let store: QueueStore;
 beforeEach(() => {
   store = new QueueStore(":memory:");
 });
 afterEach(() => store.close());
+
+/** A span that the awake clock measured: the machine slept, so the calendar saw a thousand times more. */
+const awakeSpan = (ms: number) => spanOf(ms * 1000, ms);
 
 const job = (given: Partial<NewJob> = {}): NewJob => ({
   pid: 1,
@@ -30,7 +55,8 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
   defaultCost: 4,
   givenCost: null,
   timeout: 30,
-  queuedAt: 10,
+  queuedAt: ORIGIN.wall + 10,
+  queuedAwake: ORIGIN.awake + 10,
   ...given,
 });
 
@@ -38,13 +64,28 @@ describe("jobs", () => {
   test("a job waits, runs, then leaves", () => {
     const id = store.add(job({ priority: true }));
     expect(store.waiting()).toEqual([
-      { ...job({ priority: true }), id, startedAt: null, command: null, container: null },
+      {
+        ...job({ priority: true }),
+        id,
+        startedAt: null,
+        startedAwake: null,
+        command: null,
+        container: null,
+      },
     ]);
     expect(store.running()).toEqual([]);
 
-    store.start(id, "large", 3, 20);
+    store.start(id, 3, readingAt(20));
     expect(store.waiting()).toEqual([]);
-    expect(store.running()).toMatchObject([{ id, cost: 3, startedAt: 20, priority: true }]);
+    expect(store.running()).toMatchObject([
+      {
+        id,
+        cost: 3,
+        startedAt: readingAt(20).wall,
+        startedAwake: readingAt(20).awake,
+        priority: true,
+      },
+    ]);
     store.holdFor(id, { pid: 2, born: "later" });
     expect(store.running()).toMatchObject([{ id, command: { pid: 2, born: "later" } }]);
 
@@ -54,7 +95,8 @@ describe("jobs", () => {
 
   test("a session is served lane by lane, and stays so when its job has left", () => {
     const first = store.add(job());
-    store.start(first, "large", 4, 20);
+    store.start(first, 4, readingAt(20));
+    store.serve("large", 100, 20);
     store.remove(first);
     expect(store.servedAt("large", 100)).toBe(20);
     expect(store.servedAt("small", 100)).toBeNull();
@@ -85,23 +127,163 @@ describe("jobs", () => {
 test("only the last 10 runs of a task are kept", () => {
   store.saveRun("other", { peak: 99, passed: false });
   for (let peak = 1; peak <= 12; peak++) store.saveRun("tests", { peak, passed: true });
-  expect(store.runs("tests").map((run) => run.peak)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
-  expect(store.runs("other")).toEqual([{ peak: 99, passed: false }]);
+  expect(store.past("tests").own.map((run) => run.peak)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  expect(store.past("other").own).toEqual([{ peak: 99, passed: false }]);
+});
+
+describe("the runs of commands of one kind", () => {
+  test("a run is read with the runs of the commands like it, not with those of another kind", () => {
+    store.saveRun(lint("a.ts"), { peak: 1, passed: true });
+    store.saveRun(lint("b.ts"), { peak: 2, passed: true });
+    store.saveRun(lint("a.ts", "b.ts"), { peak: 9, passed: true });
+    store.saveRun(taskOf(["scripts/other.sh", "a.ts"], HERE), { peak: 8, passed: true });
+    expect(store.past(lint("c.ts"))).toEqual({
+      own: [],
+      alike: [
+        { peak: 2, passed: true },
+        { peak: 1, passed: true },
+      ],
+    });
+    expect(store.past(lint("a.ts")).own).toEqual([{ peak: 1, passed: true }]);
+  });
+
+  test("only the last runs of the kind are read, and none is forgotten for it", () => {
+    for (let peak = 1; peak <= 12; peak++)
+      store.saveRun(lint(`${peak}.ts`), { peak, passed: true });
+    const { alike } = store.past(lint("new.ts"));
+    expect(alike.map((run) => run.peak)).toEqual(
+      Array.from({ length: REMEMBERED_RUNS }, (_, at) => 12 - at),
+    );
+    expect(store.past(lint("1.ts")).own).toEqual([{ peak: 1, passed: true }]);
+  });
+
+  /** A queue as an older menisk left it: runs with no kind. */
+  function oldFile(): { path: string; folder: string } {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const path = join(folder, "queue.db");
+    const old = new OldMenisk(path);
+    old.finish(old.queue(lint("a.ts"), 1), lint("a.ts"), 3, true);
+    old.close();
+    return { path, folder };
+  }
+  /** What SQLite says it reads for the kind of a run: a scan of the table, or one index. */
+  const planOf = (path: string) => {
+    const db = new Database(path, { readonly: true });
+    const plan = db
+      .query<{ detail: string }, [string, number]>(`explain query plan ${ALIKE_RUNS}`)
+      .all("kind", REMEMBERED_RUNS)
+      .map(({ detail }) => detail);
+    db.close();
+    return plan.join("\n");
+  };
+  const columnsOf = (path: string) => {
+    const db = new Database(path, { readonly: true });
+    const names = db
+      .query<{ name: string }, []>("select name from pragma_table_info('run')")
+      .all()
+      .map(({ name }) => name);
+    db.close();
+    return names;
+  };
+
+  test("a reader of a queue made before the kind reads its runs, no kind, and changes nothing", () => {
+    const { path, folder } = oldFile();
+    const before = readFileSync(path);
+    expect(readRuns(path, lint("a.ts"), 50)).toEqual({
+      own: [{ peak: 3, passed: true }],
+      alike: [],
+    });
+    expect(readFileSync(path).equals(before)).toBe(true);
+    rmSync(folder, { recursive: true });
+  });
+
+  test("the writer that opens a queue made before the kind adds it, and keeps what was there", () => {
+    const { path, folder } = oldFile();
+    expect(columnsOf(path)).not.toContain("shape");
+    const onDisk = new QueueStore(path);
+    onDisk.upgrade();
+    expect(columnsOf(path)).toContain("shape");
+    expect(planOf(path)).toContain("USING INDEX run_shape (shape=?)");
+    onDisk.saveRun(lint("b.ts"), { peak: 1, passed: true });
+    expect(onDisk.past(lint("c.ts"))).toEqual({ own: [], alike: [{ peak: 1, passed: true }] });
+    expect(onDisk.past(lint("a.ts")).own).toEqual([{ peak: 3, passed: true }]);
+    expect(readRuns(path, lint("c.ts"), 50).alike).toEqual([{ peak: 1, passed: true }]);
+    onDisk.close();
+    onDisk.upgrade();
+    onDisk.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a queue made new has the column and its index", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const path = join(folder, "queue.db");
+    const made = new QueueStore(path);
+    made.upgrade();
+    made.close();
+    expect(columnsOf(path)).toContain("shape");
+    expect(planOf(path)).toContain("USING INDEX run_shape (shape=?)");
+    rmSync(folder, { recursive: true });
+  });
+
+  test("only an upgrade step adds a column: every table the first schema made keeps its columns", () => {
+    const columns = (schema: Schema) => {
+      const db = emptyDatabase(schema);
+      const names = db
+        .query<{ table: string; column: string }, []>(
+          `select m.name as "table", c.name as "column" from sqlite_master m, pragma_table_info(m.name) c
+           where m.type = 'table' order by m.name, c.cid`,
+        )
+        .all();
+      db.close();
+      return names;
+    };
+    const first = columns({ create: SCHEMA_V1, steps: [] });
+    const firstTables = new Set(first.map(({ table }) => table));
+    const now = columns({ create: QUEUE_SCHEMA.create, steps: [] });
+    expect(now.filter(({ table }) => firstTables.has(table))).toEqual(first);
+  });
+
+  test("a queue that stands in for none still answers, with the kind", () => {
+    const empty = QueueStore.reading(join(tmpdir(), "menisk-no-such-queue", "queue.db"), 0);
+    expect(empty.transaction(() => empty.past(lint("a.ts")))).toEqual(NOTHING);
+    empty.transaction(() => empty.saveRun(lint("a.ts"), { peak: 1, passed: true }));
+    expect(empty.transaction(() => empty.past(lint("a.ts"))).own).toEqual([
+      { peak: 1, passed: true },
+    ]);
+    empty.close();
+  });
 });
 
 test("the hook reads the runs of a task without creating the queue nor waiting for it", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
-  expect(readRuns(path, "tests")).toEqual([]);
+  expect(readRuns(path, "tests", 50)).toEqual(NOTHING);
   expect(existsSync(path)).toBe(false);
 
   const onDisk = new QueueStore(path);
   onDisk.saveRun("tests", { peak: 2, passed: true });
-  expect(readRuns(path, "tests")).toEqual([{ peak: 2, passed: true }]);
-  const asked = performance.now();
-  onDisk.transaction(() => expect(() => readRuns(path, "tests")).toThrow("database is locked"));
-  expect(performance.now() - asked).toBeLessThan(1000);
+  expect(readRuns(path, "tests", 50).own).toEqual([{ peak: 2, passed: true }]);
+  onDisk.transaction(() =>
+    expect(() => readRuns(path, "tests", 50)).toThrow("the queue is busy, try again in a moment"),
+  );
   onDisk.close();
+  rmSync(folder, { recursive: true });
+});
+
+test("a file with no table of runs is no history: read, nothing is made or written", () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const path = join(folder, "queue.db");
+  writeFileSync(path, "");
+  expect(readRuns(path, "tests", 50)).toEqual(NOTHING);
+  expect(statSync(path).size).toBe(0);
+
+  const other = new Database(path);
+  other.run("create table notes (id integer primary key)");
+  other.close();
+  const before = readFileSync(path);
+  expect(readRuns(path, "tests", 50)).toEqual(NOTHING);
+  expect(readFileSync(path).equals(before)).toBe(true);
+  expect(readdirSync(folder)).toEqual(["queue.db"]);
   rmSync(folder, { recursive: true });
 });
 
@@ -144,10 +326,11 @@ describe("history", () => {
     class: "tests",
     lane: "small",
     outcome: "passed",
-    waited: 5,
-    ran: 100,
+    waited: awakeSpan(5),
+    ran: awakeSpan(100),
     peak: 0.4,
     estimate: 0.5,
+    strain: null,
     ...given,
   });
   const DAY = 86_400_000;
@@ -159,8 +342,8 @@ describe("history", () => {
         class: "tests",
         lane: "small",
         outcome: "failed",
-        waited: 5,
-        ran: 100,
+        waited: awakeSpan(5),
+        ran: awakeSpan(100),
         peak: 0.4,
         estimate: 0.5,
       },
@@ -181,6 +364,155 @@ describe("history", () => {
     rmSync(join(file, ".."), { recursive: true });
   });
 
+  test("tells what a session ended lately: newest first, as many as asked, what was run only", () => {
+    store.remember(ended({ class: "a", ran: awakeSpan(1) }), 1000);
+    store.remember(ended({ class: "b", outcome: "kept", ran: null, peak: null }), 2000);
+    store.remember(ended({ class: "c", outcome: "failed", ran: awakeSpan(3) }), 3000);
+    store.remember(ended({ class: "d", session: 8, ran: awakeSpan(4) }), 4000);
+    store.remember(ended({ class: "e", ran: awakeSpan(5) }), 5000);
+    const steps = store.finishedSteps(0, 2);
+    expect(steps.get(100)?.map((one) => one.class)).toEqual(["e", "c"]);
+    expect(steps.get(8)).toEqual([{ class: "d", outcome: "passed", ran: awakeSpan(4), at: 4000 }]);
+    expect(
+      store
+        .finishedSteps(3000, 9)
+        .get(100)
+        ?.map((one) => one.class),
+    ).toEqual(["e", "c"]);
+  });
+
+  test("a queue where no job ever ended has no steps, and a reader makes no table to say so", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const made = new QueueStore(file);
+    made.transaction(() => made.jobs());
+    made.close();
+    const tables = () =>
+      new Database(file, { readonly: true })
+        .query<{ name: string }, []>("select name from sqlite_master where type = 'table'")
+        .all()
+        .map((one) => one.name);
+    expect(tables()).not.toContain("history_session");
+    expect(tables()).not.toContain("history_strain");
+    const reader = QueueStore.reading(file, 100);
+    expect(reader.transaction(() => reader.finishedSteps(0, 9)).size).toBe(0);
+    reader.close();
+    expect(tables()).not.toContain("history_session");
+    expect(tables()).not.toContain("history_strain");
+    rmSync(folder, { recursive: true });
+  });
+
+  describe("the tables beside history", () => {
+    const WARNED = { above: 90_000, pressureAtPeak: "warning" } as const;
+    const onDisk = () => {
+      const file = join(mkdtempSync(join(tmpdir(), "menisk-")), "queue.db");
+      return { file, kept: new QueueStore(file) };
+    };
+    const rows = (file: string, query: string) => {
+      const read = new Database(file, { readonly: true });
+      const found = read.query(query).all();
+      read.close();
+      return found;
+    };
+
+    test("keeps what the memory of a run did, for each run, with the pressure unknown as none", () => {
+      const { file, kept } = onDisk();
+      kept.remember(ended({ strain: WARNED }), 1000);
+      kept.remember(ended({ strain: { above: 0, pressureAtPeak: undefined } }), 1001);
+      expect(rows(file, "select id, above, pressure from history_strain order by id")).toEqual([
+        { id: 1, above: 90_000, pressure: "warning" },
+        { id: 2, above: 0, pressure: null },
+      ]);
+      kept.close();
+    });
+
+    test("keeps the strain of a run counted on the local clock, which reads fractions of a millisecond", () => {
+      const { file, kept } = onDisk();
+      const watch = memoryWatch({ ceiling: () => 8, pressure: () => "warning" });
+      const unread = (ms: number) => ({ ...readingAt(0), awake: null, local: ORIGIN.local + ms });
+      watch.sample(9, () => unread(0.25));
+      watch.sample(9, () => unread(61_234.75));
+      kept.remember(ended({ strain: watch.strain() }), 1000);
+      expect(rows(file, "select above from history_strain")).toEqual([{ above: 61_235 }]);
+      expect(rows(file, "select count(*) as n from history")).toEqual([{ n: 1 }]);
+      kept.close();
+    });
+
+    test("looks the sessions up by an index that keeps the name and the columns it always had", () => {
+      const { file, kept } = onDisk();
+      kept.remember(ended(), 1000);
+      expect(
+        rows(
+          file,
+          "select name from sqlite_master where type = 'index' and name like 'history_session%'",
+        ),
+      ).toEqual([{ name: "history_session_session" }]);
+      expect(
+        rows(file, "select name from pragma_index_info('history_session_session') order by seqno"),
+      ).toEqual([{ name: "session" }, { name: "id" }]);
+      kept.close();
+    });
+
+    test("keeps nothing for a command that did not run", () => {
+      const { file, kept } = onDisk();
+      kept.remember(ended({ outcome: "kept", ran: null, peak: null, strain: null }), 1000);
+      expect(rows(file, "select count(*) as n from history_strain")).toEqual([{ n: 0 }]);
+      expect(rows(file, "select count(*) as n from history_session")).toEqual([{ n: 1 }]);
+      kept.close();
+    });
+
+    test("forgets each table's rows with the history row they belong to", () => {
+      const { file, kept } = onDisk();
+      kept.remember(ended({ strain: WARNED }), 1000);
+      kept.remember(ended({ strain: WARNED }), 1000 + 7 * DAY + 1);
+      expect(rows(file, "select id from history_strain")).toEqual([{ id: 2 }]);
+      expect(rows(file, "select id from history_session")).toEqual([{ id: 2 }]);
+      kept.close();
+    });
+
+    /** A row of each table that no history row owns: only an entry that is in the list is pruned by `remember`. */
+    const ORPHAN: Record<string, string> = {
+      history_session: "insert into history_session (id, session) values (0, 1)",
+      history_strain: "insert into history_strain (id, above, pressure) values (0, 1, null)",
+    };
+
+    test("runs the prune of every entry of the list inside a write", () => {
+      const { file, kept } = onDisk();
+      kept.remember(ended(), 1000);
+      const raw = new Database(file);
+      for (const { table } of ANNEX_TABLES) {
+        const orphan = ORPHAN[table];
+        if (orphan === undefined) throw new Error(`${table} has no orphan in this test`);
+        raw.run(orphan);
+      }
+      raw.close();
+      kept.remember(ended(), 1001);
+      for (const { table } of ANNEX_TABLES)
+        expect(rows(file, `select id from ${table} where id = 0`)).toEqual([]);
+      kept.close();
+    });
+
+    test("is the list of every history_ table that a write makes, and none has an insert written by hand", () => {
+      const { file, kept } = onDisk();
+      kept.remember(ended({ strain: WARNED }), 1000);
+      const made = rows(
+        file,
+        "select name from sqlite_master where type = 'table' and name like 'history\\_%' escape '\\' order by name",
+      );
+      expect(made).toEqual(
+        ANNEX_TABLES.map(({ table }) => ({ name: table })).sort((a, b) =>
+          a.name.localeCompare(b.name),
+        ),
+      );
+      const source = readFileSync(
+        join(import.meta.dir, "..", "..", "src", "adapters", "queue-store.ts"),
+        "utf8",
+      );
+      expect(source).not.toMatch(/insert into history_/);
+      kept.close();
+    });
+  });
+
   test("forgets what is older than a week, and only that", () => {
     store.remember(ended({ class: "old" }), 1000);
     store.remember(ended({ class: "week" }), 1000 + 7 * DAY - 1);
@@ -194,16 +526,40 @@ describe("history", () => {
       return store.finishedSince(0).at(-1)?.ran;
     };
     expect(kept()).toBeNull();
-    for (const ran of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1000]) store.remember(ended({ ran }), 1);
-    store.remember(ended({ outcome: "failed", ran: 99_999 }), 1);
-    store.remember(ended({ task: "other", ran: 99_999 }), 1);
-    expect(kept()).toBe(6);
+    for (const ran of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1000])
+      store.remember(ended({ ran: awakeSpan(ran) }), 1);
+    store.remember(ended({ outcome: "failed", ran: awakeSpan(99_999) }), 1);
+    store.remember(ended({ task: "other", ran: awakeSpan(99_999) }), 1);
+    expect(kept()).toEqual(awakeSpan(6));
+  });
+
+  test("the usual run of a command is the median on each clock on its own: an unread awake time hides no calendar one", () => {
+    for (const ran of [spanOf(1000, 10), spanOf(2000, null), spanOf(3000, 30)])
+      store.remember(ended({ ran }), 1);
+    store.remember(ended({ outcome: "kept", ran: null, peak: null }), 1);
+    expect(store.finishedSince(0).at(-1)?.ran).toEqual(spanOf(2000, 10));
+  });
+
+  test("the usual run of a command whose passes read no awake time has none, and still has its calendar time", () => {
+    for (const ran of [spanOf(1000, null), spanOf(3000, null)]) store.remember(ended({ ran }), 1);
+    store.remember(ended({ outcome: "kept", ran: null, peak: null }), 1);
+    expect(store.finishedSince(0).at(-1)?.ran).toEqual(spanOf(1000, null));
+  });
+
+  test("a machine that cannot read the awake clock writes no awake time, and a reader that can reads the calendar's", () => {
+    store.remember(ended({ waited: spanOf(5000, null), ran: spanOf(9000, null) }), 1000);
+    expect(store.finishedSince(0)).toMatchObject([
+      { waited: spanOf(5000, null), ran: spanOf(9000, null) },
+    ]);
+    expect(store.finishedSteps(0, 5).get(100)).toEqual([
+      { class: "tests", outcome: "passed", ran: spanOf(9000, null), at: 1000 },
+    ]);
   });
 
   test("does not touch the runs that estimate a job", () => {
     store.saveRun("run tests here", { peak: 1, passed: true });
     store.remember(ended(), 1);
-    expect(store.runs("run tests here")).toEqual([{ peak: 1, passed: true }]);
+    expect(store.past("run tests here").own).toEqual([{ peak: 1, passed: true }]);
   });
 });
 
@@ -212,12 +568,12 @@ describe("the container of a job", () => {
     container: { kind: "session" as const, id, born: "then" },
     wrapper: { pid: 1, born: "then" },
     command: { pid: id, born: "then" },
-    startedAt: 20,
+    startedAt: readingAt(20).wall,
   });
 
   test("is kept with the job, and ends with it", () => {
     const id = store.add(job());
-    store.start(id, "small", 1, 20);
+    store.start(id, 1, readingAt(20));
     store.holdContainer(id, held());
     expect(store.jobs()[0]?.container).toEqual({ kind: "session", id: 7, born: "then" });
     expect(store.containers()).toHaveLength(1);
@@ -254,5 +610,350 @@ describe("the container of a job", () => {
     store.holdContainer(gone, held(3));
     store.forgetOrphanContainers();
     expect(store.containers().map((one) => one.jobId)).toEqual([kept]);
+  });
+});
+
+describe("a store that only reads", () => {
+  test("reads what another wrote, and changes nothing in the file", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const writer = new QueueStore(file);
+    const id = writer.add(job());
+    writer.start(id, 3, readingAt(20));
+    writer.remember(
+      {
+        task: "run tests here",
+        session: 100,
+        class: "tests",
+        lane: "small",
+        outcome: "passed",
+        waited: awakeSpan(1),
+        ran: awakeSpan(9),
+        peak: 0.4,
+        estimate: 0.5,
+        strain: null,
+      },
+      1000,
+    );
+    writer.close();
+    const before = readFileSync(file);
+    const reader = QueueStore.reading(file, 100);
+    expect(reader.transaction(() => reader.running())).toMatchObject([{ id, cost: 3 }]);
+    expect(reader.transaction(() => reader.finishedSteps(0, 5).get(100))).toHaveLength(1);
+    expect(() => reader.transaction(() => reader.add(job()))).toThrow();
+    reader.close();
+    expect(readFileSync(file).equals(before)).toBe(true);
+    // The check can see a change: a writer's job changes the same bytes.
+    const again = new QueueStore(file);
+    again.add(job());
+    again.close();
+    expect(readFileSync(file).equals(before)).toBe(false);
+    rmSync(folder, { recursive: true });
+  });
+
+  test("no queue file is an empty queue: nothing is made, and the queue is picked up when it appears", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const reader = QueueStore.reading(file, 100);
+    expect(reader.transaction(() => reader.running())).toEqual([]);
+    expect(reader.transaction(() => reader.waiting())).toEqual([]);
+    expect(reader.transaction(() => reader.finishedSteps(0, 5)).size).toBe(0);
+    expect(existsSync(file)).toBe(false);
+    const writer = new QueueStore(file);
+    const id = writer.add(job());
+    writer.close();
+    expect(reader.transaction(() => reader.waiting()).map((one) => one.id)).toEqual([id]);
+    reader.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a store that does not create is an empty queue where none lies: what it writes is lost, and nothing is made", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const unmade = new QueueStore(file, { create: false });
+    unmade.upgrade();
+    unmade.transaction(() => unmade.saveUpdateCheck(1, "9.9.9"));
+    expect(unmade.transaction(() => unmade.updateCheck())).toEqual({ askedAt: 1, latest: "9.9.9" });
+    expect(existsSync(file)).toBe(false);
+    unmade.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a store that stood in for no queue reads the queue a run makes meanwhile, and does not call it lost", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const unmade = new QueueStore(file, { create: false });
+    unmade.upgrade();
+    const writer = new QueueStore(file);
+    const id = writer.add(job());
+    writer.close();
+    expect(unmade.transaction(() => unmade.jobs()).map((one) => one.id)).toEqual([id]);
+    unmade.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a store that opened a file still says it is lost when that file is deleted", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const made = new QueueStore(file);
+    made.upgrade();
+    made.close();
+    const opened = new QueueStore(file, { create: false });
+    opened.upgrade();
+    rmSync(file);
+    expect(() => opened.transaction(() => opened.jobs())).toThrow(NoAnswer);
+    opened.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a store that does not create brings a queue that is there to the current schema, once", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const old = new Database(file, { strict: true });
+    old.run(SCHEMA_V1);
+    old.close();
+    const upgraded = new QueueStore(file, { create: false });
+    upgraded.upgrade();
+    upgraded.close();
+    const db = new Database(file, { readonly: true });
+    expect(
+      db.query("select name from sqlite_master where name = 'job_container'").all(),
+    ).toHaveLength(1);
+    db.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a queue deleted while it is read is an empty one, and read again once it is made", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const writer = new QueueStore(file);
+    writer.add(job());
+    writer.close();
+    const reader = QueueStore.reading(file, 100);
+    expect(reader.transaction(() => reader.waiting())).toHaveLength(1);
+    rmSync(file);
+    expect(reader.transaction(() => reader.waiting())).toEqual([]);
+    expect(existsSync(file)).toBe(false);
+    const made = new QueueStore(file);
+    made.add(job());
+    made.close();
+    expect(reader.transaction(() => reader.waiting())).toHaveLength(1);
+    reader.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a file with no schema yet is an empty queue, read again once the schema is made", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    writeFileSync(file, "");
+    const reader = QueueStore.reading(file, 100);
+    expect(reader.transaction(() => reader.waiting())).toEqual([]);
+    const writer = new QueueStore(file);
+    const id = writer.add(job());
+    writer.close();
+    expect(reader.transaction(() => reader.waiting()).map((one) => one.id)).toEqual([id]);
+    reader.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test("a queue deleted during a reading is read once: a reader that is told asks again at its next reading", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const writer = new QueueStore(file);
+    writer.add(job());
+    writer.close();
+    const reader = QueueStore.reading(file, 100);
+    let reads = 0;
+    const deleting = () => {
+      reads++;
+      rmSync(file, { force: true });
+      return reader.waiting();
+    };
+    // Where the system tells a reader at once the reading is no answer, where it does not the reading is whole.
+    try {
+      expect(reader.transaction(deleting)).toHaveLength(1);
+    } catch (error) {
+      expect(error).toBeInstanceOf(NoAnswer);
+    }
+    expect(reads).toBe(1);
+    expect(reader.transaction(() => reader.waiting())).toEqual([]);
+    reader.close();
+    rmSync(folder, { recursive: true });
+  });
+
+  test.each(["SQLITE_IOERR_VNODE", "SQLITE_READONLY_DBMOVED"])(
+    "the past runs of a queue deleted while they are read (%s) are no answer, never an unusable queue",
+    (code) => {
+      const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+      const path = join(folder, "queue.db");
+      new QueueStore(path).close();
+      let read: Database | undefined;
+      // What each system says of a deleted file, said on every one: macOS and Linux do not say the same of a real one.
+      const deleted = (db: Database) => {
+        read = db;
+        throw Object.assign(new Error("the file is gone"), { code });
+      };
+      expect(() => readRuns(path, "tests", 50, deleted)).toThrow(NoAnswer);
+      // The database is closed whatever the reading did.
+      expect(() => read?.query("select 1")).toThrow();
+      rmSync(folder, { recursive: true });
+    },
+  );
+});
+
+describe("a queue that a program died in the middle of writing", () => {
+  let folder: string;
+  let file: string;
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    file = join(folder, "queue.db");
+  });
+  afterEach(() => rmSync(folder, { recursive: true }));
+
+  const journal = () => `${file}-journal`;
+
+  const runColumns = () => {
+    const db = new Database(file, { readonly: true });
+    const names = db.query<{ name: string }, []>("pragma table_info(run)").all();
+    db.close();
+    return names.map(({ name }) => name);
+  };
+
+  test("a reading store that meets it after it was open repairs it and reads", () => {
+    const writer = new QueueStore(file);
+    writer.saveRun("tests", { peak: 2, passed: true });
+    writer.close();
+    const reader = QueueStore.reading(file, 50);
+    expect(reader.transaction(() => reader.past("tests")).own).toHaveLength(1);
+    const before = statSync(file).ino;
+    leaveHotJournal(file);
+    // The file is the one the reader has open: it meets the journal at its next reading.
+    expect(statSync(file).ino).toBe(before);
+    expect(reader.transaction(() => reader.past("tests"))).toEqual(NOTHING);
+    expect(existsSync(journal())).toBe(false);
+    expect(runColumns()).not.toContain("shape");
+    reader.close();
+  });
+
+  test("readRuns repairs it and reads", () => {
+    leaveHotJournal(file);
+    expect(readRuns(file, "tests", 50)).toEqual(NOTHING);
+    expect(existsSync(journal())).toBe(false);
+    // The repair only rolls the journal back: an older queue is not brought up to date by a reader.
+    expect(runColumns()).not.toContain("shape");
+  });
+
+  /**
+   * A reading under a writer waits at least its wait and is busy. That it waits once is `readRepairing`'s rule, never
+   * handing a busy read to the repair (see its test in database.test.ts), and the wait itself is read back from the
+   * connection there: no upper bound is timed, since a loaded runner takes any time beyond the wait.
+   */
+  test.each(TIMED_WAITS)(
+    "a reading under a busy writer waits its wait and is busy (%i ms)",
+    (wait) => {
+      const writer = new QueueStore(file);
+      const readings = {
+        "a reading store": () => {
+          const reader = QueueStore.reading(file, wait);
+          try {
+            reader.transaction(() => reader.past("tests"));
+          } finally {
+            reader.close();
+          }
+        },
+        readRuns: () => readRuns(file, "tests", wait),
+      };
+      writer.transaction(() => {
+        for (const reading of Object.values(readings)) {
+          const asked = performance.now();
+          expect(reading).toThrow("busy");
+          expect(performance.now() - asked).toBeGreaterThanOrEqual(wait);
+        }
+      });
+      writer.close();
+    },
+  );
+
+  test("a repair that meets a reader still at work is busy, and is said as busy", () => {
+    new QueueStore(file).close();
+    const holder = new Database(file);
+    holder.run("begin");
+    holder.query("select 1 from sqlite_master").get();
+    leaveHotJournal(file);
+    try {
+      expect(() => readRuns(file, "tests", 50)).toThrow("the queue is busy, try again in a moment");
+    } finally {
+      holder.close();
+    }
+  });
+});
+
+describe("a stop that waits on the awake clock", () => {
+  const GRACE = 10;
+  const id = () => store.add(job());
+  /** A reading of the three clocks, far apart on purpose. */
+  const at = (wallMs: number, awake: number | null) => ({
+    wall: ORIGIN.wall + wallMs,
+    awake,
+    local: 0,
+  });
+  const AWAKE = ORIGIN.awake;
+
+  /** A store on a file, so that a test can change what an older menisk would have written. */
+  function filed(body: (file: QueueStore, path: string) => void) {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const path = join(folder, "queue.db");
+    const file = new QueueStore(path);
+    try {
+      body(file, path);
+    } finally {
+      file.close();
+      rmSync(folder, { recursive: true });
+    }
+  }
+
+  test("a sleep of the machine between TERM and KILL gives the command no extra time, nor takes it", () => {
+    const stopping = id();
+    expect(store.claimStop(stopping, at(1_000, AWAKE), GRACE)).toBe("term");
+    // The calendar says an hour passed, the machine ran 5 ms.
+    expect(store.claimStop(stopping, at(3_601_000, AWAKE + 5), GRACE)).toBeUndefined();
+    expect(store.claimStop(stopping, at(3_601_010, AWAKE + 10), GRACE)).toBe("kill");
+    expect(store.claimStop(stopping, at(9_999_999, AWAKE + 9_999_999), GRACE)).toBeUndefined();
+  });
+
+  test("a TERM that an older menisk gave, with no awake stamp, keeps the grace of the calendar", () => {
+    filed((file, path) => {
+      const stopping = file.add(job());
+      file.claimStop(stopping, at(1_000, AWAKE), GRACE);
+      const db = new Database(path);
+      db.run("update job_stop set term_awake = null");
+      db.close();
+      expect(file.claimStop(stopping, at(1_001, AWAKE + 1_000_000), GRACE)).toBeUndefined();
+      expect(file.claimStop(stopping, at(1_010, AWAKE + 1_000_000), GRACE)).toBe("kill");
+    });
+  });
+
+  test("a menisk that cannot read the awake clock stamps nothing as awake and reads the calendar", () => {
+    filed((file, path) => {
+      const stopping = file.add(job());
+      file.claimStop(stopping, at(1_000, null), GRACE);
+      const db = new Database(path);
+      expect(db.query("select term_at, term_awake from job_stop").get()).toEqual({
+        term_at: ORIGIN.wall + 1_000,
+        term_awake: null,
+      });
+      db.close();
+      expect(file.claimStop(stopping, at(1_009, AWAKE), GRACE)).toBeUndefined();
+      expect(file.claimStop(stopping, at(1_010, AWAKE), GRACE)).toBe("kill");
+    });
+  });
+
+  test("a reader that started again since the TERM, with an awake time below the stamp, reads the calendar", () => {
+    filed((file) => {
+      const stopping = file.add(job());
+      file.claimStop(stopping, at(1_000, AWAKE), GRACE);
+      expect(file.claimStop(stopping, at(1_009, 3), GRACE)).toBeUndefined();
+      expect(file.claimStop(stopping, at(1_010, 3), GRACE)).toBe("kill");
+    });
   });
 });

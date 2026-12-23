@@ -14,8 +14,15 @@ export function draw<Tag extends keyof Tags>(
   return element;
 }
 
-export function set(element: Element, attributes: Attributes): void {
-  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value));
+/** Writes what changed only: a frame that draws the same thing again leaves the page as it was. */
+export function set(
+  element: Pick<Element, "getAttribute" | "setAttribute">,
+  attributes: Attributes,
+): void {
+  for (const [name, value] of Object.entries(attributes)) {
+    const text = String(value);
+    if (element.getAttribute(name) !== text) element.setAttribute(name, text);
+  }
 }
 
 /** A colour of the theme. */

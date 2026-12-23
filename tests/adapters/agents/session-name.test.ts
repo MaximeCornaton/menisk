@@ -2,8 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sessionNameOf } from "../../../src/adapters/agents/claude.ts";
-import { sessionName } from "../../../src/adapters/agents/index.ts";
+import { sessionFacts } from "../../../src/adapters/agents/claude.ts";
+
+const sessionNameOf = async (pid: number, proof: Parameters<typeof sessionFacts>[1]) =>
+  (await sessionFacts(pid, proof))?.name;
 
 let folder: string;
 let before: string | undefined;
@@ -48,7 +50,6 @@ test("absence, garbage, an empty name and a file without its start are tolerated
   const named = proof("/x/claude", STARTED);
   const names = await Promise.all([1, 2, 3, 4, 99].map((pid) => sessionNameOf(pid, named)));
   expect(names).toEqual([undefined, undefined, undefined, undefined, undefined]);
-  expect(await sessionName(99)).toBeUndefined();
 });
 
 test("a file that is not a plain small file is never read: it could block, or cost", async () => {
@@ -62,4 +63,26 @@ test("a file that is not a plain small file is never read: it could block, or co
   const made = Bun.spawnSync(["mkfifo", join(folder, "sessions", "7.json")]);
   if (made.exitCode === 0)
     expect(await sessionNameOf(7, proof("/x/claude", STARTED))).toBeUndefined();
+});
+
+test("a session is working when its file says busy, since the time it says", async () => {
+  write(42, { procStart: STARTED, status: "busy", statusUpdatedAt: 1_800_000_000_000 });
+  expect((await sessionFacts(42, proof("/x/claude", STARTED)))?.state).toEqual({
+    is: "working",
+    since: 1_800_000_000_000,
+  });
+});
+
+test("a state that was never seen, or one with no time, shows nothing", async () => {
+  write(1, { procStart: STARTED, status: "idle", statusUpdatedAt: 1 });
+  write(2, { procStart: STARTED, status: "toString", statusUpdatedAt: 1 });
+  write(3, { procStart: STARTED, status: "busy" });
+  write(4, { procStart: STARTED, status: 5, statusUpdatedAt: 1 });
+  for (const pid of [1, 2, 3, 4])
+    expect((await sessionFacts(pid, proof("/x/claude", STARTED)))?.state).toBeUndefined();
+});
+
+test("the state of a pid that was reused is not told", async () => {
+  write(42, { procStart: STARTED, status: "busy", statusUpdatedAt: 1 });
+  expect(await sessionFacts(42, proof("/bin/zsh", STARTED))).toBeUndefined();
 });

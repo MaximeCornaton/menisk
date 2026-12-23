@@ -19,11 +19,10 @@ export const HELP_GROUPS: readonly { title: string; entries: readonly HelpEntry[
   { title: "Other", entries: [HOOK_HELP, VERSION_HELP] },
 ];
 
-export function helpDoc(): Doc {
+/** The help of this program; a test gives it a fixed version so its picture does not change with each release. */
+export function helpDoc(version: string = versionNumber): Doc {
   return [
-    b.summary([
-      `menisk ${versionNumber}: a memory-aware queue for the heavy commands of coding agents.`,
-    ]),
+    b.summary([`menisk ${version}: a memory-aware queue for the heavy commands of coding agents.`]),
     ...HELP_GROUPS.flatMap(({ title, entries }) => [
       b.section(title),
       b.facts(

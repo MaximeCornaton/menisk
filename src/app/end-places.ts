@@ -1,11 +1,24 @@
+import { clock } from "../adapters/clock.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { membersOf, startTimes, stopMembers, stopTree } from "../adapters/processes.ts";
 import type { QueueStore, StoredJob } from "../adapters/queue-store.ts";
-import { type Alive, isAbandoned, isFree, isLeftBehind, PATIENCE } from "../domain/end-of-place.ts";
+import type { Reading } from "../domain/awake.ts";
+import {
+  type Alive,
+  isAbandoned,
+  isAlive,
+  isFree,
+  isLeftBehind,
+  PATIENCE,
+  type Stranded,
+} from "../domain/end-of-place.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 
-/** For each job with a container whose watchers are gone: whether it holds members, or cannot be read. */
-export type Held = ReadonlyMap<number, boolean>;
+/** What a container whose watchers are gone holds: members, none, or it could not be read (which holds as much). */
+export type Holding = "holds" | "empty" | "unread";
+
+/** For each job with a container whose watchers are gone, what it holds. */
+export type Held = ReadonlyMap<number, Holding>;
 
 /**
  * What a sweep reads outside of the transaction that decides, since it takes milliseconds or seconds:
@@ -22,15 +35,29 @@ export async function settle(store: QueueStore): Promise<Held> {
  * comes before the transaction that decides, never inside. A job with a container is not one of them.
  */
 export async function stopLeftBehind(store: QueueStore, { grace } = PATIENCE): Promise<void> {
-  const jobs = store.transaction(() => followed(store, new Map()));
-  const left = jobs.filter(({ job, alive }) => isLeftBehind(job, alive, Date.now()));
+  const jobs = store.transaction(() => followed(store));
+  const left = judged(jobs, new Map(), clock.now()).filter(({ leftBehind }) => leftBehind);
   await Promise.all(left.map(({ job }) => job.command && stopTree(job.command, grace)));
 }
 
+function holdingsOf(jobs: Followed[], members: typeof membersOf): Held {
+  const held = new Map<number, Holding>();
+  for (const { job, alive } of jobs) {
+    if (!job.container || alive.wrapper || alive.command) continue;
+    try {
+      held.set(job.id, members(job.container, job).length > 0 ? "holds" : "empty");
+    } catch (error) {
+      if (!(error instanceof NoAnswer)) throw error;
+      // Not told is not "none": its place is held, and asked again at the next sweep.
+      held.set(job.id, "unread");
+    }
+  }
+  return held;
+}
+
 /**
- * Asks each container whose wrapper and guard are both gone what it holds, and stops the one that is
- * past its limit and its last wait: nobody else will. Only a container that has no watcher is touched, and
- * only through its leader's pid and start, so a stranger is never named.
+ * Reads what the containers hold and stops the one that is abandoned: past its limit and its last wait, with
+ * nobody else to stop it.
  */
 export function watchContainers(
   store: QueueStore,
@@ -38,41 +65,95 @@ export function watchContainers(
   stop: typeof stopMembers = stopMembers,
   { grace } = PATIENCE,
 ): Held {
-  const jobs = store.transaction(() => followed(store, new Map()));
-  const held = new Map<number, boolean>();
-  for (const { job, alive } of jobs) {
-    if (!job.container || alive.wrapper || alive.command) continue;
-    try {
-      const holds = members(job.container, job).length > 0;
-      held.set(job.id, holds);
-      if (holds && isAbandoned(job, { ...alive, members: true }, Date.now())) {
-        // One sweeper acts on each step, and none waits: TERM now, KILL at a later sweep once the grace passed.
-        const now = Date.now();
-        const step = store.transaction(() => store.claimStop(job.id, now, grace));
-        if (step) stop(job.container, job, step === "kill");
-      }
-    } catch (error) {
-      if (!(error instanceof NoAnswer)) throw error;
-      // Not told is not "none": its place is held, and asked again at the next sweep.
-      held.set(job.id, true);
-    }
+  const jobs = store.transaction(() => followed(store));
+  const held = holdingsOf(jobs, members);
+  const now = clock.now();
+  for (const { job } of judged(jobs, held, now).filter(({ abandoned }) => abandoned)) {
+    if (!job.container) continue;
+    // One sweeper acts on each step, and none waits: TERM now, KILL at a later sweep once the grace passed.
+    const step = store.transaction(() => store.claimStop(job.id, now, grace));
+    if (step) stop(job.container, job, step === "kill");
   }
   return held;
 }
 
+type Followed = { job: StoredJob; alive: Alive };
+
+/**
+ * Each job with what the rules of a sweep say of it at a reading: the one place where `isFree`, `isLeftBehind` and
+ * `isAbandoned` are applied, for the sweep and for who only looks. An abandoned container is one whose members
+ * were read: one that could not be read is never judged.
+ */
+function judged(jobs: Followed[], held: Held, now: Reading) {
+  return jobs.map(({ job, alive }) => {
+    const seen = { ...alive, members: job.container ? held.get(job.id) !== "empty" : undefined };
+    return {
+      job,
+      alive: isAlive(seen),
+      free: isFree(job, seen, now),
+      leftBehind: isLeftBehind(job, seen, now),
+      abandoned: held.get(job.id) === "holds" && isAbandoned(job, seen, now),
+      unread: held.get(job.id) === "unread",
+    };
+  });
+}
+
+/** The jobs whose place has ended, by id, at a reading. Reads only. */
+export function endedAt(store: QueueStore, held: Held = new Map(), now = clock.now()): Set<number> {
+  return placesIn(followed(store), held, now).ended;
+}
+
+/**
+ * The same, for who looks and does not sweep: the containers nobody watches are read here, in the same reading
+ * as the jobs, since a screen that decides nothing has nobody else to read them.
+ */
+export function placesSeen(
+  store: QueueStore,
+  members: typeof membersOf = membersOf,
+  now = clock.now(),
+): Places {
+  const jobs = followed(store);
+  return placesIn(jobs, holdingsOf(jobs, members), now);
+}
+
+/**
+ * What a look at the jobs finds, by id. `ended`: the place is free (admission does not count the job). `alive`:
+ * something of the job lives, so a view shows it, counted or not. `stranded`: the one word for a job nobody watches.
+ */
+type Places = { ended: Set<number>; alive: Set<number>; stranded: Map<number, Stranded> };
+
+function placesIn(followed: Followed[], held: Held, now: Reading): Places {
+  const jobs = judged(followed, held, now);
+  const idsWhere = (test: (one: (typeof jobs)[number]) => boolean) =>
+    new Set(jobs.filter(test).map(({ job }) => job.id));
+  return {
+    ended: idsWhere((one) => one.free),
+    alive: idsWhere((one) => one.alive),
+    stranded: new Map(
+      jobs.flatMap(({ job, leftBehind, abandoned, unread }): [number, Stranded][] =>
+        leftBehind
+          ? [[job.id, "left behind"]]
+          : abandoned
+            ? [[job.id, "abandoned"]]
+            : unread
+              ? [[job.id, "cannot be read"]]
+              : [],
+      ),
+    ),
+  };
+}
+
 /** Frees the places that have ended, in the transaction that gives them to others. */
 export function freePlaces(store: QueueStore, held: Held = new Map()): void {
-  for (const { job, alive } of followed(store, held)) {
-    if (isFree(job, alive, Date.now())) store.remove(job.id);
-  }
+  for (const id of endedAt(store, held)) store.remove(id);
   store.forgetOrphanContainers();
 }
 
 /**
- * Every job, and what lives of it. A pid may already be another process. A container that was not read
- * (its watchers lived then) holds until the next sweep.
+ * Every job, and what lives of it. A pid may already be another process. What a container holds is told by
+ * `judged`, from what was read: before that, it holds.
  */
-function followed(store: QueueStore, held: Held): { job: StoredJob; alive: Alive }[] {
+function followed(store: QueueStore): Followed[] {
   const jobs = store.jobs();
   const ending = store.stopping();
   const born = startTimes(
@@ -84,7 +165,7 @@ function followed(store: QueueStore, held: Held): { job: StoredJob; alive: Alive
     alive: {
       wrapper: lives(job),
       command: lives(job.command),
-      members: job.container ? (held.get(job.id) ?? true) : undefined,
+      members: job.container ? true : undefined,
       ending: job.container ? ending.has(job.id) : undefined,
     },
   }));

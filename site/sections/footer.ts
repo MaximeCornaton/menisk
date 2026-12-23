@@ -1,8 +1,9 @@
 import { find, make, offer, outside } from "../dom.ts";
 import { LIGHTS, lightNow, shine } from "../light.ts";
-import { docsAt, menu } from "../menu.ts";
+import { menu } from "../menu.ts";
+import { DOCS, pageAt } from "../pages.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
-import { LANGUAGES, type Language, type Words } from "../text/words.ts";
+import { LANGUAGE_CODES, LANGUAGES, type Language, type Words } from "../text/words.ts";
 import { change } from "../transition.ts";
 import { homeOf } from "./header.ts";
 
@@ -21,12 +22,12 @@ function column(title: string, links: HTMLElement[]): HTMLElement {
 
 /** Three kinds of link, each in its own column: the home page, the docs, and what is elsewhere. */
 function columns(words: Words): HTMLElement[] {
-  const { here, home, docs, project, source, releases, licence, security } = words.links;
+  const { here, home, docs, project, source, releases, licence, security, legal } = words.links;
   const path = homeOf();
-  const pages = Object.entries(words.docs.pages).map(([id, name]) => {
-    const one = link(name, docsAt(path, id === "usage" ? "" : `${id}/`));
+  const pages = DOCS.map((doc) => {
+    const one = link(words.docs.pages[doc], pageAt(path, doc));
     // On the docs, a link to a doc turns the page in place.
-    one.dataset.doc = id;
+    one.dataset.doc = doc;
     return one;
   });
   return [
@@ -41,20 +42,20 @@ function columns(words: Words): HTMLElement[] {
       link(releases, `${SOURCE}/releases`, true),
       link(licence, `${SOURCE}/blob/${BRANCH}/LICENSE`, true),
       link(security, `${SOURCE}/blob/${BRANCH}/SECURITY.md`, true),
+      link(legal, pageAt(path, "legal")),
     ]),
   ];
 }
 
 /** `note` is the line under the brand: what the page says of itself. */
 export function showFooter(words: Words, note: string, speak: (language: Language) => void): void {
-  const languages = Object.keys(LANGUAGES) as Language[];
-  const names = languages.map((language) => LANGUAGES[language]);
+  const names = LANGUAGE_CODES.map((language) => LANGUAGES[language]);
   offer(
     find("languages"),
     names,
-    languages.indexOf(words.language),
+    LANGUAGE_CODES.indexOf(words.language),
     (index) => {
-      const language = languages[index];
+      const language = LANGUAGE_CODES[index];
       if (language && language !== words.language) speak(language);
     },
     (apply, button) => void change("language", apply, { from: button }),

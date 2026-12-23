@@ -1,3 +1,4 @@
+import { lasted, type Stamp } from "./awake.ts";
 import { MINUTE } from "./rule.ts";
 
 /** Milliseconds given to a command that has to end. */
@@ -8,6 +9,14 @@ export interface Patience {
   lastWait: number;
 }
 export const PATIENCE: Patience = { grace: 10_000, lastWait: 30_000 };
+
+/**
+ * The signal to give the command before the stop, if any. A TERM is not given: the TERM of the stop is it, so
+ * the command hears it once, and a program that force-quits on a second TERM is not forced.
+ */
+export function forwardedBefore(stop: NodeJS.Signals): NodeJS.Signals | undefined {
+  return stop === "SIGTERM" ? undefined : stop;
+}
 
 /** What a place belongs to: the `menisk run`, the command it started, and what its container holds. */
 export interface Alive {
@@ -25,17 +34,19 @@ export interface Alive {
 export interface TimedJob {
   /** Epoch milliseconds, null while it waits. */
   startedAt: number | null;
+  /** The awake reading of its start: null while it waits, and for a job started with no awake clock to read. */
+  startedAwake: number | null;
   /** Minutes of run time. */
   timeout: number;
 }
 
 /**
  * Its command has outlived its limit and the `menisk run` that kept it. One that lives is never
- * judged here: its own timer rules, which does not count the sleep of the machine. A job with a
+ * judged here: its own timer rules. A job with a
  * container is never stopped from here: only the process that watched it without a break may stop it
  * (its wrapper, its guard). When both are gone, see `isAbandoned`.
  */
-export function isLeftBehind(job: TimedJob, alive: Alive, now: number): boolean {
+export function isLeftBehind(job: TimedJob, alive: Alive, now: Stamp): boolean {
   return alive.members === undefined && !alive.wrapper && alive.command && isOver(job, now);
 }
 
@@ -44,21 +55,37 @@ export function isLeftBehind(job: TimedJob, alive: Alive, now: number): boolean 
  * stopped from the sweep, the one that watched it without a break being gone. What stops it names the
  * session by its leader and its start, so a pid that is another process now is never touched.
  */
-export function isAbandoned(job: TimedJob, alive: Alive, now: number): boolean {
+export function isAbandoned(job: TimedJob, alive: Alive, now: Stamp): boolean {
   return (
     alive.members === true &&
     !alive.wrapper &&
     !alive.command &&
-    isOver(job, now - PATIENCE.lastWait)
+    isOver(job, now, PATIENCE.lastWait)
   );
 }
 
-/** Nothing of the job lives any more, or what is left of it has been waited for long enough. */
-export function isFree(job: TimedJob, alive: Alive, now: number): boolean {
-  const holds = alive.command || alive.members === true;
-  return !alive.wrapper && (!holds || (!alive.ending && isOver(job, now - PATIENCE.lastWait)));
+/** Something of the job lives: its `menisk run`, its command, or what its container holds (or could not be read). */
+export function isAlive(alive: Alive): boolean {
+  return alive.wrapper || alive.command || alive.members === true;
 }
 
-function isOver({ startedAt, timeout }: TimedJob, now: number): boolean {
-  return startedAt !== null && now >= startedAt + timeout * MINUTE;
+/**
+ * A job that runs on and nobody watches, as a view says it: its command outlived its limit and its `menisk run`;
+ * its container still holds members past its limit; or its container holds what could not be read, which is said
+ * whatever the clock says (asked again at the next look). Three words that cannot overlap.
+ */
+export type Stranded = "left behind" | "abandoned" | "cannot be read";
+
+/** Nothing of the job lives any more, or what is left of it has been waited for long enough. */
+export function isFree(job: TimedJob, alive: Alive, now: Stamp): boolean {
+  const holds = alive.command || alive.members === true;
+  return !alive.wrapper && (!holds || (!alive.ending && isOver(job, now, PATIENCE.lastWait)));
+}
+
+/** Whether its limit, and `extra` more, has passed: its age is read on `lasted`, whichever clock its stamp has. */
+function isOver({ startedAt, startedAwake, timeout }: TimedJob, now: Stamp, extra = 0): boolean {
+  return (
+    startedAt !== null &&
+    lasted({ wall: startedAt, awake: startedAwake }, now) >= timeout * MINUTE + extra
+  );
 }

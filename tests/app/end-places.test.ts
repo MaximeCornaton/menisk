@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,7 +7,11 @@ import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, thisProcess } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { freePlaces, stopLeftBehind, watchContainers } from "../../src/app/end-places.ts";
+import { seenView } from "../../src/app/queue-status.ts";
+import type { Reading } from "../../src/domain/awake.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
+import { MINUTE } from "../../src/domain/rule.ts";
+import { ORIGIN, readingAgo, readingAt, readingSlept } from "../support.ts";
 import { until } from "../until.ts";
 
 setDefaultTimeout(30_000);
@@ -38,8 +43,13 @@ afterEach(async () => {
 const lives = () => identityOf(command.pid) !== undefined;
 
 /** A job of one minute, started two minutes ago. */
-function pastItsLimit(wrapper: ProcessIdentity, born = identityOf(command.pid)?.born ?? ""): void {
-  const id = store.add({
+function pastItsLimit(
+  wrapper: ProcessIdentity,
+  born = identityOf(command.pid)?.born ?? "",
+  started: Reading = readingAgo(120_000),
+  into = store,
+): void {
+  const id = into.add({
     ...wrapper,
     session: 1,
     class: "other",
@@ -51,10 +61,11 @@ function pastItsLimit(wrapper: ProcessIdentity, born = identityOf(command.pid)?.
     defaultCost: 1,
     givenCost: null,
     timeout: 1,
-    queuedAt: 0,
+    queuedAt: ORIGIN.wall,
+    queuedAwake: ORIGIN.awake,
   });
-  store.start(id, "small", 1, Date.now() - 120_000);
-  store.holdFor(id, { pid: command.pid, born });
+  into.start(id, 1, started);
+  into.holdFor(id, { pid: command.pid, born });
 }
 
 test("a command left behind by a killed wrapper is forced to stop at its limit", async () => {
@@ -63,6 +74,47 @@ test("a command left behind by a killed wrapper is forced to stop at its limit",
   await until(() => !lives());
   freePlaces(store);
   expect(store.jobs()).toEqual([]);
+});
+
+test("a command is left alone while the machine has not run its limit, whatever the calendar says", async () => {
+  // Twenty minutes by the calendar, thirty seconds awake: the machine slept.
+  pastItsLimit(KILLED, undefined, readingSlept(20 * MINUTE, 30_000));
+  await stopLeftBehind(store, PATIENCE);
+  freePlaces(store);
+  expect(lives()).toBe(true);
+  expect(store.running()).toHaveLength(1);
+});
+
+/** A job that an older menisk started has no awake stamp: the sweep reads the calendar, as it did. */
+describe("a job that an older menisk started, with no awake stamp", () => {
+  async function sweptAfter(startedAgo: number) {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    try {
+      const path = join(folder, "queue.db");
+      const filed = new QueueStore(path);
+      pastItsLimit(KILLED, undefined, readingAgo(startedAgo), filed);
+      const db = new Database(path);
+      db.run("update job set started_awake = null");
+      db.close();
+      await stopLeftBehind(filed, PATIENCE);
+      freePlaces(filed);
+      const left = filed.jobs();
+      filed.close();
+      return left;
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
+  }
+
+  test("has its place freed and its command stopped once the calendar says its limit has passed", async () => {
+    expect(await sweptAfter(2 * MINUTE)).toEqual([]);
+    await until(() => !lives());
+  });
+
+  test("is left alone before: the missing stamp is not an end", async () => {
+    expect(await sweptAfter(30_000)).toHaveLength(1);
+    expect(lives()).toBe(true);
+  });
 });
 
 test("its place ends even when nothing stops it", () => {
@@ -106,9 +158,10 @@ describe("a job with a container", () => {
       defaultCost: 1,
       givenCost: null,
       timeout: 1,
-      queuedAt: 0,
+      queuedAt: ORIGIN.wall,
+      queuedAwake: ORIGIN.awake,
     });
-    store.start(id, "small", 1, Date.now() - ageMs);
+    store.start(id, 1, readingAgo(ageMs));
     store.holdFor(id, KILLED);
     // The leader is the process the test started: its session is that of this test, not its own.
     store.holdContainer(id, {
@@ -140,7 +193,7 @@ describe("a job with a container", () => {
     const unreadable = () => {
       throw new NoAnswer("not told");
     };
-    expect([...(await watchContainers(store, unreadable)).entries()]).toEqual([[id, true]]);
+    expect([...(await watchContainers(store, unreadable)).entries()]).toEqual([[id, "unread"]]);
   });
 
   test("holds its place while it has members, even without the process that watched it", async () => {
@@ -157,10 +210,10 @@ describe("a job with a container", () => {
 
   test("ends when its members are gone, or when what holds it has waited for long enough", async () => {
     const id = withContainer(70_000);
-    freePlaces(store, new Map([[id, false]]));
+    freePlaces(store, new Map([[id, "empty" as const]]));
     expect(store.jobs()).toEqual([]);
     withContainer(120_000);
-    freePlaces(store, new Map([[2, true]]));
+    freePlaces(store, new Map([[2, "holds" as const]]));
     expect(store.jobs()).toEqual([]);
   });
 
@@ -207,19 +260,22 @@ describe("a job with a container", () => {
           defaultCost: 1,
           givenCost: null,
           timeout: 1,
-          queuedAt: 0,
+          queuedAt: ORIGIN.wall,
+          queuedAwake: ORIGIN.awake,
         }),
       );
       const claims = await Promise.all(
         [a, b, a, b].map((one) =>
-          Promise.resolve().then(() => one.transaction(() => one.claimStop(id, 1000, 10))),
+          Promise.resolve().then(() =>
+            one.transaction(() => one.claimStop(id, readingAt(1000), 10)),
+          ),
         ),
       );
       expect(claims.filter((claim) => claim === "term")).toHaveLength(1);
       expect(claims.filter((claim) => claim === undefined)).toHaveLength(3);
-      expect(a.transaction(() => a.claimStop(id, 1005, 10))).toBeUndefined();
-      expect(b.transaction(() => b.claimStop(id, 1010, 10))).toBe("kill");
-      expect(a.transaction(() => a.claimStop(id, 5000, 10))).toBeUndefined();
+      expect(a.transaction(() => a.claimStop(id, readingAt(1005), 10))).toBeUndefined();
+      expect(b.transaction(() => b.claimStop(id, readingAt(1010), 10))).toBe("kill");
+      expect(a.transaction(() => a.claimStop(id, readingAt(5000), 10))).toBeUndefined();
       a.close();
       b.close();
     } finally {
@@ -242,5 +298,20 @@ describe("a job with a container", () => {
     await watchContainers(store, unreadable, async (one) => void stopped.push(one.id), PATIENCE);
     expect(stopped).toEqual([]);
     expect(lives()).toBe(true);
+  });
+
+  test("is abandoned when its members were read and its limit and last wait have passed, never when unread", () => {
+    const id = withContainer(120_000);
+    const holds = () => [1];
+    const unread = () => {
+      throw new NoAnswer("not told");
+    };
+    const seen = (members: typeof holds) => seenView(store, members).running;
+    expect(seen(holds).map((job) => [job.stranded, job.counted])).toEqual([["abandoned", false]]);
+    expect(seen(unread).map((job) => [job.stranded, job.counted])).toEqual([
+      ["cannot be read", false],
+    ]);
+    expect(seen(() => [])).toEqual([]);
+    expect(store.jobs().map((one) => one.id)).toEqual([id]);
   });
 });

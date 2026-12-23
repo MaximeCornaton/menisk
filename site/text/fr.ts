@@ -1,10 +1,17 @@
+import type { Marks } from "./marks.ts";
+import { capitalised, countIn } from "./numbers.ts";
 import type { Text } from "./words.ts";
 
-const count = (n: number) =>
-  ["Aucune", "Une", "Deux", "Trois", "Quatre", "Cinq", "Six"][n] ?? String(n);
+const count = countIn("fr");
 
 export const fr: Text = {
-  title: "Menisk",
+  meta: {
+    title: "Menisk\u00a0: la file d’attente mémoire de vos agents de code IA",
+    description:
+      "Menisk pèse chaque commande de vos agents de code IA et la lance quand il y a la place, pour que votre machine ne manque jamais de mémoire. Gratuit et open source.",
+    imageAlt:
+      "Carte Menisk : « Heavy commands wait their turn. » Des cubes nommés eslint, jest, vitest, tsc et build flottent sur la ligne d’eau.",
+  },
   nav: {
     how: "Comment ça marche",
     memory: "Votre mémoire",
@@ -12,6 +19,14 @@ export const fr: Text = {
     install: "Installer",
   },
   lights: { system: "Auto", day: "Clair", night: "Sombre" },
+  fractions: {
+    quarter: "un quart",
+    third: "un tiers",
+    half: "la moitié",
+    twoThirds: "les deux tiers",
+    threeQuarters: "les trois quarts",
+    percent: (percent) => percent,
+  },
   machines: {
     mac: { name: "Mac", one: "un Mac" },
     linux: { name: "machine", one: "une machine" },
@@ -21,8 +36,16 @@ export const fr: Text = {
   copy: "Copier",
   copied: "Copié",
   hero: {
-    title: (machine) => `Votre ${machine} a #.\nVos *agents IA* ne le savent pas.`,
-    lead: "Menisk pèse chaque commande et la lance quand il y a la place. Sinon, elle attend.",
+    title: (machine: string) => `Votre ${machine} a #\u00a0?\nVos *agents IA* n’en savent rien.`,
+    lead: <Part>({ weigh, run, wait }: Marks<Part>) => [
+      "Menisk ",
+      weigh("pèse"),
+      " chaque commande et ",
+      run("la lance"),
+      " quand il y a la place. Sinon, ",
+      wait("elle attend"),
+      ".",
+    ],
     on: "sur",
     once: "Une seule installation par machine, rien dans vos dépôts.",
     systemNames: ["macOS", "Linux"],
@@ -32,7 +55,8 @@ export const fr: Text = {
     title: "Menisk fait la queue à leur place.",
     lead: (machine, memory) =>
       `Quatre agents, ${machine} de ${memory}. Chaque commande passe par la file, et la file répond à l’agent là où il travaille.`,
-    note: "Commandes inventées, vraies règles de Menisk, huit fois plus vite que la réalité.",
+    note: (speed: string) =>
+      `Commandes inventées, vraies règles de Menisk, ${speed} fois plus vite que la réalité.`,
     done: "Fini",
     agent: "Agent",
     queue: "La file",
@@ -56,17 +80,20 @@ export const fr: Text = {
     ],
   },
   memory: {
-    title: "Cinq commandes sur cent prennent la moitié de la mémoire.",
+    title: (big, all, share) =>
+      `${capitalised(big)} commandes sur ${all} prennent ${share} de la mémoire.`,
     lead: "Alors Menisk partage la vôtre\u00a0: une part pour les grosses, une part pour les petites, le reste pour le système. Mac ou Linux, il calcule les tailles tout seul.",
     big: "grosses commandes",
     few: "petites",
     part: "de la mémoire",
     choose: "Mémoire de la machine",
-    run: (n) => (n === 1 ? "Une tourne" : `${count(n)} tournent`),
-    wait: (n) => (n === 1 ? "une attend" : `${count(n).toLowerCase()} attendent`),
-    system: "pour le système",
-    small: "pour les petites",
-    large: (jobs) => `pour les grosses, ${jobs} à la fois`,
+    // None is "aucune", and its verb is negated: "aucune ne tourne".
+    run: (n) =>
+      n === 0 ? "Aucune ne tourne" : `${capitalised(count(n))} ${n === 1 ? "tourne" : "tournent"}`,
+    wait: (n) => (n === 0 ? "aucune n’attend" : `${count(n)} ${n === 1 ? "attend" : "attendent"}`),
+    system: "système",
+    small: "petites",
+    large: "grosses commandes",
   },
   hood: {
     agentTool: "Votre agent",
@@ -76,14 +103,7 @@ export const fr: Text = {
     menisk: "un programme, rien en arrière-plan",
     machine: "Votre machine",
     systems: "Mac ou Linux",
-    agent: "Votre agent",
-    hook: ["regarde chaque commande,", "les petites passent tout droit"],
-    run: ["un par grosse commande,", "il reste tant qu’elle tourne"],
     system: "Le système",
-    reads: ["mémoire, cœurs,", "à quel point c’est plein"],
-    command: "Votre commande",
-    queue: ["qui tourne, qui attend, les poids"],
-    rules: ["les vôtres, si vous voulez"],
     steps: [
       [
         "avant de partir",
@@ -119,7 +139,7 @@ export const fr: Text = {
   },
   install: {
     title: "Installez-le.",
-    lead: "Pas de compte, rien d’autre à installer avant. Voici ce qu’il affiche.",
+    lead: "Pas de compte, rien d’autre à installer. Une ligne à coller, et c’est en place.",
     facts: [
       [
         "Il ajoute une ligne",
@@ -141,6 +161,7 @@ export const fr: Text = {
     releases: "Versions",
     licence: "Licence",
     security: "Sécurité",
+    legal: "Mentions légales",
   },
   docs: {
     contents: "Sur cette page",
@@ -150,11 +171,12 @@ export const fr: Text = {
     tones: { note: "Note", tip: "Astuce", important: "Important", warning: "Attention" },
     imports: "Peut importer",
   },
+  legalNote: "Menisk est libre et gratuit, sous licence Apache 2.0.",
   lost: {
     title: "Cette page est tombée du verre.",
     lead: "Il n’y a rien à cette adresse. Le reste de Menisk est toujours là.",
     back: "Retour à Menisk",
   },
-  footer:
-    "Les cent cubes suivent 4\u00a0042 vraies commandes mesurées sur un Mac. Le reste tourne avec le code de Menisk lui-même.",
+  footer: (commands) =>
+    `Les cubes viennent de ${commands} vraies commandes mesurées, et la file tourne avec le vrai code de Menisk.`,
 };

@@ -176,7 +176,7 @@ export const usage: Doc = {
           items: [
             {
               command: "menisk run -- pnpm type-check",
-              text: "Lance la commande quand il y a de la place. Son entrée, sa sortie et son code de sortie passent tels quels, comme si Menisk n’était pas là.",
+              text: "Lance la commande quand il y a de la place. Son entrée, sa sortie et son code de sortie passent tels quels, comme si Menisk n’était pas là. Tant qu’elle attend ou tourne, le Mac ne se met pas en veille pour cause d’inactivité.",
             },
             {
               command: "menisk status",
@@ -189,12 +189,17 @@ export const usage: Doc = {
               ],
             },
             {
+              command: "menisk status --live",
+              text: "Un écran vivant par session : ce que chacune a fait, ce qui tourne, ce qui attend. Il demande un terminal, `q` quitte et laisse la dernière image. Sans terminal, il imprime une fois.",
+            },
+            {
               command: "menisk explain -- pnpm type-check",
               text: "Sa classe et la mémoire qu’elle demande. Ne lance rien.",
               lines: [
                 "pnpm type-check goes to the large jobs and needs about 4.0 GB.",
                 "",
                 "  class   type-check",
+                "  folder  the top of the repository",
                 "  memory  about 4.0 GB, from its rule: not measured enough yet",
                 "  lane    large jobs",
                 "  limit   30 min",
@@ -203,7 +208,7 @@ export const usage: Doc = {
             },
             {
               command: "menisk history --days 3",
-              text: "Ce qu’a fait la file : attentes, durées, estimations. `--days` va jusqu’à 7.",
+              text: "Ce qu’a fait la file : attentes, durées, estimations, en temps d’éveil. `--days` va jusqu’à 7. Une ligne écrite par une version plus ancienne compte son temps du calendrier, et une note dit combien (`older` dans `--json`).",
               lines: [
                 "Last 24 hours: 18 commands ran.",
                 "",
@@ -242,10 +247,13 @@ export const usage: Doc = {
         {
           kind: "facts",
           title: "Options de `menisk run`",
-          text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier : rien à régler. Quand il le faut :",
+          text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier, et une commande qu’aucune règle ne décrit apprend aussi du même programme sur d’autres fichiers : rien à régler. Quand il le faut :",
           items: [
             { term: "`--cost GB`", text: "Fixe la mémoire dont cette commande a besoin, en Go." },
-            { term: "`--timeout MIN`", text: "Fixe sa limite de temps, en minutes." },
+            {
+              term: "`--timeout MIN`",
+              text: "Fixe sa limite de temps, en minutes d’éveil de la machine.",
+            },
             { term: "`--priority`", text: "La sert en premier dans sa voie." },
             {
               term: "`--allow-refused`",
@@ -254,6 +262,34 @@ export const usage: Doc = {
             {
               term: "`--fresh`",
               text: "Relance une vérification, même si elle a déjà réussi sur les mêmes fichiers.",
+            },
+          ],
+        },
+        {
+          kind: "facts",
+          title: "Codes de sortie de `menisk run`",
+          text: "Le code de sortie est celui de la commande. Quand Menisk termine la commande ou ne la lance pas, c’est celui qu’un shell donne :",
+          items: [
+            {
+              term: "`0`",
+              text: "Elle a réussi, ou une réussite sur les mêmes fichiers a répondu.",
+            },
+            {
+              term: "`1`",
+              text: "Personne ne l’a vue finir, elle n’a pas démarré parce que la file est restée occupée (elle a été arrêtée), ou Menisk a planté.",
+            },
+            {
+              term: "`2`",
+              text: "Refusée par une de vos règles ou une règle générale, erreur dans ses arguments ou dans `rules.json`, ou machine ou base qui n’a pas répondu.",
+            },
+            { term: "`124`", text: "Sa limite de temps est passée." },
+            {
+              term: "`137`",
+              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, l’exécution n’est pas gardée, et le dit sur stderr. Une exécution à côté de la file n’est pas gardée non plus, et sa ligne sur stderr le dit.",
+            },
+            {
+              term: "`143`",
+              text: "Menisk a reçu l’ordre de s’arrêter (un signal envoyé à `menisk run`).",
             },
           ],
         },
@@ -290,7 +326,10 @@ export const usage: Doc = {
           kind: "facts",
           title: "Les champs",
           items: [
-            { term: "`class`", text: "Son nom, montré par `explain` et `status`." },
+            {
+              term: "`class`",
+              text: "Son nom, montré par `explain` et `status`. Pas `other` : c’est une commande qu’aucune règle ne décrit.",
+            },
             {
               term: "`why`",
               text: "La raison, montrée par `explain` et quand la commande est refusée.",
@@ -302,7 +341,7 @@ export const usage: Doc = {
             },
             {
               term: "`timeout`",
-              text: "Minutes d’exécution, jusqu’à 1440 (24 heures). À la limite, la commande est arrêtée.",
+              text: "Minutes d’exécution pendant que la machine est éveillée (sa veille n’est pas comptée), jusqu’à 1440 (24 heures). À la limite, la commande est arrêtée.",
             },
             {
               term: "`cached`",
@@ -315,6 +354,10 @@ export const usage: Doc = {
             {
               term: "`repositoryHas`",
               text: "Facultatif. S’applique seulement dans un dépôt dont le dossier racine contient ce chemin.",
+            },
+            {
+              term: "`folder`",
+              text: "Facultatif. S’applique seulement dans un dépôt, dans un dossier correspondant à cette expression. Le dossier est relatif à la racine du dépôt, avec une barre finale, et vide à la racine : `^(apps/web/.*)?$` correspond à la racine et à tout ce qui est sous `apps/web` ; `^(apps/web/)?$` correspond à la racine et à `apps/web` seulement, pas à ses sous-dossiers. Tout dépôt où la commande s’exécute est visé : associez-le à `repositoryHas` pour en nommer un.",
             },
             {
               term: "`refused`",
@@ -333,7 +376,7 @@ export const usage: Doc = {
           blocks: [
             {
               kind: "text",
-              text: "Une vérification que votre propre règle marque `cached` n’est pas relancée sur les mêmes fichiers pendant un jour, quand la commande est directe. La clé est ce que git contient : ne dites `cached` que d’une vérification qui ne lit rien d’autre. `--fresh` la lance quand même.",
+              text: "Une vérification que votre propre règle marque `cached` n’est pas relancée sur les mêmes fichiers pendant un jour, quand la commande est directe. La clé est ce que git contient : ne dites `cached` que d’une vérification qui ne lit rien d’autre. `--fresh` la lance quand même. Une réussite est vérifiée de nouveau contre les fichiers juste avant d’être donnée : des fichiers modifiés pendant qu’un lancement attendait la même vérification ne reçoivent pas sa réussite.",
             },
             {
               kind: "text",
@@ -412,7 +455,7 @@ export const usage: Doc = {
             },
             {
               term: "Quand il échoue",
-              text: "Si l’installeur échoue (un téléchargement, une somme de contrôle), le programme installé n’est pas touché et le code de sortie est 1. Si la version est inaccessible ou illisible, rien n’est lancé et le code de sortie est 2.",
+              text: "Si l’installeur échoue (un téléchargement, une somme de contrôle), le programme installé n’est pas touché. Si la version est inaccessible ou illisible, rien n’est lancé. Dans les deux cas le code de sortie est 2, comme pour un programme que l’installeur n’a pas placé.",
             },
             {
               term: "Ce qu’il refuse",
@@ -437,7 +480,7 @@ export const usage: Doc = {
                 },
                 {
                   term: "Seulement status",
-                  text: "Jamais le crochet, jamais `menisk run`. Au plus une fois par jour, il demande à GitHub la dernière version, et retient la réponse et l’heure dans `~/.menisk/queue.db` (la table `update_check` ; deux `status` au même moment ne demandent qu’une fois).",
+                  text: "Jamais le crochet, jamais `menisk run`. Au plus une fois par jour, il demande à GitHub la dernière version, et retient la réponse et l’heure dans `~/.menisk/queue.db` (la table `update_check` ; deux `status` au même moment ne demandent qu’une fois ; sans file, il n’y a aucune vérification, car une vérification qu’on ne peut pas retenir demanderait à chaque `status` : rien n’est demandé ni créé).",
                 },
                 {
                   term: "Quand ça échoue",

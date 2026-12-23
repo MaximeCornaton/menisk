@@ -3,8 +3,13 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
+import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { parseJson } from "../../src/domain/json.ts";
+import { runGit } from "../repository.ts";
+import { stringAt } from "../support.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, SLOW_GIT, TestMachine } from "./machine.ts";
+import { everyClauseShape, shapeOf } from "./reasons.ts";
 
 // These tests run real processes, on a machine that may be busy.
 setDefaultTimeout(60_000);
@@ -97,9 +102,14 @@ describe("the place of a job", () => {
     await until(() => machine.logged().length === 1);
     const waiter = machine.menisk("run", "--cost", "2", ...sh("true"));
     const reader = waiter.stderr.getReader();
-    expect(new TextDecoder().decode((await reader.read()).value)).toMatch(
-      /^menisk: waiting, place 1 of 1 in the large jobs, needs about [\d.]+GB(, the machine is short of memory)?\n/,
-    );
+    // Why it waits is the pressure of the machine this runs on, or the 1000 GB that run: a reason of the queue,
+    // whichever it is, with the words that say it (the reasons themselves are tested with the rule).
+    const line = new TextDecoder().decode((await reader.read()).value);
+    const [, why] =
+      /^menisk: waiting, place 1 of 1 in the large jobs, needs about [\d.]+GB, (.+)\n$/.exec(
+        line,
+      ) ?? [];
+    expect(everyClauseShape()).toContain(shapeOf(why ?? ""));
     const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
     expect(await large()).toMatchObject({
       running: [{ estimate: 1000, folder: expect.stringContaining("repository") }],
@@ -135,7 +145,7 @@ describe("the place of a job", () => {
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("the place of a job run from a terminal", () => {
   /** The wrapper is the first line of what the terminal program says. */
-  const wrapperOf = async (child: ReturnType<TestMachine["start"]>) => {
+  const wrapperOf = async (child: ReturnType<TestMachine["startTyped"]>) => {
     const reader = child.stdout.getReader();
     const first = new TextDecoder().decode((await reader.read()).value);
     return Number(first.split("\n")[0]);
@@ -298,6 +308,41 @@ describe("the same check on the same content", () => {
     }
   });
 
+  describe("a git that is slow, or answers nothing", () => {
+    const blind = (...args: string[]) =>
+      machine.result(machine.start([MAIN, "run", ...args], { env: machine.shimmedGit() }));
+    const queue = <T>(read: (store: QueueStore) => T) => {
+      const store = new QueueStore(join(machine.home, ".menisk", "queue.db"));
+      const answer = store.transaction(() => read(store));
+      store.close();
+      return answer;
+    };
+    const noQueuedJob = () => queue((store) => store.jobs());
+
+    test("a kept pass counts its wait from the first reading of the files", async () => {
+      await run(...check());
+      writeFileSync(`${machine.log}.slow`, "");
+      const kept = await blind(...check());
+      expect(kept.errors).toContain("already passed on this content");
+      const [row] = queue((store) => store.finishedSince(0)).filter(
+        (one) => one.outcome === "kept",
+      );
+      // Two readings of a second each: the time of the queue is none of them.
+      expect(row?.waited.wall).toBeLessThan(SLOW_GIT / 2);
+    });
+
+    test("a run that passes frees its place, and keeps no pass", async () => {
+      writeFileSync(`${machine.log}.arm`, "");
+      const passed = await blind(...check());
+      expect(passed.code).toBe(0);
+      expect(passed.errors).not.toContain("has not recorded");
+      expect(noQueuedJob()).toEqual([]);
+      for (const file of ["arm", "blind"]) rmSync(`${machine.log}.${file}`);
+      await run(...check());
+      expect(machine.logged()).toHaveLength(2);
+    });
+  });
+
   test("a second caller waits for the run in flight, and takes its pass", async () => {
     const first = run(...check("wait"));
     await until(() => machine.logged().length === 1);
@@ -307,6 +352,31 @@ describe("the same check on the same content", () => {
     writeFileSync(`${machine.log}.gate`, "");
     expect([(await first).code, await second.exited]).toEqual([0, 0]);
     expect(machine.logged()).toHaveLength(1);
+  });
+
+  test("a second caller whose files changed while it waited runs on them, and keeps their pass", async () => {
+    // The first run is in another worktree at the same commit: the same key, and its own end writes the pass.
+    const elsewhere = join(machine.home, "elsewhere");
+    runGit(machine.repository, "worktree", "add", "--detach", "-q", elsewhere);
+    const first = machine.result(machine.meniskIn(elsewhere, "run", ...check("wait")));
+    await until(() => machine.logged().length === 1);
+    const second = machine.menisk("run", ...check("wait"));
+    let told = "";
+    const reading = (async () => {
+      for await (const chunk of second.stderr) told += new TextDecoder().decode(chunk);
+    })();
+    await until(() => told.includes("already in the queue for this content"));
+    writeFileSync(join(machine.repository, "file.txt"), "two");
+    writeFileSync(`${machine.log}.gate`, "");
+    expect([(await first).code, await second.exited]).toEqual([0, 0]);
+    await reading;
+    expect(told).toContain("the files changed since the pass was found");
+    expect(told).not.toContain("already passed");
+    expect(machine.logged()).toHaveLength(2);
+    // Its pass is for the files it ran on: a third caller on them is kept.
+    const third = await run(...check("wait"));
+    expect(third.errors).toContain("already passed on this content");
+    expect(machine.logged()).toHaveLength(2);
   });
 
   test("two at once run once", async () => {
@@ -341,6 +411,6 @@ describe("the rules file", () => {
     rmSync(file());
     expect(await told("status")).toContain(notice);
     expect(await told("explain", "--", "true")).toContain(notice);
-    expect(JSON.parse(await told("status", "--json")).notice).toContain(notice);
+    expect(stringAt(parseJson(await told("status", "--json")), "notice")).toContain(notice);
   });
 });

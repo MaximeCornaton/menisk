@@ -1,15 +1,18 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { version } from "../../package.json";
+import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { parseJson } from "../../src/domain/json.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
+import { jsonAt, minorsAfterThisOne } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 /** A version above the one of this program, whatever it is: the next minor. */
-const NEWER = ((major: string, minor: string) => `${major}.${Number(minor) + 1}.0`)(
-  ...(version.split(".") as [string, string]),
-);
+const NEWER = minorsAfterThisOne(1);
+/** A version after NEWER, for a release that came out the next day. */
+const LATER = minorsAfterThisOne(2);
 
 setDefaultTimeout(60_000);
 
@@ -20,6 +23,10 @@ beforeEach(() => {
   release = join(machine.home, "release");
   mkdirSync(release);
   say(NEWER);
+  // The memo is kept in a queue that is there: `menisk run` makes it, and a status never does.
+  const queue = new QueueStore(join(machine.home, ".menisk", "queue.db"));
+  queue.transaction(() => queue.jobs());
+  queue.close();
 });
 afterEach(() => machine.stop());
 
@@ -99,12 +106,12 @@ describe("the notice of menisk status, for a person at a terminal", () => {
 
   test("it asks once a day: the second status tells what the first learned, and does not ask", async () => {
     expect((await atTerminal()).output).toContain(LINE(NEWER));
-    say("0.4.0");
+    say(LATER);
     expect((await atTerminal()).output).toContain(LINE(NEWER));
     asked(CHECK_EVERY - 60_000);
     expect((await atTerminal()).output).toContain(LINE(NEWER));
     asked(60_000);
-    expect((await atTerminal()).output).toContain(LINE("0.4.0"));
+    expect((await atTerminal()).output).toContain(LINE(LATER));
   });
 
   test("a question that fails is silent, and is repeated the next day, not at the next status", async () => {
@@ -120,6 +127,13 @@ describe("the notice of menisk status, for a person at a terminal", () => {
     const { output } = await atTerminal({ MENISK_BASE_URL: "http://127.0.0.1:1/release" });
     expect(output).not.toContain("is out");
     expect(output).not.toMatch(/error|http/i);
+  });
+
+  test("with no queue there is no check: nothing is asked, so nothing is told, and no queue is made", async () => {
+    rmSync(join(machine.home, ".menisk"), { recursive: true });
+    // A newer version is out and the question would be answered: a line would say so if it were asked.
+    expect((await atTerminal()).output).not.toContain("is out");
+    expect(existsSync(join(machine.home, ".menisk", "queue.db"))).toBe(false);
   });
 
   test("MENISK_NO_UPDATE_CHECK turns it off: no line, no question, nothing kept", async () => {
@@ -143,17 +157,17 @@ describe("what an agent gets: it reads status through a pipe", () => {
   });
 
   test("--json never asks, and carries only the remembered version, never the words of the line", async () => {
-    const first = JSON.parse((await piped({}, "--json")).output);
-    expect(first.newerVersion).toBeNull();
+    const first = parseJson((await piped({}, "--json")).output);
+    expect(jsonAt(first, "newerVersion")).toBeNull();
     expect(rows()).toBeUndefined();
     await atTerminal();
     const second = (await piped({}, "--json")).output;
-    expect(JSON.parse(second).newerVersion).toBe(NEWER);
+    expect(jsonAt(parseJson(second), "newerVersion")).toBe(NEWER);
     expect(second).not.toContain("menisk update");
     // Even at a terminal, json is for a program: it does not ask.
     say("0.9.0");
     asked(CHECK_EVERY);
-    expect(JSON.parse((await atTerminal({}, "--json")).output).newerVersion).toBe(NEWER);
+    expect(jsonAt(parseJson((await atTerminal({}, "--json")).output), "newerVersion")).toBe(NEWER);
   });
 
   test("a job and the hook leave no question behind", async () => {

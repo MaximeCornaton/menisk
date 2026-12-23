@@ -2,7 +2,7 @@
 
 <h1 align="center">Menisk</h1>
 
-<p align="center">Your Mac has 16 GB. Your AI agents don't know that.<br>
+<p align="center">Your Mac has 16 GB? Your AI agents have no idea.<br>
 Menisk weighs every heavy command of your coding agents and starts it when there is room.</p>
 
 <p align="center">
@@ -39,7 +39,7 @@ To update, run `menisk update`: it brings the program to the latest release with
 or says that it is there already. Running the line again works too. `menisk status` tells you, once a day at most,
 when a newer version is out ([what is sent, and how to turn it off](docs/usage.md#updating-and-removing)).
 
-![How a command goes through Menisk](docs/how-it-works.svg)
+How a command goes through Menisk, step by step: [under the hood](https://maximecornaton.github.io/menisk/#hood).
 
 ## The commands
 

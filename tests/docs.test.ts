@@ -1,15 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { docIn, PAGES } from "../site/text/docs/index.ts";
+import { PAGES } from "../site/pages.ts";
+import { docIn } from "../site/text/docs/index.ts";
 import type { Block } from "../site/text/docs/types.ts";
+import { LANGUAGE_CODES, type Language } from "../site/text/words.ts";
+import { FIELDS } from "../src/adapters/rules-file.ts";
 import { HELP_GROUPS, help } from "../src/cli/help.ts";
+import { EXIT_CODES } from "../src/domain/exit-codes.ts";
+import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
+import { MINUTE } from "../src/domain/rule.ts";
 import { atTerminal, piped } from "./terminal.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
 const LONG_DASH = new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`);
-const LANGUAGES = ["en", "fr"] as const;
 
 /** Every string of a value, whatever its depth. */
 const strings = (value: unknown): string[] =>
@@ -27,12 +32,12 @@ const shape = (block: Block): unknown => ({
 /** The words between backticks, the placeholders in angle brackets set aside. */
 const codes = (text: string) =>
   [...text.matchAll(/`([^`]+)`/g)].map((one) => (one[1] ?? "").replace(/<[^>]+>/g, "<>"));
-const everything = (page: (typeof PAGES)[number], language: (typeof LANGUAGES)[number]) =>
+const everything = (page: (typeof PAGES)[number], language: Language) =>
   strings(docIn(language, page)).join("\n");
 
 describe("docs", () => {
   test.each(PAGES)("%s has the same sections and blocks in both languages", (page) => {
-    const [en, fr] = LANGUAGES.map((language) => docIn(language, page));
+    const [en, fr] = LANGUAGE_CODES.map((language) => docIn(language, page));
     if (!en || !fr) throw new Error("missing language");
     expect(fr.sections.map(({ id }) => id)).toEqual(en.sections.map(({ id }) => id));
     expect(fr.sections.map(({ blocks }) => blocks.map(shape))).toEqual(
@@ -52,7 +57,7 @@ describe("docs", () => {
   });
 
   test("the anchors are unique and the text has no long dash", () => {
-    for (const language of LANGUAGES) {
+    for (const language of LANGUAGE_CODES) {
       for (const page of PAGES) {
         const ids = docIn(language, page).sections.map(({ id }) => id);
         expect(new Set(ids).size).toBe(ids.length);
@@ -63,7 +68,7 @@ describe("docs", () => {
 
   test("every path of the repository the docs name exists", () => {
     for (const page of PAGES)
-      for (const language of LANGUAGES)
+      for (const language of LANGUAGE_CODES)
         for (const [, path = ""] of everything(page, language).matchAll(
           /`((?:src|tests|site|docs|\.github)\/[^`\s]*)`/g,
         ))
@@ -91,7 +96,9 @@ describe("docs", () => {
     expect(commands.length).toBeGreaterThan(5);
     const places = [
       ["docs/usage.md", read("docs/usage.md")],
-      ...LANGUAGES.map((language) => [`usage ${language}`, everything("usage", language)] as const),
+      ...LANGUAGE_CODES.map(
+        (language) => [`usage ${language}`, everything("usage", language)] as const,
+      ),
     ] as const;
     for (const [name, text] of places) {
       for (const word of commands)
@@ -120,29 +127,88 @@ describe("docs", () => {
   });
 
   test("the fields of a rule and the files of the agents are in the docs", () => {
-    const table =
-      (read("docs/architecture.md").split("### A rule of")[1] ?? "").split("\n#")[0] ?? "";
-    const fields = [...table.matchAll(/^\| `([a-zA-Z]+)`\s*\|/gm)].map((one) => one[1] ?? "");
-    expect(fields.length).toBe(9);
+    const fieldsIn = (table: string) =>
+      [...table.matchAll(/^\| `([a-zA-Z]+)`\s*\|/gm)].map((one) => one[1] ?? "").toSorted();
+    const architecture = (read("docs/architecture.md").split("### A rule of")[1] ?? "").split(
+      "\n#",
+    )[0];
+    const usage = (read("docs/usage.md").split("| Field ")[1] ?? "").split("\n\n")[0];
+    const fields = Object.keys(FIELDS).toSorted();
+    expect(fieldsIn(architecture ?? "")).toEqual(fields);
+    expect(fieldsIn(usage ?? "")).toEqual(fields);
     const agents = [...read("docs/usage.md").matchAll(/^\| [^|]+\| `([^`]+)`\s*\|/gm)].map(
       (one) => one[1] ?? "",
     );
     expect(agents.length).toBe(4);
-    for (const language of LANGUAGES) {
+    for (const language of LANGUAGE_CODES) {
       for (const field of fields) {
-        expect(everything("usage", language)).toContain(field);
-        expect(everything("architecture", language)).toContain(field);
+        expect(everything("usage", language)).toContain(`\`${field}\``);
+        expect(everything("architecture", language)).toContain(`\`${field}\``);
       }
       for (const file of agents) expect(everything("usage", language)).toContain(file);
     }
   });
 
+  // The numbers of the guard against a runaway and the exit codes live in the code: the pages say them, never own them.
+  describe("the figures that the code owns", () => {
+    const usageMd = read("docs/usage.md");
+    const exitCodesOf = (text: string) =>
+      [...text.matchAll(/^\| (\d+)\s*\|/gm), ...text.matchAll(/^`(\d+)`$/gm)]
+        .map((one) => Number(one[1]))
+        .toSorted((a, b) => a - b);
+    const usageIn = (language: Language) =>
+      strings(docIn(language, "usage").sections.flatMap(({ blocks }) => blocks))
+        .filter((text) => /^`\d+`$/.test(text))
+        .join("\n");
+    const CODES = Object.values(EXIT_CODES).toSorted((a, b) => a - b);
+
+    test("docs/usage.md and both usage pages list exactly the exit codes of the program", () => {
+      expect(exitCodesOf(usageMd)).toEqual(CODES);
+      for (const language of LANGUAGE_CODES) expect(exitCodesOf(usageIn(language))).toEqual(CODES);
+    });
+
+    const places = [
+      ["docs/usage.md", () => usageMd, "en"],
+      ["docs/architecture.md", () => read("docs/architecture.md"), "en"],
+      ...PAGES.flatMap((page) =>
+        LANGUAGE_CODES.map(
+          (language) =>
+            [`${page} ${language}`, () => everything(page, language), language] as const,
+        ),
+      ),
+    ] as const;
+    const NAMES_THE_GUARD = /runaway|ran away|emball/i;
+
+    test("every page that names the guard says its share and its span as the code has them", () => {
+      const naming = places.filter(([, text]) => NAMES_THE_GUARD.test(text()));
+      expect(naming.map(([name]) => name).toSorted()).toEqual([
+        "architecture en",
+        "architecture fr",
+        "docs/architecture.md",
+        "docs/usage.md",
+        "usage en",
+        "usage fr",
+      ]);
+      for (const [name, text, language] of naming) {
+        const share = RUNAWAY_SHARE.toLocaleString(language);
+        const span = new Intl.NumberFormat(language, {
+          style: "unit",
+          unit: "minute",
+          unitDisplay: "long",
+        }).format(SUSTAINED_FOR / MINUTE);
+        expect(text(), `${name} lacks the share ${share}`).toContain(share);
+        expect(text(), `${name} lacks the span ${span}`).toContain(span);
+      }
+    });
+  });
+
   const MUST: Record<(typeof PAGES)[number], string[]> = {
     usage: ["menisk install", "rules.json", "|| exit 0", "menisk uninstall"],
     architecture: ["src/domain", "src/app", "src/adapters", "src/cli", "|| exit 0", "rules.json"],
+    legal: ["GitHub, Inc.", "localStorage", "MENISK_NO_UPDATE_CHECK", "Apache"],
   };
   test.each(PAGES)("%s still says what it must", (page) => {
-    for (const language of LANGUAGES)
+    for (const language of LANGUAGE_CODES)
       for (const word of MUST[page])
         expect(everything(page, language), `${page} ${language} lacks ${word}`).toContain(word);
   });

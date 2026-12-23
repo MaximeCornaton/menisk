@@ -1,0 +1,200 @@
+/**
+ * What a person reads from `menisk status`: the answer, the bar of the memory, then one thread for each session
+ * with what it did, what runs for it and what it waits for. A pure function from the data of a reading to a
+ * `Doc`: the reading, the refresh and the terminal know nothing of this layout, and a pipe is given `statusDoc`.
+ * Only commands that were asked for are here: never a step that Menisk could not have seen.
+ */
+
+import type { FinishedStep } from "../adapters/queue-store.ts";
+import type { MemoryShares, QueueView, SeenView } from "../app/queue-status.ts";
+import { memoryShares } from "../app/queue-status.ts";
+import type { SessionView } from "../app/session-view.ts";
+import { duration } from "../domain/awake.ts";
+import type { Stranded } from "../domain/end-of-place.ts";
+import type { Head } from "../domain/queue.ts";
+import { runsOf } from "../domain/runs.ts";
+import { type Block, b, type Doc, type Step, v } from "./terminal/blocks.ts";
+import { bannerOf, stationWords } from "./wait-reason-text.ts";
+
+/** The most lines each part of a thread shows. */
+export const MOST_LINES = 3;
+
+/**
+ * The answer, in the same words wherever it is given: what admission counts, then what still runs without a
+ * place (`uncounted`, shown by the live screen only), so that it never says nothing runs above a row that does.
+ */
+export function summaryLine(lanes: QueueView["status"]["lanes"], uncounted = 0): string {
+  const running = lanes.reduce((sum, lane) => sum + lane.running.length, 0);
+  const waiting = lanes.reduce((sum, lane) => sum + lane.waiting.length, 0);
+  const still =
+    uncounted === 0
+      ? ""
+      : `${uncounted} still ${uncounted === 1 ? "runs, its place" : "run, their places"} freed`;
+  if (running + waiting > 0)
+    return `${running} running, ${waiting} waiting${still && `; ${still}`}.`;
+  return still ? `Nothing holds a place; ${still}.` : "Idle. Nothing runs and nothing waits.";
+}
+
+/** One name for a run of jobs of one class: `tests x3`. */
+const labelOf = (name: string, count: number): string => (count > 1 ? `${name} x${count}` : name);
+
+const sum = (numbers: readonly (number | null)[]): number | undefined => {
+  const known = numbers.filter((one): one is number => one !== null);
+  return known.length === 0 ? undefined : known.reduce((total, one) => total + one, 0);
+};
+
+/** What it ended, newest last, the neighbours of one class and outcome in one line with their time together. */
+function doneSteps(recent: readonly FinishedStep[]): Step[] {
+  return runsOf(recent, (a, c) => a.class === c.class && a.outcome === c.outcome)
+    .slice(0, MOST_LINES)
+    .reverse()
+    .map((run): Step => {
+      const [first] = run;
+      const time = sum(run.map((step) => (step.ran === null ? null : duration(step.ran))));
+      const why = first.outcome === "passed" || first.outcome === "failed" ? [] : [first.outcome];
+      return {
+        mark: first.outcome === "passed" ? "passed" : "failed",
+        name: labelOf(first.class, run.length),
+        facts: [...(time === undefined ? [] : [v.duration(time)]), ...why.map((one) => ` ${one}`)],
+      };
+    });
+}
+
+/** What a screen says of a job nobody watches: the next sweep stops the first two, and asks again for the third. */
+const STRANDED_NOTE: Record<Stranded, string> = {
+  "left behind": "left behind, to be stopped",
+  abandoned: "abandoned, to be stopped",
+  "cannot be read": "cannot be read",
+};
+
+/** What a screen says of a job that lives on after its place was freed. */
+const NOT_COUNTED_NOTE = "place freed";
+
+/** What runs, with the time of the longest of a run; a job nobody watches, or that no longer holds its place, says so. */
+function nowSteps(running: SessionView["running"]): Step[] {
+  return runsOf(
+    running,
+    (a, c) => a.class === c.class && a.stranded === c.stranded && a.counted === c.counted,
+  )
+    .slice(0, MOST_LINES)
+    .map(([first, ...others]) => ({
+      mark: "running",
+      name: labelOf(first.class, others.length + 1),
+      facts: [
+        v.duration(Math.max(first.ran, ...others.map((job) => job.ran))),
+        ...(first.stranded ? [` ${STRANDED_NOTE[first.stranded]}`] : []),
+        ...(first.counted ? [] : [`, ${NOT_COUNTED_NOTE}`]),
+      ],
+    }));
+}
+
+/**
+ * What waits, in the order it is served, with its place in its lane: a line that groups jobs says every place it
+ * covers. The first that does not fit says what it waits for, and stands alone on its line: a reason belongs to one place.
+ */
+function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, Head>): Step[] {
+  const runs = runsOf(
+    waiting,
+    (a, c) => a.class === c.class && !heads.has(a.pid) && !heads.has(c.pid),
+  );
+  const shown = runs.slice(0, MOST_LINES).map((run): Step => {
+    const [first] = run;
+    const head = heads.get(first.pid);
+    return {
+      mark: "waiting",
+      name: labelOf(first.class, run.length),
+      facts: [
+        v.places(run.map((job) => job.place)),
+        ...(head ? [", ", ...stationWords(head)] : []),
+      ],
+    };
+  });
+  const more = runs.slice(MOST_LINES).reduce((count, run) => count + run.length, 0);
+  return more > 0 ? [...shown, { mark: "more", name: `+${more} more`, facts: [] }] : shown;
+}
+
+function threadOf(session: SessionView, heads: ReadonlyMap<number, Head>, now: number): Block {
+  const you: Step[] =
+    session.state?.is === "waits"
+      ? [{ mark: "you", name: "waits for you", facts: [v.duration(now - session.state.since)] }]
+      : [];
+  return b.thread(v.session(session.pid, session.name), {
+    done: doneSteps(session.recent),
+    now: nowSteps(session.running),
+    next: [...you, ...nextSteps(session.waiting, heads)],
+  });
+}
+
+/**
+ * The bar of the memory that jobs may take, and its key: for each part, what is reserved (the shares `serve`
+ * counts) and what the processes use now, a second fact. `keys` is how many running large jobs the key lists.
+ */
+function memoryBar({ jobs, free, small }: MemoryShares, keys: number): Block {
+  return b.bar(
+    [
+      ...jobs.map((job, at) => ({
+        gb: job.expected,
+        look: "job" as const,
+        ...(at < keys
+          ? {
+              key: {
+                name: job.label,
+                reserved: v.size(job.expected),
+                ...(job.used === null ? {} : { used: v.size(job.used) }),
+              },
+            }
+          : {}),
+      })),
+      { gb: free, look: "free" as const, key: { name: "free", reserved: v.size(free) } },
+      {
+        gb: small.expected,
+        look: "small" as const,
+        key: {
+          name: "small",
+          reserved: v.size(small.expected),
+          ...(small.used === null ? {} : { used: v.size(small.used) }),
+          of: v.size(small.limit),
+        },
+      },
+      { gb: Math.max(0, small.limit - small.expected), look: "free" as const },
+    ],
+    Math.max(0, jobs.length - keys),
+  );
+}
+
+/** What one reading gives the layout: nothing more, so that a layout can be changed without touching how it is read. */
+export interface ScreenData {
+  view: SeenView;
+  sessions: readonly SessionView[];
+}
+
+/** How much of a screen is shown: the first sessions and the first key lines of running large jobs; the rest is counted. */
+export interface Fit {
+  sessions: number;
+  jobs: number;
+}
+
+/** The screen of `data`, showing what `shown` says and saying how many it leaves out. */
+export function threadsDoc(
+  { view, sessions }: ScreenData,
+  extra: readonly Block[] = [],
+  shown: Fit = { sessions: sessions.length, jobs: Infinity },
+): Doc {
+  const { status, hardware, heads, now } = view;
+  const alert = bannerOf(status.pressure);
+  const shares = memoryShares(status);
+  const hidden = sessions.length - shown.sessions;
+  return [
+    b.section(summaryLine(status.lanes, view.running.filter((job) => !job.counted).length), [
+      v.size(hardware.memory),
+      `, ${hardware.cores} cores`,
+    ]),
+    ...(alert ? [b.warning(alert)] : []),
+    memoryBar(shares, shown.jobs),
+    ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, heads, now.wall)),
+    ...(hidden > 0
+      ? [b.note([`${hidden} more ${hidden === 1 ? "session" : "sessions"} hidden`])]
+      : []),
+    ...extra,
+  ];
+}
