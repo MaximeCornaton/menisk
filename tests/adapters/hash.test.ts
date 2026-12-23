@@ -149,6 +149,16 @@ describe("the digest of what only looks in the history", () => {
     expect(told.map(({ message }) => message)).toEqual([expect.stringContaining("holds 5 bytes")]);
     expect(() => readingDigestAt(path, thrown)("abc")).toThrow(KeyError);
   });
+
+  test("a key its user may not read is damaged, never missing", () => {
+    digestAt(path)("abc");
+    chmodSync(path, 0o000);
+    const told: KeyError[] = [];
+    expect(readingDigestAt(path, (error) => told.push(error))("abc")).toBe(STAND_IN);
+    expect(told.map(({ message }) => message)).toEqual([
+      expect.stringContaining("cannot read its key"),
+    ]);
+  });
 });
 
 describe("a key that cannot be made", () => {
