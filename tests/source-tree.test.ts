@@ -6,7 +6,7 @@ describe("the tree of sources", () => {
 
   test("it holds the files it was asked to keep, and says each one's text", () => {
     expect(tree.files.map(({ name }) => name)).toEqual(["until.ts"]);
-    expect(tree.sourceOf("until.ts")).toBe(tree.files[0]?.source);
+    expect(tree.files.map(({ source }) => source)).toEqual([tree.sourceOf("until.ts")]);
   });
 
   test("a name that is not one of its files is refused, not read as empty", () => {
