@@ -1,6 +1,5 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { namedProcesses, startTimes } from "../../src/adapters/processes.ts";
 import { until } from "../until.ts";
@@ -96,15 +95,8 @@ describe("a command in a container", () => {
   });
 
   test("that ignores TERM is forced by its guard after the time to end, when its wrapper is killed", async () => {
-    const out = join(machine.home, "eof");
-    const holder = run(...sh(`trap '' TERM; echo $$ >> ${out}; while :; do sleep 1; done`));
-    const [command = 0] = await until(() => {
-      try {
-        return readFileSync(out, "utf8").trim().split("\n").map(Number);
-      } catch {
-        return false;
-      }
-    });
+    const holder = run(...sh("trap '' TERM; echo $$ >> $LOG; while :; do sleep 1; done"));
+    const [command = 0] = await until(() => machine.logged().length === 1 && logged());
     const before = Date.now();
     process.kill(holder.pid, "SIGKILL");
     await until(() => alive([command]).length === 0);

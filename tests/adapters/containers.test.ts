@@ -12,6 +12,7 @@ import { type Contained, NoContainer } from "../../src/domain/container.ts";
 import { present } from "../../src/domain/present.ts";
 import { MAIN } from "../cli/machine.ts";
 import { until } from "../until.ts";
+import { writtenLines } from "../written.ts";
 
 // What a container does with real processes, on the system these tests run on.
 const { containers } = system;
@@ -49,12 +50,8 @@ const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid)
 const pidsIn =
   (file: string, count = 1) =>
   () => {
-    try {
-      const found = readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map(Number);
-      return found.length >= count && found;
-    } catch {
-      return false;
-    }
+    const found = writtenLines(file).map(Number);
+    return found.length >= count && found;
   };
 const file = (name: string) => join(folder, name);
 /** What a command wrote in a file so far. */
@@ -321,6 +318,6 @@ describe("a container whose processes cannot be listed", () => {
     await one.stop(GRACE, () => {});
     // The failure comes in the first grace: the KILL is at its end, and a look may follow it.
     expect(Date.now() - before).toBeLessThan(GRACE + LOOK_EVERY + SLACK);
-    expect(readFileSync(out, "utf8").trim().split("\n")).toEqual(["ready", "term"]);
+    expect(writtenLines(out)).toEqual(["ready", "term"]);
   });
 });
