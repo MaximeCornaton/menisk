@@ -1,5 +1,6 @@
-/** A variable that a command is given: `A=1`, `A+=1`. */
-export const ASSIGNS = String.raw`\w+\+?=`;
+/** What stands between the name of a variable and its value, then a variable a command is given: `A=1`, `A+=1`. */
+export const GIVES = String.raw`\+?=`;
+export const ASSIGNS = String.raw`\w+${GIVES}`;
 export const ASSIGNMENT = new RegExp(`^${ASSIGNS}`);
 
 /** What the shell computes before the command sees it: a variable, the output of a command, a home. */
@@ -12,3 +13,8 @@ export const isComputed = (word: string): boolean => COMPUTED.test(word);
 export function nameOf(program = ""): string {
   return program.slice(program.lastIndexOf("/") + 1);
 }
+
+const SPACE = /\s/;
+
+/** The one home of "a word holding a space is a line for a shell": the shell splits it, and Menisk does not. */
+export const isShellLine = (word: string): boolean => SPACE.test(word);

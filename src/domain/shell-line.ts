@@ -15,7 +15,23 @@ interface Word {
 }
 
 /** They stand before a command, and are not one. */
-const KEYWORDS = new Set(["if", "then", "elif", "else", "while", "until", "do", "!", "{"]);
+/** A group and a negation start a pipeline. */
+const STARTS_A_PIPELINE = new Set(["!", "{"]);
+const KEYWORDS = new Set([
+  "if",
+  "then",
+  "elif",
+  "else",
+  "while",
+  "until",
+  "do",
+  ...STARTS_A_PIPELINE,
+]);
+/**
+ * `time` is a keyword only where what follows is the shell's and no program: a group or a negation. Before anything
+ * else it is a wrapper, which reads its own options.
+ */
+const TIMES = "time";
 const SPACE = /[ \t]/;
 /** It ends a word, outside of quotes. */
 const ENDS_WORD = /[\s;&|<>()]/;
@@ -39,6 +55,12 @@ function folderAfter(folder: Folder, [to, ...others]: readonly Word[]): Folder {
   if (!to || isComputed(to.text) || to.text.startsWith("-") || others.length > 0) return undefined;
   if (to.text.startsWith("/")) return to.text;
   return folder && `${folder}/${to.text}`;
+}
+
+/** Whether a word stands before a command and is not it, given the word after it. */
+function standsBefore(word: string, next: string): boolean {
+  if (word === TIMES) return STARTS_A_PIPELINE.has(next);
+  return KEYWORDS.has(word) || ASSIGNMENT.test(word);
 }
 
 class Unreadable extends Error {}
@@ -95,7 +117,7 @@ class Reader {
 
   /** Keeps a command, and tells the folder of the next one. */
   #command(words: readonly Word[], folder: Folder): Folder {
-    const start = words.findIndex(({ text }) => !KEYWORDS.has(text) && !ASSIGNMENT.test(text));
+    const start = words.findIndex(({ text }, at) => !standsBefore(text, words[at + 1]?.text ?? ""));
     if (start < 0) return folder;
     const command = words.slice(start);
     if (command[0]?.text === "cd") return folderAfter(folder, command.slice(1));

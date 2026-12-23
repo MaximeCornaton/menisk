@@ -1,4 +1,4 @@
-import { ASSIGNMENT, nameOf } from "./words.ts";
+import { ASSIGNMENT, isShellLine, nameOf } from "./words.ts";
 
 /** What xargs, find and parallel give their command in place of the words they read: unknown, and computed. */
 export const XARGS_TARGETS = "$(xargs)";
@@ -10,7 +10,7 @@ export interface Span {
 }
 
 /** The command that a wrapper starts, and what it gives it. */
-export interface Unwrapped {
+interface Unwrapped {
   /** The command, its program first. */
   words: readonly string[];
   /** The `NAME=value` words that the wrapper gave it, as written. */
@@ -24,7 +24,7 @@ export interface Unwrapped {
  * does not know, one that moves the folder, one that runs the command more than once at a time, or no command at all.
  * The line is then judged as written, as for any shell: in doubt it passes.
  */
-export type Wrapper = (words: readonly string[]) => Unwrapped | undefined;
+type Wrapper = (words: readonly string[]) => Unwrapped | undefined;
 
 /** The options of a wrapper. A word starting with `-` that is not here makes the wrapper unable to place its command. */
 interface Options {
@@ -34,6 +34,8 @@ interface Options {
   valued: readonly string[];
   /** Flags that are written in a way a list cannot say. */
   alsoFlags?: RegExp;
+  /** The options that go by two names, each long name with the one it is read as: given twice, the last one wins. */
+  sameAs?: Readonly<Record<string, string>>;
 }
 
 interface Read {
@@ -48,6 +50,7 @@ const NO_OPTIONS: Options = { flags: [], valued: [] };
 /** Passes the options that stand from `from`; undefined at one the table does not know. */
 function optionsFrom(words: readonly string[], from: number, table: Options): Read | undefined {
   const given = new Map<string, string>();
+  const give = (name: string, value: string) => given.set(table.sameAs?.[name] ?? name, value);
   let at = from;
   for (;;) {
     const word = words[at] ?? "";
@@ -60,16 +63,16 @@ function optionsFrom(words: readonly string[], from: number, table: Options): Re
     else if (table.valued.includes(word)) {
       const value = words[at + 1];
       if (value === undefined) return undefined;
-      given.set(word, value);
+      give(word, value);
       at += 2;
     } else if (glued !== undefined && name.startsWith("--") && table.valued.includes(name)) {
-      given.set(name, glued);
+      give(name, glued);
       at++;
     } else {
       const short = word.slice(0, 2);
       if (word.startsWith("--") || word.length <= 2 || !table.valued.includes(short))
         return undefined;
-      given.set(short, word.slice(2));
+      give(short, word.slice(2));
       at++;
     }
   }
@@ -117,10 +120,18 @@ const XARGS: Options = {
     ...[..."adEIJLnPRSs"].map((letter) => `-${letter}`),
     ...["--arg-file", "--delimiter", "--max-args", "--max-procs", "--max-chars"],
   ],
+  sameAs: {
+    "--arg-file": "-a",
+    "--delimiter": "-d",
+    "--max-args": "-n",
+    "--max-procs": "-P",
+    "--max-chars": "-s",
+  },
 };
 const PARALLEL: Options = {
   flags: ["-k", "--keep-order", "--will-cite", "--no-notice", "--silent"],
   valued: ["-j", "--jobs", "-n", "--max-args", "-a", "--arg-file"],
+  sameAs: { "--jobs": "-j", "--max-args": "-n", "--arg-file": "-a" },
 };
 /** Only a command that runs one at a time is the one instance a line is judged as. */
 const ONE_AT_A_TIME = "1";
@@ -132,6 +143,7 @@ const ONE_AT_A_TIME = "1";
 const ENV: Options = {
   flags: ["-i", "--ignore-environment"],
   valued: ["-u", "--unset", "-S", "--split-string"],
+  sameAs: { "--unset": "-u", "--split-string": "-S" },
 };
 /** A word `env -S` splits on spaces: one that holds a quote or a backslash is read by `env` with rules of its own. */
 const NEEDS_ITS_RULES = /['"\\]/;
@@ -139,7 +151,7 @@ const NEEDS_ITS_RULES = /['"\\]/;
 const env: Wrapper = (words) => {
   const read = optionsFrom(words, 1, ENV);
   if (!read) return undefined;
-  const text = read.given.get("-S") ?? read.given.get("--split-string");
+  const text = read.given.get("-S");
   if (text !== undefined) return envSplit(text, words.slice(read.at));
   const at = leadingAssignments(words, read.at);
   return behind(words, at, words.length, [], words.slice(read.at, at));
@@ -169,18 +181,16 @@ const timeout: Wrapper = (words) => {
 
 const xargs: Wrapper = (words) => {
   const read = optionsFrom(words, 1, XARGS);
-  if (!read || !runsOneAtATime(read.given.get("-P") ?? read.given.get("--max-procs"), true))
-    return undefined;
+  if (!read || !runsOneAtATime(read.given.get("-P"), true)) return undefined;
   return behind(words, read.at, words.length, [XARGS_TARGETS]);
 };
 
 const parallel: Wrapper = (words) => {
   const read = optionsFrom(words, 1, PARALLEL);
-  if (!read || !runsOneAtATime(read.given.get("-j") ?? read.given.get("--jobs"), false))
-    return undefined;
+  if (!read || !runsOneAtATime(read.given.get("-j"), false)) return undefined;
   const end = words.findIndex((word, at) => at >= read.at && (word === ":::" || word === "::::"));
   // A command in one word that holds a space is a line for a shell.
-  if (/\s/.test(words[read.at] ?? "")) return undefined;
+  if (isShellLine(words[read.at] ?? "")) return undefined;
   return behind(words, read.at, end < 0 ? words.length : end, [XARGS_TARGETS]);
 };
 
@@ -213,7 +223,7 @@ const find: Wrapper = (words) => {
  * Normaliser table: the programs that start another one and leave what it does as it is. Each reads its own options and
  * answers `undefined` for what it cannot place. The only place that knows their names.
  */
-export const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map<string, Wrapper>([
+const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map<string, Wrapper>([
   ["nice", plain(NICE)],
   ["timeout", timeout],
   ["gtimeout", timeout],

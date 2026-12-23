@@ -107,6 +107,8 @@ describe("what any repository has", () => {
     ["npx -p typescript tsc --noEmit", "type-check", 4, false],
     ["pnpm --filter app type-check", "type-check", 4, false],
     ["bash -c cd app && pnpm type-check", "type-check", 4, false],
+    // A shell reads a line of its own: the rules read the words of the line, `env` in a shell line is not seen through.
+    ["bash -c env A=1 npx tsc", "other", 4, false],
     // The name of a check in another word does not make a check.
     ["npx vitest run src/lint", "tests", 4, false],
     ["npx vitest run src/typecheck src/tsc --noEmit", "tests", 4, false],

@@ -23,6 +23,8 @@ describe("simpleCommands", () => {
     ["words that only structure", "if ! a; then b; else c; fi", ["a", "b", "c", "fi"]],
     ["a loop", "for x in a; do tsc; done", ["for x in a", "tsc", "done"]],
     ["time, which a wrapper of its own reads", "time -p tsc", ["time -p tsc"]],
+    ["time before a group, a keyword", "time { tsc; }", ["tsc", "}"]],
+    ["time before a negation, a keyword", "time ! tsc", ["tsc"]],
     ["a comment", "a # b; c\nd", ["a", "d"]],
     ["a # inside a word", "a b#c", ["a b#c"]],
     ["a heredoc", "a <<'E' | b\ntsc\nE\nc", ["a", "b", "c"]],

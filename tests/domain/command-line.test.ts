@@ -97,6 +97,14 @@ describe("the normal form of a line", () => {
     [["env", "-S", "A=1 nice npx jest"], "npx jest", ["A=1"], undefined],
     ["nice env A=1 xargs npx jest", `npx jest ${XARGS_TARGETS}`, ["A=1"], { from: 5, to: 6 }],
     ["xargs bun test", `bun test ${XARGS_TARGETS}`, [], { from: 2, to: 3 }],
+    // An option that goes by two names has one value: the last one given.
+    ["xargs -P 4 --max-procs=1 bun test", `bun test ${XARGS_TARGETS}`, [], { from: 5, to: 6 }],
+    [
+      "parallel -j 4 --jobs 1 vitest run ::: a",
+      `vitest run ${XARGS_TARGETS}`,
+      [],
+      { from: 6, to: 7 },
+    ],
     ["xargs -n 1 -P 1 bun test", `bun test ${XARGS_TARGETS}`, [], { from: 6, to: 7 }],
     ["xargs -n1 -P1 -0 bun test", `bun test ${XARGS_TARGETS}`, [], { from: 5, to: 6 }],
     ["xargs -I {} bun test {}", `bun test {} ${XARGS_TARGETS}`, [], { from: 4, to: 6 }],
@@ -166,6 +174,8 @@ describe("the normal form of a line", () => {
     "parallel -j4 vitest run ::: a",
     "parallel --jobs 2 vitest run ::: a",
     "parallel vitest run ::: a",
+    "parallel -j 1 --jobs 4 vitest run ::: a",
+    "xargs -P 1 --max-procs=4 bun test",
     "parallel -j 1 --wd d vitest ::: a",
     "parallel -j 1 --workdir d vitest ::: a",
     "parallel -j 1 ::: a",

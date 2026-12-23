@@ -1,4 +1,4 @@
-import { nameOf } from "./words.ts";
+import { isShellLine, nameOf } from "./words.ts";
 import { type Span, wrapperOf } from "./wrappers.ts";
 
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
@@ -94,5 +94,5 @@ function throughShell(command: readonly string[]): boolean {
 
 /** A word that holds a space may be a whole command, as in `npx -c "cd app && tsc"`. */
 function leadsElsewhere(word: string): boolean {
-  return MOVES.test(word) || LEADS_OUTSIDE.test(word) || /\s/.test(word);
+  return MOVES.test(word) || LEADS_OUTSIDE.test(word) || isShellLine(word);
 }

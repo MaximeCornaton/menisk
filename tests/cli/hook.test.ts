@@ -165,6 +165,14 @@ describe("a wrapper does not hide the command behind it", () => {
     );
   });
 
+  // Before a group or a negation `time` is a word of the shell, as `if` is: the command is what it times.
+  test.each(["time { CMD; }", "time ! CMD"])("%s is read as the command it times", async (form) => {
+    expect(await reasonFor(form.replace("CMD", "npx tsc"))).toBe(
+      "`npx tsc` needs 4.0GB: put menisk run -- before it",
+    );
+    expect(await hook(call(form.replace("CMD", "bun test a.test.ts")))).toEqual(PASSED);
+  });
+
   test.each(FORMS)("%s: a quick one passes", async (form) => {
     expect(await hook(call(form.replace("CMD", "bun test a.test.ts")))).toEqual(PASSED);
   });
