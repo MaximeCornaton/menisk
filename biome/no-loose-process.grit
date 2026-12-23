@@ -4,7 +4,7 @@ language js(typescript)
 // (an argument, an alias, a value in an object, a shorthand `{ process }`, `process["exit"]`, `const { exit } = process`)
 // is refused, and so is `process?.member`, which the rules on the exit places do not read. Members named `process` of
 // `globalThis` and `self` name it too. A parameter, a field or a key named `process`, `row.process`, `typeof process`
-// and `typeof process.env` in a type hold no value of it and pass.
+// and `typeof process.env` in a type hold no value of it and pass; `!process` and `void process` read it and are refused.
 // Its threat model, and what it does not try to stop, is written once: tests/exit-rules.test.ts.
 or {
   JsIdentifierExpression() as $reference where {
@@ -12,7 +12,7 @@ or {
     $reference <: not within or {
       JsStaticMemberExpression(object=$reference),
       JsStaticMemberAssignment(object=$reference),
-      JsUnaryExpression(argument=$reference)
+      JsUnaryExpression(argument=$reference) as $unary where { $unary <: r"typeof[\s\S]*" }
     }
   },
   JsShorthandPropertyObjectMember(name=`process`),
