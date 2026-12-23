@@ -15,7 +15,7 @@ import {
 } from "../../src/adapters/queue-store.ts";
 import { type EndedRun, endRun } from "../../src/app/run-job.ts";
 import { blocking, whileBusy } from "../../src/app/while-busy.ts";
-import { ACT_WAITS, type Act, type ActTable, TRY_WAIT } from "../../src/domain/acts.ts";
+import { ACT_WAITS, type Act, type ActTable, LockBusy, TRY_WAIT } from "../../src/domain/acts.ts";
 import { PassedThrough } from "../../src/domain/exits.ts";
 import { holdLock } from "../adapters/holder.ts";
 import {
@@ -34,10 +34,10 @@ setDefaultTimeout(60_000);
 const SHORT = 600;
 const SHORT_TABLE: ActTable = {
   ...ACT_WAITS,
-  runPoll: { executor: "blocking", wait: SHORT },
-  end: { executor: "yielding", wait: SHORT },
-  status: { executor: "blocking", wait: SHORT },
-  history: { executor: "blocking", wait: SHORT },
+  runPoll: { ...ACT_WAITS.runPoll, wait: SHORT },
+  end: { ...ACT_WAITS.end, wait: SHORT },
+  status: { ...ACT_WAITS.status, wait: SHORT },
+  history: { ...ACT_WAITS.history, wait: SHORT },
 };
 
 const TASK = taskNamed("bun test");
@@ -84,8 +84,8 @@ afterEach(() => {
 });
 
 const acts = testActs({ table: SHORT_TABLE });
-const busy = (): never => {
-  throw new Busy("busy");
+const refuse = (): never => {
+  throw new LockBusy("busy");
 };
 const rowsOf = (table: "run" | "history") => {
   const db = new Database(file, { readonly: true });
@@ -116,7 +116,7 @@ describe("the end of a run, held by another process for longer than its budget",
     const [act] = made;
     expect(act?.waited()).toBeGreaterThanOrEqual(SHORT);
     expect(act?.remaining()).toBe(0);
-    expect(act?.reported()).toEqual(["gave-up", "gave-up"]);
+    expect(act?.outcome()).toBe("gave-up");
     expect(
       said.filter((text) => text.includes("has not recorded this job in its history")),
     ).toHaveLength(1);
@@ -126,14 +126,14 @@ describe("the end of a run, held by another process for longer than its budget",
   test("writes the run once when the history, written after it, finds the queue busy: the history is written when its try passes", async () => {
     const said: string[] = [];
     const patient = testActs({
-      table: { ...SHORT_TABLE, end: { executor: "yielding", wait: 3 * TRY_WAIT } },
+      table: { ...SHORT_TABLE, end: { ...ACT_WAITS.end, wait: 3 * TRY_WAIT } },
     });
     const real = store.writeAct.bind(store);
     const runs = spyOn(store, "saveRun");
     let calls = 0;
     spyOn(store, "writeAct").mockImplementation((attempt, work) => {
       // The first write is the run, the second is the first try of the history: its lock is busy, and charged.
-      if (++calls === 2) attempt.acquire(() => busy());
+      if (++calls === 2) attempt.acquire(() => refuse());
       return real(attempt, work);
     });
     await endRun({ store, acts: patient, say: (text) => said.push(text) }, ending);

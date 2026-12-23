@@ -158,8 +158,8 @@ const waits = (klass: string, session: number, pid: number, cost: number, waited
 
 /**
  * One reading of a busy machine, with invented sessions, made by the same functions that read a real one: what
- * the live screen draws. The three large jobs that run are the most the lane takes at once, so the first job
- * that waits says it waits for one of them.
+ * the live screen draws. The three large jobs that run hold 9 of the 10 GB of their lane, so the first job that waits
+ * says what the lane lacks for it.
  */
 const reading = (() => {
   const running = [

@@ -1,13 +1,5 @@
 import { Database } from "bun:sqlite";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
@@ -39,6 +31,7 @@ import {
   simulatedProcess,
 } from "../support.ts";
 import { within } from "../until.ts";
+import { writtenLines } from "../written.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 /** A session of its own, led by a process that sleeps, with one `sleep` in it: its first line of output is the leader's pid. */
@@ -453,7 +446,7 @@ export class TestMachine {
 
   /** The lines the jobs wrote in $LOG. */
   logged(): string[] {
-    return existsSync(this.log) ? readFileSync(this.log, "utf8").trim().split("\n") : [];
+    return writtenLines(this.log);
   }
 
   /**

@@ -22,7 +22,8 @@ export async function refusalOf(commands: readonly Started[]): Promise<string | 
   const capacity = readCapacity();
   const damage: KeyError[] = [];
   const digest = machineReadingDigest((error) => damage.push(error));
-  const heavy = await processActs().run("hook", (act) =>
+  const acts = await processActs("hook");
+  const heavy = await acts.run("hook", (act) =>
     heavyCommands(commands, rules, pastRuns(act), capacity, digest),
   );
   if (heavy.length === 0) return undefined;

@@ -22,7 +22,8 @@ export async function explain(args: string[]): Promise<Report> {
   const { options, command } = splitCommand(args);
   if (options.length > 0) throw new UsageError("explain takes no option");
   const { rules } = machineRules();
-  const explanation = await processActs().run("explain", (act) =>
+  const acts = await processActs("explain");
+  const explanation = await acts.run("explain", (act) =>
     explainCommand(
       lineOf(command),
       process.cwd(),

@@ -34,6 +34,7 @@ import { present } from "../src/domain/present.ts";
 import { hideLine } from "../src/domain/redaction.ts";
 import { MINUTE } from "../src/domain/rule.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../src/domain/task.ts";
+import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
 
 /** A digest that needs no key: the length of the value, so equal values are equal and none gives itself back. */
 export const FAKE_DIGEST: Digest = (value) => value.length.toString(16).padStart(12, "0");
@@ -311,16 +312,19 @@ export function rulesOf(
 /**
  * The `Acts` of a test, built the way the program's are (`src/cli/process-acts.ts`) with the table of the program and
  * the real clock, unless the test gives its own: a short table goes to every store and every executor of the test,
- * so a wait is written in one place at runtime too. A test never shares one with another.
+ * so a wait is written in one place at runtime too. A test never shares one with another. It records nothing, unless
+ * the test gives its own record.
  */
 export function testActs({
   table = ACT_WAITS,
   clock: at = clock,
+  record = NO_RECORD,
 }: {
   table?: ActTable;
   clock?: ActClock;
-} = {}): Acts {
-  return new Acts({ table, clock: at });
+  record?: WaitRecord;
+} = {}): Acts<ActName> {
+  return new Acts({ table, clock: at, record });
 }
 
 /**

@@ -95,7 +95,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Pas de démon",
-              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `serve(waiting, running, machine).starting` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes. Un fichier de file a une seule connexion par processus (`Connections`, une deuxième est `AlreadyOpen`), parce qu’une deuxième connexion qui rencontre un verrou occupé casse la première sur le SQLite système de macOS, et toute attente de la file est un acte d’une seule table, `ACT_WAITS`, avec son propre budget compté dans le temps passé à prendre les verrous.",
+              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `serve(waiting, running, machine).starting` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes. Un fichier de file a une seule connexion par processus (`Connections`, une deuxième est `AlreadyOpen`), parce qu’une deuxième connexion qui rencontre un verrou occupé casse la première sur le SQLite système de macOS, et toute attente de la file est un acte d’une seule table, `ACT_WAITS`, avec son propre budget compté dans le temps passé à prendre les verrous. Le temps que chaque acte met à verrouiller le fichier de la file, ou son abandon, est compté dans `~/.menisk/waits-1/`, des nombres seulement, sur les 7 derniers jours où quelque chose a été compté ; le crochet et `menisk explain` n’en gardent rien.",
             },
             {
               hue: "orange",
@@ -137,7 +137,7 @@ export const architecture: Doc = {
         {
           kind: "callout",
           tone: "tip",
-          text: "Un Mac de 16 Go à 10 cœurs fait tourner trois gros travaux dans 10 Go, à 3 fils chacun, à côté de petits dans 3 Go. `menisk status` montre les limites, `tests/domain/machine.test.ts` celles de vrais Mac.",
+          text: "Un Mac de 16 Go à 10 cœurs fait tourner jusqu’à cinq gros travaux dans 10 Go, à 3 fils chacun au plus, à côté de petits dans 3 Go. `menisk status` montre les limites, `tests/domain/machine.test.ts` celles de vrais Mac.",
         },
         {
           kind: "details",

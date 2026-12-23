@@ -19,7 +19,7 @@ Check that it works:
 
     Small jobs  up to 10 at once, 3.0 GB together
 
-    Large jobs  up to 3 at once, 10.0 GB together
+    Large jobs  up to 5 at once, 10.0 GB together
 
 Menisk works on macOS (Apple silicon or Intel) and Linux (x64 or arm64).
 
@@ -32,7 +32,7 @@ Four things, and nothing else:
 
 - **One program:** `~/.local/bin/menisk`, a single file.
 - **One line per coding agent:** a hook that runs before each shell command. It is added to the settings the agent already has.
-- **One data folder:** `~/.menisk/` holds the queue, the history, an index of your token usage, your rules and `digest.key`, the key that hides secrets (see below). It is created when first used.
+- **One data folder:** `~/.menisk/` holds the queue, the history, an index of your token usage, your rules, `digest.key`, the key that hides secrets (see below), and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used.
 - **Nothing in your repositories.**
 
 There is no daemon. No file of yours is replaced. The only network calls are the download of the install and the two of [Updating](#updating-and-removing). Git is used only when it is there.
@@ -128,7 +128,7 @@ The exit code of `menisk run` is the one of its command. When Menisk ends the co
              ✗ bun test 1s      ● lint 9s
              ✓ tests 14s        ● tests 1s
 
-    mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, 3 jobs already run at once in this lane
+    mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, this lane lacks 3.0 GB for this job
                                                    ○ tests x2 3rd, 4th
 
     blog     ✓ check 3m 41s                        ! waits for you 4m 00s
@@ -142,7 +142,7 @@ Press `q` or Ctrl-C to leave. The last picture stays in your terminal, written o
 - `waits for you` and its time are shown only when the agent says so in its own session file. When it does not say, or says something Menisk does not know, nothing is shown. Menisk sees the commands that were asked for, never what the agent plans to do next.
 - A session with nothing running, nothing waiting and no step in the last hour is left out. Sessions that run or wait come first, then the others, the most recent first.
 
-The screen only reads. It stops nothing, frees no place and writes nothing in the queue, and it keeps nothing awake. It costs the queue next to nothing: a reading takes a few milliseconds of processor time, and the database is held for well under a millisecond.
+The screen only reads. It stops nothing, frees no place and writes nothing in the queue (only, outside it, the counts of its own waits), and it keeps nothing awake. It costs the queue next to nothing: a reading takes a few milliseconds of processor time, and the database is held for well under a millisecond.
 
 `--live` needs a terminal for both input and output, `TERM` not `dumb` and no `--json`. Without one, `status --live` prints once, as `status` does, and says why on stderr. It is never started for you: an agent that runs `menisk status` always gets one answer and the command ends. If the terminal goes away (a closed window), the screen ends. A queue that a writer keeps is waited for, at least 5 seconds: the screen keeps its last picture meanwhile, and ends with a failure only when its readings get no answer for that long in a row. With no queue yet, it shows an idle one and picks the queue up when a `menisk run` makes it: no command but `menisk run` makes the queue, and `status` tidies one that exists (before the screen opens it brings an older queue to the current schema, as the printed `status` does when it stops what a run left behind and frees the places that ended). A queue is one user's: a process of another user reads as ended on macOS. `menisk --help` says that `--live` is for a person, not an agent. `NO_COLOR` is honoured. Ctrl-Z stops the screen and `fg` resumes it.
 
@@ -151,7 +151,7 @@ For a program, the text of `status` through a pipe is the same as it always was:
     $ menisk status | cat
     1 running, 1 waiting.
     Small jobs: up to 10 at once, 3.0GB together
-    Large jobs: 1 running, 1 waiting, 3.7GB used of 10.0GB, 3 at once at most
+    Large jobs: 1 running, 1 waiting, 3.7GB used of 10.0GB, 5 at once at most
     state	time	memory	project	session	command
     running	4m42s	3.7GB	~/DEV/api	4001	pnpm type-check
     waiting#1	30m08s	~7.0GB	~/DEV/web	4002	pnpm build

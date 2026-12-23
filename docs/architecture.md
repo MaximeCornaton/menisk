@@ -42,14 +42,17 @@ A command goes through six steps. The rest of this section is the detail of each
   does not fit, so a large job is never overtaken for ever.
 - What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
   and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as many
-  threads as the square root of the cores, and there are as many at once as fill the cores about once. Small jobs
+  threads as the square root of the cores, and there are as many at once as fill the cores about once, a job keeping
+  about two of them busy (`KEPT_BUSY`: it also reads files and waits for what it starts). Replayed on 24 hours of
+  work on a 10 core machine (23 Dec 2026, 3700 large jobs), five at once instead of three cut their mean wait from 506
+  to 382 s, and more than five changes nothing: what they weigh together holds them. Small jobs
   share half of what is left, at most one for each core and at least two at once, if their weight allows it: two jobs
   share the lane when their weights together fit its memory (`fits`). One of them needs at most half of that share,
   never more than `SMALL_AT_MOST`, never less than the lightest command (`LIGHT`) and never more than the share
   itself. So any job measured at `LIGHT` or less is small wherever the lane can hold it (a test of one file and
   biome are not queued behind large work); on a machine whose lane is narrower than the lightest command, that
   command is large, as the machine can hold no more. A job small only by this floor may start beside a large one
-  under warning pressure, as any small job does. A 16 GB Mac with 10 cores runs three large jobs within 10 GB, with 3 threads
+  under warning pressure, as any small job does. A 16 GB Mac with 10 cores runs up to five large jobs within 10 GB, with 3 threads
   each, beside small ones within 3 GB. Counted two at a time whatever their weight, small jobs waited 14 to 19 s
   on average, 48 s for one in ten, while two thirds of their share stayed unused; replayed on the same 50 minutes
   of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
@@ -125,6 +128,8 @@ A command goes through six steps. The rest of this section is the detail of each
   database that cannot be used `Unsupported`. Only a busy met while taking the lock is `LockBusy`, which `whileBusy`
   tries again and charges to the act; a busy met in any other step (the open, the schema, the work, the commit) is
   `StrayBusy`, a failure that is never tried again and never charged.
+  Each store words a `LockBusy` for the person through `sayingBusy` (`src/adapters/no-answer.ts`), as `Busy`, in its
+  own words, so a held queue and a held index of `tokens` are both told in one sentence.
 - A wait is an act of `ACT_WAITS` (`src/domain/acts.ts`), the one table of the program: its executor and its budget in
   milliseconds. `Acts` makes an `Act` for a flow, and the act owns the budget of the whole flow, counted in the time
   spent taking locks and nothing else (what a transaction does, or the flow between two of them, is not a wait). A busy
@@ -134,6 +139,22 @@ A command goes through six steps. The rest of this section is the detail of each
   `performed` runs the executor the table gives (`src/app/while-busy.ts`). The end of a run is one act, `endRun`: the
   place given back and the history share one budget. `tests/architecture.test.ts` checks that no number of
   milliseconds is passed to a store, and that `busy_timeout` is set only in the connection.
+- The time it takes to lock a file (the queue, or the index of `tokens`) is recorded, to tune the budgets, as counts
+  and never as a log (`src/domain/wait-record.ts`, the one home of its shape, rules and limits). An `Act` owns its
+  outcome, from what its attempts saw of the lock: a refusal (`LockBusy`) that leaves nothing of its budget is a
+  give-up, else a lock taken is served, else it is not counted (the empty queue in memory has no lock). The executors
+  report nothing. `Acts` alone counts each closed act by kind, UTC day and budget: the served times in buckets, the
+  give-ups apart. A row of `ACT_WAITS` says `recorded: true`, or why not. The counts go through the `WaitRecord` port
+  when the process ends, and when an act ends `FLUSH_EVERY` after the last write; a process that keeps none is given
+  `NO_RECORD` and never loads the adapter. The adapter (`src/adapters/wait-record.ts`) appends one line for each count
+  to `~/.menisk/waits-<version>/<day>.<act>.jsonl` (folder 0700, files 0600), rewrites nothing and takes no lock. A
+  file at 16 MiB takes no more. After an append it keeps the files of the 7 newest days that are there, removes the
+  others and the folders of older versions. No clock enters that: a write removes at most one day for each day it
+  writes. Seven days dated ahead of the calendar therefore stop the record, every new day being removed as it is
+  written, until a person removes them; the script names them. Nothing about it is ever printed, each of its steps
+  fails alone, and no failure of it reaches the work. `bun scripts/wait-record.ts [--days 7]` reads the calendar days up
+  to today, prints for each act and budget the counts and quantiles, names the files dated after today, and says what
+  the record does not count. `WAIT_BOUNDS` and `RECORD_VERSION` change together, never one alone.
 - Memory is measured. The wrapper reads the memory of the process tree of its command at once, then
   every 250 ms. It counts what was compressed or swapped; the resident size does not, and
   showed 0.3 GB for a type-check that needed 4 on a full machine. On macOS the sum counts shared anonymous memory

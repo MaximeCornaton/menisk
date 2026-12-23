@@ -4,9 +4,9 @@ import { dirname } from "node:path";
 import { isFileSystemError } from "./file-system-error.ts";
 
 /** A file that only its owner reads and writes. */
-const PRIVATE_MODE = 0o600;
+export const PRIVATE_MODE = 0o600;
 /** A folder that only its owner enters. */
-const PRIVATE_FOLDER_MODE = 0o700;
+export const PRIVATE_FOLDER_MODE = 0o700;
 
 /** Makes the folder that holds a private file of Menisk, and the ones above it that are missing: the person's alone. */
 export function makePrivateFolderOf(path: string): void {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { holdAwake, startHolder } from "../../src/adapters/macos/holder.ts";
 import { identityOf, membersOf, processes, startTimes } from "../../src/adapters/processes.ts";
@@ -7,6 +7,7 @@ import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { heldBy } from "../../src/domain/processes.ts";
 import { inAct, simulatedProcess } from "../support.ts";
 import { until } from "../until.ts";
+import { writtenLines } from "../written.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -75,10 +76,7 @@ function fakeHolder(): Record<string, string> {
 /** The pid of the first holder that ran. */
 const holderPid = () => Number((holds()[0] ?? "").trim().split(/\s+/)[3]);
 
-const holds = () =>
-  existsSync(`${machine.log}.hold`)
-    ? readFileSync(`${machine.log}.hold`, "utf8").trim().split("\n")
-    : [];
+const holds = () => writtenLines(`${machine.log}.hold`);
 
 /** The flags of `caffeinate` that hold more than idle sleep: system, display, disk, user activity. */
 const STRONGER_THAN_IDLE = ["-s", "-d", "-m", "-u"];

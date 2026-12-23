@@ -46,7 +46,7 @@ export const usage: Doc = {
             "",
             "Small jobs  up to 10 at once, 3.0 GB together",
             "",
-            "Large jobs  up to 3 at once, 10.0 GB together",
+            "Large jobs  up to 5 at once, 10.0 GB together",
           ],
         },
         {
@@ -74,7 +74,7 @@ export const usage: Doc = {
             {
               hue: "yellow",
               title: "One data folder",
-              text: "`~/.menisk/` holds the queue, the history, an index of your token usage, your rules and `digest.key`, the key that hides secrets. It is created when first used.",
+              text: "`~/.menisk/` holds the queue, the history, an index of your token usage, your rules, `digest.key`, the key that hides secrets, and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used.",
             },
             {
               hue: "green",
@@ -169,7 +169,7 @@ export const usage: Doc = {
               command: "menisk status",
               text: "What runs and what waits, in the order it will be served. Small and large jobs have their own lane.",
               lines: [
-                "Large jobs  1 running, 1 waiting, 3.7 GB used of 10.0 GB, 3 at once at most",
+                "Large jobs  1 running, 1 waiting, 3.7 GB used of 10.0 GB, 5 at once at most",
                 "  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND",
                 "  running     4m 42s   3.7 GB  api      api migration  pnpm type-check",
                 "  waiting 1  30m 08s  ~7.0 GB  web      pid 70112      pnpm build",

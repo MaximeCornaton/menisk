@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
-import type { Attempt } from "../domain/acts.ts";
+import { type Attempt, LockBusy } from "../domain/acts.ts";
 import { codeOf, fileIdOf, isBusy, isDeleted, opening } from "./database.ts";
 import { NoAnswer, Unsupported } from "./no-answer.ts";
 import { makePrivateFolderOf } from "./private-file.ts";
@@ -39,9 +39,6 @@ function emptyDatabase(schema: Schema): Database {
   made(db, schema);
   return db;
 }
-
-/** Another process holds the lock for longer than the act may wait for it. */
-export class LockBusy extends Error {}
 
 /**
  * SQLite said busy where no lock is being taken (the open, the work of an act, its commit). Waiting cannot help: the
@@ -171,13 +168,16 @@ export class Connection {
 
   /**
    * One act: the lock is taken within what `attempt` allows, `work` runs on the handle, and everything is committed,
-   * or rolled back when anything fails.
+   * or rolled back when anything fails. The empty queue in memory has no lock: its transaction begins without the
+   * attempt, which is charged nothing and sees nothing.
    */
   act<T>(attempt: Attempt, work: () => T): T {
     if (this.#handle !== undefined) throw new Nested("an act begins inside another");
     return this.#told(() => {
       const db = this.#ready();
-      attempt.acquire(() => this.#acquire(db, attempt.wait));
+      const begin = () => this.#acquire(db, attempt.wait);
+      if (this.#file === undefined) begin();
+      else attempt.acquire(begin);
       this.#handle = db;
       try {
         if (this.#place.mode === "write" && !this.#made) {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LockBusy } from "../../src/adapters/connections.ts";
+import { Busy } from "../../src/adapters/no-answer.ts";
 import { UsageStore } from "../../src/adapters/usage-store.ts";
 import { blocking } from "../../src/app/while-busy.ts";
 import { ACT_WAITS, type ActTable } from "../../src/domain/acts.ts";
@@ -12,7 +12,7 @@ import { holdLock } from "./holder.ts";
 setDefaultTimeout(60_000);
 
 /** A usage act that waits for the lock for a short while, so that a test that finds it held does not wait long. */
-const SHORT_TABLE: ActTable = { ...ACT_WAITS, usage: { executor: "blocking", wait: 200 } };
+const SHORT_TABLE: ActTable = { ...ACT_WAITS, usage: { ...ACT_WAITS.usage, wait: 200 } };
 
 let folder: string;
 let file: string;
@@ -35,7 +35,7 @@ test("the index of a machine that has none is made by its first act, with its ta
   expect(inUsageAct(store, () => store.nextRead("a.jsonl"))).toBe(12);
 });
 
-test("a usage act excludes the act of another process: it is busy as a connection says it, not as a queue", async () => {
+test("a usage act excludes the act of another process: it is told busy, in the words of the index", async () => {
   inUsageAct(store, () => store.nextRead("a.jsonl"));
   const holder = await holdLock(file);
   try {
@@ -43,7 +43,7 @@ test("a usage act excludes the act of another process: it is busy as a connectio
       testActs({ table: SHORT_TABLE }).run("usage", (act) =>
         blocking(act, (attempt) => store.act(attempt, () => store.nextRead("a.jsonl"))),
       ),
-    ).toThrow(LockBusy);
+    ).toThrow(new Busy("the index of token usage is busy, try again in a moment"));
   } finally {
     await holder.release();
   }

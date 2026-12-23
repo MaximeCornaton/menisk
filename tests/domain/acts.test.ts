@@ -1,5 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { ACT_WAITS, Acts, TRY_WAIT } from "../../src/domain/acts.ts";
+import type { processActs } from "../../src/cli/process-acts.ts";
+import {
+  ACT_WAITS,
+  type ActName,
+  type Acts,
+  type Attempt,
+  LockBusy,
+  type RecordedLike,
+  type RecordedName,
+  TRY_WAIT,
+} from "../../src/domain/acts.ts";
 import { testActs, testClock } from "../support.ts";
 
 /** What the two waits that `end` replaced added up to: a `record` that waited 60 s and a `remember` that waited 10 s. */
@@ -33,6 +43,41 @@ describe("the table of waits", () => {
   test("the hook waits less than the live screen, which waits no more than a person who asks", () => {
     expect(ACT_WAITS.hook.wait).toBeLessThan(ACT_WAITS.live.wait);
     expect(ACT_WAITS.live.wait).toBeLessThanOrEqual(ACT_WAITS.history.wait);
+  });
+
+  // The record counts every act but those that say why not.
+  test("records every act but the hook and explain, which say why", () => {
+    const unrecorded = Object.entries(ACT_WAITS).flatMap(([name, { recorded }]) =>
+      recorded === true ? [] : [[name, recorded.not.trim().length > 0]],
+    );
+    expect(unrecorded).toEqual([
+      ["hook", true],
+      ["explain", true],
+    ]);
+  });
+
+  // Checked by the type checker: each constant is wrong as written if the types let a wrong pair through.
+  test("acts made for one that is not recorded cannot go where recorded acts run", () => {
+    type Passes<Given, Wanted> = Given extends Wanted ? true : false;
+    type MadeFor<N extends ActName> = Awaited<ReturnType<typeof processActs<N>>>;
+    const runnable: "runPoll" extends RecordedLike<"explain"> ? true : false = false;
+    const recorded: "live" extends RecordedLike<"status"> ? true : false = true;
+    const given: Passes<MadeFor<"hook">, Acts<RecordedName>> = false;
+    // Widened first, it would pass for anything.
+    const widened: Passes<MadeFor<"hook">, Acts<ActName>> = false;
+    // One name or the other: of no kind, so it runs nothing.
+    const mixed: [RecordedLike<"hook" | "history">] extends [never] ? true : false = true;
+    const either: Passes<MadeFor<"hook" | "history">, Acts<RecordedName>> = false;
+    const narrowed: Passes<Acts<ActName>, Acts<RecordedName>> = true;
+    expect([runnable, recorded, given, widened, mixed, either, narrowed]).toEqual([
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      true,
+    ]);
   });
 
   // Unit A changes no wait: a change of this value is a decision with its own reason, never an accident.
@@ -130,11 +175,65 @@ describe("an act", () => {
     });
   });
 
-  test("the executors' reports are kept in order, one for each call", () => {
-    testActs().run("end", (act) => {
-      act.report("served");
-      act.report("gave-up");
-      expect(act.reported()).toEqual(["served", "gave-up"]);
+  const refused = () => {
+    throw new LockBusy("busy");
+  };
+
+  // Checked by the type checker. A store that made its own attempt would lose every give-up of its acts.
+  test("only an act makes an attempt: what has its public shape, by hand or by spread, is not one", () => {
+    const copied: Pick<Attempt, keyof Attempt> extends Attempt ? true : false = false;
+    expect(copied).toBe(false);
+  });
+
+  // Checked by the type checker: the module gives the types away and never the classes, so no other code can call `new`.
+  // An act made elsewhere would give real attempts, whose outcome nobody counts.
+  test("only domain/acts.ts can construct an act or an attempt: neither class is exported as a value", () => {
+    type Values = keyof typeof import("../../src/domain/acts.ts");
+    const constructible: Extract<Values, "Act" | "Attempt"> extends never ? false : true = false;
+    expect(constructible).toBe(false);
+  });
+
+  // The refusal is what the act waited for: a failure that comes after it takes nothing back.
+  test("a give-up stays one through a later attempt that fails for another reason", () => {
+    testActs().run("track", (act) => {
+      expect(() => act.nextTry().acquire(refused)).toThrow("busy");
+      expect(() =>
+        act.nextTry().acquire(() => {
+          throw new Error("unusable");
+        }),
+      ).toThrow("unusable");
+      expect(act.outcome()).toBe("gave-up");
+    });
+  });
+
+  test("a lock refused with budget left is worth another try, and no give-up", () => {
+    testActs().run("start", (act) => {
+      expect(act.triesAgain()).toBe(false);
+      expect(() => act.nextTry().acquire(refused)).toThrow("busy");
+      expect([act.triesAgain(), act.outcome()]).toEqual([true, undefined]);
+      act.nextTry().acquire(() => undefined);
+      expect([act.triesAgain(), act.outcome()]).toEqual([false, "served"]);
+    });
+  });
+
+  test("a refusal that spends the budget is a give-up, whatever was served before or after it", () => {
+    testActs().run("track", (act) => {
+      act.nextTry().acquire(() => undefined);
+      expect(() => act.nextTry().acquire(refused)).toThrow("busy");
+      expect([act.triesAgain(), act.outcome()]).toEqual([false, "gave-up"]);
+      act.nextTry().acquire(() => undefined);
+      expect(act.outcome()).toBe("gave-up");
+    });
+  });
+
+  test("another failure of the lock spends the time and is no give-up", () => {
+    testActs().run("history", (act) => {
+      expect(() =>
+        act.attempt().acquire(() => {
+          throw new Error("unusable");
+        }),
+      ).toThrow("unusable");
+      expect([act.remaining(), act.triesAgain(), act.outcome()]).toEqual([0, false, undefined]);
     });
   });
 });
@@ -156,8 +255,8 @@ describe("the factory of acts", () => {
   });
 
   test("a table given to it is the one it reads: a test shortens a wait in one place", () => {
-    const table = { ...ACT_WAITS, status: { executor: "blocking" as const, wait: 7 } };
-    const acts = new Acts({ table, clock: testClock() });
+    const table = { ...ACT_WAITS, status: { ...ACT_WAITS.status, wait: 7 } };
+    const acts = testActs({ table, clock: testClock() });
     expect(acts.run("status", (act) => act.remaining())).toBe(7);
     expect(acts.run("history", (act) => act.remaining())).toBe(ACT_WAITS.history.wait);
   });

@@ -59,7 +59,7 @@ export async function run(args: string[]): Promise<RunEnding> {
       rules,
       digest: machineDigest(),
       store,
-      acts: processActs(),
+      acts: await processActs("runPoll"),
       stopped,
       say,
       describe: waitLine,
