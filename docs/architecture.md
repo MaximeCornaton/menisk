@@ -116,10 +116,10 @@ A command goes through six steps. The rest of this section is the detail of each
   file at 16 MiB takes no more. After an append it keeps the files of the 7 newest days that are there, removes the
   others and the folders of older versions. No clock enters that: a write removes at most one day for each day it
   writes. Seven days dated ahead of the calendar therefore stop the record, every new day being removed as it is
-  written, until a person removes them; the script names them. Nothing about it is ever printed, each of its steps fails alone, and no failure of it reaches the
-  work. `bun scripts/wait-record.ts [--days 7]` reads the calendar days up to today, prints for each act and budget the
-  counts and quantiles, names the files dated after today, and says what the record does not count. `WAIT_BOUNDS` and
-  `RECORD_VERSION` change together, never one alone.
+  written, until a person removes them; the script names them. Nothing about it is ever printed, each of its steps
+  fails alone, and no failure of it reaches the work. `bun scripts/wait-record.ts [--days 7]` reads the calendar days up
+  to today, prints for each act and budget the counts and quantiles, names the files dated after today, and says what
+  the record does not count. `WAIT_BOUNDS` and `RECORD_VERSION` change together, never one alone.
 - Memory is measured. The wrapper reads the memory of the process tree of its command at once, then
   every 250 ms. It counts what was compressed or swapped; the resident size does not, and
   showed 0.3 GB for a type-check that needed 4 on a full machine. On macOS the sum counts shared anonymous memory
