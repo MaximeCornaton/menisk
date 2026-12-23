@@ -449,6 +449,37 @@ describe("architecture", () => {
     expect(brands).toEqual(["domain/task.ts"]);
   });
 
+  // One entry hides a line (`hideLine`, fed by `NormalLine`), and a task and a shown line are made from what it returns:
+  // neither decides alone which raw text is a secret.
+  test("a task and a shown line are made of a hidden line, which one place makes", () => {
+    const task = files.find(({ name }) => name === "domain/task.ts")?.source ?? "";
+    expect(task).toMatch(/export function taskOf\(\{[^)]*\}: HiddenLine,/);
+    expect(task).toMatch(/export function displayOf\(\{[^)]*\}: HiddenLine\)/);
+    const hides = files.filter(({ source }) => /\bhideLine\(/.test(source)).map(({ name }) => name);
+    expect(hides).toEqual(["app/known-command.ts", "domain/redaction.ts"]);
+    const marks = files
+      .filter(({ source }) => /\[HIDDEN\]: true,/.test(source))
+      .map(({ name }) => name);
+    expect(marks).toEqual(["domain/redaction.ts"]);
+  });
+
+  // A private file and the folder that holds it have their modes in one file.
+  test("the modes of private files and folders are written once", () => {
+    const writes = files
+      .filter(({ name }) => !name.startsWith("domain/"))
+      .filter(({ source }) => /\b0o[67]00\b/.test(source))
+      .map(({ name }) => name);
+    expect(writes).toEqual(["adapters/private-file.ts"]);
+  });
+
+  // A word that holds a space is a line for a shell, said by `isShellLine` and nowhere else.
+  test("a word that holds a space is told by one function", () => {
+    const writes = files
+      .filter(({ source }) => source.includes("/\\s/.test("))
+      .map(({ name }) => name);
+    expect(writes).toEqual([]);
+  });
+
   // The wrappers are one table (`wrappers.ts`), read through `NormalLine.of`: no other file lists them, and what reads
   // a normal line never names one.
   test("no file but the wrappers table lists the wrappers", () => {

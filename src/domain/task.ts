@@ -1,7 +1,5 @@
-import type { NormalLine } from "./command-line.ts";
-import type { Digest } from "./digest.ts";
 import { isList, parseJson } from "./json.ts";
-import { redact, redactAssignment } from "./redaction.ts";
+import type { HiddenLine } from "./redaction.ts";
 import { ASSIGNMENT } from "./words.ts";
 
 /** Where a command runs. */
@@ -31,29 +29,16 @@ export interface ShownLine {
 
 /**
  * Names one command in one place, word by word: `tsc "a b"` is not `tsc a b`. The variables it is given come first, as
- * `env` writes them, and are not words of its own. Each variable's value is hidden by its own parse, and so is
- * what a rule of `redact` finds in a word.
+ * `env` writes them, and are not words of its own. It is made of a line whose secrets are hidden, and of nothing else.
  */
-export function taskOf(
-  { assignments, words }: NormalLine,
-  { repository, folder }: Location,
-  digest: Digest,
-): Task {
-  const fields = [
-    repository ?? null,
-    folder,
-    ...assignments.map((assignment) => redactAssignment(assignment, digest)),
-    ...words.map((word) => redact(word, digest)),
-  ];
+export function taskOf({ assignments, words }: HiddenLine, { repository, folder }: Location): Task {
+  const fields = [repository ?? null, folder, ...assignments, ...words];
   return { [NAMED]: true, text: JSON.stringify(fields) };
 }
 
 /** The line as it was written, its secrets hidden: what the history and the status show of a job. */
-export function displayOf({ raw, assignments }: NormalLine, digest: Digest): ShownLine {
-  const hidden = raw.map((word) =>
-    assignments.includes(word) ? redactAssignment(word, digest) : redact(word, digest),
-  );
-  return { [SHOWN]: true, text: hidden.join(" ") };
+export function displayOf({ raw }: HiddenLine): ShownLine {
+  return { [SHOWN]: true, text: raw.join(" ") };
 }
 
 /** What a task lists before the command: the repository and the folder. */

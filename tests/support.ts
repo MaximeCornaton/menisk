@@ -19,6 +19,7 @@ import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
 import type { Strain } from "../src/domain/memory-watch.ts";
 import { present } from "../src/domain/present.ts";
+import { hideLine } from "../src/domain/redaction.ts";
 import { MINUTE } from "../src/domain/rule.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../src/domain/task.ts";
 
@@ -27,7 +28,7 @@ export const FAKE_DIGEST: Digest = (value) => value.length.toString(16).padStart
 
 /** The task of a command written as an agent writes it, in a place. */
 export const taskFor = (command: readonly string[], where: Location): Task =>
-  taskOf(lineOf(command), where, FAKE_DIGEST);
+  taskOf(hideLine(lineOf(command), FAKE_DIGEST), where);
 
 const NOWHERE: Location = { repository: undefined, folder: "/" };
 
@@ -36,7 +37,7 @@ export const taskNamed = (word: string): Task => taskFor([word], NOWHERE);
 
 /** The line a store shows of a command, secrets hidden. */
 export const shownAs = (command: readonly string[]): ShownLine =>
-  displayOf(lineOf(command), FAKE_DIGEST);
+  displayOf(hideLine(lineOf(command), FAKE_DIGEST));
 
 /** The pid and start of a `menisk run` that is gone: no process has them. */
 export const GONE_RUN = { pid: 2_147_483_000, born: "not any process" };

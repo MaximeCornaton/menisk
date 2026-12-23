@@ -20,7 +20,7 @@ import { measured, outcomeOf, teaches } from "../domain/history.ts";
 import { type MemoryWatch, memoryWatch } from "../domain/memory-watch.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
-import { displayOf, type Task } from "../domain/task.ts";
+import type { Task } from "../domain/task.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { contentReader } from "./content-reader.ts";
 import { knownCommand } from "./known-command.ts";
@@ -72,19 +72,18 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   // Before anything is started, `knownCommand` included: some systems must join the job's container first.
   enterContainers();
   const normal = lineOf(command);
-  const { rule, task, checks } = await knownCommand(
-    normal,
-    request.folder,
-    queue.rules,
-    queue.digest,
-  );
+  const {
+    rule,
+    task,
+    shown: line,
+    checks,
+  } = await knownCommand(normal, request.folder, queue.rules, queue.digest);
   if (isRefused(rule, request.allowRefused)) {
     say(`refused, ${rule.why}`);
     return EXIT_CODES.forThePerson;
   }
 
   const readContent = contentReader(task, checks);
-  const line = displayOf(normal, queue.digest);
   const identity: Identity = {
     ...thisProcess(),
     session: request.session,

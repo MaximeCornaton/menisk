@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { digestAt, KEY_BYTES } from "../../src/adapters/hash.ts";
+import { KeyError } from "../../src/adapters/key-error.ts";
 import { writePrivateOnce } from "../../src/adapters/private-file.ts";
 
 setDefaultTimeout(60_000);
@@ -62,10 +63,37 @@ describe("the digest of a machine", () => {
     expect(readFileSync(path).equals(key)).toBe(true);
   });
 
+  test("a key that is too short says where it is and what to do, for the person who reads it", () => {
+    mkdirSync(dirname(path));
+    writeFileSync(path, "short");
+    expect(() => digestAt(path)("abc")).toThrow(KeyError);
+    expect(() => digestAt(path)("abc")).toThrow(`${path} holds 5 bytes`);
+    expect(() => digestAt(path)("abc")).toThrow("delete it so that a new key is made");
+  });
+
   test("a key that cannot be read is a failure, not a missing key: nothing is made", () => {
     mkdirSync(path, { recursive: true });
-    expect(() => digestAt(path)("abc")).toThrow();
+    expect(() => digestAt(path)("abc")).toThrow(KeyError);
+    expect(() => digestAt(path)("abc")).toThrow(`cannot read or make its key ${path}`);
     expect(readdirSync(path)).toEqual([]);
+  });
+
+  test("an error the file system did not say is a bug, and stays itself", () => {
+    const bug = new TypeError("not the file system");
+    const read = () => {
+      throw bug;
+    };
+    expect(() => digestAt(path, read)("abc")).toThrow(bug);
+  });
+
+  test("two processes that both found no key: the one that comes second reads the key of the first", () => {
+    const first = digestAt(path)("abc");
+    const bytes = readFileSync(path);
+    // The reader that saw no file, as it does when the other process makes it a moment later.
+    const second = digestAt(path, () => undefined)("abc");
+    expect(second).toBe(first);
+    expect(readFileSync(path).equals(bytes)).toBe(true);
+    expect(readdirSync(dirname(path))).toEqual(["digest.key"]);
   });
 
   test("processes that start together on a fresh folder all read one key", async () => {

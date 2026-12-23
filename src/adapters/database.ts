@@ -1,7 +1,8 @@
 import { Database, SQLiteError } from "bun:sqlite";
-import { accessSync, constants, mkdirSync, statSync } from "node:fs";
+import { accessSync, constants, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { NoAnswer, Unsupported } from "./no-answer.ts";
+import { makePrivateFolderOf } from "./private-file.ts";
 
 /** Milliseconds a writer waits for the process that holds the database. */
 export const WRITE_WAIT = 10_000;
@@ -66,7 +67,7 @@ export function openDatabase(
 function openOnce(path: string, schema: Schema, { create, wait = WRITE_WAIT }: Making): Database {
   let db: Database | undefined;
   try {
-    if (create && path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    if (create && path !== ":memory:") makePrivateFolderOf(path);
     const opened = new Database(path, { readwrite: true, create, strict: true });
     db = opened;
     opened.run(`pragma busy_timeout = ${Math.trunc(wait)}`);

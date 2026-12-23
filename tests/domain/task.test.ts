@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { lineOf } from "../../src/app/line-of.ts";
+import { hideLine } from "../../src/domain/redaction.ts";
 import { displayOf, shapeOf } from "../../src/domain/task.ts";
 import { FAKE_DIGEST, shownAs, taskFor } from "../support.ts";
 
@@ -74,6 +75,16 @@ describe("what a task and a shown line keep of a secret", () => {
     ["curl", `https://user:${SECRET}@host/x`],
     ["bash", "-c", `API_KEY=${SECRET} ./run.sh`],
     ["env", "-S", `A=${SECRET} npx jest`],
+    ["env", "-S", `api_key=${SECRET} npx jest`],
+    ["env", `-Sapi_key=${SECRET} npx jest`],
+    ["env", `--split-string=api_key=${SECRET} npx jest`],
+    ["env", "-S", `a=x b=${SECRET} npx jest`],
+    ["curl", "--token", SECRET],
+    ["curl", `--password=${SECRET}`],
+    ["curl", "-H", `Authorization: Bearer ${SECRET}`],
+    ["curl", `HTTPS://user:${SECRET}@host/x`],
+    ["sh", "-c", `api_key=${SECRET} true`],
+    [`MyToken=${SECRET}`, "npx", "tsc"],
   ];
 
   test.each(LINES)("%s: neither the task nor the shown line holds it", (...command) => {
@@ -102,7 +113,7 @@ describe("what a task and a shown line keep of a secret", () => {
       asked.push(value);
       return "d";
     };
-    displayOf(lineOf(["npx", "tsc", "--noEmit", "A="]), digest);
+    displayOf(hideLine(lineOf(["npx", "tsc", "--noEmit", "A="]), digest));
     expect(asked).toEqual([]);
   });
 

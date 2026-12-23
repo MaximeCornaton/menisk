@@ -1,9 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { linkSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { isFileSystemError } from "./file-system-error.ts";
 
 /** A file that only its owner reads and writes. */
-export const PRIVATE_MODE = 0o600;
+const PRIVATE_MODE = 0o600;
+/** A folder that only its owner enters. */
+const PRIVATE_FOLDER_MODE = 0o700;
+
+/** Makes the folder that holds a private file of Menisk, and the ones above it that are missing: the person's alone. */
+export function makePrivateFolderOf(path: string): void {
+  mkdirSync(dirname(path), { recursive: true, mode: PRIVATE_FOLDER_MODE });
+}
 
 /**
  * Writes `content` to a file of its own beside `path`, private from its first byte, gives its name to `use`, and

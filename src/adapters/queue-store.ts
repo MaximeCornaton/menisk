@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { lasted, type Reading, type Span } from "../domain/awake.ts";
 import type { Container } from "../domain/container.ts";
-import { type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
+import { NO_PAST, type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
@@ -840,7 +840,7 @@ function hasRuns(db: Database): boolean {
 }
 
 function storedPastOf(db: Database, task: string): Past {
-  return hasRuns(db) ? pastIn(db, task) : { own: [], alike: [] };
+  return hasRuns(db) ? pastIn(db, task) : NO_PAST;
 }
 
 function pastIn(db: Database, task: string): Past {

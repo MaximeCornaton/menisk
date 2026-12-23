@@ -17,6 +17,9 @@ export interface Past {
   alike: readonly Run[];
 }
 
+/** What is known of a command that has never run, or of one whose history cannot be told. */
+export const NO_PAST: Past = { own: [], alike: [] };
+
 export interface Estimate {
   /** Memory in GB. */
   cost: number;

@@ -1,9 +1,10 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
-import { chmodSync, existsSync, readFileSync, statSync } from "node:fs";
+import { chmodSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { contentOf } from "../../src/adapters/git.ts";
 import { KEY_BYTES } from "../../src/adapters/hash.ts";
+import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -36,9 +37,9 @@ const queue = () => join(machine.home, ".menisk", "queue.db");
 const keyFile = () => join(machine.home, ".menisk", "digest.key");
 const text = (row: unknown, name: string): string => stringAt(row, name);
 
-/** Runs the command and reads, while it runs and after it, what each table kept of it. */
-async function runAndRead() {
-  const running = machine.start([MAIN, "run", "--", ...COMMAND]);
+/** Runs the command and reads, while it runs and after it, what each table kept of it and what `menisk status` shows. */
+async function runAndRead(command: readonly string[] = COMMAND) {
+  const running = machine.start([MAIN, "run", "--", ...command]);
   let live: { task: string; line: string; class: string }[] = [];
   for (let tries = 0; live.length === 0 && tries < 200; tries++) {
     await Bun.sleep(50);
@@ -48,6 +49,7 @@ async function runAndRead() {
       );
   }
   // The check waits at its gate, long enough for its memory to be measured.
+  const status = await machine.result(machine.meniskIn(machine.repository, "status"));
   await Bun.sleep(MEASURED_AFTER);
   await Bun.write(`${machine.log}.gate`, "");
   const ended = await machine.result(running);
@@ -56,6 +58,7 @@ async function runAndRead() {
   if (!job) throw new Error("the job was never seen in the queue");
   return {
     job,
+    status: status.output,
     runs: machine.rows<{ task: string }>("select task from run"),
     history: machine.rows<{ task: string }>("select task from history"),
     passes: machine.rows<{ content: string }>("select content from pass"),
@@ -127,17 +130,46 @@ test("run, the hook and explain name one command by one task, and none keeps its
   expect(unknown.output).toContain("needs 4.0GB");
 });
 
-test("a damaged key is a failure, never a new key: run stops, and the hook lets the command pass", async () => {
+// The word of `env -S` holds a variable and the command that follows it: the task, the line and the status all hide it.
+// The glued forms (`-Sapi_key=...`, `--split-string=...`) are read by the rows of the unit tests: the `env` of a system
+// does not always take them.
+test("a variable given inside the word of env -S is hidden from the job, the status and the history", async () => {
+  const command = ["env", "-S", `api_key=${SECRET} bun check.js wait`];
+  const { job, status, runs, history } = await runAndRead(command);
+  const kept = [text(job, "task"), text(job, "line"), status];
+  for (const row of [...runs, ...history]) kept.push(row.task);
+  for (const text of kept) expect(text).not.toContain(SECRET);
+  expect(text(job, "line")).toContain("api_key=#");
+  expect(status).toContain("api_key=#");
+});
+
+test("a damaged key is a failure, never a new key: run says what to do, and the hook judges the line without history", async () => {
   await runAndRead();
   chmodSync(keyFile(), 0o600);
   await Bun.write(keyFile(), "short");
   const ran = await machine.result(machine.start([MAIN, "run", "--", ...COMMAND]));
-  expect(ran.code).not.toBe(0);
-  expect(ran.errors).toContain("holds 5 bytes");
+  expect(ran.code).toBe(EXIT_CODES.forThePerson);
+  expect(ran.errors).toContain(`${keyFile()} holds 5 bytes`);
+  expect(ran.errors).toContain("delete it so that a new key is made");
+  expect(ran.errors).not.toMatch(/^\s+at /m);
   expect(readFileSync(keyFile(), "utf8")).toBe("short");
+  // Cold: the command is large with no history, and the reason says why it was not read against one.
   const hook = await machine.result(machine.start([MAIN, "hook"], { input: call(COMMAND) }));
-  expect(hook.output).toBe("");
-  expect(hook.code).not.toBe(2);
+  expect(hook.output).toContain("needs 4.0GB");
+  expect(hook.output).toContain("judged without history");
+  expect(hook.code).toBe(0);
+  // The refusal says the line the agent has just written, its secret included: no file Menisk keeps holds it.
+  expect(hook.output).toContain(COMMAND.join(" "));
+  const folder = join(machine.home, ".menisk");
+  const holding = readdirSync(folder, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && readFileSync(join(folder, entry.name)).includes(SECRET))
+    .map((entry) => entry.name);
+  expect(holding).toEqual([]);
+  // A line that is quick is let pass, as it would be with a key.
+  const quick = await machine.result(
+    machine.start([MAIN, "hook"], { input: call(["env", `API_TOKEN=${SECRET}`, "ls"]) }),
+  );
+  expect(quick).toEqual({ output: "", errors: "", code: 0 });
 });
 
 test("a command with no secret makes no key", async () => {
