@@ -3,6 +3,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
+import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { stringAt } from "../support.ts";
 import { until } from "../until.ts";
@@ -315,6 +316,28 @@ describe("the same check on the same content", () => {
     writeFileSync(`${machine.log}.gate`, "");
     expect([(await first).code, await second.exited]).toEqual([0, 0]);
     expect(machine.logged()).toHaveLength(1);
+  });
+
+  test("a second caller whose files changed while it waited does not take the pass of the old ones", async () => {
+    const first = run(...check("wait"));
+    await until(() => machine.logged().length === 1);
+    const second = machine.menisk("run", ...check("wait"));
+    const told = new TextDecoder().decode((await second.stderr.getReader().read()).value);
+    expect(told).toContain("already in the queue for this content");
+    // The files change, then the first run's pass for the old ones is written: what it passes at its end.
+    const store = new QueueStore(join(machine.home, ".menisk", "queue.db"));
+    const oldFiles = store.transaction(() => store.jobs())[0]?.content;
+    if (!oldFiles) throw new Error("the first run has no row");
+    writeFileSync(join(machine.repository, "file.txt"), "two");
+    store.transaction(() => store.savePass(oldFiles, Date.now()));
+    store.close();
+    await until(() => machine.logged().length === 2);
+    writeFileSync(`${machine.log}.gate`, "");
+    expect([(await first).code, await second.exited]).toEqual([0, 0]);
+    // The pass of the second is for the files it ran on: a third caller on them is kept.
+    const third = await run(...check("wait"));
+    expect(third.errors).toContain("already passed on this content");
+    expect(machine.logged()).toHaveLength(2);
   });
 
   test("two at once run once", async () => {
