@@ -6,19 +6,22 @@ import { within } from "../adapters/within.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import type { Capacity } from "../domain/machine.ts";
 import {
-  inLane,
-  inOrder,
+  type Behind,
+  type Head,
   isTurnOfSession,
   type Lane,
   type Machine,
+  placesIn,
+  type Standing,
   serve,
-  type WaitReason,
 } from "../domain/queue.ts";
 import { freePlaces, settle } from "./end-places.ts";
 import { expectedOf, queueState } from "./queue-state.ts";
 import { remember } from "./remember.ts";
 
 const POLL = 2000;
+/** What a waiter says when its row is not among the waiting ones, and then asks again, which arrives again. */
+const VANISHED = "its place in the queue is gone, trying again";
 
 export interface Arrival {
   job: NewJob;
@@ -27,6 +30,12 @@ export interface Arrival {
   /** Runs even when the same check has passed, or runs now. */
   fresh: boolean;
 }
+
+/** Where a job stands in its lane, a job behind naming the head by its place in the lane, which is what a person reads. */
+export type Station = Head | BehindAt;
+
+/** A job behind, with the place of its head in place of the head's id. */
+type BehindAt = Omit<Behind, "head"> & { place: number };
 
 /** Where a job that waits stands: what the person or the agent that asked is told. */
 export interface Place {
@@ -37,8 +46,8 @@ export interface Place {
   lane: Lane;
   /** GB it needs. */
   cost: number;
-  /** What stops the first job of its lane: the one it waits for, or itself. Undefined when it starts at the next turn of a job before it. */
-  reason: WaitReason | undefined;
+  /** Where it stands in its lane: the first job `serve` leaves in it, or behind that one. */
+  station: Station;
 }
 
 export interface Waiting {
@@ -167,7 +176,7 @@ function askForTurn(
   describe: Waiting["describe"],
 ): Step {
   const { waiting, running } = queueState(store, machine.capacity);
-  const { starting, blocked } = serve(waiting, running, machine);
+  const { starting, standings } = serve(waiting, running, machine);
   const turn = starting.find((job) => job.id === id);
   if (turn) {
     const started = clock.now();
@@ -182,15 +191,25 @@ function askForTurn(
       started,
     };
   }
+  const standing = standings.get(id);
   const mine = waiting.find((job) => job.id === id);
-  const lane = mine?.lane ?? "small";
-  const order = inOrder(inLane(waiting, lane)).map((job) => job.id);
-  const reason = describe({
-    place: order.indexOf(id) + 1,
-    of: order.length,
-    lane,
-    cost: mine?.cost ?? 0,
-    reason: blocked.get(lane)?.reason,
-  });
+  // Its row, and the row of its head, were read as waiting by this very transaction: these are guards, not events.
+  if (!standing || !mine) return { outcome: "unanswered", reason: VANISHED };
+  const places = new Map(placesIn(waiting, mine.lane).map(({ job, place }) => [job.id, place]));
+  const place = places.get(id);
+  const station = stationOf(standing, places);
+  if (place === undefined || !station) return { outcome: "unanswered", reason: VANISHED };
+  const reason = describe({ place, of: places.size, lane: mine.lane, cost: mine.cost, station });
   return { outcome: "queued", id, reason };
+}
+
+/**
+ * What a standing says to the one it concerns: the head of a job behind is named by its place in the lane, and a
+ * head with no place in it is no station.
+ */
+function stationOf(standing: Standing, places: ReadonlyMap<number, number>): Station | undefined {
+  if (standing.kind === "head") return standing;
+  const { head, ...rest } = standing;
+  const place = places.get(head);
+  return place === undefined ? undefined : { ...rest, place };
 }

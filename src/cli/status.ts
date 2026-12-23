@@ -203,8 +203,8 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
         typeof job.used === "number" ? v.size(job.used) : v.unknown(),
         ...common(job),
       ]),
-      ...lane.waiting.map((job, at) => [
-        v.state(job.priority ? "priority" : "waiting", at + 1),
+      ...lane.waiting.map((job) => [
+        v.state(job.priority ? "priority" : "waiting", job.place),
         v.duration(job.waited),
         v.expected(job.estimate),
         ...common(job),

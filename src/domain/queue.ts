@@ -79,6 +79,9 @@ export function isTurnOfSession(job: WaitingJob, waiting: readonly WaitingJob[])
   );
 }
 
+/** Which job is the big one of an `alone` wait: the job that waits (`itself`), or one that runs or starts before it (`another`). */
+export type Big = "itself" | "another";
+
 /** Why a job is not started now: what `refusal` says, and nothing else. */
 export type WaitReason =
   /** The machine is out of memory: a job starts only when no other runs. */
@@ -90,7 +93,7 @@ export type WaitReason =
    * one, which waits for the lane to be empty, `another` when it is one that runs or starts before it, which it
    * waits to end.
    */
-  | { why: "alone"; big: "itself" | "another" }
+  | { why: "alone"; big: Big }
   /** As many jobs run in its lane as it takes at once. */
   | { why: "at once"; jobs: number }
   /** Its lane holds `gb` GB too little for it beside what runs and what starts before it. */
@@ -105,11 +108,28 @@ export function pressureReason(pressure: Pressure): WaitReason | undefined {
   return pressure === "warning" ? SHORT_OF_MEMORY : undefined;
 }
 
-/** What one pass over the waiting jobs gives: who starts, and for each lane that is stopped, the first it stops and why. */
+/** The first job a lane does not start: it stops the lane for its own reason. */
+export interface Head {
+  kind: "head";
+  reason: WaitReason;
+}
+
+/** A job after the head of its lane: it waits for the head, which it names by `head` and whose reason it carries as `ahead`. */
+export interface Behind {
+  kind: "behind";
+  /** The id of the head of its lane. */
+  head: number;
+  ahead: WaitReason;
+}
+
+/** Where a waiting job that does not start stands in its lane. */
+export type Standing = Head | Behind;
+
+/** What one pass over the waiting jobs gives: who starts, and where each of the others stands, by job id. */
 export interface Service<J extends Job> {
   starting: J[];
-  /** The first job each lane does not start, with its refusal: the jobs after it wait for it. */
-  blocked: Map<Lane, { job: J; reason: WaitReason }>;
+  /** Every waiting job that does not start: the first one its lane refuses is the head, the jobs after it are behind. */
+  standings: Map<number, Standing>;
 }
 
 /**
@@ -119,7 +139,7 @@ export interface Service<J extends Job> {
  * a large job is never overtaken for ever; the lanes do not wait for each other, but for one place
  * when the machine is out of memory: the priority job has it, then the oldest, so a stream of small
  * jobs never holds a large one. The only place where the rules are applied is `refusal`: a screen
- * and a line to an agent read its answer through `blocked`, and weigh nothing again.
+ * and a line to an agent read its answer through `standings`, and weigh nothing again.
  */
 export function serve<J extends WaitingJob>(
   waiting: readonly J[],
@@ -127,18 +147,21 @@ export function serve<J extends WaitingJob>(
   machine: Machine,
 ): Service<J> {
   const orders = LANES.flatMap((lane) => {
-    const order = inOrder(inLane(waiting, lane));
+    const order = placesIn(waiting, lane).map(({ job }) => job);
     const [first] = order;
     return first ? [{ first, order }] : [];
   }).sort((a, b) => byPriorityThenAge(a.first, b.first));
   const taken: Job[] = [...running];
   const starting: J[] = [];
-  const blocked = new Map<Lane, { job: J; reason: WaitReason }>();
+  const standings = new Map<number, Standing>();
   for (const { order } of orders) {
-    for (const job of order) {
+    for (const [index, job] of order.entries()) {
       const reason = refusal(job, taken, machine);
       if (reason) {
-        blocked.set(job.lane, { job, reason });
+        standings.set(job.id, { kind: "head", reason });
+        for (const after of order.slice(index + 1)) {
+          standings.set(after.id, { kind: "behind", head: job.id, ahead: reason });
+        }
         break;
       }
       taken.push(job);
@@ -147,7 +170,22 @@ export function serve<J extends WaitingJob>(
   }
   // In the order of the lanes, whichever was weighed first.
   starting.sort((a, b) => LANES.indexOf(a.lane) - LANES.indexOf(b.lane));
-  return { starting, blocked };
+  return { starting, standings };
+}
+
+/** A waiting job and its place in its lane, from 1. */
+export interface Placed<J> {
+  job: J;
+  place: number;
+}
+
+/**
+ * The waiting jobs of one lane in the order it serves them, each with its place. The one numbering of a lane
+ * (a pure projection of `inOrder`): the wait line an agent reads and the live screen both take their places from
+ * here, so the place a line names for a head is the place the screen shows.
+ */
+export function placesIn<J extends WaitingJob>(waiting: readonly J[], lane: Lane): Placed<J>[] {
+  return inOrder(inLane(waiting, lane)).map((job, at) => ({ job, place: at + 1 }));
 }
 
 export function inLane<J extends Job>(jobs: readonly J[], lane: Lane): J[] {
