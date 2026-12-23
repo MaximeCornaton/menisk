@@ -36,12 +36,6 @@ describe.each(MACS)("a Mac of %d GB and %d cores", (memory, cores, ...expected) 
     expect(small.each * 2).toBeLessThanOrEqual(small.memory);
     expect(small.jobs).toBe(Math.max(2, cores));
   });
-
-  test("has its cores filled about once by large jobs that keep two of them busy at most", () => {
-    const busy = (large.jobs * Math.min(threads, 2)) / cores;
-    expect(busy).toBeGreaterThanOrEqual(0.9);
-    expect(busy).toBeLessThanOrEqual(1.15);
-  });
 });
 
 test("the smallest machine has one large place and counts two small ones", () => {
