@@ -152,6 +152,7 @@ describe("a wrapper does not hide the command behind it", () => {
     "xargs -n 1 -P 1 CMD",
     "find . -exec CMD {} +",
     "parallel -j 1 CMD ::: a",
+    "parallel -j 1 -n 1 -k CMD ::: a",
     "nice -n 5 timeout 600 CMD",
     "env A=1 nice CMD",
     "cd . && nice CMD",

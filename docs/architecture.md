@@ -90,6 +90,8 @@ A command goes through six steps. The rest of this section is the detail of each
   digest asked for and not before, by the helper `writePrivateOnce` that `hook-file.ts` also writes through: a file linked
   into place or not at all, so processes that start together read one key. A key of another length, or a read that fails
   but for a missing file, is a failure: the hook then lets the command pass and `menisk run` stops with the error.
+  `tests/cli/redaction-agreement.test.ts` runs the real `run`, `hook` and `explain` on one home and checks that all three
+  name one task, that the pass row keys it, and that a damaged key stops `run` and lets the hook pass.
 - What only looks at the queue (the hook with its refusal, and `menisk explain`) reads the past runs through one
   function, `pastRuns` in `src/cli/past-runs.ts`: the database is opened to read only and creates no database. The caller
   says how long it waits for a writer: 50 ms for the hook, 5 s for `explain`, and past that the queue is busy, in a sentence. A `QueueStore` is for what decides or writes, and `tests/architecture.test.ts` checks that
