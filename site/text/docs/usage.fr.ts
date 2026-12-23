@@ -348,7 +348,7 @@ export const usage: Doc = {
           blocks: [
             {
               kind: "text",
-              text: "Une vérification que votre propre règle marque `cached` n’est pas relancée sur les mêmes fichiers pendant un jour, quand la commande est directe. La clé est ce que git contient : ne dites `cached` que d’une vérification qui ne lit rien d’autre. `--fresh` la lance quand même.",
+              text: "Une vérification que votre propre règle marque `cached` n’est pas relancée sur les mêmes fichiers pendant un jour, quand la commande est directe. La clé est ce que git contient : ne dites `cached` que d’une vérification qui ne lit rien d’autre. `--fresh` la lance quand même. Une réussite est vérifiée de nouveau contre les fichiers juste avant d’être donnée : des fichiers modifiés pendant qu’un lancement attendait la même vérification ne reçoivent pas sa réussite.",
             },
             {
               kind: "text",

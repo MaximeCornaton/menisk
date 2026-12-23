@@ -481,6 +481,11 @@ export const architecture: Doc = {
           tone: "note",
           text: "La clé ne contient pas ce que git ignore (dépendances installées, `.env`), ni les variables de l’appelant : c’est pourquoi une réussite ne vit qu’un jour.",
         },
+        {
+          kind: "callout",
+          tone: "note",
+          text: "Une réussite répond pour les fichiers tels qu’ils sont au moment de répondre : ils sont relus d’abord, après une attente comme à l’arrivée. S’ils ont changé, la tâche arrive de nouveau avec la nouvelle clé. S’ils ne peuvent pas être connus, elle tourne. À l’arrivée, cela apporte peu (la fenêtre y dure environ une lecture, remplacée par une fenêtre de même taille) et reste pour que chaque réussite réponde par une seule règle. La fenêtre qui reste dure une lecture.",
+        },
       ],
     },
     {

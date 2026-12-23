@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- A kept pass is checked against the files again before it is answered, on arrival and after a wait alike. A check that waited for the same check and whose files were edited meanwhile no longer gets a pass for files that never ran: it arrives again with its new files, and runs. A pass taken back meanwhile is not answered either. A check whose files cannot be read now runs (before, `menisk run` ended with an error and the command did not run), and one whose files cannot be read at its end still frees its place and forgets its pass (before, the place stayed and a failing `--fresh` run kept a stale pass). It applies to runs started by this version: a run of v0.7.0 still waiting after `menisk update` keeps answering from the files it arrived with until it ends.
+
 ## v0.7.0
 
 The Mac stays awake while a job runs or waits, a time limit counts only the time the machine is awake, and the commands that read the queue no longer fail while the first `menisk run` makes it.

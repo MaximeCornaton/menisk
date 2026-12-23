@@ -478,6 +478,11 @@ export const architecture: Doc = {
           tone: "note",
           text: "The key does not hold what git ignores (installed dependencies, `.env`), nor the variables of the caller: this is why a pass lives one day only.",
         },
+        {
+          kind: "callout",
+          tone: "note",
+          text: "A pass answers for the files as they are when it answers: they are read again first, after a wait and on arrival alike. If they changed, the job arrives again with the new key. If they cannot be told, it runs. On arrival this gains little (the window there is about one read, replaced by a window of the same size) and is kept so that every pass answers by one rule. The window that remains is one read.",
+        },
       ],
     },
     {
