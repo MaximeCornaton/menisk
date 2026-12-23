@@ -1,15 +1,31 @@
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join, sep } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { readCapacity } from "../../src/adapters/machine.ts";
-import { identityOf, membersOf, rootOf, stopMembers } from "../../src/adapters/processes.ts";
+import {
+  identityOf,
+  membersOf,
+  rootOf,
+  stopMembers,
+  stopTree,
+} from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { system } from "../../src/adapters/system.ts";
 import type { Container } from "../../src/domain/container.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
+import type { System } from "../../src/domain/system.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 import { GONE_COMMAND, GONE_RUN, jsonAt, jsonObjects, leftJob, readingAgo } from "../support.ts";
@@ -145,7 +161,27 @@ interface StatusRead {
   }[];
 }
 
-/** A temporary home with its own queue and rules, and a repository to work in. */
+/** What a test machine reaches outside itself, given at construction so that a test can replace each. */
+interface Ports {
+  /**
+   * How it lists the processes and reads their folders (see `leftInHome`): the scan only. The ladders that stop
+   * what it found (`stopTree`, `forceSessions`) and the reads of their starts use the real system.
+   */
+  system: System;
+  /** How it removes its home at the end. */
+  removeHome: (home: string) => void;
+}
+
+const REAL_PORTS: Ports = {
+  system,
+  removeHome: (home) => rmSync(home, { recursive: true, force: true }),
+};
+
+/**
+ * A temporary home with its own queue and rules, and a repository to work in. It owns what it starts: every
+ * process it starts, and everything those start, works in the repository, so that the home tells what is left of
+ * the machine whatever put it outside its roots (see `stop`).
+ */
 export class TestMachine {
   readonly home = mkdtempSync(join(tmpdir(), "menisk-home-"));
   readonly repository = join(this.home, "repository");
@@ -155,9 +191,13 @@ export class TestMachine {
   readonly #started: { child: Bun.Subprocess; root: ProcessIdentity | undefined }[] = [];
   /** The leaders of the sessions that `abandonOne` made, ended with the machine. */
   readonly #leaders: ProcessIdentity[] = [];
+  /** The home as the system spells it: macOS reports `/private/var/...` for a folder made under `/var/...`. */
+  readonly #root = realpathSync(this.home);
+  readonly #ports: Ports;
   #programs = 0;
 
-  constructor(rules: object[] = []) {
+  constructor(rules: object[] = [], ports: Partial<Ports> = {}) {
+    this.#ports = { ...REAL_PORTS, ...ports };
     mkdirSync(join(this.home, ".menisk"));
     writeFileSync(join(this.home, ".menisk", "rules.json"), JSON.stringify({ rules }));
     createRepository(this.repository, { "file.txt": "one", "check.js": CHECK });
@@ -292,10 +332,7 @@ export class TestMachine {
    * it, lives and is held by nobody: started `startedAgo` milliseconds ago, with the limit of `leaveOneBehind`.
    */
   async abandonOne(startedAgo: number): Promise<number> {
-    const made = Bun.spawn(["python3", "-c", SESSION_OF_ONE_SLEEP], { stdout: "pipe" });
-    const leader = Number((await new Response(made.stdout).text()).trim());
-    const identity = identityOf(leader);
-    if (!identity) throw new Error("the leader of the container is gone");
+    const identity = await this.#sessionOfOneSleep();
     this.#leaders.push(identity);
     const store = new QueueStore(join(this.home, ".menisk", "queue.db"));
     const now = clock.now();
@@ -309,6 +346,26 @@ export class TestMachine {
     });
     store.close();
     return id;
+  }
+
+  /**
+   * A command in a session of its own, whose parent has ended, started in the repository and recorded nowhere, as a
+   * wrapper that ended leaves it. The pid of its leader: a test of `stop`, which must find it and fail.
+   */
+  async strandOne(): Promise<number> {
+    return (await this.#sessionOfOneSleep()).pid;
+  }
+
+  /** The leader of a session of one `sleep`, in the repository, whose maker has ended. */
+  async #sessionOfOneSleep(): Promise<ProcessIdentity> {
+    const made = Bun.spawn(["python3", "-c", SESSION_OF_ONE_SLEEP], {
+      cwd: this.repository,
+      stdout: "pipe",
+    });
+    const leader = Number((await new Response(made.stdout).text()).trim());
+    const identity = identityOf(leader);
+    if (!identity) throw new Error("the leader of the session is gone");
+    return identity;
   }
 
   /** Reads the queue as it is now, for what the program does not say. */
@@ -359,34 +416,86 @@ export class TestMachine {
   /**
    * Asked to stop, a wrapper takes its own children with it. When one does not end in time, the sessions of the
    * wrappers are forced (see `forceSessions`) and the test fails: a hang is a defect, not something to clean up
-   * silently. The sessions that `abandonOne` made are forced with them, as the end of the machine. What outlives a
-   * force fails the test too, and the home is removed in any case.
+   * silently. The sessions that `abandonOne` made are forced with them, as the end of the machine. Then what still
+   * works in the home after the bound (see `leftInHome`) is stopped and named, and fails the test: a command that
+   * its wrapper left behind is in no root. What outlives a force fails the test too. The home is removed in any
+   * case, and its removal never hides the first failure: it becomes its `cause`, or, when the failure already
+   * carries one, the two are thrown together as an `AggregateError`, the failure first.
    */
   async stop(): Promise<void> {
     const started = this.#started.splice(0);
     const abandoned = this.#leaders.splice(0);
+    let failure: Error | undefined;
     try {
-      for (const { child } of started) child.kill("SIGTERM");
-      const late = await lateAfter(started.map(({ child }) => child));
-      const stragglers =
-        late.length === 0 ? [] : started.flatMap(({ root }) => (root ? [root] : []));
-      const [stuck, ended] = await Promise.all([
-        forceSessions(stragglers),
-        forceSessions(abandoned),
-      ]);
-      const survivors = [...stuck.survivors, ...ended.survivors];
-      if (survivors.length > 0) {
-        throw new Error(`these outlived SIGKILL by ${STOP_BOUND} ms: ${survivors.join(", ")}`);
-      }
-      if (late.length > 0) {
-        throw new Error(
-          `these did not end within ${STOP_BOUND} ms: ${late.join(", ")}, and were killed: ${stuck.forced.join(", ")}`,
-        );
-      }
-    } finally {
-      rmSync(this.home, { recursive: true, force: true });
+      await this.#end(started, abandoned);
+    } catch (error) {
+      failure = error instanceof Error ? error : new Error(String(error));
+    }
+    try {
+      this.#ports.removeHome(this.home);
+    } catch (removal) {
+      if (!failure) throw removal;
+      // The first failure wins; a cause it already carries is kept, so the two are told together.
+      if (failure.cause !== undefined)
+        throw new AggregateError([failure, removal], failure.message);
+      failure.cause = removal;
+    }
+    if (failure) throw failure;
+  }
+
+  async #end(
+    started: { child: Bun.Subprocess; root: ProcessIdentity | undefined }[],
+    abandoned: ProcessIdentity[],
+  ): Promise<void> {
+    for (const { child } of started) child.kill("SIGTERM");
+    const late = await lateAfter(started.map(({ child }) => child));
+    const stragglers = late.length === 0 ? [] : started.flatMap(({ root }) => (root ? [root] : []));
+    const [stuck, ended] = await Promise.all([forceSessions(stragglers), forceSessions(abandoned)]);
+    const left = await this.#endWhatIsLeft();
+    const survivors = [...stuck.survivors, ...ended.survivors, ...left.survivors];
+    if (survivors.length > 0) {
+      throw new Error(`these outlived SIGKILL by ${STOP_BOUND} ms: ${survivors.join(", ")}`);
+    }
+    if (late.length > 0) {
+      throw new Error(
+        `these did not end within ${STOP_BOUND} ms: ${late.join(", ")}, and were killed: ${stuck.forced.join(", ")}`,
+      );
+    }
+    if (left.named.length > 0) {
+      throw new Error(`left behind in the test's home: ${left.named.join(", ")}`);
     }
   }
+
+  /**
+   * Waits the bound for the home to empty (a holder that ends with its wrapper, a daemon that was just killed),
+   * stops and names only what remains, then waits for it to be gone. A system that cannot list its processes fails
+   * the stop: a machine that cannot say what it left cannot say it left none.
+   */
+  async #endWhatIsLeft(): Promise<{ named: string[]; survivors: number[] }> {
+    const inHome = () => leftInHome(this.#ports.system, this.#root);
+    const emptied = () => inHome().length === 0;
+    if (await within(emptied, STOP_BOUND)) return { named: [], survivors: [] };
+    const left = inHome();
+    const named = left.map(({ pid }) => `${pid} ${basename(this.#ports.system.pathOf(pid))}`);
+    await Promise.all(left.map((one) => stopTree(one, PATIENCE.grace)));
+    const gone = await within(emptied, STOP_BOUND);
+    return { named, survivors: gone ? [] : inHome().map(({ pid }) => pid) };
+  }
+}
+
+/**
+ * The processes working in `root` or below it, as identities. A process is read as its start, its folder, its start
+ * again, and kept only when the two starts are the same, so that a pid given again between the reads is never taken
+ * for one of the home. The separator is part of the rule: `home-ab` is not inside `home-a`.
+ */
+export function leftInHome(from: System, root: string): ProcessIdentity[] {
+  return from.pids().flatMap((pid) => {
+    const born = from.startOf(pid);
+    if (born === undefined) return [];
+    const folder = from.cwdOf(pid);
+    const inside = folder !== undefined && (folder === root || folder.startsWith(root + sep));
+    return inside && from.startOf(pid) === born ? [{ pid, born }] : [];
+  });
 }
 
 /** The pids of the children that have not ended once the bound has passed: the harness never waits without one. */

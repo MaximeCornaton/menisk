@@ -19,6 +19,7 @@ import {
   pressureOf,
   type Room,
   roomOfCgroup,
+  withoutDeleted,
 } from "./parse.ts";
 
 const BYTES_PER_GB = 1024 ** 3;
@@ -137,9 +138,17 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     pathOf(pid) {
       try {
         // A program replaced on disk while it runs is still the same one.
-        return readlinkSync(path(`/proc/${pid}/exe`)).replace(/ \(deleted\)$/, "");
+        return withoutDeleted(readlinkSync(path(`/proc/${pid}/exe`)));
       } catch {
         return "";
+      }
+    },
+    cwdOf(pid) {
+      try {
+        // A folder removed while the process works in it is still that path.
+        return withoutDeleted(readlinkSync(path(`/proc/${pid}/cwd`)));
+      } catch {
+        return undefined;
       }
     },
     memoryOf,

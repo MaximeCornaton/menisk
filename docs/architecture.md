@@ -187,7 +187,7 @@ A command goes through six steps. The rest of this section is the detail of each
 
 The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container). Everything it
 asks of the system is the port `System` of `src/domain/system.ts`: every pid, and for a pid its parent, its start,
-its program and its memory; for the machine its memory, its physical cores and its memory pressure; for a run, to
+its program, its working folder and its memory; for the machine its memory, its physical cores and its memory pressure; for a run, to
 keep the machine awake (`keepAwake`). Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
 - macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. The adapter also starts `caffeinate -i -w <pid>`

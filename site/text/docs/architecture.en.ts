@@ -262,7 +262,7 @@ export const architecture: Doc = {
         },
         {
           kind: "text",
-          text: "Everything the program asks of the system is the port `System` of `src/domain/system.ts`: for every pid its parent, its start, its program and its memory; for the machine its memory, its physical cores and its memory pressure; for a run, to keep the machine awake. `adapters/system.ts` is the one place that chooses.",
+          text: "Everything the program asks of the system is the port `System` of `src/domain/system.ts`: for every pid its parent, its start, its program, its working folder and its memory; for the machine its memory, its physical cores and its memory pressure; for a run, to keep the machine awake. `adapters/system.ts` is the one place that chooses.",
         },
         {
           kind: "details",
