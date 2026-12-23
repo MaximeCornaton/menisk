@@ -111,9 +111,11 @@ export interface Head {
   reason: WaitReason;
 }
 
-/** A job after the head of its lane: it waits for the head, whose reason it carries as `ahead`. */
+/** A job after the head of its lane: it waits for the head, which it names by `head` and whose reason it carries as `ahead`. */
 export interface Behind {
   kind: "behind";
+  /** The id of the head of its lane. */
+  head: number;
   ahead: WaitReason;
 }
 
@@ -123,7 +125,7 @@ export type Standing = Head | Behind;
 /** What one pass over the waiting jobs gives: who starts, and where each of the others stands, by job id. */
 export interface Service<J extends Job> {
   starting: J[];
-  /** Every waiting job that does not start: the first of its lane is the head, the jobs after it are behind. */
+  /** Every waiting job that does not start: the first one its lane refuses is the head, the jobs after it are behind. */
   standings: Map<number, Standing>;
 }
 
@@ -155,7 +157,7 @@ export function serve<J extends WaitingJob>(
       if (reason) {
         standings.set(job.id, { kind: "head", reason });
         for (const after of order.slice(index + 1)) {
-          standings.set(after.id, { kind: "behind", ahead: reason });
+          standings.set(after.id, { kind: "behind", head: job.id, ahead: reason });
         }
         break;
       }

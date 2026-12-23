@@ -6,13 +6,14 @@ import { within } from "../adapters/within.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import type { Capacity } from "../domain/machine.ts";
 import {
+  type Head,
   inLane,
   inOrder,
   isTurnOfSession,
   type Lane,
   type Machine,
-  type Standing,
   serve,
+  type WaitReason,
 } from "../domain/queue.ts";
 import { freePlaces, settle } from "./end-places.ts";
 import { expectedOf, queueState } from "./queue-state.ts";
@@ -30,6 +31,9 @@ export interface Arrival {
   fresh: boolean;
 }
 
+/** Where a job stands in its lane, a job behind naming the head by its place in the lane, which is what a person reads. */
+export type Station = Head | { kind: "behind"; place: number; ahead: WaitReason };
+
 /** Where a job that waits stands: what the person or the agent that asked is told. */
 export interface Place {
   /** From 1, in the order its lane serves. */
@@ -40,7 +44,7 @@ export interface Place {
   /** GB it needs. */
   cost: number;
   /** Where it stands in its lane: the first job `serve` leaves in it, or behind that one. */
-  standing: Standing;
+  standing: Station;
 }
 
 export interface Waiting {
@@ -188,12 +192,16 @@ function askForTurn(
   // Its row was read as waiting by this very transaction, so this is a guard and not an event.
   if (!standing || !mine) return { outcome: "unanswered", reason: VANISHED };
   const order = inOrder(inLane(waiting, mine.lane)).map((job) => job.id);
+  const placeOf = (job: number) => order.indexOf(job) + 1;
   const reason = describe({
-    place: order.indexOf(id) + 1,
+    place: placeOf(id),
     of: order.length,
     lane: mine.lane,
     cost: mine.cost,
-    standing,
+    standing:
+      standing.kind === "head"
+        ? standing
+        : { kind: "behind", place: placeOf(standing.head), ahead: standing.ahead },
   });
   return { outcome: "queued", id, reason };
 }

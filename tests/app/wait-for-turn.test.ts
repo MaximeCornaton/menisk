@@ -150,12 +150,16 @@ describe("a job that arrives behind others that have not asked yet", () => {
     ]);
   });
 
-  test("waits behind the first of its lane, and says the reason of that one, not as its own", async () => {
-    // 4 GB starts, 11 GB needs more than the lane of 10 GB holds and waits for it to be empty, and it is third.
+  test("waits behind the head of its lane, which it names by its place, and says the reason of that head, not as its own", async () => {
+    // 4 GB starts (place 1), 11 GB needs more than the lane of 10 GB holds and waits for it to be empty (place 2, the head), and it is third.
     const { turn, said } = await arriveBehind([4, 11], 3);
     expect(turn).toEqual({ outcome: "stopped" });
     expect(said).toMatchObject([
-      { place: 3, of: 3, standing: { kind: "behind", ahead: { why: "alone", big: "itself" } } },
+      {
+        place: 3,
+        of: 3,
+        standing: { kind: "behind", place: 2, ahead: { why: "alone", big: "itself" } },
+      },
     ]);
   });
 

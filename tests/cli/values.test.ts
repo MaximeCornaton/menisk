@@ -61,14 +61,18 @@ describe("the line an agent reads while its command waits", () => {
       ", a job in this lane needs more than it holds: this one waits for it to end",
     );
     expect(say({ why: "at once", jobs: 3 })).toContain(", 3 jobs already run at once in this lane");
-    expect(say({ why: "memory", gb: 2 })).toContain(", this lane lacks 2.0GB for the first one");
+    expect(say({ why: "memory", gb: 2 })).toContain(", this lane lacks 2.0GB for this job");
   });
 
   test("a job behind a larger one is not told that it needs more than its lane holds", () => {
-    const standing = { kind: "behind", ahead: { why: "alone", big: "itself" } } as const;
+    const standing = {
+      kind: "behind",
+      place: 1,
+      ahead: { why: "alone", big: "itself" },
+    } as const;
     const line = waitLine({ place: 2, of: 2, lane: "large", cost: 4, standing });
     expect(line).toBe(
-      "waiting, place 2 of 2 in the large jobs, needs about 4.0GB, behind the first of its lane: that job needs more than the lane holds and waits for it to be empty",
+      "waiting, place 2 of 2 in the large jobs, needs about 4.0GB, behind place 1, which does not fit: that job needs more than the lane holds and waits for it to be empty",
     );
   });
 });

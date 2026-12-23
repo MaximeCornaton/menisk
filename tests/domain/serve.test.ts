@@ -107,7 +107,7 @@ describe("why a job waits", () => {
   test("only the first job a lane leaves is a head, the others of the lane are behind it", () => {
     const standings = standingsOf([job(2, 12), job(3, 4)], [job(1, 10)], "normal");
     expect([...headReasons([job(2, 12), job(3, 4)], [job(1, 10)], "normal").keys()]).toEqual([2]);
-    expect(standings.get(3)).toEqual({ kind: "behind", ahead: { why: "memory", gb: 2 } });
+    expect(standings.get(3)).toEqual({ kind: "behind", head: 2, ahead: { why: "memory", gb: 2 } });
   });
 
   test("a job that starts at the next turn has none", () => {
@@ -125,7 +125,7 @@ describe("why a job waits", () => {
     expect(standings).toEqual(
       new Map<number, Standing>([
         [3, { kind: "head", reason: { why: "memory", gb: 2 } }],
-        [4, { kind: "behind", ahead: { why: "memory", gb: 2 } }],
+        [4, { kind: "behind", head: 3, ahead: { why: "memory", gb: 2 } }],
       ]),
     );
   });
@@ -141,7 +141,7 @@ describe("why a job waits", () => {
     expect(standings).toEqual(
       new Map<number, Standing>([
         [2, { kind: "head", reason: { why: "out of memory" } }],
-        [3, { kind: "behind", ahead: { why: "out of memory" } }],
+        [3, { kind: "behind", head: 2, ahead: { why: "out of memory" } }],
       ]),
     );
   });
@@ -156,11 +156,11 @@ describe("why a job waits", () => {
     expect(standings).toEqual(
       new Map<number, Standing>([
         [2, { kind: "head", reason: large }],
-        [3, { kind: "behind", ahead: large }],
-        [4, { kind: "behind", ahead: large }],
+        [3, { kind: "behind", head: 2, ahead: large }],
+        [4, { kind: "behind", head: 2, ahead: large }],
         [10, { kind: "head", reason: small }],
-        [11, { kind: "behind", ahead: small }],
-        [12, { kind: "behind", ahead: small }],
+        [11, { kind: "behind", head: 10, ahead: small }],
+        [12, { kind: "behind", head: 10, ahead: small }],
       ]),
     );
   });
@@ -236,7 +236,7 @@ function reference(waiting: WaitingJob[], running: Job[], { capacity, pressure }
 /**
  * Who starts, who heads a lane and who is behind a head are three disjoint sets that cover the waiting jobs. The
  * heads are the jobs the rules as they were refused first, one for a lane at most. Each job behind is in the lane of
- * its head, after it in the order of the lane, and carries the reason of that head.
+ * its head, after it in the order of the lane, and names that head and carries its reason.
  */
 function expectPartition(
   waiting: WaitingJob[],
@@ -267,6 +267,7 @@ function expectPartition(
     const ahead = standings.get(head);
     if (ahead?.kind !== "head") throw new Error(`job ${head} heads its lane and is not a head`);
     expect(order.indexOf(head)).toBeLessThan(order.indexOf(id));
+    expect(standing.head).toBe(head);
     expect(standing.ahead).toEqual(ahead.reason);
   }
 }
