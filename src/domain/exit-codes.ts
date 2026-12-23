@@ -19,7 +19,7 @@ export const EXIT_CODES = {
 } as const;
 
 /**
- * What `menisk __guard` says of itself: the status of its command is passed through, and these are the ends of its
+ * What the guard of a container says of itself: the status of its command is passed through, and these are the ends of its
  * own. Its protocol is the wrapper's, not a shell's: only the first two are a failure of the guard.
  */
 export const GUARD_EXIT_CODES = {
