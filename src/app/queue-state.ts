@@ -14,9 +14,8 @@ export interface QueueState {
 export function expectedOf(store: QueueReads, job: StoredJob | NewJob, capacity: Capacity) {
   const { cost } = estimate(
     store.past(job.task),
-    job.defaultCost,
-    job.givenCost,
-    describesNothing(job),
+    job.givenCost ?? job.defaultCost,
+    job.givenCost === null && describesNothing(job),
   );
   return { cost, lane: laneOf(cost, capacity) };
 }

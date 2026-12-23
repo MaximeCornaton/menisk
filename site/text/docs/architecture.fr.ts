@@ -164,7 +164,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Tant qu’on ne sait pas",
-                  text: "Tant que 3 exécutions n’ont pas réussi, elles peuvent relever ce que dit la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Un travail arrêté sur demande n’est pas compté.",
+                  text: "Tant que 3 exécutions n’ont pas réussi, elles peuvent relever ce que dit la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Un coût donné par `--cost` remplace seulement la règle : une supposition ne cache jamais une mesure. Un travail arrêté sur demande n’est pas compté.",
                 },
                 {
                   term: "Les commandes du même genre",

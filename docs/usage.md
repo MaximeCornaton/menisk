@@ -90,7 +90,7 @@ When you need to, `menisk run` takes these options:
 
 | Option            | What it does                                                         |
 | ----------------- | -------------------------------------------------------------------- |
-| `--cost GB`       | Sets the memory this command needs, in GB.                           |
+| `--cost GB`       | Says the memory it needs, in GB, until its own runs have shown it.   |
 | `--timeout MIN`   | Sets its time limit, in minutes the machine is awake.                |
 | `--priority`      | Serves it first inside its lane.                                     |
 | `--allow-refused` | Runs a command that one of your rules refuses with `unless-allowed`. |

@@ -161,7 +161,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Until it is known",
-                  text: "Until 3 runs passed, they may raise what the rule says and never lower it: a run that fails early needed little. A job stopped on request is not counted.",
+                  text: "Until 3 runs passed, they may raise what the rule says and never lower it: a run that fails early needed little. A cost given by `--cost` only stands in for the rule: a guess never hides a measure. A job stopped on request is not counted.",
                 },
                 {
                   term: "Commands like it",

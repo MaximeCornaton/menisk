@@ -35,7 +35,6 @@ const REFUSALS = {
 
 /** Where an estimate comes from, said after its size: every source has its words. */
 const SOURCES: Record<Estimate["from"], string> = {
-  given: ", as asked",
   measured: ", the highest of its last runs here",
   alike: ", measured on commands like it",
   default: ", from its rule: not measured enough yet",

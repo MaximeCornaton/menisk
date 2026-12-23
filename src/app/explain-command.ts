@@ -24,7 +24,7 @@ export async function explainCommand(
   capacity: Capacity,
 ): Promise<Explanation> {
   const { rule, task, location, checks } = await knownCommand(command, path, rules);
-  const expected = estimate(pastOf(task), rule.cost, null, describesNothing(rule));
+  const expected = estimate(pastOf(task), rule.cost, describesNothing(rule));
   return {
     rule,
     location,

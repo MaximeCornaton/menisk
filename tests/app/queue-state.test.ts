@@ -56,3 +56,33 @@ test("a waiting job a rule describes keeps the cost of its rule", () => {
   });
   store.close();
 });
+
+const HEAVY = 9;
+const TOLD_SMALL = 0.8;
+
+test("a cost the caller gives stands in for the rule, and for what commands like it needed", () => {
+  const store = taught();
+  for (const job of [jobOf({ givenCost: HEAVY }), jobOf({ givenCost: HEAVY, class: "tool" })]) {
+    expect(inAct(store, () => expectedOf(store, job, CAPACITY))).toEqual({
+      cost: HEAVY,
+      lane: "large",
+    });
+  }
+  store.close();
+});
+
+test("a cost the caller gives never hides what the command was measured to need", () => {
+  const store = taught();
+  const { task } = jobOf({});
+  const expected = (givenCost: number) =>
+    inAct(store, () => expectedOf(store, jobOf({ givenCost }), CAPACITY));
+  // One run is enough to raise it, three passes to lower it.
+  inAct(store, () => store.saveRun(task, { peak: HEAVY, passed: false }));
+  expect(expected(TOLD_SMALL)).toEqual({ cost: HEAVY, lane: "large" });
+  expect(expected(HEAVY + 1).cost).toBe(HEAVY + 1);
+  inAct(store, () => {
+    for (let run = 0; run < 3; run++) store.saveRun(task, { peak: HEAVY, passed: true });
+  });
+  expect(expected(HEAVY + 1)).toEqual({ cost: HEAVY, lane: "large" });
+  store.close();
+});

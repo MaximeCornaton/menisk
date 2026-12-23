@@ -63,7 +63,8 @@ A command goes through six steps. The rest of this section is the detail of each
   are the exception, they pass as long as they come.
 - A job is expected to need the highest peak of the last 10 runs of the same command, word by word, in the
   same folder of the same repository (its worktrees share their history). Until 3 of them passed, they may
-  raise what its rule says and never lower it: a run that fails early needed little. Taking one pass of a
+  raise what its rule says and never lower it: a run that fails early needed little. A cost the caller gives
+  (`--cost`) only stands in for the rule: it is a guess, and a guess never hides a measure. Taking one pass of a
   light command as enough was replayed on 17 Dec 2026 and does not pay: 2% less total wait at 16 GB, three times more runs above their estimate. A job
   stopped on request is not counted. A command of Menisk itself (`menisk status`, not `menisk run`) has a
   rule of its own, light, and never waits behind real work because the hook does not know `menisk` as a heavy

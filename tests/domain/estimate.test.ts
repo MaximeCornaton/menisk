@@ -11,58 +11,53 @@ const alike = (...runs: Run[]): Past => ({ own: [], alike: runs });
 const NOTHING = own();
 
 test("a command never measured costs what its rule says", () => {
-  expect(estimate(NOTHING, 4, null, DESCRIBED)).toEqual({ cost: 4, from: "default" });
+  expect(estimate(NOTHING, 4, DESCRIBED)).toEqual({ cost: 4, from: "default" });
 });
 
 test("after three passes, the highest peak, above or below the rule", () => {
-  expect(estimate(own(passed(1.5), passed(2.5), passed(2)), 4, null, DESCRIBED)).toEqual({
+  expect(estimate(own(passed(1.5), passed(2.5), passed(2)), 4, DESCRIBED)).toEqual({
     cost: 2.5,
     from: "measured",
   });
-  expect(estimate(own(passed(1), passed(6), passed(1)), 4, null, DESCRIBED).cost).toBe(6);
+  expect(estimate(own(passed(1), passed(6), passed(1)), 4, DESCRIBED).cost).toBe(6);
 });
 
 test("runs that failed early do not make a command look small", () => {
   const runs = own(failed(0.1), failed(0.1), failed(0.1), passed(0.2));
-  expect(estimate(runs, 9, null, DESCRIBED)).toEqual({ cost: 9, from: "default" });
+  expect(estimate(runs, 9, DESCRIBED)).toEqual({ cost: 9, from: "default" });
 });
 
 test("one run is enough to raise an estimate, even a failed one", () => {
-  expect(estimate(own(failed(6)), 4, null, DESCRIBED)).toEqual({ cost: 6, from: "measured" });
+  expect(estimate(own(failed(6)), 4, DESCRIBED)).toEqual({ cost: 6, from: "measured" });
   const runs = own(passed(1), passed(1), passed(1), failed(7));
-  expect(estimate(runs, 4, null, DESCRIBED).cost).toBe(7);
-});
-
-test("what the caller says wins", () => {
-  expect(estimate(own(passed(6)), 4, 2, DESCRIBED)).toEqual({ cost: 2, from: "given" });
-  expect(estimate(alike(passed(6)), 4, 2, UNKNOWN)).toEqual({ cost: 2, from: "given" });
+  expect(estimate(runs, 4, DESCRIBED).cost).toBe(7);
 });
 
 const LIGHT_KIND = alike(passed(0.1), passed(0.2), passed(0.1));
 
 test("a command no rule describes learns from commands like it, after three passes", () => {
-  expect(estimate(LIGHT_KIND, 4, null, UNKNOWN)).toEqual({ cost: 0.2, from: "alike" });
-  expect(estimate(alike(passed(0.1), passed(0.2), failed(0.1)), 4, null, UNKNOWN)).toEqual({
+  expect(estimate(LIGHT_KIND, 4, UNKNOWN)).toEqual({ cost: 0.2, from: "alike" });
+  expect(estimate(alike(passed(0.1), passed(0.2), failed(0.1)), 4, UNKNOWN)).toEqual({
     cost: 4,
     from: "default",
   });
 });
 
 test("a command a rule describes never learns from its kind: its rule is the price of the kind", () => {
-  expect(estimate(LIGHT_KIND, 4, null, DESCRIBED)).toEqual({ cost: 4, from: "default" });
+  expect(estimate(LIGHT_KIND, 4, DESCRIBED)).toEqual({ cost: 4, from: "default" });
 });
 
 test("a kind never prices a command below the highest of its own runs", () => {
   const past = { own: [failed(3)], alike: LIGHT_KIND.alike };
-  expect(estimate(past, 4, null, UNKNOWN)).toEqual({ cost: 3, from: "alike" });
+  expect(estimate(past, 4, UNKNOWN)).toEqual({ cost: 3, from: "alike" });
 });
 
 test("its own runs beat its kind once they are trusted", () => {
   const past = { own: [passed(1), passed(1), passed(1)], alike: [passed(6), passed(6), passed(6)] };
-  expect(estimate(past, 4, null, UNKNOWN)).toEqual({ cost: 1, from: "measured" });
+  expect(estimate(past, 4, UNKNOWN)).toEqual({ cost: 1, from: "measured" });
 });
 
 test("a heavy run of the kind raises the price of every command like it", () => {
   const heavy = alike(passed(0.1), passed(0.1), passed(5));
-  expect(estimate(heavy, 4, null, UNKNOWN)).toEqual({ cost: 5, from: "alike" });
+  expect(estimate(heavy, 4, UNKNOWN)).toEqual({ cost: 5, from: "alike" });
 });

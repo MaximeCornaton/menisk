@@ -20,7 +20,7 @@ export interface Past {
 export interface Estimate {
   /** Memory in GB. */
   cost: number;
-  from: "given" | "measured" | "alike" | "default";
+  from: "measured" | "alike" | "default";
 }
 
 interface Summary {
@@ -37,21 +37,16 @@ function summary(runs: readonly Run[]): Summary {
 
 /**
  * The memory a job will need: the highest peak of the last runs of the same command in the same place.
- * Until enough of them passed, they may raise what its rule says and never lower it. A command no rule
- * describes (`unknown`) has no rule to lean on: its kind decides, never below its own runs.
+ * Until enough of them passed, they may raise `start` and never lower it. `start` is what is said of the command,
+ * by its rule or by the caller (`--cost`): a word to begin with, which never hides a measure. A command nothing
+ * is said of (`unknown`) has nothing to lean on: its kind decides, never below its own runs.
  */
-export function estimate(
-  past: Past,
-  fallback: number,
-  given: number | null,
-  unknown: boolean,
-): Estimate {
-  if (given !== null) return { cost: given, from: "given" };
+export function estimate(past: Past, start: number, unknown: boolean): Estimate {
   const own = summary(past.own);
   if (own.trusted) return { cost: own.highest, from: "measured" };
   const alike = summary(past.alike);
   if (unknown && alike.trusted)
     return { cost: Math.max(own.highest, alike.highest), from: "alike" };
-  if (own.highest > fallback) return { cost: own.highest, from: "measured" };
-  return { cost: fallback, from: "default" };
+  if (own.highest > start) return { cost: own.highest, from: "measured" };
+  return { cost: start, from: "default" };
 }
