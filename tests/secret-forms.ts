@@ -51,6 +51,20 @@ export const HIDDEN_FORMS: readonly HiddenForm[] = [
     ["env", "--split-string=name=fake-abc npx tsc"],
     "env --split-string=name=#d1 npx tsc",
   ),
+  row(
+    "after --split-string",
+    ["env", "--split-string", "name=fake-abc npx tsc"],
+    "env --split-string name=#d1 npx tsc",
+  ),
+  // Only `env` splits a text: the -S of another program is a word like any other, and its value ends with it.
+  row(
+    "after the -S of another program",
+    ["tool", "-S", "token=fake-a fake-b", "env"],
+    "tool -S token=#d1 env",
+  ),
+  row("an escaped space", ["sh", "-c", "TOKEN=fake\\ fake-b x"], "sh -c TOKEN=#d1 x"),
+  // After a space, a value is one word of a shell, even where the option starts its word.
+  row("after a space inside one word", ["x", "--token fake-abc tail"], "x --token #d1 tail"),
   row("a few in env -S", ["env", "-S", "a=fake-a b=fake-b npx tsc"], "env -S a=#d1 b=#d2 npx tsc"),
   row("twice in one word", ["sh", "-c", "A=fake A=fake x"], "sh -c A=#d1 A=#d1 x"),
   // Options.

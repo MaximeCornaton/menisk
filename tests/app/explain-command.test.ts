@@ -66,3 +66,21 @@ test("a command a rule describes keeps the price of its rule", async () => {
   );
   expect([explained.estimate, explained.lane]).toEqual([{ cost: 4, from: "default" }, "large"]);
 });
+
+// The hidden line names a command and decides nothing of it.
+test("a rule reads the line as written, and the past is asked by the hidden task", async () => {
+  const asked: string[] = [];
+  const explained = await explainCommand(
+    lineOf(["big", "--token", "fake-deploy"]),
+    "/",
+    [{ ...SAYS_BIG, match: /^big --token fake-deploy$/ }],
+    (task) => {
+      asked.push(task);
+      return NOTHING;
+    },
+    MACHINE,
+    FAKE_DIGEST,
+  );
+  expect(explained.rule.class).toBe("big");
+  expect(asked.join()).not.toContain("fake-deploy");
+});

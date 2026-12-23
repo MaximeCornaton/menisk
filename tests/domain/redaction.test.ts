@@ -106,6 +106,7 @@ describe("what is hidden of a command line", () => {
     ["an empty value has nothing to hide", ["TOKEN=", "npx", "tsc"]],
     ["an option given an empty word", ["tool", "--token", ""]],
     ["an address with no user", ["curl", "https://host/path?a=b@c"]],
+    ["a word in capitals and a colon", ["git", "commit", "-m", "TODO: tidy"]],
     ["a short option", ["mysql", "-p", "fake-abc"]],
     ["a script named after a secret", ["npm", "run", "auth:test"]],
     ["a script of tokens", ["pnpm", "tokens:build", "secret:scan"]],
