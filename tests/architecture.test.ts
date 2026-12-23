@@ -24,10 +24,11 @@ interface Import {
 
 // Every spelling of a specifier is read here and nowhere else: static, re-export, bare and dynamic forms, both quote
 // styles. The spelling of its ending (`.ts`) is closed by Biome's `useImportExtensions`, and tsc refuses a file that
-// does not exist, so a specifier read here always names the file it resolves to. A comment that holds the words counts.
+// does not exist, so a specifier read here always names the file it resolves to. The static and bare forms start a line
+// (Biome writes them at column 0), so a comment that holds the words hides no import; a dynamic import is read wherever it is.
 const IMPORT_FORMS = [
-  { form: "static", pattern: /\b(import|export)\b([^"';()]*?)\bfrom\s*(["'])([^"']+)\3/g },
-  { form: "bare", pattern: /\b(import)()\s*(["'])([^"']+)\3/g },
+  { form: "static", pattern: /^(import|export)\b([^"';()]*?)\bfrom\s*(["'])([^"']+)\3/gm },
+  { form: "bare", pattern: /^(import)()\s*(["'])([^"']+)\3/gm },
   { form: "dynamic", pattern: /\b(import)()\s*\(\s*(["'])([^"']+)\3/g },
 ] as const;
 
@@ -219,8 +220,13 @@ describe("architecture", () => {
     expect(
       source.match(/\bBun\s*\[|\bBun\.\$|\bnew Function\b|\beval\(|\brequire\(/)?.[0],
     ).toBeUndefined();
-    // A path that is not written in the code is a file the guard cannot follow.
-    expect(source.match(/\bimport\(\s*(?!")/)?.[0]).toBeUndefined();
+  });
+
+  // A path that is not written in the code is a file the guard cannot follow: every `import(` is one `importsOf` reads.
+  test.each(files)("$name writes the path of every dynamic import", ({ name, source }) => {
+    expect((source.match(/\bimport\(/g) ?? []).length).toBe(
+      importsOf(name).filter(({ form }) => form === "dynamic").length,
+    );
   });
 
   // The files of a job are read in one place: `contentReader`, which every caller is given as a port. No turn can
@@ -484,7 +490,11 @@ describe("architecture", () => {
       const own = new Set(["adapters/queue-store.ts", "adapters/database.ts", "cli/past-runs.ts"]);
       const opening = files
         .filter(({ name }) => reached(entry).has(name) && !own.has(name))
-        .filter(({ source }) => /\bQueueStore\b|\bopenDatabase\b|bun:sqlite/.test(source))
+        .filter(
+          ({ name, source }) =>
+            /\bQueueStore\b|\bopenDatabase\b/.test(source) ||
+            importsOf(name).some(({ specifier }) => specifier === "bun:sqlite"),
+        )
         .map(({ name }) => name);
       expect(opening).toEqual([]);
       const taken = importsOf("cli/past-runs.ts").filter(
