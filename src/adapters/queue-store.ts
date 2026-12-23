@@ -1,4 +1,4 @@
-import type { Attempt } from "../domain/acts.ts";
+import { type Attempt, LockBusy } from "../domain/acts.ts";
 import { lasted, type Reading, type Span } from "../domain/awake.ts";
 import type { Container } from "../domain/container.ts";
 import { type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
@@ -13,7 +13,6 @@ import {
   type Connections,
   FileGone,
   type Handle,
-  LockBusy,
   type Schema,
 } from "./connections.ts";
 import { lostQueue } from "./database.ts";

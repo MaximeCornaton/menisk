@@ -1,7 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { Busy } from "../../src/adapters/no-answer.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Place } from "../../src/adapters/connections.ts";
 import { blocking, whileBusy } from "../../src/app/while-busy.ts";
-import { ACT_WAITS, type ActTable, type Attempt, TRY_WAIT } from "../../src/domain/acts.ts";
+import {
+  ACT_WAITS,
+  type ActTable,
+  type Attempt,
+  LockBusy,
+  TRY_WAIT,
+} from "../../src/domain/acts.ts";
 import { DAY } from "../../src/domain/day.ts";
 import {
   dayOf,
@@ -34,7 +43,7 @@ function harness(table: ActTable = TABLE) {
   const busy = (attempt: Attempt) =>
     attempt.acquire(() => {
       clock.run(attempt.wait);
-      throw new Busy("busy");
+      throw new LockBusy("busy");
     });
   return { clock, acts, served, busy, ...written };
 }
@@ -42,8 +51,15 @@ function harness(table: ActTable = TABLE) {
 const only = (lines: HistogramLine[]) =>
   lines.map(({ act, served, gaveUp }) => ({ act, served, gaveUp }));
 
+/** A database of one table, made where it lies. */
+const PLACE: Place = {
+  mode: "write",
+  create: true,
+  schema: { create: "create table if not exists one (id integer)", steps: [] },
+};
+
 describe("what an act counts", () => {
-  test("a busy swallowed after a served write still counts as given up", async () => {
+  test("a refusal swallowed after a served write still counts as given up", async () => {
     const { acts, served, busy, lines } = harness();
     await acts.run("end", async (act) => {
       await whileBusy(act, served(3));
@@ -55,14 +71,14 @@ describe("what an act counts", () => {
 
   test("a blocking act that gave up counts it, though its flow threw", () => {
     const { acts, busy, lines } = harness();
-    expect(() => acts.run("status", (act) => blocking(act, busy))).toThrow(Busy);
+    expect(() => acts.run("status", (act) => blocking(act, busy))).toThrow(LockBusy);
     acts.flush();
     expect(only(lines())).toEqual([{ act: "status", served: {}, gaveUp: 1 }]);
   });
 
   test("an asynchronous flow that fails is counted, and its error is the caller's", async () => {
     const { acts, busy, lines } = harness();
-    await expect(acts.run("end", (act) => whileBusy(act, busy))).rejects.toThrow(Busy);
+    await expect(acts.run("end", (act) => whileBusy(act, busy))).rejects.toThrow(LockBusy);
     acts.flush();
     expect(only(lines())).toEqual([{ act: "end", served: {}, gaveUp: 1 }]);
   });
@@ -87,6 +103,31 @@ describe("what an act counts", () => {
     ).toThrow("no queue");
     acts.flush();
     expect(writes).toEqual([]);
+  });
+
+  test("an act that took its lock and whose work then failed was served", () => {
+    const { acts, served, lines } = harness();
+    expect(() =>
+      acts.run("status", (act) =>
+        blocking(act, (attempt) => {
+          served(3)(attempt);
+          throw new Error("of the work");
+        }),
+      ),
+    ).toThrow("of the work");
+    acts.flush();
+    expect(only(lines())).toEqual([{ act: "status", served: { 5: 1 }, gaveUp: 0 }]);
+  });
+
+  test("the empty queue in memory has no lock: nothing is charged and the act is not counted", () => {
+    const { acts, writes } = harness();
+    const connection = simulatedProcess().open(":memory:", PLACE);
+    const waited = acts.run("status", (act) => {
+      blocking(act, (attempt) => connection.act(attempt, () => undefined));
+      return act.waited();
+    });
+    acts.flush();
+    expect({ waited, writes }).toEqual({ waited: 0, writes: [] });
   });
 
   test("every act is counted, a 3 ms one too, and the hook never", () => {
@@ -116,6 +157,15 @@ describe("what an act counts", () => {
 });
 
 describe("when it is written", () => {
+  test("a calendar that jumps does not make it write: FLUSH_EVERY is time of the machine", () => {
+    const { acts, clock, served, writes } = harness();
+    const poll = () => acts.run("runPoll", (act) => blocking(act, served(0)));
+    poll();
+    clock.setCalendar(2 * FLUSH_EVERY);
+    poll();
+    expect(writes).toEqual([]);
+  });
+
   test("nothing is called for nothing", () => {
     const { acts, writes } = harness();
     acts.flush();
@@ -199,11 +249,8 @@ describe("the record never changes an act", () => {
 
   test("is never written while a transaction of an act is open", () => {
     const clock = testClock();
-    const connection = simulatedProcess().open(":memory:", {
-      mode: "write",
-      create: false,
-      schema: { create: "create table if not exists one (id integer)", steps: [] },
-    });
+    const folder = mkdtempSync(join(tmpdir(), "menisk-open-"));
+    const connection = simulatedProcess().open(join(folder, "one.db"), PLACE);
     const open: boolean[] = [];
     const acts = testActs({
       clock,
@@ -229,6 +276,8 @@ describe("the record never changes an act", () => {
     poll();
     clock.run(FLUSH_EVERY);
     poll();
+    connection.close();
+    rmSync(folder, { recursive: true });
     expect(open).toEqual([false]);
   });
 });

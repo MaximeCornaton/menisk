@@ -2,10 +2,9 @@ import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LockBusy } from "../../src/adapters/connections.ts";
 import { UsageStore } from "../../src/adapters/usage-store.ts";
 import { blocking } from "../../src/app/while-busy.ts";
-import { ACT_WAITS, type ActTable } from "../../src/domain/acts.ts";
+import { ACT_WAITS, type ActTable, LockBusy } from "../../src/domain/acts.ts";
 import { inUsageAct, simulatedProcess, testActs } from "../support.ts";
 import { holdLock } from "./holder.ts";
 

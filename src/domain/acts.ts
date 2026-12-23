@@ -1,4 +1,5 @@
 import { elapsedHere, type Reading } from "./awake.ts";
+import { quietly } from "./quietly.ts";
 import {
   dayOf,
   FLUSH_EVERY,
@@ -15,7 +16,7 @@ import {
  */
 export type Executor = "blocking" | "yielding";
 
-/** What an executor tells of one call, once: the work was done, or the last try found the queue busy. */
+/** How an act ended, for its record: it took a lock, or a refused one spent what was left of its budget. */
 export type Outcome = "served" | "gave-up";
 
 interface Row {
@@ -64,7 +65,7 @@ export const ACT_WAITS = {
   hook: {
     executor: "blocking",
     wait: 50,
-    recorded: { not: "a design value, not tuned from measures, run 100 000 times a day" },
+    recorded: { not: "a design value, not tuned from measures" },
   },
   /** `menisk history`, which a person asks once. */
   history: { executor: "blocking", wait: 5_000, recorded: true },
@@ -85,14 +86,23 @@ export type RecordedName = {
 
 /**
  * The acts a process made for the act `N` may run: those the table records when it records `N`, those it does not
- * otherwise. A process that keeps no record cannot be given an act whose count it would lose.
+ * otherwise. A process that keeps no record cannot be given an act whose count it would lose. `N` is taken whole: a
+ * union of both kinds says neither, and gives no act at all.
  */
-export type RecordedLike<N extends ActName> = N extends RecordedName
+export type RecordedLike<N extends ActName> = [N] extends [RecordedName]
   ? RecordedName
-  : Exclude<ActName, RecordedName>;
+  : [N] extends [Exclude<ActName, RecordedName>]
+    ? Exclude<ActName, RecordedName>
+    : never;
 
 /** The table an `Acts` is built from: the one of the program, or a test's own. */
 export type ActTable = Record<ActName, Row>;
+
+/**
+ * Another process holds the lock for longer than the attempt allows: the one failure of `Attempt.acquire` that is
+ * worth another try, and the one that makes an act give up.
+ */
+export class LockBusy extends Error {}
 
 /** The one reading of time of an act: the real clock in the program, a test's own in a test. */
 export interface ActClock {
@@ -110,15 +120,15 @@ export interface Attempt {
   /**
    * Takes the lock and charges its time to the act. A lock that fails is charged at least the wait it was granted:
    * SQLite answers busy at once when waiting could not help (a deadlock), and a busy that cost nothing would keep a
-   * yielding act trying for ever.
+   * yielding act trying for ever. `lock` throws `LockBusy` when the lock was held for longer than `wait` allows.
    */
   acquire(lock: () => void): void;
 }
 
 /**
  * A short flow of statements with one meaning (the end of a run, a poll, a look), started once by `Acts.run` and
- * passed to every call of that flow: it owns the budget of the whole flow. Value object with state: what it has
- * waited, and what its executors told.
+ * passed to every call of that flow: it owns the budget of the whole flow, and its outcome, from what its attempts
+ * saw of the lock. Value object with state.
  */
 export class Act {
   readonly name: ActName;
@@ -127,7 +137,10 @@ export class Act {
   readonly budget: number;
   readonly #clock: ActClock;
   #waited = 0;
-  readonly #reports: Outcome[] = [];
+  #taken = false;
+  /** Whether the lock of the last attempt was refused: false for one that took it, failed otherwise or asked for none. */
+  #refused = false;
+  #gaveUp = false;
 
   constructor(name: ActName, { executor, wait }: Row, clock: ActClock) {
     this.name = name;
@@ -158,17 +171,19 @@ export class Act {
     return this.#attemptOf(Math.min(TRY_WAIT, this.remaining()));
   }
 
-  /** What an executor says of its call, once. */
-  report(outcome: Outcome): void {
-    this.#reports.push(outcome);
+  /** Whether another try is worth making: the last one was refused its lock and budget is left. */
+  triesAgain(): boolean {
+    return this.#refused && this.remaining() > 0;
   }
 
-  /** What the executors said, one outcome for each call, in order. */
-  reported(): readonly Outcome[] {
-    return this.#reports;
+  /** A give-up outweighs what was served before or after it; an act that met no lock has no outcome. */
+  outcome(): Outcome | undefined {
+    if (this.#gaveUp) return "gave-up";
+    return this.#taken ? "served" : undefined;
   }
 
   #attemptOf(wait: number): Attempt {
+    this.#refused = false;
     return {
       wait,
       acquire: (lock) => {
@@ -178,36 +193,26 @@ export class Act {
           lock();
         } catch (error) {
           this.#waited += Math.max(measured(), wait);
+          this.#refused = error instanceof LockBusy;
+          this.#gaveUp ||= this.#refused && this.remaining() === 0;
           throw error;
         }
         this.#waited += measured();
+        this.#taken = true;
+        this.#refused = false;
       },
     };
-  }
-}
-
-/** How an act ended for its record: a busy it could not wait out outweighs what was served; no call, no outcome. */
-export function outcomeOf(reports: readonly Outcome[]): Outcome | undefined {
-  return reports.includes("gave-up") ? "gave-up" : reports[0];
-}
-
-/**
- * The one catch of the record: a failure of the clock, of the counting or of the file never replaces the result or
- * the error of an act.
- */
-function quietly(step: () => void): void {
-  try {
-    step();
-  } catch {
-    // The record is never worth more than the act it counts.
   }
 }
 
 /**
  * The Factory of acts: built from the table, a clock and the record of waits, it is the one entry point of an act, and
  * nothing else makes one. It counts every recorded act as it ends and says nothing to a person.
+ *
+ * `in`: the acts it may run are only ever taken from its caller, so that an `Acts` for some never passes for an
+ * `Acts` for more, whatever the bivariance of its methods would let through.
  */
-export class Acts<N extends ActName = ActName> {
+export class Acts<in N extends ActName> {
   readonly #table: ActTable;
   readonly #clock: ActClock;
   readonly #record: WaitRecord;
@@ -249,7 +254,7 @@ export class Acts<N extends ActName = ActName> {
   /** The one end of an act: counted in memory, written when the last write is `FLUSH_EVERY` old. */
   #close(act: Act): void {
     quietly(() => {
-      const outcome = outcomeOf(act.reported());
+      const outcome = act.outcome();
       if (!isRecorded(this.#table[act.name]) || outcome === undefined) return;
       const now = this.#clock.now();
       this.#lastWrite ??= now;

@@ -94,6 +94,11 @@ describe.each(ENDING_SIGNALS.map((signal) => [signal]))("a menisk run stopped by
   });
 });
 
+test("on a machine with no queue, history meets no lock and creates no record", async () => {
+  expect((await machine.result(machine.menisk("history"))).code).toBe(0);
+  expect([existsSync(queueFile()), existsSync(recordFolder())]).toEqual([false, false]);
+});
+
 describe("what keeps no record", () => {
   /** Says, in the log, that a program loaded the adapter of the record. */
   const seeing = () => {

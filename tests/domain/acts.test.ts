@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import type { processActs } from "../../src/cli/process-acts.ts";
 import {
   ACT_WAITS,
+  type ActName,
   type Acts,
-  outcomeOf,
+  LockBusy,
   type RecordedLike,
   type RecordedName,
   TRY_WAIT,
@@ -53,19 +55,28 @@ describe("the table of waits", () => {
     ]);
   });
 
-  // Checked by the type checker: the two constants are wrong as written if the types let a wrong pair through.
+  // Checked by the type checker: each constant is wrong as written if the types let a wrong pair through.
   test("acts made for one that is not recorded cannot go where recorded acts run", () => {
-    const given: Acts<RecordedLike<"hook">> extends Acts<RecordedName> ? true : false = false;
+    type Passes<Given, Wanted> = Given extends Wanted ? true : false;
+    type MadeFor<N extends ActName> = Awaited<ReturnType<typeof processActs<N>>>;
     const runnable: "runPoll" extends RecordedLike<"explain"> ? true : false = false;
     const recorded: "live" extends RecordedLike<"status"> ? true : false = true;
-    expect([given, runnable, recorded]).toEqual([false, false, true]);
-  });
-
-  test("an act that gave up outweighs one served, and no call is no outcome", () => {
-    expect(outcomeOf(["served", "gave-up"])).toBe("gave-up");
-    expect(outcomeOf(["gave-up", "served"])).toBe("gave-up");
-    expect(outcomeOf(["served", "served"])).toBe("served");
-    expect(outcomeOf([])).toBeUndefined();
+    const given: Passes<MadeFor<"hook">, Acts<RecordedName>> = false;
+    // Widened first, it would pass for anything.
+    const widened: Passes<MadeFor<"hook">, Acts<ActName>> = false;
+    // One name or the other: of no kind, so it runs nothing.
+    const mixed: [RecordedLike<"hook" | "history">] extends [never] ? true : false = true;
+    const either: Passes<MadeFor<"hook" | "history">, Acts<RecordedName>> = false;
+    const narrowed: Passes<Acts<ActName>, Acts<RecordedName>> = true;
+    expect([runnable, recorded, given, widened, mixed, either, narrowed]).toEqual([
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      true,
+    ]);
   });
 
   // Unit A changes no wait: a change of this value is a decision with its own reason, never an accident.
@@ -163,11 +174,38 @@ describe("an act", () => {
     });
   });
 
-  test("the executors' reports are kept in order, one for each call", () => {
-    testActs().run("end", (act) => {
-      act.report("served");
-      act.report("gave-up");
-      expect(act.reported()).toEqual(["served", "gave-up"]);
+  const refused = () => {
+    throw new LockBusy("busy");
+  };
+
+  test("a lock refused with budget left is worth another try, and no give-up", () => {
+    testActs().run("start", (act) => {
+      expect(act.triesAgain()).toBe(false);
+      expect(() => act.nextTry().acquire(refused)).toThrow("busy");
+      expect([act.triesAgain(), act.outcome()]).toEqual([true, undefined]);
+      act.nextTry().acquire(() => undefined);
+      expect([act.triesAgain(), act.outcome()]).toEqual([false, "served"]);
+    });
+  });
+
+  test("a refusal that spends the budget is a give-up, whatever was served before or after it", () => {
+    testActs().run("track", (act) => {
+      act.nextTry().acquire(() => undefined);
+      expect(() => act.nextTry().acquire(refused)).toThrow("busy");
+      expect([act.triesAgain(), act.outcome()]).toEqual([false, "gave-up"]);
+      act.nextTry().acquire(() => undefined);
+      expect(act.outcome()).toBe("gave-up");
+    });
+  });
+
+  test("another failure of the lock spends the time and is no give-up", () => {
+    testActs().run("history", (act) => {
+      expect(() =>
+        act.attempt().acquire(() => {
+          throw new Error("unusable");
+        }),
+      ).toThrow("unusable");
+      expect([act.remaining(), act.triesAgain(), act.outcome()]).toEqual([0, false, undefined]);
     });
   });
 });

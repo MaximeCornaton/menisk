@@ -806,13 +806,21 @@ describe("the record of waits", () => {
     ).toEqual([]);
   });
 
-  // One way in: an executor says how an act went, `Acts` alone counts it and writes, and never at the cost of the
-  // work: what closes an act is quiet.
-  test("an act is reported, counted and written each in one place", () => {
-    expect(holding(/\.report\(/)).toEqual(["app/while-busy.ts"]);
+  // One way in: the act sees its own outcome, `Acts` alone counts it and writes, and never at the cost of the work.
+  test("an act is counted and written each in one place", () => {
     expect(holding(/\brecord\.add\(/)).toEqual(["domain/acts.ts"]);
-    expect(holding(/\bquietly\b/)).toEqual(["domain/acts.ts"]);
+    expect(holding(/\bfunction quietly\b/)).toEqual(["domain/quietly.ts"]);
     expect(holding(/process\.(?:on|once)\(\s*["']exit["'][^;]*\.flush\(/)).toEqual([PROGRAM]);
+  });
+
+  // What an act counts is what its attempts saw of the lock: no executor and no caller reads it off an error.
+  test("a refused lock is known by the act alone, and worded by its connection and its store", () => {
+    expect(holding(/instanceof LockBusy\b/)).toEqual([
+      "adapters/connections.ts",
+      "adapters/queue-store.ts",
+      "domain/acts.ts",
+    ]);
+    expect(holding(/instanceof\b/).filter((name) => name === "app/while-busy.ts")).toEqual([]);
   });
 
   // The hook runs before every command of every agent, and `explain` only reads: they load nothing of the record.

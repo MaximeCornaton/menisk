@@ -20,7 +20,6 @@ import {
   FileGone,
   failureOf,
   type Handle,
-  LockBusy,
   Nested,
   NoAct,
   type Place,
@@ -29,7 +28,7 @@ import {
 } from "../../src/adapters/connections.ts";
 import { fileIdOf } from "../../src/adapters/database.ts";
 import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
-import { ACT_WAITS } from "../../src/domain/acts.ts";
+import { ACT_WAITS, LockBusy } from "../../src/domain/acts.ts";
 import { attemptOf, simulatedProcess, sqliteError, testActs } from "../support.ts";
 import { holdLock } from "./holder.ts";
 

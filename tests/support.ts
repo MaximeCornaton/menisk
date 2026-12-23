@@ -303,7 +303,7 @@ export function testActs({
   table?: ActTable;
   clock?: ActClock;
   record?: WaitRecord;
-} = {}): Acts {
+} = {}): Acts<ActName> {
   return new Acts({ table, clock: at, record });
 }
 
