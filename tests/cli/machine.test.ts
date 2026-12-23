@@ -13,6 +13,16 @@ import {
   TestMachine,
 } from "./machine.ts";
 
+/** The message of a removal refused because the folder is in use. */
+const BUSY_MESSAGE = "EBUSY: resource busy or locked";
+
+/** What a stop rejected with, or `undefined` when it ended well: a rejection turned into a value to assert on. */
+const failureOf = (stop: Promise<void>): Promise<unknown> =>
+  stop.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+
 let machine: TestMachine;
 beforeEach(() => {
   machine = new TestMachine([]);
@@ -144,10 +154,7 @@ describe("the test machine", () => {
         },
       });
       // Caught, not matched: a removal that failed would be the `cause`, and its errno must show in the report.
-      const failure = await blind.stop().then(
-        () => undefined,
-        (error: unknown) => error,
-      );
+      const failure = await failureOf(blind.stop());
       expect(failure).toBeInstanceOf(NoAnswer);
       expect(failure instanceof Error && failure.cause).toBeUndefined();
       expect(existsSync(blind.home)).toBe(false);
@@ -155,7 +162,7 @@ describe("the test machine", () => {
 
     test("a failure that already has a cause is told with the failure of the removal, never overwritten", async () => {
       const earlier = new Error("earlier");
-      const busy = new Error("EBUSY: resource busy or locked");
+      const busy = new Error(BUSY_MESSAGE);
       const both = new TestMachine([], {
         system: {
           ...system,
@@ -168,10 +175,7 @@ describe("the test machine", () => {
         },
       });
       try {
-        const failure = await both.stop().then(
-          () => undefined,
-          (error: unknown) => error,
-        );
+        const failure = await failureOf(both.stop());
         expect(failure).toBeInstanceOf(AggregateError);
         const [first, second] = failure instanceof AggregateError ? failure.errors : [];
         expect(first).toBeInstanceOf(NoAnswer);
@@ -185,7 +189,7 @@ describe("the test machine", () => {
     test(
       "a home that cannot be removed does not hide a leak: the failure of the removal is its cause",
       async () => {
-        const busy = new Error("EBUSY: resource busy or locked");
+        const busy = new Error(BUSY_MESSAGE);
         const stuck = new TestMachine([], {
           removeHome() {
             throw busy;
@@ -193,10 +197,7 @@ describe("the test machine", () => {
         });
         const leader = await stuck.strandOne();
         try {
-          const failure = await stuck.stop().then(
-            () => undefined,
-            (error: unknown) => error,
-          );
+          const failure = await failureOf(stuck.stop());
           expect(failure).toBeInstanceOf(Error);
           expect(failure instanceof Error && failure.message).toMatch(/left behind/);
           expect(failure instanceof Error && failure.cause).toBe(busy);
@@ -209,7 +210,7 @@ describe("the test machine", () => {
     );
 
     test("a home that cannot be removed fails the stop by itself when nothing else failed", async () => {
-      const busy = new Error("EBUSY: resource busy or locked");
+      const busy = new Error(BUSY_MESSAGE);
       const stuck = new TestMachine([], {
         removeHome() {
           throw busy;

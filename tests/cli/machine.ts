@@ -419,7 +419,8 @@ export class TestMachine {
    * silently. The sessions that `abandonOne` made are forced with them, as the end of the machine. Then what still
    * works in the home after the bound (see `leftInHome`) is stopped and named, and fails the test: a command that
    * its wrapper left behind is in no root. What outlives a force fails the test too. The home is removed in any
-   * case, and its removal never hides the first failure: it becomes its `cause`.
+   * case, and its removal never hides the first failure: it becomes its `cause`, or, when the failure already
+   * carries one, the two are thrown together as an `AggregateError`, the failure first.
    */
   async stop(): Promise<void> {
     const started = this.#started.splice(0);
