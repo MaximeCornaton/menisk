@@ -161,8 +161,12 @@ describe("a command in a container", () => {
     process.kill(daemon, "SIGKILL");
   });
 
+  /** Takes more memory than any shell of these tests, then says so by its pid. */
+  const TAKES_MEMORY = `$x = "a" x 300_000_000; open F, ">>$ENV{LOG}"; print F "$$\\n"; close F; sleep 60`;
   // What a test runner does: a child that starts a session of its own while its parent is still there.
-  const CHILD = `perl -MPOSIX -e 'POSIX::setsid(); $x = "a" x 300_000_000; open F, ">>$ENV{LOG}"; print F "$$\\n"; close F; sleep 60' >/dev/null 2>&1 </dev/null &`;
+  const CHILD = `perl -MPOSIX -e 'POSIX::setsid(); ${TAKES_MEMORY}' >/dev/null 2>&1 </dev/null &`;
+  // What a daemon does. It is the job's own as long as its parent lives, so it takes its memory only after that.
+  const LEAVES = `perl -MPOSIX -e '$parent = $$; exit if fork; POSIX::setsid(); select(undef, undef, undef, 0.01) while getppid() == $parent; ${TAKES_MEMORY}' >/dev/null 2>&1 </dev/null`;
 
   test("counts a child that started a session of its own while its parent lives, and stops it at the limit", async () => {
     const holder = run("--cost", "1", "--timeout", "0.05", ...sh(`${CHILD} echo $! >> $LOG; wait`));
@@ -201,7 +205,8 @@ describe("a command in a container", () => {
   });
 
   test("lets a daemon that left by a double fork go, and does not count it", async () => {
-    const script = `(${CHILD}) ; sleep 1`;
+    // Measured several times once the daemon has its memory.
+    const script = `${LEAVES}; until [ -s "$LOG" ]; do sleep 0.05; done; sleep 1`;
     const { code } = await machine.result(run("--cost", "1", ...sh(script)));
     expect(code).toBe(0);
     const [daemon = 0] = await until(() => machine.logged().length >= 1 && logged());
