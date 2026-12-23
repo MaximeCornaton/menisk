@@ -702,9 +702,9 @@ describe("architecture", () => {
         .filter(({ source }) => pattern.test(source))
         .map(({ name }) => name)
         .sort();
-    expect(makers(/\bnew Acts\(/, files)).toEqual(["cli/process-acts.ts"]);
+    expect(makers(/\bnew Acts\b/, files)).toEqual(["cli/process-acts.ts"]);
     expect(makers(/\bnew Connections\(/, files)).toEqual(["cli/process-acts.ts"]);
-    expect(makers(/\bnew Acts\(/, testFiles)).toEqual(["support.ts"]);
+    expect(makers(/\bnew Acts\b/, testFiles)).toEqual(["support.ts"]);
     expect(makers(/\bnew Connections\(/, testFiles)).toEqual(["support.ts"]);
   });
 
