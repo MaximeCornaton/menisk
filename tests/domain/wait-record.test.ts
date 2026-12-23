@@ -10,9 +10,9 @@ import {
   encodeLine,
   expiredFiles,
   fileOf,
+  filesAsOf,
   type HistogramLine,
   isRecorded,
-  keptFiles,
   LARGEST_BOUND,
   mergedByBudget,
   NO_RECORD,
@@ -117,17 +117,13 @@ describe("the line", () => {
     );
   });
 
-  test("holds the five keys and no other, and only whole positive counts of bounds", () => {
+  test("holds the five keys and no other, and is written from them alone", () => {
     const five: Exactly = true;
     expect(five).toBe(true);
-    const wide = {
-      ...line({ served: {} }),
-      command: "secret",
-      stopped: 1,
-      served: { 1: 1, 2: 1.5, 5: Number.NaN, 10: 0, 3: 7, 20: -1 },
-    };
-    const text = encodeLine(wide);
-    expect(text).toBe('{"act":"runPoll","day":20809,"budget":10000,"served":{"1":1},"gaveUp":0}\n');
+    const wide = { ...line({ served: { 1: 1 } }), command: "secret", stopped: 1 };
+    expect(encodeLine(wide)).toBe(
+      '{"act":"runPoll","day":20809,"budget":10000,"served":{"1":1},"gaveUp":0}\n',
+    );
   });
 
   test.each([
@@ -158,28 +154,37 @@ describe("the line", () => {
 describe("the window", () => {
   const files = (...days: number[]) => days.map((day) => `${day}.start.jsonl`);
 
-  test("keeps the newest day present and the six before it, gaps included", () => {
-    expect(expiredFiles(files(93, 94, 97, 100), 100)).toEqual(files(93));
-    expect(expiredFiles(files(90, 94, 100), 101)).toEqual(files(90));
+  test("keeps the seven newest days that are there, however far apart", () => {
+    expect(expiredFiles(files(1, 10, 20, 30, 40, 50, 60, 70))).toEqual(files(1));
+    expect(expiredFiles(files(1, 10, 20, 30, 40, 50, 60))).toEqual([]);
   });
 
-  test("a clock set back keeps the week", () => {
-    expect(expiredFiles(files(94, 100), 96)).toEqual([]);
+  test("a day counts once, whatever its number of files", () => {
+    const two = [...files(1, 2, 3, 4), "4.end.jsonl", ...files(5, 6, 7)];
+    expect(expiredFiles(two)).toEqual([]);
   });
 
-  test("a file from a clock that ran ahead goes at once, one a little ahead stays", () => {
-    expect(expiredFiles(files(100, 190), 100)).toEqual(files(190));
-    expect(expiredFiles(files(100, 107), 100)).toEqual([]);
-    expect(expiredFiles(files(100, 108), 100)).toEqual(files(108));
+  const week = files(94, 95, 96, 97, 98, 99, 100);
+  test.each([
+    ["a clock 30 days ahead removes one day", 130, files(94)],
+    ["a clock 30 days behind removes what it wrote", 70, files(70)],
+    ["a clock 8 days behind removes what it wrote", 92, files(92)],
+    ["a process suspended since before the week removes what it writes late", 93, files(93)],
+  ])("%s", (_, written, expired) => {
+    expect(expiredFiles([...week, ...files(written)])).toEqual(expired);
   });
 
   test("a name that is no day file is never listed", () => {
-    expect(expiredFiles(["notes.txt", "5.jsonl", "x.start.jsonl"], 100)).toEqual([]);
-    expect(keptFiles(["notes.txt", ...files(100)], 100, 7)).toEqual(files(100));
+    expect(expiredFiles(["notes.txt", "5.jsonl", "x.start.jsonl"])).toEqual([]);
+    expect(filesAsOf(["notes.txt", ...files(100)], 100, 7).within).toEqual(files(100));
   });
 
-  test("a shorter window is the same rule", () => {
-    expect(keptFiles(files(95, 99, 100), 100, 2)).toEqual(files(99, 100));
+  test("a reader takes the calendar days that end today, and tells those dated after it", () => {
+    expect(filesAsOf(files(93, 94, 99, 100, 101), 100, 7)).toEqual({
+      within: files(94, 99, 100),
+      ahead: files(101),
+    });
+    expect(filesAsOf(files(95, 99, 100), 100, 2).within).toEqual(files(99, 100));
   });
 
   test("only the folders of an older version are outdated", () => {

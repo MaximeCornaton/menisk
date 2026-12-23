@@ -115,17 +115,11 @@ const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
 /**
- * The text of a line, built field by field from the bounds, so that nothing else a caller's object holds is ever
- * written.
+ * The text of a line, its fields picked, so that nothing else a caller's object holds is written. What they hold is
+ * checked by `decodeLine`, which reads what anyone may have written.
  */
 export function encodeLine({ act, day, budget, served, gaveUp }: HistogramLine): string {
-  const counts: Counts["served"] = {};
-  for (const bucket of BUCKETS) {
-    const count = served[bucket];
-    if (isCount(count) && count > 0) counts[bucket] = count;
-  }
-  const told = { act, day, budget, served: counts, gaveUp: isCount(gaveUp) ? gaveUp : 0 };
-  return `${JSON.stringify(told)}\n`;
+  return `${JSON.stringify({ act, day, budget, served, gaveUp })}\n`;
 }
 
 const isAct = (table: ActTable, name: string): name is ActName => Object.hasOwn(table, name);
@@ -165,27 +159,32 @@ function dayFiles(names: readonly string[]): { name: string; day: number }[] {
 }
 
 /**
- * The day files out of the last `days` days, counted back from the newest day present, or from `today` when a clock
- * that ran ahead wrote a newer one; a file more than `RECORD_DAYS` ahead of `today` is out too.
+ * The day files the record holds no more: those of any day but the `RECORD_DAYS` newest that are there. No clock
+ * enters it, so that no clock, ahead, behind or suspended, removes more than one day by one write.
  */
-export function expiredFiles(
-  names: readonly string[],
-  today: number,
-  days: number = RECORD_DAYS,
-): string[] {
+export function expiredFiles(names: readonly string[]): string[] {
   const dated = dayFiles(names);
-  const anchor = Math.min(today, Math.max(...dated.map(({ day }) => day)));
-  return dated
-    .filter(({ day }) => day <= anchor - days || day > today + RECORD_DAYS)
-    .map(({ name }) => name);
+  const newest = [...new Set(dated.map(({ day }) => day))].sort((a, b) => b - a);
+  const held = new Set(newest.slice(0, RECORD_DAYS));
+  return dated.filter(({ day }) => !held.has(day)).map(({ name }) => name);
 }
 
-/** The day files of the last `days` days: what `expiredFiles` leaves of them. */
-export function keptFiles(names: readonly string[], today: number, days: number): string[] {
-  const expired = new Set(expiredFiles(names, today, days));
-  return dayFiles(names)
-    .map(({ name }) => name)
-    .filter((name) => !expired.has(name));
+/**
+ * What a reader who knows the date finds: the day files of the `days` calendar days that end on `today`, and those
+ * dated after it, each of whose days holds a place of the record until a person removes it.
+ */
+export function filesAsOf(
+  names: readonly string[],
+  today: number,
+  days: number,
+): { within: string[]; ahead: string[] } {
+  const dated = dayFiles(names);
+  const named = (keep: (day: number) => boolean) =>
+    dated.filter(({ day }) => keep(day)).map(({ name }) => name);
+  return {
+    within: named((day) => day > today - days && day <= today),
+    ahead: named((day) => day > today),
+  };
 }
 
 const VERSION_FOLDER = new RegExp(`^${FOLDER_PREFIX}(\\d+)$`);
@@ -229,7 +228,7 @@ export type Quantile =
 export function quantileOf(counts: Counts, percent: number): Quantile | undefined {
   const total = countedOf(counts);
   if (total === 0) return undefined;
-  const rank = Math.max(1, Math.ceil((percent * total) / 100));
+  const rank = Math.ceil((percent * total) / 100);
   let seen = 0;
   for (const bound of WAIT_BOUNDS) {
     seen += counts.served[bound] ?? 0;

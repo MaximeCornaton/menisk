@@ -796,7 +796,7 @@ describe("the record of waits", () => {
       ),
     ).toEqual([]);
     const rules = taken.find(({ path }) => path === `src/${RULES_OF_IT}`)?.clause ?? "";
-    for (const rule of ["decodeLine", "keptFiles", "mergedByBudget", "quantileOf"]) {
+    for (const rule of ["decodeLine", "filesAsOf", "mergedByBudget", "quantileOf"]) {
       expect([rule, new RegExp(`\\b${rule}\\b`).test(rules)]).toEqual([rule, true]);
     }
     expect(

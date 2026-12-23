@@ -103,6 +103,32 @@ describe("an append", () => {
   });
 });
 
+describe("each step fails alone", () => {
+  test("a file that cannot be written loses its own lines, and stops neither the others nor the prune", () => {
+    mkdirSync(folder);
+    // Six days, so that the line makes the seven the record holds.
+    const old = Array.from({ length: 6 }, (_, at) => `${20794 + at}.pass.jsonl`);
+    for (const name of old) writeFileSync(join(folder, name), "");
+    add(line());
+    chmodSync(join(folder, "20800.start.jsonl"), 0o400);
+    writeFileSync(join(folder, "20792.pass.jsonl"), "");
+    expect(() => add(line(), line({ act: "end" }))).not.toThrow();
+    expect(readLines("20800.start.jsonl")).toHaveLength(1);
+    expect(readLines("20800.end.jsonl")).toHaveLength(1);
+    expect(existsSync(join(folder, "20792.pass.jsonl"))).toBe(false);
+  });
+
+  test("a folder that cannot be listed takes its lines all the same, and nothing is thrown", () => {
+    mkdirSync(folder, { mode: 0o300 });
+    try {
+      expect(() => add(line())).not.toThrow();
+    } finally {
+      chmodSync(folder, 0o700);
+    }
+    expect(readLines("20800.start.jsonl")).toHaveLength(1);
+  });
+});
+
 describe("the prune", () => {
   const days = (from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, at) => `${from + at}.start.jsonl`);
@@ -118,16 +144,21 @@ describe("the prune", () => {
   });
 
   test("goes on past a file it cannot remove, after the append", () => {
-    seed("20790.start.jsonl", "20792.start.jsonl", "notes.txt");
-    mkdirSync(join(folder, "20791.start.jsonl"));
+    seed("20791.start.jsonl", "notes.txt", ...days(20792, 20797));
+    mkdirSync(join(folder, "20790.start.jsonl"));
     add(line({ day: 20800 }));
-    expect(listed()).toEqual(["20791.start.jsonl", "20800.start.jsonl", "notes.txt"]);
+    expect(listed()).toEqual([
+      "20790.start.jsonl",
+      ...days(20792, 20797),
+      "20800.start.jsonl",
+      "notes.txt",
+    ]);
   });
 
-  test("removes a file from a clock that ran ahead, and keeps today's", () => {
-    seed("20900.start.jsonl");
+  test("a file dated far ahead holds one of the seven days and takes no other", () => {
+    seed(...days(20794, 20799), "20900.start.jsonl");
     add(line());
-    expect(listed()).toEqual(["20800.start.jsonl"]);
+    expect(listed()).toEqual([...days(20795, 20800), "20900.start.jsonl"]);
   });
 
   test("removes the folders of older versions, past one it cannot remove", () => {

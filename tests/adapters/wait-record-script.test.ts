@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -62,10 +62,13 @@ describe("the script that reads the record", () => {
       // A gap of days: the two are one group.
       line({ day: today - 3, served: { 100: 48 }, gaveUp: 2 }),
       line({ budget: 50, served: { 10: 1 }, gaveUp: 1 }),
-      // Out of the window, and far in the future: neither is read.
+      // Out of the window, and dated after today: neither is read.
       line({ day: today - RECORD_DAYS, served: { 2000: 1_000 } }),
-      line({ day: today + RECORD_DAYS + 1, served: { 2000: 1_000 } }),
+      line({ day: today + 1, served: { 2000: 1_000 } }),
     ]);
+    // What is no file, and what is gone when it is read, are skipped.
+    mkdirSync(join(folder(), fileOf(line({ act: "pass" }))));
+    symlinkSync(join(home, "gone"), join(folder(), fileOf(line({ act: "track" }))));
     writeFileSync(join(folder(), fileOf(line({}))), '{"act":"sta', { flag: "a" });
     const full = fileOf(line({ act: "end" }));
     write(folder(), [line({ act: "end", served: { 5: 1 } })]);
@@ -87,9 +90,20 @@ describe("the script that reads the record", () => {
       // The full file holds one line and then what was cut: a second line that cannot be read.
       "Lines that could not be read: 2.",
       `Full files, their day has no end in the record: ${full}.`,
+      `Dated after today and not read, each day of them holds one of the ${RECORD_DAYS} kept until removed: ${fileOf(line({ day: today + 1 }))}.`,
       expect.stringContaining("Not counted: the acts hook and explain,"),
       "",
     ]);
+  });
+
+  test("--days reads that many days, today among them", async () => {
+    write(folder(), [
+      line({ served: { 1: 1 } }),
+      line({ day: today - 1, served: { 1: 1 } }),
+      line({ day: today - 2, served: { 1: 5 } }),
+    ]);
+    const { output } = await run("--days", "2");
+    expect(output.split("\n")[0]).toBe("start budget 60000 ms: 2 acts, 2 served, gave up 0.0%");
   });
 
   test("says that there is no record, and refuses a number of days it does not keep", async () => {

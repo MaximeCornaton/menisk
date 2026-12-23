@@ -6,14 +6,15 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { waitRecordFolder } from "../src/cli/wait-record-folder.ts";
 import { ACT_WAITS } from "../src/domain/acts.ts";
+import { quietly } from "../src/domain/quietly.ts";
 import {
   countedOf,
   dayOf,
   decodeLine,
+  filesAsOf,
   type HistogramLine,
   isFull,
   isRecorded,
-  keptFiles,
   mergedByBudget,
   type Quantile,
   quantileOf,
@@ -29,7 +30,7 @@ const UNRECORDED = Object.entries(ACT_WAITS)
   .filter(([, row]) => !isRecorded(row))
   .map(([name]) => name);
 
-const NOT_COUNTED = `Not counted: the acts ${UNRECORDED.join(" and ")}, processes killed with SIGKILL, status, history and tokens ended by a signal, and acts that ended in an error other than a busy queue.`;
+const NOT_COUNTED = `Not counted: the acts ${UNRECORDED.join(" and ")}, processes killed with SIGKILL, and status, history and tokens ended by a signal.`;
 
 const { values } = parseArgs({ options: { days: { type: "string", default: `${RECORD_DAYS}` } } });
 const days = Number(values.days);
@@ -46,12 +47,13 @@ const folder = waitRecordFolder();
 const lines: HistogramLine[] = [];
 const capped: string[] = [];
 let unread = 0;
-for (const name of keptFiles(namesIn(folder), dayOf(Date.now()), days).sort()) {
-  const file = join(folder, name);
-  const stat = statSync(file);
-  if (!stat.isFile()) continue;
-  if (isFull(stat.size)) capped.push(name);
-  for (const text of readFileSync(file, "utf8").split("\n").filter(Boolean)) {
+const { within, ahead } = filesAsOf(namesIn(folder), dayOf(Date.now()), days);
+for (const name of within.sort()) {
+  // One read: a file that a write pruned since it was listed, or that is not a file, is skipped.
+  const content = quietly(() => readFileSync(join(folder, name)));
+  if (content === undefined) continue;
+  if (isFull(content.length)) capped.push(name);
+  for (const text of content.toString("utf8").split("\n").filter(Boolean)) {
     const line = decodeLine(text, ACT_WAITS);
     if (line) lines.push(line);
     else unread += 1;
@@ -84,4 +86,8 @@ if (lines.length === 0) console.log(`No record of the last ${days} days.`);
 console.log(`Lines that could not be read: ${unread}.`);
 if (capped.length > 0)
   console.log(`Full files, their day has no end in the record: ${capped.join(", ")}.`);
+if (ahead.length > 0)
+  console.log(
+    `Dated after today and not read, each day of them holds one of the ${RECORD_DAYS} kept until removed: ${ahead.sort().join(", ")}.`,
+  );
 console.log(NOT_COUNTED);
