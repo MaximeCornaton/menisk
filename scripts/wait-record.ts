@@ -12,6 +12,7 @@ import {
   decodeLine,
   type HistogramLine,
   isFull,
+  isRecorded,
   keptFiles,
   mergedByBudget,
   type Quantile,
@@ -24,8 +25,11 @@ import {
 
 const PERCENTILES = [50, 90, 99];
 
-const NOT_COUNTED =
-  "Not counted: the hook, processes killed with SIGKILL, status, history, explain and tokens ended by a signal, and acts that ended in an error other than a busy queue.";
+const UNRECORDED = Object.entries(ACT_WAITS)
+  .filter(([, row]) => !isRecorded(row))
+  .map(([name]) => name);
+
+const NOT_COUNTED = `Not counted: the acts ${UNRECORDED.join(" and ")}, processes killed with SIGKILL, status, history and tokens ended by a signal, and acts that ended in an error other than a busy queue.`;
 
 const { values } = parseArgs({ options: { days: { type: "string", default: `${RECORD_DAYS}` } } });
 const days = Number(values.days);

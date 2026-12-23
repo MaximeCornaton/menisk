@@ -15,7 +15,7 @@ import {
 } from "../app/queue-status.ts";
 import { groupBySession } from "../app/session-view.ts";
 import { blocking } from "../app/while-busy.ts";
-import type { Acts } from "../domain/acts.ts";
+import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import type { Share } from "../domain/machine.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -53,7 +53,7 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
   });
   // The queue is made by `menisk run`, never here: one that is there is opened for writing, once, which brings an
   // older one to the current schema before the screen reads it, and where there is none it is read as an empty one.
-  const acts = await processActs({ recorded: true });
+  const acts = await processActs("status");
   const { person } = terminal;
   const { latest, view } = await readQueue(acts, {
     person,
@@ -87,7 +87,7 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
  * the screen opens its reader: a file has one connection in this process.
  */
 async function readQueue(
-  acts: Acts,
+  acts: Acts<RecordedName>,
   { person, sweep }: { person: boolean; sweep: boolean },
 ): Promise<{ latest: string | undefined; view: QueueView | undefined }> {
   const store = new QueueStore(meniskFile("queue.db"), processConnections, { create: false });
@@ -109,12 +109,16 @@ function namesOf(open: ReadonlyMap<number, SessionFacts>): Map<number, string> {
 }
 
 /** One reading of the queue and of the agents, for the screen. */
-async function lookAt(reader: QueueReading, acts: Acts): Promise<ScreenData> {
+async function lookAt(reader: QueueReading, acts: Acts<RecordedName>): Promise<ScreenData> {
   const view = acts.run("live", (act) => seenView(reader, act));
   return { view, sessions: groupBySession(view, await openSessions()) };
 }
 
-async function live(terminal: Terminal, extra: readonly Block[], acts: Acts): Promise<RunEnding> {
+async function live(
+  terminal: Terminal,
+  extra: readonly Block[],
+  acts: Acts<RecordedName>,
+): Promise<RunEnding> {
   const reader = openReading(meniskFile("queue.db"), processConnections, BUSY_NOW);
   try {
     // The first reading is made before the screen opens, so that it never shows nothing and its failure is plain.

@@ -815,9 +815,9 @@ describe("the record of waits", () => {
     expect(holding(/process\.(?:on|once)\(\s*["']exit["'][^;]*\.flush\(/)).toEqual([PROGRAM]);
   });
 
-  // The hook runs before every command of every agent: it loads nothing of the record that a process writes.
-  test("the hook and the guard never load the adapter, which the program loads only when it records", () => {
-    for (const start of ["cli/hook.ts", "cli/refusal.ts", "cli/guard.ts"]) {
+  // The hook runs before every command of every agent, and `explain` only reads: they load nothing of the record.
+  test("what keeps no record never loads the adapter, which the program loads only when it records", () => {
+    for (const start of ["cli/hook.ts", "cli/refusal.ts", "cli/guard.ts", "cli/explain.ts"]) {
       const loaded = reached(start, ({ form }) => form !== "dynamic");
       expect([start, loaded.has(ADAPTER)]).toEqual([start, false]);
     }

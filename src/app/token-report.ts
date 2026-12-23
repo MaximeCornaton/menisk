@@ -1,6 +1,6 @@
 import type { Conversation } from "../adapters/claude-transcripts.ts";
 import type { UsageStore } from "../adapters/usage-store.ts";
-import type { Acts } from "../domain/acts.ts";
+import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { Call } from "../domain/call.ts";
 import { type Usage, type UsageGroup, usageBy } from "../domain/usage.ts";
 import { blocking } from "./while-busy.ts";
@@ -25,7 +25,7 @@ export interface TokenReport {
 
 export function tokenReport(
   store: UsageStore,
-  acts: Acts,
+  acts: Acts<RecordedName>,
   since: number,
   split: Split,
 ): TokenReport {

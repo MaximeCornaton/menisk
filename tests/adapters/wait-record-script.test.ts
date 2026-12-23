@@ -87,7 +87,7 @@ describe("the script that reads the record", () => {
       // The full file holds one line and then what was cut: a second line that cannot be read.
       "Lines that could not be read: 2.",
       `Full files, their day has no end in the record: ${full}.`,
-      expect.stringContaining("Not counted: the hook"),
+      expect.stringContaining("Not counted: the acts hook and explain,"),
       "",
     ]);
   });

@@ -30,7 +30,7 @@ export async function history(args: string[]): Promise<Report> {
   if (days > KEPT_DAYS) throw new UsageError(`--days takes at most ${KEPT_DAYS}, what is kept`);
   const reading = openReading(meniskFile("queue.db"), processConnections, BUSY_NOW);
   try {
-    const acts = await processActs({ recorded: true });
+    const acts = await processActs("history");
     const report = acts.run("history", (act) =>
       blocking(act, (attempt) =>
         reading.readAct(attempt, () => historyReport(reading, clock.now().wall - days * DAY)),

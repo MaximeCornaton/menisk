@@ -1,7 +1,7 @@
 import { clock } from "../adapters/clock.ts";
 import { Connections } from "../adapters/connections.ts";
-import { ACT_WAITS, Acts } from "../domain/acts.ts";
-import { NO_RECORD, type WaitRecord } from "../domain/wait-record.ts";
+import { ACT_WAITS, type ActName, Acts, type RecordedLike } from "../domain/acts.ts";
+import { isRecorded, NO_RECORD, type WaitRecord } from "../domain/wait-record.ts";
 import { waitRecordFolder } from "./wait-record-folder.ts";
 
 /**
@@ -18,11 +18,13 @@ async function fileRecord(): Promise<WaitRecord> {
 
 /**
  * The acts of this process: the table of waits of the program, run on the real clock. The one place that makes them.
- * With `recorded`, their waits are counted in the record, written when the process ends.
+ * `about` is an act of the command: the table says whether this process records, and then the waits are counted in the
+ * record, written when the process ends.
  */
-export async function processActs({ recorded }: { recorded: boolean }): Promise<Acts> {
+export async function processActs<N extends ActName>(about: N): Promise<Acts<RecordedLike<N>>> {
+  const recorded = isRecorded(ACT_WAITS[about]);
   const record = recorded ? await fileRecord() : NO_RECORD;
-  const acts = new Acts({ table: ACT_WAITS, clock, record });
+  const acts = new Acts<RecordedLike<N>>({ table: ACT_WAITS, clock, record });
   if (recorded) process.on("exit", () => acts.flush());
   return acts;
 }

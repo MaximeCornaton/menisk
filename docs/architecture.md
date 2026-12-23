@@ -105,13 +105,13 @@ A command goes through six steps. The rest of this section is the detail of each
 - The waits are recorded, to tune their budgets, as counts and never as a log (`src/domain/wait-record.ts`, the one home
   of its shape, rules and limits). Each executor reports to the `Act` whether an attempt was served or gave up, and
   `Acts` alone counts each closed act by kind, UTC day and budget: the served times in buckets, the give-ups apart. A row
-  of `ACT_WAITS` says `recorded: true`, or why not: only the hook keeps none. The counts go through the `WaitRecord` port
+  of `ACT_WAITS` says `recorded: true`, or why not: only the hook and `explain`, which only read, keep none. The counts go through the `WaitRecord` port
   when the process ends, and when an act ends `FLUSH_EVERY` after the last write; a process that keeps none is given
   `NO_RECORD` and never loads the adapter. The adapter (`src/adapters/wait-record.ts`) appends one line for each count to
   `~/.menisk/waits-<version>/<day>.<act>.jsonl` (folder 0700, files 0600), rewrites nothing and takes no lock. A file at
   16 MiB takes no more. After an append it removes the days out of the last 7, those far in the future, and the folders
-  of older versions. Nothing about it is ever printed, and no failure of it reaches the work. It does not count the hook,
-  a process killed with `SIGKILL`, a `status`, `history`, `explain` or `tokens` ended by a signal, or an act that ended in
+  of older versions. Nothing about it is ever printed, and no failure of it reaches the work. It does not count the hook or `explain`,
+  a process killed with `SIGKILL`, a `status`, `history` or `tokens` ended by a signal, or an act that ended in
   an error other than a busy queue. `bun scripts/wait-record.ts [--days 7]` reads it and prints for each act and budget
   the counts and quantiles. `WAIT_BOUNDS` and `RECORD_VERSION` change together, never one alone.
 - Memory is measured. The wrapper reads the memory of the process tree of its command at once, then

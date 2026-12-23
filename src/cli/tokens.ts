@@ -37,7 +37,7 @@ export async function tokens(args: string[]): Promise<Report> {
   const split = values.by;
   if (!isSplit(split)) throw new UsageError(`--by takes ${SPLIT_NAMES.join(", ")}`);
 
-  const acts = await processActs({ recorded: true });
+  const acts = await processActs("usage");
   const store = new UsageStore(meniskFile("usage.db"), processConnections);
   try {
     indexTranscripts(join(CLAUDE_CODE.folder(), "projects"), store, acts);

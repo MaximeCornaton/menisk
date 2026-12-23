@@ -118,7 +118,7 @@ Bun.plugin({
       machine.start([process.execPath, "--preload", seeing(), MAIN, ...args], { input }),
     );
 
-  test("the hook writes nothing and loads no adapter, a command that records loads it", async () => {
+  test("the hook and explain write nothing and load no adapter, a command that records loads it", async () => {
     makeQueue();
     const call = JSON.stringify({
       cwd: machine.repository,
@@ -134,6 +134,7 @@ Bun.plugin({
     } finally {
       await holder.release();
     }
+    expect((await program(["explain", "--", "bun", "test"])).code).toBe(0);
     expect(existsSync(recordFolder())).toBe(false);
     expect(machine.logged()).toEqual([]);
     await program(["history"]);

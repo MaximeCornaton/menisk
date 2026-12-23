@@ -69,10 +69,27 @@ export const ACT_WAITS = {
   /** `menisk history`, which a person asks once. */
   history: { executor: "blocking", wait: 5_000, recorded: true },
   /** `menisk explain`, which a person asks once. */
-  explain: { executor: "blocking", wait: 5_000, recorded: true },
+  explain: {
+    executor: "blocking",
+    wait: 5_000,
+    recorded: { not: "it only reads, which is what it promises" },
+  },
 } as const satisfies Record<string, Row>;
 
 export type ActName = keyof typeof ACT_WAITS;
+
+/** The acts whose waits are recorded, as the table says. */
+export type RecordedName = {
+  [Name in ActName]: (typeof ACT_WAITS)[Name]["recorded"] extends true ? Name : never;
+}[ActName];
+
+/**
+ * The acts a process made for the act `N` may run: those the table records when it records `N`, those it does not
+ * otherwise. A process that keeps no record cannot be given an act whose count it would lose.
+ */
+export type RecordedLike<N extends ActName> = N extends RecordedName
+  ? RecordedName
+  : Exclude<ActName, RecordedName>;
 
 /** The table an `Acts` is built from: the one of the program, or a test's own. */
 export type ActTable = Record<ActName, Row>;
@@ -190,7 +207,7 @@ function quietly(step: () => void): void {
  * The Factory of acts: built from the table, a clock and the record of waits, it is the one entry point of an act, and
  * nothing else makes one. It counts every recorded act as it ends and says nothing to a person.
  */
-export class Acts {
+export class Acts<N extends ActName = ActName> {
   readonly #table: ActTable;
   readonly #clock: ActClock;
   readonly #record: WaitRecord;
@@ -205,9 +222,9 @@ export class Acts {
   }
 
   /** Runs a flow as the act `name`, which it is given: a flow is one act, whatever its transactions. */
-  run<T>(name: ActName, flow: (act: Act) => Promise<T>): Promise<T>;
-  run<T>(name: ActName, flow: (act: Act) => T): T;
-  run(name: ActName, flow: (act: Act) => unknown): unknown {
+  run<T>(name: N, flow: (act: Act) => Promise<T>): Promise<T>;
+  run<T>(name: N, flow: (act: Act) => T): T;
+  run(name: N, flow: (act: Act) => unknown): unknown {
     const act = new Act(name, this.#table[name], this.#clock);
     let result: unknown;
     try {

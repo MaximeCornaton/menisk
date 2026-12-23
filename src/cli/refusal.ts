@@ -14,7 +14,7 @@ const SHOWN = 60;
 /** What an agent must do of the commands the queue must run, undefined when there is none. */
 export async function refusalOf(commands: readonly SimpleCommand[]): Promise<string | undefined> {
   const { rules, caller } = machineRules();
-  const acts = await processActs({ recorded: false });
+  const acts = await processActs("hook");
   const heavy = await acts.run("hook", (act) =>
     heavyCommands(commands, rules, pastRuns(act), readCapacity()),
   );

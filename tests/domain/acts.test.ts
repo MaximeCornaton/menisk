@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { ACT_WAITS, outcomeOf, TRY_WAIT } from "../../src/domain/acts.ts";
+import {
+  ACT_WAITS,
+  type Acts,
+  outcomeOf,
+  type RecordedLike,
+  type RecordedName,
+  TRY_WAIT,
+} from "../../src/domain/acts.ts";
 import { testActs, testClock } from "../support.ts";
 
 /** What the two waits that `end` replaced added up to: a `record` that waited 60 s and a `remember` that waited 10 s. */
@@ -36,11 +43,22 @@ describe("the table of waits", () => {
   });
 
   // The record counts every act but those that say why not.
-  test("records every act but the hook, which says why", () => {
+  test("records every act but the hook and explain, which say why", () => {
     const unrecorded = Object.entries(ACT_WAITS).flatMap(([name, { recorded }]) =>
       recorded === true ? [] : [[name, recorded.not.trim().length > 0]],
     );
-    expect(unrecorded).toEqual([["hook", true]]);
+    expect(unrecorded).toEqual([
+      ["hook", true],
+      ["explain", true],
+    ]);
+  });
+
+  // Checked by the type checker: the two constants are wrong as written if the types let a wrong pair through.
+  test("acts made for one that is not recorded cannot go where recorded acts run", () => {
+    const given: Acts<RecordedLike<"hook">> extends Acts<RecordedName> ? true : false = false;
+    const runnable: "runPoll" extends RecordedLike<"explain"> ? true : false = false;
+    const recorded: "live" extends RecordedLike<"status"> ? true : false = true;
+    expect([given, runnable, recorded]).toEqual([false, false, true]);
   });
 
   test("an act that gave up outweighs one served, and no call is no outcome", () => {
