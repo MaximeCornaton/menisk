@@ -62,6 +62,13 @@ describe("what was made cannot be made another", () => {
     expect(() => Object.assign(Exit.run, { exit: () => Exit.run.told })).toThrow(TypeError);
     expect(() => Object.assign(PassedThrough.exited(3), { status: 0 })).toThrow(TypeError);
   });
+  test("the classes are frozen: their converters and factories cannot be swapped", () => {
+    expect(() => Object.assign(Exit, { run: Exit.hook })).toThrow(TypeError);
+    expect(() => Object.assign(PassedThrough, { exited: PassedThrough.signalled })).toThrow(
+      TypeError,
+    );
+    expect(Exit.run).not.toBe(Exit.hook);
+  });
   test("the tables are frozen", () => {
     expect(() => Object.assign(EXIT_CODES, { passed: 9 })).toThrow(TypeError);
     expect(() => Object.assign(GUARD_EXIT_CODES, { notAsked: 9 })).toThrow(TypeError);

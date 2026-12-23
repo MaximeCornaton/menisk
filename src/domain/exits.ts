@@ -23,6 +23,11 @@ export class PassedThrough {
   static signalled(signal: NamedSignal): PassedThrough {
     return new PassedThrough(exitCodeOf(signal));
   }
+
+  // The class is frozen too: its factories cannot be rewritten by `Object.assign`.
+  static {
+    Object.freeze(PassedThrough);
+  }
 }
 
 /** How a command ends in a protocol: a name of its table, or the status of a program it ran. */
@@ -71,6 +76,11 @@ export class Exit {
     crashed: "nonBlockingError",
     told: "nonBlockingError",
   });
+
+  // The class is frozen too: its converters cannot be swapped by `Object.assign`.
+  static {
+    Object.freeze(Exit);
+  }
 }
 
 export type RunEnding = Ending<keyof typeof EXIT_CODES>;

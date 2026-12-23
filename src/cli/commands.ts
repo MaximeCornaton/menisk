@@ -46,6 +46,11 @@ class Entry {
     guard: (load) => Entry.close(Exit.guard, load),
     hook: (load) => Entry.close(Exit.hook, load),
   });
+
+  // The class is frozen too: its makers cannot be swapped by `Object.assign`.
+  static {
+    Object.freeze(Entry);
+  }
 }
 
 export type { Entry };
