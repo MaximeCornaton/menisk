@@ -105,10 +105,9 @@ export function launch(
 ): Bun.Subprocess {
   return startBelowScreen(() => {
     try {
-      const child = Bun.spawn([...command], { stdio: ["inherit", "inherit", "inherit"], env });
-      // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
-      child.unref();
-      return child;
+      // Not unreferenced here: on Windows the runtime never tells the end of a command that was (`exited` stays
+      // pending). `runningTree` lets go of it when the wrapper stops waiting (`detach`).
+      return Bun.spawn([...command], { stdio: ["inherit", "inherit", "inherit"], env });
     } catch (error) {
       throw new NotStarted(whyNotStarted(error), { cause: error });
     }
@@ -119,7 +118,10 @@ export function launch(
 export type StopPort = Pick<System, "look" | "end">;
 
 /** What the stop of a command at a terminal needs of it: its pid is a root only while it has not ended. */
-export type Command = Pick<Bun.Subprocess, "pid" | "exitCode" | "signalCode" | "exited" | "kill">;
+export type Command = Pick<
+  Bun.Subprocess,
+  "pid" | "exitCode" | "signalCode" | "exited" | "kill" | "unref"
+>;
 
 /**
  * A command started beside the queue, or by a wrapper that has a terminal, as it always was: its whole
@@ -139,7 +141,8 @@ export function runningTree(child: Command, port: StopPort = system): Running {
     measure: () => memoryOf(port.look(), roots()),
     forward: () => {},
     stop: (grace, say) => stopHeld(roots, grace, say, { look: port.look, end }),
-    detach: () => {},
+    // One that never ends, even forced, must not keep this process alive: the wrapper stops waiting for it.
+    detach: () => child.unref(),
   };
 }
 

@@ -17,17 +17,11 @@ test.each([
   ["stopped", 1, true],
 ])("a command that never ends does not keep its wrapper: %s", async (end, limit, stops) => {
   const script = `
-    const { launch } = await import(${JSON.stringify(join(SRC, "adapters", "processes.ts"))});
+    const { launch, runningTree } = await import(${JSON.stringify(join(SRC, "adapters", "processes.ts"))});
     const { supervise } = await import(${JSON.stringify(join(SRC, "app", "supervise.ts"))});
     const child = launch(${JSON.stringify(bun("await Bun.sleep(20_000);"))}, process.env);
     // Nothing can be told to survive KILL: a command that cannot be stopped leaves it alive.
-    const command = {
-      exited: child.exited,
-      measure: () => 0,
-      forward() {},
-      stop: async () => {},
-      detach() {},
-    };
+    const command = { ...runningTree(child), measure: () => 0, stop: async () => {} };
     const stopped = ${stops} ? Promise.resolve("SIGTERM") : new Promise(() => {});
     const result = await supervise(command, ${limit}, stopped, { grace: 0, lastWait: 100 });
     console.log(JSON.stringify([child.pid, result.end]));`;

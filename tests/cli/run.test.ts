@@ -14,6 +14,9 @@ import { everyClauseShape, shapeOf } from "./reasons.ts";
 // These tests run real processes, on a machine that may be busy.
 setDefaultTimeout(60_000);
 
+/** Milliseconds `menisk run` may take to give the result of a command that ends at once: bun starts twice, with a busy machine in mind. */
+const RETURNS_WITHIN = 20_000;
+
 const RULE = { why: "reason", cost: 1, timeout: 5, cached: false };
 const RULES = [
   { ...RULE, class: "suite", match: "suite", refused: "unless-allowed" },
@@ -48,6 +51,15 @@ describe("what passes through", () => {
       input: "hello",
     });
     expect(await machine.result(child)).toEqual({ output: "hello", errors: "problem\n", code: 7 });
+  });
+
+  // `menisk run` leaves as soon as its command has ended: on Windows a command that the wrapper does not wait for
+  // properly is never seen to end, and the run stays for the whole limit of the test.
+  test("a short command returns promptly, with its output", async () => {
+    const begin = Date.now();
+    const result = await run("--", ...bun('console.log("done")'));
+    expect({ code: result.code, output: result.output }).toEqual({ code: 0, output: "done\n" });
+    expect(Date.now() - begin).toBeLessThan(RETURNS_WITHIN);
   });
 
   // 137 is the word of a shell for a kill: Windows has no such status.

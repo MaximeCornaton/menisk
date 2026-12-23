@@ -270,6 +270,7 @@ posixDescribe("the stop of a command at a terminal", () => {
       kill: () => {
         throw new Error("signalled");
       },
+      unref: () => {},
     };
     await runningTree(gone).stop(300, () => {});
     expect(alive([stranger.pid, ...treeOf(stranger.pid)])).toBe(2);
@@ -331,9 +332,20 @@ const ENDED: Command = {
   kill: () => {
     throw new Error("signalled");
   },
+  unref: () => {},
 };
 
 describe("the stop of a command at a terminal, as a stop asked of the wrapper goes", () => {
+  // A command that never ends must not keep the wrapper alive once the wrapper stops waiting: the one place that
+  // lets go of it is `detach`, and `launch` does not (on Windows an unreferenced command is never seen to end).
+  test("the wrapper lets go of the command when it stops waiting for it, and not before", () => {
+    let letGo = 0;
+    const running = runningTree({ ...ENDED, unref: () => letGo++ });
+    expect(letGo).toBe(0);
+    running.detach();
+    expect(letGo).toBe(1);
+  });
+
   // The terminal gives its command the INT and the HUP itself, and the stop gives it one TERM: a `menisk run` gives
   // its command one TERM, so a job that holds another job gives its inner command one per run.
   test.each(["SIGTERM", "SIGINT", "SIGHUP"] as const)(
@@ -352,6 +364,7 @@ describe("the stop of a command at a terminal, as a stop asked of the wrapper go
           given.push(signal);
           ended = true;
         },
+        unref: () => {},
       };
       const port = portWith({
         processes: () => (ended ? [] : [{ pid: 100, parent: 1 }]),
