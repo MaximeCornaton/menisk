@@ -185,11 +185,11 @@ describe("an act", () => {
     expect(copied).toBe(false);
   });
 
-  // Checked by the type checker: the module gives the type away and never the class, so no other code can call `new`.
-  test("only domain/acts.ts can construct an attempt: the class is not exported as a value", () => {
-    const constructible: "Attempt" extends keyof typeof import("../../src/domain/acts.ts")
-      ? true
-      : false = false;
+  // Checked by the type checker: the module gives the types away and never the classes, so no other code can call `new`.
+  // An act made elsewhere would give real attempts, whose outcome nobody counts.
+  test("only domain/acts.ts can construct an act or an attempt: neither class is exported as a value", () => {
+    type Values = keyof typeof import("../../src/domain/acts.ts");
+    const constructible: Extract<Values, "Act" | "Attempt"> extends never ? false : true = false;
     expect(constructible).toBe(false);
   });
 

@@ -114,8 +114,9 @@ export interface ActClock {
  * (`wait`), and times the taking of it with the clock of its act, the only clock there is, so that what the work does
  * inside a transaction is never counted as a wait for the queue.
  *
- * Only an `Act` makes one, so that no store can take a lock behind the back of its act. The class is exported as a type
- * only, and its private field is the key: an object written by hand, or spread from a real attempt, is not one.
+ * Only an `Act` makes one, and only `Acts.run` makes an `Act`, so that a store takes no lock that its act does not see.
+ * Both classes are given away as types only, and the private field is the key of this one: an object written by hand, or
+ * spread from a real attempt, is not one.
  */
 class Attempt {
   /** Milliseconds the lock may be waited for. */
@@ -137,14 +138,12 @@ class Attempt {
   }
 }
 
-export type { Attempt };
-
 /**
  * A short flow of statements with one meaning (the end of a run, a poll, a look), started once by `Acts.run` and
  * passed to every call of that flow: it owns the budget of the whole flow, and its outcome, from what its attempts
  * saw of the lock. Value object with state.
  */
-export class Act {
+class Act {
   readonly name: ActName;
   readonly executor: Executor;
   /** Milliseconds the act may wait, of the row it ran under. */
@@ -215,6 +214,8 @@ export class Act {
     });
   }
 }
+
+export type { Act, Attempt };
 
 /**
  * The Factory of acts: built from the table, a clock and the record of waits, it is the one entry point of an act, and
