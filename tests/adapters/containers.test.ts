@@ -54,14 +54,6 @@ const pidsIn =
     return found.length >= count && found;
   };
 const file = (name: string) => join(folder, name);
-/** What a command wrote in a file so far. */
-const written = (path: string) => {
-  try {
-    return readFileSync(path, "utf8");
-  } catch {
-    return "";
-  }
-};
 const members = (one: Contained) => containers.members(one.container, one.command);
 
 describe("a container", () => {
@@ -255,12 +247,12 @@ describe("a container stopped after a forwarded signal", () => {
     async (signal, script) => {
       const out = file(`ignored-${signal}-${randomUUID()}`);
       const one = await run(script(out));
-      await until(() => written(out).includes("ready"));
+      await until(() => writtenLines(out).includes("ready"));
       one.forward(signal);
       const before = Date.now();
       await one.stop(5_000, () => {});
       expect(Date.now() - before).toBeLessThan(1_000);
-      expect(written(out)).toContain("term");
+      expect(writtenLines(out)).toContain("term");
     },
   );
 });
@@ -313,7 +305,7 @@ describe("a container whose processes cannot be listed", () => {
       `trap 'echo term >> ${out}' TERM; echo ready >> ${out}; while :; do sleep 0.05; done`,
       LATE_LOOK,
     );
-    await until(() => written(out).includes("ready"));
+    await until(() => writtenLines(out).includes("ready"));
     const before = Date.now();
     await one.stop(GRACE, () => {});
     // The failure comes in the first grace: the KILL is at its end, and a look may follow it.
