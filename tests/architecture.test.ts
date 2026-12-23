@@ -24,17 +24,21 @@ interface Import {
 
 // Every spelling of a specifier is read here and nowhere else: static, re-export, bare and dynamic forms, both quote
 // styles. The spelling of its ending (`.ts`) is closed by Biome's `useImportExtensions`, and tsc refuses a file that
-// does not exist, so a specifier read here always names the file it resolves to. The static and bare forms start a line
-// (Biome writes them at column 0), so a comment that holds the words hides no import; a dynamic import is read wherever it is.
+// does not exist, so a specifier read here always names the file it resolves to. The comments are removed first, so a
+// comment that holds the words neither counts nor hides an import; the static and bare forms start a line (Biome writes
+// them at column 0), and a dynamic import is read wherever it is.
 const IMPORT_FORMS = [
   { form: "static", pattern: /^(import|export)\b([^"';()]*?)\bfrom\s*(["'])([^"']+)\3/gm },
   { form: "bare", pattern: /^(import)()\s*(["'])([^"']+)\3/gm },
   { form: "dynamic", pattern: /\b(import)()\s*\(\s*(["'])([^"']+)\3/g },
 ] as const;
 
+/** A source without its comments: a commented-out import, an honest case, neither counts nor hides one. */
+const withoutComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+
 /** Every import of a file of `src`, in every form. The one reader of specifiers of this file. */
 function importsOf(name: string): Import[] {
-  const source = PATHS.get(name) ?? "";
+  const source = withoutComments(PATHS.get(name) ?? "");
   return IMPORT_FORMS.flatMap(({ form, pattern }) =>
     [...source.matchAll(pattern)].map(
       ([, keyword, clause = "", , specifier = ""]): Import => ({
@@ -218,7 +222,7 @@ describe("architecture", () => {
     expect(source.match(/\b(?:curl|wget|ssh|scp|telnet)\b/i)?.[0]).toBeUndefined();
     expect(source.match(/globalThis\s*(?:\[|\.\s*fetch)/)?.[0]).toBeUndefined();
     expect(
-      source.match(/\bBun\s*\[|\bBun\.\$|\bnew Function\b|\beval\(|\brequire\(/)?.[0],
+      source.match(/\bBun\s*\[|\bBun\.\$|\bFunction\s*\(|\beval\(|\brequire\(/)?.[0],
     ).toBeUndefined();
   });
 
@@ -295,11 +299,11 @@ describe("architecture", () => {
 
   // The program ends in one module, `cli/end-with.ts`, which takes an `Exit` and gives its status to the system. The
   // places that end it or set its status are refused by Biome (biome/no-loose-process.grit and no-exit-place.grit, over
-  // src), with every spelling of `process` but a direct `process.member` refused. What the plugins do not see, and
-  // this test does: a `process` imported (`node:process`). What neither sees: `globalThis` passed around and read
-  // from, a comment that holds the words, and the statuses nobody writes: the guard's own SIGKILL of its group (137,
-  // adapters/posix/guard.ts and sessions.ts), an uncaught rejection (1), a signal to a process with no handler
-  // (128 + n). A screen never exits the process: how it was left is a fact that `main.ts` acts on.
+  // src); this test adds a `process` imported (`node:process`). What the rules catch and what they do not try to stop
+  // is written once: the threat model in the header of tests/exit-rules.test.ts. The statuses nobody writes are the
+  // guard's own SIGKILL of its group (137, adapters/posix/guard.ts and sessions.ts), an uncaught rejection (1), a
+  // signal to a process with no handler (128 + n). A screen never exits the process: how it was left is a fact that
+  // `main.ts` acts on.
   test.each(files)("$name imports no process module, unless it is cli/end-with.ts", ({ name }) => {
     if (name === "cli/end-with.ts") return;
     expect(
