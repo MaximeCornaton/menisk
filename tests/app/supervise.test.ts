@@ -155,6 +155,27 @@ describe("a runaway", () => {
     expect(stops).toEqual([]);
   });
 
+  test("a pressure that cannot be read ends nothing: the command's own end is returned", async () => {
+    const { command, stops } = using(5);
+    const result = await supervise(
+      { ...command, exited: Bun.sleep(3 * SPAN).then(() => 0) },
+      {
+        limit: 1,
+        stopped: never,
+        patience: PATIENCE_OF_TEST,
+        watch: memoryWatch({
+          memory: MEMORY,
+          pressure: () => {
+            throw new Error("the system broke");
+          },
+          sustained: SPAN,
+        }),
+      },
+    );
+    expect(result).toMatchObject({ end: "exited", exitCode: 0, peak: 5 });
+    expect(stops).toEqual([]);
+  });
+
   test("without a watch the memory ends nothing, and the peak is still kept", async () => {
     const { command } = using(5);
     const result = await supervise(command, {

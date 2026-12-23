@@ -23,7 +23,10 @@ export interface Strain {
 export interface WatchOptions {
   /** GB the machine has; undefined where it does not tell: the watch then keeps the peak and judges nothing. */
   memory: number | undefined;
-  /** The pressure now; undefined when the system does not tell. Asked once per sample, and only above the memory. */
+  /**
+   * The pressure now. Asked once per sample, and only above the memory. One that cannot be read, by whatever failure,
+   * is an unread pressure: the watch is the one place that says so, and it ends what the command was above.
+   */
   pressure: () => Pressure | undefined;
   share?: number;
   sustained?: number;
@@ -46,6 +49,14 @@ export interface MemoryWatch {
   strain(): Strain;
 }
 
+function pressureRead(pressure: () => Pressure | undefined): Pressure | undefined {
+  try {
+    return pressure();
+  } catch {
+    return undefined;
+  }
+}
+
 export function memoryWatch({
   memory,
   pressure,
@@ -66,7 +77,7 @@ export function memoryWatch({
     sample(footprint, now) {
       // A measure that was not read shows nothing: it is under everything, and ends what it was above.
       const gb = footprint ?? 0;
-      const felt = gb > reach ? pressure() : undefined;
+      const felt = gb > reach ? pressureRead(pressure) : undefined;
       if (gb > peak) {
         peak = gb;
         pressureAtPeak = felt;

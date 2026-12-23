@@ -68,6 +68,21 @@ describe("a runaway", () => {
     expect(blind.sample(61, 37)).toBeUndefined();
   });
 
+  test("a pressure that fails to be read, by whatever failure, is an unread one: it ends the span and throws nothing", () => {
+    let readable = true;
+    const { watch, sample } = watched(() => {
+      if (!readable) throw new Error("the system broke");
+      return "warning";
+    });
+    sample(0, 37);
+    readable = false;
+    expect(sample(30, 37)).toBeUndefined();
+    readable = true;
+    expect(sample(61, 37)).toBeUndefined();
+    expect(sample(121, 37)).toEqual({ limit: LIMIT, span: 60 * SECOND });
+    expect(watch.peak).toBe(37);
+  });
+
   test("a critical pressure counts as a warning one", () => {
     const { sample } = watched(() => "critical");
     sample(0, 37);
