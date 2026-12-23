@@ -128,7 +128,8 @@ describe("a runaway", () => {
     };
     return { command, stops };
   };
-  const watch = () => memoryWatch({ ceiling: MEMORY, pressure: () => "warning", sustained: SPAN });
+  const watch = () =>
+    memoryWatch({ ceiling: () => MEMORY, pressure: () => "warning", sustained: SPAN });
   const never = new Promise<NodeJS.Signals>(() => {});
 
   test("ends like a time limit: the one stop, with the same patience, and the peak kept", async () => {
@@ -164,7 +165,7 @@ describe("a runaway", () => {
         stopped: never,
         patience: PATIENCE_OF_TEST,
         watch: memoryWatch({
-          ceiling: MEMORY,
+          ceiling: () => MEMORY,
           pressure: () => {
             throw new Error("the system broke");
           },
@@ -192,7 +193,7 @@ describe("a runaway", () => {
       limit: 0.0005,
       stopped: never,
       patience: PATIENCE_OF_TEST,
-      watch: memoryWatch({ ceiling: MEMORY, pressure: () => "warning", sustained: 60_000 }),
+      watch: memoryWatch({ ceiling: () => MEMORY, pressure: () => "warning", sustained: 60_000 }),
     });
     expect(result.end).toBe("too long");
   });

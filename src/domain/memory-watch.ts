@@ -21,12 +21,12 @@ export interface Strain {
 }
 
 export interface WatchOptions {
-  /** GB at which the machine kills; undefined where it does not tell: the watch then keeps the peak and judges nothing. */
-  ceiling: number | undefined;
   /**
-   * The pressure now. Asked once per sample, and only above the memory. One that cannot be read, by whatever failure,
-   * is an unread pressure: the watch is the one place that says so, and it ends what the command was above.
+   * GB at which the machine kills. Asked once, when the watch is made. Undefined where the system does not tell: the
+   * watch then keeps the peak and judges nothing.
    */
+  ceiling: () => number | undefined;
+  /** The pressure now. Asked once per sample, and only above the ceiling. */
   pressure: () => Pressure | undefined;
   share?: number;
   sustained?: number;
@@ -49,9 +49,13 @@ export interface MemoryWatch {
   strain(): Strain;
 }
 
-function pressureRead(pressure: () => Pressure | undefined): Pressure | undefined {
+/**
+ * The one rule of doubt for what the system tells: a fact that cannot be read, by whatever failure, is an unread one.
+ * It ends what the command was above, and never stops it.
+ */
+function unreadWhenItFails<Fact>(read: () => Fact | undefined): Fact | undefined {
   try {
-    return pressure();
+    return read();
   } catch {
     return undefined;
   }
@@ -64,7 +68,7 @@ export function memoryWatch({
   sustained = SUSTAINED_FOR,
 }: WatchOptions): MemoryWatch {
   // Where the machine does not tell its ceiling, nothing is above it.
-  const top = ceiling ?? Number.POSITIVE_INFINITY;
+  const top = unreadWhenItFails(ceiling) ?? Number.POSITIVE_INFINITY;
   const threshold = top * share;
   const strained = streak();
   const sustainedAbove = streak();
@@ -77,7 +81,7 @@ export function memoryWatch({
     sample(footprint, now) {
       // A measure that was not read shows nothing: it is under everything, and ends what it was above.
       const gb = footprint ?? 0;
-      const felt = gb > top ? pressureRead(pressure) : undefined;
+      const felt = gb > top ? unreadWhenItFails(pressure) : undefined;
       if (gb > peak) {
         peak = gb;
         pressureAtPeak = felt;
@@ -93,4 +97,4 @@ export function memoryWatch({
 
 /** A watch that judges nothing: where the ceiling of the machine is not known, only the peak is kept. */
 export const peakOnly = (): MemoryWatch =>
-  memoryWatch({ ceiling: undefined, pressure: () => undefined });
+  memoryWatch({ ceiling: () => undefined, pressure: () => undefined });

@@ -119,9 +119,10 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const argv = limitedCommand(command, turn.capacity);
   const placed =
     turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
+  // Before the command starts: what the watch reads of the system is known before anything runs.
+  const watch = memoryWatch({ ceiling: readCeiling, pressure: readPressure });
   const running = await begin(argv, environment, placed, queue);
   if (running === undefined) return EXIT_CODES.failed;
-  const watch = memoryWatch({ ceiling: readCeiling(), pressure: readPressure });
   const result = await supervise(running, { limit: job.timeout, stopped, say, watch });
   const told = running.said?.();
   if (told) say(told);

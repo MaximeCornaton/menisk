@@ -447,7 +447,7 @@ test("a real command above the share of a tiny memory, under a pressure that is 
     stopped: new Promise(() => {}),
     patience: { grace: 300, lastWait: 5_000 },
     watch: memoryWatch({
-      ceiling: TINY_MEMORY,
+      ceiling: () => TINY_MEMORY,
       pressure: () => "warning",
       sustained: 400,
     }),

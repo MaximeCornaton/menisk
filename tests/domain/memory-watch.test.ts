@@ -19,7 +19,7 @@ const SECOND = 1000;
 function watched(pressure: () => Pressure | undefined = () => "warning") {
   const asked = { pressure: 0, now: 0 };
   const watch = memoryWatch({
-    ceiling: MEMORY,
+    ceiling: () => MEMORY,
     pressure: () => {
       asked.pressure += 1;
       return pressure();
@@ -85,6 +85,22 @@ describe("a runaway", () => {
     expect(watch.peak).toBe(FOOTPRINT);
   });
 
+  test("a ceiling that fails to be read, by whatever failure, is an unknown one: nothing is judged, the peak is kept, and it is asked once", () => {
+    let asked = 0;
+    const watch = memoryWatch({
+      ceiling: () => {
+        asked += 1;
+        throw new Error("the system broke");
+      },
+      pressure: () => "warning",
+    });
+    for (const seconds of [0, 61, 122]) {
+      expect(watch.sample(1000, () => readingAt(seconds * SECOND))).toBeUndefined();
+    }
+    expect(watch.peak).toBe(1000);
+    expect(asked).toBe(1);
+  });
+
   test("a critical pressure counts as a warning one", () => {
     const { sample } = watched(() => "critical");
     sample(0, FOOTPRINT);
@@ -117,7 +133,12 @@ describe("a runaway", () => {
   });
 
   test("takes its share and its span as parameters, the constants being their defaults", () => {
-    const watch = memoryWatch({ ceiling: 1, pressure: () => "warning", share: 2, sustained: 500 });
+    const watch = memoryWatch({
+      ceiling: () => 1,
+      pressure: () => "warning",
+      share: 2,
+      sustained: 500,
+    });
     watch.sample(3, () => readingAt(0));
     expect(watch.sample(3, () => readingAt(500))).toEqual({ threshold: 2, span: 500 });
   });
