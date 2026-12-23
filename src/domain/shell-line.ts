@@ -14,9 +14,9 @@ interface Word {
   text: string;
 }
 
-/** They stand before a command, and are not one. */
 /** A group and a negation start a pipeline. */
 const STARTS_A_PIPELINE = new Set(["!", "{"]);
+/** They stand before a command, and are not one. */
 const KEYWORDS = new Set([
   "if",
   "then",

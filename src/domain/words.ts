@@ -1,7 +1,12 @@
 /** What stands between the name of a variable and its value, then a variable a command is given: `A=1`, `A+=1`. */
-export const GIVES = String.raw`\+?=`;
+const GIVES = String.raw`\+?=`;
 export const ASSIGNS = String.raw`\w+${GIVES}`;
 export const ASSIGNMENT = new RegExp(`^${ASSIGNS}`);
+const AFTER_THE_VARIABLE = new RegExp(`${GIVES}.*$`, "s");
+
+/** The variable that an assignment gives: `A` of `A=1` and of `A+=1`. */
+export const variableOf = (assignment: string): string =>
+  assignment.replace(AFTER_THE_VARIABLE, "");
 
 /** What the shell computes before the command sees it: a variable, the output of a command, a home. */
 const COMPUTED = /[$`]|^~/;

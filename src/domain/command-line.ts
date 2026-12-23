@@ -1,7 +1,9 @@
 import { isShellLine, nameOf } from "./words.ts";
-import { type Span, wrapperOf } from "./wrappers.ts";
+import { type Span, splitTexts, wrapperOf } from "./wrappers.ts";
 
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
+/** `-c`, `-lc`: the option of a shell that takes the text it runs, in the next word. */
+const RUNS_TEXT = /^-[A-Za-z]*c$/;
 /** Checkers, test runners, and the runners of the scripts a repository declares. */
 const DIRECT = new Set([
   ...["tsc", "tsgo", "eslint", "oxlint", "biome", "jest", "vitest", "playwright"],
@@ -53,6 +55,17 @@ export class NormalLine {
  * `span` says, and what its wrapper made up (the files `xargs` reads) stands at the end of its arguments.
  */
 const placeInRaw = (span: Span, place: number): number => Math.min(span.from - 1 + place, span.to);
+
+/** The indexes of the words that are a text for a shell: what follows the `-c` of one, and what `env -S` splits. */
+export function textsForShell(words: readonly string[]): ReadonlySet<number> {
+  const texts = new Set(splitTexts(words));
+  let shell = false;
+  words.forEach((word, at) => {
+    if (shell && RUNS_TEXT.test(words[at - 1] ?? "")) texts.add(at);
+    shell ||= SHELLS.has(nameOf(word));
+  });
+  return texts;
+}
 
 /**
  * What the command does is all in its words and in the files of its repository: a known program,

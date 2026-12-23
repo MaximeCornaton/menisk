@@ -3,6 +3,25 @@ import { ASSIGNMENT, isShellLine, nameOf } from "./words.ts";
 /** What xargs, find and parallel give their command in place of the words they read: unknown, and computed. */
 export const XARGS_TARGETS = "$(xargs)";
 
+/** What ends the command of `parallel` and starts what it reads: words, or files of words. */
+const PARALLEL_READS: readonly string[] = [":::", "::::"];
+/** What ends the clause of a `find`, and what stands there for the file found. */
+const CLAUSE_END = ";";
+const CLAUSE_END_OF_ALL = "+";
+const CLAUSE_ENDS: readonly string[] = [CLAUSE_END, CLAUSE_END_OF_ALL];
+const PLACE_OF_FILE = "{}";
+/** The words that are the wrappers' own: they stand around a command, and are never a value it is given. */
+export const WRAPPER_WORDS: ReadonlySet<string> = new Set([
+  XARGS_TARGETS,
+  ...PARALLEL_READS,
+  ...CLAUSE_ENDS,
+  PLACE_OF_FILE,
+]);
+
+/** The options of `env` that split a text into the words of a command. */
+const SPLIT = "-S";
+const SPLIT_LONG = "--split-string";
+
 /** The indexes of the arguments of a command in the words a wrapper was given, `to` being the first word after them. */
 export interface Span {
   from: number;
@@ -142,8 +161,8 @@ const ONE_AT_A_TIME = "1";
  */
 const ENV: Options = {
   flags: ["-i", "--ignore-environment"],
-  valued: ["-u", "--unset", "-S", "--split-string"],
-  sameAs: { "--unset": "-u", "--split-string": "-S" },
+  valued: ["-u", "--unset", SPLIT, SPLIT_LONG],
+  sameAs: { "--unset": "-u", [SPLIT_LONG]: SPLIT },
 };
 /** A word `env -S` splits on spaces: one that holds a quote or a backslash is read by `env` with rules of its own. */
 const NEEDS_ITS_RULES = /['"\\]/;
@@ -151,7 +170,7 @@ const NEEDS_ITS_RULES = /['"\\]/;
 const env: Wrapper = (words) => {
   const read = optionsFrom(words, 1, ENV);
   if (!read) return undefined;
-  const text = read.given.get("-S");
+  const text = read.given.get(SPLIT);
   if (text !== undefined) return envSplit(text, words.slice(read.at));
   const at = leadingAssignments(words, read.at);
   return behind(words, at, words.length, [], words.slice(read.at, at));
@@ -164,6 +183,22 @@ function envSplit(text: string, more: readonly string[]): Unwrapped | undefined 
   const at = leadingAssignments(inner, 0);
   if (at >= inner.length) return undefined;
   return { words: inner.slice(at), assignments: inner.slice(0, at), span: undefined };
+}
+
+/** Whether `word`, after `previous`, holds the text that an `env` splits: the next word of `-S`, or glued to it. */
+const holdsSplitText = (previous: string, word: string): boolean =>
+  previous === SPLIT ||
+  previous === SPLIT_LONG ||
+  (word.startsWith(SPLIT) && word !== SPLIT) ||
+  word.startsWith(`${SPLIT_LONG}=`);
+
+/** The indexes of the words that an `env` of the line splits into words of their own. */
+export function splitTexts(words: readonly string[]): number[] {
+  const first = words.findIndex((word) => nameOf(word) === "env");
+  if (first < 0) return [];
+  return words.flatMap((word, at) =>
+    at > first && holdsSplitText(words[at - 1] ?? "", word) ? [at] : [],
+  );
 }
 
 /** The index of the first word, from `from`, that is not an assignment. */
@@ -188,7 +223,7 @@ const xargs: Wrapper = (words) => {
 const parallel: Wrapper = (words) => {
   const read = optionsFrom(words, 1, PARALLEL);
   if (!read || !runsOneAtATime(read.given.get("-j"), false)) return undefined;
-  const end = words.findIndex((word, at) => at >= read.at && (word === ":::" || word === "::::"));
+  const end = words.findIndex((word, at) => at >= read.at && PARALLEL_READS.includes(word));
   // A command in one word that holds a space is a line for a shell.
   if (isShellLine(words[read.at] ?? "")) return undefined;
   return behind(words, read.at, end < 0 ? words.length : end, [XARGS_TARGETS]);
@@ -203,7 +238,6 @@ const CLAUSES = ["-exec", "-ok"];
 /** They start the command in the folder of the file found, not in this one. */
 const CLAUSES_THAT_MOVE = ["-execdir", "-okdir"];
 const EVERY_CLAUSE = [...CLAUSES, ...CLAUSES_THAT_MOVE];
-const PLACE_OF_FILE = "{}";
 
 /** `find ... -exec CMD {} ;` or `+`: exactly one clause is read, and the files it names are what the command is given. */
 const find: Wrapper = (words) => {
@@ -211,11 +245,11 @@ const find: Wrapper = (words) => {
   const [clause] = clauses;
   if (clauses.length !== 1 || clause === undefined) return undefined;
   if (CLAUSES_THAT_MOVE.includes(words[clause] ?? "")) return undefined;
-  const end = words.findIndex((word, at) => at > clause && (word === ";" || word === "+"));
+  const end = words.findIndex((word, at) => at > clause && CLAUSE_ENDS.includes(word));
   if (end < 0) return undefined;
   const file = words[end - 1] === PLACE_OF_FILE;
   // `+` ends the line of files: the program it starts has `{}` right before it, or find refuses the line.
-  if (words[end] === "+" && !file) return undefined;
+  if (words[end] === CLAUSE_END_OF_ALL && !file) return undefined;
   return behind(words, clause + 1, file ? end - 1 : end, [XARGS_TARGETS]);
 };
 
