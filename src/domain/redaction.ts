@@ -1,7 +1,6 @@
 import { NormalLine } from "./command-line.ts";
 import type { Digest } from "./digest.ts";
 import { replaceSecrets } from "./secret-reader.ts";
-import { variableOf } from "./words.ts";
 
 /** The brand of a hidden line: only `hideLine` holds this key, so words of any other source are never taken for one. */
 const HIDDEN: unique symbol = Symbol("hidden");
@@ -20,6 +19,9 @@ export interface HiddenLine {
 /** What a hidden value becomes: `#` and its digest, which tells values apart and gives none back. */
 const MARK = "#";
 
+/** Whether a word may hold a hidden value: it then says nothing of what it was. */
+export const mayHoldHidden = (word: string): boolean => word.includes(MARK);
+
 /**
  * The one entry that hides the secrets of a command line, so that no caller can hide the words and keep the line, or the
  * other way round: the reader hides the line as written, and the words and variables are read from what it gives.
@@ -31,7 +33,7 @@ export function hideLine(line: NormalLine, digest: Digest): HiddenLine {
     known.set(secret, stand);
     return stand;
   };
-  const hidden = replaceSecrets(line.raw, new Set(line.assignments.map(variableOf)), standIn);
+  const hidden = replaceSecrets(line, standIn);
   const { raw, words, assignments } = hidden ? NormalLine.of(hidden) : line;
   return { [HIDDEN]: true, raw, words, assignments };
 }

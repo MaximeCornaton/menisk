@@ -1,6 +1,6 @@
 import { isList, parseJson } from "./json.ts";
-import type { HiddenLine } from "./redaction.ts";
-import { ASSIGNMENT } from "./words.ts";
+import { type HiddenLine, mayHoldHidden } from "./redaction.ts";
+import { isEnvAssignment } from "./wrappers.ts";
 
 /** Where a command runs. */
 export interface Location {
@@ -47,6 +47,9 @@ const PLACE_FIELDS = 2;
 /** One word that names a path: a `/` in it, or a file extension. Never an option, never a quoted text. */
 const PATH_WORD = /^(?!-)(?!.*\s)(?:.*\/|.*\.[A-Za-z]+$)/;
 
+/** A word with a hidden value in it is not told by what is left of it: it never stands for any path. */
+const namesAPath = (word: string): boolean => PATH_WORD.test(word) && !mayHoldHidden(word);
+
 type Field = string | null;
 
 const isFields = (value: unknown): value is Field[] =>
@@ -72,15 +75,13 @@ export function shapeOf(task: string): string {
   if (fields === undefined) return task;
   const kept = keptFields(fields);
   return JSON.stringify(
-    fields.map((field, at) =>
-      at >= kept && field !== null && PATH_WORD.test(field) ? null : field,
-    ),
+    fields.map((field, at) => (at >= kept && field !== null && namesAPath(field) ? null : field)),
   );
 }
 
 /** The fields that stay in their place in a shape: where it runs, the variables it is given, and the program. */
 function keptFields(fields: readonly Field[]): number {
   let kept = PLACE_FIELDS;
-  while (ASSIGNMENT.test(fields[kept] ?? "")) kept++;
+  while (isEnvAssignment(fields[kept] ?? "")) kept++;
   return kept + 1;
 }

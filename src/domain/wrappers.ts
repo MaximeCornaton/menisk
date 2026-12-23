@@ -1,4 +1,4 @@
-import { ASSIGNMENT, isShellLine, nameOf } from "./words.ts";
+import { isShellLine, nameOf } from "./words.ts";
 
 /** What xargs, find and parallel give their command in place of the words they read: unknown, and computed. */
 export const XARGS_TARGETS = "$(xargs)";
@@ -22,6 +22,12 @@ export const WRAPPER_WORDS: ReadonlySet<string> = new Set([
 const SPLIT = "-S";
 const SPLIT_LONG = "--split-string";
 
+/**
+ * The rule of `env` for a variable, which is not the shell's: any argument that holds a `=` which is not its first
+ * character.
+ */
+export const isEnvAssignment = (word: string): boolean => word.indexOf("=") > 0;
+
 /** The indexes of the arguments of a command in the words a wrapper was given, `to` being the first word after them. */
 export interface Span {
   from: number;
@@ -34,6 +40,8 @@ interface Unwrapped {
   words: readonly string[];
   /** The `NAME=value` words that the wrapper gave it, as written. */
   assignments: readonly string[];
+  /** Where those stand in the words the wrapper was given; none when they are inside one word. */
+  assignedAt: number | undefined;
   /** Where the arguments of the command lie in the words the wrapper was given; none when they are inside one word. */
   span: Span | undefined;
 }
@@ -74,12 +82,15 @@ function optionsFrom(words: readonly string[], from: number, table: Options): Re
   for (;;) {
     const word = words[at] ?? "";
     if (word === "--") return { at: at + 1, given };
+    if (table.flags.includes(word) || table.alsoFlags?.test(word)) {
+      at++;
+      continue;
+    }
     if (!word.startsWith("-") || word === "-") return { at, given };
     const equals = word.indexOf("=");
     const name = equals < 0 ? word : word.slice(0, equals);
     const glued = equals < 0 ? undefined : word.slice(equals + 1);
-    if (table.flags.includes(word) || table.alsoFlags?.test(word)) at++;
-    else if (table.valued.includes(word)) {
+    if (table.valued.includes(word)) {
       const value = words[at + 1];
       if (value === undefined) return undefined;
       give(word, value);
@@ -97,16 +108,24 @@ function optionsFrom(words: readonly string[], from: number, table: Options): Re
   }
 }
 
-/** The command that stands from `at` to `to` in `words`, followed by what the wrapper reads for it. */
+/**
+ * The command that stands from `at` to `to` in `words`, followed by what the wrapper reads for it. The words from
+ * `assignedAt` to the command are the variables the wrapper gives it.
+ */
 function behind(
   words: readonly string[],
   at: number,
   to = words.length,
   adds: readonly string[] = [],
-  assignments: readonly string[] = [],
+  assignedAt = at,
 ): Unwrapped | undefined {
   if (at >= to) return undefined;
-  return { words: [...words.slice(at, to), ...adds], assignments, span: { from: at + 1, to } };
+  return {
+    words: [...words.slice(at, to), ...adds],
+    assignments: words.slice(assignedAt, at),
+    assignedAt,
+    span: { from: at + 1, to },
+  };
 }
 
 /** A wrapper that has options, and a command after them. */
@@ -160,7 +179,7 @@ const ONE_AT_A_TIME = "1";
  * first moves the folder, the second the programs found.
  */
 const ENV: Options = {
-  flags: ["-i", "--ignore-environment"],
+  flags: ["-i", "-", "--ignore-environment"],
   valued: ["-u", "--unset", SPLIT, SPLIT_LONG],
   sameAs: { "--unset": "-u", [SPLIT_LONG]: SPLIT },
 };
@@ -173,7 +192,7 @@ const env: Wrapper = (words) => {
   const text = read.given.get(SPLIT);
   if (text !== undefined) return envSplit(text, words.slice(read.at));
   const at = leadingAssignments(words, read.at);
-  return behind(words, at, words.length, [], words.slice(read.at, at));
+  return behind(words, at, words.length, [], read.at);
 };
 
 /** `env -S 'A=1 npx jest' more`: the command is inside a word, and has no place in the line. */
@@ -182,29 +201,14 @@ function envSplit(text: string, more: readonly string[]): Unwrapped | undefined 
   const inner = [...text.split(/\s+/).filter(Boolean), ...more];
   const at = leadingAssignments(inner, 0);
   if (at >= inner.length) return undefined;
-  return { words: inner.slice(at), assignments: inner.slice(0, at), span: undefined };
-}
-
-/** Whether `word`, after `previous`, holds the text that an `env` splits: the next word of `-S`, or glued to it. */
-const holdsSplitText = (previous: string, word: string): boolean =>
-  previous === SPLIT ||
-  previous === SPLIT_LONG ||
-  (word.startsWith(SPLIT) && word !== SPLIT) ||
-  word.startsWith(`${SPLIT_LONG}=`);
-
-/** The indexes of the words that an `env` of the line splits into words of their own. */
-export function splitTexts(words: readonly string[]): number[] {
-  const first = words.findIndex((word) => nameOf(word) === "env");
-  if (first < 0) return [];
-  return words.flatMap((word, at) =>
-    at > first && holdsSplitText(words[at - 1] ?? "", word) ? [at] : [],
-  );
+  const assignments = inner.slice(0, at);
+  return { words: inner.slice(at), assignments, assignedAt: undefined, span: undefined };
 }
 
 /** The index of the first word, from `from`, that is not an assignment. */
 function leadingAssignments(words: readonly string[], from: number): number {
   let at = from;
-  while (ASSIGNMENT.test(words[at] ?? "")) at++;
+  while (isEnvAssignment(words[at] ?? "")) at++;
   return at;
 }
 

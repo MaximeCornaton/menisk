@@ -62,9 +62,9 @@ export const HIDDEN_FORMS: readonly HiddenForm[] = [
     ["tool", "-S", "token=fake-a fake-b", "env"],
     "tool -S token=#d1 env",
   ),
-  row("an escaped space", ["sh", "-c", "TOKEN=fake\\ fake-b x"], "sh -c TOKEN=#d1 x"),
-  // After a space, a value is one word of a shell, even where the option starts its word.
-  row("after a space inside one word", ["x", "--token fake-abc tail"], "x --token #d1 tail"),
+  row("an escaped space", ["sh", "-c", "TOKEN=fake\\ fake-b x"], "sh -c TOKEN=#d1"),
+  // Inside one argument, what follows the secret goes with it.
+  row("after a space inside one word", ["x", "--token fake-abc tail"], "x --token #d1"),
   row("a few in env -S", ["env", "-S", "a=fake-a b=fake-b npx tsc"], "env -S a=#d1 b=#d2 npx tsc"),
   row("twice in one word", ["sh", "-c", "A=fake A=fake x"], "sh -c A=#d1 A=#d1 x"),
   // Options.
@@ -104,7 +104,7 @@ export const HIDDEN_FORMS: readonly HiddenForm[] = [
   row(
     "two addresses and a variable",
     ["sh", "-c", "git clone https://u:fake-a@h/r https://fake-b@h/s; TOKEN=fake-c tsc"],
-    "sh -c git clone https://#d1@h/r https://#d2@h/s; TOKEN=#d3 tsc",
+    "sh -c git clone https://#d1@h/r https://#d2@h/s; TOKEN=#d3",
   ),
   // Queries and settings.
   row("a query", ["curl", "host/p?token=fake-abc"], "curl host/p?token=#d1"),
@@ -169,10 +169,10 @@ export const HIDDEN_FORMS: readonly HiddenForm[] = [
     'sh -c curl -d "{\\"password\\":#d1',
   ),
   // Inside a shell line.
-  row("a variable", ["sh", "-c", "api_key=fake-abc true"], "sh -c api_key=#d1 true"),
+  row("a variable", ["sh", "-c", "api_key=fake-abc true"], "sh -c api_key=#d1"),
   row("an option", ["sh", "-c", "curl --token fake-abc"], "sh -c curl --token #d1"),
-  row("after a ;", ["sh", "-c", "cd a;TOKEN=fake-abc true"], "sh -c cd a;TOKEN=#d1 true"),
-  row("a variable in quotes", ["sh", "-c", 'env "api_key=fake-abc"'], 'sh -c env "api_key=#d1"'),
+  row("after a ;", ["sh", "-c", "cd a;TOKEN=fake-abc true"], "sh -c cd a;TOKEN=#d1"),
+  row("a variable in quotes", ["sh", "-c", 'env "api_key=fake-abc"'], 'sh -c env "api_key=#d1'),
   row("an option in quotes", ["sh", "-c", 'x "--token" fake'], 'sh -c x "--token" #d1'),
   row(
     "after a backslash and a line",
@@ -185,31 +185,27 @@ export const HIDDEN_FORMS: readonly HiddenForm[] = [
     "env -S sh x --token #d1",
   ),
   row(
-    "a header, up to its quote",
+    "a header in quotes",
     ["sh", "-c", "curl -H 'Authorization: ApiKey fake' host"],
-    "sh -c curl -H 'Authorization: #d1' host",
+    "sh -c curl -H 'Authorization: #d1",
   ),
   row(
-    "a key header, up to its quote",
+    "a key header in quotes",
     ["sh", "-c", "curl -H 'X-Api-Key: fake-abc' host"],
-    "sh -c curl -H 'X-Api-Key: #d1' host",
+    "sh -c curl -H 'X-Api-Key: #d1",
   ),
   row(
     "a whole header after an option",
     ["sh", "-c", "curl --auth-header 'Authorization: Bearer fake'"],
-    "sh -c curl --auth-header #d1",
+    "sh -c curl --auth-header '#d1",
   ),
   row(
     "a quoted value with a space",
     ["sh", "-c", 'run -e "TOKEN=a fake" i'],
-    'sh -c run -e "TOKEN=#d1" i',
+    'sh -c run -e "TOKEN=#d1',
   ),
-  row("quoted pieces that join", ["sh", "-c", 'TOKEN="a"fake x'], "sh -c TOKEN=#d1 x"),
-  row(
-    "a quote inside a value",
-    ["sh", "-c", 'x --password=a"b fake" y'],
-    "sh -c x --password=#d1 y",
-  ),
+  row("quoted pieces that join", ["sh", "-c", 'TOKEN="a"fake x'], "sh -c TOKEN=#d1"),
+  row("a quote inside a value", ["sh", "-c", 'x --password=a"b fake" y'], "sh -c x --password=#d1"),
   row(
     "after a stray quote",
     ["sh", "-c", '# don\'t\nt "--token" fake'],
@@ -218,7 +214,7 @@ export const HIDDEN_FORMS: readonly HiddenForm[] = [
   row(
     "a stray quote in the value",
     ["sh", "-c", 't -H "X-Token: a\'fake"'],
-    'sh -c t -H "X-Token: #d1"',
+    'sh -c t -H "X-Token: #d1',
   ),
   row(
     "a closing quote before the name",
@@ -231,6 +227,62 @@ export const HIDDEN_FORMS: readonly HiddenForm[] = [
     ["python", "-c", 'connect(password = "fake")'],
     "python -c connect(password = #d1",
   ),
+  // To the end of the argument, whatever it holds.
+  row(
+    "the header of a command substitution",
+    ["sh", "-c", 'OUT="$(curl -H "Authorization: Bearer fake" h)"'],
+    'sh -c OUT=#d1 -H "Authorization: #d2',
+  ),
+  row(
+    "a variable whose value runs into a secret",
+    ["curl", "-d", "USER=u&password=correct fake pass"],
+    "curl -d USER=#d1",
+  ),
+  row("after a variable and a ;", ["bash", "-c", 'CI=1;password="one fake"'], "bash -c CI=#d1"),
+  row("a connection string", ["x", "host=h password=a fake dbname=d"], "x host=h password=#d1"),
+  row("a here-string", ["sh", "-c", "t --with-token <<< fake"], "sh -c t --with-token #d1"),
+  row("a heredoc", ["sh", "-c", "t --with-token <<EOF\nfake\nEOF"], "sh -c t --with-token #d1"),
+  // The next argument.
+  row(
+    "after a flag that says a secret",
+    ["tool", "--no-auth", "-password", "fake"],
+    "tool --no-auth #d1 #d2",
+  ),
+  row(
+    "a password that reads as an option",
+    ["tool", "--password", "-myPwdfake"],
+    "tool --password #d1",
+  ),
+  row("after an = and nothing", ["tool", "--token=", "fake"], "tool --token= #d1"),
+  row(
+    "after a header cut from its value",
+    ["curl", "-H", "Authorization: ", "fake"],
+    "curl -H Authorization:  #d1",
+  ),
+  row("one dash and capitals", ["tool", "-PASSWORD", "fake"], "tool -PASSWORD #d1"),
+  // Marks.
+  row("== in a script", ["node", "-e", 'if (token == "fake") x()'], "node -e if (token == #d1"),
+  row(":= in a script", ["go", "-e", 'password := "fake"'], "go -e password := #d1"),
+  row("a shell quote of its own", ["sh", "-c", "PASSWORD=$'a fake'"], "sh -c PASSWORD=#d1"),
+  row("an arrow", ["php", "-r", "['password' => 'fake']"], "php -r ['password' => #d1"),
+  row(
+    "a space before a colon",
+    ["curl", "-d", '{"password" : "fake"}'],
+    'curl -d {"password" : #d1',
+  ),
+  row(
+    "a name in brackets",
+    ["python", "-c", "os.environ['API_KEY']='fake'"],
+    "python -c os.environ['API_KEY']=#d1",
+  ),
+  row("a list", ["tool", '["--token","fake"]'], 'tool ["--token"#d1'),
+  row("a tag", ["tool", "<password>fake</password>"], "tool <password>#d1"),
+  row("a header of //", ["curl", "-H", "X-Api-Key://fake"], "curl -H X-Api-Key:#d1"),
+  // Variables of `env`, by its own rule.
+  row("after a lone dash of env", ["env", "-", "conn=fake", "tsc"], "env - conn=#d1 tsc"),
+  row("a variable of env with a hyphen", ["env", "my-conn=fake", "tsc"], "env my-conn=#d1 tsc"),
+  row("a variable of env over lines", ["env", "conn=one\nfake", "tsc"], "env conn=#d1 tsc"),
+  row("a variable glued to -e", ["docker", "run", "-eFOO=fake", "img"], "docker run -eFOO=#d1 img"),
 ];
 
 interface ClearForm {
@@ -249,20 +301,29 @@ export const CLEAR_FORMS: readonly ClearForm[] = [
   clear("the pass phrase of openssl", "openssl", "-passin", "pass:fake"),
   clear("an account key", "az", "AccountKey=fake"),
   clear("a signature", "curl", "h/?sig=fake"),
-  clear("a lowercase name, a colon and no space", "curl", "-H", "x-api-key:fake"),
+  clear("a name and its value as two words", "sh", "-c", "echo password fake"),
   clear("a name and a value that are two arguments", "npm", "config", "set", "_authToken", "fake"),
   clear("a value given by another option", "gh", "secret", "set", "TOKEN", "--body", "fake"),
   clear("two fields", "kubectl", '{"name":"API_TOKEN","value":"fake"}'),
-  clear("a list", "tool", '["--token","fake"]'),
-  clear("a tag", "tool", "<password>fake</password>"),
-  clear("an arrow", "php", "-r", "['password' => 'fake']"),
-  clear("a space before a colon", "curl", "-d", '{"password" : "fake"}'),
-  clear("a name in brackets", "python", "-c", "os.environ['API_KEY']='fake'"),
-  clear("a piece joined after the closing quote", "sh", "-c", "x 'TOKEN=a'\\''fake'"),
   clear("a value that starts with two dashes", "tool", "--token", "--fake"),
-  clear("the rest of a value, unquoted in a shell line", "sh", "-c", "curl h?token=a fake"),
+  clear("an env written in the text of a shell", "sh", "-c", "env conn=fake tsc"),
+  clear("a lowercase name, a colon and no space", "curl", "-H", "x-api-key:fake"),
+  clear("the rest of a variable, after a blank", "docker", "run", "-e", "CONN=one fake"),
+  clear("a comma between a name and its value", "node", "-e", "h.set('Authorization', 'fake')"),
+  clear("an index that holds something", "sh", "-c", "TOKEN[0]=fake"),
+  clear("a tag with attributes", "tool", '<password type="a">fake</password>'),
+  clear(
+    "a here-string after a name that is no option",
+    "sh",
+    "-c",
+    "gh secret set API_TOKEN <<< fake",
+  ),
+  clear("a header without its quotes", "curl", "-H", "Authorization:", "Bearer", "fake"),
+  clear("what parallel reads", "parallel", "-j1", "t", "--token", ":::", "fake"),
   clear("an address whose password holds a /", "psql", "postgres://u:a/fake@h/x"),
   clear("an address whose password holds a ?", "psql", "postgres://u:a?fake@h/x"),
   clear("an address whose password holds a #", "psql", "postgres://u:a#fake@h/x"),
   clear("an address whose password holds a quote", "psql", "postgres://u:a'fake@h/x"),
+  clear("an address whose password holds a blank", "psql", "postgres://u:a fake@h/x"),
+  clear("an address whose slashes are escaped", "tool", String.raw`https:\/\/u:fake@h`),
 ];

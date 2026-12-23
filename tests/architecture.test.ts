@@ -689,6 +689,15 @@ describe("architecture", () => {
     expect(marks).toEqual(["domain/redaction.ts"]);
   });
 
+  // What an assignment is has one rule per program that reads one: the shell's (`words.ts`) and that of `env`
+  // (`wrappers.ts`). What hides a line or tells its kind asks `NormalLine` or that rule, and matches none of its own.
+  test("the reader and the kind of a command match no assignment of their own", () => {
+    const reads = files
+      .filter(({ source }) => /\bASSIGNMENT\b/.test(source))
+      .map(({ name }) => name);
+    expect(reads.sort()).toEqual(["domain/shell-line.ts", "domain/words.ts"]);
+  });
+
   // A private file and the folder that holds it have their modes in one file.
   test("the modes of private files and folders are written once", () => {
     const writes = files

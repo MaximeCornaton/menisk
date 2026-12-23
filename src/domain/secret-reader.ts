@@ -1,257 +1,187 @@
 /**
- * The one reader of the secrets of a line. A secret is the value of a name: the words, joined by a character that no
- * argument of a process can hold, are read once from left to right as NAME, SEPARATOR, VALUE, and a value is taken
- * when the name says so. The user part of an address is the one other form. No quote is tracked from one name to the
- * next, and in doubt the reader takes more.
+ * The one reader of the secrets of a line, argument by argument. No grammar of a shell says where a secret ends: it ends
+ * with its argument, which the process was given as a fact. In each argument, a name that says a secret and gives hides
+ * what it gives, to the end; before that place, an assignment of the line and the user part of an address are read. A
+ * name that leaves nothing to give in its argument gives the next one.
  */
-import { textsForShell } from "./command-line.ts";
-import { isHiddenName, takesNextValue, writtenAsHeader } from "./secret-name.ts";
+import type { NormalLine } from "./command-line.ts";
+import { mayHoldSecret, saysSecret, writtenAsHeader } from "./secret-name.ts";
+import { GIVES, variableOf } from "./words.ts";
 import { WRAPPER_WORDS } from "./wrappers.ts";
 
-/** Between two words: the next word is then one more separator, and no value goes past it. */
-const NEXT_WORD = "\0";
+// No pattern here repeats a group: on a long such repetition the engine of Bun gives up and answers no match, which
+// would leave a secret in clear. Each repeats one class of characters.
 
-// No pattern below repeats a group: on a long such repetition the engine of Bun gives up and answers no match, which
-// would leave a secret in clear. `run` repeats single pieces instead.
-
-/** Spaces and line breaks, or a backslash and a line break, which the shell removes. */
-const BLANK = /[ \t\r\n]+|\\\r?\n/y;
-/** The next name, or the start of the authority of an address. */
-const NAME_OR_ADDRESS = /:\/\/|[A-Za-z0-9_.-]+/g;
-const ADDRESS = "://";
-/** The quote that may close right after a name, with the backslashes that belong to it. */
-const CLOSING_QUOTE = /\\*["']/y;
-/** `=` or `+=`. */
-const EQUALS = /\+?=/y;
-/** A colon that does not start the authority of an address. */
-const BARE_COLON = /:(?!\/\/)/y;
-
-/** The match of a sticky pattern at this place of the text. */
-function matchAt(pattern: RegExp, text: string, at: number): string | undefined {
-  pattern.lastIndex = at;
-  return pattern.exec(text)?.[0];
-}
-
-/** Where a sticky pattern that matches at this place ends; undefined when it does not match. */
-function endAt(pattern: RegExp, text: string, at: number): number | undefined {
-  const match = matchAt(pattern, text, at);
-  return match === undefined ? undefined : at + match.length;
-}
-
-/** Where the pieces that follow each other from this place end. A piece is never empty. */
-function run(piece: RegExp, text: string, at: number): number {
-  let to = at;
-  for (let end = endAt(piece, text, to); end !== undefined; end = endAt(piece, text, to)) to = end;
-  return to;
-}
-
-/** `=` with a space on both sides, as in `token = "v"`. */
-function spacedEquals(text: string, at: number): number | undefined {
-  const sign = run(BLANK, text, at);
-  const after = sign === at ? undefined : endAt(EQUALS, text, sign);
-  if (after === undefined) return undefined;
-  const to = run(BLANK, text, after);
-  return to === after ? undefined : to;
-}
-
-/** A colon that a space or a quote follows. */
-function colonThenSpaceOrQuote(text: string, at: number): number | undefined {
-  if (text[at] !== ":") return undefined;
-  const to = run(BLANK, text, at + 1);
-  return to > at + 1 || matchAt(CLOSING_QUOTE, text, to) !== undefined ? to : undefined;
-}
-
-/** A space, or the end of the word, after which the next word is the value. */
-function gap(text: string, at: number): number | undefined {
-  const to = run(BLANK, text, at);
-  if (text[to] === NEXT_WORD) return to + NEXT_WORD.length;
-  return to > at ? to : undefined;
-}
-
-interface Name {
-  run: string;
-  from: number;
-  /** A quote closes right after it. */
-  closed: boolean;
-}
-
-interface Separator {
-  gives: "assignment" | "colon" | "gap";
-  /** Where the value starts when this separator stands at `at`. */
-  read: (text: string, at: number) => number | undefined;
-  /** The names it follows; every name when left out. */
-  after?: (name: Name) => boolean;
-}
-
-/** What may stand between a name and its value, tried in this order. */
-const SEPARATORS: readonly Separator[] = [
-  { gives: "assignment", read: (text, at) => endAt(EQUALS, text, at) },
-  { gives: "assignment", read: spacedEquals },
-  { gives: "colon", read: colonThenSpaceOrQuote },
-  {
-    gives: "colon",
-    read: (text, at) => endAt(BARE_COLON, text, at),
-    after: ({ run, closed }) => closed || writtenAsHeader(run),
-  },
-  { gives: "gap", read: gap, after: ({ run }) => takesNextValue(run) },
-];
-
-/** Where a value that starts at `from` ends. */
-type Ending = (text: string, from: number) => number;
-
-const pieces =
-  (piece: RegExp): Ending =>
-  (text, from) =>
-    run(piece, text, from);
-
-const toEndOfWord = pieces(/[^\0]+/y);
-/** The inside of a text in double quotes: an escape keeps a quote from closing it. */
-const inDoubleQuotes = pieces(/[^"\\\0]+|\\[^\0]?/y);
-/** What a word of a shell is made of, besides a text in double quotes. */
-const SHELL_PIECE = /[^ \t\r\n'"\\\0]+|'[^'\0]*'?|\\[^\0]?/y;
-
-/** One word of a shell: quoted pieces and escapes joined, up to a space that is not quoted or to the end of the word. */
-function shellWord(text: string, from: number): number {
-  let to = from;
-  for (;;) {
-    if (text[to] === '"') {
-      const close = inDoubleQuotes(text, to + 1);
-      to = text[close] === '"' ? close + 1 : close;
-    } else {
-      const end = endAt(SHELL_PIECE, text, to);
-      if (end === undefined) return to;
-      to = end;
-    }
-  }
-}
-
-/**
- * A value up to the quote that encloses its name, by that quote: as it is written, and with its backslash (a text
- * quoted inside another). Without the closing quote, up to the end of the word.
- */
-const UP_TO_QUOTE: ReadonlyMap<string, { plain: Ending; escaped: Ending }> = new Map([
-  ["'", { plain: pieces(/[^'\0]+/y), escaped: pieces(/[^\\\0]+|\\(?!')/y) }],
-  ['"', { plain: inDoubleQuotes, escaped: pieces(/[^\\\0]+|\\(?!")/y) }],
-]);
+const NAME = /[A-Za-z0-9_.-]+/g;
+/** Brackets, quotes, backslashes and blanks: what stands around a mark and gives nothing by itself. */
+const PASSED = /[\s()[\]{}'"`\\]*/y;
+const BLANKS = /\s*/y;
+/** What a mark is made of. */
+const MARK_RUN = /[=:+>!?|]*/y;
+const VARIABLE_GIVES = new RegExp(GIVES, "y");
+/** What a variable is given when nothing but its argument ends it: up to a blank. */
+const UP_TO_A_BLANK = /\S*/y;
+const ADDRESS = /:\/\//g;
 /** The user and password of an address: up to the last `@` before its host ends. */
-const USER_PART = /[^/?#\s"'\0]*@/y;
-/** After a gap, an option of its own and no value. */
-const LONG_OPTION = /--[A-Za-z]/y;
+const USER_PART = /[^/?#\s"']*@/y;
+/** An option of its own, never taken for the value of the one before. */
+const LONG_OPTION = /^--[A-Za-z]/;
 
-/** A stretch of the text. */
+/** A stretch of an argument. */
 interface Span {
   from: number;
   to: number;
 }
 
-/** The word of the line in which a name stands. */
-interface Word {
-  start: number;
-  forShell: () => boolean;
+interface Reading {
+  /** What is hidden of the argument, in order and apart from each other. */
+  secrets: readonly Span[];
+  /** It names a secret and holds no value of it: the next argument is its value. */
+  givesNext: boolean;
 }
 
-/** Where a value ends: the first rule that applies. */
-function endingOf(
-  text: string,
-  name: Name,
-  { gives }: Separator,
-  from: number,
-  word: Word,
-): Ending {
-  const quote = text[name.from - 1] ?? "";
-  const enclosed = name.closed ? undefined : UP_TO_QUOTE.get(quote);
-  if (enclosed) {
-    const escaped = text[name.from - 2] === "\\";
-    // A value that starts with this quote is a quoted piece of its own.
-    if (!text.startsWith(escaped ? `\\${quote}` : quote, from))
-      return escaped ? enclosed.escaped : enclosed.plain;
-  }
-  if (gives === "colon" || text[from - 1] === NEXT_WORD) return toEndOfWord;
-  const startsTheWord = name.from === word.start || text.startsWith("--", word.start);
-  if (gives === "assignment" && startsTheWord && !word.forShell()) return toEndOfWord;
-  return shellWord;
+/** What a sticky pattern matches at this place; empty when it matches nothing there. */
+function matched(pattern: RegExp, text: string, at: number): string {
+  pattern.lastIndex = at;
+  return pattern.exec(text)?.[0] ?? "";
 }
 
-/** The value of a name, when it has one and the name says it is hidden. */
-function namedValue(
-  text: string,
-  name: Name,
-  after: number,
-  word: Word,
-  given: ReadonlySet<string>,
-): Span | undefined {
-  for (const separator of SEPARATORS) {
-    if (separator.after && !separator.after(name)) continue;
-    const from = separator.read(text, after);
-    if (from === undefined) continue;
-    const { gives } = separator;
-    if (!isHiddenName(name.run, gives === "assignment", given)) return undefined;
-    if (gives === "gap" && matchAt(LONG_OPTION, text, from) !== undefined) return undefined;
-    const to = endingOf(text, name, separator, from, word)(text, from);
-    if (gives === "gap" && WRAPPER_WORDS.has(text.slice(from, to))) return undefined;
-    return { from, to };
+const endOf = (pattern: RegExp, text: string, at: number): number =>
+  at + matched(pattern, text, at).length;
+
+/**
+ * Whether what stands at `at`, after a name that ends at `end`, is a mark. A colon is none when it is the colon of a
+ * script or a host (`auth:test`, `HEAD:src/Token.ts`): what follows touches it on both sides, and the name is not
+ * written as a header.
+ */
+function isMark(mark: string, argument: string, name: string, end: number, at: number): boolean {
+  if (mark.includes("=")) return true;
+  // `<password>v` gives, and `token > file` is a redirection.
+  if (mark.startsWith(">") && matched(BLANKS, argument, at - 1) === "") return true;
+  if (!mark.includes(":")) return false;
+  const touches = at + 1 < argument.length && matched(PASSED, argument, at + 1) === "";
+  return !(mark === ":" && at === end && touches && !writtenAsHeader(name));
+}
+
+/**
+ * Where what a name that says a secret gives starts: the end of the argument when it gives the next one, undefined when
+ * it gives nothing. An option needs no mark.
+ */
+function givenFrom(argument: string, name: string, end: number): number | undefined {
+  const at = endOf(PASSED, argument, end);
+  const mark = matched(MARK_RUN, argument, at);
+  if (!isMark(mark, argument, name, end, at)) return name.startsWith("-") ? at : undefined;
+  const after = at + mark.length;
+  const nothingLeft = endOf(PASSED, argument, after) === argument.length;
+  return nothingLeft ? argument.length : endOf(BLANKS, argument, after);
+}
+
+/** Where what the first name that says a secret and gives starts. */
+function namedSecret(argument: string): number | undefined {
+  for (const { 0: name, index } of argument.matchAll(NAME)) {
+    if (!saysSecret(name)) continue;
+    const from = givenFrom(argument, name, index + name.length);
+    if (from !== undefined) return from;
   }
   return undefined;
 }
 
-function userPartAt(text: string, from: number): Span | undefined {
-  const user = matchAt(USER_PART, text, from);
-  return user === undefined ? undefined : { from, to: from + user.length - 1 };
-}
-
-/** The secrets of the text of these words, in order and apart from each other. */
-function secretsOf(text: string, words: readonly string[], given: ReadonlySet<string>): Span[] {
-  const secrets: Span[] = [];
-  let shellTexts: ReadonlySet<number> | undefined;
-  let at = 0;
-  let start = 0;
-  const forShell = () => {
-    shellTexts ??= textsForShell(words);
-    return shellTexts.has(at);
-  };
-  let next = 0;
-  for (;;) {
-    NAME_OR_ADDRESS.lastIndex = next;
-    const found = NAME_OR_ADDRESS.exec(text);
-    if (!found) return secrets;
-    const [run] = found;
-    const from = found.index;
-    next = from + run.length;
-    let value: Span | undefined;
-    if (run === ADDRESS) value = userPartAt(text, next);
-    else {
-      while (from > start + (words[at]?.length ?? 0)) {
-        start += (words[at]?.length ?? 0) + NEXT_WORD.length;
-        at++;
-      }
-      const quote = matchAt(CLOSING_QUOTE, text, next);
-      const name = { run, from, closed: quote !== undefined };
-      value = namedValue(text, name, next + (quote?.length ?? 0), { start, forShell }, given);
-    }
-    if (value && value.to > value.from) {
-      secrets.push(value);
-      next = value.to;
-    }
+/** The values of the variables that may hold anything, whatever their name says, each up to a blank. */
+function variableValues(text: string, given: ReadonlySet<string>): Span[] {
+  const values: Span[] = [];
+  let covered = 0;
+  for (const { 0: name, index } of text.matchAll(NAME)) {
+    const end = index + name.length;
+    const from = endOf(VARIABLE_GIVES, text, end);
+    // A variable inside a value already taken ends where that value does.
+    if (from === end || end <= covered || !mayHoldSecret(name, given)) continue;
+    covered = endOf(UP_TO_A_BLANK, text, from);
+    values.push({ from, to: covered });
   }
+  return values;
 }
 
-/**
- * The words with each secret replaced by what `standIn` gives for it, as many as they were; undefined when they hold
- * none. `given` names the variables that a wrapper gave the command.
- */
-export function replaceSecrets(
-  words: readonly string[],
-  given: ReadonlySet<string>,
+function userParts(text: string): Span[] {
+  return [...text.matchAll(ADDRESS)].flatMap(({ 0: scheme, index }) => {
+    const from = index + scheme.length;
+    const user = matched(USER_PART, text, from);
+    return user ? [{ from, to: from + user.length - 1 }] : [];
+  });
+}
+
+/** The stretches that hold something, those that touch made one. */
+function apart(spans: readonly Span[]): Span[] {
+  const merged: Span[] = [];
+  const inOrder = spans.filter(({ from, to }) => to > from).sort((a, b) => a.from - b.from);
+  for (const span of inOrder) {
+    const last = merged.at(-1);
+    if (last && span.from <= last.to) last.to = Math.max(last.to, span.to);
+    else merged.push({ ...span });
+  }
+  return merged;
+}
+
+/** Reads one argument; `assigns` says that the line is given a variable by it. */
+function read(argument: string, assigns: boolean, given: ReadonlySet<string>): Reading {
+  const named = namedSecret(argument);
+  const before = argument.slice(0, named);
+  const spans = userParts(before);
+  /** Where the value of an assignment starts: a wrapper gives one only by an argument that holds a `=`. */
+  const value = argument.indexOf("=") + 1;
+  if (!assigns) spans.push(...variableValues(before, given));
+  else if (value <= before.length) spans.push({ from: value, to: argument.length });
+  if (named !== undefined) spans.push({ from: named, to: argument.length });
+  // A variable a wrapper gives empty is given: what follows is not its value.
+  const givenEmpty = assigns && value === argument.length;
+  return { secrets: apart(spans), givesNext: named === argument.length && !givenEmpty };
+}
+
+function masked(
+  argument: string,
+  secrets: readonly Span[],
   standIn: (secret: string) => string,
-): string[] | undefined {
-  const text = words.join(NEXT_WORD);
-  const secrets = secretsOf(text, words, given);
-  if (secrets.length === 0) return undefined;
+): string {
   let hidden = "";
   let kept = 0;
   for (const { from, to } of secrets) {
-    hidden += text.slice(kept, from) + standIn(text.slice(from, to));
+    hidden += argument.slice(kept, from) + standIn(argument.slice(from, to));
     kept = to;
   }
-  return `${hidden}${text.slice(kept)}`.split(NEXT_WORD);
+  return `${hidden}${argument.slice(kept)}`;
+}
+
+/** Whether an argument after a name that gives the next one is its value. */
+const isValue = (argument: string): boolean =>
+  argument !== "" && !WRAPPER_WORDS.has(argument) && !LONG_OPTION.test(argument);
+
+/** Whether an argument is itself an option that says a secret: what follows it is hidden too. */
+function isSecretOption(argument: string): boolean {
+  const [name = ""] = argument.match(NAME) ?? [];
+  return argument.startsWith("-") && saysSecret(name);
+}
+
+/**
+ * The arguments of the line with each secret replaced by what `standIn` gives for it, as many as they were; undefined
+ * when they hold none.
+ */
+export function replaceSecrets(
+  { raw, assignments, assigned }: NormalLine,
+  standIn: (secret: string) => string,
+): string[] | undefined {
+  const given: ReadonlySet<string> = new Set(assignments.map(variableOf));
+  let found = false;
+  let takesNext = false;
+  const words = raw.map((argument, at) => {
+    if (takesNext && isValue(argument)) {
+      found = true;
+      takesNext = isSecretOption(argument);
+      return standIn(argument);
+    }
+    const { secrets, givesNext } = read(argument, assigned.has(at), given);
+    takesNext = givesNext;
+    if (secrets.length === 0) return argument;
+    found = true;
+    return masked(argument, secrets, standIn);
+  });
+  return found ? words : undefined;
 }

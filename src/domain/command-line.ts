@@ -1,9 +1,7 @@
 import { isShellLine, nameOf } from "./words.ts";
-import { type Span, splitTexts, wrapperOf } from "./wrappers.ts";
+import { type Span, wrapperOf } from "./wrappers.ts";
 
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
-/** `-c`, `-lc`: the option of a shell that takes the text it runs, in the next word. */
-const RUNS_TEXT = /^-[A-Za-z]*c$/;
 /** More wrappers than any line nests: past them the line is one that cannot be placed, and reading it costs its length. */
 export const DEEPEST_WRAPPERS = 16;
 /** Checkers, test runners, and the runners of the scripts a repository declares. */
@@ -29,6 +27,8 @@ export class NormalLine {
     readonly words: readonly string[],
     /** The `NAME=value` words the wrappers gave the command, as written, in order. */
     readonly assignments: readonly string[],
+    /** The indexes in `raw` of the arguments that give a variable; one inside a word, as in `env -S`, is none. */
+    readonly assigned: ReadonlySet<number>,
     /** The indexes in `raw` of the arguments of the command; none when they are inside a word, as in `env -S 'npx jest'`. */
     readonly span: Span | undefined,
   ) {}
@@ -37,11 +37,17 @@ export class NormalLine {
   static of(raw: readonly string[]): NormalLine {
     let words = raw;
     let assignments: readonly string[] = [];
+    const assigned = new Set<number>();
     let span: Span | undefined = { from: 1, to: raw.length };
     for (let depth = 0; ; depth++) {
       const inner = depth < DEEPEST_WRAPPERS ? wrapperOf(words)?.(words) : undefined;
-      if (!inner) return new NormalLine(raw, words, assignments, span);
+      if (!inner) return new NormalLine(raw, words, assignments, assigned, span);
       assignments = [...assignments, ...inner.assignments];
+      if (span && inner.assignedAt !== undefined) {
+        for (let place = 1; place <= inner.assignments.length; place++) {
+          assigned.add(placeInRaw(span, inner.assignedAt + place) - 1);
+        }
+      }
       span = span &&
         inner.span && {
           from: placeInRaw(span, inner.span.from),
@@ -57,17 +63,6 @@ export class NormalLine {
  * `span` says, and what its wrapper made up (the files `xargs` reads) stands at the end of its arguments.
  */
 const placeInRaw = (span: Span, place: number): number => Math.min(span.from - 1 + place, span.to);
-
-/** The indexes of the words that are a text for a shell: what follows the `-c` of one, and what `env -S` splits. */
-export function textsForShell(words: readonly string[]): ReadonlySet<number> {
-  const texts = new Set(splitTexts(words));
-  let shell = false;
-  words.forEach((word, at) => {
-    if (shell && RUNS_TEXT.test(words[at - 1] ?? "")) texts.add(at);
-    shell ||= SHELLS.has(nameOf(word));
-  });
-  return texts;
-}
 
 /**
  * What the command does is all in its words and in the files of its repository: a known program,

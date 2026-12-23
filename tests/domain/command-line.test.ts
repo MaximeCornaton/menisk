@@ -85,6 +85,9 @@ describe("the normal form of a line", () => {
     ["time -p tsc", "tsc", [], { from: 3, to: 3 }],
     ["/usr/bin/time -l -o out.txt -f %e npx tsc", "npx tsc", [], { from: 7, to: 8 }],
     ["env tsc", "tsc", [], { from: 2, to: 2 }],
+    ["env - tsc", "tsc", [], { from: 3, to: 3 }],
+    ["env my-conn=1 é=2 tsc", "tsc", ["my-conn=1", "é=2"], { from: 4, to: 4 }],
+    ["env =a tsc", "=a tsc", [], { from: 2, to: 3 }],
     ["env -i -u HOME A=1 B= npx tsc", "npx tsc", ["A=1", "B="], { from: 7, to: 8 }],
     [
       "env NODE_OPTIONS=--max-old-space-size=8192 npx tsc",
@@ -139,6 +142,21 @@ describe("the normal form of a line", () => {
     [17, "nice tsc"],
   ])("%i wrappers leave %s", (count, command) => {
     expect(lineOf(`${"nice ".repeat(count)}tsc`).words.join(" ")).toBe(command);
+  });
+
+  test.each([
+    ["env A=1 b-c=2 tsc", [1, 2]],
+    ["env -i - a/b=1 tsc", [3]],
+    ["nice env A=1 timeout 5 env B=2 tsc", [2, 6]],
+    ["env tsc a=1", []],
+    ["find . -exec env A=1 tsc {} +", [4]],
+  ])("%s: the arguments that give a variable are %j", (line, places) => {
+    expect([...lineOf(line).assigned]).toEqual(places);
+  });
+
+  test("a variable inside a word of env -S is no argument of the line", () => {
+    const line = lineOf(["env", "-S", "A=1 tsc"]);
+    expect([line.assignments, [...line.assigned]]).toEqual([["A=1"], []]);
   });
 
   // A wrapper that cannot place its command leaves the line as it was written, so it is judged as written.

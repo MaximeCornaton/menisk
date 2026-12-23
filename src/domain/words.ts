@@ -1,5 +1,5 @@
 /** What stands between the name of a variable and its value, then a variable a command is given: `A=1`, `A+=1`. */
-const GIVES = String.raw`\+?=`;
+export const GIVES = String.raw`\+?=`;
 export const ASSIGNS = String.raw`\w+${GIVES}`;
 export const ASSIGNMENT = new RegExp(`^${ASSIGNS}`);
 const AFTER_THE_VARIABLE = new RegExp(`${GIVES}.*$`, "s");

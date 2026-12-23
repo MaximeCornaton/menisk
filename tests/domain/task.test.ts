@@ -60,6 +60,18 @@ describe("the shape of a task", () => {
     expect(shape("ls", "*")).not.toBe(shape("ls", "a/b"));
   });
 
+  // Hidden to the end of its word, a secret takes the spaces of the word with it: what is left may look like a path.
+  test("a word that holds a hidden value never stands for any path", () => {
+    const script = (text: string) => shape("node", "-e", text);
+    expect(script("f('https://h/a?token=x').then(g)")).not.toBe(
+      script("require('/a/heavy.js')({token: 1})"),
+    );
+  });
+
+  test("any variable env is given stays in its place, and so does the program after it", () => {
+    expect(shape("env", "my-conn=1", "./a.sh")).not.toBe(shape("env", "my-conn=1", "./b.sh"));
+  });
+
   test("a text that is not a task is its own shape", () => {
     expect(shapeOf("a task")).toBe("a task");
   });
