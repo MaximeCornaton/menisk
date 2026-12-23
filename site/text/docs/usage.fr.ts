@@ -265,6 +265,31 @@ export const usage: Doc = {
             },
           ],
         },
+        {
+          kind: "facts",
+          title: "Codes de sortie de `menisk run`",
+          text: "Le code de sortie est celui de la commande. Quand Menisk termine la commande ou ne la lance pas, c’est celui qu’un shell donne :",
+          items: [
+            {
+              term: "`0`",
+              text: "Elle a réussi, ou une réussite sur les mêmes fichiers a répondu.",
+            },
+            {
+              term: "`1`",
+              text: "Personne ne l’a vue finir, ou elle n’a pas démarré parce que la file est restée occupée : elle a été arrêtée.",
+            },
+            { term: "`2`", text: "Une de vos règles ou une règle générale l’a refusée." },
+            { term: "`124`", text: "Sa limite de temps est passée." },
+            {
+              term: "`137`",
+              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire de la machine pendant une minute, sous pression mémoire.",
+            },
+            {
+              term: "`143`",
+              text: "Menisk a reçu l’ordre de s’arrêter (un signal envoyé à `menisk run`).",
+            },
+          ],
+        },
       ],
     },
     {

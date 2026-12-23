@@ -252,6 +252,25 @@ export const usage: Doc = {
             },
           ],
         },
+        {
+          kind: "facts",
+          title: "Exit codes of `menisk run`",
+          text: "The exit code is the one of the command. When Menisk ends the command or does not run it, it is the one a shell gives:",
+          items: [
+            { term: "`0`", text: "It passed, or a pass on the same files answered it." },
+            {
+              term: "`1`",
+              text: "Nobody saw it end, or it was not started because the queue stayed busy: it was stopped.",
+            },
+            { term: "`2`", text: "A rule of yours or a general one refused it." },
+            { term: "`124`", text: "Its time limit passed." },
+            {
+              term: "`137`",
+              text: "It ran away: above 1.75 times the memory of the machine for a minute, with the memory under pressure.",
+            },
+            { term: "`143`", text: "Menisk was asked to stop (a signal to `menisk run`)." },
+          ],
+        },
       ],
     },
     {

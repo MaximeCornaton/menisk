@@ -96,6 +96,17 @@ When you need to, `menisk run` takes these options:
 | `--allow-refused` | Runs a command that one of your rules refuses with `unless-allowed`. |
 | `--fresh`         | Runs a check again, even when it has passed on the same files.       |
 
+The exit code of `menisk run` is the one of its command. When Menisk ends the command or does not run it, it is the one a shell gives:
+
+| Code | Why                                                                                                      |
+| ---- | -------------------------------------------------------------------------------------------------------- |
+| 0    | It passed, or a pass on the same files answered it.                                                      |
+| 1    | Nobody saw it end, or it was not started because the queue stayed busy: it was stopped.                  |
+| 2    | A rule of yours or a general one refused it.                                                             |
+| 124  | Its time limit passed.                                                                                   |
+| 137  | It ran away: above 1.75 times the memory of the machine for a minute, with the memory under pressure.   |
+| 143  | Menisk was asked to stop (a signal to `menisk run`).                                                     |
+
 ### See what runs
 
 `menisk status --live` opens a live screen. It reads the queue again every second, by session: for each one, what it did lately (done), what runs for it (now) and what waits for it (next). `menisk status` alone prints once, the lanes, and ends.

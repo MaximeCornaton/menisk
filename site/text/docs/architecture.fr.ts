@@ -120,17 +120,17 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "La mémoire est mesurée",
-              text: "Le lanceur lit la mémoire de l’arbre de processus de sa commande. Il compte ce qui a été compressé ou envoyé en swap : la taille résidente, non, et elle montrait 0,3 Go pour une vérification de types qui en demandait 4 sur une machine pleine.",
+              text: "Le lanceur lit la mémoire de l’arbre de processus de sa commande. Il compte ce qui a été compressé ou envoyé en swap : la taille résidente, non, et elle montrait 0,3 Go pour une vérification de types qui en demandait 4 sur une machine pleine. Sur macOS, la mémoire anonyme partagée compte une fois pour chaque processus qui la projette.",
             },
             {
               hue: "orange",
               title: "Le système a le dernier mot",
-              text: "À court de mémoire, les gros travaux passent un par un. Sans mémoire du tout, un travail ne démarre que si aucun ne tourne.",
+              text: "À court de mémoire, les gros travaux passent un par un. Sans mémoire du tout, un travail ne démarre que si aucun ne tourne. Une commande au-dessus de 1,75 fois la mémoire de la machine pendant une minute, sous pression mémoire, est arrêtée comme emballée. Cela fait gagner des minutes sans empêcher le mal, et sur Linux le noyau termine d’ordinaire un tel travail avant.",
             },
             {
               hue: "green",
               title: "Une place finit toujours",
-              text: "À sa limite de temps, le lanceur arrête l’arbre de processus de sa commande, `TERM` puis `KILL`. Sa place est libre 30 secondes après la limite, même si quelque chose survit.",
+              text: "À sa limite de temps, ou quand elle s’emballe, le lanceur arrête l’arbre de processus de sa commande, `TERM` puis `KILL`. Sa place est libre 30 secondes après la limite, même si quelque chose survit.",
             },
           ],
         },
@@ -222,7 +222,7 @@ export const architecture: Doc = {
               items: [
                 {
                   term: "Ce qui est gardé",
-                  text: "Une ligne pour chaque travail terminé (réussi, échoué, limite de temps, arrêté), et une pour chaque commande non lancée parce qu’une réussite répondait. Les lignes de plus de 7 jours sont supprimées par l’insertion suivante. `menisk history` les lit.",
+                  text: "Une ligne pour chaque travail terminé (réussi, échoué, limite de temps, emballé, arrêté), et une pour chaque commande non lancée parce qu’une réussite répondait. Les lignes de plus de 7 jours sont supprimées par l’insertion suivante. `menisk history` les lit.",
                 },
                 {
                   term: "Jamais dans le chemin",
