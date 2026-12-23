@@ -230,7 +230,7 @@ test("where the machine does not tell the memory at which it kills, the watch ke
 });
 
 test("a watch is guarded when its ceiling is read, and not when the ceiling is unknown or fails", () => {
-  const pressure = () => "warning" as const;
+  const pressure = (): Pressure => "warning";
   const failing = () => {
     throw new Error("the ceiling is not told");
   };

@@ -35,5 +35,5 @@ test("a ceiling that cannot be read says the run is not guarded, and the command
 test("a ceiling that is read says nothing of the guard", async () => {
   const { errors, code } = await run();
   expect(code).toBe(0);
-  expect(errors).not.toContain("not guarded");
+  expect(errors).not.toContain(NOT_GUARDED);
 });
