@@ -11,7 +11,7 @@ import { memoryShares } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
 import { duration } from "../domain/awake.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
-import type { WaitReason } from "../domain/queue.ts";
+import type { Head } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
 import { type Block, b, type Doc, type Step, v } from "./terminal/blocks.ts";
 import { bannerOf, clauseOf } from "./wait-reason-text.ts";
@@ -92,20 +92,17 @@ function nowSteps(running: SessionView["running"]): Step[] {
  * What waits, in the order it is served, with its place in its lane: a line that groups jobs says every place it
  * covers. The first that does not fit says what it waits for.
  */
-function nextSteps(
-  waiting: SessionView["waiting"],
-  reasons: ReadonlyMap<number, WaitReason>,
-): Step[] {
-  const runs = runsOf(waiting, (a, c) => a.class === c.class && !reasons.has(c.pid));
+function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, Head>): Step[] {
+  const runs = runsOf(waiting, (a, c) => a.class === c.class && !heads.has(c.pid));
   const shown = runs.slice(0, MOST_LINES).map((run): Step => {
     const [first] = run;
-    const reason = reasons.get(first.pid);
+    const head = heads.get(first.pid);
     return {
       mark: "waiting",
       name: labelOf(first.class, run.length),
       facts: [
         v.places(run.map((job) => job.place)),
-        ...(reason ? [", ", ...clauseOf(reason)] : []),
+        ...(head ? [", ", ...clauseOf(head.reason)] : []),
       ],
     };
   });
@@ -113,11 +110,7 @@ function nextSteps(
   return more > 0 ? [...shown, { mark: "more", name: `+${more} more`, facts: [] }] : shown;
 }
 
-function threadOf(
-  session: SessionView,
-  reasons: ReadonlyMap<number, WaitReason>,
-  now: number,
-): Block {
+function threadOf(session: SessionView, heads: ReadonlyMap<number, Head>, now: number): Block {
   const you: Step[] =
     session.state?.is === "waits"
       ? [{ mark: "you", name: "waits for you", facts: [v.duration(now - session.state.since)] }]
@@ -125,7 +118,7 @@ function threadOf(
   return b.thread(v.session(session.pid, session.name), {
     done: doneSteps(session.recent),
     now: nowSteps(session.running),
-    next: [...you, ...nextSteps(session.waiting, reasons)],
+    next: [...you, ...nextSteps(session.waiting, heads)],
   });
 }
 
@@ -184,7 +177,7 @@ export function threadsDoc(
   extra: readonly Block[] = [],
   shown: Fit = { sessions: sessions.length, jobs: Infinity },
 ): Doc {
-  const { status, hardware, reasons, now } = view;
+  const { status, hardware, heads, now } = view;
   const alert = bannerOf(status.pressure);
   const shares = memoryShares(status);
   const hidden = sessions.length - shown.sessions;
@@ -195,7 +188,7 @@ export function threadsDoc(
     ]),
     ...(alert ? [b.warning(alert)] : []),
     memoryBar(shares, shown.jobs),
-    ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, reasons, now.wall)),
+    ...sessions.slice(0, shown.sessions).map((session) => threadOf(session, heads, now.wall)),
     ...(hidden > 0
       ? [b.note([`${hidden} more ${hidden === 1 ? "session" : "sessions"} hidden`])]
       : []),

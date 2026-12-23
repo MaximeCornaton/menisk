@@ -58,7 +58,7 @@ const group = (
     {
       hardware: { memory: 16, cores: 4 },
       status: { ...status(large), lanes: [small, large] },
-      reasons: new Map(),
+      heads: new Map(),
       now: NOW,
       running: [small, large].flatMap(({ lane, running }) =>
         running.map((job) => ({

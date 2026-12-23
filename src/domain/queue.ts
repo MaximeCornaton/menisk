@@ -105,11 +105,26 @@ export function pressureReason(pressure: Pressure): WaitReason | undefined {
   return pressure === "warning" ? SHORT_OF_MEMORY : undefined;
 }
 
-/** What one pass over the waiting jobs gives: who starts, and for each lane that is stopped, the first it stops and why. */
+/** The first job a lane does not start: it stops the lane for its own reason. */
+export interface Head {
+  kind: "head";
+  reason: WaitReason;
+}
+
+/** A job after the head of its lane: it waits for the head, whose reason it carries as `ahead`. */
+export interface Behind {
+  kind: "behind";
+  ahead: WaitReason;
+}
+
+/** Where a waiting job that does not start stands in its lane. */
+export type Standing = Head | Behind;
+
+/** What one pass over the waiting jobs gives: who starts, and where each of the others stands, by job id. */
 export interface Service<J extends Job> {
   starting: J[];
-  /** The first job each lane does not start, with its refusal: the jobs after it wait for it. */
-  blocked: Map<Lane, { job: J; reason: WaitReason }>;
+  /** Every waiting job that does not start: the first of its lane is the head, the jobs after it are behind. */
+  standings: Map<number, Standing>;
 }
 
 /**
@@ -119,7 +134,7 @@ export interface Service<J extends Job> {
  * a large job is never overtaken for ever; the lanes do not wait for each other, but for one place
  * when the machine is out of memory: the priority job has it, then the oldest, so a stream of small
  * jobs never holds a large one. The only place where the rules are applied is `refusal`: a screen
- * and a line to an agent read its answer through `blocked`, and weigh nothing again.
+ * and a line to an agent read its answer through `standings`, and weigh nothing again.
  */
 export function serve<J extends WaitingJob>(
   waiting: readonly J[],
@@ -133,12 +148,15 @@ export function serve<J extends WaitingJob>(
   }).sort((a, b) => byPriorityThenAge(a.first, b.first));
   const taken: Job[] = [...running];
   const starting: J[] = [];
-  const blocked = new Map<Lane, { job: J; reason: WaitReason }>();
+  const standings = new Map<number, Standing>();
   for (const { order } of orders) {
-    for (const job of order) {
+    for (const [index, job] of order.entries()) {
       const reason = refusal(job, taken, machine);
       if (reason) {
-        blocked.set(job.lane, { job, reason });
+        standings.set(job.id, { kind: "head", reason });
+        for (const after of order.slice(index + 1)) {
+          standings.set(after.id, { kind: "behind", ahead: reason });
+        }
         break;
       }
       taken.push(job);
@@ -147,7 +165,7 @@ export function serve<J extends WaitingJob>(
   }
   // In the order of the lanes, whichever was weighed first.
   starting.sort((a, b) => LANES.indexOf(a.lane) - LANES.indexOf(b.lane));
-  return { starting, blocked };
+  return { starting, standings };
 }
 
 export function inLane<J extends Job>(jobs: readonly J[], lane: Lane): J[] {

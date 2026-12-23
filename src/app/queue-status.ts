@@ -13,6 +13,7 @@ import type { Stranded } from "../domain/end-of-place.ts";
 import type { Capacity, Hardware } from "../domain/machine.ts";
 import type { Process } from "../domain/processes.ts";
 import {
+  type Head,
   inLane,
   inOrder,
   LANES,
@@ -20,7 +21,6 @@ import {
   type Machine,
   type Pressure,
   serve,
-  type WaitReason,
 } from "../domain/queue.ts";
 import { MINUTE } from "../domain/rule.ts";
 import { freePlaces, placesSeen, settle } from "./end-places.ts";
@@ -62,12 +62,12 @@ export interface QueueStatus {
   lanes: LaneStatus[];
 }
 
-/** What `status` shows, and for the jobs that wait the reason of the first one `serve` leaves in each lane, by pid. */
+/** What `status` shows, and for the jobs that wait the head `serve` leaves in each lane, by pid. */
 export interface QueueView {
   /** What the machine is made of. */
   hardware: Hardware;
   status: QueueStatus;
-  reasons: ReadonlyMap<number, WaitReason>;
+  heads: ReadonlyMap<number, Head>;
 }
 
 /** A running job as the screen shows it: one that lives, whether admission counts it or not. */
@@ -171,9 +171,14 @@ export function viewOf(
     running: inLane(running, lane).map((job) => runningOf(job, now, used(job))),
     waiting: inOrder(inLane(waiting, lane)).map((job) => statusOf(job, now, job.cost)),
   }));
-  const { blocked } = serve(waiting, running, { capacity, pressure });
-  const reasons = new Map([...blocked.values()].map(({ job, reason }) => [job.pid, reason]));
-  return { hardware, status: { capacity, pressure, lanes }, reasons };
+  const { standings } = serve(waiting, running, { capacity, pressure });
+  const heads = new Map(
+    waiting.flatMap((job) => {
+      const standing = standings.get(job.id);
+      return standing?.kind === "head" ? [[job.pid, standing] as const] : [];
+    }),
+  );
+  return { hardware, status: { capacity, pressure, lanes }, heads };
 }
 
 /** A running job at `now`, with what it holds. */

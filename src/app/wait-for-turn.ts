@@ -166,7 +166,7 @@ function askForTurn(
   describe: Waiting["describe"],
 ): Step {
   const { waiting, running } = queueState(store, machine.capacity);
-  const { starting, blocked } = serve(waiting, running, machine);
+  const { starting, standings } = serve(waiting, running, machine);
   const turn = starting.find((job) => job.id === id);
   if (turn) {
     const started = clock.now();
@@ -181,6 +181,7 @@ function askForTurn(
       started,
     };
   }
+  const standing = standings.get(id);
   const mine = waiting.find((job) => job.id === id);
   const lane = mine?.lane ?? "small";
   const order = inOrder(inLane(waiting, lane)).map((job) => job.id);
@@ -189,7 +190,7 @@ function askForTurn(
     of: order.length,
     lane,
     cost: mine?.cost ?? 0,
-    reason: blocked.get(lane)?.reason,
+    reason: standing && (standing.kind === "head" ? standing.reason : standing.ahead),
   });
   return { outcome: "queued", id, reason };
 }
