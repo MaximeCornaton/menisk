@@ -14,8 +14,8 @@ async function passed(shard: number): Promise<boolean> {
     stderr: "pipe",
   });
   const [out, errors, code] = await Promise.all([
-    tests.stdout.text(),
-    tests.stderr.text(),
+    new Response(tests.stdout).text(),
+    new Response(tests.stderr).text(),
     tests.exited,
   ]);
   process.stdout.write(`== shard ${shard} of ${SHARDS}\n${out}${errors}`);
@@ -25,3 +25,5 @@ async function passed(shard: number): Promise<boolean> {
 const shards = Array.from({ length: SHARDS }, (_, index) => passed(index + 1));
 const results = await Promise.all(shards);
 process.exitCode = results.every(Boolean) ? 0 : 1;
+
+export {};
