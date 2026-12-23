@@ -1,5 +1,5 @@
 import type { Station } from "../app/wait-for-turn.ts";
-import type { Pressure, WaitReason } from "../domain/queue.ts";
+import type { Big, Pressure, WaitReason } from "../domain/queue.ts";
 import { pressureReason } from "../domain/queue.ts";
 import { type Inline, v } from "./terminal/blocks.ts";
 
@@ -12,9 +12,6 @@ const lacksFor = (gb: number, who: string): Inline => [
   v.size(gb),
   ` for ${who}`,
 ];
-
-/** Which job is the big one of a head that waits for a job larger than its lane. */
-type Big = Extract<WaitReason, { why: "alone" }>["big"];
 
 /** What the head itself is told of that wait: one text for each case of `big`. */
 const ALONE_OF_HEAD: Record<Big, string> = {

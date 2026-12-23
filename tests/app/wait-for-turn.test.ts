@@ -6,6 +6,9 @@ import { clock } from "../../src/adapters/clock.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
+import { queueState } from "../../src/app/queue-state.ts";
+import { viewOf } from "../../src/app/queue-status.ts";
+import { groupBySession } from "../../src/app/session-view.ts";
 import { type Place, waitForTurn } from "../../src/app/wait-for-turn.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
@@ -104,6 +107,21 @@ describe("a job that arrives behind others that have not asked yet", () => {
     pressure,
   });
 
+  /** The place of the waiting job of each session on the live screen, read from the queue as it stands. */
+  function placesOnScreen(store: QueueStore): Map<number, number> {
+    const here = machine("normal");
+    const state = store.transaction(() => ({
+      ...queueState(store, here.capacity),
+      now: clock.now(),
+    }));
+    const view = viewOf(state, here, { memory: 16, cores: 10 }, () => null);
+    const sessions = groupBySession(
+      { ...view, now: state.now, running: [], finished: new Map() },
+      new Map(),
+    );
+    return new Map(sessions.flatMap((one) => one.waiting.map((wait) => [one.pid, wait.place])));
+  }
+
   /** Arrives behind jobs of these costs, each of its own session, and gives up at the first wait. */
   async function arriveBehind(costs: number[], cost: number, pressure: Pressure = "normal") {
     const store = new QueueStore(":memory:");
@@ -124,8 +142,9 @@ describe("a job that arrives behind others that have not asked yet", () => {
       () => machine(pressure),
     );
     const started = store.transaction(() => store.running()).map((one) => one.cost);
+    const screen = placesOnScreen(store);
     store.close();
-    return { turn, started, said: said.map((text) => parseJson(text)) };
+    return { turn, started, said: said.map((text) => parseJson(text)), screen };
   }
 
   test("starts at once when all of them fit together", async () => {
@@ -173,6 +192,29 @@ describe("a job that arrives behind others that have not asked yet", () => {
         of: 4,
         station: { kind: "behind", place: 2, ahead: { why: "alone", big: "itself" } },
       },
+    ]);
+  });
+
+  test("counts its place and names the head by place within its own lane, whatever waits in the other", async () => {
+    // A 0.2 GB job waits in the small lane (session 2). In the large lane 4 GB starts (1), 11 GB is the head (2), 2 GB is behind it (3), and this job is fourth.
+    const { turn, said } = await arriveBehind([0.2, 4, 11, 2], 3);
+    expect(turn).toEqual({ outcome: "stopped" });
+    expect(said).toMatchObject([
+      {
+        place: 4,
+        of: 4,
+        station: { kind: "behind", place: 2, ahead: { why: "alone", big: "itself" } },
+      },
+    ]);
+  });
+
+  test("the line an agent reads and the live screen agree on every place, the head's included", async () => {
+    const HEAD_SESSION = 4;
+    const { said, screen } = await arriveBehind([0.2, 4, 11, 2], 3);
+    expect(screen.get(1)).toBeDefined();
+    expect(screen.get(HEAD_SESSION)).toBeDefined();
+    expect(said).toMatchObject([
+      { place: screen.get(1), station: { kind: "behind", place: screen.get(HEAD_SESSION) } },
     ]);
   });
 

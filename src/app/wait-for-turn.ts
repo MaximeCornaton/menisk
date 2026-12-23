@@ -8,11 +8,10 @@ import type { Capacity } from "../domain/machine.ts";
 import {
   type Behind,
   type Head,
-  inLane,
-  inOrder,
   isTurnOfSession,
   type Lane,
   type Machine,
+  placesIn,
   type Standing,
   serve,
 } from "../domain/queue.ts";
@@ -196,11 +195,11 @@ function askForTurn(
   const mine = waiting.find((job) => job.id === id);
   // Its row was read as waiting by this very transaction, so this is a guard and not an event.
   if (!standing || !mine) return { outcome: "unanswered", reason: VANISHED };
-  const order = inOrder(inLane(waiting, mine.lane)).map((job) => job.id);
-  const placeOf = (job: number) => order.indexOf(job) + 1;
+  const lane = placesIn(waiting, mine.lane);
+  const placeOf = (job: number) => lane.find((placed) => placed.job.id === job)?.place ?? 0;
   const reason = describe({
     place: placeOf(id),
-    of: order.length,
+    of: lane.length,
     lane: mine.lane,
     cost: mine.cost,
     station: stationOf(standing, placeOf),

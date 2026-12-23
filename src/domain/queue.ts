@@ -79,6 +79,9 @@ export function isTurnOfSession(job: WaitingJob, waiting: readonly WaitingJob[])
   );
 }
 
+/** Which job is the big one of an `alone` wait: the job that waits (`itself`), or one that runs or starts before it (`another`). */
+export type Big = "itself" | "another";
+
 /** Why a job is not started now: what `refusal` says, and nothing else. */
 export type WaitReason =
   /** The machine is out of memory: a job starts only when no other runs. */
@@ -90,7 +93,7 @@ export type WaitReason =
    * one, which waits for the lane to be empty, `another` when it is one that runs or starts before it, which it
    * waits to end.
    */
-  | { why: "alone"; big: "itself" | "another" }
+  | { why: "alone"; big: Big }
   /** As many jobs run in its lane as it takes at once. */
   | { why: "at once"; jobs: number }
   /** Its lane holds `gb` GB too little for it beside what runs and what starts before it. */
@@ -168,6 +171,21 @@ export function serve<J extends WaitingJob>(
   // In the order of the lanes, whichever was weighed first.
   starting.sort((a, b) => LANES.indexOf(a.lane) - LANES.indexOf(b.lane));
   return { starting, standings };
+}
+
+/** A waiting job and its place in its lane, from 1. */
+export interface Placed<J> {
+  job: J;
+  place: number;
+}
+
+/**
+ * The waiting jobs of one lane in the order it serves them, each with its place. The one numbering of a lane
+ * (a pure projection of `inOrder`): the wait line an agent reads and the live screen both take their places from
+ * here, so the place a line names for a head is the place the screen shows.
+ */
+export function placesIn<J extends WaitingJob>(waiting: readonly J[], lane: Lane): Placed<J>[] {
+  return inOrder(inLane(waiting, lane)).map((job, at) => ({ job, place: at + 1 }));
 }
 
 export function inLane<J extends Job>(jobs: readonly J[], lane: Lane): J[] {

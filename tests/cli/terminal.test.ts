@@ -5,6 +5,7 @@ import { forAgent } from "../../src/cli/terminal/terminal.ts";
 import { duration, money, size } from "../../src/cli/terminal/values.ts";
 import { cells, head, tail } from "../../src/cli/terminal/width.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
+import { placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { BUSY_STATUS, busy, DOCS, job, names } from "./fixtures.ts";
 import { MAIN } from "./machine.ts";
@@ -28,7 +29,7 @@ const long = (() => {
       {
         lane: "large" as const,
         running: [{ ...mine(1, 1), startedAt: 0, ran: 5000, used: 3.2 }],
-        waiting: [mine(2, 2), mine(3, 3, true)],
+        waiting: placed([mine(2, 2), mine(3, 3, true)]),
       },
     ],
   };

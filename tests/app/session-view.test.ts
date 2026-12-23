@@ -4,7 +4,7 @@ import type { FinishedStep } from "../../src/adapters/queue-store.ts";
 import type { JobStatus, QueueStatus } from "../../src/app/queue-status.ts";
 import { groupBySession } from "../../src/app/session-view.ts";
 import type { Stranded } from "../../src/domain/end-of-place.ts";
-import { spanOf } from "../support.ts";
+import { placed, spanOf } from "../support.ts";
 
 const NOW = { wall: 1_000_000, awake: 400_000, local: 50_000 };
 /** A job that waited `waited` ms awake, since the instant `queuedAt` (the wall clock is ahead of it by the sleep, if any). */
@@ -78,7 +78,7 @@ describe("the sessions of a reading", () => {
     const sessions = group({
       lane: "large",
       running: [running(1, 10, 5_000)],
-      waiting: [waiting(2, 10, 3_000), waiting(3, 20, 2_000)],
+      waiting: placed([waiting(2, 10, 3_000), waiting(3, 20, 2_000)]),
     });
     const places = Object.fromEntries(
       sessions.map((one) => [one.pid, one.waiting.map((job) => job.place)]),
@@ -91,7 +91,10 @@ describe("the sessions of a reading", () => {
     const sessions = group({
       lane: "large",
       running: [],
-      waiting: [waiting(1, 10, 10, NOW.wall - 50_000), waiting(2, 20, 9_000, NOW.wall - 10_000)],
+      waiting: placed([
+        waiting(1, 10, 10, NOW.wall - 50_000),
+        waiting(2, 20, 9_000, NOW.wall - 10_000),
+      ]),
     });
     expect(sessions.map((one) => one.pid)).toEqual([20, 10]);
   });
@@ -107,7 +110,7 @@ describe("the sessions of a reading", () => {
 
   test("those that run or wait come first, then the others, each the most recent first", () => {
     const sessions = group(
-      { lane: "large", running: [], waiting: [waiting(1, 30, 1_000)] },
+      { lane: "large", running: [], waiting: placed([waiting(1, 30, 1_000)]) },
       { 40: { pid: 40, state: { is: "waits", since: NOW.wall - 9_000 } } },
       { 50: [ended(NOW.wall - 1_000)], 60: [ended(NOW.wall - 5_000)] },
     );
@@ -144,12 +147,16 @@ describe("the sessions of a reading", () => {
       {
         lane: "large",
         running: [],
-        waiting: [waiting(1, 10, 1_000), waiting(2, 10, 9_000), waiting(3, 10, 5_000)],
+        waiting: placed([waiting(1, 10, 1_000), waiting(2, 10, 9_000), waiting(3, 10, 5_000)]),
       },
       {},
       {},
       [],
-      { lane: "small", running: [], waiting: [waiting(4, 10, 2_000), waiting(5, 10, 3_000)] },
+      {
+        lane: "small",
+        running: [],
+        waiting: placed([waiting(4, 10, 2_000), waiting(5, 10, 3_000)]),
+      },
     );
     expect(session?.waiting.map((job) => [job.pid, job.lane, job.place])).toEqual([
       [4, "small", 1],

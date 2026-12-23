@@ -15,7 +15,7 @@ import { summarize } from "../../src/domain/history.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { laneOf, type Machine } from "../../src/domain/queue.ts";
 import { MINUTE, type Rule } from "../../src/domain/rule.ts";
-import { spanOf } from "../support.ts";
+import { placed, spanOf } from "../support.ts";
 
 /** A span the awake clock measured: the calendar saw a sleep more, so a number taken from the calendar shows. */
 const awakeSpan = (ms: number) => spanOf(ms + SLEEP, ms);
@@ -48,7 +48,7 @@ export const busy: QueueStatus = {
           used: 3.7,
         },
       ],
-      waiting: [
+      waiting: placed([
         job(
           101,
           51907,
@@ -56,7 +56,7 @@ export const busy: QueueStatus = {
           "/Users/ana/DEV/api",
         ),
         { ...job(102, 77, "pnpm build", "/Users/ana/OTHER/shop"), priority: true },
-      ],
+      ]),
     },
   ],
 };

@@ -1,11 +1,10 @@
 import { b } from "../../src/cli/terminal/blocks.ts";
 import { stationWords } from "../../src/cli/wait-reason-text.ts";
-import type { WaitReason } from "../../src/domain/queue.ts";
+import type { Big, WaitReason } from "../../src/domain/queue.ts";
 import { piped } from "../terminal.ts";
 
 /** What tells one reason apart from another: its `why`, and for `alone` which job is the big one. */
-type ReasonKind =
-  Exclude<WaitReason["why"], "alone"> | `alone ${Extract<WaitReason, { why: "alone" }>["big"]}`;
+type ReasonKind = Exclude<WaitReason["why"], "alone"> | `alone ${Big}`;
 
 /** One reason of every kind: a kind of reason added to the queue is a type error here until it is listed. */
 const EVERY_REASON: Record<ReasonKind, WaitReason> = {

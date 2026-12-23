@@ -15,11 +15,11 @@ import type { Process } from "../domain/processes.ts";
 import {
   type Head,
   inLane,
-  inOrder,
   LANES,
   type Lane,
   type Machine,
   type Pressure,
+  placesIn,
   serve,
 } from "../domain/queue.ts";
 import { MINUTE } from "../domain/rule.ts";
@@ -41,6 +41,11 @@ export interface JobStatus {
   estimate: number;
 }
 
+/** A job that waits, at its place in its lane (`placesIn`). */
+export interface WaitingJobStatus extends JobStatus {
+  place: number;
+}
+
 export interface RunningJobStatus extends JobStatus {
   /** Epoch milliseconds of its start. */
   startedAt: number;
@@ -53,7 +58,7 @@ export interface RunningJobStatus extends JobStatus {
 export interface LaneStatus {
   lane: Lane;
   running: RunningJobStatus[];
-  waiting: JobStatus[];
+  waiting: WaitingJobStatus[];
 }
 
 export interface QueueStatus {
@@ -169,7 +174,10 @@ export function viewOf(
   const lanes = LANES.map((lane) => ({
     lane,
     running: inLane(running, lane).map((job) => runningOf(job, now, used(job))),
-    waiting: inOrder(inLane(waiting, lane)).map((job) => statusOf(job, now, job.cost)),
+    waiting: placesIn(waiting, lane).map(({ job, place }) => ({
+      ...statusOf(job, now, job.cost),
+      place,
+    })),
   }));
   const { standings } = serve(waiting, running, { capacity, pressure });
   const heads = new Map(
