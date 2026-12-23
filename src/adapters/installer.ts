@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { PassedThrough } from "../domain/exits.ts";
 import { ReleaseError } from "./release.ts";
 
 /**
@@ -14,8 +15,8 @@ export interface Installer {
   asset: string;
   /** Where it puts the program. */
   placed(): string;
-  /** Runs the script as the install line does, in this environment; its exit code. */
-  run(script: string): Promise<number>;
+  /** Runs the script as the install line does, in this environment; its status. */
+  run(script: string): Promise<PassedThrough>;
 }
 
 /** What install.sh is: its first line and its last, so that a page that is not it is never run. */
@@ -36,7 +37,7 @@ export const INSTALLER: Installer = {
       stdin: new Blob([script]),
       stdout: "inherit",
       stderr: "inherit",
-    }).exited;
+    }).exited.then(PassedThrough.exited);
   },
 };
 

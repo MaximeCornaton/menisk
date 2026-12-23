@@ -6,14 +6,16 @@
  */
 import { existsSync } from "node:fs";
 import { suspendThisProcess } from "../../src/adapters/suspend.ts";
+import { setExitStatus } from "../../src/cli/end-with.ts";
 import { showLive } from "../../src/cli/terminal/screen.ts";
+import { Exit, type RunEnding } from "../../src/domain/exits.ts";
 
 const [breaks, marker] = process.argv.slice(2);
 const RESIZE_AFTER = 300;
 const READING_EVERY = 100;
 /** No reading in the time of a test. */
 const QUIET = 60_000;
-const BROKEN = 2;
+const BROKEN: RunEnding = "forThePerson";
 
 if (breaks === "take") {
   const setRawMode = process.stdin.setRawMode.bind(process.stdin);
@@ -46,4 +48,4 @@ const done = showLive(
   },
 );
 if (breaks === "resize") setTimeout(() => process.stdout.emit("resize"), RESIZE_AFTER);
-process.exitCode = await done.catch(() => BROKEN);
+setExitStatus(Exit.run.exit(await done.catch(() => BROKEN)));

@@ -11,10 +11,10 @@ export function sessionOf(
   parent: number,
   isAgent: (path: string) => boolean,
 ): number {
-  const byPid = new Map(processes.map((process) => [process.pid, process]));
-  for (let process = byPid.get(parent); process; process = byPid.get(process.parent)) {
-    if (isAgent(process.path)) return process.pid;
-    byPid.delete(process.pid);
+  const byPid = new Map(processes.map((live) => [live.pid, live]));
+  for (let live = byPid.get(parent); live; live = byPid.get(live.parent)) {
+    if (isAgent(live.path)) return live.pid;
+    byPid.delete(live.pid);
   }
   return parent;
 }

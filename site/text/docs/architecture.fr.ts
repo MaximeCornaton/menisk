@@ -203,7 +203,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Code de sortie",
-                  text: "Une fois la commande lancée, son propre code de sortie est ce que reçoit l’appelant. Une file qui ne peut pas l’enregistrer le dit sur stderr.",
+                  text: "Une fois la commande lancée, son propre code de sortie est ce que reçoit l’appelant. Une file qui ne peut pas l’enregistrer le dit sur stderr. Une commande ne se termine jamais par un nombre : elle se termine par un nom de la table de son protocole ou par le statut d’un programme qu’elle a lancé (`PassedThrough`). Le convertisseur de la table (`Exit.run`, `Exit.hook`, `Exit.guard`) fait le nombre, et `cli/end-with.ts` est le seul endroit qui le donne au système. Une erreur qui échappe à une commande se termine comme le `crashed` ou le `told` de sa propre table.",
                 },
                 {
                   term: "Environnement",

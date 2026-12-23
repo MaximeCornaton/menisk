@@ -31,17 +31,19 @@ import {
   wordsIn,
 } from "../site/text/words.ts";
 import { parseJson } from "../src/domain/json.ts";
+import { readSourceTree } from "./source-tree.ts";
 import { rulesOf } from "./support.ts";
 
 const ROOT = join(import.meta.dir, "..");
-const files = readdirSync(join(ROOT, "site"), { recursive: true, encoding: "utf8" })
-  .filter((name) => /\.(ts|css|html)$/.test(name) && !name.startsWith("dist"))
-  .map((name) => ({ name, source: readFileSync(join(ROOT, "site", name), "utf8") }));
+const { files, sourceOf } = readSourceTree(
+  join(ROOT, "site"),
+  "site",
+  (name) => /\.(ts|css|html)$/.test(name) && !name.startsWith("dist"),
+);
 
 /** The code of the site as the transpiler reads it: what is no code, comments first, is gone. */
 const TS = new Bun.Transpiler({ loader: "ts" });
 
-const sourceOf = (name: string) => files.find((file) => file.name === name)?.source ?? "";
 /** The files that draw frames: the drawings, the scene, the reel, and any that runs a frame loop. */
 const drawing = files.filter(
   ({ name, source }) =>
@@ -367,7 +369,7 @@ describe("site", () => {
   // A media query cannot read a custom property: the widths are named once in the theme, and every
   // query of the site must be one of them.
   test("the width of every media query is a breakpoint named in the theme", () => {
-    const theme = files.find(({ name }) => name === "theme.css")?.source ?? "";
+    const theme = sourceOf("theme.css");
     const named = [...theme.matchAll(/--bp-[a-z]+:\s*(\d+)px/g)].map((one) => one[1]);
     expect(named.length).toBe(2);
     for (const { name, source } of files.filter(({ name }) => name.endsWith(".css"))) {
@@ -381,11 +383,9 @@ describe("site", () => {
   // (the docs have an "install" too). The rules of a home section therefore live under the home's own
   // root, and the docs page is not under it.
   test("no selector of a home section can match an element of a docs page", () => {
-    const css =
-      files.find(({ name }) => name === "page.css")?.source.replace(/\/\*[\s\S]*?\*\//g, "") ?? "";
-    const page = (name: string) => files.find((file) => file.name === name)?.source ?? "";
-    expect(page("index.html")).toMatch(/<body class="home">/);
-    expect(page("docs.html")).not.toMatch(/<body[^>]*\bclass=/);
+    const css = sourceOf("page.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(sourceOf("index.html")).toMatch(/<body class="home">/);
+    expect(sourceOf("docs.html")).not.toMatch(/<body[^>]*\bclass=/);
     const leaks: string[] = [];
     for (const [, prelude = ""] of css.matchAll(/([^{}]+)\{/g)) {
       if (prelude.trim().startsWith("@")) continue;
@@ -399,7 +399,7 @@ describe("site", () => {
   });
 
   test("every section has its link, in the order of the page", () => {
-    const page = files.find(({ name }) => name === "index.html")?.source ?? "";
+    const page = sourceOf("index.html");
     const sections = [...page.matchAll(/<section id="([^"]+)"/g)].map((one) => one[1]);
     expect(Object.keys(en.nav)).toEqual(sections.map(String));
   });
@@ -433,7 +433,7 @@ describe("site", () => {
   test("the legal page is not one of the docs: the footer alone leads to it, in both languages", () => {
     expect(DOCS.map(String)).not.toContain("legal");
     expect(FOLDERS.legal).toBe("legal");
-    const footer = files.find(({ name }) => name === "sections/footer.ts")?.source ?? "";
+    const footer = sourceOf("sections/footer.ts");
     expect(footer).toContain('link(legal, pageAt(path, "legal"))');
     for (const language of ["en", "fr"] as const) {
       const doc = docIn(language, "legal");
@@ -459,9 +459,8 @@ describe("site", () => {
   });
 
   test("a change of language is made at once, with no transition of its own", () => {
-    const own = (name: string) => files.find((one) => one.name === name)?.source ?? "";
-    expect(own("transition.ts")).toContain('INSTANT: readonly Kind[] = ["language"]');
-    expect(own("page.css")).not.toContain('data-change="language"');
+    expect(sourceOf("transition.ts")).toContain('INSTANT: readonly Kind[] = ["language"]');
+    expect(sourceOf("page.css")).not.toContain('data-change="language"');
   });
 
   test("a link that leaves the site is made in one place, with its arrow and its own tab", () => {

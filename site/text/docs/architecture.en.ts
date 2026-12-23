@@ -200,7 +200,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Exit code",
-                  text: "Once the command runs, its own exit code is what the caller gets. A queue that cannot record it says so on stderr.",
+                  text: "Once the command runs, its own exit code is what the caller gets. A queue that cannot record it says so on stderr. A command never ends with a number: it ends with a name of the table of its protocol or with the status of a program it ran (`PassedThrough`). The converter of the table (`Exit.run`, `Exit.hook`, `Exit.guard`) makes the number, and `cli/end-with.ts` is the only place that gives it to the system. An error that escapes a command ends as the `crashed` or the `told` of its own table.",
                 },
                 {
                   term: "Environment",

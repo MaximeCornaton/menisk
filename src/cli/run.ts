@@ -3,6 +3,7 @@ import { AGENTS } from "../adapters/agents/index.ts";
 import { namedProcesses } from "../adapters/processes.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { runJob } from "../app/run-job.ts";
+import type { RunEnding } from "../domain/exits.ts";
 import { sessionOf } from "../domain/session.ts";
 import { ENDING_SIGNALS } from "../domain/signals.ts";
 import { minutes, positive, splitCommand } from "./arguments.ts";
@@ -21,7 +22,7 @@ export const RUN_HELP: HelpEntry = {
   options: "--cost GB  --timeout MIN  --priority  --allow-refused  --fresh  -- <command...>",
 };
 
-export async function run(args: string[]): Promise<number> {
+export async function run(args: string[]): Promise<RunEnding> {
   const { options, command } = splitCommand(args);
   const { values } = parseArgs({
     args: options,

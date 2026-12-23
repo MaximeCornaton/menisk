@@ -1,7 +1,8 @@
 import { INSTALLER, isPlacedProgram } from "../adapters/installer.ts";
 import { releaseOf } from "../adapters/release.ts";
 import { latestVersion } from "../app/latest-release.ts";
-import { EXIT_CODES } from "../domain/exit-codes.ts";
+import { succeeded } from "../domain/exit-codes.ts";
+import type { RunEnding } from "../domain/exits.ts";
 import { isNewer } from "../domain/version.ts";
 import { noArguments } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -18,14 +19,14 @@ export const UPDATE_HELP: HelpEntry = {
 const WAIT = 15_000;
 
 /** Asks which version is the latest, and only when it is newer hands the installer of that release to the shell. */
-export async function update(args: string[], terminal: Terminal): Promise<number> {
+export async function update(args: string[], terminal: Terminal): Promise<RunEnding> {
   const say = (doc: Doc) => console.log(terminal.render(doc));
   noArguments("update", args);
   if (!isPlacedProgram(INSTALLER, process.execPath)) {
     console.error(
       `menisk: ${forAgent(`this program (${process.execPath}) is not the one the installer manages (${INSTALLER.placed()}): update it the way you installed it.`)}`,
     );
-    return EXIT_CODES.forThePerson;
+    return "forThePerson";
   }
   const release = releaseOf(process.env);
   const latest = await latestVersion(release, WAIT);
@@ -39,13 +40,13 @@ export async function update(args: string[], terminal: Terminal): Promise<number
           ]
         : [b.summary([`menisk ${versionNumber} is the latest version.`], "good")],
     );
-    return EXIT_CODES.passed;
+    return "passed";
   }
   say([b.summary([`Updating menisk from ${versionNumber} to ${latest}.`])]);
-  const code = await INSTALLER.run(await release.file(INSTALLER.asset, WAIT));
-  if (code !== 0) {
+  const ran = await INSTALLER.run(await release.file(INSTALLER.asset, WAIT));
+  if (!succeeded(ran.status)) {
     console.error("menisk: the installer stopped: what it printed above says why.");
-    return EXIT_CODES.forThePerson;
+    return "forThePerson";
   }
-  return EXIT_CODES.passed;
+  return "passed";
 }

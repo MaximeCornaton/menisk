@@ -237,6 +237,33 @@ export function messageOf(plugin: string): string {
   return present(PLUGIN_MESSAGE.exec(source)?.[1], `the message of ${plugin}`);
 }
 
+export const FLAGGED = "flagged";
+export const FINE = "fine";
+/** Sources to lint by their path in the copy: each with whether the rule under test must flag it, and its text. */
+export type Fixtures = Record<string, [string, string]>;
+
+/** The fixtures that the plugin flags, by its own message. */
+export function flaggedBy(plugin: string, fixtures: Fixtures): string[] {
+  const message = messageOf(plugin);
+  const sources = Object.fromEntries(
+    Object.entries(fixtures).map(([name, [, source]]) => [name, source]),
+  );
+  return [
+    ...new Set(
+      lintInCopy(sources)
+        .filter((diagnostic) => diagnostic.message === message)
+        .map(({ file }) => file),
+    ),
+  ].sort();
+}
+
+/** The names of the fixtures that are of one kind, sorted. */
+export const namedAs = (fixtures: Fixtures, kind: string) =>
+  Object.entries(fixtures)
+    .filter(([, [is]]) => is === kind)
+    .map(([name]) => name)
+    .sort();
+
 /** The rules of a stylesheet, each with the at-rules it stands in (comments left out). */
 export function rulesOf(
   css: string,

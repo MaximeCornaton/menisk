@@ -4,6 +4,7 @@ import { exitOf, remembered, settleRun } from "../../src/app/run-job.ts";
 import type { Supervised } from "../../src/app/supervise.ts";
 import { whileBusy } from "../../src/app/while-busy.ts";
 import type { End } from "../../src/domain/end.ts";
+import { Exit, PassedThrough } from "../../src/domain/exits.ts";
 import {
   inAct,
   NO_STRAIN,
@@ -34,7 +35,12 @@ const endedAfter = (wall: number, awake: number | null) => ({
 });
 
 test("the row of a job that ended: its lane, its waits and its estimate come from its turn, each as both clocks tell it", () => {
-  const result = { end: "exited", exitCode: 0, peak: 1.5, strain: NO_STRAIN } as const;
+  const result = {
+    end: "exited",
+    status: PassedThrough.exited(0),
+    peak: 1.5,
+    strain: NO_STRAIN,
+  } as const;
   expect(remembered(job, turn, result, endedAfter(9000, 900))).toEqual({
     task: "t",
     session: 5,
@@ -50,7 +56,12 @@ test("the row of a job that ended: its lane, its waits and its estimate come fro
 });
 
 test("a row written where the awake clock is not read has no awake time, never the calendar under its name", () => {
-  const result = { end: "exited", exitCode: 0, peak: 1.5, strain: NO_STRAIN } as const;
+  const result = {
+    end: "exited",
+    status: PassedThrough.exited(0),
+    peak: 1.5,
+    strain: NO_STRAIN,
+  } as const;
   const blind = { ...turn, started: { ...turn.started, awake: null } };
   expect(
     remembered({ ...job, queuedAwake: null }, blind, result, endedAfter(9000, null)),
@@ -78,13 +89,18 @@ test("a clock set back gives a wait and a run time of 0 on the calendar, and non
 });
 
 test("a job that ended before its first measure has no peak, not a peak of 0", () => {
-  const result = { end: "exited", exitCode: 0, peak: 0, strain: NO_STRAIN } as const;
+  const result = {
+    end: "exited",
+    status: PassedThrough.exited(0),
+    peak: 0,
+    strain: NO_STRAIN,
+  } as const;
   expect(remembered(job, turn, result, readingAt(9000)).peak).toBeNull();
 });
 
 /** One result of every kind of end: a kind that is not listed here does not compile. */
 const EVERY_RESULT: Record<End["end"], Supervised> = {
-  exited: { end: "exited", exitCode: 3, peak: 1.5, strain: NO_STRAIN },
+  exited: { end: "exited", status: PassedThrough.exited(3), peak: 1.5, strain: NO_STRAIN },
   "too long": { end: "too long", peak: 1.5, strain: NO_STRAIN },
   stopped: { end: "stopped", peak: 1.5, strain: NO_STRAIN },
   unwatched: { end: "unwatched", peak: 1.5, strain: NO_STRAIN },
@@ -97,7 +113,7 @@ const said = (result: Supervised) => {
     say: (text: string) => lines.push(text),
     units: { minutes: (n: number) => `${n}min`, size: (gb: number) => `${gb}GB` },
   };
-  const code = exitOf(result, queue, 30, "bun test");
+  const code = Exit.run.exit(exitOf(result, queue, 30, "bun test")).status;
   return { code, lines };
 };
 

@@ -13,9 +13,10 @@ import {
   QueueStore,
   type Remembered,
 } from "../../src/adapters/queue-store.ts";
-import { type Ending, endRun } from "../../src/app/run-job.ts";
+import { type EndedRun, endRun } from "../../src/app/run-job.ts";
 import { blocking, whileBusy } from "../../src/app/while-busy.ts";
 import { ACT_WAITS, type Act, type ActTable, TRY_WAIT } from "../../src/domain/acts.ts";
+import { PassedThrough } from "../../src/domain/exits.ts";
 import { holdLock } from "../adapters/holder.ts";
 import {
   NO_STRAIN,
@@ -51,8 +52,13 @@ const ended: Remembered = {
   estimate: 1,
   strain: null,
 };
-const result = { end: "exited", exitCode: 0, peak: 1, strain: NO_STRAIN } as const;
-const ending: Ending = {
+const result = {
+  end: "exited",
+  status: PassedThrough.exited(0),
+  peak: 1,
+  strain: NO_STRAIN,
+} as const;
+const ending: EndedRun = {
   id: undefined,
   task: TASK,
   result,
