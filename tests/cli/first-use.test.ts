@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { HOOK_COMMAND } from "../../src/domain/claude-hook.ts";
+import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
+import { isObject, parseJson } from "../../src/domain/json.ts";
+import { jsonAt, stringAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -53,13 +55,14 @@ const menisk = (args: string[], options = {}) =>
 const sh = (line: string, options = {}) => run(["/bin/sh", "-c", line], options);
 const call = (command: string) =>
   JSON.stringify({ cwd: root, tool_name: "Bash", tool_input: { command } });
-const denial = (output: string) => JSON.parse(output).hookSpecificOutput.permissionDecision;
+const denial = (output: string) =>
+  jsonAt(parseJson(output), "hookSpecificOutput", "permissionDecision");
 
 describe("from the install to the first refusal, on a home where nothing has ever run", () => {
   test("the hook of the settings refuses a heavy command", async () => {
     expect((await menisk(["install"])).code).toBe(0);
-    const settings = JSON.parse(readFileSync(join(home, ".claude", "settings.json"), "utf8"));
-    const line = settings.hooks.PreToolUse[0].hooks[0].command;
+    const settings = parseJson(readFileSync(join(home, ".claude", "settings.json"), "utf8"));
+    const line = stringAt(settings, "hooks", "PreToolUse", 0, "hooks", 0, "command");
     const { output, errors, code } = await sh(line, { input: call("pnpm type-check") });
     expect([errors, code, denial(output)]).toEqual(["", 0, "deny"]);
   });
@@ -79,22 +82,28 @@ describe("the line of the settings, whatever the home is called", () => {
     async (name) => {
       const at = join(root, name);
       put(at, 'echo reached "$@"');
-      const { output, code } = await sh(HOOK_COMMAND, { at });
+      const { output, code } = await sh(preToolUseShape.line, { at });
       expect([output, code]).toEqual(["reached hook\n", 0]);
     },
   );
 
-  test("a program that fails or is missing lets the command pass, never a 2", async () => {
+  test("a program that fails or is missing is a silent pass for every agent: exit 0", async () => {
     put(join(root, "failing"), "exit 2");
-    expect((await sh(HOOK_COMMAND, { at: join(root, "failing") })).code).toBe(1);
-    expect((await sh(HOOK_COMMAND, { at: join(root, "nobody") })).code).toBe(1);
+    expect((await sh(preToolUseShape.line, { at: join(root, "failing") })).code).toBe(0);
+    expect((await sh(preToolUseShape.line, { at: join(root, "nobody") })).code).toBe(0);
   });
 });
 
 describe("what a refusal tells an agent to put before the command works from where it is read", () => {
-  const reason = async (env: Record<string, string>) =>
-    JSON.parse((await menisk(["hook"], { input: call("pnpm type-check"), env })).output)
-      .hookSpecificOutput.permissionDecisionReason as string;
+  const reason = async (env: Record<string, string>) => {
+    const answer: unknown = parseJson(
+      (await menisk(["hook"], { input: call("pnpm type-check"), env })).output,
+    );
+    const given = isObject(answer) ? answer.hookSpecificOutput : undefined;
+    if (!isObject(given) || typeof given.permissionDecisionReason !== "string")
+      throw new Error("the hook gave no reason");
+    return given.permissionDecisionReason;
+  };
 
   test("menisk, when the PATH of the hook finds it", async () => {
     expect(await reason({ PATH: `${join(home, ".local", "bin")}:${USEFUL}` })).toEndWith(

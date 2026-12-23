@@ -1,9 +1,8 @@
 import { ASSIGNS } from "./command-line.ts";
+import { LIGHT } from "./machine.ts";
 import type { Rule } from "./rule.ts";
 
 // GB measured on 17 Dec 2026: a typed eslint on named files 3.0, jest or vitest on one file 0.3 to 0.5, tsgo 2.5 to 4.0.
-/** A small job on every Mac, from 8 GB up. */
-const LIGHT = 0.5;
 const QUICK = { timeout: 10 } as const;
 const LONG = { cost: 4, timeout: 30 } as const;
 
@@ -48,7 +47,9 @@ const QUESTIONS = [
 
 /**
  * What any repository has. What writes files and the tests come before the checks: `pnpm add eslint`
- * is not a lint, and is never skipped because it passed before.
+ * is not a lint, and is never skipped because it passed before. None keeps a pass: the key of a pass is
+ * what git holds, and only the person knows what else their check reads (generated files, installed
+ * packages, tool versions), so only their own rules turn it on.
  */
 export const DEFAULT_RULES: readonly Rule[] = [
   {
@@ -74,7 +75,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
     onlyFiles: /\.tsx?$/,
     cost: 3,
     ...QUICK,
-    cached: true,
+    cached: false,
   },
   {
     class: "install",
@@ -113,7 +114,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
     match: new RegExp(program("biome")),
     cost: LIGHT,
     ...QUICK,
-    cached: true,
+    cached: false,
   },
   {
     class: "tests",
@@ -127,7 +128,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
     why: "a type-check loads a whole program in memory",
     match: new RegExp(`${program("tsc|tsgo")}.* --noEmit(?! false)${END}|${script("type-?check")}`),
     ...LONG,
-    cached: true,
+    cached: false,
   },
   {
     class: "compile",
@@ -141,7 +142,7 @@ export const DEFAULT_RULES: readonly Rule[] = [
     why: "a lint of a whole folder may load the whole program",
     match: new RegExp(`${program("eslint|oxlint")}|${script("lint")}`),
     ...LONG,
-    cached: true,
+    cached: false,
   },
 ];
 
@@ -153,3 +154,7 @@ export const ANY_COMMAND: Rule = {
   ...LONG,
   cached: false,
 };
+
+/** Whether a rule is the one of a command no rule describes, whose cost is a precaution until it is measured. */
+export const describesNothing = ({ class: name }: Pick<Rule, "class">): boolean =>
+  name === ANY_COMMAND.class;

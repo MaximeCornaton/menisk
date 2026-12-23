@@ -1,16 +1,24 @@
 import { parseArgs } from "node:util";
+import { AGENTS } from "../adapters/agents/index.ts";
 import { namedProcesses } from "../adapters/processes.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { runJob } from "../app/run-job.ts";
 import { sessionOf } from "../domain/session.ts";
+import { ENDING_SIGNALS } from "../domain/signals.ts";
 import { minutes, positive, splitCommand } from "./arguments.ts";
+import type { HelpEntry } from "./help-entry.ts";
 import { machineRules } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { v } from "./terminal/blocks.ts";
+import { forAgent } from "./terminal/terminal.ts";
+import { waitLine } from "./wait-line.ts";
 
-export const RUN_HELP = `menisk run [--cost GB] [--timeout MIN] [--priority] [--allow-refused] [--fresh]
-           -- <command...>
-  Runs a command when the machine has room for it. Its input, output and exit code pass through.
-  --fresh runs a check again even when it has passed on the same content.`;
+export const RUN_HELP: HelpEntry = {
+  name: "run",
+  about:
+    "Runs a command when the machine has room for it. Its input, output and exit code pass through. --fresh runs a check again even when it has passed on the same content.",
+  options: "--cost GB  --timeout MIN  --priority  --allow-refused  --fresh  -- <command...>",
+};
 
 export async function run(args: string[]): Promise<number> {
   const { options, command } = splitCommand(args);
@@ -39,21 +47,40 @@ export async function run(args: string[]): Promise<number> {
   const stopped = stopRequest();
   const store = new QueueStore(meniskFile("queue.db"));
   try {
-    const say = (text: string) => console.error(`menisk: ${text}`);
-    return await runJob(request, { rules, store, stopped, say });
+    const say = (text: string) => console.error(`menisk: ${forAgent(text)}`);
+    const units = {
+      minutes: (n: number) => forAgent([v.minutes(n)]),
+      size: (gb: number) => forAgent([v.size(gb)]),
+    };
+    return await runJob(request, {
+      rules,
+      store,
+      stopped,
+      say,
+      describe: waitLine,
+      units,
+    });
   } finally {
     store.close();
   }
 }
 
-/** Claude Code gives its pid to its commands, and a detached command keeps it. */
+/** An agent that gives its pid to its commands keeps it for a detached command; else the nearest agent above. */
 function session(): number {
-  const given = Number(process.env.CLAUDE_PID);
-  return given > 0 ? given : sessionOf(namedProcesses(), process.ppid);
+  for (const { pidVariable } of AGENTS) {
+    const given = Number(pidVariable && process.env[pidVariable]);
+    if (given > 0) return given;
+  }
+  return sessionOf(namedProcesses(), process.ppid, (path) =>
+    AGENTS.some((agent) => agent.processes.test(path)),
+  );
 }
 
-function stopRequest(): Promise<void> {
+/** Settles with the signal that asked this process to stop: its command is given it before being stopped. */
+function stopRequest(): Promise<NodeJS.Signals> {
   return new Promise((resolve) => {
-    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => resolve());
+    for (const signal of ENDING_SIGNALS) {
+      process.on(signal, () => resolve(signal));
+    }
   });
 }

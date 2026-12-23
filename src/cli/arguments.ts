@@ -1,16 +1,15 @@
-import { LONGEST_TIMEOUT } from "../domain/rule.ts";
+import { isPositive, isTimeout, LONGEST_TIMEOUT } from "../domain/rule.ts";
 import { UsageError } from "./usage-error.ts";
 
 export function positive(option: string, value: string): number {
   const number = Number(value);
-  if (!(number > 0 && Number.isFinite(number)))
-    throw new UsageError(`${option} takes a positive number`);
+  if (!isPositive(number)) throw new UsageError(`${option} takes a positive number`);
   return number;
 }
 
 export function minutes(option: string, value: string): number {
   const number = positive(option, value);
-  if (number > LONGEST_TIMEOUT) {
+  if (!isTimeout(number)) {
     throw new UsageError(`${option} takes at most ${LONGEST_TIMEOUT} minutes, which is 24 hours`);
   }
   return number;

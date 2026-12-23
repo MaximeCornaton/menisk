@@ -3,12 +3,16 @@ name: check
 # counts for ten. The four systems are checked before a release, or when somebody asks for it.
 on:
   pull_request:
-    paths-ignore: ["site/**", "docs/**", "**.md"]
+    paths-ignore: ["docs/**", "**.md"]
   push:
     tags: ["v*"]
   workflow_dispatch:
 permissions:
   contents: read
+
+# CI never asks which version is the latest: it stays offline, and nobody reads that line there.
+env:
+  MENISK_NO_UPDATE_CHECK: "1"
 
 jobs:
   check:
@@ -38,7 +42,7 @@ jobs:
       image: oven/bun:1.3.14
       options: --memory 6g --cpus 1
     steps:
-      - run: apt-get update && apt-get install -y git procps curl
+      - run: apt-get update && apt-get install -y git procps curl perl python3
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: chown -R bun .
       - run: su bun -s /bin/sh -c "bun install --frozen-lockfile && bun src/cli/main.ts status && bun run check"

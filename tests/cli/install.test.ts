@@ -8,6 +8,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { version } from "../../package.json";
+import { parseJson } from "../../src/domain/json.ts";
+import { jsonAt, keysAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -28,10 +31,10 @@ const claude = (text: string) => {
   writeFileSync(settings, text);
 };
 const copies = () => readdirSync(dirname(settings)).filter((name) => name.includes(".menisk-"));
-const COMMAND = '"$HOME/.local/bin/menisk" hook || exit 1';
+const COMMAND = '"$HOME/.local/bin/menisk" hook || exit 0';
 
 describe("menisk install", () => {
-  test("adds the hook, keeps the rest and a copy, and says it in three lines", async () => {
+  test("adds the hook, keeps the rest and a copy, and says it in four lines", async () => {
     const before = JSON.stringify({ model: "sonnet", hooks: { PostToolUse: [] } }, null, 2);
     claude(`${before}\n`);
     const { output, errors, code } = await menisk(
@@ -39,12 +42,14 @@ describe("menisk install", () => {
       `${machine.home}/.local/bin:${BARE_PATH}`,
     );
     const lines = output.trim().split("\n");
-    expect([errors, code, lines.length]).toEqual(["", 0, 3]);
-    expect(lines[0]).toStartWith("Added the Menisk hook to ~/.claude/settings.json (copy kept as ");
-    expect(lines[2]).toBe("Try: menisk status");
-    const after = JSON.parse(readFileSync(settings, "utf8"));
-    expect(Object.keys(after)).toEqual(["model", "hooks"]);
-    expect(after.hooks).toEqual({
+    expect([errors, code, lines.length]).toEqual(["", 0, 4]);
+    expect(lines[0]).toBe("Added the Menisk hook to 1 coding agent.");
+    expect(lines[1]).toBe("Claude Code: ~/.claude/settings.json");
+    expect(lines[2]).toStartWith("  copy kept as ~/.claude/settings.json.menisk-");
+    expect(lines[3]).toBe("Next: menisk status");
+    const after = parseJson(readFileSync(settings, "utf8"));
+    expect(keysAt(after)).toEqual(["model", "hooks"]);
+    expect(jsonAt(after, "hooks")).toEqual({
       PostToolUse: [],
       PreToolUse: [
         {
@@ -62,7 +67,9 @@ describe("menisk install", () => {
     const once = readFileSync(settings, "utf8");
     const folder = readdirSync(dirname(settings));
     const { output } = await menisk("install");
-    expect(output).toStartWith("The Menisk hook is already in ~/.claude/settings.json.");
+    expect(output).toStartWith(
+      "The Menisk hook was already in 1 coding agent.\nClaude Code: ~/.claude/settings.json\n  already there\n",
+    );
     expect([readFileSync(settings, "utf8"), readdirSync(dirname(settings))]).toEqual([
       once,
       folder,
@@ -73,13 +80,14 @@ describe("menisk install", () => {
     claude("{}\n");
     const { output } = await menisk("install", BARE_PATH);
     expect(output).toContain('export PATH="$HOME/.local/bin:$PATH"');
-    expect(output.trim().split("\n")[2]).toBe("Try: ~/.local/bin/menisk status");
+    expect(output.trim().split("\n").at(-1)).toBe("Next: ~/.local/bin/menisk status");
   });
 
   test("a PATH that has it says so", async () => {
     claude("{}\n");
     const { output } = await menisk("install", `${machine.home}/.local/bin:${BARE_PATH}`);
-    expect(output.split("\n")[1]).toBe("~/.local/bin is in your PATH.");
+    expect(output).not.toContain("PATH");
+    expect(output.trim().split("\n").at(-1)).toBe("Next: menisk status");
   });
 
   test.each([
@@ -93,9 +101,12 @@ describe("menisk install", () => {
     } else claude(text);
     const { output, code } = await menisk("install");
     expect(code).toBe(0);
-    const first = output.split("\n")[0] ?? "";
-    expect(first).toStartWith("Left ~/.claude/settings.json as it is, because it ");
-    expect(first).toContain(JSON.stringify(COMMAND));
+    const lines = output.split("\n");
+    expect(lines[0]).toBe("Left 1 coding agent as it is.");
+    expect(lines[1]).toBe("Claude Code: ~/.claude/settings.json");
+    expect(lines[2]).toStartWith("  Left as it is, because it ");
+    expect(lines[3]).toStartWith("  To use the hook, add this to it by hand: ");
+    expect(lines[3]).toContain(JSON.stringify(COMMAND));
     expect(readdirSync(dirname(settings))).toEqual(["settings.json"]);
     expect(readFileSync(settings, "utf8")).toBe(text ?? "{}");
   });
@@ -103,7 +114,8 @@ describe("menisk install", () => {
   test("without Claude Code it says so, makes no folder, and the rest works", async () => {
     const { output, code } = await menisk("install");
     expect(code).toBe(0);
-    expect(output).toStartWith("No coding agent was found (no ~/.claude, no ~/.codex)");
+    expect(output).toStartWith("No coding agent was found, so no hook was added.\n");
+    expect(output).toContain("Looked for ~/.claude, ~/.codex, ~/.gemini, ~/.copilot.");
     expect(readdirSync(machine.home)).not.toContain(".claude");
     expect((await menisk("--version")).output).toStartWith("menisk ");
   });
@@ -115,16 +127,20 @@ describe("menisk install", () => {
       env: { CLAUDE_CONFIG_DIR: elsewhere },
     });
     const { output } = await machine.result(asked);
-    expect(output).toStartWith("Added the Menisk hook to ~/config/settings.json");
-    expect(JSON.parse(readFileSync(join(elsewhere, "settings.json"), "utf8")).hooks).toBeDefined();
+    expect(output).toStartWith(
+      "Added the Menisk hook to 1 coding agent.\nClaude Code: ~/config/settings.json\n",
+    );
+    expect(
+      jsonAt(parseJson(readFileSync(join(elsewhere, "settings.json"), "utf8")), "hooks"),
+    ).toBeDefined();
     expect(readdirSync(machine.home)).not.toContain(".claude");
   });
 
   test("success is not said of a hook that cannot run: settings that turn every hook off", async () => {
     claude('{"disableAllHooks": true}');
     const { output } = await menisk("install");
-    expect(output.split("\n")[0]).toContain("disableAllHooks");
-    expect(output.split("\n")[0]).toContain("will not run");
+    expect(output).toContain("disableAllHooks");
+    expect(output).toContain("will not run");
   });
 
   test("a folder it may not write is left alone, with what to add by hand, and the exit is 0", async () => {
@@ -134,9 +150,8 @@ describe("menisk install", () => {
     try {
       const { output, errors, code } = await menisk("install");
       expect([errors, code]).toEqual(["", 0]);
-      expect(output.split("\n")[0]).toStartWith(
-        "Left ~/.claude/settings.json as it is, because the system refuses it (EACCES). To use the hook, add this to it by hand: ",
-      );
+      expect(output).toContain("  Left as it is, because the system refuses it (EACCES).");
+      expect(output).toContain("  To use the hook, add this to it by hand: ");
     } finally {
       chmodSync(dirname(settings), 0o755);
     }
@@ -148,7 +163,7 @@ describe("menisk install", () => {
     writeFileSync(join(machine.home, "dotfiles", "settings.json"), "{}");
     symlinkSync(join(machine.home, "dotfiles"), join(machine.home, ".claude"));
     const { output } = await menisk("install");
-    expect(output).toStartWith("Left ~/.claude/settings.json as it is, because it is a link.");
+    expect(output).toContain("  Left as it is, because it is a link.");
     expect(readFileSync(join(machine.home, "dotfiles", "settings.json"), "utf8")).toBe("{}");
   });
 
@@ -166,13 +181,19 @@ describe("menisk uninstall", () => {
     const { output, code } = await menisk("uninstall");
     expect(code).toBe(0);
     expect(output.trim().split("\n")).toEqual([
+      "Removed the Menisk hook from 1 coding agent.",
+      "Claude Code: ~/.claude/settings.json",
+      expect.stringMatching(/^ {2}copy kept as ~\/.claude\/settings.json.menisk-\d+$/),
+      "To delete the rest",
+      expect.stringMatching(/^Copies: 2 of your settings, .*kept by Menisk$/),
       expect.stringMatching(
-        /^Removed the Menisk hook from ~\/.claude\/settings.json \(copy kept as /,
+        /^ {2}To delete them: rm '[^']+\/.claude\/settings.json.menisk-\d+' '[^']+\/.claude\/settings.json.menisk-\d+'$/,
       ),
-      "To delete the program: rm ~/.local/bin/menisk",
-      "To delete its queue, history and rules: rm -r ~/.menisk",
+      "Program: rm ~/.local/bin/menisk",
+      "Data: rm -r ~/.menisk",
+      "  Its queue, history and rules.",
     ]);
-    expect(JSON.parse(readFileSync(settings, "utf8"))).toEqual(JSON.parse(before));
+    expect(parseJson(readFileSync(settings, "utf8"))).toEqual(parseJson(before));
   });
 
   test("deletes no data: the program and ~/.menisk are still there", async () => {
@@ -188,7 +209,9 @@ describe("menisk uninstall", () => {
   test("without the hook, it changes nothing", async () => {
     claude('{"model":"x"}');
     const { output } = await menisk("uninstall");
-    expect(output).toStartWith("The Menisk hook was not in ~/.claude/settings.json.");
+    expect(output).toStartWith(
+      "The Menisk hook was not in 1 coding agent.\nClaude Code: ~/.claude/settings.json\n  no hook there\n",
+    );
     expect([readFileSync(settings, "utf8"), copies()]).toEqual(['{"model":"x"}', []]);
   });
 
@@ -198,7 +221,9 @@ describe("menisk uninstall", () => {
     );
     const before = readFileSync(settings, "utf8");
     const { output } = await menisk("uninstall");
-    expect(output).toStartWith("The Menisk hook was not in ~/.claude/settings.json.");
+    expect(output).toStartWith(
+      "The Menisk hook was not in 1 coding agent.\nClaude Code: ~/.claude/settings.json\n  no hook there\n",
+    );
     expect(readFileSync(settings, "utf8")).toBe(before);
   });
 
@@ -206,13 +231,12 @@ describe("menisk uninstall", () => {
     claude("{ nope");
     const { output } = await menisk("uninstall");
     expect(output).toStartWith(
-      "Left ~/.claude/settings.json as it is, because it is not valid JSON.",
+      "Left 1 coding agent as it is.\nClaude Code: ~/.claude/settings.json\n  Left as it is, because it is not valid JSON.\n",
     );
     expect(readFileSync(settings, "utf8")).toBe("{ nope");
   });
 });
 
 test("--version tells the version of package.json", async () => {
-  const { version } = JSON.parse(readFileSync(join(import.meta.dir, "../../package.json"), "utf8"));
   expect((await menisk("--version")).output).toBe(`menisk ${version}\n`);
 });

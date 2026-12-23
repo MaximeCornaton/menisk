@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { contentOf, readFolder } from "../../src/adapters/git.ts";
+import { contentOf, REPOSITORY_VARIABLES, readFolder } from "../../src/adapters/git.ts";
 import { createRepository, runGit } from "../repository.ts";
 
 // Each content takes a few git commands, on a machine that may be busy.
@@ -113,6 +113,16 @@ describe("contentOf", () => {
   });
 });
 
+// The list is git's own fact: a git that adds one fails here. Clearing one an older git does not know is harmless.
+test("every variable git lists as pointing it at a repository is cleared for every question", () => {
+  const answer = Bun.spawnSync(["git", "rev-parse", "--local-env-vars"], { cwd: tmpdir() });
+  const listed = answer.stdout.toString().split("\n").filter(Boolean);
+  expect(answer.exitCode).toBe(0);
+  expect(listed.length).toBeGreaterThan(0);
+  const cleared: readonly string[] = REPOSITORY_VARIABLES;
+  expect(listed.filter((name) => !cleared.includes(name))).toEqual([]);
+});
+
 test("a git that answers nothing is an error, never an unchanged repository", async () => {
   writeFileSync(join(root, "git"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   const source = join(import.meta.dir, "..", "..", "src", "adapters", "git.ts");
@@ -136,6 +146,27 @@ describe("readFolder", () => {
     expect([there.repository, there.folder]).toEqual([here.repository, here.folder]);
     expect(there.top).not.toBe(here.top);
     rmSync(other, { recursive: true });
+  });
+
+  // A child, since the environment of this process is read once, when it starts.
+  test.each([
+    ["GIT_DIR", ".git"],
+    ["GIT_WORK_TREE", "apps"],
+    ["GIT_COMMON_DIR", "apps"],
+  ])("%s in the environment does not decide the folder", async (name, inside) => {
+    const source = join(import.meta.dir, "..", "..", "src", "adapters", "git.ts");
+    const script = `
+      const { readFolder } = await import(${JSON.stringify(source)});
+      console.log((await readFolder(${JSON.stringify(join(root, "apps", "large"))})).folder);`;
+    const child = Bun.spawn([process.execPath, "-e", script], {
+      env: { ...process.env, [name]: join(root, inside) },
+      stdout: "pipe",
+    });
+    expect(await new Response(child.stdout).text()).toBe("apps/large/\n");
+  });
+
+  test("pin: the top of a repository is the empty folder, as the `folder` of a rule reads it", async () => {
+    expect((await readFolder(root)).folder).toBe("");
   });
 
   test("outside of a repository, the folder is all there is", async () => {

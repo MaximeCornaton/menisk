@@ -13,11 +13,17 @@ const { symbols: libproc } = dlopen("/usr/lib/libproc.dylib", {
 const SHORT_INFO = { flavor: 13, size: 64, parent: 4 };
 /** `struct proc_bsdinfo` of <sys/proc_info.h>: only the processes of the same user. */
 const FULL_INFO = { flavor: 3, size: 136, startSeconds: 120, startMicroseconds: 128 };
+/**
+ * `struct proc_vnodepathinfo` of <sys/proc_info.h>: the folder of the process (`pvi_cdir`) then its root. Each is a
+ * `vnode_info` of 152 bytes then the path, `MAXPATHLEN` bytes; only the processes of the same user.
+ */
+const FOLDER_INFO = { flavor: 9, size: 2352, path: 152, pathLength: 1024 };
 /** `struct rusage_info_v0` of <sys/resource.h>. */
 const RUSAGE = { flavor: 0, size: 96, footprint: 72 };
 /** PROC_PIDPATHINFO_MAXSIZE of <sys/proc_info.h>. */
 const LONGEST_PATH = 4096;
 const LITTLE_ENDIAN = true;
+const END_OF_TEXT = 0;
 
 /** The pid of every process, those that ended and were not read by their parent included. */
 export function allPids(): Int32Array {
@@ -45,6 +51,14 @@ export function startOf(pid: number): bigint | undefined {
 export function pathOf(pid: number): string {
   const path = new Uint8Array(LONGEST_PATH);
   return new TextDecoder().decode(path.subarray(0, libproc.proc_pidpath(pid, path, path.length)));
+}
+
+/** The folder it works in, as macOS reports it (`/private/var/...` for what was made under `/var/...`). Undefined for a process that has ended, or of another user. */
+export function folderOf(pid: number): string | undefined {
+  const info = infoOf(pid, FOLDER_INFO);
+  if (!info) return undefined;
+  const path = new Uint8Array(info.buffer, FOLDER_INFO.path, FOLDER_INFO.pathLength);
+  return new TextDecoder().decode(path.subarray(0, path.indexOf(END_OF_TEXT)));
 }
 
 /** Bytes: what Activity Monitor shows. 0 for a process that has ended, which needs nothing. */

@@ -1,27 +1,33 @@
 import { readCapacity } from "../adapters/machine.ts";
-import { QueueStore } from "../adapters/queue-store.ts";
 import { type Explanation, explainCommand } from "../app/explain-command.ts";
+import type { Estimate } from "../domain/estimate.ts";
 import { splitCommand } from "./arguments.ts";
-import { gigabytes } from "./format.ts";
+import type { HelpEntry } from "./help-entry.ts";
 import { machineRules, rulesNotice } from "./machine-rules.ts";
-import { meniskFile } from "./menisk-file.ts";
+import { PERSON_WAIT, pastRuns } from "./past-runs.ts";
+import { b, type Doc, type Report, v } from "./terminal/blocks.ts";
 import { UsageError } from "./usage-error.ts";
 
-export const EXPLAIN_HELP = `menisk explain -- <command...>
-  What the queue knows of a command: its class, the memory it needs, its lane. Runs nothing.`;
+export const EXPLAIN_HELP: HelpEntry = {
+  name: "explain",
+  about:
+    "What the queue knows of a command: its class, the memory it needs, its lane. Runs nothing.",
+  options: "-- <command...>",
+};
 
-export async function explain(args: string[]): Promise<string> {
+export async function explain(args: string[]): Promise<Report> {
   const { options, command } = splitCommand(args);
   if (options.length > 0) throw new UsageError("explain takes no option");
-  const store = new QueueStore(meniskFile("queue.db"));
-  try {
-    const runsOf = (task: string) => store.transaction(() => store.runs(task));
-    const { rules } = machineRules();
-    const explanation = await explainCommand(command, process.cwd(), rules, runsOf, readCapacity());
-    return [render(explanation), rulesNotice()].filter(Boolean).join("\n");
-  } finally {
-    store.close();
-  }
+  const { rules } = machineRules();
+  const explanation = await explainCommand(
+    command,
+    process.cwd(),
+    rules,
+    pastRuns(PERSON_WAIT),
+    readCapacity(),
+  );
+  const notice = rulesNotice();
+  return { doc: [...explainDoc(command.join(" "), explanation), ...(notice ? [notice] : [])] };
 }
 
 const REFUSALS = {
@@ -29,19 +35,40 @@ const REFUSALS = {
   "unless-allowed": "refused, unless --allow-refused",
 };
 
-export function render({ rule, estimate, lane, keepsPass }: Explanation): string {
-  const source =
-    estimate.from === "measured"
-      ? "highest of its last runs here"
-      : "from its rule, not measured enough yet";
-  const lines = [
-    `class     ${rule.class}`,
-    `why       ${rule.why}`,
-    `estimate  ${gigabytes(estimate.cost)}, ${source}`,
-    `lane      ${lane}`,
-    `limit     ${rule.timeout} min`,
-    `pass      ${keepsPass ? "kept, not run again on the same content" : "not kept"}`,
+/** Where an estimate comes from, said after its size: every source has its words. */
+const SOURCES: Record<Estimate["from"], string> = {
+  given: ", as asked",
+  measured: ", the highest of its last runs here",
+  alike: ", measured on commands like it",
+  default: ", from its rule: not measured enough yet",
+};
+
+/** The folder as a rule with `folder` reads it: empty at the top, said in words. */
+function folderText({ repository, folder }: Explanation["location"]): string {
+  if (repository === undefined) return "outside a repository";
+  return folder === "" ? "the top of the repository" : folder;
+}
+
+export function explainDoc(
+  line: string,
+  { rule, location, estimate, lane, keepsPass }: Explanation,
+): Doc {
+  return [
+    b.summary([
+      v.command(line),
+      ` goes to the ${lane} jobs and needs about `,
+      v.size(estimate.cost),
+      ".",
+    ]),
+    b.facts([
+      { label: "class", text: [rule.class] },
+      { label: "why", text: [rule.why] },
+      { label: "folder", text: [folderText(location)] },
+      { label: "memory", text: ["about ", v.size(estimate.cost), SOURCES[estimate.from]] },
+      { label: "lane", text: [`${lane} jobs`] },
+      { label: "limit", text: [v.minutes(rule.timeout)] },
+      { label: "pass", text: [keepsPass ? "kept, not run again on the same content" : "not kept"] },
+      ...(rule.refused ? [{ label: "refusal", text: [REFUSALS[rule.refused]] }] : []),
+    ]),
   ];
-  if (rule.refused) lines.push(`refusal   ${REFUSALS[rule.refused]}`);
-  return lines.join("\n");
 }

@@ -31,6 +31,7 @@
   --water: light-dark(#51a2f8, #2f86e2);
   --deep: light-dark(#1d85e5, #1565b5);
   --brand: #036ec5;
+  --brand-shine: #5aa6e6;
   --night: #004885;
   --abyss: #032648;
 
@@ -40,8 +41,12 @@
   --card-edge: light-dark(#c5dffd, #0a1f37);
   --system: light-dark(#c4cdd9, #3a4f6e);
 
-  /* The one touch of colour in the text */
+  /* The one touch of colour in the text, and the two of the queue: what runs, what waits */
   --accent: light-dark(#1d85e5, #51a2f8);
+  /* The far water of a word, behind the near one */
+  --far-water: color-mix(in srgb, var(--accent) 55%, var(--ink));
+  --runs: light-dark(#04794e, #3ddc9f);
+  --waits: light-dark(#b84a00, #ffb454);
   --agents: light-dark(#e8502b, #ff8a66);
 
   /* Cubes: the face, its edge in the shade, its reflection */
@@ -66,8 +71,9 @@
   /* Text: weight, size / line, family */
   --sans: Nunito, system-ui, sans-serif;
   --display: Gabarito, system-ui, sans-serif;
-  --text-title: 700 64px / 66px var(--display);
-  --text-heading: 700 46px / 50px var(--display);
+  --mono: ui-monospace, Menlo, monospace;
+  --text-title: 700 clamp(42px, 5.4vw, 64px) / 1.05 var(--display);
+  --text-heading: 700 clamp(33px, 4vw, 46px) / 1.1 var(--display);
   --text-figure: 700 34px / 42px var(--display);
   --text-name: 700 22px / 28px var(--display);
   --text-step: 700 19px / 25px var(--display);
@@ -77,7 +83,30 @@
   --text-note: 500 16px / 25px var(--sans);
   --text-small: 500 15px / 23px var(--sans);
   --text-button: 700 15px / 1 var(--sans);
-  --text-code: 500 13.5px / 22px ui-monospace, Menlo, monospace;
+  --text-code: 500 13.5px / 22px var(--mono);
+  /* The letters of the drawings, each by what it writes: page.css gives each class its size */
+  --size-zone-name: 22px;
+  --size-zone-more: 14px;
+  --size-system-name: 18px;
+  --size-system-used: 13px;
+  --size-code-title: 15px;
+  --size-code-typed: 14px;
+  --size-code-row: 13px;
+  --size-hook: 38px;
+  --size-run: 52px;
+  --size-step: 15px;
+  --size-glass-number: 13px;
+  --size-glass-reading: 19px;
+  --size-cube-label-max: 34px;
+  --size-badge: 46px;
+  /* A cube's label: its word fills this share of the face, and a letter of Gabarito bold is at most this wide, in em
+     (the widest of the five commands, measured in tests/labels.test.ts). --face and --letters come from the code
+     (site/draw/label.ts) */
+  --label-fill: 0.72;
+  --letter-advance: 0.452;
+  --user-unit: 1px;
+  /* The baseline of a label that is centred, below its middle: a third of its letters */
+  --label-drop: 0.3333em;
 
   /* Distances: each about half as much again as the one before */
   --space-1: 6px;
@@ -87,23 +116,88 @@
   --space-5: 44px;
   --space-6: 72px;
   --space-7: 180px;
+  --header-height: 72px;
+  --step-badge: 28px;
   --page: 1180px;
-  --margin: 28px;
+  --install-width: 1000px;
+  --margin: clamp(20px, 3.2vw, 28px);
+  /* The docs: the width of a line to read, and of the contents beside it */
+  --doc-width: 720px;
+  --doc-column: 840px;
+  /* Under this width a table scrolls in its box instead of squeezing its words */
 
   /* The shadow of a window, from a light above the page */
   --shadow:
     0 1px 2px light-dark(rgb(3 38 72 / 0.12), rgb(0 0 0 / 0.4)),
     0 12px 32px -8px light-dark(rgb(3 38 72 / 0.28), rgb(0 0 0 / 0.6));
 
+  /* How much of a hue tints the box of a remark */
+  --tint: 12%;
+  --hover-tint: 7%;
+  --crest-height: 230px;
+  --switch-width: 340px;
+  /* Where the link of the install stops: the waves above it show */
+  --install-landing: 160px;
+  /* A change of page: how long, how it eases, how far the content slides */
+  --page-time: 0.42s;
+  --page-ease: var(--ease-soft);
+  --page-shift: 36px;
+  --page-rise: 8px;
+  --rail-width: 190px;
+
+  /* Breakpoints. A media query cannot read a custom property, so the two widths are written in the
+     queries as well, and a test checks that no query uses another. Titles, headings and the margin
+     do not wait for a breakpoint: they follow the width of the window. Above the tablet width the
+     page keeps its desktop layout and only narrows. */
+  /* Tablet, up to this (a little under 900, so that a window of 900 keeps the desktop): the first
+     screen stacks, the glass above its text; the five steps of a command stand in one column; the
+     facts of the install make two columns; the docs rail becomes a row of pills above the text */
+  --bp-tablet: 880px;
+  /* Phone, up to this: one column everywhere; the header keeps only its install button; drawings
+     that would be too small become lists; the sizes of text and the distances shrink */
+  --bp-phone: 700px;
+
   --round-1: 9px;
   --round-2: 14px;
   --round-3: 28px;
 
+  /* A curve that starts quickly and lands softly: what settles, and a change of page */
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* The interface: what answers the pointer, a line that draws itself, what settles in place.
+     Zeroed below for the reader who asks for less movement */
   --quick: 0.15s ease-out;
   --line-draws: 0.25s ease-out;
-  --settle: 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
-  /* Between two things that arrive one after the other */
-  --stagger: 10ms;
+  --settle: 0.5s var(--ease-soft);
+  /* Something that comes in: between two that come one after the other, how long each takes and
+     the little overshoot it lands with. Every arrival of the site moves with these; code starts it
+     (site/arrival.ts) and code stops it for the reader who asks for less movement */
+  --stagger: 80ms;
+  --rise-time: 0.6s;
+  --rise-ease: cubic-bezier(0.25, 1.3, 0.5, 1);
+  /* How far it comes from: a word of the title rises by the first, a block of a section by the
+     second. A section starts to come in when its top is the third above the bottom of the window,
+     a part of the window that any section reaches, however tall */
+  --word-rise: 0.45em;
+  --block-rise: 28px;
+  --comes-in-above: 20%;
+  /* The agents of the title fall in from above, tilted, go a little past their place, tilted the
+     other way, and settle */
+  --drop-from: -0.7em;
+  --drop-tilt: -5deg;
+  --drop-past: 0.06em;
+  --drop-tilt-back: 2deg;
+  /* The amount of the title as it comes in: its reel spins to the first amount in one move that
+     slows down and lands; then each next one turns in with the overshoot of a rise, one beat after
+     the one before. Its water rises only as the reel turns */
+  --spin-time: 1s;
+  --spin-ease: cubic-bezier(0.15, 0.75, 0.3, 1.05);
+  --roll-time: 440ms;
+  --roll-beat: 300ms;
+  /* The install types its line, hidden at first from the right, then prints what it prints, one
+     line each beat */
+  --types-from: inset(0 100% 0 0);
+  --type-time: 1.4s;
+  --print-beat: 0.4s;
 }
 
 [data-light="day"] {
@@ -129,10 +223,9 @@
   --ink: light-dark(#14213d, #eaf2fb);
   --soft: light-dark(#64728c, #aec4dc);
   --line: light-dark(#e6ebf2, #2f5a86);
-  --waits: light-dark(#b84a00, #ffb454);
-  --runs: light-dark(#04794e, #3ddc9f);
 }
-.terminal.dark {
+.terminal.dark,
+#docs-text pre {
   --paper: light-dark(#0a2038, #030d19);
   --ink: #e8f1fb;
   --soft: #8fabc9;
@@ -154,18 +247,15 @@
   --far-wave: #00376a;
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 700px) {
   :root {
-    --text-title: 700 42px / 45px var(--display);
-    --text-heading: 700 33px / 38px var(--display);
     --text-figure: 700 31px / 38px var(--display);
     --text-lead: 600 18px / 29px var(--sans);
     --text-body: 600 18px / 28px var(--sans);
-    --text-code: 500 13px / 21px ui-monospace, Menlo, monospace;
+    --text-code: 500 13px / 21px var(--mono);
     --space-5: 34px;
     --space-6: 46px;
     --space-7: 104px;
-    --margin: 20px;
   }
 }
 
@@ -174,6 +264,5 @@
     --quick: 0s;
     --line-draws: 0s;
     --settle: 0s;
-    --stagger: 0s;
   }
 }

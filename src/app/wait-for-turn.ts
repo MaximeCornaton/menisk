@@ -1,84 +1,202 @@
+import { clock } from "../adapters/clock.ts";
 import { readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
-import { elapsed } from "../domain/history.ts";
+import { within } from "../adapters/within.ts";
+import { type Reading, spanBetween } from "../domain/awake.ts";
 import type { Capacity } from "../domain/machine.ts";
-import { admit, inLane, inOrder, type Lane, type Machine } from "../domain/queue.ts";
-import { freePlaces, stopLeftBehind } from "./end-places.ts";
+import {
+  type Behind,
+  type Head,
+  isTurnOfSession,
+  type Lane,
+  type Machine,
+  placesIn,
+  type Standing,
+  serve,
+} from "../domain/queue.ts";
+import type { Content, ContentReader } from "./content-reader.ts";
+import { freePlaces, settle } from "./end-places.ts";
 import { expectedOf, queueState } from "./queue-state.ts";
 import { remember } from "./remember.ts";
-import { within } from "./within.ts";
 
-const POLL = 2000;
+export const POLL = 2000;
+/** Said when the files changed between a pass found for them and the answer. */
+export const CHANGED = "the files changed since the pass was found, so it is for other files";
+/** What a waiter says when its row is not among the waiting ones, and then asks again, which arrives again. */
+const VANISHED = "its place in the queue is gone, trying again";
+
+/** What a job is before it queues: who it is, apart from the files and the instant it entered. */
+export type Identity = Omit<NewJob, "content" | "queuedAt" | "queuedAwake">;
+
+/** The brand of an `Arrival`: only `enterQueue` holds this key, so no other code can make one, by hand or by spread. */
+const ENTERED: unique symbol = Symbol("entered");
 
 export interface Arrival {
-  job: NewJob;
+  readonly [ENTERED]: true;
+  /** Its content is the one of the turn, owned by `waitForTurn`. */
+  job: Omit<NewJob, "content">;
+  /** The files as they were when the job entered the queue, read just before. */
+  content: Content | undefined;
   /** The job this one was started by, if any. */
   parent: number | undefined;
   /** Runs even when the same check has passed, or runs now. */
   fresh: boolean;
+  /** The files as they are now: read again before a pass answers. */
+  readContent: ContentReader;
+}
+
+/** What `enterQueue` builds an `Arrival` from. */
+export interface Arriving {
+  identity: Identity;
+  parent: number | undefined;
+  fresh: boolean;
+  readContent: ContentReader;
+}
+
+/**
+ * Factory of the `Arrival`, the only place one is made. It reads the files first and takes the instant of entry
+ * after, so `queued` stays the time in the queue and not the time of the read, and `content` is always what
+ * `readContent` answered at that moment: the two cannot disagree. The clock is a port, for a test to place the entry.
+ */
+export async function enterQueue(
+  arriving: Arriving,
+  now: () => Reading = () => clock.now(),
+): Promise<Arrival> {
+  const { identity, parent, fresh, readContent } = arriving;
+  const content = await readContent();
+  const queued = now();
+  const job = { ...identity, queuedAt: queued.wall, queuedAwake: queued.awake };
+  return { [ENTERED]: true, job, content, parent, fresh, readContent };
+}
+
+/** Where a job stands in its lane, a job behind naming the head by its place in the lane, which is what a person reads. */
+export type Station = Head | BehindAt;
+
+/** A job behind, with the place of its head in place of the head's id. */
+type BehindAt = Omit<Behind, "head"> & { place: number };
+
+/** Where a job that waits stands: what the person or the agent that asked is told. */
+export interface Place {
+  /** From 1, in the order its lane serves. */
+  place: number;
+  /** Jobs waiting in its lane. */
+  of: number;
+  lane: Lane;
+  /** GB it needs. */
+  cost: number;
+  /** Where it stands in its lane: the first job `serve` leaves in it, or behind that one. */
+  station: Station;
 }
 
 export interface Waiting {
   store: QueueStore;
   /** Settles when this process is asked to stop. */
-  stopped: Promise<void>;
+  stopped: Promise<NodeJS.Signals>;
   say: (text: string) => void;
+  /** The words for a place, in the units of whoever reads them. */
+  describe: (place: Place) => string;
 }
 
-/** `inside` runs in the place of its parent, and has none of its own. */
+interface Started {
+  outcome: "started";
+  id: number;
+  capacity: Capacity;
+  lane: Lane;
+  cost: number;
+  started: Reading;
+}
+
+interface Inside {
+  outcome: "inside";
+  capacity: Capacity;
+}
+
+/**
+ * `inside` runs in the place of its parent, and has none of its own. A turn says which files it is about: the ones
+ * the job arrived with, or the ones it read again before a pass answered. It proves and keeps its pass for those.
+ * Undefined when they cannot be told.
+ */
 export type Turn =
-  | {
-      outcome: "started";
-      id: number;
-      capacity: Capacity;
-      lane: Lane;
-      cost: number;
-      startedAt: number;
-    }
-  | { outcome: "inside"; capacity: Capacity }
-  | { outcome: "passed" }
+  | ((Started | Inside) & { content: Content | undefined })
+  | { outcome: "passed"; content: Content }
   | { outcome: "stopped" };
 
 /**
  * `queued` waits for its place, `follows` for the result of the same check, `unanswered` for a
- * machine or a database that answers.
+ * machine or a database that answers. `changed` arrives anew, at the next poll, on files that are not the ones the
+ * pass was found for. `again` arrives anew at once, for a pass that cannot answer and a job that must run.
  */
 type Step =
-  | Exclude<Turn, { outcome: "passed" }>
-  | { outcome: "passed"; kept: Remembered }
+  | Started
+  | Inside
+  | { outcome: "confirmed"; kept: Remembered; content: Content }
+  | { outcome: "again" }
+  | { outcome: "changed"; reason: string }
   | { outcome: "queued"; id: number; reason: string }
   | { outcome: "follows"; reason: string }
   | { outcome: "unanswered"; reason: string };
 
+/** What a job finds at its arrival: a step, or a pass that is not yet confirmed. */
+type Arrived = Step | { outcome: "passed"; kept: Remembered };
+
 /** Waits until the job may run, or until its check has passed somewhere else. */
-export async function waitForTurn(arrival: Arrival, waiting: Waiting): Promise<Turn> {
-  const { store, stopped, say } = waiting;
+export async function waitForTurn(
+  arrival: Arrival,
+  waiting: Waiting,
+  read: () => Machine = readMachine,
+): Promise<Turn> {
+  const { store, stopped, say, describe } = waiting;
   const stopRequest = stopped.then(() => true);
   let id: number | undefined;
   let said: Step["outcome"] | undefined;
+  // The files this job is about: the one home of its key, for its row, its pass and its turn.
+  let content = arrival.content;
   for (;;) {
     const step = await orUnanswered(async () => {
-      await stopLeftBehind(store);
-      const machine = readMachine();
-      return store.transaction(() => {
-        freePlaces(store);
+      const held = await settle(store);
+      const machine = read();
+      const arrived = store.transaction(() => {
+        freePlaces(store, held);
         // Its row may have been deleted, alone or with the whole database: it arrives again.
-        if (id === undefined || !store.isWaiting(id)) return arrive(arrival, store, machine);
-        return askForTurn(id, store, machine);
+        if (id === undefined || !store.isWaiting(id))
+          return arrive(arrival, content?.key ?? null, store, machine, describe);
+        return askForTurn(id, store, machine, describe);
       });
+      return arrived.outcome === "passed" ? confirm(arrived.kept) : arrived;
     });
-    if (step.outcome === "passed") {
+    if (step.outcome === "confirmed") {
       remember(store, step.kept, say);
-      return { outcome: "passed" };
+      return { outcome: "passed", content: step.content };
     }
-    if (!("reason" in step)) return step;
+    if (step.outcome === "started" || step.outcome === "inside") return { ...step, content };
+    if (step.outcome === "again") {
+      // A job always answers a stop, whatever it reads again.
+      if (await within(0, stopRequest)) return { outcome: "stopped" };
+      continue;
+    }
 
     if (step.outcome === "queued") id = step.id;
     if (step.outcome !== said) say(step.reason);
     said = step.outcome;
     // Its place in the queue needs no care: it leaves with this process.
     if (await within(POLL, stopRequest)) return { outcome: "stopped" };
+  }
+
+  /**
+   * A pass answers for the files as they are now, not as they were when it was found: they may have been edited
+   * since, during a wait of minutes or a read of a second. Read again, and answered only if they are the same and
+   * the pass is still kept. Otherwise the job arrives again: on other files, told once and after a poll, which a stop
+   * ends; or on files that cannot be told, where it runs. Never a pass for files nobody checked.
+   */
+  async function confirm(kept: Remembered): Promise<Step> {
+    const before = content;
+    content = await arrival.readContent();
+    if (content === undefined) return { outcome: "again" };
+    if (content.key !== before?.key) return { outcome: "changed", reason: CHANGED };
+    const { key } = content;
+    const stillKept = store.transaction(() => store.hasPassed(key, clock.now().wall));
+    return stillKept ? { outcome: "confirmed", kept, content } : { outcome: "again" };
   }
 }
 
@@ -95,11 +213,19 @@ async function orUnanswered(ask: () => Promise<Step>): Promise<Step> {
  * The same check on the same content runs once: a pass is read, a run in flight is waited for. A
  * job inside a job waits for nothing, since its parent holds its place until it ends.
  */
-function arrive({ job, parent, fresh }: Arrival, store: QueueStore, machine: Machine): Step {
-  const shared = fresh ? null : job.content;
-  if (shared !== null && store.hasPassed(shared, Date.now())) {
+function arrive(
+  { job: arrived, parent, fresh }: Arrival,
+  key: string | null,
+  store: QueueStore,
+  machine: Machine,
+  describe: Waiting["describe"],
+): Arrived {
+  const job = { ...arrived, content: key };
+  const shared = fresh ? null : key;
+  const now = clock.now();
+  if (shared !== null && store.hasPassed(shared, now.wall)) {
     const { cost, lane } = expectedOf(store, job, machine.capacity);
-    const waited = elapsed(job.queuedAt, Date.now());
+    const waited = spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, now);
     const kept: Remembered = {
       task: job.task,
       session: job.session,
@@ -110,6 +236,7 @@ function arrive({ job, parent, fresh }: Arrival, store: QueueStore, machine: Mac
       ran: null,
       peak: null,
       estimate: cost,
+      strain: null,
     };
     return { outcome: "passed", kept };
   }
@@ -121,27 +248,50 @@ function arrive({ job, parent, fresh }: Arrival, store: QueueStore, machine: Mac
     const reason = `the same check is already in the queue for this content (pid ${same.pid}), waiting for its result`;
     return { outcome: "follows", reason };
   }
-  return askForTurn(store.add(job), store, machine);
+  return askForTurn(store.add(job), store, machine, describe);
 }
 
-function askForTurn(id: number, store: QueueStore, machine: Machine): Step {
+function askForTurn(
+  id: number,
+  store: QueueStore,
+  machine: Machine,
+  describe: Waiting["describe"],
+): Step {
   const { waiting, running } = queueState(store, machine.capacity);
-  const next = admit(waiting, running, machine);
-  if (next?.id === id) {
-    const startedAt = Date.now();
-    store.start(id, next.lane, next.cost, startedAt);
+  const { starting, standings } = serve(waiting, running, machine);
+  const turn = starting.find((job) => job.id === id);
+  if (turn) {
+    const started = clock.now();
+    store.start(id, turn.cost, started);
+    if (isTurnOfSession(turn, waiting)) store.serve(turn.lane, turn.session, started.wall);
     return {
       outcome: "started",
       id,
       capacity: machine.capacity,
-      lane: next.lane,
-      cost: next.cost,
-      startedAt,
+      lane: turn.lane,
+      cost: turn.cost,
+      started,
     };
   }
-  const lane = waiting.find((job) => job.id === id)?.lane ?? "small";
-  const order = inOrder(inLane(waiting, lane)).map((job) => job.id);
-  const pressure = machine.pressure === "normal" ? "" : ", the machine is short of memory";
-  const reason = `waiting with the ${lane} jobs, place ${order.indexOf(id) + 1}${pressure} (menisk status shows the queue)`;
+  const standing = standings.get(id);
+  const mine = waiting.find((job) => job.id === id);
+  // Its row, and the row of its head, were read as waiting by this very transaction: these are guards, not events.
+  if (!standing || !mine) return { outcome: "unanswered", reason: VANISHED };
+  const places = new Map(placesIn(waiting, mine.lane).map(({ job, place }) => [job.id, place]));
+  const place = places.get(id);
+  const station = stationOf(standing, places);
+  if (place === undefined || !station) return { outcome: "unanswered", reason: VANISHED };
+  const reason = describe({ place, of: places.size, lane: mine.lane, cost: mine.cost, station });
   return { outcome: "queued", id, reason };
+}
+
+/**
+ * What a standing says to the one it concerns: the head of a job behind is named by its place in the lane, and a
+ * head with no place in it is no station.
+ */
+function stationOf(standing: Standing, places: ReadonlyMap<number, number>): Station | undefined {
+  if (standing.kind === "head") return standing;
+  const { head, ...rest } = standing;
+  const place = places.get(head);
+  return place === undefined ? undefined : { ...rest, place };
 }

@@ -1,0 +1,23 @@
+language js(typescript)
+
+// What a library tells as `any` is read in one place, src/domain/json.ts, which says `unknown`: `parseJson` for JSON,
+// `isList` for `Array.isArray`. The rule is on the fact, not on the spellings:
+// - every reference to `JSON` is refused, except as the object of `.stringify` (writing JSON tells nothing);
+//   `globalThis.JSON` and `globalThis["JSON"]` name it too (a member of that name is such a reference);
+// - every member or destructured key named `isArray`, on any object, is refused;
+// - a call of a member named `json` (`r.json()`, `r?.json()`, `r["json"]()`) is refused, since only the call returns
+//   `any`; reading a property called `json` is free.
+or {
+  `JSON` as $reference where {
+    $reference <: not within JsStaticMemberExpression(object=$reference, member=`stringify`)
+  },
+  JsComputedMemberExpression(member=`"JSON"`),
+  JsStaticMemberExpression(member=`isArray`),
+  JsComputedMemberExpression(member=`"isArray"`),
+  JsObjectBindingPatternShorthandProperty(identifier=`isArray`),
+  JsObjectBindingPatternProperty(member=`isArray`),
+  JsCallExpression(callee=JsStaticMemberExpression(member=`json`)),
+  JsCallExpression(callee=JsComputedMemberExpression(member=`"json"`))
+} as $reading where {
+  register_diagnostic(span=$reading, message="What a library tells as any is read in src/domain/json.ts only: parseJson for JSON, isList for Array.isArray.", severity="error")
+}

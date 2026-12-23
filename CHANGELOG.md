@@ -2,6 +2,137 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+A command that runs away is stopped, a job that waits behind another is told what that job waits for, and a kept pass is checked against the files again before it is answered.
+
+- A command above 1.75 times the memory at which the machine kills (the RAM, and on Linux the `memory.max` of its container, never a `memory.high`) for 1 minute of awake time, while the memory pressure of the system is not normal, is stopped like a time limit, and ends as `runaway`: `menisk status` shows it, and `menisk history` leaves it out of its peaks. `menisk run` exits with 137 and says on stderr how long it stayed above how many GB, and its peak. It saves minutes, not the harm: the pressure is often already at warning before the share is reached. Where a limit kills, the kernel usually ends such a job first. Where the memory at which the machine kills cannot be read, the run is not guarded, and `menisk run` says so in one line on stderr. A runaway does not change what the queue expects of the command, and the next run of it starts normally. An older version's `menisk history` on the same `queue.db` still counts the peak of a runaway, until it is upgraded. `docs/usage.md` lists the exit codes of `menisk run`.
+- `menisk update` exits with 2, not 1, when the installer fails or when the program is not the one the installer placed, like every message for the person.
+- Per run, `queue.db` keeps in a table beside `history` the longest awake span above the memory at which the machine kills, with the pressure not normal, and the pressure at the peak. An older version ignores the table.
+- A job that waits behind a larger one is no longer told that it needs more than its lane holds. The wait line an agent reads now says that it waits behind the first job of its lane that does not fit, by its place (`behind place 2, which does not fit`), and what that job waits for. That job is told its own reason, as before, on the wait line and in `menisk status --live`, where standing alone on its line is new; a lane short of memory now says "for this job" instead of "for the first one". `menisk status --json` gains `place` for each waiting job: its place in its lane, from 1, the one the wait line names.
+- A kept pass is checked against the files again before it is answered, on arrival and after a wait alike. A check that waited for the same check and whose files were edited meanwhile no longer gets a pass for files that never ran: it arrives again with its new files, and runs, unless those files passed too. A pass taken back meanwhile is not answered either. A check where git answers nothing now runs (before, `menisk run` ended with an error and the command did not run), and a run that passes while git answers nothing at its end still frees its place and keeps no pass (before, its place stayed until a sweep freed it, and what it showed of its memory was lost). It applies to runs started by this version: a run of v0.7.0 still waiting after `menisk update` keeps answering from the files it arrived with until it ends.
+
+## v0.7.0
+
+The Mac stays awake while a job runs or waits, a time limit counts only the time the machine is awake, and the commands that read the queue no longer fail while the first `menisk run` makes it.
+
+- While a job runs or waits, the Mac does not go to sleep for being idle. Each `menisk run` holds it with `caffeinate -i`. Sleep chosen by hand, the lid, a low battery and the heat still put it to sleep. Linux holds nothing yet.
+- `menisk status` and the commands that read the queue no longer fail when they run exactly as the first `menisk run` makes the queue. A queue file that is not there yet, or has nothing in it yet, is no queue for the readers, and they read the queue the next time. `status` makes its tables in such a file. A queue deleted and made again while a command opens it is opened again, once. A folder or a queue file that cannot be written is still a queue that cannot be used, so the hook lets every command pass in a read-only sandbox. `menisk status` in a read-only folder with no queue yet now says the queue cannot be used and exits with 2. Before, it showed an idle queue, though `menisk run` cannot make the queue there.
+- The time limit of a job (`--timeout`, the `timeout` of a rule) counts the time the machine is awake, on macOS and on Linux: a night of sleep no longer ends a job. So does the sweep that frees the place of a job whose `menisk run` was killed, whichever process runs it. The times of `menisk status` and `menisk history`, and of their `--json`, are awake time too. `menisk status --json` gains `queuedAt` for each job and `startedAt` for a running one, in epoch milliseconds. Where the awake clock cannot be read, each `menisk run` says so, and the sweeps and the history count calendar time there. A history row with no awake time (written by an older version, or where the clock could not be read) is in the times by its calendar time, and `menisk history` says how many such rows there are (`older` in `--json`). `queue.db` gains nullable awake columns, added when `menisk run` or `menisk status` opens it and by each write of the history. An older version reads and writes the file as before. Its rows have no awake time, and its sweeps still count the calendar.
+
+## v0.6.0
+
+A live screen, rules scoped to folders, and one stop for every job.
+
+- `menisk status --live` opens a live screen. It shows one block for each session, with what it did lately, what runs and what waits (with its real place), over one bar of the memory. `q` quits and keeps the last picture on the screen. It starts only when you ask, at a terminal for both input and output. Without one it prints once and says why on stderr. `menisk status` alone prints once, as before. `menisk --help` says that `--live` is for a person, not an agent.
+- The screen stops nothing and frees no place. It shows every job that still lives: a command left behind, a job abandoned by its run, or one whose processes cannot be read, even after its place was freed, without counting it in the lanes. With no queue yet it shows an idle one, and picks the queue up when a `menisk run` makes it. It ends when its terminal goes away, or stops taking output. Every cause of an end (a key, a signal, the terminal lost, a failing reading) goes through one ending. A signal during it does nothing more, and the program exits at once with its code (129 for a Ctrl-Z that finds the terminal stuck).
+- A rule of `rules.json` may name the folders it is about, with `folder`: a regular expression on the folder of the command, relative to the top of the repository, with a trailing slash and empty at the top. `^(apps/a/)?$` is the top and `apps/a`. It applies only inside a repository. `menisk explain` shows the folder a rule reads, or that the command is outside a repository.
+- With `folder`, a rule that names a repository with `repositoryHas` can leave out the other folders of it. They fall back to the default rule and to their own history. If your rule kept a pass (`cached`), a folder you leave out gets the default type-check rule, which keeps none.
+- A rule of `rules.json` can no longer be named `other`, the class of a command no rule describes. A file with such a rule is refused, and no new job starts until the rule is renamed.
+- The line an agent reads while it waits now says why it waits. The lane may already run as many jobs as it can. It may lack memory for the first one. A job larger than its lane waits for the lane to be empty, and a job waits behind one of its lane that needs more than the lane holds. The wait line and the live screen take the reason from one rule of the queue, so they never differ.
+- Every stop of a running job (in a container, at a terminal, and the sweep of a command left behind) is one ladder with one pace: TERM once to everything the job holds, a look every 100 ms, KILL after the grace. One rule says what a job holds, at a terminal and in a container. The memory of a command at a terminal counts it too. A daemon that left the session of its job (a double fork with `setsid`) once its parent ended is not touched.
+- No command but `menisk run` makes `~/.menisk/queue.db`: `status` (every form) and `history` no longer make it on a machine where nothing ran yet. `status` still tidies a queue that exists, as before. With no queue, `status` does not check for a new version, since it could not remember the check.
+- A command no rule describes learns its memory from commands like it: the same command in the same folder on other files. Until 3 of its own runs passed, the hook queues it once 3 runs of its kind passed and measured it large. Other commands do not read their kind. It learns from the runs Menisk records from this version on. `menisk explain` says "measured on commands like it".
+- `queue.db` gains a `shape` column on its runs, added when `menisk run` or `menisk status` opens the queue, and an index of the history by session, added when `menisk run` next records a job: older versions read and write the file as before.
+
+Fixes.
+
+- A stop at a terminal ends the command when the processes cannot be listed, and says so.
+- A process whose start cannot be read is a member of its job in a container too, as at a terminal.
+- A variable of the environment that points git at a repository no longer makes every folder read as the top of a repository. These are `GIT_DIR`, `GIT_WORK_TREE` and the others that `git rev-parse --local-env-vars` lists. Menisk lets git find the repository of the command's folder.
+- A command that only reads the queue (`history`, `explain`, the hook and the live screen) repairs a queue whose last write stopped halfway, then reads it. Before, `explain` said the queue could not be used and the hook let every command pass, until the next `menisk run`, `menisk status` or `menisk history`.
+
+## v0.5.0
+
+Jobs start as soon as they fit.
+
+- Every job that fits starts as soon as it asks. Before, only the next one of each lane could, so small commands started about one a second however much room was left. The place of those before it is kept and the limits are the same.
+- On a virtual machine or a container with less than about 5.3 GB of memory, a job measured at 0.5 GB or less (a test of one file, biome) is a small job, so the hook no longer queues it behind large work; before, it was large. Two such jobs share the small lane when their weights together fit it, as any small jobs do. Under about 2.7 GB the lane cannot hold one and it stays large. Such a job can start beside a large one under warning pressure, as any small job does.
+
+Fixes.
+
+- A TERM given to `menisk run` for a job in a container reaches its command once, where it reached it twice, so a program that force-quits on a second TERM is no longer forced. At a terminal it was already once. It is counted per `menisk run`: a command that runs another `menisk run` is stopped by each one.
+- `menisk explain` only reads, as its help says: it no longer creates `~/.menisk/queue.db`. If another process holds the queue for more than 5 seconds it says so in one sentence. A `queue.db` with no table of runs (empty, or not made by Menisk) is no history for the hook and for `explain`, instead of an error that let heavy commands pass.
+- `menisk tokens` counts no negative token: a transcript line whose 1-hour cache write is larger than its total, or whose count is negative or infinite, is read as 0 for that count.
+- A rule of `rules.json` with an infinite cost (`1e999`) is refused with a message, as `--cost` already did.
+
+## v0.4.0
+
+One terminal design for every command.
+
+- `status`, `history`, `explain`, `tokens`, `install`, `uninstall`, `update` and `help` share one look: a summary line first, sections, aligned tables that fit the window, colour only where it means something. Through a pipe the same facts come as plain text with one lowercase header line.
+- `status` names the session of a job (its name when the agent has one, `pid N` otherwise) and its project, and shows `~` before the memory a waiting job is expected to need. The RAN and WAITED columns of `status` become one, TIME. `history` no longer shows the highest peak in its table; it stays in `--json`.
+- The line an agent reads while it waits is one short line: `menisk: waiting, place 1 of 3 in the large jobs, needs about 4.0GB`.
+- A line is never wider than the window: the project, the session and the command are shortened with `…`, widths count emoji and East Asian letters as two cells and never cut inside a character.
+- Through a pipe a table is tab-separated, one row per line, and the folder is written in full. The help through a pipe says everything it says to a person (the hook, `--version`, `MENISK_NO_UPDATE_CHECK`, `NO_COLOR`).
+- Control characters in a value (a session name) are removed, so a conversation cannot write an escape sequence on the screen.
+- A session name is shown only for a process proven to be the one that wrote the file, and no file other than a regular small one is read. A job whose memory is not known shows `?`, and the lane says how many are unknown.
+- Every line an agent reads (waiting, refusal, errors) is written in the units of the pipe: `4.0GB`, `30min`.
+- `--json` on a command without data (`--version`, `help`) prints what the command prints.
+- `--json` keeps every field. The `notice` of `status --json` is now written like the other messages (capitalised, `~` for the home).
+
+Job containers, on macOS and Linux.
+
+- A command run by an agent (no controlling terminal) now runs in a container: a session led by a small guard
+  process, so that what the command starts stays with it: its children and theirs, in any group, and a child that
+  called `setsid` while its parent still lives at the stop (a browser started by a test runner). When its `menisk run` is killed
+  outright, alone or with its group, they are stopped at once and the place is freed, instead of being held until
+  the limit. Their memory is counted in the peak and in `status`. A daemon that left by a double fork is not part of
+  the job and is left alone.
+- The exit status a caller sees is the same as without Menisk (tested for 11 signals and three statuses). INT, TERM
+  and HUP received by the wrapper reach the command first.
+- When the wrapper and the guard are both gone, the place is held until the limit plus 30 seconds, then a sweep
+  asks what is left of the job to end (checked by pid and start) and a later one forces it, 10 seconds after,
+  without any command waiting; the place is freed then, as v0.3.0 did for the command. `queue.db` gets a second
+  table, `job_stop`, which an older Menisk does not know.
+- The signal the wrapper received (INT, HUP, TERM) reaches the group of the command only, as without a wrapper.
+- `stopped after 0.1min`: a limit under 10 minutes keeps one decimal.
+- While an older Menisk shares the queue, its sweep frees at once the place of such a job.
+- `status --json`: `used` is `null` for a job whose memory cannot be read (a container on a system that does not tell).
+- A run from a terminal keeps its previous behaviour. Where no container can be made, one line says so and the
+  command runs as before.
+- `queue.db` gets one table, `job_container`, which an older Menisk does not know and does not need.
+
+## v0.3.0
+
+Updating.
+
+- `menisk update` brings the program to the latest release, or says it is the latest. It runs the `install.sh` of
+  that release, so an update has exactly the guarantees of the first install: nothing is downloaded, checked or
+  placed by Menisk itself.
+- `menisk status` tells a person at a terminal in one line when a newer version is out. It asks GitHub at most once
+  a day, for 1.5 seconds at most, never in the hook nor in `menisk run`, never through a pipe (an agent is not told
+  to update), and says nothing when it fails. `status --json` carries `newerVersion`, the remembered one, and asks
+  nothing. `MENISK_NO_UPDATE_CHECK=1` turns it off. What is sent is in [docs/usage.md](docs/usage.md#updating).
+- `menisk update` refuses a copy of Menisk that the installer did not place, and runs only a script that is the
+  installer.
+- `queue.db` gets one table, `update_check`, which an older Menisk does not know and does not need.
+
+## v0.2.0
+
+More coding agents.
+
+- Gemini CLI and GitHub Copilot CLI join Claude Code and Codex: `menisk install` sets up every agent it finds and
+  says which. Their hooks are written from each agent's own documentation and tried through a real shell with the
+  payloads it documents, not yet inside the agents themselves: tell us in an issue how it goes.
+- One hook line for every agent, which lets the command pass whatever happens to Menisk. Installing again updates
+  the line of an earlier version.
+- `menisk uninstall` takes back exactly what install added, in every agent, and leaves anything of yours untouched.
+- Cursor is not supported yet: its hooks may block every command on an answer that means "no opinion".
+
+## v0.1.1
+
+Safer for everyone, after an audit of the public repository.
+
+- A check is never answered "passed" without running, unless your own rules ask for it: a kept pass could miss a
+  change in a file that git ignores (generated code, an install). Only `cached: true` in `~/.menisk/rules.json`
+  turns it on.
+- When `~/.menisk` cannot be written or its database is damaged, the command runs beside the queue with one line
+  saying why, and the hook lets everything pass. Before, the agent could be stopped from running heavy commands.
+- `menisk tokens` reads the Claude Code folder that `CLAUDE_CONFIG_DIR` names.
+- `menisk uninstall` lists the copies of your settings it kept, with the line to delete them.
+- Each program now carries a build provenance: `gh attestation verify <file> --repo MaximeCornaton/menisk`.
+
 ## v0.1.0
 
 The first version.

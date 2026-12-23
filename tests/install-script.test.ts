@@ -31,10 +31,13 @@ let release: string;
 let shims: string;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "menisk-install-"));
-  [home, release, shims] = ["home", "release", "shims"].map((name) => {
+  const folder = (name: string) => {
     mkdirSync(join(root, name));
     return join(root, name);
-  }) as [string, string, string];
+  };
+  home = folder("home");
+  release = folder("release");
+  shims = folder("shims");
   const sums = SYSTEMS.map(([, , asset]) => {
     const file = `menisk-${asset}`;
     writeFileSync(join(release, file), program(asset));

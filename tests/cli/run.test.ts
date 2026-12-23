@@ -3,8 +3,13 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
+import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { parseJson } from "../../src/domain/json.ts";
+import { runGit } from "../repository.ts";
+import { stringAt } from "../support.ts";
 import { until } from "../until.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, SLOW_GIT, TestMachine } from "./machine.ts";
+import { everyClauseShape, shapeOf } from "./reasons.ts";
 
 // These tests run real processes, on a machine that may be busy.
 setDefaultTimeout(60_000);
@@ -57,7 +62,7 @@ describe("what stops a job", () => {
   test("the time limit gives 124", async () => {
     const { code, errors } = await run("--timeout", "0.01", ...sh("sleep 60"));
     expect(code).toBe(124);
-    expect(errors).toContain("stopped after 0.01 min");
+    expect(errors).toContain("stopped after 0min");
   });
 
   test("stopping the wrapper stops the whole tree", async () => {
@@ -97,9 +102,14 @@ describe("the place of a job", () => {
     await until(() => machine.logged().length === 1);
     const waiter = machine.menisk("run", "--cost", "2", ...sh("true"));
     const reader = waiter.stderr.getReader();
-    expect(new TextDecoder().decode((await reader.read()).value)).toContain(
-      "waiting with the large jobs, place 1",
-    );
+    // Why it waits is the pressure of the machine this runs on, or the 1000 GB that run: a reason of the queue,
+    // whichever it is, with the words that say it (the reasons themselves are tested with the rule).
+    const line = new TextDecoder().decode((await reader.read()).value);
+    const [, why] =
+      /^menisk: waiting, place 1 of 1 in the large jobs, needs about [\d.]+GB, (.+)\n$/.exec(
+        line,
+      ) ?? [];
+    expect(everyClauseShape()).toContain(shapeOf(why ?? ""));
     const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
     expect(await large()).toMatchObject({
       running: [{ estimate: 1000, folder: expect.stringContaining("repository") }],
@@ -110,32 +120,56 @@ describe("the place of a job", () => {
     expect((await large())?.waiting).toEqual([]);
   });
 
-  test("a wrapper killed outright leaves its place to the command it started", async () => {
+  test("a wrapper killed outright takes its command with it, and frees the place at once", async () => {
     const holder = machine.menisk("run", "--cost", "1000", ...sh("echo $$ >> $LOG; exec sleep 60"));
-    const [orphan = 0] = await until(() => machine.logged().length === 1 && machine.logged());
+    const [command = 0] = await until(() => machine.logged().length === 1 && machine.logged());
     const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
     // The memory of the command is told once its place is recorded.
     while (!(await large())?.running[0]?.used) await Bun.sleep(50);
     holder.kill("SIGKILL");
     await holder.exited;
-    expect(await large()).toMatchObject({ running: [{ estimate: 1000 }] });
-    process.kill(Number(orphan), "SIGKILL");
+    await until(() => !alive([Number(command)]).length);
     expect((await run("--cost", "1000", ...sh("true"))).code).toBe(0);
     expect(await large()).toMatchObject({ running: [], waiting: [] });
   });
 
-  test("that command is stopped at its time limit, and the next job starts", async () => {
+  test("a command at its time limit is stopped with what it started, and the next job starts", async () => {
     const script = "echo $$ >> $LOG; sleep 60 & echo $! >> $LOG; wait";
     const holder = machine.menisk("run", "--cost", "1000", "--timeout", "0.05", ...sh(script));
     const pids = await until(() => machine.logged().length === 2 && machine.logged().map(Number));
-    // Its place is recorded before its memory is told.
-    const used = async () => (await machine.status()).lanes[1]?.running[0]?.used;
-    while (!(await used())) await Bun.sleep(50);
-    holder.kill("SIGKILL");
-    await holder.exited;
-    expect(alive(pids)).toEqual(pids);
-    expect((await run("--cost", "1000", ...sh("true"))).code).toBe(0);
+    expect((await machine.result(holder)).code).toBe(124);
     expect(alive(pids)).toEqual([]);
+    expect((await run("--cost", "1000", ...sh("true"))).code).toBe(0);
+  });
+});
+
+describe.skipIf(!HAS_TERMINAL_TOOL)("the place of a job run from a terminal", () => {
+  /** The wrapper is the first line of what the terminal program says. */
+  const wrapperOf = async (child: ReturnType<TestMachine["startTyped"]>) => {
+    const reader = child.stdout.getReader();
+    const first = new TextDecoder().decode((await reader.read()).value);
+    return Number(first.split("\n")[0]);
+  };
+
+  test("a wrapper killed outright leaves its place to the command it started", async () => {
+    const holder = machine.inTerminal(
+      "run",
+      "--cost",
+      "1000",
+      // The terminal hangs up when its program dies; this command lives on.
+      ...sh("trap '' HUP; echo $$ >> $LOG; exec sleep 60"),
+    );
+    const wrapper = await wrapperOf(holder);
+    const [orphan = 0] = await until(() => machine.logged().length === 1 && machine.logged());
+    const large = async () => (await machine.status()).lanes.find((one) => one.lane === "large");
+    while (!(await large())?.running[0]?.used) await Bun.sleep(50);
+    expect(machine.rows("select * from job_container")).toEqual([]);
+    process.kill(wrapper, "SIGKILL");
+    await holder.exited;
+    expect(await large()).toMatchObject({ running: [{ estimate: 1000 }] });
+    process.kill(Number(orphan), "SIGKILL");
+    expect((await run("--cost", "1000", ...sh("true"))).code).toBe(0);
+    expect(await large()).toMatchObject({ running: [], waiting: [] });
   });
 });
 
@@ -183,7 +217,7 @@ describe("a job inside a job", () => {
     await until(() => machine.logged().length === 1);
     const late = machine.start(inside(...sh("true")), { env: { MENISK_JOB: "999" } });
     const told = new TextDecoder().decode((await late.stderr.getReader().read()).value);
-    expect(told).toContain("waiting with the large jobs, place 1");
+    expect(told).toContain("waiting, place 1 of 1 in the large jobs");
   });
 });
 
@@ -199,8 +233,10 @@ describe("the memory a command needs", () => {
     ];
     // Shorter than one sample of the past: only the first ones see it.
     for (let pass = 0; pass < 3; pass++) await run("--", ...hold(200));
-    expect(await explained(...hold(200))).toMatch(/estimate {2}0\.[2-4] GB, highest of its last/);
-    expect(await explained(...hold(300))).toContain("estimate  4.0 GB, from its rule");
+    expect(await explained(...hold(200))).toMatch(
+      /memory: about 0\.[2-4]GB, the highest of its last/,
+    );
+    expect(await explained(...hold(300))).toContain("memory: about 4.0GB, from its rule");
   });
 
   test("a job stopped on request teaches nothing", async () => {
@@ -211,7 +247,7 @@ describe("the memory a command needs", () => {
       await stopped.exited;
     }
     expect(await explained("/bin/sh", "-c", "echo start >> $LOG; sleep 60")).toContain(
-      "estimate  4.0 GB, from its rule",
+      "memory: about 4.0GB, from its rule",
     );
   });
 });
@@ -272,6 +308,41 @@ describe("the same check on the same content", () => {
     }
   });
 
+  describe("a git that is slow, or answers nothing", () => {
+    const blind = (...args: string[]) =>
+      machine.result(machine.start([MAIN, "run", ...args], { env: machine.shimmedGit() }));
+    const queue = <T>(read: (store: QueueStore) => T) => {
+      const store = new QueueStore(join(machine.home, ".menisk", "queue.db"));
+      const answer = store.transaction(() => read(store));
+      store.close();
+      return answer;
+    };
+    const noQueuedJob = () => queue((store) => store.jobs());
+
+    test("a kept pass counts its wait from the first reading of the files", async () => {
+      await run(...check());
+      writeFileSync(`${machine.log}.slow`, "");
+      const kept = await blind(...check());
+      expect(kept.errors).toContain("already passed on this content");
+      const [row] = queue((store) => store.finishedSince(0)).filter(
+        (one) => one.outcome === "kept",
+      );
+      // Two readings of a second each: the time of the queue is none of them.
+      expect(row?.waited.wall).toBeLessThan(SLOW_GIT / 2);
+    });
+
+    test("a run that passes frees its place, and keeps no pass", async () => {
+      writeFileSync(`${machine.log}.arm`, "");
+      const passed = await blind(...check());
+      expect(passed.code).toBe(0);
+      expect(passed.errors).not.toContain("has not recorded");
+      expect(noQueuedJob()).toEqual([]);
+      for (const file of ["arm", "blind"]) rmSync(`${machine.log}.${file}`);
+      await run(...check());
+      expect(machine.logged()).toHaveLength(2);
+    });
+  });
+
   test("a second caller waits for the run in flight, and takes its pass", async () => {
     const first = run(...check("wait"));
     await until(() => machine.logged().length === 1);
@@ -281,6 +352,31 @@ describe("the same check on the same content", () => {
     writeFileSync(`${machine.log}.gate`, "");
     expect([(await first).code, await second.exited]).toEqual([0, 0]);
     expect(machine.logged()).toHaveLength(1);
+  });
+
+  test("a second caller whose files changed while it waited runs on them, and keeps their pass", async () => {
+    // The first run is in another worktree at the same commit: the same key, and its own end writes the pass.
+    const elsewhere = join(machine.home, "elsewhere");
+    runGit(machine.repository, "worktree", "add", "--detach", "-q", elsewhere);
+    const first = machine.result(machine.meniskIn(elsewhere, "run", ...check("wait")));
+    await until(() => machine.logged().length === 1);
+    const second = machine.menisk("run", ...check("wait"));
+    let told = "";
+    const reading = (async () => {
+      for await (const chunk of second.stderr) told += new TextDecoder().decode(chunk);
+    })();
+    await until(() => told.includes("already in the queue for this content"));
+    writeFileSync(join(machine.repository, "file.txt"), "two");
+    writeFileSync(`${machine.log}.gate`, "");
+    expect([(await first).code, await second.exited]).toEqual([0, 0]);
+    await reading;
+    expect(told).toContain("the files changed since the pass was found");
+    expect(told).not.toContain("already passed");
+    expect(machine.logged()).toHaveLength(2);
+    // Its pass is for the files it ran on: a third caller on them is kept.
+    const third = await run(...check("wait"));
+    expect(third.errors).toContain("already passed on this content");
+    expect(machine.logged()).toHaveLength(2);
   });
 
   test("two at once run once", async () => {
@@ -305,16 +401,16 @@ describe("the rules file", () => {
     const { code, errors } = await run("--", "true");
     expect(code).toBe(2);
     expect(errors).toContain('rules.json: rule 1: "class" must be a text');
-    expect(await told("status")).toContain("no new job can start: ");
+    expect(await told("status")).toContain("No new job can start: ");
   });
 
   test("status and explain say when only the general rules apply", async () => {
-    const notice = "only the general rules apply";
+    const notice = "Only the general rules apply";
     expect(await told("status")).not.toContain(notice);
     expect(await told("explain", "--", "true")).not.toContain(notice);
     rmSync(file());
     expect(await told("status")).toContain(notice);
     expect(await told("explain", "--", "true")).toContain(notice);
-    expect(JSON.parse(await told("status", "--json")).notice).toContain(notice);
+    expect(stringAt(parseJson(await told("status", "--json")), "notice")).toContain(notice);
   });
 });

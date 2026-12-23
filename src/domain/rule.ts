@@ -1,8 +1,20 @@
+import type { Location } from "./task.ts";
+
 /** In milliseconds. */
 export const MINUTE = 60_000;
 
 /** Minutes. A timer overflows after 24.8 days, and no job is worth a day of the machine. */
 export const LONGEST_TIMEOUT = 24 * 60;
+
+/** A memory, a count of days: the number is finite and above 0. The only judge of it, for the file and the command line. */
+export function isPositive(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+/** Whether this is a time limit a timer can hold. */
+export function isTimeout(value: unknown): value is number {
+  return isPositive(value) && value <= LONGEST_TIMEOUT;
+}
 
 /** What a command is. The first rule that applies to a command describes it. */
 export interface Rule {
@@ -15,6 +27,11 @@ export interface Rule {
   onlyFiles?: RegExp;
   /** Applies only in a repository whose top folder holds this path. */
   repositoryHas?: string;
+  /**
+   * Applies only in a repository, and only when its folder matches this. The folder is relative to the
+   * top of the repository, with a trailing slash, and empty at the top: `^(apps/a/)?$` is the top and `apps/a`.
+   */
+  folder?: RegExp;
   /** Memory in GB, until the command has been measured enough. */
   cost: number;
   /** Minutes of run time, up to LONGEST_TIMEOUT. */
@@ -24,10 +41,15 @@ export interface Rule {
   refused?: "always" | "unless-allowed";
 }
 
-/** The folder a command runs in. */
+/** What the folder a command runs in can say about paths. */
 export interface Place {
   isFolder(path: string): boolean;
   repositoryHas(path: string): boolean;
+}
+
+/** The folder a command runs in: where it is, and what it holds. */
+export interface Where extends Location {
+  place: Place;
 }
 
 export function isRefused(rule: Rule, allowed: boolean): boolean {

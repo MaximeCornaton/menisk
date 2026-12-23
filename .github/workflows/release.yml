@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+# CI never asks which version is the latest: it stays offline, and nobody reads that line there.
+env:
+  MENISK_NO_UPDATE_CHECK: "1"
+
 jobs:
   build:
     strategy:
@@ -90,7 +94,10 @@ jobs:
           test "$(wc -l < dist/SHA256SUMS)" -eq 4
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/menisk-*
+          # The installer is attested too: `menisk update` runs the one of the release.
+          subject-path: |
+            dist/menisk-*
+            install.sh
       - name: The notes of this version, from CHANGELOG.md
         run: |
           awk -v v="## $GITHUB_REF_NAME" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md

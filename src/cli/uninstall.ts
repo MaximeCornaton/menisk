@@ -1,40 +1,105 @@
-import { homedir } from "node:os";
-import { AGENTS, hooksFile } from "../adapters/agents.ts";
+import { existsSync } from "node:fs";
+import { dirname } from "node:path";
+import { AGENTS, type Agent, hooksFile } from "../adapters/agents/index.ts";
+import { copiesOf } from "../adapters/hook-file.ts";
 import { uninstallHook } from "../app/uninstall-hook.ts";
 import { noArguments } from "./arguments.ts";
-import { tilde } from "./format.ts";
-import { copyKept, HOOK_LINE, notDone } from "./hook-words.ts";
+import type { HelpEntry } from "./help-entry.ts";
+import { copyKept, hookLine, leftAsIs } from "./hook-words.ts";
+import { b, type Doc, type Fact, type Report, v } from "./terminal/blocks.ts";
 
-export const UNINSTALL_HELP = `menisk uninstall
-  Takes the hook of Menisk back out of the hooks of each coding agent, after saving a copy. Deletes no program and no data.`;
+export const UNINSTALL_HELP: HelpEntry = {
+  name: "uninstall",
+  about:
+    "Takes the hook of Menisk back out of the hooks of each coding agent, after saving a copy. Deletes no program and no data.",
+};
+
+type Done = ReturnType<typeof uninstallHook>;
+type Result = { agent: Agent; file: string; done: Exclude<Done, { status: "no-agent" }> };
 
 /** Deletes nothing but its own hook: the program and the data are the person's to delete, and the text says how. */
-export function uninstall(args: string[]): string {
+export function uninstall(args: string[], agents: readonly Agent[] = AGENTS): Report {
   noArguments("uninstall", args);
-  const home = homedir();
-  const lines = AGENTS.flatMap((agent) => {
-    const file = tilde(hooksFile(agent), home);
-    const done = uninstallHook(hooksFile(agent));
-    if (done.status === "no-claude") return [];
-    if (done.status === "left") {
-      return [
-        notDone(
-          done,
-          file,
-          `To take the hook back, delete by hand the entry whose command is: ${HOOK_LINE}`,
-        ),
-      ];
-    }
-    return [
-      {
-        removed: `Removed the Menisk hook from ${file}${copyKept(done.copy, home)}.`,
-        absent: `The Menisk hook was not in ${file}.`,
-      }[done.status],
-    ];
+  const results = agents.flatMap((agent): Result[] => {
+    const done = uninstallHook(agent);
+    return done.status === "no-agent" ? [] : [{ agent, file: hooksFile(agent), done }];
   });
+  const kept = agents.flatMap((agent) =>
+    existsSync(dirname(hooksFile(agent))) ? copiesOf(hooksFile(agent)) : [],
+  );
+  return { doc: uninstallDoc(results, kept) };
+}
+
+const agentsOf = (count: number) => `${count} coding agent${count === 1 ? "" : "s"}`;
+
+function uninstallDoc(results: Result[], kept: string[]): Doc {
   return [
-    ...(lines.length > 0 ? lines : ["No coding agent was found: there is no hook to take back."]),
-    "To delete the program: rm ~/.local/bin/menisk",
-    "To delete its queue, history and rules: rm -r ~/.menisk",
-  ].join("\n");
+    ...(results.length === 0
+      ? [b.summary(["No coding agent was found: there is no hook to take back."])]
+      : found(results)),
+    b.section("To delete the rest"),
+    b.facts([
+      ...(kept.length > 0
+        ? [
+            {
+              label: "Copies",
+              text: [
+                v.count(kept.length),
+                " of your settings, as the files were (secrets included), kept by Menisk",
+              ],
+              detail: [["To delete them: ", v.name(`rm ${kept.map(quoted).join(" ")}`)]],
+            },
+          ]
+        : []),
+      { label: "Program", text: [v.name("rm ~/.local/bin/menisk")] },
+      {
+        label: "Data",
+        text: [v.name("rm -r ~/.menisk")],
+        detail: [["Its queue, history and rules."]],
+      },
+    ]),
+  ];
+}
+
+function found(results: Result[]): Doc {
+  const count = (status: string) => results.filter(({ done }) => done.status === status).length;
+  const said: [string, (n: number) => string][] = [
+    ["removed", (n) => `Removed the Menisk hook from ${agentsOf(n)}.`],
+    ["absent", (n) => `The Menisk hook was not in ${agentsOf(n)}.`],
+    ["left", (n) => `Left ${agentsOf(n)} as ${n === 1 ? "it is" : "they are"}.`],
+  ];
+  const sentences = said.flatMap(([status, sentence]) =>
+    count(status) ? [sentence(count(status))] : [],
+  );
+  const left = count("left") > 0;
+  return [b.summary([sentences.join(" ")], left ? "plain" : "good"), b.facts(results.map(factOf))];
+}
+
+function factOf({ agent, file, done }: Result): Fact {
+  if (done.status === "left") {
+    const { path, why } = leftAsIs(done, file);
+    return {
+      label: agent.name,
+      mark: "attention",
+      text: [v.path(path)],
+      detail: [
+        why,
+        [
+          "To take the hook back, delete by hand the entry whose command is: ",
+          v.name(hookLine(agent.shape)),
+        ],
+      ],
+    };
+  }
+  return {
+    label: agent.name,
+    mark: "done",
+    text: [v.path(file)],
+    detail: [...(done.status === "absent" ? [["no hook there"]] : []), ...copyKept(done.copy)],
+  };
+}
+
+/** One word for a shell, whatever the path holds (a space in the folder of an agent). */
+function quoted(path: string): string {
+  return `'${path.replaceAll("'", "'\\''")}'`;
 }

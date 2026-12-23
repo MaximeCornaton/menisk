@@ -1,9 +1,13 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { knownCommand } from "../../src/app/known-command.ts";
-import { addHook } from "../../src/domain/claude-hook.ts";
+import { addHook } from "../../src/domain/hook-file.ts";
+import { isList, isObject, parseJson } from "../../src/domain/json.ts";
+import { at, jsonAt, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 // These tests run real processes, on a machine that may be busy.
@@ -47,35 +51,97 @@ const PASSED = { output: "", errors: "", code: 0 };
 
 async function reasonFor(command: string): Promise<string> {
   const { output, code } = await hook(call(command));
-  const { hookSpecificOutput: answer } = JSON.parse(output);
-  expect([code, answer.hookEventName, answer.permissionDecision]).toEqual([
+  const answer = jsonAt(parseJson(output), "hookSpecificOutput");
+  expect([code, jsonAt(answer, "hookEventName"), jsonAt(answer, "permissionDecision")]).toEqual([
     0,
     "PreToolUse",
     "deny",
   ]);
-  return answer.permissionDecisionReason;
+  return stringAt(answer, "permissionDecisionReason");
 }
 
 test("a heavy command is refused, with what to put before it", async () => {
   expect(await reasonFor("git status && npx tsc --noEmit | tail -3")).toBe(
-    "`npx tsc --noEmit` needs 4.0 GB: put menisk run -- before it",
+    "`npx tsc --noEmit` needs 4.0GB: put menisk run -- before it",
   );
   const path = join(machine.home, ".menisk", "rules.json");
   writeFileSync(path, JSON.stringify({ caller: "/tools/heavy.sh", rules: RULES }));
   expect(await reasonFor("cd $W; npx tsc")).toBe(
-    "`npx tsc` needs 4.0 GB: put /tools/heavy.sh before it",
+    "`npx tsc` needs 4.0GB: put /tools/heavy.sh before it",
   );
+});
+
+describe("the hook writes nothing", () => {
+  const DENIED = "`npx tsc` needs 4.0GB: put menisk run -- before it";
+  test.skipIf(globalThis.process.getuid?.() === 0)(
+    "so a queue it cannot write is no reason to stop a command, and is left as it was",
+    async () => {
+      chmodSync(queue, 0o444);
+      const before = readFileSync(queue);
+      expect(await hook(call("npx tsc"))).toEqual(PASSED);
+      expect(readFileSync(queue).equals(before)).toBe(true);
+    },
+  );
+
+  test("so a queue that another process holds for writing still answers, at once", async () => {
+    const db = new Database(queue);
+    db.run("begin immediate");
+    const started = Date.now();
+    try {
+      expect(await reasonFor("npx tsc")).toBe(DENIED);
+    } finally {
+      db.run("rollback");
+      db.close();
+    }
+    // A write would have waited for the lock for seconds.
+    expect(Date.now() - started).toBeLessThan(4_000);
+  });
+
+  test.each([
+    ["empty", () => writeFileSync(queue, "")],
+    [
+      "missing its table of runs",
+      () => {
+        writeFileSync(queue, "");
+        const db = new Database(queue);
+        db.run("create table notes (id integer primary key)");
+        db.close();
+      },
+    ],
+  ])("a queue file that is %s is no history, and the command is still refused", async (_, make) => {
+    rmSync(queue);
+    make();
+    expect(await reasonFor("npx tsc")).toBe(DENIED);
+  });
+
+  test("and one it cannot read in time fails in a sentence, at once, for a line that lets the command pass", async () => {
+    const db = new Database(queue);
+    db.run("begin exclusive");
+    const started = Date.now();
+    try {
+      const told = await hook(call("npx tsc"));
+      expect(told).toEqual({
+        output: "",
+        errors: "menisk: the queue is busy, try again in a moment\n",
+        code: 1,
+      });
+    } finally {
+      db.run("rollback");
+      db.close();
+    }
+    expect(Date.now() - started).toBeLessThan(4_000);
+  });
 });
 
 test("nice and timeout do not hide it, and are left out of the answer", async () => {
   expect(await reasonFor("nice -n 5 timeout 600 npx tsc")).toBe(
-    "`npx tsc` needs 4.0 GB: put menisk run -- before it",
+    "`npx tsc` needs 4.0GB: put menisk run -- before it",
   );
 });
 
 test("one the queue refuses is refused with its reason, whatever it needs", async () => {
   expect(await reasonFor("bun test; npx tsc")).toBe(
-    "`bun test` is refused: reason\n`npx tsc` needs 4.0 GB: put menisk run -- before it",
+    "`bun test` is refused: reason\n`npx tsc` needs 4.0GB: put menisk run -- before it",
   );
 });
 
@@ -95,7 +161,7 @@ test.each([
 
 test("so does a command its own runs have measured small, and one inside a job", async () => {
   expect(await hook(call("npx tsc"), { MENISK_JOB: "1" })).toEqual(PASSED);
-  expect(await reasonFor("npx tsc")).toContain("4.0 GB");
+  expect(await reasonFor("npx tsc")).toContain("4.0GB");
   const store = new QueueStore(queue);
   const { task } = await knownCommand(["npx", "tsc"], machine.repository, []);
   for (let run = 0; run < 3; run++) store.saveRun(task, { peak: 0.5, passed: true });
@@ -103,24 +169,60 @@ test("so does a command its own runs have measured small, and one inside a job",
   expect(await hook(call("npx tsc"))).toEqual(PASSED);
 });
 
-test("Menisk broken blocks nothing: Claude Code ignores any code but 2", async () => {
+test("a command no rule describes is as large as the commands like it have measured", async () => {
+  const store = new QueueStore(queue);
+  const teach = async (file: string, peak: number) => {
+    const { task } = await knownCommand(["bunx", "cowsay", file], machine.repository, []);
+    store.saveRun(task, { peak, passed: true });
+  };
+  for (const file of ["a.txt", "b.txt", "c.txt"]) await teach(file, 5);
+  store.close();
+  expect(await reasonFor("bunx cowsay d.txt")).toBe(
+    "`bunx cowsay d.txt` needs 5.0GB: put menisk run -- before it",
+  );
+  expect(await hook(call("bunx moo d.txt"))).toEqual(PASSED);
+});
+
+test("Menisk broken says why on stderr and exits 1: the hook line turns that into a silent pass", async () => {
   const broken = async (input: string) => {
     const { output, errors, code } = await hook(input);
     expect([output, code]).toEqual(["", 1]);
     expect(errors).toStartWith("menisk: ");
   };
   await broken("not json");
-  await broken("{}");
   writeFileSync(join(machine.home, ".menisk", "rules.json"), "{");
   await broken(call("npx tsc"));
 });
 
+test("a question that no agent known asks passes in silence", async () => {
+  for (const input of [
+    "{}",
+    JSON.stringify({ command: "pnpm type-check", cwd: "/", sandbox: false }),
+  ]) {
+    expect(await hook(input)).toEqual({ output: "", errors: "", code: 0 });
+  }
+});
+
 describe("the settings of Claude Code", () => {
-  const settings = addHook({});
+  const settings = addHook(preToolUseShape, {});
   if (settings.status !== "added") throw new Error("the hook was not added");
-  type Group = { matcher: string; hooks: { type: string; command: string; timeout: number }[] };
-  const [{ matcher, hooks }] = (settings.settings.hooks as { PreToolUse: [Group] }).PreToolUse;
-  const [{ type, command, timeout }] = hooks as [Group["hooks"][number]];
+  type Hook = { type: string; command: string; timeout: number };
+  type Group = { matcher: string; hooks: Hook[] };
+  const isHook = (value: unknown): value is Hook =>
+    isObject(value) &&
+    typeof value.type === "string" &&
+    typeof value.command === "string" &&
+    typeof value.timeout === "number";
+  const isGroup = (value: unknown): value is Group =>
+    isObject(value) &&
+    typeof value.matcher === "string" &&
+    isList(value.hooks) &&
+    value.hooks.every(isHook);
+  const groups = isObject(settings.settings.hooks) ? settings.settings.hooks.PreToolUse : undefined;
+  if (!isList(groups) || !groups.every(isGroup))
+    throw new Error("the hook is not in a group of PreToolUse");
+  const { matcher, hooks } = at(groups, 0);
+  const { type, command, timeout } = at(hooks, 0);
 
   /** Runs the command of the setting with this program in place of menisk. */
   async function withProgram(script: string | undefined) {
@@ -136,14 +238,17 @@ describe("the settings of Claude Code", () => {
   test("call the hook before each Bash command, and wait 2 seconds at most", async () => {
     expect([matcher, type, timeout]).toEqual(["Bash", "command", 2]);
     const { output, code } = await withProgram(`exec "${MAIN}" "$@"`);
-    expect([JSON.parse(output).hookSpecificOutput.permissionDecision, code]).toEqual(["deny", 0]);
+    expect([jsonAt(parseJson(output), "hookSpecificOutput", "permissionDecision"), code]).toEqual([
+      "deny",
+      0,
+    ]);
   });
 
   test.each([
     ["that does not know the hook", "echo unknown; exit 2"],
     ["that crashes", "kill -SEGV $$"],
     ["that is missing", undefined],
-  ])("block nothing with a program %s", async (_, script) => {
-    expect((await withProgram(script)).code).toBe(1);
+  ])("block nothing with a program %s: exit 0", async (_, script) => {
+    expect((await withProgram(script)).code).toBe(0);
   });
 });

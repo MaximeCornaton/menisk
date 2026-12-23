@@ -1,7 +1,6 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { Place } from "../domain/rule.ts";
-import type { Location } from "../domain/task.ts";
+import type { Where } from "../domain/rule.ts";
 import { NoAnswer } from "./no-answer.ts";
 
 /** Above this, reading the files costs more than it saves. */
@@ -11,10 +10,9 @@ const COMMIT = "# branch.oid ";
 const NO_COMMIT = "(initial)";
 
 /** The folder a command runs in. */
-export interface Folder extends Location {
+export interface Folder extends Where {
   /** The top of its worktree, undefined outside of a repository. */
   top: string | undefined;
-  place: Place;
 }
 
 /** What a check says something about: a command, on one state of the files. */
@@ -88,6 +86,33 @@ function hidesFiles(change: string): boolean {
 }
 
 /**
+ * The variables that point git at a repository, as `git rev-parse --local-env-vars` lists them, cleared for
+ * every question: git finds the repository of the folder it is given, whatever the environment of the person says.
+ */
+export const REPOSITORY_VARIABLES = [
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_CONFIG",
+  "GIT_CONFIG_PARAMETERS",
+  "GIT_CONFIG_COUNT",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_IMPLICIT_WORK_TREE",
+  "GIT_GRAFT_FILE",
+  "GIT_INDEX_FILE",
+  "GIT_NO_REPLACE_OBJECTS",
+  "GIT_REPLACE_REF_BASE",
+  "GIT_PREFIX",
+  "GIT_INTERNAL_SUPER_PREFIX",
+  "GIT_SHALLOW_FILE",
+  "GIT_COMMON_DIR",
+] as const;
+
+const NO_FIXED_REPOSITORY = Object.fromEntries(
+  REPOSITORY_VARIABLES.map((name) => [name, undefined]),
+);
+
+/**
  * Undefined when git refuses, and when there is no git: a machine without it has no repository.
  * Takes no lock: other agents work in the same repository.
  */
@@ -95,6 +120,7 @@ async function git(folder: string, ...args: string[]): Promise<string | undefine
   let child: Bun.Subprocess<"ignore", "pipe", "ignore">;
   try {
     child = Bun.spawn(["git", "--no-optional-locks", "-C", folder, ...args], {
+      env: { ...process.env, ...NO_FIXED_REPOSITORY },
       stdin: "ignore",
       stdout: "pipe",
       stderr: "ignore",

@@ -1,6 +1,21 @@
 import { expect, test } from "bun:test";
+import { tmpdir } from "node:os";
 import { explainCommand } from "../../src/app/explain-command.ts";
+import type { Past } from "../../src/domain/estimate.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
+
+const NOTHING: Past = { own: [], alike: [] };
+
+test("a command outside of a repository is explained with the whole path as its folder", async () => {
+  const { location } = await explainCommand(
+    ["bun", "test", "a.test.ts"],
+    tmpdir(),
+    [],
+    () => NOTHING,
+    capacityOf({ memory: 16, cores: 10 }),
+  );
+  expect(location).toEqual({ repository: undefined, folder: tmpdir() });
+});
 
 test.each([
   [0.5, "small"],
@@ -10,6 +25,26 @@ test.each([
     ...capacityOf({ memory: 16, cores: 10 }),
     small: { memory: 3, jobs: 2, each },
   };
-  const explained = await explainCommand(["bun", "test", "a.test.ts"], "/", [], () => [], capacity);
+  const explained = await explainCommand(
+    ["bun", "test", "a.test.ts"],
+    "/",
+    [],
+    () => NOTHING,
+    capacity,
+  );
   expect([explained.estimate.cost, explained.lane]).toEqual([0.5, lane]);
+});
+
+const LIGHT = { own: [], alike: [0.1, 0.1, 0.1].map((peak) => ({ peak, passed: true })) };
+const MACHINE = capacityOf({ memory: 16, cores: 10 });
+const SAYS_BIG = { class: "big", why: "w", match: /^big/, cost: 4, timeout: 30, cached: false };
+
+test("a command no rule describes takes the memory of commands like it, and its lane", async () => {
+  const explained = await explainCommand(["tool", "a.txt"], "/", [], () => LIGHT, MACHINE);
+  expect([explained.estimate, explained.lane]).toEqual([{ cost: 0.1, from: "alike" }, "small"]);
+});
+
+test("a command a rule describes keeps the price of its rule", async () => {
+  const explained = await explainCommand(["big", "a.txt"], "/", [SAYS_BIG], () => LIGHT, MACHINE);
+  expect([explained.estimate, explained.lane]).toEqual([{ cost: 4, from: "default" }, "large"]);
 });
