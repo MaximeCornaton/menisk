@@ -246,7 +246,7 @@ A rule file that is wrong stops every job with a message that names the rule.
 <details>
 <summary>Details: skipping a check that already passed</summary>
 
-A check that your own rule marks `cached` is not run again on the same files for a day, when the command is direct. The key is what git holds, so say `cached` only of a check that reads nothing else. `--fresh` runs it anyway.
+A check that your own rule marks `cached` is not run again on the same files for a day, when the command is direct. The key is what git holds, so say `cached` only of a check that reads nothing else. `--fresh` runs it anyway. A pass is checked against the files again just before it is answered: files edited while a run waited for the same check are not answered with its pass.
 
 No general rule does this: Menisk cannot know what else your check reads (generated files, installed packages, tool versions).
 

@@ -3,10 +3,12 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
+import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { runGit } from "../repository.ts";
 import { stringAt } from "../support.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, SLOW_GIT, TestMachine } from "./machine.ts";
 import { everyClauseShape, shapeOf } from "./reasons.ts";
 
 // These tests run real processes, on a machine that may be busy.
@@ -306,6 +308,41 @@ describe("the same check on the same content", () => {
     }
   });
 
+  describe("a git that is slow, or answers nothing", () => {
+    const blind = (...args: string[]) =>
+      machine.result(machine.start([MAIN, "run", ...args], { env: machine.shimmedGit() }));
+    const queue = <T>(read: (store: QueueStore) => T) => {
+      const store = new QueueStore(join(machine.home, ".menisk", "queue.db"));
+      const answer = store.transaction(() => read(store));
+      store.close();
+      return answer;
+    };
+    const noQueuedJob = () => queue((store) => store.jobs());
+
+    test("a kept pass counts its wait from the first reading of the files", async () => {
+      await run(...check());
+      writeFileSync(`${machine.log}.slow`, "");
+      const kept = await blind(...check());
+      expect(kept.errors).toContain("already passed on this content");
+      const [row] = queue((store) => store.finishedSince(0)).filter(
+        (one) => one.outcome === "kept",
+      );
+      // Two readings of a second each: the time of the queue is none of them.
+      expect(row?.waited.wall).toBeLessThan(SLOW_GIT / 2);
+    });
+
+    test("a run that passes frees its place, and keeps no pass", async () => {
+      writeFileSync(`${machine.log}.arm`, "");
+      const passed = await blind(...check());
+      expect(passed.code).toBe(0);
+      expect(passed.errors).not.toContain("has not recorded");
+      expect(noQueuedJob()).toEqual([]);
+      for (const file of ["arm", "blind"]) rmSync(`${machine.log}.${file}`);
+      await run(...check());
+      expect(machine.logged()).toHaveLength(2);
+    });
+  });
+
   test("a second caller waits for the run in flight, and takes its pass", async () => {
     const first = run(...check("wait"));
     await until(() => machine.logged().length === 1);
@@ -315,6 +352,31 @@ describe("the same check on the same content", () => {
     writeFileSync(`${machine.log}.gate`, "");
     expect([(await first).code, await second.exited]).toEqual([0, 0]);
     expect(machine.logged()).toHaveLength(1);
+  });
+
+  test("a second caller whose files changed while it waited runs on them, and keeps their pass", async () => {
+    // The first run is in another worktree at the same commit: the same key, and its own end writes the pass.
+    const elsewhere = join(machine.home, "elsewhere");
+    runGit(machine.repository, "worktree", "add", "--detach", "-q", elsewhere);
+    const first = machine.result(machine.meniskIn(elsewhere, "run", ...check("wait")));
+    await until(() => machine.logged().length === 1);
+    const second = machine.menisk("run", ...check("wait"));
+    let told = "";
+    const reading = (async () => {
+      for await (const chunk of second.stderr) told += new TextDecoder().decode(chunk);
+    })();
+    await until(() => told.includes("already in the queue for this content"));
+    writeFileSync(join(machine.repository, "file.txt"), "two");
+    writeFileSync(`${machine.log}.gate`, "");
+    expect([(await first).code, await second.exited]).toEqual([0, 0]);
+    await reading;
+    expect(told).toContain("the files changed since the pass was found");
+    expect(told).not.toContain("already passed");
+    expect(machine.logged()).toHaveLength(2);
+    // Its pass is for the files it ran on: a third caller on them is kept.
+    const third = await run(...check("wait"));
+    expect(third.errors).toContain("already passed on this content");
+    expect(machine.logged()).toHaveLength(2);
   });
 
   test("two at once run once", async () => {

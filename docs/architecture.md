@@ -331,8 +331,23 @@ day. `--fresh` runs it anyway, and a check that fails takes its pass back. Three
   repository lies untracked inside this one, when a changed file cannot be read, or when more than 200 files
   changed. The command then runs, and nothing is kept.
 
-The files must still be the same at the end. The key does not hold what git ignores (installed dependencies,
-`.env`), nor the variables of the caller: this is why a pass lives one day only.
+The files must still be the same at the end, and when a pass answers. A pass answers for the files as they are
+then, not as they were when it was found: the content is read again (`contentReader` in
+`src/app/content-reader.ts`, the one home of that read, given to `waitForTurn` as a port) on every pass that
+answers, after a wait of minutes (a caller that waited for the same check) and on arrival alike. If the files
+changed, the job arrives again with the new key. If the pass was taken back meanwhile, it arrives again. If the
+files cannot be told, it runs. On arrival the reread gains little (the window there is about one read, replaced by
+a window of the same size) and is kept so that every pass answers by one rule. The window that remains is one read
+and the writing of its history row.
+
+The turn carries the files it is about: the ones the job arrived with, or the ones it read again before a pass
+answered. The end of the run proves and keeps its pass for those. A job that queues and runs reads its files at its
+arrival and at its end only: files edited and put back between the two (a stash, then a pop) give it a pass.
+The arrival is made by one factory, `enterQueue` in `src/app/wait-for-turn.ts`: it reads the files, then takes the
+instant of entry, so what a job waited is its time in the queue and never its first read.
+
+The key does not hold what git ignores (installed dependencies, `.env`), nor the variables of the caller: this is
+why a pass lives one day only.
 
 ### A job container
 

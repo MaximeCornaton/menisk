@@ -3,13 +3,24 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
+import type { Content } from "../../src/adapters/git.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
+import type { ContentReader } from "../../src/app/content-reader.ts";
 import { queueState } from "../../src/app/queue-state.ts";
 import { viewOf } from "../../src/app/queue-status.ts";
 import { groupBySession } from "../../src/app/session-view.ts";
-import { type Place, waitForTurn } from "../../src/app/wait-for-turn.ts";
+import {
+  type Arrival,
+  CHANGED,
+  enterQueue,
+  type Identity,
+  type Place,
+  POLL,
+  waitForTurn,
+} from "../../src/app/wait-for-turn.ts";
+import type { Reading } from "../../src/domain/awake.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import type { Machine, Pressure } from "../../src/domain/queue.ts";
@@ -36,29 +47,67 @@ class FailsOnce extends QueueStore {
   }
 }
 
-const job = (given: Partial<NewJob> = {}): NewJob => ({
+const identity = (given: Partial<Identity> = {}): Identity => ({
   ...thisProcess(),
   session: 1,
   class: "other",
   task: "task",
   line: "true",
   folder: "/",
-  content: null,
   priority: false,
   defaultCost: 1,
   givenCost: null,
   timeout: 1,
+  ...given,
+});
+
+const job = (given: Partial<NewJob> = {}): NewJob => ({
+  ...identity(),
+  content: null,
   queuedAt: Date.now(),
   queuedAwake: clock.now().awake,
   ...given,
 });
 
+const content = (key: string): Content => ({ key, name: `files ${key}` });
+
+/** More reads than any turn needs: a job that reads again and again is a loop, and fails at once. */
+const MOST_READS = 10;
+
+/** A reader of what `answer` says, that counts what it was asked and fails at a loop. */
+function counting(answer: (calls: number) => Content | undefined) {
+  let calls = 0;
+  const read: ContentReader = async () => {
+    if (calls >= MOST_READS) throw new Error("the files are read again and again");
+    return answer(calls++);
+  };
+  return Object.assign(read, { calls: () => calls });
+}
+
+/** Answers one after the other, the last for ever. */
+const reads = (...answers: (Content | undefined)[]) =>
+  counting((call) => answers[Math.min(call, answers.length - 1)]);
+
+/** A job of files nobody can tell: nothing is shared with it. Made by the factory, as run-job makes it. */
+function arrival(
+  given: Partial<Identity> = {},
+  readContent: ContentReader = reads(undefined),
+  fresh = false,
+  now?: () => Reading,
+): Promise<Arrival> {
+  return enterQueue({ identity: identity(given), parent: undefined, fresh, readContent }, now);
+}
+
 /** What the place of a job is said as: the words are the renderer's, the facts are the queue's. */
 const words = (place: Place) => JSON.stringify(place);
 
-function wait(store: QueueStore, said: string[], stopped = new Promise<NodeJS.Signals>(() => {})) {
+async function wait(
+  store: QueueStore,
+  said: string[],
+  stopped = new Promise<NodeJS.Signals>(() => {}),
+) {
   const waiting = { store, stopped, say: (text: string) => said.push(text), describe: words };
-  return waitForTurn({ job: job(), parent: undefined, fresh: false }, waiting);
+  return waitForTurn(await arrival(), waiting);
 }
 
 test("a turn without an answer is said, then asked again", async () => {
@@ -78,10 +127,12 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
 
   const store = new QueueStore(path);
   const said: string[] = [];
-  const turn = waitForTurn(
-    { job: large, parent: undefined, fresh: false },
-    { store, stopped: new Promise(() => {}), say: (text) => said.push(text), describe: words },
-  );
+  const turn = waitForTurn(await arrival(large), {
+    store,
+    stopped: new Promise(() => {}),
+    say: (text) => said.push(text),
+    describe: words,
+  });
   await until(() => said.length === 1);
   expect(parseJson(said[0] ?? "")).toMatchObject({ place: 1, of: 1, lane: "large", cost: 1000 });
   const [first] = other.transaction(() => other.waiting());
@@ -137,7 +188,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
       first.resolve("SIGTERM");
     };
     const turn = await waitForTurn(
-      { job: job({ defaultCost: cost }), parent: undefined, fresh: false },
+      await arrival({ defaultCost: cost }),
       { store, stopped: first.promise, say, describe: words },
       () => machine(pressure),
     );
@@ -247,18 +298,15 @@ test("a waiter whose row is not among the waiting ones says so, and is not taken
   const store = new LosesItsRow(":memory:");
   const said: string[] = [];
   const stopped = Promise.withResolvers<NodeJS.Signals>();
-  const turn = await waitForTurn(
-    { job: job({ defaultCost: 1000 }), parent: undefined, fresh: false },
-    {
-      store,
-      stopped: stopped.promise,
-      say: (text) => {
-        said.push(text);
-        stopped.resolve("SIGTERM");
-      },
-      describe: words,
+  const turn = await waitForTurn(await arrival({ defaultCost: 1000 }), {
+    store,
+    stopped: stopped.promise,
+    say: (text) => {
+      said.push(text);
+      stopped.resolve("SIGTERM");
     },
-  );
+    describe: words,
+  });
   expect(turn).toEqual({ outcome: "stopped" });
   expect(said[0]).toBe("its place in the queue is gone, trying again");
 });
@@ -269,9 +317,9 @@ test("a job that starts before an older one of its session leaves it the turn", 
     store.add(job({ defaultCost: 0.1 }));
     store.serve("small", 1, 5);
   });
-  const ask = () =>
+  const ask = async () =>
     waitForTurn(
-      { job: job({ defaultCost: 0.1 }), parent: undefined, fresh: false },
+      await arrival({ defaultCost: 0.1 }),
       { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
     );
@@ -297,10 +345,12 @@ test("a bug is not waited out", async () => {
 test("a started turn says its lane, its estimate and when it started", async () => {
   const store = new QueueStore(":memory:");
   const before = clock.now();
-  const turn = await waitForTurn(
-    { job: job({ defaultCost: 0.1 }), parent: undefined, fresh: false },
-    { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
-  );
+  const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }), {
+    store,
+    stopped: new Promise(() => {}),
+    say: () => {},
+    describe: words,
+  });
   expect(turn).toMatchObject({ outcome: "started", lane: "small", cost: 0.1 });
   expect(turn.outcome === "started" && turn.started.wall).toBeGreaterThanOrEqual(before.wall);
   expect(turn.outcome === "started" && turn.started.awake).toBeGreaterThanOrEqual(awakeOf(before));
@@ -328,14 +378,10 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
   store.savePass("content", Date.now());
   const queued = readingAgo(250);
   const turn = await waitForTurn(
-    {
-      job: job({ content: "content", queuedAt: queued.wall, queuedAwake: queued.awake }),
-      parent: undefined,
-      fresh: false,
-    },
+    await arrival({}, reads(content("content")), false, () => queued),
     { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
   );
-  expect(turn).toEqual({ outcome: "passed" });
+  expect(turn).toEqual({ outcome: "passed", content: content("content") });
   const [, kept] = store.finishedSince(0);
   expect(kept).toMatchObject({
     outcome: "kept",
@@ -360,32 +406,251 @@ test("a history that cannot be written is said, and the pass still answers", asy
       throw new Error("disk full");
     },
   });
-  const turn = await waitForTurn(
-    { job: job({ content: "content" }), parent: undefined, fresh: false },
-    {
-      store: broken,
-      stopped: new Promise(() => {}),
-      say: (text) => said.push(text),
-      describe: words,
-    },
-  );
-  expect(turn).toEqual({ outcome: "passed" });
+  const turn = await waitForTurn(await arrival({}, reads(content("content"))), {
+    store: broken,
+    stopped: new Promise(() => {}),
+    say: (text) => said.push(text),
+    describe: words,
+  });
+  expect(turn).toEqual({ outcome: "passed", content: content("content") });
   expect(said).toEqual(["the queue has not recorded this job in its history: disk full"]);
   store.close();
+});
+
+describe("the factory of the arrival", () => {
+  const BEFORE = readingAgo(1000);
+  const AFTER = readingAgo(0);
+
+  /** An entry whose read happens between two readings of the clock: the first is not the instant of entry. */
+  async function entered(fresh: boolean) {
+    let read = false;
+    const readContent: ContentReader = async () => {
+      read = true;
+      return content("read");
+    };
+    const now = () => (read ? AFTER : BEFORE);
+    return enterQueue({ identity: identity(), parent: 7, fresh, readContent }, now);
+  }
+
+  test("the instant of entry is taken after the first read, so it is the time in the queue only", async () => {
+    const arrived = await entered(false);
+    expect(arrived.job.queuedAt).toBe(AFTER.wall);
+    expect(arrived.job.queuedAwake).toBe(AFTER.awake);
+  });
+
+  test("its content is what the reader answered, and the reader is kept for the rereads", async () => {
+    const arrived = await entered(true);
+    expect(arrived.content).toEqual(content("read"));
+    expect(await arrived.readContent()).toEqual(content("read"));
+    expect(arrived).toMatchObject({ parent: 7, fresh: true });
+  });
+
+  test("it reads once and makes no row of the job: the key belongs to the turn", async () => {
+    const read = reads(content("A"), content("B"));
+    const arrived = await arrival({}, read);
+    expect(read.calls()).toBe(1);
+    expect(arrived.content).toEqual(content("A"));
+    expect(arrived.job).not.toHaveProperty("content");
+  });
+
+  test("an arrival is made only here: the same fields built by hand are no Arrival, by type", async () => {
+    const { job, content: read, parent, fresh, readContent } = await entered(false);
+    const byHand = { job, content: read, parent, fresh, readContent };
+    // Without the brand that only `enterQueue` holds, this type would be `true` and the line would not compile.
+    const byHandIsAnArrival: typeof byHand extends Arrival ? true : false = false;
+    expect(byHandIsAnArrival).toBe(false);
+  });
 });
 
 test("a clock set back never gives a negative wait", async () => {
   const store = new QueueStore(":memory:");
   store.savePass("content", Date.now());
   const queued = readingAgo(-60_000);
-  await waitForTurn(
-    {
-      job: job({ content: "content", queuedAt: queued.wall, queuedAwake: queued.awake }),
-      parent: undefined,
-      fresh: false,
-    },
-    { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
-  );
+  await waitForTurn(await arrival({}, reads(content("content")), false, () => queued), {
+    store,
+    stopped: new Promise(() => {}),
+    say: () => {},
+    describe: words,
+  });
   expect(store.finishedSince(0)).toMatchObject([{ outcome: "kept", waited: spanOf(0, null) }]);
   store.close();
+});
+
+describe("a pass answers for the files as they are when it answers", () => {
+  const A = content("A");
+  const B = content("B");
+
+  /** A store where these keys have passed, and what a job with this reader is told. */
+  async function arriveWith(
+    passed: string[],
+    readContent: ContentReader,
+    options: { fresh?: boolean; store?: QueueStore } = {},
+  ) {
+    const store = options.store ?? new QueueStore(":memory:");
+    for (const key of passed) store.savePass(key, Date.now());
+    const said: string[] = [];
+    const turn = await waitForTurn(
+      await arrival({ defaultCost: 0.1 }, readContent, options.fresh),
+      { store, stopped: new Promise(() => {}), say: (text) => said.push(text), describe: words },
+      () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
+    );
+    const kept = store.finishedSince(0).filter((one) => one.outcome === "kept");
+    store.close();
+    return { turn, said, kept };
+  }
+
+  test("files edited since the pass was found run, and are what the turn is about", async () => {
+    const read = reads(A, B);
+    const { turn, said, kept } = await arriveWith(["A"], read);
+    expect(turn).toMatchObject({ outcome: "started", content: B });
+    expect(kept).toEqual([]);
+    expect(said).toEqual([CHANGED]);
+    // Once for the arrival, once for the pass: a job that kept the old key would read again and again.
+    expect(read.calls()).toBe(2);
+  });
+
+  test("files edited to others that have passed answer for those", async () => {
+    const read = reads(A, B);
+    const { turn, kept } = await arriveWith(["A", "B"], read);
+    expect(turn).toEqual({ outcome: "passed", content: B });
+    expect(kept).toHaveLength(1);
+    expect(read.calls()).toBe(3);
+  });
+
+  test("files that are the same answer, after one more reading", async () => {
+    const read = reads(A);
+    const { turn, said, kept } = await arriveWith(["A"], read);
+    expect(turn).toEqual({ outcome: "passed", content: A });
+    expect(kept).toHaveLength(1);
+    expect(said).toEqual([]);
+    expect(read.calls()).toBe(2);
+  });
+
+  test("a follower whose leader passes while the files changed runs, and keeps no pass", async () => {
+    const store = new QueueStore(":memory:");
+    store.add(job({ content: "A", defaultCost: 1000 }));
+    let files = A;
+    const said: string[] = [];
+    const turn = waitForTurn(
+      await arrival(
+        { defaultCost: 0.1 },
+        counting(() => files),
+      ),
+      { store, stopped: new Promise(() => {}), say: (text) => said.push(text), describe: words },
+      () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
+    );
+    await until(() => said.length === 1);
+    expect(said[0]).toContain("already in the queue for this content");
+    files = B;
+    store.savePass("A", Date.now());
+    expect(await turn).toMatchObject({ outcome: "started", content: B });
+    expect(store.finishedSince(0)).toEqual([]);
+    expect(said).toHaveLength(2);
+    expect(said[1]).toBe(CHANGED);
+    store.close();
+  });
+
+  test.each([
+    ["at its arrival", reads(undefined)],
+    ["before the pass answers", reads(A, undefined)],
+  ])("files that cannot be told %s run, and keep no pass", async (_, read) => {
+    const { turn, kept } = await arriveWith(["A"], read);
+    expect(turn).toMatchObject({ outcome: "started", content: undefined });
+    expect(kept).toEqual([]);
+  });
+
+  test("the files are read before the history says the pass was kept", async () => {
+    const store = new QueueStore(":memory:");
+    const events: string[] = [];
+    const remember = store.remember.bind(store);
+    store.remember = (...given) => {
+      events.push("remember");
+      return remember(...given);
+    };
+    const read = reads(A);
+    const spied: ContentReader = async () => {
+      events.push("read");
+      return read();
+    };
+    await arriveWith(["A"], spied, { store });
+    expect(events).toEqual(["read", "read", "remember"]);
+  });
+
+  test("a pass forgotten while the files are read again is not answered", async () => {
+    const store = new QueueStore(":memory:");
+    let calls = 0;
+    const forgetting: ContentReader = async () => {
+      if (calls++ > 0) store.forgetPass("A");
+      return A;
+    };
+    const { turn, kept } = await arriveWith(["A"], forgetting, { store });
+    expect(turn).toMatchObject({ outcome: "started", content: A });
+    expect(kept).toEqual([]);
+    expect(calls).toBe(2);
+  });
+
+  test.each([
+    ["nothing passed", [], false],
+    ["the job is fresh", ["A"], true],
+  ])("the files are read once when %s", async (_, passed, fresh) => {
+    const read = reads(A);
+    const { turn, kept } = await arriveWith(passed, read, { fresh });
+    expect(turn).toMatchObject({ outcome: "started", content: A });
+    expect(kept).toEqual([]);
+    expect(read.calls()).toBe(1);
+  });
+  test("files that keep changing are told once, and each turn is a poll", async () => {
+    const C = content("C");
+    const store = new QueueStore(":memory:");
+    for (const key of ["A", "B", "C"]) store.savePass(key, Date.now());
+    const said: string[] = [];
+    const read = reads(A, B, C);
+    /** The time from each read to the one before. */
+    const gaps: number[] = [];
+    let previous: number | undefined;
+    const timed: ContentReader = async () => {
+      const at = clock.now().local;
+      if (previous !== undefined) gaps.push(at - previous);
+      previous = at;
+      return read();
+    };
+    const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }, timed), {
+      store,
+      stopped: new Promise(() => {}),
+      say: (text) => said.push(text),
+      describe: words,
+    });
+    expect(turn).toEqual({ outcome: "passed", content: C });
+    expect(said).toEqual([CHANGED]);
+    // The arrival read, then one read for each pass found: the first follows the arrival at once, and each change
+    // after it waits a poll before the next arrival.
+    expect(gaps).toHaveLength(3);
+    const [first = Number.NaN, ...after] = gaps;
+    expect(first).toBeLessThan(POLL);
+    for (const gap of after) expect(gap).toBeGreaterThanOrEqual(POLL);
+    store.close();
+  });
+
+  test.each([
+    ["files that changed", reads(A, B)],
+    ["files that cannot be told", reads(A, undefined)],
+    ["a pass taken back", undefined],
+  ])("a stop is answered at the turn of %s", async (_, read) => {
+    const store = new QueueStore(":memory:");
+    store.savePass("A", Date.now());
+    const reader =
+      read ??
+      counting((call) => {
+        if (call > 0) store.forgetPass("A");
+        return A;
+      });
+    const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }, reader), {
+      store,
+      stopped: Promise.resolve("SIGTERM"),
+      say: () => {},
+      describe: words,
+    });
+    expect(turn).toEqual({ outcome: "stopped" });
+    store.close();
+  });
 });
