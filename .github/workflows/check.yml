@@ -33,6 +33,11 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check
         shell: bash
+      - name: Temporary measurements of each step of an act on a queue, removed with the other measurements and never gated
+        if: matrix.machine == 'ubuntu-latest'
+        continue-on-error: true
+        run: bun .github/experiments/steps.ts
+        shell: bash
 
   # The compiled program on Windows, and the figures it reads of the machine against what Windows itself says
   # of it: the structures are read from bytes, which no test on another system can prove.

@@ -19,17 +19,7 @@ import { join, resolve } from "node:path";
 import { openDatabase } from "../../src/adapters/database.ts";
 import { launch } from "../../src/adapters/processes.ts";
 import { QUEUE_SCHEMA, QueueStore } from "../../src/adapters/queue-store.ts";
-
-const say = (label: string, value: unknown) => console.log(`EXP ${label} ${JSON.stringify(value)}`);
-const failure = (error: unknown) =>
-  error instanceof Error
-    ? {
-        class: error.constructor.name,
-        message: error.message,
-        code: "code" in error ? error.code : undefined,
-        errno: "errno" in error ? error.errno : undefined,
-      }
-    : { thrown: String(error) };
+import { failure, measureRefusals, say, stepsOn } from "./steps.ts";
 
 const GENERIC_READ = 0x80000000;
 const SHARE_READ = 0x1;
@@ -303,6 +293,26 @@ async function measureOneHolder() {
   say("w7-one-ntopenfile-free", { status: ntWriteStatus(files.ready) });
 }
 
+/** The steps of an act, each apart, on a file held in three ways, and on the cases that need no holder. */
+async function measureSteps() {
+  measureRefusals();
+  const folder = mkdtempSync(join(tmpdir(), "menisk-w13-held-"));
+  const files = filesIn(folder);
+  const reading = await holding(readHolder(files.ready), /^ready \d+$/);
+  stepsOn("w13-read-share-holder-queue", files.ready);
+  reading.holder.kill();
+  await gone(reading.holder.pid);
+  const readingEmpty = await holding(readHolder(files.empty), /^ready \d+$/);
+  stepsOn("w13-read-share-holder-empty-file", files.empty);
+  readingEmpty.holder.kill();
+  await gone(readingEmpty.holder.pid);
+  const log = `${files.ready}.holder.log`;
+  const exclusive = await holding(exclusiveHolder(files.ready, log), /^ready$/);
+  stepsOn("w13-exclusive-holder-queue", files.ready);
+  exclusive.holder.kill();
+  await gone(exclusive.holder.pid);
+}
+
 /** W7 settled: is the exclusive holder holding, and what NtOpenFile says of a held file, empty or not. */
 async function measureHeld() {
   const folder = mkdtempSync(join(tmpdir(), "menisk-w7-held-"));
@@ -452,6 +462,11 @@ if (mode === "starter" && variant !== undefined && where !== undefined) {
   aboutFile(variant, where);
   writes(variant, where);
 } else {
+  try {
+    await measureSteps();
+  } catch (error) {
+    say("w13-failed", failure(error));
+  }
   try {
     await measureSettling();
   } catch (error) {
