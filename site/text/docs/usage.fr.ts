@@ -276,13 +276,16 @@ export const usage: Doc = {
             },
             {
               term: "`1`",
-              text: "Personne ne l’a vue finir, ou elle n’a pas démarré parce que la file est restée occupée : elle a été arrêtée.",
+              text: "Personne ne l’a vue finir, elle n’a pas démarré parce que la file est restée occupée (elle a été arrêtée), ou Menisk a planté.",
             },
-            { term: "`2`", text: "Une de vos règles ou une règle générale l’a refusée." },
+            {
+              term: "`2`",
+              text: "Refusée par une de vos règles ou une règle générale, ou erreur dans ses arguments ou dans `rules.json`.",
+            },
             { term: "`124`", text: "Sa limite de temps est passée." },
             {
               term: "`137`",
-              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire de la machine pendant une minute, sous pression mémoire.",
+              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire de la machine pendant 1 minute, sous pression mémoire.",
             },
             {
               term: "`143`",

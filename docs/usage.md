@@ -101,10 +101,10 @@ The exit code of `menisk run` is the one of its command. When Menisk ends the co
 | Code | Why                                                                                                      |
 | ---- | -------------------------------------------------------------------------------------------------------- |
 | 0    | It passed, or a pass on the same files answered it.                                                      |
-| 1    | Nobody saw it end, or it was not started because the queue stayed busy: it was stopped.                  |
-| 2    | A rule of yours or a general one refused it.                                                             |
+| 1    | Nobody saw it end, it was not started because the queue stayed busy (it was stopped), or Menisk crashed. |
+| 2    | Refused by a rule of yours or a general one, or an error in its arguments or in `rules.json`.            |
 | 124  | Its time limit passed.                                                                                   |
-| 137  | It ran away: above 1.75 times the memory of the machine for a minute, with the memory under pressure.   |
+| 137  | It ran away: above 1.75 times the memory of the machine for 1 minute, with the memory under pressure.    |
 | 143  | Menisk was asked to stop (a signal to `menisk run`).                                                     |
 
 ### See what runs

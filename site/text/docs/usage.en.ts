@@ -260,13 +260,16 @@ export const usage: Doc = {
             { term: "`0`", text: "It passed, or a pass on the same files answered it." },
             {
               term: "`1`",
-              text: "Nobody saw it end, or it was not started because the queue stayed busy: it was stopped.",
+              text: "Nobody saw it end, it was not started because the queue stayed busy (it was stopped), or Menisk crashed.",
             },
-            { term: "`2`", text: "A rule of yours or a general one refused it." },
+            {
+              term: "`2`",
+              text: "Refused by a rule of yours or a general one, or an error in its arguments or in `rules.json`.",
+            },
             { term: "`124`", text: "Its time limit passed." },
             {
               term: "`137`",
-              text: "It ran away: above 1.75 times the memory of the machine for a minute, with the memory under pressure.",
+              text: "It ran away: above 1.75 times the memory of the machine for 1 minute, with the memory under pressure.",
             },
             { term: "`143`", text: "Menisk was asked to stop (a signal to `menisk run`)." },
           ],

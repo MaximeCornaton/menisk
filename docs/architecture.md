@@ -90,15 +90,16 @@ A command goes through six steps. The rest of this section is the detail of each
   such memory reads larger than it is.
 - The system has the last word. Short of memory, large jobs run one at a time. Out of memory, a job starts
   only when none runs.
-- A runaway is stopped. A command that stays above 1.75 times the memory of the machine (`Capacity.memory`) for 60
-  seconds of awake time, while the pressure of the system is not normal, is stopped by the stop of a time limit
+- A runaway is stopped. A command that stays above 1.75 times the memory at which the machine kills
+  (`System.ceiling`) for 1 minute of awake time, while the pressure of the system is not normal, is stopped by the stop of a time limit
   and ends `runaway`: exit code 137, and a line on stderr with the figures. The rule is `memoryWatch`
   (`src/domain/memory-watch.ts`), one pure judgement for each sample, counted on the awake clock
   (`src/domain/streak.ts`) and never in samples. A measure or a pressure that cannot be read ends the count: in
   doubt the work passes. The guard saves minutes, it does not prevent the harm: in the runaways measured, the
   pressure was already at warning for minutes before the share was reached, and the stop came about four minutes
-  before the run would have ended. On Linux it is inert in practice: memory is `Pss` plus swap, bounded by RAM
-  plus swap or by the limit of the container, and the kernel ends such a job first. The port is the contract
+  before the run would have ended. The memory that kills is the RAM and, on Linux, the smallest `memory.max`
+  of the container: never `memory.high`, which only throttles, so a job in a slice with a `memory.high` is not
+  judged against it. Where a limit kills, the kernel usually ends such a job first. The port is the contract
   for a system Menisk does not run on yet; no other system is claimed here.
   - A runaway teaches nothing to the estimate: its peak is the threshold of the guard, not what the command needs
     (`teaches` in `src/domain/history.ts`). The next run of the same command starts normally; nothing books it
@@ -206,7 +207,8 @@ keep the machine awake (`keepAwake`). Nothing else differs: the rules of `src/do
     When it cannot be read (another user, a sandbox, an old kernel), `VmRSS` plus `VmSwap` of `status` replaces it:
     it counts a shared page for each process that maps it, so it never says less.
   - A container's limits count more than its hardware: the smallest `memory.max` or `memory.high` and the
-    smallest `cpu.max` of the cgroup of the process and of every one above it. Without cgroup v2 they are
+    smallest `cpu.max` of the cgroup of the process and of every one above it. The ceiling that the guard against
+    a runaway reads (`ceiling`) counts the RAM and `memory.max` only. Without cgroup v2 they are
     unknown, so the machine says so (`NoAnswer`) rather than take its host's memory for its own. The cores are
     physical: the cpus the process may run on, with the threads of one core counted once
     (`thread_siblings_list`; a machine that does not describe its topology counts each cpu as a core).

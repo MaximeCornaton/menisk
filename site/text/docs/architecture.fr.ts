@@ -125,7 +125,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "Le système a le dernier mot",
-              text: "À court de mémoire, les gros travaux passent un par un. Sans mémoire du tout, un travail ne démarre que si aucun ne tourne. Une commande au-dessus de 1,75 fois la mémoire de la machine pendant une minute, sous pression mémoire, est arrêtée comme emballée. Cela fait gagner des minutes sans empêcher le mal, et sur Linux le noyau termine d’ordinaire un tel travail avant.",
+              text: "À court de mémoire, les gros travaux passent un par un. Sans mémoire du tout, un travail ne démarre que si aucun ne tourne. Une commande au-dessus de 1,75 fois la mémoire à laquelle la machine tue (la RAM, et sur Linux le `memory.max` de son conteneur, jamais un `memory.high`) pendant 1 minute, sous pression mémoire, est arrêtée comme emballée. Cela fait gagner des minutes sans empêcher le mal, et là où une limite tue, le noyau termine d’ordinaire un tel travail avant.",
             },
             {
               hue: "green",
@@ -288,7 +288,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Conteneurs",
-                  text: "Le plus petit `memory.max` ou `memory.high` et le plus petit `cpu.max` du cgroup du processus et de chacun au-dessus. Sans cgroup v2 ils sont inconnus : la machine le dit (`NoAnswer`) plutôt que de prendre la mémoire de son hôte pour la sienne.",
+                  text: "Le plus petit `memory.max` ou `memory.high` et le plus petit `cpu.max` du cgroup du processus et de chacun au-dessus. Le plafond que lit la garde contre l’emballement (`ceiling`) ne compte que la RAM et `memory.max`. Sans cgroup v2 ils sont inconnus : la machine le dit (`NoAnswer`) plutôt que de prendre la mémoire de son hôte pour la sienne.",
                 },
                 {
                   term: "Pression",

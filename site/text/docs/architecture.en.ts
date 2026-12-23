@@ -122,7 +122,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "The system has the last word",
-              text: "Short of memory, large jobs run one at a time. Out of memory, a job starts only when none runs. A command above 1.75 times the memory of the machine for a minute, with the memory under pressure, is stopped as a runaway. That saves minutes and does not prevent the harm, and on Linux the kernel usually ends such a job first.",
+              text: "Short of memory, large jobs run one at a time. Out of memory, a job starts only when none runs. A command above 1.75 times the memory at which the machine kills (the RAM, and on Linux the `memory.max` of its container, never a `memory.high`) for 1 minute, with the memory under pressure, is stopped as a runaway. That saves minutes and does not prevent the harm, and where a limit kills, the kernel usually ends such a job first.",
             },
             {
               hue: "green",
@@ -285,7 +285,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Containers",
-                  text: "The smallest `memory.max` or `memory.high` and the smallest `cpu.max` of the cgroup of the process and of every one above it. Without cgroup v2 they are unknown, so the machine says so (`NoAnswer`) rather than take its host’s memory for its own.",
+                  text: "The smallest `memory.max` or `memory.high` and the smallest `cpu.max` of the cgroup of the process and of every one above it. The ceiling that the guard against a runaway reads (`ceiling`) counts the RAM and `memory.max` only. Without cgroup v2 they are unknown, so the machine says so (`NoAnswer`) rather than take its host’s memory for its own.",
                 },
                 {
                   term: "Pressure",
