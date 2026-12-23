@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { succeeded } from "../domain/exit-codes.ts";
 import type { Where } from "../domain/rule.ts";
 import { NoAnswer } from "./no-answer.ts";
 
@@ -129,7 +130,7 @@ async function git(folder: string, ...args: string[]): Promise<string | undefine
     return undefined;
   }
   const [answer, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-  if (code !== 0) return undefined;
+  if (!succeeded(code)) return undefined;
   // Every question asked here has an answer: nothing must not read as "no change".
   if (answer === "") throw new NoAnswer(`git ${args[0]} answered nothing`);
   return answer;

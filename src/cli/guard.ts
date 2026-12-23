@@ -1,5 +1,6 @@
 import { system } from "../adapters/system.ts";
 import { GUARD_EXIT_CODES } from "../domain/exit-codes.ts";
+import { Exit } from "../domain/exits.ts";
 import { splitCommand } from "./arguments.ts";
 
 /**
@@ -10,5 +11,5 @@ export async function guard(args: string[]): Promise<number> {
   const { options, command } = splitCommand(args);
   const run = system.containers.guard;
   if (!run) return GUARD_EXIT_CODES.noGuard;
-  process.exit(await run(Number(options[0]), command));
+  process.exit(Exit.guard.exit(await run(Number(options[0]), command)).status);
 }

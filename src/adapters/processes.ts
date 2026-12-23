@@ -1,4 +1,5 @@
 import type { Container, Running } from "../domain/container.ts";
+import { PassedThrough } from "../domain/exits.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
@@ -109,7 +110,7 @@ export function runningTree(child: Command): Running {
   // possible, practically never.
   const roots = () => (child.exitCode === null && child.signalCode === null ? [child.pid] : []);
   return {
-    exited: child.exited,
+    exited: child.exited.then(PassedThrough.exited),
     measure: () => memoryOf(processes(), roots()),
     forward: () => {},
     stop: (grace, say) =>

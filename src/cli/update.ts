@@ -1,7 +1,7 @@
 import { INSTALLER, isPlacedProgram } from "../adapters/installer.ts";
 import { releaseOf } from "../adapters/release.ts";
 import { latestVersion } from "../app/latest-release.ts";
-import { EXIT_CODES } from "../domain/exit-codes.ts";
+import { EXIT_CODES, succeeded } from "../domain/exit-codes.ts";
 import { isNewer } from "../domain/version.ts";
 import { noArguments } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -42,8 +42,8 @@ export async function update(args: string[], terminal: Terminal): Promise<number
     return EXIT_CODES.passed;
   }
   say([b.summary([`Updating menisk from ${versionNumber} to ${latest}.`])]);
-  const code = await INSTALLER.run(await release.file(INSTALLER.asset, WAIT));
-  if (code !== 0) {
+  const ran = await INSTALLER.run(await release.file(INSTALLER.asset, WAIT));
+  if (!succeeded(ran.status)) {
     console.error("menisk: the installer stopped: what it printed above says why.");
     return EXIT_CODES.forThePerson;
   }

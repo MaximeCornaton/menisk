@@ -15,7 +15,7 @@ import {
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
-import { EXIT_CODES } from "../domain/exit-codes.ts";
+import { EXIT_CODES, succeeded } from "../domain/exit-codes.ts";
 import { measured, outcomeOf, teaches } from "../domain/history.ts";
 import { type MemoryWatch, memoryWatch } from "../domain/memory-watch.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
@@ -258,7 +258,7 @@ export function exitOf(
   const { say, units } = queue;
   switch (result.end) {
     case "exited":
-      return result.exitCode;
+      return result.status.status;
     case "stopped":
       return EXIT_CODES.stopped;
     case "unwatched":
@@ -304,8 +304,10 @@ async function record(say: Queue["say"], work: () => void | Promise<void>): Prom
   }
 }
 
-const hasPassed = (result: Supervised) => result.end === "exited" && result.exitCode === 0;
-const hasFailed = (result: Supervised) => result.end === "exited" && result.exitCode !== 0;
+const hasPassed = (result: Supervised) =>
+  result.end === "exited" && succeeded(result.status.status);
+const hasFailed = (result: Supervised) =>
+  result.end === "exited" && !succeeded(result.status.status);
 
 /** What a finished run leaves in the queue. */
 interface Settled {

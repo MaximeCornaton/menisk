@@ -59,8 +59,8 @@ export async function supervise(
   try {
     const asked: { signal?: NodeJS.Signals } = {};
     const ends = Promise.race<End>([
-      command.exited.then((exitCode) =>
-        exitCode === undefined ? { end: "unwatched" } : { end: "exited", exitCode },
+      command.exited.then((status) =>
+        status === undefined ? { end: "unwatched" } : { end: "exited", status },
       ),
       stopped.then((signal) => {
         asked.signal = signal;
