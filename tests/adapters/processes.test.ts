@@ -437,7 +437,7 @@ test("a child that a sample saw below the command and that left before the stop 
 });
 
 test("a real command above the share of a tiny memory, under a pressure that is faked, is stopped as a runaway, all of it", async () => {
-  const TINY_MEMORY = 1e-6;
+  const TINY_CEILING = 1e-6;
   const folder = mkdtempSync(join(tmpdir(), "menisk-runaway-"));
   const daemonFile = join(folder, "daemon");
   const root = start(`(sleep 30 & echo $! > "$0"; wait) & sleep 30`, daemonFile);
@@ -447,13 +447,13 @@ test("a real command above the share of a tiny memory, under a pressure that is 
     stopped: new Promise(() => {}),
     patience: { grace: 300, lastWait: 5_000 },
     watch: memoryWatch({
-      ceiling: () => TINY_MEMORY,
+      ceiling: () => TINY_CEILING,
       pressure: () => "warning",
       sustained: 400,
     }),
   });
   expect(result.end).toBe("runaway");
-  expect(result.peak).toBeGreaterThan(TINY_MEMORY * RUNAWAY_SHARE);
+  expect(result.peak).toBeGreaterThan(TINY_CEILING * RUNAWAY_SHARE);
   expect(alive([root.pid, daemon])).toBe(0);
 });
 
