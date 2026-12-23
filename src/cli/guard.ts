@@ -1,7 +1,6 @@
 import { system } from "../adapters/system.ts";
+import { GUARD_EXIT_CODES } from "../domain/exit-codes.ts";
 import { splitCommand } from "./arguments.ts";
-
-const NO_GUARD = 2;
 
 /**
  * `menisk __guard <protocol> -- <command...>`: the process that `menisk run` starts to lead the session of its
@@ -10,6 +9,6 @@ const NO_GUARD = 2;
 export async function guard(args: string[]): Promise<number> {
   const { options, command } = splitCommand(args);
   const run = system.containers.guard;
-  if (!run) return NO_GUARD;
+  if (!run) return GUARD_EXIT_CODES.noGuard;
   process.exit(await run(Number(options[0]), command));
 }

@@ -48,14 +48,17 @@ export async function run(args: string[]): Promise<number> {
   const store = new QueueStore(meniskFile("queue.db"));
   try {
     const say = (text: string) => console.error(`menisk: ${forAgent(text)}`);
-    const limit = (n: number) => forAgent([v.minutes(n)]);
+    const units = {
+      minutes: (n: number) => forAgent([v.minutes(n)]),
+      size: (gb: number) => forAgent([v.size(gb)]),
+    };
     return await runJob(request, {
       rules,
       store,
       stopped,
       say,
       describe: waitLine,
-      minutes: limit,
+      units,
     });
   } finally {
     store.close();

@@ -215,6 +215,7 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
       ran: spanOf(40_000_000, 40_000),
       peak: 3,
       estimate: 3,
+      strain: null,
     },
     Date.now(),
   );

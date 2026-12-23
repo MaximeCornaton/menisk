@@ -145,6 +145,7 @@ function arrive(
       ran: null,
       peak: null,
       estimate: cost,
+      strain: null,
     };
     return { outcome: "passed", kept };
   }

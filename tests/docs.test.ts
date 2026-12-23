@@ -7,6 +7,9 @@ import type { Block } from "../site/text/docs/types.ts";
 import { LANGUAGE_CODES, type Language } from "../site/text/words.ts";
 import { FIELDS } from "../src/adapters/rules-file.ts";
 import { HELP_GROUPS, help } from "../src/cli/help.ts";
+import { EXIT_CODES } from "../src/domain/exit-codes.ts";
+import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
+import { MINUTE } from "../src/domain/rule.ts";
 import { atTerminal, piped } from "./terminal.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -144,6 +147,59 @@ describe("docs", () => {
       }
       for (const file of agents) expect(everything("usage", language)).toContain(file);
     }
+  });
+
+  // The numbers of the guard against a runaway and the exit codes live in the code: the pages say them, never own them.
+  describe("the figures that the code owns", () => {
+    const usageMd = read("docs/usage.md");
+    const exitCodesOf = (text: string) =>
+      [...text.matchAll(/^\| (\d+)\s*\|/gm), ...text.matchAll(/^`(\d+)`$/gm)]
+        .map((one) => Number(one[1]))
+        .toSorted((a, b) => a - b);
+    const usageIn = (language: Language) =>
+      strings(docIn(language, "usage").sections.flatMap(({ blocks }) => blocks))
+        .filter((text) => /^`\d+`$/.test(text))
+        .join("\n");
+    const CODES = Object.values(EXIT_CODES).toSorted((a, b) => a - b);
+
+    test("docs/usage.md and both usage pages list exactly the exit codes of the program", () => {
+      expect(exitCodesOf(usageMd)).toEqual(CODES);
+      for (const language of LANGUAGE_CODES) expect(exitCodesOf(usageIn(language))).toEqual(CODES);
+    });
+
+    const places = [
+      ["docs/usage.md", () => usageMd, "en"],
+      ["docs/architecture.md", () => read("docs/architecture.md"), "en"],
+      ...PAGES.flatMap((page) =>
+        LANGUAGE_CODES.map(
+          (language) =>
+            [`${page} ${language}`, () => everything(page, language), language] as const,
+        ),
+      ),
+    ] as const;
+    const NAMES_THE_GUARD = /runaway|ran away|emball/i;
+
+    test("every page that names the guard says its share and its span as the code has them", () => {
+      const naming = places.filter(([, text]) => NAMES_THE_GUARD.test(text()));
+      expect(naming.map(([name]) => name).toSorted()).toEqual([
+        "architecture en",
+        "architecture fr",
+        "docs/architecture.md",
+        "docs/usage.md",
+        "usage en",
+        "usage fr",
+      ]);
+      for (const [name, text, language] of naming) {
+        const share = RUNAWAY_SHARE.toLocaleString(language);
+        const span = new Intl.NumberFormat(language, {
+          style: "unit",
+          unit: "minute",
+          unitDisplay: "long",
+        }).format(SUSTAINED_FOR / MINUTE);
+        expect(text(), `${name} lacks the share ${share}`).toContain(share);
+        expect(text(), `${name} lacks the span ${span}`).toContain(span);
+      }
+    });
   });
 
   const MUST: Record<(typeof PAGES)[number], string[]> = {
