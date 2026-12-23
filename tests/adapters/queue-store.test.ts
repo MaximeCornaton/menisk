@@ -23,6 +23,7 @@ import {
   readRuns,
 } from "../../src/adapters/queue-store.ts";
 import { type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
+import { memoryWatch } from "../../src/domain/memory-watch.ts";
 import { taskOf } from "../../src/domain/task.ts";
 import { ORIGIN, readingAt, spanOf, TIMED_WAITS } from "../support.ts";
 import { leaveHotJournal } from "./hot-journal.ts";
@@ -422,6 +423,18 @@ describe("history", () => {
         { id: 1, above: 90_000, pressure: "warning" },
         { id: 2, above: 0, pressure: null },
       ]);
+      kept.close();
+    });
+
+    test("keeps the strain of a run counted on the local clock, which reads fractions of a millisecond", () => {
+      const { file, kept } = onDisk();
+      const watch = memoryWatch({ memory: 8, pressure: () => "warning" });
+      const unread = (ms: number) => ({ ...readingAt(0), awake: null, local: ORIGIN.local + ms });
+      watch.sample(9, () => unread(0.25));
+      watch.sample(9, () => unread(61_234.75));
+      kept.remember(ended({ strain: watch.strain() }), 1000);
+      expect(rows(file, "select above from history_strain")).toEqual([{ above: 61_235 }]);
+      expect(rows(file, "select count(*) as n from history")).toEqual([{ n: 1 }]);
       kept.close();
     });
 

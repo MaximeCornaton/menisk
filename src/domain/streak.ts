@@ -28,7 +28,8 @@ export function streak(): Streak {
         return 0;
       }
       start ??= at;
-      const held = elapsedHere(start, at);
+      // Whole milliseconds, once: the local clock reads fractions, and what is kept of a streak is an integer.
+      const held = Math.round(elapsedHere(start, at));
       longest = Math.max(longest, held);
       return held;
     },
