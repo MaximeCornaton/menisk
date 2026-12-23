@@ -4,7 +4,7 @@ import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import { expectedOf } from "../../src/app/queue-state.ts";
 import { ANY_COMMAND } from "../../src/domain/default-rules.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
-import { shownAs, taskFor } from "../support.ts";
+import { inAct, shownAs, simulatedProcess, taskFor } from "../support.ts";
 
 const HERE = { repository: undefined, folder: "/" };
 const CAPACITY = capacityOf({ memory: 16, cores: 10 });
@@ -31,16 +31,20 @@ const jobOf = (given: Partial<NewJob>): NewJob => ({
 });
 
 function taught(): QueueStore {
-  const store = new QueueStore(":memory:");
-  for (const file of ["a.txt", "b.txt", "c.txt"]) {
-    store.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, passed: true });
-  }
+  const store = new QueueStore(":memory:", simulatedProcess());
+  inAct(store, () => {
+    for (const file of ["a.txt", "b.txt", "c.txt"]) {
+      store.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, passed: true });
+    }
+  });
   return store;
 }
 
 test("a waiting job no rule describes follows the runs of commands like it, into the small lane", () => {
   const store = taught();
-  expect(expectedOf(store, { ...jobOf({}), task: TASK.text }, CAPACITY)).toEqual({
+  expect(
+    inAct(store, () => expectedOf(store, { ...jobOf({}), task: TASK.text }, CAPACITY)),
+  ).toEqual({
     cost: LIGHT,
     lane: "small",
   });
@@ -49,7 +53,11 @@ test("a waiting job no rule describes follows the runs of commands like it, into
 
 test("a waiting job a rule describes keeps the cost of its rule", () => {
   const store = taught();
-  expect(expectedOf(store, { ...jobOf({ class: "tool" }), task: TASK.text }, CAPACITY)).toEqual({
+  expect(
+    inAct(store, () =>
+      expectedOf(store, { ...jobOf({ class: "tool" }), task: TASK.text }, CAPACITY),
+    ),
+  ).toEqual({
     cost: RULE_COST,
     lane: "large",
   });

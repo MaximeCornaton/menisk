@@ -9,6 +9,7 @@ import { totalCost } from "../domain/prices.ts";
 import { positive } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { processActs, processConnections } from "./process-acts.ts";
 import { b, type Doc, type Report, v } from "./terminal/blocks.ts";
 import { UsageError } from "./usage-error.ts";
 
@@ -36,10 +37,11 @@ export function tokens(args: string[]): Report {
   const split = values.by;
   if (!isSplit(split)) throw new UsageError(`--by takes ${SPLIT_NAMES.join(", ")}`);
 
-  const store = new UsageStore(meniskFile("usage.db"));
+  const store = new UsageStore(meniskFile("usage.db"), processConnections);
+  const acts = processActs();
   try {
-    indexTranscripts(join(CLAUDE_CODE.folder(), "projects"), store);
-    const report = tokenReport(store, clock.now().wall - days * DAY, split);
+    indexTranscripts(join(CLAUDE_CODE.folder(), "projects"), store, acts);
+    const report = tokenReport(store, acts, clock.now().wall - days * DAY, split);
     return { doc: tokensDoc(report, { days, split, top }), json: report };
   } finally {
     store.close();

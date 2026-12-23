@@ -1,11 +1,9 @@
+import type { GuardEnding, PassedThrough } from "./exits.ts";
 import type { ProcessIdentity } from "./processes.ts";
 import type { Environment } from "./workers.ts";
 
 /** What the guard and the wrapper say to each other; a guard that speaks another one does not start. */
 export const PROTOCOL = 1;
-
-/** Milliseconds a write that must be done is waited for while the database is busy. */
-export const CRITICAL_WAIT = 60_000;
 
 /** Milliseconds a guard gives its command to end after its wrapper died: SIGTERM, then SIGKILL. */
 export const GUARD_GRACE = 2_000;
@@ -29,7 +27,7 @@ export interface Running {
    * Its status once it ended. Undefined when nobody can tell how it ended: the guard of its container
    * went without a report, which is not an end.
    */
-  exited: Promise<number | undefined>;
+  exited: Promise<PassedThrough | undefined>;
   /** GB that all of it needs now. Throws `NoAnswer` when the system does not tell. */
   measure(): number;
   /**
@@ -93,5 +91,5 @@ export interface Containers {
    * The body of the process that `start` runs behind the command, for a system whose containers need one
    * (a session needs a leader that outlives the wrapper). Gives its exit status.
    */
-  guard?(protocol: number, command: readonly string[]): Promise<number>;
+  guard?(protocol: number, command: readonly string[]): Promise<GuardEnding>;
 }

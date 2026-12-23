@@ -20,11 +20,21 @@ import {
   POLL,
   waitForTurn,
 } from "../../src/app/wait-for-turn.ts";
+import type { Attempt } from "../../src/domain/acts.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import type { Machine, Pressure } from "../../src/domain/queue.ts";
-import { awakeOf, readingAgo, shownAs, spanOf, taskNamed } from "../support.ts";
+import {
+  awakeOf,
+  inAct,
+  readingAgo,
+  shownAs,
+  simulatedProcess,
+  spanOf,
+  taskNamed,
+  testActs,
+} from "../support.ts";
 import { until } from "../until.ts";
 
 // A turn is asked every 2 seconds.
@@ -35,15 +45,15 @@ class FailsOnce extends QueueStore {
   #problem: Error | undefined;
 
   constructor(problem: Error) {
-    super(":memory:");
+    super(":memory:", simulatedProcess());
     this.#problem = problem;
   }
 
-  override transaction<T>(work: () => T): T {
+  override writeAct<T>(attempt: Attempt, work: () => T): T {
     const problem = this.#problem;
     this.#problem = undefined;
     if (problem) throw problem;
-    return super.transaction(work);
+    return super.writeAct(attempt, work);
   }
 }
 
@@ -101,12 +111,14 @@ function arrival(
 /** What the place of a job is said as: the words are the renderer's, the facts are the queue's. */
 const words = (place: Place) => JSON.stringify(place);
 
+const acts = testActs();
+
 async function wait(
   store: QueueStore,
   said: string[],
   stopped = new Promise<NodeJS.Signals>(() => {}),
 ) {
-  const waiting = { store, stopped, say: (text: string) => said.push(text), describe: words };
+  const waiting = { store, stopped, say: (text: string) => said.push(text), describe: words, acts };
   return waitForTurn(await arrival(), waiting);
 }
 
@@ -120,24 +132,25 @@ test("a turn without an answer is said, then asked again", async () => {
 test.each(["its row", "the whole database"])("a waiter arrives again without %s", async (lost) => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
-  const other = new QueueStore(path);
+  const other = new QueueStore(path, simulatedProcess());
   // Neither fits beside the other.
   const large = job({ defaultCost: 1000 });
-  other.transaction(() => other.start(other.add(large), 1000, clock.now()));
+  inAct(other, () => other.start(other.add(large), 1000, clock.now()));
 
-  const store = new QueueStore(path);
+  const store = new QueueStore(path, simulatedProcess());
   const said: string[] = [];
   const turn = waitForTurn(await arrival(large), {
     store,
     stopped: new Promise(() => {}),
     say: (text) => said.push(text),
     describe: words,
+    acts,
   });
   await until(() => said.length === 1);
   expect(parseJson(said[0] ?? "")).toMatchObject({ place: 1, of: 1, lane: "large", cost: 1000 });
-  const [first] = other.transaction(() => other.waiting());
+  const [first] = inAct(other, () => other.waiting());
   if (lost === "its row") {
-    other.transaction(() => {
+    inAct(other, () => {
       for (const { id } of other.jobs()) other.remove(id);
     });
   } else {
@@ -145,7 +158,7 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
   }
 
   expect(await turn).toMatchObject({ outcome: "started" });
-  const running = store.transaction(() => store.running());
+  const running = inAct(store, () => store.running());
   expect(running).toMatchObject([{ startedAt: expect.any(Number), cost: 1000 }]);
   expect(running[0]?.id).toBeGreaterThan(first?.id ?? Number.POSITIVE_INFINITY);
   for (const one of [store, other]) one.close();
@@ -161,7 +174,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
   /** The place of the waiting job of each session on the live screen, read from the queue as it stands. */
   function placesOnScreen(store: QueueStore): Map<number, number> {
     const here = machine("normal");
-    const state = store.transaction(() => ({
+    const state = inAct(store, () => ({
       ...queueState(store, here.capacity),
       now: clock.now(),
     }));
@@ -175,8 +188,8 @@ describe("a job that arrives behind others that have not asked yet", () => {
 
   /** Arrives behind jobs of these costs, each of its own session, and gives up at the first wait. */
   async function arriveBehind(costs: number[], cost: number, pressure: Pressure = "normal") {
-    const store = new QueueStore(":memory:");
-    store.transaction(() => {
+    const store = new QueueStore(":memory:", simulatedProcess());
+    inAct(store, () => {
       for (const [n, defaultCost] of costs.entries()) {
         store.add(job({ defaultCost, session: 2 + n }));
       }
@@ -189,10 +202,10 @@ describe("a job that arrives behind others that have not asked yet", () => {
     };
     const turn = await waitForTurn(
       await arrival({ defaultCost: cost }),
-      { store, stopped: first.promise, say, describe: words },
+      { store, stopped: first.promise, say, describe: words, acts },
       () => machine(pressure),
     );
-    const started = store.transaction(() => store.running()).map((one) => one.cost);
+    const started = inAct(store, () => store.running()).map((one) => one.cost);
     const screen = placesOnScreen(store);
     store.close();
     return { turn, started, said: said.map((text) => parseJson(text)), screen };
@@ -295,7 +308,7 @@ test("a waiter whose row is not among the waiting ones says so, and is not taken
       return this.#reads === 1 ? [] : super.waiting();
     }
   }
-  const store = new LosesItsRow(":memory:");
+  const store = new LosesItsRow(":memory:", simulatedProcess());
   const said: string[] = [];
   const stopped = Promise.withResolvers<NodeJS.Signals>();
   const turn = await waitForTurn(await arrival({ defaultCost: 1000 }), {
@@ -306,28 +319,31 @@ test("a waiter whose row is not among the waiting ones says so, and is not taken
       stopped.resolve("SIGTERM");
     },
     describe: words,
+    acts,
   });
   expect(turn).toEqual({ outcome: "stopped" });
   expect(said[0]).toBe("its place in the queue is gone, trying again");
 });
 
 test("a job that starts before an older one of its session leaves it the turn", async () => {
-  const store = new QueueStore(":memory:");
-  store.transaction(() => {
+  const store = new QueueStore(":memory:", simulatedProcess());
+  inAct(store, () => {
     store.add(job({ defaultCost: 0.1 }));
     store.serve("small", 1, 5);
   });
   const ask = async () =>
     waitForTurn(
       await arrival({ defaultCost: 0.1 }),
-      { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
+      { store, stopped: new Promise(() => {}), say: () => {}, describe: words, acts },
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
     );
   expect(await ask()).toMatchObject({ outcome: "started" });
-  expect(store.servedAt("small", 1)).toBe(5);
-  for (const { id } of store.waiting()) store.remove(id);
+  expect(inAct(store, () => store.servedAt("small", 1))).toBe(5);
+  inAct(store, () => {
+    for (const { id } of store.waiting()) store.remove(id);
+  });
   expect(await ask()).toMatchObject({ outcome: "started" });
-  expect(store.servedAt("small", 1)).toBeGreaterThan(5);
+  expect(inAct(store, () => store.servedAt("small", 1))).toBeGreaterThan(5);
   store.close();
 });
 
@@ -343,13 +359,14 @@ test("a bug is not waited out", async () => {
 });
 
 test("a started turn says its lane, its estimate and when it started", async () => {
-  const store = new QueueStore(":memory:");
+  const store = new QueueStore(":memory:", simulatedProcess());
   const before = clock.now();
   const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }), {
     store,
     stopped: new Promise(() => {}),
     say: () => {},
     describe: words,
+    acts,
   });
   expect(turn).toMatchObject({ outcome: "started", lane: "small", cost: 0.1 });
   expect(turn.outcome === "started" && turn.started.wall).toBeGreaterThanOrEqual(before.wall);
@@ -358,31 +375,33 @@ test("a started turn says its lane, its estimate and when it started", async () 
 });
 
 test("a pass that answers leaves a kept entry in the transaction that reads it", async () => {
-  const store = new QueueStore(":memory:");
-  store.saveRun(taskNamed("task"), { peak: 3, passed: true });
-  store.remember(
-    {
-      task: taskNamed("task"),
-      session: 1,
-      class: "other",
-      lane: "large",
-      outcome: "passed",
-      waited: spanOf(0),
-      ran: spanOf(40_000_000, 40_000),
-      peak: 3,
-      estimate: 3,
-      strain: null,
-    },
-    Date.now(),
+  const store = new QueueStore(":memory:", simulatedProcess());
+  inAct(store, () => store.saveRun(taskNamed("task"), { peak: 3, passed: true }));
+  inAct(store, () =>
+    store.remember(
+      {
+        task: taskNamed("task"),
+        session: 1,
+        class: "other",
+        lane: "large",
+        outcome: "passed",
+        waited: spanOf(0),
+        ran: spanOf(40_000_000, 40_000),
+        peak: 3,
+        estimate: 3,
+        strain: null,
+      },
+      Date.now(),
+    ),
   );
-  store.savePass("content", Date.now());
+  inAct(store, () => store.savePass("content", Date.now()));
   const queued = readingAgo(250);
   const turn = await waitForTurn(
     await arrival({}, reads(content("content")), false, () => queued),
-    { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
+    { store, stopped: new Promise(() => {}), say: () => {}, describe: words, acts },
   );
   expect(turn).toEqual({ outcome: "passed", content: content("content") });
-  const [, kept] = store.finishedSince(0);
+  const [, kept] = inAct(store, () => store.finishedSince(0));
   expect(kept).toMatchObject({
     outcome: "kept",
     lane: "large",
@@ -392,14 +411,14 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
   });
   expect(kept?.waited.wall).toBeGreaterThanOrEqual(250);
   expect(kept?.waited.awake).toBeGreaterThanOrEqual(250);
-  expect(store.jobs()).toEqual([]);
+  expect(inAct(store, () => store.jobs())).toEqual([]);
   store.close();
 });
 
 test("a history that cannot be written is said, and the pass still answers", async () => {
-  const store = new QueueStore(":memory:");
-  store.savePass("content", Date.now());
-  store.transaction(() => store.close);
+  const store = new QueueStore(":memory:", simulatedProcess());
+  inAct(store, () => store.savePass("content", Date.now()));
+  inAct(store, () => store.close);
   const said: string[] = [];
   const broken = Object.assign(store, {
     remember: () => {
@@ -411,6 +430,7 @@ test("a history that cannot be written is said, and the pass still answers", asy
     stopped: new Promise(() => {}),
     say: (text) => said.push(text),
     describe: words,
+    acts,
   });
   expect(turn).toEqual({ outcome: "passed", content: content("content") });
   expect(said).toEqual(["the queue has not recorded this job in its history: disk full"]);
@@ -463,16 +483,19 @@ describe("the factory of the arrival", () => {
 });
 
 test("a clock set back never gives a negative wait", async () => {
-  const store = new QueueStore(":memory:");
-  store.savePass("content", Date.now());
+  const store = new QueueStore(":memory:", simulatedProcess());
+  inAct(store, () => store.savePass("content", Date.now()));
   const queued = readingAgo(-60_000);
   await waitForTurn(await arrival({}, reads(content("content")), false, () => queued), {
     store,
     stopped: new Promise(() => {}),
     say: () => {},
     describe: words,
+    acts,
   });
-  expect(store.finishedSince(0)).toMatchObject([{ outcome: "kept", waited: spanOf(0, null) }]);
+  expect(inAct(store, () => store.finishedSince(0))).toMatchObject([
+    { outcome: "kept", waited: spanOf(0, null) },
+  ]);
   store.close();
 });
 
@@ -486,15 +509,21 @@ describe("a pass answers for the files as they are when it answers", () => {
     readContent: ContentReader,
     options: { fresh?: boolean; store?: QueueStore } = {},
   ) {
-    const store = options.store ?? new QueueStore(":memory:");
-    for (const key of passed) store.savePass(key, Date.now());
+    const store = options.store ?? new QueueStore(":memory:", simulatedProcess());
+    for (const key of passed) inAct(store, () => store.savePass(key, Date.now()));
     const said: string[] = [];
     const turn = await waitForTurn(
       await arrival({ defaultCost: 0.1 }, readContent, options.fresh),
-      { store, stopped: new Promise(() => {}), say: (text) => said.push(text), describe: words },
+      {
+        store,
+        stopped: new Promise(() => {}),
+        say: (text) => said.push(text),
+        describe: words,
+        acts,
+      },
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
     );
-    const kept = store.finishedSince(0).filter((one) => one.outcome === "kept");
+    const kept = inAct(store, () => store.finishedSince(0)).filter((one) => one.outcome === "kept");
     store.close();
     return { turn, said, kept };
   }
@@ -527,8 +556,8 @@ describe("a pass answers for the files as they are when it answers", () => {
   });
 
   test("a follower whose leader passes while the files changed runs, and keeps no pass", async () => {
-    const store = new QueueStore(":memory:");
-    store.add(job({ content: "A", defaultCost: 1000 }));
+    const store = new QueueStore(":memory:", simulatedProcess());
+    inAct(store, () => store.add(job({ content: "A", defaultCost: 1000 })));
     let files = A;
     const said: string[] = [];
     const turn = waitForTurn(
@@ -536,15 +565,21 @@ describe("a pass answers for the files as they are when it answers", () => {
         { defaultCost: 0.1 },
         counting(() => files),
       ),
-      { store, stopped: new Promise(() => {}), say: (text) => said.push(text), describe: words },
+      {
+        store,
+        stopped: new Promise(() => {}),
+        say: (text) => said.push(text),
+        describe: words,
+        acts,
+      },
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
     );
     await until(() => said.length === 1);
     expect(said[0]).toContain("already in the queue for this content");
     files = B;
-    store.savePass("A", Date.now());
+    inAct(store, () => store.savePass("A", Date.now()));
     expect(await turn).toMatchObject({ outcome: "started", content: B });
-    expect(store.finishedSince(0)).toEqual([]);
+    expect(inAct(store, () => store.finishedSince(0))).toEqual([]);
     expect(said).toHaveLength(2);
     expect(said[1]).toBe(CHANGED);
     store.close();
@@ -560,7 +595,7 @@ describe("a pass answers for the files as they are when it answers", () => {
   });
 
   test("the files are read before the history says the pass was kept", async () => {
-    const store = new QueueStore(":memory:");
+    const store = new QueueStore(":memory:", simulatedProcess());
     const events: string[] = [];
     const remember = store.remember.bind(store);
     store.remember = (...given) => {
@@ -577,10 +612,10 @@ describe("a pass answers for the files as they are when it answers", () => {
   });
 
   test("a pass forgotten while the files are read again is not answered", async () => {
-    const store = new QueueStore(":memory:");
+    const store = new QueueStore(":memory:", simulatedProcess());
     let calls = 0;
     const forgetting: ContentReader = async () => {
-      if (calls++ > 0) store.forgetPass("A");
+      if (calls++ > 0) inAct(store, () => store.forgetPass("A"));
       return A;
     };
     const { turn, kept } = await arriveWith(["A"], forgetting, { store });
@@ -601,8 +636,8 @@ describe("a pass answers for the files as they are when it answers", () => {
   });
   test("files that keep changing are told once, and each turn is a poll", async () => {
     const C = content("C");
-    const store = new QueueStore(":memory:");
-    for (const key of ["A", "B", "C"]) store.savePass(key, Date.now());
+    const store = new QueueStore(":memory:", simulatedProcess());
+    for (const key of ["A", "B", "C"]) inAct(store, () => store.savePass(key, Date.now()));
     const said: string[] = [];
     const read = reads(A, B, C);
     /** The time from each read to the one before. */
@@ -619,6 +654,7 @@ describe("a pass answers for the files as they are when it answers", () => {
       stopped: new Promise(() => {}),
       say: (text) => said.push(text),
       describe: words,
+      acts,
     });
     expect(turn).toEqual({ outcome: "passed", content: C });
     expect(said).toEqual([CHANGED]);
@@ -636,12 +672,12 @@ describe("a pass answers for the files as they are when it answers", () => {
     ["files that cannot be told", reads(A, undefined)],
     ["a pass taken back", undefined],
   ])("a stop is answered at the turn of %s", async (_, read) => {
-    const store = new QueueStore(":memory:");
-    store.savePass("A", Date.now());
+    const store = new QueueStore(":memory:", simulatedProcess());
+    inAct(store, () => store.savePass("A", Date.now()));
     const reader =
       read ??
       counting((call) => {
-        if (call > 0) store.forgetPass("A");
+        if (call > 0) inAct(store, () => store.forgetPass("A"));
         return A;
       });
     const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }, reader), {
@@ -649,6 +685,7 @@ describe("a pass answers for the files as they are when it answers", () => {
       stopped: Promise.resolve("SIGTERM"),
       say: () => {},
       describe: words,
+      acts,
     });
     expect(turn).toEqual({ outcome: "stopped" });
     store.close();

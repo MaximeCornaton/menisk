@@ -1,4 +1,4 @@
-import type { QueueStore, StoredJob, StoredRunningJob } from "../adapters/queue-store.ts";
+import type { QueueReads, StoredJob, StoredRunningJob } from "../adapters/queue-store.ts";
 import { describesNothing } from "../domain/default-rules.ts";
 import { estimate } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
@@ -12,7 +12,7 @@ export interface QueueState {
 
 /** The memory a job is expected to need now, and so its lane: the runs of its own task are what it learns from. */
 export function expectedOf(
-  store: QueueStore,
+  store: QueueReads,
   job: Pick<StoredJob, "class" | "defaultCost" | "givenCost" | "task">,
   capacity: Capacity,
 ) {
@@ -25,7 +25,7 @@ export function expectedOf(
   return { cost, lane: laneOf(cost, capacity) };
 }
 
-export function queueState(store: QueueStore, capacity: Capacity): QueueState {
+export function queueState(store: QueueReads, capacity: Capacity): QueueState {
   return {
     waiting: store.waiting().map((job) => {
       const { cost, lane } = expectedOf(store, job, capacity);

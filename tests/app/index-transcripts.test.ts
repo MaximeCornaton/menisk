@@ -5,15 +5,17 @@ import { join } from "node:path";
 import { UsageStore } from "../../src/adapters/usage-store.ts";
 import { indexTranscripts } from "../../src/app/index-transcripts.ts";
 import { tokenReport } from "../../src/app/token-report.ts";
+import { inUsageAct, simulatedProcess, testActs } from "../support.ts";
 
 let root: string;
 let store: UsageStore;
+const acts = testActs();
 let session: string;
 let subagent: string;
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "menisk-"));
-  store = new UsageStore(":memory:");
+  store = new UsageStore(":memory:", simulatedProcess());
   mkdirSync(join(root, "project", "s1", "subagents"), { recursive: true });
   session = join(root, "project", "s1.jsonl");
   subagent = join(root, "project", "s1", "subagents", "agent-a1.jsonl");
@@ -41,17 +43,17 @@ const answer = (id: string, output = 10, model = "claude-opus-5-5") =>
     },
   })}\n`;
 
+const callsSince = () => inUsageAct(store, () => store.callsSince(0));
 const ids = () =>
-  store
-    .callsSince(0)
+  callsSince()
     .map((call) => call.id)
     .sort();
 
 describe("indexTranscripts", () => {
   test("reads the tokens of a call, once for an answer written on several lines", () => {
     writeFileSync(session, answer("m1") + answer("m1"));
-    indexTranscripts(root, store);
-    expect(store.callsSince(0)).toEqual([
+    indexTranscripts(root, store, acts);
+    expect(callsSince()).toEqual([
       {
         id: "m1",
         conversation: "s1",
@@ -66,18 +68,18 @@ describe("indexTranscripts", () => {
   test("reads only what was added, and waits for the end of a line being written", () => {
     const half = answer("m2").slice(0, 80);
     writeFileSync(session, answer("m1") + half);
-    indexTranscripts(root, store);
+    indexTranscripts(root, store, acts);
     expect(ids()).toEqual(["m1"]);
     appendFileSync(session, answer("m2").slice(80));
-    indexTranscripts(root, store);
+    indexTranscripts(root, store, acts);
     expect(ids()).toEqual(["m1", "m2"]);
   });
 
   test("reads a rewritten transcript from its start", () => {
     writeFileSync(session, answer("m1") + answer("m2"));
-    indexTranscripts(root, store);
+    indexTranscripts(root, store, acts);
     writeFileSync(session, answer("m3"));
-    indexTranscripts(root, store);
+    indexTranscripts(root, store, acts);
     expect(ids()).toEqual(["m1", "m2", "m3"]);
   });
 
@@ -86,7 +88,7 @@ describe("indexTranscripts", () => {
       session,
       `{"usage" broken\n{"type":"user","usage":{}}\n${answer("m0", 1, "<synthetic>")}${answer("m1")}`,
     );
-    indexTranscripts(root, store);
+    indexTranscripts(root, store, acts);
     expect(ids()).toEqual(["m1"]);
   });
 
@@ -97,9 +99,9 @@ describe("indexTranscripts", () => {
       subagent.replace(".jsonl", ".meta.json"),
       JSON.stringify({ agentType: "red-team", description: "Break the plan" }),
     );
-    indexTranscripts(root, store);
+    indexTranscripts(root, store, acts);
     const labels = (split: "session" | "agent" | "type") =>
-      tokenReport(store, 0, split).groups.map((group) => group.label);
+      tokenReport(store, acts, 0, split).groups.map((group) => group.label);
     expect(labels("session")).toEqual(["Night work"]);
     expect(labels("agent")).toEqual(["Break the plan", "Night work"]);
     expect(labels("type")).toEqual(["red-team", "main session"]);

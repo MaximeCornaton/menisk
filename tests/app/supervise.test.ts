@@ -2,6 +2,7 @@ import { describe, expect, setDefaultTimeout, test } from "bun:test";
 import { join } from "node:path";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { supervise } from "../../src/app/supervise.ts";
+import { PassedThrough } from "../../src/domain/exits.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { memoryWatch, RUNAWAY_SHARE } from "../../src/domain/memory-watch.ts";
 import { MINUTE } from "../../src/domain/rule.ts";
@@ -18,10 +19,11 @@ test.each([
   const script = `
     const { launch } = await import(${JSON.stringify(join(SRC, "adapters", "processes.ts"))});
     const { supervise } = await import(${JSON.stringify(join(SRC, "app", "supervise.ts"))});
+    const { PassedThrough } = await import(${JSON.stringify(join(SRC, "domain", "exits.ts"))});
     const child = launch(["/bin/sleep", "20"], process.env);
     // Nothing can be told to survive KILL: a command that cannot be stopped leaves it alive.
     const command = {
-      exited: child.exited,
+      exited: child.exited.then(PassedThrough.exited),
       measure: () => 0,
       forward() {},
       stop: async () => {},
@@ -49,7 +51,7 @@ test.each([
 test("the stop is asked once, with the way to say what it could not do", async () => {
   const said: string[] = [];
   const command = {
-    exited: new Promise<number | undefined>(() => {}),
+    exited: new Promise<PassedThrough | undefined>(() => {}),
     measure: () => 0,
     forward() {},
     stop: async (_grace: number, say: (text: string) => void) => say("partial"),
@@ -72,7 +74,7 @@ test.each<[NodeJS.Signals, string[]]>([
 ])("a stop asked by %s gives the command %j before the stop", async (asked, given) => {
   const calls: string[] = [];
   const command = {
-    exited: new Promise<number | undefined>(() => {}),
+    exited: new Promise<PassedThrough | undefined>(() => {}),
     measure: () => 0,
     forward: (signal: string) => void calls.push(signal),
     stop: async () => void calls.push("stop"),
@@ -88,7 +90,7 @@ test.each<[NodeJS.Signals, string[]]>([
 
 /** A command that never ends and cannot be told anything: only the clock can end it. */
 const endless = () => ({
-  exited: new Promise<number | undefined>(() => {}),
+  exited: new Promise<PassedThrough | undefined>(() => {}),
   measure: () => 0,
   forward() {},
   stop: async () => {},
@@ -149,17 +151,17 @@ describe("a runaway", () => {
   test("is not one when the command ends before the span", async () => {
     const { command, stops } = using(5);
     const result = await supervise(
-      { ...command, exited: Bun.sleep(10).then(() => 0) },
+      { ...command, exited: Bun.sleep(10).then(() => PassedThrough.exited(0)) },
       { limit: 1, stopped: never, patience: PATIENCE_OF_TEST, watch: watch() },
     );
-    expect(result).toMatchObject({ end: "exited", exitCode: 0, peak: 5 });
+    expect(result).toMatchObject({ end: "exited", status: PassedThrough.exited(0), peak: 5 });
     expect(stops).toEqual([]);
   });
 
   test("a pressure that cannot be read ends nothing: the command's own end is returned", async () => {
     const { command, stops } = using(5);
     const result = await supervise(
-      { ...command, exited: Bun.sleep(3 * SPAN).then(() => 0) },
+      { ...command, exited: Bun.sleep(3 * SPAN).then(() => PassedThrough.exited(0)) },
       {
         limit: 1,
         stopped: never,
@@ -173,7 +175,7 @@ describe("a runaway", () => {
         }),
       },
     );
-    expect(result).toMatchObject({ end: "exited", exitCode: 0, peak: 5 });
+    expect(result).toMatchObject({ end: "exited", status: PassedThrough.exited(0), peak: 5 });
     expect(stops).toEqual([]);
   });
 

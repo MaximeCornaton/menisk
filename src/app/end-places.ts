@@ -1,7 +1,8 @@
 import { clock } from "../adapters/clock.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { membersOf, startTimes, stopMembers, stopTree } from "../adapters/processes.ts";
-import type { QueueStore, StoredJob } from "../adapters/queue-store.ts";
+import type { QueueReads, QueueStore, StoredJob } from "../adapters/queue-store.ts";
+import type { Act } from "../domain/acts.ts";
 import type { Reading } from "../domain/awake.ts";
 import {
   type Alive,
@@ -13,6 +14,7 @@ import {
   type Stranded,
 } from "../domain/end-of-place.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
+import { blocking } from "./while-busy.ts";
 
 /** What a container whose watchers are gone holds: members, none, or it could not be read (which holds as much). */
 export type Holding = "holds" | "empty" | "unread";
@@ -24,9 +26,9 @@ export type Held = ReadonlyMap<number, Holding>;
  * What a sweep reads outside of the transaction that decides, since it takes milliseconds or seconds:
  * the commands to stop, and what the containers still hold.
  */
-export async function settle(store: QueueStore): Promise<Held> {
-  await stopLeftBehind(store);
-  return watchContainers(store);
+export async function settle(store: QueueStore, act: Act): Promise<Held> {
+  await stopLeftBehind(store, act);
+  return watchContainers(store, act);
 }
 
 /**
@@ -34,8 +36,12 @@ export async function settle(store: QueueStore): Promise<Held> {
  * The only case where a process stops something that is not its own child. It takes seconds, so it
  * comes before the transaction that decides, never inside. A job with a container is not one of them.
  */
-export async function stopLeftBehind(store: QueueStore, { grace } = PATIENCE): Promise<void> {
-  const jobs = store.transaction(() => followed(store));
+export async function stopLeftBehind(
+  store: QueueStore,
+  act: Act,
+  { grace } = PATIENCE,
+): Promise<void> {
+  const jobs = blocking(act, (attempt) => store.writeAct(attempt, () => followed(store)));
   const left = judged(jobs, new Map(), clock.now()).filter(({ leftBehind }) => leftBehind);
   await Promise.all(left.map(({ job }) => job.command && stopTree(job.command, grace)));
 }
@@ -61,17 +67,20 @@ function holdingsOf(jobs: Followed[], members: typeof membersOf): Held {
  */
 export function watchContainers(
   store: QueueStore,
+  act: Act,
   members: typeof membersOf = membersOf,
   stop: typeof stopMembers = stopMembers,
   { grace } = PATIENCE,
 ): Held {
-  const jobs = store.transaction(() => followed(store));
+  const jobs = blocking(act, (attempt) => store.writeAct(attempt, () => followed(store)));
   const held = holdingsOf(jobs, members);
   const now = clock.now();
   for (const { job } of judged(jobs, held, now).filter(({ abandoned }) => abandoned)) {
     if (!job.container) continue;
     // One sweeper acts on each step, and none waits: TERM now, KILL at a later sweep once the grace passed.
-    const step = store.transaction(() => store.claimStop(job.id, now, grace));
+    const step = blocking(act, (attempt) =>
+      store.writeAct(attempt, () => store.claimStop(job.id, now, grace)),
+    );
     if (step) stop(job.container, job, step === "kill");
   }
   return held;
@@ -99,7 +108,7 @@ function judged(jobs: Followed[], held: Held, now: Reading) {
 }
 
 /** The jobs whose place has ended, by id, at a reading. Reads only. */
-export function endedAt(store: QueueStore, held: Held = new Map(), now = clock.now()): Set<number> {
+export function endedAt(store: QueueReads, held: Held = new Map(), now = clock.now()): Set<number> {
   return placesIn(followed(store), held, now).ended;
 }
 
@@ -108,7 +117,7 @@ export function endedAt(store: QueueStore, held: Held = new Map(), now = clock.n
  * as the jobs, since a screen that decides nothing has nobody else to read them.
  */
 export function placesSeen(
-  store: QueueStore,
+  store: QueueReads,
   members: typeof membersOf = membersOf,
   now = clock.now(),
 ): Places {
@@ -153,7 +162,7 @@ export function freePlaces(store: QueueStore, held: Held = new Map()): void {
  * Every job, and what lives of it. A pid may already be another process. What a container holds is told by
  * `judged`, from what was read: before that, it holds.
  */
-function followed(store: QueueStore): Followed[] {
+function followed(store: QueueReads): Followed[] {
   const jobs = store.jobs();
   const ending = store.stopping();
   const born = startTimes(

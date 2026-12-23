@@ -1,6 +1,6 @@
 import { fstatSync } from "node:fs";
 import { type Container, GUARD_GRACE, PROTOCOL } from "../../domain/container.ts";
-import { GUARD_EXIT_CODES } from "../../domain/exit-codes.ts";
+import { Exit, type GuardEnding, PassedThrough } from "../../domain/exits.ts";
 import { ENDING_SIGNALS } from "../../domain/signals.ts";
 import { climb, signalTo } from "../stop.ts";
 import { Channel } from "./channel.ts";
@@ -32,12 +32,17 @@ export async function guard(
   reads: SessionReads,
   protocol: number,
   command: readonly string[],
-): Promise<number> {
-  if (protocol !== PROTOCOL) return GUARD_EXIT_CODES.otherProtocol;
+): Promise<GuardEnding> {
+  if (protocol !== PROTOCOL) return "otherProtocol";
   for (const signal of ENDING_SIGNALS) process.on(signal, () => {});
   const channel = new Channel(CHANNEL);
   channel.tell("ready\n");
-  if ((await channel.next()) !== "go") return GUARD_EXIT_CODES.notAsked;
+  if ((await channel.next()) !== "go") return "notAsked";
+  // The one place a status goes on the socket: the number of an ending is told by its converter.
+  const report = (ending: GuardEnding): GuardEnding => {
+    channel.tell(`status ${Exit.guard.exit(ending).status}\n`);
+    return ending;
+  };
 
   let started: Bun.Subprocess;
   try {
@@ -47,15 +52,16 @@ export async function guard(
   } catch (error) {
     // Said to the wrapper, which prints it as every line an agent reads: this process writes none.
     const why = (error instanceof Error ? error.message : String(error)).replaceAll(/\s+/g, " ");
-    channel.tell(`failed ${why}\nstatus ${GUARD_EXIT_CODES.notFound}\n`);
-    return GUARD_EXIT_CODES.notFound;
+    channel.tell(`failed ${why}\n`);
+    return report("notFound");
   }
   const born = reads.startOf(process.pid);
   const wrapperGone = (async () => {
     while ((await channel.next()) !== undefined);
   })();
 
-  const status = await Promise.race([started.exited, wrapperGone]);
+  const ended = started.exited.then(PassedThrough.exited);
+  const status = await Promise.race([ended, wrapperGone]);
   if (status === undefined) {
     const own: Container = { kind: "session", id: process.pid, born: born ?? "" };
     try {
@@ -64,10 +70,9 @@ export async function guard(
       // The processes cannot be read: the whole group is what is left to end.
       signalTo(-process.pid, "SIGKILL");
     }
-    return GUARD_EXIT_CODES.wrapperGone;
+    return "wrapperGone";
   }
-  channel.tell(`status ${status}\n`);
-  return status;
+  return report(status);
 }
 
 /** A descriptor of the job when the wrapper gave one (it had none open otherwise), nothing if not. */

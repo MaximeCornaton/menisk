@@ -6,7 +6,8 @@ import { NO_PAST } from "../domain/estimate.ts";
 import { isRefused } from "../domain/rule.ts";
 import { machineDigest } from "./machine-digest.ts";
 import { machineRules } from "./machine-rules.ts";
-import { HOOK_WAIT, pastRuns } from "./past-runs.ts";
+import { pastRuns } from "./past-runs.ts";
+import { processActs } from "./process-acts.ts";
 import { v } from "./terminal/blocks.ts";
 import { forAgent } from "./terminal/terminal.ts";
 
@@ -27,10 +28,10 @@ export async function refusalOf(commands: readonly Started[]): Promise<string | 
   const say = (heavy: readonly HeavyCommand[]) =>
     heavy.map((command) => render(command, caller)).join("\n");
   try {
-    return (
-      say(await heavyCommands(commands, rules, pastRuns(HOOK_WAIT), capacity, machineDigest())) ||
-      undefined
+    const heavy = await processActs().run("hook", (act) =>
+      heavyCommands(commands, rules, pastRuns(act), capacity, machineDigest()),
     );
+    return say(heavy) || undefined;
   } catch (error) {
     if (!(error instanceof KeyError)) throw error;
     const cold = say(await heavyCommands(commands, rules, () => NO_PAST, capacity, UNKEYED));

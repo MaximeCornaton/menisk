@@ -95,7 +95,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Pas de démon",
-              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `serve(waiting, running, machine).starting` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes.",
+              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `serve(waiting, running, machine).starting` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes. Un fichier de file a une seule connexion par processus (`Connections`, une deuxième est `AlreadyOpen`), parce qu’une deuxième connexion qui rencontre un verrou occupé casse la première sur le SQLite système de macOS, et toute attente de la file est un acte d’une seule table, `ACT_WAITS`, avec son propre budget compté dans le temps passé à prendre les verrous.",
             },
             {
               hue: "orange",
@@ -203,7 +203,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Code de sortie",
-                  text: "Une fois la commande lancée, son propre code de sortie est ce que reçoit l’appelant. Une file qui ne peut pas l’enregistrer le dit sur stderr.",
+                  text: "Une fois la commande lancée, son propre code de sortie est ce que reçoit l’appelant. Une file qui ne peut pas l’enregistrer le dit sur stderr. Une commande ne se termine jamais par un nombre : elle se termine par un nom de la table de son protocole ou par le statut d’un programme qu’elle a lancé (`PassedThrough`). Le convertisseur de la table (`Exit.run`, `Exit.hook`, `Exit.guard`) fait le nombre, et `cli/end-with.ts` est le seul endroit qui le donne au système. Une erreur qui échappe à une commande se termine comme le `crashed` ou le `told` de sa propre table.",
                 },
                 {
                   term: "Environnement",
@@ -373,7 +373,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "L’écran vivant",
-                  text: "`menisk status --live` est un écran vivant, demandé et jamais deviné : l’entrée et la sortie sont des terminaux, `TERM` n’est pas `dumb` et `--json` n’est pas donné, sinon il imprime une fois et dit pourquoi sur stderr. Il lit la file avec une connexion en lecture seule chaque seconde (la file garde un journal de retour arrière, pas WAL, donc une lecture tient un verrou partagé quelques millisecondes), n’arrête rien et ne libère aucune place, et `q` ou Ctrl-C rend le terminal et laisse la dernière image. Si son terminal disparaît, il s’arrête. Ce qu’il montre est dessiné par une seule fonction pure de la lecture (`cli/status-threads.ts`), donc la mise en page peut changer sans toucher à la lecture de la file. `menisk status` seul, un tube, `--json` et un agent reçoivent le même texte qu’avant. Pourquoi un travail attend vient d’une seule règle de la file, lue par l’écran et par la ligne d’attente d’un agent.",
+                  text: "`menisk status --live` est un écran vivant, demandé et jamais deviné : l’entrée et la sortie sont des terminaux, `TERM` n’est pas `dumb` et `--json` n’est pas donné, sinon il imprime une fois et dit pourquoi sur stderr. Il lit la file sur une connexion de lecture chaque seconde (la file garde un journal de retour arrière, pas WAL, donc une lecture tient un verrou partagé quelques millisecondes), n’arrête rien et ne libère aucune place, et `q` ou Ctrl-C rend le terminal et laisse la dernière image. Si son terminal disparaît, il s’arrête. Ce qu’il montre est dessiné par une seule fonction pure de la lecture (`cli/status-threads.ts`), donc la mise en page peut changer sans toucher à la lecture de la file. `menisk status` seul, un tube, `--json` et un agent reçoivent le même texte qu’avant. Pourquoi un travail attend vient d’une seule règle de la file, lue par l’écran et par la ligne d’attente d’un agent.",
                 },
                 {
                   term: "L’avis",
@@ -445,7 +445,7 @@ export const architecture: Doc = {
           blocks: [
             {
               kind: "text",
-              text: "Un dossier en lecture seule (le bac à sable d’un agent), ou un fichier qui n’est pas une base ou qui est corrompu, lève `Unsupported` (`src/adapters/database.ts`) : le crochet laisse tout passer, et `menisk run` lance la commande à côté de la file avec une ligne qui dit pourquoi. Une base occupée n’est pas ce cas : on redemande.",
+              text: "Un dossier en lecture seule (le bac à sable d’un agent), ou un fichier qui n’est pas une base ou qui est corrompu, lève `Unsupported` (`src/adapters/connections.ts`) : le crochet laisse tout passer, et `menisk run` lance la commande à côté de la file avec une ligne qui dit pourquoi. Une base occupée n’est pas ce cas : on redemande.",
             },
           ],
         },

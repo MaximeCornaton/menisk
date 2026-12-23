@@ -30,7 +30,7 @@ export function heldBy(
   startOf: (pid: number) => string | undefined,
 ): number[] {
   const held = new Set(roots);
-  const children = Map.groupBy(processes, (process) => process.parent);
+  const children = Map.groupBy(processes, (live) => live.parent);
   const todo = [...roots];
   for (let parent = todo.pop(); parent !== undefined; parent = todo.pop()) {
     const older = startedAt(startOf(parent));

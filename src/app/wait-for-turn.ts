@@ -3,6 +3,7 @@ import { readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import { within } from "../adapters/within.ts";
+import type { Acts } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import type { Capacity } from "../domain/machine.ts";
 import {
@@ -18,7 +19,8 @@ import {
 import type { Content, ContentReader } from "./content-reader.ts";
 import { freePlaces, settle } from "./end-places.ts";
 import { expectedOf, queueState } from "./queue-state.ts";
-import { remember } from "./remember.ts";
+import { rememberIn } from "./remember.ts";
+import { blocking } from "./while-busy.ts";
 
 export const POLL = 2000;
 /** Said when the files changed between a pass found for them and the answer. */
@@ -91,6 +93,8 @@ export interface Place {
 
 export interface Waiting {
   store: QueueStore;
+  /** What makes the acts of this process: a poll, the pass that is kept. */
+  acts: Acts;
   /** Settles when this process is asked to stop. */
   stopped: Promise<NodeJS.Signals>;
   say: (text: string) => void;
@@ -146,7 +150,7 @@ export async function waitForTurn(
   waiting: Waiting,
   read: () => Machine = readMachine,
 ): Promise<Turn> {
-  const { store, stopped, say, describe } = waiting;
+  const { store, acts, stopped, say, describe } = waiting;
   const stopRequest = stopped.then(() => true);
   let id: number | undefined;
   let said: Step["outcome"] | undefined;
@@ -154,21 +158,22 @@ export async function waitForTurn(
   let content = arrival.content;
   for (;;) {
     const step = await orUnanswered(async () => {
-      const held = await settle(store);
-      const machine = read();
-      const arrived = store.transaction(() => {
-        freePlaces(store, held);
-        // Its row may have been deleted, alone or with the whole database: it arrives again.
-        if (id === undefined || !store.isWaiting(id))
-          return arrive(arrival, content?.key ?? null, store, machine, describe);
-        return askForTurn(id, store, machine, describe);
+      const arrived = await acts.run("runPoll", async (act) => {
+        const held = await settle(store, act);
+        const machine = read();
+        return blocking(act, (attempt) =>
+          store.writeAct(attempt, () => {
+            freePlaces(store, held);
+            // Its row may have been deleted, alone or with the whole database: it arrives again.
+            if (id === undefined || !store.isWaiting(id))
+              return arrive(arrival, content?.key ?? null, store, machine, describe);
+            return askForTurn(id, store, machine, describe);
+          }),
+        );
       });
       return arrived.outcome === "passed" ? confirm(arrived.kept) : arrived;
     });
-    if (step.outcome === "confirmed") {
-      remember(store, step.kept, say);
-      return { outcome: "passed", content: step.content };
-    }
+    if (step.outcome === "confirmed") return { outcome: "passed", content: step.content };
     if (step.outcome === "started" || step.outcome === "inside") return { ...step, content };
     if (step.outcome === "again") {
       // A job always answers a stop, whatever it reads again.
@@ -194,9 +199,17 @@ export async function waitForTurn(
     content = await arrival.readContent();
     if (content === undefined) return { outcome: "again" };
     if (content.key !== before?.key) return { outcome: "changed", reason: CHANGED };
-    const { key } = content;
-    const stillKept = store.transaction(() => store.hasPassed(key, clock.now().wall));
-    return stillKept ? { outcome: "confirmed", kept, content } : { outcome: "again" };
+    const read = content;
+    const { key } = read;
+    // The pass that is kept and its history are one act: the history is written only for a pass that answers.
+    return acts.run("pass", async (act): Promise<Step> => {
+      const stillKept = blocking(act, (attempt) =>
+        store.writeAct(attempt, () => store.hasPassed(key, clock.now().wall)),
+      );
+      if (!stillKept) return { outcome: "again" };
+      await rememberIn(act, store, kept, say);
+      return { outcome: "confirmed", kept, content: read };
+    });
   }
 }
 

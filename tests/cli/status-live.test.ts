@@ -2,8 +2,9 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { EVERY, PATIENCE, READ_WAIT } from "../../src/cli/status.ts";
+import { EVERY, PATIENCE } from "../../src/cli/status.ts";
 import { GIVE_BACK_WAIT } from "../../src/cli/terminal/screen.ts";
+import { ACT_WAITS } from "../../src/domain/acts.ts";
 import { PLACE_FREED_AGO } from "../support.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
@@ -246,7 +247,7 @@ const MOMENT = 300;
  */
 const SLOW = GIVE_BACK_WAIT / 2 / 1000;
 /** Longer than the screen waits out readings that get no answer: what is shown is not one, so it stays up. */
-const PAST_PATIENCE = PATIENCE * EVERY + READ_WAIT;
+const PAST_PATIENCE = PATIENCE * EVERY + ACT_WAITS.live.wait;
 /**
  * What a person is promised, whatever the figures behind it: a queue that a writer holds is waited for, five
  * seconds at least, before the screen gives up (docs/usage.md says it). Written as it is said, not derived: a
@@ -371,6 +372,8 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal takes its output la
     }
     expect(screen.exit()).toBe(FAILED);
     expect(screen.restored()).toBe(true);
+    // A queue held by a writer is a queue that is busy, never one that cannot be used.
+    expect(screen.text()).not.toContain("cannot be used");
     expect(Date.now() - kept).toBeGreaterThanOrEqual(WAITS_AT_LEAST);
   });
 
@@ -456,7 +459,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose picture breaks", () => {
 });
 
 /** The longest a failed reading and the wait before the next one take. */
-const A_READING = EVERY + READ_WAIT;
+const A_READING = EVERY + ACT_WAITS.live.wait;
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose queue a writer holds now and then", () => {
   test("readings that get no answer are counted from the last good one: two short holds do not add up", async () => {

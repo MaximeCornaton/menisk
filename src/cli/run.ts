@@ -3,6 +3,7 @@ import { AGENTS } from "../adapters/agents/index.ts";
 import { namedProcesses } from "../adapters/processes.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
 import { runJob } from "../app/run-job.ts";
+import type { RunEnding } from "../domain/exits.ts";
 import { sessionOf } from "../domain/session.ts";
 import { ENDING_SIGNALS } from "../domain/signals.ts";
 import { minutes, positive, splitCommand } from "./arguments.ts";
@@ -10,6 +11,7 @@ import type { HelpEntry } from "./help-entry.ts";
 import { machineDigest } from "./machine-digest.ts";
 import { machineRules } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { processActs, processConnections } from "./process-acts.ts";
 import { v } from "./terminal/blocks.ts";
 import { forAgent } from "./terminal/terminal.ts";
 import { waitLine } from "./wait-line.ts";
@@ -21,7 +23,7 @@ export const RUN_HELP: HelpEntry = {
   options: "--cost GB  --timeout MIN  --priority  --allow-refused  --fresh  -- <command...>",
 };
 
-export async function run(args: string[]): Promise<number> {
+export async function run(args: string[]): Promise<RunEnding> {
   const { options, command } = splitCommand(args);
   const { values } = parseArgs({
     args: options,
@@ -46,7 +48,7 @@ export async function run(args: string[]): Promise<number> {
   };
   const { rules } = machineRules();
   const stopped = stopRequest();
-  const store = new QueueStore(meniskFile("queue.db"));
+  const store = new QueueStore(meniskFile("queue.db"), processConnections);
   try {
     const say = (text: string) => console.error(`menisk: ${forAgent(text)}`);
     const units = {
@@ -57,6 +59,7 @@ export async function run(args: string[]): Promise<number> {
       rules,
       digest: machineDigest(),
       store,
+      acts: processActs(),
       stopped,
       say,
       describe: waitLine,

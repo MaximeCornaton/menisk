@@ -1,13 +1,15 @@
-import { readRuns } from "../adapters/queue-store.ts";
+import { BUSY_LATER, openReading } from "../adapters/queue-store.ts";
+import { readRuns } from "../app/read-runs.ts";
+import type { Act } from "../domain/acts.ts";
+import type { Past } from "../domain/estimate.ts";
 import { meniskFile } from "./menisk-file.ts";
-
-/** Milliseconds a reader waits for the queue: the hook is on the way of every command, a person asks once. */
-export const HOOK_WAIT = 50;
-export const PERSON_WAIT = 5_000;
+import { processConnections } from "./process-acts.ts";
 
 /**
- * What the past runs of a task, and of commands of its kind, taught, read creating nothing, and waiting `wait` for the queue at most.
- * The one reader for what only looks at the queue: the hook, its refusal and `explain`.
+ * What the past runs of a task, and of commands of its kind, taught, read creating nothing, within the budget of
+ * `act`. The one reader for what only looks at the queue: the hook, its refusal and `explain`.
  */
-export const pastRuns = (wait: number) => (task: string) =>
-  readRuns(meniskFile("queue.db"), task, wait);
+export const pastRuns =
+  (act: Act) =>
+  (task: string): Past =>
+    readRuns(() => openReading(meniskFile("queue.db"), processConnections, BUSY_LATER), act, task);

@@ -28,7 +28,16 @@ import type { ProcessIdentity } from "../../src/domain/processes.ts";
 import type { System } from "../../src/domain/system.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
-import { GONE_COMMAND, GONE_RUN, jsonAt, jsonObjects, leftJob, readingAgo } from "../support.ts";
+import {
+  GONE_COMMAND,
+  GONE_RUN,
+  inAct,
+  jsonAt,
+  jsonObjects,
+  leftJob,
+  readingAgo,
+  simulatedProcess,
+} from "../support.ts";
 import { within } from "../until.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
@@ -346,11 +355,14 @@ export class TestMachine {
    */
   leaveOneBehind(startedAgo: number): number {
     const command = identityOf(this.start(["sleep", "99"]).pid);
-    const store = new QueueStore(join(this.home, ".menisk", "queue.db"));
+    const store = new QueueStore(join(this.home, ".menisk", "queue.db"), simulatedProcess());
     const now = clock.now();
-    const id = store.add(leftJob(startedAgo, now));
-    store.start(id, 1, readingAgo(startedAgo, now));
-    if (command) store.holdFor(id, command);
+    const id = inAct(store, () => {
+      const id = store.add(leftJob(startedAgo, now));
+      store.start(id, 1, readingAgo(startedAgo, now));
+      if (command) store.holdFor(id, command);
+      return id;
+    });
     store.close();
     return id;
   }
@@ -362,15 +374,18 @@ export class TestMachine {
   async abandonOne(startedAgo: number): Promise<number> {
     const identity = await this.#sessionOfOneSleep();
     this.#leaders.push(identity);
-    const store = new QueueStore(join(this.home, ".menisk", "queue.db"));
+    const store = new QueueStore(join(this.home, ".menisk", "queue.db"), simulatedProcess());
     const now = clock.now();
-    const id = store.add(leftJob(startedAgo, now));
-    store.start(id, 1, readingAgo(startedAgo, now));
-    store.holdContainer(id, {
-      container: sessionOf(identity),
-      wrapper: GONE_RUN,
-      command: GONE_COMMAND,
-      startedAt: now.wall - startedAgo,
+    const id = inAct(store, () => {
+      const id = store.add(leftJob(startedAgo, now));
+      store.start(id, 1, readingAgo(startedAgo, now));
+      store.holdContainer(id, {
+        container: sessionOf(identity),
+        wrapper: GONE_RUN,
+        command: GONE_COMMAND,
+        startedAt: now.wall - startedAgo,
+      });
+      return id;
     });
     store.close();
     return id;

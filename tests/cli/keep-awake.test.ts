@@ -5,6 +5,7 @@ import { holdAwake, startHolder } from "../../src/adapters/macos/holder.ts";
 import { identityOf, membersOf, processes, startTimes } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { heldBy } from "../../src/domain/processes.ts";
+import { inAct, simulatedProcess } from "../support.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
@@ -138,8 +139,8 @@ describe.skipIf(!ON_MACOS)("the holder of a run", () => {
     const [command = 0] = await until(
       () => machine.logged().length === 1 && machine.logged().map(Number),
     );
-    const store = new QueueStore(join(machine.home, ".menisk", "queue.db"));
-    const container = store.running()[0]?.container;
+    const store = new QueueStore(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
+    const container = inAct(store, () => store.running())[0]?.container;
     store.close();
     if (!container) throw new Error("the job has no container");
     const identity = identityOf(wrapper.pid);
