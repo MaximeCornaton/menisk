@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { COMMANDS } from "../../src/cli/commands.ts";
+import { COMMANDS, entry } from "../../src/cli/commands.ts";
 import { Exit } from "../../src/domain/exits.ts";
 import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
 import { ask, READERS, updateCheckOn } from "./readers.ts";
@@ -24,11 +24,15 @@ afterEach(() => machine.stop());
 
 describe("an entry cannot be made another", () => {
   // The class is not exported, so a built entry is the way to its constructor: reflection is fine in a test.
-  const built = COMMANDS.run;
-  if (built === undefined) throw new Error("run is a command of the registry");
+  const load = async () => () => "passed" as const;
+  const built = entry.run(load);
 
   test("an entry is frozen", () => {
     expect(() => Object.assign(built, { escapes: Exit.hook })).toThrow(TypeError);
+  });
+
+  test("the makers are frozen: none can be swapped", () => {
+    expect(() => Object.assign(entry, { run: entry.hook })).toThrow(TypeError);
   });
 
   test("the class is frozen: its makers cannot be swapped", () => {
