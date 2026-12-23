@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { chmodSync, closeSync, mkdirSync, openSync, writeFileSync, writeSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { join } from "node:path";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -24,7 +34,8 @@ beforeEach(() => {
   folder = join(machine.home, ".menisk");
 });
 afterEach(async () => {
-  chmodSync(folder, 0o700);
+  // A link to a disk that is not there has no mode to give back.
+  if (existsSync(folder)) chmodSync(folder, 0o700);
   await machine.stop();
 });
 
@@ -115,4 +126,16 @@ describe("a read-only folder with no queue yet (the sandbox of an agent on a mac
     expect(errors).toMatch(/the queue cannot be used/);
     expect(code).not.toBe(0);
   });
+});
+
+test("a queue folder that is a link to a disk that is not there: the command runs beside the queue", async () => {
+  rmSync(folder, { recursive: true });
+  symlinkSync(join(machine.home, "unplugged", "menisk"), folder);
+  const { output, errors, code } = await machine.result(
+    machine.menisk("run", "--", "/bin/sh", "-c", "echo ran; exit 3"),
+  );
+  expect([output, code]).toEqual(["ran\n", 3]);
+  expect(errors).toMatch(
+    /^menisk: the queue cannot be used \(\w+\), so the command runs beside the queue\n$/,
+  );
 });

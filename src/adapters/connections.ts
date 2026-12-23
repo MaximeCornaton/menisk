@@ -76,6 +76,19 @@ export class NoAct extends Error {}
 const UNUSABLE =
   /^(SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH|IOERR|FULL)|EACCES|EROFS|EPERM)/;
 
+/** The one sentence of a database or a folder that cannot be used, with the code of what was met. */
+const unusable = (cause: unknown): Unsupported =>
+  new Unsupported(`the queue cannot be used (${codeOf(cause)})`, { cause });
+
+/** The folder of the queue, made if there is none. Whatever refuses it, there is no queue to be had there. */
+function makeFolder(folder: string): void {
+  try {
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+  } catch (error) {
+    throw unusable(error);
+  }
+}
+
 /** What was already told as a fact: told again, it is left as it is, so that each step of an act may tell what it meets. */
 const isTold = (error: unknown): boolean =>
   error instanceof LockBusy ||
@@ -101,9 +114,7 @@ export function failureOf(error: unknown, phase: Phase): unknown {
       : new StrayBusy("the queue said busy where no lock was taken", { cause: error });
   }
   if (isDeleted(error)) return new FileGone("the file is gone", { cause: error });
-  if (UNUSABLE.test(codeOf(error)))
-    return new Unsupported(`the queue cannot be used (${codeOf(error)})`, { cause: error });
-  return error;
+  return UNUSABLE.test(codeOf(error)) ? unusable(error) : error;
 }
 
 /** How a connection is used: `write` runs every act exclusively and makes the schema, `read` takes shared locks and makes nothing. */
@@ -243,7 +254,7 @@ export class Connection {
   #connect(): Database {
     const { create } = this.#place;
     if (this.#path === MEMORY) return this.#empty();
-    if (create) mkdirSync(dirname(this.#path), { recursive: true, mode: 0o700 });
+    if (create) makeFolder(dirname(this.#path));
     const found = create
       ? this.#open(undefined)
       : opening(this.#path, this.#lookFor, (seen) => this.#open(seen));

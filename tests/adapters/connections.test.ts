@@ -467,6 +467,18 @@ describe.each(["read", "write"] as const)(
   },
 );
 
+test("a queue folder that cannot be made is a queue that cannot be used, whatever the reason", () => {
+  // A link to a disk that is not there, and a file where a folder should be: two reasons, neither one of a list.
+  const unplugged = join(folder, "unplugged-link");
+  symlinkSync(join(folder, "unplugged", "menisk"), unplugged);
+  const taken = join(folder, "taken");
+  writeFileSync(taken, "");
+  for (const where of [unplugged, join(taken, "menisk")]) {
+    const connection = writing(join(where, "queue.db"));
+    expect(() => act(connection, () => undefined)).toThrow(Unsupported);
+  }
+});
+
 test("a folder is made for the queue at 0700 only by a connection that makes it", () => {
   const nested = join(folder, "a", "b", "queue.db");
   mkdirSync(join(folder, "a"));

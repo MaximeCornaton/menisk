@@ -4,6 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
+- When the queue's folder cannot be made, whatever the reason (a `~/.menisk` that links to a disk that is not there), the queue cannot be used and the command runs beside it, in one line. Before, `menisk run` ended with a stack and the command did not run.
 - A command that could not use the queue's file opens it again at its next act: a file made writable again while the command lives is written, where the command kept the read-only one it had opened.
 
 ## v0.8.0
