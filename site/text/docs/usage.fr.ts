@@ -280,7 +280,7 @@ export const usage: Doc = {
             },
             {
               term: "`2`",
-              text: "Refusée par une de vos règles ou une règle générale, ou erreur dans ses arguments ou dans `rules.json`.",
+              text: "Refusée par une de vos règles ou une règle générale, erreur dans ses arguments ou dans `rules.json`, ou machine ou base qui n’a pas répondu.",
             },
             { term: "`124`", text: "Sa limite de temps est passée." },
             {

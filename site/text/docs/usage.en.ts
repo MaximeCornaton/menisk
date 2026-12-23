@@ -264,7 +264,7 @@ export const usage: Doc = {
             },
             {
               term: "`2`",
-              text: "Refused by a rule of yours or a general one, or an error in its arguments or in `rules.json`.",
+              text: "Refused by a rule of yours or a general one, an error in its arguments or in `rules.json`, or a machine or a database that did not answer.",
             },
             { term: "`124`", text: "Its time limit passed." },
             {

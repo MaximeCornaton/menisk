@@ -10,9 +10,6 @@
 import { EXIT_CODES } from "../domain/exit-codes.ts";
 import { COMMANDS, help } from "./commands.ts";
 
-/** The code of a command that failed, or that does not exist, and of one that crashed on a bug. */
-const { refused: FAILED, lost: CRASHED } = EXIT_CODES;
-
 const [name = "help", ...args] = process.argv.slice(2);
 const load = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
 /**
@@ -23,10 +20,12 @@ const outcome = await (async () => {
   try {
     const command = await (load ?? help)();
     const code = await command(args);
-    return { code: load ? code : FAILED };
+    return { code: load ? code : EXIT_CODES.misuse };
   } catch (error) {
     const { isForThePerson } = await import("./for-the-person.ts");
-    return isForThePerson(error) ? { code: FAILED, said: error } : { code: CRASHED, bug: error };
+    return isForThePerson(error)
+      ? { code: EXIT_CODES.misuse, said: error }
+      : { code: EXIT_CODES.failed, bug: error };
   }
 })();
 

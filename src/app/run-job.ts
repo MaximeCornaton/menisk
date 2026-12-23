@@ -62,7 +62,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const { rule, task, checks } = await knownCommand(command, request.folder, queue.rules);
   if (isRefused(rule, request.allowRefused)) {
     say(`refused, ${rule.why}`);
-    return EXIT_CODES.refused;
+    return EXIT_CODES.misuse;
   }
 
   const readContent = async () => (checks === undefined ? undefined : contentOf(task, checks));
@@ -120,7 +120,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const placed =
     turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
   const running = await begin(argv, environment, placed, queue);
-  if (running === undefined) return 1;
+  if (running === undefined) return EXIT_CODES.failed;
   const watch = memoryWatch({ memory: readCeiling(), pressure: readPressure });
   const result = await supervise(running, { limit: job.timeout, stopped, say, watch });
   const told = running.said?.();
@@ -238,7 +238,7 @@ export function exitOf(
       return EXIT_CODES.stopped;
     case "unwatched":
       say(`the guard of its container ended without a report, so the command was stopped: ${line}`);
-      return EXIT_CODES.lost;
+      return EXIT_CODES.failed;
     case "too long":
       say(`stopped after ${units.minutes(minutes)} (--timeout allows more): ${line}`);
       return EXIT_CODES.tooLong;
