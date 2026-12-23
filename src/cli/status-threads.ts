@@ -90,10 +90,13 @@ function nowSteps(running: SessionView["running"]): Step[] {
 
 /**
  * What waits, in the order it is served, with its place in its lane: a line that groups jobs says every place it
- * covers. The first that does not fit says what it waits for.
+ * covers. The first that does not fit says what it waits for, and stands alone on its line: a reason belongs to one place.
  */
 function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, Head>): Step[] {
-  const runs = runsOf(waiting, (a, c) => a.class === c.class && !heads.has(c.pid));
+  const runs = runsOf(
+    waiting,
+    (a, c) => a.class === c.class && !heads.has(a.pid) && !heads.has(c.pid),
+  );
   const shown = runs.slice(0, MOST_LINES).map((run): Step => {
     const [first] = run;
     const head = heads.get(first.pid);

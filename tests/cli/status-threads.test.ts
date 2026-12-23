@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionView } from "../../src/app/session-view.ts";
 import { summaryLine, threadsDoc } from "../../src/cli/status-threads.ts";
+import type { Head } from "../../src/domain/queue.ts";
 import { at, spanOf } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { screen } from "./fixtures.ts";
@@ -126,6 +127,20 @@ describe("the threads of the live screen", () => {
     const job = at(mobile.waiting, 0);
     const waiting = [2, 5, 6, 7, 9].map((place, at) => ({ ...job, pid: 70 + at, place }));
     expect(shown([{ ...mobile, waiting }])).toContain("type-check x5 2nd, 5th to 7th, 9th");
+  });
+
+  test("a head stands alone on its line, with its reason, and the jobs behind it are grouped after it", () => {
+    const job = at(mobile.waiting, 0);
+    const waiting = [1, 2, 3, 4].map((place) => ({ ...job, pid: 70 + place, place }));
+    const head: Head = { kind: "head", reason: { why: "memory", gb: 2 } };
+    const view = { ...screen.view, heads: new Map([[at(waiting, 1).pid, head]]) };
+    const text = atTerminal(threadsDoc({ view, sessions: [{ ...mobile, waiting }] }), {
+      columns: 120,
+      plain: true,
+    });
+    expect(text).toContain("type-check 1st");
+    expect(text).toContain("type-check 2nd, this lane lacks 2.0 GB for this job");
+    expect(text).toContain("type-check x2 3rd, 4th");
   });
 
   test("a job left behind says so, and is not grouped with one that runs", () => {
