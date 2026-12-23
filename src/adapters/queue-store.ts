@@ -6,7 +6,7 @@ import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "..
 import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
-import type { Lane } from "../domain/queue.ts";
+import type { Lane, Pressure } from "../domain/queue.ts";
 import { shapeOf } from "../domain/task.ts";
 import {
   asMessage,
@@ -135,44 +135,64 @@ const HISTORY_ROW = `
   create index if not exists history_task on history (task);
 `;
 
-/**
- * A table that belongs to one row of `history` and has its id, with what makes it one: its creation, its one insert
- * and the statement that forgets the rows whose history row is gone. Each entry has its own prune, since what a
- * table keeps decides which of its rows are orphans; the ones here are the rows older than the oldest history row.
- */
-interface Annex {
+/** What a column of a table beside `history` holds. */
+type ColumnValue = string | number | null;
+
+/** What the creation of the history and its prune need of a table beside it. */
+interface Annexed {
   table: string;
   create: string;
-  insert: string;
+  /** The statement that forgets the rows whose history row is gone. */
   prune: string;
 }
 
-const ORPHANS = "id < (select min(id) from history)";
+/** A table beside `history`, with the one way to write a row of it. */
+interface Annex<Row extends Record<string, ColumnValue>> extends Annexed {
+  write(db: Database, id: number | bigint, row: Row): void;
+}
 
-const SESSION: Annex = {
-  table: "history_session",
-  create: `
-    create table if not exists history_session (
-      id integer primary key, session integer not null
-    ) strict;
-    create index if not exists history_session_session on history_session (session, id);`,
-  insert: "insert into history_session (id, session) values (?, ?)",
-  prune: `delete from history_session where ${ORPHANS}`,
-};
+/** The rows of a table beside `history` that are older than its oldest row. */
+const OLDER_THAN_HISTORY = "id < (select min(id) from history)";
+
+/**
+ * A table that belongs to one row of `history` and has its id. Its creation, its one insert and its prune are all
+ * built here from its name and its columns, which are the keys of a row: nothing of a table is written twice. Each
+ * table has its own prune, since what a table keeps decides which of its rows are orphans (`orphans`).
+ */
+function annex<Row extends Record<string, ColumnValue>>(
+  table: string,
+  columns: Record<keyof Row & string, string>,
+  { orphans = OLDER_THAN_HISTORY, extraDdl = "" }: { orphans?: string; extraDdl?: string } = {},
+): Annex<Row> {
+  const names = Object.keys(columns);
+  const definitions = Object.entries(columns).map(([name, type]) => `${name} ${type}`);
+  const insert = `insert into ${table} (id, ${names.join(", ")}) values ($id, ${names.map((name) => `$${name}`).join(", ")})`;
+  return {
+    table,
+    create: `create table if not exists ${table} (id integer primary key, ${definitions.join(", ")}) strict; ${extraDdl}`,
+    prune: `delete from ${table} where ${orphans}`,
+    write: (db, id, row) => void db.query(insert).run({ id, ...row }),
+  };
+}
+
+/** The session of a row, which an older menisk does not know. */
+const SESSION = annex<{ session: number }>(
+  "history_session",
+  { session: "integer not null" },
+  {
+    extraDdl:
+      "create index if not exists history_session_session on history_session (session, id);",
+  },
+);
 
 /** What the memory of a run did, for the decision on where the line of a runaway is. */
-const STRAIN: Annex = {
-  table: "history_strain",
-  create: `
-    create table if not exists history_strain (
-      id integer primary key, above integer not null, pressure text
-    ) strict;`,
-  insert: "insert into history_strain (id, above, pressure) values (?, ?, ?)",
-  prune: `delete from history_strain where ${ORPHANS}`,
-};
+const STRAIN = annex<{ above: number; pressure: Pressure | null }>("history_strain", {
+  above: "integer not null",
+  pressure: "text",
+});
 
-/** Every table beside `history`: the one list that creates them, and that `remember` writes and prunes. */
-export const ANNEX_TABLES: readonly Annex[] = [SESSION, STRAIN];
+/** Every table beside `history`: the one list that creates them, and that `remember` prunes. */
+export const ANNEX_TABLES: readonly Annexed[] = [SESSION, STRAIN];
 
 const HISTORY = HISTORY_ROW + ANNEX_TABLES.map(({ create }) => create).join("\n");
 
@@ -611,24 +631,15 @@ export class QueueStore {
           ran: ran?.wall ?? null,
           ranAwake: ran?.awake ?? null,
         });
-      this.#rememberSession(lastInsertRowid, session);
+      SESSION.write(this.#db, lastInsertRowid, { session });
       if (strain) this.#rememberStrain(lastInsertRowid, strain);
       this.#db.query("delete from history where at < ?").run(now - HISTORY_LIFE);
       for (const { prune } of ANNEX_TABLES) this.#db.run(prune);
     });
   }
 
-  /** The only way to write a table beside `history`: an entry of `ANNEX_TABLES`. */
-  #annex({ insert }: Annex, id: number | bigint, ...values: Array<string | number | null>): void {
-    this.#db.query(insert).run(id, ...values);
-  }
-
-  #rememberSession(id: number | bigint, session: number): void {
-    this.#annex(SESSION, id, session);
-  }
-
   #rememberStrain(id: number | bigint, { above, pressureAtPeak }: Strain): void {
-    this.#annex(STRAIN, id, above, pressureAtPeak ?? null);
+    STRAIN.write(this.#db, id, { above, pressure: pressureAtPeak ?? null });
   }
 
   /**

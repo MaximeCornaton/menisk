@@ -477,7 +477,7 @@ describe("history", () => {
       kept.close();
     });
 
-    test("is the list of every history_ table that a write makes, and each has its one insert in the source", () => {
+    test("is the list of every history_ table that a write makes, and none has an insert written by hand", () => {
       const { file, kept } = onDisk();
       kept.remember(ended({ strain: WARNED }), 1000);
       const made = rows(
@@ -493,7 +493,7 @@ describe("history", () => {
         join(import.meta.dir, "..", "..", "src", "adapters", "queue-store.ts"),
         "utf8",
       );
-      expect(source.match(/insert into history_/g)).toHaveLength(ANNEX_TABLES.length);
+      expect(source).not.toMatch(/insert into history_/);
       kept.close();
     });
   });
