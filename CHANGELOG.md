@@ -7,7 +7,7 @@ Each version has its section; the release of a tag takes its notes from here.
 A command that runs away is stopped.
 
 - A command above 1.75 times the memory at which the machine kills (the RAM, and on Linux the `memory.max` of its container, never a `memory.high`) for 1 minute of awake time, while the memory pressure of the system is not normal, is stopped like a time limit, and ends as `runaway`: `menisk status` shows it, and `menisk history` leaves it out of its peaks. `menisk run` exits with 137 and says on stderr how long it stayed above how many GB, and its peak. It saves minutes, not the harm: the pressure is often already at warning before the share is reached. Where a limit kills, the kernel usually ends such a job first. A runaway does not change what the queue expects of the command, and the next run of it starts normally. An older version's `menisk history` on the same `queue.db` still counts the peak of a runaway, until it is upgraded. `docs/usage.md` lists the exit codes of `menisk run`.
-- Per run, `queue.db` keeps in a table beside `history` the longest awake span above the memory of the machine with the pressure not normal, and the pressure at the peak. An older version ignores the table.
+- Per run, `queue.db` keeps in a table beside `history` the longest awake span above the memory at which the machine kills, with the pressure not normal, and the pressure at the peak. An older version ignores the table.
 
 ## v0.7.0
 

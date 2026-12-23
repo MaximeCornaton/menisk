@@ -428,7 +428,7 @@ describe("history", () => {
 
     test("keeps the strain of a run counted on the local clock, which reads fractions of a millisecond", () => {
       const { file, kept } = onDisk();
-      const watch = memoryWatch({ memory: 8, pressure: () => "warning" });
+      const watch = memoryWatch({ ceiling: 8, pressure: () => "warning" });
       const unread = (ms: number) => ({ ...readingAt(0), awake: null, local: ORIGIN.local + ms });
       watch.sample(9, () => unread(0.25));
       watch.sample(9, () => unread(61_234.75));

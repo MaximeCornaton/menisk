@@ -121,7 +121,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
   const running = await begin(argv, environment, placed, queue);
   if (running === undefined) return EXIT_CODES.failed;
-  const watch = memoryWatch({ memory: readCeiling(), pressure: readPressure });
+  const watch = memoryWatch({ ceiling: readCeiling(), pressure: readPressure });
   const result = await supervise(running, { limit: job.timeout, stopped, say, watch });
   const told = running.said?.();
   if (told) say(told);
@@ -244,7 +244,7 @@ export function exitOf(
       return EXIT_CODES.tooLong;
     case "runaway":
       say(
-        `stopped after ${units.minutes(result.span / MINUTE)} above ${units.size(result.limit)} with the memory under pressure (peak ${units.size(result.peak)}): it leaks or loops, run it again once that is fixed: ${line}`,
+        `stopped after ${units.minutes(result.span / MINUTE)} above ${units.size(result.threshold)} with the memory under pressure (peak ${units.size(result.peak)}): it leaks or loops, run it again once that is fixed: ${line}`,
       );
       return EXIT_CODES.runaway;
   }

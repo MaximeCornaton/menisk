@@ -95,9 +95,8 @@ A command goes through six steps. The rest of this section is the detail of each
   and ends `runaway`: exit code 137, and a line on stderr with the figures. The rule is `memoryWatch`
   (`src/domain/memory-watch.ts`), one pure judgement for each sample, counted on the awake clock
   (`src/domain/streak.ts`) and never in samples. A measure or a pressure that cannot be read ends the count: in
-  doubt the work passes. The guard saves minutes, it does not prevent the harm: in the runaways measured, the
-  pressure was already at warning for minutes before the share was reached, and the stop came about four minutes
-  before the run would have ended. The memory that kills is the RAM and, on Linux, the smallest `memory.max`
+  doubt the work passes. The guard saves minutes, it does not prevent the harm: the pressure is often already
+  at warning before the share is reached. The memory that kills is the RAM and, on Linux, the smallest `memory.max`
   of the container: never `memory.high`, which only throttles, so a job in a slice with a `memory.high` is not
   judged against it. Where a limit kills, the kernel usually ends such a job first. The port is the contract
   for a system Menisk does not run on yet; no other system is claimed here.
@@ -108,7 +107,7 @@ A command goes through six steps. The rest of this section is the detail of each
     inside a job is a member of its parent's container, so the parent counts it in its sum: both watches may
     fire, and the parent records the runaway. A command run beside the queue (no queue possible) keeps only its
     peak.
-  - For each run, `history_strain` keeps the longest awake span above the memory of the machine with the pressure
+  - For each run, `history_strain` keeps the longest awake span above the memory at which the machine kills with the pressure
     not normal, and the pressure at the peak, for the next decision on where the line is. It is one of the
     `ANNEX_TABLES` of `src/adapters/queue-store.ts`, the tables beside `history`, each with its own prune.
 - Processes, memory and pressure are read from the system itself, never by starting `ps` or `sysctl`: a poll

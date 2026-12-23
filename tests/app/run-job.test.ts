@@ -79,7 +79,7 @@ const EVERY_RESULT: Record<End["end"], Supervised> = {
   "too long": { end: "too long", peak: 1.5, strain: NO_STRAIN },
   stopped: { end: "stopped", peak: 1.5, strain: NO_STRAIN },
   unwatched: { end: "unwatched", peak: 1.5, strain: NO_STRAIN },
-  runaway: { end: "runaway", limit: 14, span: 60_000, peak: 20, strain: NO_STRAIN },
+  runaway: { end: "runaway", threshold: 14, span: 60_000, peak: 20, strain: NO_STRAIN },
 };
 
 const said = (result: Supervised) => {

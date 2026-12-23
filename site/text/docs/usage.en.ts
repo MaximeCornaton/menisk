@@ -269,7 +269,7 @@ export const usage: Doc = {
             { term: "`124`", text: "Its time limit passed." },
             {
               term: "`137`",
-              text: "It ran away: above 1.75 times the memory of the machine for 1 minute, with the memory under pressure.",
+              text: "It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure.",
             },
             { term: "`143`", text: "Menisk was asked to stop (a signal to `menisk run`)." },
           ],

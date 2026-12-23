@@ -3,7 +3,7 @@ import { within } from "../adapters/within.ts";
 import type { Running } from "../domain/container.ts";
 import type { End } from "../domain/end.ts";
 import { forwardedBefore, PATIENCE, type Patience } from "../domain/end-of-place.ts";
-import { type MemoryWatch, type Strain, unwatched } from "../domain/memory-watch.ts";
+import { type MemoryWatch, peakOnly, type Strain } from "../domain/memory-watch.ts";
 import { MINUTE } from "../domain/rule.ts";
 
 const SAMPLE = 250;
@@ -40,7 +40,7 @@ export async function supervise(
     patience: { grace, lastWait } = PATIENCE,
     say = () => {},
     at = clock,
-    watch = unwatched(),
+    watch = peakOnly(),
   }: Supervision,
 ): Promise<Supervised> {
   const ran = Promise.withResolvers<End>();

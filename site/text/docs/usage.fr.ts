@@ -285,7 +285,7 @@ export const usage: Doc = {
             { term: "`124`", text: "Sa limite de temps est passée." },
             {
               term: "`137`",
-              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire de la machine pendant 1 minute, sous pression mémoire.",
+              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire.",
             },
             {
               term: "`143`",
