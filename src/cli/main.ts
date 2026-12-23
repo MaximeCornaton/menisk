@@ -3,15 +3,15 @@
 // folder it is called from, and a job would get variables its caller never set. The compiled
 // program has the same two, in the `build` script of package.json.
 //
-// It imports only the list of the commands, which loads nothing itself, and each command loads its own code only: `menisk hook` runs before
+// It imports only the list of the commands and the table of exit codes, which load nothing themselves, and each command loads its own code only: `menisk hook` runs before
 // every Bash command of every agent. The one exception is the writer of the terminal, read after any command for
 // the one fact the exit needs; measured in the compiled program, loading it costs 0.2 ms.
 
+import { EXIT_CODES } from "../domain/exit-codes.ts";
 import { COMMANDS, help } from "./commands.ts";
 
 /** The code of a command that failed, or that does not exist, and of one that crashed on a bug. */
-const FAILED = 2;
-const CRASHED = 1;
+const { refused: FAILED, lost: CRASHED } = EXIT_CODES;
 
 const [name = "help", ...args] = process.argv.slice(2);
 const load = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;

@@ -15,26 +15,17 @@ import {
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
+import { EXIT_CODES } from "../domain/exit-codes.ts";
 import { measured, outcomeOf, teaches } from "../domain/history.ts";
 import { memoryWatch } from "../domain/memory-watch.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
-import { exitCodeOf } from "../domain/signals.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { knownCommand } from "./known-command.ts";
 import { remember } from "./remember.ts";
 import { type Supervised, supervise } from "./supervise.ts";
 import { type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
 import { whileBusy } from "./while-busy.ts";
-
-/** The exit codes a shell gives for a refused command, a time limit, a command that ran away and a stop. */
-const REFUSED = 2;
-const TOO_LONG = 124;
-/** What a shell says of a command killed, which is what the system does to one that is out of memory. */
-const RUNAWAY = exitCodeOf("SIGKILL");
-const STOPPED = exitCodeOf("SIGTERM");
-/** A command that nobody saw end: a failure, which says why. */
-const LOST = 1;
 
 type Started = Extract<Turn, { outcome: "started" }>;
 
@@ -71,7 +62,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const { rule, task, checks } = await knownCommand(command, request.folder, queue.rules);
   if (isRefused(rule, request.allowRefused)) {
     say(`refused, ${rule.why}`);
-    return REFUSED;
+    return EXIT_CODES.refused;
   }
 
   const readContent = async () => (checks === undefined ? undefined : contentOf(task, checks));
@@ -114,10 +105,10 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     });
     return exitOf(result, queue, job.timeout, line);
   }
-  if (turn.outcome === "stopped") return STOPPED;
+  if (turn.outcome === "stopped") return EXIT_CODES.stopped;
   if (turn.outcome === "passed") {
     say(`already passed on this content (${content?.name}), not run again (--fresh runs it)`);
-    return 0;
+    return EXIT_CODES.passed;
   }
   const id = turn.outcome === "started" ? turn.id : undefined;
 
@@ -244,18 +235,18 @@ export function exitOf(
     case "exited":
       return result.exitCode;
     case "stopped":
-      return STOPPED;
+      return EXIT_CODES.stopped;
     case "unwatched":
       say(`the guard of its container ended without a report, so the command was stopped: ${line}`);
-      return LOST;
+      return EXIT_CODES.lost;
     case "too long":
       say(`stopped after ${units.minutes(minutes)} (--timeout allows more): ${line}`);
-      return TOO_LONG;
+      return EXIT_CODES.tooLong;
     case "runaway":
       say(
         `stopped after ${units.minutes(result.span / MINUTE)} above ${units.size(result.limit)} with the memory under pressure (peak ${units.size(result.peak)}): it leaks or loops, run it again once that is fixed: ${line}`,
       );
-      return RUNAWAY;
+      return EXIT_CODES.runaway;
   }
 }
 
