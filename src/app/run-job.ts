@@ -17,7 +17,7 @@ import { type Reading, spanBetween } from "../domain/awake.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
 import { EXIT_CODES } from "../domain/exit-codes.ts";
 import { measured, outcomeOf, teaches } from "../domain/history.ts";
-import { memoryWatch } from "../domain/memory-watch.ts";
+import { type MemoryWatch, memoryWatch } from "../domain/memory-watch.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
@@ -119,17 +119,15 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const argv = limitedCommand(command, turn.capacity);
   const placed =
     turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
-  // `follow` takes the watch it follows with, so what the watch reads of the system is known before the command starts.
+  // The ceiling is read here, when the watch is made, before the command starts.
   const watch = memoryWatch({ ceiling: readCeiling, pressure: readPressure });
-  if (!watch.guarded)
-    say("the memory at which the machine kills could not be read: this run is not guarded");
   const result = await follow(argv, environment, placed, queue, {
     limit: job.timeout,
     stopped,
     say,
     watch,
   });
-  if (result === undefined) return EXIT_CODES.general;
+  if (result === undefined) return EXIT_CODES.catchAll;
   const ended = clock.now();
   await record(say, async () => {
     // Files changed during the wait or the run: the pass says nothing of what was asked.
@@ -153,16 +151,19 @@ interface Placed {
 }
 
 /**
- * Starts the command and follows it to its end; undefined when it was not allowed to run, and said why. The
- * supervision is made before the command starts, so no command runs without what watches it.
+ * Starts the command and follows it to its end; undefined when it was not allowed to run, and said why. The command
+ * it starts is never started without a watch, said unguarded when its ceiling is unknown, before it starts. The
+ * command beside the queue (no queue is possible) keeps only its peak, by design.
  */
 async function follow(
   argv: string[],
   env: Environment,
   placed: Placed | undefined,
   queue: Queue,
-  supervision: Supervision,
+  supervision: Supervision & { watch: MemoryWatch },
 ): Promise<Supervised | undefined> {
+  if (!supervision.watch.guarded)
+    queue.say("the memory at which the machine kills could not be read: this run is not guarded");
   const running = await begin(argv, env, placed, queue);
   if (running === undefined) return undefined;
   const result = await supervise(running, supervision);
@@ -262,7 +263,7 @@ export function exitOf(
       return EXIT_CODES.stopped;
     case "unwatched":
       say(`the guard of its container ended without a report, so the command was stopped: ${line}`);
-      return EXIT_CODES.general;
+      return EXIT_CODES.catchAll;
     case "too long":
       say(`stopped after ${units.minutes(minutes)} (--timeout allows more): ${line}`);
       return EXIT_CODES.tooLong;
