@@ -1,5 +1,4 @@
 import { clock } from "../adapters/clock.ts";
-import { contentOf } from "../adapters/git.ts";
 import { Busy, Unsupported } from "../adapters/no-answer.ts";
 import {
   enterContainers,
@@ -20,10 +19,11 @@ import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, type Rule } from "../domain/rule.ts";
 import { exitCodeOf } from "../domain/signals.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
+import { contentReader } from "./content-reader.ts";
 import { knownCommand } from "./known-command.ts";
 import { remember } from "./remember.ts";
 import { type Supervised, supervise } from "./supervise.ts";
-import { type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
+import { type Arrival, type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
 import { whileBusy } from "./while-busy.ts";
 
 /** The exit codes a shell gives for a refused command, a time limit and a stop. */
@@ -68,8 +68,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     return REFUSED;
   }
 
-  const readContent = async () => (checks === undefined ? undefined : contentOf(task, checks));
-  const content = await readContent();
+  const readContent = contentReader(task, checks);
   const line = command.join(" ");
   const queued = clock.now();
   // Said once for this run: a clock that cannot be read is kept so for the life of the process, which cannot know
@@ -84,7 +83,6 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     task,
     line,
     folder: request.folder,
-    content: content?.key ?? null,
     priority: request.priority,
     defaultCost: rule.cost,
     givenCost: request.cost ?? null,
@@ -97,7 +95,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   keepAwake(process.pid);
   let turn: Turn;
   try {
-    turn = await waitForTurn({ job, parent, fresh: request.fresh }, queue);
+    turn = await waitForTurn({ job, parent, fresh: request.fresh, readContent }, queue);
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error;
     // No queue is possible here: in doubt, the work goes on.
@@ -107,10 +105,12 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   }
   if (turn.outcome === "stopped") return STOPPED;
   if (turn.outcome === "passed") {
-    say(`already passed on this content (${content?.name}), not run again (--fresh runs it)`);
+    say(`already passed on this content (${turn.content.name}), not run again (--fresh runs it)`);
     return 0;
   }
   const id = turn.outcome === "started" ? turn.id : undefined;
+  // What the turn is about: the files as they were when it was given, not as they were when this run began.
+  const { content } = turn;
 
   const environment = {
     ...limitedEnvironment(env, turn.capacity),
@@ -151,7 +151,7 @@ interface Placed {
   id: number;
   startedAt: number;
   /** Its identity is the `menisk run` that waits for it. */
-  job: NewJob;
+  job: Arrival["job"];
 }
 
 /**

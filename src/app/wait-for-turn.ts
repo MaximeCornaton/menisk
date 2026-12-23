@@ -14,18 +14,24 @@ import {
   serve,
   type WaitReason,
 } from "../domain/queue.ts";
+import type { Content, ContentReader } from "./content-reader.ts";
 import { freePlaces, settle } from "./end-places.ts";
 import { expectedOf, queueState } from "./queue-state.ts";
 import { remember } from "./remember.ts";
 
 const POLL = 2000;
+/** Said when the files changed between a pass found for them and the answer. */
+const CHANGED = "the files changed while the job waited, so the pass is for other files";
 
 export interface Arrival {
-  job: NewJob;
+  /** Its content is the one of the turn, read by `readContent` and owned by `waitForTurn`. */
+  job: Omit<NewJob, "content">;
   /** The job this one was started by, if any. */
   parent: number | undefined;
   /** Runs even when the same check has passed, or runs now. */
   fresh: boolean;
+  /** The files as they are now: read at the arrival, and again before a pass answers. */
+  readContent: ContentReader;
 }
 
 /** Where a job that waits stands: what the person or the agent that asked is told. */
@@ -50,30 +56,45 @@ export interface Waiting {
   describe: (place: Place) => string;
 }
 
-/** `inside` runs in the place of its parent, and has none of its own. */
+interface Started {
+  outcome: "started";
+  id: number;
+  capacity: Capacity;
+  lane: Lane;
+  cost: number;
+  started: Reading;
+}
+
+interface Inside {
+  outcome: "inside";
+  capacity: Capacity;
+}
+
+/**
+ * `inside` runs in the place of its parent, and has none of its own. A turn says which files it is about: a job
+ * that runs or passes proves and keeps its pass for those, never for the ones it saw first. Undefined when they
+ * cannot be told.
+ */
 export type Turn =
-  | {
-      outcome: "started";
-      id: number;
-      capacity: Capacity;
-      lane: Lane;
-      cost: number;
-      started: Reading;
-    }
-  | { outcome: "inside"; capacity: Capacity }
-  | { outcome: "passed" }
+  | ((Started | Inside) & { content: Content | undefined })
+  | { outcome: "passed"; content: Content }
   | { outcome: "stopped" };
 
 /**
  * `queued` waits for its place, `follows` for the result of the same check, `unanswered` for a
- * machine or a database that answers.
+ * machine or a database that answers. `again` arrives anew, at once, on files that are not the ones it came with.
  */
 type Step =
-  | Exclude<Turn, { outcome: "passed" }>
-  | { outcome: "passed"; kept: Remembered }
+  | Started
+  | Inside
+  | { outcome: "confirmed"; kept: Remembered; content: Content }
+  | { outcome: "again" }
   | { outcome: "queued"; id: number; reason: string }
   | { outcome: "follows"; reason: string }
   | { outcome: "unanswered"; reason: string };
+
+/** What a job finds at its arrival: a step, or a pass that is not yet confirmed. */
+type Arrived = Step | { outcome: "passed"; kept: Remembered };
 
 /** Waits until the job may run, or until its check has passed somewhere else. */
 export async function waitForTurn(
@@ -85,29 +106,52 @@ export async function waitForTurn(
   const stopRequest = stopped.then(() => true);
   let id: number | undefined;
   let said: Step["outcome"] | undefined;
+  // The files this job is about: the one home of its key, for its row, its pass and its turn.
+  let content = await arrival.readContent();
   for (;;) {
     const step = await orUnanswered(async () => {
       const held = await settle(store);
       const machine = read();
-      return store.transaction(() => {
+      const arrived = store.transaction(() => {
         freePlaces(store, held);
         // Its row may have been deleted, alone or with the whole database: it arrives again.
         if (id === undefined || !store.isWaiting(id))
-          return arrive(arrival, store, machine, describe);
+          return arrive(arrival, content?.key ?? null, store, machine, describe);
         return askForTurn(id, store, machine, describe);
       });
+      return arrived.outcome === "passed" ? confirm(arrived.kept) : arrived;
     });
-    if (step.outcome === "passed") {
+    if (step.outcome === "confirmed") {
       remember(store, step.kept, say);
-      return { outcome: "passed" };
+      return { outcome: "passed", content: step.content };
     }
-    if (!("reason" in step)) return step;
+    if (step.outcome === "started" || step.outcome === "inside") return { ...step, content };
+    if (step.outcome === "again") continue;
 
     if (step.outcome === "queued") id = step.id;
     if (step.outcome !== said) say(step.reason);
     said = step.outcome;
     // Its place in the queue needs no care: it leaves with this process.
     if (await within(POLL, stopRequest)) return { outcome: "stopped" };
+  }
+
+  /**
+   * A pass answers for the files as they are now, not as they were when it was found: they may have been edited
+   * since, during a wait of minutes or a read of a second. Read again, and answered only if they are the same and
+   * the pass is still kept. Otherwise the job arrives again: on other files, or on files that cannot be told, where
+   * it runs. Never a pass for files nobody checked.
+   */
+  async function confirm(kept: Remembered): Promise<Step> {
+    const before = content;
+    content = await arrival.readContent();
+    if (content === undefined) return { outcome: "again" };
+    if (content.key !== before?.key) {
+      say(CHANGED);
+      return { outcome: "again" };
+    }
+    const { key } = content;
+    const stillKept = store.transaction(() => store.hasPassed(key, clock.now().wall));
+    return stillKept ? { outcome: "confirmed", kept, content } : { outcome: "again" };
   }
 }
 
@@ -125,12 +169,14 @@ async function orUnanswered(ask: () => Promise<Step>): Promise<Step> {
  * job inside a job waits for nothing, since its parent holds its place until it ends.
  */
 function arrive(
-  { job, parent, fresh }: Arrival,
+  { job: arrived, parent, fresh }: Arrival,
+  key: string | null,
   store: QueueStore,
   machine: Machine,
   describe: Waiting["describe"],
-): Step {
-  const shared = fresh ? null : job.content;
+): Arrived {
+  const job = { ...arrived, content: key };
+  const shared = fresh ? null : key;
   const now = clock.now();
   if (shared !== null && store.hasPassed(shared, now.wall)) {
     const { cost, lane } = expectedOf(store, job, machine.capacity);

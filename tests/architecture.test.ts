@@ -183,6 +183,12 @@ describe("architecture", () => {
   });
 
   const PATHS = new Map(files.map(({ name, source }) => [name, source]));
+
+  // The files of a job are read through the port `ContentReader` that `waitForTurn` is given: one home for reading
+  // them, so no turn can answer for files it read some other way.
+  test("the queue reads the files of a job only through its reader", () => {
+    expect(PATHS.get("app/wait-for-turn.ts")).not.toMatch(/adapters\/git\.ts/);
+  });
   /** Every file a file imports, however deep, by static and dynamic imports alike. */
   function reached(start: string): Set<string> {
     const seen = new Set<string>();
