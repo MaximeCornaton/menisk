@@ -81,9 +81,9 @@ jobs:
           Write-Output "physical: Windows $([math]::Round($physical / 1MB)) MB, Menisk $([math]::Round($own.physical / 1MB)) MB; commit: Windows $([math]::Round($commit / 1MB)) MB, Menisk $([math]::Round($own.commit / 1MB)) MB."
           if ([math]::Abs($own.physical - $physical) -gt $tolerance) { throw "the free physical memory differs by more than $env:FREE_TOLERANCE_MB MB" }
           if ([math]::Abs($own.commit - $commit) -gt $tolerance) { throw "the free commit differs by more than $env:FREE_TOLERANCE_MB MB" }
-      - name: Temporary measurements of a write on a held queue and of the priority test, removed in the next commit and never gated
+      - name: Temporary measurements of the writes on a held queue and of a starter that does not leave, removed in the commit that closes the measurements and never gated
         continue-on-error: true
-        run: bun .github/experiments/windows-w6.ts
+        run: bun .github/experiments/windows-measures.ts
       - name: The memory of a process it reads is the private bytes Windows reports
         run: |
           $script = Join-Path $env:RUNNER_TEMP "hold.js"
