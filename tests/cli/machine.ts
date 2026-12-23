@@ -40,7 +40,7 @@ export const HAS_TERMINAL_TOOL = Bun.which("python3") !== null;
 /**
  * A check for the tests, run by `bun check.js`. It fails when its first argument says so or while
  * $LOG.broken exists, waits for $LOG.gate when asked, and may write the file it checks. While $LOG.arm exists it
- * makes git answer nothing to a question of status from then on (see `blindGit`).
+ * makes git answer nothing to a question of status from then on (see `shimmedGit`).
  */
 const CHECK = `
 const { appendFileSync, existsSync, writeFileSync } = require("node:fs");
@@ -52,6 +52,9 @@ if (does === "wait") while (!existsSync(log + ".gate")) await Bun.sleep(50);
 if (existsSync(log + ".arm")) writeFileSync(log + ".blind", "");
 process.exit(does === "fail" || existsSync(log + ".broken") ? 3 : 0);
 `;
+
+/** Milliseconds that a question of status takes while $LOG.slow exists. */
+export const SLOW_GIT = 1000;
 
 /** Milliseconds on top of the grace of a stop that a wrapper has to finish its ladder (TERM, look, KILL, last look). */
 const STOP_MARGIN = 5000;
@@ -229,16 +232,16 @@ export class TestMachine {
   }
 
   /**
-   * The environment of a program whose git answers nothing to a question of status once $LOG.blind exists, and
-   * answers as usual before: the one way to make `contentOf` give no answer in a real repository.
+   * The environment of a program whose git answers a question of status late while $LOG.slow exists, and nothing
+   * once $LOG.blind exists: the ways to make `contentOf` slow, or give no answer, in a real repository.
    */
-  blindGit(): NonNullable<Given["env"]> {
+  shimmedGit(): NonNullable<Given["env"]> {
     const bin = join(this.home, "blind-bin");
     mkdirSync(bin, { recursive: true });
     const git = join(bin, "git");
     writeFileSync(
       git,
-      `#!/bin/sh\ncase " $* " in *" status "*) [ -e "$LOG.blind" ] && exit 0;; esac\nexec ${Bun.which("git")} "$@"\n`,
+      `#!/bin/sh\ncase " $* " in *" status "*) [ -e "$LOG.slow" ] && sleep ${SLOW_GIT / 1000}; [ -e "$LOG.blind" ] && exit 0;; esac\nexec ${Bun.which("git")} "$@"\n`,
       { mode: 0o755 },
     );
     return { PATH: `${bin}:${process.env.PATH}` };

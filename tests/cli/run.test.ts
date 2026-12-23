@@ -8,7 +8,7 @@ import { parseJson } from "../../src/domain/json.ts";
 import { runGit } from "../repository.ts";
 import { stringAt } from "../support.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, SLOW_GIT, TestMachine } from "./machine.ts";
 import { everyClauseShape, shapeOf } from "./reasons.ts";
 
 // These tests run real processes, on a machine that may be busy.
@@ -308,15 +308,28 @@ describe("the same check on the same content", () => {
     }
   });
 
-  describe("git answers nothing at the end of the run", () => {
+  describe("a git that is slow, or answers nothing", () => {
     const blind = (...args: string[]) =>
-      machine.result(machine.start([MAIN, "run", ...args], { env: machine.blindGit() }));
-    const noQueuedJob = () => {
+      machine.result(machine.start([MAIN, "run", ...args], { env: machine.shimmedGit() }));
+    const queue = <T>(read: (store: QueueStore) => T) => {
       const store = new QueueStore(join(machine.home, ".menisk", "queue.db"));
-      const jobs = store.transaction(() => store.jobs());
+      const answer = store.transaction(() => read(store));
       store.close();
-      return jobs;
+      return answer;
     };
+    const noQueuedJob = () => queue((store) => store.jobs());
+
+    test("a kept pass counts its wait from the first reading of the files", async () => {
+      await run(...check());
+      writeFileSync(`${machine.log}.slow`, "");
+      const kept = await blind(...check());
+      expect(kept.errors).toContain("already passed on this content");
+      const [row] = queue((store) => store.finishedSince(0)).filter(
+        (one) => one.outcome === "kept",
+      );
+      // Two readings of a second each: the time of the queue is none of them.
+      expect(row?.waited.wall).toBeLessThan(SLOW_GIT / 2);
+    });
 
     test("a failing run frees its place and takes back the pass of the files it began on", async () => {
       await run(...check());
