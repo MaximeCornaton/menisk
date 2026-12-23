@@ -5,6 +5,7 @@ import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { runGit } from "../repository.ts";
 import { stringAt } from "../support.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
@@ -307,6 +308,38 @@ describe("the same check on the same content", () => {
     }
   });
 
+  describe("git answers nothing at the end of the run", () => {
+    const blind = (...args: string[]) =>
+      machine.result(machine.start([MAIN, "run", ...args], { env: machine.blindGit() }));
+    const noQueuedJob = () => {
+      const store = new QueueStore(join(machine.home, ".menisk", "queue.db"));
+      const jobs = store.transaction(() => store.jobs());
+      store.close();
+      return jobs;
+    };
+
+    test("a failing run frees its place and takes back the pass of the files it began on", async () => {
+      await run(...check());
+      writeFileSync(`${machine.log}.arm`, "");
+      writeFileSync(`${machine.log}.broken`, "");
+      const failed = await blind("--fresh", ...check());
+      expect(failed.code).toBe(3);
+      expect(failed.errors).not.toContain("has not recorded");
+      expect(noQueuedJob()).toEqual([]);
+      for (const file of ["arm", "blind", "broken"]) rmSync(`${machine.log}.${file}`);
+      await run(...check());
+      expect(machine.logged()).toHaveLength(3);
+    });
+
+    test("a run that passes keeps no pass", async () => {
+      writeFileSync(`${machine.log}.arm`, "");
+      expect((await blind(...check())).code).toBe(0);
+      for (const file of ["arm", "blind"]) rmSync(`${machine.log}.${file}`);
+      await run(...check());
+      expect(machine.logged()).toHaveLength(2);
+    });
+  });
+
   test("a second caller waits for the run in flight, and takes its pass", async () => {
     const first = run(...check("wait"));
     await until(() => machine.logged().length === 1);
@@ -318,23 +351,26 @@ describe("the same check on the same content", () => {
     expect(machine.logged()).toHaveLength(1);
   });
 
-  test("a second caller whose files changed while it waited does not take the pass of the old ones", async () => {
-    const first = run(...check("wait"));
+  test("a second caller whose files changed while it waited runs on them, and keeps their pass", async () => {
+    // The first run is in another worktree at the same commit: the same key, and its own end writes the pass.
+    const elsewhere = join(machine.home, "elsewhere");
+    runGit(machine.repository, "worktree", "add", "--detach", "-q", elsewhere);
+    const first = machine.result(machine.meniskIn(elsewhere, "run", ...check("wait")));
     await until(() => machine.logged().length === 1);
     const second = machine.menisk("run", ...check("wait"));
-    const told = new TextDecoder().decode((await second.stderr.getReader().read()).value);
-    expect(told).toContain("already in the queue for this content");
-    // The files change, then the first run's pass for the old ones is written: what it passes at its end.
-    const store = new QueueStore(join(machine.home, ".menisk", "queue.db"));
-    const oldFiles = store.transaction(() => store.jobs())[0]?.content;
-    if (!oldFiles) throw new Error("the first run has no row");
+    let told = "";
+    const reading = (async () => {
+      for await (const chunk of second.stderr) told += new TextDecoder().decode(chunk);
+    })();
+    await until(() => told.includes("already in the queue for this content"));
     writeFileSync(join(machine.repository, "file.txt"), "two");
-    store.transaction(() => store.savePass(oldFiles, Date.now()));
-    store.close();
-    await until(() => machine.logged().length === 2);
     writeFileSync(`${machine.log}.gate`, "");
     expect([(await first).code, await second.exited]).toEqual([0, 0]);
-    // The pass of the second is for the files it ran on: a third caller on them is kept.
+    await reading;
+    expect(told).toContain("the files changed since the pass was found");
+    expect(told).not.toContain("already passed");
+    expect(machine.logged()).toHaveLength(2);
+    // Its pass is for the files it ran on: a third caller on them is kept.
     const third = await run(...check("wait"));
     expect(third.errors).toContain("already passed on this content");
     expect(machine.logged()).toHaveLength(2);
