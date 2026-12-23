@@ -69,10 +69,12 @@ describe("an append", () => {
 
   test("after a failure the next one writes, and nothing is ever printed", () => {
     const said = [spyOn(console, "log"), spyOn(console, "error"), spyOn(process.stderr, "write")];
+    // One record, as a process keeps it: a failure must not stop it from writing later.
+    const record = fileWaitRecord(folder);
     writeFileSync(folder, "in the way");
-    expect(() => add(line())).not.toThrow();
+    expect(() => record.add([line()])).not.toThrow();
     rmSync(folder);
-    add(line());
+    record.add([line()]);
     expect(readLines("20800.start.jsonl")).toHaveLength(1);
     for (const spy of said) {
       expect(spy).not.toHaveBeenCalled();
