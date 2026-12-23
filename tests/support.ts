@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
+import { ACT_WAITS, type ActClock, Acts, type ActTable } from "../src/domain/acts.ts";
 import type { Reading, Span } from "../src/domain/awake.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
@@ -247,6 +248,21 @@ export function rulesOf(
     } else text += char;
   }
   return rules;
+}
+
+/**
+ * The `Acts` of a test, built the way the program's are (`src/cli/process-acts.ts`) with the table of the program and
+ * the real clock, unless the test gives its own: a short table goes to every store and every executor of the test,
+ * so a wait is written in one place at runtime too. A test never shares one with another.
+ */
+export function testActs({
+  table = ACT_WAITS,
+  clock: at = clock,
+}: {
+  table?: ActTable;
+  clock?: ActClock;
+} = {}): Acts {
+  return new Acts({ table, clock: at });
 }
 
 /** The waits for a busy writer that tests time, each in its own case. */
