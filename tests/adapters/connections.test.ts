@@ -278,6 +278,17 @@ describe("the life of a connection", () => {
     });
   });
 
+  test("a connection that fell back to read-only lets the file go, and writes once it can", () => {
+    if (process.getuid?.() === 0) return;
+    made();
+    chmodSync(file, 0o444);
+    const connection = writing();
+    const insert = () => act(connection, (db) => db.run("insert into one (id) values (2)"));
+    expect(insert).toThrow(Unsupported);
+    chmodSync(file, 0o600);
+    expect(insert).not.toThrow();
+  });
+
   test("a reader reads the file that replaced its own, and says nothing", () => {
     made();
     const reader = simulatedProcess().open(file, place("read"));

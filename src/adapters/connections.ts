@@ -210,13 +210,16 @@ export class Connection {
     this.#closed = true;
   }
 
-  /** What the connection met, said as `failureOf` says it; a file that is gone is let go first. */
+  /**
+   * What the connection met, said as `failureOf` says it. A file that is gone, or that cannot be used, is let go first:
+   * SQLite opens read only what it cannot write, and such a connection would stay so after the file became writable.
+   */
   #told<T>(step: () => T): T {
     try {
       return step();
     } catch (error) {
       const told = failureOf(error, "other");
-      if (told instanceof FileGone) this.#release();
+      if (told instanceof FileGone || told instanceof Unsupported) this.#release();
       throw told;
     }
   }

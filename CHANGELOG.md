@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- A command that could not use the queue's file opens it again at its next act: a file made writable again while the command lives is written, where the command kept the read-only one it had opened.
+
 ## v0.8.0
 
 More large jobs run at once, a command that runs away is stopped, a job that waits behind another is told what that job waits for, a kept pass is checked against the files again before it is answered, a busy queue no longer breaks the connection of the command that holds it, and the time the commands take to lock the queue's file is counted on the machine.

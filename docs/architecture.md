@@ -95,7 +95,8 @@ A command goes through six steps. The rest of this section is the detail of each
   a list of statements, run one by one by `runEach`: Bun's `run` of a script goes on after a statement that fails and
   says how the last one ended, so no `run` is given a script (`tests/adapters/statements.test.ts`). Whatever
   SQLite says is read once, by `failureOf`: a lock held too long is `LockBusy`, a file that is gone `FileGone`, a
-  database that cannot be used `Unsupported`. Only a busy met while taking the lock is `LockBusy`, which `whileBusy`
+  database that cannot be used `Unsupported`. On the last two the connection lets the file go, and the next act opens
+  what lies there (SQLite opens read only a file it cannot write, and would keep it so). Only a busy met while taking the lock is `LockBusy`, which `whileBusy`
   tries again and charges to the act; a busy met in any other step (the open, the schema, the work, the commit) is
   `StrayBusy`, a failure that is never tried again and never charged.
   Each store words a `LockBusy` for the person through `sayingBusy` (`src/adapters/no-answer.ts`), as `Busy`, in its
