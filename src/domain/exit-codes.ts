@@ -17,3 +17,20 @@ export const EXIT_CODES = {
   runaway: exitCodeOf("SIGKILL"),
   stopped: exitCodeOf("SIGTERM"),
 } as const;
+
+/**
+ * What `menisk __guard` says of itself: the status of its command is passed through, and these are the ends of its
+ * own. Its protocol is the wrapper's, not a shell's: only the first two are a failure of the guard.
+ */
+export const GUARD_EXIT_CODES = {
+  /** The wrapper went away before it said `go`: nothing was started. */
+  notAsked: 0,
+  /** This system has no guard to lead a session. */
+  noGuard: 2,
+  /** The wrapper speaks another protocol. */
+  otherProtocol: 2,
+  /** What a shell says of a command it cannot start. */
+  notFound: 127,
+  /** The wrapper died: the session was ended with the signal that stops. */
+  wrapperGone: exitCodeOf("SIGTERM"),
+} as const;
