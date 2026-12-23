@@ -42,7 +42,10 @@ A command goes through six steps. The rest of this section is the detail of each
   does not fit, so a large job is never overtaken for ever.
 - What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
   and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as many
-  threads as the square root of the cores, and there are as many at once as fill the cores about once. Small jobs
+  threads as the square root of the cores, and there are as many at once as fill the cores about once, a job keeping
+  two of them busy at most (`KEPT_BUSY`: it also reads files and waits for what it starts). Replayed on 24 hours of
+  work on a 10 core machine (23 Dec 2026, 3700 large jobs), five at once instead of three cut their mean wait from 506
+  to 382 s, and more than five changes nothing: what they weigh together holds them. Small jobs
   share half of what is left, at most one for each core and at least two at once, if their weight allows it: two jobs
   share the lane when their weights together fit its memory (`fits`). One of them needs at most half of that share,
   never more than `SMALL_AT_MOST`, never less than the lightest command (`LIGHT`) and never more than the share

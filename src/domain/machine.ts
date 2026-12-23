@@ -42,14 +42,19 @@ export const SMALL_AT_MOST = 1.5;
  * the lane when their weights together fit its memory, as for any small job.
  */
 export const LIGHT = 0.5;
+/**
+ * Cores one large job keeps busy, however many threads it may use: it also reads files, starts programs and waits for
+ * them. Measured: 1.6 for a type check with three threads.
+ */
+const KEPT_BUSY = 2;
 
 export function capacityOf({ memory, cores }: Hardware): Capacity {
   const forLarge = memory * SHARE_OF_LARGE_JOBS;
   const forSmall = (memory - forLarge) * SHARE_OF_SMALL_JOBS;
-  // About as many jobs as each has threads, so that together they fill the cores once.
   const threads = Math.round(Math.sqrt(cores));
   return {
-    large: { memory: forLarge, jobs: Math.round(cores / threads) },
+    // As many jobs as fill the cores about once. What they weigh together is what holds most of them back.
+    large: { memory: forLarge, jobs: Math.round(cores / Math.min(threads, KEPT_BUSY)) },
     small: {
       memory: forSmall,
       jobs: Math.max(SMALL_AT_ONCE, cores),

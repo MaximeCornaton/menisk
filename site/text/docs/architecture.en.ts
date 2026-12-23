@@ -134,7 +134,7 @@ export const architecture: Doc = {
         {
           kind: "callout",
           tone: "tip",
-          text: "A 16 GB Mac with 10 cores runs three large jobs within 10 GB, with 3 threads each, beside small ones within 3 GB. `menisk status` shows the limits, `tests/domain/machine.test.ts` those of real Macs.",
+          text: "A 16 GB Mac with 10 cores runs up to five large jobs within 10 GB, with 3 threads each at most, beside small ones within 3 GB. `menisk status` shows the limits, `tests/domain/machine.test.ts` those of real Macs.",
         },
         {
           kind: "details",
