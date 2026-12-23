@@ -1,6 +1,8 @@
 import { clock } from "../adapters/clock.ts";
 import { Connections } from "../adapters/connections.ts";
 import { ACT_WAITS, Acts } from "../domain/acts.ts";
+import { NO_RECORD, type WaitRecord } from "../domain/wait-record.ts";
+import { waitRecordFolder } from "./wait-record-folder.ts";
 
 /**
  * The connections of this process: every command that opens the queue or the usage index does it through them, so
@@ -8,7 +10,19 @@ import { ACT_WAITS, Acts } from "../domain/acts.ts";
  */
 export const processConnections = new Connections();
 
-/** The acts of this process: the table of waits of the program, run on the real clock. The one place that makes them. */
-export function processActs(): Acts {
-  return new Acts({ table: ACT_WAITS, clock });
+/** Loaded only by a process that records, so that the hook never loads it. */
+async function fileRecord(): Promise<WaitRecord> {
+  const { fileWaitRecord } = await import("../adapters/wait-record.ts");
+  return fileWaitRecord(waitRecordFolder());
+}
+
+/**
+ * The acts of this process: the table of waits of the program, run on the real clock. The one place that makes them.
+ * With `recorded`, their waits are counted in the record, written when the process ends.
+ */
+export async function processActs({ recorded }: { recorded: boolean }): Promise<Acts> {
+  const record = recorded ? await fileRecord() : NO_RECORD;
+  const acts = new Acts({ table: ACT_WAITS, clock, record });
+  if (recorded) process.on("exit", () => acts.flush());
+  return acts;
 }

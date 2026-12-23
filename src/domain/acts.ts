@@ -1,4 +1,12 @@
 import { elapsedHere, type Reading } from "./awake.ts";
+import {
+  dayOf,
+  FLUSH_EVERY,
+  isRecorded,
+  type Recorded,
+  Tally,
+  type WaitRecord,
+} from "./wait-record.ts";
 
 /**
  * How an act waits for the queue. `blocking`: one try that waits the whole of what is left of its budget, in one
@@ -14,6 +22,7 @@ interface Row {
   executor: Executor;
   /** Milliseconds the act may spend taking locks, in all, from its first try to its last. */
   wait: number;
+  recorded: Recorded;
 }
 
 /**
@@ -34,29 +43,33 @@ const LIVE_LOOK = 500;
  */
 export const ACT_WAITS = {
   /** One poll of a job that waits for its turn, asked again at its own pace. */
-  runPoll: { executor: "blocking", wait: 10_000 },
+  runPoll: { executor: "blocking", wait: 10_000, recorded: true },
   /** What holds the place of a started command, and where its processes are kept: the command must not start without. */
-  start: { executor: "yielding", wait: 60_000 },
+  start: { executor: "yielding", wait: 60_000, recorded: true },
   /** The same for a command that a terminal reaches, already launched. */
-  track: { executor: "yielding", wait: 10_000 },
+  track: { executor: "yielding", wait: 10_000, recorded: true },
   /** The end of a run: the place given back and what it showed (a `record` of 60 s), then its history (a `remember` of 10 s). */
-  end: { executor: "yielding", wait: 70_000 },
+  end: { executor: "yielding", wait: 70_000, recorded: true },
   /** The history of a pass that was kept. */
-  pass: { executor: "blocking", wait: 10_000 },
+  pass: { executor: "blocking", wait: 10_000, recorded: true },
   /** `menisk status`: the upgrade of the queue, the update check, the sweep. */
-  status: { executor: "blocking", wait: 10_000 },
+  status: { executor: "blocking", wait: 10_000, recorded: true },
   /** One look of `menisk status --live`. */
-  live: { executor: "blocking", wait: LIVE_LOOK },
+  live: { executor: "blocking", wait: LIVE_LOOK, recorded: true },
   /** What `menisk tokens` indexes of one transcript. */
-  usage: { executor: "blocking", wait: 10_000 },
+  usage: { executor: "blocking", wait: 10_000, recorded: true },
   /** What `menisk tokens` reports. */
-  usageReport: { executor: "blocking", wait: 10_000 },
+  usageReport: { executor: "blocking", wait: 10_000, recorded: true },
   /** The hook, which is on the way of every command: in doubt it lets the work pass. */
-  hook: { executor: "blocking", wait: 50 },
+  hook: {
+    executor: "blocking",
+    wait: 50,
+    recorded: { not: "a design value, not tuned from measures, run 100 000 times a day" },
+  },
   /** `menisk history`, which a person asks once. */
-  history: { executor: "blocking", wait: 5_000 },
+  history: { executor: "blocking", wait: 5_000, recorded: true },
   /** `menisk explain`, which a person asks once. */
-  explain: { executor: "blocking", wait: 5_000 },
+  explain: { executor: "blocking", wait: 5_000, recorded: true },
 } as const satisfies Record<string, Row>;
 
 export type ActName = keyof typeof ACT_WAITS;
@@ -93,7 +106,8 @@ export interface Attempt {
 export class Act {
   readonly name: ActName;
   readonly executor: Executor;
-  readonly #budget: number;
+  /** Milliseconds the act may wait, of the row it ran under. */
+  readonly budget: number;
   readonly #clock: ActClock;
   #waited = 0;
   readonly #reports: Outcome[] = [];
@@ -101,7 +115,7 @@ export class Act {
   constructor(name: ActName, { executor, wait }: Row, clock: ActClock) {
     this.name = name;
     this.executor = executor;
-    this.#budget = wait;
+    this.budget = wait;
     this.#clock = clock;
   }
 
@@ -112,7 +126,7 @@ export class Act {
 
   /** What is left of the budget. At 0 an attempt still makes one try that does not wait, so a free queue is served. */
   remaining(): number {
-    return Math.max(0, this.#budget - this.#waited);
+    return Math.max(0, this.budget - this.#waited);
   }
 
   /** The one attempt of a blocking act, which waits for all that is left. */
@@ -155,21 +169,75 @@ export class Act {
   }
 }
 
+/** How an act ended for its record: a busy it could not wait out outweighs what was served; no call, no outcome. */
+export function outcomeOf(reports: readonly Outcome[]): Outcome | undefined {
+  return reports.includes("gave-up") ? "gave-up" : reports[0];
+}
+
 /**
- * The Factory of acts: built from the table and a clock, it is the one entry point of an act, and nothing else makes
- * one. It says nothing to a person.
+ * The one catch of the record: a failure of the clock, of the counting or of the file never replaces the result or
+ * the error of an act.
+ */
+function quietly(step: () => void): void {
+  try {
+    step();
+  } catch {
+    // The record is never worth more than the act it counts.
+  }
+}
+
+/**
+ * The Factory of acts: built from the table, a clock and the record of waits, it is the one entry point of an act, and
+ * nothing else makes one. It counts every recorded act as it ends and says nothing to a person.
  */
 export class Acts {
   readonly #table: ActTable;
   readonly #clock: ActClock;
+  readonly #record: WaitRecord;
+  readonly #tally = new Tally();
+  /** When the record was last written; the reading of the first act that was counted, before. */
+  #lastWrite: Reading | undefined;
 
-  constructor({ table, clock }: { table: ActTable; clock: ActClock }) {
+  constructor({ table, clock, record }: { table: ActTable; clock: ActClock; record: WaitRecord }) {
     this.#table = table;
     this.#clock = clock;
+    this.#record = record;
   }
 
   /** Runs a flow as the act `name`, which it is given: a flow is one act, whatever its transactions. */
-  run<T>(name: ActName, flow: (act: Act) => T): T {
-    return flow(new Act(name, this.#table[name], this.#clock));
+  run<T>(name: ActName, flow: (act: Act) => Promise<T>): Promise<T>;
+  run<T>(name: ActName, flow: (act: Act) => T): T;
+  run(name: ActName, flow: (act: Act) => unknown): unknown {
+    const act = new Act(name, this.#table[name], this.#clock);
+    let result: unknown;
+    try {
+      result = flow(act);
+    } catch (error) {
+      this.#close(act);
+      throw error;
+    }
+    if (result instanceof Promise) return result.finally(() => this.#close(act));
+    this.#close(act);
+    return result;
+  }
+
+  /** Writes what was counted and empties it; nothing is called for nothing. `now` is absent when the process ends. */
+  flush(now?: Reading): void {
+    const lines = this.#tally.drain();
+    if (lines.length === 0) return;
+    quietly(() => this.#record.add(lines));
+    if (now) this.#lastWrite = now;
+  }
+
+  /** The one end of an act: counted in memory, written when the last write is `FLUSH_EVERY` old. */
+  #close(act: Act): void {
+    quietly(() => {
+      const outcome = outcomeOf(act.reported());
+      if (!isRecorded(this.#table[act.name]) || outcome === undefined) return;
+      const now = this.#clock.now();
+      this.#lastWrite ??= now;
+      this.#tally.count(act.name, dayOf(now.wall), act.budget, outcome, act.waited());
+      if (elapsedHere(this.#lastWrite, now) >= FLUSH_EVERY) this.flush(now);
+    });
   }
 }

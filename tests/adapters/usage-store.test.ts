@@ -12,7 +12,7 @@ import { holdLock } from "./holder.ts";
 setDefaultTimeout(60_000);
 
 /** A usage act that waits for the lock for a short while, so that a test that finds it held does not wait long. */
-const SHORT_TABLE: ActTable = { ...ACT_WAITS, usage: { executor: "blocking", wait: 200 } };
+const SHORT_TABLE: ActTable = { ...ACT_WAITS, usage: { ...ACT_WAITS.usage, wait: 200 } };
 
 let folder: string;
 let file: string;

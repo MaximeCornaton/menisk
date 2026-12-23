@@ -33,10 +33,10 @@ setDefaultTimeout(60_000);
 const SHORT = 600;
 const SHORT_TABLE: ActTable = {
   ...ACT_WAITS,
-  runPoll: { executor: "blocking", wait: SHORT },
-  end: { executor: "yielding", wait: SHORT },
-  status: { executor: "blocking", wait: SHORT },
-  history: { executor: "blocking", wait: SHORT },
+  runPoll: { ...ACT_WAITS.runPoll, wait: SHORT },
+  end: { ...ACT_WAITS.end, wait: SHORT },
+  status: { ...ACT_WAITS.status, wait: SHORT },
+  history: { ...ACT_WAITS.history, wait: SHORT },
 };
 
 const TASK = "bun test";
@@ -125,7 +125,7 @@ describe("the end of a run, held by another process for longer than its budget",
   test("writes the run once when the history, written after it, finds the queue busy: the history is written when its try passes", async () => {
     const said: string[] = [];
     const patient = testActs({
-      table: { ...SHORT_TABLE, end: { executor: "yielding", wait: 3 * TRY_WAIT } },
+      table: { ...SHORT_TABLE, end: { ...ACT_WAITS.end, wait: 3 * TRY_WAIT } },
     });
     const real = store.writeAct.bind(store);
     const runs = spyOn(store, "saveRun");

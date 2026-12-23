@@ -149,7 +149,7 @@ describe("one connection to a file, in one process", () => {
       // The first meets the holder as busy, which is the one answer there is to a lock held by another process.
       expect(() =>
         first.act(
-          testActs({ table: { ...ACT_WAITS, runPoll: { executor: "blocking", wait: 100 } } }).run(
+          testActs({ table: { ...ACT_WAITS, runPoll: { ...ACT_WAITS.runPoll, wait: 100 } } }).run(
             "runPoll",
             (a) => a.attempt(),
           ),

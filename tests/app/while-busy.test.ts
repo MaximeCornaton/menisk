@@ -11,7 +11,7 @@ const PER_TRY = 1_000;
 const SHORT = 3 * TRY_WAIT;
 
 /** The table of the program, with the end of a run at three tries. */
-const SHORT_TABLE: ActTable = { ...ACT_WAITS, end: { executor: "yielding", wait: SHORT } };
+const SHORT_TABLE: ActTable = { ...ACT_WAITS, end: { ...ACT_WAITS.end, wait: SHORT } };
 
 /** A lock that is busy after `PER_TRY` of waiting, as the attempt of an act sees it. */
 function busyLock(

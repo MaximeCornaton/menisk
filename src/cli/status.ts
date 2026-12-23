@@ -53,7 +53,7 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
   });
   // The queue is made by `menisk run`, never here: one that is there is opened for writing, once, which brings an
   // older one to the current schema before the screen reads it, and where there is none it is read as an empty one.
-  const acts = processActs();
+  const acts = await processActs({ recorded: true });
   const { person } = terminal;
   const { latest, view } = await readQueue(acts, {
     person,

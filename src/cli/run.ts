@@ -57,7 +57,7 @@ export async function run(args: string[]): Promise<RunEnding> {
     return await runJob(request, {
       rules,
       store,
-      acts: processActs(),
+      acts: await processActs({ recorded: true }),
       stopped,
       say,
       describe: waitLine,

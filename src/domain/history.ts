@@ -1,10 +1,11 @@
 import { duration, isMeasured, type Span } from "./awake.ts";
+import { DAY } from "./day.ts";
 import type { End } from "./end.ts";
 import { succeeded } from "./exit-codes.ts";
 import { LANES, type Lane } from "./queue.ts";
 
 /** Milliseconds a finished job is remembered: enough to compare the days of a week. */
-export const HISTORY_LIFE = 7 * 24 * 3_600_000;
+export const HISTORY_LIFE = 7 * DAY;
 /** The runs of a command that tell its usual time. */
 export const USUAL_RUNS = 10;
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ACT_WAITS, Acts, TRY_WAIT } from "../../src/domain/acts.ts";
+import { ACT_WAITS, outcomeOf, TRY_WAIT } from "../../src/domain/acts.ts";
 import { testActs, testClock } from "../support.ts";
 
 /** What the two waits that `end` replaced added up to: a `record` that waited 60 s and a `remember` that waited 10 s. */
@@ -33,6 +33,21 @@ describe("the table of waits", () => {
   test("the hook waits less than the live screen, which waits no more than a person who asks", () => {
     expect(ACT_WAITS.hook.wait).toBeLessThan(ACT_WAITS.live.wait);
     expect(ACT_WAITS.live.wait).toBeLessThanOrEqual(ACT_WAITS.history.wait);
+  });
+
+  // The record counts every act but those that say why not.
+  test("records every act but the hook, which says why", () => {
+    const unrecorded = Object.entries(ACT_WAITS).flatMap(([name, { recorded }]) =>
+      recorded === true ? [] : [[name, recorded.not.trim().length > 0]],
+    );
+    expect(unrecorded).toEqual([["hook", true]]);
+  });
+
+  test("an act that gave up outweighs one served, and no call is no outcome", () => {
+    expect(outcomeOf(["served", "gave-up"])).toBe("gave-up");
+    expect(outcomeOf(["gave-up", "served"])).toBe("gave-up");
+    expect(outcomeOf(["served", "served"])).toBe("served");
+    expect(outcomeOf([])).toBeUndefined();
   });
 
   // Unit A changes no wait: a change of this value is a decision with its own reason, never an accident.
@@ -156,8 +171,8 @@ describe("the factory of acts", () => {
   });
 
   test("a table given to it is the one it reads: a test shortens a wait in one place", () => {
-    const table = { ...ACT_WAITS, status: { executor: "blocking" as const, wait: 7 } };
-    const acts = new Acts({ table, clock: testClock() });
+    const table = { ...ACT_WAITS, status: { ...ACT_WAITS.status, wait: 7 } };
+    const acts = testActs({ table, clock: testClock() });
     expect(acts.run("status", (act) => act.remaining())).toBe(7);
     expect(acts.run("history", (act) => act.remaining())).toBe(ACT_WAITS.history.wait);
   });
