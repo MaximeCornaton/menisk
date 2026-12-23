@@ -85,9 +85,31 @@ A command goes through six steps. The rest of this section is the detail of each
   neither the hook nor `explain` can reach one.
 - Memory is measured. The wrapper reads the memory of the process tree of its command at once, then
   every 250 ms. It counts what was compressed or swapped; the resident size does not, and
-  showed 0.3 GB for a type-check that needed 4 on a full machine.
+  showed 0.3 GB for a type-check that needed 4 on a full machine. On macOS the sum counts shared anonymous memory
+  once for each process that maps it (a page shared by copy-on-write counts once): a job whose processes share
+  such memory reads larger than it is.
 - The system has the last word. Short of memory, large jobs run one at a time. Out of memory, a job starts
   only when none runs.
+- A runaway is stopped. A command that stays above 1.75 times the memory at which the machine kills
+  (`System.ceiling`) for 1 minute of awake time, while the pressure of the system is not normal, is stopped by the stop of a time limit
+  and ends `runaway`: exit code 137, and a line on stderr with the figures. The rule is `memoryWatch`
+  (`src/domain/memory-watch.ts`), one pure judgement for each sample, counted on the awake clock
+  (`src/domain/streak.ts`) and never in samples. A measure or a pressure that cannot be read ends the count, and a ceiling that cannot be read turns the guard off for
+  the run, with one line on stderr: in doubt the work passes. The guard saves minutes, it does not prevent the harm: the pressure is often already
+  at warning before the share is reached. The memory that kills is the RAM and, on Linux, the smallest `memory.max`
+  of the container: never `memory.high`, which only throttles, so a job in a slice with a `memory.high` is not
+  judged against it. Where a limit kills, the kernel usually ends such a job first. The port is the contract
+  for a system Menisk does not run on yet; no other system is claimed here.
+  - A runaway teaches nothing to the estimate: its peak is the threshold of the guard, not what the command needs
+    (`teaches` in `src/domain/history.ts`). The next run of the same command starts normally; nothing books it
+    alone.
+  - A job abandoned by its dead wrapper is not watched: the sweep stops it at its time limit. A `menisk run`
+    inside a job is a member of its parent's container, so the parent counts it in its sum: both watches may
+    fire, and the parent records the runaway. A command run beside the queue (no queue possible) keeps only its
+    peak.
+  - For each run, `history_strain` keeps the longest awake span above the memory at which the machine kills with the pressure
+    not normal, and the pressure at the peak, for the next decision on where the line is. It is one of the
+    `ANNEX_TABLES` of `src/adapters/queue-store.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows older than the oldest row of `history`.
 - Processes, memory and pressure are read from the system itself, never by starting `ps` or `sysctl`: a poll
   costs a few ms on a full machine, and a synchronous subprocess sometimes loses its output. Git is the only
   subprocess, asynchronous and outside of any transaction. An answer that is missing is an error
@@ -116,7 +138,7 @@ A command goes through six steps. The rest of this section is the detail of each
 - Once the command runs, its own exit code is what the caller gets. A queue that cannot record it says so on
   stderr.
 - What a job lived is kept in `history` (`src/domain/history.ts`), apart from `run`: one row for each job that
-  ended (passed, failed, time limit, stopped) with its class, lane, wait, run time, peak (none when it ended
+  ended (passed, failed, time limit, runaway, stopped) with its class, lane, wait, run time, peak (none when it ended
   before its first measure) and estimate, and one for each command not run because a pass answered it, with the
   time that command usually takes (the median of its last 10 passes) and how long it waited for the run it
   followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
@@ -184,8 +206,9 @@ keep the machine awake (`keepAwake`). Nothing else differs: the rules of `src/do
     When it cannot be read (another user, a sandbox, an old kernel), `VmRSS` plus `VmSwap` of `status` replaces it:
     it counts a shared page for each process that maps it, so it never says less.
   - A container's limits count more than its hardware: the smallest `memory.max` or `memory.high` and the
-    smallest `cpu.max` of the cgroup of the process and of every one above it. Without cgroup v2 they are
-    unknown, so the machine says so (`NoAnswer`) rather than take its host's memory for its own. The cores are
+    smallest `cpu.max` of the cgroup of the process and of every one above it. The ceiling that the guard against
+    a runaway reads (`ceiling`) counts the RAM and `memory.max` only. Without cgroup v2 they are
+    unknown, so the machine says so (`Unsupported`) rather than take its host's memory for its own. The cores are
     physical: the cpus the process may run on, with the threads of one core counted once
     (`thread_siblings_list`; a machine that does not describe its topology counts each cpu as a core).
   - Pressure is the worst of everything known (`pressureOf` in `parse.ts`). PSI tells that tasks wait, not that
@@ -356,7 +379,7 @@ of `System`).
   the only code that waits for a job to end, and the same for a container, a command at a terminal and the sweep;
   each only says how it is looked at and signalled (`sessionSteps` in groups, `stopHeld` in processes, children
   before their parent).
-- When the wrapper asks to stop (time limit, signal), it first gives the signal it received to the group of the
+- When the wrapper asks to stop (time limit, runaway, signal), it first gives the signal it received to the group of the
   command, except a TERM, which the ladder gives (`forwardedBefore`: in a container the command hears a TERM
   once, and a program that force-quits on a second one is not forced; at a terminal the wrapper never forwarded,
   so it was once already). Then the ladder gives TERM once to every member, whatever it did with the forwarded

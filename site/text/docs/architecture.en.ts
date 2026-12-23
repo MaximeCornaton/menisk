@@ -117,17 +117,17 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Memory is measured",
-              text: "The wrapper reads the memory of the process tree of its command. It counts what was compressed or swapped: the resident size does not, and showed 0.3 GB for a type-check that needed 4 on a full machine.",
+              text: "The wrapper reads the memory of the process tree of its command. It counts what was compressed or swapped: the resident size does not, and showed 0.3 GB for a type-check that needed 4 on a full machine. On macOS, shared anonymous memory counts once for each process that maps it.",
             },
             {
               hue: "orange",
               title: "The system has the last word",
-              text: "Short of memory, large jobs run one at a time. Out of memory, a job starts only when none runs.",
+              text: "Short of memory, large jobs run one at a time. Out of memory, a job starts only when none runs. A command above 1.75 times the memory at which the machine kills (the RAM, and on Linux the `memory.max` of its container, never a `memory.high`) for 1 minute, with the memory under pressure, is stopped as a runaway. That saves minutes and does not prevent the harm, and where a limit kills, the kernel usually ends such a job first.",
             },
             {
               hue: "green",
               title: "A place always ends",
-              text: "At its time limit the wrapper stops the process tree of its command, `TERM` then `KILL`. Its place is free 30 seconds after the limit even if something survives.",
+              text: "At its time limit, or when it runs away, the wrapper stops the process tree of its command, `TERM` then `KILL`. Its place is free 30 seconds after the limit even if something survives.",
             },
           ],
         },
@@ -219,7 +219,7 @@ export const architecture: Doc = {
               items: [
                 {
                   term: "What is kept",
-                  text: "One row for each job that ended (passed, failed, time limit, stopped), and one for each command not run because a pass answered it. Rows older than 7 days are deleted by the next insert. `menisk history` reads them.",
+                  text: "One row for each job that ended (passed, failed, time limit, runaway, stopped), and one for each command not run because a pass answered it. Rows older than 7 days are deleted by the next insert. `menisk history` reads them.",
                 },
                 {
                   term: "Never in the way",
@@ -285,7 +285,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Containers",
-                  text: "The smallest `memory.max` or `memory.high` and the smallest `cpu.max` of the cgroup of the process and of every one above it. Without cgroup v2 they are unknown, so the machine says so (`NoAnswer`) rather than take its host’s memory for its own.",
+                  text: "The smallest `memory.max` or `memory.high` and the smallest `cpu.max` of the cgroup of the process and of every one above it. The ceiling that the guard against a runaway reads (`ceiling`) counts the RAM and `memory.max` only. Without cgroup v2 they are unknown, so the machine says so (`Unsupported`) rather than take its host’s memory for its own.",
                 },
                 {
                   term: "Pressure",

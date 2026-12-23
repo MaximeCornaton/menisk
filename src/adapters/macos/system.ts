@@ -12,6 +12,8 @@ const BYTES_PER_GB = 1024 ** 3;
 const pids = () => Array.from(allPids());
 const born = (pid: number) => startOf(pid)?.toString();
 
+const ram = () => totalmem() / BYTES_PER_GB;
+
 export const macos: System = {
   pids,
   parentOf,
@@ -23,8 +25,9 @@ export const macos: System = {
   hardware() {
     const cores = sysctlNumber("hw.physicalcpu");
     if (!cores) throw new NoAnswer("macOS does not tell its number of cores");
-    return { memory: totalmem() / BYTES_PER_GB, cores };
+    return { memory: ram(), cores };
   },
+  ceiling: ram,
   pressure() {
     const level = sysctlNumber("kern.memorystatus_vm_pressure_level");
     const pressure = PRESSURE_LEVEL[level ?? 0];

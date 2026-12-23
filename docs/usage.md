@@ -96,6 +96,17 @@ When you need to, `menisk run` takes these options:
 | `--allow-refused` | Runs a command that one of your rules refuses with `unless-allowed`. |
 | `--fresh`         | Runs a check again, even when it has passed on the same files.       |
 
+The exit code of `menisk run` is the one of its command. When Menisk ends the command or does not run it, it is the one a shell gives:
+
+| Code | Why                                                                                                                                                                                                                                                       |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | It passed, or a pass on the same files answered it.                                                                                                                                                                                                       |
+| 1    | Nobody saw it end, it was not started because the queue stayed busy (it was stopped), or Menisk crashed.                                                                                                                                                  |
+| 2    | Refused by a rule of yours or a general one, an error in its arguments or in `rules.json`, or a machine or a database that did not answer.                                                                                                                |
+| 124  | Its time limit passed.                                                                                                                                                                                                                                    |
+| 137  | It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr. A run beside the queue is not guarded either, and its line on stderr says it runs beside the queue. |
+| 143  | Menisk was asked to stop (a signal to `menisk run`).                                                                                                                                                                                                      |
+
 ### See what runs
 
 `menisk status --live` opens a live screen. It reads the queue again every second, by session: for each one, what it did lately (done), what runs for it (now) and what waits for it (next). `menisk status` alone prints once, the lanes, and ends.
@@ -253,7 +264,8 @@ fetches `install.sh` of that release over https and runs it with `/bin/sh`, whic
 download, the sha256 check, the placement in `~/.local/bin` and `menisk install` are done by that script and by
 nothing else, so an update has the guarantees of the first install. A file that does not start with `#!/bin/sh` and
 end with the last line of the installer is not run. When the installer fails (a download, a checksum), the installed
-program is untouched and the exit code is 1; when the release cannot be reached or read, nothing runs and it is 2.
+program is untouched; when the release cannot be reached or read, nothing runs. In both cases the exit code is 2, as for a
+program the installer did not place.
 `menisk update` only updates the program that the installer placed, `~/.local/bin/menisk` (a link to it counts): any
 other copy, such as one a package manager put elsewhere, is refused with one line, and is updated the way it was
 installed. Running the install line again does the same, also when `menisk` is not working any more. Behind a
