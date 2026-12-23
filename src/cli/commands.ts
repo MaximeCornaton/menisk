@@ -8,17 +8,17 @@ import type { Report } from "./terminal/blocks.ts";
 /** A command, once the table of its protocol has made its `Exit` of the ending it gave. */
 export type Command = (args: string[]) => Promise<Exit>;
 
-/** The names a converter knows. */
-type NamesOf<Converter> = Converter extends Exits<infer Name> ? Name : never;
-/** What loads a command that ends in the protocol of `Converter`: a name of its table, or a status passed through. */
-type Loader<Converter extends Escapes> = () => Promise<
-  (args: string[]) => Ending<NamesOf<Converter>> | Promise<Ending<NamesOf<Converter>>>
+/** What loads a command that ends with a name of a table, or with the status of a program it ran. */
+type Loader<Name extends string> = () => Promise<
+  (args: string[]) => Ending<Name> | Promise<Ending<Name>>
 >;
+/** The names of the table a converter reads. */
+type NamesOf<Converter> = Converter extends Exits<infer Name> ? Name : never;
 /** The protocols a command can speak, each with the loader it takes: its table is read from `Exit[protocol]`. */
 type Loaders = {
-  run: Loader<typeof Exit.run>;
-  guard: Loader<typeof Exit.guard>;
-  hook: Loader<typeof Exit.hook>;
+  run: Loader<NamesOf<typeof Exit.run>>;
+  guard: Loader<NamesOf<typeof Exit.guard>>;
+  hook: Loader<NamesOf<typeof Exit.hook>>;
 };
 type Protocol = keyof Loaders;
 
@@ -33,10 +33,7 @@ class Entry {
     readonly escapes: Escapes,
   ) {}
 
-  private static close<Name extends string>(
-    exits: Exits<Name>,
-    load: () => Promise<(args: string[]) => Ending<Name> | Promise<Ending<Name>>>,
-  ): Entry {
+  private static close<Name extends string>(exits: Exits<Name>, load: Loader<Name>): Entry {
     return new Entry(async () => {
       const run = await load();
       return async (args) => exits.exit(await run(args));
