@@ -265,7 +265,7 @@ export const architecture: Doc = {
         },
         {
           kind: "text",
-          text: "Tout ce que le programme demande au système est le port `System` de `src/domain/system.ts` : pour chaque pid son parent, son démarrage, son programme et sa mémoire ; pour la machine sa mémoire, ses cœurs physiques et sa pression mémoire ; pour un run, de garder la machine éveillée. `adapters/system.ts` est le seul endroit qui choisit.",
+          text: "Tout ce que le programme demande au système est le port `System` de `src/domain/system.ts` : pour chaque pid son parent, son démarrage, son programme, son dossier de travail et sa mémoire ; pour la machine sa mémoire, ses cœurs physiques et sa pression mémoire ; pour un run, de garder la machine éveillée. `adapters/system.ts` est le seul endroit qui choisit.",
         },
         {
           kind: "details",

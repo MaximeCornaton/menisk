@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { linuxAt } from "../../src/adapters/linux/system.ts";
@@ -137,4 +137,23 @@ test("without cgroup v2 the limits are unknown: neither memory nor pressure is g
   rmSync(join(root, "sys"), { recursive: true });
   expect(() => system.hardware()).toThrow(Unsupported);
   expect(() => system.pressure()).toThrow(Unsupported);
+});
+
+// /proc/<pid>/exe and /proc/<pid>/cwd are links: the kernel adds " (deleted)" to the target of one that was removed.
+const PID = 4242;
+const linkAt = (name: string, target: string) => {
+  mkdirSync(join(root, "proc", String(PID)), { recursive: true });
+  symlinkSync(target, join(root, "proc", String(PID), name));
+};
+
+test("the folder of a process is its link, with the same rule for a removed one as its program", () => {
+  linkAt("cwd", "/work/here (deleted)");
+  linkAt("exe", "/bin/tool (deleted)");
+  const system = linuxAt(root);
+  expect(system.cwdOf(PID)).toBe("/work/here");
+  expect(system.pathOf(PID)).toBe("/bin/tool");
+});
+
+test("the folder of a process that is gone, or that is not readable, is not told", () => {
+  expect(linuxAt(root).cwdOf(PID)).toBeUndefined();
 });

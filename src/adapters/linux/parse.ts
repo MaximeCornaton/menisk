@@ -25,6 +25,13 @@ export function parseStat(text: string): Stat | undefined {
   return { state, parent: Number(parent), group: Number(group), session: Number(session), start };
 }
 
+/** What `readlink` says of a file that was replaced or removed while it is in use is `<path> (deleted)`: it is still that path. */
+export function withoutDeleted(link: string): string {
+  return link.replace(DELETED_SUFFIX, "");
+}
+
+const DELETED_SUFFIX = / \(deleted\)$/;
+
 /** A zombie (Z) has ended and only waits for its parent to read its exit code; X is gone. */
 export function hasEnded({ state }: Stat): boolean {
   return state === "Z" || state === "X" || state === "x";

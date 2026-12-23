@@ -3,7 +3,7 @@ import type { System } from "../../domain/system.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
 import { holdAwake, startHolder } from "./holder.ts";
-import { allPids, footprintOf, parentOf, pathOf, startOf } from "./libproc.ts";
+import { allPids, folderOf, footprintOf, parentOf, pathOf, startOf } from "./libproc.ts";
 import { placeOf } from "./session.ts";
 import { PRESSURE_LEVEL, sysctlNumber } from "./sysctl.ts";
 
@@ -17,6 +17,7 @@ export const macos: System = {
   parentOf,
   startOf: born,
   pathOf,
+  cwdOf: folderOf,
   memoryOf: footprintOf,
   keepAwake: (pid) => startHolder(...holdAwake(pid)),
   containers: posixContainers({ pids, startOf: born, memoryOf: footprintOf, placeOf }),
