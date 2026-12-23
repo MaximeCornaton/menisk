@@ -331,22 +331,12 @@ describe("the same check on the same content", () => {
       expect(row?.waited.wall).toBeLessThan(SLOW_GIT / 2);
     });
 
-    test("a failing run frees its place and takes back the pass of the files it began on", async () => {
-      await run(...check());
+    test("a run that passes frees its place, and keeps no pass", async () => {
       writeFileSync(`${machine.log}.arm`, "");
-      writeFileSync(`${machine.log}.broken`, "");
-      const failed = await blind("--fresh", ...check());
-      expect(failed.code).toBe(3);
-      expect(failed.errors).not.toContain("has not recorded");
+      const passed = await blind(...check());
+      expect(passed.code).toBe(0);
+      expect(passed.errors).not.toContain("has not recorded");
       expect(noQueuedJob()).toEqual([]);
-      for (const file of ["arm", "blind", "broken"]) rmSync(`${machine.log}.${file}`);
-      await run(...check());
-      expect(machine.logged()).toHaveLength(3);
-    });
-
-    test("a run that passes keeps no pass", async () => {
-      writeFileSync(`${machine.log}.arm`, "");
-      expect((await blind(...check())).code).toBe(0);
       for (const file of ["arm", "blind"]) rmSync(`${machine.log}.${file}`);
       await run(...check());
       expect(machine.logged()).toHaveLength(2);

@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- A kept pass is checked against the files again before it is answered, on arrival and after a wait alike. A check that waited for the same check and whose files were edited meanwhile no longer gets a pass for files that never ran: it arrives again with its new files, and runs. A pass taken back meanwhile is not answered either. A check where git answers nothing now runs (before, `menisk run` ended with an error and the command did not run), and one where git answers nothing at its end still frees its place and forgets its pass (before, the place stayed and a failing `--fresh` run kept a stale pass). It applies to runs started by this version: a run of v0.7.0 still waiting after `menisk update` keeps answering from the files it arrived with until it ends.
+- A kept pass is checked against the files again before it is answered, on arrival and after a wait alike. A check that waited for the same check and whose files were edited meanwhile no longer gets a pass for files that never ran: it arrives again with its new files, and runs. A pass taken back meanwhile is not answered either. A check where git answers nothing now runs (before, `menisk run` ended with an error and the command did not run), and a run that passes while git answers nothing at its end still frees its place and keeps no pass (before, its place stayed until a sweep freed it, and what it showed of its memory was lost). It applies to runs started by this version: a run of v0.7.0 still waiting after `menisk update` keeps answering from the files it arrived with until it ends.
 
 ## v0.7.0
 
