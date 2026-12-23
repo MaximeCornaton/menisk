@@ -7,7 +7,14 @@ const files = readdirSync(SRC, { recursive: true, encoding: "utf8" })
   .filter((name) => name.endsWith(".ts"))
   .map((name) => ({ name, source: readFileSync(join(SRC, name), "utf8") }));
 
-const PATHS = new Map(files.map(({ name, source }) => [name, source]));
+const SOURCES = new Map(files.map(({ name, source }) => [name, source]));
+
+/** The text of a file of `src`. A name that is not one is a mistake of the test, never an empty file. */
+function sourceOf(name: string): string {
+  const source = SOURCES.get(name);
+  if (source === undefined) throw new Error(`${name} is not a file of src`);
+  return source;
+}
 
 /** One import, export-from or dynamic import of a file, as the one reader of specifiers tells it. */
 interface Import {
@@ -33,14 +40,23 @@ const IMPORT_FORMS = [
   { form: "dynamic", pattern: /\b(import)()\s*\(\s*(["'])([^"']+)\3/g },
 ] as const;
 
-/** A source without its comments: a commented-out import, an honest case, neither counts nor hides one. */
-const withoutComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+/** A string literal (double, single or backtick, with its escapes), or else a comment: the first thing met decides. */
+const STRING_OR_COMMENT =
+  /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
 
-/** Every import of a file of `src`, in every form. The one reader of specifiers of this file. */
-function importsOf(name: string): Import[] {
-  const source = withoutComments(PATHS.get(name) ?? "");
+/**
+ * A source without its comments: a commented-out import, an honest case, neither counts nor hides one. A string is
+ * kept whole, so `"dir/*"` and `"https://x"` open no comment. Forms it still does not read, as honest limits: a regex
+ * literal that holds a quote or `//`, and a backtick inside the `${}` of a template.
+ */
+const withoutComments = (source: string) =>
+  source.replace(STRING_OR_COMMENT, (_, text: string | undefined) => text ?? "");
+
+/** Every import of a source in every form, `name` being its file of `src`. Pure: the one reader of specifiers. */
+function importsIn(name: string, source: string): Import[] {
+  const code = withoutComments(source);
   return IMPORT_FORMS.flatMap(({ form, pattern }) =>
-    [...source.matchAll(pattern)].map(
+    [...code.matchAll(pattern)].map(
       ([, keyword, clause = "", , specifier = ""]): Import => ({
         specifier,
         path: specifier.startsWith(".") ? normalize(join(dirname(name), specifier)) : undefined,
@@ -52,6 +68,16 @@ function importsOf(name: string): Import[] {
   );
 }
 
+/** The imports of every file of `src`, read once when the file loads. */
+const IMPORTS = new Map(files.map(({ name, source }) => [name, importsIn(name, source)]));
+
+/** Every import of a file of `src`. */
+function importsOf(name: string): Import[] {
+  const imports = IMPORTS.get(name);
+  if (imports === undefined) throw new Error(`${name} is not a file of src`);
+  return imports;
+}
+
 /** What each layer may import, besides itself. The domain holds the rules and touches nothing. */
 const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
   domain: { layers: [], runtime: false },
@@ -59,6 +85,50 @@ const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
   app: { layers: ["domain", "adapters"], runtime: false },
   cli: { layers: ["domain", "adapters", "app"], runtime: true },
 };
+
+describe("the reader of imports", () => {
+  const specifiersOf = (source: string) =>
+    importsIn("cli/fixture.ts", source).map(({ specifier }) => specifier);
+
+  test("a commented-out import, by line or by block, does not count", () => {
+    expect(specifiersOf('// import "./a.ts";\nimport "./b.ts";')).toEqual(["./b.ts"]);
+    expect(specifiersOf('/*\nimport "./a.ts";\n*/\nimport "./b.ts";')).toEqual(["./b.ts"]);
+  });
+
+  test("an import after a block comment counts", () => {
+    expect(specifiersOf('/* a note */\nimport { a } from "./a.ts";')).toEqual(["./a.ts"]);
+  });
+
+  test("a block comment hides no import that follows it", () => {
+    const hidden = '/*\nimport type\n*/\nimport { P } from "../domain/exits.ts";';
+    expect(importsIn("cli/fixture.ts", hidden).map(({ clause }) => clause)).toEqual(["{ P }"]);
+  });
+
+  test("a string holding the start of a comment opens none", () => {
+    expect(specifiersOf('const a = "dir/*";\nimport "./a.ts";\nconst b = "*/";')).toEqual([
+      "./a.ts",
+    ]);
+    expect(specifiersOf('const url = "https://x.test"; await import("./a.ts");')).toEqual([
+      "./a.ts",
+    ]);
+    expect(specifiersOf("const a = `dir/*`; await import('./a.ts'); // import './b.ts'")).toEqual([
+      "./a.ts",
+    ]);
+  });
+
+  test("an escaped quote does not end a string", () => {
+    expect(specifiersOf('const a = "say \\" // not a comment"; await import("./a.ts");')).toEqual([
+      "./a.ts",
+    ]);
+  });
+
+  test("a relative specifier names its file of src, and a name that is not one is refused", () => {
+    expect(importsIn("cli/fixture.ts", 'import "../domain/exits.ts";')[0]?.path).toBe(
+      "domain/exits.ts",
+    );
+    expect(() => importsOf("cli/nothing.ts")).toThrow("is not a file of src");
+  });
+});
 
 describe("architecture", () => {
   test.each(files)("$name imports only the layers below it", ({ name }) => {
@@ -183,10 +253,10 @@ describe("architecture", () => {
   // A hook loads the clock for the limits it shares and never reads it: the read of the awake clock is made by the
   // first `now`, and the C library of Linux is bound by it too.
   test("loading the clock reads nothing and opens no library", () => {
-    const source = PATHS.get("adapters/clock.ts") ?? "";
+    const source = sourceOf("adapters/clock.ts");
     expect(source).not.toMatch(/dlopen|node:fs|Bun\.file|spawn/);
     expect(source.match(/^(?:export )?const \w+ = .*\.now\(/m)?.[0]).toBeUndefined();
-    const linux = PATHS.get("adapters/linux/awake.ts") ?? "";
+    const linux = sourceOf("adapters/linux/awake.ts");
     expect(linux.match(/^\S[^\n]*\bdlopen\(/m)?.[0]).toBeUndefined();
   });
 
@@ -300,10 +370,8 @@ describe("architecture", () => {
   // The program ends in one module, `cli/end-with.ts`, which takes an `Exit` and gives its status to the system. The
   // places that end it or set its status are refused by Biome (biome/no-loose-process.grit and no-exit-place.grit, over
   // src); this test adds a `process` imported (`node:process`). What the rules catch and what they do not try to stop
-  // is written once: the threat model in the header of tests/exit-rules.test.ts. The statuses nobody writes are the
-  // guard's own SIGKILL of its group (137, adapters/posix/guard.ts and sessions.ts), an uncaught rejection (1), a
-  // signal to a process with no handler (128 + n). A screen never exits the process: how it was left is a fact that
-  // `main.ts` acts on.
+  // (the statuses nobody writes among it) is written once: the threat model in the header of tests/exit-rules.test.ts.
+  // A screen never exits the process: how it was left is a fact that `main.ts` acts on.
   test.each(files)("$name imports no process module, unless it is cli/end-with.ts", ({ name }) => {
     if (name === "cli/end-with.ts") return;
     expect(
@@ -315,7 +383,7 @@ describe("architecture", () => {
 
   // The end module gives the system only the status of an `Exit`: its two exit places, to their end.
   test("cli/end-with.ts gives the system the status of an Exit and nothing else", () => {
-    const source = PATHS.get("cli/end-with.ts") ?? "";
+    const source = sourceOf("cli/end-with.ts");
     expect(source.match(/\bprocess\.(?:exit(?:Code)?|reallyExit|abort)\b[^;]*/g)).toEqual([
       "process.exit(exit.status)",
       "process.exitCode = exit.status",
@@ -409,7 +477,7 @@ describe("architecture", () => {
   // What a job holds is one rule, `heldBy`: the members of a container, the memory and the stop of a command at a
   // terminal and the stop of a command left behind all ask it.
   test("every read of what a job holds goes through heldBy, and no tree is walked on the side", () => {
-    const text = (name: string) => PATHS.get(name) ?? "";
+    const text = sourceOf;
     expect(text("adapters/posix/sessions.ts")).toMatch(/heldBy\(/);
     expect(text("adapters/processes.ts").match(/\bheldBy\(/g)).toHaveLength(2);
     expect(files.filter(({ source }) => /\bdescendantsOf\b/.test(source))).toEqual([]);
@@ -418,7 +486,7 @@ describe("architecture", () => {
   // What ends a job is one stop, `climb`: TERM, a look every `LOOK_EVERY` ms, KILL. Only it waits; each kind of
   // job only says how it is looked at and signalled. No other timer may be used to wait in a stop.
   test("every stop goes through the one ladder", () => {
-    const text = (name: string) => PATHS.get(name) ?? "";
+    const text = sourceOf;
     const TIMER = /\b(?:Bun\.sleep|setTimeout|setInterval|within)\(/;
     // Every file that waits on a timer, by name: a stop cannot be written with one of them anywhere else.
     const timers = files.filter(({ source }) => TIMER.test(source)).map(({ name }) => name);
