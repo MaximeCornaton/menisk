@@ -17,8 +17,8 @@ test("the codes are the ones a shell gives, each once", () => {
 });
 
 // The files where the program ends: `menisk run` and its end, the update, the other commands, the status, the live
-// screen, the hook and the guard. This checks one thing: none writes a number in the place of a code, as a literal in
-// a return, a `code:`, an exit or an `exitCode =`. It does not see a named constant, a conditional between numbers,
+// screen, the hook and the guard. This checks one thing: no line of these files returns, sets a `code:`, exits or sets
+// `exitCode =` with a digit literal, in any function, exit or not. It does not see a named constant, a conditional between numbers,
 // a `let`, or a number imported. The unit of exit outcomes (MENISK-EXIT-OUTCOMES-DESIGN.md) replaces it with a type.
 const ENDS = [
   "src/app/run-job.ts",

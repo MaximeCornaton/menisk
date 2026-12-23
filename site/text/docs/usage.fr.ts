@@ -285,7 +285,7 @@ export const usage: Doc = {
             { term: "`124`", text: "Sa limite de temps est passée." },
             {
               term: "`137`",
-              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, l’exécution n’est pas gardée, et le dit sur stderr. Une exécution à côté de la file ne garde que son pic.",
+              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, l’exécution n’est pas gardée, et le dit sur stderr. Une exécution à côté de la file n’est pas gardée non plus, et sa ligne sur stderr le dit.",
             },
             {
               term: "`143`",

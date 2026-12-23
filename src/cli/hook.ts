@@ -13,14 +13,17 @@ export const HOOK_HELP: HelpEntry = {
 };
 
 /**
- * The exit codes of the hook are those of the protocol of the agents, not those of `menisk run`. An answer, a refusal
- * included, is said on stdout with a 0. A failure of Menisk is said on stderr with a 1, which the `|| exit 0` of the
+ * The exit codes of the hook are those of the protocol of the agents, not those of `menisk run`. A refusal is said on
+ * stdout with a 0. A failure of Menisk is said on stderr with a 1, which the `|| exit 0` of the
  * stored line turns into a pass for every agent: work never stops because Menisk is broken.
  */
 export const HOOK_EXIT_CODES = {
-  /** Nothing to say: a command under the queue, one that is not for it, one the system cannot weigh. */
+  /**
+   * Nothing to say: a command under the queue, one that is not for it, one the system cannot weigh, or
+   * one no rule refuses.
+   */
   nothingToSay: 0,
-  /** An answer on stdout, a refusal included. */
+  /** A refusal, said on stdout. */
   answered: 0,
   /** A failure of Menisk. */
   nonBlockingError: 1,
