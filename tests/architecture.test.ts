@@ -1,20 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
+import { readSourceTree } from "./source-tree.ts";
 
 const SRC = join(import.meta.dir, "..", "src");
-const files = readdirSync(SRC, { recursive: true, encoding: "utf8" })
-  .filter((name) => name.endsWith(".ts"))
-  .map((name) => ({ name, source: readFileSync(join(SRC, name), "utf8") }));
-
-const SOURCES = new Map(files.map(({ name, source }) => [name, source]));
-
-/** The text of a file of `src`. A name that is not one is a mistake of the test, never an empty file. */
-function sourceOf(name: string): string {
-  const source = SOURCES.get(name);
-  if (source === undefined) throw new Error(`${name} is not a file of src`);
-  return source;
-}
+const { files, sourceOf, derive } = readSourceTree(SRC, "src", (name) => name.endsWith(".ts"));
 
 /** One import, export-from or dynamic import of a file, as the one reader of specifiers tells it. */
 interface Import {
@@ -42,12 +32,12 @@ const IMPORT_FORMS = [
 
 /** A string literal (double, single or backtick, with its escapes), or else a comment: the first thing met decides. */
 const STRING_OR_COMMENT =
-  /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
+  /("(?:[^"\\\n]|\\[\s\S])*"|'(?:[^'\\\n]|\\[\s\S])*'|`(?:[^`\\]|\\[\s\S])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g;
 
 /**
  * A source without its comments: a commented-out import, an honest case, neither counts nor hides one. A string is
  * kept whole, so `"dir/*"` and `"https://x"` open no comment. Forms it still does not read, as honest limits: a regex
- * literal that holds a quote or `//`, and a backtick inside the `${}` of a template.
+ * literal that holds `/*`, a quote or `//`, and a backtick inside the `${}` of a template.
  */
 const withoutComments = (source: string) =>
   source.replace(STRING_OR_COMMENT, (_, text: string | undefined) => text ?? "");
@@ -68,15 +58,8 @@ function importsIn(name: string, source: string): Import[] {
   );
 }
 
-/** The imports of every file of `src`, read once when the file loads. */
-const IMPORTS = new Map(files.map(({ name, source }) => [name, importsIn(name, source)]));
-
-/** Every import of a file of `src`. */
-function importsOf(name: string): Import[] {
-  const imports = IMPORTS.get(name);
-  if (imports === undefined) throw new Error(`${name} is not a file of src`);
-  return imports;
-}
+/** Every import of a file of `src`, read once when the file loads. */
+const importsOf = derive(({ name, source }) => importsIn(name, source));
 
 /** What each layer may import, besides itself. The domain holds the rules and touches nothing. */
 const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
@@ -93,6 +76,10 @@ describe("the reader of imports", () => {
   test("a commented-out import, by line or by block, does not count", () => {
     expect(specifiersOf('// import "./a.ts";\nimport "./b.ts";')).toEqual(["./b.ts"]);
     expect(specifiersOf('/*\nimport "./a.ts";\n*/\nimport "./b.ts";')).toEqual(["./b.ts"]);
+  });
+
+  test("a line comment hides the import it holds and no more", () => {
+    expect(specifiersOf('// await import("./a.ts");\nimport "./b.ts";')).toEqual(["./b.ts"]);
   });
 
   test("an import after a block comment counts", () => {
@@ -120,6 +107,13 @@ describe("the reader of imports", () => {
     expect(specifiersOf('const a = "say \\" // not a comment"; await import("./a.ts");')).toEqual([
       "./a.ts",
     ]);
+  });
+
+  test("a backslash before a newline stays inside its string, whatever the quote", () => {
+    for (const quote of ['"', "'", "`"])
+      expect(
+        specifiersOf(`const a = ${quote}one \\\n// two${quote}; await import("./a.ts");`),
+      ).toEqual(["./a.ts"]);
   });
 
   test("a relative specifier names its file of src, and a name that is not one is refused", () => {
@@ -298,7 +292,7 @@ describe("architecture", () => {
 
   // A path that is not written in the code is a file the guard cannot follow: every `import(` is one `importsOf` reads.
   test.each(files)("$name writes the path of every dynamic import", ({ name, source }) => {
-    expect((source.match(/\bimport\(/g) ?? []).length).toBe(
+    expect((withoutComments(source).match(/\bimport\(/g) ?? []).length).toBe(
       importsOf(name).filter(({ form }) => form === "dynamic").length,
     );
   });
@@ -477,30 +471,28 @@ describe("architecture", () => {
   // What a job holds is one rule, `heldBy`: the members of a container, the memory and the stop of a command at a
   // terminal and the stop of a command left behind all ask it.
   test("every read of what a job holds goes through heldBy, and no tree is walked on the side", () => {
-    const text = sourceOf;
-    expect(text("adapters/posix/sessions.ts")).toMatch(/heldBy\(/);
-    expect(text("adapters/processes.ts").match(/\bheldBy\(/g)).toHaveLength(2);
+    expect(sourceOf("adapters/posix/sessions.ts")).toMatch(/heldBy\(/);
+    expect(sourceOf("adapters/processes.ts").match(/\bheldBy\(/g)).toHaveLength(2);
     expect(files.filter(({ source }) => /\bdescendantsOf\b/.test(source))).toEqual([]);
   });
 
   // What ends a job is one stop, `climb`: TERM, a look every `LOOK_EVERY` ms, KILL. Only it waits; each kind of
   // job only says how it is looked at and signalled. No other timer may be used to wait in a stop.
   test("every stop goes through the one ladder", () => {
-    const text = sourceOf;
     const TIMER = /\b(?:Bun\.sleep|setTimeout|setInterval|within)\(/;
     // Every file that waits on a timer, by name: a stop cannot be written with one of them anywhere else.
     const timers = files.filter(({ source }) => TIMER.test(source)).map(({ name }) => name);
     expect(timers.sort()).toEqual(Object.keys(WAITS).sort());
     // Of those, the one that starts a guard may only wait for its answer, never between two looks.
     expect(
-      text("adapters/posix/start.ts").match(/\b(?:Bun\.sleep|setTimeout|setInterval)\(/)?.[0],
+      sourceOf("adapters/posix/start.ts").match(/\b(?:Bun\.sleep|setTimeout|setInterval)\(/)?.[0],
     ).toBeUndefined();
     for (const name of ["adapters/posix/start.ts", "adapters/posix/guard.ts"]) {
-      expect(text(name)).toMatch(/\bclimb\(/);
+      expect(sourceOf(name)).toMatch(/\bclimb\(/);
     }
-    expect(text("adapters/processes.ts").match(/\bclimb\(/g)).toHaveLength(1);
+    expect(sourceOf("adapters/processes.ts").match(/\bclimb\(/g)).toHaveLength(1);
     // The sweep's stop and the one of a command at a terminal are the same function.
-    const sweep = text("adapters/processes.ts").match(
+    const sweep = sourceOf("adapters/processes.ts").match(
       /export async function stopTree[\s\S]*?\n}\n/,
     )?.[0];
     expect(sweep).toMatch(/\bstopHeld\(/);
@@ -535,7 +527,7 @@ describe("architecture", () => {
 
   // What an agent reads is written by the wrapper, through forAgent: the guard tells it the facts over the socket.
   test("the guard writes nothing on a stream", () => {
-    const source = files.find(({ name }) => name === "adapters/posix/guard.ts")?.source ?? "";
+    const source = sourceOf("adapters/posix/guard.ts");
     expect(source.match(/console\.|process\.std(?:out|err)|writeSync\(/)?.[0]).toBeUndefined();
   });
 
@@ -566,7 +558,7 @@ describe("architecture", () => {
   // `menisk run` joins its container before it starts anything, `git` included: where the job must be
   // joined first (Windows, later), a process started before is outside of it.
   test("menisk run enters its container before it starts a process", () => {
-    const source = files.find(({ name }) => name === "app/run-job.ts")?.source ?? "";
+    const source = sourceOf("app/run-job.ts");
     const entered = source.indexOf("enterContainers()");
     expect(entered).toBeGreaterThan(0);
     for (const spawning of ["knownCommand(", "readContent(", "contentOf(", "Bun.spawn"]) {
