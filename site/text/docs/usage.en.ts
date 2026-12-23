@@ -229,12 +229,12 @@ export const usage: Doc = {
           blocks: [
             {
               kind: "text",
-              text: "What the queue keeps of a command, and shows in `menisk status` and `menisk history`, hides what looks like a secret: the value of a variable whose name is in capitals or says a secret (`TOKEN=...`, `MyToken=...`, `api_key=...`, in any case, also behind `env` and inside a shell line), of every variable an `env` line Menisk can read gives a command, of a long option whose name says a secret (`--token`, `--password`, `--api-key`, `--secret`, `--auth...`), of an `Authorization:` header, and the user and password of an address. Each is replaced by `#` and 12 digits that tell equal values apart and give nothing back, an HMAC-SHA-256 keyed by `~/.menisk/digest.key`.",
+              text: "What the queue keeps of a command, and shows in `menisk status` and `menisk history`, hides what looks like a secret: the value of a variable whose name is in capitals or says a secret (`TOKEN=...`, `MyToken=...`, `api_key=...`, in any case, `author` not being one, also behind `env` and inside a shell line), of every variable an `env` line Menisk can read gives a command, of a long option whose name says a secret (`--token`, `--password`, `--api-key`, `--secret`, `--auth...`), of a header whose name says a secret (`Authorization:`, `X-Api-Key:`, `Private-Token:`), written with a capital, or in lowercase with a hyphen and a space, and the user and password of an address. Each is replaced by `#` and 12 digits that tell equal values apart and give nothing back, an HMAC-SHA-256 keyed by `~/.menisk/digest.key`.",
             },
             {
               kind: "callout",
               tone: "warning",
-              text: "Everything else stays in clear: a bare argument, a short option such as `-p`, a secret whose name does not say so, a header other than `Authorization:`, and the rest of a value that holds a space, when it is one word with its option or variable, or stands in a shell line. Give a secret to a command in a variable or an option whose name says what it is.",
+              text: "Everything else stays in clear: a bare argument, a short option such as `-p`, a secret whose name does not say so, a header written like a word with a colon (`x-api-key:...` without the space, `apikey: ...`), and the rest of a value that holds a space, when it is one word with its option or variable, or stands in a shell line. Give a secret to a command in a variable or an option whose name says what it is.",
             },
           ],
         },

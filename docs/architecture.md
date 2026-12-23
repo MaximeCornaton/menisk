@@ -83,7 +83,7 @@ A command goes through six steps. The rest of this section is the detail of each
   kept as it is. `hideLine` in `src/domain/redaction.ts` takes the `NormalLine` and hides, in its `raw` words, its
   `words` and its `assignments`: every variable a wrapper gave the command (found by the line, so one inside the word of
   `env -S` is hidden too), the value of a `NAME=` in capitals or whose name says a secret, of a long option whose name says
-  one, of an `Authorization:` header, and the user and password of an address, in a word and in a shell line
+  one, of a header whose name says one (told from a word with a colon by how HTTP writes a name), and the user and password of an address, in a word and in a shell line
   (`sh -c '...'`). The key of a job (`taskOf`) and the line the history and the status show (`displayOf`) are both made of
   what it returns, never of the raw words, so neither decides alone what is a secret. They are the branded types `Task`
   and `ShownLine` (`src/domain/task.ts`), the only ones `QueueStore.add`, `saveRun` and `remember` accept. Each shape of

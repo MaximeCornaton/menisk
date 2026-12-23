@@ -242,12 +242,12 @@ export const usage: Doc = {
           blocks: [
             {
               kind: "text",
-              text: "Ce que la file garde d’une commande, et montre dans `menisk status` et `menisk history`, cache ce qui ressemble à un secret : la valeur d’une variable dont le nom est en majuscules ou dit un secret (`TOKEN=...`, `MyToken=...`, `api_key=...`, quelle que soit la casse, aussi derrière `env` et dans une ligne de shell), de toute variable qu’une ligne `env` lisible par Menisk donne à une commande, d’une option longue dont le nom dit un secret (`--token`, `--password`, `--api-key`, `--secret`, `--auth...`), d’un en-tête `Authorization:`, et l’utilisateur et le mot de passe d’une adresse. Chacune est remplacée par `#` et 12 chiffres qui distinguent les valeurs égales et ne rendent rien, un HMAC-SHA-256 dont la clé est `~/.menisk/digest.key`.",
+              text: "Ce que la file garde d’une commande, et montre dans `menisk status` et `menisk history`, cache ce qui ressemble à un secret : la valeur d’une variable dont le nom est en majuscules ou dit un secret (`TOKEN=...`, `MyToken=...`, `api_key=...`, quelle que soit la casse, `author` n’en étant pas un, aussi derrière `env` et dans une ligne de shell), de toute variable qu’une ligne `env` lisible par Menisk donne à une commande, d’une option longue dont le nom dit un secret (`--token`, `--password`, `--api-key`, `--secret`, `--auth...`), d’un en-tête dont le nom dit un secret (`Authorization:`, `X-Api-Key:`, `Private-Token:`), écrit avec une majuscule, ou en minuscules avec un tiret et un espace, et l’utilisateur et le mot de passe d’une adresse. Chacune est remplacée par `#` et 12 chiffres qui distinguent les valeurs égales et ne rendent rien, un HMAC-SHA-256 dont la clé est `~/.menisk/digest.key`.",
             },
             {
               kind: "callout",
               tone: "warning",
-              text: "Tout le reste reste en clair : un argument nu, une option courte comme `-p`, un secret dont le nom ne le dit pas, un en-tête autre que `Authorization:`, et la suite d’une valeur qui contient un espace, quand elle forme un seul mot avec son option ou sa variable, ou se trouve dans une ligne de shell. Donnez un secret à une commande dans une variable ou une option dont le nom dit ce que c’est.",
+              text: "Tout le reste reste en clair : un argument nu, une option courte comme `-p`, un secret dont le nom ne le dit pas, un en-tête écrit comme un mot avec deux-points (`x-api-key:...` sans l’espace, `apikey: ...`), et la suite d’une valeur qui contient un espace, quand elle forme un seul mot avec son option ou sa variable, ou se trouve dans une ligne de shell. Donnez un secret à une commande dans une variable ou une option dont le nom dit ce que c’est.",
             },
           ],
         },

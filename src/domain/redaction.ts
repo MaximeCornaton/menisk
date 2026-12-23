@@ -1,6 +1,7 @@
 import type { NormalLine } from "./command-line.ts";
 import type { Digest } from "./digest.ts";
 import { GIVES } from "./words.ts";
+import { XARGS_TARGETS } from "./wrappers.ts";
 
 /** The brand of a `HiddenLine`: only `hideLine` holds this key. */
 const HIDDEN: unique symbol = Symbol("hidden");
@@ -21,19 +22,31 @@ const MARK = "#";
 
 /** What a name says when it is of a value that must not be read: `token`, `MyPassword`, `--api-key`, `--auth-header`. */
 const SAYS_SECRET =
-  "token|secret|passw(?:or)?d|passphrase|pwd|(?:api|private|access)[-_]?key|auth|credential";
+  "token|secret|passw(?:or)?d|passphrase|pwd|(?:api|private|access)[-_]?key|auth(?!or(?!i[sz]))|credential";
 /**
  * A name made of these characters that says a secret, in any case. Read ahead once, then taken whole: a long word is
  * not tried again and again.
  */
 const secretName = (characters: string) =>
   `(?i:(?=${characters}*(?:${SAYS_SECRET}))${characters}+)`;
+/** A name of an option or of a header that says a secret. */
+const DASHED_NAME = secretName(String.raw`[\w-]`);
 /** A long option whose name says a secret: `--token`, `--api-key`. */
-const SECRET_OPTION = `--${secretName(String.raw`[\w-]`)}`;
+const SECRET_OPTION = `--${DASHED_NAME}`;
 const UPPERCASE_NAME = "[A-Z_][A-Z0-9_]*";
 /** What may stand before a variable in a word or in a line for a shell: a space, `=`, a separator, a quote. */
 const BEFORE_A_NAME = String.raw`(?<=^|[\s=;&|?(){'"\x60])`;
-/** The words of an `Authorization:` header that come before the credential, and stay. */
+/**
+ * What makes `name:` the start of a header, and not a word with a colon such as the script `auth:test`. HTTP writes
+ * `Name: value`, the space after the colon optional, and the name in capitals and hyphens. So a name with a capital is
+ * one; a name in lowercase is one when it has a hyphen and the space. `authorization` is one however it is written.
+ */
+const HEADER_NAMES = [
+  String.raw`(?i:[\w-]*authorization):\s*`,
+  String.raw`(?=[\w-]*[A-Z])${DASHED_NAME}:\s*`,
+  String.raw`(?=\w*-)${DASHED_NAME}:\s+`,
+];
+/** The words of a header that come before the credential, and stay. */
 const AUTH_SCHEME = "bearer|basic|token";
 
 /** A shape of text that holds a secret: what stands in front of it, which stays, and the secret itself. Sources of regular expressions, without a capturing group. */
@@ -54,9 +67,9 @@ const SHAPES: readonly Shape[] = [
   },
   // `--token=value`, and `--token value` inside a shell line.
   { before: String.raw`(?<![\w-])${SECRET_OPTION}(?:=|\s+(?!-))`, hidden: String.raw`\S+` },
-  // `Authorization: Bearer value`: under a scheme that is not listed, up to the quote that closes the header.
+  // `Authorization: Bearer value`, `X-Api-Key: value`: up to the quote that closes the header.
   {
-    before: String.raw`(?i:authorization:\s*(?:(?:${AUTH_SCHEME})\s+)?)`,
+    before: String.raw`(?<![\w-])(?:${HEADER_NAMES.join("|")})(?:(?i:${AUTH_SCHEME})\s+)?`,
     hidden: String.raw`\S(?:[^'"]|['"](?!\s|$))*`,
   },
   // `scheme://user:password@host`: up to the last `@` that comes before the host.
@@ -140,8 +153,12 @@ export function hideLine(line: NormalLine, digest: Digest): HiddenLine {
   };
   const hideWords = (words: readonly string[]): string[] =>
     words.map((word, at) => {
+      // What a wrapper wrote for the words it reads is no value: nobody typed it.
       const askedForValue =
-        OPTION_ALONE.test(words[at - 1] ?? "") && word !== "" && !word.startsWith("-");
+        OPTION_ALONE.test(words[at - 1] ?? "") &&
+        word !== "" &&
+        word !== XARGS_TARGETS &&
+        !word.startsWith("-");
       return askedForValue ? standIn(word) : hideText(word);
     });
   return {

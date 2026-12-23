@@ -432,7 +432,7 @@ export const architecture: Doc = {
             {
               hue: "yellow",
               title: "It hides secrets",
-              text: "What looks like a secret is hidden before the store sees it, by one entry (`hideLine` in `src/domain/redaction.ts`): a `NAME=` in capitals or whose name says a secret, a long option such as `--token`, an `Authorization:` header, and the user and password of an address, by a 12-digit HMAC-SHA-256 keyed by `~/.menisk/digest.key`, a 32-byte file made the first time it is needed (mode 0600). The key of a job and its shown line are both made of that one result, and are branded types, the only ones the store accepts. A key that cannot be read stops `menisk run` with a message, and the hook judges the line without history.",
+              text: "What looks like a secret is hidden before the store sees it, by one entry (`hideLine` in `src/domain/redaction.ts`): a `NAME=` in capitals or whose name says a secret, a long option such as `--token`, a header whose name says a secret, and the user and password of an address, by a 12-digit HMAC-SHA-256 keyed by `~/.menisk/digest.key`, a 32-byte file made the first time it is needed (mode 0600). The key of a job and its shown line are both made of that one result, and are branded types, the only ones the store accepts. A key that cannot be read stops `menisk run` with a message, and the hook judges the line without history.",
             },
           ],
         },

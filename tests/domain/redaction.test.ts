@@ -93,6 +93,27 @@ describe("what is hidden of a command line", () => {
     ],
     ["a variable after a ;", ["sh", "-c", "cd a;TOKEN=fake-abc true"], "sh -c cd a;TOKEN=#d1 true"],
     ["a variable in quotes", ["sh", "-c", 'env "api_key=fake-abc"'], 'sh -c env "api_key=#d1'],
+    ["a key header", ["curl", "-H", "X-Api-Key: fake-abc", "u"], "curl -H X-Api-Key: #d1 u"],
+    ["a header of a token", ["curl", "-H", "Private-Token:fake-abc"], "curl -H Private-Token:#d1"],
+    [
+      "a header in lowercase, with its space",
+      ["curl", "-H", "x-auth-token: fake-abc"],
+      "curl -H x-auth-token: #d1",
+    ],
+    [
+      "a header of a proxy",
+      ["curl", "-H", "proxy-authorization:Basic fake-abc"],
+      "curl -H proxy-authorization:Basic #d1",
+    ],
+    ["a header of one word", ["http", "u", "Apikey:fake-abc"], "http u Apikey:#d1"],
+    [
+      "a key header in a shell line",
+      ["sh", "-c", "curl -H 'X-Api-Key: fake-abc' host"],
+      "sh -c curl -H 'X-Api-Key: #d1' host",
+    ],
+    ["a variable of auth", ["oauth=fake-abc", "tsc"], "oauth=#d1 tsc"],
+    ["a variable of authorization", ["authorisation=fake-abc"], "authorisation=#d1"],
+    ["an option of auth", ["tool", "--authToken", "fake-abc"], "tool --authToken #d1"],
     ["a query of an address", ["curl", "host/p?token=fake-abc"], "curl host/p?token=#d1"],
     [
       "an address whose scheme follows a digit",
@@ -115,6 +136,8 @@ describe("what is hidden of a command line", () => {
     ["options", "--token".repeat(LONG / 7)],
     ["letters of a scheme", "x".repeat(LONG)],
     ["a header and spaces", `authorization:${" ".repeat(LONG)}`],
+    ["parts of a header name", "X-Auth-".repeat(LONG / 7)],
+    ["header names with no colon", "authorization".repeat(LONG / 13)],
   ])("a long word of %s is read at once", (_, word) => {
     const start = performance.now();
     hide("tool", word);
@@ -128,12 +151,24 @@ describe("what is hidden of a command line", () => {
     ["an option given an empty word", ["tool", "--token", ""]],
     ["an address with no user", ["curl", "https://host/path?a=b@c"]],
     ["a short option", ["mysql", "-p", "fake-abc"]],
+    ["a script named after a secret", ["npm", "run", "auth:test"]],
+    ["a script of tokens", ["pnpm", "tokens:build", "secret:scan"]],
+    ["a script with a hyphen in its name", ["npm", "run", "auth-server:start"]],
+    ["an image with a hyphen in its name", ["docker", "run", "my-auth-proxy:latest"]],
+    ["an address of a host and a port", ["curl", "auth-host:8080"]],
+    ["a message in lowercase", ["git", "commit", "-m", "auth: fix the login"]],
+    ["an author", ["git", "log", "--author", "someone"]],
+    ["authors", ["tool", "--authors", "someone", "author=someone"]],
+    ["a header of an author", ["tool", "X-Author: someone"]],
+    ["what xargs reads, after a secret option", ["xargs", "tool", "--token"]],
     ["a bare argument", ["tool", "fake-abc"]],
     ["an option that says nothing, with a value", ["tsc", "--project", "tsconfig.json"]],
     ["an option followed by another", ["tool", "--token", "--verbose"]],
     ["a text with none", ["npx", "tsc", "--noEmit"]],
   ])("%s: kept as it is, and the digest is never asked", (_, command) => {
-    expect(shown(...command)).toBe(command.join(" "));
+    const line = hide(...command);
+    expect(line.raw).toEqual(command);
+    expect(line.words).toEqual(lineOf(command).words);
     expect(asked).toEqual([]);
   });
 

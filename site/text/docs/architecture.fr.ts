@@ -435,7 +435,7 @@ export const architecture: Doc = {
             {
               hue: "yellow",
               title: "Il masque les secrets",
-              text: "Ce qui ressemble à un secret est caché avant que la file ne le voie, par une seule entrée (`hideLine` dans `src/domain/redaction.ts`) : un `NAME=` en majuscules ou dont le nom dit un secret, une option longue comme `--token`, un en-tête `Authorization:`, et l’utilisateur et le mot de passe d’une adresse, par un HMAC-SHA-256 de 12 chiffres dont la clé est `~/.menisk/digest.key`, un fichier de 32 octets créé la première fois qu’il sert (mode 0600). La clé d’un travail et sa ligne montrée sont faites de ce seul résultat, et sont des types marqués, les seuls que la file accepte. Une clé qui ne peut pas être lue arrête `menisk run` avec un message, et le hook juge la ligne sans historique.",
+              text: "Ce qui ressemble à un secret est caché avant que la file ne le voie, par une seule entrée (`hideLine` dans `src/domain/redaction.ts`) : un `NAME=` en majuscules ou dont le nom dit un secret, une option longue comme `--token`, un en-tête dont le nom dit un secret, et l’utilisateur et le mot de passe d’une adresse, par un HMAC-SHA-256 de 12 chiffres dont la clé est `~/.menisk/digest.key`, un fichier de 32 octets créé la première fois qu’il sert (mode 0600). La clé d’un travail et sa ligne montrée sont faites de ce seul résultat, et sont des types marqués, les seuls que la file accepte. Une clé qui ne peut pas être lue arrête `menisk run` avec un message, et le hook juge la ligne sans historique.",
             },
           ],
         },
