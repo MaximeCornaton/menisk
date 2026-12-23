@@ -14,7 +14,6 @@ import {
 
 /** The one of no Mac: a limit written in the code instead of asked to the machine fails here. */
 const CAPACITY: Capacity = {
-  memory: 32,
   large: { memory: 20, jobs: 4 },
   small: { memory: 1.2, jobs: 3, each: 0.5 },
   threads: 1,

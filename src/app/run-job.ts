@@ -1,6 +1,6 @@
 import { clock } from "../adapters/clock.ts";
 import { contentOf } from "../adapters/git.ts";
-import { readPressure } from "../adapters/machine.ts";
+import { readCeiling, readPressure } from "../adapters/machine.ts";
 import { Busy, Unsupported } from "../adapters/no-answer.ts";
 import {
   enterContainers,
@@ -121,7 +121,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
   const running = await begin(argv, environment, placed, queue);
   if (running === undefined) return 1;
-  const watch = memoryWatch({ memory: turn.capacity.memory, pressure: readPressure });
+  const watch = memoryWatch({ memory: readCeiling(), pressure: readPressure });
   const result = await supervise(running, { limit: job.timeout, stopped, say, watch });
   const told = running.said?.();
   if (told) say(told);

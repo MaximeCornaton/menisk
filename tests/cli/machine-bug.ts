@@ -8,5 +8,6 @@ const breaks = () => {
 mock.module(join(import.meta.dir, "..", "..", "src", "adapters", "machine.ts"), () => ({
   readMachine: breaks,
   readCapacity: breaks,
+  readCeiling: breaks,
   readPressure: breaks,
 }));
