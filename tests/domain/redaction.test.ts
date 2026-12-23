@@ -9,9 +9,12 @@ const digest = (value: string) => {
   return `d${asked.length}`;
 };
 
-/** Characters of a long word, and the milliseconds it may take: a cubic scan takes seconds, a linear one none. */
+/**
+ * Characters of a long word, and the milliseconds it may take. Measured on 23 Dec 2026: under 2 for a linear scan,
+ * 350 and more for one that tries a header at every character, seconds for a cubic one.
+ */
 const LONG = 8000;
-const AT_ONCE = 1000;
+const AT_ONCE = 200;
 
 const hide = (...command: string[]) => {
   asked.length = 0;
