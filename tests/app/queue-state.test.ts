@@ -40,13 +40,16 @@ function taught(): QueueStore {
 
 test("a waiting job no rule describes follows the runs of commands like it, into the small lane", () => {
   const store = taught();
-  expect(expectedOf(store, jobOf({}), TASK.text, CAPACITY)).toEqual({ cost: LIGHT, lane: "small" });
+  expect(expectedOf(store, { ...jobOf({}), task: TASK.text }, CAPACITY)).toEqual({
+    cost: LIGHT,
+    lane: "small",
+  });
   store.close();
 });
 
 test("a waiting job a rule describes keeps the cost of its rule", () => {
   const store = taught();
-  expect(expectedOf(store, jobOf({ class: "tool" }), TASK.text, CAPACITY)).toEqual({
+  expect(expectedOf(store, { ...jobOf({ class: "tool" }), task: TASK.text }, CAPACITY)).toEqual({
     cost: RULE_COST,
     lane: "large",
   });

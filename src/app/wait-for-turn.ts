@@ -224,7 +224,7 @@ function arrive(
   const shared = fresh ? null : key;
   const now = clock.now();
   if (shared !== null && store.hasPassed(shared, now.wall)) {
-    const { cost, lane } = expectedOf(store, job, job.task.text, machine.capacity);
+    const { cost, lane } = expectedOf(store, { ...job, task: job.task.text }, machine.capacity);
     const waited = spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, now);
     const kept: Remembered = {
       task: job.task,

@@ -10,15 +10,14 @@ export interface QueueState {
   running: (StoredRunningJob & { lane: Lane })[];
 }
 
-/** The memory a job is expected to need now, and so its lane. */
+/** The memory a job is expected to need now, and so its lane: the runs of its own task are what it learns from. */
 export function expectedOf(
   store: QueueStore,
-  job: Pick<StoredJob, "class" | "defaultCost" | "givenCost">,
-  task: string,
+  job: Pick<StoredJob, "class" | "defaultCost" | "givenCost" | "task">,
   capacity: Capacity,
 ) {
   const { cost } = estimate(
-    store.past(task),
+    store.past(job.task),
     job.defaultCost,
     job.givenCost,
     describesNothing(job),
@@ -29,7 +28,7 @@ export function expectedOf(
 export function queueState(store: QueueStore, capacity: Capacity): QueueState {
   return {
     waiting: store.waiting().map((job) => {
-      const { cost, lane } = expectedOf(store, job, job.task, capacity);
+      const { cost, lane } = expectedOf(store, job, capacity);
       return { ...job, cost, lane, servedAt: store.servedAt(lane, job.session) };
     }),
     running: store.running().map((job) => ({ ...job, lane: laneOf(job.cost, capacity) })),
