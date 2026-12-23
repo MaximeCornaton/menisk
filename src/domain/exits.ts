@@ -11,7 +11,10 @@ import { exitCodeOf, type NamedSignal } from "./signals.ts";
  */
 export class PassedThrough {
   declare protected readonly brand: never;
-  private constructor(readonly status: number) {}
+  private constructor(readonly status: number) {
+    // Frozen at birth: a status that was made cannot be made another by `Object.assign` or `defineProperty`.
+    Object.freeze(this);
+  }
 
   static exited(status: number): PassedThrough {
     return new PassedThrough(status);
@@ -41,7 +44,9 @@ export interface Exits<Name extends string> extends Escapes {
 /** The number the system gets, made only by one of the three converters of this class. */
 export class Exit {
   declare protected readonly brand: never;
-  private constructor(readonly status: number) {}
+  private constructor(readonly status: number) {
+    Object.freeze(this);
+  }
 
   /** The factory of a converter: private, so that no table but the three below can make an `Exit`. */
   private static converterOf<Name extends string>(
@@ -54,7 +59,7 @@ export class Exit {
       if (!Number.isInteger(status)) throw new Error(`not an exit status: ${String(status)}`);
       return new Exit(status);
     };
-    return { exit, crashed: exit(escapes.crashed), told: exit(escapes.told) };
+    return Object.freeze({ exit, crashed: exit(escapes.crashed), told: exit(escapes.told) });
   }
 
   static readonly run = Exit.converterOf(EXIT_CODES, { crashed: "catchAll", told: "forThePerson" });

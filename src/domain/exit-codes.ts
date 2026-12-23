@@ -13,7 +13,7 @@ export function succeeded(status: number): boolean {
  * shell: the one home of their numbers. The documents list exactly these. A command that ran gives its own code; the
  * others are the ones a shell gives.
  */
-export const EXIT_CODES = {
+export const EXIT_CODES = Object.freeze({
   passed: SUCCESS_STATUS,
   /** The catch-all of a shell: nobody saw the command end, it was not started (the queue stayed busy), or Menisk crashed on a bug. */
   catchAll: 1,
@@ -24,14 +24,14 @@ export const EXIT_CODES = {
   /** What a shell says of a command killed, which is what the system does to one that is out of memory. */
   runaway: exitCodeOf("SIGKILL"),
   stopped: exitCodeOf("SIGTERM"),
-} as const;
+} as const);
 
 /**
  * What the guard of a container says of itself: the status of its command is passed through, and
  * these are the ends of its own. Its protocol is the wrapper's, not a shell's: only `noGuard` and
  * `otherProtocol` are a failure of the guard itself.
  */
-export const GUARD_EXIT_CODES = {
+export const GUARD_EXIT_CODES = Object.freeze({
   /** The wrapper went away before it said `go`: nothing was started. */
   notAsked: 0,
   /** This system has no guard to lead a session. */
@@ -42,14 +42,14 @@ export const GUARD_EXIT_CODES = {
   notFound: 127,
   /** The wrapper died: the session was ended with the signal that stops. */
   wrapperGone: exitCodeOf("SIGTERM"),
-} as const;
+} as const);
 
 /**
  * The exit codes of the hook are those of the protocol of the agents, not those of `menisk run`. A refusal is said on
  * stdout with a 0. A failure of Menisk is said on stderr with a 1, which the `|| exit 0` of the
  * stored line turns into a pass for every agent: work never stops because Menisk is broken.
  */
-export const HOOK_EXIT_CODES = {
+export const HOOK_EXIT_CODES = Object.freeze({
   /**
    * Nothing to say: a command under the queue, one that is not for it, one the system cannot weigh, or
    * one no rule refuses.
@@ -59,4 +59,4 @@ export const HOOK_EXIT_CODES = {
   answered: 0,
   /** A failure of Menisk. */
   nonBlockingError: 1,
-} as const;
+} as const);

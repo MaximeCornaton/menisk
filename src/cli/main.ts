@@ -3,8 +3,8 @@
 // folder it is called from, and a job would get variables its caller never set. The compiled
 // program has the same two, in the `build` script of package.json.
 //
-// It imports only the list of the commands, the converters of exits and the one module that ends the process, which
-// load nothing themselves, and each command loads its own code only: `menisk hook` runs before every Bash command of every agent. The one exception is the writer of the terminal, read after any command for
+// It imports only the list of the commands and the one module that ends the process, which load nothing themselves,
+// and each command loads its own code only: `menisk hook` runs before every Bash command of every agent. The one exception is the writer of the terminal, read after any command for
 // the one fact the exit needs; measured in the compiled program, loading it costs 0.2 ms.
 
 import { COMMANDS, help } from "./commands.ts";

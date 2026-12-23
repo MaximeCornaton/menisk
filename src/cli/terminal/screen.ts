@@ -80,7 +80,7 @@ export const GIVE_BACK_WAIT = 2000;
  * How a screen was left: by a key, which is the person's own end, whatever the terminal does after, or by a signal,
  * which ends as a program does by it. A terminal that went away or could not be given back is a hangup.
  */
-export type LeftBy = "passed" | PassedThrough;
+type LeftBy = "passed" | PassedThrough;
 
 /** How a screen ends: how it was left, and whether the last picture stays, or with an error. */
 type Closing = { left: LeftBy; keepPicture: boolean } | { error: unknown };

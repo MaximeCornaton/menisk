@@ -55,6 +55,20 @@ describe("the status of a program that ran passes through", () => {
   });
 });
 
+describe("what was made cannot be made another", () => {
+  test("an Exit, a converter and a status are frozen", () => {
+    expect(() => Object.assign(Exit.run.told, { status: 0 })).toThrow(TypeError);
+    expect(Exit.run.told.status).toBe(2);
+    expect(() => Object.assign(Exit.run, { exit: () => Exit.run.told })).toThrow(TypeError);
+    expect(() => Object.assign(PassedThrough.exited(3), { status: 0 })).toThrow(TypeError);
+  });
+  test("the tables are frozen", () => {
+    expect(() => Object.assign(EXIT_CODES, { passed: 9 })).toThrow(TypeError);
+    expect(() => Object.assign(GUARD_EXIT_CODES, { notAsked: 9 })).toThrow(TypeError);
+    expect(() => Object.assign(HOOK_EXIT_CODES, { answered: 9 })).toThrow(TypeError);
+  });
+});
+
 describe("the converter fails closed", () => {
   /** What main does with an error that escapes its command: it ends as the `crashed` of that command's protocol. */
   const endedAs = (end: () => Exit) => {
