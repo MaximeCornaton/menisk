@@ -293,6 +293,11 @@ export function attemptOf(name: ActName = "runPoll"): Attempt {
   return testActs().run(name, (act) => act.attempt());
 }
 
+/** The one blocking act of a test: an act of the program's table, run by the executor of the program. */
+function inBlockingAct<T>(name: ActName, run: (attempt: Attempt) => T): T {
+  return testActs().run(name, (act) => blocking(act, run));
+}
+
 /**
  * Runs `work` as one act of a store, with the budget of a poll of the program: for a test that reads or writes a store
  * outside the acts of the program, where every method of a store needs one.
@@ -301,9 +306,7 @@ export function inAct<T>(
   store: { writeAct<R>(attempt: Attempt, work: () => R): R },
   work: () => T,
 ): T {
-  return testActs().run("runPoll", (act) =>
-    blocking(act, (attempt) => store.writeAct(attempt, work)),
-  );
+  return inBlockingAct("runPoll", (attempt) => store.writeAct(attempt, work));
 }
 
 /**
@@ -318,14 +321,12 @@ export class SeenStore extends QueueStore implements QueueReading {
 
 /** The same, for a reading of the queue. */
 export function inReadAct<T>(reading: QueueReading, work: () => T): T {
-  return testActs().run("history", (act) =>
-    blocking(act, (attempt) => reading.readAct(attempt, work)),
-  );
+  return inBlockingAct("history", (attempt) => reading.readAct(attempt, work));
 }
 
 /** The same, for the index of usage. */
 export function inUsageAct<T>(store: UsageStore, work: () => T): T {
-  return testActs().run("usage", (act) => blocking(act, (attempt) => store.act(attempt, work)));
+  return inBlockingAct("usage", (attempt) => store.act(attempt, work));
 }
 
 /** What the memory of a command shows when it never went above the memory of the machine. */

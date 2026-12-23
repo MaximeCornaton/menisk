@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
+import { StrayBusy } from "../../src/adapters/connections.ts";
 import { Busy, NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   BUSY_LATER,
@@ -14,7 +15,7 @@ import {
 } from "../../src/adapters/queue-store.ts";
 import { type Ending, endRun } from "../../src/app/run-job.ts";
 import { blocking, whileBusy } from "../../src/app/while-busy.ts";
-import { ACT_WAITS, type ActTable } from "../../src/domain/acts.ts";
+import { ACT_WAITS, type ActTable, TRY_WAIT } from "../../src/domain/acts.ts";
 import { holdLock } from "../adapters/holder.ts";
 import { NO_STRAIN, simulatedProcess, spanOf, testActs, testClock } from "../support.ts";
 
@@ -71,12 +72,17 @@ afterEach(() => {
 });
 
 const acts = testActs({ table: SHORT_TABLE });
-const runRows = () => {
+const busy = (): never => {
+  throw new Busy("busy");
+};
+const rowsOf = (table: "run" | "history") => {
   const db = new Database(file, { readonly: true });
-  const { n } = db.query<{ n: number }, []>("select count(*) as n from run").get() ?? { n: 0 };
+  const { n } = db.query<{ n: number }, []>(`select count(*) as n from ${table}`).get() ?? { n: 0 };
   db.close();
   return n;
 };
+const runRows = () => rowsOf("run");
+const historyRows = () => rowsOf("history");
 
 describe("the end of a run, held by another process for longer than its budget", () => {
   test("is one budget: both writes together take the budget and one try, not one budget each", async () => {
@@ -94,14 +100,40 @@ describe("the end of a run, held by another process for longer than its budget",
     expect(runRows()).toBe(0);
   });
 
-  test("writes the run once when the history, written after it, is the one that fails", async () => {
+  test("writes the run once when the history, written after it, finds the queue busy: the history is written when its try passes", async () => {
     const said: string[] = [];
-    spyOn(store, "remember").mockImplementation(() => {
-      throw new Error("disk full");
+    const patient = testActs({
+      table: { ...SHORT_TABLE, end: { executor: "yielding", wait: 3 * TRY_WAIT } },
     });
-    await endRun({ store, acts, say: (text) => said.push(text) }, ending);
-    expect(said).toHaveLength(1);
+    const real = store.writeAct.bind(store);
+    const runs = spyOn(store, "saveRun");
+    let calls = 0;
+    spyOn(store, "writeAct").mockImplementation((attempt, work) => {
+      // The first write is the run, the second is the first try of the history: its lock is busy, and charged.
+      if (++calls === 2) attempt.acquire(() => busy());
+      return real(attempt, work);
+    });
+    await endRun({ store, acts: patient, say: (text) => said.push(text) }, ending);
+    expect(said).toEqual([]);
+    expect(runs).toHaveBeenCalledTimes(1);
     expect(runRows()).toBe(1);
+    expect(historyRows()).toBe(1);
+  });
+});
+
+describe("a busy met where no lock is taken", () => {
+  test("ends the yielding act at once, with its own failure: there is nothing to wait for", async () => {
+    let tries = 0;
+    const failing = acts.run("end", (act) =>
+      whileBusy(act, (attempt) => {
+        tries++;
+        store.writeAct(attempt, () => {
+          throw Object.assign(new Error("busy"), { code: "SQLITE_BUSY" });
+        });
+      }),
+    );
+    await expect(failing).rejects.toBeInstanceOf(StrayBusy);
+    expect(tries).toBe(1);
   });
 });
 
@@ -144,17 +176,31 @@ describe("the acts of one connection", () => {
 });
 
 describe("what a busy queue is told as", () => {
-  test("a writer says it is busy now, and a reader says to try again", async () => {
+  test("a writer says it is busy now", async () => {
     const holder = await holdLock(file);
-    const reader = openReading(join(folder, "queue.db"), simulatedProcess(), BUSY_LATER);
     try {
       const writing = () =>
         acts.run("runPoll", (act) => blocking(act, (attempt) => store.writeAct(attempt, () => 1)));
+      expect(writing).toThrow(BUSY_NOW);
+      expect(writing).toThrow(NoAnswer);
+    } finally {
+      await holder.release();
+    }
+  });
+
+  // On a file of its own, with no writer open in this process: a second registry that meets a busy lock beside a
+  // writer is the setup that breaks the first connection on the system SQLite of macOS.
+  test("a reader says to try again", async () => {
+    const other = join(folder, "other.db");
+    const made = new QueueStore(other, simulatedProcess());
+    testActs().run("runPoll", (act) => blocking(act, (attempt) => made.upgrade(attempt)));
+    made.close();
+    const holder = await holdLock(other);
+    const reader = openReading(other, simulatedProcess(), BUSY_LATER);
+    try {
       const reading = () =>
         acts.run("history", (act) => blocking(act, (attempt) => reader.readAct(attempt, () => 1)));
-      expect(writing).toThrow(BUSY_NOW);
       expect(reading).toThrow(BUSY_LATER);
-      expect(writing).toThrow(NoAnswer);
     } finally {
       reader.close();
       await holder.release();

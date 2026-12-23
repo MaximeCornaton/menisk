@@ -43,6 +43,12 @@ function emptyDatabase(schema: Schema): Database {
 /** Another process holds the lock for longer than the act may wait for it. */
 export class LockBusy extends Error {}
 
+/**
+ * SQLite said busy where no lock is being taken (the open, the work of an act, its commit). Waiting cannot help: the
+ * act did not wait for anything, so it is a failure that stays what it is, never retried and never charged.
+ */
+export class StrayBusy extends Error {}
+
 /** The file of the connection is gone or was replaced: the connection let it go, and the next act opens what lies there. */
 export class FileGone extends Error {}
 
@@ -62,13 +68,21 @@ export class NoAct extends Error {}
 const UNUSABLE =
   /^(SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH|IOERR|FULL)|EACCES|EROFS|EPERM)/;
 
+/** Where in an act an error was met: while taking the lock (the only wait there is), or in any other step. */
+export type Phase = "acquire" | "other";
+
 /**
  * What an error of the database or of the file system says, as a fact the program decides on: a lock held for too long
- * is `LockBusy`, a file that is gone is `FileGone`, a database or folder that cannot be used is `Unsupported`. The one
- * place that reads a code of SQLite; what has none is left as it is.
+ * is `LockBusy` (met while acquiring it, the one busy that is waited for again), a busy met in any other phase is
+ * `StrayBusy`, a file that is gone is `FileGone`, a database or folder that cannot be used is `Unsupported`. The one
+ * place that reads a code of SQLite, and the one rule of which busy is retried; what has no code is left as it is.
  */
-export function failureOf(error: unknown): unknown {
-  if (isBusy(error)) return new LockBusy("the lock is held by another process", { cause: error });
+export function failureOf(error: unknown, phase: Phase): unknown {
+  if (isBusy(error)) {
+    return phase === "acquire"
+      ? new LockBusy("the lock is held by another process", { cause: error })
+      : new StrayBusy("the queue said busy where no lock was taken", { cause: error });
+  }
   if (isDeleted(error)) return new FileGone("the file is gone", { cause: error });
   if (UNUSABLE.test(codeOf(error)))
     return new Unsupported(`the queue cannot be used (${codeOf(error)})`, { cause: error });
@@ -136,6 +150,7 @@ export class Connection {
 
   /** Whether a file lies where the connection looked: it is opened to say so, with no lock beyond the open. */
   hasFile(): boolean {
+    if (this.#handle !== undefined) throw new Nested("the file is looked for inside an act");
     return this.#told(() => {
       this.#ready();
       return this.#file !== undefined;
@@ -150,7 +165,7 @@ export class Connection {
     if (this.#handle !== undefined) throw new Nested("an act begins inside another");
     return this.#told(() => {
       const db = this.#ready();
-      attempt.acquire(() => this.#begin(db, attempt.wait));
+      attempt.acquire(() => this.#acquire(db, attempt.wait));
       this.#handle = db;
       try {
         if (this.#place.mode === "write" && !this.#made) {
@@ -180,7 +195,7 @@ export class Connection {
     try {
       return step();
     } catch (error) {
-      const told = failureOf(error);
+      const told = failureOf(error, "other");
       if (told instanceof FileGone) this.#release();
       throw told;
     }
@@ -241,7 +256,16 @@ export class Connection {
     return emptyDatabase(this.#place.schema);
   }
 
-  /** The timed acquisition: the wait is set for this attempt, and what is begun is ended if its first lock fails. */
+  /** The timed acquisition, the one place a busy is a wait: what it meets is told as `failureOf` tells it in that phase. */
+  #acquire(db: Database, wait: number): void {
+    try {
+      this.#begin(db, wait);
+    } catch (error) {
+      throw failureOf(error, "acquire");
+    }
+  }
+
+  /** The wait is set for this attempt, and what is begun is ended if its first lock fails. */
   #begin(db: Database, wait: number): void {
     db.run(`pragma busy_timeout = ${Math.trunc(wait)}`);
     if (this.#place.mode === "write") {

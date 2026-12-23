@@ -175,6 +175,23 @@ test("a job that an older menisk wrote has no awake time: what it waited and ran
   expect(waiting?.waited).toBeLessThan(SLEPT.wall + READ_DRIFT);
 });
 
+test("a read connection, opened after its writer let go, shows the jobs that the writer queued and started", () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const path = join(folder, "queue.db");
+  const written = new SeenStore(path, simulatedProcess());
+  queuedAndStarted(written);
+  const viaWriter = shownOf(written);
+  written.close();
+  const reader = openReading(path, simulatedProcess(), "busy");
+  const viaReader = shownOf(reader);
+  reader.close();
+  rmSync(folder, { recursive: true });
+  expect(viaReader.running).toBeDefined();
+  expect(viaReader.waiting).toBeDefined();
+  expect(viaReader.running?.pid).toBe(viaWriter.running?.pid);
+  expect(viaReader.waiting?.pid).toBe(viaWriter.waiting?.pid);
+});
+
 test("the memory the bar shares is what the jobs are expected to need, not what they use", () => {
   const job = (estimate: number, used: number | null) => ({
     pid: 1,

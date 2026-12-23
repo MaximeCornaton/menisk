@@ -25,6 +25,7 @@ import {
   NoAct,
   type Place,
   type Schema,
+  StrayBusy,
 } from "../../src/adapters/connections.ts";
 import { fileIdOf } from "../../src/adapters/database.ts";
 import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
@@ -196,6 +197,29 @@ describe("the life of a connection", () => {
     connection.close();
     expect(() => connection.close()).not.toThrow();
     expect(() => act(connection, () => undefined)).toThrow(Closed);
+  });
+
+  test("a busy met by the work of an act is a stray busy, and the act leaves nothing open", () => {
+    const connection = writing();
+    act(connection, (db) => db.run("insert into one (id) values (1)"));
+    const busy = Object.assign(new Error("busy"), { code: "SQLITE_BUSY" });
+    expect(() =>
+      act(connection, () => {
+        throw busy;
+      }),
+    ).toThrow(StrayBusy);
+    expect(act(connection, (db) => db.query("select count(*) as n from one").get())).toEqual({
+      n: 1,
+    });
+  });
+
+  test("looking for the file inside an act is Nested, and the act goes on", () => {
+    const connection = writing();
+    const result = connection.act(attemptOf(), () => {
+      expect(() => connection.hasFile()).toThrow(Nested);
+      return "done";
+    });
+    expect(result).toBe("done");
   });
 
   test("an act inside an act is Nested, and the first act goes on", () => {
@@ -434,8 +458,6 @@ describe("what an error of the database says, in one place", () => {
   const coded = (code: string) => Object.assign(new Error("failed"), { code });
 
   test.each([
-    ["SQLITE_BUSY", LockBusy],
-    ["SQLITE_BUSY_RECOVERY", LockBusy],
     ["SQLITE_IOERR_VNODE", FileGone],
     ["SQLITE_READONLY_DBMOVED", FileGone],
     ["SQLITE_READONLY", Unsupported],
@@ -443,13 +465,21 @@ describe("what an error of the database says, in one place", () => {
     ["SQLITE_NOTADB", Unsupported],
     ["EACCES", Unsupported],
   ])("%s is told as a fact", (code, kind) => {
-    expect(failureOf(coded(code))).toBeInstanceOf(kind);
+    expect(failureOf(coded(code), "other")).toBeInstanceOf(kind);
   });
 
   test("an error with no code of the database is left as it is", () => {
     const plain = new Error("no such table");
-    expect(failureOf(plain)).toBe(plain);
+    expect(failureOf(plain, "other")).toBe(plain);
     const other = coded("SQLITE_ERROR");
-    expect(failureOf(other)).toBe(other);
+    expect(failureOf(other, "other")).toBe(other);
   });
+
+  test.each(["SQLITE_BUSY", "SQLITE_BUSY_RECOVERY"])(
+    "%s is a lock held while it is acquired, and a stray busy anywhere else",
+    (code) => {
+      expect(failureOf(coded(code), "acquire")).toBeInstanceOf(LockBusy);
+      expect(failureOf(coded(code), "other")).toBeInstanceOf(StrayBusy);
+    },
+  );
 });

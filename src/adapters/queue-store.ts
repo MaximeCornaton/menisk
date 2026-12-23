@@ -369,6 +369,11 @@ abstract class Reads implements QueueReads {
     return this.connection.handle;
   }
 
+  /** One act on the connection: the one body of `readAct` and `writeAct`, which differ by the mode of the connection. */
+  protected actOn<T>(attempt: Attempt, work: () => T): T {
+    return this.said(() => this.connection.act(attempt, work));
+  }
+
   /** What an act on this connection meets, said as `toldOf` says it. */
   protected said<T>(act: () => T): T {
     return toldOf(act, this.#busy);
@@ -532,7 +537,7 @@ export function openReading(path: string, connections: Connections, busy: string
 
 class QueueReader extends Reads implements QueueReading {
   readAct<T>(attempt: Attempt, work: () => T): T {
-    return this.said(() => this.connection.act(attempt, work));
+    return this.actOn(attempt, work);
   }
 }
 
@@ -550,7 +555,7 @@ export class QueueStore extends Reads {
 
   /** One act: exclusive, the one process at a time, so that what is read inside stays true until its end. */
   writeAct<T>(attempt: Attempt, work: () => T): T {
-    return this.said(() => this.connection.act(attempt, work));
+    return this.actOn(attempt, work);
   }
 
   /** Whether a queue lies where the store looked: the store is opened to say so, with no lock beyond the open, and none is made. */
