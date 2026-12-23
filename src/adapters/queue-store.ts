@@ -151,26 +151,26 @@ interface Annex<Row extends Record<string, ColumnValue>> extends Annexed {
   write(db: Database, id: number | bigint, row: Row): void;
 }
 
-/** The rows of a table beside `history` that are older than its oldest row. */
-const OLDER_THAN_HISTORY = "id < (select min(id) from history)";
-
 /**
  * A table that belongs to one row of `history` and has its id. Its creation, its one insert and its prune are all
- * built here from its name and its columns, which are the keys of a row: nothing of a table is written twice. Each
- * table has its own prune, since what a table keeps decides which of its rows are orphans (`orphans`).
+ * built here from its name and its columns, which are the keys of a row: nothing of a table is written twice. The
+ * rows to forget are the ones older than the oldest row of `history`. `indexed` is a column to look the rows up by.
  */
 function annex<Row extends Record<string, ColumnValue>>(
   table: string,
   columns: Record<keyof Row & string, string>,
-  { orphans = OLDER_THAN_HISTORY, extraDdl = "" }: { orphans?: string; extraDdl?: string } = {},
+  indexed?: keyof Row & string,
 ): Annex<Row> {
   const names = Object.keys(columns);
   const definitions = Object.entries(columns).map(([name, type]) => `${name} ${type}`);
+  const lookup = indexed
+    ? `create index if not exists ${table}_${indexed} on ${table} (${indexed}, id);`
+    : "";
   const insert = `insert into ${table} (id, ${names.join(", ")}) values ($id, ${names.map((name) => `$${name}`).join(", ")})`;
   return {
     table,
-    create: `create table if not exists ${table} (id integer primary key, ${definitions.join(", ")}) strict; ${extraDdl}`,
-    prune: `delete from ${table} where ${orphans}`,
+    create: `create table if not exists ${table} (id integer primary key, ${definitions.join(", ")}) strict; ${lookup}`,
+    prune: `delete from ${table} where id < (select min(id) from history)`,
     write: (db, id, row) => void db.query(insert).run({ id, ...row }),
   };
 }
@@ -179,10 +179,7 @@ function annex<Row extends Record<string, ColumnValue>>(
 const SESSION = annex<{ session: number }>(
   "history_session",
   { session: "integer not null" },
-  {
-    extraDdl:
-      "create index if not exists history_session_session on history_session (session, id);",
-  },
+  "session",
 );
 
 /** What the memory of a run did, for the decision on where the line of a runaway is. */

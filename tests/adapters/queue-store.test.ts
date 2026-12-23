@@ -438,6 +438,18 @@ describe("history", () => {
       kept.close();
     });
 
+    test("looks the sessions up by an index that keeps the name it always had", () => {
+      const { file, kept } = onDisk();
+      kept.remember(ended(), 1000);
+      expect(
+        rows(
+          file,
+          "select name from sqlite_master where type = 'index' and name like 'history_session%'",
+        ),
+      ).toEqual([{ name: "history_session_session" }]);
+      kept.close();
+    });
+
     test("keeps nothing for a command that did not run", () => {
       const { file, kept } = onDisk();
       kept.remember(ended({ outcome: "kept", ran: null, peak: null, strain: null }), 1000);
