@@ -130,17 +130,20 @@ test("run, the hook and explain name one command by one task, and none keeps its
   expect(unknown.output).toContain("needs 4.0GB");
 });
 
-// The word of `env -S` holds a variable and the command that follows it: the task, the line and the status all hide it.
+// The word of `env -S` holds variables and the command that follows them: the task, the line and the status all hide them,
+// the one whose name says nothing included, which only the reading of the line can tell from a word.
 // The glued forms (`-Sapi_key=...`, `--split-string=...`) are read by the rows of the unit tests: the `env` of a system
 // does not always take them.
 test("a variable given inside the word of env -S is hidden from the job, the status and the history", async () => {
-  const command = ["env", "-S", `api_key=${SECRET} bun check.js wait`];
+  const command = ["env", "-S", `api_key=${SECRET} conn=${SECRET} bun check.js wait`];
   const { job, status, runs, history } = await runAndRead(command);
   const kept = [text(job, "task"), text(job, "line"), status];
   for (const row of [...runs, ...history]) kept.push(row.task);
   for (const text of kept) expect(text).not.toContain(SECRET);
-  expect(text(job, "line")).toContain("api_key=#");
-  expect(status).toContain("api_key=#");
+  for (const name of ["api_key=#", "conn=#"]) {
+    expect(text(job, "line")).toContain(name);
+    expect(status).toContain(name);
+  }
 });
 
 test("a damaged key is a failure, never a new key: run says what to do, and the hook judges the line without history", async () => {
