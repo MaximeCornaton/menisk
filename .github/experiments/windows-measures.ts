@@ -1,7 +1,16 @@
 // Temporary: the measurements W6 and W7 (what a write does on a queue another process holds) and the diagnosis of a
 // starter that does not leave after its command ended. Printed, never gated. Removed in the commit that closes the
 // measurements.
-import { appendFileSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  copyFileSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openDatabase } from "../../src/adapters/database.ts";
@@ -26,9 +35,15 @@ const HOLD_MS = 120_000;
 const STEP_LIMIT_MS = 12_000;
 const BUSY_WAIT_MS = 2000;
 
-async function holding(source: string) {
-  const holder = Bun.spawn([process.execPath, "-e", source], { stdout: "pipe" });
+/** A process that holds a file and says `expected` once it does; anything else is said loudly, with its errors. */
+async function holding(source: string, expected: RegExp) {
+  const holder = Bun.spawn([process.execPath, "-e", source], { stdout: "pipe", stderr: "pipe" });
   const said = new TextDecoder().decode((await holder.stdout.getReader().read()).value).trim();
+  if (!expected.test(said)) {
+    const errors = await new Response(holder.stderr).text();
+    holder.kill();
+    throw new Error(`the holder said ${JSON.stringify(said)}, not ${expected}: ${errors.trim()}`);
+  }
   return { holder, said };
 }
 
@@ -77,9 +92,8 @@ const { symbols: k } = dlopen("kernel32.dll", { CreateFileW: { args: [FFIType.pt
 const name = new Uint8Array(Buffer.from(${JSON.stringify(`${queue}\0`)}, "utf16le"));
 console.log("ready " + k.CreateFileW(ptr(name), ${GENERIC_READ}, ${SHARE_READ}, null, ${OPEN_EXISTING}, 0, 0n));
 await Bun.sleep(${HOLD_MS});`;
-const exclusiveHolder = (
-  queue: string,
-) => `const db = new Database(${JSON.stringify(queue)}, { readwrite: true, strict: true });
+const exclusiveHolder = (queue: string) => `import { Database } from "bun:sqlite";
+const db = new Database(${JSON.stringify(queue)}, { readwrite: true, strict: true });
 db.run("begin exclusive");
 db.run("create table if not exists held (x)");
 console.log("ready");
@@ -99,11 +113,17 @@ async function measureWrites() {
       const folder = mkdtempSync(join(tmpdir(), "menisk-w7-"));
       const files = filesIn(folder);
       const queue = kind === "schema-exists" ? files.ready : files.empty;
-      const source = holderName === "read-share-read" ? readHolder(queue) : exclusiveHolder(queue);
-      const { holder, said } = await holding(source);
-      say(`w7-${holderName}-${kind}-holder`, { said });
-      writes(`w7-${holderName}-${kind}`, queue);
-      holder.kill();
+      try {
+        const { holder, said } =
+          holderName === "read-share-read"
+            ? await holding(readHolder(queue), /^ready \d+$/)
+            : await holding(exclusiveHolder(queue), /^ready$/);
+        say(`w7-${holderName}-${kind}-holder`, { said });
+        writes(`w7-${holderName}-${kind}`, queue);
+        holder.kill();
+      } catch (error) {
+        say(`w7-${holderName}-${kind}-failed`, failure(error));
+      }
     }
   }
 }
@@ -189,6 +209,48 @@ async function measureStarters() {
   }
 }
 
+/**
+ * The mutation of the unref fix, on a copy of the source: `launch` unreferences its command again, and its test must
+ * go red there (and stay green on a copy that is not mutated). Nothing of it is written to the repository.
+ */
+async function measureUnrefMutation() {
+  const root = join(import.meta.dir, "../..");
+  const TESTS = ["launch.test.ts", "launch-priority.ts", "report-priority.ts"];
+  const SPAWN =
+    'return Bun.spawn([...command], { stdio: ["inherit", "inherit", "inherit"], env });';
+  const BACK =
+    'const child = Bun.spawn([...command], { stdio: ["inherit", "inherit", "inherit"], env }); child.unref(); return child;';
+  for (const mutated of [false, true]) {
+    const copy = mkdtempSync(join(tmpdir(), "menisk-mutation-"));
+    cpSync(join(root, "src"), join(copy, "src"), { recursive: true });
+    mkdirSync(join(copy, "tests", "adapters"), { recursive: true });
+    for (const name of TESTS) {
+      copyFileSync(join(root, "tests", "adapters", name), join(copy, "tests", "adapters", name));
+    }
+    copyFileSync(join(root, "package.json"), join(copy, "package.json"));
+    if (mutated) {
+      const file = join(copy, "src", "adapters", "processes.ts");
+      const source = readFileSync(file, "utf8");
+      if (!source.includes(SPAWN)) throw new Error("the line of launch to mutate was not found");
+      writeFileSync(file, source.replace(SPAWN, BACK));
+    }
+    const run = Bun.spawn([process.execPath, "test", "tests/adapters/launch.test.ts"], {
+      cwd: copy,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const code = await run.exited;
+    const out = `${await new Response(run.stdout).text()}${await new Response(run.stderr).text()}`;
+    say(`w6-unref-mutation-${mutated ? "mutated" : "control"}`, {
+      exit: code,
+      lines: out
+        .split(/\r?\n/)
+        .filter((line) => /\((pass|fail)\)|^ *\d+ (pass|fail)$/.test(line))
+        .slice(0, 6),
+    });
+  }
+}
+
 const [mode, variant, where] = process.argv.slice(2);
 if (mode === "starter" && variant !== undefined && where !== undefined) {
   await starter(variant, where);
@@ -199,4 +261,9 @@ if (mode === "starter" && variant !== undefined && where !== undefined) {
     say("w7-failed", failure(error));
   }
   await measureStarters();
+  try {
+    await measureUnrefMutation();
+  } catch (error) {
+    say("w6-unref-mutation-failed", failure(error));
+  }
 }
