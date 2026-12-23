@@ -36,6 +36,8 @@ const SHARE_READ = 0x1;
 const OPEN_EXISTING = 3;
 const HOLD_MS = 120_000;
 const POLL_MS = 50;
+const HOLDER_BEAT_MS = 100;
+const PROBE_PAUSES_MS = [0, 1000, 5000];
 const STEP_LIMIT_MS = 12_000;
 const BUSY_WAIT_MS = 2000;
 
@@ -100,12 +102,22 @@ const { symbols: k } = dlopen("kernel32.dll", { CreateFileW: { args: [FFIType.pt
 const name = new Uint8Array(Buffer.from(${JSON.stringify(`${queue}\0`)}, "utf16le"));
 console.log("ready " + k.CreateFileW(ptr(name), ${GENERIC_READ}, ${SHARE_READ}, null, ${OPEN_EXISTING}, 0, 0n));
 await Bun.sleep(${HOLD_MS});`;
-const exclusiveHolder = (queue: string) => `import { Database } from "bun:sqlite";
-const db = new Database(${JSON.stringify(queue)}, { readwrite: true, strict: true });
-db.run("begin exclusive");
-db.run("create table if not exists held (x)");
+/** Holds the Database and its statement on globalThis, and logs to a file, every beat, whether it is in a transaction. */
+const exclusiveHolder = (queue: string, log: string) => `import { Database } from "bun:sqlite";
+import { appendFileSync } from "node:fs";
+globalThis.db = new Database(${JSON.stringify(queue)}, { readwrite: true, strict: true });
+globalThis.begin = globalThis.db.query("begin exclusive");
+globalThis.begin.run();
+globalThis.db.run("create table if not exists held (x)");
+const weak = new WeakRef(globalThis.db);
+const begin = performance.now();
+const beat = () => appendFileSync(${JSON.stringify(log)}, [Math.round(performance.now() - begin), globalThis.db.inTransaction, weak.deref() !== undefined].join(" ") + "\\n");
+appendFileSync(${JSON.stringify(log)}, "bun " + Bun.version + "\\n");
+beat();
 console.log("ready");
-await Bun.sleep(${HOLD_MS});`;
+const timer = setInterval(() => { Bun.gc(true); beat(); }, ${HOLDER_BEAT_MS});
+await Bun.sleep(${HOLD_MS});
+clearInterval(timer);`;
 
 /** A queue whose schema exists, and a file that is empty, so that the first open must write the schema. */
 function filesIn(folder: string) {
@@ -125,7 +137,7 @@ async function measureWrites() {
         const { holder, said } =
           holderName === "read-share-read"
             ? await holding(readHolder(queue), /^ready \d+$/)
-            : await holding(exclusiveHolder(queue), /^ready$/);
+            : await holding(exclusiveHolder(queue, `${queue}.holder.log`), /^ready$/);
         say(`w7-${holderName}-${kind}-holder`, { said });
         writes(`w7-${holderName}-${kind}`, queue);
         holder.kill();
@@ -239,11 +251,45 @@ async function freshWrites(label: string, queue: string) {
   await writer.exited;
 }
 
+/** The log of the holder, summed up: its first line, how many beats, and each change of what it said. */
+function holderLog(queue: string) {
+  const [first, ...beats] = readFileSync(`${queue}.holder.log`, "utf8").trim().split("\n");
+  const changes = beats.filter(
+    (line, at) =>
+      at === 0 ||
+      line.split(" ").slice(1).join(" ") !== beats[at - 1]?.split(" ").slice(1).join(" "),
+  );
+  return { first, beats: beats.length, last: beats.at(-1), changes };
+}
+
+/** The settling measure: a holder that is watched, probes with no write between, then the writes, then the probe. */
+async function measureSettling() {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-w7-settle-"));
+  const files = filesIn(folder);
+  say("w7-settle-bun", { version: Bun.version });
+  const { holder } = await holding(
+    exclusiveHolder(files.ready, `${files.ready}.holder.log`),
+    /^ready$/,
+  );
+  for (const pause of PROBE_PAUSES_MS) {
+    await Bun.sleep(pause);
+    say(`w7-settle-probe-after-${pause}ms`, await beginProbe(files.ready));
+  }
+  await freshWrites("w7-settle-fresh", files.ready);
+  say("w7-settle-probe-after-writes", await beginProbe(files.ready));
+  say("w7-settle-holder-log", holderLog(files.ready));
+  holder.kill();
+  await gone(holder.pid);
+}
+
 /** One holder, three questions in order: is it held, what do the writes say in a fresh process and here, is it still held. */
 async function measureOneHolder() {
   const folder = mkdtempSync(join(tmpdir(), "menisk-w7-one-"));
   const files = filesIn(folder);
-  const { holder } = await holding(exclusiveHolder(files.ready), /^ready$/);
+  const { holder } = await holding(
+    exclusiveHolder(files.ready, `${files.ready}.holder.log`),
+    /^ready$/,
+  );
   say("w7-one-holder-probe-before", await beginProbe(files.ready));
   await freshWrites("w7-one-fresh", files.ready);
   say("w7-one-holder-probe-between", await beginProbe(files.ready));
@@ -262,7 +308,10 @@ async function measureHeld() {
   const folder = mkdtempSync(join(tmpdir(), "menisk-w7-held-"));
   const files = filesIn(folder);
   say("w7-probe-control-no-holder", await beginProbe(files.ready));
-  const exclusive = await holding(exclusiveHolder(files.ready), /^ready$/);
+  const exclusive = await holding(
+    exclusiveHolder(files.ready, `${files.ready}.holder.log`),
+    /^ready$/,
+  );
   say("w7-probe-exclusive-holder", await beginProbe(files.ready));
   exclusive.holder.kill();
   const reading = await holding(readHolder(files.empty), /^ready \d+$/);
@@ -403,6 +452,11 @@ if (mode === "starter" && variant !== undefined && where !== undefined) {
   aboutFile(variant, where);
   writes(variant, where);
 } else {
+  try {
+    await measureSettling();
+  } catch (error) {
+    say("w7-settle-failed", failure(error));
+  }
   try {
     await measureOneHolder();
   } catch (error) {
