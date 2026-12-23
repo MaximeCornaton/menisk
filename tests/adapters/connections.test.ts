@@ -75,8 +75,8 @@ describe("one connection to a file, in one process", () => {
     const database = join(folder, "shared.db");
     // Every process connects to the file at the same instant: each is a process of its own, with its own registry.
     const script = `
-      const { simulatedProcess } = await import(${JSON.stringify(SUPPORT)});
-      const attempt = { wait: 10000, acquire: (lock) => lock() };
+      const { attemptOf, simulatedProcess } = await import(${JSON.stringify(SUPPORT)});
+      const attempt = attemptOf();
       for (let n = 0; n < 20; n++) {
         await Bun.sleep(${Date.now() + 2000} + n * 50 - Date.now());
         const connection = simulatedProcess().open(${JSON.stringify(`${database}.`)} + n, {
@@ -377,10 +377,11 @@ describe("what a connection makes, and what it does not", () => {
 
   test("the wait of each attempt is set at each attempt, not once", () => {
     const connection = writing();
-    const waited = (wait: number) =>
-      connection.act({ wait, acquire: (lock) => lock() }, () =>
-        connection.handle.query("pragma busy_timeout").get(),
-      );
+    const waited = (wait: number) => {
+      const table = { ...ACT_WAITS, runPoll: { ...ACT_WAITS.runPoll, wait } };
+      const attempt = testActs({ table }).run("runPoll", (act) => act.attempt());
+      return connection.act(attempt, () => connection.handle.query("pragma busy_timeout").get());
+    };
     expect([waited(300), waited(700), waited(300)]).toEqual([
       { timeout: 300 },
       { timeout: 700 },

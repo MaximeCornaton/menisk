@@ -113,17 +113,31 @@ export interface ActClock {
  * What a store accepts to take a lock: never a number of milliseconds. It sets how long the lock may be waited for
  * (`wait`), and times the taking of it with the clock of its act, the only clock there is, so that what the work does
  * inside a transaction is never counted as a wait for the queue.
+ *
+ * Only an `Act` makes one, so that no store can take a lock behind the back of its act. The class is exported as a type
+ * only, and its private field is the key: an object written by hand, or spread from a real attempt, is not one.
  */
-export interface Attempt {
+class Attempt {
   /** Milliseconds the lock may be waited for. */
   readonly wait: number;
+  readonly #charged: (lock: () => void) => void;
+
+  constructor(wait: number, charged: (lock: () => void) => void) {
+    this.wait = wait;
+    this.#charged = charged;
+  }
+
   /**
    * Takes the lock and charges its time to the act. A lock that fails is charged at least the wait it was granted:
    * SQLite answers busy at once when waiting could not help (a deadlock), and a busy that cost nothing would keep a
    * yielding act trying for ever. `lock` throws `LockBusy` when the lock was held for longer than `wait` allows.
    */
-  acquire(lock: () => void): void;
+  acquire(lock: () => void): void {
+    this.#charged(lock);
+  }
 }
+
+export type { Attempt };
 
 /**
  * A short flow of statements with one meaning (the end of a run, a poll, a look), started once by `Acts.run` and
@@ -184,24 +198,21 @@ export class Act {
 
   #attemptOf(wait: number): Attempt {
     this.#refused = false;
-    return {
-      wait,
-      acquire: (lock) => {
-        const start = this.#clock.now();
-        const measured = () => elapsedHere(start, this.#clock.now());
-        try {
-          lock();
-        } catch (error) {
-          this.#waited += Math.max(measured(), wait);
-          this.#refused = error instanceof LockBusy;
-          this.#gaveUp ||= this.#refused && this.remaining() === 0;
-          throw error;
-        }
-        this.#waited += measured();
-        this.#taken = true;
-        this.#refused = false;
-      },
-    };
+    return new Attempt(wait, (lock) => {
+      const start = this.#clock.now();
+      const measured = () => elapsedHere(start, this.#clock.now());
+      try {
+        lock();
+      } catch (error) {
+        this.#waited += Math.max(measured(), wait);
+        this.#refused = error instanceof LockBusy;
+        this.#gaveUp ||= this.#refused && this.remaining() === 0;
+        throw error;
+      }
+      this.#waited += measured();
+      this.#taken = true;
+      this.#refused = false;
+    });
   }
 }
 

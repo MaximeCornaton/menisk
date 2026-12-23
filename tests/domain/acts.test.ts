@@ -4,6 +4,7 @@ import {
   ACT_WAITS,
   type ActName,
   type Acts,
+  type Attempt,
   LockBusy,
   type RecordedLike,
   type RecordedName,
@@ -177,6 +178,25 @@ describe("an act", () => {
   const refused = () => {
     throw new LockBusy("busy");
   };
+
+  // Checked by the type checker. A store that made its own attempt would lose every give-up of its acts.
+  test("only an act makes an attempt: what has its public shape, by hand or by spread, is not one", () => {
+    const copied: Pick<Attempt, keyof Attempt> extends Attempt ? true : false = false;
+    expect(copied).toBe(false);
+  });
+
+  // The refusal is what the act waited for: a failure that comes after it takes nothing back.
+  test("a give-up stays one through a later attempt that fails for another reason", () => {
+    testActs().run("track", (act) => {
+      expect(() => act.nextTry().acquire(refused)).toThrow("busy");
+      expect(() =>
+        act.nextTry().acquire(() => {
+          throw new Error("unusable");
+        }),
+      ).toThrow("unusable");
+      expect(act.outcome()).toBe("gave-up");
+    });
+  });
 
   test("a lock refused with budget left is worth another try, and no give-up", () => {
     testActs().run("start", (act) => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openReading, QueueStore } from "../../src/adapters/queue-store.ts";
@@ -34,10 +34,10 @@ interface Store {
   close(): void;
 }
 
-/** Every way the program has to take the lock of a file, each with the source that opens its connection. */
-const STORES: { source: string; open(file: string): Store }[] = [
+/** Every way the program has to take the lock of a file. None can make an attempt of its own: the type refuses it. */
+const STORES: { kind: string; open(file: string): Store }[] = [
   {
-    source: "queue-store.ts",
+    kind: "queue writer",
     open(file) {
       const store = new QueueStore(file, simulatedProcess());
       return {
@@ -47,7 +47,7 @@ const STORES: { source: string; open(file: string): Store }[] = [
     },
   },
   {
-    source: "queue-store.ts",
+    kind: "queue reading",
     open(file) {
       const reading = openReading(file, simulatedProcess(), "busy");
       return {
@@ -57,7 +57,7 @@ const STORES: { source: string; open(file: string): Store }[] = [
     },
   },
   {
-    source: "usage-store.ts",
+    kind: "usage index",
     open(file) {
       const store = new UsageStore(file, simulatedProcess());
       return { run: (attempt) => store.act(attempt, () => undefined), close: () => store.close() };
@@ -93,8 +93,8 @@ async function counted(open: (file: string) => Store) {
 const each = (served: number, gaveUp: number) =>
   RECORDED.map((name) => [name, served, gaveUp]).sort();
 
-describe.each(STORES.map((store, at) => [`${at} of ${store.source}`, store] as const))(
-  "every recorded act on the store %s",
+describe.each(STORES.map((store) => [store.kind, store] as const))(
+  "every recorded act on the %s",
   (_, { open }) => {
     test("against a held file is a give-up", async () => {
       const holder = await holdLock(file);
@@ -110,13 +110,3 @@ describe.each(STORES.map((store, at) => [`${at} of ${store.source}`, store] as c
     });
   },
 );
-
-test("the stores above are every one that opens a file", () => {
-  const sources = join(import.meta.dir, "..", "..", "src");
-  const opening = readdirSync(sources, { recursive: true, encoding: "utf8" })
-    .filter((name) => name.endsWith(".ts"))
-    .filter((name) => /\bconnections\.open\(/.test(readFileSync(join(sources, name), "utf8")))
-    .map((name) => name.split("/").at(-1))
-    .sort();
-  expect(opening).toEqual([...new Set(STORES.map(({ source }) => source))].sort());
-});
