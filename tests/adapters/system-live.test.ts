@@ -37,6 +37,8 @@ test("a folder removed under a live process is still told", async () => {
   }
 });
 
+// The pid of the child could be given to a new process of this user between its end and the read: a chance too small
+// to matter for a test that is read in a moment.
 test("the folder of a process that has ended is not told", async () => {
   const child = Bun.spawn(["true"]);
   await child.exited;

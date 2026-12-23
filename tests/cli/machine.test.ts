@@ -82,7 +82,8 @@ describe("the test machine", () => {
     /** A bound of a stop that names a leak is a full `STOP_BOUND` of waiting: more than the default of a test. */
     const LEAK_TEST_TIMEOUT = 60_000;
     /** Milliseconds a process of the home lives after the stop begins, in the test of the wait. */
-    const ENDS_BY_ITSELF_AFTER = 0.3;
+    const ENDS_BY_ITSELF_AFTER_MS = 300;
+    const MS_PER_SECOND = 1000;
 
     test(
       "a command left in its own session when the test ends is found, stopped, and fails the test with its pid",
@@ -97,24 +98,39 @@ describe("the test machine", () => {
       LEAK_TEST_TIMEOUT,
     );
 
-    test("stop ends only what is in its own home: a folder that starts with its name is not in it", async () => {
-      const sibling = `${machine.home}-other`;
-      mkdirSync(sibling);
-      const neighbour = Bun.spawn(["sleep", "99"], { cwd: sibling });
+    test(
+      "stop ends only what is in its own home: a folder that starts with its name is not in it",
+      async () => {
+        const sibling = `${machine.home}-other`;
+        mkdirSync(sibling);
+        const neighbour = Bun.spawn(["sleep", "99"], { cwd: sibling });
+        try {
+          await machine.stop();
+          expect(neighbour.exitCode).toBeNull();
+          expect(startTimes([neighbour.pid]).size).toBe(1);
+        } finally {
+          neighbour.kill("SIGKILL");
+          await neighbour.exited;
+          rmSync(sibling, { recursive: true });
+        }
+      },
+      LEAK_TEST_TIMEOUT,
+    );
+
+    test("a new machine has nothing working in its home: git leaves no maintenance behind", () => {
+      const fresh = new TestMachine();
       try {
-        await machine.stop();
-        expect(neighbour.exitCode).toBeNull();
-        expect(startTimes([neighbour.pid]).size).toBe(1);
+        expect(leftInHome(system, realpathSync(fresh.home))).toEqual([]);
       } finally {
-        neighbour.kill("SIGKILL");
-        await neighbour.exited;
-        rmSync(sibling, { recursive: true });
+        rmSync(fresh.home, { recursive: true, force: true });
       }
     });
 
     test("a process of the home that ends by itself just after stop begins does not fail it", async () => {
       const lagging = new TestMachine();
-      Bun.spawn(["sleep", String(ENDS_BY_ITSELF_AFTER)], { cwd: lagging.repository });
+      Bun.spawn(["sleep", String(ENDS_BY_ITSELF_AFTER_MS / MS_PER_SECOND)], {
+        cwd: lagging.repository,
+      });
       await lagging.stop();
     });
 
@@ -127,8 +143,43 @@ describe("the test machine", () => {
           },
         },
       });
-      await expect(blind.stop()).rejects.toThrow(NoAnswer);
+      // Caught, not matched: a removal that failed would be the `cause`, and its errno must show in the report.
+      const failure = await blind.stop().then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      expect(failure).toBeInstanceOf(NoAnswer);
+      expect(failure instanceof Error && failure.cause).toBeUndefined();
       expect(existsSync(blind.home)).toBe(false);
+    });
+
+    test("a failure that already has a cause is told with the failure of the removal, never overwritten", async () => {
+      const earlier = new Error("earlier");
+      const busy = new Error("EBUSY: resource busy or locked");
+      const both = new TestMachine([], {
+        system: {
+          ...system,
+          pids() {
+            throw new NoAnswer("no list", { cause: earlier });
+          },
+        },
+        removeHome() {
+          throw busy;
+        },
+      });
+      try {
+        const failure = await both.stop().then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+        expect(failure).toBeInstanceOf(AggregateError);
+        const [first, second] = failure instanceof AggregateError ? failure.errors : [];
+        expect(first).toBeInstanceOf(NoAnswer);
+        expect(first instanceof Error && first.cause).toBe(earlier);
+        expect(second).toBe(busy);
+      } finally {
+        rmSync(both.home, { recursive: true, force: true });
+      }
     });
 
     test(
@@ -178,24 +229,32 @@ describe("leftInHome", () => {
   const SAME_START = "same";
 
   test("keeps a process only when its start is the same before and after its folder is read", () => {
-    let reads = 0;
+    let folderRead = false;
     const reused = {
       ...system,
       pids: () => [1, 2],
-      // The first process is given to another between the two reads: its start changes.
-      startOf: (pid: number) => (pid === 1 ? `read-${reads++}` : SAME_START),
-      cwdOf: () => ROOT,
+      // The first process is given to another while its folder is read: only a start read after the folder shows it.
+      startOf: (pid: number) => (pid === 1 ? (folderRead ? "after" : "before") : SAME_START),
+      cwdOf: () => {
+        folderRead = true;
+        return ROOT;
+      },
     };
     expect(leftInHome(reused, ROOT)).toEqual([{ pid: 2, born: SAME_START }]);
   });
 
-  test("does not list a process that has ended or whose folder is not told", () => {
+  test("does not list a process that has ended or whose folder is not told, and reads no folder of an ended one", () => {
+    const folders: number[] = [];
     const ended = {
       ...system,
       pids: () => [1, 2],
       startOf: (pid: number) => (pid === 1 ? undefined : SAME_START),
-      cwdOf: (pid: number) => (pid === 1 ? ROOT : undefined),
+      cwdOf: (pid: number) => {
+        folders.push(pid);
+        return pid === 1 ? ROOT : undefined;
+      },
     };
     expect(leftInHome(ended, ROOT)).toEqual([]);
+    expect(folders).toEqual([2]);
   });
 });

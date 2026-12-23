@@ -163,7 +163,10 @@ interface StatusRead {
 
 /** What a test machine reaches outside itself, given at construction so that a test can replace each. */
 interface Ports {
-  /** How it lists the processes and reads their folders (see `leftInHome`). */
+  /**
+   * How it lists the processes and reads their folders (see `leftInHome`): the scan only. The ladders that stop
+   * what it found (`stopTree`, `forceSessions`) and the reads of their starts use the real system.
+   */
   system: System;
   /** How it removes its home at the end. */
   removeHome: (home: string) => void;
@@ -431,6 +434,9 @@ export class TestMachine {
       this.#ports.removeHome(this.home);
     } catch (removal) {
       if (!failure) throw removal;
+      // The first failure wins; a cause it already carries is kept, so the two are told together.
+      if (failure.cause !== undefined)
+        throw new AggregateError([failure, removal], failure.message);
       failure.cause = removal;
     }
     if (failure) throw failure;
@@ -484,9 +490,10 @@ export class TestMachine {
 export function leftInHome(from: System, root: string): ProcessIdentity[] {
   return from.pids().flatMap((pid) => {
     const born = from.startOf(pid);
+    if (born === undefined) return [];
     const folder = from.cwdOf(pid);
     const inside = folder !== undefined && (folder === root || folder.startsWith(root + sep));
-    return born !== undefined && inside && from.startOf(pid) === born ? [{ pid, born }] : [];
+    return inside && from.startOf(pid) === born ? [{ pid, born }] : [];
   });
 }
 
