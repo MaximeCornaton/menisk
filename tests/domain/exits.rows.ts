@@ -3,10 +3,9 @@
 // Each row asserts an assignability fact, so it pins the reason of the refusal, not just "some error on this line".
 //
 // What tsc does not see, and who covers it: an `any` (an `Object.create(null)` is a `RunEnding` for tsc, and the
-// converter throws on it at run time: tests/domain/exits.test.ts), `Reflect.construct` and
-// `Object.getPrototypeOf(x).constructor` (they reach a private constructor, and the converter takes the integer
-// they give), the text of the exit places and of the readers of a status (tests/architecture.test.ts), and a status
-// copied into a variable of another name.
+// converter throws on it at run time: tests/domain/exits.test.ts), reflection and the other forms of the threat model
+// (tests/exit-rules.test.ts), the text of the exit places and of the readers of a status
+// (tests/architecture.test.ts), and a status copied into a variable of another name.
 
 import type { Entry, entry } from "../../src/cli/commands.ts";
 import type { hook } from "../../src/cli/hook.ts";

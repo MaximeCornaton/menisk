@@ -10,14 +10,16 @@ import { FINE, type Fixtures, FLAGGED, flaggedBy, namedAs } from "./support.ts";
 // Entry built by hand, a wrong table. They do not try to stop code written to fool them: JavaScript has no end of such
 // forms, and review is their guard. Not tried, by name:
 // - dynamic code beyond the one refused in the architecture test (`Function(...)`, `eval`), and reflection:
-//   `Reflect.get(Exit, "prototype")`, `Object.getPrototypeOf`;
+//   `Reflect.get(Exit, "prototype")`, `Reflect.construct`, `Object.getPrototypeOf(x).constructor` (they reach a private
+//   constructor, and the converter takes the integer they give);
 // - rewriting what is not frozen, and a class held under another name (`const E = Exit`, `import { Exit as E }`),
 //   `globalThis` passed around;
 // - names written to hide: a template key `Exit[`prototype`]`, a computed key `const { ["prototype"]: p } = Exit`, an
 //   escaped key in a string;
 // - a comment shaped as code, and a quoted unicode escape in a string;
 // - `process.kill(process.pid, "SIGKILL")`: `kill` is used on other pids, and the end of a process by a signal is a
-//   status nobody writes (the guard's SIGKILL of its group, a signal to a process with no handler);
+//   status nobody writes: the guard's SIGKILL of its group (137, adapters/posix/guard.ts and sessions.ts), an uncaught
+//   rejection (1), a signal to a process with no handler (128 + n);
 // - `process` imported from `node:process` is refused by the architecture test, not by Biome.
 //
 // The rules are read by Biome, which parses the code. The overrides of biome.json reach files by their path, so the
