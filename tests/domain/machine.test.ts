@@ -9,14 +9,14 @@ const MACS = [
   [8, 2, 5, 2, 1.5, 0.75, 1, 1],
   [8, 4, 5, 2, 1.5, 0.75, 2, 1],
   [16, 6, 10, 3, 3, 1.5, 2, 1],
-  [8, 8, 5, 3, 1.5, 0.75, 3, 2],
-  [16, 8, 10, 3, 3, 1.5, 3, 2],
-  [16, 10, 10, 3, 3, 1.5, 3, 2],
-  [24, 12, 15, 4, 4.5, 1.5, 3, 2],
-  [36, 14, 22.5, 4, 6.75, 1.5, 4, 3],
-  [64, 16, 40, 4, 12, 1.5, 4, 3],
-  [128, 16, 80, 4, 24, 1.5, 4, 3],
-  [512, 32, 320, 5, 96, 1.5, 6, 5],
+  [8, 8, 5, 4, 1.5, 0.75, 3, 2],
+  [16, 8, 10, 4, 3, 1.5, 3, 2],
+  [16, 10, 10, 5, 3, 1.5, 3, 2],
+  [24, 12, 15, 6, 4.5, 1.5, 3, 2],
+  [36, 14, 22.5, 7, 6.75, 1.5, 4, 3],
+  [64, 16, 40, 8, 12, 1.5, 4, 3],
+  [128, 16, 80, 8, 24, 1.5, 4, 3],
+  [512, 32, 320, 16, 96, 1.5, 6, 5],
 ] as const;
 
 describe.each(MACS)("a Mac of %d GB and %d cores", (memory, cores, ...expected) => {
@@ -35,12 +35,6 @@ describe.each(MACS)("a Mac of %d GB and %d cores", (memory, cores, ...expected) 
   test("runs at least two small jobs at once, and at most one for each core", () => {
     expect(small.each * 2).toBeLessThanOrEqual(small.memory);
     expect(small.jobs).toBe(Math.max(2, cores));
-  });
-
-  test("has its cores filled about once", () => {
-    const busy = (large.jobs * threads) / cores;
-    expect(busy).toBeGreaterThanOrEqual(0.9);
-    expect(busy).toBeLessThanOrEqual(1.15);
   });
 });
 

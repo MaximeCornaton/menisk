@@ -64,7 +64,7 @@ describe("the threads of the live screen", () => {
 
   test("says what waits with its place, and for the first that does not fit what it waits for", () => {
     const text = shown([mobile]);
-    expect(text).toContain("type-check 1st, 3 jobs already run at once in this lane");
+    expect(text).toContain("type-check 1st, this lane lacks 3.0 GB for this job");
     expect(text).toContain("tests x2 3rd, 4th");
   });
 
