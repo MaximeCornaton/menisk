@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { StrayBusy } from "../../src/adapters/connections.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   ALIKE_RUNS,
@@ -352,13 +353,14 @@ describe("a pass", () => {
   });
 });
 
-test("a busy database is no answer; any other problem stays what it is", () => {
+// A busy met while taking the lock is no answer (tests/app/act-budgets.test.ts); met in the work, it is no wait.
+test("a busy met by the work of an act, like any other problem, stays what it is", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const holder = new Database(join(folder, "db"));
   holder.run("create table one (id integer)");
   holder.run("begin exclusive");
   const other = new Database(join(folder, "db"));
-  expect(() => inAct(store, () => other.run("delete from one"))).toThrow(NoAnswer);
+  expect(() => inAct(store, () => other.run("delete from one"))).toThrow(StrayBusy);
   expect(() => inAct(store, () => holder.run("delete from two"))).toThrow("no such table");
   holder.close();
   other.close();

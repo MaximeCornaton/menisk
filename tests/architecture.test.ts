@@ -349,7 +349,7 @@ describe("architecture", () => {
     expect(source.match(/console\.|process\.std(?:out|err)|writeSync\(/)?.[0]).toBeUndefined();
   });
 
-  // What only looks at the queue reads it with `readRuns`, which opens it to read only, through `pastRuns`.
+  // What only looks at the queue reads it with `readRuns`, which reads on a read connection, through `pastRuns`.
   // No other way in is taken: a `QueueStore` would write (create the file, and wait for a lock another
   // process holds) before every command, and `explain` runs nothing. The connection that does it is the one the
   // process holds, and no file but `connections.ts` opens a database.
@@ -427,7 +427,9 @@ describe("architecture", () => {
   });
 
   // A file of the queue has one connection per process, owned by `Connections`: nothing else opens a database, so
-  // a second connection to a file cannot be made on the side, and no function takes a `Database` to use it.
+  // a second connection to a file cannot be made on the side, and no function takes a `Database` to use it. The
+  // check is a regular expression, and says what it misses: a `Database` inside a generic (`Promise<Database>`) or an
+  // inferred type; the import of `bun:sqlite` it does see, and that is the way in.
   test("a database is opened, and its library is loaded, only in adapters/connections.ts", () => {
     const names = (pattern: RegExp) =>
       files.filter(({ source }) => pattern.test(source)).map(({ name }) => name);
@@ -476,6 +478,7 @@ describe("architecture", () => {
   });
 
   // An act is given, never a number: what a store or an executor takes is the act or the attempt it made.
+  // It looks at the first argument of the call only, which is where the act or the attempt is.
   test("no executor or store is called with a number for an act", () => {
     const calls = /\b(?:readAct|writeAct|readRuns|whileBusy|blocking|performed)\(\s*(?:\d|"|\{)/;
     expect(files.filter(({ source }) => calls.test(source)).map(({ name }) => name)).toEqual([]);

@@ -21,9 +21,10 @@ import { Busy } from "./no-answer.ts";
 
 /**
  * What a run is the kind of (`shapeOf`), null for a run an older menisk wrote, which does not know the column: they
- * age out with the last 10 runs of their command. Its one home is this step of `QUEUE_SCHEMA`, which every queue store's writer
- * open and the empty queue that stands in for none run (a reader's repair opens with nothing and runs no step): `create table if not exists` cannot add a column, and a reader
- * that meets a queue without it reads no kind.
+ * age out with the last 10 runs of their command. Its one home is this step of `QUEUE_SCHEMA`, which the first act of every
+ * queue store's write connection and the empty queue that stands in for none run (a read connection makes nothing and
+ * runs no step): `create table if not exists` cannot add a column, and a reader that meets a queue without it reads no
+ * kind.
  */
 function addShape(db: Handle): void {
   if (!hasShape(db)) db.run("alter table run add column shape text");
@@ -108,8 +109,8 @@ const CREATE = `
 `;
 
 /**
- * The queue: the one pair that every queue store's writer open and the empty queue that stands in for none are made
- * from. A reader's repair opens with nothing instead and runs no step.
+ * The queue: the one pair that the first act of every queue store's write connection and the empty queue that stands
+ * in for none are made from. A read connection makes nothing and runs no step.
  */
 export const QUEUE_SCHEMA: Schema = { create: CREATE, steps: [addShape, addAwakeColumns] };
 

@@ -35,6 +35,14 @@ import { holdLock } from "./holder.ts";
 
 setDefaultTimeout(60_000);
 
+/** The version of SQLite this run uses, asked of a database that lives in memory. */
+const SQLITE_VERSION = (() => {
+  const db = new Database(":memory:");
+  const version = db.query<{ v: string }, []>("select sqlite_version() as v").get()?.v ?? "unknown";
+  db.close();
+  return version;
+})();
+
 const SCHEMA: Schema = { create: "create table if not exists one (id integer)", steps: [] };
 const SUPPORT = join(import.meta.dir, "..", "support.ts");
 
@@ -157,7 +165,7 @@ describe("one connection to a file, in one process", () => {
   /** The version of SQLite that breaks: the one the system of macOS ships. */
   const BREAKING = "3.43.2";
 
-  test("control: a second raw connection that met a busy lock breaks the first on that SQLite, keyed on its version", async () => {
+  test(`control on SQLite ${SQLITE_VERSION}, ${process.platform}: a second raw connection that met a busy lock breaks the first on the version that does`, async () => {
     made();
     const first = new Database(file, { strict: true });
     first.run("select count(*) from one");
@@ -172,7 +180,6 @@ describe("one connection to a file, in one process", () => {
     }
     second.close();
     await holder.release();
-    const version = first.query<{ v: string }, []>("select sqlite_version() as v").get()?.v;
     const broke = (() => {
       try {
         first.run("begin");
@@ -184,9 +191,12 @@ describe("one connection to a file, in one process", () => {
       }
     })();
     first.close();
-    // Where the version is the one that breaks, it breaks (this is what the registry exists for); elsewhere it is only recorded.
-    if (version === BREAKING) expect(broke).toBe(true);
-    else expect(typeof broke).toBe("boolean");
+    // Where the version is the one that breaks, it breaks (this is what the registry exists for); elsewhere the
+    // answer is only shown, so that a run on another system tells what that system does.
+    console.log(
+      `control: SQLite ${SQLITE_VERSION} on ${process.platform}, the first connection broke: ${broke}`,
+    );
+    if (SQLITE_VERSION === BREAKING) expect(broke).toBe(true);
   });
 });
 
