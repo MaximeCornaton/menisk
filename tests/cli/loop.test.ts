@@ -1,59 +1,56 @@
 import { expect, test } from "bun:test";
 import { loopOf } from "../../src/cli/terminal/loop.ts";
+import { at } from "../support.ts";
+import { until } from "../until.ts";
 
 const EVERY = 5;
-const SLOW = 40;
+/** Long enough for a reading that should not begin to begin: a slow machine makes it miss a fault, never invent one. */
+const SETTLES = EVERY * 10;
+/** A wait that no test outlasts: a reading that began after it would be a reading that waited. */
+const NEVER = 60_000;
 
-/** A reading that takes SLOW milliseconds, and says how many run at once and how many began. */
-function slowReading() {
-  const seen = { inFlight: 0, most: 0, began: 0 };
-  const read = async () => {
-    seen.began++;
-    seen.most = Math.max(seen.most, ++seen.inFlight);
-    await Bun.sleep(SLOW);
-    seen.inFlight--;
+/** Readings that end when the test says so, never by the clock: what is in flight is known at every step. */
+function heldReadings() {
+  const begun: PromiseWithResolvers<void>[] = [];
+  return {
+    began: () => begun.length,
+    read: () => {
+      const held = Promise.withResolvers<void>();
+      begun.push(held);
+      return held.promise;
+    },
+    end: (number: number) => at(begun, number - 1).resolve(),
+    fail: (number: number) => at(begun, number - 1).reject(new Error("no")),
   };
-  return { seen, read };
 }
 
+const nothing = () => {};
+
 test("pausing and resuming in the middle of a reading never makes a second loop", async () => {
-  const { seen, read } = slowReading();
-  const loop = loopOf(
-    read,
-    () => {},
-    EVERY,
-    () => {},
-  );
+  const readings = heldReadings();
+  const loop = loopOf(readings.read, nothing, EVERY, nothing);
   loop.start();
-  await Bun.sleep(SLOW / 2);
   loop.stop();
   loop.start();
   loop.stop();
   loop.start();
-  await Bun.sleep(SLOW * 6);
+  await Bun.sleep(SETTLES);
+  expect(readings.began()).toBe(1);
+  readings.end(1);
+  await until(() => readings.began() === 2);
+  await Bun.sleep(SETTLES);
+  expect(readings.began()).toBe(2);
   loop.stop();
-  await Bun.sleep(SLOW * 2);
-  expect(seen.most).toBe(1);
-  // One reading at a time, each followed by one wait: about one every SLOW + EVERY milliseconds.
-  expect(seen.began).toBeLessThanOrEqual(8);
-  const stopped = seen.began;
-  await Bun.sleep(SLOW * 3);
-  expect(seen.began).toBe(stopped);
 });
 
 test("a stopped loop does not begin a reading after the one in flight", async () => {
-  const { seen, read } = slowReading();
-  const loop = loopOf(
-    read,
-    () => {},
-    EVERY,
-    () => {},
-  );
+  const readings = heldReadings();
+  const loop = loopOf(readings.read, nothing, EVERY, nothing);
   loop.start();
-  await Bun.sleep(SLOW / 2);
   loop.stop();
-  await Bun.sleep(SLOW * 3);
-  expect(seen.began).toBe(1);
+  readings.end(1);
+  await Bun.sleep(SETTLES);
+  expect(readings.began()).toBe(1);
 });
 
 test("a reading that throws stops the loop and is told", async () => {
@@ -64,98 +61,60 @@ test("a reading that throws stops the loop and is told", async () => {
       began++;
       throw new Error("no");
     },
-    () => {},
+    nothing,
     EVERY,
     (error) => told.push(error),
   );
   loop.start();
-  await Bun.sleep(SLOW);
+  await until(() => told.length > 0);
+  await Bun.sleep(SETTLES);
   expect(began).toBe(1);
   expect(told).toHaveLength(1);
 });
 
-test("a reading that ends after the loop was stopped is shown to no one and fails no one", async () => {
-  const outcomes: string[] = [];
-  for (const reading of ["ends", "throws"]) {
+test.each(["end", "fail"] as const)(
+  "a reading in flight when the loop is stopped is shown to no one and fails no one (%s)",
+  async (ending) => {
+    const outcomes: string[] = [];
+    const readings = heldReadings();
     const loop = loopOf(
-      async () => {
-        await Bun.sleep(SLOW);
-        if (reading === "throws") throw new Error("no");
-      },
+      readings.read,
       () => outcomes.push("shown"),
       EVERY,
       () => outcomes.push("failed"),
     );
     loop.start();
-    await Bun.sleep(SLOW / 2);
     loop.stop();
-    await Bun.sleep(SLOW * 2);
-  }
-  expect(outcomes).toEqual([]);
-});
+    readings[ending](1);
+    await Bun.sleep(SETTLES);
+    expect(outcomes).toEqual([]);
+  },
+);
 
 test("a reading that ends while the loop runs is shown, and again after a stop and a start", async () => {
-  const shown: number[] = [];
-  const loop = loopOf(
-    () => {},
-    () => shown.push(shown.length),
-    EVERY,
-    () => {},
-  );
+  let shown = 0;
+  const loop = loopOf(nothing, () => shown++, EVERY, nothing);
   loop.start();
-  await Bun.sleep(EVERY * 2);
+  await until(() => shown > 0);
   loop.stop();
-  const before = shown.length;
-  expect(before).toBeGreaterThan(0);
+  const before = shown;
   loop.start();
-  await Bun.sleep(EVERY * 2);
+  await until(() => shown > before);
   loop.stop();
-  expect(shown.length).toBeGreaterThan(before);
 });
 
 test("a reading in flight across a stop and a start is dropped, and the run that follows reads again at once", async () => {
-  const shown: number[] = [];
-  let began = 0;
-  let current = 0;
-  const loop = loopOf(
-    async () => {
-      const mine = ++began;
-      await Bun.sleep(SLOW);
-      current = mine;
-    },
-    () => shown.push(current),
-    EVERY,
-    () => {},
-  );
+  let shown = 0;
+  const readings = heldReadings();
+  const loop = loopOf(readings.read, () => shown++, NEVER, nothing);
   loop.start();
-  await Bun.sleep(SLOW / 2);
   loop.stop();
   loop.start();
-  await Bun.sleep(SLOW * 2.5);
+  readings.end(1);
+  // At once, not after the wait, which no test outlasts.
+  await until(() => readings.began() === 2);
+  expect(shown).toBe(0);
+  readings.end(2);
+  await until(() => shown === 1);
   loop.stop();
-  // The first reading ended during the second run, and was not shown: what shows is from the second reading.
-  expect(shown[0]).toBe(2);
-  expect(shown).not.toContain(1);
-});
-
-test("the run that follows a dropped reading reads again at once, not after the wait", async () => {
-  // A wait that no test outlasts: a reading that began after it would be a reading that waited.
-  const NEVER = 60_000;
-  let began = 0;
-  const loop = loopOf(
-    async () => {
-      began++;
-      await Bun.sleep(SLOW);
-    },
-    () => {},
-    NEVER,
-    () => {},
-  );
-  loop.start();
-  await Bun.sleep(SLOW / 2);
-  loop.stop();
-  loop.start();
-  await Bun.sleep(SLOW * 2.5);
-  loop.stop();
-  expect(began).toBe(2);
 });
