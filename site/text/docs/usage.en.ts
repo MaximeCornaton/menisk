@@ -236,7 +236,10 @@ export const usage: Doc = {
           title: "Options of `menisk run`",
           text: "A command starts when the memory it needs is free. That memory is measured on the past runs of the same command in the same folder, and a command no rule describes also learns from the same program on other files, so there is nothing to set. When you need to:",
           items: [
-            { term: "`--cost GB`", text: "Says the memory it needs, in GB, until its own runs have shown it." },
+            {
+              term: "`--cost GB`",
+              text: "Says the memory it needs, in GB, until its own runs have shown it.",
+            },
             {
               term: "`--timeout MIN`",
               text: "Sets its time limit, in minutes the machine is awake.",
