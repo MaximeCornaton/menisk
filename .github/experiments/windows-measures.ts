@@ -1,6 +1,7 @@
 // Temporary: the measurements W6 and W7 (what a write does on a queue another process holds) and the diagnosis of a
 // starter that does not leave after its command ended. Printed, never gated. Removed in the commit that closes the
 // measurements.
+import { dlopen, FFIType, ptr } from "bun:ffi";
 import {
   appendFileSync,
   copyFileSync,
@@ -126,6 +127,90 @@ async function measureWrites() {
       }
     }
   }
+}
+
+const BEGIN_PROBE_SOURCE = (queue: string) => `import { Database } from "bun:sqlite";
+const db = new Database(${JSON.stringify(queue)}, { readwrite: true, strict: true });
+db.run("pragma busy_timeout = 0");
+try {
+  db.run("begin immediate");
+  console.log("begin immediate: ok, journal " + JSON.stringify(db.query("pragma journal_mode").get()));
+} catch (error) {
+  console.log("begin immediate: " + error.code + " " + error.message);
+}`;
+
+/** A third process that tries `begin immediate` with no wait: it says SQLITE_BUSY when the holder really holds. */
+async function beginProbe(queue: string) {
+  const probe = Bun.spawn([process.execPath, "-e", BEGIN_PROBE_SOURCE(queue)], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const out = (await new Response(probe.stdout).text()).trim();
+  const errors = (await new Response(probe.stderr).text()).trim();
+  return { out, errors };
+}
+
+const { u32, u64 } = FFIType;
+const { symbols: nt } = dlopen("ntdll.dll", {
+  NtOpenFile: { args: [FFIType.ptr, u32, FFIType.ptr, FFIType.ptr, u32, u32], returns: u32 },
+});
+const { symbols: kernel } = dlopen("kernel32.dll", {
+  CloseHandle: { args: [u64], returns: FFIType.i32 },
+});
+const FILE_WRITE_DATA = 0x2;
+const SHARE_ALL = 0x7;
+const FILE_NON_DIRECTORY_FILE = 0x40;
+const OBJ_CASE_INSENSITIVE = 0x40;
+const OBJECT_ATTRIBUTES_SIZE = 48;
+const UNICODE_STRING_SIZE = 16;
+const IO_STATUS_BLOCK_SIZE = 16;
+
+/** The NTSTATUS of an open for writing, in hex: one buffer holds OBJECT_ATTRIBUTES, UNICODE_STRING and the name. */
+function ntWriteStatus(path: string) {
+  const name = Buffer.from(`\\??\\${path}`, "utf16le");
+  const block = new ArrayBuffer(
+    OBJECT_ATTRIBUTES_SIZE + UNICODE_STRING_SIZE + IO_STATUS_BLOCK_SIZE + 8 + name.length,
+  );
+  const bytes = new Uint8Array(block);
+  const view = new DataView(block);
+  const unicodeAt = OBJECT_ATTRIBUTES_SIZE;
+  const statusAt = unicodeAt + UNICODE_STRING_SIZE;
+  const handleAt = statusAt + IO_STATUS_BLOCK_SIZE;
+  const nameAt = handleAt + 8;
+  bytes.set(name, nameAt);
+  const base = BigInt(ptr(bytes));
+  view.setUint16(unicodeAt, name.length, true);
+  view.setUint16(unicodeAt + 2, name.length, true);
+  view.setBigUint64(unicodeAt + 8, base + BigInt(nameAt), true);
+  view.setUint32(0, OBJECT_ATTRIBUTES_SIZE, true);
+  view.setBigUint64(16, base + BigInt(unicodeAt), true);
+  view.setUint32(24, OBJ_CASE_INSENSITIVE, true);
+  const status = nt.NtOpenFile(
+    ptr(bytes, handleAt),
+    FILE_WRITE_DATA,
+    ptr(bytes),
+    ptr(bytes, statusAt),
+    SHARE_ALL,
+    FILE_NON_DIRECTORY_FILE,
+  );
+  const handle = view.getBigUint64(handleAt, true);
+  if (handle !== 0n) kernel.CloseHandle(handle);
+  return `0x${status.toString(16)}`;
+}
+
+/** W7 settled: is the exclusive holder holding, and what NtOpenFile says of a held file, empty or not. */
+async function measureHeld() {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-w7-held-"));
+  const files = filesIn(folder);
+  say("w7-probe-control-no-holder", await beginProbe(files.ready));
+  const exclusive = await holding(exclusiveHolder(files.ready), /^ready$/);
+  say("w7-probe-exclusive-holder", await beginProbe(files.ready));
+  exclusive.holder.kill();
+  const reading = await holding(readHolder(files.empty), /^ready \d+$/);
+  say("w7-ntopenfile-empty-file-held-share-read", { status: ntWriteStatus(files.empty) });
+  reading.holder.kill();
+  say("w7-ntopenfile-empty-file-free", { status: ntWriteStatus(files.empty) });
+  say("w7-ntopenfile-queue-free", { status: ntWriteStatus(files.ready) });
 }
 
 /** The starter of the priority test, with one thing varied; marks go to a file, since its output is ignored. */
@@ -255,6 +340,11 @@ const [mode, variant, where] = process.argv.slice(2);
 if (mode === "starter" && variant !== undefined && where !== undefined) {
   await starter(variant, where);
 } else {
+  try {
+    await measureHeld();
+  } catch (error) {
+    say("w7-held-failed", failure(error));
+  }
   try {
     await measureWrites();
   } catch (error) {
