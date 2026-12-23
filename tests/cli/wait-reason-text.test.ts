@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { b } from "../../src/cli/terminal/blocks.ts";
 import { waitLine } from "../../src/cli/wait-line.ts";
-import { bannerOf, sentenceOf, standingWords } from "../../src/cli/wait-reason-text.ts";
+import { bannerOf, standingWords } from "../../src/cli/wait-reason-text.ts";
 import type { WaitReason } from "../../src/domain/queue.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { everyReason } from "./reasons.ts";
@@ -11,7 +11,13 @@ const head = (reason: WaitReason) => text(standingWords({ kind: "head", reason }
 const behind = (ahead: WaitReason) => text(standingWords({ kind: "behind", ahead }));
 
 describe("the words of a refusal", () => {
-  test("the banner of a pressure is the sentence of its reason, the words `menisk status` always had", () => {
+  test("the banner of a pressure is the clause of its reason as a sentence, the words `menisk status` always had", () => {
+    const sentence = (reason: WaitReason) => {
+      const clause = head(reason);
+      return `${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`;
+    };
+    expect(text(bannerOf("warning") ?? [])).toBe(sentence({ why: "short of memory" }));
+    expect(text(bannerOf("critical") ?? [])).toBe(sentence({ why: "out of memory" }));
     expect(text(bannerOf("warning") ?? [])).toBe(
       "The machine is short of memory: large jobs run one at a time.",
     );
@@ -25,7 +31,6 @@ describe("the words of a refusal", () => {
     const reasons: WaitReason[] = [{ why: "short of memory" }, { why: "out of memory" }];
     for (const reason of reasons) {
       const clause = head(reason);
-      expect(text(sentenceOf(reason))).toBe(`${clause.charAt(0).toUpperCase()}${clause.slice(1)}.`);
       const standing = { kind: "head", reason } as const;
       expect(waitLine({ place: 1, of: 1, lane: "large", cost: 1, standing })).toContain(clause);
     }

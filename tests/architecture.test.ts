@@ -261,13 +261,6 @@ describe("architecture", () => {
     },
   );
 
-  // What a waiting job is told is one function of its standing, `standingWords`: a line that took the clause of a
-  // reason itself would tell a job behind the first of its lane what is only true of that first one.
-  test("the clause of a reason is named only where the words are made", () => {
-    const names = files.filter(({ source }) => /\bclauseOf\b/.test(source)).map(({ name }) => name);
-    expect(names).toEqual(["cli/wait-reason-text.ts"]);
-  });
-
   // What a job holds is one rule, `heldBy`: the members of a container, the memory and the stop of a command at a
   // terminal and the stop of a command left behind all ask it.
   test("every read of what a job holds goes through heldBy, and no tree is walked on the side", () => {

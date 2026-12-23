@@ -10,9 +10,8 @@ const FIRST_NEEDS_MORE = "that job needs more than the lane holds and waits for 
  * The one home of the words of a refusal. The banner of the machine, the line of a job on the screen and the
  * line an agent reads while its command waits all take their words from here, so they never differ. The
  * banner of a machine short of memory and of one out of it are the words `menisk status` always had.
- * Only `standingWords` and the sentence of the banner call this: a line says what a job stands on, never a reason bare.
  */
-export function clauseOf(reason: WaitReason): Inline {
+function clauseOf(reason: WaitReason): Inline {
   switch (reason.why) {
     case "out of memory":
       return ["the machine is out of memory: a job starts only when none runs"];
@@ -42,7 +41,7 @@ export function standingWords(standing: Standing): Inline {
 }
 
 /** The clause as a sentence of its own. */
-export function sentenceOf(reason: WaitReason): Inline {
+function sentenceOf(reason: WaitReason): Inline {
   const [first, ...rest] = clauseOf(reason);
   return [
     typeof first === "string" ? first.charAt(0).toUpperCase() + first.slice(1) : "",
