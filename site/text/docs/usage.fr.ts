@@ -285,7 +285,7 @@ export const usage: Doc = {
             { term: "`124`", text: "Sa limite de temps est passée." },
             {
               term: "`137`",
-              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, l’exécution n’est pas gardée, et le dit sur stderr.",
+              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, l’exécution n’est pas gardée, et le dit sur stderr. Une exécution à côté de la file ne garde que son pic.",
             },
             {
               term: "`143`",
@@ -455,7 +455,7 @@ export const usage: Doc = {
             },
             {
               term: "Quand il échoue",
-              text: "Si l’installeur échoue (un téléchargement, une somme de contrôle), le programme installé n’est pas touché et le code de sortie est 1. Si la version est inaccessible ou illisible, rien n’est lancé et le code de sortie est 2.",
+              text: "Si l’installeur échoue (un téléchargement, une somme de contrôle), le programme installé n’est pas touché. Si la version est inaccessible ou illisible, rien n’est lancé. Dans les deux cas le code de sortie est 2, comme pour un programme que l’installeur n’a pas placé.",
             },
             {
               term: "Ce qu’il refuse",

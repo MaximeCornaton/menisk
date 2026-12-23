@@ -269,7 +269,7 @@ export const usage: Doc = {
             { term: "`124`", text: "Its time limit passed." },
             {
               term: "`137`",
-              text: "It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr.",
+              text: "It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr. A run beside the queue keeps only its peak.",
             },
             { term: "`143`", text: "Menisk was asked to stop (a signal to `menisk run`)." },
           ],
@@ -430,7 +430,7 @@ export const usage: Doc = {
             },
             {
               term: "When it fails",
-              text: "If the installer fails (a download, a checksum), the installed program is untouched and the exit code is 1. If the release cannot be reached or read, nothing runs and the exit code is 2.",
+              text: "If the installer fails (a download, a checksum), the installed program is untouched. If the release cannot be reached or read, nothing runs. In both cases the exit code is 2, as for a program the installer did not place.",
             },
             {
               term: "What it refuses",
