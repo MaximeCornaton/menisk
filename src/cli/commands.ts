@@ -2,6 +2,7 @@
 // here runs by itself and `menisk hook`, which runs before every Bash command of every agent, loads one command.
 // Which of them may make the queue is a fact of this list, held by tests/cli/commands.test.ts.
 
+import { EXIT_CODES } from "../domain/exit-codes.ts";
 import type { Report } from "./terminal/blocks.ts";
 
 /** A command gives its exit code. */
@@ -37,7 +38,7 @@ const printed =
   async (args) => {
     const terminal = await terminalFor(args);
     console.log(terminal.print(await report(args, terminal)));
-    return 0;
+    return EXIT_CODES.passed;
   };
 
 export type Load = () => Promise<Command>;

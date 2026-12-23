@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { Span } from "../../src/domain/awake.ts";
+import type { End } from "../../src/domain/end.ts";
 import {
   countsSleep,
   type Finished,
   outcomeOf,
   percentile,
   summarize,
+  teaches,
   usual,
 } from "../../src/domain/history.ts";
 
@@ -30,8 +32,27 @@ test.each([
   [{ end: "exited", exitCode: 3 }, "failed"],
   [{ end: "too long" }, "time limit"],
   [{ end: "stopped" }, "stopped"],
+  [{ end: "unwatched" }, "stopped"],
+  [{ end: "runaway", threshold: 14, span: 60_000 }, "runaway"],
 ] as const)("%o ends as %s", (result, outcome) => {
   expect(outcomeOf(result)).toBe(outcome);
+});
+
+/** One end of every kind: a kind that is not listed here does not compile. */
+const EVERY_END: Record<End["end"], End> = {
+  exited: { end: "exited", exitCode: 0 },
+  "too long": { end: "too long" },
+  stopped: { end: "stopped" },
+  unwatched: { end: "unwatched" },
+  runaway: { end: "runaway", threshold: 14, span: 60_000 },
+};
+
+test("only the ends that show what a command needs teach the estimate: a stop or a runaway does not", () => {
+  expect(
+    Object.values(EVERY_END)
+      .filter(teaches)
+      .map(({ end }) => end),
+  ).toEqual(["exited", "too long"]);
 });
 
 test("a percentile is a value that was seen, and 0 when nothing was", () => {
@@ -76,6 +97,15 @@ describe("a day", () => {
     expect(day.total).toMatchObject({ runs: 4, under: 1 });
     expect(day.total.peak.largest).toBe(0.6);
     expect(day.total.estimate.median).toBe(0.5);
+  });
+
+  test("leaves the peak of a runaway out of the peaks and of the runs that needed more", () => {
+    const day = summarize([
+      job({ peak: 0.6, estimate: 0.5 }),
+      job({ peak: 40, estimate: 0.5, outcome: "runaway" }),
+    ]);
+    expect(day.total).toMatchObject({ runs: 2, under: 1 });
+    expect(day.total.peak.largest).toBe(0.6);
   });
 
   test("lists the classes, the busiest first", () => {

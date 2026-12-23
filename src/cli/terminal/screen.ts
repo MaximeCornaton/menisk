@@ -3,6 +3,7 @@
  * It takes the terminal and always gives it back as it was: after `q` or Ctrl-C, after TERM, HUP or INT,
  * after an error, and around a suspend (Ctrl-Z) and the resume. Every escape sequence of this is here.
  */
+import { EXIT_CODES } from "../../domain/exit-codes.ts";
 import { ENDING_SIGNALS, exitCodeOf } from "../../domain/signals.ts";
 import { loopOf } from "./loop.ts";
 import { type Event, moved, type Phase } from "./phase.ts";
@@ -32,7 +33,7 @@ const QUIT_KEYS: ReadonlySet<number> = new Set([
 ]);
 
 /** The code of a screen the person left by a key: their own end, whatever the terminal does after. */
-const EXIT_LEFT = 0;
+const EXIT_LEFT = EXIT_CODES.passed;
 /** The code of a terminal that went away, or that could not be given back: what a hangup is for a process. */
 const EXIT_HANGUP = exitCodeOf("SIGHUP");
 

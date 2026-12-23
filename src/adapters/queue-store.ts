@@ -3,9 +3,10 @@ import { lasted, type Reading, type Span } from "../domain/awake.ts";
 import type { Container } from "../domain/container.ts";
 import { type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
+import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
-import type { Lane } from "../domain/queue.ts";
+import type { Lane, Pressure } from "../domain/queue.ts";
 import { shapeOf } from "../domain/task.ts";
 import {
   asMessage,
@@ -119,12 +120,12 @@ export const QUEUE_SCHEMA: Schema = { create: CREATE, steps: [addShape, addAwake
  * What a job lived, for the days. Created by the first write of a history, in a transaction of its own:
  * what decides or ends a job never depends on it. Apart from run, which an older menisk still writes and
  * prunes to 10 per command: history is pruned by age, and nothing of it changes how a job is estimated.
- * The session of a row is in a table of its own: the processes that wrote `history` before it do not
+ * The session of a row is in a table of its own (see `ANNEX_TABLES`): the processes that wrote `history` before it do not
  * know it, and a column added to their table would be a change of what they run on. The awake columns of a row are
  * not here: history gains them lazily, by each write (`addAwake`), because an older menisk can create the table
  * after the upgrade step ran, with no awake column.
  */
-const HISTORY = `
+const HISTORY_ROW = `
   create table if not exists history (
     id integer primary key autoincrement, at integer not null, task text not null,
     class text not null, lane text not null, outcome text not null,
@@ -132,11 +133,65 @@ const HISTORY = `
   ) strict;
   create index if not exists history_at on history (at);
   create index if not exists history_task on history (task);
-  create table if not exists history_session (
-    id integer primary key, session integer not null
-  ) strict;
-  create index if not exists history_session_session on history_session (session, id);
 `;
+
+/** What a column of a table beside `history` holds. */
+type ColumnValue = string | number | null;
+
+/** What the creation of the history and its prune need of a table beside it. */
+interface Annexed {
+  table: string;
+  create: string;
+  /** The statement that forgets the rows whose history row is gone. */
+  prune: string;
+}
+
+/** A table beside `history`, with the one way to write a row of it. */
+interface Annex<Row extends Record<string, ColumnValue>> extends Annexed {
+  write(db: Database, id: number | bigint, row: Row): void;
+}
+
+/**
+ * A table that belongs to one row of `history` and has its id. Its creation, its one insert and its prune are all
+ * built here from its name and its columns, which are the keys of a row: nothing of a table is written twice. The
+ * rows to forget are the ones older than the oldest row of `history`. `indexed` is a column to look the rows up by.
+ */
+function annex<Row extends Record<string, ColumnValue>>(
+  table: string,
+  columns: Record<keyof Row & string, string>,
+  indexed?: keyof Row & string,
+): Annex<Row> {
+  const names = Object.keys(columns);
+  const definitions = Object.entries(columns).map(([name, type]) => `${name} ${type}`);
+  const lookup = indexed
+    ? `create index if not exists ${table}_${indexed} on ${table} (${indexed}, id);`
+    : "";
+  const insert = `insert into ${table} (id, ${names.join(", ")}) values ($id, ${names.map((name) => `$${name}`).join(", ")})`;
+  return {
+    table,
+    create: `create table if not exists ${table} (id integer primary key, ${definitions.join(", ")}) strict; ${lookup}`,
+    prune: `delete from ${table} where id < (select min(id) from history)`,
+    write: (db, id, row) => void db.query(insert).run({ id, ...row }),
+  };
+}
+
+/** The session of a row, which an older menisk does not know. */
+const SESSION = annex<{ session: number }>(
+  "history_session",
+  { session: "integer not null" },
+  "session",
+);
+
+/** What the memory of a run did, for the decision on where the line of a runaway is. */
+const STRAIN = annex<{ above: number; pressure: Pressure | null }>("history_strain", {
+  above: "integer not null",
+  pressure: "text",
+});
+
+/** Every table beside `history`: the one list that creates them, and that `remember` prunes. */
+export const ANNEX_TABLES: readonly Annexed[] = [SESSION, STRAIN];
+
+const HISTORY = HISTORY_ROW + ANNEX_TABLES.map(({ create }) => create).join("\n");
 
 /**
  * When the latest version was last asked for, and what was answered: one row, in a table of its own that
@@ -180,6 +235,8 @@ export interface Remembered extends Finished {
   task: string;
   /** The coding agent process the job came from. */
   session: number;
+  /** What its memory did; null for a command that did not run (`kept`). */
+  strain: Strain | null;
 }
 
 export interface StoredJob extends NewJob {
@@ -556,7 +613,7 @@ export class QueueStore {
     this.transaction(() => {
       this.#db.run(HISTORY);
       addAwake(this.#db, HISTORY_AWAKE);
-      const { session, waited, ran: lived, ...finished } = job;
+      const { session, strain, waited, ran: lived, ...finished } = job;
       const ran = job.outcome === "kept" ? this.#usualRun(job.task) : lived;
       const { lastInsertRowid } = this.#db
         .query(
@@ -571,12 +628,15 @@ export class QueueStore {
           ran: ran?.wall ?? null,
           ranAwake: ran?.awake ?? null,
         });
-      this.#db
-        .query("insert into history_session (id, session) values (?, ?)")
-        .run(lastInsertRowid, session);
+      SESSION.write(this.#db, lastInsertRowid, { session });
+      if (strain) this.#rememberStrain(lastInsertRowid, strain);
       this.#db.query("delete from history where at < ?").run(now - HISTORY_LIFE);
-      this.#db.query("delete from history_session where id not in (select id from history)").run();
+      for (const { prune } of ANNEX_TABLES) this.#db.run(prune);
     });
+  }
+
+  #rememberStrain(id: number | bigint, { above, pressureAtPeak }: Strain): void {
+    STRAIN.write(this.#db, id, { above, pressure: pressureAtPeak ?? null });
   }
 
   /**
@@ -605,20 +665,20 @@ export class QueueStore {
    */
   finishedSteps(since: number, most: number): Map<number, FinishedStep[]> {
     const steps = new Map<number, FinishedStep[]>();
-    if (!this.#made("history_session")) return steps;
+    if (!this.#made(SESSION.table)) return steps;
     const [, ranAwake = UNREAD] = this.#awakeColumns(HISTORY_AWAKE);
     // The sessions of the rows from the first one of the window on, then for each the newest `most` of its own,
     // newest first: the index of `history_session` ends each walk after `most` rows, so no step is numbered to
     // be left out, and none is joined to find who it belongs to.
     const sessions = this.#db
       .query<{ session: number }, [number]>(
-        `select distinct session from history_session
+        `select distinct session from ${SESSION.table}
          where id >= (select min(id) from history where at >= ?1)`,
       )
       .all(since);
     const newest = this.#db.query<StepRow, [number, number, number]>(
       `select h.class, h.outcome, h.ran, ${ranAwake} as ranAwake, h.at
-       from history_session s join history h on h.id = s.id
+       from ${SESSION.table} s join history h on h.id = s.id
        where s.session = ?1 and h.outcome != 'kept' and h.at >= ?2 order by s.id desc limit ?3`,
     );
     for (const { session } of sessions) {

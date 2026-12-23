@@ -2,7 +2,7 @@ import type { SessionFacts } from "../adapters/agents/agent.ts";
 import type { FinishedStep } from "../adapters/queue-store.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
 import { LANES, type Lane } from "../domain/queue.ts";
-import type { JobStatus, RunningJobStatus, SeenView } from "./queue-status.ts";
+import type { RunningJobStatus, SeenView, WaitingJobStatus } from "./queue-status.ts";
 
 /** A job of a session, in its lane. A waiting one has its place there. */
 export type SessionJob<J> = J & { lane: Lane; place: number };
@@ -15,7 +15,7 @@ export interface SessionView {
   /** The longest running first (the earliest start). */
   running: (SessionJob<RunningJobStatus> & { counted: boolean; stranded: Stranded | null })[];
   /** In the order they are served: by place in their lane, the lanes, which do not wait for each other, small first. */
-  waiting: SessionJob<JobStatus>[];
+  waiting: SessionJob<WaitingJobStatus>[];
   /** What it ran and ended lately, newest first. */
   recent: FinishedStep[];
 }
@@ -45,8 +45,7 @@ export function groupBySession(
   };
   for (const job of running) of(job.session).running.push({ ...job, place: 0 });
   for (const { lane, waiting } of lanes)
-    for (const [at, job] of waiting.entries())
-      of(job.session).waiting.push({ ...job, lane, place: at + 1 });
+    for (const job of waiting) of(job.session).waiting.push({ ...job, lane });
   for (const [pid, session] of open) if (session.state?.is === "waits") of(pid);
   for (const pid of recent.keys()) of(pid);
   for (const view of views.values()) {

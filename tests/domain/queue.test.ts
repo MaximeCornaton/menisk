@@ -8,6 +8,7 @@ import {
   laneOf,
   type Machine,
   type Pressure,
+  placesIn,
   serve,
   type WaitingJob,
 } from "../../src/domain/queue.ts";
@@ -94,6 +95,21 @@ describe("inOrder", () => {
     const waiting = [job(2), job(1)];
     inOrder(waiting);
     expect(ids(waiting)).toEqual([2, 1]);
+  });
+});
+
+describe("placesIn", () => {
+  test("numbers the jobs of one lane from 1 in the order it serves them, whatever waits in the other", () => {
+    const waiting = [small(1), job(3), small(2), job(5, { priority: true }), job(4)];
+    expect(placesIn(waiting, "large").map(({ job: one, place }) => [one.id, place])).toEqual([
+      [5, 1],
+      [3, 2],
+      [4, 3],
+    ]);
+    expect(placesIn(waiting, "small").map(({ job: one, place }) => [one.id, place])).toEqual([
+      [1, 1],
+      [2, 2],
+    ]);
   });
 });
 

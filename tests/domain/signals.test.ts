@@ -8,3 +8,8 @@ test("a program that ended by a signal has the status a shell tells: 128 and its
     ["SIGHUP", 129],
   ]);
 });
+
+test("a command killed has the status 137, and the signal that cannot be caught is not one that asks to end", () => {
+  expect(exitCodeOf("SIGKILL")).toBe(137);
+  expect(ENDING_SIGNALS).not.toContain("SIGKILL");
+});

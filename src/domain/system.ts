@@ -12,10 +12,22 @@ export interface System {
   startOf(pid: number): string | undefined;
   /** The file of its program, empty when the system does not tell. */
   pathOf(pid: number): string;
+  /**
+   * The folder it works in, as the system reports it (its real path), also when the folder was removed. Undefined for a
+   * process that has ended or that the system does not let this user read. A step the Windows adapter is forced to
+   * answer when it lands: another process's folder is only in its PEB there.
+   */
+  cwdOf(pid: number): string | undefined;
   /** Bytes it needs, swapped or compressed memory included. 0 for a process that has ended. */
   memoryOf(pid: number): number;
   /** Throws `NoAnswer` when the system does not tell. */
   hardware(): Hardware;
+  /**
+   * GB at which the system kills what is above it: the RAM, and the limit of a container that kills. Never a limit
+   * that only throttles. Throws `Unsupported` where the system can never tell (Linux without cgroup v2), `NoAnswer`
+   * when it does not tell now.
+   */
+  ceiling(): number;
   /** Throws `NoAnswer` when the system does not tell. */
   pressure(): Pressure;
   containers: Containers;

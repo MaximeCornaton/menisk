@@ -8,6 +8,9 @@ import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import type { ContentReader } from "../../src/app/content-reader.ts";
+import { queueState } from "../../src/app/queue-state.ts";
+import { viewOf } from "../../src/app/queue-status.ts";
+import { groupBySession } from "../../src/app/session-view.ts";
 import { type Arrival, type Place, waitForTurn } from "../../src/app/wait-for-turn.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
@@ -140,6 +143,21 @@ describe("a job that arrives behind others that have not asked yet", () => {
     pressure,
   });
 
+  /** The place of the waiting job of each session on the live screen, read from the queue as it stands. */
+  function placesOnScreen(store: QueueStore): Map<number, number> {
+    const here = machine("normal");
+    const state = store.transaction(() => ({
+      ...queueState(store, here.capacity),
+      now: clock.now(),
+    }));
+    const view = viewOf(state, here, { memory: 16, cores: 10 }, () => null);
+    const sessions = groupBySession(
+      { ...view, now: state.now, running: [], finished: new Map() },
+      new Map(),
+    );
+    return new Map(sessions.flatMap((one) => one.waiting.map((wait) => [one.pid, wait.place])));
+  }
+
   /** Arrives behind jobs of these costs, each of its own session, and gives up at the first wait. */
   async function arriveBehind(costs: number[], cost: number, pressure: Pressure = "normal") {
     const store = new QueueStore(":memory:");
@@ -160,8 +178,9 @@ describe("a job that arrives behind others that have not asked yet", () => {
       () => machine(pressure),
     );
     const started = store.transaction(() => store.running()).map((one) => one.cost);
+    const screen = placesOnScreen(store);
     store.close();
-    return { turn, started, said: said.map((text) => parseJson(text)) };
+    return { turn, started, said: said.map((text) => parseJson(text)), screen };
   }
 
   test("starts at once when all of them fit together", async () => {
@@ -176,21 +195,105 @@ describe("a job that arrives behind others that have not asked yet", () => {
     expect(started).toEqual([]);
     // The same figure serve weighs it by: 4 + 4 + 3 against the 10 GB of the lane.
     expect(said).toMatchObject([
-      { place: 3, of: 3, lane: "large", cost: 3, reason: { why: "memory", gb: 1 } },
+      {
+        place: 3,
+        of: 3,
+        lane: "large",
+        cost: 3,
+        station: { kind: "head", reason: { why: "memory", gb: 1 } },
+      },
+    ]);
+  });
+
+  test("waits behind the head of its lane, which it names by its place, and says the reason of that head, not as its own", async () => {
+    // 4 GB starts (place 1), 11 GB needs more than the lane of 10 GB holds and waits for it to be empty (place 2, the head), and it is third.
+    const { turn, said } = await arriveBehind([4, 11], 3);
+    expect(turn).toEqual({ outcome: "stopped" });
+    expect(said).toMatchObject([
+      {
+        place: 3,
+        of: 3,
+        station: { kind: "behind", place: 2, ahead: { why: "alone", big: "itself" } },
+      },
+    ]);
+  });
+
+  test("names the head by its place, however many jobs stand between the head and this one", async () => {
+    // 4 GB starts (1), 11 GB is the head (2), 2 GB is behind it (3), and this job is fourth.
+    const { turn, said } = await arriveBehind([4, 11, 2], 3);
+    expect(turn).toEqual({ outcome: "stopped" });
+    expect(said).toMatchObject([
+      {
+        place: 4,
+        of: 4,
+        station: { kind: "behind", place: 2, ahead: { why: "alone", big: "itself" } },
+      },
+    ]);
+  });
+
+  test("counts its place and names the head by place within its own lane, whatever waits in the other", async () => {
+    // A 0.2 GB job waits in the small lane (session 2). In the large lane 4 GB starts (1), 11 GB is the head (2), 2 GB is behind it (3), and this job is fourth.
+    const { turn, said } = await arriveBehind([0.2, 4, 11, 2], 3);
+    expect(turn).toEqual({ outcome: "stopped" });
+    expect(said).toMatchObject([
+      {
+        place: 4,
+        of: 4,
+        station: { kind: "behind", place: 2, ahead: { why: "alone", big: "itself" } },
+      },
+    ]);
+  });
+
+  test("the line an agent reads and the live screen agree on every place, the head's included", async () => {
+    const HEAD_SESSION = 4;
+    const { said, screen } = await arriveBehind([0.2, 4, 11, 2], 3);
+    expect(screen.get(1)).toBeDefined();
+    expect(screen.get(HEAD_SESSION)).toBeDefined();
+    expect(said).toMatchObject([
+      { place: screen.get(1), station: { kind: "behind", place: screen.get(HEAD_SESSION) } },
     ]);
   });
 
   test("waits when the machine is short of memory", async () => {
     const { turn, said } = await arriveBehind([4], 3, "warning");
     expect(turn).toEqual({ outcome: "stopped" });
-    expect(said).toMatchObject([{ place: 2, of: 2, reason: { why: "short of memory" } }]);
+    expect(said).toMatchObject([
+      { place: 2, of: 2, station: { kind: "head", reason: { why: "short of memory" } } },
+    ]);
   });
 
   test("waits for the job that starts first when the machine is out of memory", async () => {
     const { turn, said } = await arriveBehind([4], 3, "critical");
     expect(turn).toEqual({ outcome: "stopped" });
-    expect(said).toMatchObject([{ place: 2, of: 2, reason: { why: "out of memory" } }]);
+    expect(said).toMatchObject([
+      { place: 2, of: 2, station: { kind: "head", reason: { why: "out of memory" } } },
+    ]);
   });
+});
+
+test("a waiter whose row is not among the waiting ones says so, and is not taken for one that waits", async () => {
+  /** Loses the row of the waiter at its first reading. */
+  class LosesItsRow extends QueueStore {
+    #reads = 0;
+    override waiting(): ReturnType<QueueStore["waiting"]> {
+      this.#reads += 1;
+      return this.#reads === 1 ? [] : super.waiting();
+    }
+  }
+  const store = new LosesItsRow(":memory:");
+  const said: string[] = [];
+  const stopped = Promise.withResolvers<NodeJS.Signals>();
+  const turn = await waitForTurn(await arrival({ defaultCost: 1000 }), {
+    store,
+    stopped: stopped.promise,
+    say: (text) => {
+      said.push(text);
+      stopped.resolve("SIGTERM");
+    },
+    describe: words,
+  });
+  expect(turn).toEqual({ outcome: "stopped" });
+  expect(said[0]).toBe("its place in the queue is gone, trying again");
 });
 
 test("a job that starts before an older one of its session leaves it the turn", async () => {
@@ -253,6 +356,7 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
       ran: spanOf(40_000_000, 40_000),
       peak: 3,
       estimate: 3,
+      strain: null,
     },
     Date.now(),
   );

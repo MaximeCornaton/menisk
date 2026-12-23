@@ -14,6 +14,7 @@ import {
   pressureOf,
   pressureOfStall,
   roomOfCgroup,
+  withoutDeleted,
 } from "../../src/adapters/linux/parse.ts";
 import { present } from "../../src/domain/present.ts";
 
@@ -200,5 +201,13 @@ describe("pressure", () => {
     expect(roomOfCgroup(16, 17, 0)).toEqual({ size: 16, left: 0 });
     expect(parseInactiveFile("anon 10\ninactive_file 4096\nactive_file 8\n")).toBe(4096);
     expect(parseInactiveFile("")).toBeUndefined();
+  });
+});
+
+describe("withoutDeleted", () => {
+  test("strips the mark of the kernel and only at the end", () => {
+    expect(withoutDeleted("/a/b (deleted)")).toBe("/a/b");
+    expect(withoutDeleted("/a/b")).toBe("/a/b");
+    expect(withoutDeleted("/a (deleted)/b")).toBe("/a (deleted)/b");
   });
 });

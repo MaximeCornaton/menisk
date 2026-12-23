@@ -265,6 +265,34 @@ export const usage: Doc = {
             },
           ],
         },
+        {
+          kind: "facts",
+          title: "Codes de sortie de `menisk run`",
+          text: "Le code de sortie est celui de la commande. Quand Menisk termine la commande ou ne la lance pas, c’est celui qu’un shell donne :",
+          items: [
+            {
+              term: "`0`",
+              text: "Elle a réussi, ou une réussite sur les mêmes fichiers a répondu.",
+            },
+            {
+              term: "`1`",
+              text: "Personne ne l’a vue finir, elle n’a pas démarré parce que la file est restée occupée (elle a été arrêtée), ou Menisk a planté.",
+            },
+            {
+              term: "`2`",
+              text: "Refusée par une de vos règles ou une règle générale, erreur dans ses arguments ou dans `rules.json`, ou machine ou base qui n’a pas répondu.",
+            },
+            { term: "`124`", text: "Sa limite de temps est passée." },
+            {
+              term: "`137`",
+              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, l’exécution n’est pas gardée, et le dit sur stderr. Une exécution à côté de la file n’est pas gardée non plus, et sa ligne sur stderr le dit.",
+            },
+            {
+              term: "`143`",
+              text: "Menisk a reçu l’ordre de s’arrêter (un signal envoyé à `menisk run`).",
+            },
+          ],
+        },
       ],
     },
     {
@@ -427,7 +455,7 @@ export const usage: Doc = {
             },
             {
               term: "Quand il échoue",
-              text: "Si l’installeur échoue (un téléchargement, une somme de contrôle), le programme installé n’est pas touché et le code de sortie est 1. Si la version est inaccessible ou illisible, rien n’est lancé et le code de sortie est 2.",
+              text: "Si l’installeur échoue (un téléchargement, une somme de contrôle), le programme installé n’est pas touché. Si la version est inaccessible ou illisible, rien n’est lancé. Dans les deux cas le code de sortie est 2, comme pour un programme que l’installeur n’a pas placé.",
             },
             {
               term: "Ce qu’il refuse",

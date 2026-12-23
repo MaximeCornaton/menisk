@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { WRITE_WAIT } from "../../src/adapters/database.ts";
-import { startTimes } from "../../src/adapters/processes.ts";
+import { namedProcesses, startTimes } from "../../src/adapters/processes.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
@@ -36,6 +36,9 @@ async function freed(): Promise<void> {
 const containers = () => machine.rows<{ value: string }>("select value from job_container");
 const guardOf = () => Number(containers()[0]?.value.split(":")[0]);
 const logged = () => machine.logged().map(Number);
+/** The one of these pids that lives and runs `perl`: a pid logged by a shell that has ended may be a stranger's by now. */
+const livePerl = (pids: number[]) =>
+  namedProcesses().find(({ pid, path }) => pids.includes(pid) && basename(path) === "perl")?.pid;
 const DAEMON = `perl -MPOSIX -e 'POSIX::setsid(); open F, ">>$ENV{LOG}"; print F "$$\\n"; close F; sleep 60' >/dev/null 2>&1 </dev/null &`;
 
 describe("a command in a container", () => {
@@ -141,6 +144,11 @@ describe("a command in a container", () => {
     expect(code).toBe(3);
     expect(containers()).toEqual([]);
     expect(await running()).toEqual([]);
+    // The daemon is the command's own to leave, and the test's to end: the shell and the daemon each logged a pid.
+    const pids = await until(() => machine.logged().length === 2 && logged());
+    const daemon = livePerl(pids);
+    if (daemon === undefined) throw new Error("the daemon did not outlive its command");
+    process.kill(daemon, "SIGKILL");
   });
 
   test("lets a process that started a session of its own go, and does not hold the place for it", async () => {

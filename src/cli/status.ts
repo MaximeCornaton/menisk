@@ -13,6 +13,7 @@ import {
   settledView,
 } from "../app/queue-status.ts";
 import { groupBySession } from "../app/session-view.ts";
+import { EXIT_CODES } from "../domain/exit-codes.ts";
 import type { Share } from "../domain/machine.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { rulesNotice } from "./machine-rules.ts";
@@ -76,7 +77,7 @@ export async function status(args: string[], terminal: Terminal): Promise<number
       newerVersion: latest ?? null,
     };
     console.log(terminal.print({ doc: [...statusDoc(view.status, names), ...extra], json }));
-    return 0;
+    return EXIT_CODES.passed;
   } finally {
     store.close();
   }
@@ -202,8 +203,8 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
         typeof job.used === "number" ? v.size(job.used) : v.unknown(),
         ...common(job),
       ]),
-      ...lane.waiting.map((job, at) => [
-        v.state(job.priority ? "priority" : "waiting", at + 1),
+      ...lane.waiting.map((job) => [
+        v.state(job.priority ? "priority" : "waiting", job.place),
         v.duration(job.waited),
         v.expected(job.estimate),
         ...common(job),
