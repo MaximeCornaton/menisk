@@ -1,5 +1,6 @@
-import { isDirect } from "./command-line.ts";
+import { isDirect, type NormalLine } from "./command-line.ts";
 import type { Rule } from "./rule.ts";
+import { isComputed } from "./words.ts";
 
 /**
  * Milliseconds a pass is worth. It also depends on what its key does not say: ignored files such as
@@ -7,7 +8,10 @@ import type { Rule } from "./rule.ts";
  */
 export const PASS_LIFE = 24 * 3_600_000;
 
-/** A pass is kept when its key says what was checked: a check, run directly. */
-export function keepsPass(rule: Rule, command: readonly string[]): boolean {
-  return rule.cached && isDirect(command);
+/**
+ * A pass is kept when its key says what was checked: a check, run directly, whose words and variables are all known. A
+ * word the shell computes, or the files a wrapper reads, are not in the key, and the next run may read others.
+ */
+export function keepsPass(rule: Rule, line: NormalLine): boolean {
+  return rule.cached && isDirect(line) && ![...line.words, ...line.assignments].some(isComputed);
 }

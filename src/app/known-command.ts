@@ -1,5 +1,6 @@
 import { readFolder } from "../adapters/git.ts";
 import { ruleFor } from "../domain/classify.ts";
+import type { NormalLine } from "../domain/command-line.ts";
 import { keepsPass } from "../domain/pass.ts";
 import type { Rule } from "../domain/rule.ts";
 import { type Location, taskOf } from "../domain/task.ts";
@@ -15,16 +16,16 @@ export interface KnownCommand {
 
 /** What is known of a command before it is asked to run. */
 export async function knownCommand(
-  command: readonly string[],
+  line: NormalLine,
   path: string,
   rules: readonly Rule[],
 ): Promise<KnownCommand> {
   const folder = await readFolder(path);
-  const rule = ruleFor(command, rules, folder);
+  const rule = ruleFor(line.words, rules, folder);
   return {
     rule,
-    task: taskOf(command, folder),
+    task: taskOf(line, folder),
     location: { repository: folder.repository, folder: folder.folder },
-    checks: keepsPass(rule, command) ? folder.top : undefined,
+    checks: keepsPass(rule, line) ? folder.top : undefined,
   };
 }

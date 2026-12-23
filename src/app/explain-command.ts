@@ -1,3 +1,4 @@
+import type { NormalLine } from "../domain/command-line.ts";
 import { describesNothing } from "../domain/default-rules.ts";
 import { type Estimate, estimate, type Past } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
@@ -17,13 +18,13 @@ export interface Explanation {
 
 /** What the queue would do of a command, without running it. */
 export async function explainCommand(
-  command: readonly string[],
+  line: NormalLine,
   path: string,
   rules: readonly Rule[],
   pastOf: (task: string) => Past,
   capacity: Capacity,
 ): Promise<Explanation> {
-  const { rule, task, location, checks } = await knownCommand(command, path, rules);
+  const { rule, task, location, checks } = await knownCommand(line, path, rules);
   const expected = estimate(pastOf(task), rule.cost, null, describesNothing(rule));
   return {
     rule,

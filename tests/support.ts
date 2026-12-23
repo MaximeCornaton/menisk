@@ -12,12 +12,18 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
+import { lineOf } from "../src/app/line-of.ts";
 import type { Reading, Span } from "../src/domain/awake.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
 import type { Strain } from "../src/domain/memory-watch.ts";
 import { present } from "../src/domain/present.ts";
 import { MINUTE } from "../src/domain/rule.ts";
+import { type Location, taskOf } from "../src/domain/task.ts";
+
+/** The task of a command written as an agent writes it, in a place. */
+export const taskFor = (command: readonly string[], where: Location): string =>
+  taskOf(lineOf(command), where);
 
 /** The pid and start of a `menisk run` that is gone: no process has them. */
 export const GONE_RUN = { pid: 2_147_483_000, born: "not any process" };

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ruleFor } from "../../src/domain/classify.ts";
+import { NormalLine } from "../../src/domain/command-line.ts";
 import { DEFAULT_RULES } from "../../src/domain/default-rules.ts";
 import { keepsPass } from "../../src/domain/pass.ts";
 import { isRefused, type Rule, type Where } from "../../src/domain/rule.ts";
@@ -128,12 +129,9 @@ describe("what any repository has", () => {
     ["pnpm --filter app build", "build", 4, false],
     ["node scripts/generate.ts", "other", 4, false],
   ] as const)("%s", (line, className, cost, kept) => {
-    const found = ruleFor(line.split(" "), [], place());
-    expect([found.class, found.cost, keepsPass(found, line.split(" "))]).toEqual([
-      className,
-      cost,
-      kept,
-    ]);
+    const normal = NormalLine.of(line.split(" "));
+    const found = ruleFor(normal.words, [], place());
+    expect([found.class, found.cost, keepsPass(found, normal)]).toEqual([className, cost, kept]);
   });
 });
 

@@ -427,7 +427,7 @@ export const architecture: Doc = {
             {
               hue: "yellow",
               title: "It reads shell",
-              text: "A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`, quotes, substitutions and here-documents. `nice` and `timeout` in front of a command do not hide it.",
+              text: "A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`, quotes, substitutions and here-documents. The wrappers in front of a command (`nice`, `timeout`, `env`, `xargs`, `find -exec` and the like, one table) do not hide it; a form the table cannot read with certainty passes, and a word the shell computes is unknown.",
             },
           ],
         },

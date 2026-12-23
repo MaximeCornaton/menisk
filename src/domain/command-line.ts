@@ -1,36 +1,70 @@
+import { nameOf } from "./words.ts";
+import { type Span, wrapperOf } from "./wrappers.ts";
+
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
 /** Checkers, test runners, and the runners of the scripts a repository declares. */
 const DIRECT = new Set([
   ...["tsc", "tsgo", "eslint", "oxlint", "biome", "jest", "vitest", "playwright"],
   ...["npm", "npx", "pnpm", "yarn", "bun", "bunx", "corepack"],
 ]);
-/** A variable that a command is given: `A=1`, `A+=1`. */
-export const ASSIGNS = String.raw`\w+\+?=`;
-export const ASSIGNMENT = new RegExp(`^${ASSIGNS}`);
-const WRAPPERS = new Set(["nice", "timeout", "gtimeout"]);
-/** An option of a wrapper, or its value: a priority, a duration, a signal. */
-const OF_A_WRAPPER = /^(-.*|[\d.]+[smhd]?|(SIG)?(KILL|TERM|INT|HUP))$/;
 const MOVES = /^(-C|--(cwd|dir|prefix)(=|$))/;
 /** An absolute path, one of a home, or one that goes up: alone, after `=`, or glued to `-p`. */
 const LEADS_OUTSIDE = /(^(-\w)?|=)[/~]|(^|[/=])\.\.(\/|$)/;
 const CONFIG_FILE = /\.config(\.|$)/;
 
 /**
- * What the command does is all in its words and in the files of its repository: a known program,
- * started without a shell, that stays where it is started.
+ * The one reading of a command line, built once at each entry (the hook, run, explain): the command behind the wrappers
+ * (`nice`, `env`, `xargs`...) that every rule, key and check reads, and the line as it was written, which is what runs.
+ * Value object with a factory: `of` is the only way to make one.
  */
-export function isDirect(command: readonly string[]): boolean {
-  const words = nameOf(command[0]) === "env" ? command.slice(1) : command;
-  const at = words.findIndex((word) => !ASSIGNMENT.test(word));
-  const others = words.toSpliced(at, 1);
-  return DIRECT.has(nameOf(words[at])) && !throughShell(command) && !others.some(leadsElsewhere);
+export class NormalLine {
+  private constructor(
+    /** What the agent wrote, or what run received. It is what runs and what a refusal prints. */
+    readonly raw: readonly string[],
+    /** The command behind the wrappers, without the variables they gave it. */
+    readonly words: readonly string[],
+    /** The `NAME=value` words the wrappers gave the command, as written, in order. */
+    readonly assignments: readonly string[],
+    /** The indexes in `raw` of the arguments of the command; none when they are inside a word, as in `env -S 'npx jest'`. */
+    readonly span: Span | undefined,
+  ) {}
+
+  /** Applies the wrappers again and again until none can place its command. */
+  static of(raw: readonly string[]): NormalLine {
+    let words = raw;
+    let assignments: readonly string[] = [];
+    let span: Span | undefined = { from: 1, to: raw.length };
+    for (;;) {
+      const inner = wrapperOf(words)?.(words);
+      if (!inner) return new NormalLine(raw, words, assignments, span);
+      assignments = [...assignments, ...inner.assignments];
+      span = span &&
+        inner.span && {
+          from: placeInRaw(span, inner.span.from),
+          to: placeInRaw(span, inner.span.to),
+        };
+      words = inner.words;
+    }
+  }
 }
 
-/** The command behind `nice` and `timeout`: the queue already gives a job its priority and its limit. */
-export function withoutWrappers(command: readonly string[]): readonly string[] {
-  if (!WRAPPERS.has(nameOf(command[0]))) return command;
-  const at = command.findIndex((word, index) => index > 0 && !OF_A_WRAPPER.test(word));
-  return at < 0 ? [] : withoutWrappers(command.slice(at));
+/**
+ * A place in the words of a command, told in the words of the line as it was written: the command stands there as its
+ * `span` says, and what its wrapper made up (the files `xargs` reads) stands at the end of its arguments.
+ */
+const placeInRaw = (span: Span, place: number): number => Math.min(span.from - 1 + place, span.to);
+
+/**
+ * What the command does is all in its words and in the files of its repository: a known program,
+ * started without a shell, that stays where it is started. A variable it is given may take it elsewhere.
+ */
+export function isDirect({ words, assignments }: NormalLine): boolean {
+  const [program, ...others] = words;
+  return (
+    DIRECT.has(nameOf(program)) &&
+    !throughShell(words) &&
+    ![...others, ...assignments].some(leadsElsewhere)
+  );
 }
 
 /**
@@ -61,8 +95,4 @@ function throughShell(command: readonly string[]): boolean {
 /** A word that holds a space may be a whole command, as in `npx -c "cd app && tsc"`. */
 function leadsElsewhere(word: string): boolean {
   return MOVES.test(word) || LEADS_OUTSIDE.test(word) || /\s/.test(word);
-}
-
-function nameOf(program = ""): string {
-  return program.slice(program.lastIndexOf("/") + 1);
 }

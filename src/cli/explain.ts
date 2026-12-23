@@ -1,5 +1,6 @@
 import { readCapacity } from "../adapters/machine.ts";
 import { type Explanation, explainCommand } from "../app/explain-command.ts";
+import { lineOf } from "../app/line-of.ts";
 import type { Estimate } from "../domain/estimate.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -20,7 +21,7 @@ export async function explain(args: string[]): Promise<Report> {
   if (options.length > 0) throw new UsageError("explain takes no option");
   const { rules } = machineRules();
   const explanation = await explainCommand(
-    command,
+    lineOf(command),
     process.cwd(),
     rules,
     pastRuns(PERSON_WAIT),

@@ -1,3 +1,4 @@
+import type { NormalLine } from "./command-line.ts";
 import { isList, parseJson } from "./json.ts";
 
 /** Where a command runs. */
@@ -8,9 +9,15 @@ export interface Location {
   folder: string;
 }
 
-/** Names one command in one place, word by word: `tsc "a b"` is not `tsc a b`. */
-export function taskOf(command: readonly string[], { repository, folder }: Location): string {
-  return JSON.stringify([repository ?? null, folder, ...command]);
+/**
+ * Names one command in one place, word by word: `tsc "a b"` is not `tsc a b`. The variables it is given come first, as
+ * `env` writes them, and are not words of its own.
+ */
+export function taskOf(
+  { assignments, words }: NormalLine,
+  { repository, folder }: Location,
+): string {
+  return JSON.stringify([repository ?? null, folder, ...assignments, ...words]);
 }
 
 /** What a task lists before the command: the repository and the folder. */

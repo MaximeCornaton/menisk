@@ -22,6 +22,7 @@ import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { contentReader } from "./content-reader.ts";
 import { knownCommand } from "./known-command.ts";
+import { lineOf } from "./line-of.ts";
 import { remember } from "./remember.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
 import {
@@ -66,7 +67,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const { store, stopped, say } = queue;
   // Before anything is started, `knownCommand` included: some systems must join the job's container first.
   enterContainers();
-  const { rule, task, checks } = await knownCommand(command, request.folder, queue.rules);
+  const normal = lineOf(command);
+  const { rule, task, checks } = await knownCommand(normal, request.folder, queue.rules);
   if (isRefused(rule, request.allowRefused)) {
     say(`refused, ${rule.why}`);
     return EXIT_CODES.forThePerson;
@@ -126,7 +128,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     ...limitedEnvironment(env, turn.capacity),
     [JOB_VARIABLE]: String(id ?? parent),
   };
-  const argv = limitedCommand(command, turn.capacity);
+  const argv = limitedCommand(normal, turn.capacity);
   const placed =
     turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
   // The ceiling is read here, when the watch is made, before the command starts.

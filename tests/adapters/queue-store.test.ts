@@ -24,14 +24,13 @@ import {
 } from "../../src/adapters/queue-store.ts";
 import { type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
-import { taskOf } from "../../src/domain/task.ts";
-import { ORIGIN, readingAt, spanOf, TIMED_WAITS } from "../support.ts";
+import { ORIGIN, readingAt, spanOf, TIMED_WAITS, taskFor } from "../support.ts";
 import { leaveHotJournal } from "./hot-journal.ts";
 import { OldMenisk, SCHEMA_V1 } from "./queue-store-v1.ts";
 
 const NOTHING: Past = { own: [], alike: [] };
 const HERE = { repository: "/r/.git", folder: "" };
-const lint = (...files: string[]) => taskOf(["scripts/lint.sh", ...files], HERE);
+const lint = (...files: string[]) => taskFor(["scripts/lint.sh", ...files], HERE);
 
 let store: QueueStore;
 beforeEach(() => {
@@ -136,7 +135,7 @@ describe("the runs of commands of one kind", () => {
     store.saveRun(lint("a.ts"), { peak: 1, passed: true });
     store.saveRun(lint("b.ts"), { peak: 2, passed: true });
     store.saveRun(lint("a.ts", "b.ts"), { peak: 9, passed: true });
-    store.saveRun(taskOf(["scripts/other.sh", "a.ts"], HERE), { peak: 8, passed: true });
+    store.saveRun(taskFor(["scripts/other.sh", "a.ts"], HERE), { peak: 8, passed: true });
     expect(store.past(lint("c.ts"))).toEqual({
       own: [],
       alike: [

@@ -4,7 +4,7 @@ import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import { expectedOf } from "../../src/app/queue-state.ts";
 import { ANY_COMMAND } from "../../src/domain/default-rules.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
-import { taskOf } from "../../src/domain/task.ts";
+import { taskFor } from "../support.ts";
 
 const HERE = { repository: undefined, folder: "/" };
 const CAPACITY = capacityOf({ memory: 16, cores: 10 });
@@ -15,7 +15,7 @@ const jobOf = (given: Partial<NewJob>): NewJob => ({
   ...thisProcess(),
   session: 1,
   class: ANY_COMMAND.class,
-  task: taskOf(["tool", "new.txt"], HERE),
+  task: taskFor(["tool", "new.txt"], HERE),
   line: "tool new.txt",
   folder: "/",
   content: null,
@@ -31,7 +31,7 @@ const jobOf = (given: Partial<NewJob>): NewJob => ({
 function taught(): QueueStore {
   const store = new QueueStore(":memory:");
   for (const file of ["a.txt", "b.txt", "c.txt"]) {
-    store.saveRun(taskOf(["tool", file], HERE), { peak: LIGHT, passed: true });
+    store.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, passed: true });
   }
   return store;
 }

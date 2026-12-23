@@ -430,7 +430,7 @@ export const architecture: Doc = {
             {
               hue: "yellow",
               title: "Il lit le shell",
-              text: "Une ligne de shell est découpée en commandes par une seule fonction pure (`src/domain/shell-line.ts`), qui suit `cd`, les guillemets, les substitutions et les here-documents. `nice` et `timeout` devant une commande ne la cachent pas.",
+              text: "Une ligne de shell est découpée en commandes par une seule fonction pure (`src/domain/shell-line.ts`), qui suit `cd`, les guillemets, les substitutions et les here-documents. Les enveloppes devant une commande (`nice`, `timeout`, `env`, `xargs`, `find -exec` et les autres, une seule table) ne la cachent pas ; une forme que la table ne lit pas avec certitude passe, et un mot que le shell calcule est inconnu.",
             },
           ],
         },

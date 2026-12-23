@@ -1,4 +1,4 @@
-import { ASSIGNMENT } from "./command-line.ts";
+import { ASSIGNMENT, isComputed } from "./words.ts";
 
 /** One program started by a shell line. */
 export interface SimpleCommand {
@@ -12,12 +12,10 @@ type Folder = string | undefined;
 
 interface Word {
   text: string;
-  /** Holds something the shell computes: a variable, the output of a command, a home. */
-  computed: boolean;
 }
 
 /** They stand before a command, and are not one. */
-const KEYWORDS = new Set(["if", "then", "elif", "else", "while", "until", "do", "time", "!", "{"]);
+const KEYWORDS = new Set(["if", "then", "elif", "else", "while", "until", "do", "!", "{"]);
 const SPACE = /[ \t]/;
 /** It ends a word, outside of quotes. */
 const ENDS_WORD = /[\s;&|<>()]/;
@@ -38,7 +36,7 @@ export function simpleCommands(line: string, folder: string): SimpleCommand[] {
 }
 
 function folderAfter(folder: Folder, [to, ...others]: readonly Word[]): Folder {
-  if (!to || to.computed || to.text.startsWith("-") || others.length > 0) return undefined;
+  if (!to || isComputed(to.text) || to.text.startsWith("-") || others.length > 0) return undefined;
   if (to.text.startsWith("/")) return to.text;
   return folder && `${folder}/${to.text}`;
 }
@@ -106,7 +104,7 @@ class Reader {
   }
 
   #word(folder: Folder): Word {
-    const word = { text: "", computed: this.#line[this.#at] === "~" };
+    const word = { text: "" };
     for (;;) {
       const next = this.#line[this.#at];
       const start = this.#at;
@@ -152,7 +150,6 @@ class Reader {
       word.text += next;
       return;
     }
-    word.computed = true;
     if (next === "`") this.#closing("`");
     else if (this.#skip("(")) this.list(folder, ")");
     else if (this.#skip("{")) this.#closing("}");

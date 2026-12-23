@@ -297,8 +297,13 @@ its own: `heavyCommands` asks the queue's rules and history.
   never allows and never rewrites: without an answer, Claude Code decides as if there were no hook. Small jobs
   stay free. A command no rule describes is refused only once its own runs, or those of commands like it, have
   measured it large.
-- `nice` and `timeout` in front of a command do not hide it, and the reason leaves them out: the queue gives a job
-  its priority and its limit. What only the shell can compute (`$f`) is taken for one test file, the cheapest.
+- The wrappers in front of a command do not hide it (`src/domain/wrappers.ts`, one table: `nice`, `timeout`, `gtimeout`,
+  `nohup`, `exec`, `command`, `caffeinate`, `stdbuf`, `time`, `env`, `xargs`, `find -exec`, `parallel`). `NormalLine.of`
+  (`src/domain/command-line.ts`) peels them to the command, with the words as written (`raw`), the leading assignments and
+  the place of the command in the raw words. A form the table cannot read with certainty (`command -v`, `env -C`,
+  `xargs -P 4`, `find` with two `-exec`, `-execdir`, a quoted `env -S`) is not unwrapped, so it is no known program and passes.
+  The refusal says the line as it was written, and the queue gives the job its priority and its limit. A word the shell
+  computes (`$f`, a substitution, `~`) is unknown, never guessed as one test file: a kept pass is never given for it either.
 - The reason is all an agent needs to go on: what the command needs, and what to put before it (`caller`).
 - A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`,
   quotes, substitutions and here-documents. A line it cannot read holds no command. After a `cd` to a folder

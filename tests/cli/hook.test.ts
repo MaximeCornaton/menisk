@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { knownCommand } from "../../src/app/known-command.ts";
+import { lineOf } from "../../src/app/line-of.ts";
 import { addHook } from "../../src/domain/hook-file.ts";
 import { isList, isObject, parseJson } from "../../src/domain/json.ts";
 import { at, jsonAt, stringAt } from "../support.ts";
@@ -133,9 +134,64 @@ describe("the hook writes nothing", () => {
   });
 });
 
-test("nice and timeout do not hide it, and are left out of the answer", async () => {
-  expect(await reasonFor("nice -n 5 timeout 600 npx tsc")).toBe(
-    "`npx tsc` needs 4.0GB: put menisk run -- before it",
+// One line, each wrapper of the table in turn: the hook judges the command behind it, and says the line as it was written (the shell has already taken the quotes off).
+describe("a wrapper does not hide the command behind it", () => {
+  const FORMS = [
+    "nice -n 5 CMD",
+    "timeout -k 5s 600 CMD",
+    "gtimeout 600 CMD",
+    "nohup CMD",
+    "exec CMD",
+    "command CMD",
+    "caffeinate -t 5 CMD",
+    "stdbuf -oL CMD",
+    "time -p CMD",
+    "/usr/bin/time -l -o out.txt CMD",
+    "env -i A=1 CMD",
+    "env -S 'A=1 CMD'",
+    "xargs -n 1 -P 1 CMD",
+    "find . -exec CMD {} +",
+    "parallel -j 1 CMD ::: a",
+    "nice -n 5 timeout 600 CMD",
+    "env A=1 nice CMD",
+    "cd . && nice CMD",
+  ];
+
+  test.each(FORMS)("%s: a long command is refused, as written", async (form) => {
+    const line = form.replace("CMD", "npx tsc");
+    expect(await reasonFor(line)).toBe(
+      `\`${line.replace(/^cd \. && /, "").replaceAll("'", "")}\` needs 4.0GB: put menisk run -- before it`,
+    );
+  });
+
+  test.each(FORMS)("%s: a quick one passes", async (form) => {
+    expect(await hook(call(form.replace("CMD", "bun test a.test.ts")))).toEqual(PASSED);
+  });
+
+  // A form the table cannot place is judged as written, and as written it is not a known program: in doubt it passes.
+  test.each([
+    "command -v tsc",
+    "env -C d npx tsc",
+    "env -P /x npx tsc",
+    "xargs",
+    "xargs -i npx tsc",
+    "xargs -P 4 npx tsc",
+    "find . -execdir npx tsc {} +",
+    "find . -exec npx tsc {} + -exec npx eslint {} +",
+    "parallel -j4 npx tsc ::: a",
+    "parallel --wd d -j 1 npx tsc ::: a",
+    "parallel -j 1 'npx tsc {}' ::: a",
+  ])("%s passes", async (line) => {
+    expect(await hook(call(line))).toEqual(PASSED);
+  });
+});
+
+test("a computed word is unknown, not the cheapest: the files xargs reads are not one test file", async () => {
+  expect(await reasonFor("git ls-files | xargs npx vitest run")).toBe(
+    "`xargs npx vitest run` needs 4.0GB: put menisk run -- before it",
+  );
+  expect(await reasonFor("for f in a b; do npx vitest run $f; done")).toBe(
+    "`npx vitest run $f` needs 4.0GB: put menisk run -- before it",
   );
 });
 
@@ -153,7 +209,6 @@ test.each([
   "echo 'npx tsc'",
   "npx tsc 'unfinished",
   "bun scripts/unknown.ts",
-  "for f in a b; do npx vitest run $f; done",
   "timeout 900 $H npx tsc",
 ])("passes without a word: %s", async (command) => {
   expect(await hook(call(command))).toEqual(PASSED);
@@ -163,7 +218,7 @@ test("so does a command its own runs have measured small, and one inside a job",
   expect(await hook(call("npx tsc"), { MENISK_JOB: "1" })).toEqual(PASSED);
   expect(await reasonFor("npx tsc")).toContain("4.0GB");
   const store = new QueueStore(queue);
-  const { task } = await knownCommand(["npx", "tsc"], machine.repository, []);
+  const { task } = await knownCommand(lineOf(["npx", "tsc"]), machine.repository, []);
   for (let run = 0; run < 3; run++) store.saveRun(task, { peak: 0.5, passed: true });
   store.close();
   expect(await hook(call("npx tsc"))).toEqual(PASSED);
@@ -172,7 +227,7 @@ test("so does a command its own runs have measured small, and one inside a job",
 test("a command no rule describes is as large as the commands like it have measured", async () => {
   const store = new QueueStore(queue);
   const teach = async (file: string, peak: number) => {
-    const { task } = await knownCommand(["bunx", "cowsay", file], machine.repository, []);
+    const { task } = await knownCommand(lineOf(["bunx", "cowsay", file]), machine.repository, []);
     store.saveRun(task, { peak, passed: true });
   };
   for (const file of ["a.txt", "b.txt", "c.txt"]) await teach(file, 5);
