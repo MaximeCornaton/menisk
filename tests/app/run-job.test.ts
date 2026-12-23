@@ -3,7 +3,7 @@ import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { exitOf, remembered, settleRun } from "../../src/app/run-job.ts";
 import type { Supervised } from "../../src/app/supervise.ts";
 import type { End } from "../../src/domain/end.ts";
-import { PassedThrough } from "../../src/domain/exits.ts";
+import { Exit, PassedThrough } from "../../src/domain/exits.ts";
 import { NO_STRAIN, ORIGIN, readingAt, spanOf } from "../support.ts";
 
 /** Each clock has its own values: a row that takes one clock's number for another's cannot pass. */
@@ -104,7 +104,7 @@ const said = (result: Supervised) => {
     say: (text: string) => lines.push(text),
     units: { minutes: (n: number) => `${n}min`, size: (gb: number) => `${gb}GB` },
   };
-  const code = exitOf(result, queue, 30, "bun test");
+  const code = Exit.run.exit(exitOf(result, queue, 30, "bun test")).status;
   return { code, lines };
 };
 

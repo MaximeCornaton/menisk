@@ -8,8 +8,11 @@
 // they give), the text of the exit places and of the readers of a status (tests/architecture.test.ts), and a status
 // copied into a variable of another name.
 
+import type { Entry, entry } from "../../src/cli/commands.ts";
+import type { hook } from "../../src/cli/hook.ts";
 import type { EXIT_CODES, GUARD_EXIT_CODES, HOOK_EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import type {
+  Escapes,
   Exit,
   Exits,
   GuardEnding,
@@ -26,6 +29,13 @@ type RunConverter = Exits<keyof typeof EXIT_CODES>;
 type HookConverter = Exits<keyof typeof HOOK_EXIT_CODES>;
 type GuardConverter = Exits<keyof typeof GUARD_EXIT_CODES>;
 type PassedOnly = Exits<"passed">;
+
+// What `entry` takes is the name of a protocol, never a converter: the three of `Exit` are the only ones that can reach
+// main. A hand-made converter is structurally an `Exits`, which is why it is refused here and not there.
+type MadeUpExits = { exit: () => Exit; crashed: Exit; told: Exit };
+type MadeUpEntry = { escapes: Escapes; load: () => Promise<() => Promise<Exit>> };
+type Protocol = Parameters<typeof entry>[0];
+type RunLoader = Parameters<typeof entry<"run">>[1];
 
 export type Rows = [
   // A number, or a word that is no name of the table, is no ending.
@@ -58,6 +68,11 @@ export type Rows = [
   Expect<Refused<typeof Exit.hook, typeof Exit.run>>,
   Expect<Refused<typeof Exit.run, typeof Exit.hook>>,
   Expect<Refused<typeof Exit.guard, typeof Exit.run>>,
+  // A command is registered by the name of its protocol: a made-up converter or entry, or a loader of another protocol, is refused.
+  Expect<Refused<MadeUpExits, Protocol>>,
+  Expect<Refused<typeof Exit.run, Protocol>>,
+  Expect<Refused<MadeUpEntry, Entry>>,
+  Expect<Refused<() => Promise<typeof hook>, RunLoader>>,
   // Controls: what must be accepted.
   Expect<IsAssignable<"passed", RunEnding>>,
   Expect<IsAssignable<PassedThrough, RunEnding>>,
@@ -68,4 +83,8 @@ export type Rows = [
   Expect<IsAssignable<typeof Exit.run, RunConverter>>,
   Expect<IsAssignable<typeof Exit.hook, HookConverter>>,
   Expect<IsAssignable<typeof Exit.guard, GuardConverter>>,
+  Expect<IsAssignable<"run" | "guard" | "hook", keyof typeof Exit>>,
+  Expect<IsAssignable<"run" | "guard" | "hook", Protocol>>,
+  Expect<IsAssignable<() => Promise<(args: string[]) => RunEnding>, RunLoader>>,
+  Expect<IsAssignable<Entry, Entry>>,
 ];

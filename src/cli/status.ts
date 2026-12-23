@@ -13,7 +13,7 @@ import {
   settledView,
 } from "../app/queue-status.ts";
 import { groupBySession } from "../app/session-view.ts";
-import { EXIT_CODES } from "../domain/exit-codes.ts";
+import type { RunEnding } from "../domain/exits.ts";
 import type { Share } from "../domain/machine.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { rulesNotice } from "./machine-rules.ts";
@@ -41,7 +41,7 @@ const FOOTER = 2;
 /** Readings in a row that got no answer (a writer keeps the queue for longer than a reading waits, or the file moved) that the screen waits out. */
 export const PATIENCE = 5;
 
-export async function status(args: string[], terminal: Terminal): Promise<number> {
+export async function status(args: string[], terminal: Terminal): Promise<RunEnding> {
   const { values } = parseArgs({
     args,
     options: {
@@ -77,7 +77,7 @@ export async function status(args: string[], terminal: Terminal): Promise<number
       newerVersion: latest ?? null,
     };
     console.log(terminal.print({ doc: [...statusDoc(view.status, names), ...extra], json }));
-    return EXIT_CODES.passed;
+    return "passed";
   } finally {
     store.close();
   }
@@ -94,7 +94,7 @@ async function lookAt(store: QueueStore): Promise<ScreenData> {
   return { view, sessions: groupBySession(view, await openSessions()) };
 }
 
-async function live(terminal: Terminal, extra: readonly Block[]): Promise<number> {
+async function live(terminal: Terminal, extra: readonly Block[]): Promise<RunEnding> {
   const reader = QueueStore.reading(meniskFile("queue.db"), READ_WAIT);
   try {
     // The first reading is made before the screen opens, so that it never shows nothing and its failure is plain.

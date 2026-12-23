@@ -3,8 +3,8 @@
  * It takes the terminal and always gives it back as it was: after `q` or Ctrl-C, after TERM, HUP or INT,
  * after an error, and around a suspend (Ctrl-Z) and the resume. Every escape sequence of this is here.
  */
-import { EXIT_CODES } from "../../domain/exit-codes.ts";
-import { ENDING_SIGNALS, exitCodeOf } from "../../domain/signals.ts";
+import { PassedThrough } from "../../domain/exits.ts";
+import { ENDING_SIGNALS } from "../../domain/signals.ts";
 import { loopOf } from "./loop.ts";
 import { type Event, moved, type Phase } from "./phase.ts";
 import { cells, head } from "./width.ts";
@@ -31,11 +31,6 @@ const QUIT_KEYS: ReadonlySet<number> = new Set([
   CTRL_C,
   ...[..."qQ"].map((key) => key.charCodeAt(0)),
 ]);
-
-/** The code of a screen the person left by a key: their own end, whatever the terminal does after. */
-const EXIT_LEFT = EXIT_CODES.passed;
-/** The code of a terminal that went away, or that could not be given back: what a hangup is for a process. */
-const EXIT_HANGUP = exitCodeOf("SIGHUP");
 
 /** A line of colour and text cut to `columns` cells: the colours it opened are closed. */
 export function clip(line: string, columns: number): string {
@@ -81,19 +76,25 @@ export interface Options {
 /** How long the terminal gets to take the bytes that give it back: the process waits for no more. */
 export const GIVE_BACK_WAIT = 2000;
 
-/** How a screen ends: with the code of the process, and whether the last picture stays, or with an error. */
-type Ending = { code: number; keepPicture: boolean } | { error: unknown };
+/**
+ * How a screen was left: by a key, which is the person's own end, whatever the terminal does after, or by a signal,
+ * which ends as a program does by it. A terminal that went away or could not be given back is a hangup.
+ */
+export type LeftBy = "passed" | PassedThrough;
 
-const LOST: Ending = { code: EXIT_HANGUP, keepPicture: false };
+/** How a screen ends: how it was left, and whether the last picture stays, or with an error. */
+type Closing = { left: LeftBy; keepPicture: boolean } | { error: unknown };
+
+const LOST: Closing = { left: PassedThrough.signalled("SIGHUP"), keepPicture: false };
 
 /**
- * Shows the picture until a key or a signal ends it; gives the exit code. Throws what the picture throws.
+ * Shows the picture until a key or a signal ends it; gives how it was left. Throws what the picture throws.
  *
  * Every cause of an end (a key, a signal, the loss of the terminal, a reading or a drawing that throws) goes through
  * `finish`: the first one wins, and the screen never exits the process. A terminal that stopped taking output is a
  * fact of the writer (`terminalStalled`) that the exit of the program acts on, for every ending alike.
  */
-export function showLive(picture: Picture, { every, suspend }: Options): Promise<number> {
+export function showLive(picture: Picture, { every, suspend }: Options): Promise<LeftBy> {
   const { stdin, stdout } = process;
   return new Promise((resolve, reject) => {
     let phase: Phase = "running";
@@ -183,7 +184,7 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
 
     const onKey = (key: Buffer) => {
       for (const byte of key) {
-        if (QUIT_KEYS.has(byte)) return void finish({ code: EXIT_LEFT, keepPicture: true });
+        if (QUIT_KEYS.has(byte)) return void finish({ left: "passed", keepPicture: true });
         if (byte === CTRL_Z) return void pause();
       }
     };
@@ -225,16 +226,16 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
      * listeners stay until all of it is settled, so that a signal during the give-back is one more ending that does
      * nothing, never the default action of the process with the terminal still taken.
      */
-    const finish = async (first: Ending) => {
+    const finish = async (first: Closing) => {
       if (!go("finish")) return;
       refresh.stop();
-      let ending = first;
+      let closing = first;
       let last = "";
-      if ("code" in ending && ending.keepPicture) {
+      if ("left" in closing && closing.keepPicture) {
         try {
           last = `${picture.last()}\n`;
         } catch (error) {
-          ending = { error };
+          closing = { error };
         }
       }
       await give();
@@ -243,8 +244,8 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
       writer.close();
       detach();
       go("closed");
-      if ("error" in ending) reject(ending.error);
-      else resolve(ending.code);
+      if ("error" in closing) reject(closing.error);
+      else resolve(closing.left);
     };
     /** What gives the terminal back when the process exits with the screen still taken: one try, nothing waits. */
     const emergency = () => {
@@ -260,7 +261,10 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
 
     const handlers = ENDING_SIGNALS.map(
       (signal) =>
-        [signal, () => void finish({ code: exitCodeOf(signal), keepPicture: false })] as const,
+        [
+          signal,
+          () => void finish({ left: PassedThrough.signalled(signal), keepPicture: false }),
+        ] as const,
     );
     for (const [signal, handler] of handlers) process.on(signal, handler);
     process.on("exit", emergency);

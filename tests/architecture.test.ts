@@ -276,15 +276,39 @@ describe("architecture", () => {
     }
   });
 
-  // The program ends in two places: `main.ts` after any command, and the guard, which ends with the status of its
-  // command. A screen never exits the process: its ending is a fact that `main.ts` acts on.
-  test.each(files)(
-    "$name does not exit the process, unless it is an end of the program",
-    ({ name, source }) => {
-      if (name === "cli/main.ts" || name === "cli/guard.ts") return;
-      expect(source.match(/\bprocess\.exit\(/)?.[0]).toBeUndefined();
-    },
-  );
+  // The program ends in one module, `cli/end-with.ts`, which takes an `Exit` and gives its status to the system: nothing
+  // else names an exit place. What this does not see: a comment that holds the words (it counts), a `globalThis.process`
+  // held in a variable (`globalThis.process.exit(...)` itself is caught, since it contains `process.exit`), and the
+  // statuses nobody writes: the guard's own SIGKILL of its group (137, adapters/posix/guard.ts and sessions.ts), an
+  // uncaught rejection (1), a signal to a process with no handler (128 + n). A screen never exits the process: how it
+  // was left is a fact that `main.ts` acts on.
+  const EXIT_PLACES = [
+    /\bprocess\.(?:exit(?:Code)?|reallyExit|abort)\b/,
+    /\bprocess\s*(?:\?\.|\[)/,
+    // Anchored on the semicolon: `const { stdin, stdout } = process;` holds no exit name.
+    /\b(?:const|let|var)\s+\w+\s*=\s*process\s*;/,
+    /\{[^}]*\b(?:exit|exitCode|reallyExit|abort)\b[^}]*\}\s*=\s*process\s*;/,
+  ];
+  test.each(files)("$name has no exit place, unless it is cli/end-with.ts", ({ name, source }) => {
+    if (name === "cli/end-with.ts") return;
+    expect(EXIT_PLACES.map((place) => source.match(place)?.[0])).toEqual(
+      EXIT_PLACES.map(() => undefined),
+    );
+    expect(
+      importsOf(name)
+        .map(({ specifier }) => specifier)
+        .filter((specifier) => /^(?:node:)?process$/.test(specifier)),
+    ).toEqual([]);
+  });
+
+  // The end module gives the system only the status of an `Exit`: its two exit places, to their end.
+  test("cli/end-with.ts gives the system the status of an Exit and nothing else", () => {
+    const source = PATHS.get("cli/end-with.ts") ?? "";
+    expect(source.match(/\bprocess\.(?:exit(?:Code)?|reallyExit|abort)\b[^;]*/g)).toEqual([
+      "process.exit(exit.status)",
+      "process.exitCode = exit.status",
+    ]);
+  });
 
   // That the terminal stopped taking output is a fact of the writer: the screen reads it to leave the modes alone,
   // and the exit of the program to leave at once. Nothing else keeps a copy of it or decides by it.
