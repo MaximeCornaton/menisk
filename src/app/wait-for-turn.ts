@@ -19,7 +19,7 @@ import { expectedOf, queueState } from "./queue-state.ts";
 import { remember } from "./remember.ts";
 
 const POLL = 2000;
-/** What a waiter says when its row is not among the waiting ones, and then asks again, which makes the row anew. */
+/** What a waiter says when its row is not among the waiting ones, and then asks again, which arrives again. */
 const VANISHED = "its place in the queue is gone, trying again";
 
 export interface Arrival {
