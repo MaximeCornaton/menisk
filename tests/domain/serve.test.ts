@@ -267,6 +267,7 @@ function expectPartition(
     const ahead = standings.get(head);
     if (ahead?.kind !== "head") throw new Error(`job ${head} heads its lane and is not a head`);
     expect(order.indexOf(head)).toBeLessThan(order.indexOf(id));
+    expect(waiting.find((one) => one.id === standing.head)?.lane).toBe(job.lane);
     expect(standing.head).toBe(head);
     expect(standing.ahead).toEqual(ahead.reason);
   }

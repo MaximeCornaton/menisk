@@ -163,6 +163,19 @@ describe("a job that arrives behind others that have not asked yet", () => {
     ]);
   });
 
+  test("names the head by its place, however many jobs stand between the head and this one", async () => {
+    // 4 GB starts (1), 11 GB is the head (2), 2 GB is behind it (3), and this job is fourth.
+    const { turn, said } = await arriveBehind([4, 11, 2], 3);
+    expect(turn).toEqual({ outcome: "stopped" });
+    expect(said).toMatchObject([
+      {
+        place: 4,
+        of: 4,
+        station: { kind: "behind", place: 2, ahead: { why: "alone", big: "itself" } },
+      },
+    ]);
+  });
+
   test("waits when the machine is short of memory", async () => {
     const { turn, said } = await arriveBehind([4], 3, "warning");
     expect(turn).toEqual({ outcome: "stopped" });

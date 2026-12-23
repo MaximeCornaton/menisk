@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- A job that waits behind a larger one is no longer told that it needs more than its lane holds. The wait line an agent reads now says that it waits behind the first job of its lane that does not fit, by its place (`behind place 2, which does not fit`), and what that job waits for. That job is told its own reason, as before (a lane short of memory now says "for this job", not "for the first one"), and `menisk status` is unchanged.
+- A job that waits behind a larger one is no longer told that it needs more than its lane holds. The wait line an agent reads now says that it waits behind the first job of its lane that does not fit, by its place (`behind place 2, which does not fit`), and what that job waits for. That job is told its own reason, as before, on the wait line and in `menisk status`, where it stands alone on its line; a lane short of memory now says "for this job" instead of "for the first one".
 
 ## v0.7.0
 
