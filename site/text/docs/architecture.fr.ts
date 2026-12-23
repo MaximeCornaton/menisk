@@ -484,7 +484,7 @@ export const architecture: Doc = {
         {
           kind: "callout",
           tone: "note",
-          text: "Une réussite répond pour les fichiers tels qu’ils sont au moment de répondre : ils sont relus d’abord, après une attente comme à l’arrivée. S’ils ont changé, la tâche arrive de nouveau avec la nouvelle clé. S’ils ne peuvent pas être connus, elle tourne. À l’arrivée, cela apporte peu (la fenêtre y dure environ une lecture, remplacée par une fenêtre de même taille) et reste pour que chaque réussite réponde par une seule règle. La fenêtre qui reste dure une lecture.",
+          text: "Une réussite répond pour les fichiers tels qu’ils sont au moment de répondre : ils sont relus d’abord, après une attente comme à l’arrivée. S’ils ont changé, la tâche arrive de nouveau avec la nouvelle clé. S’ils ne peuvent pas être connus, elle tourne. À l’arrivée, cela apporte peu (la fenêtre y dure environ une lecture, remplacée par une fenêtre de même taille) et reste pour que chaque réussite réponde par une seule règle. La fenêtre qui reste dure une lecture et l’écriture de sa ligne d’historique.",
         },
       ],
     },
