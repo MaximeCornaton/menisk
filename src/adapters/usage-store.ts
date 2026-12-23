@@ -2,7 +2,7 @@ import type { Attempt } from "../domain/acts.ts";
 import type { Call } from "../domain/call.ts";
 import type { Conversation } from "./claude-transcripts.ts";
 import type { Connection, Connections, Handle, Schema, Statements } from "./connections.ts";
-import { sayingBusy } from "./no-answer.ts";
+import { saying, wordsOf } from "./no-answer.ts";
 
 const CREATE: Statements = [
   "create table if not exists transcript (path text primary key, next integer not null) strict",
@@ -20,8 +20,9 @@ const CREATE: Statements = [
 
 const SCHEMA: Schema = { create: CREATE, steps: [] };
 
-/** What is said when another `menisk tokens` holds the index for longer than an act waits for it. */
-const INDEX_BUSY = "the index of token usage is busy, try again in a moment";
+/** What the index is called in what is said of it. */
+const NOUN = "the index of token usage";
+const WORDS = wordsOf(NOUN);
 
 interface CallRow {
   id: string;
@@ -42,16 +43,24 @@ export class UsageStore {
 
   /** The index is made where it lies, by the first act: it is the one file that `menisk tokens` owns. */
   constructor(path: string, connections: Connections) {
-    this.#connection = connections.open(path, { mode: "write", schema: SCHEMA, create: true });
+    this.#connection = connections.open(path, {
+      noun: NOUN,
+      mode: "write",
+      schema: SCHEMA,
+      create: true,
+    });
   }
 
   get #db(): Handle {
     return this.#connection.handle;
   }
 
-  /** One act: exclusive, the one process at a time. A held index is `Busy`, in the words of the index. */
+  /** One act: exclusive, the one process at a time. A held or deleted index is said in the words of the index. */
   act<T>(attempt: Attempt, work: () => T): T {
-    return sayingBusy(() => this.#connection.act(attempt, work), INDEX_BUSY);
+    return saying(() => this.#connection.act(attempt, work), {
+      busy: WORDS.busyLater,
+      gone: WORDS.gone,
+    });
   }
 
   /** Where the next read of this transcript starts. */

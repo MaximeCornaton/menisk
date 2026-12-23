@@ -11,14 +11,12 @@ import { shapeOf } from "../domain/task.ts";
 import {
   type Connection,
   type Connections,
-  FileGone,
   type Handle,
   runEach,
   type Schema,
   type Statements,
 } from "./connections.ts";
-import { lostQueue } from "./database.ts";
-import { sayingBusy } from "./no-answer.ts";
+import { saying, wordsOf } from "./no-answer.ts";
 
 /**
  * What a run is the kind of (`shapeOf`), null for a run an older menisk wrote, which does not know the column: they
@@ -317,22 +315,13 @@ interface TimedRow extends Omit<Finished, "waited" | "ran"> {
 
 type StepRow = Omit<FinishedStep, "ran"> & { ran: number | null; ranAwake: number | null };
 
-/** What is said when a writer holds the queue for longer than an act waits for it: by a store, and by a reading of the runs. */
-export const BUSY_NOW = "the queue is busy";
-export const BUSY_LATER = "the queue is busy, try again in a moment";
+/** What the queue is called in what is said of it. */
+const NOUN = "the queue";
+const WORDS = wordsOf(NOUN);
 
-/**
- * Says what an act on the queue met, once and in one place: a refused lock as `sayingBusy` words it, a file that is
- * gone as `lostQueue`. What the connection could not use (`Unsupported`), and any other error, stay as they are.
- */
-function toldOf<T>(act: () => T, busy: string): T {
-  try {
-    return sayingBusy(act, busy);
-  } catch (error) {
-    if (error instanceof FileGone) throw lostQueue(error);
-    throw error;
-  }
-}
+/** What is said when a writer holds the queue for longer than an act waits for it: by a store, and by a reading of the runs. */
+export const BUSY_NOW = WORDS.busyNow;
+export const BUSY_LATER = WORDS.busyLater;
 
 /** What reads the state of the queue: the jobs that live now, and what past ones taught. Inside an act only. */
 export interface QueueReads {
@@ -378,9 +367,9 @@ abstract class Reads implements QueueReads {
     return this.said(() => this.connection.act(attempt, work));
   }
 
-  /** What an act on this connection meets, said as `toldOf` says it. */
+  /** What an act on this connection gets no answer for, said as `saying` says it. */
   protected said<T>(act: () => T): T {
-    return toldOf(act, this.#busy);
+    return saying(act, { busy: this.#busy, gone: WORDS.gone });
   }
 
   /** Lets the file go, for good: a store is closed once, when its command ends. */
@@ -534,7 +523,7 @@ abstract class Reads implements QueueReads {
 /** A reading of the queue: Factory of the one kind of connection that never writes. */
 export function openReading(path: string, connections: Connections, busy: string): QueueReading {
   return new QueueReader(
-    connections.open(path, { mode: "read", schema: QUEUE_SCHEMA, create: false }),
+    connections.open(path, { noun: NOUN, mode: "read", schema: QUEUE_SCHEMA, create: false }),
     busy,
   );
 }
@@ -554,7 +543,10 @@ export class QueueStore extends Reads {
    * sweep) is lost with the process, and the queue is still made by the first `menisk run` only.
    */
   constructor(path: string, connections: Connections, { create = true } = {}) {
-    super(connections.open(path, { mode: "write", schema: QUEUE_SCHEMA, create }), BUSY_NOW);
+    super(
+      connections.open(path, { noun: NOUN, mode: "write", schema: QUEUE_SCHEMA, create }),
+      BUSY_NOW,
+    );
   }
 
   /** One act: exclusive, the one process at a time, so that what is read inside stays true until its end. */

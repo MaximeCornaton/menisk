@@ -17,6 +17,8 @@ export function opening<T>(
   lookFor: typeof fileIdOf,
   /** One open of the file, told the id of the file that lay there before it, so that it can tell one that moved under it. */
   open: (seen: string) => T | undefined,
+  /** What the database is called, for the one sentence said here. */
+  noun: string,
 ): T | undefined {
   try {
     accessSync(dirname(path), constants.W_OK);
@@ -39,7 +41,7 @@ export function opening<T>(
       return attempt(replacedBy);
     } catch (again) {
       if (afterFailure(again, path, replacedBy, lookFor) === undefined) return undefined;
-      throw new NoAnswer("the queue keeps changing", { cause: again });
+      throw new NoAnswer(`${noun} keeps changing`, { cause: again });
     }
   }
 }
@@ -72,11 +74,6 @@ type Absence = { is: "no queue" } | { is: "same file" } | { is: "replaced"; by: 
 export function absence(before: string, after: string | undefined): Absence {
   if (after === undefined) return { is: "no queue" };
   return after === before ? { is: "same file" } : { is: "replaced", by: after };
-}
-
-/** The file of an open database is gone: said, so that whoever asked asks again once there is a queue to read. */
-export function lostQueue(cause?: unknown): NoAnswer {
-  return new NoAnswer("the queue was deleted", { cause });
 }
 
 /** Another process kept the database for longer than this one waits. */

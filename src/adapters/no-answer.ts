@@ -6,15 +6,35 @@ export class NoAnswer extends Error {}
 /** Another process holds the database. The one answer that a write which must be done waits for. */
 export class Busy extends NoAnswer {}
 
+/** The file of the connection is gone or was replaced: the connection let it go, and the next act opens what lies there. */
+export class FileGone extends Error {}
+
+/** What a store says of the database it holds when an act gets no answer. */
+export interface Words {
+  busy: string;
+  gone: string;
+}
+
+/** Every such sentence about one database, from its one noun: `busyLater` is for who may ask again by hand. */
+export function wordsOf(noun: string) {
+  const busy = `${noun} is busy`;
+  return {
+    busyNow: busy,
+    busyLater: `${busy}, try again in a moment`,
+    gone: `${noun} was deleted`,
+  };
+}
+
 /**
- * Runs `act` and words the lock it was refused, in the one place for every store: `Busy`, a sentence for the person,
- * in the words of the store that met it. Any other error stays what it is.
+ * Runs `act` and words what it got no answer for, in the one place for every store: a lock it was refused is `Busy`, a
+ * file that is gone `NoAnswer`, each a sentence for the person. Any other error stays what it is.
  */
-export function sayingBusy<T>(act: () => T, words: string): T {
+export function saying<T>(act: () => T, { busy, gone }: Words): T {
   try {
     return act();
   } catch (error) {
-    if (error instanceof LockBusy) throw new Busy(words, { cause: error });
+    if (error instanceof LockBusy) throw new Busy(busy, { cause: error });
+    if (error instanceof FileGone) throw new NoAnswer(gone, { cause: error });
     throw error;
   }
 }

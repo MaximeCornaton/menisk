@@ -3,7 +3,7 @@ import { mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { type Attempt, LockBusy } from "../domain/acts.ts";
 import { codeOf, fileIdOf, isBusy, isDeleted, opening } from "./database.ts";
-import { NoAnswer, Unsupported } from "./no-answer.ts";
+import { FileGone, NoAnswer, Unsupported } from "./no-answer.ts";
 
 /** The path SQLite gives to a database that lives in memory and is never a file. */
 const MEMORY = ":memory:";
@@ -57,9 +57,6 @@ function emptyDatabase(schema: Schema): Database {
  */
 export class StrayBusy extends Error {}
 
-/** The file of the connection is gone or was replaced: the connection let it go, and the next act opens what lies there. */
-export class FileGone extends Error {}
-
 /** A second connection to a file that this process already holds one to. */
 export class AlreadyOpen extends Error {}
 
@@ -77,15 +74,15 @@ const UNUSABLE =
   /^(SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH|IOERR|FULL)|EACCES|EROFS|EPERM)/;
 
 /** The one sentence of a database or a folder that cannot be used, with the code of what was met. */
-const unusable = (cause: unknown): Unsupported =>
-  new Unsupported(`the queue cannot be used (${codeOf(cause)})`, { cause });
+const unusable = (noun: string, cause: unknown): Unsupported =>
+  new Unsupported(`${noun} cannot be used (${codeOf(cause)})`, { cause });
 
-/** The folder of the queue, made if there is none. Whatever refuses it, there is no queue to be had there. */
-function makeFolder(folder: string): void {
+/** The folder of a database, made if there is none. Whatever refuses it, there is no database to be had there. */
+function makeFolder(folder: string, noun: string): void {
   try {
     mkdirSync(folder, { recursive: true, mode: 0o700 });
   } catch (error) {
-    throw unusable(error);
+    throw unusable(noun, error);
   }
 }
 
@@ -106,15 +103,15 @@ export type Phase = "acquire" | "other";
  * place that reads a code of SQLite, and the one rule of which busy is retried; what is already told, or has no code,
  * is left as it is.
  */
-export function failureOf(error: unknown, phase: Phase): unknown {
+export function failureOf(error: unknown, phase: Phase, noun: string): unknown {
   if (isTold(error)) return error;
   if (isBusy(error)) {
     return phase === "acquire"
       ? new LockBusy("the lock is held by another process", { cause: error })
-      : new StrayBusy("the queue said busy where no lock was taken", { cause: error });
+      : new StrayBusy(`${noun} said busy where no lock was taken`, { cause: error });
   }
   if (isDeleted(error)) return new FileGone("the file is gone", { cause: error });
-  return UNUSABLE.test(codeOf(error)) ? unusable(error) : error;
+  return UNUSABLE.test(codeOf(error)) ? unusable(noun, error) : error;
 }
 
 /** How a connection is used: `write` runs every act exclusively and makes the schema, `read` takes shared locks and makes nothing. */
@@ -122,6 +119,8 @@ export type Mode = "read" | "write";
 
 /** What a connection is for. */
 export interface Place {
+  /** What the database is called in every sentence about it: "the queue". */
+  noun: string;
   mode: Mode;
   schema: Schema;
   /** The file and its folder are made when there are none: only the one command that makes the queue says it. */
@@ -229,7 +228,7 @@ export class Connection {
     try {
       return step();
     } catch (error) {
-      const told = failureOf(error, "other");
+      const told = failureOf(error, "other", this.#place.noun);
       if (told instanceof FileGone || told instanceof Unsupported) this.#release();
       throw told;
     }
@@ -252,12 +251,12 @@ export class Connection {
 
   /** Makes the folder (when it is to make the queue), finds the file by the one rule of an open, and tells an empty one. */
   #connect(): Database {
-    const { create } = this.#place;
+    const { create, noun } = this.#place;
     if (this.#path === MEMORY) return this.#empty();
-    if (create) makeFolder(dirname(this.#path));
+    if (create) makeFolder(dirname(this.#path), noun);
     const found = create
       ? this.#open(undefined)
-      : opening(this.#path, this.#lookFor, (seen) => this.#open(seen));
+      : opening(this.#path, this.#lookFor, (seen) => this.#open(seen), noun);
     return found ?? this.#empty();
   }
 
@@ -267,13 +266,13 @@ export class Connection {
    * empty queue.
    */
   #open(seen: string | undefined): Database | undefined {
-    const { mode, create } = this.#place;
+    const { mode, create, noun } = this.#place;
     if (mode === "read" && isEmptyFile(this.#path)) return undefined;
     const db = new Database(this.#path, { readwrite: true, create, strict: true });
     try {
       const file = this.#lookFor(this.#path);
       if (file === undefined || (seen !== undefined && file !== seen))
-        throw new NoAnswer("the queue moved while it was opened");
+        throw new NoAnswer(`${noun} moved while it was opened`);
       this.#claims.claim(file);
       this.#file = file;
     } catch (error) {
@@ -295,7 +294,7 @@ export class Connection {
     try {
       this.#begin(db, wait);
     } catch (error) {
-      throw failureOf(error, "acquire");
+      throw failureOf(error, "acquire", this.#place.noun);
     }
   }
 

@@ -96,11 +96,13 @@ A command goes through six steps. The rest of this section is the detail of each
   says how the last one ended, so no `run` is given a script (`tests/adapters/statements.test.ts`). Whatever
   SQLite says is read once, by `failureOf`: a lock held too long is `LockBusy`, a file that is gone `FileGone`, a
   database that cannot be used `Unsupported`. On the last two the connection lets the file go, and the next act opens
-  what lies there (SQLite opens read only a file it cannot write, and would keep it so). Only a busy met while taking the lock is `LockBusy`, which `whileBusy`
+  what lies there (SQLite opens read only a file it cannot write, and would keep it so). Only a busy met while taking
+  the lock is `LockBusy`, which `whileBusy`
   tries again and charges to the act; a busy met in any other step (the open, the schema, the work, the commit) is
   `StrayBusy`, a failure that is never tried again and never charged.
-  Each store words a `LockBusy` for the person through `sayingBusy` (`src/adapters/no-answer.ts`), as `Busy`, in its
-  own words, so a held queue and a held index of `tokens` are both told in one sentence.
+  Each store words for the person what it got no answer for through `saying` (`src/adapters/no-answer.ts`): a
+  `LockBusy` as `Busy`, a `FileGone` as `NoAnswer`. Every sentence about a database is made from its one noun
+  (`Place.noun`, `wordsOf`), so the index of `tokens` is never called the queue.
 - A wait is an act of `ACT_WAITS` (`src/domain/acts.ts`), the one table of the program: its executor and its budget in
   milliseconds. `Acts` makes an `Act` for a flow, and the act owns the budget of the whole flow, counted in the time
   spent taking locks and nothing else (what a transaction does, or the flow between two of them, is not a wait). A busy

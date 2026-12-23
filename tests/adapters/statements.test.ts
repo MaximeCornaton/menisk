@@ -14,6 +14,7 @@ test("a failing statement in the middle of a schema is thrown, and nothing of th
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const file = join(folder, "queue.db");
   const connection = simulatedProcess().open(file, {
+    noun: "the queue",
     mode: "write",
     create: true,
     schema: {

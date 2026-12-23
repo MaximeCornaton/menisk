@@ -17,7 +17,6 @@ import {
   AlreadyOpen,
   Closed,
   type Connection,
-  FileGone,
   failureOf,
   type Handle,
   Nested,
@@ -27,7 +26,7 @@ import {
   StrayBusy,
 } from "../../src/adapters/connections.ts";
 import { fileIdOf } from "../../src/adapters/database.ts";
-import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
+import { FileGone, NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 import { ACT_WAITS, LockBusy } from "../../src/domain/acts.ts";
 import { attemptOf, simulatedProcess, sqliteError, testActs } from "../support.ts";
 import { holdLock } from "./holder.ts";
@@ -56,7 +55,13 @@ afterEach(() => {
   rmSync(folder, { recursive: true });
 });
 
-const place = (mode: Place["mode"], create = false): Place => ({ mode, schema: SCHEMA, create });
+const NOUN = "the queue";
+const place = (mode: Place["mode"], create = false): Place => ({
+  noun: NOUN,
+  mode,
+  schema: SCHEMA,
+  create,
+});
 const writing = (path = file, lookFor: typeof fileIdOf = fileIdOf) =>
   simulatedProcess({ lookFor }).open(path, place("write", true));
 
@@ -80,6 +85,7 @@ describe("one connection to a file, in one process", () => {
       for (let n = 0; n < 20; n++) {
         await Bun.sleep(${Date.now() + 2000} + n * 50 - Date.now());
         const connection = simulatedProcess().open(${JSON.stringify(`${database}.`)} + n, {
+          noun: "the queue",
           mode: "write",
           create: true,
           schema: { create: ["create table if not exists one (id integer)"], steps: [] },
@@ -376,6 +382,7 @@ describe("what a connection makes, and what it does not", () => {
       steps: [() => void made.push("step")],
     };
     const connection = simulatedProcess().open(file, {
+      noun: NOUN,
       mode: "write",
       create: true,
       schema: counting,
@@ -496,7 +503,7 @@ describe("what an error of the database says, in one place", () => {
     ["SQLITE_NOTADB", Unsupported],
     ["EACCES", Unsupported],
   ])("%s is told as a fact", (code, kind) => {
-    expect(failureOf(sqliteError(code), "other")).toBeInstanceOf(kind);
+    expect(failureOf(sqliteError(code), "other", NOUN)).toBeInstanceOf(kind);
   });
 
   // Each carries a code that would be told again as another fact: what was told stays told.
@@ -508,23 +515,23 @@ describe("what an error of the database says, in one place", () => {
       new Unsupported("d"),
     ].map((error) => Object.assign(error, { code: "SQLITE_BUSY" }));
     for (const error of told) {
-      expect(failureOf(error, "acquire")).toBe(error);
-      expect(failureOf(error, "other")).toBe(error);
+      expect(failureOf(error, "acquire", NOUN)).toBe(error);
+      expect(failureOf(error, "other", NOUN)).toBe(error);
     }
   });
 
   test("an error with no code of the database is left as it is", () => {
     const plain = new Error("no such table");
-    expect(failureOf(plain, "other")).toBe(plain);
+    expect(failureOf(plain, "other", NOUN)).toBe(plain);
     const other = sqliteError("SQLITE_ERROR");
-    expect(failureOf(other, "other")).toBe(other);
+    expect(failureOf(other, "other", NOUN)).toBe(other);
   });
 
   test.each(["SQLITE_BUSY", "SQLITE_BUSY_RECOVERY"])(
     "%s is a lock held while it is acquired, and a stray busy anywhere else",
     (code) => {
-      expect(failureOf(sqliteError(code), "acquire")).toBeInstanceOf(LockBusy);
-      expect(failureOf(sqliteError(code), "other")).toBeInstanceOf(StrayBusy);
+      expect(failureOf(sqliteError(code), "acquire", NOUN)).toBeInstanceOf(LockBusy);
+      expect(failureOf(sqliteError(code), "other", NOUN)).toBeInstanceOf(StrayBusy);
     },
   );
 });

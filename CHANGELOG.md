@@ -4,6 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
+- `menisk tokens` whose index is deleted or replaced while it runs says so in one line and exits with 2, where it ended with a stack. What is said of the index names the index: "the index of token usage cannot be used", no longer "the queue".
 - When the queue's folder cannot be made, whatever the reason (a `~/.menisk` that links to a disk that is not there), the queue cannot be used and the command runs beside it, in one line. Before, `menisk run` ended with a stack and the command did not run.
 - A command that could not use the queue's file opens it again at its next act: a file made writable again while the command lives is written, where the command kept the read-only one it had opened.
 
