@@ -2,7 +2,6 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { WRITE_WAIT } from "../../src/adapters/database.ts";
 import { namedProcesses, startTimes } from "../../src/adapters/processes.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
@@ -251,15 +250,16 @@ describe("a command in a container", () => {
     const db = new Database(join(machine.home, ".menisk", "queue.db"));
     try {
       // Held as a writer of the product holds it: exclusive from the start, so the commit never waits for a reader.
-      db.run(`pragma busy_timeout = ${WRITE_WAIT}`);
       db.run("begin exclusive");
-      await Bun.sleep(JOB_RUNS * MILLISECONDS_PER_SECOND + WRITE_WAIT + PAST_ONE_ATTEMPT);
+      await Bun.sleep(JOB_RUNS * MILLISECONDS_PER_SECOND + PAST_ONE_ATTEMPT);
       db.run("commit");
     } finally {
       db.close();
     }
     expect((await machine.result(holder)).code).toBe(5);
     expect(await running()).toEqual([]);
+    // The end is written once the queue is free again: the history keeps the run, so it was not given up.
+    expect(machine.rows<{ outcome: string }>("select outcome from history")).toHaveLength(1);
   });
 
   test.skipIf(!HAS_TERMINAL_TOOL)("opens a terminal without taking it, on any system", async () => {

@@ -2,9 +2,18 @@ import { describe, expect, test } from "bun:test";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { exitOf, remembered, settleRun } from "../../src/app/run-job.ts";
 import type { Supervised } from "../../src/app/supervise.ts";
+import { whileBusy } from "../../src/app/while-busy.ts";
 import type { End } from "../../src/domain/end.ts";
 import { Exit, PassedThrough } from "../../src/domain/exits.ts";
-import { NO_STRAIN, ORIGIN, readingAt, spanOf } from "../support.ts";
+import {
+  inAct,
+  NO_STRAIN,
+  ORIGIN,
+  readingAt,
+  simulatedProcess,
+  spanOf,
+  testActs,
+} from "../support.ts";
 
 /** Each clock has its own values: a row that takes one clock's number for another's cannot pass. */
 const job = {
@@ -128,22 +137,26 @@ test("a runaway says the facts, not an advice that was followed", () => {
 
 describe("what a finished run leaves in the queue", () => {
   const TASK = "bun test";
-  const learned = (result: Supervised) => {
-    const store = new QueueStore(":memory:");
-    settleRun(store, { id: undefined, task: TASK, result, pass: undefined });
-    const runs = store.past(TASK).own;
+  const learned = async (result: Supervised) => {
+    const store = new QueueStore(":memory:", simulatedProcess());
+    await testActs().run("end", (act) =>
+      whileBusy(act, (attempt) =>
+        settleRun(store, attempt, { id: undefined, task: TASK, result, pass: undefined }),
+      ),
+    );
+    const runs = inAct(store, () => store.past(TASK).own);
     store.close();
     return runs;
   };
 
-  test("a run that ended by itself or at its limit teaches its peak", () => {
-    expect(learned(EVERY_RESULT.exited)).toEqual([{ peak: 1.5, passed: false }]);
-    expect(learned(EVERY_RESULT["too long"])).toEqual([{ peak: 1.5, passed: false }]);
+  test("a run that ended by itself or at its limit teaches its peak", async () => {
+    expect(await learned(EVERY_RESULT.exited)).toEqual([{ peak: 1.5, passed: false }]);
+    expect(await learned(EVERY_RESULT["too long"])).toEqual([{ peak: 1.5, passed: false }]);
   });
 
-  test("a stop, a lost guard and a runaway teach nothing: their peak is not what the command needs", () => {
-    expect(learned(EVERY_RESULT.stopped)).toEqual([]);
-    expect(learned(EVERY_RESULT.unwatched)).toEqual([]);
-    expect(learned(EVERY_RESULT.runaway)).toEqual([]);
+  test("a stop, a lost guard and a runaway teach nothing: their peak is not what the command needs", async () => {
+    expect(await learned(EVERY_RESULT.stopped)).toEqual([]);
+    expect(await learned(EVERY_RESULT.unwatched)).toEqual([]);
+    expect(await learned(EVERY_RESULT.runaway)).toEqual([]);
   });
 });

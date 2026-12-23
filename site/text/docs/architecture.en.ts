@@ -92,7 +92,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "No daemon",
-              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `serve(waiting, running, machine).starting` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds.",
+              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `serve(waiting, running, machine).starting` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds. A queue file has one connection per process (`Connections`, a second one is `AlreadyOpen`), because a second connection that meets a busy lock breaks the first on the system SQLite of macOS, and every wait for the queue is an act of one table, `ACT_WAITS`, with its own budget counted in the time spent taking locks.",
             },
             {
               hue: "orange",
@@ -370,7 +370,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "The live screen",
-                  text: "`menisk status --live` is a live screen, asked for and never guessed: input and output are terminals, `TERM` is not `dumb` and `--json` is not given, otherwise it prints once and says why on stderr. It reads the queue with a read-only connection every second (the queue keeps a rollback journal, not WAL, so a reading holds a shared lock for a few milliseconds), stops nothing and frees no place, and `q` or Ctrl-C gives the terminal back and leaves the last picture. If its terminal goes away, it ends. What it shows is drawn by one pure function of the reading (`cli/status-threads.ts`), so the layout can change without touching how the queue is read. `menisk status` alone, a pipe, `--json` and an agent get the same text as before. Why a job waits comes from one rule of the queue, read by the screen and by the wait line of an agent.",
+                  text: "`menisk status --live` is a live screen, asked for and never guessed: input and output are terminals, `TERM` is not `dumb` and `--json` is not given, otherwise it prints once and says why on stderr. It reads the queue on a read connection every second (the queue keeps a rollback journal, not WAL, so a reading holds a shared lock for a few milliseconds), stops nothing and frees no place, and `q` or Ctrl-C gives the terminal back and leaves the last picture. If its terminal goes away, it ends. What it shows is drawn by one pure function of the reading (`cli/status-threads.ts`), so the layout can change without touching how the queue is read. `menisk status` alone, a pipe, `--json` and an agent get the same text as before. Why a job waits comes from one rule of the queue, read by the screen and by the wait line of an agent.",
                 },
                 {
                   term: "The notice",
@@ -437,7 +437,7 @@ export const architecture: Doc = {
           blocks: [
             {
               kind: "text",
-              text: "A folder that is read-only (the sandbox of an agent), or a file that is not a database or is corrupt, raises `Unsupported` (`src/adapters/database.ts`): the hook lets everything pass, and `menisk run` runs the command beside the queue with one line that says why. A busy database is not that: it is asked again.",
+              text: "A folder that is read-only (the sandbox of an agent), or a file that is not a database or is corrupt, raises `Unsupported` (`src/adapters/connections.ts`): the hook lets everything pass, and `menisk run` runs the command beside the queue with one line that says why. A busy database is not that: it is asked again.",
             },
           ],
         },

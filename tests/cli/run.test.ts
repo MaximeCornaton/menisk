@@ -6,7 +6,7 @@ import { startTimes } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { runGit } from "../repository.ts";
-import { stringAt } from "../support.ts";
+import { inAct, simulatedProcess, stringAt } from "../support.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, SLOW_GIT, TestMachine } from "./machine.ts";
 import { everyClauseShape, shapeOf } from "./reasons.ts";
@@ -312,8 +312,8 @@ describe("the same check on the same content", () => {
     const blind = (...args: string[]) =>
       machine.result(machine.start([MAIN, "run", ...args], { env: machine.shimmedGit() }));
     const queue = <T>(read: (store: QueueStore) => T) => {
-      const store = new QueueStore(join(machine.home, ".menisk", "queue.db"));
-      const answer = store.transaction(() => read(store));
+      const store = new QueueStore(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
+      const answer = inAct(store, () => read(store));
       store.close();
       return answer;
     };

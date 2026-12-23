@@ -5,9 +5,6 @@ import type { Environment } from "./workers.ts";
 /** What the guard and the wrapper say to each other; a guard that speaks another one does not start. */
 export const PROTOCOL = 1;
 
-/** Milliseconds a write that must be done is waited for while the database is busy. */
-export const CRITICAL_WAIT = 60_000;
-
 /** Milliseconds a guard gives its command to end after its wrapper died: SIGTERM, then SIGKILL. */
 export const GUARD_GRACE = 2_000;
 

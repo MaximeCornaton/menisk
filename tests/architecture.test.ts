@@ -4,6 +4,7 @@ import { dirname, join, normalize } from "node:path";
 import { readSourceTree } from "./source-tree.ts";
 
 const SRC = join(import.meta.dir, "..", "src");
+const TESTS = import.meta.dir;
 const { files, sourceOf, derive } = readSourceTree(SRC, "src", (name) => name.endsWith(".ts"));
 
 /** One import, export-from or dynamic import of a file, as the one reader of specifiers tells it. */
@@ -60,6 +61,12 @@ function importsIn(name: string, source: string): Import[] {
 
 /** Every import of a file of `src`, read once when the file loads. */
 const importsOf = derive(({ name, source }) => importsIn(name, source));
+
+/** Whether a file of `src` loads a module, in any form of import. */
+const loads = (name: string, module: string) =>
+  importsOf(name).some(({ specifier }) => specifier === module);
+
+const { files: testFiles } = readSourceTree(TESTS, "tests", (name) => name.endsWith(".ts"));
 
 /** What each layer may import, besides itself. The domain holds the rules and touches nothing. */
 const ALLOWED: Record<string, { layers: string[]; runtime: boolean }> = {
@@ -214,7 +221,10 @@ describe("architecture", () => {
     "adapters/within.ts": { why: "the timer `within` is made of", raw: true },
     "app/supervise.ts": { why: "the time limit and the last wait of a job", raw: true },
     "app/wait-for-turn.ts": { why: "the poll of a waiting job", raw: false },
-    "app/while-busy.ts": { why: "the pause of a job that waits for the machine", raw: true },
+    "app/while-busy.ts": {
+      why: "the pause between the tries of a yielding act, which waits for the queue",
+      raw: true,
+    },
     "cli/terminal/loop.ts": {
       why: "the pace of the live screen: when it reads again, no process is stopped",
       raw: true,
@@ -224,7 +234,8 @@ describe("architecture", () => {
       raw: false,
     },
   };
-  // `busy_timeout` of SQLite is the one wait that is not ours: its own retries, summed, whatever the clock.
+  // `busy_timeout` of SQLite is the one wait that is not ours: its own retries, summed, whatever the clock. It is
+  // set by the connection, from the wait of the attempt of an act.
   const RAW_TIMER = /\b(?:Bun\.sleep|setTimeout|setInterval)\(/;
   // Both ways: a raw timer outside the list fails, and so does an entry that says raw where no raw timer is left.
   test("a timer is raw in exactly the files of the list of waits that say so", () => {
@@ -241,7 +252,7 @@ describe("architecture", () => {
     );
     expect(
       files.filter(({ source }) => source.includes("busy_timeout")).map(({ name }) => name),
-    ).toEqual(["adapters/database.ts"]);
+    ).toEqual(["adapters/connections.ts"]);
   });
 
   // A hook loads the clock for the limits it shares and never reads it: the read of the awake clock is made by the
@@ -508,7 +519,7 @@ describe("architecture", () => {
   // The guard has no access to the queue: it reads one socket and the processes of its session.
   test("the guard never reaches the queue", () => {
     expect(
-      ["adapters/queue-store.ts", "adapters/database.ts"].filter((name) =>
+      ["adapters/queue-store.ts", "adapters/connections.ts"].filter((name) =>
         reached("adapters/posix/guard.ts").has(name),
       ),
     ).toEqual([]);
@@ -531,26 +542,31 @@ describe("architecture", () => {
     expect(source.match(/console\.|process\.std(?:out|err)|writeSync\(/)?.[0]).toBeUndefined();
   });
 
-  // What only looks at the queue reads it with `readRuns`, which opens it to read only, through `pastRuns`.
+  // What only looks at the queue reads it with `readRuns`, which reads on a read connection, through `pastRuns`.
   // No other way in is taken: a `QueueStore` would write (create the file, and wait for a lock another
-  // process holds) before every command, and `explain` runs nothing.
+  // process holds) before every command, and `explain` runs nothing. The connection that does it is the one the
+  // process holds, and no file but `connections.ts` opens a database.
   test.each(["cli/hook.ts", "cli/explain.ts"])(
     "%s reads the queue only through pastRuns",
     (entry) => {
-      const own = new Set(["adapters/queue-store.ts", "adapters/database.ts", "cli/past-runs.ts"]);
+      const own = new Set([
+        "adapters/queue-store.ts",
+        "adapters/connections.ts",
+        "cli/past-runs.ts",
+      ]);
       const opening = files
         .filter(({ name }) => reached(entry).has(name) && !own.has(name))
         .filter(
           ({ name, source }) =>
-            /\bQueueStore\b|\bopenDatabase\b/.test(source) ||
-            importsOf(name).some(({ specifier }) => specifier === "bun:sqlite"),
+            /\bQueueStore\b|\bnew Database\(/.test(source) || loads(name, "bun:sqlite"),
         )
         .map(({ name }) => name);
       expect(opening).toEqual([]);
       const taken = importsOf("cli/past-runs.ts").filter(
         ({ path }) => path === "adapters/queue-store.ts",
       );
-      expect(taken.map(({ clause }) => clause)).toEqual(["{ readRuns }"]);
+      expect(taken.map(({ clause }) => clause)).toEqual(["{ BUSY_LATER, openReading }"]);
+      expect(sourceOf("cli/past-runs.ts")).toMatch(/\breadRuns\(/);
       expect(reached(entry).has("cli/past-runs.ts")).toBe(true);
     },
   );
@@ -606,6 +622,81 @@ describe("architecture", () => {
       .map(({ name }) => name)
       .sort();
     expect(users).toEqual(["cli/terminal/terminal.ts"]);
+  });
+
+  // A file of the queue has one connection per process, owned by `Connections`: nothing else opens a database, so
+  // a second connection to a file cannot be made on the side, and no function takes a `Database` to use it. The
+  // check is a regular expression, and says what it misses: a `Database` inside a generic (`Promise<Database>`) or an
+  // inferred type; the import of `bun:sqlite` it does see, and that is the way in.
+  test("a database is opened, and its library is loaded, only in adapters/connections.ts", () => {
+    const names = (pattern: RegExp) =>
+      files.filter(({ source }) => pattern.test(source)).map(({ name }) => name);
+    expect(names(/\bnew Database\(/)).toEqual(["adapters/connections.ts"]);
+    expect(files.map(({ name }) => name).filter((name) => loads(name, "bun:sqlite"))).toEqual([
+      "adapters/connections.ts",
+    ]);
+    expect(
+      files
+        .filter(({ name }) => name !== "adapters/connections.ts")
+        .filter(({ source }) => /:\s*Database\b/.test(source))
+        .map(({ name }) => name),
+    ).toEqual([]);
+  });
+
+  // Only a connection reads what SQLite says of a failure: the stores and everything above ask what happened in the
+  // words of the program (`LockBusy`, `FileGone`, `Unsupported`).
+  test("a code of SQLite is read by the connection and its helpers, nowhere above", () => {
+    const readers = files
+      .filter(({ source }) => /SQLITE_|\bcodeOf\b|\bisBusy\b|\bisDeleted\b/.test(source))
+      .map(({ name }) => name)
+      .sort();
+    expect(readers).toEqual(["adapters/connections.ts", "adapters/database.ts"]);
+  });
+
+  // A wait has one home, the table of acts: no file keeps a number of milliseconds of its own for the queue, and no
+  // function takes one with a default. The few that take the wait of an attempt are the ones that wait.
+  test("a wait for the queue is written in the table of acts only", () => {
+    const waiting = files
+      .filter(({ source }) => /\bwait\??: number/.test(source))
+      .map(({ name }) => name);
+    expect(waiting.sort()).toEqual([
+      "adapters/connections.ts",
+      "adapters/within.ts",
+      "domain/acts.ts",
+    ]);
+    expect(
+      files
+        .filter(({ source }) => /\bwait\s*=\s*\d|\bwait\?:/.test(source))
+        .map(({ name }) => name),
+    ).toEqual([]);
+    expect(
+      files
+        .filter(({ source }) => /export const \w*WAIT\b/.test(source))
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual(["cli/terminal/screen.ts", "domain/acts.ts"]);
+  });
+
+  // An act is given, never a number: what a store or an executor takes is the act or the attempt it made.
+  // It looks at the first argument of the call only, which is where the act or the attempt is.
+  test("no executor or store is called with a number for an act", () => {
+    const calls = /\b(?:readAct|writeAct|readRuns|whileBusy|blocking|performed)\(\s*(?:\d|"|\{)/;
+    expect(files.filter(({ source }) => calls.test(source)).map(({ name }) => name)).toEqual([]);
+  });
+
+  // The program makes its acts and its connections once, in `process-acts.ts`; a test makes them through
+  // `testActs` and `simulatedProcess`, so that what a test builds is built the way the program's are.
+  test("acts and connections are made in one place for the program and one for the tests", () => {
+    const makers = (pattern: RegExp, from: { name: string; source: string }[]) =>
+      from
+        .filter(({ name }) => name !== "architecture.test.ts")
+        .filter(({ source }) => pattern.test(source))
+        .map(({ name }) => name)
+        .sort();
+    expect(makers(/\bnew Acts\(/, files)).toEqual(["cli/process-acts.ts"]);
+    expect(makers(/\bnew Connections\(/, files)).toEqual(["cli/process-acts.ts"]);
+    expect(makers(/\bnew Acts\(/, testFiles)).toEqual(["domain/acts.test.ts", "support.ts"]);
+    expect(makers(/\bnew Connections\(/, testFiles)).toEqual(["support.ts"]);
   });
 
   // A list of words that must never appear here. It lives in the clone's own git folder, shared by its

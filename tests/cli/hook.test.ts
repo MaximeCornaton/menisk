@@ -7,7 +7,7 @@ import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { knownCommand } from "../../src/app/known-command.ts";
 import { addHook } from "../../src/domain/hook-file.ts";
 import { isList, isObject, parseJson } from "../../src/domain/json.ts";
-import { at, jsonAt, stringAt } from "../support.ts";
+import { at, inAct, jsonAt, simulatedProcess, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 // These tests run real processes, on a machine that may be busy.
@@ -30,8 +30,8 @@ let queue: string;
 beforeEach(() => {
   machine = new TestMachine(RULES);
   queue = join(machine.home, ".menisk", "queue.db");
-  const store = new QueueStore(queue);
-  store.transaction(() => {});
+  const store = new QueueStore(queue, simulatedProcess());
+  inAct(store, () => {});
   store.close();
 });
 afterEach(() => machine.stop());
@@ -162,18 +162,19 @@ test.each([
 test("so does a command its own runs have measured small, and one inside a job", async () => {
   expect(await hook(call("npx tsc"), { MENISK_JOB: "1" })).toEqual(PASSED);
   expect(await reasonFor("npx tsc")).toContain("4.0GB");
-  const store = new QueueStore(queue);
+  const store = new QueueStore(queue, simulatedProcess());
   const { task } = await knownCommand(["npx", "tsc"], machine.repository, []);
-  for (let run = 0; run < 3; run++) store.saveRun(task, { peak: 0.5, passed: true });
+  for (let run = 0; run < 3; run++)
+    inAct(store, () => store.saveRun(task, { peak: 0.5, passed: true }));
   store.close();
   expect(await hook(call("npx tsc"))).toEqual(PASSED);
 });
 
 test("a command no rule describes is as large as the commands like it have measured", async () => {
-  const store = new QueueStore(queue);
+  const store = new QueueStore(queue, simulatedProcess());
   const teach = async (file: string, peak: number) => {
     const { task } = await knownCommand(["bunx", "cowsay", file], machine.repository, []);
-    store.saveRun(task, { peak, passed: true });
+    inAct(store, () => store.saveRun(task, { peak, passed: true }));
   };
   for (const file of ["a.txt", "b.txt", "c.txt"]) await teach(file, 5);
   store.close();
