@@ -1,14 +1,18 @@
 import { describe, expect, test } from "bun:test";
+import { threadsDoc } from "../../src/cli/status-threads.ts";
 import { b } from "../../src/cli/terminal/blocks.ts";
 import { waitLine } from "../../src/cli/wait-line.ts";
 import { bannerOf, stationWords } from "../../src/cli/wait-reason-text.ts";
 import type { WaitReason } from "../../src/domain/queue.ts";
+import { at } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
+import { screen } from "./fixtures.ts";
 import { everyReason } from "./reasons.ts";
 
 const text = (parts: ReturnType<typeof stationWords>) => piped([b.note(parts)]);
 const head = (reason: WaitReason) => text(stationWords({ kind: "head", reason }));
 const PLACE_OF_HEAD = 2;
+const PRESSURE: WaitReason = { why: "short of memory" };
 const behind = (ahead: WaitReason) =>
   text(stationWords({ kind: "behind", place: PLACE_OF_HEAD, ahead }));
 
@@ -24,7 +28,7 @@ describe("the words of a refusal", () => {
     expect(bannerOf("normal")).toBeUndefined();
   });
 
-  test("the line of an agent and the screen use the same clause as the banner", () => {
+  test("the line of an agent says the clause of a head, the same words as the banner", () => {
     const reasons: WaitReason[] = [{ why: "short of memory" }, { why: "out of memory" }];
     for (const reason of reasons) {
       const clause = head(reason);
@@ -37,6 +41,18 @@ describe("the words of a refusal", () => {
         plain: true,
       }),
     ).toContain("2 jobs already run at once in this lane");
+  });
+
+  test("the live screen says of a head, on its line, the clause the banner gives as a sentence", () => {
+    const mobile = at(screen.sessions, 1);
+    const heads = new Map([
+      [at(mobile.waiting, 0).pid, { kind: "head" as const, reason: PRESSURE }],
+    ]);
+    const lines = atTerminal(threadsDoc({ view: { ...screen.view, heads }, sessions: [mobile] }), {
+      columns: 120,
+      plain: true,
+    });
+    expect(lines).toContain(`1st, ${head(PRESSURE)}`);
   });
 
   test("a job behind a head is told of that head by its place, for every reason, and never what is true of itself", () => {

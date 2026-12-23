@@ -128,7 +128,7 @@ The exit code of `menisk run` is the one of its command. When Menisk ends the co
              ✗ bun test 1s      ● lint 9s
              ✓ tests 14s        ● tests 1s
 
-    mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, when one of the 3 ends
+    mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, 3 jobs already run at once in this lane
                                                    ○ tests x2 3rd, 4th
 
     blog     ✓ check 3m 41s                        ! waits for you 4m 00s
