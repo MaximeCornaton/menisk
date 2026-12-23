@@ -14,24 +14,24 @@ type Loader<Name extends string> = () => Promise<
 >;
 /** The names of the table a converter reads. */
 type NamesOf<Converter> = Converter extends Exits<infer Name> ? Name : never;
-/** The protocols a command can speak, each with the loader it takes: its table is read from `Exit[protocol]`. */
-type Loaders = {
-  run: Loader<NamesOf<typeof Exit.run>>;
-  guard: Loader<NamesOf<typeof Exit.guard>>;
-  hook: Loader<NamesOf<typeof Exit.hook>>;
-};
-type Protocol = keyof Loaders;
+/** The protocols a command can speak: the converters of `Exit`, so a fourth one is a protocol of its own. */
+type Protocol = Exclude<keyof typeof Exit, "prototype">;
+/** The loader each protocol takes: its table is the one of its converter. */
+type Loaders = { [P in Protocol]: Loader<NamesOf<(typeof Exit)[P]>> };
 
 /**
  * A command of the registry: how to load it, already closed over the table of its protocol, and how an error that
- * escapes it ends. Made only by `entry`, so no table that is not one of the three of `Exit` can reach main.
+ * escapes it ends. Made only by `entry.run`, `entry.hook` and `entry.guard`: no table that is not one of the
+ * converters of `Exit` can reach main, and no command is of two protocols.
  */
 class Entry {
   declare protected readonly brand: never;
   private constructor(
     readonly load: () => Promise<Command>,
     readonly escapes: Escapes,
-  ) {}
+  ) {
+    Object.freeze(this);
+  }
 
   private static close<Name extends string>(exits: Exits<Name>, load: Loader<Name>): Entry {
     return new Entry(async () => {
@@ -40,21 +40,18 @@ class Entry {
     }, exits);
   }
 
-  private static readonly CLOSERS: { [P in Protocol]: (load: Loaders[P]) => Entry } = {
+  /** One maker per protocol: a new converter of `Exit` is a missing key here until it has one. */
+  static readonly making: { [P in Protocol]: (load: Loaders[P]) => Entry } = Object.freeze({
     run: (load) => Entry.close(Exit.run, load),
     guard: (load) => Entry.close(Exit.guard, load),
     hook: (load) => Entry.close(Exit.hook, load),
-  };
-
-  static of<P extends Protocol>(protocol: P, load: Loaders[P]): Entry {
-    return Entry.CLOSERS[protocol](load);
-  }
+  });
 }
 
 export type { Entry };
 
-/** The one way to make an entry of the registry: the protocol the command speaks, by name, and its loader. */
-export const entry = Entry.of;
+/** The one way to make an entry of the registry: `entry.run(load)`, `entry.hook(load)` or `entry.guard(load)`. */
+export const entry = Entry.making;
 
 /** Where the output goes, read once, for the commands that print for a person or a pipe. */
 async function terminalFor(args: string[]) {
@@ -90,33 +87,33 @@ const printed =
   };
 
 /** What an unknown command, and no command, run. */
-export const help = entry("run", async () => printed((await import("./help.ts")).help));
+export const help = entry.run(async () => printed((await import("./help.ts")).help));
 
 export const COMMANDS: Record<string, Entry> = {
-  run: entry("run", async () => (await import("./run.ts")).run),
+  run: entry.run(async () => (await import("./run.ts")).run),
   // What `menisk run` starts to lead the session of a command: not for people, so not in the help.
-  __guard: entry("guard", async () => (await import("./guard.ts")).guard),
-  status: entry("run", async () => {
+  __guard: entry.guard(async () => (await import("./guard.ts")).guard),
+  status: entry.run(async () => {
     const { status } = await import("./status.ts");
     return async (args) => status(args, await terminalFor(args));
   }),
-  history: entry("run", async () => printed((await import("./history.ts")).history)),
-  explain: entry("run", async () => printed((await import("./explain.ts")).explain)),
-  tokens: entry("run", async () => printed((await import("./tokens.ts")).tokens)),
-  hook: entry("hook", async () => (await import("./hook.ts")).hook),
-  install: entry("run", async () => {
+  history: entry.run(async () => printed((await import("./history.ts")).history)),
+  explain: entry.run(async () => printed((await import("./explain.ts")).explain)),
+  tokens: entry.run(async () => printed((await import("./tokens.ts")).tokens)),
+  hook: entry.hook(async () => (await import("./hook.ts")).hook),
+  install: entry.run(async () => {
     const { install } = await import("./install.ts");
     return printed((args) => install(args));
   }),
-  update: entry("run", async () => {
+  update: entry.run(async () => {
     const { update } = await import("./update.ts");
     return async (args) => update(args, await terminalFor(args));
   }),
-  uninstall: entry("run", async () => {
+  uninstall: entry.run(async () => {
     const { uninstall } = await import("./uninstall.ts");
     return printed((args) => uninstall(args));
   }),
-  "--version": entry("run", async () => printed((await import("./version.ts")).programVersion)),
+  "--version": entry.run(async () => printed((await import("./version.ts")).programVersion)),
   help,
   "--help": help,
 };
