@@ -112,7 +112,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
       limit: job.timeout,
       stopped,
     });
-    return statusOf(result, queue, job.timeout, line);
+    return exitOf(result, queue, job.timeout, line);
   }
   if (turn.outcome === "stopped") return STOPPED;
   if (turn.outcome === "passed") {
@@ -140,12 +140,12 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     const proven =
       hasPassed(result) && content !== undefined && (await readContent())?.key === content.key;
     const pass = content && { key: content.key, proven };
-    await whileBusy(() => settle(store, { id, task, result, pass }));
+    await whileBusy(() => settleRun(store, { id, task, result, pass }));
   });
   if (turn.outcome === "started") {
     remember(store, remembered(job, turn, result, ended), say);
   }
-  return statusOf(result, queue, job.timeout, line);
+  return exitOf(result, queue, job.timeout, line);
 }
 
 /** A job that has its own place: the one inside another is not placed, and holds nothing. */
@@ -233,7 +233,7 @@ async function hold(
 }
 
 /** What the caller is told of a command that ended, and its exit code. Every end has its line or its silence. */
-export function statusOf(
+export function exitOf(
   result: Supervised,
   queue: Pick<Queue, "say" | "units">,
   minutes: number,
@@ -305,7 +305,7 @@ interface Settled {
  * In one transaction, the place is given back and what the run showed is kept: what it needs (only a run that shows
  * it, `teaches`: a runaway or a stop does not), and the pass of its content.
  */
-export function settle(store: QueueStore, { id, task, result, pass }: Settled): void {
+export function settleRun(store: QueueStore, { id, task, result, pass }: Settled): void {
   const peak = measured(result.peak);
   store.transaction(() => {
     if (id !== undefined) store.remove(id);

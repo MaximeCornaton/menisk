@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
-import { remembered, settle, statusOf } from "../../src/app/run-job.ts";
+import { exitOf, remembered, settleRun } from "../../src/app/run-job.ts";
 import type { Supervised } from "../../src/app/supervise.ts";
 import type { End } from "../../src/domain/end.ts";
 import { NO_STRAIN, ORIGIN, readingAt, spanOf } from "../support.ts";
@@ -88,7 +88,7 @@ const said = (result: Supervised) => {
     say: (text: string) => lines.push(text),
     units: { minutes: (n: number) => `${n}min`, size: (gb: number) => `${gb}GB` },
   };
-  const code = statusOf(result, queue, 30, "bun test");
+  const code = exitOf(result, queue, 30, "bun test");
   return { code, lines };
 };
 
@@ -114,7 +114,7 @@ describe("what a finished run leaves in the queue", () => {
   const TASK = "bun test";
   const learned = (result: Supervised) => {
     const store = new QueueStore(":memory:");
-    settle(store, { id: undefined, task: TASK, result, pass: undefined });
+    settleRun(store, { id: undefined, task: TASK, result, pass: undefined });
     const runs = store.past(TASK).own;
     store.close();
     return runs;
