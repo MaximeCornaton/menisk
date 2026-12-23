@@ -7,32 +7,37 @@ import { hideLine } from "../domain/redaction.ts";
 import type { Rule } from "../domain/rule.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../domain/task.ts";
 
-export interface KnownCommand {
+export interface JudgedCommand {
   rule: Rule;
-  task: Task;
-  /** The line as a person reads it, its secrets hidden. */
-  shown: ShownLine;
   /** Where it runs, as a rule reads it. */
   location: Location;
   /** The top of the repository whose files a pass speaks of, undefined when no pass is kept. */
   checks: string | undefined;
 }
 
-/** What is known of a command before it is asked to run. */
-export async function knownCommand(
+export interface NamedCommand {
+  task: Task;
+  /** The line as a person reads it, its secrets hidden. */
+  shown: ShownLine;
+}
+
+/** What is known of a command before it is named: the rule of the line as written, where it runs, and its checks. */
+export async function judgedCommand(
   line: NormalLine,
   path: string,
   rules: readonly Rule[],
-  digest: Digest,
-): Promise<KnownCommand> {
+): Promise<JudgedCommand> {
   const folder = await readFolder(path);
   const rule = ruleFor(line.words, rules, folder);
-  const hidden = hideLine(line, digest);
   return {
     rule,
-    task: taskOf(hidden, folder),
-    shown: displayOf(hidden),
     location: { repository: folder.repository, folder: folder.folder },
     checks: keepsPass(rule, line) ? folder.top : undefined,
   };
+}
+
+/** How the store names a command, its secrets hidden. It asks `digest`, which may need the key of the machine. */
+export function namedCommand(line: NormalLine, location: Location, digest: Digest): NamedCommand {
+  const hidden = hideLine(line, digest);
+  return { task: taskOf(hidden, location), shown: displayOf(hidden) };
 }

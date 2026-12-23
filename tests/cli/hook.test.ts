@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:
 import { dirname, join } from "node:path";
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
-import { knownCommand } from "../../src/app/known-command.ts";
+import { judgedCommand, namedCommand } from "../../src/app/known-command.ts";
 import { lineOf } from "../../src/app/line-of.ts";
 import { addHook } from "../../src/domain/hook-file.ts";
 import { isList, isObject, parseJson } from "../../src/domain/json.ts";
@@ -223,11 +223,18 @@ test.each([
   expect(await hook(call(command))).toEqual(PASSED);
 });
 
+/** The task `menisk run` would name for this command in the repository of the machine. */
+async function taskIn(command: string[]) {
+  const line = lineOf(command);
+  const { location } = await judgedCommand(line, machine.repository, []);
+  return namedCommand(line, location, FAKE_DIGEST).task;
+}
+
 test("so does a command its own runs have measured small, and one inside a job", async () => {
   expect(await hook(call("npx tsc"), { MENISK_JOB: "1" })).toEqual(PASSED);
   expect(await reasonFor("npx tsc")).toContain("4.0GB");
   const store = new QueueStore(queue, simulatedProcess());
-  const { task } = await knownCommand(lineOf(["npx", "tsc"]), machine.repository, [], FAKE_DIGEST);
+  const task = await taskIn(["npx", "tsc"]);
   for (let run = 0; run < 3; run++)
     inAct(store, () => store.saveRun(task, { peak: 0.5, passed: true }));
   store.close();
@@ -237,12 +244,7 @@ test("so does a command its own runs have measured small, and one inside a job",
 test("a command no rule describes is as large as the commands like it have measured", async () => {
   const store = new QueueStore(queue, simulatedProcess());
   const teach = async (file: string, peak: number) => {
-    const { task } = await knownCommand(
-      lineOf(["bunx", "cowsay", file]),
-      machine.repository,
-      [],
-      FAKE_DIGEST,
-    );
+    const task = await taskIn(["bunx", "cowsay", file]);
     inAct(store, () => store.saveRun(task, { peak, passed: true }));
   };
   for (const file of ["a.txt", "b.txt", "c.txt"]) await teach(file, 5);

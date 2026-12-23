@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -10,8 +11,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { digestAt, KEY_BYTES } from "../../src/adapters/hash.ts";
+import { digestAt, KEY_BYTES, readingDigestAt } from "../../src/adapters/hash.ts";
 import { KeyError } from "../../src/adapters/key-error.ts";
+import { Unsupported } from "../../src/adapters/no-answer.ts";
 import { writePrivateOnce } from "../../src/adapters/private-file.ts";
 
 setDefaultTimeout(60_000);
@@ -74,7 +76,7 @@ describe("the digest of a machine", () => {
   test("a key that cannot be read is a failure, not a missing key: nothing is made", () => {
     mkdirSync(path, { recursive: true });
     expect(() => digestAt(path)("abc")).toThrow(KeyError);
-    expect(() => digestAt(path)("abc")).toThrow(`cannot read or make its key ${path}`);
+    expect(() => digestAt(path)("abc")).toThrow(`cannot read its key ${path}`);
     expect(readdirSync(path)).toEqual([]);
   });
 
@@ -117,6 +119,45 @@ describe("the digest of a machine", () => {
     );
     expect(readdirSync(dirname(path))).toEqual(["digest.key"]);
     expect(statSync(path).mode & PERMISSIONS).toBe(0o600);
+  });
+});
+
+const STAND_IN = "unkeyed";
+const thrown = (error: KeyError) => {
+  throw error;
+};
+
+describe("the digest of what only looks in the history", () => {
+  test("is the digest of run, once there is a key", () => {
+    const made = digestAt(path)("abc");
+    expect(readingDigestAt(path, thrown)("abc")).toBe(made);
+  });
+
+  test("makes no key, and gives one stand-in that no digest can be", () => {
+    const reading = readingDigestAt(path, thrown);
+    expect([reading("abc"), reading("abd")]).toEqual([STAND_IN, STAND_IN]);
+    expect(STAND_IN).not.toMatch(/^[0-9a-f]+$/);
+    expect(readdirSync(home)).toEqual([]);
+  });
+
+  test("tells a damaged key once, and lets its caller go on with the stand-in", () => {
+    mkdirSync(dirname(path));
+    writeFileSync(path, "short");
+    const told: KeyError[] = [];
+    const reading = readingDigestAt(path, (error) => told.push(error));
+    expect([reading("abc"), reading("abd")]).toEqual([STAND_IN, STAND_IN]);
+    expect(told.map(({ message }) => message)).toEqual([expect.stringContaining("holds 5 bytes")]);
+    expect(() => readingDigestAt(path, thrown)("abc")).toThrow(KeyError);
+  });
+});
+
+describe("a key that cannot be made", () => {
+  afterEach(() => chmodSync(home, 0o700));
+
+  test("is what a queue that cannot be used is, said the same way", () => {
+    chmodSync(home, 0o500);
+    expect(() => digestAt(path)("abc")).toThrow(Unsupported);
+    expect(() => digestAt(path)("abc")).toThrow("the queue cannot be used (EACCES)");
   });
 });
 

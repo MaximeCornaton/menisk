@@ -577,7 +577,7 @@ describe("architecture", () => {
     const source = sourceOf("app/run-job.ts");
     const entered = source.indexOf("enterContainers()");
     expect(entered).toBeGreaterThan(0);
-    for (const spawning of ["knownCommand(", "readContent(", "contentOf(", "Bun.spawn"]) {
+    for (const spawning of ["judgedCommand(", "readContent(", "contentOf(", "Bun.spawn"]) {
       const first = source.indexOf(spawning);
       if (first >= 0) expect(first).toBeGreaterThan(entered);
     }
@@ -634,7 +634,7 @@ describe("architecture", () => {
       .sort();
     expect(importsHash).toEqual(["adapters/git.ts", "cli/machine-digest.ts"]);
     const buildsDigest = files
-      .filter(({ source }) => /\bdigestAt\(/.test(source))
+      .filter(({ source }) => /\b(digestAt|readingDigestAt)\(/.test(source))
       .map(({ name }) => name)
       .sort();
     expect(buildsDigest).toEqual(["adapters/hash.ts", "cli/machine-digest.ts"]);
@@ -642,7 +642,13 @@ describe("architecture", () => {
       .filter(({ source }) => /\bmachineDigest\(/.test(source))
       .map(({ name }) => name)
       .sort();
-    expect(machineDigest).toEqual(["cli/explain.ts", "cli/refusal.ts", "cli/run.ts"]);
+    expect(machineDigest).toEqual(["cli/run.ts"]);
+    // Only `run` makes the key: what looks in the history reads it.
+    const reads = files
+      .filter(({ source }) => /\bmachineReadingDigest\(/.test(source))
+      .map(({ name }) => name)
+      .sort();
+    expect(reads).toEqual(["cli/explain.ts", "cli/refusal.ts"]);
   });
 
   // The store takes a `Task` and a `ShownLine`, which only `taskOf` and `displayOf` make: a plain text never reaches a row.
@@ -670,6 +676,13 @@ describe("architecture", () => {
     expect(task).toMatch(/export function displayOf\(\{[^)]*\}: HiddenLine\)/);
     const hides = files.filter(({ source }) => /\bhideLine\(/.test(source)).map(({ name }) => name);
     expect(hides).toEqual(["app/known-command.ts", "domain/redaction.ts"]);
+    // The reader and the names that say a secret are reached through that one entry only.
+    const importers = (module: string) =>
+      files
+        .filter(({ name }) => importsOf(name).some(({ path }) => path === module))
+        .map(({ name }) => name);
+    expect(importers("domain/secret-reader.ts")).toEqual(["domain/redaction.ts"]);
+    expect(importers("domain/secret-name.ts")).toEqual(["domain/secret-reader.ts"]);
     const marks = files
       .filter(({ source }) => /\[HIDDEN\]: true,/.test(source))
       .map(({ name }) => name);

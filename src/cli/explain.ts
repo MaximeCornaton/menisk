@@ -4,7 +4,7 @@ import { lineOf } from "../app/line-of.ts";
 import type { Estimate } from "../domain/estimate.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
-import { machineDigest } from "./machine-digest.ts";
+import { machineReadingDigest } from "./machine-digest.ts";
 import { machineRules, rulesNotice } from "./machine-rules.ts";
 import { pastRuns } from "./past-runs.ts";
 import { processActs } from "./process-acts.ts";
@@ -29,7 +29,9 @@ export async function explain(args: string[]): Promise<Report> {
       rules,
       pastRuns(act),
       readCapacity(),
-      machineDigest(),
+      machineReadingDigest((damaged) => {
+        throw damaged;
+      }),
     ),
   );
   const notice = rulesNotice();

@@ -75,6 +75,10 @@ const isTold = (error: unknown): boolean =>
   error instanceof FileGone ||
   error instanceof Unsupported;
 
+/** The queue, or what stands with it in the folder of Menisk, cannot be used: the one maker of that answer. */
+export const unusable = (code: string, cause: unknown): Unsupported =>
+  new Unsupported(`the queue cannot be used (${code})`, { cause });
+
 /** Where in an act an error was met: while taking the lock (the only wait there is), or in any other step. */
 export type Phase = "acquire" | "other";
 
@@ -93,8 +97,7 @@ export function failureOf(error: unknown, phase: Phase): unknown {
       : new StrayBusy("the queue said busy where no lock was taken", { cause: error });
   }
   if (isDeleted(error)) return new FileGone("the file is gone", { cause: error });
-  if (UNUSABLE.test(codeOf(error)))
-    return new Unsupported(`the queue cannot be used (${codeOf(error)})`, { cause: error });
+  if (UNUSABLE.test(codeOf(error))) return unusable(codeOf(error), error);
   return error;
 }
 

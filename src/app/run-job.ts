@@ -14,6 +14,7 @@ import {
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import type { Attempt } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
+import type { NormalLine } from "../domain/command-line.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
 import type { Digest } from "../domain/digest.ts";
 import { succeeded } from "../domain/exit-codes.ts";
@@ -25,7 +26,7 @@ import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import type { Task } from "../domain/task.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { type Content, type ContentReader, contentReader } from "./content-reader.ts";
-import { knownCommand } from "./known-command.ts";
+import { type JudgedCommand, judgedCommand, namedCommand } from "./known-command.ts";
 import { lineOf } from "./line-of.ts";
 import { rememberIn } from "./remember.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
@@ -71,60 +72,37 @@ export interface Queue extends Waiting {
 export async function runJob(request: JobRequest, queue: Queue): Promise<RunEnding> {
   const { command, env } = request;
   const { stopped, say } = queue;
-  // Before anything is started, `knownCommand` included: some systems must join the job's container first.
+  // Before anything is started, `judgedCommand` included: some systems must join the job's container first.
   enterContainers();
   const normal = lineOf(command);
-  const {
-    rule,
-    task,
-    shown: line,
-    checks,
-  } = await knownCommand(normal, request.folder, queue.rules, queue.digest);
+  const judged = await judgedCommand(normal, request.folder, queue.rules);
+  const { rule } = judged;
   if (isRefused(rule, request.allowRefused)) {
     say(`refused, ${rule.why}`);
     return "forThePerson";
   }
-
-  const readContent = contentReader(task, checks);
-  const identity: Identity = {
-    ...thisProcess(),
-    session: request.session,
-    class: rule.class,
-    task,
-    line,
-    folder: request.folder,
-    priority: request.priority,
-    defaultCost: rule.cost,
-    givenCost: request.cost ?? null,
-    timeout: request.timeout ?? rule.timeout,
-  };
-  const arrival = await enterQueue({
-    identity,
-    parent: env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined,
-    fresh: request.fresh,
-    readContent,
-  });
-  const { job, parent } = arrival;
-  // Said once for this run: a clock that cannot be read is kept so for the life of the process, which cannot know
-  // whether another run said it. The times and the sweeps then count the sleep, as before. The limit of this run falls
-  // back to the timer of the process, which counts the sleep on Linux and not on macOS, so the line does not claim it.
+  // A first reading of the clock says whether the awake clock answers. Said once for this run: a clock that cannot be
+  // read is kept so for the life of the process, which cannot know whether another run said it. The times and the
+  // sweeps then count the sleep, as before. The limit of this run falls back to the timer of the process, which counts
+  // the sleep on Linux and not on macOS, so the line does not claim it.
+  clock.now();
   if (clock.unread)
     say(`${clock.unread}, so the times and the sweeps count the sleep of the machine`);
-  // Held from the arrival to the end of this run: its wait and its run, and nothing else.
+  // Held from here to the end of this run: its arrival, its wait and its run, and nothing else.
   keepAwake(process.pid);
-  let turn: Turn;
+  const limit = request.timeout ?? rule.timeout;
+  let taken: Taken;
   try {
-    turn = await waitForTurn(arrival, queue);
+    taken = await takeTurn(request, queue, normal, judged, limit);
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error;
     // No queue is possible here: in doubt, the work goes on.
     say(`${error.message}, so the command runs beside the queue`);
-    const result = await supervise(runningTree(launch(command, env)), {
-      limit: job.timeout,
-      stopped,
-    });
-    return exitOf(result, queue, job.timeout, line.text);
+    const result = await supervise(runningTree(launch(command, env)), { limit, stopped });
+    // The line as written goes to the caller's own stderr alone, and nothing keeps it.
+    return exitOf(result, queue, limit, command.join(" "));
   }
+  const { turn, task, readContent, job, parent } = taken;
   if (turn.outcome === "stopped") return "stopped";
   if (turn.outcome === "passed") {
     say(`already passed on this content (${turn.content.name}), not run again (--fresh runs it)`);
@@ -144,7 +122,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   // The ceiling is read here, when the watch is made, before the command starts.
   const watch = memoryWatch({ ceiling: readCeiling, pressure: readPressure });
   const result = await follow(argv, environment, placed, queue, {
-    limit: job.timeout,
+    limit,
     stopped,
     say,
     watch,
@@ -159,7 +137,49 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
     readContent,
     history: turn.outcome === "started" ? remembered(job, turn, result, ended) : undefined,
   });
-  return exitOf(result, queue, job.timeout, line.text);
+  return exitOf(result, queue, limit, command.join(" "));
+}
+
+/** What a run that reached the queue goes on with. */
+interface Taken extends Pick<Arrival, "job" | "parent"> {
+  task: Task;
+  readContent: ContentReader;
+  turn: Turn;
+}
+
+/**
+ * Names the command for the store, arrives in the queue and waits for the turn: everything that needs the queue, and
+ * the key that stands with it, so that `Unsupported` from any of them sends the command beside the queue.
+ */
+async function takeTurn(
+  request: JobRequest,
+  queue: Queue,
+  line: NormalLine,
+  { rule, location, checks }: JudgedCommand,
+  limit: number,
+): Promise<Taken> {
+  const { task, shown } = namedCommand(line, location, queue.digest);
+  const readContent = contentReader(task, checks);
+  const identity: Identity = {
+    ...thisProcess(),
+    session: request.session,
+    class: rule.class,
+    task,
+    line: shown,
+    folder: request.folder,
+    priority: request.priority,
+    defaultCost: rule.cost,
+    givenCost: request.cost ?? null,
+    timeout: limit,
+  };
+  const arrival = await enterQueue({
+    identity,
+    parent: request.env[JOB_VARIABLE] ? Number(request.env[JOB_VARIABLE]) : undefined,
+    fresh: request.fresh,
+    readContent,
+  });
+  const { job, parent } = arrival;
+  return { task, readContent, job, parent, turn: await waitForTurn(arrival, queue) };
 }
 
 /** What the end of a run is told of it. */

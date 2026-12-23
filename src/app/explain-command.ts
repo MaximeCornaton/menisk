@@ -6,7 +6,7 @@ import type { Capacity } from "../domain/machine.ts";
 import { type Lane, laneOf } from "../domain/queue.ts";
 import type { Rule } from "../domain/rule.ts";
 import type { Location } from "../domain/task.ts";
-import { knownCommand } from "./known-command.ts";
+import { judgedCommand, namedCommand } from "./known-command.ts";
 
 export interface Explanation {
   rule: Rule;
@@ -26,7 +26,8 @@ export async function explainCommand(
   capacity: Capacity,
   digest: Digest,
 ): Promise<Explanation> {
-  const { rule, task, location, checks } = await knownCommand(line, path, rules, digest);
+  const { rule, location, checks } = await judgedCommand(line, path, rules);
+  const { task } = namedCommand(line, location, digest);
   const expected = estimate(pastOf(task.text), rule.cost, null, describesNothing(rule));
   return {
     rule,
