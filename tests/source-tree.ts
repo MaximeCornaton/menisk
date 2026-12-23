@@ -12,8 +12,10 @@ export interface SourceTree {
   files: SourceFile[];
   /** The text of a file. A name that is not one is a mistake of the test, never an empty file. */
   sourceOf(name: string): string;
-  /** A value derived once from each file, and the lookup of it by name, which refuses the same way. */
-  derive<Value>(read: (file: SourceFile) => Value): (name: string) => Value;
+  /** A value derived once from each file, never an absent one, and the lookup of it by name, which refuses the same way. */
+  derive<Value extends NonNullable<unknown>>(
+    read: (file: SourceFile) => Value,
+  ): (name: string) => Value;
 }
 
 /**
@@ -28,7 +30,7 @@ export function readSourceTree(
   const files = readdirSync(root, { recursive: true, encoding: "utf8" })
     .filter(keep)
     .map((name) => ({ name, source: readFileSync(join(root, name), "utf8") }));
-  const derive = <Value>(read: (file: SourceFile) => Value) => {
+  const derive = <Value extends NonNullable<unknown>>(read: (file: SourceFile) => Value) => {
     const table = new Map(files.map((file) => [file.name, read(file)]));
     return (name: string): Value => {
       const value = table.get(name);
