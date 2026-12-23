@@ -12,7 +12,7 @@ or {
     $reference <: not within or {
       JsStaticMemberExpression(object=$reference),
       JsStaticMemberAssignment(object=$reference),
-      JsUnaryExpression(argument=$reference) as $unary where { $unary <: r"typeof[\s\S]*" }
+      `typeof $reference`
     }
   },
   JsShorthandPropertyObjectMember(name=`process`),
