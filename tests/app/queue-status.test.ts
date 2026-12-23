@@ -5,50 +5,59 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { openReading, type QueueReading, QueueStore } from "../../src/adapters/queue-store.ts";
 import { memoryShares, seenView } from "../../src/app/queue-status.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import {
   awakeOf,
+  inAct,
   leftJob,
   OVER_ITS_LIMIT_AGO,
   PLACE_FREED_AGO,
   readingAgo,
   readingSlept,
+  SeenStore,
+  simulatedProcess,
+  testActs,
 } from "../support.ts";
 
-let store: QueueStore;
+let store: SeenStore;
 beforeEach(() => {
-  store = new QueueStore(":memory:");
+  store = new SeenStore(":memory:", simulatedProcess());
 });
 afterEach(() => store.close());
+
+/** The view the status screen shows, read as the act of the screen reads it. */
+const seen = (reading: QueueReading) => testActs().run("live", (act) => seenView(reading, act));
 
 const own = identityOf(process.pid);
 const queue = (queued: Reading) => queueIn(store, queued);
 const queueIn = (into: QueueStore, queued: Reading) =>
-  into.add({
-    pid: process.pid,
-    born: own?.born ?? "",
-    session: 1,
-    class: "other",
-    task: "task",
-    line: "command",
-    folder: "/",
-    content: null,
-    priority: false,
-    defaultCost: 1,
-    givenCost: null,
-    timeout: 1,
-    queuedAt: queued.wall,
-    queuedAwake: queued.awake,
-  });
+  inAct(into, () =>
+    into.add({
+      pid: process.pid,
+      born: own?.born ?? "",
+      session: 1,
+      class: "other",
+      task: "task",
+      line: "command",
+      folder: "/",
+      content: null,
+      priority: false,
+      defaultCost: 1,
+      givenCost: null,
+      timeout: 1,
+      queuedAt: queued.wall,
+      queuedAwake: queued.awake,
+    }),
+  );
 
 test("no duration is ever negative, whatever another process wrote or the clock did", () => {
   const ahead = readingAgo(-5_000);
   queue(ahead);
   const running = queue(ahead);
-  store.start(running, 1, ahead);
-  const lanes = seenView(store).status.lanes;
+  inAct(store, () => store.start(running, 1, ahead));
+  const lanes = seen(store).status.lanes;
   const jobs = lanes.flatMap((lane) => [...lane.running, ...lane.waiting]);
   expect(jobs.length).toBeGreaterThan(0);
   for (const job of jobs) {
@@ -59,48 +68,50 @@ test("no duration is ever negative, whatever another process wrote or the clock 
 
 const left = (startedAgo: number, commandLives = true) => {
   const now = clock.now();
-  const id = store.add(leftJob(startedAgo, now));
-  store.start(id, 1, readingAgo(startedAgo, now));
-  if (own && commandLives) store.holdFor(id, own);
-  return id;
+  return inAct(store, () => {
+    const id = store.add(leftJob(startedAgo, now));
+    store.start(id, 1, readingAgo(startedAgo, now));
+    if (own && commandLives) store.holdFor(id, own);
+    return id;
+  });
 };
 
 test("a command that outlived its limit and its run is shown as left behind, and nothing is stopped or freed", () => {
   const id = left(OVER_ITS_LIMIT_AGO);
-  const view = seenView(store);
+  const view = seen(store);
   expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["left behind", true]]);
   expect(view.status.lanes.flatMap((lane) => lane.running)).toHaveLength(1);
-  expect(store.jobs().map((one) => one.id)).toEqual([id]);
+  expect(inAct(store, () => store.jobs()).map((one) => one.id)).toEqual([id]);
 });
 
 test("a command that lives on after its place was freed is shown, not counted, with what it holds", () => {
   const id = left(PLACE_FREED_AGO);
-  const view = seenView(store);
+  const view = seen(store);
   expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["left behind", false]]);
   expect(view.status.lanes.flatMap((lane) => lane.running)).toEqual([]);
-  expect(store.jobs().map((one) => one.id)).toEqual([id]);
+  expect(inAct(store, () => store.jobs()).map((one) => one.id)).toEqual([id]);
 });
 
 test("a job that ended, whose command and run are gone, is not shown", () => {
   const id = left(PLACE_FREED_AGO, false);
-  expect(seenView(store).running).toEqual([]);
-  expect(store.jobs().map((one) => one.id)).toEqual([id]);
+  expect(seen(store).running).toEqual([]);
+  expect(inAct(store, () => store.jobs()).map((one) => one.id)).toEqual([id]);
 });
 
 test("a job still inside its limit is not left behind", () => {
   left(10_000);
-  expect(seenView(store).running.map((job) => job.stranded)).toEqual([null]);
+  expect(seen(store).running.map((job) => job.stranded)).toEqual([null]);
 });
 
-test("one reading is one transaction, and its steps and its clock are those of the same moment", () => {
+test("one reading is one act and one transaction, and its steps and its clock are those of the same moment", () => {
   let transactions = 0;
-  const original = store.transaction.bind(store);
-  store.transaction = (work) => {
+  const original = store.readAct.bind(store);
+  store.readAct = (attempt, work) => {
     transactions++;
-    return original(work);
+    return original(attempt, work);
   };
   const before = clock.now();
-  const view = seenView(store);
+  const view = seen(store);
   const after = clock.now();
   expect(transactions).toBe(1);
   expect([view.now.wall >= before.wall, view.now.wall <= after.wall]).toEqual([true, true]);
@@ -121,12 +132,13 @@ function queuedAndStarted(into: QueueStore) {
   const now = clock.now();
   const queued = readingSlept(SLEPT.wall, SLEPT.awake, now);
   queueIn(into, queued);
-  into.start(queueIn(into, queued), 1, readingSlept(SLEPT.wall / 2, SLEPT.awake / 2, now));
+  const id = queueIn(into, queued);
+  inAct(into, () => into.start(id, 1, readingSlept(SLEPT.wall / 2, SLEPT.awake / 2, now)));
 }
 
 /** The one running job and the one waiting job of a view, wherever their lane is. */
-function shownOf(reader: QueueStore) {
-  const lanes = seenView(reader).status.lanes;
+function shownOf(reader: QueueReading) {
+  const lanes = seen(reader).status.lanes;
   return {
     running: lanes.flatMap((lane) => lane.running)[0],
     waiting: lanes.flatMap((lane) => lane.waiting)[0],
@@ -146,13 +158,13 @@ test("what a job waited and ran is the awake time: the sleep of the machine is n
 test("a job that an older menisk wrote has no awake time: what it waited and ran is the calendar's, as it was", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
-  const written = new QueueStore(path);
+  const written = new QueueStore(path, simulatedProcess());
   queuedAndStarted(written);
   written.close();
   const db = new Database(path);
   db.run("update job set queued_awake = null, started_awake = null");
   db.close();
-  const reader = new QueueStore(path);
+  const reader = openReading(path, simulatedProcess(), "busy");
   const { running, waiting } = shownOf(reader);
   reader.close();
   rmSync(folder, { recursive: true });

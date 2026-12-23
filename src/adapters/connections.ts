@@ -1,0 +1,295 @@
+import { Database } from "bun:sqlite";
+import { mkdirSync, statSync } from "node:fs";
+import { dirname } from "node:path";
+import type { Attempt } from "../domain/acts.ts";
+import { codeOf, fileIdOf, isBusy, isDeleted, opening } from "./database.ts";
+import { NoAnswer, Unsupported } from "./no-answer.ts";
+
+/** The path SQLite gives to a database that lives in memory and is never a file. */
+const MEMORY = ":memory:";
+
+/**
+ * What the work of an act holds of the database, and nothing more: statements, and the run of a script. It has no way
+ * to begin or end a transaction, to open or close anything, or to wait: those are the connection's, and the act's.
+ */
+export type Handle = Pick<Database, "query" | "run">;
+
+/** One change that a database made by an older program lacks, applied where the schema is made. */
+export type Step = (db: Handle) => void;
+
+/**
+ * What a database holds: the statements that make it, then the steps that bring one made before them up to date. A
+ * column added after the first schema is a step, so that every database made from this has it, whatever its age. The
+ * one exception is a table that an older program can still create after the steps ran: its writer adds the column
+ * itself, at each write (the history of the queue).
+ */
+export interface Schema {
+  create: string;
+  steps: readonly Step[];
+}
+
+function made(db: Handle, { create, steps }: Schema): void {
+  db.run(create);
+  for (const step of steps) step(db);
+}
+
+/** A queue with nothing in it, held in memory: what a connection reads where no file lies. */
+function emptyDatabase(schema: Schema): Database {
+  const db = new Database(MEMORY, { strict: true });
+  made(db, schema);
+  return db;
+}
+
+/** Another process holds the lock for longer than the act may wait for it. */
+export class LockBusy extends Error {}
+
+/** The file of the connection is gone or was replaced: the connection let it go, and the next act opens what lies there. */
+export class FileGone extends Error {}
+
+/** A second connection to a file that this process already holds one to. */
+export class AlreadyOpen extends Error {}
+
+/** A connection that was closed is used. */
+export class Closed extends Error {}
+
+/** An act begins inside another: a transaction never holds another. */
+export class Nested extends Error {}
+
+/** A statement is made outside the act that is its only place. */
+export class NoAct extends Error {}
+
+/** Codes of a database or a folder that cannot be used, for good: another path would be another answer, this one will not change. */
+const UNUSABLE =
+  /^(SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH|IOERR|FULL)|EACCES|EROFS|EPERM)/;
+
+/**
+ * What an error of the database or of the file system says, as a fact the program decides on: a lock held for too long
+ * is `LockBusy`, a file that is gone is `FileGone`, a database or folder that cannot be used is `Unsupported`. The one
+ * place that reads a code of SQLite; what has none is left as it is.
+ */
+export function failureOf(error: unknown): unknown {
+  if (isBusy(error)) return new LockBusy("the lock is held by another process", { cause: error });
+  if (isDeleted(error)) return new FileGone("the file is gone", { cause: error });
+  if (UNUSABLE.test(codeOf(error)))
+    return new Unsupported(`the queue cannot be used (${codeOf(error)})`, { cause: error });
+  return error;
+}
+
+/** How a connection is used: `write` runs every act exclusively and makes the schema, `read` takes shared locks and makes nothing. */
+export type Mode = "read" | "write";
+
+/** What a connection is for. */
+export interface Place {
+  mode: Mode;
+  schema: Schema;
+  /** The file and its folder are made when there are none: only the one command that makes the queue says it. */
+  create: boolean;
+}
+
+/** The files this process holds a connection to, by id: the owner of the rule that a file has one connection. */
+class Claims {
+  readonly #held = new Set<string>();
+
+  claim(file: string): void {
+    if (this.#held.has(file)) throw new AlreadyOpen("this process already holds this file");
+    this.#held.add(file);
+  }
+
+  free(file: string): void {
+    this.#held.delete(file);
+  }
+}
+
+/** What a file's size says of a file that exists a moment before its schema does. */
+const isEmptyFile = (path: string): boolean => statSync(path).size === 0;
+
+/**
+ * One file of the queue, held by one process through one object. It connects when its first act begins, and runs
+ * every act as one transaction: `write` is exclusive and makes the schema once, inside the first one; `read` begins
+ * deferred and takes its first lock at once (`select count(*) from sqlite_master`), so that the time it waits is the
+ * time of that read. Where no file lies it works on an empty queue in memory, and looks again at each act.
+ */
+export class Connection {
+  readonly #path: string;
+  readonly #place: Place;
+  readonly #claims: Claims;
+  readonly #lookFor: typeof fileIdOf;
+  #db: Database | undefined;
+  /** The id of the file that `#db` is open on, undefined for the empty queue in memory. */
+  #file: string | undefined;
+  #made = false;
+  #handle: Handle | undefined;
+  #closed = false;
+
+  constructor(path: string, place: Place, claims: Claims, lookFor: typeof fileIdOf) {
+    this.#path = path;
+    this.#place = place;
+    this.#claims = claims;
+    this.#lookFor = lookFor;
+  }
+
+  /** What the work of the act in progress runs its statements on. */
+  get handle(): Handle {
+    if (this.#handle === undefined) throw new NoAct("a statement is made outside an act");
+    return this.#handle;
+  }
+
+  /** Whether a file lies where the connection looked: it is opened to say so, with no lock beyond the open. */
+  hasFile(): boolean {
+    return this.#told(() => {
+      this.#ready();
+      return this.#file !== undefined;
+    });
+  }
+
+  /**
+   * One act: the lock is taken within what `attempt` allows, `work` runs on the handle, and everything is committed,
+   * or rolled back when anything fails.
+   */
+  act<T>(attempt: Attempt, work: () => T): T {
+    if (this.#handle !== undefined) throw new Nested("an act begins inside another");
+    return this.#told(() => {
+      const db = this.#ready();
+      attempt.acquire(() => this.#begin(db, attempt.wait));
+      this.#handle = db;
+      try {
+        if (this.#place.mode === "write" && !this.#made) {
+          made(db, this.#place.schema);
+          this.#made = true;
+        }
+        const result = work();
+        db.run("commit");
+        return result;
+      } catch (error) {
+        rollBack(db);
+        throw error;
+      } finally {
+        this.#handle = undefined;
+      }
+    });
+  }
+
+  /** Lets the file go, for good. Closing twice is closing once. */
+  close(): void {
+    this.#release();
+    this.#closed = true;
+  }
+
+  /** What the connection met, said as `failureOf` says it; a file that is gone is let go first. */
+  #told<T>(step: () => T): T {
+    try {
+      return step();
+    } catch (error) {
+      const told = failureOf(error);
+      if (told instanceof FileGone) this.#release();
+      throw told;
+    }
+  }
+
+  /**
+   * The open database, connected if it is not: a file replaced since is what a reader reads now, and a writer is told
+   * that its own is gone (its work was lost with it).
+   */
+  #ready(): Database {
+    if (this.#closed) throw new Closed("the connection was closed");
+    if (this.#db !== undefined && this.#lookFor(this.#path) !== this.#file) {
+      const lost = this.#place.mode === "write" && this.#file !== undefined;
+      this.#release();
+      if (lost) throw new FileGone("the file was replaced");
+    }
+    this.#db ??= this.#connect();
+    return this.#db;
+  }
+
+  /** Makes the folder (when it is to make the queue), finds the file by the one rule of an open, and tells an empty one. */
+  #connect(): Database {
+    const { create } = this.#place;
+    if (this.#path === MEMORY) return this.#empty();
+    if (create) mkdirSync(dirname(this.#path), { recursive: true, mode: 0o700 });
+    const found = create
+      ? this.#open(undefined)
+      : opening(this.#path, this.#lookFor, (seen) => this.#open(seen));
+    return found ?? this.#empty();
+  }
+
+  /**
+   * One open of the file. Its id is read after the open and is the key of the connection: a file that is not the one
+   * `opening` saw was replaced under the open, and `opening` opens again. A file with nothing in it yet reads as the
+   * empty queue.
+   */
+  #open(seen: string | undefined): Database | undefined {
+    const { mode, create } = this.#place;
+    if (mode === "read" && isEmptyFile(this.#path)) return undefined;
+    const db = new Database(this.#path, { readwrite: true, create, strict: true });
+    try {
+      const file = this.#lookFor(this.#path);
+      if (file === undefined || (seen !== undefined && file !== seen))
+        throw new NoAnswer("the queue moved while it was opened");
+      this.#claims.claim(file);
+      this.#file = file;
+    } catch (error) {
+      db.close();
+      throw error;
+    }
+    this.#made = false;
+    return db;
+  }
+
+  #empty(): Database {
+    this.#file = undefined;
+    this.#made = true;
+    return emptyDatabase(this.#place.schema);
+  }
+
+  /** The timed acquisition: the wait is set for this attempt, and what is begun is ended if its first lock fails. */
+  #begin(db: Database, wait: number): void {
+    db.run(`pragma busy_timeout = ${Math.trunc(wait)}`);
+    if (this.#place.mode === "write") {
+      db.run("begin exclusive");
+      return;
+    }
+    db.run("begin");
+    try {
+      db.query("select count(*) from sqlite_master").get();
+    } catch (error) {
+      rollBack(db);
+      throw error;
+    }
+  }
+
+  #release(): void {
+    this.#db?.close();
+    if (this.#file !== undefined) this.#claims.free(this.#file);
+    this.#db = undefined;
+    this.#file = undefined;
+    this.#made = false;
+  }
+}
+
+/** Ends the transaction that failed, when SQLite has not: what is thrown is the failure, not this. */
+function rollBack(db: Database): void {
+  try {
+    if (db.inTransaction) db.run("rollback");
+  } catch {
+    // The failure that is thrown is the cause: a database that cannot roll back is lost with it.
+  }
+}
+
+/**
+ * The connections of one process, and the one place that opens a file: a file has one connection here, because a
+ * second one that meets a busy lock breaks the first for good on the system SQLite of macOS (SQLITE_IOERR_LOCK at its
+ * close). Registry: it owns the claims, and every `Connection` is made by it.
+ */
+export class Connections {
+  readonly #claims = new Claims();
+  readonly #lookFor: typeof fileIdOf;
+
+  /** `lookFor` is how a file is told from another: the real one in the program, a test's own to move a file at a chosen moment. */
+  constructor({ lookFor = fileIdOf }: { lookFor?: typeof fileIdOf } = {}) {
+    this.#lookFor = lookFor;
+  }
+
+  open(path: string, place: Place): Connection {
+    return new Connection(path, place, this.#claims, this.#lookFor);
+  }
+}

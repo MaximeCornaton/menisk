@@ -4,10 +4,12 @@ import { NoAnswer } from "../adapters/no-answer.ts";
 import { membersOf, memoryOf, memoryOfMembers, processes, rootOf } from "../adapters/processes.ts";
 import type {
   FinishedStep,
+  QueueReading,
   QueueStore,
   StoredJob,
   StoredRunningJob,
 } from "../adapters/queue-store.ts";
+import type { Act } from "../domain/acts.ts";
 import { lasted, type Reading, type Stamp } from "../domain/awake.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
 import type { Capacity, Hardware } from "../domain/machine.ts";
@@ -25,6 +27,7 @@ import {
 import { MINUTE } from "../domain/rule.ts";
 import { freePlaces, placesSeen, settle } from "./end-places.ts";
 import { type QueueState, queueState } from "./queue-state.ts";
+import { blocking } from "./while-busy.ts";
 
 export interface JobStatus {
   pid: number;
@@ -100,20 +103,22 @@ export interface SeenView extends QueueView {
 export const STEPS = { within: 60 * MINUTE, most: 30 };
 
 /** What runs and what waits, in the order it will be served. */
-export async function queueStatus(store: QueueStore): Promise<QueueStatus> {
-  return (await settledView(store)).status;
+export async function queueStatus(store: QueueStore, act: Act): Promise<QueueStatus> {
+  return (await settledView(store, act)).status;
 }
 
 /** After a sweep: the places that ended are freed and what a `menisk run` left behind is stopped, as `menisk run` does. */
-export async function settledView(store: QueueStore): Promise<QueueView> {
-  const held = await settle(store);
+export async function settledView(store: QueueStore, act: Act): Promise<QueueView> {
+  const held = await settle(store, act);
   const hardware = readHardware();
   const machine = readMachine(hardware);
-  const state = store.transaction(() => {
-    freePlaces(store, held);
-    // The clock is read with the queue: a job another process queues meanwhile is not after "now".
-    return { ...queueState(store, machine.capacity), now: clock.now() };
-  });
+  const state = blocking(act, (attempt) =>
+    store.writeAct(attempt, () => {
+      freePlaces(store, held);
+      // The clock is read with the queue: a job another process queues meanwhile is not after "now".
+      return { ...queueState(store, machine.capacity), now: clock.now() };
+    }),
+  );
   return viewOf(state, machine, hardware, measuredBy());
 }
 
@@ -124,22 +129,28 @@ export async function settledView(store: QueueStore): Promise<QueueView> {
  * counted, until a sweep ends it (the containers nobody watches are read for that). One transaction and one clock
  * for all of it.
  */
-export function seenView(store: QueueStore, members: typeof membersOf = membersOf): SeenView {
+export function seenView(
+  reading: QueueReading,
+  act: Act,
+  members: typeof membersOf = membersOf,
+): SeenView {
   const hardware = readHardware();
   const machine = readMachine(hardware);
-  const state = store.transaction(() => {
-    const now = clock.now();
-    const { ended, alive, stranded } = placesSeen(store, members, now);
-    const all = queueState(store, machine.capacity);
-    return {
-      now,
-      waiting: all.waiting.filter((job) => !ended.has(job.id)),
-      running: all.running.filter((job) => !ended.has(job.id)),
-      uncounted: all.running.filter((job) => ended.has(job.id) && alive.has(job.id)),
-      stranded,
-      finished: store.finishedSteps(now.wall - STEPS.within, STEPS.most),
-    };
-  });
+  const state = blocking(act, (attempt) =>
+    reading.readAct(attempt, () => {
+      const now = clock.now();
+      const { ended, alive, stranded } = placesSeen(reading, members, now);
+      const all = queueState(reading, machine.capacity);
+      return {
+        now,
+        waiting: all.waiting.filter((job) => !ended.has(job.id)),
+        running: all.running.filter((job) => !ended.has(job.id)),
+        uncounted: all.running.filter((job) => ended.has(job.id) && alive.has(job.id)),
+        stranded,
+        finished: reading.finishedSteps(now.wall - STEPS.within, STEPS.most),
+      };
+    }),
+  );
   const { now, finished, stranded } = state;
   // What each job holds is read once, for the lanes and for the list of what lives.
   const measure = measuredBy();

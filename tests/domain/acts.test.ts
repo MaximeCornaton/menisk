@@ -83,6 +83,17 @@ describe("an act", () => {
     });
   });
 
+  test("what the work does between two acquisitions is not charged to the second", () => {
+    const machine = testClock();
+    const acts = testActs({ clock: machine });
+    acts.run("usage", (act) => {
+      act.attempt().acquire(spend(machine, 3));
+      machine.run(5_000);
+      act.attempt().acquire(spend(machine, 4));
+      expect(act.waited()).toBe(7);
+    });
+  });
+
   test("a lock that failed at once is charged the wait it was granted, so a busy that costs nothing cannot be repeated for ever", () => {
     const machine = testClock();
     const acts = testActs({ clock: machine });

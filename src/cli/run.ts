@@ -9,6 +9,7 @@ import { minutes, positive, splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineRules } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { processActs, processConnections } from "./process-acts.ts";
 import { v } from "./terminal/blocks.ts";
 import { forAgent } from "./terminal/terminal.ts";
 import { waitLine } from "./wait-line.ts";
@@ -45,7 +46,7 @@ export async function run(args: string[]): Promise<number> {
   };
   const { rules } = machineRules();
   const stopped = stopRequest();
-  const store = new QueueStore(meniskFile("queue.db"));
+  const store = new QueueStore(meniskFile("queue.db"), processConnections);
   try {
     const say = (text: string) => console.error(`menisk: ${forAgent(text)}`);
     const units = {
@@ -55,6 +56,7 @@ export async function run(args: string[]): Promise<number> {
     return await runJob(request, {
       rules,
       store,
+      acts: processActs(),
       stopped,
       say,
       describe: waitLine,

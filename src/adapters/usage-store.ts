@@ -1,7 +1,7 @@
-import type { Database } from "bun:sqlite";
+import type { Attempt } from "../domain/acts.ts";
 import type { Call } from "../domain/call.ts";
 import type { Conversation } from "./claude-transcripts.ts";
-import { openDatabase, type Schema } from "./database.ts";
+import type { Connection, Connections, Handle, Schema } from "./connections.ts";
 
 const CREATE = `
   create table if not exists transcript (path text primary key, next integer not null) strict;
@@ -34,14 +34,20 @@ interface CallRow {
 
 /** The local index of past calls. It holds counts and titles, never the text of a conversation. */
 export class UsageStore {
-  readonly #db: Database;
+  readonly #connection: Connection;
 
-  constructor(path: string) {
-    this.#db = openDatabase(path, SCHEMA);
+  /** The index is made where it lies, by the first act: it is the one file that `menisk tokens` owns. */
+  constructor(path: string, connections: Connections) {
+    this.#connection = connections.open(path, { mode: "write", schema: SCHEMA, create: true });
   }
 
-  transaction(work: () => void): void {
-    this.#db.transaction(work).immediate();
+  get #db(): Handle {
+    return this.#connection.handle;
+  }
+
+  /** One act: exclusive, the one process at a time. A busy index is not told as a busy queue: it is raised as it is. */
+  act<T>(attempt: Attempt, work: () => T): T {
+    return this.#connection.act(attempt, work);
   }
 
   /** Where the next read of this transcript starts. */
@@ -126,6 +132,6 @@ export class UsageStore {
   }
 
   close(): void {
-    this.#db.close();
+    this.#connection.close();
   }
 }

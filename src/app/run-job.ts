@@ -12,6 +12,7 @@ import {
   thisProcess,
 } from "../adapters/processes.ts";
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
+import type { Attempt } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
 import { EXIT_CODES } from "../domain/exit-codes.ts";
@@ -20,9 +21,9 @@ import { type MemoryWatch, memoryWatch } from "../domain/memory-watch.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
-import { contentReader } from "./content-reader.ts";
+import { type Content, type ContentReader, contentReader } from "./content-reader.ts";
 import { knownCommand } from "./known-command.ts";
-import { remember } from "./remember.ts";
+import { rememberIn } from "./remember.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
 import {
   type Arrival,
@@ -63,7 +64,7 @@ export interface Queue extends Waiting {
 /** Runs a command when the machine has room for it, and gives its exit code. */
 export async function runJob(request: JobRequest, queue: Queue): Promise<number> {
   const { command, env } = request;
-  const { store, stopped, say } = queue;
+  const { stopped, say } = queue;
   // Before anything is started, `knownCommand` included: some systems must join the job's container first.
   enterContainers();
   const { rule, task, checks } = await knownCommand(command, request.folder, queue.rules);
@@ -139,17 +140,46 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   });
   if (result === undefined) return EXIT_CODES.catchAll;
   const ended = clock.now();
-  await record(say, async () => {
-    // Files changed during the wait or the run: the pass says nothing of what was asked.
-    const proven =
-      hasPassed(result) && content !== undefined && (await readContent())?.key === content.key;
-    const pass = content && { key: content.key, proven };
-    await whileBusy(() => settleRun(store, { id, task, result, pass }));
+  await endRun(queue, {
+    id,
+    task,
+    result,
+    content,
+    readContent,
+    history: turn.outcome === "started" ? remembered(job, turn, result, ended) : undefined,
   });
-  if (turn.outcome === "started") {
-    remember(store, remembered(job, turn, result, ended), say);
-  }
   return exitOf(result, queue, job.timeout, line);
+}
+
+/** What the end of a run is told of it. */
+export interface Ending extends Omit<Settled, "pass"> {
+  /** The files the run arrived with, or read again before a pass answered; none when a pass is not kept. */
+  content: Content | undefined;
+  readContent: ContentReader;
+  /** The history of the run; none for a job inside another, which holds no place. */
+  history: Remembered | undefined;
+}
+
+/**
+ * The end of a run, the one entry point of the act `end`: the two writes (the place given back with what the run
+ * showed, then its history) are one act, so that its budget is theirs together and the history never waits for
+ * longer than what the run itself left of it. The command has run: whatever the queue does, its result is the one
+ * the caller gets.
+ */
+export async function endRun(
+  { store, say, acts }: Pick<Queue, "store" | "say" | "acts">,
+  { id, task, result, content, readContent, history }: Ending,
+): Promise<void> {
+  await acts.run("end", async (act) => {
+    await record(say, async () => {
+      // Files changed during the wait or the run: the pass says nothing of what was asked.
+      const proven =
+        hasPassed(result) && content !== undefined && (await readContent())?.key === content.key;
+      const pass = content && { key: content.key, proven };
+      await whileBusy(act, (attempt) => settleRun(store, attempt, { id, task, result, pass }));
+    });
+    if (history !== undefined) await rememberIn(act, store, history, say);
+  });
 }
 
 /** A job that has its own place: the one inside another is not placed, and holds nothing. */
@@ -192,11 +222,12 @@ async function begin(
   argv: string[],
   env: Environment,
   placed: Placed | undefined,
-  { store, say }: Queue,
+  queue: Queue,
 ): Promise<Running | undefined> {
+  const { store, say, acts } = queue;
   const started = placed && !hasTerminal() ? await inContainer(argv, env, say) : undefined;
   if (started && placed) {
-    if (!(await hold(store, placed, started, say))) {
+    if (!(await hold(queue, placed, started))) {
       started.abort();
       say("the queue stayed busy for a minute: the command was not started");
       return undefined;
@@ -206,9 +237,15 @@ async function begin(
   }
   const child = launch(argv, env);
   // Before anything else: killed in between, this process would leave a command without a place.
-  await record(say, () => {
+  await record(say, async () => {
     const identity = identityOf(child.pid);
-    if (placed && identity) store.transaction(() => store.holdFor(placed.id, identity));
+    if (placed && identity) {
+      await acts.run("track", (act) =>
+        whileBusy(act, (attempt) =>
+          store.writeAct(attempt, () => store.holdFor(placed.id, identity)),
+        ),
+      );
+    }
   });
   return runningTree(child);
 }
@@ -233,23 +270,24 @@ async function inContainer(
  * start untracked. Any other failure is a queue that cannot be used: the command goes on beside it.
  */
 async function hold(
-  store: QueueStore,
+  { store, say, acts }: Queue,
   { id, startedAt, job }: Placed,
   started: Contained,
-  say: Queue["say"],
 ): Promise<boolean> {
   const wrapper = { pid: job.pid, born: job.born };
   try {
-    await whileBusy(() =>
-      store.transaction(() => {
-        store.holdFor(id, started.command);
-        store.holdContainer(id, {
-          container: started.container,
-          wrapper,
-          command: started.command,
-          startedAt,
-        });
-      }),
+    await acts.run("start", (act) =>
+      whileBusy(act, (attempt) =>
+        store.writeAct(attempt, () => {
+          store.holdFor(id, started.command);
+          store.holdContainer(id, {
+            container: started.container,
+            wrapper,
+            command: started.command,
+            startedAt,
+          });
+        }),
+      ),
     );
   } catch (error) {
     if (error instanceof Busy) return false;
@@ -331,9 +369,13 @@ interface Settled {
  * In one transaction, the place is given back and what the run showed is kept: what it needs (only a run that shows
  * it, `teaches`: a runaway or a stop does not), and the pass of its content.
  */
-export function settleRun(store: QueueStore, { id, task, result, pass }: Settled): void {
+export function settleRun(
+  store: QueueStore,
+  attempt: Attempt,
+  { id, task, result, pass }: Settled,
+): void {
   const peak = measured(result.peak);
-  store.transaction(() => {
+  store.writeAct(attempt, () => {
     if (id !== undefined) store.remove(id);
     if (teaches(result) && peak !== null) store.saveRun(task, { peak, passed: hasPassed(result) });
     if (pass?.proven) store.savePass(pass.key, clock.now().wall);

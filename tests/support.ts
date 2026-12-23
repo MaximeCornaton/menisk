@@ -12,7 +12,18 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
-import { ACT_WAITS, type ActClock, Acts, type ActTable } from "../src/domain/acts.ts";
+import { Connections } from "../src/adapters/connections.ts";
+import { type QueueReading, QueueStore } from "../src/adapters/queue-store.ts";
+import type { UsageStore } from "../src/adapters/usage-store.ts";
+import { blocking } from "../src/app/while-busy.ts";
+import {
+  ACT_WAITS,
+  type ActClock,
+  type ActName,
+  Acts,
+  type ActTable,
+  type Attempt,
+} from "../src/domain/acts.ts";
 import type { Reading, Span } from "../src/domain/awake.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
@@ -265,8 +276,57 @@ export function testActs({
   return new Acts({ table, clock: at });
 }
 
-/** The waits for a busy writer that tests time, each in its own case. */
-export const TIMED_WAITS = [300, 700];
+/**
+ * One process that opens the queue, for a test: its own `Connections`, the one registry a process has. Two registries
+ * may contend with each other, as two processes do, and a test never builds one beside a holder that is another
+ * process (a child it spawned): a second connection that met a busy lock breaks the first on the system SQLite of
+ * macOS. Nothing but this makes a `Connections` in the tests (`architecture.test.ts` holds it).
+ */
+export function simulatedProcess(
+  options?: ConstructorParameters<typeof Connections>[0],
+): Connections {
+  return new Connections(options);
+}
+
+/** The attempt of a blocking act of the program's table, for a test that calls a connection on its own. */
+export function attemptOf(name: ActName = "runPoll"): Attempt {
+  return testActs().run(name, (act) => act.attempt());
+}
+
+/**
+ * Runs `work` as one act of a store, with the budget of a poll of the program: for a test that reads or writes a store
+ * outside the acts of the program, where every method of a store needs one.
+ */
+export function inAct<T>(
+  store: { writeAct<R>(attempt: Attempt, work: () => R): R },
+  work: () => T,
+): T {
+  return testActs().run("runPoll", (act) =>
+    blocking(act, (attempt) => store.writeAct(attempt, work)),
+  );
+}
+
+/**
+ * A store that is also looked at as a reading: for a test that writes a queue and shows it, where a queue in memory has
+ * no file to open twice (a process opens one connection to a file, so a reader beside the writer cannot be).
+ */
+export class SeenStore extends QueueStore implements QueueReading {
+  readAct<T>(attempt: Attempt, work: () => T): T {
+    return this.writeAct(attempt, work);
+  }
+}
+
+/** The same, for a reading of the queue. */
+export function inReadAct<T>(reading: QueueReading, work: () => T): T {
+  return testActs().run("history", (act) =>
+    blocking(act, (attempt) => reading.readAct(attempt, work)),
+  );
+}
+
+/** The same, for the index of usage. */
+export function inUsageAct<T>(store: UsageStore, work: () => T): T {
+  return testActs().run("usage", (act) => blocking(act, (attempt) => store.act(attempt, work)));
+}
 
 /** What the memory of a command shows when it never went above the memory of the machine. */
 export const NO_STRAIN: Strain = { above: 0, pressureAtPeak: undefined };
