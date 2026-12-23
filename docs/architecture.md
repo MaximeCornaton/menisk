@@ -93,6 +93,8 @@ A command goes through six steps. The rest of this section is the detail of each
   database that cannot be used `Unsupported`. Only a busy met while taking the lock is `LockBusy`, which `whileBusy`
   tries again and charges to the act; a busy met in any other step (the open, the schema, the work, the commit) is
   `StrayBusy`, a failure that is never tried again and never charged.
+  Each store words a `LockBusy` for the person through `sayingBusy` (`src/adapters/no-answer.ts`), as `Busy`, in its
+  own words, so a held queue and a held index of `tokens` are both told in one sentence.
 - A wait is an act of `ACT_WAITS` (`src/domain/acts.ts`), the one table of the program: its executor and its budget in
   milliseconds. `Acts` makes an `Act` for a flow, and the act owns the budget of the whole flow, counted in the time
   spent taking locks and nothing else (what a transaction does, or the flow between two of them, is not a wait). A busy

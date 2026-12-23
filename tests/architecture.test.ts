@@ -814,10 +814,10 @@ describe("the record of waits", () => {
   });
 
   // What an act counts is what its attempts saw of the lock: no executor and no caller reads it off an error.
-  test("a refused lock is known by the act alone, and worded by its connection and its store", () => {
+  test("a refused lock is known by the act alone, and worded by its connection and one helper of the stores", () => {
     expect(holding(/instanceof LockBusy\b/)).toEqual([
       "adapters/connections.ts",
-      "adapters/queue-store.ts",
+      "adapters/no-answer.ts",
       "domain/acts.ts",
     ]);
     expect(holding(/instanceof\b/).filter((name) => name === "app/while-busy.ts")).toEqual([]);
