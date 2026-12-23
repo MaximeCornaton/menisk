@@ -33,6 +33,6 @@ describe("the reader of the files of a job", () => {
     const read = contentReader("task", "/top", async () => {
       throw new Error("bug");
     });
-    expect(read()).rejects.toThrow("bug");
+    await expect(read()).rejects.toThrow("bug");
   });
 });

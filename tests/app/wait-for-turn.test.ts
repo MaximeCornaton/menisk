@@ -11,7 +11,16 @@ import type { ContentReader } from "../../src/app/content-reader.ts";
 import { queueState } from "../../src/app/queue-state.ts";
 import { viewOf } from "../../src/app/queue-status.ts";
 import { groupBySession } from "../../src/app/session-view.ts";
-import { type Arrival, type Place, waitForTurn } from "../../src/app/wait-for-turn.ts";
+import {
+  type Arrival,
+  CHANGED,
+  enterQueue,
+  type Identity,
+  type Place,
+  POLL,
+  waitForTurn,
+} from "../../src/app/wait-for-turn.ts";
+import type { Reading } from "../../src/domain/awake.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import type { Machine, Pressure } from "../../src/domain/queue.ts";
@@ -38,18 +47,23 @@ class FailsOnce extends QueueStore {
   }
 }
 
-const job = (given: Partial<NewJob> = {}): NewJob => ({
+const identity = (given: Partial<Identity> = {}): Identity => ({
   ...thisProcess(),
   session: 1,
   class: "other",
   task: "task",
   line: "true",
   folder: "/",
-  content: null,
   priority: false,
   defaultCost: 1,
   givenCost: null,
   timeout: 1,
+  ...given,
+});
+
+const job = (given: Partial<NewJob> = {}): NewJob => ({
+  ...identity(),
+  content: null,
   queuedAt: Date.now(),
   queuedAwake: clock.now().awake,
   ...given,
@@ -74,13 +88,14 @@ function counting(answer: (calls: number) => Content | undefined) {
 const reads = (...answers: (Content | undefined)[]) =>
   counting((call) => answers[Math.min(call, answers.length - 1)]);
 
-/** A job of files nobody can tell: nothing is shared with it. */
-async function arrival(
-  given: Partial<NewJob> = {},
+/** A job of files nobody can tell: nothing is shared with it. Made by the factory, as run-job makes it. */
+function arrival(
+  given: Partial<Identity> = {},
   readContent: ContentReader = reads(undefined),
   fresh = false,
+  now?: () => Reading,
 ): Promise<Arrival> {
-  return { job: job(given), content: await readContent(), parent: undefined, fresh, readContent };
+  return enterQueue({ identity: identity(given), parent: undefined, fresh, readContent }, now);
 }
 
 /** What the place of a job is said as: the words are the renderer's, the facts are the queue's. */
@@ -363,7 +378,7 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
   store.savePass("content", Date.now());
   const queued = readingAgo(250);
   const turn = await waitForTurn(
-    await arrival({ queuedAt: queued.wall, queuedAwake: queued.awake }, reads(content("content"))),
+    await arrival({}, reads(content("content")), false, () => queued),
     { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
   );
   expect(turn).toEqual({ outcome: "passed", content: content("content") });
@@ -402,20 +417,58 @@ test("a history that cannot be written is said, and the pass still answers", asy
   store.close();
 });
 
+describe("the factory of the arrival", () => {
+  const BEFORE = readingAgo(1000);
+  const AFTER = readingAgo(0);
+
+  /** An entry whose read happens between two readings of the clock: the first is not the instant of entry. */
+  async function entered(fresh: boolean) {
+    let read = false;
+    const readContent: ContentReader = async () => {
+      read = true;
+      return content("read");
+    };
+    const now = () => (read ? AFTER : BEFORE);
+    return enterQueue({ identity: identity(), parent: 7, fresh, readContent }, now);
+  }
+
+  test("the instant of entry is taken after the first read, so it is the time in the queue only", async () => {
+    const arrived = await entered(false);
+    expect(arrived.job.queuedAt).toBe(AFTER.wall);
+    expect(arrived.job.queuedAwake).toBe(AFTER.awake);
+  });
+
+  test("its content is what the reader answered, and the reader is kept for the rereads", async () => {
+    const arrived = await entered(true);
+    expect(arrived.content).toEqual(content("read"));
+    expect(await arrived.readContent()).toEqual(content("read"));
+    expect(arrived).toMatchObject({ parent: 7, fresh: true });
+  });
+
+  test("it reads once and makes no row of the job: the key belongs to the turn", async () => {
+    const read = reads(content("A"), content("B"));
+    const arrived = await arrival({}, read);
+    expect(read.calls()).toBe(1);
+    expect(arrived.content).toEqual(content("A"));
+    expect(arrived.job).not.toHaveProperty("content");
+  });
+});
+
 test("a clock set back never gives a negative wait", async () => {
   const store = new QueueStore(":memory:");
   store.savePass("content", Date.now());
   const queued = readingAgo(-60_000);
-  await waitForTurn(
-    await arrival({ queuedAt: queued.wall, queuedAwake: queued.awake }, reads(content("content"))),
-    { store, stopped: new Promise(() => {}), say: () => {}, describe: words },
-  );
+  await waitForTurn(await arrival({}, reads(content("content")), false, () => queued), {
+    store,
+    stopped: new Promise(() => {}),
+    say: () => {},
+    describe: words,
+  });
   expect(store.finishedSince(0)).toMatchObject([{ outcome: "kept", waited: spanOf(0, null) }]);
   store.close();
 });
 
 describe("a pass answers for the files as they are when it answers", () => {
-  const CHANGED = "the files changed since the pass was found, so it is for other files";
   const A = content("A");
   const B = content("B");
 
@@ -543,7 +596,17 @@ describe("a pass answers for the files as they are when it answers", () => {
     const store = new QueueStore(":memory:");
     for (const key of ["A", "B", "C"]) store.savePass(key, Date.now());
     const said: string[] = [];
-    const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }, reads(A, B, C)), {
+    const read = reads(A, B, C);
+    /** The time from each read to the one before. */
+    const gaps: number[] = [];
+    let previous: number | undefined;
+    const timed: ContentReader = async () => {
+      const at = clock.now().local;
+      if (previous !== undefined) gaps.push(at - previous);
+      previous = at;
+      return read();
+    };
+    const turn = await waitForTurn(await arrival({ defaultCost: 0.1 }, timed), {
       store,
       stopped: new Promise(() => {}),
       say: (text) => said.push(text),
@@ -551,6 +614,10 @@ describe("a pass answers for the files as they are when it answers", () => {
     });
     expect(turn).toEqual({ outcome: "passed", content: C });
     expect(said).toEqual([CHANGED]);
+    // The arrival read, then one read for each pass found: the first follows the arrival at once, and each change
+    // after it waits a poll before the next arrival.
+    expect(gaps).toHaveLength(3);
+    for (const gap of gaps.slice(1)) expect(gap).toBeGreaterThanOrEqual(POLL);
     store.close();
   });
 

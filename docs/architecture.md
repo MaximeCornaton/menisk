@@ -343,6 +343,8 @@ and the writing of its history row.
 The turn carries the files it is about: the ones the job arrived with, or the ones it read again before a pass
 answered. The end of the run proves and keeps its pass for those. A job that queues and runs reads its files at its
 arrival and at its end only: files edited and put back between the two (a stash, then a pop) give it a pass.
+The arrival is made by one factory, `enterQueue` in `src/app/wait-for-turn.ts`: it reads the files, then takes the
+instant of entry, so what a job waited is its time in the queue and never its first read.
 
 The key does not hold what git ignores (installed dependencies, `.env`), nor the variables of the caller: this is
 why a pass lives one day only.

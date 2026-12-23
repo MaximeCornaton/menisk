@@ -24,7 +24,7 @@ import { contentReader } from "./content-reader.ts";
 import { knownCommand } from "./known-command.ts";
 import { remember } from "./remember.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
-import { type Arrival, type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
+import { type Arrival, enterQueue, type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
 import { whileBusy } from "./while-busy.ts";
 
 type Started = Extract<Turn, { outcome: "started" }>;
@@ -66,15 +66,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   }
 
   const readContent = contentReader(task, checks);
-  const arrived = await readContent();
   const line = command.join(" ");
-  const queued = clock.now();
-  // Said once for this run: a clock that cannot be read is kept so for the life of the process, which cannot know
-  // whether another run said it. The times and the sweeps then count the sleep, as before. The limit of this run falls
-  // back to the timer of the process, which counts the sleep on Linux and not on macOS, so the line does not claim it.
-  if (clock.unread)
-    say(`${clock.unread}, so the times and the sweeps count the sleep of the machine`);
-  const job = {
+  const identity = {
     ...thisProcess(),
     session: request.session,
     class: rule.class,
@@ -85,18 +78,24 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     defaultCost: rule.cost,
     givenCost: request.cost ?? null,
     timeout: request.timeout ?? rule.timeout,
-    queuedAt: queued.wall,
-    queuedAwake: queued.awake,
   };
-  const parent = env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined;
+  const arrival = await enterQueue({
+    identity,
+    parent: env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined,
+    fresh: request.fresh,
+    readContent,
+  });
+  const { job, parent } = arrival;
+  // Said once for this run: a clock that cannot be read is kept so for the life of the process, which cannot know
+  // whether another run said it. The times and the sweeps then count the sleep, as before. The limit of this run falls
+  // back to the timer of the process, which counts the sleep on Linux and not on macOS, so the line does not claim it.
+  if (clock.unread)
+    say(`${clock.unread}, so the times and the sweeps count the sleep of the machine`);
   // Held from the arrival to the end of this run: its wait and its run, and nothing else.
   keepAwake(process.pid);
   let turn: Turn;
   try {
-    turn = await waitForTurn(
-      { job, content: arrived, parent, fresh: request.fresh, readContent },
-      queue,
-    );
+    turn = await waitForTurn(arrival, queue);
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error;
     // No queue is possible here: in doubt, the work goes on.

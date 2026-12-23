@@ -481,7 +481,7 @@ export const architecture: Doc = {
         {
           kind: "callout",
           tone: "note",
-          text: "A pass answers for the files as they are when it answers: they are read again first, after a wait and on arrival alike. If they changed, the job arrives again with the new key. If they cannot be told, it runs. On arrival this gains little (the window there is about one read, replaced by a window of the same size) and is kept so that every pass answers by one rule. The window that remains is one read and the writing of its history row.",
+          text: "A pass answers for the files as they are when it answers: they are read again first, after a wait and on arrival alike. If they changed, the job arrives again with the new key. If the pass was taken back meanwhile, it arrives again. If they cannot be told, it runs. On arrival this gains little (the window there is about one read, replaced by a window of the same size) and is kept so that every pass answers by one rule. The window that remains is one read and the writing of its history row. A job that queues and runs reads its files at its arrival and at its end only: files edited and put back between the two (a stash, then a pop) give it a pass.",
         },
       ],
     },

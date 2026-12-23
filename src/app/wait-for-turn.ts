@@ -20,11 +20,14 @@ import { freePlaces, settle } from "./end-places.ts";
 import { expectedOf, queueState } from "./queue-state.ts";
 import { remember } from "./remember.ts";
 
-const POLL = 2000;
+export const POLL = 2000;
 /** Said when the files changed between a pass found for them and the answer. */
-const CHANGED = "the files changed since the pass was found, so it is for other files";
+export const CHANGED = "the files changed since the pass was found, so it is for other files";
 /** What a waiter says when its row is not among the waiting ones, and then asks again, which arrives again. */
 const VANISHED = "its place in the queue is gone, trying again";
+
+/** What a job is before it queues: who it is, apart from the files and the instant it entered. */
+export type Identity = Omit<NewJob, "content" | "queuedAt" | "queuedAwake">;
 
 export interface Arrival {
   /** Its content is the one of the turn, owned by `waitForTurn`. */
@@ -37,6 +40,30 @@ export interface Arrival {
   fresh: boolean;
   /** The files as they are now: read again before a pass answers. */
   readContent: ContentReader;
+}
+
+/** What `enterQueue` builds an `Arrival` from. */
+export interface Entry {
+  identity: Identity;
+  parent: number | undefined;
+  fresh: boolean;
+  readContent: ContentReader;
+}
+
+/**
+ * Factory of the `Arrival`, the only place one is made. It reads the files first and takes the instant of entry
+ * after, so `queued` stays the time in the queue and not the time of the read, and `content` is always what
+ * `readContent` answered at that moment: the two cannot disagree. The clock is a port, for a test to place the entry.
+ */
+export async function enterQueue(
+  entry: Entry,
+  now: () => Reading = () => clock.now(),
+): Promise<Arrival> {
+  const { identity, parent, fresh, readContent } = entry;
+  const content = await readContent();
+  const queued = now();
+  const job = { ...identity, queuedAt: queued.wall, queuedAwake: queued.awake };
+  return { job, content, parent, fresh, readContent };
 }
 
 /** Where a job stands in its lane, a job behind naming the head by its place in the lane, which is what a person reads. */
