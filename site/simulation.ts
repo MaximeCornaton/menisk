@@ -1,6 +1,7 @@
 import { type Capacity, capacityOf, type Hardware } from "../src/domain/machine.ts";
-import { admit } from "../src/domain/queue.ts";
+import { serve } from "../src/domain/queue.ts";
 import { type Command, MEMORY } from "./draw/cube.ts";
+import { MS_PER_SECOND } from "./motion.ts";
 import { type Job, jobOf } from "./queue.ts";
 
 /** Seconds a command takes, once it has started. */
@@ -33,6 +34,10 @@ export interface Simulation {
   advance: (seconds: number) => void;
 }
 
+/** Lets a frame of `elapsed` milliseconds pass for the agents, who live `speed` times faster than the reader. */
+export const advanceByFrame = (simulation: Simulation, elapsed: number, speed: number): void =>
+  simulation.advance((elapsed / MS_PER_SECOND) * speed);
+
 /**
  * Agents on one machine, with the queue itself between them: only the commands are made up. `pause`
  * is the time, in seconds, that an agent works by itself between two commands.
@@ -64,14 +69,12 @@ export function simulate(hardware: Hardware, work = AGENTS, pause = 9): Simulati
         Object.assign(agent, { state: "waiting", since: 0, waited: 0, job });
       }
     }
-    for (;;) {
-      const started = admit(jobsThat("waiting"), jobsThat("running"), {
-        capacity,
-        pressure: "normal",
-      });
-      const agent = agents.find(({ job }) => job === started);
-      if (!agent) return;
-      Object.assign(agent, { state: "running", since: 0 });
+    const { starting: started } = serve(jobsThat("waiting"), jobsThat("running"), {
+      capacity,
+      pressure: "normal",
+    });
+    for (const agent of agents) {
+      if (started.includes(agent.job)) Object.assign(agent, { state: "running", since: 0 });
     }
   }
 

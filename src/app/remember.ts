@@ -1,3 +1,4 @@
+import { clock } from "../adapters/clock.ts";
 import type { QueueStore, Remembered } from "../adapters/queue-store.ts";
 
 /**
@@ -7,7 +8,7 @@ import type { QueueStore, Remembered } from "../adapters/queue-store.ts";
  */
 export function remember(store: QueueStore, job: Remembered, say: (text: string) => void): void {
   try {
-    store.remember(job, Date.now());
+    store.remember(job, clock.now().wall);
   } catch (error) {
     say(
       `the queue has not recorded this job in its history: ${error instanceof Error ? error.message : error}`,

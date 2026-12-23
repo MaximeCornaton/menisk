@@ -1,0 +1,228 @@
+import { describe, expect, test } from "bun:test";
+import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import {
+  insideOf,
+  leaderOnly,
+  lookAt,
+  type Place,
+  type SessionReads,
+  sessionSteps,
+} from "../../src/adapters/posix/sessions.ts";
+import type { Container } from "../../src/domain/container.ts";
+import { Roster } from "../../src/domain/processes.ts";
+
+// Which processes belong to a job, from a table of processes that a test changes between two looks.
+const LEADER: Container = { kind: "session", id: 10, born: "b:100" };
+
+function machine() {
+  const table = new Map<number, { place: Place; start: string | undefined }>();
+  const reads: SessionReads = {
+    pids: () => [...table.keys()],
+    startOf: (pid) => table.get(pid)?.start,
+    placeOf: (pid) => table.get(pid)?.place,
+  };
+  const put = (pid: number, session: number, group: number, parent: number, ticks: number) =>
+    table.set(pid, { place: { session, group, parent }, start: `b:${ticks}` });
+  return { table, reads, put };
+}
+
+describe("the members of a job by their parents", () => {
+  test("a child that started in the same tick as its parent is a member", () => {
+    const { reads, put } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 10, 10, 110);
+    put(12, 12, 12, 11, 110);
+    expect(
+      insideOf(reads, LEADER)
+        .map(({ pid }) => pid)
+        .sort(),
+    ).toEqual([10, 11, 12]);
+  });
+
+  test("a process that started before the parent it names is not", () => {
+    const { reads, put } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 10, 10, 110);
+    put(12, 12, 12, 11, 109);
+    expect(
+      insideOf(reads, LEADER)
+        .map(({ pid }) => pid)
+        .sort(),
+    ).toEqual([10, 11]);
+  });
+});
+
+describe("the one rule at its edges", () => {
+  test("a child with a start that cannot be read is a member, as the stop of a command always held it", () => {
+    const { reads, put, table } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 10, 10, 110);
+    table.set(12, { place: { session: 12, group: 12, parent: 11 }, start: undefined });
+    expect(
+      insideOf(reads, LEADER)
+        .map(({ pid }) => pid)
+        .sort(),
+    ).toEqual([10, 11, 12]);
+  });
+
+  test("a child with a start that can be read whose parent has none is a member", () => {
+    const { reads, put, table } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 10, 10, 110);
+    put(12, 12, 12, 11, 90);
+    table.set(11, { place: { session: 10, group: 10, parent: 10 }, start: undefined });
+    expect(
+      insideOf(reads, LEADER)
+        .map(({ pid }) => pid)
+        .sort(),
+    ).toEqual([10, 11, 12]);
+  });
+});
+
+describe("what a job held, from one look to the next", () => {
+  test("a member found now with a start that cannot be read is held now and never remembered", () => {
+    const { reads, put, table } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 10, 10, 110);
+    table.set(11, { place: { session: 10, group: 10, parent: 10 }, start: undefined });
+    const roster = new Roster();
+    expect(
+      lookAt(reads, LEADER, roster)
+        .map(({ pid }) => pid)
+        .sort(),
+    ).toEqual([10, 11]);
+    table.set(11, { place: { session: 99, group: 99, parent: 1 }, start: undefined });
+    expect(lookAt(reads, LEADER, roster).map(({ pid }) => pid)).toEqual([10]);
+  });
+
+  test("a member stays after its parent ended, while it is the process that was seen", () => {
+    const { reads, put, table } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 10, 10, 110);
+    put(12, 12, 12, 11, 120);
+    const roster = new Roster();
+    expect(
+      lookAt(reads, LEADER, roster)
+        .map(({ pid }) => pid)
+        .sort(),
+    ).toEqual([10, 11, 12]);
+    table.delete(11);
+    put(12, 12, 12, 1, 120);
+    expect(
+      lookAt(reads, LEADER, roster)
+        .map(({ pid }) => pid)
+        .sort(),
+    ).toEqual([10, 12]);
+  });
+
+  test("a number that another process has now is forgotten", () => {
+    const { reads, put } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 10, 10, 110);
+    const roster = new Roster();
+    lookAt(reads, LEADER, roster);
+    put(11, 99, 99, 1, 500);
+    expect(lookAt(reads, LEADER, roster).map(({ pid }) => pid)).toEqual([10]);
+  });
+
+  test("a member that appears after the first look is added", () => {
+    const { reads, put } = machine();
+    put(10, 10, 10, 1, 100);
+    const roster = new Roster();
+    expect(lookAt(reads, LEADER, roster).map(({ pid }) => pid)).toEqual([10]);
+    put(13, 10, 10, 10, 130);
+    expect(
+      lookAt(reads, LEADER, roster)
+        .map(({ pid }) => pid)
+        .sort(),
+    ).toEqual([10, 13]);
+  });
+
+  test("the group is read again at each look, never kept", () => {
+    const { reads, put } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 11, 10, 110);
+    const roster = new Roster();
+    const groups = () =>
+      lookAt(reads, LEADER, roster)
+        .map(({ group }) => group)
+        .sort();
+    expect(groups()).toEqual([10, 11]);
+    put(11, 10, 12, 10, 110);
+    expect(groups()).toEqual([10, 12]);
+  });
+});
+
+describe("the ask of a stop of a container", () => {
+  // A job that holds another job is stopped by each `menisk run` in turn: each gives one TERM to each group.
+  test("gives one TERM to each group of the job, however many processes a group holds", () => {
+    const { reads, put } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 10, 10, 110);
+    put(12, 10, 10, 11, 110);
+    put(13, 13, 13, 12, 120);
+    const sent: [number, NodeJS.Signals][] = [];
+    const steps = sessionSteps(reads, LEADER, (pid, name) => void sent.push([pid, name]), {
+      own: 10,
+    });
+    steps.ask(steps.look());
+    // The order of the groups is not a fact of the stop: what it gives is one TERM to each.
+    expect(sent.sort(([a], [b]) => a - b)).toEqual([
+      [-13, "SIGTERM"],
+      [-10, "SIGTERM"],
+    ]);
+  });
+});
+
+describe("the one look of a stop of a container", () => {
+  // Numbers of groups for a stop that sends nothing: the signals are recorded, no number reaches the system.
+  const OWN_GROUP = 20;
+  const OTHER_GROUP = 21;
+
+  test("is the one that falls back when the processes cannot be listed, also before the last force", () => {
+    const { reads, put } = machine();
+    put(10, 10, 10, 1, 100);
+    const failing: SessionReads = {
+      ...reads,
+      pids: () => {
+        throw new NoAnswer("injected");
+      },
+    };
+    let fallbacks = 0;
+    const sent: [number, NodeJS.Signals][] = [];
+    const steps = sessionSteps(
+      failing,
+      LEADER,
+      (pid, name) => {
+        sent.push([pid, name]);
+      },
+      {
+        own: 10,
+        unlisted: () => {
+          fallbacks += 1;
+          return [];
+        },
+      },
+    );
+    steps.force([
+      { pid: 10, group: OWN_GROUP },
+      { pid: 11, group: OTHER_GROUP },
+    ]);
+    expect(fallbacks).toBe(1);
+    expect(sent).toEqual([[-OTHER_GROUP, "SIGKILL"]]);
+  });
+
+  test("is the leader of the group of the command, while that group lives", async () => {
+    const ended = Bun.spawn(["true"], { detached: true });
+    await ended.exited;
+    expect(leaderOnly({ ...LEADER, id: ended.pid })).toEqual([]);
+    const leader = Bun.spawn(["sleep", "30"], { detached: true });
+    try {
+      expect(leaderOnly({ ...LEADER, id: leader.pid })).toEqual([
+        { pid: leader.pid, group: leader.pid },
+      ]);
+    } finally {
+      leader.kill("SIGKILL");
+    }
+  });
+});

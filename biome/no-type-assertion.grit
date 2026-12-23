@@ -1,0 +1,12 @@
+language js(typescript)
+
+// `as const` narrows what a literal says and asserts nothing; every other assertion silences the type checker, and so
+// does `p!: T` or `let v!: T`, which tells that a value is there where the checker sees none.
+or {
+  TsAsExpression(ty=$type) where { $type <: not r"const" },
+  TsTypeAssertionExpression(),
+  TsDefinitePropertyAnnotation(),
+  TsDefiniteVariableAnnotation()
+} as $assertion where {
+  register_diagnostic(span=$assertion, message="Nothing is asserted to the type checker: narrow the value, or type the code that makes it.", severity="error")
+}

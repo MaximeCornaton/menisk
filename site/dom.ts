@@ -1,3 +1,5 @@
+import { onEnd } from "./lifetime.ts";
+import { lessMotion, onLessMotionChange } from "./motion.ts";
 /** An element of the page that index.html promises. */
 export function find(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -14,12 +16,35 @@ export function make(name: string, ...content: (Node | string)[]): HTMLElement {
   return element;
 }
 
-/** Buttons of which one is pressed. Returns nothing: `then` hears the choice, the first one included. */
+/**
+ * A link that leaves the site: the one place that makes one. It wears the arrow (page.css, `.external`) and opens in
+ * a tab of its own, without giving that tab a hold on this one.
+ */
+export function outside(name: string, href: string): HTMLElement {
+  return leaving(make("a", name), href);
+}
+
+/** What makes a link one that leaves the site, whatever made it. */
+export function leaving<
+  Link extends Pick<Element, "setAttribute"> & { classList: Pick<DOMTokenList, "add"> },
+>(link: Link, href: string): Link {
+  link.classList.add("external");
+  link.setAttribute("href", href);
+  link.setAttribute("target", "_blank");
+  link.setAttribute("rel", "noopener noreferrer");
+  return link;
+}
+
+/**
+ * Buttons of which one is pressed. `then` hears the choice, the first one included. A click goes through `around` (the
+ * choice is `apply`, `button` the one pressed), which lets it be made as a change of view; by default it is made at once.
+ */
 export function offer(
   box: HTMLElement,
   labels: readonly string[],
   chosen: number,
   then: (index: number) => void,
+  around: (apply: () => void, button: HTMLElement) => void = (apply) => apply(),
 ): void {
   const choose = (index: number) => {
     buttons.forEach((button, each) => {
@@ -30,35 +55,86 @@ export function offer(
   const buttons = labels.map((label, index) => {
     const button = make("button", label);
     button.setAttribute("type", "button");
-    button.addEventListener("click", () => choose(index));
+    button.addEventListener("click", () => around(() => choose(index), button));
     return button;
   });
   box.replaceChildren(...buttons);
   choose(chosen);
 }
 
-/** Calls `frame` while the element is on the screen and the reader accepts movement. */
-export function whileSeen(element: Element, frame: (elapsed: number) => void): void {
-  const calm = matchMedia("(prefers-reduced-motion: reduce)");
-  let seen = false;
+/** The longest step a frame may take, in milliseconds: a tab that comes back does not play what it missed. */
+const LONGEST_FRAME = 50;
+/** The time between two frames, within LONGEST_FRAME, and never below 0: the first frame may be stamped before it was
+    asked for. */
+const stepOf = (last: number, time: number) => Math.min(LONGEST_FRAME, Math.max(0, time - last));
+
+/**
+ * The frames of a drawing: `frame` is called on each one while the drawing is seen and the reader accepts movement, as
+ * long as `life` lasts. Returns what tells it whether the drawing is seen. Nothing waits for these frames: a frame loop
+ * draws, it never decides when something is over.
+ */
+export function frameLoop(
+  frame: (elapsed: number) => void,
+  life: AbortSignal,
+): (seenNow: boolean) => void {
+  let seenNow = false;
   let asked = 0;
   let last = 0;
   const ask = () => {
-    if (!asked && seen && !calm.matches) asked = requestAnimationFrame(run);
+    if (!asked && seenNow && !life.aborted && !lessMotion()) asked = requestAnimationFrame(run);
   };
   const run = (time: number) => {
     asked = 0;
-    // A tab that comes back does not play what it missed.
-    frame(Math.min(50, time - last));
+    frame(stepOf(last, time));
     last = time;
     ask();
   };
-  calm.addEventListener("change", ask);
-  new IntersectionObserver(([entry]) => {
-    seen = entry?.isIntersecting ?? false;
+  onLessMotionChange(ask, life);
+  onEnd(life, () => cancelAnimationFrame(asked));
+  return (now) => {
+    seenNow = now;
     last = performance.now();
     ask();
-  }).observe(element);
+  };
+}
+
+/** Calls `frame` on each frame while the element is on the screen and the reader accepts movement, as long as `life`
+    lasts. */
+export function whileSeen(
+  element: Element,
+  frame: (elapsed: number) => void,
+  life: AbortSignal,
+): void {
+  const seenNow = frameLoop(frame, life);
+  const watch = new IntersectionObserver(([entry]) => seenNow(entry?.isIntersecting ?? false));
+  watch.observe(element);
+  onEnd(life, () => watch.disconnect());
+}
+
+/** Writes `text` in the element when it says something else: the same words again would make the page lay itself out
+    again, on every frame that writes them. */
+export function writeText(element: Pick<Element, "textContent">, text: string): void {
+  if (element.textContent !== text) element.textContent = text;
+}
+
+/** Resolves the first time the element is on the screen as `how` says; rejects when `life` ends first. */
+export function seen(
+  element: Element,
+  life: AbortSignal,
+  how: IntersectionObserverInit,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const watch = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      watch.disconnect();
+      resolve();
+    }, how);
+    watch.observe(element);
+    onEnd(life, () => {
+      watch.disconnect();
+      reject(life.reason);
+    });
+  });
 }
 
 /** A window of a terminal: whose it is, where, then its lines. */
@@ -71,15 +147,20 @@ export function heading(title: string, lead: string, ...more: Node[]): HTMLEleme
   return make("div.heading", make("h2", title), make("p.lead", lead), ...more);
 }
 
-/** Adds the class `seen` the first time the element comes on the screen: its animation starts then. */
-export function onceSeen(element: Element): void {
-  const watch = new IntersectionObserver(
-    ([entry]) => {
-      if (!entry?.isIntersecting) return;
-      element.classList.add("seen");
-      watch.disconnect();
-    },
-    { threshold: 0.35 },
-  );
-  watch.observe(element);
+/** Where the reader reads: this far down the window. */
+export const readingLine = () => innerHeight * 0.4;
+
+/** Calls `react` at most once per frame while the reader scrolls or the window changes size. */
+export function whenScrolled(react: () => void): void {
+  let asked = false;
+  const ask = () => {
+    if (asked) return;
+    asked = true;
+    requestAnimationFrame(() => {
+      asked = false;
+      react();
+    });
+  };
+  addEventListener("scroll", ask, { passive: true });
+  addEventListener("resize", ask);
 }

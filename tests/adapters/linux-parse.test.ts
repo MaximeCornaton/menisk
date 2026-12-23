@@ -14,7 +14,9 @@ import {
   pressureOf,
   pressureOfStall,
   roomOfCgroup,
+  withoutDeleted,
 } from "../../src/adapters/linux/parse.ts";
+import { present } from "../../src/domain/present.ts";
 
 // Text as the kernel writes it (proc(5), the PSI and cgroup v2 documents of the kernel).
 const STAT_INIT =
@@ -69,17 +71,29 @@ full avg10=0.00 avg60=0.00 avg300=0.00 total=123
 `;
 
 describe("/proc/<pid>/stat", () => {
-  test("the parent and the start of a process", () => {
-    expect(parseStat(STAT_INIT)).toEqual({ state: "S", parent: 0, start: "22" });
+  test("the parent, the group, the session and the start of a process", () => {
+    expect(parseStat(STAT_INIT)).toEqual({
+      state: "S",
+      parent: 0,
+      group: 1,
+      session: 1,
+      start: "22",
+    });
   });
 
   test("a name with spaces and parentheses does not shift the fields", () => {
-    expect(parseStat(STAT_AWKWARD_NAME)).toEqual({ state: "R", parent: 55, start: "31337" });
+    expect(parseStat(STAT_AWKWARD_NAME)).toEqual({
+      state: "R",
+      parent: 55,
+      group: 777,
+      session: 55,
+      start: "31337",
+    });
   });
 
   test("a zombie has ended, a sleeping process has not", () => {
-    expect(hasEnded(parseStat(STAT_ZOMBIE) as never)).toBe(true);
-    expect(hasEnded(parseStat(STAT_INIT) as never)).toBe(false);
+    expect(hasEnded(present(parseStat(STAT_ZOMBIE), "stat of a zombie"))).toBe(true);
+    expect(hasEnded(present(parseStat(STAT_INIT), "stat of init"))).toBe(false);
   });
 
   test("a line cut short says nothing", () => {
@@ -187,5 +201,13 @@ describe("pressure", () => {
     expect(roomOfCgroup(16, 17, 0)).toEqual({ size: 16, left: 0 });
     expect(parseInactiveFile("anon 10\ninactive_file 4096\nactive_file 8\n")).toBe(4096);
     expect(parseInactiveFile("")).toBeUndefined();
+  });
+});
+
+describe("withoutDeleted", () => {
+  test("strips the mark of the kernel and only at the end", () => {
+    expect(withoutDeleted("/a/b (deleted)")).toBe("/a/b");
+    expect(withoutDeleted("/a/b")).toBe("/a/b");
+    expect(withoutDeleted("/a (deleted)/b")).toBe("/a (deleted)/b");
   });
 });

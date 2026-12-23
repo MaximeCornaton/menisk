@@ -1,0 +1,222 @@
+import { describe, expect, test } from "bun:test";
+import type { SessionView } from "../../src/app/session-view.ts";
+import { summaryLine, threadsDoc } from "../../src/cli/status-threads.ts";
+import type { Head } from "../../src/domain/queue.ts";
+import { at, spanOf } from "../support.ts";
+import { atTerminal, piped } from "../terminal.ts";
+import { screen } from "./fixtures.ts";
+
+const shown = (sessions: readonly SessionView[], columns = 120, shownSessions?: number) =>
+  atTerminal(
+    threadsDoc(
+      { ...screen, sessions },
+      [],
+      shownSessions === undefined ? undefined : { sessions: shownSessions, jobs: Infinity },
+    ),
+    { columns, plain: true },
+  );
+const shop = at(screen.sessions, 0);
+const mobile = at(screen.sessions, 1);
+const blog = at(screen.sessions, 2);
+
+describe("the threads of the live screen", () => {
+  test("groups neighbours of one class and outcome, with their count and total time", () => {
+    expect(shown([shop])).toContain("✓ tests x2 41s");
+  });
+
+  test("a step with no awake time shows its calendar time, and none is missing", () => {
+    const older: SessionView = {
+      ...shop,
+      recent: [
+        { class: "lint", outcome: "passed", ran: spanOf(7_000, null), at: screen.view.now.wall },
+      ],
+    };
+    expect(shown([older])).toContain("✓ lint 7s");
+  });
+
+  test("tells passed from failed by a sign, in the text, and by NO_COLOR without escapes", () => {
+    const text = shown([shop]);
+    expect(text).toContain("✓");
+    expect(text).toContain("✗");
+    expect(text).not.toContain(String.fromCharCode(27));
+    const ascii = atTerminal(threadsDoc({ ...screen, sessions: [shop] }), {
+      columns: 120,
+      plain: true,
+    });
+    expect(ascii).toContain("bun test");
+  });
+
+  test("shows the newest done last, and at most three lines of each part", () => {
+    const many: SessionView = {
+      ...shop,
+      recent: ["a", "b", "c", "d", "e"].map((klass, at) => ({
+        class: klass,
+        outcome: "passed" as const,
+        ran: spanOf(1000),
+        at: screen.view.now.wall - at * 1000,
+      })),
+    };
+    const lines = shown([many]).split("\n");
+    const done = lines.filter((line) => /[✓✗]/.test(line));
+    expect(done).toHaveLength(3);
+    expect(done[2]).toContain("a");
+  });
+
+  test("says what waits with its place, and for the first that does not fit what it waits for", () => {
+    const text = shown([mobile]);
+    expect(text).toContain("type-check 1st, 3 jobs already run at once in this lane");
+    expect(text).toContain("tests x2 3rd, 4th");
+  });
+
+  test("counts what does not fit under next, and invents no step", () => {
+    const flood: SessionView = {
+      ...mobile,
+      waiting: ["a", "b", "c", "d", "e"].map((klass, index) => ({
+        ...at(mobile.waiting, 0),
+        pid: 50 + index,
+        class: klass,
+        place: index + 1,
+      })),
+    };
+    const text = shown([flood]);
+    expect(text).toContain("+2 more");
+    expect(text).not.toMatch(/○ d/);
+  });
+
+  test("says a session waits for the person, with its time, only when the agent said so", () => {
+    expect(shown([blog])).toContain("waits for you 4m 00s");
+    expect(shown([{ ...blog, state: undefined }])).not.toContain("waits for you");
+    expect(
+      shown([{ ...blog, state: { is: "working", since: screen.view.now.wall } }]),
+    ).not.toContain("waits for you");
+  });
+
+  test("below 100 columns the three parts are stacked, never cut", () => {
+    const text = shown([shop], 76);
+    expect(text).toContain("done  ✓ tests x2 41s");
+    expect(text).toContain("now   ● type-check 26s");
+    expect(text).toContain("next  ○ deploy 2nd");
+  });
+
+  test("says how many sessions are hidden", () => {
+    expect(shown(screen.sessions, 120, 1)).toContain("2 more sessions hidden");
+    expect(shown(screen.sessions, 120, 2)).toContain("1 more session hidden");
+    expect(shown(screen.sessions, 120)).not.toContain("hidden");
+  });
+
+  test("a name from a conversation cannot send a control character to the screen", () => {
+    const hostile = {
+      ...shop,
+      name: `bad${String.fromCharCode(27)}]0;owned${String.fromCharCode(7)}`,
+    };
+    const text = atTerminal(threadsDoc({ ...screen, sessions: [hostile] }), { columns: 120 });
+    const colours = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
+    const rest = text.replaceAll(colours, "").replaceAll("\n", "");
+    expect([...rest].filter((one) => one.charCodeAt(0) < 32 || one.charCodeAt(0) === 127)).toEqual(
+      [],
+    );
+  });
+
+  test("a pipe gets one line for each thread, without a sign", () => {
+    const text = piped(threadsDoc(screen));
+    expect(text).toContain("10, done: ");
+    expect(text).not.toContain("✓");
+  });
+
+  test("a grouped line says every place it covers, in the order they are served", () => {
+    const job = at(mobile.waiting, 0);
+    const waiting = [2, 5, 6, 7, 9].map((place, at) => ({ ...job, pid: 70 + at, place }));
+    expect(shown([{ ...mobile, waiting }])).toContain("type-check x5 2nd, 5th to 7th, 9th");
+  });
+
+  test("a head stands alone on its line, with its reason, and the jobs behind it are grouped after it", () => {
+    const job = at(mobile.waiting, 0);
+    const waiting = [1, 2, 3, 4].map((place) => ({ ...job, pid: 70 + place, place }));
+    const head: Head = { kind: "head", reason: { why: "memory", gb: 2 } };
+    const view = { ...screen.view, heads: new Map([[at(waiting, 1).pid, head]]) };
+    const text = atTerminal(threadsDoc({ view, sessions: [{ ...mobile, waiting }] }), {
+      columns: 120,
+      plain: true,
+    });
+    expect(text).toContain("type-check 1st");
+    expect(text).toContain("type-check 2nd, this lane lacks 2.0 GB for this job");
+    expect(text).toContain("type-check x2 3rd, 4th");
+  });
+
+  test("a job left behind says so, and is not grouped with one that runs", () => {
+    const job = at(shop.running, 0);
+    const text = shown([
+      {
+        ...shop,
+        running: [
+          { ...job, stranded: "left behind" as const },
+          { ...job, pid: 90, stranded: null },
+        ],
+      },
+    ]);
+    expect(text).toContain("type-check 26s left behind, to be stopped");
+    expect(text).toContain("type-check 26s");
+    expect(text.match(/type-check x2/)).toBeNull();
+  });
+
+  test("a job that lives on after its place was freed says so, and so does one that cannot be read", () => {
+    const job = at(shop.running, 0);
+    const text = shown([
+      {
+        ...shop,
+        running: [
+          { ...job, counted: false, stranded: "abandoned" as const },
+          { ...job, pid: 90, stranded: "cannot be read" as const },
+        ],
+      },
+    ]);
+    expect(text).toContain("type-check 26s abandoned, to be stopped, place freed");
+    expect(text).toContain("type-check 26s cannot be read");
+  });
+
+  test("the headline never says nothing runs above a row that does", () => {
+    const idle = [{ lane: "small" as const, running: [], waiting: [] }];
+    expect(summaryLine(idle)).toBe("Idle. Nothing runs and nothing waits.");
+    expect(summaryLine(idle, 1)).toBe("Nothing holds a place; 1 still runs, its place freed.");
+    expect(summaryLine(idle, 2)).toBe("Nothing holds a place; 2 still run, their places freed.");
+    const busy = [{ lane: "small" as const, running: [at(shop.running, 0)], waiting: [] }];
+    expect(summaryLine(busy, 1)).toBe("1 running, 0 waiting; 1 still runs, its place freed.");
+  });
+
+  test("the key lists what is reserved, the share serve counts, and what is in use, as a second fact", () => {
+    const text = shown([shop]);
+    expect(text).toContain("reserved   in use");
+    expect(text).toMatch(/type-check\s+4\.0 GB\s+4\.5 GB/);
+    // 10 GB for large jobs, less 4 + 2 + 3 reserved: 1 GB, whatever the jobs use.
+    expect(text).toMatch(/free\s+1\.0 GB\n/);
+    expect(text).toMatch(/small\s+0\.5 GB\s+0\.3 GB\s+of 3\.0 GB/);
+    expect(text).not.toContain("~");
+  });
+
+  test("lists the running large jobs up to the limit, then counts the rest", () => {
+    const text = atTerminal(threadsDoc({ ...screen, sessions: [] }, [], { sessions: 0, jobs: 1 }), {
+      columns: 100,
+      plain: true,
+    });
+    expect(text).toContain("type-check");
+    expect(text).not.toContain("tests ");
+    expect(text).toContain("+2 more");
+  });
+
+  test("the fixture is a state the queue can be in", () => {
+    const { status } = screen.view;
+    const large = status.lanes.find((lane) => lane.lane === "large");
+    expect(large?.running.length).toBeLessThanOrEqual(status.capacity.large.jobs);
+    const expected = (large?.running ?? []).reduce((sum, one) => sum + one.estimate, 0);
+    expect(expected).toBeLessThanOrEqual(status.capacity.large.memory);
+    for (const lane of status.lanes) {
+      const places = screen.sessions.flatMap((one) =>
+        one.waiting.filter((job) => job.lane === lane.lane).map((job) => job.place),
+      );
+      expect(new Set(places).size).toBe(places.length);
+      expect(places.length).toBe(lane.waiting.length);
+    }
+    const waiting = status.lanes.reduce((sum, lane) => sum + lane.waiting.length, 0);
+    expect(shown(screen.sessions)).toContain(`${waiting} waiting`);
+  });
+});

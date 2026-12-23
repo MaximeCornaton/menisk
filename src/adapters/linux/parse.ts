@@ -5,6 +5,9 @@ const BYTES_PER_KB = 1024;
 export interface Stat {
   state: string;
   parent: number;
+  /** Its process group and its session: their numbers are those of a pid, of the leader. */
+  group: number;
+  session: number;
   /** Clock ticks after the boot of the machine. */
   start: string;
 }
@@ -15,12 +18,19 @@ export interface Stat {
  */
 export function parseStat(text: string): Stat | undefined {
   const fields = text.slice(text.lastIndexOf(")") + 2).split(" ");
-  const [state, parent] = fields;
-  // proc(5): the state is field 3, the parent 4 and the start 22, which is the 20th after the name.
+  const [state, parent, group, session] = fields;
+  // proc(5): the state is field 3, the parent 4, the group 5, the session 6 and the start 22, which is the 20th after the name.
   const start = fields[19];
-  if (!state || !parent || !start) return undefined;
-  return { state, parent: Number(parent), start };
+  if (!state || !parent || !group || !session || !start) return undefined;
+  return { state, parent: Number(parent), group: Number(group), session: Number(session), start };
 }
+
+/** What `readlink` says of a file that was replaced or removed while it is in use is `<path> (deleted)`: it is still that path. */
+export function withoutDeleted(link: string): string {
+  return link.replace(DELETED_SUFFIX, "");
+}
+
+const DELETED_SUFFIX = / \(deleted\)$/;
 
 /** A zombie (Z) has ended and only waits for its parent to read its exit code; X is gone. */
 export function hasEnded({ state }: Stat): boolean {

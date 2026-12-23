@@ -1,50 +1,83 @@
-import { identityOf, memoryOf, processes, stopTree } from "../adapters/processes.ts";
-import { PATIENCE } from "../domain/end-of-place.ts";
+import { type Clock, clock } from "../adapters/clock.ts";
+import { within } from "../adapters/within.ts";
+import type { Running } from "../domain/container.ts";
+import type { End } from "../domain/end.ts";
+import { forwardedBefore, PATIENCE, type Patience } from "../domain/end-of-place.ts";
+import { type MemoryWatch, peakOnly, type Strain } from "../domain/memory-watch.ts";
 import { MINUTE } from "../domain/rule.ts";
-import { within } from "./within.ts";
 
 const SAMPLE = 250;
 
-type End = { end: "exited"; exitCode: number } | { end: "too long" } | { end: "stopped" };
-
 export type Supervised = End & {
-  /** The most memory its whole process tree used, in GB; 0 when it ended before a measure. */
+  /** The most memory all of it used, in GB; 0 when it ended before a measure. */
   peak: number;
+  /** What its memory did beyond the peak, for the days that remember it. */
+  strain: Strain;
 };
 
+/** What follows a command: `limit` and `stopped` are required, the rest has its usual value. */
+export interface Supervision {
+  /** Minutes of awake time. */
+  limit: number;
+  stopped: Promise<NodeJS.Signals>;
+  patience?: Patience;
+  say?: (text: string) => void;
+  at?: Clock;
+  /** What the memory measures of the command show, and whether it ran away. Without one, only the peak is kept. */
+  watch?: MemoryWatch;
+}
+
 /**
- * Follows a command to its end, or stops its whole process tree at the limit (in minutes) or on
- * request. It always returns, even when the command never ends.
+ * Follows a command to its end, or stops all of it at the limit (in minutes of awake time, so a sleep of the machine does not count), on request, when it
+ * runs away (`watch`), or when nobody watches it any more. A signal asked for is first given to the command, then it is stopped: it answers
+ * as it would have to the caller. A TERM is not given first: the stop gives it, once. It always returns, even when the command never ends.
  */
 export async function supervise(
-  command: Pick<Bun.Subprocess, "pid" | "exited">,
-  limit: number,
-  stopped: Promise<void>,
-  { grace, lastWait } = PATIENCE,
+  command: Running,
+  {
+    limit,
+    stopped,
+    patience: { grace, lastWait } = PATIENCE,
+    say = () => {},
+    at = clock,
+    watch = peakOnly(),
+  }: Supervision,
 ): Promise<Supervised> {
-  let peak = 0;
+  const ran = Promise.withResolvers<End>();
   const measure = () => {
+    let footprint: number | undefined;
     try {
-      peak = Math.max(peak, memoryOf(processes(), command.pid));
+      footprint = command.measure();
     } catch {
       // A missed measure is not a reason to lose the job.
     }
+    const runaway = watch.sample(footprint, () => at.now());
+    if (runaway) ran.resolve({ end: "runaway", ...runaway });
   };
   measure();
   const sampling = setInterval(measure, SAMPLE);
   try {
+    const asked: { signal?: NodeJS.Signals } = {};
     const ends = Promise.race<End>([
-      command.exited.then((exitCode) => ({ end: "exited", exitCode })),
-      stopped.then(() => ({ end: "stopped" })),
+      command.exited.then((exitCode) =>
+        exitCode === undefined ? { end: "unwatched" } : { end: "exited", exitCode },
+      ),
+      stopped.then((signal) => {
+        asked.signal = signal;
+        return { end: "stopped" };
+      }),
+      ran.promise,
     ]);
-    const end = (await within(limit * MINUTE, ends)) ?? { end: "too long" };
+    const end = (await within(limit * MINUTE, ends, at)) ?? { end: "too long" };
     if (end.end !== "exited") {
-      const root = identityOf(command.pid);
-      if (root) await stopTree(root, grace);
-      await within(lastWait, command.exited);
+      const first = asked.signal && forwardedBefore(asked.signal);
+      if (first) command.forward(first);
+      await command.stop(grace, say);
+      await within(lastWait, command.exited, at);
     }
-    return { ...end, peak };
+    return { ...end, peak: watch.peak, strain: watch.strain() };
   } finally {
     clearInterval(sampling);
+    command.detach();
   }
 }

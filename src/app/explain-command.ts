@@ -1,11 +1,15 @@
-import { type Estimate, estimate, type Run } from "../domain/estimate.ts";
+import { describesNothing } from "../domain/default-rules.ts";
+import { type Estimate, estimate, type Past } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
 import { type Lane, laneOf } from "../domain/queue.ts";
 import type { Rule } from "../domain/rule.ts";
+import type { Location } from "../domain/task.ts";
 import { knownCommand } from "./known-command.ts";
 
 export interface Explanation {
   rule: Rule;
+  /** The folder a rule with `folder` is tested against. */
+  location: Location;
   estimate: Estimate;
   lane: Lane;
   keepsPass: boolean;
@@ -16,13 +20,14 @@ export async function explainCommand(
   command: readonly string[],
   path: string,
   rules: readonly Rule[],
-  runsOf: (task: string) => readonly Run[],
+  pastOf: (task: string) => Past,
   capacity: Capacity,
 ): Promise<Explanation> {
-  const { rule, task, checks } = await knownCommand(command, path, rules);
-  const expected = estimate(runsOf(task), rule.cost, null);
+  const { rule, task, location, checks } = await knownCommand(command, path, rules);
+  const expected = estimate(pastOf(task), rule.cost, null, describesNothing(rule));
   return {
     rule,
+    location,
     estimate: expected,
     lane: laneOf(expected.cost, capacity),
     keepsPass: checks !== undefined,

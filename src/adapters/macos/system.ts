@@ -1,22 +1,34 @@
 import { totalmem } from "node:os";
 import type { System } from "../../domain/system.ts";
 import { NoAnswer } from "../no-answer.ts";
-import { allPids, footprintOf, parentOf, pathOf, startOf } from "./libproc.ts";
+import { posixContainers } from "../posix/containers.ts";
+import { holdAwake, startHolder } from "./holder.ts";
+import { allPids, folderOf, footprintOf, parentOf, pathOf, startOf } from "./libproc.ts";
+import { placeOf } from "./session.ts";
 import { PRESSURE_LEVEL, sysctlNumber } from "./sysctl.ts";
 
 const BYTES_PER_GB = 1024 ** 3;
 
+const pids = () => Array.from(allPids());
+const born = (pid: number) => startOf(pid)?.toString();
+
+const ram = () => totalmem() / BYTES_PER_GB;
+
 export const macos: System = {
-  pids: () => Array.from(allPids()),
+  pids,
   parentOf,
-  startOf: (pid) => startOf(pid)?.toString(),
+  startOf: born,
   pathOf,
+  cwdOf: folderOf,
   memoryOf: footprintOf,
+  keepAwake: (pid) => startHolder(...holdAwake(pid)),
+  containers: posixContainers({ pids, startOf: born, memoryOf: footprintOf, placeOf }),
   hardware() {
     const cores = sysctlNumber("hw.physicalcpu");
     if (!cores) throw new NoAnswer("macOS does not tell its number of cores");
-    return { memory: totalmem() / BYTES_PER_GB, cores };
+    return { memory: ram(), cores };
   },
+  ceiling: ram,
   pressure() {
     const level = sysctlNumber("kern.memorystatus_vm_pressure_level");
     const pressure = PRESSURE_LEVEL[level ?? 0];

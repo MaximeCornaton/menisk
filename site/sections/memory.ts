@@ -1,14 +1,14 @@
 import type { Hardware } from "../../src/domain/machine.ts";
-import { find, heading, make, offer, whileSeen } from "../dom.ts";
+import { arrive } from "../arrival.ts";
+import { find, heading, make, offer, whileSeen, writeText } from "../dom.ts";
 import { hueOf } from "../draw/cube.ts";
-import { type Job, memoryOf } from "../queue.ts";
-import { simulate, type Work } from "../simulation.ts";
+import type { Rendering } from "../lifetime.ts";
+import type { Job } from "../queue.ts";
+import { advanceByFrame, simulate, type Work } from "../simulation.ts";
+import { memoryTitle, sidesOf } from "../text/measures.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
 import { drawBalance } from "./balance.ts";
-
-/** Of the memory, measured with the hundred commands of the balance. */
-const PART_OF_BIG = 0.51;
 
 const KNOWN: Hardware[] = [
   { memory: 8, cores: 8 },
@@ -29,8 +29,6 @@ const WORK: Work[] = [
 ];
 /** Times faster than life. */
 const SPEED = 14;
-/** Milliseconds, as long as the movement in page.css. */
-const LEAVES_IN = 500;
 
 /** The usual sizes, and the reader's own computer among them when its size is not one of them. */
 const MACHINES = KNOWN.some(({ memory }) => memory === VISITOR.memory)
@@ -40,27 +38,32 @@ const MACHINES = KNOWN.some(({ memory }) => memory === VISITOR.memory)
   : [...KNOWN, VISITOR].sort((a, b) => a.memory - b.memory);
 let chosen = MACHINES.findIndex(({ memory }) => memory === VISITOR.memory);
 
-export function showMemory(words: Words): void {
-  const { title, lead, big, few, part, choose } = words.memory;
-  const side = (count: number, what: string, share: number) =>
-    make("p", make("b", `${count} ${what}`), `${words.percent(share)} ${part}`);
+export function showMemory(words: Words, rendering: Rendering): void {
+  const { lead, part, choose } = words.memory;
   const picker = make("div.choice");
   picker.setAttribute("role", "group");
   picker.setAttribute("aria-label", choose);
   const machine = make("div.machine");
+  const balance = drawBalance();
   find("memory").replaceChildren(
     make(
       "div.page",
-      heading(title, lead),
+      heading(memoryTitle(words), lead),
       make(
         "div.balance",
-        drawBalance(),
-        make("div.sides", side(5, big, PART_OF_BIG), side(95, few, 1 - PART_OF_BIG)),
+        balance.svg,
+        make(
+          "div.sides",
+          ...sidesOf(words).map(({ cubes, share }) =>
+            make("p", make("b", cubes), `${share} ${part}`),
+          ),
+        ),
       ),
       picker,
       machine,
     ),
   );
+  arrive(balance.arrival, rendering, true);
   let live: (elapsed: number) => void = () => {};
   const labels = MACHINES.map(({ memory }) => words.gigabytes(memory));
   offer(picker, labels, chosen, (index) => {
@@ -68,7 +71,7 @@ export function showMemory(words: Words): void {
     const hardware = MACHINES[index];
     if (hardware) live = run(hardware, words, machine);
   });
-  whileSeen(machine, (elapsed) => live(elapsed));
+  whileSeen(machine, (elapsed) => live(elapsed), rendering.life);
 }
 
 /** Puts one machine at work. Returns what lets its time pass. */
@@ -82,15 +85,15 @@ function run(hardware: Hardware, words: Words, box: HTMLElement): (elapsed: numb
   const jobs = make("div.jobs");
   const bar = make("div.memory-bar", jobs, make("i.small-share"), make("i.system-share"));
   bar.style.setProperty("--cells", String(hardware.memory));
-  const now = make("span");
+  const now = make("p.now");
   const shares = make(
     "dl",
-    share(gigabytes(large.memory), text.large(large.jobs), now),
+    share(gigabytes(large.memory), text.large),
     share(gigabytes(small.memory), text.small),
     share(gigabytes(system), text.system),
   );
   box.style.setProperty("--shares", `${large.memory}fr ${small.memory}fr ${system}fr`);
-  box.replaceChildren(bar, shares);
+  box.replaceChildren(now, bar, shares);
 
   const parts = new Map<number, HTMLElement>();
   const paint = () => {
@@ -99,12 +102,12 @@ function run(hardware: Hardware, words: Words, box: HTMLElement): (elapsed: numb
     const running = jobsThat("running").sort((a, b) => a.id - b.id);
     const waiting = jobsThat("waiting").length;
     fill(jobs, parts, running, large.memory);
-    const used = `${gigabytes(memoryOf(running))} / ${gigabytes(large.memory)}`;
-    now.textContent = `${text.run(running.length)}, ${text.wait(waiting)}. ${used}`;
+    const said = `${text.run(running.length)}, ${text.wait(waiting)}.`;
+    writeText(now, said);
   };
   paint();
   return (elapsed) => {
-    simulation.advance((elapsed / 1000) * SPEED);
+    advanceByFrame(simulation, elapsed, SPEED);
     paint();
   };
 }
@@ -116,9 +119,7 @@ function fill(
   running: Job[],
   memory: number,
 ): void {
-  const ended = new Set(parts.keys());
   for (const { id, command, cost } of running) {
-    ended.delete(id);
     if (parts.has(id)) continue;
     const part = make("i", make("span", command));
     part.style.setProperty("--part", `${(cost / memory) * 100}%`);
@@ -126,14 +127,21 @@ function fill(
     parts.set(id, part);
     box.append(part);
   }
-  for (const id of ended) {
-    const part = parts.get(id);
+  const still = new Set(running.map(({ id }) => id));
+  for (const [id, part] of parts) {
+    if (still.has(id)) continue;
     parts.delete(id);
-    part?.classList.add("ended");
-    setTimeout(() => part?.remove(), LEAVES_IN);
+    part.classList.add("ended");
+    // It goes once its closing (page.css, `.jobs .ended`) is over, however long the theme makes it: told by the page,
+    // never asked of it. These frames run only for who accepts movement, so the closing always moves.
+    const gone = (event: TransitionEvent) => {
+      if (event.target === part) part.remove();
+    };
+    part.addEventListener("transitionend", gone);
+    part.addEventListener("transitioncancel", gone);
   }
 }
 
-function share(amount: string, what: string, more: Node | string = ""): HTMLElement {
-  return make("div.measure", make("dt.figure", amount), make("dd", what), make("dd", more));
+function share(amount: string, what: string): HTMLElement {
+  return make("div.measure", make("dt.figure", amount), make("dd", what));
 }
