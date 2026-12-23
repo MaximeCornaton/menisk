@@ -15,7 +15,7 @@ import {
 } from "../../src/adapters/queue-store.ts";
 import { type Ending, endRun } from "../../src/app/run-job.ts";
 import { blocking, whileBusy } from "../../src/app/while-busy.ts";
-import { ACT_WAITS, type ActTable, TRY_WAIT } from "../../src/domain/acts.ts";
+import { ACT_WAITS, type Act, type ActTable, TRY_WAIT } from "../../src/domain/acts.ts";
 import { holdLock } from "../adapters/holder.ts";
 import {
   NO_STRAIN,
@@ -37,8 +37,6 @@ const SHORT_TABLE: ActTable = {
   status: { executor: "blocking", wait: SHORT },
   history: { executor: "blocking", wait: SHORT },
 };
-/** What a test allows past an exact figure: a machine that is busy takes longer than it says. */
-const MARGIN = 1.2;
 
 const TASK = "bun test";
 const ended: Remembered = {
@@ -92,15 +90,26 @@ const runRows = () => rowsOf("run");
 const historyRows = () => rowsOf("history");
 
 describe("the end of a run, held by another process for longer than its budget", () => {
-  test("is one budget: both writes together take the budget and one try, not one budget each", async () => {
+  // The rule is in lock time, which is what the act charged: the clock of the machine adds what its work takes, so
+  // that no wall time is asserted.
+  test("is one budget: both writes are one act, which spent its budget on the first and tried the second once", async () => {
     const holder = await holdLock(file);
     const said: string[] = [];
-    const asked = performance.now();
+    const made: Act[] = [];
+    const real = acts.run.bind(acts);
+    spyOn(acts, "run").mockImplementation((name, flow) =>
+      real(name, (act) => {
+        made.push(act);
+        return flow(act);
+      }),
+    );
     await endRun({ store, acts, say: (text) => said.push(text) }, ending);
-    const took = performance.now() - asked;
     await holder.release();
-    expect(took).toBeGreaterThanOrEqual(SHORT * 0.9);
-    expect(took).toBeLessThanOrEqual(SHORT * MARGIN);
+    expect(made).toHaveLength(1);
+    const [act] = made;
+    expect(act?.waited()).toBeGreaterThanOrEqual(SHORT);
+    expect(act?.remaining()).toBe(0);
+    expect(act?.reported()).toEqual(["gave-up", "gave-up"]);
     expect(
       said.filter((text) => text.includes("has not recorded this job in its history")),
     ).toHaveLength(1);
