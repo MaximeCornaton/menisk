@@ -3,7 +3,7 @@ import { within } from "../adapters/within.ts";
 import type { Running } from "../domain/container.ts";
 import type { End } from "../domain/end.ts";
 import { forwardedBefore, PATIENCE, type Patience } from "../domain/end-of-place.ts";
-import { type MemoryWatch, unwatched } from "../domain/memory-watch.ts";
+import { type MemoryWatch, type Strain, unwatched } from "../domain/memory-watch.ts";
 import { MINUTE } from "../domain/rule.ts";
 
 const SAMPLE = 250;
@@ -11,6 +11,8 @@ const SAMPLE = 250;
 export type Supervised = End & {
   /** The most memory all of it used, in GB; 0 when it ended before a measure. */
   peak: number;
+  /** What its memory did beyond the peak, for the days that remember it. */
+  strain: Strain;
 };
 
 /** What follows a command: `limit` and `stopped` are required, the rest has its usual value. */
@@ -73,7 +75,7 @@ export async function supervise(
       await command.stop(grace, say);
       await within(lastWait, command.exited, at);
     }
-    return { ...end, peak: watch.peak };
+    return { ...end, peak: watch.peak, strain: watch.strain() };
   } finally {
     clearInterval(sampling);
     command.detach();

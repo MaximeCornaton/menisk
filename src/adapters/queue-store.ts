@@ -3,6 +3,7 @@ import { lasted, type Reading, type Span } from "../domain/awake.ts";
 import type { Container } from "../domain/container.ts";
 import { type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
+import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane } from "../domain/queue.ts";
@@ -119,12 +120,12 @@ export const QUEUE_SCHEMA: Schema = { create: CREATE, steps: [addShape, addAwake
  * What a job lived, for the days. Created by the first write of a history, in a transaction of its own:
  * what decides or ends a job never depends on it. Apart from run, which an older menisk still writes and
  * prunes to 10 per command: history is pruned by age, and nothing of it changes how a job is estimated.
- * The session of a row is in a table of its own: the processes that wrote `history` before it do not
+ * The session of a row is in a table of its own (see `ANNEX_TABLES`): the processes that wrote `history` before it do not
  * know it, and a column added to their table would be a change of what they run on. The awake columns of a row are
  * not here: history gains them lazily, by each write (`addAwake`), because an older menisk can create the table
  * after the upgrade step ran, with no awake column.
  */
-const HISTORY = `
+const HISTORY_ROW = `
   create table if not exists history (
     id integer primary key autoincrement, at integer not null, task text not null,
     class text not null, lane text not null, outcome text not null,
@@ -132,11 +133,48 @@ const HISTORY = `
   ) strict;
   create index if not exists history_at on history (at);
   create index if not exists history_task on history (task);
-  create table if not exists history_session (
-    id integer primary key, session integer not null
-  ) strict;
-  create index if not exists history_session_session on history_session (session, id);
 `;
+
+/**
+ * A table that belongs to one row of `history` and has its id, with what makes it one: its creation, its one insert
+ * and the statement that forgets the rows whose history row is gone. Each entry has its own prune, since what a
+ * table keeps decides which of its rows are orphans; the ones here are the rows older than the oldest history row.
+ */
+interface Annex {
+  table: string;
+  create: string;
+  insert: string;
+  prune: string;
+}
+
+const ORPHANS = "id < (select min(id) from history)";
+
+const SESSION: Annex = {
+  table: "history_session",
+  create: `
+    create table if not exists history_session (
+      id integer primary key, session integer not null
+    ) strict;
+    create index if not exists history_session_session on history_session (session, id);`,
+  insert: "insert into history_session (id, session) values (?, ?)",
+  prune: `delete from history_session where ${ORPHANS}`,
+};
+
+/** What the memory of a run did, for the decision on where the line of a runaway is. */
+const STRAIN: Annex = {
+  table: "history_strain",
+  create: `
+    create table if not exists history_strain (
+      id integer primary key, above integer not null, pressure text
+    ) strict;`,
+  insert: "insert into history_strain (id, above, pressure) values (?, ?, ?)",
+  prune: `delete from history_strain where ${ORPHANS}`,
+};
+
+/** Every table beside `history`: the one list that creates them, and that `remember` writes and prunes. */
+export const ANNEX_TABLES: readonly Annex[] = [SESSION, STRAIN];
+
+const HISTORY = HISTORY_ROW + ANNEX_TABLES.map(({ create }) => create).join("\n");
 
 /**
  * When the latest version was last asked for, and what was answered: one row, in a table of its own that
@@ -180,6 +218,8 @@ export interface Remembered extends Finished {
   task: string;
   /** The coding agent process the job came from. */
   session: number;
+  /** What its memory did; null for a command that did not run (`kept`). */
+  strain: Strain | null;
 }
 
 export interface StoredJob extends NewJob {
@@ -556,7 +596,7 @@ export class QueueStore {
     this.transaction(() => {
       this.#db.run(HISTORY);
       addAwake(this.#db, HISTORY_AWAKE);
-      const { session, waited, ran: lived, ...finished } = job;
+      const { session, strain, waited, ran: lived, ...finished } = job;
       const ran = job.outcome === "kept" ? this.#usualRun(job.task) : lived;
       const { lastInsertRowid } = this.#db
         .query(
@@ -571,12 +611,24 @@ export class QueueStore {
           ran: ran?.wall ?? null,
           ranAwake: ran?.awake ?? null,
         });
-      this.#db
-        .query("insert into history_session (id, session) values (?, ?)")
-        .run(lastInsertRowid, session);
+      this.#rememberSession(lastInsertRowid, session);
+      if (strain) this.#rememberStrain(lastInsertRowid, strain);
       this.#db.query("delete from history where at < ?").run(now - HISTORY_LIFE);
-      this.#db.query("delete from history_session where id not in (select id from history)").run();
+      for (const { prune } of ANNEX_TABLES) this.#db.run(prune);
     });
+  }
+
+  /** The only way to write a table beside `history`: an entry of `ANNEX_TABLES`. */
+  #annex({ insert }: Annex, id: number | bigint, ...values: Array<string | number | null>): void {
+    this.#db.query(insert).run(id, ...values);
+  }
+
+  #rememberSession(id: number | bigint, session: number): void {
+    this.#annex(SESSION, id, session);
+  }
+
+  #rememberStrain(id: number | bigint, { above, pressureAtPeak }: Strain): void {
+    this.#annex(STRAIN, id, above, pressureAtPeak ?? null);
   }
 
   /**

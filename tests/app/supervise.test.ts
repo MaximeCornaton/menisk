@@ -151,7 +151,7 @@ describe("a runaway", () => {
       { ...command, exited: Bun.sleep(10).then(() => 0) },
       { limit: 1, stopped: never, patience: PATIENCE_OF_TEST, watch: watch() },
     );
-    expect(result).toEqual({ end: "exited", exitCode: 0, peak: 5 });
+    expect(result).toMatchObject({ end: "exited", exitCode: 0, peak: 5 });
     expect(stops).toEqual([]);
   });
 
@@ -162,7 +162,7 @@ describe("a runaway", () => {
       stopped: never,
       patience: PATIENCE_OF_TEST,
     });
-    expect(result).toEqual({ end: "too long", peak: 5 });
+    expect(result).toMatchObject({ end: "too long", peak: 5 });
   });
 
   test("the first of the limit and the runaway wins", async () => {

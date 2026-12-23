@@ -275,6 +275,7 @@ export function remembered(
     ran: spanBetween(turn.started, ended),
     peak: measured(result.peak),
     estimate: turn.cost,
+    strain: result.strain,
   };
 }
 
