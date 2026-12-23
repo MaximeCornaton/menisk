@@ -33,7 +33,7 @@ test.each([
   [{ end: "too long" }, "time limit"],
   [{ end: "stopped" }, "stopped"],
   [{ end: "unwatched" }, "stopped"],
-  [{ end: "runaway", limit: 28, span: 60_000 }, "runaway"],
+  [{ end: "runaway", limit: 14, span: 60_000 }, "runaway"],
 ] as const)("%o ends as %s", (result, outcome) => {
   expect(outcomeOf(result)).toBe(outcome);
 });
@@ -44,7 +44,7 @@ const EVERY_END: Record<End["end"], End> = {
   "too long": { end: "too long" },
   stopped: { end: "stopped" },
   unwatched: { end: "unwatched" },
-  runaway: { end: "runaway", limit: 28, span: 60_000 },
+  runaway: { end: "runaway", limit: 14, span: 60_000 },
 };
 
 test("only the ends that show what a command needs teach the estimate: a stop or a runaway does not", () => {

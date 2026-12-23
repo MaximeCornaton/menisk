@@ -9,11 +9,13 @@ import {
 import type { Pressure } from "../../src/domain/queue.ts";
 import { readingAt } from "../support.ts";
 
-const MEMORY = 16;
+const MEMORY = 8;
+/** GB a runaway uses: above the share of MEMORY. */
+const FOOTPRINT = 20;
 const LIMIT = MEMORY * RUNAWAY_SHARE;
 const SECOND = 1000;
 
-/** A watch of a 16 GB machine, and what it was asked: the pressure and the clock. */
+/** A watch of a machine of MEMORY GB, and what it was asked: the pressure and the clock. */
 function watched(pressure: () => Pressure | undefined = () => "warning") {
   const asked = { pressure: 0, now: 0 };
   const watch = memoryWatch({
@@ -37,15 +39,15 @@ function watched(pressure: () => Pressure | undefined = () => "warning") {
 describe("a runaway", () => {
   test("is a command above the share of the memory, under pressure, for the whole span, counted in time and not in samples", () => {
     const { sample } = watched();
-    expect(sample(0, 37)).toBeUndefined();
-    expect(sample(30, 37)).toBeUndefined();
-    expect(sample(61, 37)).toEqual({ limit: LIMIT, span: 61 * SECOND });
+    expect(sample(0, FOOTPRINT)).toBeUndefined();
+    expect(sample(30, FOOTPRINT)).toBeUndefined();
+    expect(sample(61, FOOTPRINT)).toEqual({ limit: LIMIT, span: 61 * SECOND });
   });
 
   test("is not one when many samples come inside less than the span", () => {
     const { sample } = watched();
     const STEP = 245;
-    const found = Array.from({ length: 240 }, (_, n) => sample((n * STEP) / SECOND, 37));
+    const found = Array.from({ length: 240 }, (_, n) => sample((n * STEP) / SECOND, FOOTPRINT));
     expect(found.every((one) => one === undefined)).toBe(true);
     expect(SUSTAINED_FOR).toBeGreaterThan(239 * STEP);
   });
@@ -61,11 +63,11 @@ describe("a runaway", () => {
 
   test("needs the pressure not to be normal, and ends with a pressure that is not read", () => {
     const calm = watched(() => "normal");
-    calm.sample(0, 37);
-    expect(calm.sample(61, 37)).toBeUndefined();
+    calm.sample(0, FOOTPRINT);
+    expect(calm.sample(61, FOOTPRINT)).toBeUndefined();
     const blind = watched(() => undefined);
-    blind.sample(0, 37);
-    expect(blind.sample(61, 37)).toBeUndefined();
+    blind.sample(0, FOOTPRINT);
+    expect(blind.sample(61, FOOTPRINT)).toBeUndefined();
   });
 
   test("a pressure that fails to be read, by whatever failure, is an unread one: it ends the span and throws nothing", () => {
@@ -74,44 +76,44 @@ describe("a runaway", () => {
       if (!readable) throw new Error("the system broke");
       return "warning";
     });
-    sample(0, 37);
+    sample(0, FOOTPRINT);
     readable = false;
-    expect(sample(30, 37)).toBeUndefined();
+    expect(sample(30, FOOTPRINT)).toBeUndefined();
     readable = true;
-    expect(sample(61, 37)).toBeUndefined();
-    expect(sample(121, 37)).toEqual({ limit: LIMIT, span: 60 * SECOND });
-    expect(watch.peak).toBe(37);
+    expect(sample(61, FOOTPRINT)).toBeUndefined();
+    expect(sample(121, FOOTPRINT)).toEqual({ limit: LIMIT, span: 60 * SECOND });
+    expect(watch.peak).toBe(FOOTPRINT);
   });
 
   test("a critical pressure counts as a warning one", () => {
     const { sample } = watched(() => "critical");
-    sample(0, 37);
-    expect(sample(61, 37)).toBeDefined();
+    sample(0, FOOTPRINT);
+    expect(sample(61, FOOTPRINT)).toBeDefined();
   });
 
   test("one sample under the share starts the span again", () => {
     const { sample } = watched();
-    sample(0, 37);
-    sample(30, 37);
-    sample(31, 20);
-    sample(32, 37);
-    expect(sample(61, 37)).toBeUndefined();
-    expect(sample(93, 37)).toEqual({ limit: LIMIT, span: 61 * SECOND });
+    sample(0, FOOTPRINT);
+    sample(30, FOOTPRINT);
+    sample(31, LIMIT - 1);
+    sample(32, FOOTPRINT);
+    expect(sample(61, FOOTPRINT)).toBeUndefined();
+    expect(sample(93, FOOTPRINT)).toEqual({ limit: LIMIT, span: 61 * SECOND });
   });
 
   test("a measure that was not read starts the span again: a doubtful reading stops nothing", () => {
     const { sample } = watched();
-    sample(0, 37);
+    sample(0, FOOTPRINT);
     sample(30, undefined);
-    expect(sample(61, 37)).toBeUndefined();
+    expect(sample(61, FOOTPRINT)).toBeUndefined();
   });
 
   test("a sleep of the machine is not time above the share", () => {
     const { watch } = watched();
     const HOUR = 3_600_000;
-    watch.sample(37, () => readingAt(0));
+    watch.sample(FOOTPRINT, () => readingAt(0));
     const slept: Reading = { ...readingAt(SECOND), wall: readingAt(0).wall + HOUR };
-    expect(watch.sample(37, () => slept)).toBeUndefined();
+    expect(watch.sample(FOOTPRINT, () => slept)).toBeUndefined();
   });
 
   test("takes its share and its span as parameters, the constants being their defaults", () => {
@@ -133,13 +135,13 @@ describe("what it asks", () => {
   test("asks the pressure once per sample above the memory, and the clock once", () => {
     const { sample, asked } = watched();
     sample(0, MEMORY + 1);
-    sample(1, 37);
+    sample(1, FOOTPRINT);
     expect(asked).toEqual({ pressure: 2, now: 2 });
   });
 
   test("does not read the clock when the pressure is normal", () => {
     const { sample, asked } = watched(() => "normal");
-    sample(0, 37);
+    sample(0, FOOTPRINT);
     expect(asked).toEqual({ pressure: 1, now: 0 });
   });
 });

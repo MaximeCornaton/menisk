@@ -79,7 +79,7 @@ const EVERY_RESULT: Record<End["end"], Supervised> = {
   "too long": { end: "too long", peak: 1.5, strain: NO_STRAIN },
   stopped: { end: "stopped", peak: 1.5, strain: NO_STRAIN },
   unwatched: { end: "unwatched", peak: 1.5, strain: NO_STRAIN },
-  runaway: { end: "runaway", limit: 28, span: 60_000, peak: 37.4, strain: NO_STRAIN },
+  runaway: { end: "runaway", limit: 14, span: 60_000, peak: 20, strain: NO_STRAIN },
 };
 
 const said = (result: Supervised) => {
@@ -106,7 +106,7 @@ test.each([
 
 test("a runaway says the facts, not an advice that was followed", () => {
   expect(said(EVERY_RESULT.runaway).lines).toEqual([
-    "stopped after 1min above 28GB with the memory under pressure (peak 37.4GB): it leaks or loops, run it again once that is fixed: bun test",
+    "stopped after 1min above 14GB with the memory under pressure (peak 20GB): it leaks or loops, run it again once that is fixed: bun test",
   ]);
 });
 
