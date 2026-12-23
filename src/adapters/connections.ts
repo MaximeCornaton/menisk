@@ -68,6 +68,13 @@ export class NoAct extends Error {}
 const UNUSABLE =
   /^(SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH|IOERR|FULL)|EACCES|EROFS|EPERM)/;
 
+/** What was already told as a fact: told again, it is left as it is, so that each step of an act may tell what it meets. */
+const isTold = (error: unknown): boolean =>
+  error instanceof LockBusy ||
+  error instanceof StrayBusy ||
+  error instanceof FileGone ||
+  error instanceof Unsupported;
+
 /** Where in an act an error was met: while taking the lock (the only wait there is), or in any other step. */
 export type Phase = "acquire" | "other";
 
@@ -75,9 +82,11 @@ export type Phase = "acquire" | "other";
  * What an error of the database or of the file system says, as a fact the program decides on: a lock held for too long
  * is `LockBusy` (met while acquiring it, the one busy that is waited for again), a busy met in any other phase is
  * `StrayBusy`, a file that is gone is `FileGone`, a database or folder that cannot be used is `Unsupported`. The one
- * place that reads a code of SQLite, and the one rule of which busy is retried; what has no code is left as it is.
+ * place that reads a code of SQLite, and the one rule of which busy is retried; what is already told, or has no code,
+ * is left as it is.
  */
 export function failureOf(error: unknown, phase: Phase): unknown {
+  if (isTold(error)) return error;
   if (isBusy(error)) {
     return phase === "acquire"
       ? new LockBusy("the lock is held by another process", { cause: error })

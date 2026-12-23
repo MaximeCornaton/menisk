@@ -28,7 +28,7 @@ const LIVE_LOOK = 500;
 /**
  * The one table of waits: every act of the program, the executor that runs it and how long it may wait for the queue.
  * Its values are the ones of the waits it replaced (`end` is the two it spanned, a `record` of 60 s and a `remember`
- * of 10 s), so that building it changed nothing a person sees. A wait is a property of the act, never of a store, a
+ * of 10 s), so that building it changed little of what a person sees (the exceptions are stated in `CHANGELOG.md`). A wait is a property of the act, never of a store, a
  * connection or a call: no other file holds a number of milliseconds for the queue.
  */
 export const ACT_WAITS = {

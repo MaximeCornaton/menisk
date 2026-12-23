@@ -17,7 +17,14 @@ import { type Ending, endRun } from "../../src/app/run-job.ts";
 import { blocking, whileBusy } from "../../src/app/while-busy.ts";
 import { ACT_WAITS, type ActTable, TRY_WAIT } from "../../src/domain/acts.ts";
 import { holdLock } from "../adapters/holder.ts";
-import { NO_STRAIN, simulatedProcess, spanOf, testActs, testClock } from "../support.ts";
+import {
+  NO_STRAIN,
+  simulatedProcess,
+  spanOf,
+  sqliteError,
+  testActs,
+  testClock,
+} from "../support.ts";
 
 setDefaultTimeout(60_000);
 
@@ -128,7 +135,8 @@ describe("a busy met where no lock is taken", () => {
       whileBusy(act, (attempt) => {
         tries++;
         store.writeAct(attempt, () => {
-          throw Object.assign(new Error("busy"), { code: "SQLITE_BUSY" });
+          // A second try is another failure, so that a retry is seen at once and not after a budget.
+          throw tries === 1 ? sqliteError("SQLITE_BUSY") : new Error("tried again");
         });
       }),
     );

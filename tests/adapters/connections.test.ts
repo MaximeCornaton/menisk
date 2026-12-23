@@ -30,7 +30,7 @@ import {
 import { fileIdOf } from "../../src/adapters/database.ts";
 import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 import { ACT_WAITS } from "../../src/domain/acts.ts";
-import { attemptOf, simulatedProcess, testActs } from "../support.ts";
+import { attemptOf, simulatedProcess, sqliteError, testActs } from "../support.ts";
 import { holdLock } from "./holder.ts";
 
 setDefaultTimeout(60_000);
@@ -212,7 +212,7 @@ describe("the life of a connection", () => {
   test("a busy met by the work of an act is a stray busy, and the act leaves nothing open", () => {
     const connection = writing();
     act(connection, (db) => db.run("insert into one (id) values (1)"));
-    const busy = Object.assign(new Error("busy"), { code: "SQLITE_BUSY" });
+    const busy = sqliteError("SQLITE_BUSY");
     expect(() =>
       act(connection, () => {
         throw busy;
@@ -465,8 +465,6 @@ test("a folder is made for the queue at 0700 only by a connection that makes it"
 });
 
 describe("what an error of the database says, in one place", () => {
-  const coded = (code: string) => Object.assign(new Error("failed"), { code });
-
   test.each([
     ["SQLITE_IOERR_VNODE", FileGone],
     ["SQLITE_READONLY_DBMOVED", FileGone],
@@ -475,21 +473,35 @@ describe("what an error of the database says, in one place", () => {
     ["SQLITE_NOTADB", Unsupported],
     ["EACCES", Unsupported],
   ])("%s is told as a fact", (code, kind) => {
-    expect(failureOf(coded(code), "other")).toBeInstanceOf(kind);
+    expect(failureOf(sqliteError(code), "other")).toBeInstanceOf(kind);
+  });
+
+  // Each carries a code that would be told again as another fact: what was told stays told.
+  test("an error that was already told is left as it is, whatever its code and the phase", () => {
+    const told = [
+      new LockBusy("a"),
+      new StrayBusy("b"),
+      new FileGone("c"),
+      new Unsupported("d"),
+    ].map((error) => Object.assign(error, { code: "SQLITE_BUSY" }));
+    for (const error of told) {
+      expect(failureOf(error, "acquire")).toBe(error);
+      expect(failureOf(error, "other")).toBe(error);
+    }
   });
 
   test("an error with no code of the database is left as it is", () => {
     const plain = new Error("no such table");
     expect(failureOf(plain, "other")).toBe(plain);
-    const other = coded("SQLITE_ERROR");
+    const other = sqliteError("SQLITE_ERROR");
     expect(failureOf(other, "other")).toBe(other);
   });
 
   test.each(["SQLITE_BUSY", "SQLITE_BUSY_RECOVERY"])(
     "%s is a lock held while it is acquired, and a stray busy anywhere else",
     (code) => {
-      expect(failureOf(coded(code), "acquire")).toBeInstanceOf(LockBusy);
-      expect(failureOf(coded(code), "other")).toBeInstanceOf(StrayBusy);
+      expect(failureOf(sqliteError(code), "acquire")).toBeInstanceOf(LockBusy);
+      expect(failureOf(sqliteError(code), "other")).toBeInstanceOf(StrayBusy);
     },
   );
 });

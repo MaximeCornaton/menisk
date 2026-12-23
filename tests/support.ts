@@ -338,3 +338,8 @@ export const NO_STRAIN: Strain = { above: 0, pressureAtPeak: undefined };
  */
 export const placed = <J extends object>(jobs: readonly J[]): (J & { place: number })[] =>
   jobs.map((job, at) => ({ ...job, place: at + 1 }));
+
+/** An error as SQLite raises it: its message and its code, which is all that `failureOf` reads. */
+export function sqliteError(code: string): Error {
+  return Object.assign(new Error("failed"), { code });
+}

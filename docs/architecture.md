@@ -90,7 +90,9 @@ A command goes through six steps. The rest of this section is the detail of each
   connection begins every act exclusively and makes the schema once, inside its first act; a `read` connection begins
   deferred, takes its first lock at once (so that its wait is the wait for the lock), and makes nothing. Whatever
   SQLite says is read once, by `failureOf`: a lock held too long is `LockBusy`, a file that is gone `FileGone`, a
-  database that cannot be used `Unsupported`.
+  database that cannot be used `Unsupported`. Only a busy met while taking the lock is `LockBusy`, which `whileBusy`
+  tries again and charges to the act; a busy met in any other step (the open, the schema, the work, the commit) is
+  `StrayBusy`, a failure that is never tried again and never charged.
 - A wait is an act of `ACT_WAITS` (`src/domain/acts.ts`), the one table of the program: its executor and its budget in
   milliseconds. `Acts` makes an `Act` for a flow, and the act owns the budget of the whole flow, counted in the time
   spent taking locks and nothing else (what a transaction does, or the flow between two of them, is not a wait). A busy
