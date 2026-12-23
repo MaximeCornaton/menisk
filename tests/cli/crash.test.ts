@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { MAIN, TestMachine } from "./machine.ts";
 
 const BUG = join(import.meta.dir, "machine-bug.ts");
-/** The code of a command that crashed on a bug: not the 2 of a failure that a message tells the person. */
+/** The code of a command that crashed on a bug: not the `forThePerson` 2 of a message that tells the person. */
 const CRASHED = 1;
 
 let machine: TestMachine;

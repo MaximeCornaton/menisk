@@ -7,7 +7,7 @@ import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
 import { onWindows } from "../platform.ts";
-import { jsonAt, minorsAfterThisOne } from "../support.ts";
+import { inAct, jsonAt, minorsAfterThisOne, simulatedProcess } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 // These read the screen through a terminal tool of POSIX systems.
@@ -27,8 +27,8 @@ beforeEach(() => {
   mkdirSync(release);
   say(NEWER);
   // The memo is kept in a queue that is there: `menisk run` makes it, and a status never does.
-  const queue = new QueueStore(join(machine.home, ".menisk", "queue.db"));
-  queue.transaction(() => queue.jobs());
+  const queue = new QueueStore(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
+  inAct(queue, () => queue.jobs());
   queue.close();
 });
 afterEach(() => machine.stop());

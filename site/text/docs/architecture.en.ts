@@ -92,7 +92,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "No daemon",
-              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `serve(waiting, running, machine).starting` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds.",
+              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `serve(waiting, running, machine).starting` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds. A queue file has one connection per process (`Connections`, a second one is `AlreadyOpen`), because a second connection that meets a busy lock breaks the first on the system SQLite of macOS, and every wait for the queue is an act of one table, `ACT_WAITS`, with its own budget counted in the time spent taking locks. The time each act takes to lock the queue's file, or that it gave up, is counted in `~/.menisk/waits-1/`, numbers only, over the last 7 days that counted something; the hook and `menisk explain` keep none.",
             },
             {
               hue: "orange",
@@ -117,17 +117,17 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Memory is measured",
-              text: "The wrapper reads the memory of the process tree of its command. It counts what was compressed or swapped: the resident size does not, and showed 0.3 GB for a type-check that needed 4 on a full machine.",
+              text: "The wrapper reads the memory of the process tree of its command. It counts what was compressed or swapped: the resident size does not, and showed 0.3 GB for a type-check that needed 4 on a full machine. On macOS, shared anonymous memory counts once for each process that maps it.",
             },
             {
               hue: "orange",
               title: "The system has the last word",
-              text: "Short of memory, large jobs run one at a time. Out of memory, a job starts only when none runs.",
+              text: "Short of memory, large jobs run one at a time. Out of memory, a job starts only when none runs. A command above 1.75 times the memory at which the machine kills (the RAM, and on Linux the `memory.max` of its container, never a `memory.high`) for 1 minute, with the memory under pressure, is stopped as a runaway. That saves minutes and does not prevent the harm, and where a limit kills, the kernel usually ends such a job first.",
             },
             {
               hue: "green",
               title: "A place always ends",
-              text: "At its time limit the wrapper stops the process tree of its command, `TERM` then `KILL`. Its place is free 30 seconds after the limit even if something survives.",
+              text: "At its time limit, or when it runs away, the wrapper stops the process tree of its command, `TERM` then `KILL`. Its place is free 30 seconds after the limit even if something survives.",
             },
           ],
         },
@@ -200,7 +200,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Exit code",
-                  text: "Once the command runs, its own exit code is what the caller gets. A queue that cannot record it says so on stderr.",
+                  text: "Once the command runs, its own exit code is what the caller gets. A queue that cannot record it says so on stderr. A command never ends with a number: it ends with a name of the table of its protocol or with the status of a program it ran (`PassedThrough`). The converter of the table (`Exit.run`, `Exit.hook`, `Exit.guard`) makes the number, and `cli/end-with.ts` is the only place that gives it to the system. An error that escapes a command ends as the `crashed` or the `told` of its own table.",
                 },
                 {
                   term: "Environment",
@@ -219,7 +219,7 @@ export const architecture: Doc = {
               items: [
                 {
                   term: "What is kept",
-                  text: "One row for each job that ended (passed, failed, time limit, stopped), and one for each command not run because a pass answered it. Rows older than 7 days are deleted by the next insert. `menisk history` reads them.",
+                  text: "One row for each job that ended (passed, failed, time limit, runaway, stopped), and one for each command not run because a pass answered it. Rows older than 7 days are deleted by the next insert. `menisk history` reads them.",
                 },
                 {
                   term: "Never in the way",
@@ -262,7 +262,7 @@ export const architecture: Doc = {
         },
         {
           kind: "text",
-          text: "Everything the program asks of the system is the port `System` of `src/domain/system.ts`: for every pid its parent, its start, its program and its memory; for the machine its memory, its physical cores and its memory pressure; for a run, to keep the machine awake. `adapters/system.ts` is the one place that chooses.",
+          text: "Everything the program asks of the system is the port `System` of `src/domain/system.ts`: for every pid its parent, its start, its program, its working folder and its memory; for the machine its memory, its physical cores and its memory pressure; for a run, to keep the machine awake. `adapters/system.ts` is the one place that chooses.",
         },
         {
           kind: "details",
@@ -285,7 +285,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Containers",
-                  text: "The smallest `memory.max` or `memory.high` and the smallest `cpu.max` of the cgroup of the process and of every one above it. Without cgroup v2 they are unknown, so the machine says so (`NoAnswer`) rather than take its host’s memory for its own.",
+                  text: "The smallest `memory.max` or `memory.high` and the smallest `cpu.max` of the cgroup of the process and of every one above it. The ceiling that the guard against a runaway reads (`ceiling`) counts the RAM and `memory.max` only. Without cgroup v2 they are unknown, so the machine says so (`Unsupported`) rather than take its host’s memory for its own.",
                 },
                 {
                   term: "Pressure",
@@ -370,7 +370,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "The live screen",
-                  text: "`menisk status --live` is a live screen, asked for and never guessed: input and output are terminals, `TERM` is not `dumb` and `--json` is not given, otherwise it prints once and says why on stderr. It reads the queue with a read-only connection every second (the queue keeps a rollback journal, not WAL, so a reading holds a shared lock for a few milliseconds), stops nothing and frees no place, and `q` or Ctrl-C gives the terminal back and leaves the last picture. If its terminal goes away, it ends. What it shows is drawn by one pure function of the reading (`cli/status-threads.ts`), so the layout can change without touching how the queue is read. `menisk status` alone, a pipe, `--json` and an agent get the same text as before. Why a job waits comes from one rule of the queue, read by the screen and by the wait line of an agent.",
+                  text: "`menisk status --live` is a live screen, asked for and never guessed: input and output are terminals, `TERM` is not `dumb` and `--json` is not given, otherwise it prints once and says why on stderr. It reads the queue on a read connection every second (the queue keeps a rollback journal, not WAL, so a reading holds a shared lock for a few milliseconds), stops nothing and frees no place, and `q` or Ctrl-C gives the terminal back and leaves the last picture. If its terminal goes away, it ends. What it shows is drawn by one pure function of the reading (`cli/status-threads.ts`), so the layout can change without touching how the queue is read. `menisk status` alone, a pipe, `--json` and an agent get the same text as before. Why a job waits comes from one rule of the queue, read by the screen and by the wait line of an agent.",
                 },
                 {
                   term: "The notice",
@@ -437,7 +437,7 @@ export const architecture: Doc = {
           blocks: [
             {
               kind: "text",
-              text: "A folder that is read-only (the sandbox of an agent), or a file that is not a database or is corrupt, raises `Unsupported` (`src/adapters/database.ts`): the hook lets everything pass, and `menisk run` runs the command beside the queue with one line that says why. A busy database is not that: it is asked again.",
+              text: "A folder that is read-only (the sandbox of an agent), or a file that is not a database or is corrupt, raises `Unsupported` (`src/adapters/connections.ts`): the hook lets everything pass, and `menisk run` runs the command beside the queue with one line that says why. A busy database is not that: it is asked again.",
             },
           ],
         },
@@ -477,6 +477,11 @@ export const architecture: Doc = {
           kind: "callout",
           tone: "note",
           text: "The key does not hold what git ignores (installed dependencies, `.env`), nor the variables of the caller: this is why a pass lives one day only.",
+        },
+        {
+          kind: "callout",
+          tone: "note",
+          text: "A pass answers for the files as they are when it answers: they are read again first, after a wait and on arrival alike. If they changed, the job arrives again with the new key. If the pass was taken back meanwhile, it arrives again. If they cannot be told, it runs. On arrival this gains little (the window there is about one read, replaced by a window of the same size) and is kept so that every pass answers by one rule. The window that remains is one read and the writing of its history row. A job that queues and runs reads its files at its arrival and at its end only: files edited and put back between the two (a stash, then a pop) give it a pass.",
         },
       ],
     },

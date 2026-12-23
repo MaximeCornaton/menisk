@@ -43,5 +43,6 @@ before changing anything: it holds the layers, the decisions and their reasons.
   decides who runs, stops a process or skips a check. How a page looks being approved is not the code being
   approved.
 - Before asking for that review, read your own diff for anything written twice.
+- A connection to a queue file is opened once per process by `Connections`; a wait is an act of `ACT_WAITS`.
 - `docs/architecture.md` and `README.md` say what is true now.
 - `bun run build --outfile <path>` makes the compiled program; the release workflow uses the same script.

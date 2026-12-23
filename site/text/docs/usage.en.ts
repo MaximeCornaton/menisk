@@ -74,7 +74,7 @@ export const usage: Doc = {
             {
               hue: "yellow",
               title: "One data folder",
-              text: "`~/.menisk/` holds the queue, the history, an index of your token usage and your rules. It is created when first used.",
+              text: "`~/.menisk/` holds the queue, the history, an index of your token usage, your rules, and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used.",
             },
             {
               hue: "green",
@@ -252,6 +252,32 @@ export const usage: Doc = {
             },
           ],
         },
+        {
+          kind: "facts",
+          title: "Exit codes of `menisk run`",
+          text: "The exit code is the one of the command. When Menisk ends the command or does not run it, it is the one a shell gives:",
+          items: [
+            { term: "`0`", text: "It passed, or a pass on the same files answered it." },
+            {
+              term: "`1`",
+              text: "Nobody saw it end, it was not started because the queue stayed busy (it was stopped), or Menisk crashed.",
+            },
+            {
+              term: "`2`",
+              text: "Refused by a rule of yours or a general one, an error in its arguments or in `rules.json`, or a machine or a database that did not answer.",
+            },
+            { term: "`124`", text: "Its time limit passed." },
+            {
+              term: "`127`",
+              text: "The system could not start it: a program that is missing, said in one line.",
+            },
+            {
+              term: "`137`",
+              text: "It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr. A run beside the queue is not guarded either, and its line on stderr says it runs beside the queue.",
+            },
+            { term: "`143`", text: "Menisk was asked to stop (a signal to `menisk run`)." },
+          ],
+        },
       ],
     },
     {
@@ -329,7 +355,7 @@ export const usage: Doc = {
           blocks: [
             {
               kind: "text",
-              text: "A check that your own rule marks `cached` is not run again on the same files for a day, when the command is direct. The key is what git holds, so say `cached` only of a check that reads nothing else. `--fresh` runs it anyway.",
+              text: "A check that your own rule marks `cached` is not run again on the same files for a day, when the command is direct. The key is what git holds, so say `cached` only of a check that reads nothing else. `--fresh` runs it anyway. A pass is checked against the files again just before it is answered: files edited while a run waited for the same check are not answered with its pass.",
             },
             {
               kind: "text",
@@ -408,7 +434,7 @@ export const usage: Doc = {
             },
             {
               term: "When it fails",
-              text: "If the installer fails (a download, a checksum), the installed program is untouched and the exit code is 1. If the release cannot be reached or read, nothing runs and the exit code is 2.",
+              text: "If the installer fails (a download, a checksum), the installed program is untouched. If the release cannot be reached or read, nothing runs. In both cases the exit code is 2, as for a program the installer did not place.",
             },
             {
               term: "What it refuses",

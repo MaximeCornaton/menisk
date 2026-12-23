@@ -21,6 +21,7 @@ import {
   parseStatus,
   pressureOf,
   roomOfCgroup,
+  withoutDeleted,
 } from "./parse.ts";
 
 const CGROUP = "/sys/fs/cgroup";
@@ -63,7 +64,8 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
 
   /**
    * What a container allows: the cgroup of this process and every one above it may set a limit, and
-   * the smallest holds. Memory has two, memory.max (kills) and memory.high (throttles): both bind.
+   * the smallest holds. Memory has two, memory.max (kills) and memory.high (throttles): both bind a plan, and
+   * only the first is a limit the system kills at.
    */
   const limits = () => {
     // Without cgroup v2 a container's limits are in other files: they are unknown, not absent.
@@ -74,14 +76,13 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     }
     const folders = parseCgroup(read("/proc/self/cgroup") ?? "") ?? [];
     const levels = [CGROUP, ...folders.map((_, n) => join(CGROUP, ...folders.slice(0, n + 1)))];
-    const memory: { limit: number; folder: string }[] = [];
+    const memory: { limit: number; kills: number; folder: string }[] = [];
     let cpu = NO_LIMIT;
     for (const folder of levels) {
-      const bounds = ["memory.max", "memory.high"].map((file) =>
-        parseBytes(read(join(folder, file)) ?? ""),
-      );
-      const limit = Math.min(...bounds.map((bound) => bound ?? NO_LIMIT));
-      if (limit !== NO_LIMIT) memory.push({ limit, folder });
+      const bound = (file: string) => parseBytes(read(join(folder, file)) ?? "") ?? NO_LIMIT;
+      const kills = bound("memory.max");
+      const limit = Math.min(kills, bound("memory.high"));
+      if (limit !== NO_LIMIT) memory.push({ limit, kills, folder });
       cpu = Math.min(cpu, parseCpuMax(read(join(folder, "cpu.max")) ?? "") ?? NO_LIMIT);
     }
     return { memory, cpu, own: levels.at(-1) ?? CGROUP };
@@ -133,12 +134,21 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
   const pathOf = (pid: number) => {
     try {
       // A program replaced on disk while it runs is still the same one.
-      return readlinkSync(path(`/proc/${pid}/exe`)).replace(/ \(deleted\)$/, "");
+      return withoutDeleted(readlinkSync(path(`/proc/${pid}/exe`)));
     } catch {
       return "";
     }
   };
-  const reads = { pids, parentOf: (pid: number) => alive(pid)?.parent, startOf, pathOf, memoryOf };
+  const cwdOf = (pid: number) => {
+    try {
+      // A folder removed while the process works in it is still that path.
+      return withoutDeleted(readlinkSync(path(`/proc/${pid}/cwd`)));
+    } catch {
+      return undefined;
+    }
+  };
+  const parentOf = (pid: number) => alive(pid)?.parent;
+  const reads = { pids, parentOf, startOf, pathOf, cwdOf, memoryOf };
 
   return {
     look: () => posixLook(reads),
@@ -153,6 +163,10 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
         memory: bound / BYTES_PER_GB,
         cores: Math.max(1, Math.floor(Math.min(physicalCores(), cpu))),
       };
+    },
+    ceiling() {
+      const { memory } = limits();
+      return Math.min(meminfo().total, ...memory.map(({ kills }) => kills)) / BYTES_PER_GB;
     },
     pressure() {
       const { memory, own } = limits();

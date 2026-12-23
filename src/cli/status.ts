@@ -2,21 +2,26 @@ import { parseArgs } from "node:util";
 import type { SessionFacts } from "../adapters/agents/agent.ts";
 import { openSessions } from "../adapters/agents/index.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import { QueueStore } from "../adapters/queue-store.ts";
+import { BUSY_NOW, openReading, type QueueReading, QueueStore } from "../adapters/queue-store.ts";
 import { suspendThisProcess } from "../adapters/suspend.ts";
 import {
   type JobStatus,
   type LaneStatus,
   memoryShares,
   type QueueStatus,
+  type QueueView,
   seenView,
   settledView,
 } from "../app/queue-status.ts";
 import { groupBySession } from "../app/session-view.ts";
+import { blocking } from "../app/while-busy.ts";
+import type { Acts, RecordedName } from "../domain/acts.ts";
+import type { RunEnding } from "../domain/exits.ts";
 import type { Share } from "../domain/machine.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { processActs, processConnections } from "./process-acts.ts";
 import { type Fit, type ScreenData, summaryLine, threadsDoc } from "./status-threads.ts";
 import { type Block, b, type Column, type Doc, type Row, v } from "./terminal/blocks.ts";
 import { fitted, showLive } from "./terminal/screen.ts";
@@ -33,14 +38,12 @@ export const STATUS_HELP: HelpEntry = {
 
 /** How often the live screen reads the queue again. */
 export const EVERY = 1000;
-/** How long a reading waits for a writer of the queue: it is asked again a second later. */
-export const READ_WAIT = 500;
 /** The lines under the picture: a blank one and the way out. */
 const FOOTER = 2;
 /** Readings in a row that got no answer (a writer keeps the queue for longer than a reading waits, or the file moved) that the screen waits out. */
 export const PATIENCE = 5;
 
-export async function status(args: string[], terminal: Terminal): Promise<number> {
+export async function status(args: string[], terminal: Terminal): Promise<RunEnding> {
   const { values } = parseArgs({
     args,
     options: {
@@ -50,33 +53,51 @@ export async function status(args: string[], terminal: Terminal): Promise<number
   });
   // The queue is made by `menisk run`, never here: one that is there is opened for writing, once, which brings an
   // older one to the current schema before the screen reads it, and where there is none it is read as an empty one.
-  const store = new QueueStore(meniskFile("queue.db"), { create: false });
+  const acts = await processActs("status");
+  const { person } = terminal;
+  const { latest, view } = await readQueue(acts, {
+    person,
+    // The screen sweeps nothing: it only looks, every second.
+    sweep: !(values.live && terminal.interactive),
+  });
+  const notice = rulesNotice();
+  const extra: Block[] = [
+    ...(notice ? [notice] : []),
+    ...(person && latest ? [noticeOf(latest)] : []),
+  ];
+  if (!view) return await live(terminal, extra, acts);
+  // Asked for and not possible: said once, on the channel that is not the answer.
+  if (values.live)
+    console.error(
+      "menisk: --live needs a terminal for both input and output, and not --json. Printed once.",
+    );
+  const names = person ? namesOf(await openSessions()) : new Map<number, string>();
+  const json = {
+    ...view.status,
+    notice: notice ? terminal.render([notice]) : undefined,
+    newerVersion: latest ?? null,
+  };
+  console.log(terminal.print({ doc: [...statusDoc(view.status, names), ...extra], json }));
+  return "passed";
+}
+
+/**
+ * What the write store of `status` finds, in one act: the upgrade of the queue, the version to tell of, and the sweep
+ * when the queue is printed (the screen makes none, so `view` is undefined). The store is closed at the end, before
+ * the screen opens its reader: a file has one connection in this process.
+ */
+async function readQueue(
+  acts: Acts<RecordedName>,
+  { person, sweep }: { person: boolean; sweep: boolean },
+): Promise<{ latest: string | undefined; view: QueueView | undefined }> {
+  const store = new QueueStore(meniskFile("queue.db"), processConnections, { create: false });
   try {
-    store.upgrade();
-    // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
-    const latest = await newerThanThis(store, terminal.person);
-    const notice = rulesNotice();
-    const extra: Block[] = [
-      ...(notice ? [notice] : []),
-      ...(terminal.person && latest ? [noticeOf(latest)] : []),
-    ];
-    if (values.live && terminal.interactive) {
-      return await live(terminal, extra);
-    }
-    // Asked for and not possible: said once, on the channel that is not the answer.
-    if (values.live)
-      console.error(
-        "menisk: --live needs a terminal for both input and output, and not --json. Printed once.",
-      );
-    const view = await settledView(store);
-    const names = terminal.person ? namesOf(await openSessions()) : new Map<number, string>();
-    const json = {
-      ...view.status,
-      notice: notice ? terminal.render([notice]) : undefined,
-      newerVersion: latest ?? null,
-    };
-    console.log(terminal.print({ doc: [...statusDoc(view.status, names), ...extra], json }));
-    return 0;
+    return await acts.run("status", async (act) => {
+      blocking(act, (attempt) => store.upgrade(attempt));
+      // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
+      const latest = await newerThanThis(store, act, person);
+      return { latest, view: sweep ? await settledView(store, act) : undefined };
+    });
   } finally {
     store.close();
   }
@@ -88,23 +109,27 @@ function namesOf(open: ReadonlyMap<number, SessionFacts>): Map<number, string> {
 }
 
 /** One reading of the queue and of the agents, for the screen. */
-async function lookAt(store: QueueStore): Promise<ScreenData> {
-  const view = seenView(store);
+async function lookAt(reader: QueueReading, acts: Acts<RecordedName>): Promise<ScreenData> {
+  const view = acts.run("live", (act) => seenView(reader, act));
   return { view, sessions: groupBySession(view, await openSessions()) };
 }
 
-async function live(terminal: Terminal, extra: readonly Block[]): Promise<number> {
-  const reader = QueueStore.reading(meniskFile("queue.db"), READ_WAIT);
+async function live(
+  terminal: Terminal,
+  extra: readonly Block[],
+  acts: Acts<RecordedName>,
+): Promise<RunEnding> {
+  const reader = openReading(meniskFile("queue.db"), processConnections, BUSY_NOW);
   try {
     // The first reading is made before the screen opens, so that it never shows nothing and its failure is plain.
-    let data = await lookAt(reader);
+    let data = await lookAt(reader, acts);
     let failed = 0;
     const doc = (shown?: Fit) => threadsDoc(data, extra, shown);
     return await showLive(
       {
         async look() {
           try {
-            data = await lookAt(reader);
+            data = await lookAt(reader, acts);
             failed = 0;
           } catch (error) {
             if (!(error instanceof NoAnswer) || ++failed >= PATIENCE) throw error;
@@ -202,8 +227,8 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
         typeof job.used === "number" ? v.size(job.used) : v.unknown(),
         ...common(job),
       ]),
-      ...lane.waiting.map((job, at) => [
-        v.state(job.priority ? "priority" : "waiting", at + 1),
+      ...lane.waiting.map((job) => [
+        v.state(job.priority ? "priority" : "waiting", job.place),
         v.duration(job.waited),
         v.expected(job.estimate),
         ...common(job),

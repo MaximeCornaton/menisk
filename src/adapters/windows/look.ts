@@ -7,6 +7,7 @@ import {
   type ProcessRecord,
   processesOf,
   STATUS_INFO_LENGTH_MISMATCH,
+  STATUS_SUCCESS,
   startText,
   statusOf,
 } from "./parse.ts";
@@ -32,7 +33,8 @@ export class SnapshotReader {
       const bytes = new Uint8Array(this.#size);
       const needed = new Uint32Array(1);
       const status = statusOf(this.query(bytes, needed));
-      if (status === 0) return new Map(processesOf(bytes).map((record) => [record.pid, record]));
+      if (status === STATUS_SUCCESS)
+        return new Map(processesOf(bytes).map((record) => [record.pid, record]));
       if (status !== STATUS_INFO_LENGTH_MISMATCH) break;
       // The list grew while it was read: ask again with room for what Windows now says, and a margin.
       this.#size = grownSnapshot(this.#size, needed[0] ?? 0);
@@ -65,6 +67,8 @@ export function windowsLook(read: () => Processes, pathOf: (pid: number) => stri
       return record && startText(record.born);
     },
     pathOf,
+    // Another process's folder is only in its PEB on Windows, which Menisk does not read: it is never told.
+    cwdOf: () => undefined,
     memoryOf: (pid) => listed().get(pid)?.privateBytes ?? 0,
   };
 }

@@ -1,14 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { lintInCopy, messageOf } from "./support.ts";
+import { FINE, type Fixtures, FLAGGED, flaggedBy, namedAs } from "./support.ts";
 
 // Three rules of the site are read by Biome, which parses the code: site code names no measure (the distances and the
 // angles are CSS's, and a value that is a token of theme.css is written as the token), it sets no font size (the size of
 // a letter is a class of page.css and a token of theme.css), and no animation starts but through site/arrival.ts. The overrides of biome.json reach files by their path, so the fixtures are linted in a copy of
 // the configuration (tests/support.ts). A fixture counts as flagged only by the message of the rule it tests.
-
-const FLAGGED = "flagged";
-const FINE = "fine";
-type Fixtures = Record<string, [string, string]>;
 
 /**
  * Every CSS length, angle and percentage unit, written apart from the rule: a rule that loses one of them is caught by
@@ -147,27 +143,6 @@ const FONT_SIZE_FIXTURES: Fixtures = {
   "site/comment.ts": [FINE, "// font-size and fontSize and font: x\nexport const a = 1;"],
   "site/text/docs/legal.ts": [FINE, 'export const a = { "font-size": 1 };'],
 };
-
-/** The fixtures that the plugin flags, by its own message. */
-function flaggedBy(plugin: string, fixtures: Fixtures): string[] {
-  const message = messageOf(plugin);
-  const sources = Object.fromEntries(
-    Object.entries(fixtures).map(([name, [, source]]) => [name, source]),
-  );
-  return [
-    ...new Set(
-      lintInCopy(sources)
-        .filter((diagnostic) => diagnostic.message === message)
-        .map(({ file }) => file),
-    ),
-  ].sort();
-}
-
-const namedAs = (fixtures: Fixtures, kind: string) =>
-  Object.entries(fixtures)
-    .filter(([, [is]]) => is === kind)
-    .map(([name]) => name)
-    .sort();
 
 describe("the rules of the site, read by Biome", () => {
   test("site code names no measure, but in the prose of the docs", () => {

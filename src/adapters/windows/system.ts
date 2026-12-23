@@ -1,7 +1,7 @@
 import type { System } from "../../domain/system.ts";
 import { windowsEnd } from "./end.ts";
 import { windowsLook } from "./look.ts";
-import { hardware, pressure } from "./machine.ts";
+import { hardware, pressure, ram } from "./machine.ts";
 import { programName } from "./parse.ts";
 import { handles, pathOf, snapshots } from "./win32.ts";
 
@@ -16,5 +16,7 @@ export const windows: System = {
   keepAwake() {},
   containers: undefined,
   hardware,
+  // Windows kills nothing for memory: a process that runs away above the RAM is what the watch is for, as on macOS.
+  ceiling: ram,
   pressure,
 };

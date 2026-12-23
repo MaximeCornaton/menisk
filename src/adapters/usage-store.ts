@@ -1,7 +1,8 @@
-import type { Database } from "bun:sqlite";
+import type { Attempt } from "../domain/acts.ts";
 import type { Call } from "../domain/call.ts";
 import type { Conversation } from "./claude-transcripts.ts";
-import { openDatabase, type Schema } from "./database.ts";
+import type { Connection, Connections, Handle, Schema } from "./connections.ts";
+import { sayingBusy } from "./no-answer.ts";
 
 const CREATE = `
   create table if not exists transcript (path text primary key, next integer not null) strict;
@@ -19,6 +20,9 @@ const CREATE = `
 
 const SCHEMA: Schema = { create: CREATE, steps: [] };
 
+/** What is said when another `menisk tokens` holds the index for longer than an act waits for it. */
+const INDEX_BUSY = "the index of token usage is busy, try again in a moment";
+
 interface CallRow {
   id: string;
   conversation: string;
@@ -34,14 +38,20 @@ interface CallRow {
 
 /** The local index of past calls. It holds counts and titles, never the text of a conversation. */
 export class UsageStore {
-  readonly #db: Database;
+  readonly #connection: Connection;
 
-  constructor(path: string) {
-    this.#db = openDatabase(path, SCHEMA);
+  /** The index is made where it lies, by the first act: it is the one file that `menisk tokens` owns. */
+  constructor(path: string, connections: Connections) {
+    this.#connection = connections.open(path, { mode: "write", schema: SCHEMA, create: true });
   }
 
-  transaction(work: () => void): void {
-    this.#db.transaction(work).immediate();
+  get #db(): Handle {
+    return this.#connection.handle;
+  }
+
+  /** One act: exclusive, the one process at a time. A held index is `Busy`, in the words of the index. */
+  act<T>(attempt: Attempt, work: () => T): T {
+    return sayingBusy(() => this.#connection.act(attempt, work), INDEX_BUSY);
   }
 
   /** Where the next read of this transcript starts. */
@@ -126,6 +136,6 @@ export class UsageStore {
   }
 
   close(): void {
-    this.#db.close();
+    this.#connection.close();
   }
 }

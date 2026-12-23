@@ -95,7 +95,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Pas de démon",
-              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `serve(waiting, running, machine).starting` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes.",
+              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `serve(waiting, running, machine).starting` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes. Un fichier de file a une seule connexion par processus (`Connections`, une deuxième est `AlreadyOpen`), parce qu’une deuxième connexion qui rencontre un verrou occupé casse la première sur le SQLite système de macOS, et toute attente de la file est un acte d’une seule table, `ACT_WAITS`, avec son propre budget compté dans le temps passé à prendre les verrous. Le temps que chaque acte met à verrouiller le fichier de la file, ou son abandon, est compté dans `~/.menisk/waits-1/`, des nombres seulement, sur les 7 derniers jours où quelque chose a été compté ; le crochet et `menisk explain` n’en gardent rien.",
             },
             {
               hue: "orange",
@@ -120,17 +120,17 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "La mémoire est mesurée",
-              text: "Le lanceur lit la mémoire de l’arbre de processus de sa commande. Il compte ce qui a été compressé ou envoyé en swap : la taille résidente, non, et elle montrait 0,3 Go pour une vérification de types qui en demandait 4 sur une machine pleine.",
+              text: "Le lanceur lit la mémoire de l’arbre de processus de sa commande. Il compte ce qui a été compressé ou envoyé en swap : la taille résidente, non, et elle montrait 0,3 Go pour une vérification de types qui en demandait 4 sur une machine pleine. Sur macOS, la mémoire anonyme partagée compte une fois pour chaque processus qui la projette.",
             },
             {
               hue: "orange",
               title: "Le système a le dernier mot",
-              text: "À court de mémoire, les gros travaux passent un par un. Sans mémoire du tout, un travail ne démarre que si aucun ne tourne.",
+              text: "À court de mémoire, les gros travaux passent un par un. Sans mémoire du tout, un travail ne démarre que si aucun ne tourne. Une commande au-dessus de 1,75 fois la mémoire à laquelle la machine tue (la RAM, et sur Linux le `memory.max` de son conteneur, jamais un `memory.high`) pendant 1 minute, sous pression mémoire, est arrêtée comme emballée. Cela fait gagner des minutes sans empêcher le mal, et là où une limite tue, le noyau termine d’ordinaire un tel travail avant.",
             },
             {
               hue: "green",
               title: "Une place finit toujours",
-              text: "À sa limite de temps, le lanceur arrête l’arbre de processus de sa commande, `TERM` puis `KILL`. Sa place est libre 30 secondes après la limite, même si quelque chose survit.",
+              text: "À sa limite de temps, ou quand elle s’emballe, le lanceur arrête l’arbre de processus de sa commande, `TERM` puis `KILL`. Sa place est libre 30 secondes après la limite, même si quelque chose survit.",
             },
           ],
         },
@@ -203,7 +203,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Code de sortie",
-                  text: "Une fois la commande lancée, son propre code de sortie est ce que reçoit l’appelant. Une file qui ne peut pas l’enregistrer le dit sur stderr.",
+                  text: "Une fois la commande lancée, son propre code de sortie est ce que reçoit l’appelant. Une file qui ne peut pas l’enregistrer le dit sur stderr. Une commande ne se termine jamais par un nombre : elle se termine par un nom de la table de son protocole ou par le statut d’un programme qu’elle a lancé (`PassedThrough`). Le convertisseur de la table (`Exit.run`, `Exit.hook`, `Exit.guard`) fait le nombre, et `cli/end-with.ts` est le seul endroit qui le donne au système. Une erreur qui échappe à une commande se termine comme le `crashed` ou le `told` de sa propre table.",
                 },
                 {
                   term: "Environnement",
@@ -222,7 +222,7 @@ export const architecture: Doc = {
               items: [
                 {
                   term: "Ce qui est gardé",
-                  text: "Une ligne pour chaque travail terminé (réussi, échoué, limite de temps, arrêté), et une pour chaque commande non lancée parce qu’une réussite répondait. Les lignes de plus de 7 jours sont supprimées par l’insertion suivante. `menisk history` les lit.",
+                  text: "Une ligne pour chaque travail terminé (réussi, échoué, limite de temps, emballé, arrêté), et une pour chaque commande non lancée parce qu’une réussite répondait. Les lignes de plus de 7 jours sont supprimées par l’insertion suivante. `menisk history` les lit.",
                 },
                 {
                   term: "Jamais dans le chemin",
@@ -265,7 +265,7 @@ export const architecture: Doc = {
         },
         {
           kind: "text",
-          text: "Tout ce que le programme demande au système est le port `System` de `src/domain/system.ts` : pour chaque pid son parent, son démarrage, son programme et sa mémoire ; pour la machine sa mémoire, ses cœurs physiques et sa pression mémoire ; pour un run, de garder la machine éveillée. `adapters/system.ts` est le seul endroit qui choisit.",
+          text: "Tout ce que le programme demande au système est le port `System` de `src/domain/system.ts` : pour chaque pid son parent, son démarrage, son programme, son dossier de travail et sa mémoire ; pour la machine sa mémoire, ses cœurs physiques et sa pression mémoire ; pour un run, de garder la machine éveillée. `adapters/system.ts` est le seul endroit qui choisit.",
         },
         {
           kind: "details",
@@ -288,7 +288,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Conteneurs",
-                  text: "Le plus petit `memory.max` ou `memory.high` et le plus petit `cpu.max` du cgroup du processus et de chacun au-dessus. Sans cgroup v2 ils sont inconnus : la machine le dit (`NoAnswer`) plutôt que de prendre la mémoire de son hôte pour la sienne.",
+                  text: "Le plus petit `memory.max` ou `memory.high` et le plus petit `cpu.max` du cgroup du processus et de chacun au-dessus. Le plafond que lit la garde contre l’emballement (`ceiling`) ne compte que la RAM et `memory.max`. Sans cgroup v2 ils sont inconnus : la machine le dit (`Unsupported`) plutôt que de prendre la mémoire de son hôte pour la sienne.",
                 },
                 {
                   term: "Pression",
@@ -373,7 +373,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "L’écran vivant",
-                  text: "`menisk status --live` est un écran vivant, demandé et jamais deviné : l’entrée et la sortie sont des terminaux, `TERM` n’est pas `dumb` et `--json` n’est pas donné, sinon il imprime une fois et dit pourquoi sur stderr. Il lit la file avec une connexion en lecture seule chaque seconde (la file garde un journal de retour arrière, pas WAL, donc une lecture tient un verrou partagé quelques millisecondes), n’arrête rien et ne libère aucune place, et `q` ou Ctrl-C rend le terminal et laisse la dernière image. Si son terminal disparaît, il s’arrête. Ce qu’il montre est dessiné par une seule fonction pure de la lecture (`cli/status-threads.ts`), donc la mise en page peut changer sans toucher à la lecture de la file. `menisk status` seul, un tube, `--json` et un agent reçoivent le même texte qu’avant. Pourquoi un travail attend vient d’une seule règle de la file, lue par l’écran et par la ligne d’attente d’un agent.",
+                  text: "`menisk status --live` est un écran vivant, demandé et jamais deviné : l’entrée et la sortie sont des terminaux, `TERM` n’est pas `dumb` et `--json` n’est pas donné, sinon il imprime une fois et dit pourquoi sur stderr. Il lit la file sur une connexion de lecture chaque seconde (la file garde un journal de retour arrière, pas WAL, donc une lecture tient un verrou partagé quelques millisecondes), n’arrête rien et ne libère aucune place, et `q` ou Ctrl-C rend le terminal et laisse la dernière image. Si son terminal disparaît, il s’arrête. Ce qu’il montre est dessiné par une seule fonction pure de la lecture (`cli/status-threads.ts`), donc la mise en page peut changer sans toucher à la lecture de la file. `menisk status` seul, un tube, `--json` et un agent reçoivent le même texte qu’avant. Pourquoi un travail attend vient d’une seule règle de la file, lue par l’écran et par la ligne d’attente d’un agent.",
                 },
                 {
                   term: "L’avis",
@@ -440,7 +440,7 @@ export const architecture: Doc = {
           blocks: [
             {
               kind: "text",
-              text: "Un dossier en lecture seule (le bac à sable d’un agent), ou un fichier qui n’est pas une base ou qui est corrompu, lève `Unsupported` (`src/adapters/database.ts`) : le crochet laisse tout passer, et `menisk run` lance la commande à côté de la file avec une ligne qui dit pourquoi. Une base occupée n’est pas ce cas : on redemande.",
+              text: "Un dossier en lecture seule (le bac à sable d’un agent), ou un fichier qui n’est pas une base ou qui est corrompu, lève `Unsupported` (`src/adapters/connections.ts`) : le crochet laisse tout passer, et `menisk run` lance la commande à côté de la file avec une ligne qui dit pourquoi. Une base occupée n’est pas ce cas : on redemande.",
             },
           ],
         },
@@ -480,6 +480,11 @@ export const architecture: Doc = {
           kind: "callout",
           tone: "note",
           text: "La clé ne contient pas ce que git ignore (dépendances installées, `.env`), ni les variables de l’appelant : c’est pourquoi une réussite ne vit qu’un jour.",
+        },
+        {
+          kind: "callout",
+          tone: "note",
+          text: "Une réussite répond pour les fichiers tels qu’ils sont au moment de répondre : ils sont relus d’abord, après une attente comme à l’arrivée. S’ils ont changé, la tâche arrive de nouveau avec la nouvelle clé. Si la réussite a été retirée entre-temps, elle arrive de nouveau. S’ils ne peuvent pas être connus, elle tourne. À l’arrivée, cela apporte peu (la fenêtre y dure environ une lecture, remplacée par une fenêtre de même taille) et reste pour que chaque réussite réponde par une seule règle. La fenêtre qui reste dure une lecture et l’écriture de sa ligne d’historique. Une tâche qui attend puis tourne ne lit ses fichiers qu’à son arrivée et à sa fin : des fichiers modifiés puis remis entre les deux (un stash, puis un pop) lui donnent une réussite.",
         },
       ],
     },

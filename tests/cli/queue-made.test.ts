@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { leaveHotJournal } from "../adapters/hot-journal.ts";
+import { inAct, simulatedProcess } from "../support.ts";
 import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
 import { writeOldQueue } from "./old-queue.ts";
 import { ask, READERS, updateCheckOn } from "./readers.ts";
@@ -62,8 +63,8 @@ describe("a queue of the oldest schema a current program opens", () => {
 describe("a queue that is there and has run nothing yet", () => {
   test("no command that never makes the queue makes a table in it", async () => {
     mkdirSync(folder(), { recursive: true });
-    const store = new QueueStore(queueFile());
-    store.transaction(() => store.jobs());
+    const store = new QueueStore(queueFile(), simulatedProcess());
+    inAct(store, () => store.jobs());
     store.close();
     const before = tables();
     expect(before).not.toContain("history");

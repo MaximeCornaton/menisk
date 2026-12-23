@@ -56,6 +56,8 @@ const SNAPSHOT_MARGIN = 64 * 1024;
 export const grownSnapshot = (size: number, needed: number): number =>
   Math.max(size, needed) + SNAPSHOT_MARGIN;
 
+/** `STATUS_SUCCESS`: the call of the system did what it was asked. */
+export const STATUS_SUCCESS = 0;
 /** `STATUS_INFO_LENGTH_MISMATCH`: the buffer was too small for the snapshot. */
 export const STATUS_INFO_LENGTH_MISMATCH = 0xc0000004;
 /** An NTSTATUS comes back as a signed 32-bit number: its unsigned form is the one Microsoft writes. */

@@ -5,27 +5,30 @@ import { NoAnswer } from "../adapters/no-answer.ts";
 import { lookAtProcesses, memoryOf, rootOf } from "../adapters/processes.ts";
 import type {
   FinishedStep,
+  QueueReading,
   QueueStore,
   StoredJob,
   StoredRunningJob,
 } from "../adapters/queue-store.ts";
+import type { Act } from "../domain/acts.ts";
 import { lasted, type Reading, type Stamp } from "../domain/awake.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
 import type { Capacity, Hardware } from "../domain/machine.ts";
 import {
+  type Head,
   inLane,
-  inOrder,
   LANES,
   type Lane,
   type Machine,
   type Pressure,
+  placesIn,
   serve,
-  type WaitReason,
 } from "../domain/queue.ts";
 import { MINUTE } from "../domain/rule.ts";
 import type { ProcessLook } from "../domain/system.ts";
 import { freePlaces, placesSeen, settle } from "./end-places.ts";
 import { type QueueState, queueState } from "./queue-state.ts";
+import { blocking } from "./while-busy.ts";
 
 export interface JobStatus {
   pid: number;
@@ -42,6 +45,11 @@ export interface JobStatus {
   estimate: number;
 }
 
+/** A job that waits, at its place in its lane (`placesIn`). */
+export interface WaitingJobStatus extends JobStatus {
+  place: number;
+}
+
 export interface RunningJobStatus extends JobStatus {
   /** Epoch milliseconds of its start. */
   startedAt: number;
@@ -54,7 +62,7 @@ export interface RunningJobStatus extends JobStatus {
 export interface LaneStatus {
   lane: Lane;
   running: RunningJobStatus[];
-  waiting: JobStatus[];
+  waiting: WaitingJobStatus[];
 }
 
 export interface QueueStatus {
@@ -63,12 +71,12 @@ export interface QueueStatus {
   lanes: LaneStatus[];
 }
 
-/** What `status` shows, and for the jobs that wait the reason of the first one `serve` leaves in each lane, by pid. */
+/** What `status` shows, and for the jobs that wait the head `serve` leaves in each lane, by pid. */
 export interface QueueView {
   /** What the machine is made of. */
   hardware: Hardware;
   status: QueueStatus;
-  reasons: ReadonlyMap<number, WaitReason>;
+  heads: ReadonlyMap<number, Head>;
 }
 
 /** A running job as the screen shows it: one that lives, whether admission counts it or not. */
@@ -96,20 +104,22 @@ export interface SeenView extends QueueView {
 export const STEPS = { within: 60 * MINUTE, most: 30 };
 
 /** What runs and what waits, in the order it will be served. */
-export async function queueStatus(store: QueueStore): Promise<QueueStatus> {
-  return (await settledView(store)).status;
+export async function queueStatus(store: QueueStore, act: Act): Promise<QueueStatus> {
+  return (await settledView(store, act)).status;
 }
 
 /** After a sweep: the places that ended are freed and what a `menisk run` left behind is stopped, as `menisk run` does. */
-export async function settledView(store: QueueStore): Promise<QueueView> {
-  const held = await settle(store);
+export async function settledView(store: QueueStore, act: Act): Promise<QueueView> {
+  const held = await settle(store, act);
   const hardware = readHardware();
   const machine = readMachine(hardware);
-  const state = store.transaction(() => {
-    freePlaces(store, held);
-    // The clock is read with the queue: a job another process queues meanwhile is not after "now".
-    return { ...queueState(store, machine.capacity), now: clock.now() };
-  });
+  const state = blocking(act, (attempt) =>
+    store.writeAct(attempt, () => {
+      freePlaces(store, held);
+      // The clock is read with the queue: a job another process queues meanwhile is not after "now".
+      return { ...queueState(store, machine.capacity), now: clock.now() };
+    }),
+  );
   return viewOf(state, machine, hardware, measuredBy());
 }
 
@@ -120,22 +130,28 @@ export async function settledView(store: QueueStore): Promise<QueueView> {
  * counted, until a sweep ends it (the containers nobody watches are read for that). One transaction and one clock
  * for all of it.
  */
-export function seenView(store: QueueStore, members: typeof membersOf = membersOf): SeenView {
+export function seenView(
+  reading: QueueReading,
+  act: Act,
+  members: typeof membersOf = membersOf,
+): SeenView {
   const hardware = readHardware();
   const machine = readMachine(hardware);
-  const state = store.transaction(() => {
-    const now = clock.now();
-    const { ended, alive, stranded } = placesSeen(store, members, now);
-    const all = queueState(store, machine.capacity);
-    return {
-      now,
-      waiting: all.waiting.filter((job) => !ended.has(job.id)),
-      running: all.running.filter((job) => !ended.has(job.id)),
-      uncounted: all.running.filter((job) => ended.has(job.id) && alive.has(job.id)),
-      stranded,
-      finished: store.finishedSteps(now.wall - STEPS.within, STEPS.most),
-    };
-  });
+  const state = blocking(act, (attempt) =>
+    reading.readAct(attempt, () => {
+      const now = clock.now();
+      const { ended, alive, stranded } = placesSeen(reading, members, now);
+      const all = queueState(reading, machine.capacity);
+      return {
+        now,
+        waiting: all.waiting.filter((job) => !ended.has(job.id)),
+        running: all.running.filter((job) => !ended.has(job.id)),
+        uncounted: all.running.filter((job) => ended.has(job.id) && alive.has(job.id)),
+        stranded,
+        finished: reading.finishedSteps(now.wall - STEPS.within, STEPS.most),
+      };
+    }),
+  );
   const { now, finished, stranded } = state;
   // What each job holds is read once, for the lanes and for the list of what lives.
   const measure = measuredBy();
@@ -170,11 +186,19 @@ export function viewOf(
   const lanes = LANES.map((lane) => ({
     lane,
     running: inLane(running, lane).map((job) => runningOf(job, now, used(job))),
-    waiting: inOrder(inLane(waiting, lane)).map((job) => statusOf(job, now, job.cost)),
+    waiting: placesIn(waiting, lane).map(({ job, place }) => ({
+      ...statusOf(job, now, job.cost),
+      place,
+    })),
   }));
-  const { blocked } = serve(waiting, running, { capacity, pressure });
-  const reasons = new Map([...blocked.values()].map(({ job, reason }) => [job.pid, reason]));
-  return { hardware, status: { capacity, pressure, lanes }, reasons };
+  const { standings } = serve(waiting, running, { capacity, pressure });
+  const heads = new Map(
+    waiting.flatMap((job) => {
+      const standing = standings.get(job.id);
+      return standing?.kind === "head" ? [[job.pid, standing] as const] : [];
+    }),
+  );
+  return { hardware, status: { capacity, pressure, lanes }, heads };
 }
 
 /** A running job at `now`, with what it holds. */

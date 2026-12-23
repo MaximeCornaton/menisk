@@ -1,4 +1,5 @@
 import type { Running } from "../domain/container.ts";
+import { PassedThrough } from "../domain/exits.ts";
 import { BYTES_PER_GB } from "../domain/machine.ts";
 import type { Found, Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
@@ -29,7 +30,7 @@ export function lookAtProcesses(): ProcessLook {
 /** Every process that lives, with its program. */
 export function namedProcesses(): NamedProcess[] {
   const look = lookAtProcesses();
-  return look.processes().map((process) => ({ ...process, path: look.pathOf(process.pid) }));
+  return look.processes().map((live) => ({ ...live, path: look.pathOf(live.pid) }));
 }
 
 /** When each of these processes started; one that has ended has no entry. */
@@ -137,7 +138,7 @@ export function runningTree(child: Command, port: StopPort = system): Running {
   const end: System["end"] = (found, how) =>
     found.pid === child.pid ? child.kill(SIGNAL_OF[how]) : port.end(found, how);
   return {
-    exited: child.exited,
+    exited: child.exited.then(PassedThrough.exited),
     measure: () => memoryOf(port.look(), roots()),
     forward: () => {},
     stop: (grace, say) => stopHeld(roots, grace, say, { look: port.look, end }),

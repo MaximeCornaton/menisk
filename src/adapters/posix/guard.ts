@@ -1,6 +1,7 @@
 import { fstatSync } from "node:fs";
 import { type Container, GUARD_GRACE, PROTOCOL } from "../../domain/container.ts";
-import { ENDING_SIGNALS, exitCodeOf, NOT_FOUND_STATUS } from "../../domain/signals.ts";
+import { Exit, type GuardEnding, PassedThrough } from "../../domain/exits.ts";
+import { ENDING_SIGNALS } from "../../domain/signals.ts";
 import { whyNotStarted } from "../not-started.ts";
 import { climb, signalTo } from "../stop.ts";
 import { Channel } from "./channel.ts";
@@ -15,9 +16,6 @@ const CHANNEL = 3;
  */
 export const JOB_OUTPUT = 4;
 export const JOB_ERRORS = 5;
-/** What this process says of a protocol it does not speak. */
-const OTHER_PROTOCOL = 2;
-const WRAPPER_GONE = exitCodeOf("SIGTERM");
 
 /**
  * The process that leads the session of a job, behind `menisk run`. It reads one socket, starts one command
@@ -35,12 +33,17 @@ export async function guard(
   reads: SessionReads,
   protocol: number,
   command: readonly string[],
-): Promise<number> {
-  if (protocol !== PROTOCOL) return OTHER_PROTOCOL;
+): Promise<GuardEnding> {
+  if (protocol !== PROTOCOL) return "otherProtocol";
   for (const signal of ENDING_SIGNALS) process.on(signal, () => {});
   const channel = new Channel(CHANNEL);
   channel.tell("ready\n");
-  if ((await channel.next()) !== "go") return 0;
+  if ((await channel.next()) !== "go") return "notAsked";
+  // The one place a status goes on the socket: the number of an ending is told by its converter.
+  const report = (ending: GuardEnding): GuardEnding => {
+    channel.tell(`status ${Exit.guard.exit(ending).status}\n`);
+    return ending;
+  };
 
   let started: Bun.Subprocess;
   try {
@@ -49,15 +52,16 @@ export async function guard(
     });
   } catch (error) {
     // Said to the wrapper, which prints it as every line an agent reads: this process writes none.
-    channel.tell(`failed ${whyNotStarted(error)}\nstatus ${NOT_FOUND_STATUS}\n`);
-    return NOT_FOUND_STATUS;
+    channel.tell(`failed ${whyNotStarted(error)}\n`);
+    return report("notFound");
   }
   const born = reads.startOf(process.pid);
   const wrapperGone = (async () => {
     while ((await channel.next()) !== undefined);
   })();
 
-  const status = await Promise.race([started.exited, wrapperGone]);
+  const ended = started.exited.then(PassedThrough.exited);
+  const status = await Promise.race([ended, wrapperGone]);
   if (status === undefined) {
     const own: Container = { kind: "session", id: process.pid, born: born ?? "" };
     try {
@@ -66,10 +70,9 @@ export async function guard(
       // The processes cannot be read: the whole group is what is left to end.
       signalTo(-process.pid, "SIGKILL");
     }
-    return WRAPPER_GONE;
+    return "wrapperGone";
   }
-  channel.tell(`status ${status}\n`);
-  return status;
+  return report(status);
 }
 
 /** A descriptor of the job when the wrapper gave one (it had none open otherwise), nothing if not. */

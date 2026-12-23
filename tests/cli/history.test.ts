@@ -6,7 +6,7 @@ import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { forShell, SH } from "../children.ts";
 import { onWindows } from "../platform.ts";
-import { at, jsonAt, jsonObjects } from "../support.ts";
+import { at, inAct, jsonAt, jsonObjects, simulatedProcess } from "../support.ts";
 import { until } from "../until.ts";
 import { TestMachine } from "./machine.ts";
 
@@ -190,8 +190,8 @@ describe("menisk history", () => {
   });
 
   test("on a busy database, says so in a line", async () => {
-    const made = new QueueStore(queueDb());
-    made.transaction(() => made.jobs());
+    const made = new QueueStore(queueDb(), simulatedProcess());
+    inAct(made, () => made.jobs());
     made.close();
     const holder = new Database(queueDb());
     holder.run("begin exclusive");

@@ -5,14 +5,15 @@ import { clock } from "../adapters/clock.ts";
 import { UsageStore } from "../adapters/usage-store.ts";
 import { indexTranscripts } from "../app/index-transcripts.ts";
 import { SPLITS, type Split, type TokenReport, tokenReport } from "../app/token-report.ts";
+import { DAY } from "../domain/day.ts";
 import { totalCost } from "../domain/prices.ts";
 import { positive } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { meniskFile } from "./menisk-file.ts";
+import { processActs, processConnections } from "./process-acts.ts";
 import { b, type Doc, type Report, v } from "./terminal/blocks.ts";
 import { UsageError } from "./usage-error.ts";
 
-const DAY = 86_400_000;
 const SPLIT_NAMES = Object.keys(SPLITS);
 
 export const TOKENS_HELP: HelpEntry = {
@@ -21,7 +22,7 @@ export const TOKENS_HELP: HelpEntry = {
   options: `--days 7  --by ${SPLIT_NAMES.join("|")}  --top 10  --json`,
 };
 
-export function tokens(args: string[]): Report {
+export async function tokens(args: string[]): Promise<Report> {
   const { values } = parseArgs({
     args,
     options: {
@@ -36,10 +37,11 @@ export function tokens(args: string[]): Report {
   const split = values.by;
   if (!isSplit(split)) throw new UsageError(`--by takes ${SPLIT_NAMES.join(", ")}`);
 
-  const store = new UsageStore(meniskFile("usage.db"));
+  const acts = await processActs("usage");
+  const store = new UsageStore(meniskFile("usage.db"), processConnections);
   try {
-    indexTranscripts(join(CLAUDE_CODE.folder(), "projects"), store);
-    const report = tokenReport(store, clock.now().wall - days * DAY, split);
+    indexTranscripts(join(CLAUDE_CODE.folder(), "projects"), store, acts);
+    const report = tokenReport(store, acts, clock.now().wall - days * DAY, split);
     return { doc: tokensDoc(report, { days, split, top }), json: report };
   } finally {
     store.close();

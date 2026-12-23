@@ -1,9 +1,8 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { WRITE_WAIT } from "../../src/adapters/database.ts";
-import { startTimes } from "../../src/adapters/processes.ts";
+import { basename, join } from "node:path";
+import { namedProcesses, startTimes } from "../../src/adapters/processes.ts";
 import { onWindows } from "../platform.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
@@ -37,6 +36,9 @@ async function freed(): Promise<void> {
 const containers = () => machine.rows<{ value: string }>("select value from job_container");
 const guardOf = () => Number(containers()[0]?.value.split(":")[0]);
 const logged = () => machine.logged().map(Number);
+/** The one of these pids that lives and runs `perl`: a pid logged by a shell that has ended may be a stranger's by now. */
+const livePerl = (pids: number[]) =>
+  namedProcesses().find(({ pid, path }) => pids.includes(pid) && basename(path) === "perl")?.pid;
 const DAEMON = `perl -MPOSIX -e 'POSIX::setsid(); open F, ">>$ENV{LOG}"; print F "$$\\n"; close F; sleep 60' >/dev/null 2>&1 </dev/null &`;
 
 // A session led by a guard, and the signals of POSIX: Windows keeps no container yet.
@@ -143,6 +145,11 @@ describe.skipIf(onWindows)("a command in a container", () => {
     expect(code).toBe(3);
     expect(containers()).toEqual([]);
     expect(await running()).toEqual([]);
+    // The daemon is the command's own to leave, and the test's to end: the shell and the daemon each logged a pid.
+    const pids = await until(() => machine.logged().length === 2 && logged());
+    const daemon = livePerl(pids);
+    if (daemon === undefined) throw new Error("the daemon did not outlive its command");
+    process.kill(daemon, "SIGKILL");
   });
 
   test("lets a process that started a session of its own go, and does not hold the place for it", async () => {
@@ -245,15 +252,16 @@ describe.skipIf(onWindows)("a command in a container", () => {
     const db = new Database(join(machine.home, ".menisk", "queue.db"));
     try {
       // Held as a writer of the product holds it: exclusive from the start, so the commit never waits for a reader.
-      db.run(`pragma busy_timeout = ${WRITE_WAIT}`);
       db.run("begin exclusive");
-      await Bun.sleep(JOB_RUNS * MILLISECONDS_PER_SECOND + WRITE_WAIT + PAST_ONE_ATTEMPT);
+      await Bun.sleep(JOB_RUNS * MILLISECONDS_PER_SECOND + PAST_ONE_ATTEMPT);
       db.run("commit");
     } finally {
       db.close();
     }
     expect((await machine.result(holder)).code).toBe(5);
     expect(await running()).toEqual([]);
+    // The end is written once the queue is free again: the history keeps the run, so it was not given up.
+    expect(machine.rows<{ outcome: string }>("select outcome from history")).toHaveLength(1);
   });
 
   test.skipIf(!HAS_TERMINAL_TOOL)("opens a terminal without taking it, on any system", async () => {

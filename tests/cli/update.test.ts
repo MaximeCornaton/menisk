@@ -160,7 +160,7 @@ describe.skipIf(onWindows)("menisk update", () => {
   test("a download that fails leaves the installed program untouched, and the exit code says it", async () => {
     rmSync(join(release, `menisk-${RELEASE_SUFFIX}`));
     const { errors, code } = await update();
-    expect(code).toBe(1);
+    expect(code).toBe(2);
     expect(errors).toContain("menisk install: could not download file://");
     expect(errors).toContain("the installer stopped");
     untouched();
@@ -170,7 +170,7 @@ describe.skipIf(onWindows)("menisk update", () => {
   test("a program that is not the one published is not installed: the checksum stays the installer's", async () => {
     for (const asset of ASSETS) writeFileSync(join(release, `menisk-${asset}`), program("6.6.6"));
     const { errors, code } = await update();
-    expect(code).toBe(1);
+    expect(code).toBe(2);
     expect(errors).toContain("is not the one published: nothing was installed");
     untouched();
   });
@@ -201,7 +201,7 @@ describe.skipIf(onWindows)("menisk update", () => {
     const { output, errors, code } = await updateWith(elsewhere, {
       MENISK_BASE_URL: `file://${release}`,
     });
-    expect([output, code]).toEqual(["", 1]);
+    expect([output, code]).toEqual(["", 2]);
     expect(errors).toContain("is not the one the installer manages");
     untouched();
   });

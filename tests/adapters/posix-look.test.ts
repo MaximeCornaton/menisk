@@ -13,6 +13,7 @@ const reads = (parents: Record<number, number | undefined>) => {
       parentOf: (pid: number) => parents[pid],
       startOf: (pid: number) => `start ${pid}`,
       pathOf: (pid: number) => `program ${pid}`,
+      cwdOf: (pid: number) => `folder ${pid}`,
       memoryOf: (pid: number) => pid * 10,
     },
   };
@@ -36,7 +37,12 @@ test("the machine is listed once for a look, however many times the look is aske
   expect(lists()).toBe(2);
 });
 
-test("the start, the program and the memory are read of the system when they are asked", () => {
+test("the start, the program, the folder and the memory are read of the system when they are asked", () => {
   const look = posixLook(reads({ 7: 1 }).reads);
-  expect([look.startOf(7), look.pathOf(7), look.memoryOf(7)]).toEqual(["start 7", "program 7", 70]);
+  expect([look.startOf(7), look.pathOf(7), look.cwdOf(7), look.memoryOf(7)]).toEqual([
+    "start 7",
+    "program 7",
+    "folder 7",
+    70,
+  ]);
 });

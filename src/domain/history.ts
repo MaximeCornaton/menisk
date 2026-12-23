@@ -1,13 +1,32 @@
 import { duration, isMeasured, type Span } from "./awake.ts";
+import { DAY } from "./day.ts";
+import type { End } from "./end.ts";
+import { succeeded } from "./exit-codes.ts";
 import { LANES, type Lane } from "./queue.ts";
 
 /** Milliseconds a finished job is remembered: enough to compare the days of a week. */
-export const HISTORY_LIFE = 7 * 24 * 3_600_000;
+export const HISTORY_LIFE = 7 * DAY;
 /** The runs of a command that tell its usual time. */
 export const USUAL_RUNS = 10;
 
 /** `kept` is a command not run because a pass answered it. */
-export type Outcome = "passed" | "failed" | "time limit" | "stopped" | "kept";
+export type Outcome = "passed" | "failed" | "time limit" | "stopped" | "runaway" | "kept";
+
+/**
+ * Whether a run of this outcome shows what its command needs: the estimate learns from it and the peak figures
+ * count it. A run that was stopped or ran away shows a peak that is not a need (the guard's own threshold sets it).
+ */
+const SHOWS_NEED: Record<Outcome, boolean> = {
+  passed: true,
+  failed: true,
+  "time limit": true,
+  stopped: false,
+  runaway: false,
+  kept: false,
+};
+
+/** A job that ended by itself, or at its limit, shows what it needs. */
+export const teaches = (result: End) => SHOWS_NEED[outcomeOf(result)];
 
 export interface Finished {
   class: string;
@@ -35,15 +54,16 @@ export const countsSleep = (job: Finished) =>
 /** A peak of 0 is a command that ended before its first measure: it has shown nothing. */
 export const measured = (peak: number) => (peak > 0 ? peak : null);
 
-export function outcomeOf(
-  result:
-    | { end: "exited"; exitCode: number }
-    | { end: "too long" }
-    | { end: "stopped" }
-    | { end: "unwatched" },
-): Outcome {
-  if (result.end === "exited") return result.exitCode === 0 ? "passed" : "failed";
-  return result.end === "too long" ? "time limit" : "stopped";
+const ENDED_AS: Record<Exclude<End["end"], "exited">, Outcome> = {
+  "too long": "time limit",
+  stopped: "stopped",
+  unwatched: "stopped",
+  runaway: "runaway",
+};
+
+export function outcomeOf(result: End): Outcome {
+  if (result.end === "exited") return succeeded(result.status.status) ? "passed" : "failed";
+  return ENDED_AS[result.end];
 }
 
 /** The facts of one lane or one class. */
@@ -87,7 +107,7 @@ export function summarize(finished: readonly Finished[]): Day {
 function digest(finished: readonly Finished[]): Digest {
   const ended = finished.filter((job) => job.outcome !== "kept");
   const kept = finished.filter((job) => job.outcome === "kept");
-  const measured = ended.filter((job) => job.outcome !== "stopped" && job.peak !== null);
+  const measured = ended.filter((job) => SHOWS_NEED[job.outcome] && job.peak !== null);
   const peaks = measured.map((job) => job.peak ?? 0);
   const waits = (jobs: readonly Finished[]) => jobs.map((job) => duration(job.waited));
   const runs = (jobs: readonly Finished[]) => jobs.map((job) => (job.ran ? duration(job.ran) : 0));

@@ -10,7 +10,12 @@ export function hardware(): Hardware {
   const { records, used } = coreRecords();
   const cores = coresOf(records, used);
   if (cores === 0) throw new NoAnswer("Windows does not tell its cores");
-  return { memory: machineOf(performance()).memory / BYTES_PER_GB, cores };
+  return { memory: ram(), cores };
+}
+
+/** The physical memory in GB. */
+export function ram(): number {
+  return machineOf(performance()).memory / BYTES_PER_GB;
 }
 
 /** The worst of the room in physical memory and the room in commit: either one full kills or refuses. */

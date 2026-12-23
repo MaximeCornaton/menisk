@@ -1,30 +1,33 @@
 import { clock } from "../adapters/clock.ts";
 import { jobContainers, startInContainer } from "../adapters/containers.ts";
-import { contentOf } from "../adapters/git.ts";
+import { readCeiling, readPressure } from "../adapters/machine.ts";
 import { Busy, Unsupported } from "../adapters/no-answer.ts";
 import { NotStarted } from "../adapters/not-started.ts";
 import { identityOf, keepAwake, launch, runningTree, thisProcess } from "../adapters/processes.ts";
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
+import type { Attempt } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import { type Contained, type Containers, NoContainer, type Running } from "../domain/container.ts";
-import { PATIENCE } from "../domain/end-of-place.ts";
-import { measured, outcomeOf } from "../domain/history.ts";
+import { succeeded } from "../domain/exit-codes.ts";
+import type { RunEnding } from "../domain/exits.ts";
+import { measured, outcomeOf, teaches } from "../domain/history.ts";
+import { type MemoryWatch, memoryWatch } from "../domain/memory-watch.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
-import { isRefused, type Rule } from "../domain/rule.ts";
-import { exitCodeOf, NOT_FOUND_STATUS } from "../domain/signals.ts";
+import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
+import { type Content, type ContentReader, contentReader } from "./content-reader.ts";
 import { knownCommand } from "./known-command.ts";
-import { remember } from "./remember.ts";
-import { type Supervised, supervise } from "./supervise.ts";
-import { type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
+import { rememberIn } from "./remember.ts";
+import { type Supervised, type Supervision, supervise } from "./supervise.ts";
+import {
+  type Arrival,
+  enterQueue,
+  type Identity,
+  type Turn,
+  type Waiting,
+  waitForTurn,
+} from "./wait-for-turn.ts";
 import { whileBusy } from "./while-busy.ts";
-
-/** The exit codes a shell gives for a refused command, a time limit and a stop. */
-const REFUSED = 2;
-const TOO_LONG = 124;
-const STOPPED = exitCodeOf("SIGTERM");
-/** A command that nobody saw end: a failure, which says why. */
-const LOST = 1;
 
 type Started = Extract<Turn, { outcome: "started" }>;
 
@@ -45,70 +48,76 @@ export interface JobRequest {
 
 export interface Queue extends Waiting {
   rules: readonly Rule[];
-  /** A time limit, in the units of whoever reads it. */
-  minutes: (minutes: number) => string;
+  /** The figures of a line, in the units of whoever reads it. */
+  units: {
+    minutes: (minutes: number) => string;
+    size: (gb: number) => string;
+  };
 }
 
-/** The status of a run that did not start its command because the queue stayed busy. */
-const NOT_ALLOWED_STATUS = 1;
-
-/** Runs a command when the machine has room for it, and gives its exit code. */
-export async function runJob(request: JobRequest, queue: Queue): Promise<number> {
+/** Runs a command when the machine has room for it, and gives how it ended. */
+export async function runJob(request: JobRequest, queue: Queue): Promise<RunEnding> {
   const { command, env } = request;
-  const { store, stopped, say } = queue;
+  const { stopped, say } = queue;
   const { rule, task, checks } = await knownCommand(command, request.folder, queue.rules);
   if (isRefused(rule, request.allowRefused)) {
     say(`refused, ${rule.why}`);
-    return REFUSED;
+    return "forThePerson";
   }
 
-  const readContent = async () => (checks === undefined ? undefined : contentOf(task, checks));
-  const content = await readContent();
+  const readContent = contentReader(task, checks);
   const line = command.join(" ");
-  const queued = clock.now();
-  // Said once for this run: a clock that cannot be read is kept so for the life of the process, which cannot know
-  // whether another run said it. The times and the sweeps then count the sleep, as before. The limit of this run falls
-  // back to the timer of the process, which counts the sleep on Linux and not on macOS, so the line does not claim it.
-  if (clock.unread)
-    say(`${clock.unread}, so the times and the sweeps count the sleep of the machine`);
-  const job = {
+  const identity: Identity = {
     ...thisProcess(),
     session: request.session,
     class: rule.class,
     task,
     line,
     folder: request.folder,
-    content: content?.key ?? null,
     priority: request.priority,
     defaultCost: rule.cost,
     givenCost: request.cost ?? null,
     timeout: request.timeout ?? rule.timeout,
-    queuedAt: queued.wall,
-    queuedAwake: queued.awake,
   };
-  const parent = env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined;
+  const arrival = await enterQueue({
+    identity,
+    parent: env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined,
+    fresh: request.fresh,
+    readContent,
+  });
+  const { job, parent } = arrival;
+  // Said once for this run: a clock that cannot be read is kept so for the life of the process, which cannot know
+  // whether another run said it. The times and the sweeps then count the sleep, as before. The limit of this run falls
+  // back to the timer of the process, which counts the sleep on Linux and not on macOS, so the line does not claim it.
+  if (clock.unread)
+    say(`${clock.unread}, so the times and the sweeps count the sleep of the machine`);
   // Held from the arrival to the end of this run: its wait and its run, and nothing else.
   keepAwake(process.pid);
   let turn: Turn;
   try {
-    turn = await waitForTurn({ job, parent, fresh: request.fresh }, queue);
+    turn = await waitForTurn(arrival, queue);
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error;
     // No queue is possible here: in doubt, the work goes on.
     say(`${error.message}, so the command runs beside the queue`);
     try {
-      const result = await supervise(runningTree(launch(command, env)), job.timeout, stopped);
-      return statusOf(result, queue, job.timeout, line);
+      const result = await supervise(runningTree(launch(command, env)), {
+        limit: job.timeout,
+        stopped,
+      });
+      return exitOf(result, queue, job.timeout, line);
     } catch (error) {
       return notStarted(error, say);
     }
   }
-  if (turn.outcome === "stopped") return STOPPED;
+  if (turn.outcome === "stopped") return "stopped";
   if (turn.outcome === "passed") {
-    say(`already passed on this content (${content?.name}), not run again (--fresh runs it)`);
-    return 0;
+    say(`already passed on this content (${turn.content.name}), not run again (--fresh runs it)`);
+    return "passed";
   }
   const id = turn.outcome === "started" ? turn.id : undefined;
+  // What the turn is about: the files it arrived with, or that it read again before a pass answered.
+  const { content } = turn;
 
   const environment = {
     ...limitedEnvironment(env, turn.capacity),
@@ -117,54 +126,104 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const argv = limitedCommand(command, turn.capacity);
   const placed =
     turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
-  const running = await begin(argv, environment, placed, queue);
-  if (typeof running === "number") return running;
-  const result = await supervise(running, job.timeout, stopped, PATIENCE, say);
-  const told = running.said?.();
-  if (told) say(told);
-  const ended = clock.now();
-  const peak = measured(result.peak);
-  await record(say, async () => {
-    const passed = hasPassed(result);
-    // Files changed during the wait or the run: the pass says nothing of what was asked.
-    const proven = passed && content && (await readContent())?.key === content.key;
-    await whileBusy(() =>
-      store.transaction(() => {
-        if (id !== undefined) store.remove(id);
-        // Stopped on request, or lost from sight, a job has not shown what it needs.
-        if (teaches(result) && peak !== null) store.saveRun(task, { peak, passed });
-        if (proven) store.savePass(content.key, clock.now().wall);
-        if (content && hasFailed(result)) store.forgetPass(content.key);
-      }),
-    );
+  // The ceiling is read here, when the watch is made, before the command starts.
+  const watch = memoryWatch({ ceiling: readCeiling, pressure: readPressure });
+  const result = await follow(argv, environment, placed, queue, {
+    limit: job.timeout,
+    stopped,
+    say,
+    watch,
   });
-  if (turn.outcome === "started") {
-    remember(store, remembered(job, turn, result, ended), say);
-  }
-  return statusOf(result, queue, job.timeout, line);
+  if (typeof result === "string") return result;
+  const ended = clock.now();
+  await endRun(queue, {
+    id,
+    task,
+    result,
+    content,
+    readContent,
+    history: turn.outcome === "started" ? remembered(job, turn, result, ended) : undefined,
+  });
+  return exitOf(result, queue, job.timeout, line);
+}
+
+/** What the end of a run is told of it. */
+export interface EndedRun extends Omit<Settled, "pass"> {
+  /** The files the run arrived with, or read again before a pass answered; none when a pass is not kept. */
+  content: Content | undefined;
+  readContent: ContentReader;
+  /** The history of the run; none for a job inside another, which holds no place. */
+  history: Remembered | undefined;
+}
+
+/**
+ * The end of a run, the one entry point of the act `end`: the two writes (the place given back with what the run
+ * showed, then its history) are one act, so that its budget is theirs together and the history never waits for
+ * longer than what the run itself left of it. The command has run: whatever the queue does, its result is the one
+ * the caller gets.
+ */
+export async function endRun(
+  { store, say, acts }: Pick<Queue, "store" | "say" | "acts">,
+  { id, task, result, content, readContent, history }: EndedRun,
+): Promise<void> {
+  await acts.run("end", async (act) => {
+    await record(say, async () => {
+      // Files changed during the wait or the run: the pass says nothing of what was asked.
+      const proven =
+        hasPassed(result) && content !== undefined && (await readContent())?.key === content.key;
+      const pass = content && { key: content.key, proven };
+      await whileBusy(act, (attempt) => settleRun(store, attempt, { id, task, result, pass }));
+    });
+    if (history !== undefined) await rememberIn(act, store, history, say);
+  });
 }
 
 /**
  * The one place that tells a command the system could not start (a program that is missing): the line of the
  * system, and the status a shell gives it. Anything else that went wrong is not this.
  */
-function notStarted(error: unknown, say: Queue["say"]): number {
+function notStarted(error: unknown, say: Queue["say"]): "notFound" {
   if (!(error instanceof NotStarted)) throw error;
   say(error.message);
-  return NOT_FOUND_STATUS;
+  return "notFound";
 }
+
+/** How a run ends when its command was not started: the queue stayed busy, or the system could not start it. */
+type NotRun = "catchAll" | "notFound";
 
 /** A job that has its own place: the one inside another is not placed, and holds nothing. */
 interface Placed {
   id: number;
   startedAt: number;
   /** Its identity is the `menisk run` that waits for it. */
-  job: NewJob;
+  job: Arrival["job"];
 }
 
 /**
- * Starts the command, once the queue knows what holds its place; gives the status to exit with when it was not
- * allowed to run or could not be started, and said why. The sequence is the same everywhere: start, the rows, release. Only a job with its own
+ * Starts the command and follows it to its end; how the run ends when it was not started, said why. The command
+ * it starts is never started without a watch, said unguarded when its ceiling is unknown, before it starts. The
+ * command beside the queue (no queue is possible) keeps only its peak, by design.
+ */
+async function follow(
+  argv: string[],
+  env: Environment,
+  placed: Placed | undefined,
+  queue: Queue,
+  supervision: Supervision & { watch: MemoryWatch },
+): Promise<Supervised | NotRun> {
+  if (!supervision.watch.guarded)
+    queue.say("the memory at which the machine kills could not be read: this run is not guarded");
+  const running = await begin(argv, env, placed, queue);
+  if (typeof running === "string") return running;
+  const result = await supervise(running, supervision);
+  const told = running.said?.();
+  if (told) queue.say(told);
+  return result;
+}
+
+/**
+ * Starts the command, once the queue knows what holds its place; gives how the run ends when it was not allowed to
+ * run or could not be started, and said why. The sequence is the same everywhere: start, the rows, release. Only a job with its own
  * place and no terminal gets a container: with one, the terminal reaches the command as it always did; and
  * a job inside another stays a member of its parent's container.
  */
@@ -172,15 +231,16 @@ async function begin(
   argv: string[],
   env: Environment,
   placed: Placed | undefined,
-  { store, say }: Queue,
-): Promise<Running | number> {
+  queue: Queue,
+): Promise<Running | NotRun> {
+  const { store, say, acts } = queue;
   const holder = placed ? jobContainers.forNewJob() : undefined;
   const started = holder ? await inContainer(holder, argv, env, say) : undefined;
   if (started && placed) {
-    if (!(await hold(store, placed, started, say))) {
+    if (!(await hold(queue, placed, started))) {
       started.abort();
       say("the queue stayed busy for a minute: the command was not started");
-      return NOT_ALLOWED_STATUS;
+      return "catchAll";
     }
     started.release();
     return started;
@@ -189,13 +249,26 @@ async function begin(
   try {
     child = launch(argv, env);
   } catch (error) {
-    if (placed) await whileBusy(() => store.transaction(() => store.remove(placed.id)));
-    return notStarted(error, say);
+    const ending = notStarted(error, say);
+    if (placed) {
+      await record(say, () =>
+        acts.run("track", (act) =>
+          whileBusy(act, (attempt) => store.writeAct(attempt, () => store.remove(placed.id))),
+        ),
+      );
+    }
+    return ending;
   }
   // Before anything else: killed in between, this process would leave a command without a place.
-  await record(say, () => {
+  await record(say, async () => {
     const identity = identityOf(child.pid);
-    if (placed && identity) store.transaction(() => store.holdFor(placed.id, identity));
+    if (placed && identity) {
+      await acts.run("track", (act) =>
+        whileBusy(act, (attempt) =>
+          store.writeAct(attempt, () => store.holdFor(placed.id, identity)),
+        ),
+      );
+    }
   });
   return runningTree(child);
 }
@@ -221,23 +294,24 @@ async function inContainer(
  * start untracked. Any other failure is a queue that cannot be used: the command goes on beside it.
  */
 async function hold(
-  store: QueueStore,
+  { store, say, acts }: Queue,
   { id, startedAt, job }: Placed,
   started: Contained,
-  say: Queue["say"],
 ): Promise<boolean> {
   const wrapper = { pid: job.pid, born: job.born };
   try {
-    await whileBusy(() =>
-      store.transaction(() => {
-        store.holdFor(id, started.command);
-        store.holdContainer(id, {
-          container: started.container,
-          wrapper,
-          command: started.command,
-          startedAt,
-        });
-      }),
+    await acts.run("start", (act) =>
+      whileBusy(act, (attempt) =>
+        store.writeAct(attempt, () => {
+          store.holdFor(id, started.command);
+          store.holdContainer(id, {
+            container: started.container,
+            wrapper,
+            command: started.command,
+            startedAt,
+          });
+        }),
+      ),
     );
   } catch (error) {
     if (error instanceof Busy) return false;
@@ -246,16 +320,31 @@ async function hold(
   return true;
 }
 
-function statusOf(result: Supervised, queue: Queue, minutes: number, line: string): number {
-  const { say } = queue;
-  if (result.end === "exited") return result.exitCode;
-  if (result.end === "stopped") return STOPPED;
-  if (result.end === "unwatched") {
-    say(`the guard of its container ended without a report, so the command was stopped: ${line}`);
-    return LOST;
+/** What the caller is told of a command that ended, and how it ends. Every end has its line or its silence. */
+export function exitOf(
+  result: Supervised,
+  queue: Pick<Queue, "say" | "units">,
+  minutes: number,
+  line: string,
+): RunEnding {
+  const { say, units } = queue;
+  switch (result.end) {
+    case "exited":
+      return result.status;
+    case "stopped":
+      return "stopped";
+    case "unwatched":
+      say(`the guard of its container ended without a report, so the command was stopped: ${line}`);
+      return "catchAll";
+    case "too long":
+      say(`stopped after ${units.minutes(minutes)} (--timeout allows more): ${line}`);
+      return "tooLong";
+    case "runaway":
+      say(
+        `stopped after ${units.minutes(result.span / MINUTE)} above ${units.size(result.threshold)} with the memory under pressure (peak ${units.size(result.peak)}): it leaks or loops, run it again once that is fixed: ${line}`,
+      );
+      return "runaway";
   }
-  say(`stopped after ${queue.minutes(minutes)} (--timeout allows more): ${line}`);
-  return TOO_LONG;
 }
 
 export function remembered(
@@ -274,6 +363,7 @@ export function remembered(
     ran: spanBetween(turn.started, ended),
     peak: measured(result.peak),
     estimate: turn.cost,
+    strain: result.strain,
   };
 }
 
@@ -286,7 +376,35 @@ async function record(say: Queue["say"], work: () => void | Promise<void>): Prom
   }
 }
 
-/** A job that ended by itself, or at its limit, shows what it needs. */
-const teaches = (result: Supervised) => result.end === "exited" || result.end === "too long";
-const hasPassed = (result: Supervised) => result.end === "exited" && result.exitCode === 0;
-const hasFailed = (result: Supervised) => result.end === "exited" && result.exitCode !== 0;
+const hasPassed = (result: Supervised) =>
+  result.end === "exited" && succeeded(result.status.status);
+const hasFailed = (result: Supervised) =>
+  result.end === "exited" && !succeeded(result.status.status);
+
+/** What a finished run leaves in the queue. */
+interface Settled {
+  /** The place it held, none for a job inside another. */
+  id: number | undefined;
+  task: string;
+  result: Supervised;
+  /** What a pass of it would prove, undefined when a pass is not kept; `proven` when it passed on the files of its turn (the ones it arrived with, or read again before a pass answered). */
+  pass: { key: string; proven: boolean } | undefined;
+}
+
+/**
+ * In one transaction, the place is given back and what the run showed is kept: what it needs (only a run that shows
+ * it, `teaches`: a runaway or a stop does not), and the pass of its content.
+ */
+export function settleRun(
+  store: QueueStore,
+  attempt: Attempt,
+  { id, task, result, pass }: Settled,
+): void {
+  const peak = measured(result.peak);
+  store.writeAct(attempt, () => {
+    if (id !== undefined) store.remove(id);
+    if (teaches(result) && peak !== null) store.saveRun(task, { peak, passed: hasPassed(result) });
+    if (pass?.proven) store.savePass(pass.key, clock.now().wall);
+    if (pass && hasFailed(result)) store.forgetPass(pass.key);
+  });
+}

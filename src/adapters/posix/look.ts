@@ -8,6 +8,7 @@ export interface ProcessReads {
   parentOf(pid: number): number | undefined;
   startOf(pid: number): string | undefined;
   pathOf(pid: number): string;
+  cwdOf(pid: number): string | undefined;
   memoryOf(pid: number): number;
 }
 
@@ -27,6 +28,7 @@ export function posixLook(reads: ProcessReads): ProcessLook {
     },
     startOf: reads.startOf,
     pathOf: reads.pathOf,
+    cwdOf: reads.cwdOf,
     memoryOf: reads.memoryOf,
   };
 }

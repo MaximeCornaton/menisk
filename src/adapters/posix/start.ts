@@ -7,6 +7,7 @@ import {
   type Running,
   sessionLedBy,
 } from "../../domain/container.ts";
+import { PassedThrough } from "../../domain/exits.ts";
 import { BYTES_PER_GB } from "../../domain/machine.ts";
 import { Roster } from "../../domain/processes.ts";
 import type { Environment } from "../../domain/workers.ts";
@@ -160,12 +161,12 @@ export async function startInSession(
 /** What the guard said before its end of the socket closed: its status if it reported one, and why a command did not start. */
 function reportOf(channel: Channel) {
   let said: string | undefined;
-  const done = (async (): Promise<{ status: number | undefined }> => {
+  const done = (async (): Promise<{ status: PassedThrough | undefined }> => {
     for (let line = await channel.next(); line !== undefined; line = await channel.next()) {
       const failed = /^failed (.*)$/.exec(line)?.[1];
       if (failed !== undefined) said = failed;
       const status = /^status (\d+)$/.exec(line)?.[1];
-      if (status !== undefined) return { status: Number(status) };
+      if (status !== undefined) return { status: PassedThrough.exited(Number(status)) };
     }
     return { status: undefined };
   })();

@@ -10,7 +10,7 @@ const withTerminal = (terminal: boolean): Containers => ({
   members: () => [],
   memory: () => 0,
   stop: () => {},
-  guard: () => Promise.resolve(0),
+  guard: () => Promise.resolve("notAsked"),
 });
 
 describe("the containers of a job", () => {

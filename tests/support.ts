@@ -12,11 +12,25 @@ import { tmpdir } from "node:os";
 import { dirname, join, posix, relative, sep } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
+import { Connections } from "../src/adapters/connections.ts";
+import { type QueueReading, QueueStore } from "../src/adapters/queue-store.ts";
+import type { UsageStore } from "../src/adapters/usage-store.ts";
+import { blocking } from "../src/app/while-busy.ts";
+import {
+  ACT_WAITS,
+  type ActClock,
+  type ActName,
+  Acts,
+  type ActTable,
+  type Attempt,
+} from "../src/domain/acts.ts";
 import type { Reading, Span } from "../src/domain/awake.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
+import type { Strain } from "../src/domain/memory-watch.ts";
 import { present } from "../src/domain/present.ts";
 import { MINUTE } from "../src/domain/rule.ts";
+import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
 
 /** The pid and start of a `menisk run` that is gone: no process has them. */
 export const GONE_RUN = { pid: 2_147_483_000, born: "not any process" };
@@ -226,6 +240,33 @@ export function messageOf(plugin: string): string {
   return present(PLUGIN_MESSAGE.exec(source)?.[1], `the message of ${plugin}`);
 }
 
+export const FLAGGED = "flagged";
+export const FINE = "fine";
+/** Sources to lint by their path in the copy: each with whether the rule under test must flag it, and its text. */
+export type Fixtures = Record<string, [string, string]>;
+
+/** The fixtures that the plugin flags, by its own message. */
+export function flaggedBy(plugin: string, fixtures: Fixtures): string[] {
+  const message = messageOf(plugin);
+  const sources = Object.fromEntries(
+    Object.entries(fixtures).map(([name, [, source]]) => [name, source]),
+  );
+  return [
+    ...new Set(
+      lintInCopy(sources)
+        .filter((diagnostic) => diagnostic.message === message)
+        .map(({ file }) => file),
+    ),
+  ].sort();
+}
+
+/** The names of the fixtures that are of one kind, sorted. */
+export const namedAs = (fixtures: Fixtures, kind: string) =>
+  Object.entries(fixtures)
+    .filter(([, [is]]) => is === kind)
+    .map(([name]) => name)
+    .sort();
+
 /** The rules of a stylesheet, each with the at-rules it stands in (comments left out). */
 export function rulesOf(
   css: string,
@@ -250,5 +291,88 @@ export function rulesOf(
   return rules;
 }
 
-/** The waits for a busy writer that tests time, each in its own case. */
-export const TIMED_WAITS = [300, 700];
+/**
+ * The `Acts` of a test, built the way the program's are (`src/cli/process-acts.ts`) with the table of the program and
+ * the real clock, unless the test gives its own: a short table goes to every store and every executor of the test,
+ * so a wait is written in one place at runtime too. A test never shares one with another. It records nothing, unless
+ * the test gives its own record.
+ */
+export function testActs({
+  table = ACT_WAITS,
+  clock: at = clock,
+  record = NO_RECORD,
+}: {
+  table?: ActTable;
+  clock?: ActClock;
+  record?: WaitRecord;
+} = {}): Acts<ActName> {
+  return new Acts({ table, clock: at, record });
+}
+
+/**
+ * One process that opens the queue, for a test: its own `Connections`, the one registry a process has. Two registries
+ * may contend with each other, as two processes do, and a test never builds one beside a holder that is another
+ * process (a child it spawned): a second connection that met a busy lock breaks the first on the system SQLite of
+ * macOS. Nothing but this makes a `Connections` in the tests (`architecture.test.ts` holds it).
+ */
+export function simulatedProcess(
+  options?: ConstructorParameters<typeof Connections>[0],
+): Connections {
+  return new Connections(options);
+}
+
+/** The attempt of a blocking act of the program's table, for a test that calls a connection on its own. */
+export function attemptOf(name: ActName = "runPoll"): Attempt {
+  return testActs().run(name, (act) => act.attempt());
+}
+
+/** The one blocking act of a test: an act of the program's table, run by the executor of the program. */
+function inBlockingAct<T>(name: ActName, run: (attempt: Attempt) => T): T {
+  return testActs().run(name, (act) => blocking(act, run));
+}
+
+/**
+ * Runs `work` as one act of a store, with the budget of a poll of the program: for a test that reads or writes a store
+ * outside the acts of the program, where every method of a store needs one.
+ */
+export function inAct<T>(
+  store: { writeAct<R>(attempt: Attempt, work: () => R): R },
+  work: () => T,
+): T {
+  return inBlockingAct("runPoll", (attempt) => store.writeAct(attempt, work));
+}
+
+/**
+ * A store that is also looked at as a reading: for a test that writes a queue and shows it, where a queue in memory has
+ * no file to open twice (a process opens one connection to a file, so a reader beside the writer cannot be).
+ */
+export class SeenStore extends QueueStore implements QueueReading {
+  readAct<T>(attempt: Attempt, work: () => T): T {
+    return this.writeAct(attempt, work);
+  }
+}
+
+/** The same, for a reading of the queue. */
+export function inReadAct<T>(reading: QueueReading, work: () => T): T {
+  return inBlockingAct("history", (attempt) => reading.readAct(attempt, work));
+}
+
+/** The same, for the index of usage. */
+export function inUsageAct<T>(store: UsageStore, work: () => T): T {
+  return inBlockingAct("usage", (attempt) => store.act(attempt, work));
+}
+
+/** What the memory of a command shows when it never went above the memory of the machine. */
+export const NO_STRAIN: Strain = { above: 0, pressureAtPeak: undefined };
+
+/**
+ * Jobs of one lane as `viewOf` hands them over: the places of a fixture, from 1, in the order given. It assumes a
+ * fixture of one lane, already in the order the lane serves it; `placesIn` is the rule, tested on its own.
+ */
+export const placed = <J extends object>(jobs: readonly J[]): (J & { place: number })[] =>
+  jobs.map((job, at) => ({ ...job, place: at + 1 }));
+
+/** An error as SQLite raises it: its message and its code, which is all that `failureOf` reads. */
+export function sqliteError(code: string): Error {
+  return Object.assign(new Error("failed"), { code });
+}

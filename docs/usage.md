@@ -32,7 +32,7 @@ Four things, and nothing else:
 
 - **One program:** `~/.local/bin/menisk`, a single file.
 - **One line per coding agent:** a hook that runs before each shell command. It is added to the settings the agent already has.
-- **One data folder:** `~/.menisk/` holds the queue, the history, an index of your token usage and your rules. It is created when first used.
+- **One data folder:** `~/.menisk/` holds the queue, the history, an index of your token usage, your rules, and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used.
 - **Nothing in your repositories.**
 
 There is no daemon. No file of yours is replaced. The only network calls are the download of the install and the two of [Updating](#updating-and-removing). Git is used only when it is there.
@@ -96,6 +96,18 @@ When you need to, `menisk run` takes these options:
 | `--allow-refused` | Runs a command that one of your rules refuses with `unless-allowed`. |
 | `--fresh`         | Runs a check again, even when it has passed on the same files.       |
 
+The exit code of `menisk run` is the one of its command. When Menisk ends the command or does not run it, it is the one a shell gives:
+
+| Code | Why                                                                                                                                                                                                                                                       |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | It passed, or a pass on the same files answered it.                                                                                                                                                                                                       |
+| 1    | Nobody saw it end, it was not started because the queue stayed busy (it was stopped), or Menisk crashed.                                                                                                                                                  |
+| 2    | Refused by a rule of yours or a general one, an error in its arguments or in `rules.json`, or a machine or a database that did not answer.                                                                                                                |
+| 124  | Its time limit passed.                                                                                                                                                                                                                                    |
+| 127  | The system could not start it: a program that is missing, said in one line.                                                                                                                                                                               |
+| 137  | It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr. A run beside the queue is not guarded either, and its line on stderr says it runs beside the queue. |
+| 143  | Menisk was asked to stop (a signal to `menisk run`).                                                                                                                                                                                                      |
+
 ### See what runs
 
 `menisk status --live` opens a live screen. It reads the queue again every second, by session: for each one, what it did lately (done), what runs for it (now) and what waits for it (next). `menisk status` alone prints once, the lanes, and ends.
@@ -117,7 +129,7 @@ When you need to, `menisk run` takes these options:
              ✗ bun test 1s      ● lint 9s
              ✓ tests 14s        ● tests 1s
 
-    mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, when one of the 3 ends
+    mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, 3 jobs already run at once in this lane
                                                    ○ tests x2 3rd, 4th
 
     blog     ✓ check 3m 41s                        ! waits for you 4m 00s
@@ -126,12 +138,12 @@ Press `q` or Ctrl-C to leave. The last picture stays in your terminal, written o
 
 - The bar is the memory the large jobs may take, counted as the queue counts it: the share each running large job holds, what is free, a gap, then the share of the small jobs. Under it a key in columns gives, for each part, `reserved` (that share) and `in use` (what its processes hold now, a second fact that never decides what is free). The swatch of a line is the glyph of its part in the bar, so the link reads without colour. When the window is short, the key lists the first jobs and says `+N more`.
 - A step is a command Menisk ran for the session, shown by the name of its class. Steps of the same class and outcome that follow each other are one line, with their count and their total time. Passed is `✓` and failed is `✗` (`ok` and `x` without Unicode), never colour alone. At most three lines in each part, `+N more` for what waits beyond.
-- The jobs of `next` are listed in the order they will be served, priority included. A line that groups jobs shows every place it covers (`3rd, 4th`). For the first job that does not fit, the line says what it waits for: a place in the lane, memory, a job larger than the lane (it waits for the lane to be empty, or for the large job beside it to end), or the machine being short of memory. The wait line an agent reads says the same, from the same rule.
+- The jobs of `next` are listed in the order they will be served, priority included. A line that groups jobs shows every place it covers (`3rd, 4th`). For the first job that does not fit, the line says what it waits for: a place in the lane, memory, a job larger than the lane (it waits for the lane to be empty, or for the large job beside it to end), or the machine being short of memory. The wait line an agent reads says the same for the first job; a job behind it is told the place of that job (`behind place 2, which does not fit`), and what that job waits for.
 - What lives is shown, and only what holds a place is counted. A command that its `menisk run` left behind (left behind), a container that nobody watches any more (abandoned) and one whose members could not be read (cannot be read, asked again and never given up) show as such, to be stopped; one whose place was freed (its limit and the last wait passed) is still shown, with its place freed, and counts for nothing in the bar, the lanes and the reasons. The screen stops nothing: the next `menisk run` (every run sweeps on arrival) or `menisk status` does. The headline counts what holds a place and then says what still runs without one (`Nothing holds a place; 1 still runs, its place freed.`), so it never says nothing runs above a row that does.
 - `waits for you` and its time are shown only when the agent says so in its own session file. When it does not say, or says something Menisk does not know, nothing is shown. Menisk sees the commands that were asked for, never what the agent plans to do next.
 - A session with nothing running, nothing waiting and no step in the last hour is left out. Sessions that run or wait come first, then the others, the most recent first.
 
-The screen only reads. It stops nothing, frees no place and writes nothing in the queue, and it keeps nothing awake. It costs the queue next to nothing: a reading takes a few milliseconds of processor time, and the database is held for well under a millisecond.
+The screen only reads. It stops nothing, frees no place and writes nothing in the queue (only, outside it, the counts of its own waits), and it keeps nothing awake. It costs the queue next to nothing: a reading takes a few milliseconds of processor time, and the database is held for well under a millisecond.
 
 `--live` needs a terminal for both input and output, `TERM` not `dumb` and no `--json`. Without one, `status --live` prints once, as `status` does, and says why on stderr. It is never started for you: an agent that runs `menisk status` always gets one answer and the command ends. If the terminal goes away (a closed window), the screen ends. A queue that a writer keeps is waited for, at least 5 seconds: the screen keeps its last picture meanwhile, and ends with a failure only when its readings get no answer for that long in a row. With no queue yet, it shows an idle one and picks the queue up when a `menisk run` makes it: no command but `menisk run` makes the queue, and `status` tidies one that exists (before the screen opens it brings an older queue to the current schema, as the printed `status` does when it stops what a run left behind and frees the places that ended). A queue is one user's: a process of another user reads as ended on macOS. `menisk --help` says that `--live` is for a person, not an agent. `NO_COLOR` is honoured. Ctrl-Z stops the screen and `fg` resumes it.
 
@@ -235,7 +247,7 @@ A rule file that is wrong stops every job with a message that names the rule.
 <details>
 <summary>Details: skipping a check that already passed</summary>
 
-A check that your own rule marks `cached` is not run again on the same files for a day, when the command is direct. The key is what git holds, so say `cached` only of a check that reads nothing else. `--fresh` runs it anyway.
+A check that your own rule marks `cached` is not run again on the same files for a day, when the command is direct. The key is what git holds, so say `cached` only of a check that reads nothing else. `--fresh` runs it anyway. A pass is checked against the files again just before it is answered: files edited while a run waited for the same check are not answered with its pass.
 
 No general rule does this: Menisk cannot know what else your check reads (generated files, installed packages, tool versions).
 
@@ -253,7 +265,8 @@ fetches `install.sh` of that release over https and runs it with `/bin/sh`, whic
 download, the sha256 check, the placement in `~/.local/bin` and `menisk install` are done by that script and by
 nothing else, so an update has the guarantees of the first install. A file that does not start with `#!/bin/sh` and
 end with the last line of the installer is not run. When the installer fails (a download, a checksum), the installed
-program is untouched and the exit code is 1; when the release cannot be reached or read, nothing runs and it is 2.
+program is untouched; when the release cannot be reached or read, nothing runs. In both cases the exit code is 2, as for a
+program the installer did not place.
 `menisk update` only updates the program that the installer placed, `~/.local/bin/menisk` (a link to it counts): any
 other copy, such as one a package manager put elsewhere, is refused with one line, and is updated the way it was
 installed. Running the install line again does the same, also when `menisk` is not working any more. Behind a

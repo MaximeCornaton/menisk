@@ -1,0 +1,520 @@
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import {
+  AlreadyOpen,
+  Closed,
+  type Connection,
+  FileGone,
+  failureOf,
+  type Handle,
+  Nested,
+  NoAct,
+  type Place,
+  type Schema,
+  StrayBusy,
+} from "../../src/adapters/connections.ts";
+import { fileIdOf } from "../../src/adapters/database.ts";
+import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
+import { ACT_WAITS, LockBusy } from "../../src/domain/acts.ts";
+import { onWindows, PLATFORM } from "../platform.ts";
+import { attemptOf, simulatedProcess, sqliteError, testActs } from "../support.ts";
+import { unwritable } from "../unwritable.ts";
+import { holdLock } from "./holder.ts";
+
+setDefaultTimeout(60_000);
+
+/** The version of SQLite this run uses, asked of a database that lives in memory. */
+const SQLITE_VERSION = (() => {
+  const db = new Database(":memory:");
+  const version = db.query<{ v: string }, []>("select sqlite_version() as v").get()?.v ?? "unknown";
+  db.close();
+  return version;
+})();
+
+const SCHEMA: Schema = { create: "create table if not exists one (id integer)", steps: [] };
+const SUPPORT = join(import.meta.dir, "..", "support.ts");
+
+let folder: string;
+let file: string;
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  file = join(folder, "queue.db");
+});
+afterEach(() => {
+  rmSync(folder, { recursive: true });
+});
+
+const place = (mode: Place["mode"], create = false): Place => ({ mode, schema: SCHEMA, create });
+const writing = (path = file, lookFor: typeof fileIdOf = fileIdOf) =>
+  simulatedProcess({ lookFor }).open(path, place("write", true));
+
+/** One act of a connection that does nothing but ask whether a file lies there. */
+const act = <T>(connection: Connection, work: (handle: Handle) => T): T =>
+  connection.act(attemptOf(), () => work(connection.handle));
+
+const made = () => {
+  const connection = writing();
+  act(connection, (db) => db.run("insert into one (id) values (1)"));
+  connection.close();
+};
+
+describe("one connection to a file, in one process", () => {
+  test("several processes may open the same new database at the same time", async () => {
+    const database = join(folder, "shared.db");
+    // Every process connects to the file at the same instant: each is a process of its own, with its own registry.
+    const script = `
+      const { attemptOf, simulatedProcess } = await import(${JSON.stringify(SUPPORT)});
+      const attempt = attemptOf();
+      for (let n = 0; n < 20; n++) {
+        await Bun.sleep(${Date.now() + 2000} + n * 50 - Date.now());
+        const connection = simulatedProcess().open(${JSON.stringify(`${database}.`)} + n, {
+          mode: "write",
+          create: true,
+          schema: { create: "create table if not exists one (id integer)", steps: [] },
+        });
+        connection.act(attempt, () => undefined);
+        connection.close();
+      }`;
+    const opened = Array.from({ length: 4 }, () =>
+      Bun.spawn([process.execPath, "-e", script], { stderr: "ignore" }),
+    );
+    expect(await Promise.all(opened.map((one) => one.exited))).toEqual([0, 0, 0, 0]);
+  });
+
+  test("a second connection to the file of the first is AlreadyOpen, and the first is not broken", () => {
+    const processOne = simulatedProcess();
+    const first = processOne.open(file, place("write", true));
+    const second = processOne.open(file, place("read"));
+    act(first, (db) => db.run("insert into one (id) values (1)"));
+    expect(() => act(second, () => undefined)).toThrow(AlreadyOpen);
+    expect(act(first, (db) => db.query("select count(*) as n from one").get())).toEqual({ n: 1 });
+  });
+
+  test("a symlink to the file is the same file", () => {
+    const processOne = simulatedProcess();
+    const first = processOne.open(file, place("write", true));
+    act(first, () => undefined);
+    const link = join(folder, "link.db");
+    symlinkSync(file, link);
+    expect(() => act(processOne.open(link, place("read")), () => undefined)).toThrow(AlreadyOpen);
+  });
+
+  test("a file is free again once its connection is closed", () => {
+    const processOne = simulatedProcess();
+    const first = processOne.open(file, place("write", true));
+    act(first, () => undefined);
+    first.close();
+    const second = processOne.open(file, place("write"));
+    expect(() => act(second, () => undefined)).not.toThrow();
+  });
+
+  test("the file of a connection that failed to connect is not held", () => {
+    const processOne = simulatedProcess();
+    writeFileSync(file, "this is not a database, and is long enough to be read as a header");
+    expect(() => act(processOne.open(file, place("write")), () => undefined)).toThrow(Unsupported);
+    rmSync(file);
+    expect(() => act(processOne.open(file, place("write", true)), () => undefined)).not.toThrow();
+  });
+
+  test("memory is never keyed: two connections to memory are two databases", () => {
+    const processOne = simulatedProcess();
+    const one = processOne.open(":memory:", place("write", true));
+    const other = processOne.open(":memory:", place("write", true));
+    act(one, (db) => db.run("insert into one (id) values (1)"));
+    expect(act(other, (db) => db.query("select count(*) as n from one").get())).toEqual({ n: 0 });
+  });
+
+  test("a busy second connection no longer breaks the first: the second is refused before it can be busy", async () => {
+    made();
+    const processOne = simulatedProcess();
+    const first = processOne.open(file, place("write"));
+    act(first, () => undefined);
+    const holder = await holdLock(file);
+    try {
+      // What met a busy lock and was closed broke the first on the system SQLite of macOS: it is never opened.
+      expect(() => act(processOne.open(file, place("read")), () => undefined)).toThrow(AlreadyOpen);
+      // The first meets the holder as busy, which is the one answer there is to a lock held by another process.
+      expect(() =>
+        first.act(
+          testActs({ table: { ...ACT_WAITS, runPoll: { ...ACT_WAITS.runPoll, wait: 100 } } }).run(
+            "runPoll",
+            (a) => a.attempt(),
+          ),
+          () => undefined,
+        ),
+      ).toThrow(LockBusy);
+    } finally {
+      await holder.release();
+    }
+    expect(act(first, (db) => db.query("select count(*) as n from one").get())).toEqual({ n: 1 });
+  });
+
+  /** The version of SQLite that breaks: the one the system of macOS ships. */
+  const BREAKING = "3.43.2";
+
+  test(`control on SQLite ${SQLITE_VERSION}, ${PLATFORM}: a second raw connection that met a busy lock breaks the first on the version that does`, async () => {
+    made();
+    const first = new Database(file, { strict: true });
+    first.run("select count(*) from one");
+    const holder = await holdLock(file);
+    const second = new Database(file, { strict: true });
+    second.run("pragma busy_timeout = 50");
+    try {
+      second.run("begin");
+      second.query("select count(*) from sqlite_master").get();
+    } catch {
+      // Busy, as expected: the holder has the file.
+    }
+    second.close();
+    await holder.release();
+    const broke = (() => {
+      try {
+        first.run("begin");
+        first.query("select count(*) from one").get();
+        first.run("rollback");
+        return false;
+      } catch (error) {
+        return error instanceof Error && "code" in error && error.code === "SQLITE_IOERR_LOCK";
+      }
+    })();
+    first.close();
+    // Where the version is the one that breaks, it breaks (this is what the registry exists for); elsewhere the
+    // answer is only shown, so that a run on another system tells what that system does.
+    console.log(
+      `control: SQLite ${SQLITE_VERSION} on ${PLATFORM}, the first connection broke: ${broke}`,
+    );
+    if (SQLITE_VERSION === BREAKING) expect(broke).toBe(true);
+  });
+});
+
+describe("the life of a connection", () => {
+  test("closing twice is closing once, and a closed connection is used no more", () => {
+    const connection = writing();
+    act(connection, () => undefined);
+    connection.close();
+    expect(() => connection.close()).not.toThrow();
+    expect(() => act(connection, () => undefined)).toThrow(Closed);
+  });
+
+  test("a busy met by the work of an act is a stray busy, and the act leaves nothing open", () => {
+    const connection = writing();
+    act(connection, (db) => db.run("insert into one (id) values (1)"));
+    const busy = sqliteError("SQLITE_BUSY");
+    expect(() =>
+      act(connection, () => {
+        throw busy;
+      }),
+    ).toThrow(StrayBusy);
+    expect(act(connection, (db) => db.query("select count(*) as n from one").get())).toEqual({
+      n: 1,
+    });
+  });
+
+  test("looking for the file inside an act is Nested, and the act goes on", () => {
+    const connection = writing();
+    const result = connection.act(attemptOf(), () => {
+      expect(() => connection.hasFile()).toThrow(Nested);
+      return "done";
+    });
+    expect(result).toBe("done");
+  });
+
+  test("an act inside an act is Nested, and the first act goes on", () => {
+    const connection = writing();
+    const result = connection.act(attemptOf(), () => {
+      expect(() => connection.act(attemptOf(), () => undefined)).toThrow(Nested);
+      return "done";
+    });
+    expect(result).toBe("done");
+  });
+
+  test("a statement outside an act is NoAct", () => {
+    const connection = writing();
+    expect(() => connection.handle).toThrow(NoAct);
+    act(connection, () => undefined);
+    expect(() => connection.handle).toThrow(NoAct);
+  });
+
+  test("a failed act leaves no transaction open and nothing written", () => {
+    const connection = writing();
+    act(connection, () => undefined);
+    expect(() =>
+      act(connection, (db) => {
+        db.run("insert into one (id) values (1)");
+        throw new Error("the work failed");
+      }),
+    ).toThrow("the work failed");
+    const other = new Database(file, { strict: true });
+    // A lock still held would make this busy at once: the wait of this connection is none.
+    other.run("begin exclusive");
+    expect(other.query("select count(*) as n from one").get()).toEqual({ n: 0 });
+    other.run("rollback");
+    other.close();
+    expect(act(connection, (db) => db.query("select count(*) as n from one").get())).toEqual({
+      n: 0,
+    });
+  });
+
+  test("a writer is told that its file was replaced, and its next act opens what lies there", () => {
+    const connection = writing();
+    act(connection, (db) => db.run("insert into one (id) values (1)"));
+    renameSync(file, `${file}.first`);
+    new Database(file, { strict: true }).close();
+    expect(() => act(connection, () => undefined)).toThrow(FileGone);
+    expect(act(connection, (db) => db.query("select count(*) as n from one").get())).toEqual({
+      n: 0,
+    });
+  });
+
+  test("a reader reads the file that replaced its own, and says nothing", () => {
+    made();
+    const reader = simulatedProcess().open(file, place("read"));
+    expect(act(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({ n: 1 });
+    renameSync(file, `${file}.first`);
+    const replacement = writing();
+    act(replacement, () => undefined);
+    replacement.close();
+    expect(act(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({ n: 0 });
+  });
+
+  test("a file replaced between the id before the open and the id after it is opened again, and read", () => {
+    made();
+    let looks = 0;
+    const replacedAtTheOpen: typeof fileIdOf = (path) => {
+      looks += 1;
+      if (looks === 2) {
+        renameSync(file, `${file}.first`);
+        const replacement = writing(file);
+        act(replacement, () => undefined);
+        replacement.close();
+      }
+      return fileIdOf(path);
+    };
+    const connection = simulatedProcess({ lookFor: replacedAtTheOpen }).open(file, place("read"));
+    // The file it found first had one row; the one that took its place has none, and is the one that is read.
+    expect(act(connection, (db) => db.query("select count(*) as n from one").get())).toEqual({
+      n: 0,
+    });
+  });
+
+  test("a connection that was not told which file it holds reads the id of the file after its open, and keys by it", () => {
+    made();
+    const processOne = simulatedProcess({ lookFor: (path) => fileIdOf(path) });
+    act(processOne.open(file, place("read")), () => undefined);
+    expect(() => act(processOne.open(file, place("write")), () => undefined)).toThrow(AlreadyOpen);
+  });
+});
+
+describe("what a connection makes, and what it does not", () => {
+  test("a reader makes neither the file nor its folder, and none is an empty queue", () => {
+    const missing = join(folder, "not-made", "queue.db");
+    const reader = simulatedProcess().open(missing, place("read"));
+    expect(act(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({ n: 0 });
+    expect(existsSync(dirname(missing))).toBe(false);
+    expect(reader.hasFile()).toBe(false);
+  });
+
+  test("a writer that makes the queue says so, and one that does not makes nothing", () => {
+    const missing = join(folder, "made-by-run", "queue.db");
+    const apart = simulatedProcess().open(missing, place("write"));
+    act(apart, () => undefined);
+    expect(existsSync(dirname(missing))).toBe(false);
+    const making = simulatedProcess().open(missing, place("write", true));
+    act(making, () => undefined);
+    expect(existsSync(missing)).toBe(true);
+    expect(statSync(dirname(missing)).mode & 0o777).toBe(0o700);
+  });
+
+  test("a file with nothing in it is made by the first act of a writer, and read as empty by a reader", () => {
+    writeFileSync(file, "");
+    const reader = simulatedProcess().open(file, place("read"));
+    expect(act(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({ n: 0 });
+    expect(statSync(file).size).toBe(0);
+    const writer = simulatedProcess().open(file, place("write"));
+    act(writer, (db) => db.run("insert into one (id) values (1)"));
+    expect(statSync(file).size).toBeGreaterThan(0);
+  });
+
+  test("a reader of a made file that lacks the tables makes none", () => {
+    const other = new Database(file, { strict: true });
+    other.run("create table elsewhere (id integer)");
+    other.close();
+    const reader = simulatedProcess().open(file, place("read"));
+    expect(() => act(reader, (db) => db.query("select * from one").get())).toThrow();
+    expect(
+      new Database(file, { readonly: true }).query("select name from sqlite_master").all(),
+    ).toEqual([{ name: "elsewhere" }]);
+  });
+
+  test("the schema is made once, by the first act, inside its transaction", () => {
+    const made: string[] = [];
+    const counting: Schema = {
+      create: "create table if not exists one (id integer)",
+      steps: [() => void made.push("step")],
+    };
+    const connection = simulatedProcess().open(file, {
+      mode: "write",
+      create: true,
+      schema: counting,
+    });
+    expect(made).toEqual([]);
+    act(connection, () => undefined);
+    act(connection, () => undefined);
+    expect(made).toEqual(["step"]);
+  });
+
+  test("the wait of each attempt is set at each attempt, not once", () => {
+    const connection = writing();
+    const waited = (wait: number) => {
+      const table = { ...ACT_WAITS, runPoll: { ...ACT_WAITS.runPoll, wait } };
+      const attempt = testActs({ table }).run("runPoll", (act) => act.attempt());
+      return connection.act(attempt, () => connection.handle.query("pragma busy_timeout").get());
+    };
+    expect([waited(300), waited(700), waited(300)]).toEqual([
+      { timeout: 300 },
+      { timeout: 700 },
+      { timeout: 300 },
+    ]);
+  });
+});
+
+describe.each(["read", "write"] as const)(
+  "an open of a file that may not be there, as a %s",
+  (mode) => {
+    const connect = (path: string, lookFor: typeof fileIdOf = fileIdOf) =>
+      simulatedProcess({ lookFor }).open(path, place(mode));
+    const looking = (...ids: (string | undefined)[]) => {
+      const answers = [...ids];
+      let looks = 0;
+      const look: typeof fileIdOf = () => {
+        looks += 1;
+        return answers.shift();
+      };
+      return Object.assign(look, { looks: () => looks });
+    };
+
+    test("no file at the look is no queue and nothing is opened: a file made after it is not read", () => {
+      made();
+      const connection = connect(file, looking(undefined));
+      expect(connection.hasFile()).toBe(false);
+    });
+
+    test("a file that is gone by the open is no queue", () => {
+      made();
+      const seen = looking("1", undefined);
+      expect(connect(file, seen).hasFile()).toBe(false);
+      // Before the open, after it (the id the connection is keyed by), and after the failure that says it moved.
+      expect(seen.looks()).toBe(3);
+    });
+
+    test("a file that changes again is NoAnswer after two opens, never a third", () => {
+      made();
+      const seen = looking("1", "2", "3", "4", "5");
+      expect(() => connect(file, seen).hasFile()).toThrow(NoAnswer);
+      expect(seen.looks()).toBe(5);
+    });
+
+    test("a file that cannot be written is unusable, empty or not, and is not opened", () => {
+      if (process.getuid?.() === 0) return;
+      made();
+      const refused = () => {
+        const restore = unwritable(file, "file");
+        try {
+          expect(() => connect(file).hasFile()).toThrow(Unsupported);
+        } finally {
+          restore();
+        }
+      };
+      refused();
+      rmSync(file);
+      writeFileSync(file, "");
+      refused();
+    });
+
+    test("a folder that cannot be written is unusable before the file is looked for", () => {
+      if (process.getuid?.() === 0) return;
+      const looked = looking(undefined);
+      const restore = unwritable(folder, "folder");
+      try {
+        expect(() => connect(file, looked).hasFile()).toThrow(Unsupported);
+      } finally {
+        restore();
+      }
+      expect(looked.looks()).toBe(0);
+    });
+
+    test("no folder is no queue", () => {
+      expect(connect(join(folder, "none", "queue.db")).hasFile()).toBe(false);
+    });
+
+    test("a file that is not a database is unusable, and said as it is", () => {
+      writeFileSync(file, "this is not a database, and is long enough to be read as a header");
+      expect(() => act(connect(file), () => undefined)).toThrow(Unsupported);
+    });
+  },
+);
+
+test.skipIf(onWindows)(
+  "a folder is made for the queue at 0700 only by a connection that makes it",
+  () => {
+    const nested = join(folder, "a", "b", "queue.db");
+    mkdirSync(join(folder, "a"));
+    const connection = simulatedProcess().open(nested, place("write", true));
+    act(connection, () => undefined);
+    expect(statSync(dirname(nested)).mode & 0o777).toBe(0o700);
+  },
+);
+
+describe("what an error of the database says, in one place", () => {
+  test.each([
+    ["SQLITE_IOERR_VNODE", FileGone],
+    ["SQLITE_READONLY_DBMOVED", FileGone],
+    ["SQLITE_READONLY", Unsupported],
+    ["SQLITE_CANTOPEN", Unsupported],
+    ["SQLITE_NOTADB", Unsupported],
+    ["EACCES", Unsupported],
+  ])("%s is told as a fact", (code, kind) => {
+    expect(failureOf(sqliteError(code), "other")).toBeInstanceOf(kind);
+  });
+
+  // Each carries a code that would be told again as another fact: what was told stays told.
+  test("an error that was already told is left as it is, whatever its code and the phase", () => {
+    const told = [
+      new LockBusy("a"),
+      new StrayBusy("b"),
+      new FileGone("c"),
+      new Unsupported("d"),
+    ].map((error) => Object.assign(error, { code: "SQLITE_BUSY" }));
+    for (const error of told) {
+      expect(failureOf(error, "acquire")).toBe(error);
+      expect(failureOf(error, "other")).toBe(error);
+    }
+  });
+
+  test("an error with no code of the database is left as it is", () => {
+    const plain = new Error("no such table");
+    expect(failureOf(plain, "other")).toBe(plain);
+    const other = sqliteError("SQLITE_ERROR");
+    expect(failureOf(other, "other")).toBe(other);
+  });
+
+  test.each(["SQLITE_BUSY", "SQLITE_BUSY_RECOVERY"])(
+    "%s is a lock held while it is acquired, and a stray busy anywhere else",
+    (code) => {
+      expect(failureOf(sqliteError(code), "acquire")).toBeInstanceOf(LockBusy);
+      expect(failureOf(sqliteError(code), "other")).toBeInstanceOf(StrayBusy);
+    },
+  );
+});
