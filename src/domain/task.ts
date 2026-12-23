@@ -1,5 +1,8 @@
 import type { NormalLine } from "./command-line.ts";
+import type { Digest } from "./digest.ts";
 import { isList, parseJson } from "./json.ts";
+import { redact, redactAssignment } from "./redaction.ts";
+import { ASSIGNMENT } from "./words.ts";
 
 /** Where a command runs. */
 export interface Location {
@@ -9,21 +12,52 @@ export interface Location {
   folder: string;
 }
 
+/** The brand of a `Task`: only `taskOf` holds this key, so a text read from anywhere is never taken for one. */
+const NAMED: unique symbol = Symbol("task");
+/** The brand of a `ShownLine`: only `displayOf` holds it. */
+const SHOWN: unique symbol = Symbol("shown");
+
+/** A command named for the store: its words have no secret in them. The only task a store is given. */
+export interface Task {
+  readonly [NAMED]: true;
+  readonly text: string;
+}
+
+/** A command as a person reads it in the history and the status: its secrets are hidden. The only line a store is given. */
+export interface ShownLine {
+  readonly [SHOWN]: true;
+  readonly text: string;
+}
+
 /**
  * Names one command in one place, word by word: `tsc "a b"` is not `tsc a b`. The variables it is given come first, as
- * `env` writes them, and are not words of its own.
+ * `env` writes them, and are not words of its own. Each variable's value is hidden by its own parse, and so is
+ * what a rule of `redact` finds in a word.
  */
 export function taskOf(
   { assignments, words }: NormalLine,
   { repository, folder }: Location,
-): string {
-  return JSON.stringify([repository ?? null, folder, ...assignments, ...words]);
+  digest: Digest,
+): Task {
+  const fields = [
+    repository ?? null,
+    folder,
+    ...assignments.map((assignment) => redactAssignment(assignment, digest)),
+    ...words.map((word) => redact(word, digest)),
+  ];
+  return { [NAMED]: true, text: JSON.stringify(fields) };
+}
+
+/** The line as it was written, its secrets hidden: what the history and the status show of a job. */
+export function displayOf({ raw, assignments }: NormalLine, digest: Digest): ShownLine {
+  const hidden = raw.map((word) =>
+    assignments.includes(word) ? redactAssignment(word, digest) : redact(word, digest),
+  );
+  return { [SHOWN]: true, text: hidden.join(" ") };
 }
 
 /** What a task lists before the command: the repository and the folder. */
 const PLACE_FIELDS = 2;
-/** The program stays in its place in a shape, and so do the fields before it. */
-const KEPT_FIELDS = PLACE_FIELDS + 1;
 
 /** One word that names a path: a `/` in it, or a file extension. Never an option, never a quoted text. */
 const PATH_WORD = /^(?!-)(?!.*\s)(?:.*\/|.*\.[A-Za-z]+$)/;
@@ -51,9 +85,17 @@ function fieldsOf(task: string): Field[] | undefined {
 export function shapeOf(task: string): string {
   const fields = fieldsOf(task);
   if (fields === undefined) return task;
+  const kept = keptFields(fields);
   return JSON.stringify(
     fields.map((field, at) =>
-      at >= KEPT_FIELDS && field !== null && PATH_WORD.test(field) ? null : field,
+      at >= kept && field !== null && PATH_WORD.test(field) ? null : field,
     ),
   );
+}
+
+/** The fields that stay in their place in a shape: where it runs, the variables it is given, and the program. */
+function keptFields(fields: readonly Field[]): number {
+  let kept = PLACE_FIELDS;
+  while (ASSIGNMENT.test(fields[kept] ?? "")) kept++;
+  return kept + 1;
 }

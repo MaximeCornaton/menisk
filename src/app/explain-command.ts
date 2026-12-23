@@ -1,5 +1,6 @@
 import type { NormalLine } from "../domain/command-line.ts";
 import { describesNothing } from "../domain/default-rules.ts";
+import type { Digest } from "../domain/digest.ts";
 import { type Estimate, estimate, type Past } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
 import { type Lane, laneOf } from "../domain/queue.ts";
@@ -23,9 +24,10 @@ export async function explainCommand(
   rules: readonly Rule[],
   pastOf: (task: string) => Past,
   capacity: Capacity,
+  digest: Digest,
 ): Promise<Explanation> {
-  const { rule, task, location, checks } = await knownCommand(line, path, rules);
-  const expected = estimate(pastOf(task), rule.cost, null, describesNothing(rule));
+  const { rule, task, location, checks } = await knownCommand(line, path, rules, digest);
+  const expected = estimate(pastOf(task.text), rule.cost, null, describesNothing(rule));
   return {
     rule,
     location,

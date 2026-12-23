@@ -15,6 +15,8 @@ import {
   PLACE_FREED_AGO,
   readingAgo,
   readingSlept,
+  shownAs,
+  taskNamed,
 } from "../support.ts";
 
 let store: QueueStore;
@@ -31,8 +33,8 @@ const queueIn = (into: QueueStore, queued: Reading) =>
     born: own?.born ?? "",
     session: 1,
     class: "other",
-    task: "task",
-    line: "command",
+    task: taskNamed("task"),
+    line: shownAs(["command"]),
     folder: "/",
     content: null,
     priority: false,

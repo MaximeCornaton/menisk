@@ -81,7 +81,7 @@ export const usage: Doc = {
             {
               hue: "yellow",
               title: "Un dossier de données",
-              text: "`~/.menisk/` contient la file, l’historique, un index de votre usage de jetons et vos règles. Il est créé à la première utilisation.",
+              text: "`~/.menisk/` contient la file, l’historique, un index de votre usage de jetons, vos règles et `digest.key`, la clé qui masque les secrets. Il est créé à la première utilisation.",
             },
             {
               hue: "green",
@@ -610,7 +610,7 @@ export const usage: Doc = {
             },
             {
               term: "Où sont mes données ?",
-              text: "Dans `~/.menisk/`. Supprimez-le pour repartir de zéro.",
+              text: "Dans `~/.menisk/`. Supprimez-le pour repartir de zéro : `digest.key` part avec, et les valeurs masquées de l’ancien historique ne se comparent plus aux nouvelles.",
             },
             {
               term: "Comment signaler un problème ou proposer une idée ?",

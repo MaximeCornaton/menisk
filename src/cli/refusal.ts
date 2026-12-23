@@ -1,6 +1,7 @@
 import { readCapacity } from "../adapters/machine.ts";
 import { type HeavyCommand, heavyCommands, type Started } from "../app/heavy-commands.ts";
 import { isRefused } from "../domain/rule.ts";
+import { machineDigest } from "./machine-digest.ts";
 import { machineRules } from "./machine-rules.ts";
 import { HOOK_WAIT, pastRuns } from "./past-runs.ts";
 import { v } from "./terminal/blocks.ts";
@@ -12,7 +13,13 @@ const SHOWN = 60;
 /** What an agent must do of the commands the queue must run, undefined when there is none. */
 export async function refusalOf(commands: readonly Started[]): Promise<string | undefined> {
   const { rules, caller } = machineRules();
-  const heavy = await heavyCommands(commands, rules, pastRuns(HOOK_WAIT), readCapacity());
+  const heavy = await heavyCommands(
+    commands,
+    rules,
+    pastRuns(HOOK_WAIT),
+    readCapacity(),
+    machineDigest(),
+  );
   return heavy.map((command) => render(command, caller)).join("\n") || undefined;
 }
 

@@ -8,7 +8,7 @@ import { knownCommand } from "../../src/app/known-command.ts";
 import { lineOf } from "../../src/app/line-of.ts";
 import { addHook } from "../../src/domain/hook-file.ts";
 import { isList, isObject, parseJson } from "../../src/domain/json.ts";
-import { at, jsonAt, stringAt } from "../support.ts";
+import { at, FAKE_DIGEST, jsonAt, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 // These tests run real processes, on a machine that may be busy.
@@ -218,7 +218,7 @@ test("so does a command its own runs have measured small, and one inside a job",
   expect(await hook(call("npx tsc"), { MENISK_JOB: "1" })).toEqual(PASSED);
   expect(await reasonFor("npx tsc")).toContain("4.0GB");
   const store = new QueueStore(queue);
-  const { task } = await knownCommand(lineOf(["npx", "tsc"]), machine.repository, []);
+  const { task } = await knownCommand(lineOf(["npx", "tsc"]), machine.repository, [], FAKE_DIGEST);
   for (let run = 0; run < 3; run++) store.saveRun(task, { peak: 0.5, passed: true });
   store.close();
   expect(await hook(call("npx tsc"))).toEqual(PASSED);
@@ -227,7 +227,12 @@ test("so does a command its own runs have measured small, and one inside a job",
 test("a command no rule describes is as large as the commands like it have measured", async () => {
   const store = new QueueStore(queue);
   const teach = async (file: string, peak: number) => {
-    const { task } = await knownCommand(lineOf(["bunx", "cowsay", file]), machine.repository, []);
+    const { task } = await knownCommand(
+      lineOf(["bunx", "cowsay", file]),
+      machine.repository,
+      [],
+      FAKE_DIGEST,
+    );
     store.saveRun(task, { peak, passed: true });
   };
   for (const file of ["a.txt", "b.txt", "c.txt"]) await teach(file, 5);

@@ -4,6 +4,7 @@ import { lineOf } from "../app/line-of.ts";
 import type { Estimate } from "../domain/estimate.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
+import { machineDigest } from "./machine-digest.ts";
 import { machineRules, rulesNotice } from "./machine-rules.ts";
 import { PERSON_WAIT, pastRuns } from "./past-runs.ts";
 import { b, type Doc, type Report, v } from "./terminal/blocks.ts";
@@ -26,6 +27,7 @@ export async function explain(args: string[]): Promise<Report> {
     rules,
     pastRuns(PERSON_WAIT),
     readCapacity(),
+    machineDigest(),
   );
   const notice = rulesNotice();
   return { doc: [...explainDoc(command.join(" "), explanation), ...(notice ? [notice] : [])] };

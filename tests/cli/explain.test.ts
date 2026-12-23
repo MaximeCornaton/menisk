@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { taskNamed } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 const machine = new TestMachine();
@@ -36,7 +37,7 @@ test("explain on a home that has no folder of Menisk makes none", async () => {
 function holding(): { release: () => void } {
   const path = join(machine.home, ".menisk", "queue.db");
   const store = new QueueStore(path);
-  store.saveRun("a task", { peak: 1, passed: true });
+  store.saveRun(taskNamed("a task"), { peak: 1, passed: true });
   store.close();
   const db = new Database(path);
   db.run("begin exclusive");

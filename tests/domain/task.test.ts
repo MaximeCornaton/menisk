@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { shapeOf } from "../../src/domain/task.ts";
-import { taskFor } from "../support.ts";
+import { lineOf } from "../../src/app/line-of.ts";
+import { displayOf, shapeOf } from "../../src/domain/task.ts";
+import { FAKE_DIGEST, shownAs, taskFor } from "../support.ts";
 
 test("a task is one command, word by word, in one folder of one repository", () => {
   const here = { repository: "/r/.git", folder: "app/" };
@@ -11,13 +12,13 @@ test("a task is one command, word by word, in one folder of one repository", () 
     taskFor(["tsc", "a", "b"], { ...here, repository: "/s/.git" }),
     taskFor(["tsc", "a", "b"], { ...here, repository: undefined }),
   ];
-  expect(new Set(tasks).size).toBe(tasks.length);
-  expect(taskFor(["tsc", "a", "b"], { ...here })).toBe(tasks[0] ?? "");
+  expect(new Set(tasks.map(({ text }) => text)).size).toBe(tasks.length);
+  expect(taskFor(["tsc", "a", "b"], { ...here }).text).toBe(tasks[0]?.text ?? "");
 });
 
 describe("the shape of a task", () => {
   const here = { repository: "/r/.git", folder: "app/" };
-  const shape = (...command: string[]) => shapeOf(taskFor(command, here));
+  const shape = (...command: string[]) => shapeOf(taskFor(command, here).text);
 
   test("the same program on other files is one shape", () => {
     expect(shape("scripts/run.sh", "tests/a.test.ts")).toBe(
@@ -38,7 +39,7 @@ describe("the shape of a task", () => {
   test("options, plain words and quoted text are kept", () => {
     expect(shape("tsc", "--noEmit", "x.ts")).not.toBe(shape("tsc", "--strict", "x.ts"));
     expect(shape("bun", "run", "typecheck:fast")).toBe(
-      taskFor(["bun", "run", "typecheck:fast"], here),
+      taskFor(["bun", "run", "typecheck:fast"], here).text,
     );
     expect(shape("sh", "-c", "cat a.ts | wc b.ts")).not.toBe(
       shape("sh", "-c", "cat c.ts | wc d.ts"),
@@ -49,9 +50,9 @@ describe("the shape of a task", () => {
 
   test("where it runs is kept", () => {
     const elsewhere = taskFor(["tsc", "x.ts"], { ...here, folder: "lib/" });
-    expect(shapeOf(elsewhere)).not.toBe(shape("tsc", "x.ts"));
+    expect(shapeOf(elsewhere.text)).not.toBe(shape("tsc", "x.ts"));
     const other = taskFor(["tsc", "x.ts"], { ...here, repository: undefined });
-    expect(shapeOf(other)).not.toBe(shape("tsc", "x.ts"));
+    expect(shapeOf(other.text)).not.toBe(shape("tsc", "x.ts"));
   });
 
   test("a placeholder is no word: a command that names a star is not a command that names a path", () => {
@@ -60,5 +61,55 @@ describe("the shape of a task", () => {
 
   test("a text that is not a task is its own shape", () => {
     expect(shapeOf("a task")).toBe("a task");
+  });
+});
+
+describe("what a task and a shown line keep of a secret", () => {
+  const here = { repository: "/r/.git", folder: "app/" };
+  const SECRET = "fake-secret-value";
+  const LINES = [
+    ["env", `NPM_TOKEN=${SECRET}`, "npx", "tsc"],
+    ["env", `npm_config_token=${SECRET}`, "npx", "tsc"],
+    [`NPM_TOKEN=${SECRET}`, "npx", "tsc"],
+    ["curl", `https://user:${SECRET}@host/x`],
+    ["bash", "-c", `API_KEY=${SECRET} ./run.sh`],
+    ["env", "-S", `A=${SECRET} npx jest`],
+  ];
+
+  test.each(LINES)("%s: neither the task nor the shown line holds it", (...command) => {
+    expect(taskFor(command, here).text).not.toContain(SECRET);
+    expect(shownAs(command).text).not.toContain(SECRET);
+  });
+
+  test("a value is told from another by its digest, a variable by its name", () => {
+    const one = (value: string) => taskFor(["env", `NPM_TOKEN=${value}`, "npx", "tsc"], here).text;
+    expect(one("fake-a")).toBe(one("fake-b"));
+    expect(one("fake-a")).not.toBe(one("fake-aa"));
+    expect(taskFor(["env", "A=1", "tsc"], here).text).not.toBe(
+      taskFor(["env", "B=1", "tsc"], here).text,
+    );
+  });
+
+  test("the shown line is the line as it was written, with the values hidden", () => {
+    expect(shownAs(["env", "A=1", "npx", "tsc", "a b"]).text).toBe(
+      `env A=#${FAKE_DIGEST("1")} npx tsc a b`,
+    );
+  });
+
+  test("a digest is asked for only when there is a value to hide", () => {
+    const asked: string[] = [];
+    const digest = (value: string) => {
+      asked.push(value);
+      return "d";
+    };
+    displayOf(lineOf(["npx", "tsc", "--noEmit", "A="]), digest);
+    expect(asked).toEqual([]);
+  });
+
+  test("the program stays in its place in a shape, behind the variables it is given", () => {
+    const shape = (...command: string[]) => shapeOf(taskFor(command, here).text);
+    expect(shape("env", "A=1", "./a.sh", "x.ts")).not.toBe(shape("env", "A=1", "./b.sh", "x.ts"));
+    expect(shape("env", "A=1", "./a.sh", "x.ts")).toBe(shape("env", "A=1", "./a.sh", "y.ts"));
+    expect(shape("env", "A=1", "tsc", "x.ts")).not.toBe(shape("env", "A=12", "tsc", "x.ts"));
   });
 });

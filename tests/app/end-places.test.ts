@@ -11,7 +11,7 @@ import { seenView } from "../../src/app/queue-status.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
 import { MINUTE } from "../../src/domain/rule.ts";
-import { ORIGIN, readingAgo, readingAt, readingSlept } from "../support.ts";
+import { ORIGIN, readingAgo, readingAt, readingSlept, shownAs, taskNamed } from "../support.ts";
 import { until } from "../until.ts";
 
 setDefaultTimeout(30_000);
@@ -53,8 +53,8 @@ function pastItsLimit(
     ...wrapper,
     session: 1,
     class: "other",
-    task: "task",
-    line: "command",
+    task: taskNamed("task"),
+    line: shownAs(["command"]),
     folder: "/",
     content: null,
     priority: false,
@@ -150,8 +150,8 @@ describe("a job with a container", () => {
       ...own,
       session: 1,
       class: "other",
-      task: "task",
-      line: "command",
+      task: taskNamed("task"),
+      line: shownAs(["command"]),
       folder: "/",
       content: null,
       priority: false,
@@ -252,8 +252,8 @@ describe("a job with a container", () => {
           ...KILLED,
           session: 1,
           class: "other",
-          task: "t",
-          line: "l",
+          task: taskNamed("t"),
+          line: shownAs(["l"]),
           folder: "/",
           content: null,
           priority: false,

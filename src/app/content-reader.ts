@@ -1,5 +1,6 @@
 import { type Content, contentOf } from "../adapters/git.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
+import type { Task } from "../domain/task.ts";
 
 export type { Content };
 
@@ -12,14 +13,14 @@ export type ContentReader = () => Promise<Content | undefined>;
  * be told: unknown, so the job runs and keeps no pass.
  */
 export function contentReader(
-  task: string,
+  task: Task,
   checks: string | undefined,
   read: typeof contentOf = contentOf,
 ): ContentReader {
   return async () => {
     if (checks === undefined) return undefined;
     try {
-      return await read(task, checks);
+      return await read(task.text, checks);
     } catch (error) {
       if (error instanceof NoAnswer) return undefined;
       throw error;

@@ -74,7 +74,7 @@ export const usage: Doc = {
             {
               hue: "yellow",
               title: "One data folder",
-              text: "`~/.menisk/` holds the queue, the history, an index of your token usage and your rules. It is created when first used.",
+              text: "`~/.menisk/` holds the queue, the history, an index of your token usage, your rules and `digest.key`, the key that hides secrets. It is created when first used.",
             },
             {
               hue: "green",
@@ -585,7 +585,7 @@ export const usage: Doc = {
             },
             {
               term: "Where is my data?",
-              text: "In `~/.menisk/`. Delete it to start from nothing.",
+              text: "In `~/.menisk/`. Delete it to start from nothing: with it goes `digest.key`, and the hidden values of the old history are no longer comparable with the new.",
             },
             {
               term: "How do I report a problem or suggest an idea?",

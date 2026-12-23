@@ -32,7 +32,7 @@ Four things, and nothing else:
 
 - **One program:** `~/.local/bin/menisk`, a single file.
 - **One line per coding agent:** a hook that runs before each shell command. It is added to the settings the agent already has.
-- **One data folder:** `~/.menisk/` holds the queue, the history, an index of your token usage and your rules. It is created when first used.
+- **One data folder:** `~/.menisk/` holds the queue, the history, an index of your token usage, your rules and `digest.key`, the key that hides secrets (see below). It is created when first used.
 - **Nothing in your repositories.**
 
 There is no daemon. No file of yours is replaced. The only network calls are the download of the install and the two of [Updating](#updating-and-removing). Git is used only when it is there.
@@ -192,6 +192,8 @@ Nothing is run. If the estimate looks wrong, write a rule (next section).
       ...the same columns, one line per class.
 
 `--days` goes up to 7. The Memory line tells you whether the estimates were right. The times are awake time: the sleep of the machine is not in them. A row written by an older version, or on a machine that cannot read its awake time, is in the times with its calendar time, and a note under the report says how many such rows there are (`older` in `menisk history --json`). Every unrounded figure, and the largest peaks, are in `menisk history --json`.
+
+What the queue shows of a command (`menisk status`, `menisk history`) hides what may be a secret: the value of a variable written in capitals (`TOKEN=...`, also the ones `env` gives, in any case, and after an `=` as in `--env=KEY=...`) and the user and password of an address (`https://user:password@host`). Each is replaced by `#` and 12 hexadecimal digits, which tell equal values apart and give nothing back. The digits are an HMAC-SHA-256 keyed by `~/.menisk/digest.key`, a file of 32 random bytes that Menisk makes the first time a line holds such a value (mode 0600, in a folder of mode 0700); a file of any other length is an error, not a key to replace. Copying `queue.db` alone shows which values are equal and nothing that can be guessed from it. A line written before this version is shown as it was kept.
 
 ### Follow your tokens
 
@@ -408,7 +410,7 @@ Only to update. `menisk update` downloads a release, and `menisk status` asks Gi
 Yes with Claude Code: the extension reads the same settings files as the terminal, so the hook applies there too.
 
 **Where is my data?**
-In `~/.menisk/`. Delete it to start from nothing.
+In `~/.menisk/`. Delete it to start from nothing: with it goes `digest.key`, and the hidden values of the old history are no longer comparable with the new.
 
 **How do I report a problem or suggest an idea?**
 In an issue on GitHub: your system, `menisk --version`, the command, what you expected and what happened. `menisk status` and `menisk explain` often show the cause. A security problem is reported privately, with Report a vulnerability in the Security tab of the repository (see [SECURITY.md](../SECURITY.md)), never in a public issue. Code from outside is not accepted for now (see [CONTRIBUTING.md](../CONTRIBUTING.md)). How Menisk is built is in the [architecture](architecture.md). The short version of this page is in the [README](../README.md).

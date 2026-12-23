@@ -1,4 +1,4 @@
-import type { NewJob, QueueStore, StoredJob, StoredRunningJob } from "../adapters/queue-store.ts";
+import type { QueueStore, StoredJob, StoredRunningJob } from "../adapters/queue-store.ts";
 import { describesNothing } from "../domain/default-rules.ts";
 import { estimate } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
@@ -11,9 +11,14 @@ export interface QueueState {
 }
 
 /** The memory a job is expected to need now, and so its lane. */
-export function expectedOf(store: QueueStore, job: StoredJob | NewJob, capacity: Capacity) {
+export function expectedOf(
+  store: QueueStore,
+  job: Pick<StoredJob, "class" | "defaultCost" | "givenCost">,
+  task: string,
+  capacity: Capacity,
+) {
   const { cost } = estimate(
-    store.past(job.task),
+    store.past(task),
     job.defaultCost,
     job.givenCost,
     describesNothing(job),
@@ -24,7 +29,7 @@ export function expectedOf(store: QueueStore, job: StoredJob | NewJob, capacity:
 export function queueState(store: QueueStore, capacity: Capacity): QueueState {
   return {
     waiting: store.waiting().map((job) => {
-      const { cost, lane } = expectedOf(store, job, capacity);
+      const { cost, lane } = expectedOf(store, job, job.task, capacity);
       return { ...job, cost, lane, servedAt: store.servedAt(lane, job.session) };
     }),
     running: store.running().map((job) => ({ ...job, lane: laneOf(job.cost, capacity) })),

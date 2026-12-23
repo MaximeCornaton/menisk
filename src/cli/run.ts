@@ -7,6 +7,7 @@ import { sessionOf } from "../domain/session.ts";
 import { ENDING_SIGNALS } from "../domain/signals.ts";
 import { minutes, positive, splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
+import { machineDigest } from "./machine-digest.ts";
 import { machineRules } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
 import { v } from "./terminal/blocks.ts";
@@ -54,6 +55,7 @@ export async function run(args: string[]): Promise<number> {
     };
     return await runJob(request, {
       rules,
+      digest: machineDigest(),
       store,
       stopped,
       say,

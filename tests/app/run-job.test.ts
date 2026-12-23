@@ -3,11 +3,11 @@ import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { exitOf, remembered, settleRun } from "../../src/app/run-job.ts";
 import type { Supervised } from "../../src/app/supervise.ts";
 import type { End } from "../../src/domain/end.ts";
-import { NO_STRAIN, ORIGIN, readingAt, spanOf } from "../support.ts";
+import { NO_STRAIN, ORIGIN, readingAt, spanOf, taskNamed } from "../support.ts";
 
 /** Each clock has its own values: a row that takes one clock's number for another's cannot pass. */
 const job = {
-  task: "t",
+  task: taskNamed("t"),
   session: 5,
   class: "tests",
   queuedAt: ORIGIN.wall + 1000,
@@ -27,7 +27,7 @@ const endedAfter = (wall: number, awake: number | null) => ({
 test("the row of a job that ended: its lane, its waits and its estimate come from its turn, each as both clocks tell it", () => {
   const result = { end: "exited", exitCode: 0, peak: 1.5, strain: NO_STRAIN } as const;
   expect(remembered(job, turn, result, endedAfter(9000, 900))).toEqual({
-    task: "t",
+    task: job.task,
     session: 5,
     class: "tests",
     lane: "large",
@@ -111,11 +111,11 @@ test("a runaway says the facts, not an advice that was followed", () => {
 });
 
 describe("what a finished run leaves in the queue", () => {
-  const TASK = "bun test";
+  const TASK = taskNamed("bun test");
   const learned = (result: Supervised) => {
     const store = new QueueStore(":memory:");
     settleRun(store, { id: undefined, task: TASK, result, pass: undefined });
-    const runs = store.past(TASK).own;
+    const runs = store.past(TASK.text).own;
     store.close();
     return runs;
   };

@@ -14,16 +14,29 @@ import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
 import { lineOf } from "../src/app/line-of.ts";
 import type { Reading, Span } from "../src/domain/awake.ts";
+import type { Digest } from "../src/domain/digest.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
 import type { Strain } from "../src/domain/memory-watch.ts";
 import { present } from "../src/domain/present.ts";
 import { MINUTE } from "../src/domain/rule.ts";
-import { type Location, taskOf } from "../src/domain/task.ts";
+import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../src/domain/task.ts";
+
+/** A digest that needs no key: the length of the value, so equal values are equal and none gives itself back. */
+export const FAKE_DIGEST: Digest = (value) => value.length.toString(16).padStart(12, "0");
 
 /** The task of a command written as an agent writes it, in a place. */
-export const taskFor = (command: readonly string[], where: Location): string =>
-  taskOf(lineOf(command), where);
+export const taskFor = (command: readonly string[], where: Location): Task =>
+  taskOf(lineOf(command), where, FAKE_DIGEST);
+
+const NOWHERE: Location = { repository: undefined, folder: "/" };
+
+/** A task whose one word is `word`, for a test that only needs a task to exist. */
+export const taskNamed = (word: string): Task => taskFor([word], NOWHERE);
+
+/** The line a store shows of a command, secrets hidden. */
+export const shownAs = (command: readonly string[]): ShownLine =>
+  displayOf(lineOf(command), FAKE_DIGEST);
 
 /** The pid and start of a `menisk run` that is gone: no process has them. */
 export const GONE_RUN = { pid: 2_147_483_000, born: "not any process" };
@@ -121,8 +134,8 @@ export const leftJob = (startedAgo: number, now: Reading = clock.now()) => ({
   ...GONE_RUN,
   session: 1,
   class: "tests",
-  task: "left",
-  line: "sleep 99",
+  task: taskNamed("left"),
+  line: shownAs(["sleep", "99"]),
   folder: "/",
   content: null,
   priority: false,

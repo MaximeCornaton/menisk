@@ -24,7 +24,7 @@ import type { Reading } from "../../src/domain/awake.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import type { Machine, Pressure } from "../../src/domain/queue.ts";
-import { awakeOf, readingAgo, spanOf } from "../support.ts";
+import { awakeOf, readingAgo, shownAs, spanOf, taskNamed } from "../support.ts";
 import { until } from "../until.ts";
 
 // A turn is asked every 2 seconds.
@@ -51,8 +51,8 @@ const identity = (given: Partial<Identity> = {}): Identity => ({
   ...thisProcess(),
   session: 1,
   class: "other",
-  task: "task",
-  line: "true",
+  task: taskNamed("task"),
+  line: shownAs(["true"]),
   folder: "/",
   priority: false,
   defaultCost: 1,
@@ -359,10 +359,10 @@ test("a started turn says its lane, its estimate and when it started", async () 
 
 test("a pass that answers leaves a kept entry in the transaction that reads it", async () => {
   const store = new QueueStore(":memory:");
-  store.saveRun("task", { peak: 3, passed: true });
+  store.saveRun(taskNamed("task"), { peak: 3, passed: true });
   store.remember(
     {
-      task: "task",
+      task: taskNamed("task"),
       session: 1,
       class: "other",
       lane: "large",

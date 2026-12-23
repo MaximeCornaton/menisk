@@ -432,6 +432,11 @@ export const architecture: Doc = {
               title: "Il lit le shell",
               text: "Une ligne de shell est découpée en commandes par une seule fonction pure (`src/domain/shell-line.ts`), qui suit `cd`, les guillemets, les substitutions et les here-documents. Les enveloppes devant une commande (`nice`, `timeout`, `env`, `xargs`, `find -exec` et les autres, une seule table) ne la cachent pas ; une forme que la table ne lit pas avec certitude passe, et un mot que le shell calcule est inconnu.",
             },
+            {
+              hue: "yellow",
+              title: "Il masque les secrets",
+              text: "Ce que l’historique et le statut montrent d’une commande cache la valeur d’un `NAME=` en majuscules et l’utilisateur et le mot de passe d’une adresse (`src/domain/redaction.ts`), par un HMAC-SHA-256 de 12 chiffres dont la clé est `~/.menisk/digest.key`, un fichier de 32 octets créé la première fois qu’il sert (mode 0600). La clé d’un travail et sa ligne montrée sont des types marqués, les seuls que la file accepte.",
+            },
           ],
         },
         {

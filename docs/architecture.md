@@ -79,8 +79,19 @@ A command goes through six steps. The rest of this section is the detail of each
   rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
   would book the light ones large. `menisk explain` says "measured on commands like it". The hook uses the same
   estimate (`estimate` is the one function, with `Past`, what `QueueStore.past` and `readRuns` give).
+- A secret is never stored. `src/domain/redaction.ts` is the one rule of what is hidden of a line: the value of an uppercase
+  `NAME=` (at the start of a word, after a space or after `=`) and the user and password of an address; the value of each
+  variable a wrapper gave the command is hidden by its own parse, in any case. The key of a job (`taskOf`) and the line
+  the history and the status show (`displayOf`) both go through it, and are the branded types `Task` and `ShownLine`
+  (`src/domain/task.ts`), the only ones `QueueStore.add`, `saveRun` and `remember` accept. What replaces a value is a
+  `Digest` (a port in `src/domain/digest.ts`): 12 hex digits of an HMAC-SHA-256 keyed by `~/.menisk/digest.key`
+  (`digestAt` in `src/adapters/hash.ts`, built only in `src/cli/machine-digest.ts` for `run`, `explain` and the hook, so
+  `app/` and `domain/` never import it). The key has 32 bytes, mode 0600 in a folder of mode 0700, is made on the first
+  digest asked for and not before, by the helper `writePrivateOnce` that `hook-file.ts` also writes through: a file linked
+  into place or not at all, so processes that start together read one key. A key of another length, or a read that fails
+  but for a missing file, is a failure: the hook then lets the command pass and `menisk run` stops with the error.
 - What only looks at the queue (the hook with its refusal, and `menisk explain`) reads the past runs through one
-  function, `pastRuns` in `src/cli/past-runs.ts`: the database is opened to read only and creates nothing. The caller
+  function, `pastRuns` in `src/cli/past-runs.ts`: the database is opened to read only and creates no database. The caller
   says how long it waits for a writer: 50 ms for the hook, 5 s for `explain`, and past that the queue is busy, in a sentence. A `QueueStore` is for what decides or writes, and `tests/architecture.test.ts` checks that
   neither the hook nor `explain` can reach one.
 - Memory is measured. The wrapper reads the memory of the process tree of its command at once, then

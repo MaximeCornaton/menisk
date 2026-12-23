@@ -14,11 +14,13 @@ import {
 import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
+import type { Digest } from "../domain/digest.ts";
 import { EXIT_CODES } from "../domain/exit-codes.ts";
 import { measured, outcomeOf, teaches } from "../domain/history.ts";
 import { type MemoryWatch, memoryWatch } from "../domain/memory-watch.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
+import { displayOf, type Task } from "../domain/task.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { contentReader } from "./content-reader.ts";
 import { knownCommand } from "./known-command.ts";
@@ -54,6 +56,8 @@ export interface JobRequest {
 
 export interface Queue extends Waiting {
   rules: readonly Rule[];
+  /** What stands for a value that is never kept: the secrets of a line are hidden by it before the store sees them. */
+  digest: Digest;
   /** The figures of a line, in the units of whoever reads it. */
   units: {
     minutes: (minutes: number) => string;
@@ -68,14 +72,19 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   // Before anything is started, `knownCommand` included: some systems must join the job's container first.
   enterContainers();
   const normal = lineOf(command);
-  const { rule, task, checks } = await knownCommand(normal, request.folder, queue.rules);
+  const { rule, task, checks } = await knownCommand(
+    normal,
+    request.folder,
+    queue.rules,
+    queue.digest,
+  );
   if (isRefused(rule, request.allowRefused)) {
     say(`refused, ${rule.why}`);
     return EXIT_CODES.forThePerson;
   }
 
   const readContent = contentReader(task, checks);
-  const line = command.join(" ");
+  const line = displayOf(normal, queue.digest);
   const identity: Identity = {
     ...thisProcess(),
     session: request.session,
@@ -113,7 +122,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
       limit: job.timeout,
       stopped,
     });
-    return exitOf(result, queue, job.timeout, line);
+    return exitOf(result, queue, job.timeout, line.text);
   }
   if (turn.outcome === "stopped") return EXIT_CODES.stopped;
   if (turn.outcome === "passed") {
@@ -151,7 +160,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   if (turn.outcome === "started") {
     remember(store, remembered(job, turn, result, ended), say);
   }
-  return exitOf(result, queue, job.timeout, line);
+  return exitOf(result, queue, job.timeout, line.text);
 }
 
 /** A job that has its own place: the one inside another is not placed, and holds nothing. */
@@ -323,7 +332,7 @@ const hasFailed = (result: Supervised) => result.end === "exited" && result.exit
 interface Settled {
   /** The place it held, none for a job inside another. */
   id: number | undefined;
-  task: string;
+  task: Task;
   result: Supervised;
   /** What a pass of it would prove, undefined when a pass is not kept; `proven` when it passed on the files of its turn (the ones it arrived with, or read again before a pass answered). */
   pass: { key: string; proven: boolean } | undefined;

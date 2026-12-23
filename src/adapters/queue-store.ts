@@ -7,7 +7,7 @@ import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane, Pressure } from "../domain/queue.ts";
-import { shapeOf } from "../domain/task.ts";
+import { type ShownLine, shapeOf, type Task } from "../domain/task.ts";
 import {
   asMessage,
   emptyDatabase,
@@ -214,8 +214,8 @@ export interface NewJob extends ProcessIdentity {
   session: number;
   class: string;
   /** Jobs of one task share their memory history. */
-  task: string;
-  line: string;
+  task: Task;
+  line: ShownLine;
   folder: string;
   /** What a pass of this job would prove, null when a pass is not kept. */
   content: string | null;
@@ -232,14 +232,17 @@ export interface NewJob extends ProcessIdentity {
 
 /** What a finished job leaves. */
 export interface Remembered extends Finished {
-  task: string;
+  task: Task;
   /** The coding agent process the job came from. */
   session: number;
   /** What its memory did; null for a command that did not run (`kept`). */
   strain: Strain | null;
 }
 
-export interface StoredJob extends NewJob {
+export interface StoredJob extends Omit<NewJob, "task" | "line"> {
+  /** What was kept: its text, as read back. */
+  task: string;
+  line: string;
   id: number;
   /** Epoch milliseconds, null while it waits. */
   startedAt: number | null;
@@ -411,7 +414,7 @@ export class QueueStore {
     throw lostQueue(cause);
   }
 
-  add(job: NewJob): number {
+  add({ task, line, priority, ...job }: NewJob): number {
     const { lastInsertRowid } = this.#db
       .query(
         `insert into job (pid, born, session, class, task, line, folder, content, priority,
@@ -419,7 +422,7 @@ export class QueueStore {
          values ($pid, $born, $session, $class, $task, $line, $folder, $content, $priority,
            $defaultCost, $givenCost, $timeout, $queuedAt, $queuedAwake)`,
       )
-      .run({ ...job, priority: job.priority ? 1 : 0 });
+      .run({ ...job, task: task.text, line: line.text, priority: priority ? 1 : 0 });
     return Number(lastInsertRowid);
   }
 
@@ -593,7 +596,7 @@ export class QueueStore {
     return pastIn(this.#db, task);
   }
 
-  saveRun(task: string, { peak, passed }: Run): void {
+  saveRun({ text: task }: Task, { peak, passed }: Run): void {
     this.#db
       .query("insert into run (task, shape, peak, passed) values (?, ?, ?, ?)")
       .run(task, shapeOf(task), peak, passed ? 1 : 0);
@@ -613,8 +616,8 @@ export class QueueStore {
     this.transaction(() => {
       this.#db.run(HISTORY);
       addAwake(this.#db, HISTORY_AWAKE);
-      const { session, strain, waited, ran: lived, ...finished } = job;
-      const ran = job.outcome === "kept" ? this.#usualRun(job.task) : lived;
+      const { session, strain, waited, ran: lived, task, ...finished } = job;
+      const ran = job.outcome === "kept" ? this.#usualRun(task.text) : lived;
       const { lastInsertRowid } = this.#db
         .query(
           `insert into history (at, task, class, lane, outcome, waited, waited_awake, ran, ran_awake, peak, estimate)
@@ -622,6 +625,7 @@ export class QueueStore {
         )
         .run({
           ...finished,
+          task: task.text,
           now,
           waited: waited.wall,
           waitedAwake: waited.awake,

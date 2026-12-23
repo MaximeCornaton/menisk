@@ -429,6 +429,11 @@ export const architecture: Doc = {
               title: "It reads shell",
               text: "A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`, quotes, substitutions and here-documents. The wrappers in front of a command (`nice`, `timeout`, `env`, `xargs`, `find -exec` and the like, one table) do not hide it; a form the table cannot read with certainty passes, and a word the shell computes is unknown.",
             },
+            {
+              hue: "yellow",
+              title: "It hides secrets",
+              text: "What the history and the status show of a command hides the value of an uppercase `NAME=` and the user and password of an address (`src/domain/redaction.ts`), by a 12-digit HMAC-SHA-256 keyed by `~/.menisk/digest.key`, a 32-byte file made the first time it is needed (mode 0600). The key of a job and its shown line are branded types, the only ones the store accepts.",
+            },
           ],
         },
         {

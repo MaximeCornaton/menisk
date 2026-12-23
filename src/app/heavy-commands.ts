@@ -1,4 +1,5 @@
 import type { NormalLine } from "../domain/command-line.ts";
+import type { Digest } from "../domain/digest.ts";
 import type { Past } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
 import { needsQueue } from "../domain/needs-queue.ts";
@@ -24,10 +25,11 @@ export async function heavyCommands(
   rules: readonly Rule[],
   pastOf: (task: string) => Past,
   capacity: Capacity,
+  digest: Digest,
 ): Promise<HeavyCommand[]> {
   const explained = await Promise.all(
     commands.map(async ({ line, folder = NOWHERE }) => ({
-      ...(await explainCommand(line, folder, rules, pastOf, capacity)),
+      ...(await explainCommand(line, folder, rules, pastOf, capacity, digest)),
       line,
     })),
   );
