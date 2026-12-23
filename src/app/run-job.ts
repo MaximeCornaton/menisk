@@ -1,5 +1,4 @@
 import { clock } from "../adapters/clock.ts";
-import { contentOf } from "../adapters/git.ts";
 import { readCeiling, readPressure } from "../adapters/machine.ts";
 import { Busy, Unsupported } from "../adapters/no-answer.ts";
 import {
@@ -22,10 +21,18 @@ import { type MemoryWatch, memoryWatch } from "../domain/memory-watch.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
+import { contentReader } from "./content-reader.ts";
 import { knownCommand } from "./known-command.ts";
 import { remember } from "./remember.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
-import { type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
+import {
+  type Arrival,
+  enterQueue,
+  type Identity,
+  type Turn,
+  type Waiting,
+  waitForTurn,
+} from "./wait-for-turn.ts";
 import { whileBusy } from "./while-busy.ts";
 
 type Started = Extract<Turn, { outcome: "started" }>;
@@ -66,36 +73,37 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
     return "forThePerson";
   }
 
-  const readContent = async () => (checks === undefined ? undefined : contentOf(task, checks));
-  const content = await readContent();
+  const readContent = contentReader(task, checks);
   const line = command.join(" ");
-  const queued = clock.now();
-  // Said once for this run: a clock that cannot be read is kept so for the life of the process, which cannot know
-  // whether another run said it. The times and the sweeps then count the sleep, as before. The limit of this run falls
-  // back to the timer of the process, which counts the sleep on Linux and not on macOS, so the line does not claim it.
-  if (clock.unread)
-    say(`${clock.unread}, so the times and the sweeps count the sleep of the machine`);
-  const job = {
+  const identity: Identity = {
     ...thisProcess(),
     session: request.session,
     class: rule.class,
     task,
     line,
     folder: request.folder,
-    content: content?.key ?? null,
     priority: request.priority,
     defaultCost: rule.cost,
     givenCost: request.cost ?? null,
     timeout: request.timeout ?? rule.timeout,
-    queuedAt: queued.wall,
-    queuedAwake: queued.awake,
   };
-  const parent = env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined;
+  const arrival = await enterQueue({
+    identity,
+    parent: env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined,
+    fresh: request.fresh,
+    readContent,
+  });
+  const { job, parent } = arrival;
+  // Said once for this run: a clock that cannot be read is kept so for the life of the process, which cannot know
+  // whether another run said it. The times and the sweeps then count the sleep, as before. The limit of this run falls
+  // back to the timer of the process, which counts the sleep on Linux and not on macOS, so the line does not claim it.
+  if (clock.unread)
+    say(`${clock.unread}, so the times and the sweeps count the sleep of the machine`);
   // Held from the arrival to the end of this run: its wait and its run, and nothing else.
   keepAwake(process.pid);
   let turn: Turn;
   try {
-    turn = await waitForTurn({ job, parent, fresh: request.fresh }, queue);
+    turn = await waitForTurn(arrival, queue);
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error;
     // No queue is possible here: in doubt, the work goes on.
@@ -108,10 +116,12 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   }
   if (turn.outcome === "stopped") return "stopped";
   if (turn.outcome === "passed") {
-    say(`already passed on this content (${content?.name}), not run again (--fresh runs it)`);
+    say(`already passed on this content (${turn.content.name}), not run again (--fresh runs it)`);
     return "passed";
   }
   const id = turn.outcome === "started" ? turn.id : undefined;
+  // What the turn is about: the files it arrived with, or that it read again before a pass answered.
+  const { content } = turn;
 
   const environment = {
     ...limitedEnvironment(env, turn.capacity),
@@ -148,7 +158,7 @@ interface Placed {
   id: number;
   startedAt: number;
   /** Its identity is the `menisk run` that waits for it. */
-  job: NewJob;
+  job: Arrival["job"];
 }
 
 /**
@@ -316,7 +326,7 @@ interface Settled {
   id: number | undefined;
   task: string;
   result: Supervised;
-  /** What a pass of it would prove, undefined when a pass is not kept; `proven` when it passed on the files of its start. */
+  /** What a pass of it would prove, undefined when a pass is not kept; `proven` when it passed on the files of its turn (the ones it arrived with, or read again before a pass answered). */
   pass: { key: string; proven: boolean } | undefined;
 }
 

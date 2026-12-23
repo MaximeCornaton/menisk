@@ -55,7 +55,8 @@ export const HAS_TERMINAL_TOOL = Bun.which("python3") !== null;
 
 /**
  * A check for the tests, run by `bun check.js`. It fails when its first argument says so or while
- * $LOG.broken exists, waits for $LOG.gate when asked, and may write the file it checks.
+ * $LOG.broken exists, waits for $LOG.gate when asked, and may write the file it checks. While $LOG.arm exists it
+ * makes git answer nothing to a question of status from then on (see `shimmedGit`).
  */
 const CHECK = `
 const { appendFileSync, existsSync, writeFileSync } = require("node:fs");
@@ -64,8 +65,12 @@ const does = process.argv[2];
 appendFileSync(log, "checked\\n");
 if (does === "fix") writeFileSync("file.txt", "fixed");
 if (does === "wait") while (!existsSync(log + ".gate")) await Bun.sleep(50);
+if (existsSync(log + ".arm")) writeFileSync(log + ".blind", "");
 process.exit(does === "fail" || existsSync(log + ".broken") ? 3 : 0);
 `;
+
+/** Milliseconds that a question of status takes while $LOG.slow exists. */
+export const SLOW_GIT = 1000;
 
 /** Milliseconds on top of the grace of a stop that a wrapper has to finish its ladder (TERM, look, KILL, last look). */
 const STOP_MARGIN = 5000;
@@ -140,6 +145,8 @@ const SET_BY_A_JOB = Object.fromEntries(
 /** What a test gives a program it starts: the variables it sees (undefined takes one away). */
 interface Given {
   env?: Record<string, string | undefined>;
+  /** The folder the program runs in: the repository of the machine unless it says otherwise. */
+  cwd?: string;
 }
 
 /** How `onScreen` runs a program: the size of its terminal, its environment, how the terminal ends or stalls. */
@@ -208,18 +215,18 @@ export class TestMachine {
    * a new session. `terminal` runs it on a pseudo-terminal instead (see `inTerminal`).
    */
   start(program: string[], given: Given & { input?: string } = {}) {
-    return this.#spawn(program, given.env, new Blob([given.input ?? ""]));
+    return this.#spawn(program, given, new Blob([given.input ?? ""]));
   }
 
   /** As `start`, with a standard input that stays open for the test to write to. */
   startTyped(program: string[], given: Given = {}) {
-    return this.#spawn(program, given.env, "pipe");
+    return this.#spawn(program, given, "pipe");
   }
 
-  #spawn<In extends "pipe" | Blob>(program: string[], env: Given["env"], stdin: In) {
+  #spawn<In extends "pipe" | Blob>(program: string[], given: Given, stdin: In) {
     const child = Bun.spawn(program, {
       detached: true,
-      cwd: this.repository,
+      cwd: given.cwd ?? this.repository,
       env: {
         ...process.env,
         ...SET_BY_A_JOB,
@@ -227,7 +234,7 @@ export class TestMachine {
         LOG: this.log,
         // A test never asks GitHub which version is the latest: the ones that look at it say where.
         MENISK_NO_UPDATE_CHECK: "1",
-        ...env,
+        ...given.env,
       },
       stdin,
       stdout: "pipe",
@@ -257,6 +264,27 @@ export class TestMachine {
 
   menisk(...args: string[]) {
     return this.start([MAIN, ...args]);
+  }
+
+  /** As `menisk`, run from another folder. */
+  meniskIn(cwd: string, ...args: string[]) {
+    return this.start([MAIN, ...args], { cwd });
+  }
+
+  /**
+   * The environment of a program whose git answers a question of status late while $LOG.slow exists, and nothing
+   * once $LOG.blind exists: the ways to make `contentOf` slow, or give no answer, in a real repository.
+   */
+  shimmedGit(): NonNullable<Given["env"]> {
+    const bin = join(this.home, "blind-bin");
+    mkdirSync(bin, { recursive: true });
+    const git = join(bin, "git");
+    writeFileSync(
+      git,
+      `#!/bin/sh\ncase " $* " in *" status "*) [ -e "$LOG.slow" ] && sleep ${SLOW_GIT / 1000}; [ -e "$LOG.blind" ] && exit 0;; esac\nexec ${Bun.which("git")} "$@"\n`,
+      { mode: 0o755 },
+    );
+    return { PATH: `${bin}:${process.env.PATH}` };
   }
 
   /** The program with a controlling terminal, as in a person's shell; its first line of output is its pid. */
