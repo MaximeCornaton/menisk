@@ -255,6 +255,9 @@ export const TIMED_WAITS = [300, 700];
 /** What the memory of a command shows when it never went above the memory of the machine. */
 export const NO_STRAIN: Strain = { above: 0, pressureAtPeak: undefined };
 
-/** Jobs of one lane as `viewOf` hands them over: the places of a fixture, from 1, in the order given. */
+/**
+ * Jobs of one lane as `viewOf` hands them over: the places of a fixture, from 1, in the order given. It assumes a
+ * fixture of one lane, already in the order the lane serves it; `placesIn` is the rule, tested on its own.
+ */
 export const placed = <J extends object>(jobs: readonly J[]): (J & { place: number })[] =>
   jobs.map((job, at) => ({ ...job, place: at + 1 }));

@@ -193,23 +193,23 @@ function askForTurn(
   }
   const standing = standings.get(id);
   const mine = waiting.find((job) => job.id === id);
-  // Its row was read as waiting by this very transaction, so this is a guard and not an event.
+  // Its row, and the row of its head, were read as waiting by this very transaction: these are guards, not events.
   if (!standing || !mine) return { outcome: "unanswered", reason: VANISHED };
-  const lane = placesIn(waiting, mine.lane);
-  const placeOf = (job: number) => lane.find((placed) => placed.job.id === job)?.place ?? 0;
-  const reason = describe({
-    place: placeOf(id),
-    of: lane.length,
-    lane: mine.lane,
-    cost: mine.cost,
-    station: stationOf(standing, placeOf),
-  });
+  const places = new Map(placesIn(waiting, mine.lane).map(({ job, place }) => [job.id, place]));
+  const place = places.get(id);
+  const station = stationOf(standing, places);
+  if (place === undefined || !station) return { outcome: "unanswered", reason: VANISHED };
+  const reason = describe({ place, of: places.size, lane: mine.lane, cost: mine.cost, station });
   return { outcome: "queued", id, reason };
 }
 
-/** What a standing says to the one it concerns: the head of a job behind is named by its place in the lane. */
-function stationOf(standing: Standing, placeOf: (job: number) => number): Station {
+/**
+ * What a standing says to the one it concerns: the head of a job behind is named by its place in the lane, and a
+ * head with no place in it is no station.
+ */
+function stationOf(standing: Standing, places: ReadonlyMap<number, number>): Station | undefined {
   if (standing.kind === "head") return standing;
   const { head, ...rest } = standing;
-  return { ...rest, place: placeOf(head) };
+  const place = places.get(head);
+  return place === undefined ? undefined : { ...rest, place };
 }

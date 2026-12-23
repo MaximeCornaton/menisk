@@ -147,7 +147,7 @@ export function serve<J extends WaitingJob>(
   machine: Machine,
 ): Service<J> {
   const orders = LANES.flatMap((lane) => {
-    const order = inOrder(inLane(waiting, lane));
+    const order = placesIn(waiting, lane).map(({ job }) => job);
     const [first] = order;
     return first ? [{ first, order }] : [];
   }).sort((a, b) => byPriorityThenAge(a.first, b.first));
