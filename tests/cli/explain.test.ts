@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { WAIT_RECORD_FOLDER } from "../../src/domain/wait-record.ts";
 import { inAct, simulatedProcess } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -14,13 +15,16 @@ afterAll(async () => {
   rmSync(bare, { recursive: true });
 });
 
-test("explain on a machine with no queue creates nothing", async () => {
+test("explain on a machine with no queue makes no queue, only the count of its wait", async () => {
   const told = await machine.result(machine.menisk("explain", "--", "bun", "test", "a.test.ts"));
   expect(told.code).toBe(0);
   expect(told.output).toContain("class: bun test");
   expect(told.output).toContain("folder: ");
   expect(existsSync(join(machine.home, ".menisk", "queue.db"))).toBe(false);
-  expect(readdirSync(join(machine.home, ".menisk"))).toEqual(["rules.json"]);
+  expect(readdirSync(join(machine.home, ".menisk")).sort()).toEqual([
+    "rules.json",
+    WAIT_RECORD_FOLDER,
+  ]);
 });
 
 test("explain on a home that has no folder of Menisk makes none", async () => {
