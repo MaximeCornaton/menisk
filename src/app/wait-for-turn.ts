@@ -6,14 +6,15 @@ import { within } from "../adapters/within.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import type { Capacity } from "../domain/machine.ts";
 import {
+  type Behind,
   type Head,
   inLane,
   inOrder,
   isTurnOfSession,
   type Lane,
   type Machine,
+  type Standing,
   serve,
-  type WaitReason,
 } from "../domain/queue.ts";
 import { freePlaces, settle } from "./end-places.ts";
 import { expectedOf, queueState } from "./queue-state.ts";
@@ -32,7 +33,10 @@ export interface Arrival {
 }
 
 /** Where a job stands in its lane, a job behind naming the head by its place in the lane, which is what a person reads. */
-export type Station = Head | { kind: "behind"; place: number; ahead: WaitReason };
+export type Station = Head | BehindAt;
+
+/** A job behind, with the place of its head in place of the head's id. */
+type BehindAt = Omit<Behind, "head"> & { place: number };
 
 /** Where a job that waits stands: what the person or the agent that asked is told. */
 export interface Place {
@@ -44,7 +48,7 @@ export interface Place {
   /** GB it needs. */
   cost: number;
   /** Where it stands in its lane: the first job `serve` leaves in it, or behind that one. */
-  standing: Station;
+  station: Station;
 }
 
 export interface Waiting {
@@ -198,10 +202,14 @@ function askForTurn(
     of: order.length,
     lane: mine.lane,
     cost: mine.cost,
-    standing:
-      standing.kind === "head"
-        ? standing
-        : { kind: "behind", place: placeOf(standing.head), ahead: standing.ahead },
+    station: stationOf(standing, placeOf),
   });
   return { outcome: "queued", id, reason };
+}
+
+/** What a standing says to the one it concerns: the head of a job behind is named by its place in the lane. */
+function stationOf(standing: Standing, placeOf: (job: number) => number): Station {
+  if (standing.kind === "head") return standing;
+  const { head, ...rest } = standing;
+  return { ...rest, place: placeOf(head) };
 }

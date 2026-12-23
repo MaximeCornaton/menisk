@@ -1,5 +1,5 @@
 import { b } from "../../src/cli/terminal/blocks.ts";
-import { standingWords } from "../../src/cli/wait-reason-text.ts";
+import { stationWords } from "../../src/cli/wait-reason-text.ts";
 import type { WaitReason } from "../../src/domain/queue.ts";
 import { piped } from "../terminal.ts";
 
@@ -27,6 +27,6 @@ export function shapeOf(clause: string): string {
 /** The shapes of what a head says, for every reason there is, from the words themselves. */
 export function everyClauseShape(): string[] {
   return everyReason().map((reason) =>
-    shapeOf(piped([b.note(standingWords({ kind: "head", reason }))])),
+    shapeOf(piped([b.note(stationWords({ kind: "head", reason }))])),
   );
 }

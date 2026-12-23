@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { b } from "../../src/cli/terminal/blocks.ts";
 import { waitLine } from "../../src/cli/wait-line.ts";
-import { bannerOf, standingWords } from "../../src/cli/wait-reason-text.ts";
+import { bannerOf, stationWords } from "../../src/cli/wait-reason-text.ts";
 import type { WaitReason } from "../../src/domain/queue.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { everyReason } from "./reasons.ts";
 
-const text = (parts: ReturnType<typeof standingWords>) => piped([b.note(parts)]);
-const head = (reason: WaitReason) => text(standingWords({ kind: "head", reason }));
+const text = (parts: ReturnType<typeof stationWords>) => piped([b.note(parts)]);
+const head = (reason: WaitReason) => text(stationWords({ kind: "head", reason }));
 const PLACE_OF_HEAD = 2;
 const behind = (ahead: WaitReason) =>
-  text(standingWords({ kind: "behind", place: PLACE_OF_HEAD, ahead }));
+  text(stationWords({ kind: "behind", place: PLACE_OF_HEAD, ahead }));
 
 describe("the words of a refusal", () => {
   test("the banner of a pressure is the clause of its reason as a sentence, the words `menisk status` always had", () => {
@@ -28,11 +28,11 @@ describe("the words of a refusal", () => {
     const reasons: WaitReason[] = [{ why: "short of memory" }, { why: "out of memory" }];
     for (const reason of reasons) {
       const clause = head(reason);
-      const standing = { kind: "head", reason } as const;
-      expect(waitLine({ place: 1, of: 1, lane: "large", cost: 1, standing })).toContain(clause);
+      const station = { kind: "head", reason } as const;
+      expect(waitLine({ place: 1, of: 1, lane: "large", cost: 1, station })).toContain(clause);
     }
     expect(
-      atTerminal([b.note(standingWords({ kind: "head", reason: { why: "at once", jobs: 2 } }))], {
+      atTerminal([b.note(stationWords({ kind: "head", reason: { why: "at once", jobs: 2 } }))], {
         columns: 80,
         plain: true,
       }),

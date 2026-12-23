@@ -47,7 +47,7 @@ describe("the one home of every unit", () => {
 describe("the line an agent reads while its command waits", () => {
   test("is one short line that says where the job stands in its lane", () => {
     const place = { place: 1, of: 3, lane: "large", cost: 4 } as const;
-    const say = (reason: WaitReason) => waitLine({ ...place, standing: { kind: "head", reason } });
+    const say = (reason: WaitReason) => waitLine({ ...place, station: { kind: "head", reason } });
     expect(say({ why: "short of memory" })).toBe(
       "waiting, place 1 of 3 in the large jobs, needs about 4.0GB, the machine is short of memory: large jobs run one at a time",
     );
@@ -65,12 +65,12 @@ describe("the line an agent reads while its command waits", () => {
   });
 
   test("a job behind a larger one is not told that it needs more than its lane holds", () => {
-    const standing = {
+    const station = {
       kind: "behind",
       place: 1,
       ahead: { why: "alone", big: "itself" },
     } as const;
-    const line = waitLine({ place: 2, of: 2, lane: "large", cost: 4, standing });
+    const line = waitLine({ place: 2, of: 2, lane: "large", cost: 4, station });
     expect(line).toBe(
       "waiting, place 2 of 2 in the large jobs, needs about 4.0GB, behind place 1, which does not fit: that job needs more than the lane holds and waits for it to be empty",
     );

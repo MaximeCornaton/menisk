@@ -145,7 +145,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
         of: 3,
         lane: "large",
         cost: 3,
-        standing: { kind: "head", reason: { why: "memory", gb: 1 } },
+        station: { kind: "head", reason: { why: "memory", gb: 1 } },
       },
     ]);
   });
@@ -158,7 +158,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
       {
         place: 3,
         of: 3,
-        standing: { kind: "behind", place: 2, ahead: { why: "alone", big: "itself" } },
+        station: { kind: "behind", place: 2, ahead: { why: "alone", big: "itself" } },
       },
     ]);
   });
@@ -167,7 +167,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
     const { turn, said } = await arriveBehind([4], 3, "warning");
     expect(turn).toEqual({ outcome: "stopped" });
     expect(said).toMatchObject([
-      { place: 2, of: 2, standing: { kind: "head", reason: { why: "short of memory" } } },
+      { place: 2, of: 2, station: { kind: "head", reason: { why: "short of memory" } } },
     ]);
   });
 
@@ -175,7 +175,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
     const { turn, said } = await arriveBehind([4], 3, "critical");
     expect(turn).toEqual({ outcome: "stopped" });
     expect(said).toMatchObject([
-      { place: 2, of: 2, standing: { kind: "head", reason: { why: "out of memory" } } },
+      { place: 2, of: 2, station: { kind: "head", reason: { why: "out of memory" } } },
     ]);
   });
 });

@@ -6,6 +6,13 @@ import { type Inline, v } from "./terminal/blocks.ts";
 /** What a job behind says before the refusal of the head it waits for, given the place of that head in the lane. */
 const behindWords = (place: number) => `behind place ${place}, which does not fit: `;
 
+/** The clause of a lane that lacks memory, for the job it is said of: `who` is "this job" to a head, "that job" to a job behind. */
+const lacksFor = (gb: number, who: string): Inline => [
+  "this lane lacks ",
+  v.size(gb),
+  ` for ${who}`,
+];
+
 /** Which job is the big one of a head that waits for a job larger than its lane. */
 type Big = Extract<WaitReason, { why: "alone" }>["big"];
 
@@ -37,7 +44,7 @@ function clauseOf(reason: WaitReason): Inline {
     case "at once":
       return [`${reason.jobs} jobs already run at once in this lane`];
     case "memory":
-      return ["this lane lacks ", v.size(reason.gb), " for this job"];
+      return lacksFor(reason.gb, "this job");
   }
 }
 
@@ -54,7 +61,7 @@ function headOfBehind(reason: WaitReason): Inline {
     case "alone":
       return [ALONE_OF_BEHIND[reason.big]];
     case "memory":
-      return ["this lane lacks ", v.size(reason.gb), " for that job"];
+      return lacksFor(reason.gb, "that job");
   }
 }
 
@@ -62,7 +69,7 @@ function headOfBehind(reason: WaitReason): Inline {
  * What a waiting job stands on: its own refusal when it is the head of its lane, and when it is behind the head,
  * the place of that head and its refusal, told of that job and not of this one.
  */
-export function standingWords(station: Station): Inline {
+export function stationWords(station: Station): Inline {
   if (station.kind === "head") return clauseOf(station.reason);
   return [behindWords(station.place), ...headOfBehind(station.ahead)];
 }
