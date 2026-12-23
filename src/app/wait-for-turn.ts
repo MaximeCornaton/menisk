@@ -9,12 +9,12 @@ import { estimate, setAside } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
 import {
   type Behind,
-  type Head,
   isTurnOfSession,
   type Lane,
   laneOf,
   type Machine,
   placesIn,
+  type Refused,
   type Standing,
   serve,
 } from "../domain/queue.ts";
@@ -78,7 +78,7 @@ export async function enterQueue(
 }
 
 /** Where a job stands in its lane, a job behind naming the head by its place in the lane, which is what a person reads. */
-export type Station = Head | BehindAt;
+export type Station = Refused | BehindAt;
 
 /** A job behind, with the place of its head in place of the head's id. */
 type BehindAt = Omit<Behind, "head"> & { place: number };
@@ -98,7 +98,7 @@ export interface Place {
   lane: Lane;
   /** GB it needs. */
   cost: number;
-  /** Where it stands in its lane: the first job `serve` leaves in it, or behind that one. */
+  /** Where it stands in its lane: refused for its own reason, or behind the job that closes the lane. */
   station: Station;
 }
 
@@ -289,20 +289,24 @@ function askForTurn(
   machine: Machine,
   describe: Waiting["describe"],
 ): Step {
-  const { waiting, running } = queueState(store, machine.capacity);
-  const { starting, standings } = serve(waiting, running, machine);
+  const now = clock.now();
+  const { waiting, running } = queueState(store, machine.capacity, now);
+  const { starting, standings, heads } = serve(waiting, running, machine);
+  // Before this job starts: no job passes a head whose patience has not begun.
+  for (const head of heads) {
+    if (head.refusedFor === null) store.headed(head.lane, head.session, now);
+  }
   const turn = starting.find((job) => job.id === id);
   if (turn) {
-    const started = clock.now();
-    store.start(id, turn.cost, started);
-    if (isTurnOfSession(turn, waiting)) store.serve(turn.lane, turn.session, started.wall);
+    store.start(id, turn.cost, now);
+    if (isTurnOfSession(turn, waiting)) store.serve(turn.lane, turn.session, now.wall);
     return {
       outcome: "started",
       id,
       capacity: machine.capacity,
       lane: turn.lane,
       cost: turn.cost,
-      started,
+      started: now,
     };
   }
   const standing = standings.get(id);
@@ -322,7 +326,7 @@ function askForTurn(
  * head with no place in it is no station.
  */
 function stationOf(standing: Standing, places: ReadonlyMap<number, number>): Station | undefined {
-  if (standing.kind === "head") return standing;
+  if (standing.kind === "refused") return standing;
   const { head, ...rest } = standing;
   const place = places.get(head);
   return place === undefined ? undefined : { ...rest, place };

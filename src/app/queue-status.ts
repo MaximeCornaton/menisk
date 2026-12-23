@@ -15,13 +15,13 @@ import type { Stranded } from "../domain/end-of-place.ts";
 import type { Capacity, Hardware } from "../domain/machine.ts";
 import type { Process } from "../domain/processes.ts";
 import {
-  type Head,
   inLane,
   LANES,
   type Lane,
   type Machine,
   type Pressure,
   placesIn,
+  type Refused,
   serve,
 } from "../domain/queue.ts";
 import { MINUTE } from "../domain/rule.ts";
@@ -70,12 +70,13 @@ export interface QueueStatus {
   lanes: LaneStatus[];
 }
 
-/** What `status` shows, and for the jobs that wait the head `serve` leaves in each lane, by pid. */
+/** What `status` shows, and by pid the waiting jobs whose own reason it says. */
 export interface QueueView {
   /** What the machine is made of. */
   hardware: Hardware;
   status: QueueStatus;
-  heads: ReadonlyMap<number, Head>;
+  /** The first job `serve` refuses in each lane, and the one that closes it. */
+  heads: ReadonlyMap<number, Refused>;
 }
 
 /** A running job as the screen shows it: one that lives, whether admission counts it or not. */
@@ -116,7 +117,8 @@ export async function settledView(store: QueueStore, act: Act): Promise<QueueVie
     store.writeAct(attempt, () => {
       freePlaces(store, held);
       // The clock is read with the queue: a job another process queues meanwhile is not after "now".
-      return { ...queueState(store, machine.capacity), now: clock.now() };
+      const now = clock.now();
+      return { ...queueState(store, machine.capacity, now), now };
     }),
   );
   return viewOf(state, machine, hardware, measuredBy());
@@ -140,7 +142,7 @@ export function seenView(
     reading.readAct(attempt, () => {
       const now = clock.now();
       const { ended, alive, stranded } = placesSeen(reading, members, now);
-      const all = queueState(reading, machine.capacity);
+      const all = queueState(reading, machine.capacity, now);
       return {
         now,
         waiting: all.waiting.filter((job) => !ended.has(job.id)),
@@ -171,8 +173,7 @@ export function seenView(
 }
 
 /**
- * The facts of the queue put in the order it serves them, with the reason of the first job each lane does not
- * start. `used` says what a running job holds now: the one thing that is read from the system, so the rest is
+ * The facts of the queue put in the order it serves them, with the reasons of the jobs that hold a lane. `used` says what a running job holds now: the one thing that is read from the system, so the rest is
  * pure and a test gives it the same state as a machine would.
  */
 export function viewOf(
@@ -190,11 +191,15 @@ export function viewOf(
       place,
     })),
   }));
-  const { standings } = serve(waiting, running, { capacity, pressure });
+  const service = serve(waiting, running, { capacity, pressure });
+  const said = new Set(service.heads.map(({ id }) => id));
+  for (const standing of service.standings.values()) {
+    if (standing.kind === "behind") said.add(standing.head);
+  }
   const heads = new Map(
     waiting.flatMap((job) => {
-      const standing = standings.get(job.id);
-      return standing?.kind === "head" ? [[job.pid, standing] as const] : [];
+      const standing = service.standings.get(job.id);
+      return said.has(job.id) && standing?.kind === "refused" ? [[job.pid, standing] as const] : [];
     }),
   );
   return { hardware, status: { capacity, pressure, lanes }, heads };

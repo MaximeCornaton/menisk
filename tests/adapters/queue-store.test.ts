@@ -26,6 +26,7 @@ import {
 import { readRuns } from "../../src/app/read-runs.ts";
 import { type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
+import type { Lane } from "../../src/domain/queue.ts";
 import { taskOf } from "../../src/domain/task.ts";
 import {
   attemptOf,
@@ -118,9 +119,21 @@ describe("jobs", () => {
     inAct(store, () => store.start(first, 4, readingAt(20)));
     inAct(store, () => store.serve("large", 100, 20));
     inAct(store, () => store.remove(first));
-    expect(inAct(store, () => store.servedAt("large", 100))).toBe(20);
-    expect(inAct(store, () => store.servedAt("small", 100))).toBeNull();
-    expect(inAct(store, () => store.servedAt("large", 200))).toBeNull();
+    const servedAt = (lane: Lane, session: number) =>
+      inAct(store, () => store.turn(lane, session).servedAt);
+    expect(servedAt("large", 100)).toBe(20);
+    expect(servedAt("small", 100)).toBeNull();
+    expect(servedAt("large", 200)).toBeNull();
+  });
+
+  test("the head of a turn is kept with both clocks, lane by lane, until the lane serves the session", () => {
+    const refusedSince = () => inAct(store, () => store.turn("large", 100).refusedSince);
+    expect(refusedSince()).toBeNull();
+    inAct(store, () => store.headed("large", 100, readingAt(20)));
+    expect(refusedSince()).toEqual({ wall: readingAt(20).wall, awake: readingAt(20).awake });
+    expect(inAct(store, () => store.turn("small", 100).refusedSince)).toBeNull();
+    inAct(store, () => store.serve("large", 100, readingAt(30).wall));
+    expect(refusedSince()).toBeNull();
   });
 
   test("an id is never given twice, so it tells who came first", () => {

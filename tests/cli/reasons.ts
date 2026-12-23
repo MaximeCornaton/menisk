@@ -26,6 +26,6 @@ export function shapeOf(clause: string): string {
 /** The shapes of what a head says, for every reason there is, from the words themselves. */
 export function everyClauseShape(): string[] {
   return everyReason().map((reason) =>
-    shapeOf(piped([b.note(stationWords({ kind: "head", reason }))])),
+    shapeOf(piped([b.note(stationWords({ kind: "refused", reason }))])),
   );
 }

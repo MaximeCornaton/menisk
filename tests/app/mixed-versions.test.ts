@@ -3,7 +3,15 @@ import type { StoredJob, StoredRunningJob } from "../../src/adapters/queue-store
 import { queueState, type StateReads } from "../../src/app/queue-state.ts";
 import { estimate, type Past } from "../../src/domain/estimate.ts";
 import type { Capacity } from "../../src/domain/machine.ts";
-import { isTurnOfSession, laneOf, type Pressure, serve } from "../../src/domain/queue.ts";
+import {
+  HEAD_PATIENCE,
+  isTurnOfSession,
+  laneOf,
+  type Pressure,
+  serve,
+  sessionTurn,
+} from "../../src/domain/queue.ts";
+import { MINUTE } from "../../src/domain/rule.ts";
 import { at } from "../support.ts";
 
 // Dozens of released versions of menisk and of the new one wait on one queue.db. Each process starts its own job only, and
@@ -11,7 +19,7 @@ import { at } from "../support.ts";
 
 const QUEUES = 3000;
 /** More rounds than a queue of `MOST_JOBS` that runs one job at a time needs. */
-const MOST_ROUNDS = 100;
+const MOST_ROUNDS = 200;
 const MOST_JOBS = 8;
 const RUNS_FOR = 3;
 const PASSES = 3;
@@ -56,7 +64,8 @@ const passes = (peak: number): Past => ({
 
 /**
  * The rule of the released versions, written here as it is frozen: a figure in `given_cost` is the weight, else
- * the runs as they are now are weighed against the rule.
+ * the runs as they are now are weighed against the rule. A refused job closes its lane at once, which `serve`
+ * says of a turn whose patience is spent.
  */
 function oldState(
   waiting: readonly StoredJob[],
@@ -69,7 +78,7 @@ function oldState(
     waiting: waiting.map((job) => {
       const cost = job.weight ?? estimate(past(job.task), { ...RULE, cost: job.defaultCost }).cost;
       const lane = laneOf(cost, capacity);
-      return { ...job, cost, lane, servedAt: served(lane, job.session) };
+      return { ...job, cost, lane, servedAt: served(lane, job.session), refusedFor: HEAD_PATIENCE };
     }),
     running: running.map((job) => ({ ...job, lane: laneOf(job.cost, capacity) })),
   };
@@ -81,6 +90,9 @@ function drains(seed: number): boolean {
   const weight = () => at(WEIGHTS, pick(WEIGHTS.length));
   const pasts = new Map<string, Past>();
   const served = new Map<string, number>();
+  const refused = new Map<string, number>();
+  // One round is a minute, on both clocks.
+  const stampOf = (at: number | undefined) => (at === undefined ? null : { wall: at, awake: at });
   const past = (task: string) => pasts.get(task) ?? { own: [], alike: [] };
   const servedAt = (lane: string, session: number) => served.get(`${lane} ${session}`) ?? null;
   const pressure: Pressure = pick(4) === 0 ? "critical" : "normal";
@@ -124,21 +136,27 @@ function drains(seed: number): boolean {
     waiting: () => waiting.map(({ row }) => row),
     running: () => running,
     past,
-    servedAt,
+    turn: (lane, session) =>
+      sessionTurn(servedAt(lane, session), stampOf(refused.get(`${lane} ${session}`))),
   };
   for (let round = 1; round < MOST_ROUNDS; round++) {
     running = running.filter((job) => job.ends > round);
     for (const waiter of [...waiting].sort(() => pick(3) - 1)) {
       const capacity = CAPACITIES[waiter.version];
+      const now = round * MINUTE;
       const state =
         waiter.version === "new"
-          ? queueState(reads, capacity)
+          ? queueState(reads, capacity, { wall: now, awake: now })
           : oldState(reads.waiting(), reads.running(), past, servedAt, capacity);
-      const turn = serve(state.waiting, state.running, { capacity, pressure }).starting.find(
-        (job) => job.id === waiter.row.id,
-      );
+      const { starting, heads } = serve(state.waiting, state.running, { capacity, pressure });
+      if (waiter.version === "new") {
+        for (const head of heads) {
+          if (head.refusedFor === null) refused.set(`${head.lane} ${head.session}`, now);
+        }
+      }
+      const turn = starting.find((job) => job.id === waiter.row.id);
       if (!turn) continue;
-      if (isTurnOfSession(turn, state.waiting)) served.set(`${turn.lane} ${turn.session}`, round);
+      if (isTurnOfSession(turn, state.waiting)) served.set(`${turn.lane} ${turn.session}`, now);
       waiting = waiting.filter((one) => one !== waiter);
       const ends = round + 1 + pick(RUNS_FOR);
       running.push({ ...waiter.row, startedAt: round, cost: turn.cost, ends });

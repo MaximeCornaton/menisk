@@ -65,6 +65,28 @@ test("the weight of a job lies where an older menisk reads the cost its caller g
   fresh.close();
 });
 
+test("a start by an older menisk ends the refusal of a turn, which it does not know of", () => {
+  const fresh = new QueueStore(path, simulatedProcess());
+  inAct(fresh, () => fresh.headed("large", 100, readingAt(20)));
+  const old = new OldMenisk(path);
+  old.db.run("insert or replace into served (lane, session, at) values ('large', 100, ?)", [
+    readingAt(30).wall,
+  ]);
+  expect(inAct(fresh, () => fresh.turn("large", 100).refusedSince)).toBeNull();
+  old.close();
+  fresh.close();
+});
+
+test("a queue no writer of this version has opened is read, and has no refusal", () => {
+  new OldMenisk(path).close();
+  const reader = openReading(path, simulatedProcess(), "busy");
+  expect(inReadAct(reader, () => reader.turn("large", 100))).toEqual({
+    servedAt: null,
+    refusedSince: null,
+  });
+  reader.close();
+});
+
 test("an old process writes after the new one changed the file", () => {
   const old = new OldMenisk(path);
   const id = old.queue("old task", 10);

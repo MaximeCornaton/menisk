@@ -1,7 +1,7 @@
 import type { Overruled, Place } from "../app/wait-for-turn.ts";
 import { v } from "./terminal/blocks.ts";
 import { forAgent } from "./terminal/terminal.ts";
-import { stationWords } from "./wait-reason-text.ts";
+import { passingRule, stationWords } from "./wait-reason-text.ts";
 
 /**
  * What an agent reads each time its command waits, so one short line that never grows:
@@ -13,6 +13,7 @@ export const waitLine = ({ place, of, lane, cost, station }: Place): string =>
     v.size(cost),
     ", ",
     ...stationWords(station),
+    ...passingRule(station),
   ]);
 
 /** What an agent reads when the job enters, if the memory it said it needs is not what its runs measured. */

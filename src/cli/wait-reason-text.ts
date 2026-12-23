@@ -1,7 +1,7 @@
 import type { Station } from "../app/wait-for-turn.ts";
-import type { Big, Pressure, WaitReason } from "../domain/queue.ts";
-import { pressureReason } from "../domain/queue.ts";
-import { type Inline, v } from "./terminal/blocks.ts";
+import type { Big, Pressure, Refused, WaitReason } from "../domain/queue.ts";
+import { HEAD_PATIENCE, pressureReason } from "../domain/queue.ts";
+import { type Inline, type Step, v } from "./terminal/blocks.ts";
 
 /** What a job behind says before the refusal of the head it waits for, given the place of that head in the lane. */
 const behindWords = (place: number) => `behind place ${place}, which does not fit: `;
@@ -63,12 +63,29 @@ function headOfBehind(reason: WaitReason): Inline {
 }
 
 /**
- * What a waiting job stands on: its own refusal when it is the head of its lane, and when it is behind the head,
- * the place of that head and its refusal, told of that job and not of this one.
+ * What a waiting job stands on: its own refusal when it is refused, and when the lane is closed to it, the place
+ * of the job that closes it and that job's refusal, told of that job and not of this one.
  */
 export function stationWords(station: Station): Inline {
-  if (station.kind === "head") return clauseOf(station.reason);
+  if (station.kind === "refused") return clauseOf(station.reason);
   return [behindWords(station.place), ...headOfBehind(station.ahead)];
+}
+
+/**
+ * That jobs behind may start before a refused one, said once to the agent that waits: true for its whole wait,
+ * whenever it reads it. Nothing for a job that is not passed.
+ */
+export function passingRule(station: Station): Inline {
+  return station.kind === "refused" && station.passable !== undefined
+    ? [", smaller jobs may pass it for up to ", v.duration(HEAD_PATIENCE)]
+    : [];
+}
+
+/** How long they still may, on a line of its own under a head, for a screen that shows the present. */
+export function passingStep({ passable }: Refused): Step[] {
+  return passable === undefined
+    ? []
+    : [{ mark: "more", name: "smaller jobs may pass it", facts: ["for ", v.duration(passable)] }];
 }
 
 /** The clause of a pressure as a sentence of its own. */

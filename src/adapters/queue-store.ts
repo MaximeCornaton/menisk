@@ -1,12 +1,12 @@
 import type { Attempt } from "../domain/acts.ts";
-import { lasted, type Reading, type Span } from "../domain/awake.ts";
+import { lasted, type Reading, type Span, type Stamp } from "../domain/awake.ts";
 import type { Container } from "../domain/container.ts";
 import { type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
-import type { Lane, Pressure } from "../domain/queue.ts";
+import { type Lane, type Pressure, type SessionTurn, sessionTurn } from "../domain/queue.ts";
 import { shapeOf } from "../domain/task.ts";
 import {
   type Connection,
@@ -108,10 +108,25 @@ const CREATE = `
 `;
 
 /**
+ * Since when the head of a turn is refused, beside `served`: a table an older menisk does not know, so its starts
+ * end a refusal by what they write in `served`. A step of its own, one statement to a run, so that its failure
+ * is said.
+ */
+function addRefusedHead(db: Handle): void {
+  db.run(`create table if not exists refused_head (
+    lane text not null, session integer not null, at integer not null, awake integer,
+    primary key (lane, session)
+  ) strict`);
+}
+
+/**
  * The queue: the one pair that the first act of every queue store's write connection and the empty queue that stands
  * in for none are made from. A read connection makes nothing and runs no step.
  */
-export const QUEUE_SCHEMA: Schema = { create: CREATE, steps: [addShape, addAwakeColumns] };
+export const QUEUE_SCHEMA: Schema = {
+  create: CREATE,
+  steps: [addShape, addAwakeColumns, addRefusedHead],
+};
 
 /**
  * What a job lived, for the days. Created by the first write of a history, in a transaction of its own:
@@ -348,7 +363,7 @@ export interface QueueReads {
   containers(): ContainerRow[];
   stopping(): Set<number>;
   past(task: string): Past;
-  servedAt(lane: Lane, session: number): number | null;
+  turn(lane: Lane, session: number): SessionTurn;
   finishedSince(since: number): Finished[];
   finishedSteps(since: number, most: number): Map<number, FinishedStep[]>;
 }
@@ -459,14 +474,22 @@ abstract class Reads implements QueueReads {
       .all();
   }
 
-  /** When this lane last served this session, null if it never did. */
-  servedAt(lane: Lane, session: number): number | null {
-    const row = this.db
+  /** When this lane last served this session, and since when the head of its turn is refused. */
+  turn(lane: Lane, session: number): SessionTurn {
+    const served = this.db
       .query<{ at: number }, [string, number]>(
         "select at from served where lane = ? and session = ?",
       )
       .get(lane, session);
-    return row?.at ?? null;
+    // A queue that no writer of this version has upgraded has no refusal.
+    const refused = isMade(this.db, "refused_head")
+      ? this.db
+          .query<Stamp, [string, number]>(
+            "select at as wall, awake from refused_head where lane = ? and session = ?",
+          )
+          .get(lane, session)
+      : null;
+    return sessionTurn(served?.at ?? null, refused);
   }
 
   /** The jobs that were asked to end and not yet forced: their place is held until the force. */
@@ -631,6 +654,13 @@ export class QueueStore extends Reads {
     this.db
       .query("insert or replace into served (lane, session, at) values (?, ?, ?)")
       .run(lane, session, at);
+  }
+
+  /** Keeps since when the head of a turn is refused: for the first refusal of the turn only. */
+  headed(lane: Lane, session: number, at: Reading): void {
+    this.db
+      .query("insert or replace into refused_head (lane, session, at, awake) values (?, ?, ?, ?)")
+      .run(lane, session, at.wall, at.awake);
   }
 
   /** The place of a job is also the one of its command, which may outlive its `menisk run`. */

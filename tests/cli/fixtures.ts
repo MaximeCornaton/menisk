@@ -154,6 +154,7 @@ const waits = (klass: string, session: number, pid: number, cost: number, waited
   command: null,
   container: null,
   servedAt: null,
+  refusedFor: null,
 });
 
 /**

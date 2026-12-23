@@ -11,6 +11,7 @@ const HERE = { repository: undefined, folder: "/" };
 const CAPACITY = capacityOf({ memory: 16, cores: 10 });
 const LIGHT = 0.1;
 const RULE_COST = 4;
+const HOUR = 3_600_000;
 
 const jobOf = (given: Partial<NewJob>): NewJob => ({
   ...thisProcess(),
@@ -44,11 +45,12 @@ const unweighed = (store: QueueStore): StateReads => ({
   waiting: () => store.waiting().map((job) => ({ ...job, weight: null })),
   running: () => store.running(),
   past: (task) => store.past(task),
-  servedAt: (lane, session) => store.servedAt(lane, session),
+  turn: (lane, session) => store.turn(lane, session),
 });
 
+const NOW = { wall: 2 * HOUR, awake: 160_000 };
 const waitingOf = (store: QueueStore, reads: StateReads = store) =>
-  at(inAct(store, () => queueState(reads, CAPACITY)).waiting, 0);
+  at(inAct(store, () => queueState(reads, CAPACITY, NOW)).waiting, 0);
 
 test("a waiting job weighs what it entered with, whatever the runs say since", () => {
   const store = taught();
@@ -68,5 +70,15 @@ test("a row with no weight, of a command a rule describes, keeps the cost of its
   const store = taught();
   inAct(store, () => store.add(jobOf({ class: "tool" })));
   expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: RULE_COST, lane: "large" });
+  store.close();
+});
+
+test("a head has been refused for the time the machine was awake, not for what the clock shows", () => {
+  const store = taught();
+  inAct(store, () => store.add(jobOf({ weight: 9 })));
+  expect(waitingOf(store).refusedFor).toBeNull();
+  // An hour ago by the wall clock, a minute of it awake.
+  inAct(store, () => store.headed("large", 1, { wall: HOUR, awake: 100_000, local: 0 }));
+  expect(waitingOf(store).refusedFor).toBe(60_000);
   store.close();
 });
