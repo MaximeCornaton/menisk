@@ -94,8 +94,8 @@ A command goes through six steps. The rest of this section is the detail of each
   (`System.ceiling`) for 1 minute of awake time, while the pressure of the system is not normal, is stopped by the stop of a time limit
   and ends `runaway`: exit code 137, and a line on stderr with the figures. The rule is `memoryWatch`
   (`src/domain/memory-watch.ts`), one pure judgement for each sample, counted on the awake clock
-  (`src/domain/streak.ts`) and never in samples. A measure or a pressure that cannot be read ends the count: in
-  doubt the work passes. The guard saves minutes, it does not prevent the harm: the pressure is often already
+  (`src/domain/streak.ts`) and never in samples. A measure or a pressure that cannot be read ends the count, and a ceiling that cannot be read turns the guard off for
+  the run, with one line on stderr: in doubt the work passes. The guard saves minutes, it does not prevent the harm: the pressure is often already
   at warning before the share is reached. The memory that kills is the RAM and, on Linux, the smallest `memory.max`
   of the container: never `memory.high`, which only throttles, so a job in a slice with a `memory.high` is not
   judged against it. Where a limit kills, the kernel usually ends such a job first. The port is the contract
@@ -208,7 +208,7 @@ keep the machine awake (`keepAwake`). Nothing else differs: the rules of `src/do
   - A container's limits count more than its hardware: the smallest `memory.max` or `memory.high` and the
     smallest `cpu.max` of the cgroup of the process and of every one above it. The ceiling that the guard against
     a runaway reads (`ceiling`) counts the RAM and `memory.max` only. Without cgroup v2 they are
-    unknown, so the machine says so (`NoAnswer`) rather than take its host's memory for its own. The cores are
+    unknown, so the machine says so (`Unsupported`) rather than take its host's memory for its own. The cores are
     physical: the cpus the process may run on, with the threads of one core counted once
     (`thread_siblings_list`; a machine that does not describe its topology counts each cpu as a core).
   - Pressure is the worst of everything known (`pressureOf` in `parse.ts`). PSI tells that tasks wait, not that

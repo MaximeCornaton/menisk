@@ -23,7 +23,7 @@ import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { knownCommand } from "./known-command.ts";
 import { remember } from "./remember.ts";
-import { type Supervised, supervise } from "./supervise.ts";
+import { type Supervised, type Supervision, supervise } from "./supervise.ts";
 import { type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
 import { whileBusy } from "./while-busy.ts";
 
@@ -62,7 +62,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const { rule, task, checks } = await knownCommand(command, request.folder, queue.rules);
   if (isRefused(rule, request.allowRefused)) {
     say(`refused, ${rule.why}`);
-    return EXIT_CODES.misuse;
+    return EXIT_CODES.forThePerson;
   }
 
   const readContent = async () => (checks === undefined ? undefined : contentOf(task, checks));
@@ -119,13 +119,17 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   const argv = limitedCommand(command, turn.capacity);
   const placed =
     turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
-  // Before the command starts: what the watch reads of the system is known before anything runs.
+  // `follow` takes the watch it follows with, so what the watch reads of the system is known before the command starts.
   const watch = memoryWatch({ ceiling: readCeiling, pressure: readPressure });
-  const running = await begin(argv, environment, placed, queue);
-  if (running === undefined) return EXIT_CODES.failed;
-  const result = await supervise(running, { limit: job.timeout, stopped, say, watch });
-  const told = running.said?.();
-  if (told) say(told);
+  if (!watch.guarded)
+    say("the memory at which the machine kills could not be read: this run is not guarded");
+  const result = await follow(argv, environment, placed, queue, {
+    limit: job.timeout,
+    stopped,
+    say,
+    watch,
+  });
+  if (result === undefined) return EXIT_CODES.general;
   const ended = clock.now();
   await record(say, async () => {
     // Files changed during the wait or the run: the pass says nothing of what was asked.
@@ -146,6 +150,25 @@ interface Placed {
   startedAt: number;
   /** Its identity is the `menisk run` that waits for it. */
   job: NewJob;
+}
+
+/**
+ * Starts the command and follows it to its end; undefined when it was not allowed to run, and said why. The
+ * supervision is made before the command starts, so no command runs without what watches it.
+ */
+async function follow(
+  argv: string[],
+  env: Environment,
+  placed: Placed | undefined,
+  queue: Queue,
+  supervision: Supervision,
+): Promise<Supervised | undefined> {
+  const running = await begin(argv, env, placed, queue);
+  if (running === undefined) return undefined;
+  const result = await supervise(running, supervision);
+  const told = running.said?.();
+  if (told) queue.say(told);
+  return result;
 }
 
 /**
@@ -239,7 +262,7 @@ export function exitOf(
       return EXIT_CODES.stopped;
     case "unwatched":
       say(`the guard of its container ended without a report, so the command was stopped: ${line}`);
-      return EXIT_CODES.failed;
+      return EXIT_CODES.general;
     case "too long":
       say(`stopped after ${units.minutes(minutes)} (--timeout allows more): ${line}`);
       return EXIT_CODES.tooLong;

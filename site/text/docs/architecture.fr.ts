@@ -288,7 +288,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Conteneurs",
-                  text: "Le plus petit `memory.max` ou `memory.high` et le plus petit `cpu.max` du cgroup du processus et de chacun au-dessus. Le plafond que lit la garde contre l’emballement (`ceiling`) ne compte que la RAM et `memory.max`. Sans cgroup v2 ils sont inconnus : la machine le dit (`NoAnswer`) plutôt que de prendre la mémoire de son hôte pour la sienne.",
+                  text: "Le plus petit `memory.max` ou `memory.high` et le plus petit `cpu.max` du cgroup du processus et de chacun au-dessus. Le plafond que lit la garde contre l’emballement (`ceiling`) ne compte que la RAM et `memory.max`. Sans cgroup v2 ils sont inconnus : la machine le dit (`Unsupported`) plutôt que de prendre la mémoire de son hôte pour la sienne.",
                 },
                 {
                   term: "Pression",

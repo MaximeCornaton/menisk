@@ -22,11 +22,14 @@ export interface Strain {
 
 export interface WatchOptions {
   /**
-   * GB at which the machine kills. Asked once, when the watch is made. Undefined where the system does not tell: the
-   * watch then keeps the peak and judges nothing.
+   * GB at which the machine kills. Asked once, when the watch is made. It throws, or gives undefined, where the system
+   * does not tell: an unknown ceiling means nothing is judged, the watch only keeps the peak.
    */
   ceiling: () => number | undefined;
-  /** The pressure now. Asked once per sample, and only above the ceiling. */
+  /**
+   * The pressure now. Asked once per sample, and only above the ceiling. It throws, or gives undefined, where the
+   * system does not tell: an unknown pressure ends the span above the ceiling.
+   */
   pressure: () => Pressure | undefined;
   share?: number;
   sustained?: number;
@@ -41,6 +44,8 @@ export interface WatchOptions {
 export interface MemoryWatch {
   /** GB, 0 until a measure was read. */
   readonly peak: number;
+  /** Whether the ceiling was read: without it the watch judges nothing, and the run is not guarded. */
+  readonly guarded: boolean;
   /**
    * One measure in GB, undefined when it could not be read. `now` is called only when the sample strains the machine.
    * The facts of the stop once the command is a runaway.
@@ -50,8 +55,8 @@ export interface MemoryWatch {
 }
 
 /**
- * The one rule of doubt for what the system tells: a fact that cannot be read, by whatever failure, is an unread one.
- * It ends what the command was above, and never stops it.
+ * The one rule of doubt for what the system tells: a fact that cannot be read, by whatever failure, is unknown. What an
+ * unknown fact does is said by each option of the watch; none of them ever stops a command.
  */
 function unreadWhenItFails<Fact>(read: () => Fact | undefined): Fact | undefined {
   try {
@@ -67,9 +72,10 @@ export function memoryWatch({
   share = RUNAWAY_SHARE,
   sustained = SUSTAINED_FOR,
 }: WatchOptions): MemoryWatch {
+  const known = unreadWhenItFails(ceiling);
   // Where the machine does not tell its ceiling, nothing is above it.
-  const top = unreadWhenItFails(ceiling) ?? Number.POSITIVE_INFINITY;
-  const threshold = top * share;
+  const ceilingGb = known ?? Number.POSITIVE_INFINITY;
+  const threshold = ceilingGb * share;
   const strained = streak();
   const sustainedAbove = streak();
   let peak = 0;
@@ -78,10 +84,11 @@ export function memoryWatch({
     get peak() {
       return peak;
     },
+    guarded: known !== undefined,
     sample(footprint, now) {
       // A measure that was not read shows nothing: it is under everything, and ends what it was above.
       const gb = footprint ?? 0;
-      const felt = gb > top ? unreadWhenItFails(pressure) : undefined;
+      const felt = gb > ceilingGb ? unreadWhenItFails(pressure) : undefined;
       if (gb > peak) {
         peak = gb;
         pressureAtPeak = felt;

@@ -9,17 +9,17 @@ import {
 import type { Pressure } from "../../src/domain/queue.ts";
 import { readingAt } from "../support.ts";
 
-const MEMORY = 8;
-/** GB a runaway uses: above the share of MEMORY. */
+const CEILING = 8;
+/** GB a runaway uses: above the share of CEILING. */
 const FOOTPRINT = 20;
-const THRESHOLD = MEMORY * RUNAWAY_SHARE;
+const THRESHOLD = CEILING * RUNAWAY_SHARE;
 const SECOND = 1000;
 
-/** A watch of a machine of MEMORY GB, and what it was asked: the pressure and the clock. */
+/** A watch whose ceiling is CEILING GB, and what it was asked: the pressure and the clock. */
 function watched(pressure: () => Pressure | undefined = () => "warning") {
   const asked = { pressure: 0, now: 0 };
   const watch = memoryWatch({
-    ceiling: () => MEMORY,
+    ceiling: () => CEILING,
     pressure: () => {
       asked.pressure += 1;
       return pressure();
@@ -147,7 +147,7 @@ describe("a runaway", () => {
 describe("what it asks", () => {
   test("never asks the pressure of a command at or under the memory, and never reads the clock", () => {
     const { sample, asked } = watched();
-    sample(0, MEMORY);
+    sample(0, CEILING);
     sample(1, 3);
     sample(2, undefined);
     expect(asked).toEqual({ pressure: 0, now: 0 });
@@ -155,7 +155,7 @@ describe("what it asks", () => {
 
   test("asks the pressure once per sample above the memory, and the clock once", () => {
     const { sample, asked } = watched();
-    sample(0, MEMORY + 1);
+    sample(0, CEILING + 1);
     sample(1, FOOTPRINT);
     expect(asked).toEqual({ pressure: 2, now: 2 });
   });
@@ -180,18 +180,18 @@ describe("the peak and the strain", () => {
 
   test("the strain is the longest span above the memory with the pressure not normal, whatever the share", () => {
     const { watch, sample } = watched();
-    sample(0, MEMORY + 1);
-    sample(10, MEMORY + 1);
+    sample(0, CEILING + 1);
+    sample(10, CEILING + 1);
     sample(11, 3);
-    sample(20, MEMORY + 1);
-    sample(24, MEMORY + 1);
+    sample(20, CEILING + 1);
+    sample(24, CEILING + 1);
     expect(watch.strain().above).toBe(10 * SECOND);
   });
 
   test("a long strain under the share is no runaway", () => {
     const { sample } = watched();
-    sample(0, MEMORY + 1);
-    expect(sample(600, MEMORY + 1)).toBeUndefined();
+    sample(0, CEILING + 1);
+    expect(sample(600, CEILING + 1)).toBeUndefined();
   });
 
   test("the pressure at the peak is the one felt when the peak was reached", () => {
@@ -219,7 +219,7 @@ describe("the peak and the strain", () => {
   });
 });
 
-test("where the machine does not tell its memory, the watch keeps the peak and judges nothing", () => {
+test("where the machine does not tell the memory at which it kills, the watch keeps the peak and judges nothing", () => {
   const watch = peakOnly();
   const never = () => {
     throw new Error("nothing is read where nothing is judged");
@@ -227,4 +227,15 @@ test("where the machine does not tell its memory, the watch keeps the peak and j
   expect(watch.sample(500, never)).toBeUndefined();
   expect(watch.peak).toBe(500);
   expect(watch.strain()).toEqual({ above: 0, pressureAtPeak: undefined });
+});
+
+test("a watch is guarded when its ceiling is read, and not when the ceiling is unknown or fails", () => {
+  const pressure = () => "warning" as const;
+  const failing = () => {
+    throw new Error("the ceiling is not told");
+  };
+  expect(memoryWatch({ ceiling: () => CEILING, pressure }).guarded).toBe(true);
+  expect(memoryWatch({ ceiling: () => undefined, pressure }).guarded).toBe(false);
+  expect(memoryWatch({ ceiling: failing, pressure }).guarded).toBe(false);
+  expect(peakOnly().guarded).toBe(false);
 });

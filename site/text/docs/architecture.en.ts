@@ -285,7 +285,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Containers",
-                  text: "The smallest `memory.max` or `memory.high` and the smallest `cpu.max` of the cgroup of the process and of every one above it. The ceiling that the guard against a runaway reads (`ceiling`) counts the RAM and `memory.max` only. Without cgroup v2 they are unknown, so the machine says so (`NoAnswer`) rather than take its host’s memory for its own.",
+                  text: "The smallest `memory.max` or `memory.high` and the smallest `cpu.max` of the cgroup of the process and of every one above it. The ceiling that the guard against a runaway reads (`ceiling`) counts the RAM and `memory.max` only. Without cgroup v2 they are unknown, so the machine says so (`Unsupported`) rather than take its host’s memory for its own.",
                 },
                 {
                   term: "Pressure",
