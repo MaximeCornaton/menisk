@@ -185,6 +185,14 @@ describe("an act", () => {
     expect(copied).toBe(false);
   });
 
+  // Checked by the type checker: the module gives the type away and never the class, so no other code can call `new`.
+  test("only domain/acts.ts can construct an attempt: the class is not exported as a value", () => {
+    const constructible: "Attempt" extends keyof typeof import("../../src/domain/acts.ts")
+      ? true
+      : false = false;
+    expect(constructible).toBe(false);
+  });
+
   // The refusal is what the act waited for: a failure that comes after it takes nothing back.
   test("a give-up stays one through a later attempt that fails for another reason", () => {
     testActs().run("track", (act) => {
