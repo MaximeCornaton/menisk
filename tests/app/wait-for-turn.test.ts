@@ -54,12 +54,22 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
 
 const content = (key: string): Content => ({ key, name: `files ${key}` });
 
-/** A reader of files that answers one after the other, the last for ever, and counts what it was asked. */
-function reads(...answers: (Content | undefined)[]) {
+/** More reads than any turn needs: a job that reads again and again is a loop, and fails at once. */
+const MOST_READS = 10;
+
+/** A reader of what `answer` says, that counts what it was asked and fails at a loop. */
+function counting(answer: (calls: number) => Content | undefined) {
   let calls = 0;
-  const read: ContentReader = async () => answers[Math.min(calls++, answers.length - 1)];
+  const read: ContentReader = async () => {
+    if (calls >= MOST_READS) throw new Error("the files are read again and again");
+    return answer(calls++);
+  };
   return Object.assign(read, { calls: () => calls });
 }
+
+/** Answers one after the other, the last for ever. */
+const reads = (...answers: (Content | undefined)[]) =>
+  counting((call) => answers[Math.min(call, answers.length - 1)]);
 
 /** A job of files nobody can tell: nothing is shared with it. */
 const arrival = (
@@ -351,7 +361,10 @@ describe("a pass answers for the files as they are when it answers", () => {
     let files = A;
     const said: string[] = [];
     const turn = waitForTurn(
-      arrival({ defaultCost: 0.1 }, async () => files),
+      arrival(
+        { defaultCost: 0.1 },
+        counting(() => files),
+      ),
       { store, stopped: new Promise(() => {}), say: (text) => said.push(text), describe: words },
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
     );
