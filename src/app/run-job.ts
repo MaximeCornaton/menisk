@@ -24,7 +24,14 @@ import { contentReader } from "./content-reader.ts";
 import { knownCommand } from "./known-command.ts";
 import { remember } from "./remember.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
-import { type Arrival, enterQueue, type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
+import {
+  type Arrival,
+  enterQueue,
+  type Identity,
+  type Turn,
+  type Waiting,
+  waitForTurn,
+} from "./wait-for-turn.ts";
 import { whileBusy } from "./while-busy.ts";
 
 type Started = Extract<Turn, { outcome: "started" }>;
@@ -67,7 +74,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
 
   const readContent = contentReader(task, checks);
   const line = command.join(" ");
-  const identity = {
+  const identity: Identity = {
     ...thisProcess(),
     session: request.session,
     class: rule.class,

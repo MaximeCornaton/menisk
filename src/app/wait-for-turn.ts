@@ -29,7 +29,11 @@ const VANISHED = "its place in the queue is gone, trying again";
 /** What a job is before it queues: who it is, apart from the files and the instant it entered. */
 export type Identity = Omit<NewJob, "content" | "queuedAt" | "queuedAwake">;
 
+/** The brand of an `Arrival`: only `enterQueue` holds this key, so no other code can make one, by hand or by spread. */
+const ENTERED: unique symbol = Symbol("entered");
+
 export interface Arrival {
+  readonly [ENTERED]: true;
   /** Its content is the one of the turn, owned by `waitForTurn`. */
   job: Omit<NewJob, "content">;
   /** The files as they were when the job entered the queue, read just before. */
@@ -43,7 +47,7 @@ export interface Arrival {
 }
 
 /** What `enterQueue` builds an `Arrival` from. */
-export interface Entry {
+export interface Arriving {
   identity: Identity;
   parent: number | undefined;
   fresh: boolean;
@@ -56,14 +60,14 @@ export interface Entry {
  * `readContent` answered at that moment: the two cannot disagree. The clock is a port, for a test to place the entry.
  */
 export async function enterQueue(
-  entry: Entry,
+  arriving: Arriving,
   now: () => Reading = () => clock.now(),
 ): Promise<Arrival> {
-  const { identity, parent, fresh, readContent } = entry;
+  const { identity, parent, fresh, readContent } = arriving;
   const content = await readContent();
   const queued = now();
   const job = { ...identity, queuedAt: queued.wall, queuedAwake: queued.awake };
-  return { job, content, parent, fresh, readContent };
+  return { [ENTERED]: true, job, content, parent, fresh, readContent };
 }
 
 /** Where a job stands in its lane, a job behind naming the head by its place in the lane, which is what a person reads. */

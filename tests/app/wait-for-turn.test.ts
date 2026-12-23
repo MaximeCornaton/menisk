@@ -452,6 +452,14 @@ describe("the factory of the arrival", () => {
     expect(arrived.content).toEqual(content("A"));
     expect(arrived.job).not.toHaveProperty("content");
   });
+
+  test("an arrival is made only here: the same fields built by hand are no Arrival, by type", async () => {
+    const { job, content: read, parent, fresh, readContent } = await entered(false);
+    const byHand = { job, content: read, parent, fresh, readContent };
+    // Without the brand that only `enterQueue` holds, this type would be `true` and the line would not compile.
+    const byHandIsAnArrival: typeof byHand extends Arrival ? true : false = false;
+    expect(byHandIsAnArrival).toBe(false);
+  });
 });
 
 test("a clock set back never gives a negative wait", async () => {
@@ -617,7 +625,9 @@ describe("a pass answers for the files as they are when it answers", () => {
     // The arrival read, then one read for each pass found: the first follows the arrival at once, and each change
     // after it waits a poll before the next arrival.
     expect(gaps).toHaveLength(3);
-    for (const gap of gaps.slice(1)) expect(gap).toBeGreaterThanOrEqual(POLL);
+    const [first = Number.NaN, ...after] = gaps;
+    expect(first).toBeLessThan(POLL);
+    for (const gap of after) expect(gap).toBeGreaterThanOrEqual(POLL);
     store.close();
   });
 
