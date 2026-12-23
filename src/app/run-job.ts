@@ -69,6 +69,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   }
 
   const readContent = contentReader(task, checks);
+  const arrived = await readContent();
   const line = command.join(" ");
   const queued = clock.now();
   // Said once for this run: a clock that cannot be read is kept so for the life of the process, which cannot know
@@ -95,7 +96,10 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
   keepAwake(process.pid);
   let turn: Turn;
   try {
-    turn = await waitForTurn({ job, parent, fresh: request.fresh, readContent }, queue);
+    turn = await waitForTurn(
+      { job, content: arrived, parent, fresh: request.fresh, readContent },
+      queue,
+    );
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error;
     // No queue is possible here: in doubt, the work goes on.
@@ -109,7 +113,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<number>
     return 0;
   }
   const id = turn.outcome === "started" ? turn.id : undefined;
-  // What the turn is about: the files as they were when it was given, not as they were when this run began.
+  // What the turn is about: the files it arrived with, or that it read again before a pass answered.
   const { content } = turn;
 
   const environment = {
