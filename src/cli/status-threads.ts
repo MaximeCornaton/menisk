@@ -14,7 +14,7 @@ import type { Stranded } from "../domain/end-of-place.ts";
 import type { Head } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
 import { type Block, b, type Doc, type Step, v } from "./terminal/blocks.ts";
-import { bannerOf, clauseOf } from "./wait-reason-text.ts";
+import { bannerOf, standingWords } from "./wait-reason-text.ts";
 
 /** The most lines each part of a thread shows. */
 export const MOST_LINES = 3;
@@ -102,7 +102,7 @@ function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, H
       name: labelOf(first.class, run.length),
       facts: [
         v.places(run.map((job) => job.place)),
-        ...(head ? [", ", ...clauseOf(head.reason)] : []),
+        ...(head ? [", ", ...standingWords(head)] : []),
       ],
     };
   });

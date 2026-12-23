@@ -11,14 +11,16 @@ import {
   isTurnOfSession,
   type Lane,
   type Machine,
+  type Standing,
   serve,
-  type WaitReason,
 } from "../domain/queue.ts";
 import { freePlaces, settle } from "./end-places.ts";
 import { expectedOf, queueState } from "./queue-state.ts";
 import { remember } from "./remember.ts";
 
 const POLL = 2000;
+/** What a waiter says when its row is not among the waiting ones, and then asks again, which makes the row anew. */
+const VANISHED = "its place in the queue is gone, trying again";
 
 export interface Arrival {
   job: NewJob;
@@ -37,8 +39,8 @@ export interface Place {
   lane: Lane;
   /** GB it needs. */
   cost: number;
-  /** What stops the first job of its lane: the one it waits for, or itself. Undefined when it starts at the next turn of a job before it. */
-  reason: WaitReason | undefined;
+  /** Where it stands in its lane: the first job `serve` leaves in it, or behind that one. */
+  standing: Standing;
 }
 
 export interface Waiting {
@@ -183,14 +185,15 @@ function askForTurn(
   }
   const standing = standings.get(id);
   const mine = waiting.find((job) => job.id === id);
-  const lane = mine?.lane ?? "small";
-  const order = inOrder(inLane(waiting, lane)).map((job) => job.id);
+  // Its row was read as waiting by this very transaction, so this is a guard and not an event.
+  if (!standing || !mine) return { outcome: "unanswered", reason: VANISHED };
+  const order = inOrder(inLane(waiting, mine.lane)).map((job) => job.id);
   const reason = describe({
     place: order.indexOf(id) + 1,
     of: order.length,
-    lane,
-    cost: mine?.cost ?? 0,
-    reason: standing && (standing.kind === "head" ? standing.reason : standing.ahead),
+    lane: mine.lane,
+    cost: mine.cost,
+    standing,
   });
   return { outcome: "queued", id, reason };
 }

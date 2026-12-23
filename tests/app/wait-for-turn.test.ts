@@ -140,21 +140,65 @@ describe("a job that arrives behind others that have not asked yet", () => {
     expect(started).toEqual([]);
     // The same figure serve weighs it by: 4 + 4 + 3 against the 10 GB of the lane.
     expect(said).toMatchObject([
-      { place: 3, of: 3, lane: "large", cost: 3, reason: { why: "memory", gb: 1 } },
+      {
+        place: 3,
+        of: 3,
+        lane: "large",
+        cost: 3,
+        standing: { kind: "head", reason: { why: "memory", gb: 1 } },
+      },
+    ]);
+  });
+
+  test("waits behind the first of its lane, and says the reason of that one, not as its own", async () => {
+    // 4 GB starts, 11 GB needs more than the lane of 10 GB holds and waits for it to be empty, and it is third.
+    const { turn, said } = await arriveBehind([4, 11], 3);
+    expect(turn).toEqual({ outcome: "stopped" });
+    expect(said).toMatchObject([
+      { place: 3, of: 3, standing: { kind: "behind", ahead: { why: "alone", big: "itself" } } },
     ]);
   });
 
   test("waits when the machine is short of memory", async () => {
     const { turn, said } = await arriveBehind([4], 3, "warning");
     expect(turn).toEqual({ outcome: "stopped" });
-    expect(said).toMatchObject([{ place: 2, of: 2, reason: { why: "short of memory" } }]);
+    expect(said).toMatchObject([
+      { place: 2, of: 2, standing: { kind: "head", reason: { why: "short of memory" } } },
+    ]);
   });
 
   test("waits for the job that starts first when the machine is out of memory", async () => {
     const { turn, said } = await arriveBehind([4], 3, "critical");
     expect(turn).toEqual({ outcome: "stopped" });
-    expect(said).toMatchObject([{ place: 2, of: 2, reason: { why: "out of memory" } }]);
+    expect(said).toMatchObject([
+      { place: 2, of: 2, standing: { kind: "head", reason: { why: "out of memory" } } },
+    ]);
   });
+});
+
+test("a waiter whose row is not among the waiting ones says so and asks again", async () => {
+  class LosesItsRow extends QueueStore {
+    override waiting(): ReturnType<QueueStore["waiting"]> {
+      return [];
+    }
+  }
+  const said: string[] = [];
+  const stopped = Promise.withResolvers<NodeJS.Signals>();
+  const store = new LosesItsRow(":memory:");
+  const turn = await waitForTurn(
+    { job: job(), parent: undefined, fresh: false },
+    {
+      store,
+      stopped: stopped.promise,
+      say: (text) => {
+        said.push(text);
+        stopped.resolve("SIGTERM");
+      },
+      describe: words,
+    },
+  );
+  expect(turn).toEqual({ outcome: "stopped" });
+  expect(said).toEqual(["its place in the queue is gone, trying again"]);
 });
 
 test("a job that starts before an older one of its session leaves it the turn", async () => {

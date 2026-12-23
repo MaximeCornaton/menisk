@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- A job that waits behind a larger one is no longer told that it needs more than its lane holds. The wait line an agent reads now says that it waits behind the first job of its lane, and what that job waits for. The first job is told its own reason, as before, and `menisk status` is unchanged.
+
 ## v0.7.0
 
 The Mac stays awake while a job runs or waits, a time limit counts only the time the machine is awake, and the commands that read the queue no longer fail while the first `menisk run` makes it.
