@@ -71,7 +71,7 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
   content: null,
   priority: false,
   defaultCost: 4,
-  givenCost: null,
+  weight: 4,
   timeout: 30,
   queuedAt: ORIGIN.wall + 10,
   queuedAwake: ORIGIN.awake + 10,

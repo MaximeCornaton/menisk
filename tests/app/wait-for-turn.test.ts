@@ -16,12 +16,14 @@ import {
   CHANGED,
   enterQueue,
   type Identity,
+  type Overruled,
   type Place,
   POLL,
   waitForTurn,
 } from "../../src/app/wait-for-turn.ts";
 import type { Attempt } from "../../src/domain/acts.ts";
 import type { Reading } from "../../src/domain/awake.ts";
+import { SAID_MARGIN } from "../../src/domain/estimate.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import type { Machine, Pressure } from "../../src/domain/queue.ts";
@@ -57,7 +59,6 @@ const identity = (given: Partial<Identity> = {}): Identity => ({
   folder: "/",
   priority: false,
   defaultCost: 1,
-  givenCost: null,
   timeout: 1,
   ...given,
 });
@@ -67,6 +68,7 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
   content: null,
   queuedAt: Date.now(),
   queuedAwake: clock.now().awake,
+  weight: given.defaultCost ?? identity().defaultCost,
   ...given,
 });
 
@@ -95,12 +97,14 @@ function arrival(
   readContent: ContentReader = reads(undefined),
   fresh = false,
   now?: () => Reading,
+  said?: number,
 ): Promise<Arrival> {
-  return enterQueue({ identity: identity(given), parent: undefined, fresh, readContent }, now);
+  const arriving = { identity: identity(given), said, parent: undefined };
+  return enterQueue({ ...arriving, fresh, readContent }, now);
 }
 
-/** What the place of a job is said as: the words are the renderer's, the facts are the queue's. */
-const words = (place: Place) => JSON.stringify(place);
+/** What a job is told is said as: the words are the renderer's, the facts are the queue's. */
+const words = (told: Place | Overruled) => JSON.stringify(told);
 
 const acts = testActs();
 
@@ -109,7 +113,14 @@ async function wait(
   said: string[],
   stopped = new Promise<NodeJS.Signals>(() => {}),
 ) {
-  const waiting = { store, stopped, say: (text: string) => said.push(text), describe: words, acts };
+  const waiting = {
+    store,
+    stopped,
+    say: (text: string) => said.push(text),
+    describe: words,
+    overruled: words,
+    acts,
+  };
   return waitForTurn(await arrival(), waiting);
 }
 
@@ -135,6 +146,7 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
     stopped: new Promise(() => {}),
     say: (text) => said.push(text),
     describe: words,
+    overruled: words,
     acts,
   });
   await until(() => said.length === 1);
@@ -193,7 +205,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
     };
     const turn = await waitForTurn(
       await arrival({ defaultCost: cost }),
-      { store, stopped: first.promise, say, describe: words, acts },
+      { store, stopped: first.promise, say, describe: words, overruled: words, acts },
       () => machine(pressure),
     );
     const started = inAct(store, () => store.running()).map((one) => one.cost);
@@ -310,6 +322,7 @@ test("a waiter whose row is not among the waiting ones says so, and is not taken
       stopped.resolve("SIGTERM");
     },
     describe: words,
+    overruled: words,
     acts,
   });
   expect(turn).toEqual({ outcome: "stopped" });
@@ -325,7 +338,14 @@ test("a job that starts before an older one of its session leaves it the turn", 
   const ask = async () =>
     waitForTurn(
       await arrival({ defaultCost: 0.1 }),
-      { store, stopped: new Promise(() => {}), say: () => {}, describe: words, acts },
+      {
+        store,
+        stopped: new Promise(() => {}),
+        say: () => {},
+        describe: words,
+        overruled: words,
+        acts,
+      },
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
     );
   expect(await ask()).toMatchObject({ outcome: "started" });
@@ -357,6 +377,7 @@ test("a started turn says its lane, its estimate and when it started", async () 
     stopped: new Promise(() => {}),
     say: () => {},
     describe: words,
+    overruled: words,
     acts,
   });
   expect(turn).toMatchObject({ outcome: "started", lane: "small", cost: 0.1 });
@@ -389,7 +410,14 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
   const queued = readingAgo(250);
   const turn = await waitForTurn(
     await arrival({}, reads(content("content")), false, () => queued),
-    { store, stopped: new Promise(() => {}), say: () => {}, describe: words, acts },
+    {
+      store,
+      stopped: new Promise(() => {}),
+      say: () => {},
+      describe: words,
+      overruled: words,
+      acts,
+    },
   );
   expect(turn).toEqual({ outcome: "passed", content: content("content") });
   const [, kept] = inAct(store, () => store.finishedSince(0));
@@ -421,6 +449,7 @@ test("a history that cannot be written is said, and the pass still answers", asy
     stopped: new Promise(() => {}),
     say: (text) => said.push(text),
     describe: words,
+    overruled: words,
     acts,
   });
   expect(turn).toEqual({ outcome: "passed", content: content("content") });
@@ -482,6 +511,7 @@ test("a clock set back never gives a negative wait", async () => {
     stopped: new Promise(() => {}),
     say: () => {},
     describe: words,
+    overruled: words,
     acts,
   });
   expect(inAct(store, () => store.finishedSince(0))).toMatchObject([
@@ -510,6 +540,7 @@ describe("a pass answers for the files as they are when it answers", () => {
         stopped: new Promise(() => {}),
         say: (text) => said.push(text),
         describe: words,
+        overruled: words,
         acts,
       },
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
@@ -561,6 +592,7 @@ describe("a pass answers for the files as they are when it answers", () => {
         stopped: new Promise(() => {}),
         say: (text) => said.push(text),
         describe: words,
+        overruled: words,
         acts,
       },
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
@@ -645,6 +677,7 @@ describe("a pass answers for the files as they are when it answers", () => {
       stopped: new Promise(() => {}),
       say: (text) => said.push(text),
       describe: words,
+      overruled: words,
       acts,
     });
     expect(turn).toEqual({ outcome: "passed", content: C });
@@ -676,9 +709,79 @@ describe("a pass answers for the files as they are when it answers", () => {
       stopped: Promise.resolve("SIGTERM"),
       say: () => {},
       describe: words,
+      overruled: words,
       acts,
     });
     expect(turn).toEqual({ outcome: "stopped" });
+    store.close();
+  });
+});
+
+describe("the weight of a job", () => {
+  const SIXTEEN_GB: Machine = {
+    capacity: capacityOf({ memory: 16, cores: 10 }),
+    pressure: "normal",
+  };
+  const MEASURED = 2;
+  const PASSES = 3;
+
+  /** A store whose "task" passed enough times at `MEASURED` GB, and a job that runs and leaves no room. */
+  function busy(): QueueStore {
+    const store = new QueueStore(":memory:", simulatedProcess());
+    inAct(store, () => {
+      for (let run = 0; run < PASSES; run++) {
+        store.saveRun("task", { peak: MEASURED, passed: true });
+      }
+      store.start(store.add(job({ task: "big" })), 1000, clock.now());
+    });
+    return store;
+  }
+
+  async function enter(store: QueueStore, said: number | undefined) {
+    const lines: string[] = [];
+    const stop = Promise.withResolvers<NodeJS.Signals>();
+    const arrived = await arrival({ defaultCost: 7 }, reads(undefined), false, undefined, said);
+    const waiting = { store, stopped: stop.promise, describe: words, overruled: words, acts };
+    const turn = waitForTurn(
+      arrived,
+      { ...waiting, say: (text) => lines.push(text) },
+      () => SIXTEEN_GB,
+    );
+    await until(() => lines.some((line) => line.includes('"lane"')));
+    return {
+      lines,
+      weights: () => inAct(store, () => store.waiting().map((one) => one.weight)),
+      async stop() {
+        stop.resolve("SIGTERM");
+        await turn;
+      },
+    };
+  }
+
+  test("is decided when it enters and no later run changes it", async () => {
+    const store = busy();
+    const entered = await enter(store, undefined);
+    expect(entered.weights()).toEqual([MEASURED]);
+    inAct(store, () => store.saveRun("task", { peak: MEASURED * 4, passed: true }));
+    expect(inAct(store, () => queueState(store, SIXTEEN_GB.capacity)).waiting).toMatchObject([
+      { cost: MEASURED },
+    ]);
+    await entered.stop();
+    store.close();
+  });
+
+  test.each([
+    [MEASURED + SAID_MARGIN, 0],
+    [MEASURED + SAID_MARGIN + 0.5, 1],
+    [MEASURED - SAID_MARGIN - 0.5, 1],
+  ])("a figure said of %p GB for a measured command is told %p times", async (said, times) => {
+    const store = busy();
+    const entered = await enter(store, said);
+    expect(entered.weights()).toEqual([MEASURED]);
+    expect(
+      entered.lines.filter((line) => line === words({ said, measured: MEASURED })),
+    ).toHaveLength(times);
+    await entered.stop();
     store.close();
   });
 });

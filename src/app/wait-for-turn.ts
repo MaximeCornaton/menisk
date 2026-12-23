@@ -1,16 +1,18 @@
 import { clock } from "../adapters/clock.ts";
 import { readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
+import type { JobFacts, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import { within } from "../adapters/within.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
+import { estimate, setAside } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
 import {
   type Behind,
   type Head,
   isTurnOfSession,
   type Lane,
+  laneOf,
   type Machine,
   placesIn,
   type Standing,
@@ -18,7 +20,7 @@ import {
 } from "../domain/queue.ts";
 import type { Content, ContentReader } from "./content-reader.ts";
 import { freePlaces, settle } from "./end-places.ts";
-import { expectedOf, queueState } from "./queue-state.ts";
+import { queueState } from "./queue-state.ts";
 import { rememberIn } from "./remember.ts";
 import { blocking } from "./while-busy.ts";
 
@@ -29,15 +31,17 @@ export const CHANGED = "the files changed since the pass was found, so it is for
 const VANISHED = "its place in the queue is gone, trying again";
 
 /** What a job is before it queues: who it is, apart from the files and the instant it entered. */
-export type Identity = Omit<NewJob, "content" | "queuedAt" | "queuedAwake">;
+export type Identity = Omit<JobFacts, "content" | "queuedAt" | "queuedAwake">;
 
 /** The brand of an `Arrival`: only `enterQueue` holds this key, so no other code can make one, by hand or by spread. */
 const ENTERED: unique symbol = Symbol("entered");
 
 export interface Arrival {
   readonly [ENTERED]: true;
-  /** Its content is the one of the turn, owned by `waitForTurn`. */
-  job: Omit<NewJob, "content">;
+  /** Its content is the one of the turn, owned by `waitForTurn`, and its weight is decided when it enters. */
+  job: Omit<JobFacts, "content">;
+  /** GB the caller says it needs (`--cost`), undefined when nothing is said. */
+  said: number | undefined;
   /** The files as they were when the job entered the queue, read just before. */
   content: Content | undefined;
   /** The job this one was started by, if any. */
@@ -51,6 +55,7 @@ export interface Arrival {
 /** What `enterQueue` builds an `Arrival` from. */
 export interface Arriving {
   identity: Identity;
+  said: number | undefined;
   parent: number | undefined;
   fresh: boolean;
   readContent: ContentReader;
@@ -65,11 +70,11 @@ export async function enterQueue(
   arriving: Arriving,
   now: () => Reading = () => clock.now(),
 ): Promise<Arrival> {
-  const { identity, parent, fresh, readContent } = arriving;
+  const { identity, said, parent, fresh, readContent } = arriving;
   const content = await readContent();
   const queued = now();
   const job = { ...identity, queuedAt: queued.wall, queuedAwake: queued.awake };
-  return { [ENTERED]: true, job, content, parent, fresh, readContent };
+  return { [ENTERED]: true, job, said, content, parent, fresh, readContent };
 }
 
 /** Where a job stands in its lane, a job behind naming the head by its place in the lane, which is what a person reads. */
@@ -77,6 +82,12 @@ export type Station = Head | BehindAt;
 
 /** A job behind, with the place of its head in place of the head's id. */
 type BehindAt = Omit<Behind, "head"> & { place: number };
+
+/** A figure the caller said and the job does not weigh, with what its runs measured. */
+export interface Overruled {
+  said: number;
+  measured: number;
+}
 
 /** Where a job that waits stands: what the person or the agent that asked is told. */
 export interface Place {
@@ -100,6 +111,8 @@ export interface Waiting {
   say: (text: string) => void;
   /** The words for a place, in the units of whoever reads them. */
   describe: (place: Place) => string;
+  /** The words for a `--cost` set aside by what was measured, in the same units. */
+  overruled: (overruled: Overruled) => string;
 }
 
 interface Started {
@@ -141,8 +154,8 @@ type Step =
   | { outcome: "follows"; reason: string }
   | { outcome: "unanswered"; reason: string };
 
-/** What a job finds at its arrival: a step, or a pass that is not yet confirmed. */
-type Arrived = Step | { outcome: "passed"; kept: Remembered };
+/** What a job finds at its arrival: a step, or a pass that is not yet confirmed; and what it is told of its weight. */
+type Arrived = (Step | { outcome: "passed"; kept: Remembered }) & { overruled?: Overruled };
 
 /** Waits until the job may run, or until its check has passed somewhere else. */
 export async function waitForTurn(
@@ -150,7 +163,7 @@ export async function waitForTurn(
   waiting: Waiting,
   read: () => Machine = readMachine,
 ): Promise<Turn> {
-  const { store, acts, stopped, say, describe } = waiting;
+  const { store, acts, stopped, say, describe, overruled } = waiting;
   const stopRequest = stopped.then(() => true);
   let id: number | undefined;
   let said: Step["outcome"] | undefined;
@@ -171,6 +184,7 @@ export async function waitForTurn(
           }),
         );
       });
+      if (arrived.overruled) say(overruled(arrived.overruled));
       return arrived.outcome === "passed" ? confirm(arrived.kept) : arrived;
     });
     if (step.outcome === "confirmed") return { outcome: "passed", content: step.content };
@@ -227,28 +241,31 @@ async function orUnanswered(ask: () => Promise<Step>): Promise<Step> {
  * job inside a job waits for nothing, since its parent holds its place until it ends.
  */
 function arrive(
-  { job: arrived, parent, fresh }: Arrival,
+  { job: arrived, said, parent, fresh }: Arrival,
   key: string | null,
   store: QueueStore,
   machine: Machine,
   describe: Waiting["describe"],
 ): Arrived {
   const job = { ...arrived, content: key };
+  // The one place a weight is decided: the runs are read once, when the job enters.
+  const weigh = () =>
+    estimate(store.past(job.task), { class: job.class, cost: job.defaultCost }, said).cost;
   const shared = fresh ? null : key;
   const now = clock.now();
   if (shared !== null && store.hasPassed(shared, now.wall)) {
-    const { cost, lane } = expectedOf(store, job, machine.capacity);
+    const weight = weigh();
     const waited = spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, now);
     const kept: Remembered = {
       task: job.task,
       session: job.session,
       class: job.class,
-      lane,
+      lane: laneOf(weight, machine.capacity),
       outcome: "kept",
       waited,
       ran: null,
       peak: null,
-      estimate: cost,
+      estimate: weight,
       strain: null,
     };
     return { outcome: "passed", kept };
@@ -261,7 +278,9 @@ function arrive(
     const reason = `the same check is already in the queue for this content (pid ${same.pid}), waiting for its result`;
     return { outcome: "follows", reason };
   }
-  return askForTurn(store.add(job), store, machine, describe);
+  const weight = weigh();
+  const step = askForTurn(store.add({ ...job, weight }), store, machine, describe);
+  return setAside(said, weight) ? { ...step, overruled: { said, measured: weight } } : step;
 }
 
 function askForTurn(

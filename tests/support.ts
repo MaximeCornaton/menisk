@@ -134,7 +134,7 @@ export const leftJob = (startedAgo: number, now: Reading = clock.now()) => ({
   content: null,
   priority: false,
   defaultCost: 1,
-  givenCost: null,
+  weight: 1,
   timeout: LEFT_LIMIT_MINUTES,
   queuedAt: now.wall - startedAgo,
   queuedAwake: now.awake === null ? null : now.awake - startedAgo,

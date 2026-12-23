@@ -11,7 +11,7 @@ import {
   startInContainer,
   thisProcess,
 } from "../adapters/processes.ts";
-import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
+import type { JobFacts, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import type { Attempt } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
@@ -47,7 +47,7 @@ export interface JobRequest {
   allowRefused: boolean;
   /** Runs even when a pass is kept. */
   fresh: boolean;
-  /** GB, in place of the estimate. */
+  /** GB it says it needs: the figure to start from until its own runs have shown it. */
   cost: number | undefined;
   /** Minutes, in place of the limit of its rule. */
   timeout: number | undefined;
@@ -85,11 +85,11 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
     folder: request.folder,
     priority: request.priority,
     defaultCost: rule.cost,
-    givenCost: request.cost ?? null,
     timeout: request.timeout ?? rule.timeout,
   };
   const arrival = await enterQueue({
     identity,
+    said: request.cost,
     parent: env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined,
     fresh: request.fresh,
     readContent,
@@ -325,7 +325,7 @@ export function exitOf(
 }
 
 export function remembered(
-  job: Pick<NewJob, "task" | "session" | "class" | "queuedAt" | "queuedAwake">,
+  job: Pick<JobFacts, "task" | "session" | "class" | "queuedAt" | "queuedAwake">,
   turn: Pick<Started, "lane" | "cost" | "started">,
   result: Supervised,
   ended: Reading,

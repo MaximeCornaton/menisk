@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { v } from "../../src/cli/terminal/blocks.ts";
 import { forAgent } from "../../src/cli/terminal/terminal.ts";
 import { duration, money, percent, size } from "../../src/cli/terminal/values.ts";
-import { waitLine } from "../../src/cli/wait-line.ts";
+import { overruledLine, waitLine } from "../../src/cli/wait-line.ts";
 import type { WaitReason } from "../../src/domain/queue.ts";
 
 describe("the one home of every unit", () => {
@@ -75,4 +75,10 @@ describe("the line an agent reads while its command waits", () => {
       "waiting, place 2 of 2 in the large jobs, needs about 4.0GB, behind place 1, which does not fit: that job needs more than the lane holds and waits for it to be empty",
     );
   });
+});
+
+test("the line of a cost set aside gives what was said and what was measured", () => {
+  expect(overruledLine({ said: 8, measured: 2.5 })).toBe(
+    "--cost 8.0GB is not used: its own runs measured 2.5GB",
+  );
 });

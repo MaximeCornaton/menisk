@@ -45,7 +45,7 @@ const queueIn = (into: QueueStore, queued: Reading) =>
       content: null,
       priority: false,
       defaultCost: 1,
-      givenCost: null,
+      weight: 1,
       timeout: 1,
       queuedAt: queued.wall,
       queuedAwake: queued.awake,

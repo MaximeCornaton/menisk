@@ -164,7 +164,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Tant qu’on ne sait pas",
-                  text: "Tant que 3 exécutions n’ont pas réussi, elles peuvent relever ce que dit la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Un coût donné par `--cost` remplace seulement la règle : une supposition ne cache jamais une mesure. Un travail arrêté sur demande n’est pas compté.",
+                  text: "Tant que 3 exécutions n’ont pas réussi, elles peuvent relever le chiffre de départ, ce que dit `--cost` ou sinon la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Ensuite ses propres exécutions décident, et un `--cost` à plus de 1 Go de ce que pèse le travail est dit inutilisé. Un travail est pesé une fois, quand il entre dans la file. Un travail arrêté sur demande n’est pas compté.",
                 },
                 {
                   term: "Les commandes du même genre",
@@ -609,7 +609,7 @@ export const architecture: Doc = {
           items: [
             {
               term: "Un ancien et un nouveau programme",
-              text: "Un ancien et un nouveau programme qui partagent la file peuvent différer sur la voie d’un travail tant que les deux tournent, chacun la calculant avec ses propres règles et limites.",
+              text: "Les programmes qui partagent la file lisent la voie d’un travail sur le poids inscrit sur sa ligne. Une ligne écrite par un programme plus ancien sans `--cost` n’en a pas, et chacun la pèse selon sa propre règle : deux versions peuvent donc différer sur sa voie tant que les deux tournent.",
             },
             {
               term: "Travaux en arrière-plan",

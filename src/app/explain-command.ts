@@ -1,4 +1,3 @@
-import { describesNothing } from "../domain/default-rules.ts";
 import { type Estimate, estimate, type Past } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
 import { type Lane, laneOf } from "../domain/queue.ts";
@@ -24,7 +23,7 @@ export async function explainCommand(
   capacity: Capacity,
 ): Promise<Explanation> {
   const { rule, task, location, checks } = await knownCommand(command, path, rules);
-  const expected = estimate(pastOf(task), rule.cost, describesNothing(rule));
+  const expected = estimate(pastOf(task), rule);
   return {
     rule,
     location,

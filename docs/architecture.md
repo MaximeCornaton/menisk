@@ -63,8 +63,12 @@ A command goes through six steps. The rest of this section is the detail of each
   are the exception, they pass as long as they come.
 - A job is expected to need the highest peak of the last 10 runs of the same command, word by word, in the
   same folder of the same repository (its worktrees share their history). Until 3 of them passed, they may
-  raise what its rule says and never lower it: a run that fails early needed little. A cost the caller gives
-  (`--cost`) only stands in for the rule: it is a guess, and a guess never hides a measure. Taking one pass of a
+  raise the figure to start from and never lower it: a run that fails early needed little. That figure is what
+  the caller says (`--cost`), else the cost of the rule. Once its own runs are trusted a `--cost` is not used, up
+  or down, and one heavier run is enough to leave a lower one behind: when what was said is more than 1 GB from
+  the weight, one line says so as the job enters and gives the measure. A job is weighed once, as it enters, and
+  the weight is written on its row (`given_cost`, which an older menisk takes over its own estimate): every
+  process reads the same lane, and no past is read again while it waits. Taking one pass of a
   light command as enough was replayed on 17 Dec 2026 and does not pay: 2% less total wait at 16 GB, three times more runs above their estimate. A job
   stopped on request is not counted. A command of Menisk itself (`menisk status`, not `menisk run`) has a
   rule of its own, light, and never waits behind real work because the hook does not know `menisk` as a heavy
@@ -477,8 +481,9 @@ of `System`).
 
 ### Known limits
 
-- An old and a new program that share the queue can disagree on the lane of a job while both run, since each
-  computes the lane from its own rules and limits.
+- Programs that share the queue read the lane of a job from the weight on its row. A row written by an older one
+  with no `--cost` has none, and each program weighs it by its own rule, so two versions can disagree on its lane
+  while both run.
 - A job inside a job that is left in the background outlives the place of its parent, and several inside the
   same parent are not counted. Memory pressure still holds back new jobs.
 - A job that ran while `queue.db` was deleted is not counted until it ends. Memory pressure covers it too.

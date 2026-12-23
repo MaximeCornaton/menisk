@@ -13,7 +13,7 @@ import { meniskFile } from "./menisk-file.ts";
 import { processActs, processConnections } from "./process-acts.ts";
 import { v } from "./terminal/blocks.ts";
 import { forAgent } from "./terminal/terminal.ts";
-import { waitLine } from "./wait-line.ts";
+import { overruledLine, waitLine } from "./wait-line.ts";
 
 export const RUN_HELP: HelpEntry = {
   name: "run",
@@ -61,6 +61,7 @@ export async function run(args: string[]): Promise<RunEnding> {
       stopped,
       say,
       describe: waitLine,
+      overruled: overruledLine,
       units,
     });
   } finally {

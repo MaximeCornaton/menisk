@@ -30,7 +30,7 @@ const job = (task: string): NewJob => ({
   content: null,
   priority: false,
   defaultCost: 1,
-  givenCost: null,
+  weight: 1,
   timeout: 30,
   queuedAt: ORIGIN.wall + 10,
   queuedAwake: ORIGIN.awake + 10,
@@ -47,6 +47,22 @@ const ended = (task: string) => ({
   peak: 0.4,
   estimate: 0.5,
   strain: null,
+});
+
+test("the weight of a job lies where an older menisk reads the cost its caller gave, and it has none to give", () => {
+  const old = new OldMenisk(path);
+  const byOld = old.queue("by old", 10);
+  const fresh = new QueueStore(path, simulatedProcess());
+  const byNew = inAct(fresh, () => fresh.add({ ...job("by new"), weight: 9 }));
+  expect(old.db.query("select given_cost as cost from job where id = ?").get(byNew)).toEqual({
+    cost: 9,
+  });
+  expect(inAct(fresh, () => fresh.waiting().map((one) => [one.id, one.weight]))).toEqual([
+    [byOld, null],
+    [byNew, 9],
+  ]);
+  old.close();
+  fresh.close();
 });
 
 test("an old process writes after the new one changed the file", () => {

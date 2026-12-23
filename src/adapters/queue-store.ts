@@ -207,7 +207,7 @@ export interface UpdateCheck {
 }
 
 /** Its own identity is the one of the `menisk run` that waits for it. */
-export interface NewJob extends ProcessIdentity {
+export interface JobFacts extends ProcessIdentity {
   session: number;
   class: string;
   /** Jobs of one task share their memory history. */
@@ -217,14 +217,23 @@ export interface NewJob extends ProcessIdentity {
   /** What a pass of this job would prove, null when a pass is not kept. */
   content: string | null;
   priority: boolean;
+  /** GB its rule says: what a row with no weight is read by. */
   defaultCost: number;
-  givenCost: number | null;
   /** Minutes of run time. */
   timeout: number;
   /** Epoch milliseconds of its arrival, and the awake reading of it. */
   queuedAt: number;
   /** Null where the awake clock could not be read. */
   queuedAwake: number | null;
+}
+
+/** A job as it enters the queue. */
+export interface NewJob extends JobFacts {
+  /**
+   * GB, decided once by the process that owns the row, so that every process reads the same weight. Its column is
+   * `given_cost`, which an older menisk already takes over its own estimate.
+   */
+  weight: number;
 }
 
 /** What a finished job leaves. */
@@ -236,8 +245,10 @@ export interface Remembered extends Finished {
   strain: Strain | null;
 }
 
-export interface StoredJob extends NewJob {
+export interface StoredJob extends JobFacts {
   id: number;
+  /** As `NewJob.weight`; null for a row an older menisk wrote with no `--cost`, which its rule weighs. */
+  weight: number | null;
   /** Epoch milliseconds, null while it waits. */
   startedAt: number | null;
   /** Null while it waits, and where no awake clock was read (an older menisk, or a machine that cannot). */
@@ -415,7 +426,7 @@ abstract class Reads implements QueueReads {
   #jobColumns(): string {
     const [queued = UNREAD, started = UNREAD] = this.#awakeColumns(JOB_AWAKE);
     return `id, pid, born, session, class, task, line, folder, content, priority,
-      default_cost as defaultCost, given_cost as givenCost, timeout, queued_at as queuedAt,
+      default_cost as defaultCost, given_cost as weight, timeout, queued_at as queuedAt,
       ${queued} as queuedAwake, started_at as startedAt, ${started} as startedAwake,
       command_pid as commandPid, command_born as commandBorn`;
   }
@@ -573,7 +584,7 @@ export class QueueStore extends Reads {
         `insert into job (pid, born, session, class, task, line, folder, content, priority,
            default_cost, given_cost, timeout, queued_at, queued_awake)
          values ($pid, $born, $session, $class, $task, $line, $folder, $content, $priority,
-           $defaultCost, $givenCost, $timeout, $queuedAt, $queuedAwake)`,
+           $defaultCost, $weight, $timeout, $queuedAt, $queuedAwake)`,
       )
       .run({ ...job, priority: job.priority ? 1 : 0 });
     return Number(lastInsertRowid);

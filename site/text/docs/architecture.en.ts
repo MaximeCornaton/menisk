@@ -161,7 +161,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Until it is known",
-                  text: "Until 3 runs passed, they may raise what the rule says and never lower it: a run that fails early needed little. A cost given by `--cost` only stands in for the rule: a guess never hides a measure. A job stopped on request is not counted.",
+                  text: "Until 3 runs passed, they may raise the figure to start from, what `--cost` says or else the rule, and never lower it: a run that fails early needed little. Then its own runs decide, and a `--cost` more than 1 GB away from what the job weighs is said to be unused. A job is weighed once, as it enters the queue. A job stopped on request is not counted.",
                 },
                 {
                   term: "Commands like it",
@@ -606,7 +606,7 @@ export const architecture: Doc = {
           items: [
             {
               term: "An old and a new program",
-              text: "An old and a new program that share the queue can disagree on the lane of a job while both run, since each computes the lane from its own rules and limits.",
+              text: "Programs that share the queue read the lane of a job from the weight on its row. A row written by an older one with no `--cost` has none, and each program weighs it by its own rule, so two versions can disagree on its lane while both run.",
             },
             {
               term: "Jobs in the background",
