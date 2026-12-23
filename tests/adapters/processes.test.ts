@@ -17,6 +17,7 @@ import {
 } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
 import { supervise } from "../../src/app/supervise.ts";
+import { memoryWatch, RUNAWAY_SHARE } from "../../src/domain/memory-watch.ts";
 import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { until } from "../until.ts";
@@ -352,9 +353,10 @@ describe("the stop of a command at a terminal, as a stop asked of the wrapper go
           startOf: () => (ended ? undefined : "born"),
         },
         async () => {
-          await supervise(runningTree(command), 1, Promise.resolve(asked), {
-            grace: 10_000,
-            lastWait: 10,
+          await supervise(runningTree(command), {
+            limit: 1,
+            stopped: Promise.resolve(asked),
+            patience: { grace: 10_000, lastWait: 10 },
           });
         },
       );
@@ -422,12 +424,37 @@ test("a child that a sample saw below the command and that left before the stop 
   const root = start(`(sleep 30 & echo $! > "$0"; sleep 0.6) & sleep 30`, daemonFile);
   const daemon = Number(await until(() => readIfThere(daemonFile)));
   const stopAt = Bun.sleep(1_200).then(() => "SIGINT" as const);
-  const result = await supervise(runningTree(root), 1, stopAt, { grace: 300, lastWait: 5_000 });
+  const result = await supervise(runningTree(root), {
+    limit: 1,
+    stopped: stopAt,
+    patience: { grace: 300, lastWait: 5_000 },
+  });
   expect(result.end).toBe("stopped");
   expect(alive([root.pid])).toBe(0);
   // A sample saw it below the command; it left before the stop, so the stop does not touch it.
   expect(alive([daemon])).toBe(1);
   process.kill(daemon, "SIGKILL");
+});
+
+test("a real command above the share of a tiny memory, under a pressure that is faked, is stopped as a runaway, all of it", async () => {
+  const TINY_CEILING = 1e-6;
+  const folder = mkdtempSync(join(tmpdir(), "menisk-runaway-"));
+  const daemonFile = join(folder, "daemon");
+  const root = start(`(sleep 30 & echo $! > "$0"; wait) & sleep 30`, daemonFile);
+  const daemon = Number(await until(() => readIfThere(daemonFile)));
+  const result = await supervise(runningTree(root), {
+    limit: 1,
+    stopped: new Promise(() => {}),
+    patience: { grace: 300, lastWait: 5_000 },
+    watch: memoryWatch({
+      ceiling: () => TINY_CEILING,
+      pressure: () => "warning",
+      sustained: 400,
+    }),
+  });
+  expect(result.end).toBe("runaway");
+  expect(result.peak).toBeGreaterThan(TINY_CEILING * RUNAWAY_SHARE);
+  expect(alive([root.pid, daemon])).toBe(0);
 });
 
 describe("niced", () => {

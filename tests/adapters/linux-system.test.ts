@@ -113,6 +113,21 @@ test("the memory is the smallest limit of the cgroup and of every one above it, 
   expect(system.hardware().memory).toBe(10);
 });
 
+test("the ceiling is what kills, the RAM and memory.max, and never memory.high, which only throttles", () => {
+  const nested = {
+    "/proc/self/cgroup": "0::/a/b\n",
+    "/proc/meminfo": meminfo(64, 40),
+    "/sys/fs/cgroup/a/memory.max": `${12 * GB}\n`,
+    "/sys/fs/cgroup/a/b/memory.max": "max\n",
+    "/sys/fs/cgroup/a/b/memory.high": `${10 * GB}\n`,
+  };
+  expect(machine(nested).ceiling()).toBe(12);
+  expect(machine({ ...nested, "/sys/fs/cgroup/a/b/memory.max": `${20 * GB}\n` }).ceiling()).toBe(
+    12,
+  );
+  expect(machine({ ...nested, "/sys/fs/cgroup/a/memory.max": "max\n" }).ceiling()).toBe(64);
+});
+
 test("the cores are physical and a quota takes from them, at least one", () => {
   const siblings = Object.fromEntries(
     [0, 1, 2, 3].map((cpu) => [
@@ -136,6 +151,7 @@ test("without cgroup v2 the limits are unknown: neither memory nor pressure is g
   const system = machine({ "/proc/meminfo": meminfo(16, 8) });
   rmSync(join(root, "sys"), { recursive: true });
   expect(() => system.hardware()).toThrow(Unsupported);
+  expect(() => system.ceiling()).toThrow(Unsupported);
   expect(() => system.pressure()).toThrow(Unsupported);
 });
 

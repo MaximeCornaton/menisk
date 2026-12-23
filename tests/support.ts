@@ -15,6 +15,7 @@ import { type Clock, clock } from "../src/adapters/clock.ts";
 import type { Reading, Span } from "../src/domain/awake.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
+import type { Strain } from "../src/domain/memory-watch.ts";
 import { present } from "../src/domain/present.ts";
 import { MINUTE } from "../src/domain/rule.ts";
 
@@ -250,3 +251,6 @@ export function rulesOf(
 
 /** The waits for a busy writer that tests time, each in its own case. */
 export const TIMED_WAITS = [300, 700];
+
+/** What the memory of a command shows when it never went above the memory of the machine. */
+export const NO_STRAIN: Strain = { above: 0, pressureAtPeak: undefined };

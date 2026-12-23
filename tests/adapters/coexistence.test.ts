@@ -46,6 +46,7 @@ const ended = (task: string) => ({
   ran: spanOf(100_000, 100),
   peak: 0.4,
   estimate: 0.5,
+  strain: null,
 });
 
 test("an old process writes after the new one changed the file", () => {
@@ -134,6 +135,31 @@ test("a history written before the session table is completed by the new one, an
   const old = new OldMenisk(path);
   old.finish(old.queue("old task", 1), "old task", 2, true);
   expect(fresh.finishedSince(0)).toHaveLength(2);
+  old.close();
+  fresh.close();
+});
+
+test("a history written before the strain table gets it from the new one at its first write, and the old one goes on", () => {
+  const before = new Database(path);
+  before.run(`create table history (
+    id integer primary key autoincrement, at integer not null, task text not null,
+    class text not null, lane text not null, outcome text not null,
+    waited integer not null, ran integer, peak real, estimate real not null) strict`);
+  before.run(
+    "create table history_session (id integer primary key, session integer not null) strict",
+  );
+  before.close();
+  const fresh = new QueueStore(path);
+  const strain = { above: 90_000, pressureAtPeak: "warning" } as const;
+  fresh.transaction(() => fresh.remember({ ...ended("new task"), strain }, Date.now()));
+  const old = new OldMenisk(path);
+  old.finish(old.queue("old task", 1), "old task", 2, true);
+  expect(fresh.finishedSince(0)).toHaveLength(1);
+  const read = new Database(path, { readonly: true });
+  expect(read.query("select above, pressure from history_strain").all()).toEqual([
+    { above: 90_000, pressure: "warning" },
+  ]);
+  read.close();
   old.close();
   fresh.close();
 });

@@ -3,30 +3,29 @@
 // folder it is called from, and a job would get variables its caller never set. The compiled
 // program has the same two, in the `build` script of package.json.
 //
-// It imports only the list of the commands, which loads nothing itself, and each command loads its own code only: `menisk hook` runs before
+// It imports only the list of the commands and the table of exit codes, which load nothing themselves, and each command loads its own code only: `menisk hook` runs before
 // every Bash command of every agent. The one exception is the writer of the terminal, read after any command for
 // the one fact the exit needs; measured in the compiled program, loading it costs 0.2 ms.
 
+import { EXIT_CODES } from "../domain/exit-codes.ts";
 import { COMMANDS, help } from "./commands.ts";
-
-/** The code of a command that failed, or that does not exist, and of one that crashed on a bug. */
-const FAILED = 2;
-const CRASHED = 1;
 
 const [name = "help", ...args] = process.argv.slice(2);
 const load = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
 /**
  * What the command gave, or what it threw: the program ends in one place, from either, and the code of an error is
- * decided here, once: a message for the person is a failure, anything else is a bug that crashes.
+ * decided here, once: a message for the person ends with the `forThePerson` code, anything else is a bug and ends with the `catchAll` code.
  */
 const outcome = await (async () => {
   try {
     const command = await (load ?? help)();
     const code = await command(args);
-    return { code: load ? code : FAILED };
+    return { code: load ? code : EXIT_CODES.forThePerson };
   } catch (error) {
     const { isForThePerson } = await import("./for-the-person.ts");
-    return isForThePerson(error) ? { code: FAILED, said: error } : { code: CRASHED, bug: error };
+    return isForThePerson(error)
+      ? { code: EXIT_CODES.forThePerson, said: error }
+      : { code: EXIT_CODES.catchAll, bug: error };
   }
 })();
 

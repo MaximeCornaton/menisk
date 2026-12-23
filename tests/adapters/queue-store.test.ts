@@ -15,6 +15,7 @@ import { emptyDatabase, type Schema } from "../../src/adapters/database.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   ALIKE_RUNS,
+  ANNEX_TABLES,
   type NewJob,
   QUEUE_SCHEMA,
   QueueStore,
@@ -22,6 +23,7 @@ import {
   readRuns,
 } from "../../src/adapters/queue-store.ts";
 import { type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
+import { memoryWatch } from "../../src/domain/memory-watch.ts";
 import { taskOf } from "../../src/domain/task.ts";
 import { ORIGIN, readingAt, spanOf, TIMED_WAITS } from "../support.ts";
 import { leaveHotJournal } from "./hot-journal.ts";
@@ -328,6 +330,7 @@ describe("history", () => {
     ran: awakeSpan(100),
     peak: 0.4,
     estimate: 0.5,
+    strain: null,
     ...given,
   });
   const DAY = 86_400_000;
@@ -390,11 +393,124 @@ describe("history", () => {
         .all()
         .map((one) => one.name);
     expect(tables()).not.toContain("history_session");
+    expect(tables()).not.toContain("history_strain");
     const reader = QueueStore.reading(file, 100);
     expect(reader.transaction(() => reader.finishedSteps(0, 9)).size).toBe(0);
     reader.close();
     expect(tables()).not.toContain("history_session");
+    expect(tables()).not.toContain("history_strain");
     rmSync(folder, { recursive: true });
+  });
+
+  describe("the tables beside history", () => {
+    const WARNED = { above: 90_000, pressureAtPeak: "warning" } as const;
+    const onDisk = () => {
+      const file = join(mkdtempSync(join(tmpdir(), "menisk-")), "queue.db");
+      return { file, kept: new QueueStore(file) };
+    };
+    const rows = (file: string, query: string) => {
+      const read = new Database(file, { readonly: true });
+      const found = read.query(query).all();
+      read.close();
+      return found;
+    };
+
+    test("keeps what the memory of a run did, for each run, with the pressure unknown as none", () => {
+      const { file, kept } = onDisk();
+      kept.remember(ended({ strain: WARNED }), 1000);
+      kept.remember(ended({ strain: { above: 0, pressureAtPeak: undefined } }), 1001);
+      expect(rows(file, "select id, above, pressure from history_strain order by id")).toEqual([
+        { id: 1, above: 90_000, pressure: "warning" },
+        { id: 2, above: 0, pressure: null },
+      ]);
+      kept.close();
+    });
+
+    test("keeps the strain of a run counted on the local clock, which reads fractions of a millisecond", () => {
+      const { file, kept } = onDisk();
+      const watch = memoryWatch({ ceiling: () => 8, pressure: () => "warning" });
+      const unread = (ms: number) => ({ ...readingAt(0), awake: null, local: ORIGIN.local + ms });
+      watch.sample(9, () => unread(0.25));
+      watch.sample(9, () => unread(61_234.75));
+      kept.remember(ended({ strain: watch.strain() }), 1000);
+      expect(rows(file, "select above from history_strain")).toEqual([{ above: 61_235 }]);
+      expect(rows(file, "select count(*) as n from history")).toEqual([{ n: 1 }]);
+      kept.close();
+    });
+
+    test("looks the sessions up by an index that keeps the name and the columns it always had", () => {
+      const { file, kept } = onDisk();
+      kept.remember(ended(), 1000);
+      expect(
+        rows(
+          file,
+          "select name from sqlite_master where type = 'index' and name like 'history_session%'",
+        ),
+      ).toEqual([{ name: "history_session_session" }]);
+      expect(
+        rows(file, "select name from pragma_index_info('history_session_session') order by seqno"),
+      ).toEqual([{ name: "session" }, { name: "id" }]);
+      kept.close();
+    });
+
+    test("keeps nothing for a command that did not run", () => {
+      const { file, kept } = onDisk();
+      kept.remember(ended({ outcome: "kept", ran: null, peak: null, strain: null }), 1000);
+      expect(rows(file, "select count(*) as n from history_strain")).toEqual([{ n: 0 }]);
+      expect(rows(file, "select count(*) as n from history_session")).toEqual([{ n: 1 }]);
+      kept.close();
+    });
+
+    test("forgets each table's rows with the history row they belong to", () => {
+      const { file, kept } = onDisk();
+      kept.remember(ended({ strain: WARNED }), 1000);
+      kept.remember(ended({ strain: WARNED }), 1000 + 7 * DAY + 1);
+      expect(rows(file, "select id from history_strain")).toEqual([{ id: 2 }]);
+      expect(rows(file, "select id from history_session")).toEqual([{ id: 2 }]);
+      kept.close();
+    });
+
+    /** A row of each table that no history row owns: only an entry that is in the list is pruned by `remember`. */
+    const ORPHAN: Record<string, string> = {
+      history_session: "insert into history_session (id, session) values (0, 1)",
+      history_strain: "insert into history_strain (id, above, pressure) values (0, 1, null)",
+    };
+
+    test("runs the prune of every entry of the list inside a write", () => {
+      const { file, kept } = onDisk();
+      kept.remember(ended(), 1000);
+      const raw = new Database(file);
+      for (const { table } of ANNEX_TABLES) {
+        const orphan = ORPHAN[table];
+        if (orphan === undefined) throw new Error(`${table} has no orphan in this test`);
+        raw.run(orphan);
+      }
+      raw.close();
+      kept.remember(ended(), 1001);
+      for (const { table } of ANNEX_TABLES)
+        expect(rows(file, `select id from ${table} where id = 0`)).toEqual([]);
+      kept.close();
+    });
+
+    test("is the list of every history_ table that a write makes, and none has an insert written by hand", () => {
+      const { file, kept } = onDisk();
+      kept.remember(ended({ strain: WARNED }), 1000);
+      const made = rows(
+        file,
+        "select name from sqlite_master where type = 'table' and name like 'history\\_%' escape '\\' order by name",
+      );
+      expect(made).toEqual(
+        ANNEX_TABLES.map(({ table }) => ({ name: table })).sort((a, b) =>
+          a.name.localeCompare(b.name),
+        ),
+      );
+      const source = readFileSync(
+        join(import.meta.dir, "..", "..", "src", "adapters", "queue-store.ts"),
+        "utf8",
+      );
+      expect(source).not.toMatch(/insert into history_/);
+      kept.close();
+    });
   });
 
   test("forgets what is older than a week, and only that", () => {
@@ -515,6 +631,7 @@ describe("a store that only reads", () => {
         ran: awakeSpan(9),
         peak: 0.4,
         estimate: 0.5,
+        strain: null,
       },
       1000,
     );

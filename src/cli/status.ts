@@ -13,6 +13,7 @@ import {
   settledView,
 } from "../app/queue-status.ts";
 import { groupBySession } from "../app/session-view.ts";
+import { EXIT_CODES } from "../domain/exit-codes.ts";
 import type { Share } from "../domain/machine.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { rulesNotice } from "./machine-rules.ts";
@@ -76,7 +77,7 @@ export async function status(args: string[], terminal: Terminal): Promise<number
       newerVersion: latest ?? null,
     };
     console.log(terminal.print({ doc: [...statusDoc(view.status, names), ...extra], json }));
-    return 0;
+    return EXIT_CODES.passed;
   } finally {
     store.close();
   }

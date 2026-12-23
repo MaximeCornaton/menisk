@@ -22,6 +22,12 @@ export interface System {
   memoryOf(pid: number): number;
   /** Throws `NoAnswer` when the system does not tell. */
   hardware(): Hardware;
+  /**
+   * GB at which the system kills what is above it: the RAM, and the limit of a container that kills. Never a limit
+   * that only throttles. Throws `Unsupported` where the system can never tell (Linux without cgroup v2), `NoAnswer`
+   * when it does not tell now.
+   */
+  ceiling(): number;
   /** Throws `NoAnswer` when the system does not tell. */
   pressure(): Pressure;
   containers: Containers;
