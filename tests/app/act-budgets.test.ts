@@ -51,6 +51,7 @@ const ended: Remembered = {
   peak: 1,
   estimate: 1,
   strain: null,
+  pressureAtStart: null,
 };
 const result = {
   end: "exited",

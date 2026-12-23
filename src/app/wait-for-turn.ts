@@ -13,6 +13,7 @@ import {
   type Lane,
   laneOf,
   type Machine,
+  type Pressure,
   placesIn,
   type Refused,
   type Standing,
@@ -122,6 +123,8 @@ interface Started {
   lane: Lane;
   cost: number;
   started: Reading;
+  /** The pressure of the machine that let it start. */
+  pressure: Pressure;
 }
 
 interface Inside {
@@ -267,6 +270,7 @@ function arrive(
       peak: null,
       estimate: weight,
       strain: null,
+      pressureAtStart: null,
     };
     return { outcome: "passed", kept };
   }
@@ -307,6 +311,7 @@ function askForTurn(
       lane: turn.lane,
       cost: turn.cost,
       started: now,
+      pressure: machine.pressure,
     };
   }
   const standing = standings.get(id);

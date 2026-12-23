@@ -218,6 +218,11 @@ describe("a job that arrives behind others that have not asked yet", () => {
     return { turn, started, said: said.map((text) => parseJson(text)), screen };
   }
 
+  test("a start says under what pressure the machine let it", async () => {
+    const { turn } = await arriveBehind([], 3, { pressure: "warning" });
+    expect(turn).toMatchObject({ outcome: "started", pressure: "warning" });
+  });
+
   test("starts at once when all of them fit together", async () => {
     const { turn, started } = await arriveBehind([4], 3);
     expect(turn).toMatchObject({ outcome: "started", lane: "large", cost: 3 });
@@ -466,6 +471,7 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
         peak: 3,
         estimate: 3,
         strain: null,
+        pressureAtStart: null,
       },
       Date.now(),
     ),

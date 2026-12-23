@@ -47,6 +47,7 @@ const ended = (task: string) => ({
   peak: 0.4,
   estimate: 0.5,
   strain: null,
+  pressureAtStart: null,
 });
 
 test("the weight of a job lies where an older menisk reads the cost its caller gave, and it has none to give", () => {

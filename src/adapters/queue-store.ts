@@ -200,8 +200,11 @@ const STRAIN = annex<{ above: number; pressure: Pressure | null }>("history_stra
   pressure: "text",
 });
 
+/** The pressure of the machine when a run started, to judge what starting past a refused job costs. */
+const START = annex<{ pressure: Pressure }>("history_start", { pressure: "text not null" });
+
 /** Every table beside `history`: the one list that creates them, and that `remember` prunes. */
-export const ANNEX_TABLES: readonly Annexed[] = [SESSION, STRAIN];
+export const ANNEX_TABLES: readonly Annexed[] = [SESSION, STRAIN, START];
 
 const HISTORY = HISTORY_ROW + ANNEX_TABLES.map(({ create }) => create).join("\n");
 
@@ -258,6 +261,8 @@ export interface Remembered extends Finished {
   session: number;
   /** What its memory did; null for a command that did not run (`kept`). */
   strain: Strain | null;
+  /** The pressure of the machine when it started; null for a command that did not run. */
+  pressureAtStart: Pressure | null;
 }
 
 export interface StoredJob extends JobFacts {
@@ -719,7 +724,7 @@ export class QueueStore extends Reads {
   remember(job: Remembered, now: number): void {
     this.db.run(HISTORY);
     addAwake(this.db, HISTORY_AWAKE);
-    const { session, strain, waited, ran: lived, ...finished } = job;
+    const { session, strain, pressureAtStart, waited, ran: lived, ...finished } = job;
     const ran = job.outcome === "kept" ? this.#usualRun(job.task) : lived;
     const { lastInsertRowid } = this.db
       .query(
@@ -736,6 +741,7 @@ export class QueueStore extends Reads {
       });
     SESSION.write(this.db, lastInsertRowid, { session });
     if (strain) this.#rememberStrain(lastInsertRowid, strain);
+    if (pressureAtStart) START.write(this.db, lastInsertRowid, { pressure: pressureAtStart });
     this.db.query("delete from history where at < ?").run(now - HISTORY_LIFE);
     for (const { prune } of ANNEX_TABLES) this.db.run(prune);
   }

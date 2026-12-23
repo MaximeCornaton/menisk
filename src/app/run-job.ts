@@ -341,6 +341,7 @@ export function remembered(
     peak: measured(result.peak),
     estimate: turn.cost,
     strain: result.strain,
+    pressureAtStart: turn.pressure,
   };
 }
 
