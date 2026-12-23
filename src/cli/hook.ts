@@ -1,6 +1,7 @@
 import { answerPreToolUse, askPreToolUse } from "../adapters/agents/pre-tool-use.ts";
 import { Unsupported } from "../adapters/no-answer.ts";
 import { isDirect, withoutWrappers } from "../domain/command-line.ts";
+import { HOOK_EXIT_CODES } from "../domain/exit-codes.ts";
 import { parseJson } from "../domain/json.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { simpleCommands } from "../domain/shell-line.ts";
@@ -11,23 +12,6 @@ export const HOOK_HELP: HelpEntry = {
   about:
     "For each coding agent, before each shell command: refuses one that must go through the queue. Called by the agents, not by you.",
 };
-
-/**
- * The exit codes of the hook are those of the protocol of the agents, not those of `menisk run`. A refusal is said on
- * stdout with a 0. A failure of Menisk is said on stderr with a 1, which the `|| exit 0` of the
- * stored line turns into a pass for every agent: work never stops because Menisk is broken.
- */
-export const HOOK_EXIT_CODES = {
-  /**
-   * Nothing to say: a command under the queue, one that is not for it, one the system cannot weigh, or
-   * one no rule refuses.
-   */
-  nothingToSay: 0,
-  /** A refusal, said on stdout. */
-  answered: 0,
-  /** A failure of Menisk. */
-  nonBlockingError: 1,
-} as const;
 
 /**
  * The agent is the one that recognises what it was sent, never a flag: each speaks in its own words, and
