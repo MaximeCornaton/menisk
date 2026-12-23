@@ -14,18 +14,18 @@ const [name = "help", ...args] = process.argv.slice(2);
 const load = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
 /**
  * What the command gave, or what it threw: the program ends in one place, from either, and the code of an error is
- * decided here, once: a message for the person is a failure, anything else is a bug that crashes.
+ * decided here, once: a message for the person ends with the `forThePerson` code, anything else is a bug and ends with the `general` code.
  */
 const outcome = await (async () => {
   try {
     const command = await (load ?? help)();
     const code = await command(args);
-    return { code: load ? code : EXIT_CODES.misuse };
+    return { code: load ? code : EXIT_CODES.forThePerson };
   } catch (error) {
     const { isForThePerson } = await import("./for-the-person.ts");
     return isForThePerson(error)
-      ? { code: EXIT_CODES.misuse, said: error }
-      : { code: EXIT_CODES.failed, bug: error };
+      ? { code: EXIT_CODES.forThePerson, said: error }
+      : { code: EXIT_CODES.general, bug: error };
   }
 })();
 

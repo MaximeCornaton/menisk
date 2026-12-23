@@ -7,10 +7,10 @@ import { exitCodeOf } from "./signals.ts";
  */
 export const EXIT_CODES = {
   passed: 0,
-  /** Nobody saw the command end, it was not started (the queue stayed busy), or Menisk crashed on a bug. */
-  failed: 1,
-  /** Refused by a rule, an error in the arguments or in rules.json, or a machine or a database that did not answer. */
-  misuse: 2,
+  /** The catch-all of a shell: nobody saw the command end, it was not started (the queue stayed busy), or Menisk crashed on a bug. */
+  general: 1,
+  /** A message for the person: refused by a rule, an error in the arguments or in rules.json, or a machine or a database that did not answer. */
+  forThePerson: 2,
   /** The code of `timeout`, for a time limit that passed. */
   tooLong: 124,
   /** What a shell says of a command killed, which is what the system does to one that is out of memory. */
