@@ -49,7 +49,7 @@ export const usage: Doc = {
             "",
             "Small jobs  up to 10 at once, 3.0 GB together",
             "",
-            "Large jobs  up to 3 at once, 10.0 GB together",
+            "Large jobs  up to 5 at once, 10.0 GB together",
           ],
         },
         {
@@ -182,7 +182,7 @@ export const usage: Doc = {
               command: "menisk status",
               text: "Ce qui tourne et ce qui attend, dans l’ordre où ce sera servi. Les petites et les grosses commandes ont chacune leur voie.",
               lines: [
-                "Large jobs  1 running, 1 waiting, 3.7 GB used of 10.0 GB, 3 at once at most",
+                "Large jobs  1 running, 1 waiting, 3.7 GB used of 10.0 GB, 5 at once at most",
                 "  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND",
                 "  running     4m 42s   3.7 GB  api      api migration  pnpm type-check",
                 "  waiting 1  30m 08s  ~7.0 GB  web      pid 70112      pnpm build",
