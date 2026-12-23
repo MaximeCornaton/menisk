@@ -438,7 +438,7 @@ describe("history", () => {
       kept.close();
     });
 
-    test("looks the sessions up by an index that keeps the name it always had", () => {
+    test("looks the sessions up by an index that keeps the name and the columns it always had", () => {
       const { file, kept } = onDisk();
       kept.remember(ended(), 1000);
       expect(
@@ -447,6 +447,9 @@ describe("history", () => {
           "select name from sqlite_master where type = 'index' and name like 'history_session%'",
         ),
       ).toEqual([{ name: "history_session_session" }]);
+      expect(
+        rows(file, "select name from pragma_index_info('history_session_session') order by seqno"),
+      ).toEqual([{ name: "session" }, { name: "id" }]);
       kept.close();
     });
 

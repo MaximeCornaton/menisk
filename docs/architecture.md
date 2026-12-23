@@ -109,7 +109,7 @@ A command goes through six steps. The rest of this section is the detail of each
     peak.
   - For each run, `history_strain` keeps the longest awake span above the memory at which the machine kills with the pressure
     not normal, and the pressure at the peak, for the next decision on where the line is. It is one of the
-    `ANNEX_TABLES` of `src/adapters/queue-store.ts`, the tables beside `history`, each with its own prune.
+    `ANNEX_TABLES` of `src/adapters/queue-store.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows older than the oldest row of `history`.
 - Processes, memory and pressure are read from the system itself, never by starting `ps` or `sysctl`: a poll
   costs a few ms on a full machine, and a synchronous subprocess sometimes loses its output. Git is the only
   subprocess, asynchronous and outside of any transaction. An answer that is missing is an error

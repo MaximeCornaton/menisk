@@ -665,20 +665,20 @@ export class QueueStore {
    */
   finishedSteps(since: number, most: number): Map<number, FinishedStep[]> {
     const steps = new Map<number, FinishedStep[]>();
-    if (!this.#made("history_session")) return steps;
+    if (!this.#made(SESSION.table)) return steps;
     const [, ranAwake = UNREAD] = this.#awakeColumns(HISTORY_AWAKE);
     // The sessions of the rows from the first one of the window on, then for each the newest `most` of its own,
     // newest first: the index of `history_session` ends each walk after `most` rows, so no step is numbered to
     // be left out, and none is joined to find who it belongs to.
     const sessions = this.#db
       .query<{ session: number }, [number]>(
-        `select distinct session from history_session
+        `select distinct session from ${SESSION.table}
          where id >= (select min(id) from history where at >= ?1)`,
       )
       .all(since);
     const newest = this.#db.query<StepRow, [number, number, number]>(
       `select h.class, h.outcome, h.ran, ${ranAwake} as ranAwake, h.at
-       from history_session s join history h on h.id = s.id
+       from ${SESSION.table} s join history h on h.id = s.id
        where s.session = ?1 and h.outcome != 'kept' and h.at >= ?2 order by s.id desc limit ?3`,
     );
     for (const { session } of sessions) {
