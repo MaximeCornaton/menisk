@@ -6,14 +6,16 @@ import {
   appendFileSync,
   copyFileSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { openDatabase } from "../../src/adapters/database.ts";
 import { launch } from "../../src/adapters/processes.ts";
 import { QUEUE_SCHEMA, QueueStore } from "../../src/adapters/queue-store.ts";
@@ -33,6 +35,7 @@ const GENERIC_READ = 0x80000000;
 const SHARE_READ = 0x1;
 const OPEN_EXISTING = 3;
 const HOLD_MS = 120_000;
+const POLL_MS = 50;
 const STEP_LIMIT_MS = 12_000;
 const BUSY_WAIT_MS = 2000;
 
@@ -70,6 +73,10 @@ function writes(label: string, queue: string) {
   timed("openDatabase-then-insert", () => {
     const db = openDatabase(queue, QUEUE_SCHEMA, { create: true, wait: BUSY_WAIT_MS });
     try {
+      say(`${label}-openDatabase-pragmas`, {
+        busyTimeout: db?.query("pragma busy_timeout").get(),
+        journalMode: db?.query("pragma journal_mode").get(),
+      });
       db?.run("insert or replace into pass (content, at) values ('w7', 1)");
       return "inserted";
     } finally {
@@ -198,6 +205,58 @@ function ntWriteStatus(path: string) {
   return `0x${status.toString(16)}`;
 }
 
+const processExists = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Waits until a killed process is gone, by its pid, so that a "free" row is measured on a file nobody holds. */
+async function gone(pid: number) {
+  while (processExists(pid)) await Bun.sleep(POLL_MS);
+}
+
+/** What a writer knows of its file before it writes: the path as SQLite is given it, and whether the file exists. */
+function aboutFile(label: string, queue: string) {
+  say(`${label}-file`, {
+    pid: process.pid,
+    resolved: resolve(queue),
+    existed: existsSync(queue),
+    bytes: existsSync(queue) ? statSync(queue).size : null,
+    waitAsked: BUSY_WAIT_MS,
+  });
+}
+
+/** The writes of W7 in a fresh process, as the parent of the holder would not do them. */
+async function freshWrites(label: string, queue: string) {
+  const writer = Bun.spawn([process.execPath, import.meta.path, "writer", label, queue], {
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  await writer.exited;
+}
+
+/** One holder, three questions in order: is it held, what do the writes say in a fresh process and here, is it still held. */
+async function measureOneHolder() {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-w7-one-"));
+  const files = filesIn(folder);
+  const { holder } = await holding(exclusiveHolder(files.ready), /^ready$/);
+  say("w7-one-holder-probe-before", await beginProbe(files.ready));
+  await freshWrites("w7-one-fresh", files.ready);
+  say("w7-one-holder-probe-between", await beginProbe(files.ready));
+  aboutFile("w7-one-here", files.ready);
+  writes("w7-one-here", files.ready);
+  say("w7-one-holder-probe-after", await beginProbe(files.ready));
+  holder.kill();
+  await gone(holder.pid);
+  say("w7-one-holder-gone", { alive: processExists(holder.pid) });
+  say("w7-one-probe-free", await beginProbe(files.ready));
+  say("w7-one-ntopenfile-free", { status: ntWriteStatus(files.ready) });
+}
+
 /** W7 settled: is the exclusive holder holding, and what NtOpenFile says of a held file, empty or not. */
 async function measureHeld() {
   const folder = mkdtempSync(join(tmpdir(), "menisk-w7-held-"));
@@ -209,6 +268,7 @@ async function measureHeld() {
   const reading = await holding(readHolder(files.empty), /^ready \d+$/);
   say("w7-ntopenfile-empty-file-held-share-read", { status: ntWriteStatus(files.empty) });
   reading.holder.kill();
+  await gone(reading.holder.pid);
   say("w7-ntopenfile-empty-file-free", { status: ntWriteStatus(files.empty) });
   say("w7-ntopenfile-queue-free", { status: ntWriteStatus(files.ready) });
 }
@@ -339,7 +399,15 @@ async function measureUnrefMutation() {
 const [mode, variant, where] = process.argv.slice(2);
 if (mode === "starter" && variant !== undefined && where !== undefined) {
   await starter(variant, where);
+} else if (mode === "writer" && variant !== undefined && where !== undefined) {
+  aboutFile(variant, where);
+  writes(variant, where);
 } else {
+  try {
+    await measureOneHolder();
+  } catch (error) {
+    say("w7-one-failed", failure(error));
+  }
   try {
     await measureHeld();
   } catch (error) {
