@@ -106,6 +106,16 @@ export const HIDDEN_FORMS: readonly HiddenForm[] = [
     ["sh", "-c", "git clone https://u:fake-a@h/r https://fake-b@h/s; TOKEN=fake-c tsc"],
     "sh -c git clone https://#d1@h/r https://#d2@h/s; TOKEN=#d3",
   ),
+  row(
+    "a password that holds the name of a secret",
+    ["psql", "postgres://u:fake:Token:x@h"],
+    "psql postgres://#d1",
+  ),
+  row(
+    "a password that holds a secret setting",
+    ["psql", "postgres://u:fake_secret=x@h"],
+    "psql postgres://#d1",
+  ),
   // Queries and settings.
   row("a query", ["curl", "host/p?token=fake-abc"], "curl host/p?token=#d1"),
   row("an api key in a query", ["curl", "https://h/?api-key=fake"], "curl https://h/?api-key=#d1"),

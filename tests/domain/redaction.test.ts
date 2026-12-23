@@ -46,6 +46,16 @@ describe("what is hidden of a command line", () => {
     ["a !==", ["node", "-e", "token !== 'fake'"], "node -e token !== #d1"],
     ["an index with nothing in it", ["sh", "-c", "tokens[]=fake"], "sh -c tokens[]=#d1"],
     ["two colons", ["tool", "auth::fake"], "tool auth::#d1"],
+    [
+      "a name that gives nothing, then one that gives",
+      ["sh", "-c", "echo auth && x --password fake"],
+      "sh -c echo auth && x --password #d1",
+    ],
+    [
+      "a value that reads as a name and is no option",
+      ["tool", "--password", "fake-token", "status"],
+      "tool --password #d1 status",
+    ],
     ["a > against a name", ["tool", 'x token">fake'], 'tool x token">#d1'],
     ["authorisation, lowercase", ["tool", "authorisation:fake"], "tool authorisation:#d1"],
     ["a colon that ends the argument", ["x", "password:", "fake"], "x password: #d1"],

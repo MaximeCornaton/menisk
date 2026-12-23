@@ -1,8 +1,8 @@
 /**
  * The one reader of the secrets of a line, argument by argument. No grammar of a shell says where a secret ends: it ends
  * with its argument, which the process was given as a fact. In each argument, a name that says a secret and gives hides
- * what it gives, to the end; before that place, an assignment of the line and the user part of an address are read. A
- * name that leaves nothing to give in its argument gives the next one.
+ * what it gives, to the end. A variable that may hold anything and the user part of an address are read over the whole
+ * argument too, and stretches that touch are one. A name that leaves nothing to give in its argument gives the next one.
  */
 import type { NormalLine } from "./command-line.ts";
 import { mayHoldSecret, saysSecret, writtenAsHeader } from "./secret-name.ts";
@@ -124,12 +124,11 @@ function apart(spans: readonly Span[]): Span[] {
 /** Reads one argument; `assigns` says that the line is given a variable by it. */
 function read(argument: string, assigns: boolean, given: ReadonlySet<string>): Reading {
   const named = namedSecret(argument);
-  const before = argument.slice(0, named);
-  const spans = userParts(before);
+  const spans = userParts(argument);
   /** Where the value of an assignment starts: a wrapper gives one only by an argument that holds a `=`. */
   const value = argument.indexOf("=") + 1;
-  if (!assigns) spans.push(...variableValues(before, given));
-  else if (value <= before.length) spans.push({ from: value, to: argument.length });
+  if (assigns) spans.push({ from: value, to: argument.length });
+  else spans.push(...variableValues(argument, given));
   if (named !== undefined) spans.push({ from: named, to: argument.length });
   // A variable a wrapper gives empty is given: what follows is not its value.
   const givenEmpty = assigns && value === argument.length;
