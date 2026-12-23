@@ -81,7 +81,7 @@ export const usage: Doc = {
             {
               hue: "yellow",
               title: "Un dossier de données",
-              text: "`~/.menisk/` contient la file, l’historique, un index de votre usage de jetons, vos règles, et des comptes du temps que ses commandes ont mis à verrouiller ces fichiers, sur les 7 derniers jours où quelque chose a été compté (des nombres seulement). Il est créé à la première utilisation.",
+              text: "`~/.menisk/` contient la file, l’historique, un index de votre usage de jetons, vos règles, et des comptes du temps que ses commandes ont mis à verrouiller la file et cet index, sur les 7 derniers jours où quelque chose a été compté (des nombres seulement). Il est créé à la première utilisation.",
             },
             {
               hue: "green",

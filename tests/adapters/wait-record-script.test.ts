@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -91,9 +99,21 @@ describe("the script that reads the record", () => {
       "Lines that could not be read: 2.",
       `Full files, their day has no end in the record: ${full}.`,
       `Dated after today and not read, each day of them holds one of the ${RECORD_DAYS} kept until removed: ${fileOf(line({ day: today + 1 }))}.`,
-      expect.stringContaining("Not counted: the acts hook and explain,"),
+      expect.stringContaining(
+        "Not counted: the acts hook and explain, acts that took no lock because theirs failed for another reason than being held,",
+      ),
       "",
     ]);
+  });
+
+  test("names a file it is not allowed to read, and reads the others", async () => {
+    write(folder(), [line({ served: { 1: 1 } }), line({ act: "end", served: { 1: 1 } })]);
+    const closed = fileOf(line({ act: "end" }));
+    chmodSync(join(folder(), closed), 0);
+    const { output, code } = await run();
+    expect(code).toBe(0);
+    expect(output.split("\n")[0]).toBe("start budget 60000 ms: 1 acts, 1 served, gave up 0.0%");
+    expect(output).toContain(`Files that could not be read: ${closed}.\n`);
   });
 
   test("--days reads that many days, today among them", async () => {

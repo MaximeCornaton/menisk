@@ -112,8 +112,9 @@ A command goes through six steps. The rest of this section is the detail of each
   `NO_RECORD` and never loads the adapter. The adapter (`src/adapters/wait-record.ts`) appends one line for each count
   to `~/.menisk/waits-<version>/<day>.<act>.jsonl` (folder 0700, files 0600), rewrites nothing and takes no lock. A
   file at 16 MiB takes no more. After an append it keeps the files of the 7 newest days that are there, removes the
-  others and the folders of older versions. No clock enters that, so none, wrong or suspended, removes more than one
-  day by one write. Nothing about it is ever printed, each of its steps fails alone, and no failure of it reaches the
+  others and the folders of older versions. No clock enters that: a write removes at most one day for each day it
+  writes. Seven days dated ahead of the calendar therefore stop the record, every new day being removed as it is
+  written, until a person removes them; the script names them. Nothing about it is ever printed, each of its steps fails alone, and no failure of it reaches the
   work. `bun scripts/wait-record.ts [--days 7]` reads the calendar days up to today, prints for each act and budget the
   counts and quantiles, names the files dated after today, and says what the record does not count. `WAIT_BOUNDS` and
   `RECORD_VERSION` change together, never one alone.

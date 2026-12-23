@@ -30,7 +30,7 @@ const UNRECORDED = Object.entries(ACT_WAITS)
   .filter(([, row]) => !isRecorded(row))
   .map(([name]) => name);
 
-const NOT_COUNTED = `Not counted: the acts ${UNRECORDED.join(" and ")}, processes killed with SIGKILL, and status, history and tokens ended by a signal.`;
+const NOT_COUNTED = `Not counted: the acts ${UNRECORDED.join(" and ")}, acts that took no lock because theirs failed for another reason than being held, processes killed with SIGKILL, and status, history and tokens ended by a signal.`;
 
 const { values } = parseArgs({ options: { days: { type: "string", default: `${RECORD_DAYS}` } } });
 const days = Number(values.days);
@@ -46,12 +46,17 @@ function namesIn(folder: string): string[] {
 const folder = waitRecordFolder();
 const lines: HistogramLine[] = [];
 const capped: string[] = [];
+const refused: string[] = [];
 let unread = 0;
 const { within, ahead } = filesAsOf(namesIn(folder), dayOf(Date.now()), days);
 for (const name of within.sort()) {
-  // One read: a file that a write pruned since it was listed, or that is not a file, is skipped.
-  const content = quietly(() => readFileSync(join(folder, name)));
-  if (content === undefined) continue;
+  const file = join(folder, name);
+  const content = quietly(() => readFileSync(file));
+  if (content === undefined) {
+    // Gone since it was listed (a write prunes), or not a file: nothing to tell. A file that is there is told.
+    if (statSync(file, { throwIfNoEntry: false })?.isFile()) refused.push(name);
+    continue;
+  }
   if (isFull(content.length)) capped.push(name);
   for (const text of content.toString("utf8").split("\n").filter(Boolean)) {
     const line = decodeLine(text, ACT_WAITS);
@@ -84,6 +89,7 @@ for (const group of mergedByBudget(lines)) {
 }
 if (lines.length === 0) console.log(`No record of the last ${days} days.`);
 console.log(`Lines that could not be read: ${unread}.`);
+if (refused.length > 0) console.log(`Files that could not be read: ${refused.join(", ")}.`);
 if (capped.length > 0)
   console.log(`Full files, their day has no end in the record: ${capped.join(", ")}.`);
 if (ahead.length > 0)

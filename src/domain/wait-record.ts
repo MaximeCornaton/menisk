@@ -160,7 +160,7 @@ function dayFiles(names: readonly string[]): { name: string; day: number }[] {
 
 /**
  * The day files the record holds no more: those of any day but the `RECORD_DAYS` newest that are there. No clock
- * enters it, so that no clock, ahead, behind or suspended, removes more than one day by one write.
+ * enters it: a write removes at most one day for each day it writes, whatever the clocks did.
  */
 export function expiredFiles(names: readonly string[]): string[] {
   const dated = dayFiles(names);
