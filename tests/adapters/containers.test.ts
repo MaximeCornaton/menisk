@@ -13,6 +13,7 @@ import { present } from "../../src/domain/present.ts";
 import { NO_RECORD } from "../../src/domain/stop-record.ts";
 import { MAIN } from "../cli/machine.ts";
 import { lateStarter } from "../late-starter.ts";
+import { readyScript } from "../ready-script.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -366,11 +367,16 @@ describe("a container whose processes cannot be listed", () => {
 
   test("ends the group of its command and says so once", async () => {
     const out = file("unlistable-group");
-    const one = await unlistable(`echo $$ >> ${out}; sleep 60 & wait`, 1);
-    const [pid = 0] = await until(pidsIn(out));
+    const script = readyScript({
+      setUp: "sleep 60 &",
+      say: `echo $$ >> ${out}; echo $! >> ${out}`,
+      goesOn: "wait",
+    });
+    const one = await unlistable(script, 1);
+    const pids = await until(pidsIn(out, 2));
     const said: string[] = [];
     await one.stop(300, (text) => said.push(text), NO_RECORD);
-    await until(() => alive([pid]).length === 0);
+    await until(() => alive(pids).length === 0);
     expect(said).toHaveLength(1);
     expect(said[0]).toContain("cannot be listed");
   });

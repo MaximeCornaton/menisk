@@ -21,6 +21,7 @@ import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { NO_RECORD, type StopState } from "../../src/domain/stop-record.ts";
 import { lateStarter } from "../late-starter.ts";
+import { readyScript } from "../ready-script.ts";
 import { stopTree, unguarded } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
@@ -243,7 +244,14 @@ describe("the stop of a command at a terminal", () => {
   });
 
   test("ends what the first TERM orphaned and that ignores it, by the KILL", async () => {
-    const root = start("(trap '' TERM; exec sleep 30) & wait");
+    const file = `${folder}/orphan`;
+    const orphan = readyScript({
+      setUp: "trap '' TERM",
+      say: 'echo ready > "$0"',
+      goesOn: "exec sleep 30",
+    });
+    const root = start(`(${orphan}) & wait`, file);
+    await until(() => writtenLines(file).includes("ready"));
     const [kid = 0] = await until(() => {
       const below = treeOf(root.pid);
       return below.length === 1 && below;
