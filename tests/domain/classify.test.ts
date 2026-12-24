@@ -241,6 +241,12 @@ describe("a line has two readings: as written, and the command behind its wrappe
     expect(classFor(words("env FORCE=1 npx tsc"), rules)).toBe("forced");
     const allowed = [tests, rule({ class: "ci", match: /^env CI=1 bun test$/ })];
     expect(classFor(words("env CI=1 bun test"), allowed)).toBe("ci");
+    const own = [
+      rule({ class: "e2e", match: /^env E2E=1 bun check/, cost: 9 }),
+      rule({ class: "bounded", match: /^timeout \d+ bun x/, refused: "always" }),
+    ];
+    expect(classFor(words("env E2E=1 bun check"), own)).toBe("e2e");
+    expect(classFor(words("timeout 60 bun x"), own)).toBe("bounded");
   });
 
   test("a rule that applies to both readings speaks of no wrapper: the order of the rules decides on the command", () => {
