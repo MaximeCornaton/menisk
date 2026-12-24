@@ -113,8 +113,13 @@ test("a job whose run is gone is freed by the next poll, and its place is given"
   const dead = queued({ ...GONE_RUN, defaultCost: HEAVY }, true);
   const waiting = queued({ defaultCost: HEAVY });
   const store = aProcess();
-  expect(await pollOf(store, waiting)).toMatchObject({ outcome: "started" });
-  expect(rows(store).map(({ id }) => id)).not.toContain(dead);
+  // Every reading of the clock is a later one: the row and the answer agree only if one reading made both.
+  time.mockImplementation(() => readingAt(elapsed++));
+  const polled = await pollOf(store, waiting);
+  if (polled.outcome !== "started") throw new Error(`not started: ${polled.outcome}`);
+  const after = rows(store);
+  expect(after.map(({ id }) => id)).not.toContain(dead);
+  expect(after).toMatchObject([{ id: waiting, startedAt: polled.started.wall }]);
 });
 
 test("two waiters that both ask to act for one place: one starts", async () => {
@@ -127,6 +132,38 @@ test("two waiters that both ask to act for one place: one starts", async () => {
   expect([one.writes, other.writes]).toEqual([1, 1]);
   expect(polled.map(({ outcome }) => outcome)).toEqual(["started", "queued"]);
   expect(inAct(one, () => one.running()).map(({ id }) => id)).toEqual([first]);
+});
+
+test("an empty container frees its place by the poll that reads it empty", async () => {
+  const gone = queued({ ...GONE_RUN, defaultCost: HEAVY }, true);
+  const holder = aProcess();
+  inAct(holder, () =>
+    // A session no process is of: nothing is in it, long before the limit.
+    holder.holdContainer(gone, {
+      container: { kind: "session", id: GONE_RUN.pid, born: GONE_RUN.born },
+      wrapper: GONE_RUN,
+      command: GONE_RUN,
+      startedAt: 1,
+    }),
+  );
+  const waiting = queued({ defaultCost: HEAVY });
+  expect(await pollOf(aProcess(), waiting)).toMatchObject({ outcome: "started" });
+});
+
+test("a killed waiter ahead is not waited for", async () => {
+  queued({ ...GONE_RUN, defaultCost: HEAVY });
+  const waiting = queued({ defaultCost: HEAVY });
+  expect(await pollOf(aProcess(), waiting)).toMatchObject({ outcome: "started" });
+});
+
+test("a killed waiter is deleted by a poll that has nothing else to write", async () => {
+  const run = queued({ defaultCost: HEAVY }, true);
+  const waiting = queued({ defaultCost: HEAVY });
+  const store = aProcess();
+  await pollOf(store, waiting);
+  queued({ ...GONE_RUN, defaultCost: LIGHT });
+  await pollOf(store, waiting);
+  expect(rows(store).map((job) => job.id)).toEqual([run, waiting]);
 });
 
 test("a poll judges by the machine as it is once the sweep is done", async () => {

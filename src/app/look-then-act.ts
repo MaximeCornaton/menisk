@@ -1,3 +1,4 @@
+import { Unsupported } from "../adapters/no-answer.ts";
 import type { QueueStore } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import type { Alive } from "../domain/end-of-place.ts";
@@ -29,11 +30,16 @@ export interface Question<T, V, R> {
   act(judged: () => Judged<T, V>): R;
   /** Nothing to change: no transaction. */
   leave(judged: Judged<T, V>): R;
+  /**
+   * Set by a question that only tells what it would write: a database that cannot be written (a full disk) then
+   * gets it `leave` on the look, not the failure.
+   */
+  leavesUnwritable?: true;
 }
 
 /**
  * Looks at the queue under a shared lock, sweeps, and judges. It asks for the exclusive lock only when there is
- * something to change: the judgement writes, or the sweep acted, which leaves the look out of date. The act looks
+ * something to change: the judgement writes, or the sweep left the look out of date. The act looks
  * again and judges again: the first look is never a decision, only a reason to ask.
  */
 export async function lookThenAct<T, V, R>(
@@ -57,17 +63,23 @@ export async function lookThenAct<T, V, R>(
     const looked = { ...one, alive: aliveOf(found, held), machine };
     return { ...looked, verdict: question.judge(looked) };
   };
-  if (!swept.acted) {
-    const seen = judge(first, swept.jobs, swept.held);
+  const looked = () => judge(first, swept.jobs, swept.held);
+  if (!swept.outdated) {
+    const seen = looked();
     if (!question.changes(seen.verdict)) return question.leave(seen);
   }
-  return blocking(act, (attempt) =>
-    store.writeAct(attempt, () =>
-      question.act(() => {
-        const look = lookAtQueue(store, machine.capacity);
-        const found = followed(jobsOf(look.state), look.stops);
-        return judge({ look, taken: question.take(look) }, found, swept.held);
-      }),
-    ),
-  );
+  try {
+    return blocking(act, (attempt) =>
+      store.writeAct(attempt, () =>
+        question.act(() => {
+          const look = lookAtQueue(store, machine.capacity);
+          const found = followed(jobsOf(look.state), look.stops);
+          return judge({ look, taken: question.take(look) }, found, swept.held);
+        }),
+      ),
+    );
+  } catch (error) {
+    if (!question.leavesUnwritable || !(error instanceof Unsupported)) throw error;
+    return question.leave(looked());
+  }
 }

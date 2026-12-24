@@ -68,13 +68,14 @@ export function aliveOf(jobs: readonly Followed[], held: Held): Map<number, Aliv
 }
 
 /**
- * What a sweep found of the jobs it was given. `acted`: it stopped a command or took a step of a stop since they
- * were looked at, so the look is out of date and who judged from it has to look again.
+ * What a sweep found of the jobs it was given. `outdated`: it stopped a command, or a step of a stop was due (taken
+ * here or by another sweeper), so the jobs have changed since they were looked at and who judged from that look has
+ * to look again.
  */
 export interface Swept {
   jobs: Followed[];
   held: Held;
-  acted: boolean;
+  outdated: boolean;
 }
 
 /**
@@ -90,8 +91,8 @@ export async function sweep(
 ): Promise<Swept> {
   const found = followed(jobs, stops);
   const stoppedLeftBehind = await stopLeftBehind(found, sweeping);
-  const { held, stoppedAbandoned } = watchContainers(store, act, found, stops, sweeping);
-  return { jobs: found, held, acted: stoppedLeftBehind || stoppedAbandoned };
+  const { held, stepWasDue } = watchContainers(store, act, found, stops, sweeping);
+  return { jobs: found, held, outdated: stoppedLeftBehind || stepWasDue };
 }
 
 /**
@@ -130,22 +131,22 @@ function watchContainers(
   jobs: Followed[],
   stops: ReadonlyMap<number, Stop>,
   { members, stop, patience }: Sweeping,
-): { held: Held; stoppedAbandoned: boolean } {
+): { held: Held; stepWasDue: boolean } {
   const held = holdingsOf(jobs, members);
   const now = clock.now();
-  let stoppedAbandoned = false;
+  let stepWasDue = false;
   for (const { job } of judged(jobs, held, now).filter(({ abandoned }) => abandoned)) {
     // No lock for a step that is not due. One sweeper acts on each step, and none waits: TERM now, KILL at a
     // later sweep once the grace passed.
     if (!job.container || !stepDue(stops.get(job.id), now, patience.grace)) continue;
+    stepWasDue = true;
     const step = blocking(act, (attempt) =>
       store.writeAct(attempt, () => store.claimStop(job.id, now, patience.grace)),
     );
     if (!step) continue;
     stop(job.container, job, step === "kill");
-    stoppedAbandoned = true;
   }
-  return { held, stoppedAbandoned };
+  return { held, stepWasDue };
 }
 
 /**

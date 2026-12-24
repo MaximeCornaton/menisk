@@ -112,11 +112,12 @@ export function failureOf(error: unknown, phase: Phase, noun: string): unknown {
   return UNUSABLE.test(codeOf(error)) ? unusable(noun, error) : error;
 }
 
-/** How a connection is used: `write` makes the schema and may take either lock, `read` takes shared locks only and makes nothing. */
+/**
+ * How a connection is used, and what an act asks for. A `write` connection makes the schema and takes both acts, a
+ * `read` one takes read acts only and makes nothing. A `read` act holds a shared lock and writes nothing, a `write` act
+ * holds the exclusive one.
+ */
 export type Mode = "read" | "write";
-
-/** The lock an act asks for: `read` is shared, `write` is exclusive. */
-type Lock = Mode;
 
 /** Whether a busy database is said as the fact alone, or with the advice to ask again: who is told decides. */
 export type BusyAdvice = "none" | "try again";
@@ -167,8 +168,6 @@ export class Connection {
   #file: string | undefined;
   #made = false;
   #handle: Handle | undefined;
-  /** What the act in progress asked for. Not the lock it holds: the first act of a new file holds more than asked. */
-  #asked: Lock | undefined;
   #closed = false;
 
   constructor(path: string, place: Place, claims: Claims, lookFor: typeof fileIdOf) {
@@ -182,13 +181,6 @@ export class Connection {
   get handle(): Handle {
     if (this.#handle === undefined) throw new NoAct("a statement is made outside an act");
     return this.#handle;
-  }
-
-  /** The same for a statement that writes: only an act that asked to write has it. */
-  get writing(): Handle {
-    const handle = this.handle;
-    if (this.#asked !== "write") throw new NotWriting("a write is made outside a write act");
-    return handle;
   }
 
   /** Whether a file lies where the connection looked: it is opened to say so, with no lock beyond the open. */
@@ -214,22 +206,25 @@ export class Connection {
 
   /**
    * One act: the lock is taken within what `attempt` allows, `work` runs on the handle, and everything is committed,
-   * or rolled back when anything fails. The empty queue in memory has no lock: its transaction begins without the
+   * or rolled back when anything fails. SQLite itself refuses the writes of an act that asked to read, whatever store
+   * and statement make them. The empty queue in memory has no lock: its transaction begins without the
    * attempt, which is charged nothing and sees nothing.
    */
-  #act<T>(asked: Lock, attempt: Attempt, work: () => T): T {
+  #act<T>(asked: Mode, attempt: Attempt, work: () => T): T {
     if (this.#handle !== undefined) throw new Nested("an act begins inside another");
     return this.#told(() => {
       const db = this.#ready();
       const makes = this.#place.mode === "write" && !this.#made;
-      const begin = () => this.#acquire(db, makes ? "write" : asked, attempt.wait);
+      const lock = makes ? "write" : asked;
+      const begin = () => this.#acquire(db, lock, attempt.wait);
+      db.allowWrites(lock === "write");
       if (this.#file === undefined) begin();
       else attempt.acquire(begin);
       this.#handle = db;
-      this.#asked = asked;
       try {
         if (makes) made(db, this.#place.schema);
-        const result = work();
+        db.allowWrites(asked === "write");
+        const result = asked === "read" ? onlyReading(work) : work();
         db.run("commit");
         // Only what is committed is made: an act that failed left the file as it found it.
         if (makes) this.#made = true;
@@ -239,7 +234,6 @@ export class Connection {
         throw error;
       } finally {
         this.#handle = undefined;
-        this.#asked = undefined;
       }
     });
   }
@@ -338,7 +332,7 @@ export class Connection {
   }
 
   /** The timed acquisition, the one place a busy is a wait: what it meets is told as `failureOf` tells it in that phase. */
-  #acquire(db: OpenDatabase, lock: Lock, wait: number): void {
+  #acquire(db: OpenDatabase, lock: Mode, wait: number): void {
     try {
       this.#begin(db, lock, wait);
     } catch (error) {
@@ -347,7 +341,7 @@ export class Connection {
   }
 
   /** The wait is set for this attempt, and what is begun is ended if its first lock fails. */
-  #begin(db: OpenDatabase, lock: Lock, wait: number): void {
+  #begin(db: OpenDatabase, lock: Mode, wait: number): void {
     db.waitUpTo(wait);
     if (lock === "write") {
       db.run("begin exclusive");
@@ -369,6 +363,16 @@ export class Connection {
     this.#file = undefined;
     this.#made = false;
     db?.close();
+  }
+}
+
+/** The work of an act that asked to read: SQLite refuses its writes (`allowWrites`), and here that is a fault of the code. */
+function onlyReading<T>(work: () => T): T {
+  try {
+    return work();
+  } catch (error) {
+    if (codeOf(error) !== "SQLITE_READONLY") throw error;
+    throw new NotWriting("a write is made outside a write act", { cause: error });
   }
 }
 

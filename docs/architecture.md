@@ -34,9 +34,11 @@ A command goes through six steps. The rest of this section is the detail of each
   A poll (`src/app/poll.ts`) and the `status` that answers once (`src/app/queue-status.ts`) go through one function,
   `lookThenAct` (`src/app/look-then-act.ts`). It first looks under the shared lock (it reads the queue in one
   transaction and lets it go), stops what a wrapper left behind and watches the containers, then reads the machine.
-  It takes the exclusive lock only when the judgement would change something, or when that sweep stopped or
-  claimed something, which makes the look out of date. There it looks again, decides again and writes: the look is
-  never a decision, only a reason to ask. The answer is the
+  It takes the exclusive lock only when the judgement would change something, or when that sweep stopped a command or
+  found a step of a stop due, which makes the look out of date. There it looks again, decides again and writes: the
+  look is never a decision, only a reason to ask. The dead row of a job is such a change: the first poll or `status`
+  that sees it deletes it. A `status` also takes the exclusive lock once per run, whatever it finds: the first act of a
+  connection makes the schema. On a database that cannot be written (a full disk) it prints what its look found. The answer is the
   list of all the jobs that may start now, and each process starts its own: the one asking does not wait for those
   before it to ask, since their place is already counted. Naming only the next one started about one job a second,
   whatever the room. Replayed on two windows of 24 hours of work (19 Dec 2026, about 5200 commands each), the mean
@@ -156,9 +158,9 @@ A command goes through six steps. The rest of this section is the detail of each
   first on the system SQLite of macOS (3.43.2, `SQLITE_IOERR_LOCK` at its close), so no code makes one. The act
   says its lock, `read` or `write`, and `Connection` alone turns it into a transaction: a `write` act begins
   exclusively, a `read` act begins deferred and takes its shared lock at once (so that its wait is the wait for the
-  lock). The connection knows the lock of the act in progress: a `write` on a `read` connection is refused, and a
-  method of `QueueStore` that writes takes its statement through `Connection.writing`, refused outside a `write` act
-  (`NotWriting`). The first act of a connection that writes is exclusive whatever was asked, since it makes the schema there
+  lock). A `write` on a `read` connection is refused, and in a `read` act SQLite itself refuses every write, of any
+  store (`pragma query_only`, `OpenDatabase.allowWrites`): the plain `SQLITE_READONLY` its work then meets is
+  `NotWriting`, a fault of the program, and never a queue that cannot be used. The first act of a connection that writes is exclusive whatever was asked, since it makes the schema there
   and nowhere else, also on a `queue.db` that was deleted and made again; a `read` connection makes nothing.
   The `Handle` it gives an act, and the only way to a statement, is `OpenDatabase` (`src/adapters/open-database.ts`),
   the one file that loads `bun:sqlite`. It prepares each distinct text once, keeps it, and finalizes all of them in the
@@ -241,8 +243,8 @@ A command goes through six steps. The rest of this section is the detail of each
   general ones of `src/domain/default-rules.ts`. The file is your own, and a wrong one stops
   every job with a message that names the rule. `status` and `explain` say when there is none.
 - A place belongs to the wrapper and to the command it started: each row carries the pid and the start time
-  of both, and a row whose two processes have ended is not counted by the decision. The next act that changes the queue
-  deletes it. So
+  of both, and a row whose two processes have ended is not counted by the decision, and the first poll or `status` that
+  sees it deletes it. So
   a wrapper killed outright does not free the memory its command still uses.
 - A place always ends (`src/domain/end-of-place.ts`). While the wrapper lives, its own timer rules, which
   counts the time the machine is awake and not the sleep of the Mac: at the limit it stops the command, TERM then KILL, waits 30 seconds at
@@ -547,7 +549,7 @@ of `System`).
 - When both watchers are gone (`pkill -9 menisk` kills them together) the place is held while members live. Past
   the limit plus the last 30 seconds (`isAbandoned`) a sweep stops the session and its descendants in two
   steps that never wait: TERM, recorded in `job_stop` (a table of its own, add-only), then KILL at a later sweep
-  once 10 seconds have passed (`stopStep`, read before any lock and again by the claim: a sweep with no step due
+  once 10 seconds have passed (`stepDue`, read before any lock and again by the claim: a sweep with no step due
   takes none). The sweep that inserts the row, in its transaction, is the one that signals, so
   one sweeper acts on each step; the place is held until the KILL (`Alive.ending`), then freed (`isFree`). It
   names the session by its leader and its start, and reads the groups just before signalling. A session number

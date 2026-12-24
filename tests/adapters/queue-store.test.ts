@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NotWriting, runEach, StrayBusy } from "../../src/adapters/connections.ts";
+import { runEach, StrayBusy } from "../../src/adapters/connections.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   ALIKE_RUNS,
@@ -20,7 +20,6 @@ import {
   type NewJob,
   openReading,
   QUEUE_SCHEMA,
-  type QueueReading,
   QueueStore,
   type Remembered,
 } from "../../src/adapters/queue-store.ts";
@@ -1038,63 +1037,4 @@ test("a wrapped line with no run of its own takes the memory of the plain comman
     cost: 4,
     from: "default",
   });
-});
-
-/** What a queue store does that its readers do not: every method that writes, and the reads it has of its own. */
-type Writer = Exclude<
-  keyof QueueStore,
-  keyof QueueReading | "writeAct" | "hasQueue" | "hasPassed" | "updateCheck"
->;
-
-/** One call of each: the type holds a method that writes to being listed here. */
-const WRITES: Record<Writer, (target: QueueStore) => unknown> = {
-  add: (target) => target.add(job()),
-  holdContainer: (target) =>
-    target.holdContainer(1, {
-      container: { kind: "session", id: 1, born: "born" },
-      wrapper: { pid: 1, born: "born" },
-      command: { pid: 1, born: "born" },
-      startedAt: 1,
-    }),
-  forgetOrphanContainers: (target) => target.forgetOrphanContainers(),
-  start: (target) => target.start(1, 1, readingAt(0)),
-  serve: (target) => target.serve("large", 1, 1),
-  keepRefusal: (target) =>
-    target.keepRefusal({
-      lane: "large",
-      session: 1,
-      commandId: "one",
-      since: readingAt(0),
-      seen: readingAt(0),
-      weight: 1,
-    }),
-  endRefusal: (target) => target.endRefusal({ lane: "large", session: 1, commandId: "one" }),
-  holdFor: (target) => target.holdFor(1, { pid: 1, born: "born" }),
-  remove: (target) => target.remove(1),
-  claimStop: (target) => target.claimStop(1, readingAt(0), 1),
-  saveRun: (target) => target.saveRun(taskNamed("one"), { peak: 1, passed: true }),
-  remember: (target) =>
-    target.remember(
-      {
-        task: taskNamed("one"),
-        session: 1,
-        class: "other",
-        lane: "large",
-        outcome: "passed",
-        waited: spanOf(0),
-        ran: null,
-        peak: null,
-        estimate: 1,
-        strain: null,
-        pressureAtStart: null,
-      },
-      0,
-    ),
-  saveUpdateCheck: (target) => target.saveUpdateCheck(0, null),
-  savePass: (target) => target.savePass("content", 0),
-  forgetPass: (target) => target.forgetPass("content"),
-};
-
-test.each(Object.entries(WRITES))("%s is refused in an act that asked to read", (_, write) => {
-  expect(() => inReadAct(store, () => write(store))).toThrow(NotWriting);
 });

@@ -187,7 +187,7 @@ export const architecture: Doc = {
               items: [
                 {
                   term: "À qui est une place",
-                  text: "Une place appartient au lanceur et à la commande qu’il a démarrée : chaque ligne porte le pid et l’heure de démarrage des deux, et une ligne dont les deux processus ont fini n’est pas comptée par la décision. Le prochain acte qui modifie la file la supprime.",
+                  text: "Une place appartient au lanceur et à la commande qu’il a démarrée : chaque ligne porte le pid et l’heure de démarrage des deux, et une ligne dont les deux processus ont fini n’est pas comptée par la décision, et le premier tour d’attente ou `menisk status` qui la voit la supprime.",
                 },
                 {
                   term: "Après le lanceur",
