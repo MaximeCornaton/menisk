@@ -592,6 +592,8 @@ The sessions are named, and their state told, by the agent when it can say. For 
     bun run build --outfile menisk   # the compiled program, the same build as a release
     bun run site     # the page that presents Menisk, live on this machine
 
+`bun test` alone keeps its own limit of 5 s, and ends the tests that start programs: go through `scripts/test.ts`.
+
 The program is TypeScript on Bun, compiled to one file. A
 release is a tag `v<version>` (the version is the one of `package.json`): GitHub builds the four programs, tries each on
 its own system and prepares a draft release with the checksums, which a person then publishes.

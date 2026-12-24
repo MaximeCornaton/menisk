@@ -8,8 +8,9 @@
 /** More would gain little: the longest file alone takes about a quarter of the time of the whole suite (92 of 385 s). */
 const SHARDS = 4;
 /**
- * Milliseconds a test may take, the same for all: far more than any needs, on the slowest machine of the CI. It ends a
- * test that hangs, and measures none: the 5 s of `bun test` ended tests that start a program on a Mac that was busy.
+ * Milliseconds a test may take, the same for all: about twice what the slowest needs (43 s) on the slowest machine of
+ * the CI. It ends a test that hangs, and measures none: the 5 s of `bun test` ended tests that start a program on a Mac
+ * that was busy.
  */
 const TEST_LIMIT = 90_000;
 
