@@ -86,8 +86,9 @@ export function hasGuard(alive: Alive): boolean {
 
 /**
  * Who watches it: its `menisk run` while it lives, or in a container its guard while it lives and is not overdue. A
- * guard is overdue a grace and a last wait after a stop was asked, or after the limit when none was: one that does
- * not end then (a stopped process) watches nothing.
+ * guard is overdue a grace and a last wait after the limit, or after a stop was asked, whichever comes first: one that
+ * has not ended then (a stopped process) watches nothing, and no later ask, a sweep's own included, makes it watch
+ * again.
  */
 export function isWatched(
   job: TimedJob,
@@ -98,7 +99,8 @@ export function isWatched(
   if (alive.wrapper) return true;
   if (!hasGuard(alive)) return false;
   const late = PATIENCE.grace + PATIENCE.lastWait;
-  return stop ? lasted(stop.asked, now) < late : !isOver(job, now, late);
+  const askedLongAgo = stop !== undefined && lasted(stop.asked, now) >= late;
+  return !askedLongAgo && !isOver(job, now, late);
 }
 
 /**

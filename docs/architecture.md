@@ -547,7 +547,8 @@ of `System`).
   waits for it. The end of a run deletes the row with the job. The guard has none, nor has a job beside the queue or
   inside another (`NO_RECORD`).
 - A job is watched (`isWatched`) while its `menisk run` lives, or in a container while its guard lives and is not
-  overdue: 10 and 30 seconds after a stop was asked, or after the limit when none was. A guard that was stopped
+  overdue: 10 and 30 seconds after the limit, or after a stop was asked, whichever comes first, so that no later ask,
+  a sweep's own included, makes it watch again. A guard that was stopped
   (SIGSTOP) is overdue in time, so it keeps neither the place nor the command; until then, and until a stop of its job
   is over, a guard that lives holds the place.
 - A job that nobody watches and that holds something is ended by the sweeps (`isAbandoned`): a stop already asked goes

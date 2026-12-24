@@ -252,6 +252,13 @@ describe("who watches a job", () => {
     ["no guard that is late on its limit", GUARDED, undefined, LIMIT + LATE, false],
     ["its guard, just before it is late on a stop", GUARDED, asked, LATE - 1, true],
     ["no guard that is late on a stop, its limit far", GUARDED, asked, LATE, false],
+    [
+      "no guard late on its limit, though a stop was only just asked",
+      GUARDED,
+      { asked: afterStart(LIMIT + LATE), forced: null },
+      LIMIT + LATE + 1,
+      false,
+    ],
     ["no command at a terminal by itself", { ...GUARDED, contained: false }, undefined, 1, false],
   ])("%s", (_, alive, stop, ms, watched) => {
     expect(isWatched(JOB, alive, stop, afterStart(ms))).toBe(watched);

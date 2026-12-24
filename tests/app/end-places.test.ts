@@ -66,9 +66,15 @@ async function sweptToTheEnd(into: QueueStore): Promise<void> {
   sweep(into);
   await Bun.sleep(PATIENCE.grace);
   sweep(into);
-  await until(() => !lives());
-  sweep(into);
+  await sweptUntilFreed(into);
 }
+
+/** What a KILL reached ends a moment later, each process by itself: sweeps until one finds nothing of the job. */
+const sweptUntilFreed = (into: QueueStore) =>
+  until(() => {
+    sweep(into);
+    return jobsOf(into).length === 0;
+  });
 
 /** A job of one minute, started two minutes ago. */
 function pastItsLimit(
@@ -668,32 +674,28 @@ describe("a guard that has stopped, as by SIGSTOP", () => {
       store.keepStop(one.id, { asked: readingAgo(60_000), forced: null, found: [] }),
     );
     sweep(store);
-    await one.guard.exited;
-    sweep(store);
-    expect(jobsOf(store)).toEqual([]);
+    await until(() => one.guard.signalCode !== null);
+    await sweptUntilFreed(store);
   });
 
-  test("is forced with no stop asked, once its limit, a grace and a last wait have passed", async () => {
-    const one = await stoppedGuard("sleep 60", 120_000);
-    sweep(store);
-    expect(jobsOf(store)).toHaveLength(1);
-    await Bun.sleep(PATIENCE.grace);
-    sweep(store);
-    await one.guard.exited;
-    sweep(store);
-    expect(jobsOf(store)).toEqual([]);
-  });
-
-  test("alone in its session is ended too, and its place freed", async () => {
-    const one = await stoppedGuard("exec sleep 60", 120_000);
-    sweep(store);
-    expect(jobsOf(store)).toHaveLength(1);
-    await Bun.sleep(PATIENCE.grace);
-    sweep(store);
-    await one.guard.exited;
-    sweep(store);
-    expect(jobsOf(store)).toEqual([]);
-  });
+  // Its command ignores TERM, so that only the KILL of a later step ends it: Linux keeps a TERM pending for a stopped
+  // process, and macOS ends one with it.
+  test.each([
+    ["with a child of its own", "trap '' TERM; sleep 60"],
+    ["alone in its session", "trap '' TERM; exec sleep 60"],
+  ])(
+    "%s, with no stop asked, is asked once late on its limit, then forced, and its place freed",
+    async (_, program) => {
+      const one = await stoppedGuard(program, 120_000);
+      sweep(store);
+      expect(jobsOf(store)).toHaveLength(1);
+      await Bun.sleep(PATIENCE.grace);
+      sweep(store);
+      await until(() => one.guard.signalCode !== null);
+      expect(one.guard.signalCode).toBe("SIGKILL");
+      await sweptUntilFreed(store);
+    },
+  );
 
   test("is not touched while it is not overdue", async () => {
     await stoppedGuard("sleep 60", 95_000);
