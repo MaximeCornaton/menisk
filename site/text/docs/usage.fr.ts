@@ -222,7 +222,7 @@ export const usage: Doc = {
         },
         {
           kind: "text",
-          text: "Gemini CLI accepte une expression régulière ([le moteur de règles](https://geminicli.com/docs/reference/policy-engine/)) :",
+          text: "Gemini CLI accepte une expression régulière, et parmi ses règles la priorité la plus haute l’emporte ([le moteur de règles](https://geminicli.com/docs/reference/policy-engine/)) :",
         },
         {
           kind: "terminal",

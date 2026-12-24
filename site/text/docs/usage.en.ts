@@ -209,7 +209,7 @@ export const usage: Doc = {
         },
         {
           kind: "text",
-          text: "Gemini CLI takes a regular expression ([policy engine](https://geminicli.com/docs/reference/policy-engine/)):",
+          text: "Gemini CLI takes a regular expression, and of its rules the highest priority wins ([policy engine](https://geminicli.com/docs/reference/policy-engine/)):",
         },
         {
           kind: "terminal",

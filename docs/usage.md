@@ -85,7 +85,7 @@ Such rules compare text. A command can always be written in a way they do not se
 
 `decision` is `allow`, `prompt` or `forbidden`. A pattern of only `menisk`, `run`, `--` with `allow`, which is the default, runs every command outside the sandbox.
 
-**Gemini CLI** takes a regular expression ([policy engine](https://geminicli.com/docs/reference/policy-engine/)):
+**Gemini CLI** takes a regular expression, and of its rules the highest priority wins ([policy engine](https://geminicli.com/docs/reference/policy-engine/)):
 
     [[rule]]
     toolName = "run_shell_command"

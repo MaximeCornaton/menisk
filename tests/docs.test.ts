@@ -75,6 +75,15 @@ const LINES = [...queued(ALLOWED), ...queued(REFUSED), `menisk run -- ${OTHER}`]
 const NARROW = [`menisk run -- ${ALLOWED}`, `menisk run -- ${ALLOWED} --watch`];
 const PLAIN = LINES.filter((line) => line.startsWith("menisk run -- "));
 
+/** A rule of Gemini CLI is a table: each of its lines decides what it does. */
+const GEMINI_RULE = [
+  "[[rule]]",
+  'toolName = "run_shell_command"',
+  'commandRegex = "menisk run .*npm install"',
+  'decision = "deny"',
+  "priority = 100",
+].join("\n");
+
 /**
  * Every rule the guide writes, with the queued commands it matches: what a person must add, what must
  * never be allowed, and their own rules, which no longer match any.
@@ -86,7 +95,7 @@ const GUIDE_RULES: Record<string, string[]> = {
   "Bash(menisk run * npm install*)": queued(REFUSED),
   "Bash(menisk run *)": LINES,
   "Bash(menisk run -- *)": PLAIN,
-  'commandRegex = "menisk run .*npm install"': queued(REFUSED),
+  [GEMINI_RULE]: queued(REFUSED),
 };
 /** Codex reads words, not text: its example is held as written. */
 const CODEX_RULE =
@@ -103,7 +112,7 @@ const PASTED = {
  * (geminicli.com/docs/reference/policy-engine): the expression is read from the start of the command.
  */
 function ruleMatches(rule: string, line: string): boolean {
-  const [, regex] = rule.match(/^commandRegex = "(.*)"$/) ?? [];
+  const [, regex] = rule.match(/^commandRegex = "(.*)"$/m) ?? [];
   if (regex !== undefined) return new RegExp(`^(?:${regex})`).test(line);
   const pattern = rule.slice("Bash(".length, -1);
   const bare = pattern.endsWith(" *") && pattern.split("*").length === 2;
@@ -122,6 +131,7 @@ const PERMISSION_WORDS: Record<Language, string[]> = {
     "can always be written in a way they do not see",
     "security boundary",
     "Deny wins over ask",
+    "the highest priority wins",
     "Never allow",
   ],
   fr: [
@@ -130,6 +140,7 @@ const PERMISSION_WORDS: Record<Language, string[]> = {
     "peut toujours s’écrire d’une façon qu’elles ne voient pas",
     "barrière de sécurité",
     "Le refus l’emporte sur la demande",
+    "la priorité la plus haute l’emporte",
     "N’autorisez jamais",
   ],
 };
@@ -159,8 +170,11 @@ describe("docs", () => {
   test.each(permissionSections())(
     "%s writes the permission rules that hold",
     (_, text, __, language) => {
-      const written = [...text.matchAll(/(?:Bash|prefix_rule)\([^)]*\)|commandRegex = "[^"]*"/g)];
-      expect([...new Set(written.map(([rule]) => rule))].sort()).toEqual(
+      // A rule of Gemini CLI is its whole table: docs/usage.md indents its lines, the site does not.
+      const written = [
+        ...text.matchAll(/(?:Bash|prefix_rule)\([^)]*\)|\[\[rule\]\](?:\n(?: {4})?\w+ = .*)*/g),
+      ];
+      expect([...new Set(written.map(([rule]) => rule.replace(/^ {4}/gm, "")))].sort()).toEqual(
         [...Object.keys(GUIDE_RULES), CODEX_RULE].sort(),
       );
       for (const words of PERMISSION_WORDS[language]) expect(text).toContain(words);
