@@ -512,6 +512,23 @@ describe("site", () => {
     }
     expect(ran.size).toBe(10);
   });
+
+  test("a job refused in the demo spends the patience of the queue, one second for each second", () => {
+    const { agents, advance } = simulate({ memory: 16, cores: 10 });
+    const spent = new Map<number, number>();
+    let longest = 0;
+    for (let second = 0; second < 600; second++) {
+      advance(1);
+      for (const { state, job } of agents) {
+        if (state !== "waiting" || job.refusedFor === null) continue;
+        const before = spent.get(job.id);
+        expect(job.refusedFor).toBe(before === undefined ? 0 : before + 1000);
+        spent.set(job.id, job.refusedFor);
+        longest = Math.max(longest, job.refusedFor);
+      }
+    }
+    expect(longest).toBeGreaterThan(0);
+  });
 });
 
 // What crawlers and link previews read: they run no JavaScript, so it is checked in the built HTML.

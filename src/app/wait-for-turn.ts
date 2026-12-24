@@ -178,7 +178,7 @@ export async function waitForTurn(
         const held = await settle(store, act);
         const machine = read();
         return blocking(act, (attempt) =>
-          store.writeAct(attempt, () => {
+          store.writeAct<Arrived>(attempt, () => {
             freePlaces(store, held);
             // Its row may have been deleted, alone or with the whole database: it arrives again.
             if (id === undefined || !store.isWaiting(id))

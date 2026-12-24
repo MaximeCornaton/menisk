@@ -539,7 +539,10 @@ describe("the factory of the arrival", () => {
       return content("read");
     };
     const now = () => (read ? AFTER : BEFORE);
-    return enterQueue({ identity: identity(), parent: 7, fresh, readContent }, now);
+    return enterQueue(
+      { identity: identity(), said: undefined, parent: 7, fresh, readContent },
+      now,
+    );
   }
 
   test("the instant of entry is taken after the first read, so it is the time in the queue only", async () => {

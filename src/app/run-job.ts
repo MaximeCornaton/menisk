@@ -326,7 +326,7 @@ export function exitOf(
 
 export function remembered(
   job: Pick<JobFacts, "task" | "session" | "class" | "queuedAt" | "queuedAwake">,
-  turn: Pick<Started, "lane" | "cost" | "started">,
+  turn: Pick<Started, "lane" | "cost" | "started" | "pressure">,
   result: Supervised,
   ended: Reading,
 ): Remembered {
