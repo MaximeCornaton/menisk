@@ -91,13 +91,16 @@ function nowSteps(running: SessionView["running"]): Step[] {
 /**
  * What waits, in the order it is served, with its place in its lane: a line that groups jobs says every place it
  * covers. A job that holds a lane says what it waits for, and stands alone on its line: a reason belongs to one place.
+ * A run shows with the lines that go with it or not at all, within `MOST_LINES`.
  */
 function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, Refused>): Step[] {
   const runs = runsOf(
     waiting,
     (a, c) => a.class === c.class && !heads.has(a.pid) && !heads.has(c.pid),
   );
-  const shown = runs.slice(0, MOST_LINES).flatMap((run): Step[] => {
+  const shown: Step[] = [];
+  let more = 0;
+  for (const run of runs) {
     const [first] = run;
     const head = heads.get(first.pid);
     const step: Step = {
@@ -108,9 +111,11 @@ function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, R
         ...(head ? [", ", ...stationWords(head)] : []),
       ],
     };
-    return [step, ...(head ? passingStep(head) : [])];
-  });
-  const more = runs.slice(MOST_LINES).reduce((count, run) => count + run.length, 0);
+    const lines = [step, ...(head ? passingStep(head) : [])];
+    // Once one run is left out, so are those behind it: what shows is the start of the queue.
+    if (more === 0 && shown.length + lines.length <= MOST_LINES) shown.push(...lines);
+    else more += run.length;
+  }
   return more > 0 ? [...shown, { mark: "more", name: `+${more} more`, facts: [] }] : shown;
 }
 

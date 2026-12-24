@@ -161,6 +161,31 @@ describe("the threads of the live screen", () => {
     expect(text).toContain("smaller jobs may pass it for 7m 00s");
   });
 
+  test("the line of the time to be passed counts among the three of `next`", () => {
+    const job = at(mobile.waiting, 0);
+    const classes = ["type-check", "lint", "build"];
+    const waiting = classes.map((name, at) => ({
+      ...job,
+      class: name,
+      pid: 70 + at,
+      place: at + 1,
+    }));
+    const head: Refused = {
+      kind: "refused",
+      reason: { why: "memory", gb: 2 },
+      passable: 7 * MINUTE,
+    };
+    const view = { ...screen.view, heads: new Map([[at(waiting, 0).pid, head]]) };
+    const text = atTerminal(threadsDoc({ view, sessions: [{ ...mobile, waiting }] }), {
+      columns: 160,
+      plain: true,
+    });
+    expect(text).toContain("smaller jobs may pass it for 7m 00s");
+    expect(text).toContain("lint 2nd");
+    expect(text).not.toContain("build 3rd");
+    expect(text).toContain("+1 more");
+  });
+
   test("a job left behind says so, and is not grouped with one that runs", () => {
     const job = at(shop.running, 0);
     const text = shown([
