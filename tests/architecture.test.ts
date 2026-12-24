@@ -1178,7 +1178,7 @@ describe("the units of time and of memory", () => {
         .map(({ name }) => `${folder}/${name}`),
     );
     // This file writes the samples above.
-    expect(declaring.filter((name) => name !== "tests/architecture.test.ts")).toEqual([
+    expect(declaring.filter((name) => name !== `tests/${THIS_FILE}`)).toEqual([
       "src/domain/units.ts",
     ]);
   });
