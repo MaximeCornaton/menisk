@@ -575,9 +575,11 @@ of `System`).
   older versions do not know (rows added with the job, deleted with it; a row of a job that an older version
   freed is forgotten by the next act that changes something, which is harmless: it holds no place). A system that cannot tell throws `NoAnswer`, never "none".
   When no process has the leader's number, the start says whether the session can still be there: a row of another
-  boot of the machine holds nothing (`ofThisBoot`, one in each system's adapter: the boot id on Linux, the boot time
-  on macOS). macOS moves its boot time with the clock, so a clock set forward can make a job whose leader has ended
-  hold nothing: it is then left alone. Within one boot, a number given again to a session whose own leader has ended
+  boot of the machine holds nothing (`ofThisBoot`, one in each system's adapter: on Linux the boot id and, since a
+  container that restarts keeps that of its host, a start not before that of pid 1; on macOS the boot time). Where
+  `hidepid` hides pid 1, the boot id alone tells. macOS moves its boot time with the clock: set forward, it can make
+  a job whose leader has ended hold nothing, which is then left alone; set back, it can make a row of an earlier boot
+  read as of this one. Within one boot, a number given again to a session whose own leader has ended
   too needs a whole turn of the pids between two looks, and is not told apart.
 - The guard has no access to the queue. It reads one socket (its fd 3, a socket pair made by `Bun.spawn`): the
   wrapper says `go` once the job is recorded, the guard says `ready` first and `status <n>` at the end, then

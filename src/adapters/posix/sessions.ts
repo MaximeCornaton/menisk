@@ -19,7 +19,7 @@ export interface SessionReads {
   startOf(pid: number): string | undefined;
   /** Undefined for a process that has ended; throws `NoAnswer` when it lives and the system does not tell. */
   placeOf(pid: number): Place | undefined;
-  /** Whether a start, as `startOf` gave it, is of the present boot of the machine. Throws `NoAnswer` when it does not tell. */
+  /** Whether a start, as `startOf` gave it, is of the present boot of the machine, or of the container. Throws `NoAnswer` when it does not tell. */
   ofThisBoot(born: string): boolean;
 }
 
