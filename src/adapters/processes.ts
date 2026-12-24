@@ -1,14 +1,16 @@
 import type { Container, Running } from "../domain/container.ts";
+import type { StopStep } from "../domain/end-of-place.ts";
 import { Exit, PassedThrough } from "../domain/exits.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
 import type { StartFailure } from "../domain/start-failure.ts";
-import { StopLog, type StopRecord } from "../domain/stop-record.ts";
+import type { Steps } from "../domain/steps.ts";
+import { NO_RECORD, StopLog, type StopRecord } from "../domain/stop-record.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
 import { startProgram } from "./start-program.ts";
-import { cannotList, climb, type Send, signalTo } from "./stop.ts";
+import { climb, type Send, SIGNAL_OF, signalTo, step, unlistedOnce } from "./stop.ts";
 import { system } from "./system.ts";
 
 export { canEnter } from "./start-program.ts";
@@ -177,12 +179,13 @@ export function memoryOfMembers(container: Container, wrapper: ProcessIdentity):
 }
 
 /** One look of the stop of a command without a container: what these roots and its `roster` hold now. */
-function lookAtCommand(
-  roster: Roster,
-  roots: readonly number[],
-  listed: () => readonly Process[] = processes,
-): number[] {
-  return roster.look(listed, roots, readableStart);
+function lookAtCommand(roster: Roster, roots: readonly number[]): number[] {
+  return roster.look(processes, roots, readableStart);
+}
+
+/** The roots of a command as its row holds it: none for a row with no command. */
+function rootsOf(command: ProcessIdentity | null): number[] {
+  return command ? rootOf(command) : [];
 }
 
 /**
@@ -190,29 +193,64 @@ function lookAtCommand(
  * the `roster` of the stop holds. Throws `NoAnswer` when the processes cannot be listed.
  */
 export function heldOfCommand(command: ProcessIdentity | null, roster: Roster): number[] {
-  return lookAtCommand(roster, command ? rootOf(command) : []);
+  return lookAtCommand(roster, rootsOf(command));
+}
+
+/** What a stop of a command without a container adds to the one stop. */
+interface CommandStop {
+  roster?: Roster;
+  record?: StopRecord;
+  /** Told when the processes cannot be listed (see `unlistedOnce`). */
+  unlisted?: (error: NoAnswer) => void;
 }
 
 /**
- * One step of the end of a job that nobody watches: asks to end, or forces, the processes `claimed` in the record of
- * its stop, and no other. A container has its way; a command without one is signalled process by process.
+ * How a command without a container is looked at and signalled by the stop: each process it holds (see `Roster`),
+ * the children before their parent. It needs no list of the processes to end its roots, and so never fails for want
+ * of one.
  */
-export function stopMembers(
-  container: Container | null,
-  wrapper: ProcessIdentity,
-  force: boolean,
-  claimed: readonly ProcessIdentity[],
-): void {
-  if (container) {
-    system.containers.stop(container, wrapper, force, claimed);
-    return;
-  }
-  signalChildrenFirst(claimed.flatMap(rootOf), force ? "SIGKILL" : "SIGTERM", signalTo);
+function commandSteps(
+  roots: () => number[],
+  send: Send,
+  { roster = new Roster(), record = NO_RECORD, unlisted }: CommandStop,
+): Steps<number> {
+  const log = new StopLog(record, roster);
+  const signal = (held: readonly number[], name: NodeJS.Signals) => {
+    // The order opposite to the one they were found in.
+    for (const pid of held.toReversed()) send(pid, name);
+  };
+  return {
+    look: () => {
+      try {
+        return { held: lookAtCommand(roster, roots()), listed: true };
+      } catch (error) {
+        if (!(error instanceof NoAnswer)) throw error;
+        unlisted?.(error);
+        return { held: roster.unlisted(roots(), readableStart), listed: false };
+      }
+    },
+    keep: (stop) => log.keep(stop),
+    ask: (held) => signal(held, SIGNAL_OF.term),
+    force: (held) => signal(held, SIGNAL_OF.kill),
+  };
 }
 
-/** Signals processes in the order opposite to the one they were found in: the children before their parent. */
-function signalChildrenFirst(pids: readonly number[], name: NodeJS.Signals, send: Send): void {
-  for (const pid of pids.toReversed()) send(pid, name);
+/**
+ * One step of the end of a job that nobody watches: a look from what its stop had found (`roster`), and the signal
+ * made from it. The one way a sweep signals.
+ */
+export function stepJob(
+  container: Container | null,
+  command: ProcessIdentity | null,
+  roster: Roster,
+  name: StopStep,
+): void {
+  if (container) step(system.containers.steps(container, roster), name);
+  else
+    step(
+      commandSteps(() => rootsOf(command), signalTo, { roster }),
+      name,
+    );
 }
 
 /** What runs first in `menisk run`, before any process is started: see `Containers.enter`. */
@@ -225,29 +263,7 @@ export function niced(command: readonly string[], nice: string | null): string[]
   return nice ? [nice, "-n", "10", ...command] : [...command];
 }
 
-/**
- * Asks a process and all those below it to stop, then forces what is left after `grace` ms. Does
- * nothing when the process has ended, even if its pid is now the one of another.
- */
-export async function stopTree(
-  root: ProcessIdentity,
-  grace: number,
-  record: StopRecord,
-): Promise<void> {
-  await stopHeld(
-    () => rootOf(root),
-    (pid, name) => signalTo(pid, name),
-    grace,
-    () => {},
-    record,
-  );
-}
-
-/**
- * The stop of a command that has no container: what it holds, as read at each look (see `Roster`),
- * ended by the one stop. It needs no list of the processes to end its roots, and so never fails for want of
- * one: it says so once, and ends what it can find without it.
- */
+/** The stop of a command that has no container, by the one stop. */
 export async function stopHeld(
   roots: () => number[],
   send: Send,
@@ -255,26 +271,6 @@ export async function stopHeld(
   say: (text: string) => void,
   record: StopRecord,
 ): Promise<void> {
-  const roster = new Roster();
-  const log = new StopLog(record, roster);
-  let said = false;
-  const listed = (): Process[] => {
-    try {
-      return processes();
-    } catch (error) {
-      if (!(error instanceof NoAnswer)) throw error;
-      if (!said) say(cannotList(error, "its command"));
-      said = true;
-      return [];
-    }
-  };
-  await climb(
-    {
-      look: () => lookAtCommand(roster, roots(), listed),
-      keep: (stop) => log.keep(stop),
-      ask: (held) => signalChildrenFirst(held, "SIGTERM", send),
-      force: (held) => signalChildrenFirst(held, "SIGKILL", send),
-    },
-    grace,
-  );
+  const unlisted = unlistedOnce(say, "its command and what was found before");
+  await climb(commandSteps(roots, send, { record, unlisted }), grace);
 }

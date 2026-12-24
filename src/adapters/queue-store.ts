@@ -765,11 +765,14 @@ export class QueueStore extends Reads {
 
   /**
    * The one writer of the record of a stop, whoever makes it: the first ask and the first force stay, and what each
-   * look found is added. Gives everything the row then holds.
+   * look found is added. Writes nothing when the row already says all of it.
    */
-  keepStop(id: number, { asked, forced, found }: StopState): ProcessIdentity[] {
-    const known = this.stops().get(id)?.found.map(textOf) ?? [];
+  keepStop(id: number, { asked, forced, found }: StopState): void {
+    const before = this.stops().get(id);
+    const known = before?.found.map(textOf) ?? [];
     const all = [...new Set([...known, ...found.map(textOf)])];
+    const forcesFirst = forced !== null && before?.forced === null;
+    if (before && !forcesFirst && all.length === known.length) return;
     this.db
       .query(
         `insert into job_stop (job_id, term_at, term_awake, kill_at, kill_awake, found)
@@ -787,27 +790,22 @@ export class QueueStore extends Reads {
         forcedAwake: forced?.awake ?? null,
         found: all.join("\n"),
       });
-    return all.flatMap((text) => identityIn(text) ?? []);
   }
 
   /**
-   * One step of the stop of a job that nobody watches, inside the sweep's transaction: what its look found is written
-   * with the step that is due (`stepDue`), before any signal, so TERM is given by one sweeper only. Gives that step
-   * with what the row holds, which is what is signalled; undefined when none is due.
+   * One step of the stop of a job that nobody watches, inside the sweep's transaction: the step that is due
+   * (`stepDue`) and what the sweep's first look found are written before any signal, so TERM is given by one sweeper
+   * only. Gives that step, undefined when none is due.
    */
   claimStop(
     id: number,
     found: readonly ProcessIdentity[],
     now: Reading,
     grace: number,
-  ): { step: StopStep; claimed: ProcessIdentity[] } | undefined {
+  ): StopStep | undefined {
     const step = stepDue(this.stops().get(id), now, grace);
-    const claimed = this.keepStop(id, {
-      asked: now,
-      forced: step === "kill" ? now : null,
-      found,
-    });
-    return step && { step, claimed };
+    this.keepStop(id, { asked: now, forced: step === "kill" ? now : null, found });
+    return step;
   }
 
   saveRun({ text: task }: Task, { peak, passed }: Run): void {

@@ -252,7 +252,7 @@ test("a status says who holds a lane, and begins no patience", async () => {
     }),
   );
   const acts = testActs();
-  const view = await acts.run("status", (act) => settledView(store, acts, act));
+  const view = await acts.run("status", (act) => settledView(store, act));
   expect([...view.heads.values()]).toMatchObject([{ kind: "refused" }]);
   expect(inAct(store, () => store.refusals())).toEqual([]);
 });

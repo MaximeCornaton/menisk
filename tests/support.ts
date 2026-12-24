@@ -13,7 +13,9 @@ import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
 import { Connections } from "../src/adapters/connections.ts";
+import { rootOf, stopHeld } from "../src/adapters/processes.ts";
 import { type QueueReading, QueueStore } from "../src/adapters/queue-store.ts";
+import { signalTo } from "../src/adapters/stop.ts";
 import type { UsageStore } from "../src/adapters/usage-store.ts";
 import { lineOf } from "../src/app/line-of.ts";
 import { blocking } from "../src/app/while-busy.ts";
@@ -31,12 +33,11 @@ import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
 import type { Strain } from "../src/domain/memory-watch.ts";
 import { present } from "../src/domain/present.ts";
-
+import type { ProcessIdentity } from "../src/domain/processes.ts";
 import { hideLine } from "../src/domain/redaction.ts";
-
 import type { HeldRefusal, RefusalKey } from "../src/domain/refusal.ts";
-
 import { MINUTE } from "../src/domain/rule.ts";
+import { NO_RECORD as NO_STOP_RECORD } from "../src/domain/stop-record.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../src/domain/task.ts";
 import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
 
@@ -406,4 +407,15 @@ export function sqliteError(code: string): Error {
 export function refusedSince(ago: number, key: RefusalKey, weight: number): HeldRefusal {
   const now = clock.now();
   return { ...key, since: readingAgo(ago, now), seen: now, weight };
+}
+
+/** The stop of a command without a container, as the program makes it, for a test that ends what it started. */
+export function stopTree(root: ProcessIdentity, grace: number): Promise<void> {
+  return stopHeld(
+    () => rootOf(root),
+    (pid, name) => signalTo(pid, name),
+    grace,
+    () => {},
+    NO_STOP_RECORD,
+  );
 }

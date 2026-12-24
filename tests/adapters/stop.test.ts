@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { climb, FORCE_LANDS_WITHIN } from "../../src/adapters/stop.ts";
+import { climb, FORCE_LANDS_WITHIN, step } from "../../src/adapters/stop.ts";
 import type { StopSteps } from "../../src/domain/end-of-place.ts";
 import { type TestClock, testClock } from "../support.ts";
 
@@ -25,7 +25,7 @@ function stubborn(machine: TestClock, between: (machine: TestClock) => void) {
         seen.looks += 1;
         machine.run(PER_LOOK);
         between(machine);
-        return [1];
+        return { held: [1], listed: true };
       },
       ask() {
         seen.asked += 1;
@@ -66,7 +66,7 @@ test("what ends before the grace is not forced", async () => {
   const forced: number[][] = [];
   await climb(
     {
-      look: () => held,
+      look: () => ({ held, listed: true }),
       ask: () => {
         held = [];
       },
@@ -87,7 +87,7 @@ test("a stop is over once what it forced is gone, and forces what a later look f
   const forced: number[][] = [];
   await climb(
     {
-      look: () => looks[Math.min(at++, looks.length - 1)] ?? [],
+      look: () => ({ held: looks[Math.min(at++, looks.length - 1)] ?? [], listed: true }),
       ask: () => {},
       force: (held) => forced.push([...held]),
       keep: () => {},
@@ -107,7 +107,7 @@ test("a stop keeps what it has done after each look and before the signal made f
     {
       look: () => {
         acts.push("look");
-        return held;
+        return { held, listed: true };
       },
       keep: (stop) => acts.push(stop),
       ask: () => acts.push("ask"),
@@ -125,7 +125,7 @@ test("a stop keeps what it has done after each look and before the signal made f
   expect(acts).toEqual([
     ...["look", unforced, "ask"],
     // The first look of the force, the force written before it is given, then the look that finds nothing.
-    ...["look", unforced, forced, "force"],
+    ...["look", forced, "force"],
     ...["look", forced],
   ]);
 });
@@ -135,7 +135,7 @@ test("what a stop is not to wait for is not forced, and does not hold it", async
   let forced = 0;
   const isLeft = await climb(
     {
-      look: () => [1],
+      look: () => ({ held: [1], listed: true }),
       keep: () => {},
       ask: () => {},
       force: () => {
@@ -153,4 +153,42 @@ test("a stop says that something was still there when the wait of its force was 
   const machine = testClock();
   const { steps } = stubborn(machine, () => {});
   expect(await climb(steps, GRACE, machine)).toBe(true);
+});
+
+test("a look that could not list the processes never says that nothing is left", async () => {
+  const machine = testClock();
+  let forced = 0;
+  const isLeft = await climb(
+    {
+      look: () => {
+        machine.run(PER_LOOK);
+        return { held: [], listed: false };
+      },
+      ask: () => {},
+      force: () => {
+        forced += 1;
+      },
+      keep: () => {},
+    },
+    GRACE,
+    machine,
+  );
+  expect([forced, isLeft]).toEqual([FORCES, true]);
+});
+
+test("one step looks, writes down, then signals that look, and signals nothing when nothing is left", () => {
+  const acts: (string | number[])[] = [];
+  const steps = (held: number[]) => ({
+    look: () => {
+      acts.push("look");
+      return { held, listed: true };
+    },
+    keep: () => acts.push("keep"),
+    ask: (asked: readonly number[]) => acts.push("ask", [...asked]),
+    force: (forced: readonly number[]) => acts.push("force", [...forced]),
+  });
+  step(steps([1]), "term");
+  step(steps([2]), "kill");
+  step(steps([]), "kill");
+  expect(acts).toEqual(["look", "keep", "ask", [1], "look", "keep", "force", [2], "look", "keep"]);
 });

@@ -533,11 +533,9 @@ describe("architecture", () => {
       expect(sourceOf(name)).toMatch(/\bclimb\(/);
     }
     expect(sourceOf("adapters/processes.ts").match(/\bclimb\(/g)).toHaveLength(1);
-    // The sweep's stop and the one of a command at a terminal are the same function.
-    const sweep = sourceOf("adapters/processes.ts").match(
-      /export async function stopTree[\s\S]*?\n}\n/,
-    )?.[0];
-    expect(sweep).toMatch(/\bstopHeld\(/);
+    // A sweep and the stop of a command at a terminal look at it and signal it the same way.
+    expect(sourceOf("adapters/processes.ts")).toMatch(/\bclimb\(commandSteps\(/);
+    expect(sourceOf("adapters/processes.ts")).toMatch(/\bstep\(\s*commandSteps\(/);
   });
 
   // What both systems do alike is written once, in adapters/posix/, and only the two systems load it.
@@ -1028,4 +1026,10 @@ describe("the day", () => {
       files.filter(({ source }) => writesADay(withoutComments(source))).map(({ name }) => name),
     ).toEqual(["domain/day.ts"]);
   });
+});
+
+// A signal of a stop is made from the look made just before it: only the one act of the ladder calls a step's signals.
+test("only the ladder of a stop asks or forces what a look found", () => {
+  const signals = files.filter(({ source }) => /\bsteps\.(?:ask|force)\(/.test(source));
+  expect(signals.map(({ name }) => name)).toEqual(["adapters/stop.ts"]);
 });

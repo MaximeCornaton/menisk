@@ -1,71 +1,43 @@
 import { clock } from "../adapters/clock.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import {
-  heldOfCommand,
-  membersOf,
-  startTimes,
-  stopMembers,
-  stopTree,
-} from "../adapters/processes.ts";
+import { heldOfCommand, membersOf, startTimes, stepJob } from "../adapters/processes.ts";
 import type { QueueReads, QueueStore, StoredJob } from "../adapters/queue-store.ts";
-import type { Act, Acts, RecordedName } from "../domain/acts.ts";
+import type { Act } from "../domain/acts.ts";
 import type { Reading } from "../domain/awake.ts";
 import {
   type Alive,
+  hasGuard,
   isAbandoned,
   isAlive,
   isEnding,
   isFree,
   isLeftBehind,
+  isWatched,
   PATIENCE,
   type Stranded,
 } from "../domain/end-of-place.ts";
 import { type ProcessIdentity, Roster } from "../domain/processes.ts";
 import type { StopState } from "../domain/stop-record.ts";
-import { stopRecordOf } from "./stop-record.ts";
 import { blocking } from "./while-busy.ts";
 
 /** What a job whose watchers are gone holds: members, none, or it could not be read (which holds as much). */
 export type Holding = "holds" | "empty" | "unread";
 
-/** For each job that has a container or a stop, and whose watchers are gone, what it holds. */
+/** For each job that nobody watches and whose processes a sweep has to read, what it holds. */
 export type Held = ReadonlyMap<number, Holding>;
 
-/**
- * What a sweep reads outside of the transaction that decides, since it takes milliseconds or seconds:
- * the commands to stop, and what the jobs nobody watches still hold.
- */
-export async function settle(store: QueueStore, acts: Acts<RecordedName>, act: Act): Promise<Held> {
-  await stopLeftBehind(store, acts, act);
-  return watchAbandoned(store, act);
-}
-
-/**
- * Stops the commands that a `menisk run` killed outright left behind, once their limit has passed.
- * The only case where a process stops something that is not its own child. It takes seconds, so it
- * comes before the transaction that decides, never inside. A job with a container is not one of them. What it
- * finds is written down as it goes, so that a sweep goes on with a stop whose maker died.
- */
-export async function stopLeftBehind(
-  store: QueueStore,
-  acts: Acts<RecordedName>,
-  act: Act,
-  { grace } = PATIENCE,
-): Promise<void> {
-  const jobs = blocking(act, (attempt) => store.writeAct(attempt, () => followed(store)));
-  const left = judged(jobs, new Map(), clock.now()).filter(({ leftBehind }) => leftBehind);
-  await Promise.all(
-    left.map(
-      ({ job }) => job.command && stopTree(job.command, grace, stopRecordOf(store, acts, job.id)),
-    ),
-  );
+/** Whether more than its command may be held: it has a container, or a stop was written down for it. */
+function isTracked({ job, stop }: Followed): boolean {
+  return job.container !== null || stop !== undefined;
 }
 
 /** The one look of a sweep at each job that nobody watches, kept in its roster. */
-function holdingsOf(jobs: Followed[], members: typeof membersOf): Held {
+function holdingsOf(jobs: Followed[], members: typeof membersOf, now: Reading): Held {
   const held = new Map<number, Holding>();
-  for (const { job, alive, stop, roster } of jobs) {
-    if (alive.wrapper || (alive.contained && alive.command) || (!job.container && !stop)) continue;
+  for (const one of jobs) {
+    const { job, alive, stop, roster } = one;
+    if (isWatched(job, alive, stop, now)) continue;
+    if (!isTracked(one) && !isLeftBehind(job, alive, now)) continue;
     try {
       const found = job.container
         ? members(job.container, job, roster)
@@ -80,27 +52,35 @@ function holdingsOf(jobs: Followed[], members: typeof membersOf): Held {
   return held;
 }
 
+/** How a sweep reads and signals the system. */
+export interface Sweeping {
+  members: typeof membersOf;
+  step: typeof stepJob;
+}
+
 /**
- * Reads what the jobs that nobody watches hold, and stops the abandoned ones (`isAbandoned`). Such a stop is made of
- * the looks of many sweeps, each perhaps another process: what each finds is written down with the step it claims,
- * before the signal, and the signal reaches what was written.
+ * What a sweep does outside of the transaction that decides, since it takes milliseconds: it reads what the jobs
+ * nobody watches hold, and takes the abandoned ones (`isAbandoned`) one step further in their stop. The only case
+ * where a process stops something that is not its own child. Such a stop is made of the looks of many sweeps, each
+ * perhaps another process: what the first look found is written down with the step it claims, and the signal is made
+ * from a look made just before it. No sweeper waits: TERM now, by one of them, then KILL at each later sweep once
+ * the grace passed.
  */
-export function watchAbandoned(
+export function settle(
   store: QueueStore,
   act: Act,
-  members: typeof membersOf = membersOf,
-  stop: typeof stopMembers = stopMembers,
+  { members, step }: Sweeping = { members: membersOf, step: stepJob },
   { grace } = PATIENCE,
 ): Held {
   const jobs = blocking(act, (attempt) => store.writeAct(attempt, () => followed(store)));
-  const held = holdingsOf(jobs, members);
   const now = clock.now();
+  const held = holdingsOf(jobs, members, now);
   for (const { job, roster } of judged(jobs, held, now).filter(({ abandoned }) => abandoned)) {
-    // No sweeper waits: TERM now, by one of them, then KILL at each later sweep once the grace passed.
-    const claim = blocking(act, (attempt) =>
-      store.writeAct(attempt, () => store.claimStop(job.id, roster.found(), now, grace)),
+    const due = blocking(act, (attempt) =>
+      // The clock is read once the queue is held: another sweep may have written while this one waited.
+      store.writeAct(attempt, () => store.claimStop(job.id, roster.found(), clock.now(), grace)),
     );
-    if (claim) stop(job.container, job, claim.step === "kill", claim.claimed);
+    if (due) step(job.container, job.command, roster, due);
   }
   return held;
 }
@@ -116,18 +96,21 @@ interface Followed {
 
 /**
  * Each job with what the rules of a sweep say of it at a reading: the one place where `isFree`, `isLeftBehind` and
- * `isAbandoned` are applied, for the sweep and for who only looks. An abandoned job is one whose members
- * were read: one that could not be read is never judged.
+ * `isAbandoned` are applied, for the sweep and for who only looks.
  */
 function judged(jobs: Followed[], held: Held, now: Reading) {
-  return jobs.map(({ job, alive, stop, roster }) => {
+  return jobs.map((one) => {
+    const { job, alive, stop, roster } = one;
     // What was read is older than what is stored now: another sweep may have begun the stop in between, and what
-    // it found and still lives is held, whatever the reading missed.
+    // it found and still lives is held, whatever the reading missed. A guard that watches no more is held too.
     const unread = held.get(job.id) === "unread";
-    const holds = held.get(job.id) !== "empty" || roster.found().length > 0;
+    const holds =
+      held.get(job.id) !== "empty" ||
+      roster.found().length > 0 ||
+      (hasGuard(alive) && !isWatched(job, alive, stop, now));
     const seen = {
       ...alive,
-      members: job.container || stop ? holds : undefined,
+      members: isTracked(one) ? holds : undefined,
       ending: stop && isEnding(stop, now, unread),
     };
     return {
@@ -136,7 +119,7 @@ function judged(jobs: Followed[], held: Held, now: Reading) {
       alive: isAlive(seen),
       free: isFree(job, seen, now),
       leftBehind: isLeftBehind(job, seen, now),
-      abandoned: held.get(job.id) === "holds" && isAbandoned(job, seen, now),
+      abandoned: isAbandoned(job, seen, stop, now),
       unread,
     };
   });
@@ -157,7 +140,7 @@ export function placesSeen(
   now = clock.now(),
 ): Places {
   const jobs = followed(store);
-  return placesIn(jobs, holdingsOf(jobs, members), now);
+  return placesIn(jobs, holdingsOf(jobs, members, now), now);
 }
 
 /**
@@ -177,10 +160,10 @@ function placesIn(followed: Followed[], held: Held, now: Reading): Places {
       jobs.flatMap(({ job, leftBehind, abandoned, unread }): [number, Stranded][] =>
         leftBehind
           ? [[job.id, "left behind"]]
-          : abandoned
-            ? [[job.id, "abandoned"]]
-            : unread
-              ? [[job.id, "cannot be read"]]
+          : unread
+            ? [[job.id, "cannot be read"]]
+            : abandoned
+              ? [[job.id, "abandoned"]]
               : [],
       ),
     ),

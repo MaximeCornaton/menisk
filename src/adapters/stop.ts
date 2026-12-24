@@ -1,5 +1,6 @@
 import { elapsedHere, type Reading } from "../domain/awake.ts";
-import type { StopSteps } from "../domain/end-of-place.ts";
+import type { StopStep } from "../domain/end-of-place.ts";
+import type { Steps } from "../domain/steps.ts";
 import { type Clock, clock } from "./clock.ts";
 import type { NoAnswer } from "./no-answer.ts";
 
@@ -12,51 +13,71 @@ export const LOOK_EVERY = 100;
  */
 export const FORCE_LANDS_WITHIN = 1_000;
 
-/** What a stop needs to know of what it ends: the one place that lists it, and the one that signals it. */
-export interface Steps<Held> {
-  /** What the job holds now. */
-  look(): readonly Held[];
-  /** Asks what was looked at to end. */
-  ask(held: readonly Held[]): void;
-  /** Forces what was looked at to end. */
-  force(held: readonly Held[]): void;
-  /** Writes down the stop as it stands, after a look and before the signal made from it (see `StopLog`). */
-  keep(stop: StopSteps): void;
-  /** Whether what was looked at is still to wait for; by default, anything held. */
-  left?(held: readonly Held[]): boolean;
+/** The signal of each step of a stop. */
+export const SIGNAL_OF = {
+  term: "SIGTERM",
+  kill: "SIGKILL",
+} as const satisfies Record<StopStep, NodeJS.Signals>;
+
+/** The steps of a stop as the ladder stamps them, on the clock it waits with. */
+interface Stamped {
+  asked: Reading;
+  forced: Reading | null;
 }
 
 /**
- * The one stop: asks all of it to end once, looks again every `LOOK_EVERY` ms until nothing is left or `grace` ms
- * of awake time are over (`elapsedHere`), then forces what each look finds, until one finds nothing or `FORCE_LANDS_WITHIN`
- * is over. It is the only code that waits for a job to end. Gives whether something was still left then.
+ * The one act of a stop: a look, the stop written down with what it found, then the signal of the step made from that
+ * very look, so nothing is signalled that was not just looked at. Nothing is signalled when the look says that
+ * nothing is left, and only a listed look can say so.
+ */
+function rung<Held>(
+  steps: Steps<Held>,
+  step: StopStep | undefined,
+  before: Stamped | undefined,
+  at: Clock,
+): { still: boolean; stop: Stamped } {
+  const { held, listed } = steps.look();
+  const still = !listed || (steps.left?.(held) ?? held.length > 0);
+  const signal = still ? step : undefined;
+  // Stamped after the look: the grace is what runs after the ask.
+  const stop = {
+    asked: before?.asked ?? at.now(),
+    forced: before?.forced ?? (signal === "kill" ? at.now() : null),
+  };
+  steps.keep(stop);
+  if (signal === "term") steps.ask(held);
+  if (signal === "kill") steps.force(held);
+  return { still, stop };
+}
+
+/**
+ * The one stop that waits: asks all of it to end once, looks again every `LOOK_EVERY` ms until nothing is left or
+ * `grace` ms of awake time are over (`elapsedHere`), then forces what each look finds, until one finds nothing or
+ * `FORCE_LANDS_WITHIN` is over. It is the only code that waits for a job to end. Gives whether something was still
+ * left then.
  */
 export async function climb<Held>(
   steps: Steps<Held>,
   grace: number,
   at: Clock = clock,
 ): Promise<boolean> {
-  const left = steps.left ?? ((held: readonly Held[]) => held.length > 0);
-  const first = steps.look();
-  // The grace is what runs after the ask: the time of the first look is no part of it.
-  const asked = at.now();
-  let forced: Reading | null = null;
-  const kept = (held: readonly Held[]) => {
-    steps.keep({ asked, forced });
-    return held;
-  };
-  const look = () => kept(steps.look());
-  steps.ask(kept(first));
-  while (elapsedHere(asked, at.now()) < grace && left(look())) await Bun.sleep(LOOK_EVERY);
+  let { stop } = rung(steps, "term", undefined, at);
+  const { asked } = stop;
+  while (elapsedHere(asked, at.now()) < grace && rung(steps, undefined, stop, at).still)
+    await Bun.sleep(LOOK_EVERY);
   const forcing = at.now();
-  for (let held = look(); left(held); held = look()) {
-    forced = forcing;
-    steps.keep({ asked, forced });
-    steps.force(held);
+  for (;;) {
+    const forced = rung(steps, "kill", stop, at);
+    if (!forced.still) return false;
+    stop = forced.stop;
     if (elapsedHere(forcing, at.now()) >= FORCE_LANDS_WITHIN) return true;
     await Bun.sleep(LOOK_EVERY);
   }
-  return false;
+}
+
+/** One step of the same stop for who does not wait on it: a sweep, whose transaction claimed it. */
+export function step<Held>(steps: Steps<Held>, name: StopStep): void {
+  rung(steps, name, undefined, clock);
 }
 
 /**
@@ -78,7 +99,20 @@ export function signalTo(target: number, name: NodeJS.Signals | 0): boolean {
 /** Gives a signal to a process, or to the group of a negative number: the one way a stop reaches the system. */
 export type Send = (pid: number, name: NodeJS.Signals) => void;
 
-/** What a stop says when it could only end part of a job. */
-export function cannotList(error: NoAnswer, stopped: string): string {
-  return `the processes of the job cannot be listed (${error.message}), so only ${stopped} was stopped`;
+/**
+ * What a stop says, once, when the processes cannot be listed: it could then only end part of the job. `stopped`
+ * names that part.
+ */
+export function unlistedOnce(
+  say: (text: string) => void,
+  stopped: string,
+): (error: NoAnswer) => void {
+  let said = false;
+  return (error) => {
+    if (!said)
+      say(
+        `the processes of the job cannot be listed (${error.message}), so only ${stopped} was stopped`,
+      );
+    said = true;
+  };
 }

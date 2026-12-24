@@ -80,16 +80,24 @@ export class Roster {
     roots: readonly number[],
     startOf: (pid: number) => string | undefined,
   ): number[] {
-    for (const [pid, start] of this.#starts) {
-      if (startOf(pid) !== start) this.#starts.delete(pid);
-    }
-    const from = [...new Set([...roots, ...this.#starts.keys()])];
+    const from = this.unlisted(roots, startOf);
     const held = from.length === 0 ? [] : heldBy(listed(), from, startOf);
     for (const pid of held) {
       const start = startOf(pid);
       if (start !== undefined) this.#starts.set(pid, start);
     }
     return held;
+  }
+
+  /**
+   * A look that cannot list the processes: these roots, and what the earlier looks found that still lives (same pid,
+   * same start). It forgets only what has ended.
+   */
+  unlisted(roots: readonly number[], startOf: (pid: number) => string | undefined): number[] {
+    for (const [pid, start] of this.#starts) {
+      if (startOf(pid) !== start) this.#starts.delete(pid);
+    }
+    return [...new Set([...roots, ...this.#starts.keys()])];
   }
 
   /** What the last look found, for another process to go on with the stop. */

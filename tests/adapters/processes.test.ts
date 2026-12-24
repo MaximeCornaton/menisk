@@ -13,7 +13,6 @@ import {
   runningTree,
   startTimes,
   stopHeld,
-  stopTree,
 } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
 import { supervise } from "../../src/app/supervise.ts";
@@ -22,6 +21,7 @@ import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { NO_RECORD } from "../../src/domain/stop-record.ts";
 import { lateStarter } from "../late-starter.ts";
+import { stopTree } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -121,7 +121,7 @@ describe("memoryOf", () => {
       return memory > HELD && memory;
     });
     expect(held).toBeLessThan(HELD_AT_MOST);
-    await stopTree(identified(root), 1000, NO_RECORD);
+    await stopTree(identified(root), 1000);
   });
 
   test("a process that is gone needs nothing", async () => {
@@ -138,20 +138,20 @@ describe("stopTree", () => {
       const below = treeOf(root.pid);
       return below.length === 3 && below;
     });
-    await stopTree(identified(root), 10_000, NO_RECORD);
+    await stopTree(identified(root), 10_000);
     expect(startTimes([root.pid, ...tree]).size).toBe(0);
   });
 
   test("forces what does not stop when asked", async () => {
     const root = start("trap '' TERM; while true; do sleep 0.1; done");
     await until(() => treeOf(root.pid).length > 0);
-    await stopTree(identified(root), 300, NO_RECORD);
+    await stopTree(identified(root), 300);
     expect(await root.exited).toBe(137);
   });
 
   test("never stops another process that was given the same pid", async () => {
     const other = start("sleep 30");
-    await stopTree({ pid: other.pid, born: "before" }, 300, NO_RECORD);
+    await stopTree({ pid: other.pid, born: "before" }, 300);
     expect(startTimes([other.pid]).size).toBe(1);
   });
 });
@@ -318,7 +318,7 @@ describe("the stop of a command at a terminal, said and measured", () => {
         },
         startOf: () => "another",
       },
-      () => stopTree({ pid: 1, born: "before" }, 0, NO_RECORD),
+      () => stopTree({ pid: 1, born: "before" }, 0),
     );
     expect(listings).toBe(0);
   });

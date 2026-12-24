@@ -170,7 +170,7 @@ export async function waitForTurn(
   for (;;) {
     const step = await orUnanswered(async () => {
       const arrived = await acts.run("runPoll", async (act) => {
-        const held = await settle(store, acts, act);
+        const held = settle(store, act);
         const machine = read();
         return blocking(act, (attempt) =>
           store.writeAct(attempt, () => {

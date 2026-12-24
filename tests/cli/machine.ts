@@ -4,13 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { readCapacity } from "../../src/adapters/machine.ts";
-import {
-  identityOf,
-  membersOf,
-  rootOf,
-  stopMembers,
-  stopTree,
-} from "../../src/adapters/processes.ts";
+import { identityOf, membersOf, rootOf, stepJob } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { system } from "../../src/adapters/system.ts";
 import type { Container } from "../../src/domain/container.ts";
@@ -29,6 +23,7 @@ import {
   leftJob,
   readingAgo,
   simulatedProcess,
+  stopTree,
 } from "../support.ts";
 import { within } from "../until.ts";
 import { writtenLines } from "../written.ts";
@@ -50,8 +45,6 @@ else:
     sys.stdout.flush()
     os._exit(0)
 `;
-
-import { NO_RECORD } from "../../src/domain/stop-record.ts";
 
 const TERMINAL = join(import.meta.dir, "terminal.py");
 const SCREEN = join(import.meta.dir, "screen.py");
@@ -528,7 +521,7 @@ export class TestMachine {
     if (await within(emptied, STOP_BOUND)) return { named: [], survivors: [] };
     const left = inHome();
     const named = left.map(({ pid }) => `${pid} ${basename(this.#ports.system.pathOf(pid))}`);
-    await Promise.all(left.map((one) => stopTree(one, PATIENCE.grace, NO_RECORD)));
+    await Promise.all(left.map((one) => stopTree(one, PATIENCE.grace)));
     const gone = await within(emptied, STOP_BOUND);
     return { named, survivors: gone ? [] : inHome().map(({ pid }) => pid) };
   }
@@ -578,7 +571,7 @@ function leftOf({ root, roster }: Force): number[] {
 }
 
 /**
- * Forces the sessions of these roots with the one stop of a container (see `stopMembers`), which reaches every
+ * Forces the sessions of these roots with one step of the stop of a container (see `stepJob`), which reaches every
  * process they hold, at a terminal too, then waits until nothing of them is left. Gives what they held when forced,
  * and what is still there after the bound. A system that cannot list its processes fails every root alike (see
  * `NoAnswer`), so the first failure ends the force.
@@ -588,7 +581,7 @@ export async function forceSessions(
 ): Promise<{ forced: number[]; survivors: number[] }> {
   const forces = roots.map((root) => ({ root, roster: new Roster() }));
   const forced = forces.flatMap(leftOf);
-  for (const { root, roster } of forces) stopMembers(sessionOf(root), root, true, roster.found());
+  for (const { root, roster } of forces) stepJob(sessionOf(root), root, roster, "kill");
   return { forced, survivors: await leftAfter(forces) };
 }
 

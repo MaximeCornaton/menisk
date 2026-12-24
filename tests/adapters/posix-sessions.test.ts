@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
-  endGroups,
   insideOf,
   leaderOnly,
   type Place,
   type SessionReads,
   sessionSteps,
 } from "../../src/adapters/posix/sessions.ts";
+import { climb, step } from "../../src/adapters/stop.ts";
 import type { Container } from "../../src/domain/container.ts";
 import { Roster } from "../../src/domain/processes.ts";
 
@@ -193,7 +193,7 @@ describe("the ask of a stop of a container", () => {
     const steps = sessionSteps(reads, LEADER, (pid, name) => void sent.push([pid, name]), {
       own: 10,
     });
-    steps.ask(steps.look());
+    steps.ask(steps.look().held);
     // The order of the groups is not a fact of the stop: what it gives is one TERM to each.
     expect(sent.sort(([a], [b]) => a - b)).toEqual([
       [-13, "SIGTERM"],
@@ -228,7 +228,6 @@ describe("the one look of a stop of a container", () => {
         own: 10,
         unlisted: () => {
           fallbacks += 1;
-          return [];
         },
       },
     );
@@ -241,14 +240,13 @@ describe("the one look of a stop of a container", () => {
   });
 
   test("is the leader of the group of the command, while that group lives", async () => {
+    const { reads } = machine();
     const ended = Bun.spawn(["true"], { detached: true });
     await ended.exited;
-    expect(leaderOnly({ ...LEADER, id: ended.pid })).toEqual([]);
+    expect(leaderOnly(reads, { ...LEADER, id: ended.pid })).toEqual([]);
     const leader = Bun.spawn(["sleep", "30"], { detached: true });
     try {
-      expect(leaderOnly({ ...LEADER, id: leader.pid })).toEqual([
-        { pid: leader.pid, group: leader.pid },
-      ]);
+      expect(leaderOnly(reads, { ...LEADER, id: leader.pid })).toEqual([leader.pid]);
     } finally {
       leader.kill("SIGKILL");
     }
@@ -273,30 +271,103 @@ describe("the force of the group of the one that stops itself", () => {
   });
 });
 
-describe("one step of the stop that nobody watches", () => {
-  const claim = (pid: number, ticks: number) => ({ pid, born: `b:${ticks}` });
+describe("a stop of a container whose processes cannot be listed", () => {
+  const GRACE = 200;
+  const CHILD_GROUP = 31;
 
-  test("signals the groups of the processes it was given, and looks for no other", () => {
-    const { reads, put } = machine();
-    put(11, 10, 30, 1, 110);
-    // In the session too, and not claimed: the look of this step was made before.
-    put(12, 10, 31, 11, 120);
-    put(13, 13, 32, 11, 130);
-    const sent: [number, NodeJS.Signals][] = [];
-    endGroups(reads, [claim(11, 110), claim(13, 130)], false, (pid, name) => {
-      sent.push([pid, name]);
-    });
-    expect(sent).toEqual([
-      [-30, "SIGTERM"],
-      [-32, "SIGTERM"],
-    ]);
+  /** A machine whose listing fails when `failsAt` says so, and what a stop of the job sends on it. */
+  function failing(failsAt: (listing: number) => boolean) {
+    const { table, reads, put } = machine();
+    let listings = 0;
+    const sent: [number, NodeJS.Signals, number][] = [];
+    const started = Date.now();
+    return {
+      table,
+      put,
+      sent,
+      reads: {
+        ...reads,
+        pids: () => {
+          if (failsAt(++listings)) throw new NoAnswer("injected");
+          return reads.pids();
+        },
+      },
+      send: (target: number, name: NodeJS.Signals) =>
+        void sent.push([target, name, Date.now() - started]),
+    };
+  }
+  const forcedOf = (sent: [number, NodeJS.Signals, number][]) =>
+    sent.filter(([, name]) => name === "SIGKILL");
+
+  test("forces what it had found before, however many looks fail after", async () => {
+    const one = failing((listing) => listing > 1);
+    one.put(11, 10, CHILD_GROUP, 1, 110);
+    await climb(sessionSteps(one.reads, LEADER, one.send, { own: 10 }), 0);
+    expect(forcedOf(one.sent).map(([target]) => target)).toContain(-CHILD_GROUP);
   });
 
-  test("does not signal one that has ended, nor a pid that another process has now", () => {
+  test("does not cut the grace of what no record holds for one failed look", async () => {
+    const one = failing((listing) => listing === 2);
+    one.put(11, 10, CHILD_GROUP, 1, 110);
+    // A start that cannot be read, as of a setuid program: it is held, and never remembered.
+    one.table.set(11, {
+      place: { session: 10, group: CHILD_GROUP, parent: 1 },
+      start: undefined,
+    });
+    await climb(sessionSteps(one.reads, LEADER, one.send, { own: 10 }), GRACE);
+    const [first] = forcedOf(one.sent);
+    expect(first?.[2]).toBeGreaterThanOrEqual(GRACE);
+  });
+
+  test("signals alone a process whose group the system does not tell", () => {
     const { reads, put } = machine();
-    put(11, 10, 30, 1, 110);
+    put(11, 10, CHILD_GROUP, 1, 110);
+    const roster = new Roster([{ pid: 11, born: "b:110" }]);
+    const untold: SessionReads = {
+      ...reads,
+      pids: () => {
+        throw new NoAnswer("injected");
+      },
+      placeOf: () => {
+        throw new NoAnswer("injected");
+      },
+    };
     const sent: number[] = [];
-    endGroups(reads, [claim(11, 90), claim(12, 120)], true, (pid) => void sent.push(pid));
+    step(
+      sessionSteps(untold, LEADER, (target) => void sent.push(target), { roster }),
+      "kill",
+    );
+    expect(sent).toEqual([11]);
+  });
+
+  test("takes the leader for a root only while it is the process it was", () => {
+    const { reads, put } = machine();
+    const unlisted: SessionReads = {
+      ...reads,
+      pids: () => {
+        throw new NoAnswer("injected");
+      },
+    };
+    const sent = (ticks: number) => {
+      put(10, 10, 10, 1, ticks);
+      const targets: number[] = [];
+      step(
+        sessionSteps(unlisted, LEADER, (target) => void targets.push(target)),
+        "kill",
+      );
+      return targets;
+    };
+    expect([sent(100), sent(900)]).toEqual([[-10], []]);
+  });
+});
+
+describe("the stop of the one that stops its own session", () => {
+  test("asks and forces nothing once it is alone: it waits for no one", async () => {
+    const { reads, put } = machine();
+    put(10, 10, 10, 1, 100);
+    const sent: number[] = [];
+    const steps = sessionSteps(reads, LEADER, (target) => void sent.push(target), { own: 10 });
+    expect(await climb(steps, 10_000)).toBe(false);
     expect(sent).toEqual([]);
   });
 });

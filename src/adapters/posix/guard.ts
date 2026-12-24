@@ -5,7 +5,7 @@ import { ENDING_SIGNALS } from "../../domain/signals.ts";
 import { startProgram } from "../start-program.ts";
 import { climb, signalTo } from "../stop.ts";
 import { Channel } from "./channel.ts";
-import { type SessionReads, sessionSteps } from "./sessions.ts";
+import { leaderOnly, type SessionReads, sessionSteps } from "./sessions.ts";
 
 /** The descriptor of the socket its wrapper gives it (`stdio[3]` of `Bun.spawn`). */
 const CHANNEL = 3;
@@ -70,9 +70,10 @@ export async function guard(
     // What is still there then, or cannot be read, is left to the force of the whole group, the guard included.
     let isLeft = true;
     try {
-      isLeft = await climb(sessionSteps(reads, own, signalTo, { own: process.pid }), GUARD_GRACE);
+      const steps = sessionSteps(reads, own, signalTo, { own: process.pid, leader: leaderOnly });
+      isLeft = await climb(steps, GUARD_GRACE);
     } catch {
-      // The processes cannot be read.
+      // A stop that fails must not leave the job: the force below needs nothing to be read.
     }
     if (isLeft) signalTo(-process.pid, "SIGKILL");
     return "wrapperGone";

@@ -79,11 +79,31 @@ export interface TimedJob {
   timeout: number;
 }
 
+/** The guard of its container lives: it is the process that leads the container, so its command. */
+export function hasGuard(alive: Alive): boolean {
+  return alive.contained && alive.command;
+}
+
 /**
- * Its command has outlived its limit and the `menisk run` that kept it. One that lives is never
- * judged here: its own timer rules. A job with a
- * container is never stopped from here: only the process that watched it without a break may stop it
- * (its wrapper, its guard). A stop already written down goes on by its steps. For both, see `isAbandoned`.
+ * Who watches it: its `menisk run` while it lives, or in a container its guard while it lives and is not overdue. A
+ * guard is overdue a grace and a last wait after a stop was asked, or after the limit when none was: one that does
+ * not end then (a stopped process) watches nothing.
+ */
+export function isWatched(
+  job: TimedJob,
+  alive: Alive,
+  stop: StopSteps | undefined,
+  now: Stamp,
+): boolean {
+  if (alive.wrapper) return true;
+  if (!hasGuard(alive)) return false;
+  const late = PATIENCE.grace + PATIENCE.lastWait;
+  return stop ? lasted(stop.asked, now) < late : !isOver(job, now, late);
+}
+
+/**
+ * Its command has outlived its limit and the `menisk run` that kept it, with no container and no stop asked yet: a
+ * command left behind at a terminal. One whose `menisk run` lives is never judged here: its own timer rules.
  */
 export function isLeftBehind(job: TimedJob, alive: Alive, now: Stamp): boolean {
   return (
@@ -96,17 +116,21 @@ export function isLeftBehind(job: TimedJob, alive: Alive, now: Stamp): boolean {
 }
 
 /**
- * It holds something and nobody watches it (its `menisk run` is gone, and in a container its guard too): it is
- * stopped by the steps of the sweep, the one that watched it without a break being gone. A stop already asked goes
- * on at once; one never asked waits for the limit and the last wait. What stops it names each process by its pid
- * and its start, so a pid that is another process now is never touched.
+ * Nobody watches it and something is left to end: it is stopped by the steps of the sweeps. A command left behind at
+ * a terminal is from its limit. A stop already asked goes on at once; for what a container holds, one never asked
+ * waits for the limit and the last wait. What stops it names each process by its pid and its start, so a pid that is
+ * another process now is never touched.
  */
-export function isAbandoned(job: TimedJob, alive: Alive, now: Stamp): boolean {
+export function isAbandoned(
+  job: TimedJob,
+  alive: Alive,
+  stop: StopSteps | undefined,
+  now: Stamp,
+): boolean {
+  if (isWatched(job, alive, stop, now)) return false;
+  if (isLeftBehind(job, alive, now)) return true;
   return (
-    alive.members === true &&
-    !alive.wrapper &&
-    !(alive.contained && alive.command) &&
-    (alive.ending !== undefined || isOver(job, now, PATIENCE.lastWait))
+    alive.members === true && (alive.ending !== undefined || isOver(job, now, PATIENCE.lastWait))
   );
 }
 
@@ -122,10 +146,17 @@ export function isAlive(alive: Alive): boolean {
  */
 export type Stranded = "left behind" | "abandoned" | "cannot be read";
 
-/** Nothing of the job lives any more, or what is left of it has been waited for long enough. */
+/**
+ * Nothing of the job lives any more, or what is left of it has been waited for long enough. A guard that lives holds
+ * the place until a stop of its job is over.
+ */
 export function isFree(job: TimedJob, alive: Alive, now: Stamp): boolean {
   const holds = alive.command || alive.members === true;
-  return !alive.wrapper && (!holds || (!alive.ending && isOver(job, now, PATIENCE.lastWait)));
+  const isGuarded = hasGuard(alive) && alive.ending === undefined;
+  return (
+    !alive.wrapper &&
+    (!holds || (!isGuarded && !alive.ending && isOver(job, now, PATIENCE.lastWait)))
+  );
 }
 
 /** Whether its limit, and `extra` more, has passed: its age is read on `lasted`, whichever clock its stamp has. */

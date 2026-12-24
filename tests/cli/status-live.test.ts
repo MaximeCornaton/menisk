@@ -117,7 +117,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
     expect(screen.exit()).toBe(0);
   });
 
-  test("a command that lives on after its place was freed is shown, not counted, and not touched; a status that prints once stops it", async () => {
+  test("a command that lives on after its place was freed is shown, not counted, and not touched; a status that prints once asks it to end, and a later one gives its place up", async () => {
     machine.leaveOneBehind(PLACE_FREED_AGO);
     const screen = watch(machine.onScreen(["status", "--live"]));
     await until(() => screen.text().includes("place freed"));
@@ -129,6 +129,8 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
     expect(machine.rows("select id from job")).toHaveLength(1);
     const once = await machine.result(machine.menisk("status"));
     expect(once.output).not.toContain("left behind");
+    expect(machine.rows("select job_id from job_stop")).toHaveLength(1);
+    await machine.result(machine.menisk("status"));
     expect(machine.rows("select id from job")).toEqual([]);
   });
 
