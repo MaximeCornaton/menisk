@@ -709,8 +709,8 @@ export const architecture: Doc = {
             },
             {
               hue: "orange",
-              title: "Un seul fichier de thème",
-              text: "`site/theme.css` est le seul fichier qui nomme une couleur, une taille de texte, une distance ou une durée. Une couleur à deux valeurs les a côte à côte, `light-dark(day, night)`.",
+              title: "Deux fichiers de jetons",
+              text: "`site/kit/scale.css` et `site/theme.css` sont les seuls fichiers qui nomment une couleur, une taille de texte, une distance ou une durée. Une couleur à deux valeurs les a côte à côte, `light-dark(day, night)`.",
             },
             {
               hue: "green",
