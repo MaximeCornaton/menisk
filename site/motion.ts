@@ -4,6 +4,8 @@
  * the media query in CSS, where it is its one home. Never both for one motion.
  */
 
+import { SECOND } from "../src/domain/units.ts";
+
 /** The times and easings of the theme (theme.css) that code moves with: one rhythm for CSS and code. */
 export const TIMES = [
   "--stagger",
@@ -25,8 +27,6 @@ export type Distance = (typeof DISTANCES)[number];
     each value in it (site/reel.ts). */
 export const REEL = "--reel";
 export const PLACE = "--place";
-
-export const MS_PER_SECOND = 1000;
 
 const theme = (token: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(token).trim();
@@ -69,7 +69,7 @@ export function onLessMotionChange(changed: () => void, life: AbortSignal): void
 export function timeOf(token: Time): number {
   const value = theme(token);
   const amount = Number.parseFloat(value);
-  return value.endsWith("ms") ? amount : amount * MS_PER_SECOND;
+  return value.endsWith("ms") ? amount : amount * SECOND;
 }
 
 /** A distance of the theme, as written there, for what cannot read the theme itself (the margin of an observer). */

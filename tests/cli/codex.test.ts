@@ -1,42 +1,22 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+
+import { join } from "node:path";
 import { parseJson } from "../../src/domain/json.ts";
 import { jsonAt, keysAt, stringAt } from "../support.ts";
-import { MAIN } from "./machine.ts";
+import { Stranger } from "./stranger.ts";
 
 /** A home where only Codex has ever run (or both agents), with the program in ~/.local/bin. */
 let root: string;
 let home: string;
+let stranger: Stranger;
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "menisk-codex-"));
-  home = join(root, "home");
-  const program = join(home, ".local", "bin", "menisk");
-  mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(program, `#!/bin/sh\nexec "${process.execPath}" --no-env-file "${MAIN}" "$@"\n`, {
-    mode: 0o755,
-  });
+  stranger = new Stranger("codex");
+  ({ root, home } = stranger);
 });
-afterEach(() => rmSync(root, { recursive: true }));
+afterEach(() => stranger.remove());
 
-async function run(program: string[], input = "", env: Record<string, string> = {}) {
-  const child = Bun.spawn(program, {
-    cwd: root,
-    env: { HOME: home, PATH: "/usr/bin:/bin", ...env },
-    stdin: new Blob([input]),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [output, errors, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { output, errors, code };
-}
-const menisk = (command: string, env = {}) =>
-  run([process.execPath, "--no-env-file", MAIN, command], "", env);
+const menisk = (command: string, env = {}) => stranger.menisk([command], { env });
 
 const codex = () => mkdirSync(join(home, ".codex"), { recursive: true });
 const claude = () => mkdirSync(join(home, ".claude"), { recursive: true });
@@ -151,10 +131,9 @@ describe("the hook line of Codex, run as Codex runs it, from a home where nothin
   };
 
   test("refuses a heavy command with a reason the agent reads", async () => {
-    const { output, errors, code } = await run(
-      ["/bin/sh", "-c", await line()],
-      codexCall("pnpm type-check"),
-    );
+    const { output, errors, code } = await stranger.shell(await line(), {
+      input: codexCall("pnpm type-check"),
+    });
     expect([errors, code]).toEqual(["", 0]);
     const decision = jsonAt(parseJson(output), "hookSpecificOutput");
     expect(jsonAt(decision, "hookEventName")).toBe("PreToolUse");
@@ -165,7 +144,7 @@ describe("the hook line of Codex, run as Codex runs it, from a home where nothin
   test("says nothing of a light command, and nothing of a patch whose text looks like a heavy one", async () => {
     const shell = await line();
     for (const call of [codexCall("ls"), codexCall("pnpm type-check", "apply_patch")]) {
-      expect(await run(["/bin/sh", "-c", shell], call)).toEqual({
+      expect(await stranger.shell(shell, { input: call })).toEqual({
         output: "",
         errors: "",
         code: 0,

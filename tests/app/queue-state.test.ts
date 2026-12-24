@@ -5,13 +5,13 @@ import { queueState, type StateReads } from "../../src/app/queue-state.ts";
 import { ANY_COMMAND } from "../../src/domain/default-rules.ts";
 import { REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
+import { HOUR } from "../../src/domain/units.ts";
 import { at, inAct, shownAs, simulatedProcess, taskFor } from "../support.ts";
 
 const HERE = { repository: undefined, folder: "/" };
 const CAPACITY = capacityOf({ memory: 16, cores: 10 });
 const LIGHT = 0.1;
 const RULE_COST = 4;
-const HOUR = 3_600_000;
 
 const TASK = taskFor(["tool", "new.txt"], HERE);
 

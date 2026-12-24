@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { totalCost } from "../../src/domain/prices.ts";
+import { MINUTE } from "../../src/domain/units.ts";
 import { usageBy } from "../../src/domain/usage.ts";
-import { call, MINUTE } from "./calls.ts";
+import { call } from "./calls.ts";
 
 describe("usageBy", () => {
   test("groups calls, the most expensive group first", () => {

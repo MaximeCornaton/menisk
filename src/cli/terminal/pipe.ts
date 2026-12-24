@@ -1,15 +1,24 @@
 /**
  * The renderer for what is read through a pipe, by an agent or a script: plain, compact and stable. No colour,
- * no padding, no cutting, no legend, one lowercase head line for a table. Every byte is read by a model, so
- * nothing is there for the eye only.
+ * no padding, no legend, one lowercase head line for a table. Every byte is read by a model, so nothing is
+ * there for the eye only, and a command in a table is cut when it is long: one of a thousand files is paid for
+ * at each reading. Prose keeps its values whole.
  */
-import type { Doc } from "./blocks.ts";
-import { type Context, inline, text } from "./values.ts";
+import type { Doc, Value } from "./blocks.ts";
+import { type Context, dotsOf, inline, text } from "./values.ts";
+import { cut, middled } from "./wrap.ts";
 
 const TAB = "\t";
+/** The cells a command keeps in a table. */
+export const COMMAND_MAX = 200;
 
 export function renderPipe(doc: Doc, context: Context): string {
   const write = (parts: Parameters<typeof inline>[0]) => inline(parts, "pipe", context);
+  const cell = (value: Value) => {
+    const shown = text(value, "pipe", context);
+    if (value.t !== "command") return shown;
+    return cut(shown, COMMAND_MAX, middled(value), dotsOf(context.unicode));
+  };
   const lines: string[] = [];
   for (const block of doc) {
     switch (block.kind) {
@@ -66,8 +75,7 @@ export function renderPipe(doc: Doc, context: Context): string {
       case "table":
         // Cells hold spaces ("lint of named files"): a tab is what separates them.
         lines.push(block.columns.map((column) => column.key).join(TAB));
-        for (const row of block.rows)
-          lines.push(row.map((value) => text(value, "pipe", context)).join(TAB));
+        for (const row of block.rows) lines.push(row.map(cell).join(TAB));
         break;
     }
   }

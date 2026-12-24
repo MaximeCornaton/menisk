@@ -2,21 +2,20 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+
 import { dirname, join } from "node:path";
 import { AGENTS, askedBy } from "../../src/adapters/agents/index.ts";
 import { hookByHand } from "../../src/cli/hook-words.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { jsonAt, stringAt } from "../support.ts";
 import { piped } from "../terminal.ts";
-import { MAIN } from "./machine.ts";
+import { Stranger } from "./stranger.ts";
 
 /**
  * The agents added after Claude Code and Codex, one description each: what its documentation says it
@@ -123,34 +122,14 @@ const DOCUMENTED: Documented[] = [
 
 let root: string;
 let home: string;
+let stranger: Stranger;
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "menisk-agents-"));
-  home = join(root, "home");
-  const program = join(home, ".local", "bin", "menisk");
-  mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(program, `#!/bin/sh\nexec "${process.execPath}" --no-env-file "${MAIN}" "$@"\n`, {
-    mode: 0o755,
-  });
+  stranger = new Stranger("agents");
+  ({ root, home } = stranger);
 });
-afterEach(() => rmSync(root, { recursive: true }));
+afterEach(() => stranger.remove());
 
-async function run(program: string[], input = "", env: Record<string, string> = {}) {
-  const child = Bun.spawn(program, {
-    cwd: root,
-    env: { HOME: home, PATH: "/usr/bin:/bin", ...env },
-    stdin: new Blob([input]),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [output, errors, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { output, errors, code };
-}
-const menisk = (command: string, env = {}) =>
-  run([process.execPath, "--no-env-file", MAIN, command], "", env);
+const menisk = (command: string, env = {}) => stranger.menisk([command], { env });
 
 describe.each(DOCUMENTED)("$name", (agent) => {
   const folder = () => mkdirSync(join(home, agent.folder), { recursive: true });
@@ -245,10 +224,9 @@ describe.each(DOCUMENTED)("$name", (agent) => {
   describe("its hook line, run as the agent runs it, from a home where nothing has run", () => {
     test("refuses a heavy command, in the words of the agent, with a reason the model reads", async () => {
       const line = agent.lineIn(await installed());
-      const { output, errors, code } = await run(
-        ["/bin/sh", "-c", line],
-        JSON.stringify(agent.shell(root, "pnpm type-check")),
-      );
+      const { output, errors, code } = await stranger.shell(line, {
+        input: JSON.stringify(agent.shell(root, "pnpm type-check")),
+      });
       expect([errors, code]).toEqual(["", 0]);
       expect(agent.reasonOf(parseJson(output))).toContain("run --");
     });
@@ -256,7 +234,7 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     test("says nothing of a light command, nor of another tool whose text looks heavy", async () => {
       const line = agent.lineIn(await installed());
       for (const call of [agent.shell(root, "ls"), agent.other(root)]) {
-        expect(await run(["/bin/sh", "-c", line], JSON.stringify(call))).toEqual({
+        expect(await stranger.shell(line, { input: JSON.stringify(call) })).toEqual({
           output: "",
           errors: "",
           code: 0,
@@ -266,14 +244,12 @@ describe.each(DOCUMENTED)("$name", (agent) => {
 
     // Whatever goes wrong must look to every agent like a silent pass: exit 0, nothing on stdout.
     const silent = async (line: string, input: unknown) => {
-      const { output, code } = await run(
-        ["/bin/sh", "-c", line],
-        typeof input === "string" ? input : JSON.stringify(input),
-      );
+      const { output, code } = await stranger.shell(line, {
+        input: typeof input === "string" ? input : JSON.stringify(input),
+      });
       expect([output, code]).toEqual(["", 0]);
     };
-    const program = (body: string) =>
-      writeFileSync(join(home, ".local", "bin", "menisk"), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    const program = (body: string) => stranger.put(home, body);
 
     test("a missing program, a program that fails or crashes: a silent pass", async () => {
       const line = agent.lineIn(await installed());

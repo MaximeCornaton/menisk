@@ -4,13 +4,14 @@ import { totalmem } from "node:os";
 import { readCapacity, readMachine } from "../../src/adapters/machine.ts";
 import { processes, startTimes } from "../../src/adapters/processes.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
+import { BYTES_PER_GB } from "../../src/domain/units.ts";
 
 test.if(process.platform === "darwin")(
   "the capacity is the one of this Mac: its memory and its physical cores",
   () => {
     const asked = Bun.spawnSync(["/usr/sbin/sysctl", "-n", "hw.memsize", "hw.physicalcpu"]);
     const [bytes = 0, cores = 0] = asked.stdout.toString().trim().split("\n").map(Number);
-    expect(readCapacity()).toEqual(capacityOf({ memory: bytes / 1024 ** 3, cores }));
+    expect(readCapacity()).toEqual(capacityOf({ memory: bytes / BYTES_PER_GB, cores }));
   },
 );
 
@@ -32,7 +33,7 @@ test.if(process.platform === "linux")(
       totalmem(),
       /^\d+$/.test(memory) ? Number(memory) : Number.POSITIVE_INFINITY,
     );
-    expect(large.memory).toBeCloseTo((bound / 1024 ** 3) * (5 / 8));
+    expect(large.memory).toBeCloseTo((bound / BYTES_PER_GB) * (5 / 8));
     const [quota = "", period = ""] = limit("cpu.max");
     if (/^\d+$/.test(quota)) {
       expect(threads).toBeLessThanOrEqual(

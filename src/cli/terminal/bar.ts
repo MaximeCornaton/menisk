@@ -131,7 +131,7 @@ function keyLines(named: readonly Named[], pen: Pen): string[] {
         INDENT_TEXT +
         paint(glyph) +
         SWATCH_GAP +
-        paint(pad(cut(key.name, names, false, pen), names, false)) +
+        paint(pad(cut(key.name, names, false, pen.dots), names, false)) +
         KEY_GAP +
         tone(pad(reserved[at] ?? "", reservedWidth, true)) +
         (showUsed && key.used ? KEY_GAP + pad(used[at] ?? "", usedWidth, true) : "") +

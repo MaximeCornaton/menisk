@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ACT_WAITS, type ActName } from "../../src/domain/acts.ts";
-import { DAY } from "../../src/domain/day.ts";
+import { DAY } from "../../src/domain/units.ts";
 import {
   bucketOf,
   type Counts,

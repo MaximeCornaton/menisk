@@ -2,12 +2,13 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { namedProcesses, startTimes } from "../../src/adapters/processes.ts";
+import { namedProcesses } from "../../src/adapters/processes.ts";
 import { present } from "../../src/domain/present.ts";
 import { lateStarter } from "../late-starter.ts";
 import { readyScript } from "../ready-script.ts";
+import { alive } from "../support.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, MEASURED, TestMachine, UNTIL_ENDED } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, MEASURED, sh, TestMachine, UNTIL_ENDED } from "./machine.ts";
 
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
 
@@ -20,10 +21,7 @@ beforeEach(() => {
 });
 afterEach(() => machine.stop());
 
-/** The command `/bin/sh -c script`, whose `$@` are `args`. */
-const sh = (script: string, ...args: string[]) => ["--", "/bin/sh", "-c", script, "sh", ...args];
 const run = (...args: string[]) => machine.menisk("run", ...args);
-const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid));
 const running = async () =>
   (await machine.status()).lanes.flatMap((lane) => lane.running.map(() => lane.lane));
 /** Its place is freed by the next sweep after the last of it ended, which a status makes. */
@@ -261,14 +259,14 @@ describe("a command in a container", () => {
 
   test("a job started inside it, when its run, its guard and its command are all killed, is still inside its place", async () => {
     // What is left of the job ignores its end, then starts a job of its own when told.
-    const nested = `"$0" run -- /bin/sh -c "echo nested >> $LOG" >/dev/null 2>&1`;
+    const nested = `"$1" run -- /bin/sh -c "echo nested >> $LOG" >/dev/null 2>&1`;
     const left = readyScript({
       setUp: `trap "" TERM HUP INT`,
       say: "echo left >> $LOG",
       goesOn: `while [ ! -e $LOG.go ]; do sleep 0.05; done; ${nested}`,
     });
     const script = `echo $$ >> $LOG; (${left}) & wait`;
-    const holder = run("--cost", "1000", "--", "/bin/sh", "-c", script, MAIN);
+    const holder = run("--cost", "1000", ...sh(script, MAIN));
     await ready(2);
     await until(() => containers().length === 1);
     const held = places();
@@ -291,8 +289,8 @@ describe("a command in a container", () => {
   test("a job inside it does not make a container of its own", async () => {
     // Its command is started by the `menisk run` of the inner job, not by a guard of its own.
     const inner = `echo in >> $LOG; ps -o command= -p $PPID >> $LOG; sleep 60`;
-    const script = `"$0" run -- /bin/sh -c '${inner}'`;
-    run("--cost", "1000", "--", "/bin/sh", "-c", script, MAIN);
+    const script = `"$1" run -- /bin/sh -c '${inner}'`;
+    run("--cost", "1000", ...sh(script, MAIN));
     await ready(2);
     expect(machine.logged()[1]).not.toContain("__guard");
     expect(machine.logged()[1]).toContain("run");

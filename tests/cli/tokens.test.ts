@@ -7,6 +7,7 @@ import { parseJson } from "../../src/domain/json.ts";
 import { holdLock } from "../adapters/holder.ts";
 import { jsonAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
+import { SYSTEM_PATH } from "./stranger.ts";
 
 /**
  * `menisk tokens` in a home of its own under `root`, which also holds the transcripts it reads (`elsewhere`): none of
@@ -16,7 +17,7 @@ async function tokens(root: string, ...args: string[]) {
   const child = Bun.spawn([process.execPath, "--no-env-file", MAIN, "tokens", ...args], {
     env: {
       HOME: join(root, "home"),
-      PATH: "/usr/bin:/bin",
+      PATH: SYSTEM_PATH,
       CLAUDE_CONFIG_DIR: join(root, "elsewhere"),
     },
     stdout: "pipe",

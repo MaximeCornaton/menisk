@@ -6,13 +6,12 @@
 import { PassedThrough } from "../../domain/exits.ts";
 import { ENDING_SIGNALS } from "../../domain/signals.ts";
 import type { TerminalModes } from "../../domain/terminal-modes.ts";
+import { CSI, SGR } from "./escapes.ts";
 import { loopOf } from "./loop.ts";
 import { type Event, moved, type Phase } from "./phase.ts";
 import { cells, head } from "./width.ts";
 import { terminalStalled, terminalWriter } from "./writer.ts";
 
-const ESC = String.fromCharCode(27);
-const CSI = `${ESC}[`;
 const SCREEN_ON = `${CSI}?1049h${CSI}?25l`;
 const SCREEN_OFF = `${CSI}?25h${CSI}?1049l`;
 const CLEAR_ALL = `${CSI}2J`;
@@ -23,7 +22,7 @@ const CLEAR_BELOW = `${CSI}J`;
 const FRAME_ON = `${CSI}?2026h`;
 const FRAME_OFF = `${CSI}?2026l`;
 const RESET = `${CSI}0m`;
-const COLOUR = new RegExp(`(${ESC}\\[[0-9;]*m)`);
+const COLOUR = new RegExp(`(${SGR})`);
 
 const CTRL_C = 3;
 const CTRL_Z = 26;

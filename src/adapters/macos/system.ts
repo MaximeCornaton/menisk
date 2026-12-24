@@ -1,5 +1,6 @@
 import { totalmem } from "node:os";
 import type { System } from "../../domain/system.ts";
+import { BYTES_PER_GB } from "../../domain/units.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
 import { holdAwake, startHolder } from "./holder.ts";
@@ -7,8 +8,6 @@ import { allPids, folderOf, footprintOf, parentOf, pathOf, startOf } from "./lib
 import { placeBeside } from "./place-beside.ts";
 import { placeOf } from "./session.ts";
 import { bootTime, PRESSURE_LEVEL, sysctlNumber } from "./sysctl.ts";
-
-const BYTES_PER_GB = 1024 ** 3;
 
 const pids = () => Array.from(allPids());
 const born = (pid: number) => startOf(pid)?.toString();

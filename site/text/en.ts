@@ -1,5 +1,5 @@
 import { POLL } from "../../src/domain/queue.ts";
-import { SECOND } from "../../src/domain/rule.ts";
+import { SECOND } from "../../src/domain/units.ts";
 import type { Marks } from "./marks.ts";
 import { capitalised, countIn } from "./numbers.ts";
 

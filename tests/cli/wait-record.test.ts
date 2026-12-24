@@ -7,9 +7,9 @@ import { HOOK_EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { ENDING_SIGNALS } from "../../src/domain/signals.ts";
 import { decodeLine, WAIT_RECORD_FOLDER } from "../../src/domain/wait-record.ts";
 import { holdLock } from "../adapters/holder.ts";
-import { inAct, simulatedProcess } from "../support.ts";
+import { bashCall, inAct, simulatedProcess } from "../support.ts";
 import { until } from "../until.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { MAIN, sh, TestMachine } from "./machine.ts";
 
 // What the record of waits looks like from outside: written when a process ends, never when the hook runs.
 
@@ -60,15 +60,14 @@ test("a menisk run that waits for a held queue writes its waits when it ends", a
 });
 
 test("a record that cannot be written changes nothing a run says or how it ends", async () => {
-  const run = () =>
-    machine.result(machine.menisk("run", "--", "/bin/sh", "-c", "echo out; echo err >&2; exit 3"));
+  const run = () => machine.result(machine.menisk("run", ...sh("echo out; echo err >&2; exit 3")));
   const written = await run();
   expect(recorded().map((line) => line?.act)).toContain("runPoll");
   const other = new TestMachine(RULES);
   try {
     writeFileSync(join(other.home, ".menisk", WAIT_RECORD_FOLDER), "in the way");
     const blocked = await other.result(
-      other.menisk("run", "--", "/bin/sh", "-c", "echo out; echo err >&2; exit 3"),
+      other.menisk("run", ...sh("echo out; echo err >&2; exit 3")),
     );
     expect(blocked).toEqual(written);
   } finally {
@@ -124,11 +123,7 @@ Bun.plugin({
 
   test("the hook and explain write nothing and load no adapter, a command that records loads it", async () => {
     makeQueue();
-    const call = JSON.stringify({
-      cwd: machine.repository,
-      tool_name: "Bash",
-      tool_input: { command: "bun test" },
-    });
+    const call = bashCall(machine.repository, "bun test");
     const holder = await holdLock(queueFile());
     try {
       // It went to the queue and gave up: the act that keeps no record is the one measured here.

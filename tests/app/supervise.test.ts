@@ -5,8 +5,8 @@ import { supervise } from "../../src/app/supervise.ts";
 import { PassedThrough } from "../../src/domain/exits.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { memoryWatch, RUNAWAY_SHARE } from "../../src/domain/memory-watch.ts";
-import { MINUTE } from "../../src/domain/rule.ts";
 import { NO_RECORD, type StopState } from "../../src/domain/stop-record.ts";
+import { MINUTE } from "../../src/domain/units.ts";
 import { jsonAt, ORIGIN, testClock, unguarded } from "../support.ts";
 
 const SRC = join(import.meta.dir, "..", "..", "src");

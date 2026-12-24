@@ -1,4 +1,5 @@
 import { dlopen, FFIType } from "bun:ffi";
+import { MICROSECONDS_PER_SECOND } from "../../domain/units.ts";
 import { NoAnswer } from "../no-answer.ts";
 
 const { i32, u32, u64, ptr } = FFIType;
@@ -23,7 +24,6 @@ const RUSAGE = { flavor: 0, size: 96, footprint: 72 };
 /** PROC_PIDPATHINFO_MAXSIZE of <sys/proc_info.h>. */
 const LONGEST_PATH = 4096;
 export const LITTLE_ENDIAN = true;
-const MICROSECONDS_PER_SECOND = 1_000_000n;
 const END_OF_TEXT = 0;
 
 /** The pid of every process, those that ended and were not read by their parent included. */

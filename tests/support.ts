@@ -13,7 +13,14 @@ import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
 import { Connections } from "../src/adapters/connections.ts";
-import { identityOf, rootOf, stepJob, stopHeld, thisProcess } from "../src/adapters/processes.ts";
+import {
+  identityOf,
+  rootOf,
+  startTimes,
+  stepJob,
+  stopHeld,
+  thisProcess,
+} from "../src/adapters/processes.ts";
 import type { NewJob, QueueReading, QueueReads } from "../src/adapters/queue-store.ts";
 import { QueueStore } from "../src/adapters/queue-store.ts";
 import { signalTo } from "../src/adapters/stop.ts";
@@ -43,9 +50,9 @@ import type { ProcessIdentity, Roster } from "../src/domain/processes.ts";
 import type { Machine } from "../src/domain/queue.ts";
 import { hideLine } from "../src/domain/redaction.ts";
 import type { HeldRefusal, RefusalKey } from "../src/domain/refusal.ts";
-import { MINUTE } from "../src/domain/rule.ts";
 import { NO_RECORD as NO_STOP_RECORD, type StopState } from "../src/domain/stop-record.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../src/domain/task.ts";
+import { MINUTE } from "../src/domain/units.ts";
 import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
 
 /** Milliseconds after which a wait that a test should have ended is stopped. */
@@ -527,3 +534,10 @@ export const arrivalOf = ({ run, parent, content }: Coming = {}): Promise<Arriva
     fresh: false,
     readContent: async () => (content ? { key: content, name: content } : undefined),
   });
+
+/** Those of `pids` that are still processes. */
+export const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid));
+
+/** What a hook is sent before a shell command, the fields Menisk reads. */
+export const bashCall = (cwd: string, command: string) =>
+  JSON.stringify({ cwd, tool_name: "Bash", tool_input: { command } });

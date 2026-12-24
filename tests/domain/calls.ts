@@ -17,5 +17,3 @@ export function call(
     tokens: { ...NO_TOKENS, ...tokens },
   };
 }
-
-export const MINUTE = 60_000;

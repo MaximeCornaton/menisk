@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import type { Reading } from "../../src/domain/awake.ts";
 import { memoryWatch, RUNAWAY_SHARE, SUSTAINED_FOR } from "../../src/domain/memory-watch.ts";
 import type { Pressure } from "../../src/domain/queue.ts";
+import { HOUR, SECOND } from "../../src/domain/units.ts";
 import { readingAt } from "../support.ts";
 
 const CEILING = 8;
 /** GB a runaway uses: above the share of CEILING. */
 const FOOTPRINT = 20;
 const THRESHOLD = CEILING * RUNAWAY_SHARE;
-const SECOND = 1000;
 
 /** A watch whose ceiling is CEILING GB, and what it was asked: the pressure and the clock. */
 function watched(pressure: () => Pressure | undefined = () => "warning") {
@@ -121,7 +121,6 @@ describe("a runaway", () => {
 
   test("a sleep of the machine is not time above the share", () => {
     const { watch } = watched();
-    const HOUR = 3_600_000;
     watch.sample(FOOTPRINT, () => readingAt(0));
     const slept: Reading = { ...readingAt(SECOND), wall: readingAt(0).wall + HOUR };
     expect(watch.sample(FOOTPRINT, () => slept)).toBeUndefined();

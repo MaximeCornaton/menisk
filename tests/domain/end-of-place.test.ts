@@ -9,6 +9,7 @@ import {
   type StopSteps,
   stepDue,
 } from "../../src/domain/end-of-place.ts";
+import { DAY } from "../../src/domain/units.ts";
 
 /** Far apart on purpose: a judgement that reads the wrong clock is off by years. */
 const START = { wall: 1_800_000_000_000, awake: 100_000_000 };
@@ -25,7 +26,7 @@ const BOTH = { wrapper: true, command: true, contained: false };
 const WRAPPER = { wrapper: true, command: false, contained: false };
 const COMMAND = { wrapper: false, command: true, contained: false };
 const NONE = { wrapper: false, command: false, contained: false };
-const DAYS = 10 * 24 * 3_600_000;
+const DAYS = 10 * DAY;
 /** A stop asked at the start of the job, and the same with its KILL step due at once: over after its last wait. */
 const ASKED = { asked: afterStart(0), killDue: null };
 const FORCED = { asked: afterStart(0), killDue: afterStart(0) };

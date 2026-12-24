@@ -234,7 +234,7 @@ A command goes through six steps. The rest of this section is the detail of each
     too.
   - For each run, `history_strain` keeps the longest awake span above the memory at which the machine kills with the pressure
     not normal, and the pressure at the peak, for the next decision on where the line is. It is one of the
-    `ANNEX_TABLES` of `src/adapters/queue-store.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows older than the oldest row of `history`.
+    `ANNEX_TABLES` of `src/adapters/queue-schema.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows older than the oldest row of `history`.
 - Processes, memory and pressure are read from the system itself, never by starting `ps` or `sysctl`: a poll
   costs a few ms on a full machine, and a synchronous subprocess sometimes loses its output. Git is the only
   subprocess, asynchronous and outside of any transaction. It is asked with `safe.bareRepository=explicit`: a folder
@@ -345,6 +345,7 @@ keep the machine awake (`keepAwake`) and the
   - Memory is `Pss` plus `SwapPss` of `smaps_rollup`: a shared page counts once in all, and swapped memory counts.
     When it cannot be read (another user, a sandbox, an old kernel), `VmRSS` plus `VmSwap` of `status` replaces it:
     it counts a shared page for each process that maps it, so it never says less.
+    A `status` that is there and cannot be read is `NoAnswer`, never 0: a missed measure judges no command.
   - A container's limits count more than its hardware: the smallest `memory.max` or `memory.high` and the
     smallest `cpu.max` of the cgroup of the process and of every one above it. The ceiling that the guard against
     a runaway reads (`ceiling`) counts the RAM and `memory.max` only. Without cgroup v2 they are
@@ -681,7 +682,7 @@ of `System`).
   (decided on the turn outcome "inside") never makes a container.
 - The seams for Windows: the port gives facts (a terminal, a container created, the members, their memory, the
   identity of the command) and the application decides. `Containers.enter` is the first step of `menisk run`,
-  before anything is started (`knownCommand` runs `git`): nothing on macOS and Linux, the join of the job on
+  before anything is started (`judgedCommand` runs `git`): nothing on macOS and Linux, the join of the job on
   Windows. `tests/architecture.test.ts` checks the order in `app/run-job.ts`.
 - The guard does not hold the job's output and errors before it has proved the protocol: it is started through
   `sh -c 'exec ... 4>&1 5>&2 >/dev/null 2>&1'`, so an older menisk that does not know `__guard` prints its help
@@ -787,7 +788,7 @@ Every command answers with a `Report`: a `Doc` (a list of blocks of typed values
 - `blocks.ts` is the vocabulary: summary, section, facts, table with typed columns, note, warning, legend. A value has a kind (duration, size, money, count, percent, command, folder, path, session, state, name, none), never a string already formatted.
 - `values.ts` is the one home of every unit and number format, in two modes: for a person (`4m 12s`, `4.0 GB`) and for a pipe (`4m12s`, `4.0GB`).
 - `person.ts` draws for a terminal: colour only as meaning, the width of the window, columns dropped in a declared order, a command shortened in its middle, `~` for the home, the name of a project with its parent folder only when two share a name. It only puts the blocks of a page together. What it draws with is one object made from the context, the pen (`pen.ts`: colours, signs, a value in its own look, margins); `wrap.ts` cuts and wraps text to a width; a block with a layout of its own has its module (`table.ts`, `facts.ts`, `bar.ts`, `thread.ts`): a table and facts are drawn from their block, the page and the pen, a bar from its block and the pen, and the threads of a page are laid out together once, then drawn one by one.
-- `pipe.ts` draws for a program: plain text, no padding, no legend, one header line of lowercase words, a table row per line with its cells separated by a tab (the values hold spaces), the folder in full, as few tokens as possible. A legend only explains the look and never carries a fact, because a pipe drops it.
+- `pipe.ts` draws for a program: plain text, no padding, no legend, one header line of lowercase words, a table row per line with its cells separated by a tab (the values hold spaces), the folder in full, as few tokens as possible: a command in a table longer than `COMMAND_MAX` is cut in its middle by the `cut` of a terminal, prose keeps it whole. A legend only explains the look and never carries a fact, because a pipe drops it.
 - `width.ts` measures in cells (graphemes, East Asian wide letters and emoji take two) and cuts without ever splitting a grapheme. `cleaned` (in `values.ts`) takes every control character out of every value before either renderer sees it, so a session name taken from a conversation cannot write an escape sequence.
 - `forAgent` (in `terminal.ts`) draws one line the way the pipe does: every line an agent reads on stderr, the wait line and the refusal of the hook go through it, so their units are the ones of the pipe (`4.0GB`, `30min`).
 - `terminal.ts` reads the surroundings once (a terminal or not, its width, `NO_COLOR`, `--json`) and picks the renderer; `main.ts` calls it, nothing else does.

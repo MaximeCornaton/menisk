@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { startInSession } from "../../src/adapters/posix/start.ts";
-import { startTimes } from "../../src/adapters/processes.ts";
+
 import { FORCE_LANDS_WITHIN, LOOK_EVERY } from "../../src/adapters/stop.ts";
 import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
@@ -14,6 +14,7 @@ import { NO_RECORD } from "../../src/domain/stop-record.ts";
 import { MAIN } from "../cli/machine.ts";
 import { lateStarter } from "../late-starter.ts";
 import { readyScript } from "../ready-script.ts";
+import { alive } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -48,7 +49,6 @@ async function run(script: string): Promise<Contained> {
   one.release();
   return one;
 }
-const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid));
 /** The pids a command wrote in a file, once there are `count` of them. */
 const pidsIn =
   (file: string, count = 1) =>

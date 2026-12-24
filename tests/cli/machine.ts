@@ -209,6 +209,12 @@ const REAL_PORTS: Ports = {
   removeHome: (home) => rmSync(home, { recursive: true, force: true }),
 };
 
+/** The arguments of `menisk run` for a shell script, whose `$@` are `args`. */
+export const sh = (script: string, ...args: string[]) => {
+  const named = args.length ? ["sh", ...args] : [];
+  return ["--", "/bin/sh", "-c", script, ...named];
+};
+
 /**
  * A temporary home with its own queue and rules, and a repository to work in. It owns what it starts: every
  * process it starts, and everything those start, works in the repository, so that the home tells what is left of
@@ -502,6 +508,11 @@ export class TestMachine {
       child.exited,
     ]);
     return { output, errors, code };
+  }
+
+  /** `menisk run` to its end. */
+  run(...args: string[]) {
+    return this.result(this.menisk("run", ...args));
   }
 
   async status(): Promise<StatusRead> {

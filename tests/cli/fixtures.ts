@@ -14,7 +14,8 @@ import type { Reading } from "../../src/domain/awake.ts";
 import { summarize } from "../../src/domain/history.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { laneOf, type Machine } from "../../src/domain/queue.ts";
-import { MINUTE, type Rule } from "../../src/domain/rule.ts";
+import type { Rule } from "../../src/domain/rule.ts";
+import { MINUTE } from "../../src/domain/units.ts";
 import { placed, spanOf } from "../support.ts";
 
 /** A span the awake clock measured: the calendar saw a sleep more, so a number taken from the calendar shows. */

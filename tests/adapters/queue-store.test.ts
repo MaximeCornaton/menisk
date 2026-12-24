@@ -13,13 +13,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runEach, StrayBusy } from "../../src/adapters/connections.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import { ANNEX_TABLES, QUEUE_SCHEMA } from "../../src/adapters/queue-schema.ts";
 import {
   ALIKE_RUNS,
-  ANNEX_TABLES,
   commandIdOf,
   type NewJob,
   openReading,
-  QUEUE_SCHEMA,
   QueueStore,
   type Remembered,
 } from "../../src/adapters/queue-store.ts";
@@ -28,6 +27,7 @@ import { stepDue } from "../../src/domain/end-of-place.ts";
 import { estimate, type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
 import type { Lane } from "../../src/domain/queue.ts";
+import { DAY, HOUR } from "../../src/domain/units.ts";
 import {
   inAct,
   inReadAct,
@@ -427,8 +427,6 @@ test("a file with no table of runs is no history: read, nothing is made or writt
 });
 
 describe("a pass", () => {
-  const HOUR = 3_600_000;
-
   test("lives one day from the last time it was proven", () => {
     expect(inAct(store, () => store.hasPassed("content", 0))).toBe(false);
     inAct(store, () => store.savePass("content", 0));
@@ -474,7 +472,6 @@ describe("history", () => {
     pressureAtStart: null,
     ...given,
   });
-  const DAY = 86_400_000;
 
   test("keeps what a job lived, in one insert", () => {
     inAct(store, () => store.remember(ended({ outcome: "failed" }), 1000));
@@ -718,11 +715,13 @@ describe("history", () => {
           a.name.localeCompare(b.name),
         ),
       );
-      const source = readFileSync(
-        join(import.meta.dir, "..", "..", "src", "adapters", "queue-store.ts"),
-        "utf8",
-      );
-      expect(source).not.toMatch(/insert into history_/);
+      for (const name of ["queue-schema.ts", "queue-store.ts"]) {
+        const source = readFileSync(
+          join(import.meta.dir, "..", "..", "src", "adapters", name),
+          "utf8",
+        );
+        expect(source).not.toMatch(/insert into history_/);
+      }
       kept.close();
     });
   });
