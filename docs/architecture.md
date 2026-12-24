@@ -217,7 +217,7 @@ A command goes through six steps. The rest of this section is the detail of each
   process (`within`, the stop ladder `climb`, `whileBusy`) is `elapsedHere(start, now)`: the awake time, and when
   there is none the time this process has run, never the calendar, which can be set. `within` arms its timer again
   for what is left, so it holds whatever clock the runtime timer counts. `queue.db` gains the nullable columns
-  `job.queued_awake`, `job.started_awake`, `job_stop.term_awake`, `history.waited_awake` and `history.ran_awake`,
+  `job.queued_awake`, `job.started_awake`, `job_stop.term_awake`, `job_stop.kill_awake`, `history.waited_awake` and `history.ran_awake`,
   added by `QUEUE_SCHEMA` and, for the history (an older menisk can create its table after the upgrade), by every
   write of a history. A reader reads a missing awake column as null. A null is an unknown, never the calendar under
   another name. `tests/architecture.test.ts` keeps every read of time in `clock.ts`, every read of the system in
@@ -422,9 +422,10 @@ of `System`).
   runner, Node's `detached: true`) is still the job's, and its memory is counted and stopped. A daemon that left
   the session by a double fork with `setsid`, whose parent ended, is not part of the job: it is reparented to init, spared, and holds no
   place. The same rule serves the memory of a container (the peak, `status` USES) and every stop, in a container, at
-  a terminal and in the sweep (a command's memory at a terminal too). A `Roster` (same file) keeps what the first look of a stop found, because the
-  first TERM may end a shell and orphan its children; it keeps nothing from before the stop, so a child that
-  left before it is never touched. At a terminal the command is a root only while it has not ended (it is
+  a terminal and in the sweep (a command's memory at a terminal too). A stop owns what it found until its end: its `Roster` (same file) makes
+  each look, and holds from the roots of now and from every process found by an earlier look that still lives (same
+  pid, same start), because the first TERM may end a shell and orphan its children, which may start others meanwhile.
+  It keeps nothing from before the stop, so a child that left before it is never touched. At a terminal the command is a root only while it has not ended (it is
   reaped, so its pid may be another process's: practically never between its end and Bun noticing it), and the stop needs no list of the processes to end it: when the
   system cannot list them it signals the command, then looks again. A signal the wrapper received goes to the group of the
   command only, as without a wrapper; the end that follows reaches every member.
@@ -445,8 +446,9 @@ of `System`).
   ended. A guard that exits with no report (killed alone) is "unwatched": the wrapper, alive, stops the
   session by its members and says so, and nothing is counted as passed or failed.
 - A job is stopped by one ladder (`climb`, `adapters/stop.ts`): TERM to what the job holds, a look every
-  `LOOK_EVERY` (100 ms) until nothing is left or `grace` is over, then KILL to what the last look finds. It is
-  the only code that waits for a job to end, and the same for a container, a command at a terminal and the sweep;
+  `LOOK_EVERY` (100 ms) until nothing is left or `grace` is over, then KILL to what each look finds, until one finds
+  nothing or `FORCE_LANDS_WITHIN` (1 s) is over: a killed process lives on for about 14 ms for each GB it holds, and
+  its place is not given back before its memory. It is the only code that waits for a job to end, and the same for a container, a command at a terminal and the sweep;
   each only says how it is looked at and signalled (`sessionSteps` in groups, `stopHeld` in processes, children
   before their parent).
 - When the wrapper asks to stop (time limit, runaway, signal), it first gives the signal it received to the group of the
@@ -463,10 +465,14 @@ of `System`).
   container), with the same TERM and the same deadline.
 - When both watchers are gone (`pkill -9 menisk` kills them together) the place is held while members live. Past
   the limit plus the last 30 seconds (`isAbandoned`) a sweep stops the session and its descendants in two
-  steps that never wait: TERM, recorded in `job_stop` (a table of its own, add-only), then KILL at a later sweep
-  once 10 seconds have passed. The sweep that inserts the row, in its transaction, is the one that signals, so
-  one sweeper acts on each step; the place is held until the KILL (`Alive.ending`), then freed (`isFree`). It
-  names the session by its leader and its start, and reads the groups just before signalling. A session number
+  steps that never wait: TERM, recorded in `job_stop` (a table of its own, add-only), then KILL to what each later
+  sweep finds once 10 seconds have passed (`stepDue`). The sweep that inserts the row, in its transaction, is the one
+  that gives the TERM, once. Each step may be made by another process, so what each sweep finds is added to the row
+  (`job_stop.found`, a pid and its start on each line) before the signal: the next one makes its `Roster` from it, and
+  a child whose parent the TERM ended is still held, forced and waited for. The place is given back when a sweep finds
+  nothing, or when the last 30 seconds after the first KILL are over (`isEnding`, `isFree`). A sweep that listed the
+  processes before another one began the stop finds less than was written since: the transaction that frees the place
+  reads the row again, and a process of it that lives holds the place. It names the session by its leader and its start, and reads the groups just before signalling. A session number
   is given again by the system only after a pid wrap, and the window is between the last member ending and the
   next sweep: a reused number led by a new session with the same start is what could be taken for the job, and
   the start recorded with it makes that practically impossible, not impossible. A stranger is not named. Members are read outside the transaction, only for jobs whose two watchers are dead.
@@ -508,8 +514,14 @@ of `System`).
   the processes end; memory pressure still holds new jobs back.
 - A child that calls `setsid` and whose parent has ended before the stop is not found (as in v0.3.0): it leaves
   the job as a double-forked daemon does. One that is found while its parent lives is kept to the end of a stop.
-- The two-step stop of an abandoned job finds members through their parents: a child whose parent was ended by
-  the TERM and that ignores TERM is not found by the KILL step of a later sweep.
+- What a process starts just before it ends, in a session of its own and between two looks of the stop, is not found:
+  nothing joins it to the job any more. A stop that is watched looks every 100 ms, the sweep of an abandoned job when a
+  `menisk run` waits or `menisk status` is asked.
+- While a v0.8.0 or older `menisk` shares the queue, its sweep frees the place of an abandoned job once its session is
+  empty, and a child in a session of its own that outlives the TERM lives on uncounted, as before.
+- A command at a terminal that its `menisk run` left behind is stopped by the sweep that finds it, whole; another sweep
+  made during that stop may free its place as soon as the command itself has ended, up to 10 seconds early.
+- On macOS a killed process reads as ended at once, while its memory is still given back (about 14 ms for each GB).
 - `pkill -9 menisk` kills the wrapper and the guard together: the command lives on, its place is held until its limit
   plus 30 seconds, then the next sweep stops what is left of the job and frees the place.
 - The waits and run times of `menisk history` are awake time, which leaves out the sleep of the machine, like the time limit. A row with no awake time (an older version wrote it, or the machine could not read the clock) is in the times by its calendar time, which counts the sleep as before this version, and `menisk history` says how many such rows there are (`older` in `--json`). A row can have one time of each kind.

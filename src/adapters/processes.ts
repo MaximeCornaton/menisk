@@ -124,9 +124,13 @@ export function runningTree(child: Command): Running {
   };
 }
 
-/** The pids in a container now, without its guard. Throws `NoAnswer` when the system does not tell. */
-export function membersOf(container: Container, wrapper: ProcessIdentity): number[] {
-  return system.containers.members(container, wrapper);
+/** The pids in a container now, without its guard (see `Containers.members`). */
+export function membersOf(
+  container: Container,
+  wrapper: ProcessIdentity,
+  roster?: Roster,
+): number[] {
+  return system.containers.members(container, wrapper, roster);
 }
 
 /** Starts a command in a container of its own, below the screen in priority. */
@@ -145,8 +149,13 @@ export function memoryOfMembers(container: Container, wrapper: ProcessIdentity):
 }
 
 /** One step of the end of a container that nobody watches: asks all of it to end, or forces it. */
-export function stopMembers(container: Container, wrapper: ProcessIdentity, force: boolean): void {
-  system.containers.stop(container, wrapper, force);
+export function stopMembers(
+  container: Container,
+  wrapper: ProcessIdentity,
+  force: boolean,
+  roster: Roster,
+): void {
+  system.containers.stop(container, wrapper, force, roster);
 }
 
 /** What runs first in `menisk run`, before any process is started: see `Containers.enter`. */
@@ -173,7 +182,7 @@ export async function stopTree(root: ProcessIdentity, grace: number): Promise<vo
 }
 
 /**
- * The stop of a command that has no container: what it holds, as read at each look (see `heldBy`, `Roster`),
+ * The stop of a command that has no container: what it holds, as read at each look (see `Roster`),
  * ended by the one stop. It needs no list of the processes to end its roots, and so never fails for want of
  * one: it says so once, and ends what it can find without it.
  */
@@ -197,11 +206,7 @@ export async function stopHeld(
   };
   await climb(
     {
-      look: () => {
-        const rooted = roots();
-        const found = rooted.length === 0 ? [] : heldBy(listed(), rooted, readableStart);
-        return roster.look(found, readableStart);
-      },
+      look: () => roster.look(listed, roots(), readableStart),
       // The children before their parent.
       ask: (held) => {
         for (const pid of held.toReversed()) send(pid, "SIGTERM");

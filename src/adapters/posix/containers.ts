@@ -9,9 +9,9 @@ export function posixContainers(reads: PosixReads): Containers {
     enter: () => {},
     hasTerminal,
     start: (command, env) => startInSession(reads, command, env),
-    members: (container) => membersOf(reads, container),
+    members: (container, _wrapper, roster) => membersOf(reads, container, roster),
     memory: (container) => memoryOfMembers(reads, container),
-    stop: (container, _wrapper, force) => endGroups(reads, container, force),
+    stop: (container, _wrapper, force, roster) => endGroups(reads, container, force, roster),
     guard: (protocol, command) => guard(reads, protocol, command),
   };
 }

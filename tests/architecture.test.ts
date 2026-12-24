@@ -507,11 +507,14 @@ describe("architecture", () => {
     },
   );
 
-  // What a job holds is one rule, `heldBy`: the members of a container, the memory and the stop of a command at a
-  // terminal and the stop of a command left behind all ask it.
+  // What a job holds is one rule, `heldBy`: a read with no memory (the members of a container, the memory of a
+  // command at a terminal) asks it, and a look of a stop asks the `Roster`, which asks it from all the stop found.
   test("every read of what a job holds goes through heldBy, and no tree is walked on the side", () => {
-    expect(sourceOf("adapters/posix/sessions.ts")).toMatch(/heldBy\(/);
-    expect(sourceOf("adapters/processes.ts").match(/\bheldBy\(/g)).toHaveLength(2);
+    const asks = (name: string, rule: RegExp) => sourceOf(name).match(rule)?.length;
+    for (const name of ["adapters/posix/sessions.ts", "adapters/processes.ts"]) {
+      expect([name, asks(name, /\bheldBy\(/g)]).toEqual([name, 1]);
+      expect([name, asks(name, /\broster\.look\(/g)]).toEqual([name, 1]);
+    }
     expect(files.filter(({ source }) => /\bdescendantsOf\b/.test(source))).toEqual([]);
   });
 

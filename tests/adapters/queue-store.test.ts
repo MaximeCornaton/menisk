@@ -911,56 +911,77 @@ describe("a stop that waits on the awake clock", () => {
 
   test("a sleep of the machine between TERM and KILL gives the command no extra time, nor takes it", () => {
     const stopping = id();
-    expect(inAct(store, () => store.claimStop(stopping, at(1_000, AWAKE), GRACE))).toBe("term");
+    expect(inAct(store, () => store.claimStop(stopping, [], at(1_000, AWAKE), GRACE))).toBe("term");
     // The calendar says an hour passed, the machine ran 5 ms.
     expect(
-      inAct(store, () => store.claimStop(stopping, at(3_601_000, AWAKE + 5), GRACE)),
+      inAct(store, () => store.claimStop(stopping, [], at(3_601_000, AWAKE + 5), GRACE)),
     ).toBeUndefined();
-    expect(inAct(store, () => store.claimStop(stopping, at(3_601_010, AWAKE + 10), GRACE))).toBe(
-      "kill",
-    );
     expect(
-      inAct(store, () => store.claimStop(stopping, at(9_999_999, AWAKE + 9_999_999), GRACE)),
-    ).toBeUndefined();
+      inAct(store, () => store.claimStop(stopping, [], at(3_601_010, AWAKE + 10), GRACE)),
+    ).toBe("kill");
   });
 
   test("a TERM that an older menisk gave, with no awake stamp, keeps the grace of the calendar", () => {
     filed((file, path) => {
       const stopping = inAct(file, () => file.add(job()));
-      inAct(file, () => file.claimStop(stopping, at(1_000, AWAKE), GRACE));
+      inAct(file, () => file.claimStop(stopping, [], at(1_000, AWAKE), GRACE));
       const db = new Database(path);
       db.run("update job_stop set term_awake = null");
       db.close();
       expect(
-        inAct(file, () => file.claimStop(stopping, at(1_001, AWAKE + 1_000_000), GRACE)),
+        inAct(file, () => file.claimStop(stopping, [], at(1_001, AWAKE + 1_000_000), GRACE)),
       ).toBeUndefined();
-      expect(inAct(file, () => file.claimStop(stopping, at(1_010, AWAKE + 1_000_000), GRACE))).toBe(
-        "kill",
-      );
+      expect(
+        inAct(file, () => file.claimStop(stopping, [], at(1_010, AWAKE + 1_000_000), GRACE)),
+      ).toBe("kill");
     });
   });
 
   test("a menisk that cannot read the awake clock stamps nothing as awake and reads the calendar", () => {
     filed((file, path) => {
       const stopping = inAct(file, () => file.add(job()));
-      inAct(file, () => file.claimStop(stopping, at(1_000, null), GRACE));
+      inAct(file, () => file.claimStop(stopping, [], at(1_000, null), GRACE));
       const db = new Database(path);
       expect(db.query("select term_at, term_awake from job_stop").get()).toEqual({
         term_at: ORIGIN.wall + 1_000,
         term_awake: null,
       });
       db.close();
-      expect(inAct(file, () => file.claimStop(stopping, at(1_009, AWAKE), GRACE))).toBeUndefined();
-      expect(inAct(file, () => file.claimStop(stopping, at(1_010, AWAKE), GRACE))).toBe("kill");
+      expect(
+        inAct(file, () => file.claimStop(stopping, [], at(1_009, AWAKE), GRACE)),
+      ).toBeUndefined();
+      expect(inAct(file, () => file.claimStop(stopping, [], at(1_010, AWAKE), GRACE))).toBe("kill");
     });
+  });
+
+  test("what each look found is added to what the looks before it found, with the moment of each step", () => {
+    const [one, two, three] = [1, 2, 3].map((pid) => ({ pid, born: `boot:${pid}` }));
+    if (!one || !two || !three) throw new Error("three processes are named above");
+    const stopping = id();
+    expect(inAct(store, () => store.stops())).toEqual(new Map());
+    inAct(store, () => store.claimStop(stopping, [one, two], at(1_000, AWAKE), GRACE));
+    // Two sweeps looked at once, and this one saw less: nothing of the other is lost.
+    inAct(store, () => store.claimStop(stopping, [three], at(1_001, AWAKE + 1), GRACE));
+    const asked = { wall: ORIGIN.wall + 1_000, awake: AWAKE };
+    const found = [one, two, three];
+    expect(inAct(store, () => store.stops())).toEqual(
+      new Map([[stopping, { asked, forced: null, found }]]),
+    );
+    inAct(store, () => store.claimStop(stopping, [], at(1_010, AWAKE + 10), GRACE));
+    inAct(store, () => store.claimStop(stopping, [], at(1_020, AWAKE + 20), GRACE));
+    // The last wait runs from the first force.
+    const forced = { wall: ORIGIN.wall + 1_010, awake: AWAKE + 10 };
+    expect(inAct(store, () => store.stops().get(stopping))).toEqual({ asked, forced, found });
+    inAct(store, () => store.remove(stopping));
+    expect(inAct(store, () => store.stops())).toEqual(new Map());
   });
 
   test("a reader that started again since the TERM, with an awake time below the stamp, reads the calendar", () => {
     filed((file) => {
       const stopping = inAct(file, () => file.add(job()));
-      inAct(file, () => file.claimStop(stopping, at(1_000, AWAKE), GRACE));
-      expect(inAct(file, () => file.claimStop(stopping, at(1_009, 3), GRACE))).toBeUndefined();
-      expect(inAct(file, () => file.claimStop(stopping, at(1_010, 3), GRACE))).toBe("kill");
+      inAct(file, () => file.claimStop(stopping, [], at(1_000, AWAKE), GRACE));
+      expect(inAct(file, () => file.claimStop(stopping, [], at(1_009, 3), GRACE))).toBeUndefined();
+      expect(inAct(file, () => file.claimStop(stopping, [], at(1_010, 3), GRACE))).toBe("kill");
     });
   });
 });

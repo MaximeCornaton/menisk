@@ -321,7 +321,7 @@ is freed. A daemon that left the session of its job (a double fork with `setsid`
 holds no place.
 The same holds for a command at a terminal. A command that ends and leaves a child behind leaves it there: the
 terminal gave Ctrl-C to its group already. A stop gives the signal it received to the command, then TERM once to everything the job
-holds, and forces what is left after 10 seconds: a process that cannot be signalled holds the stop for those 10 seconds.
+holds, and forces what is left after 10 seconds, with what it started meanwhile: a process that cannot be signalled holds the stop for those 10 seconds and one more.
 
 | How the command is run                                                                               | Container                                                                          |
 | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -333,7 +333,8 @@ holds, and forces what is left after 10 seconds: a process that cannot be signal
 
 - If the wrapper and its guard are both gone (`pkill -9 menisk`), the place is held while the command lives, until
   its time limit plus 30 seconds. Then the next `menisk run` (every run sweeps on arrival), or `menisk status`, stops what is left
-  of the job (TERM first, KILL at a later sweep 10 seconds on, so no command waits for it) (its session, and the processes below it, each checked by pid and start) and frees the place.
+  of the job (its session, and the processes below it, each checked by pid and start): TERM first, then KILL at a later sweep 10 seconds on, so no command waits for it. The place is given back once
+  nothing of the job is left, a child in a session of its own included, or 30 seconds after the KILL.
 - If Menisk cannot make a container, it says so in one line and runs the command as before.
 
 ## Limits

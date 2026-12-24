@@ -20,6 +20,7 @@ import { supervise } from "../../src/app/supervise.ts";
 import { memoryWatch, RUNAWAY_SHARE } from "../../src/domain/memory-watch.ts";
 import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
+import { lateStarter } from "../late-starter.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -194,6 +195,15 @@ describe("the stop of a command at a terminal", () => {
     });
     await runningTree(root).stop(500, () => {});
     await until(() => alive([root.pid, kid]) === 0);
+  });
+
+  test("ends what a member starts during the stop, its own parent long ended", async () => {
+    const file = `${folder}/late`;
+    const root = start(`${lateStarter(file)} & wait`);
+    await until(() => pidIn(file));
+    await runningTree(root).stop(1_500, () => {});
+    const pids = writtenLines(file).map(Number);
+    expect([pids.length, alive(pids)]).toEqual([2, 0]);
   });
 
   test("gives the KILL to a member whose start cannot be read, as to every member", async () => {
@@ -397,7 +407,7 @@ describe("the stop ladder at a terminal, on a table of processes", () => {
   }
 
   test("gives each signal to the children before their parent", async () => {
-    expect(await onMachine(new Set(), 0)).toEqual([
+    expect(await onMachine(new Set(["SIGKILL"]), 0)).toEqual([
       [102, "SIGTERM"],
       [101, "SIGTERM"],
       [100, "SIGTERM"],

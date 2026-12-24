@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { basename, join } from "node:path";
 import { namedProcesses, startTimes } from "../../src/adapters/processes.ts";
+import { lateStarter } from "../late-starter.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
@@ -62,6 +63,17 @@ describe("a command in a container", () => {
     await until(() => containers().length === 1);
     process.kill(holder.pid, "SIGKILL");
     await until(() => alive([child]).length === 0);
+    await freed();
+  });
+
+  test("is forced to the last, what a child starts in yet another session after the TERM included, when its wrapper is killed", async () => {
+    const holder = run("--cost", "1000", ...sh(`${lateStarter("$ENV{LOG}")} & wait`));
+    const [starter = 0] = await until(() => machine.logged().length === 1 && logged());
+    await until(() => containers().length === 1);
+    process.kill(holder.pid, "SIGKILL");
+    const both = await until(() => machine.logged().length === 2 && logged());
+    expect(both).toContain(starter);
+    await until(() => alive(both).length === 0);
     await freed();
   });
 

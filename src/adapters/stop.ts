@@ -4,6 +4,12 @@ import type { NoAnswer } from "./no-answer.ts";
 
 /** Milliseconds between two looks while a stop waits for what it asked to end. */
 export const LOOK_EVERY = 100;
+/**
+ * Milliseconds a stop gives a KILL to be done, so that a place is given back after the memory it stood for: a killed
+ * process lives on for about 14 ms for each GB it holds (Apple silicon, 24 Dec 2026). What a KILL cannot end (a
+ * process of another user, one stuck in the system) is not waited for longer.
+ */
+export const FORCE_LANDS_WITHIN = 1_000;
 
 /** What a stop needs to know of what it ends: the one place that lists it, and the one that signals it. */
 export interface Steps<Held> {
@@ -19,8 +25,8 @@ export interface Steps<Held> {
 
 /**
  * The one stop: asks all of it to end once, looks again every `LOOK_EVERY` ms until nothing is left or `grace` ms
- * of awake time are over (`elapsedHere`), then forces what the last look finds. It is the only code that waits for a
- * job to end.
+ * of awake time are over (`elapsedHere`), then forces what each look finds, until one finds nothing or `FORCE_LANDS_WITHIN`
+ * is over. It is the only code that waits for a job to end.
  */
 export async function climb<Held>(
   steps: Steps<Held>,
@@ -29,9 +35,14 @@ export async function climb<Held>(
 ): Promise<void> {
   const left = steps.left ?? ((held: readonly Held[]) => held.length > 0);
   steps.ask(steps.look());
-  const start = at.now();
-  while (elapsedHere(start, at.now()) < grace && left(steps.look())) await Bun.sleep(LOOK_EVERY);
-  steps.force(steps.look());
+  const asked = at.now();
+  while (elapsedHere(asked, at.now()) < grace && left(steps.look())) await Bun.sleep(LOOK_EVERY);
+  const forced = at.now();
+  for (let held = steps.look(); left(held); held = steps.look()) {
+    steps.force(held);
+    if (elapsedHere(forced, at.now()) >= FORCE_LANDS_WITHIN) return;
+    await Bun.sleep(LOOK_EVERY);
+  }
 }
 
 /**

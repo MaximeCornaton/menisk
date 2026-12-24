@@ -336,12 +336,46 @@ test("the awake columns are added to the file of an older menisk, which has none
     { id: byOld, queuedAwake: null, startedAwake: null },
   ]);
   expect(columnsOf("job")).toEqual(expect.arrayContaining(["queued_awake", "started_awake"]));
-  expect(columnsOf("job_stop")).toContain("term_awake");
+  expect(columnsOf("job_stop")).toEqual(
+    expect.arrayContaining(["term_awake", "kill_awake", "found"]),
+  );
   // The older one goes on, with the columns it does not know in the table.
   const again = old.queue("again", 30);
   expect(old.waiting().map((one) => one.id)).toEqual([again]);
   old.close();
   fresh.close();
+});
+
+/** What v0.8.0 made of the stop of an abandoned job: its table, and the statements of its two steps. */
+const STOP_080 = `create table job_stop (
+  job_id integer primary key, term_at integer not null, kill_at integer, term_awake integer) strict`;
+const TERM_080 = "insert into job_stop (job_id, term_at, term_awake) values (?, ?, ?)";
+const KILL_080 = "update job_stop set kill_at = ? where job_id = ?";
+
+test("a stop that v0.8.0 began has nothing it found: a look of this version goes on with it and writes down what it finds", () => {
+  const GRACE = 10;
+  const older = new OldMenisk(path);
+  older.db.run(STOP_080);
+  const stopping = older.queue("by old", 10);
+  const { wall, awake } = ORIGIN;
+  older.db.query(TERM_080).run(stopping, wall, awake);
+  const asked = { wall, awake };
+  // A screen reads it before anything of this version has written to the file.
+  const reading = openReading(path, simulatedProcess(), "none");
+  expect(inReadAct(reading, () => reading.stops())).toEqual(
+    new Map([[stopping, { asked, forced: null, found: [] }]]),
+  );
+  reading.close();
+  const fresh = new QueueStore(path, simulatedProcess());
+  const found = [{ pid: 7, born: "boot:7" }];
+  expect(inAct(fresh, () => fresh.claimStop(stopping, found, readingAt(1), GRACE))).toBeUndefined();
+  // The older one forces it: the calendar tells the last wait of a force that has no awake stamp.
+  older.db.query(KILL_080).run(wall + GRACE, stopping);
+  expect(inAct(fresh, () => fresh.stops())).toEqual(
+    new Map([[stopping, { asked, forced: { wall: wall + GRACE, awake: null }, found }]]),
+  );
+  fresh.close();
+  older.close();
 });
 
 test("a history of an older menisk has no awake time: it is read as unknown, and a write completes it", () => {

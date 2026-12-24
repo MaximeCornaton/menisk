@@ -14,8 +14,8 @@ import { cannotList, climb, signalTo } from "../stop.ts";
 import { within } from "../within.ts";
 import { Channel } from "./channel.ts";
 import {
+  insideOf,
   leaderOnly,
-  lookAt,
   membersOf,
   type SessionReads,
   sessionSteps,
@@ -126,7 +126,7 @@ export async function startInSession(
     // As without a wrapper: the group of the command, and no other. The end that follows reaches all.
     forward: (signal) => {
       try {
-        lookAt(reads, container, roster);
+        insideOf(reads, container, roster);
       } catch (error) {
         if (!(error instanceof NoAnswer)) throw error;
       }

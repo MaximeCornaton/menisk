@@ -1,19 +1,20 @@
 import { clock } from "../adapters/clock.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { membersOf, startTimes, stopMembers, stopTree } from "../adapters/processes.ts";
-import type { QueueReads, QueueStore, StoredJob } from "../adapters/queue-store.ts";
+import type { QueueReads, QueueStore, StoredJob, StoredStop } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import type { Reading } from "../domain/awake.ts";
 import {
   type Alive,
   isAbandoned,
   isAlive,
+  isEnding,
   isFree,
   isLeftBehind,
   PATIENCE,
   type Stranded,
 } from "../domain/end-of-place.ts";
-import type { ProcessIdentity } from "../domain/processes.ts";
+import { type ProcessIdentity, Roster } from "../domain/processes.ts";
 import { blocking } from "./while-busy.ts";
 
 /** What a container whose watchers are gone holds: members, none, or it could not be read (which holds as much). */
@@ -48,10 +49,10 @@ export async function stopLeftBehind(
 
 function holdingsOf(jobs: Followed[], members: typeof membersOf): Held {
   const held = new Map<number, Holding>();
-  for (const { job, alive } of jobs) {
+  for (const { job, alive, roster } of jobs) {
     if (!job.container || alive.wrapper || alive.command) continue;
     try {
-      held.set(job.id, members(job.container, job).length > 0 ? "holds" : "empty");
+      held.set(job.id, members(job.container, job, roster).length > 0 ? "holds" : "empty");
     } catch (error) {
       if (!(error instanceof NoAnswer)) throw error;
       // Not told is not "none": its place is held, and asked again at the next sweep.
@@ -63,7 +64,8 @@ function holdingsOf(jobs: Followed[], members: typeof membersOf): Held {
 
 /**
  * Reads what the containers hold and stops the one that is abandoned: past its limit and its last wait, with
- * nobody else to stop it.
+ * nobody else to stop it. Its stop is made of the looks of many sweeps, each perhaps another process: what each finds
+ * is written down with the step it claims, before the signal, and is what the next one starts from.
  */
 export function watchContainers(
   store: QueueStore,
@@ -75,18 +77,25 @@ export function watchContainers(
   const jobs = blocking(act, (attempt) => store.writeAct(attempt, () => followed(store)));
   const held = holdingsOf(jobs, members);
   const now = clock.now();
-  for (const { job } of judged(jobs, held, now).filter(({ abandoned }) => abandoned)) {
+  for (const { job, roster } of judged(jobs, held, now).filter(({ abandoned }) => abandoned)) {
     if (!job.container) continue;
-    // One sweeper acts on each step, and none waits: TERM now, KILL at a later sweep once the grace passed.
+    // No sweeper waits: TERM now, by one of them, then KILL at each later sweep once the grace passed.
     const step = blocking(act, (attempt) =>
-      store.writeAct(attempt, () => store.claimStop(job.id, now, grace)),
+      store.writeAct(attempt, () => store.claimStop(job.id, roster.found(), now, grace)),
     );
-    if (step) stop(job.container, job, step === "kill");
+    if (step) stop(job.container, job, step === "kill", roster);
   }
   return held;
 }
 
-type Followed = { job: StoredJob; alive: Alive };
+interface Followed {
+  job: StoredJob;
+  alive: Alive;
+  /** The stop of its container, when it was asked to end. */
+  stop: StoredStop | undefined;
+  /** What that stop found and still lives: a look of its container goes on from there. */
+  roster: Roster;
+}
 
 /**
  * Each job with what the rules of a sweep say of it at a reading: the one place where `isFree`, `isLeftBehind` and
@@ -94,10 +103,18 @@ type Followed = { job: StoredJob; alive: Alive };
  * were read: one that could not be read is never judged.
  */
 function judged(jobs: Followed[], held: Held, now: Reading) {
-  return jobs.map(({ job, alive }) => {
-    const seen = { ...alive, members: job.container ? held.get(job.id) !== "empty" : undefined };
+  return jobs.map(({ job, alive, stop, roster }) => {
+    // What was read is older than what is stored now: another sweep may have begun the stop in between, and what
+    // it found and still lives is held, whatever the reading missed.
+    const members = held.get(job.id) !== "empty" || roster.found().length > 0;
+    const seen = {
+      ...alive,
+      members: job.container ? members : undefined,
+      ending: stop && isEnding(stop, now),
+    };
     return {
       job,
+      roster,
       alive: isAlive(seen),
       free: isFree(job, seen, now),
       leftBehind: isLeftBehind(job, seen, now),
@@ -164,18 +181,27 @@ export function freePlaces(store: QueueStore, held: Held = new Map()): void {
  */
 function followed(store: QueueReads): Followed[] {
   const jobs = store.jobs();
-  const ending = store.stopping();
+  const stops = store.stops();
   const born = startTimes(
-    jobs.flatMap((job) => [job.pid, ...(job.command ? [job.command.pid] : [])]),
+    [...jobs, ...jobs.flatMap(({ command }) => command ?? []), ...foundBy(stops)].map(
+      ({ pid }) => pid,
+    ),
   );
-  const lives = (one: ProcessIdentity | null) => one !== null && born.get(one.pid) === one.born;
-  return jobs.map((job) => ({
-    job,
-    alive: {
-      wrapper: lives(job),
-      command: lives(job.command),
-      members: job.container ? true : undefined,
-      ending: job.container ? ending.has(job.id) : undefined,
-    },
-  }));
+  const lives = (one: ProcessIdentity) => born.get(one.pid) === one.born;
+  return jobs.map((job) => {
+    const stop = stops.get(job.id);
+    return {
+      job,
+      alive: {
+        wrapper: lives(job),
+        command: job.command !== null && lives(job.command),
+        members: job.container ? true : undefined,
+      },
+      stop,
+      roster: new Roster(stop?.found.filter(lives)),
+    };
+  });
 }
+
+const foundBy = (stops: ReadonlyMap<number, StoredStop>) =>
+  [...stops.values()].flatMap(({ found }) => found);

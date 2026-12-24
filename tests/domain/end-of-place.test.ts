@@ -2,8 +2,11 @@ import { describe, expect, test } from "bun:test";
 import {
   forwardedBefore,
   isAbandoned,
+  isEnding,
   isFree,
   isLeftBehind,
+  PATIENCE,
+  stepDue,
 } from "../../src/domain/end-of-place.ts";
 
 /** Far apart on purpose: a judgement that reads the wrong clock is off by years. */
@@ -166,6 +169,43 @@ describe("a container that nobody watches", () => {
     ["without a container", { wrapper: false, command: false }, DAYS, false],
   ])("is stopped by the sweep: %s", (_name, alive, now, abandoned) => {
     expect(isAbandoned(JOB, alive, afterStart(now))).toBe(abandoned);
+  });
+});
+
+describe("the stop of a container that nobody watches", () => {
+  const GRACE = 10;
+  const asked = afterStart(0);
+
+  test.each([
+    ["TERM when it was not begun", undefined, 0, "term"],
+    ["nothing before the grace has passed", { asked, forced: null }, GRACE - 1, undefined],
+    ["KILL once it has", { asked, forced: null }, GRACE, "kill"],
+    [
+      "KILL again to what a later look finds",
+      { asked, forced: afterStart(GRACE) },
+      GRACE + 1,
+      "kill",
+    ],
+  ] as const)("its due step is %s", (_, stop, now, step) => {
+    expect(stepDue(stop, afterStart(now), GRACE)).toBe(step);
+  });
+
+  test("is counted awake: a sleep of the machine is no part of the grace nor of the last wait", () => {
+    expect(stepDue({ asked, forced: null }, slept(DAYS, GRACE - 1), GRACE)).toBeUndefined();
+    expect(isEnding({ asked, forced: asked }, slept(DAYS, PATIENCE.lastWait - 1))).toBe(true);
+  });
+
+  test.each([
+    ["until it is forced, however long nobody swept", null, DAYS, true],
+    ["for the last wait after the force", asked, PATIENCE.lastWait - 1, true],
+    ["and no longer: what a KILL does not end keeps no place", asked, PATIENCE.lastWait, false],
+  ])("holds its place %s", (_, forced, now, ending) => {
+    expect(isEnding({ asked, forced }, afterStart(now))).toBe(ending);
+    expect(isFree(JOB, { ...HELD, ending }, afterStart(DAYS))).toBe(!ending);
+  });
+
+  test("gives its place back at once when a look finds nothing", () => {
+    expect(isFree(JOB, { ...HELD, members: false, ending: true }, afterStart(1))).toBe(true);
   });
 });
 

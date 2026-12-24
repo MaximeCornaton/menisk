@@ -5,7 +5,7 @@ import { MINUTE } from "./rule.ts";
 export interface Patience {
   /** From the request to stop until it is forced. */
   grace: number;
-  /** What its place lasts when even that does not end it: a process stuck in macOS may stay. */
+  /** What its place lasts after that, when even the force does not end it: a process stuck in macOS may stay. */
   lastWait: number;
 }
 export const PATIENCE: Patience = { grace: 10_000, lastWait: 30_000 };
@@ -27,8 +27,37 @@ export interface Alive {
    * container has members, or cannot be read, which holds as much: it is asked again, and the limit ends it.
    */
   members?: boolean | undefined;
-  /** Its members were asked to end and not yet forced: its place waits for the force. */
+  /** Its stop is not over (see `isEnding`): its place waits for its members to be gone. */
   ending?: boolean | undefined;
+}
+
+/** The stop of a container that nobody watches, as its steps were written down: each may be made by another sweep. */
+export interface StopSteps {
+  /** When its members were asked to end. */
+  asked: Stamp;
+  /** When they were first forced, null until then. */
+  forced: Stamp | null;
+}
+
+/** One step of that stop: TERM to all it holds, or KILL. */
+export type StopStep = "term" | "kill";
+
+/**
+ * The step that is due: TERM once, then nothing for `grace` ms, then KILL to what each later look finds, as the stop
+ * of a job that is watched does (`climb`).
+ */
+export function stepDue(
+  stop: StopSteps | undefined,
+  now: Stamp,
+  grace: number,
+): StopStep | undefined {
+  if (!stop) return "term";
+  return lasted(stop.asked, now) >= grace ? "kill" : undefined;
+}
+
+/** A stop goes on until its force has had its last wait: a place is not given back while what it held still ends. */
+export function isEnding({ forced }: StopSteps, now: Stamp): boolean {
+  return forced === null || lasted(forced, now) < PATIENCE.lastWait;
 }
 
 export interface TimedJob {

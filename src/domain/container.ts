@@ -1,5 +1,5 @@
 import type { GuardEnding, PassedThrough } from "./exits.ts";
-import type { ProcessIdentity } from "./processes.ts";
+import type { ProcessIdentity, Roster } from "./processes.ts";
 import type { Environment } from "./workers.ts";
 
 /** What the guard and the wrapper say to each other; a guard that speaks another one does not start. */
@@ -77,16 +77,17 @@ export interface Containers {
   start(command: readonly string[], env: Environment): Promise<Contained>;
   /**
    * The processes that are in it now, without the ones that only watch it (the guard). Throws
-   * `NoAnswer` when the system does not tell, which is never "none".
+   * `NoAnswer` when the system does not tell, which is never "none". A stop gives its `roster`: it holds what
+   * its earlier looks found, and keeps what this one finds.
    */
-  members(container: Container, wrapper: ProcessIdentity): number[];
+  members(container: Container, wrapper: ProcessIdentity, roster?: Roster): number[];
   /** GB that its members need now, the guard apart: the one measure, for the peak and for `status`. */
   memory(container: Container, wrapper: ProcessIdentity): number;
   /**
    * One step of the end of a job that nobody watches, never waiting: asks every member to end, or forces
-   * them. The caller sees to the time between the two.
+   * them, with what the `roster` of the stop holds. The caller sees to the time between the two.
    */
-  stop(container: Container, wrapper: ProcessIdentity, force: boolean): void;
+  stop(container: Container, wrapper: ProcessIdentity, force: boolean, roster: Roster): void;
   /**
    * The body of the process that `start` runs behind the command, for a system whose containers need one
    * (a session needs a leader that outlives the wrapper). Gives its exit status.

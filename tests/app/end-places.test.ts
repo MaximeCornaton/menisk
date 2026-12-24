@@ -170,9 +170,9 @@ test("another process with the pid of the command is left alone", async () => {
 describe("a job with a container", () => {
   const container = { kind: "session" as const, id: 0, born: "" };
 
-  /** Its command is the process of the test, its guard is the command: started two minutes ago. */
-  function withContainer(ageMs: number, own: ProcessIdentity = KILLED) {
-    const born = identityOf(command.pid)?.born ?? "";
+  /** Its guard is gone, and led the session of `leader`: that of the process of the test unless it says otherwise. */
+  function withContainer(ageMs: number, own: ProcessIdentity = KILLED, leader = command.pid) {
+    const born = identityOf(leader)?.born ?? "";
     return inAct(store, () => {
       const id = store.add({
         ...own,
@@ -193,7 +193,7 @@ describe("a job with a container", () => {
       store.holdFor(id, KILLED);
       // The leader is the process the test started: its session is that of this test, not its own.
       store.holdContainer(id, {
-        container: { ...container, id: command.pid, born },
+        container: { ...container, id: leader, born },
         wrapper: own,
         command: KILLED,
         startedAt: Date.now(),
@@ -264,10 +264,109 @@ describe("a job with a container", () => {
     await Bun.sleep(250);
     held = watch(store, undefined, record, grace);
     expect(steps).toEqual([false, true]);
-    watch(store, undefined, record, grace);
-    expect(steps).toEqual([false, true]);
+    // The sweep that forces gives nothing back: what it forced may still live, with its memory.
     free(store, held);
+    expect(jobsOf(store).map((one) => one.id)).toEqual([id]);
+    // Nothing was forced in truth: a later sweep finds it, forces it again, and its place still waits.
+    held = watch(store, undefined, record, grace);
+    expect(steps).toEqual([false, true, true]);
+    free(store, held);
+    expect(jobsOf(store).map((one) => one.id)).toEqual([id]);
+  });
+
+  describe("asked to end by a sweep, with a child that outlives the TERM", () => {
+    /** Long enough for a sweep to look before it is over. */
+    const grace = { grace: 600, lastWait: 0 };
+    const STUBBORN = '$SIG{TERM} = "IGNORE";';
+    const SLOW = "$SIG{TERM} = sub { select(undef, undef, undef, 0.3); exit 0 };";
+    const OWN_SESSION = "POSIX::setsid();";
+    const leaders: Bun.Subprocess[] = [];
+    const children: ProcessIdentity[] = [];
+    afterEach(async () => {
+      for (const { pid } of children.splice(0).filter(isAlive)) process.kill(pid, "SIGKILL");
+      for (const leader of leaders.splice(0)) {
+        leader.kill("SIGKILL");
+        await leader.exited;
+      }
+    });
+    const isAlive = ({ pid, born }: ProcessIdentity) => identityOf(pid)?.born === born;
+
+    /** An abandoned job whose leader ends at a TERM and whose child does what `program` says. */
+    async function abandoned(program: string) {
+      const child = `use POSIX; $| = 1; ${program} print "$$\\n"; while (1) { select(undef, undef, undef, 0.05) }`;
+      const leader = Bun.spawn(["/bin/sh", "-c", `perl -e '${child}' & wait`], {
+        detached: true,
+        stdout: "pipe",
+      });
+      leaders.push(leader);
+      const said = await leader.stdout.getReader().read();
+      const identity = identityOf(Number(new TextDecoder().decode(said.value)));
+      if (!identity) throw new Error("the child ended before it was read");
+      children.push(identity);
+      return { id: withContainer(120_000, KILLED, leader.pid), leader, child: identity };
+    }
+    /** One sweep, as `menisk status` makes it: whether the job still has its place after it. */
+    const sweep = () => {
+      free(store, watch(store, undefined, undefined, grace));
+      return jobsOf(store).length === 1;
+    };
+    const stopOf = (id: number) => inAct(store, () => store.stops().get(id));
+
+    test.each([
+      ["in the session", STUBBORN],
+      ["in a session of its own", `${OWN_SESSION} ${STUBBORN}`],
+    ])(
+      "%s, that ignores it: its place is held, it is forced after the grace, then freed",
+      async (_, program) => {
+        const { leader, child } = await abandoned(program);
+        expect(sweep()).toBe(true);
+        await leader.exited;
+        // Its parent is gone: only the stop knows it.
+        expect([sweep(), isAlive(child)]).toEqual([true, true]);
+        await Bun.sleep(grace.grace);
+        expect(sweep()).toBe(true);
+        await until(() => !isAlive(child));
+        expect(sweep()).toBe(false);
+      },
+    );
+
+    test.each([
+      ["in the session", SLOW],
+      ["in a session of its own", `${OWN_SESSION} ${SLOW}`],
+    ])(
+      "%s, that is slow to end: its place is held until then, and nothing is forced",
+      async (_, program) => {
+        const { id, leader, child } = await abandoned(program);
+        expect(sweep()).toBe(true);
+        await leader.exited;
+        expect([sweep(), isAlive(child)]).toEqual([true, true]);
+        await until(() => !isAlive(child));
+        expect(stopOf(id)?.forced).toBeNull();
+        expect(sweep()).toBe(false);
+      },
+    );
+
+    test("is held against a reading made before the stop was written down", async () => {
+      const { id, leader, child } = await abandoned(`${OWN_SESSION} ${STUBBORN}`);
+      expect(sweep()).toBe(true);
+      await leader.exited;
+      // Another process listed the members after the TERM, and knew of no stop when it did.
+      free(store, new Map([[id, "empty" as const]]));
+      expect(jobsOf(store).map((one) => one.id)).toEqual([id]);
+      process.kill(child.pid, "SIGKILL");
+      await until(() => !isAlive(child));
+      free(store, new Map([[id, "empty" as const]]));
+      expect(jobsOf(store)).toEqual([]);
+    });
+  });
+
+  test("a pid that another process has since the last sweep is not signalled, and holds nothing", async () => {
+    const id = withContainer(120_000, KILLED, KILLED.pid);
+    const reused = { pid: command.pid, born: "before" };
+    inAct(store, () => store.claimStop(id, [reused], readingAgo(60_000), PATIENCE.grace));
+    free(store, watch(store, undefined, undefined, PATIENCE));
     expect(jobsOf(store)).toEqual([]);
+    expect(lives()).toBe(true);
   });
 
   test("is stopped by one sweeper only, whoever asks at the same time", async () => {
@@ -295,14 +394,17 @@ describe("a job with a container", () => {
       );
       const claims = await Promise.all(
         [a, b, a, b].map((one) =>
-          Promise.resolve().then(() => inAct(one, () => one.claimStop(id, readingAt(1000), 10))),
+          Promise.resolve().then(() =>
+            inAct(one, () => one.claimStop(id, [], readingAt(1000), 10)),
+          ),
         ),
       );
       expect(claims.filter((claim) => claim === "term")).toHaveLength(1);
       expect(claims.filter((claim) => claim === undefined)).toHaveLength(3);
-      expect(inAct(a, () => a.claimStop(id, readingAt(1005), 10))).toBeUndefined();
-      expect(inAct(b, () => b.claimStop(id, readingAt(1010), 10))).toBe("kill");
-      expect(inAct(a, () => a.claimStop(id, readingAt(5000), 10))).toBeUndefined();
+      expect(inAct(a, () => a.claimStop(id, [], readingAt(1005), 10))).toBeUndefined();
+      expect(inAct(b, () => b.claimStop(id, [], readingAt(1010), 10))).toBe("kill");
+      // A force is given again to what a later look finds: it ends what it finds once, however often it is given.
+      expect(inAct(a, () => a.claimStop(id, [], readingAt(5000), 10))).toBe("kill");
       a.close();
       b.close();
     } finally {

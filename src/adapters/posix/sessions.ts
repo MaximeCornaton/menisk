@@ -28,48 +28,36 @@ export interface Inside {
 /**
  * Every process of a job, its leader included: the processes of its session are its roots (see `heldBy`). The
  * number of a session that has ended is given again to another process, which never makes it a leader of this
- * one: a leader that started at another time says the session is gone. Throws `NoAnswer` when it cannot tell.
+ * one: a leader that started at another time says the session is gone. A stop gives its `roster`: what its earlier
+ * looks found and still lives are roots too. The groups are those of this look, never kept: a group number read
+ * earlier is not signalled. Throws `NoAnswer` when it cannot tell.
  */
-export function insideOf(reads: SessionReads, { id, born }: Container): Inside[] {
+export function insideOf(reads: SessionReads, { id, born }: Container, roster?: Roster): Inside[] {
   const leader = reads.startOf(id);
-  if (leader !== undefined && leader !== born) return [];
+  const isGone = leader !== undefined && leader !== born;
   const places = new Map<number, Place>();
   for (const pid of reads.pids()) {
     const place = reads.placeOf(pid);
     if (place) places.set(pid, place);
   }
-  const roots = [...places].filter(([, place]) => place.session === id).map(([pid]) => pid);
+  const roots = isGone
+    ? []
+    : [...places].filter(([, place]) => place.session === id).map(([pid]) => pid);
   const processes = [...places].map(([pid, place]) => ({ pid, parent: place.parent }));
-  return heldBy(processes, roots, reads.startOf).flatMap((pid) => {
+  const held = roster
+    ? roster.look(() => processes, roots, reads.startOf)
+    : heldBy(processes, roots, reads.startOf);
+  return held.flatMap((pid) => {
     const place = places.get(pid);
     return place ? [{ pid, group: place.group }] : [];
   });
 }
 
-/** The pids of its members, without its leader: the guard only watches. */
-export function membersOf(reads: SessionReads, container: Container): number[] {
-  return insideOf(reads, container)
+/** The pids of its members, without its leader: the guard only watches. A stop gives its `roster` (see `insideOf`). */
+export function membersOf(reads: SessionReads, container: Container, roster?: Roster): number[] {
+  return insideOf(reads, container, roster)
     .filter(({ pid }) => pid !== container.id)
     .map(({ pid }) => pid);
-}
-
-/**
- * What a job holds now and what an earlier look of the stop found (see `Roster`). Their group is read again at
- * each look, never kept: a group number read earlier is not signalled. Throws `NoAnswer` when it cannot tell.
- */
-export function lookAt(reads: SessionReads, container: Container, roster: Roster): Inside[] {
-  const found = insideOf(reads, container);
-  const groups = new Map(found.map(({ pid, group }) => [pid, group]));
-  const here: Inside[] = [];
-  for (const pid of roster.look(
-    found.map(({ pid }) => pid),
-    reads.startOf,
-  )) {
-    const group = groups.get(pid) ?? reads.placeOf(pid)?.group;
-    if (group === undefined) roster.forget(pid);
-    else here.push({ pid, group });
-  }
-  return here;
 }
 
 function distinct(inside: readonly Inside[]): number[] {
@@ -98,7 +86,7 @@ export function sessionSteps(
 ): Steps<Inside> {
   const look = () => {
     try {
-      return lookAt(reads, container, roster);
+      return insideOf(reads, container, roster);
     } catch (error) {
       if (!(error instanceof NoAnswer) || !unlisted) throw error;
       return unlisted(error);
@@ -135,6 +123,12 @@ export function signalGroups(send: Send, groups: readonly number[], name: NodeJS
 }
 
 /** Asks every group of a job to end now, or forces them: one step of the stop of a job that nobody watches. */
-export function endGroups(reads: SessionReads, container: Container, force: boolean): void {
-  signalGroups(signalTo, distinct(insideOf(reads, container)), force ? "SIGKILL" : "SIGTERM");
+export function endGroups(
+  reads: SessionReads,
+  container: Container,
+  force: boolean,
+  roster: Roster,
+): void {
+  const groups = distinct(insideOf(reads, container, roster));
+  signalGroups(signalTo, groups, force ? "SIGKILL" : "SIGTERM");
 }

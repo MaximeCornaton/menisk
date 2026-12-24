@@ -3,7 +3,6 @@ import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   insideOf,
   leaderOnly,
-  lookAt,
   type Place,
   type SessionReads,
   sessionSteps,
@@ -87,12 +86,12 @@ describe("what a job held, from one look to the next", () => {
     table.set(11, { place: { session: 10, group: 10, parent: 10 }, start: undefined });
     const roster = new Roster();
     expect(
-      lookAt(reads, LEADER, roster)
+      insideOf(reads, LEADER, roster)
         .map(({ pid }) => pid)
         .sort(),
     ).toEqual([10, 11]);
     table.set(11, { place: { session: 99, group: 99, parent: 1 }, start: undefined });
-    expect(lookAt(reads, LEADER, roster).map(({ pid }) => pid)).toEqual([10]);
+    expect(insideOf(reads, LEADER, roster).map(({ pid }) => pid)).toEqual([10]);
   });
 
   test("a member stays after its parent ended, while it is the process that was seen", () => {
@@ -102,17 +101,45 @@ describe("what a job held, from one look to the next", () => {
     put(12, 12, 12, 11, 120);
     const roster = new Roster();
     expect(
-      lookAt(reads, LEADER, roster)
+      insideOf(reads, LEADER, roster)
         .map(({ pid }) => pid)
         .sort(),
     ).toEqual([10, 11, 12]);
     table.delete(11);
     put(12, 12, 12, 1, 120);
     expect(
-      lookAt(reads, LEADER, roster)
+      insideOf(reads, LEADER, roster)
         .map(({ pid }) => pid)
         .sort(),
     ).toEqual([10, 12]);
+  });
+
+  test("what a member starts in a session of its own after the parent of that member ended is held", () => {
+    const { reads, put, table } = machine();
+    put(10, 10, 10, 1, 100);
+    put(11, 10, 10, 10, 110);
+    put(12, 12, 12, 11, 120);
+    const roster = new Roster();
+    insideOf(reads, LEADER, roster);
+    table.delete(11);
+    put(12, 12, 12, 1, 120);
+    put(13, 13, 13, 12, 130);
+    expect(insideOf(reads, LEADER, roster)).toEqual([
+      { pid: 10, group: 10 },
+      { pid: 12, group: 12 },
+      { pid: 13, group: 13 },
+    ]);
+  });
+
+  test("what a stop found is held once its session is gone and the number of it was given again", () => {
+    const { reads, put, table } = machine();
+    put(10, 10, 10, 1, 500);
+    put(11, 10, 10, 10, 510);
+    put(12, 12, 12, 1, 120);
+    const roster = new Roster([{ pid: 12, born: "b:120" }]);
+    expect(insideOf(reads, LEADER, roster)).toEqual([{ pid: 12, group: 12 }]);
+    table.delete(12);
+    expect(insideOf(reads, LEADER, roster)).toEqual([]);
   });
 
   test("a number that another process has now is forgotten", () => {
@@ -120,19 +147,19 @@ describe("what a job held, from one look to the next", () => {
     put(10, 10, 10, 1, 100);
     put(11, 10, 10, 10, 110);
     const roster = new Roster();
-    lookAt(reads, LEADER, roster);
+    insideOf(reads, LEADER, roster);
     put(11, 99, 99, 1, 500);
-    expect(lookAt(reads, LEADER, roster).map(({ pid }) => pid)).toEqual([10]);
+    expect(insideOf(reads, LEADER, roster).map(({ pid }) => pid)).toEqual([10]);
   });
 
   test("a member that appears after the first look is added", () => {
     const { reads, put } = machine();
     put(10, 10, 10, 1, 100);
     const roster = new Roster();
-    expect(lookAt(reads, LEADER, roster).map(({ pid }) => pid)).toEqual([10]);
+    expect(insideOf(reads, LEADER, roster).map(({ pid }) => pid)).toEqual([10]);
     put(13, 10, 10, 10, 130);
     expect(
-      lookAt(reads, LEADER, roster)
+      insideOf(reads, LEADER, roster)
         .map(({ pid }) => pid)
         .sort(),
     ).toEqual([10, 13]);
@@ -144,7 +171,7 @@ describe("what a job held, from one look to the next", () => {
     put(11, 10, 11, 10, 110);
     const roster = new Roster();
     const groups = () =>
-      lookAt(reads, LEADER, roster)
+      insideOf(reads, LEADER, roster)
         .map(({ group }) => group)
         .sort();
     expect(groups()).toEqual([10, 11]);

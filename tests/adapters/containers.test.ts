@@ -11,6 +11,7 @@ import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
 import { present } from "../../src/domain/present.ts";
 import { MAIN } from "../cli/machine.ts";
+import { lateStarter } from "../late-starter.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -126,6 +127,18 @@ describe("a container", () => {
     expect(members(one)).toContain(pid);
     await one.stop(500, () => {});
     await until(() => alive([pid]).length === 0);
+  });
+
+  test("forces what a member starts in a session of its own during the stop, its own parent long ended", async () => {
+    const out = file("late");
+    const one = await run(`${lateStarter(out)} & wait`);
+    const [starter = 0] = await until(pidsIn(out));
+    expect(members(one)).toContain(starter);
+    await one.stop(1_500, () => {});
+    const [, late = 0] = await until(pidsIn(out, 2));
+    bystanders.push(starter, late);
+    // The stop is over once what it forced is gone: nothing is waited for here.
+    expect(alive([starter, late])).toEqual([]);
   });
 
   test("tells the wrapper, and writes nothing itself, when the command cannot be started", async () => {

@@ -16,7 +16,7 @@ import { system } from "../../src/adapters/system.ts";
 import type { Container } from "../../src/domain/container.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { parseJson } from "../../src/domain/json.ts";
-import type { ProcessIdentity } from "../../src/domain/processes.ts";
+import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
 import type { System } from "../../src/domain/system.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
@@ -556,13 +556,19 @@ export function sessionOf({ pid, born }: ProcessIdentity): Container {
   return { kind: "session", id: pid, born };
 }
 
+/** The force of the session of a root: the roster of a stop holds what it found, as in the program. */
+export interface Force {
+  root: ProcessIdentity;
+  roster: Roster;
+}
+
 /**
- * What is left of the session of a root: the root while it is the process it was, and the members of its session.
+ * What is left of a session that is forced: the root while it is the process it was, and the members of its session.
  * The root stands as the wrapper the port asks for (see `Containers.members`): a session of the machine has no other
  * process that watches it.
  */
-function leftOf(root: ProcessIdentity): number[] {
-  return [...rootOf(root), ...membersOf(sessionOf(root), root)];
+function leftOf({ root, roster }: Force): number[] {
+  return [...rootOf(root), ...membersOf(sessionOf(root), root, roster)];
 }
 
 /**
@@ -574,21 +580,18 @@ function leftOf(root: ProcessIdentity): number[] {
 export async function forceSessions(
   roots: readonly ProcessIdentity[],
 ): Promise<{ forced: number[]; survivors: number[] }> {
-  const held = roots.flatMap(leftOf).flatMap((pid) => identityOf(pid) ?? []);
-  for (const root of roots) stopMembers(sessionOf(root), root, true);
-  return { forced: held.map(({ pid }) => pid), survivors: await leftAfter(roots, held) };
+  const forces = roots.map((root) => ({ root, roster: new Roster() }));
+  const forced = forces.flatMap(leftOf);
+  for (const { root, roster } of forces) stopMembers(sessionOf(root), root, true, roster);
+  return { forced, survivors: await leftAfter(forces) };
 }
 
 /**
- * What is left of these sessions, and of what they held, once all of it has ended or the bound has passed: a SIGKILL
- * ends a process a moment after it is sent, not when `kill` returns. What was held is followed by name: a process in
- * a session of its own is a member only while its parent lives, so with the parent gone the session no longer tells it.
+ * What is left of these sessions once all they held has ended or the bound has passed: a SIGKILL ends a process a
+ * moment after it is sent, not when `kill` returns.
  */
-export async function leftAfter(
-  roots: readonly ProcessIdentity[],
-  held: readonly ProcessIdentity[],
-): Promise<number[]> {
-  const left = () => [...new Set([...roots.flatMap(leftOf), ...held.flatMap(rootOf)])];
+export async function leftAfter(forces: readonly Force[]): Promise<number[]> {
+  const left = () => forces.flatMap(leftOf);
   await within(() => left().length === 0, STOP_BOUND);
   return left();
 }
