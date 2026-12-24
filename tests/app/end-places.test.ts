@@ -21,7 +21,8 @@ import { endRun } from "../../src/app/run-job.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { PATIENCE, placesEnded, type StopStep } from "../../src/domain/end-of-place.ts";
 import { type ProcessIdentity, Roster, textOf } from "../../src/domain/processes.ts";
-import { MINUTE } from "../../src/domain/rule.ts";
+import { MINUTE } from "../../src/domain/units.ts";
+import { type ReadyScript, readyScript } from "../ready-script.ts";
 import {
   forceOnce,
   inAct,
@@ -925,9 +926,9 @@ test("two sweeps of one command left behind give one TERM", () => {
 describe("a guard that has stopped, as by SIGSTOP", () => {
   const container = { kind: "session" as const, id: 0, born: "" };
 
-  /** A guard that runs `program` and is stopped, and a job it holds, `ageMs` into its limit of one minute. */
-  async function stoppedGuard(program: string, ageMs: number) {
-    const guard = Bun.spawn(["/bin/sh", "-c", `echo ready; ${program}`], {
+  /** A guard that is stopped once it has set up, and a job it holds, `ageMs` into its limit of one minute. */
+  async function stoppedGuard({ setUp, goesOn }: Omit<ReadyScript, "say">, ageMs: number) {
+    const guard = Bun.spawn(["/bin/sh", "-c", readyScript({ setUp, say: "echo ready", goesOn })], {
       detached: true,
       stdout: "pipe",
     });
@@ -948,8 +949,12 @@ describe("a guard that has stopped, as by SIGSTOP", () => {
     return { guard, identity, id };
   }
 
+  /** A guard with no trap and nothing beside it. */
+  const SLEEPS = { setUp: "", goesOn: "exec sleep 60" };
+  const IGNORES_TERM = "trap '' TERM";
+
   test("keeps neither its place nor its command once a stop was asked a grace and a last wait ago", async () => {
-    const one = await stoppedGuard("exec sleep 60", 1_000);
+    const one = await stoppedGuard(SLEEPS, 1_000);
     inAct(store, () =>
       store.keepStop(KILLED, { asked: readingAgo(60_000), killDue: null, found: [] }),
     );
@@ -961,8 +966,8 @@ describe("a guard that has stopped, as by SIGSTOP", () => {
   // Its command ignores TERM, so that only the KILL of a later step ends it: Linux keeps a TERM pending for a stopped
   // process, and macOS ends one with it.
   test.each([
-    ["with a child of its own", "trap '' TERM; sleep 60"],
-    ["alone in its session", "trap '' TERM; exec sleep 60"],
+    ["with a child of its own", { setUp: `${IGNORES_TERM}; sleep 60 &`, goesOn: "wait" }],
+    ["alone in its session", { setUp: IGNORES_TERM, goesOn: "exec sleep 60" }],
   ])(
     "%s, with no stop asked, is asked once late on its limit, then forced, and its place freed",
     async (_, program) => {
@@ -978,7 +983,7 @@ describe("a guard that has stopped, as by SIGSTOP", () => {
   );
 
   test("is not touched while it is not overdue", async () => {
-    await stoppedGuard("exec sleep 60", 95_000);
+    await stoppedGuard(SLEEPS, 95_000);
     const given: StopStep[] = [];
     free(store, watch(store, { step: noting(given) }));
     expect([given, jobsOf(store).length]).toEqual([[], 1]);

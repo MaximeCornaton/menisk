@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { SessionView } from "../../src/app/session-view.ts";
 import { summaryLine, threadsDoc } from "../../src/cli/status-threads.ts";
 import type { Refused } from "../../src/domain/queue.ts";
-import { MINUTE } from "../../src/domain/rule.ts";
+import { MINUTE } from "../../src/domain/units.ts";
 import { at, spanOf } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { screen } from "./fixtures.ts";

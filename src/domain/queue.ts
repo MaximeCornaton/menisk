@@ -1,5 +1,5 @@
 import type { Capacity } from "./machine.ts";
-import { MINUTE } from "./rule.ts";
+import { MINUTE } from "./units.ts";
 
 /** The variable that names its job to whatever the job starts: the row, a bare number as 0.9.0 reads it. */
 export const JOB_VARIABLE = "MENISK_JOB";

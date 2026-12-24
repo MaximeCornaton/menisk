@@ -32,7 +32,7 @@ Four things, and nothing else:
 
 - **One program:** `~/.local/bin/menisk`, a single file.
 - **One line per coding agent:** a hook that runs before each shell command. It is added to the settings the agent already has, after a copy of the file when there is one.
-- **One data folder:** `~/.menisk/` holds the queue, the history, an index of your token usage, your rules, `digest.key`, the key that hides secrets (see below), and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used.
+- **One data folder:** `~/.menisk/` holds the queue, the history, an index of your token usage, your rules, `digest.key`, the key that hides secrets (see below), and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used, and is yours alone: Menisk takes back the access of other users when the folder has any, one you made by hand included; an access list (ACL) you added on macOS stays. A `~/.menisk` that is a link leads to a folder you chose, whose mode Menisk leaves as it is.
 - **Nothing in your repositories.**
 
 There is no daemon. The only network calls are the download of the install and the two of [Updating](#updating-and-removing). Git is used only when it is there.
@@ -199,6 +199,8 @@ For a program, `status` through a pipe is plain text:
     state	time	memory	project	session	command
     running	4m42s	3.7GB	~/DEV/api	4001	pnpm type-check
     waiting#1	30m08s	~7.0GB	~/DEV/web	4002	pnpm build
+
+A command wider than 200 cells (a wide letter or an emoji takes two) is cut in its middle there, so that its start and its end still tell which it is. Only `status --json` gives it back whole: `explain` prints the command it is given, and `history` lists none.
 
 In that text, a lane says what its running jobs have reserved, the figure that decides who starts, beside what they use now. A command stays in what is reserved until its place is freed, while it is being stopped too. A command that runs beside the queue is not counted as running, nor in what is reserved. Each line is a command with the project it runs in and the session that asked for it, by its pid.
 

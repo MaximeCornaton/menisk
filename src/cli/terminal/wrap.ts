@@ -1,4 +1,4 @@
-/** Text that has to fit the window of a person: a word or a value cut, prose wrapped on its spaces. */
+/** Text that has to fit a width: a word or a value cut, and, for the window of a person, prose wrapped. */
 import type { Inline, Value } from "./blocks.ts";
 import { type Painter, type Pen, plain } from "./pen.ts";
 import { cells, head, tail } from "./width.ts";
@@ -7,16 +7,21 @@ import { cells, head, tail } from "./width.ts";
 export const WORD_MIN = 8;
 /** How much of a cut line is kept at its end: the end of a command tells which it is. */
 const TAIL = 0.45;
+/** The code units of the widest grapheme a cut keeps whole: a family of emoji with its skin tones takes 25. */
+export const CLUSTER_MAX = 32;
 
 /** A command or a path is cut in its middle, anything else at its end. */
 export const middled = (value: Value) => value.t === "command" || value.t === "path";
 
-export function cut(shown: string, room: number, middle: boolean, pen: Pen): string {
-  if (cells(shown) <= room) return shown;
-  const kept = Math.max(0, room - pen.dots.length);
-  if (!middle) return head(shown, kept) + pen.dots;
+export function cut(shown: string, room: number, middle: boolean, dots: string): string {
+  // No more than this of either end is ever segmented, however long the text: more does not hold in the room.
+  const reach = (room + 1) * CLUSTER_MAX;
+  if (shown.length <= reach && cells(shown) <= room) return shown;
+  const kept = Math.max(0, room - dots.length);
+  const start = shown.slice(0, reach);
+  if (!middle) return head(start, kept) + dots;
   const end = Math.floor(kept * TAIL);
-  return head(shown, kept - end) + pen.dots + tail(shown, end);
+  return head(start, kept - end) + dots + tail(shown.slice(-reach), end);
 }
 
 /** A word of prose, or a whole value: `shown` is the look of a value, none for prose. */
@@ -53,7 +58,7 @@ export function wrap(
       const original = parts.find(
         (part): part is Value => typeof part !== "string" && pen.written(part) === word.text,
       );
-      const kept = cut(word.text.trimEnd(), whole, original ? middled(original) : false, pen);
+      const kept = cut(word.text.trimEnd(), whole, original ? middled(original) : false, pen.dots);
       word.shown = original ? pen.piece({ t: "text", v: kept }, tone) : undefined;
       word.text = kept;
     }

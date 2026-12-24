@@ -35,7 +35,7 @@ export function identityIn(text: string): ProcessIdentity | undefined {
 }
 
 /** The moment a process started, from what the system says: the ticks or microseconds after the last colon. */
-function startedAt(start: string | undefined): number | undefined {
+export function startedAt(start: string | undefined): number | undefined {
   const moment = start?.split(":").at(-1);
   return moment === undefined ? undefined : Number(moment);
 }

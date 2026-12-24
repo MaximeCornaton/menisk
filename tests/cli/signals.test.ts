@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { constants } from "node:os";
 import { exitCodeOf } from "../../src/domain/signals.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, sh, TestMachine } from "./machine.ts";
 
 // What a caller sees of a command is the same in a container as without one: by status, and by signal.
 
@@ -39,7 +39,7 @@ async function direct(script: string): Promise<number> {
 for (const name of SIGNALS) {
   test(`the command that ends by SIG${name} ends the same with and without a container`, async () => {
     const script = `kill -s ${name} $$`;
-    const { code } = await machine.result(machine.menisk("run", "--", "/bin/sh", "-c", script));
+    const { code } = await machine.result(machine.menisk("run", ...sh(script)));
     expect(code).toBe(await direct(script));
     expect(code).toBe(128 + constants.signals[`SIG${name}`]);
   });
@@ -47,9 +47,7 @@ for (const name of SIGNALS) {
 
 for (const status of [0, 1, 7]) {
   test(`the command that exits with ${status} gives ${status}`, async () => {
-    const { code } = await machine.result(
-      machine.menisk("run", "--", "/bin/sh", "-c", `exit ${status}`),
-    );
+    const { code } = await machine.result(machine.menisk("run", ...sh(`exit ${status}`)));
     expect(code).toBe(status);
   });
 }

@@ -1,6 +1,6 @@
 import { lasted, type Stamp } from "./awake.ts";
 import { HEAD_PATIENCE, type Lane } from "./queue.ts";
-import { MINUTE } from "./rule.ts";
+import { MINUTE } from "./units.ts";
 
 /** What is refused: a command, for one session in one lane, whichever job of it waits. */
 export interface RefusalKey {

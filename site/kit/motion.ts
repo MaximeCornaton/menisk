@@ -26,8 +26,6 @@ export type Distance = (typeof DISTANCES)[number];
 export const REEL = "--reel";
 export const PLACE = "--place";
 
-export const MS_PER_SECOND = 1000;
-
 const theme = (token: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(token).trim();
 
@@ -67,6 +65,8 @@ export function onLessMotionChange(changed: () => void, life: AbortSignal): void
 
 /** A time of the theme in milliseconds. */
 export function timeOf(token: Time): number {
+  // The kit reaches nothing outside its folder, so it cannot take the second of the program.
+  const MS_PER_SECOND = 1_000;
   const value = theme(token);
   const amount = Number.parseFloat(value);
   return value.endsWith("ms") ? amount : amount * MS_PER_SECOND;

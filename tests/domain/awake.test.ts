@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { duration, elapsed, elapsedHere, lasted, spanBetween } from "../../src/domain/awake.ts";
+import { HOUR } from "../../src/domain/units.ts";
 
-const HOUR = 3_600_000;
 /** Far apart on purpose: a number read from the wrong clock is off by years. */
 const FROM = { wall: 1_800_000_000_000, awake: 100_000_000, local: 5_000 };
 

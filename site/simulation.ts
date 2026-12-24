@@ -1,7 +1,8 @@
 import { type Capacity, capacityOf, type Hardware } from "../src/domain/machine.ts";
 import { serve } from "../src/domain/queue.ts";
+import { SECOND } from "../src/domain/units.ts";
 import { type Command, MEMORY } from "./draw/cube.ts";
-import { MS_PER_SECOND } from "./kit/motion.ts";
+
 import { type Job, jobOf } from "./queue.ts";
 
 /** Seconds a command takes, once it has started. */
@@ -36,7 +37,7 @@ export interface Simulation {
 
 /** Lets a frame of `elapsed` milliseconds pass for the agents, who live `speed` times faster than the reader. */
 export const advanceByFrame = (simulation: Simulation, elapsed: number, speed: number): void =>
-  simulation.advance((elapsed / MS_PER_SECOND) * speed);
+  simulation.advance((elapsed / SECOND) * speed);
 
 /**
  * Agents on one machine, with the queue itself between them: only the commands are made up. `pause`
@@ -63,7 +64,7 @@ export function simulate(hardware: Hardware, work = AGENTS, pause = 9): Simulati
       agent.since++;
       if (agent.state === "waiting") {
         agent.waited++;
-        if (agent.job.refusedFor !== null) agent.job.refusedFor += MS_PER_SECOND;
+        if (agent.job.refusedFor !== null) agent.job.refusedFor += SECOND;
       } else if (agent.state === "running" && agent.since > LASTS[agent.job.command]) {
         Object.assign(agent, { state: "thinking", since: 0 });
       } else if (agent.state === "thinking" && agent.since >= pause) {

@@ -9,7 +9,15 @@ import { lineOf } from "../../src/app/line-of.ts";
 import { addHook } from "../../src/domain/hook-file.ts";
 import { isList, isObject, parseJson } from "../../src/domain/json.ts";
 import { present } from "../../src/domain/present.ts";
-import { at, FAKE_DIGEST, inAct, jsonAt, simulatedProcess, stringAt } from "../support.ts";
+import {
+  at,
+  bashCall,
+  FAKE_DIGEST,
+  inAct,
+  jsonAt,
+  simulatedProcess,
+  stringAt,
+} from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 import { reasonLines } from "./reason-lines.ts";
 
@@ -45,8 +53,7 @@ const withMenisk = () => {
 };
 const hook = (input: string, env: Record<string, string> = {}) =>
   machine.result(machine.start([MAIN, "hook"], { input, env: { PATH: withMenisk(), ...env } }));
-const call = (command: string) =>
-  JSON.stringify({ cwd: machine.repository, tool_name: "Bash", tool_input: { command } });
+const call = (command: string) => bashCall(machine.repository, command);
 const PASSED = { output: "", errors: "", code: 0 };
 const refusal = (...lines: string[]) => reasonLines(...lines).join("\n");
 

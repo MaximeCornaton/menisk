@@ -9,11 +9,12 @@ import { AGENTS } from "../src/adapters/agents/index.ts";
 import { FIELDS } from "../src/adapters/rules-file.ts";
 import { splitCommand } from "../src/cli/arguments.ts";
 import { HELP_GROUPS, help } from "../src/cli/help.ts";
+import { COMMAND_MAX } from "../src/cli/terminal/pipe.ts";
 import { EXIT_CODES } from "../src/domain/exit-codes.ts";
 import { parseJson } from "../src/domain/json.ts";
 import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
 import { LANES, POLL, POLL_PER_PLACE, pauseBeforeAsk } from "../src/domain/queue.ts";
-import { MINUTE, SECOND } from "../src/domain/rule.ts";
+import { MINUTE, SECOND } from "../src/domain/units.ts";
 import { CLEAR_FORMS } from "./secret-forms.ts";
 import { atTerminal, piped } from "./terminal.ts";
 
@@ -228,6 +229,10 @@ describe("docs", () => {
     for (const form of forms) expect(quoted(form), `no example in: ${form}`).not.toEqual([]);
     const examples = CLEAR_FORMS.flatMap(({ docs }) => docs);
     expect([...new Set(forms.flatMap(quoted))].sort()).toEqual([...new Set(examples)].sort());
+  });
+
+  test("docs/usage.md gives the length a pipe cuts a command to", () => {
+    expect(read("docs/usage.md")).toContain(`wider than ${COMMAND_MAX} cells`);
   });
 
   test("the anchors are unique and the text has no long dash", () => {

@@ -1,9 +1,9 @@
+import { NANOSECONDS_PER_MILLISECOND } from "../../domain/units.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { libSystem } from "./libsystem.ts";
 
 /** `CLOCK_UPTIME_RAW` of <time.h>: the nanoseconds the machine has run since it started, which stop while it sleeps. */
 const CLOCK_UPTIME_RAW = 8;
-const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 
 /** The awake clock of macOS, in whole milliseconds. */
 export function awakeMilliseconds(): number {

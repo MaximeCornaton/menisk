@@ -1,4 +1,4 @@
-import { DAY } from "./day.ts";
+import { DAY } from "./units.ts";
 
 /** Menisk asks which version is the latest once a day at most: it is a courtesy, never a cost. */
 export const CHECK_EVERY = DAY;

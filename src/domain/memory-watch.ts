@@ -1,8 +1,8 @@
 import type { Reading } from "./awake.ts";
 import type { Runaway } from "./end.ts";
 import type { Pressure } from "./queue.ts";
-import { MINUTE } from "./rule.ts";
 import { streak } from "./streak.ts";
+import { MINUTE } from "./units.ts";
 
 /**
  * The share of the memory at which the machine kills (the ceiling) above which a command that keeps growing under pressure is a runaway. It is a

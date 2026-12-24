@@ -1,8 +1,9 @@
+import { SECOND } from "../../src/domain/units.ts";
+
 import { COMMANDS, type Command, drawCube } from "../draw/cube.ts";
 import type { Part } from "../kit/arrival.ts";
 import { seen, whileSeen } from "../kit/dom.ts";
 import { wait } from "../kit/lifetime.ts";
-import { MS_PER_SECOND } from "../kit/motion.ts";
 import { draw, ink, set } from "../kit/svg.ts";
 import { BIG, cubesIn, type Group, MEMORY_MEASURED, SMALL } from "../measured.ts";
 
@@ -39,7 +40,7 @@ const NEEDLE_GAIN = 7;
  * when it comes to rest is known in advance.
  */
 const BEAM_STEPS_A_SECOND = 60;
-const BEAM_STEP = MS_PER_SECOND / BEAM_STEPS_A_SECOND;
+const BEAM_STEP = SECOND / BEAM_STEPS_A_SECOND;
 const BEAM_PULL = 0.02;
 const BEAM_KEEPS = 0.9;
 /** The beam is still within this many degrees of where it goes, moving less than this many degrees a step. */

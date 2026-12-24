@@ -44,6 +44,8 @@ import { writtenLines } from "../written.ts";
 import { CLOCK_RUNS_ONCE } from "./held-clock-mark.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
+/** The end of a command that stays until its test says, by `TestMachine.endJob`. */
+export const UNTIL_ENDED = `until [ -e "$LOG.end" ]; do sleep 0.05; done`;
 /** Milliseconds after a job is ready for its memory to have been looked at several times. */
 export const MEASURED = 4 * SAMPLE;
 const HELD_CLOCK = join(import.meta.dir, "held-clock.ts");
@@ -207,6 +209,12 @@ const REAL_PORTS: Ports = {
   removeHome: (home) => rmSync(home, { recursive: true, force: true }),
 };
 
+/** The arguments of `menisk run` for a shell script, whose `$@` are `args`. */
+export const sh = (script: string, ...args: string[]) => {
+  const named = args.length ? ["sh", ...args] : [];
+  return ["--", "/bin/sh", "-c", script, ...named];
+};
+
 /**
  * A temporary home with its own queue and rules, and a repository to work in. It owns what it starts: every
  * process it starts, and everything those start, works in the repository, so that the home tells what is left of
@@ -301,6 +309,11 @@ export class TestMachine {
       { env: { [CLOCK_RUNS_ONCE]: file } },
     );
     return { wrapper, endLimit: () => writeFileSync(file, "") };
+  }
+
+  /** Ends what runs `UNTIL_ENDED`. */
+  endJob(): void {
+    writeFileSync(`${this.log}.end`, "");
   }
 
   /** As `menisk`, run from another folder. */
@@ -495,6 +508,11 @@ export class TestMachine {
       child.exited,
     ]);
     return { output, errors, code };
+  }
+
+  /** `menisk run` to its end. */
+  run(...args: string[]) {
+    return this.result(this.menisk("run", ...args));
   }
 
   async status(): Promise<StatusRead> {

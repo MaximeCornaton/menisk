@@ -15,7 +15,7 @@ import {
   serve,
 } from "../../src/domain/queue.ts";
 import { type HeldRefusal, refusalChanges, refusalId } from "../../src/domain/refusal.ts";
-import { MINUTE } from "../../src/domain/rule.ts";
+import { MINUTE } from "../../src/domain/units.ts";
 import { at } from "../support.ts";
 
 // Jobs of released versions of menisk and of this one wait on one queue.db. Each process starts its own job only, and

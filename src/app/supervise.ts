@@ -4,8 +4,8 @@ import type { Running } from "../domain/container.ts";
 import type { End } from "../domain/end.ts";
 import { forwardedBefore, PATIENCE } from "../domain/end-of-place.ts";
 import type { MemoryWatch, Strain } from "../domain/memory-watch.ts";
-import { MINUTE } from "../domain/rule.ts";
 import type { StopRecord, StopState } from "../domain/stop-record.ts";
+import { MINUTE } from "../domain/units.ts";
 
 /** Milliseconds between two looks at the memory of a command. */
 export const SAMPLE = 250;

@@ -28,7 +28,7 @@ import {
   POLL_PER_PLACE,
   type Pressure,
 } from "../../src/domain/queue.ts";
-import { MINUTE } from "../../src/domain/rule.ts";
+import { MINUTE } from "../../src/domain/units.ts";
 import {
   awakeOf,
   boundedStop,

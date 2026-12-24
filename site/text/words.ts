@@ -1,4 +1,5 @@
-import { SECOND } from "../../src/domain/rule.ts";
+import { SECOND } from "../../src/domain/units.ts";
+
 import { en } from "./en.ts";
 import { fr } from "./fr.ts";
 import { countIn, figureIn } from "./numbers.ts";
@@ -36,7 +37,6 @@ export const FRACTIONS = [
   { name: "twoThirds", part: 2 / 3 },
   { name: "threeQuarters", part: 3 / 4 },
 ] as const;
-export type Fraction = (typeof FRACTIONS)[number]["name"];
 /** A share is said as the nearest simple fraction when it is within this of it, else as a percentage. */
 export const FRACTION_TOLERANCE = 0.02;
 /** The agents Menisk serves, by the names their makers give them: the same in every language. */

@@ -1,6 +1,9 @@
 import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { startedAt } from "../../domain/processes.ts";
 import type { System } from "../../domain/system.ts";
+import { BYTES_PER_GB } from "../../domain/units.ts";
+import { isFileSystemError } from "../file-system-error.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
 import type { Place } from "../posix/sessions.ts";
@@ -23,10 +26,13 @@ import {
 } from "./parse.ts";
 import { placeBeside } from "./place-beside.ts";
 
-const BYTES_PER_GB = 1024 ** 3;
 const CGROUP = "/sys/fs/cgroup";
 const CPUS = "/sys/devices/system/cpu";
 const NO_LIMIT = Number.POSITIVE_INFINITY;
+/** The codes of a file of /proc whose process has ended. */
+const ENDED: readonly string[] = ["ENOENT", "ESRCH"];
+/** The first process of the machine, or of the container. */
+const FIRST_PID = 1;
 
 /** Linux as seen from `root`: the real one is "", a test makes its own. */
 export function linuxAt(root: string, user: number | undefined = process.getuid?.()): System {
@@ -98,11 +104,23 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     // The ticks count from the boot: the same pid and ticks after a reboot is another process.
     return stat && `${bootId()}:${stat.start}`;
   };
+  /**
+   * A container that restarts keeps the boot id of its host and starts its pids again: nothing of this boot is older
+   * than the first process. Where that one is hidden (`hidepid`), the boot id alone tells.
+   */
+  const ofThisBoot = (born: string) => {
+    const first = Number(alive(FIRST_PID)?.start ?? 0);
+    return born.startsWith(`${bootId()}:`) && Number(startedAt(born)) >= first;
+  };
   const memoryOf = (pid: number) => {
     const rollup = parseRollup(read(`/proc/${pid}/smaps_rollup`) ?? "");
     // Not readable (another user, an old kernel, a sandbox): the resident size and the swap, which
-    // count a shared page once for each process that maps it.
-    return rollup ?? parseStatus(read(`/proc/${pid}/status`) ?? "");
+    // count a shared page once for each process that maps it. These are asked for: a process that
+    // lives and is not told never counts 0.
+    return (
+      rollup ??
+      parseStatus(readTold(path(`/proc/${pid}/status`), `the memory of process ${pid}`) ?? "")
+    );
   };
   const ownedByAnother = (pid: number) => {
     try {
@@ -113,17 +131,17 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
   };
   /** Not the same as ended: a file that exists and cannot be read is a process that is not told. */
   const placeOf = (pid: number): Place | undefined => {
-    let text: string;
+    let text: string | undefined;
     try {
-      text = readFileSync(path(`/proc/${pid}/stat`), "utf8");
+      text = readTold(path(`/proc/${pid}/stat`), `the session of process ${pid}`);
     } catch (error) {
-      const code = error instanceof Error && "code" in error ? error.code : undefined;
-      if (code === "ENOENT" || code === "ESRCH") return undefined;
       // A /proc that hides what belongs to others (hidepid) lists their processes and refuses their files:
       // a process of another user is never one of ours, which started them all.
-      if (code === "EACCES" && ownedByAnother(pid)) return undefined;
-      throw new NoAnswer(`Linux does not tell the session of process ${pid} (${code})`);
+      if (error instanceof NoAnswer && refused(error.cause) && ownedByAnother(pid))
+        return undefined;
+      throw error;
     }
+    if (text === undefined) return undefined;
     const stat = parseStat(text);
     if (!stat) throw new NoAnswer(`Linux does not tell the session of process ${pid}`);
     return hasEnded(stat)
@@ -135,7 +153,7 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     pids,
     parentOf: (pid) => alive(pid)?.parent,
     startOf,
-    containers: posixContainers({ pids, startOf, memoryOf, placeOf }),
+    containers: posixContainers({ pids, startOf, memoryOf, placeOf, ofThisBoot }),
     placeBeside,
     pathOf(pid) {
       try {
@@ -187,12 +205,29 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
 
 export const linux = linuxAt("");
 
-/** Undefined when the file is not there, as for a process that has ended. */
-function readText(file: string): string | undefined {
+/**
+ * A file of /proc that is asked for: undefined when its process has ended, `NoAnswer` when it is there and
+ * cannot be read. `what` names the fact in the message.
+ */
+function readTold(file: string, what: string): string | undefined {
   try {
     return readFileSync(file, "utf8");
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (!isFileSystemError(error)) throw error;
+    if (ENDED.includes(error.code)) return undefined;
+    throw new NoAnswer(`Linux does not tell ${what} (${error.code})`, { cause: error });
+  }
+}
+
+const refused = (error: unknown) => isFileSystemError(error) && error.code === "EACCES";
+
+/** A file that the reader can do without: undefined whenever it cannot be read. */
+function readText(file: string): string | undefined {
+  try {
+    return readTold(file, file);
+  } catch (error) {
+    if (error instanceof NoAnswer) return undefined;
+    throw error;
   }
 }
 

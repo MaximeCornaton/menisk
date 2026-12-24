@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { startInSession } from "../../src/adapters/posix/start.ts";
-import { startTimes } from "../../src/adapters/processes.ts";
+
 import { FORCE_LANDS_WITHIN, LOOK_EVERY } from "../../src/adapters/stop.ts";
 import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
@@ -13,6 +13,8 @@ import { present } from "../../src/domain/present.ts";
 import { NO_RECORD } from "../../src/domain/stop-record.ts";
 import { MAIN } from "../cli/machine.ts";
 import { lateStarter } from "../late-starter.ts";
+import { readyScript } from "../ready-script.ts";
+import { alive } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -47,7 +49,6 @@ async function run(script: string): Promise<Contained> {
   one.release();
   return one;
 }
-const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid));
 /** The pids a command wrote in a file, once there are `count` of them. */
 const pidsIn =
   (file: string, count = 1) =>
@@ -172,6 +173,26 @@ describe("a container", () => {
     bystanders.push(bystander.pid);
     const stale = { kind: "session" as const, id: bystander.pid, born: "another time" };
     expect(containers.members(stale, { pid: 1, born: "x" })).toEqual([]);
+  });
+
+  // A session whose leader has ended: what is left of a job, or a stranger's once the machine has started again.
+  test("is not recognised from a row born before this boot, when only members are left", async () => {
+    const leader = Bun.spawn(["/bin/sh", "-c", "sleep 60 & echo $!; read _"], {
+      detached: true,
+      stdin: "pipe",
+      stdout: "pipe",
+    });
+    const born = system.startOf(leader.pid) ?? "";
+    const reader = leader.stdout.getReader();
+    const member = Number(new TextDecoder().decode((await reader.read()).value));
+    bystanders.push(member);
+    await leader.stdin.end();
+    await leader.exited;
+    const membersBorn = (moment: string) =>
+      containers.members({ kind: "session", id: leader.pid, born: moment }, { pid: 1, born: "x" });
+    expect(membersBorn(born)).toEqual([member]);
+    // The first microsecond of the epoch on macOS, and no boot id of Linux.
+    expect(membersBorn("1")).toEqual([]);
   });
 
   test("tells its status once its guard reports it, and says nothing for a guard killed alone", async () => {
@@ -352,6 +373,7 @@ describe("a container whose processes cannot be listed", () => {
         },
         startOf: system.startOf,
         memoryOf: system.memoryOf,
+        ofThisBoot: () => true,
         placeOf: (pid) =>
           pid === leader ? { session: leader, group: leader, parent: 1 } : undefined,
       },
@@ -366,11 +388,16 @@ describe("a container whose processes cannot be listed", () => {
 
   test("ends the group of its command and says so once", async () => {
     const out = file("unlistable-group");
-    const one = await unlistable(`echo $$ >> ${out}; sleep 60 & wait`, 1);
-    const [pid = 0] = await until(pidsIn(out));
+    const script = readyScript({
+      setUp: "sleep 60 &",
+      say: `echo $$ >> ${out}; echo $! >> ${out}`,
+      goesOn: "wait",
+    });
+    const one = await unlistable(script, 1);
+    const pids = await until(pidsIn(out, 2));
     const said: string[] = [];
     await one.stop(300, (text) => said.push(text), NO_RECORD);
-    await until(() => alive([pid]).length === 0);
+    await until(() => alive(pids).length === 0);
     expect(said).toHaveLength(1);
     expect(said[0]).toContain("cannot be listed");
   });

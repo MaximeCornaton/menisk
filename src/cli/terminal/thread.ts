@@ -51,11 +51,11 @@ export function threadDrawer(doc: Doc, pen: Pen): (thread: Thread) => string[] {
     // Too long: the facts keep their room as far as the name can still be read, else the whole line is cut.
     const nameRoom = left - cells(facts);
     if (facts && nameRoom >= TEXT_COMFORT)
-      return sign + nameTone(cut(step.name, nameRoom, false, pen)) + pen.dim(facts);
-    return sign + nameTone(cut(step.name + facts, left, false, pen));
+      return sign + nameTone(cut(step.name, nameRoom, false, pen.dots)) + pen.dim(facts);
+    return sign + nameTone(cut(step.name + facts, left, false, pen.dots));
   };
   const titleOf = (one: Thread, room: number) => {
-    const shown = cut(pen.written(one.title), room, false, pen);
+    const shown = cut(pen.written(one.title), room, false, pen.dots);
     return unnamed(one.title) ? pen.dim(shown) : pen.bold(shown);
   };
 

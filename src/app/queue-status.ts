@@ -23,7 +23,7 @@ import {
   type Refused,
   serve,
 } from "../domain/queue.ts";
-import { MINUTE } from "../domain/rule.ts";
+import { HOUR } from "../domain/units.ts";
 import { freePlaces, placesSeen } from "./end-places.ts";
 import { type Judged, lookThenAct } from "./look-then-act.ts";
 import { jobsOf, lookAtQueue } from "./queue-look.ts";
@@ -102,7 +102,7 @@ export interface SeenView extends QueueView {
 }
 
 /** How far back a finished job is still a step of a session, and how many of each session are read. */
-export const STEPS = { within: 60 * MINUTE, most: 30 };
+export const STEPS = { within: HOUR, most: 30 };
 
 /** After a sweep: the places that ended are freed and the jobs nobody watches taken one step further, as `menisk run` does. */
 export function settledView(store: QueueStore, act: Act): QueueView {
@@ -244,15 +244,13 @@ function measuredBy(): (job: StoredRunningJob) => number | null {
 
 /** What all of a job needs now: what its container holds, else the tree below its command. */
 function usedBy(job: StoredRunningJob, all: Process[]): number | null {
-  if (job.container) {
-    try {
-      return memoryOfMembers(job.container, job);
-    } catch (error) {
-      if (!(error instanceof NoAnswer)) throw error;
-      return null;
-    }
+  try {
+    if (job.container) return memoryOfMembers(job.container, job);
+    return job.command ? memoryOf(all, rootOf(job.command)) : 0;
+  } catch (error) {
+    if (!(error instanceof NoAnswer)) throw error;
+    return null;
   }
-  return job.command ? memoryOf(all, rootOf(job.command)) : 0;
 }
 
 /**

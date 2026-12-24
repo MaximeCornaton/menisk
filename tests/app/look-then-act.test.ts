@@ -10,7 +10,7 @@ import { settledView } from "../../src/app/queue-status.ts";
 import { settleRun } from "../../src/app/run-job.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
-import { MINUTE } from "../../src/domain/rule.ts";
+import { MINUTE } from "../../src/domain/units.ts";
 import { forcesOf, leftAfter } from "../cli/machine.ts";
 import {
   arrivalOf,

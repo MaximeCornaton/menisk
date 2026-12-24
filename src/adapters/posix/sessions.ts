@@ -19,6 +19,8 @@ export interface SessionReads {
   startOf(pid: number): string | undefined;
   /** Undefined for a process that has ended; throws `NoAnswer` when it lives and the system does not tell. */
   placeOf(pid: number): Place | undefined;
+  /** Whether a start, as `startOf` gave it, is of the present boot of the machine, or of the container. Throws `NoAnswer` when it does not tell. */
+  ofThisBoot(born: string): boolean;
 }
 
 /** A process of a container, as a stop signals it: by its group, or alone when the system does not tell it. */
@@ -30,13 +32,14 @@ export interface Inside {
 /**
  * Every process of a job, its leader included: the processes of its session are its roots (see `heldBy`). The
  * number of a session that has ended is given again to another process, which never makes it a leader of this
- * one: a leader that started at another time says the session is gone. A stop gives its `roster`: what its earlier
+ * one: a leader that started at another time says the session is gone. So does another boot of the machine, when
+ * no process has the number of the leader: nothing outlives a boot. A stop gives its `roster`: what its earlier
  * looks found and still lives are roots too. The groups are those of this look, never kept: a group number read
  * earlier is not signalled. Throws `NoAnswer` when it cannot tell.
  */
 export function insideOf(reads: SessionReads, { id, born }: Container, roster?: Roster): Inside[] {
   const leader = reads.startOf(id);
-  const isGone = leader !== undefined && leader !== born;
+  const isGone = leader === undefined ? !reads.ofThisBoot(born) : leader !== born;
   const places = new Map<number, Place>();
   for (const pid of reads.pids()) {
     const place = reads.placeOf(pid);
