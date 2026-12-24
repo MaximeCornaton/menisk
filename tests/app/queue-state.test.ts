@@ -3,6 +3,7 @@ import { thisProcess } from "../../src/adapters/processes.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import { queueState, type StateReads } from "../../src/app/queue-state.ts";
 import { ANY_COMMAND } from "../../src/domain/default-rules.ts";
+import { REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { at, inAct, shownAs, simulatedProcess, taskFor } from "../support.ts";
 
@@ -75,18 +76,36 @@ test("a row with no weight, of a command a rule describes, keeps the cost of its
   store.close();
 });
 
+test("a row with no weight is weighed as an older menisk does: the runs of the command behind its wrappers say nothing", () => {
+  const store = new QueueStore(":memory:", simulatedProcess());
+  inAct(store, () => {
+    for (let run = 0; run < REMEMBERED_RUNS; run++)
+      store.saveRun(taskFor(["tool", "new.txt"], HERE), { peak: LIGHT, passed: true });
+    store.add(jobOf({ class: "tool", task: taskFor(["timeout", "60", "tool", "new.txt"], HERE) }));
+  });
+  expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: RULE_COST, lane: "large" });
+  store.close();
+});
+
 test("a head has been refused for the time the machine was awake, not for what the clock shows", () => {
   const store = taught();
   inAct(store, () => store.add(jobOf({ weight: 9 })));
   expect(waitingOf(store).refusedFor).toBeNull();
   // An hour ago by the wall clock, a minute of it awake.
-  const { task } = at(
+  const { commandId } = at(
     inAct(store, () => store.waiting()),
     0,
   );
   const began = { wall: HOUR, awake: 100_000 };
   inAct(store, () =>
-    store.keepRefusal({ lane: "large", session: 1, task, since: began, seen: began, weight: 9 }),
+    store.keepRefusal({
+      lane: "large",
+      session: 1,
+      commandId,
+      since: began,
+      seen: began,
+      weight: 9,
+    }),
   );
   expect(waitingOf(store).refusedFor).toBe(60_000);
   store.close();

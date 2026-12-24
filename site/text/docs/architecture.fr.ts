@@ -638,7 +638,7 @@ export const architecture: Doc = {
             },
             {
               term: "Derrière `bash -c`",
-              text: "Le crochet ne voit pas une commande lourde derrière `bash -c`, un script ou une variable. Il est là par habitude, pas contre une envie de le contourner.",
+              text: "Le crochet ne voit pas une commande lourde derrière `bash -c`, un script, une variable ou une enveloppe qu’il ne connaît pas (`sudo`, `setsid`). Il est là par habitude, pas contre une envie de le contourner.",
             },
             {
               term: "Veille",

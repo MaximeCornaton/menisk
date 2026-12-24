@@ -126,6 +126,7 @@ const stored = (pid: number, session: number, klass: string, cost: number, folde
   session,
   class: klass,
   task: `bun run ${klass}`,
+  commandId: klass,
   line: `bun run ${klass}`,
   folder,
   content: null,

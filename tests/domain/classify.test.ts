@@ -239,8 +239,6 @@ describe("a line has two readings: as written, and the command behind its wrappe
       rule({ class: "forced", match: /^env FORCE=1 npx tsc/, refused: "always" }),
     ];
     expect(classFor(words("env FORCE=1 npx tsc"), rules)).toBe("forced");
-    const allowed = [tests, rule({ class: "ci", match: /^env CI=1 bun test$/ })];
-    expect(classFor(words("env CI=1 bun test"), allowed)).toBe("ci");
     const own = [
       rule({ class: "e2e", match: /^env E2E=1 bun check/, cost: 9 }),
       rule({ class: "bounded", match: /^timeout \d+ bun x/, refused: "always" }),
@@ -250,6 +248,20 @@ describe("a line has two readings: as written, and the command behind its wrappe
     const chosen = (line: string) => ruleFor(NormalLine.of(words(line)), own, place()).ofWrapper;
     expect([chosen("env E2E=1 bun check"), chosen("env A=1 npx tsc")]).toEqual([true, false]);
   });
+
+  test.each(["always", "unless-allowed"] as const)(
+    "a refusal (%s) of the command is not lifted by a rule that speaks of its wrapper, whatever their order",
+    (refused) => {
+      const rules = [
+        rule({ class: "deploy", match: /^npx deploy/, refused }),
+        rule({ class: "bounded", match: /^timeout / }),
+      ];
+      for (const given of [rules, rules.toReversed()]) {
+        expect(classFor(words("timeout 60 npx deploy"), given)).toBe("deploy");
+        expect(classFor(words("timeout 60 npx tsc"), given)).toBe("bounded");
+      }
+    },
+  );
 
   test("a rule that applies to both readings speaks of no wrapper: the order of the rules decides on the command", () => {
     expect(classFor(words("nice bun test"), [tests, rule({ class: "any", match: /./ })])).toBe(

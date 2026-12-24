@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { until } from "../until.ts";
 import { MAIN, TestMachine } from "./machine.ts";
@@ -22,7 +22,7 @@ afterEach(() => machine.stop());
 const job = (secret: string) =>
   machine.start([MAIN, "run", "--", "env", `API_TOKEN=${MARKER}-${secret}`, "sleep", "600"]);
 
-const refused = () => machine.rows<{ task: string }>("select task from refused_head");
+const refused = () => machine.rows<{ id: string }>("select command_id as id from refused_head");
 const waiting = () => machine.rows("select id from job where started_at is null");
 
 test("what is written and shown of a refused job holds no secret, and two secrets stay two command lines", async () => {
@@ -37,7 +37,7 @@ test("what is written and shown of a refused job holds no secret, and two secret
   const said = [(await machine.result(first)).errors];
   await until(() => refused().length === 2);
 
-  expect(new Set(refused().map(({ task }) => task)).size).toBe(2);
+  expect(new Set(refused().map(({ id }) => id)).size).toBe(2);
   for (const args of [["status"], ["status", "--json"], ["history"], ["history", "--json"]])
     said.push((await machine.result(machine.menisk(...args))).output);
   // The screen of the countdown, which names a job by its class.
@@ -58,6 +58,24 @@ test("what is written and shown of a refused job holds no secret, and two secret
 
   expect(holding).toEqual([]);
   expect(said.filter((text) => text.includes(MARKER))).toEqual([]);
+  // Nor what is hidden of it: the row may outlive the job, whoever wrote its line.
+  expect(refused().filter(({ id }) => !/^[0-9a-f]{64}$/.test(id))).toEqual([]);
   // What the status shows of the line: its value hidden, its name kept.
   expect(said.some((text) => text.includes("API_TOKEN=#"))).toBeTrue();
+});
+
+test.each([
+  ["in the queue", () => {}],
+  [
+    "beside the queue",
+    () => writeFileSync(join(machine.home, ".menisk", "queue.db"), "not a database"),
+  ],
+])("a command that is stopped is named with its secret hidden, %s", async (_where, prepare) => {
+  prepare();
+  const command = ["sh", "-c", `sleep 60; # token=${MARKER}`];
+  const run = machine.start([MAIN, "run", "--timeout", "0.01", "--", ...command]);
+  const { code, errors } = await machine.result(run);
+  expect(code).toBe(124);
+  expect(errors).toContain("sleep 60; # token=#");
+  expect(errors).not.toContain(MARKER);
 });

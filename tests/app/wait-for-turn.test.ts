@@ -6,7 +6,7 @@ import { clock } from "../../src/adapters/clock.ts";
 import type { Content } from "../../src/adapters/git.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
-import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
+import { commandIdOf, type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import type { ContentReader } from "../../src/app/content-reader.ts";
 import { queueState } from "../../src/app/queue-state.ts";
 import { viewOf } from "../../src/app/queue-status.ts";
@@ -206,7 +206,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
         store.keepRefusal(
           refusedSince(
             HEAD_PATIENCE,
-            { lane: "large", session: spent, task: taskNamed("task").text },
+            { lane: "large", session: spent, commandId: commandIdOf(taskNamed("task").text) },
             cost,
           ),
         );
@@ -374,7 +374,8 @@ describe("the patience of a head", () => {
 
   test("stays with the command line when the job is cancelled and queued again", async () => {
     const store = held();
-    const key = { lane: "large", session: HEAD_SESSION, task: taskNamed("task").text } as const;
+    const commandId = commandIdOf(taskNamed("task").text);
+    const key = { lane: "large", session: HEAD_SESSION, commandId } as const;
     inAct(store, () => store.keepRefusal(refusedSince(HEAD_PATIENCE, key, 11)));
     await ask(store, 11, HEAD_SESSION);
     inAct(store, () => {

@@ -16,14 +16,14 @@ import type { Attempt } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import type { NormalLine } from "../domain/command-line.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
-import type { Digest } from "../domain/digest.ts";
+import { type Digest, unkeyed } from "../domain/digest.ts";
 import { succeeded } from "../domain/exit-codes.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import { measured, outcomeOf, teaches } from "../domain/history.ts";
 import { type MemoryWatch, memoryWatch } from "../domain/memory-watch.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
-import type { Task } from "../domain/task.ts";
+import type { ShownLine, Task } from "../domain/task.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { type Content, type ContentReader, contentReader } from "./content-reader.ts";
 import { type JudgedCommand, judgedCommand, namedCommand } from "./known-command.ts";
@@ -99,10 +99,9 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
     // No queue is possible here: in doubt, the work goes on.
     say(`${error.message}, so the command runs beside the queue`);
     const result = await supervise(runningTree(launch(command, env)), { limit, stopped });
-    // The line as written goes to the caller's own stderr alone, and nothing keeps it.
-    return exitOf(result, queue, limit, command.join(" "));
+    return exitOf(result, queue, limit, namedCommand(normal, judged.location, unkeyed).shown);
   }
-  const { turn, task, readContent, job, parent } = taken;
+  const { turn, task, shown, readContent, job, parent } = taken;
   if (turn.outcome === "stopped") return "stopped";
   if (turn.outcome === "passed") {
     say(`already passed on this content (${turn.content.name}), not run again (--fresh runs it)`);
@@ -137,12 +136,13 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
     readContent,
     history: turn.outcome === "started" ? remembered(job, turn, result, ended) : undefined,
   });
-  return exitOf(result, queue, limit, command.join(" "));
+  return exitOf(result, queue, limit, shown);
 }
 
 /** What a run that reached the queue goes on with. */
 interface Taken extends Pick<Arrival, "job" | "parent"> {
   task: Task;
+  shown: ShownLine;
   readContent: ContentReader;
   turn: Turn;
 }
@@ -180,7 +180,7 @@ async function takeTurn(
     readContent,
   });
   const { job, parent } = arrival;
-  return { task, readContent, job, parent, turn: await waitForTurn(arrival, queue) };
+  return { task, shown, readContent, job, parent, turn: await waitForTurn(arrival, queue) };
 }
 
 /** What the end of a run is told of it. */
@@ -328,12 +328,15 @@ async function hold(
   return true;
 }
 
-/** What the caller is told of a command that ended, and how it ends. Every end has its line or its silence. */
+/**
+ * What the caller is told of a command that ended, and how it ends. Every end has its line or its silence. The command
+ * is said as a store shows it: what reads this stderr (an agent, a log) keeps it.
+ */
 export function exitOf(
   result: Supervised,
   queue: Pick<Queue, "say" | "units">,
   minutes: number,
-  line: string,
+  { text: line }: ShownLine,
 ): RunEnding {
   const { say, units } = queue;
   switch (result.end) {

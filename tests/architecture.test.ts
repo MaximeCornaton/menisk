@@ -654,14 +654,18 @@ describe("architecture", () => {
     expect(users).toEqual(["cli/terminal/terminal.ts"]);
   });
 
-  // A secret is hidden before a store sees it, by one rule and one digest. Only the adapters that make the digest and
-  // the one file of `cli/` that builds it from the key file know `hash.ts`, so no layer above can hash a value its own way.
+  // A secret is hidden before a store sees it, by one rule and one digest. Only the adapters that name content or a
+  // command line by a hash and the one file of `cli/` that builds the digest from the key file know `hash.ts`, so no layer above can hash a value its own way.
   test("the digest is built in one place, and no rule of app or domain reaches the hash", () => {
     const importsHash = files
       .filter(({ name }) => importsOf(name).some(({ path }) => path === "adapters/hash.ts"))
       .map(({ name }) => name)
       .sort();
-    expect(importsHash).toEqual(["adapters/git.ts", "cli/machine-digest.ts"]);
+    expect(importsHash).toEqual([
+      "adapters/git.ts",
+      "adapters/queue-store.ts",
+      "cli/machine-digest.ts",
+    ]);
     const buildsDigest = files
       .filter(({ source }) => /\b(digestAt|readingDigestAt)\(/.test(source))
       .map(({ name }) => name)

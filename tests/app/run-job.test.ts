@@ -10,6 +10,7 @@ import {
   NO_STRAIN,
   ORIGIN,
   readingAt,
+  shownAs,
   simulatedProcess,
   spanOf,
   taskNamed,
@@ -116,7 +117,7 @@ const said = (result: Supervised) => {
     say: (text: string) => lines.push(text),
     units: { minutes: (n: number) => `${n}min`, size: (gb: number) => `${gb}GB` },
   };
-  const code = Exit.run.exit(exitOf(result, queue, 30, "bun test")).status;
+  const code = Exit.run.exit(exitOf(result, queue, 30, shownAs(["bun", "test"]))).status;
   return { code, lines };
 };
 

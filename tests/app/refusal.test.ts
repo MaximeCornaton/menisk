@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
 import { clock } from "../../src/adapters/clock.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { commandIdOf, QueueStore } from "../../src/adapters/queue-store.ts";
 import { askForTurn, POLL } from "../../src/app/wait-for-turn.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
@@ -99,7 +99,7 @@ class World {
   /** The written refusals of a command line, one for each session and lane that asked for it. */
   refusals(task: string) {
     return inAct(this.store, () => this.store.refusals()).filter(
-      (one) => one.task === taskNamed(task).text,
+      (one) => one.commandId === commandIdOf(taskNamed(task).text),
     );
   }
 

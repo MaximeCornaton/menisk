@@ -247,7 +247,7 @@ function arrive(
   const job = { ...arrived, content: key };
   /** Asked by one of the two ways this run can end up in the books, once, with what only its owner knows. */
   const weightAtEntry = () =>
-    weigh(store, { ...job, task: job.task.text }, { given: givenCost, ofWrapper });
+    weigh(store.past(job.task.text), job, { given: givenCost, ofWrapper });
   const shared = fresh ? null : key;
   const now = clock.now();
   if (shared !== null && store.hasPassed(shared, now.wall)) {

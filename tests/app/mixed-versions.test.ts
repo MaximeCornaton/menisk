@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import type { StoredJob, StoredRunningJob } from "../../src/adapters/queue-store.ts";
+import {
+  commandIdOf,
+  type StoredJob,
+  type StoredRunningJob,
+} from "../../src/adapters/queue-store.ts";
 import { queueState, type StateReads } from "../../src/app/queue-state.ts";
 import { estimate, type Past } from "../../src/domain/estimate.ts";
 import type { Capacity } from "../../src/domain/machine.ts";
@@ -116,6 +120,7 @@ function drains(seed: number): boolean {
       class: CLASS,
       task,
       line: task,
+      commandId: commandIdOf(task),
       folder: "/",
       content: null,
       priority: pick(8) === 0,

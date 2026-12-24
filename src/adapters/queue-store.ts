@@ -18,6 +18,7 @@ import {
   type Schema,
   type Statements,
 } from "./connections.ts";
+import { hash } from "./hash.ts";
 
 /**
  * What a run is the kind of (`shapeOf`), null for a run an older menisk wrote, which does not know the column: they
@@ -91,10 +92,10 @@ const CREATE: Statements = [
   // What is refused and since when (`domain/refusal.ts`): an older menisk does not know the table, so a job it
   // starts leaves its row, which is then forgotten.
   `create table if not exists refused_head (
-    lane text not null, session integer not null, task text not null,
+    lane text not null, session integer not null, command_id text not null,
     since_at integer not null, since_awake integer, seen_at integer not null, seen_awake integer,
     weight real not null,
-    primary key (lane, session, task)
+    primary key (lane, session, command_id)
   ) strict`,
   `create table if not exists run (
     id integer primary key autoincrement, task text not null, peak real not null,
@@ -269,6 +270,8 @@ export interface StoredJob extends Omit<JobFacts, "task" | "line"> {
   /** What was kept: its text, as read back. */
   task: string;
   line: string;
+  /** The hash of its task, for what is kept beyond the job: an older menisk writes its line with the secrets in it. */
+  commandId: string;
   id: number;
   /** As `NewJob.weight`; null for a row an older menisk wrote with no `--cost`, which its rule weighs. */
   weight: number | null;
@@ -296,16 +299,25 @@ export interface StoredRunningJob extends StoredJob {
   cost: number;
 }
 
-type Row<J extends StoredJob> = Omit<J, "priority" | "command" | "container"> & {
+type Row<J extends StoredJob> = Omit<J, "priority" | "command" | "commandId" | "container"> & {
   priority: number;
   commandPid: number | null;
   commandBorn: string | null;
 };
 
+/** What tells a command line apart where its text must not be kept. */
+export const commandIdOf = (task: string): string => hash(task);
+
 function jobOf<J extends StoredJob>({ priority, commandPid, commandBorn, ...row }: Row<J>) {
   const command =
     commandPid === null || commandBorn === null ? null : { pid: commandPid, born: commandBorn };
-  return { ...row, priority: priority === 1, command, container: null };
+  return {
+    ...row,
+    commandId: commandIdOf(row.task),
+    priority: priority === 1,
+    command,
+    container: null,
+  };
 }
 
 interface ContainerRow {
@@ -487,7 +499,7 @@ abstract class Reads implements QueueReads {
     if (!isMade(this.db, "refused_head")) return [];
     return this.db
       .query<RefusalRow, []>(
-        `select lane, session, task, since_at as sinceAt, since_awake as sinceAwake,
+        `select lane, session, command_id as commandId, since_at as sinceAt, since_awake as sinceAwake,
            seen_at as seenAt, seen_awake as seenAwake, weight
          from refused_head`,
       )
@@ -680,20 +692,20 @@ export class QueueStore extends Reads {
       .run(lane, session, at);
   }
 
-  keepRefusal({ lane, session, task, since, seen, weight }: HeldRefusal): void {
+  keepRefusal({ lane, session, commandId, since, seen, weight }: HeldRefusal): void {
     this.db
       .query(
         `insert or replace into refused_head
-           (lane, session, task, since_at, since_awake, seen_at, seen_awake, weight)
+           (lane, session, command_id, since_at, since_awake, seen_at, seen_awake, weight)
          values (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(lane, session, task, since.wall, since.awake, seen.wall, seen.awake, weight);
+      .run(lane, session, commandId, since.wall, since.awake, seen.wall, seen.awake, weight);
   }
 
-  endRefusal({ lane, session, task }: RefusalKey): void {
+  endRefusal({ lane, session, commandId }: RefusalKey): void {
     this.db
-      .query("delete from refused_head where lane = ? and session = ? and task = ?")
-      .run(lane, session, task);
+      .query("delete from refused_head where lane = ? and session = ? and command_id = ?")
+      .run(lane, session, commandId);
   }
 
   /** The place of a job is also the one of its command, which may outlive its `menisk run`. */

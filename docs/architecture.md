@@ -43,7 +43,8 @@ A command goes through six steps. The rest of this section is the detail of each
   closed behind it until it starts, so a large job is not overtaken for ever. A priority job that does not fit
   closes its lane at once.
 - That patience belongs to what is refused, not to the job. `refused_head` keeps one `Refusal`
-  (`domain/refusal.ts`) for each lane, session and command line: since when, when a job of it was last seen
+  (`domain/refusal.ts`) for each lane, session and command line (named by a hash of its task, since the row may outlive
+  the job and an older menisk writes its lines with their secrets): since when, when a job of it was last seen
   waiting, and the heaviest weight that waited under it. Only the first refused job of a lane begins one. Any
   waiting job of that command line keeps it, written at most once a minute, and at once when a heavier one waits.
   It ends in two ways only: a job of the command line that weighs at least as much starts, or none was seen waiting
@@ -420,7 +421,7 @@ its own: `heavyCommands` asks the queue's rules and history.
   computes (`$f`, a substitution, `~`) is unknown, never guessed as one test file: a kept pass is never given for it either.
 - A line has two readings, as written and the command behind its wrappers, and `ruleFor` (`src/domain/classify.ts`) is the one
   place that chooses: a personal rule that applies to the line as written and not to the command speaks of the wrapper and
-  wins; otherwise the first rule, personal then built in, that applies to the command. A rule applies as a whole (`match`,
+  comes before the first rule, personal then built in, that applies to the command, unless that one refuses it: no wrapper lifts a refusal. A rule applies as a whole (`match`,
   `onlyFiles`, `folder`, `repositoryHas`) to one reading. Its answer says whether the line as written chose it.
 - The reason is all an agent needs to go on: what the command needs, and what to put before it (`caller`).
 - A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`,
@@ -568,7 +569,7 @@ of `System`).
 - A job that ran while `queue.db` was deleted is not counted until it ends. Memory pressure covers it too.
 - Two containers that share one `~/.menisk` each take the other's jobs for ended: a pid and a start mean something in one pid namespace only.
 - A priority job that asks for a check already in the queue waits for that run, at the place it has.
-- The hook does not see a heavy command behind `bash -c`, a script or a variable. It is there
+- The hook does not see a heavy command behind `bash -c`, a script, a variable or a wrapper it does not know (`sudo`, `setsid`). It is there
   for habit, not against a wish to go around it: memory pressure still holds the queue back.
 - The `run` table keeps 10 runs of every command ever run, and never forgets a command: it grows slowly (2,916
   rows for 1,600 commands on 17 Dec 2026). It has no date, and the binary installed before `history` still writes

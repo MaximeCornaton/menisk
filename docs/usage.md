@@ -216,9 +216,9 @@ What stays in clear:
 - a default behind a name (`token || ...`, `token ?? ...`), and a value after an equals sign that is an argument of its own (`--token = ...`);
 - a name or an address written with percent encoding (`token%3D...`, `https%3A%2F%2F...`), and an address with no scheme (`user:password@host`);
 - a name that is not an option and its value as two words or two arguments (`npm config set _authToken ...`, `echo password ...`, `gh secret set TOKEN --body ...`), or as two fields (`name` and `value`);
-- a name and its value with a comma between them (`h.set('Authorization', ...)`);
+- a name and its value with a comma or a bracket between them (`h.set('Authorization', ...)`, `setToken('...')`);
 - an index that holds something (`TOKEN[0]=...`), and a tag with attributes (`<password type="a">...`);
-- a lowercase name with a colon and no space (`x-api-key:...`);
+- a name that is not all in capitals, with a colon and no space (`x-api-key:...`, `authToken:...`);
 - after an option, a value that starts with two dashes and a letter (`--token --...`);
 - the rest, after a blank, of a variable whose name says nothing (`-e "CONN=a b"`);
 - a here-string after a name that is no option (`gh secret set API_TOKEN <<< ...`);
@@ -262,7 +262,7 @@ Your rules are in `~/.menisk/rules.json`. They are tried in order, before the ge
       ]
     }
 
-A rule reads the command behind its wrappers (`env`, `timeout`, `nice`, `xargs`, `find -exec` and the like): `^npx tsc` applies to `timeout 60 npx tsc`. One of your rules that matches the line as written and not the command behind it, such as `^env FORCE=1 npx tsc` or `^timeout \d+ bun`, speaks of the wrapper and comes before the others; what the command behind needed may raise its cost, never lower it. General rules read only the command behind. In a shell line, `exec`, `command` and `time` (written so, not `/usr/bin/time`) are words of the shell: no rule reads them, and after `command cd` the folder is unknown, as bash moves there and zsh does not.
+A rule reads the command behind its wrappers (`env`, `timeout`, `nice`, `xargs`, `find -exec` and the like): `^npx tsc` applies to `timeout 60 npx tsc`. One of your rules that matches the line as written and not the command behind it, such as `^env FORCE=1 npx tsc` or `^timeout \d+ bun`, speaks of the wrapper and comes before the others, except before the rule of the command when that one refuses it: no wrapper lifts a refusal. What the command behind needed may raise its cost, never lower it. General rules read only the command behind. In a shell line, `exec`, `command` and `time` (written so, not `/usr/bin/time`) are words of the shell: no rule reads them, and after `command cd` the folder is unknown, as bash moves there and zsh does not.
 
 Two lines that pipe into `xargs npx eslint`, one with one file and one with a whole repository, are one command to Menisk, with one history.
 
@@ -379,7 +379,7 @@ holds, and forces what is left after 10 seconds: a process that cannot be signal
 ## Limits
 
 > [!WARNING]
-> The hook only reminds an agent. It does not see a heavy command behind `bash -c`, a script or a variable. Memory pressure still holds the queue back then. It is there for habit, not against a wish to go around it.
+> The hook only reminds an agent. It does not see a heavy command behind `bash -c`, a script, a variable or a wrapper it does not know (`sudo`, `setsid`). Memory pressure still holds the queue back then. It is there for habit, not against a wish to go around it.
 
 - Menisk is young and tried on few machines. Every release is built and run once on macOS arm64, macOS Intel, Linux x64 and Linux arm64, but the memory figures were tuned on one Mac.
 - The queue is per machine and per user. Two containers that share one `~/.menisk` take each other's jobs for ended.

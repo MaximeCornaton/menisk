@@ -635,7 +635,7 @@ export const architecture: Doc = {
             },
             {
               term: "Behind `bash -c`",
-              text: "The hook does not see a heavy command behind `bash -c`, a script or a variable. It is there for habit, not against a wish to go around it.",
+              text: "The hook does not see a heavy command behind `bash -c`, a script, a variable or a wrapper it does not know (`sudo`, `setsid`). It is there for habit, not against a wish to go around it.",
             },
             {
               term: "Sleep",

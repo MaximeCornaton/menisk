@@ -16,6 +16,7 @@ import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   ALIKE_RUNS,
   ANNEX_TABLES,
+  commandIdOf,
   type NewJob,
   openReading,
   QUEUE_SCHEMA,
@@ -89,6 +90,7 @@ describe("jobs", () => {
         ...job({ priority: true }),
         task: job().task.text,
         line: job().line.text,
+        commandId: commandIdOf(job().task.text),
         id,
         startedAt: null,
         startedAwake: null,
@@ -131,7 +133,7 @@ describe("jobs", () => {
   });
 
   test("a refusal is kept with both clocks, by lane, session and command line, until it is ended", () => {
-    const key = { lane: "large", session: 100, task: "build" } as const;
+    const key = { lane: "large", session: 100, commandId: "build" } as const;
     const at = (ms: number) => ({ wall: readingAt(ms).wall, awake: readingAt(ms).awake });
     const refusals = () => inAct(store, () => store.refusals());
     expect(refusals()).toEqual([]);
@@ -139,7 +141,7 @@ describe("jobs", () => {
     const renewed = { ...key, since: at(20), seen: at(30), weight: 9.5 };
     inAct(store, () => store.keepRefusal(renewed));
     expect(refusals()).toEqual([renewed]);
-    for (const other of [{ lane: "small" }, { session: 200 }, { task: "test" }] as const) {
+    for (const other of [{ lane: "small" }, { session: 200 }, { commandId: "test" }] as const) {
       inAct(store, () => store.endRefusal({ ...key, ...other }));
     }
     expect(refusals()).toEqual([renewed]);

@@ -1,6 +1,6 @@
 import type { QueueReads, StoredJob, StoredRunningJob } from "../adapters/queue-store.ts";
 import type { Stamp } from "../domain/awake.ts";
-import { type Asked, basisOf, estimate } from "../domain/estimate.ts";
+import { type Asked, basisOf, estimate, type Past } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
 import { type Lane, laneOf, type WaitingJob } from "../domain/queue.ts";
 import { type Refusals, refusalId, refusedFor } from "../domain/refusal.ts";
@@ -26,20 +26,22 @@ export type StateReads = Pick<QueueReads, "waiting" | "running" | "past" | "serv
  * the queue, and every other reader takes the stored weight.
  */
 export function weigh(
-  store: Pick<QueueReads, "past">,
-  job: Pick<StoredJob, "task" | "class" | "defaultCost">,
+  past: Past,
+  job: Pick<StoredJob, "class" | "defaultCost">,
   asked: Asked,
 ): number {
   const rule = { class: job.class, cost: job.defaultCost };
-  return estimate(store.past(job.task), basisOf(rule, asked)).cost;
+  return estimate(past, basisOf(rule, asked)).cost;
 }
 
 /**
- * What a waiting job weighs: the weight it entered with. Only a row of an older menisk has none and is weighed here,
- * which cannot know what was not kept: whether its rule spoke of its wrappers.
+ * What a waiting job weighs: the weight it entered with. Only a row of an older menisk has none, and is weighed as that
+ * one weighs it, so that both put it in the same lane: the runs of the command behind its wrappers say nothing there.
  */
 function weightOf(store: StateReads, job: StoredJob): number {
-  return job.weight ?? weigh(store, job, { given: null, ofWrapper: false });
+  if (job.weight !== null) return job.weight;
+  const past = { ...store.past(job.task), behind: [] };
+  return weigh(past, job, { given: null, ofWrapper: false });
 }
 
 /** When each lane last served each session, each read once, however many of its jobs wait. */
@@ -61,13 +63,13 @@ export function queueState(store: StateReads, capacity: Capacity, now: Stamp): Q
     waiting: store.waiting().map((job) => {
       const cost = weightOf(store, job);
       const lane = laneOf(cost, capacity);
-      const { session, task } = job;
+      const { session, commandId } = job;
       return {
         ...job,
         cost,
         lane,
         servedAt: servedAt(lane, session),
-        refusedFor: refusedFor(refusals.get(refusalId({ lane, session, task })), now),
+        refusedFor: refusedFor(refusals.get(refusalId({ lane, session, commandId })), now),
       };
     }),
     running: store.running().map((job) => ({ ...job, lane: laneOf(job.cost, capacity) })),

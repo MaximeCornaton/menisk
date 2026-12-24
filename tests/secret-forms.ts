@@ -388,9 +388,19 @@ export const CLEAR_FORMS: readonly ClearForm[] = [
     ["tool", '<password type="a">fake</password>'],
   ),
   clear(
+    "a name and its value in brackets",
+    ["setToken('...')"],
+    ["node", "-e", "setToken('fake')"],
+  ),
+  clear(
     "a lowercase name, a colon and no space",
     ["x-api-key:..."],
     ["curl", "-H", "x-api-key:fake"],
+  ),
+  clear(
+    "a name of mixed case, a colon and no space",
+    ["authToken:..."],
+    ["curl", "-H", "authToken:fake"],
   ),
   clear("a value that starts with two dashes", ["--token --..."], ["tool", "--token", "--fake"]),
   clear(

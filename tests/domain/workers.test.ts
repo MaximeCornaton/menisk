@@ -48,6 +48,10 @@ describe("limitedCommand", () => {
     ["find . -exec npx jest {} +", "find . -exec npx jest --maxWorkers=4 {} +"],
     ["find . -exec npx jest a ;", "find . -exec npx jest a --maxWorkers=4 ;"],
     ["parallel -j 1 npx jest ::: a b", "parallel -j 1 npx jest --maxWorkers=4 ::: a b"],
+    [
+      "parallel -j1 timeout 5 npx jest ::: a",
+      "parallel -j1 timeout 5 npx jest --maxWorkers=4 ::: a",
+    ],
     ["nice env A=1 xargs npx jest", "nice env A=1 xargs npx jest --maxWorkers=4"],
     ["env A=1 npx jest --ci", "env A=1 npx jest --ci --maxWorkers=4"],
   ])("a wrapper does not read the option: %s", (line, limited) => {
