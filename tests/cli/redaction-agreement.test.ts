@@ -100,8 +100,8 @@ test("run, the hook and explain name one command by one task, and none keeps its
   // The rule and the pass agree: the class the job was given is the class explain says, and the pass kept is
   // the one a pass of that task keys.
   expect(text(job, "class")).toBe("agree");
-  const { top = "" } = await readFolder(machine.repository);
-  const content = await contentOf(task, top);
+  const { top } = await readFolder(machine.repository);
+  const content = top && (await contentOf(task, top));
   if (!content) throw new Error("git told nothing of the repository");
   expect(passes.map((row) => row.content)).toEqual([content.key]);
 
