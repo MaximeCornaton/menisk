@@ -17,28 +17,24 @@ export function runsInside(
   if (run && told(() => livingAmong([run])(run))) return true;
   const job = id === undefined ? undefined : jobOf(id);
   if (!job) return false;
-  return told(() => {
+  const held = told(() => {
     const lives = livingAmong([job, job.command]);
     return isAlive({ wrapper: lives(job), command: lives(job.command) });
   });
+  return held === true;
 }
 
 /** This `menisk run` as a mark names it, undefined where the system does not describe it. */
 export function ownRun(): ProcessIdentity | undefined {
-  try {
-    return thisProcess();
-  } catch (error) {
-    if (!(error instanceof NoAnswer)) throw error;
-    return undefined;
-  }
+  return told(thisProcess);
 }
 
-/** A system that does not answer tells of no living process. */
-function told(ask: () => boolean): boolean {
+/** What the system tells, undefined when it does not answer: it then tells of no living process. */
+function told<T>(ask: () => T): T | undefined {
   try {
     return ask();
   } catch (error) {
     if (!(error instanceof NoAnswer)) throw error;
-    return false;
+    return undefined;
   }
 }
