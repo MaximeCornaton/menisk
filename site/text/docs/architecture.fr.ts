@@ -686,7 +686,7 @@ export const architecture: Doc = {
             },
             {
               term: "Une version",
-              text: "Un tag `v<version>` : GitHub construit les quatre programmes, essaie chacun sur son système et prépare une version en brouillon avec les sommes de contrôle, qu’une personne publie ensuite.",
+              text: "`bun run release <version>` écrit la version dans chaque fichier qui la montre (`scripts/release-files.ts`). Puis un tag `v<version>` : GitHub construit les quatre programmes, essaie chacun sur son système et prépare une version en brouillon avec les sommes de contrôle, qu’une personne publie ensuite. Dès lors, ses notes dans le journal des changements restent telles quelles (`scripts/changelog-kept.ts`).",
             },
           ],
         },

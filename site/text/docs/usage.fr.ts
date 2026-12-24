@@ -43,7 +43,7 @@ export const usage: Doc = {
           text: "Deux commandes, et une file vide.",
           lines: [
             "$ menisk --version",
-            "menisk 0.3.0",
+            "menisk <version>",
             "$ menisk status",
             "Idle. Nothing runs and nothing waits.",
             "",
@@ -458,8 +458,8 @@ export const usage: Doc = {
           place: "pour mettre à jour",
           lines: [
             "$ menisk update",
-            "Updating menisk from 0.2.0 to 0.3.0.",
-            "menisk 0.3.0 (darwin arm64, checksum verified) is in ~/.local/bin",
+            "Updating menisk from <yours> to <latest>.",
+            "menisk <latest> (darwin arm64, checksum verified) is in ~/.local/bin",
           ],
         },
         {
@@ -497,7 +497,7 @@ export const usage: Doc = {
               items: [
                 {
                   term: "Qui le reçoit",
-                  text: "Une personne dans un terminal : `menisk status` finit par une ligne comme `menisk 0.3.0 is out (you have 0.2.0): menisk update`. Dans un tube, comme le lance un agent, `status` n’imprime pas cette ligne et ne demande rien, pour qu’un agent ne lise jamais `menisk update` comme quelque chose à faire. `menisk status --json` ne demande jamais : son `newerVersion` est la version retenue d’un jour précédent, ou `null`.",
+                  text: "Une personne dans un terminal : `menisk status` finit par une ligne comme `menisk <latest> is out (you have <yours>): menisk update`. Dans un tube, comme le lance un agent, `status` n’imprime pas cette ligne et ne demande rien, pour qu’un agent ne lise jamais `menisk update` comme quelque chose à faire. `menisk status --json` ne demande jamais : son `newerVersion` est la version retenue d’un jour précédent, ou `null`.",
                 },
                 {
                   term: "Seulement status",
