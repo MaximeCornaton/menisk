@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { homeEnv } from "../children.ts";
 import { onWindows } from "../platform.ts";
 import { inAct, simulatedProcess } from "../support.ts";
 import { MENISK, TestMachine } from "./machine.ts";
@@ -28,8 +29,7 @@ test("explain on a home that has no folder of Menisk makes none", async () => {
   const child = Bun.spawn([...MENISK, "explain", "--", "true"], {
     env: {
       ...process.env,
-      HOME: bare,
-      USERPROFILE: bare,
+      ...homeEnv(bare),
       MENISK_JOB: undefined,
       MENISK_NO_UPDATE_CHECK: "1",
     },

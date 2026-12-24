@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseJson } from "../../src/domain/json.ts";
-import { SH } from "../children.ts";
+import { homeEnv, SH } from "../children.ts";
 import { onWindows } from "../platform.ts";
 import { jsonAt, keysAt, stringAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
@@ -29,7 +29,7 @@ afterEach(() => rmSync(root, { recursive: true }));
 async function run(program: string[], input = "", env: Record<string, string> = {}) {
   const child = Bun.spawn(program, {
     cwd: root,
-    env: { HOME: home, PATH: "/usr/bin:/bin", ...env },
+    env: { ...homeEnv(home), PATH: "/usr/bin:/bin", ...env },
     stdin: new Blob([input]),
     stdout: "pipe",
     stderr: "pipe",

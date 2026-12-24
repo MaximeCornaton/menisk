@@ -11,7 +11,7 @@ import { LOOK_EVERY } from "../../src/adapters/stop.ts";
 import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
 import { present } from "../../src/domain/present.ts";
-import { MAIN } from "../cli/machine.ts";
+import { MAIN, MENISK } from "../cli/machine.ts";
 import { onWindows } from "../platform.ts";
 import { until } from "../until.ts";
 
@@ -231,7 +231,7 @@ describe.skipIf(onWindows)("a container that cannot be made", () => {
 
   test("a guard that is told another protocol does not start the command", async () => {
     const marker = file("never");
-    const guard = Bun.spawn([MAIN, "__guard", "999", "--", "touch", marker]);
+    const guard = Bun.spawn([...MENISK, "__guard", "999", "--", "touch", marker]);
     expect(await guard.exited).toBe(2);
     expect(() => readFileSync(marker)).toThrow();
   });

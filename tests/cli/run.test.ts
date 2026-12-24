@@ -6,7 +6,7 @@ import { startTimes } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { bun, SH, WAIT } from "../children.ts";
-import { onWindows } from "../platform.ts";
+import { onWindows, POSIX_MODES } from "../platform.ts";
 import { runGit } from "../repository.ts";
 import { inAct, simulatedProcess, stringAt } from "../support.ts";
 import { until } from "../until.ts";
@@ -353,7 +353,7 @@ describe("the same check on the same content", () => {
   });
 
   // A file with no right to read it is a POSIX mode: Windows reads it as its owner.
-  test.skipIf(onWindows)(
+  test.skipIf(!POSIX_MODES)(
     "a file that cannot be read does not stop the check, whose pass is not kept",
     async () => {
       writeFileSync(join(machine.repository, "secret.txt"), "", { mode: 0 });
@@ -366,7 +366,7 @@ describe("the same check on the same content", () => {
 
   describe("a git that is slow, or answers nothing", () => {
     const blind = (...args: string[]) =>
-      machine.result(machine.start([MAIN, "run", ...args], { env: machine.shimmedGit() }));
+      machine.result(machine.start([...MENISK, "run", ...args], { env: machine.shimmedGit() }));
     const queue = <T>(read: (store: QueueStore) => T) => {
       const store = new QueueStore(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
       const answer = inAct(store, () => read(store));

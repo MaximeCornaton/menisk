@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { homeEnv } from "./children.ts";
 import { onWindows } from "./platform.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "install.sh");
@@ -59,7 +60,7 @@ async function install(system = ["Linux", "x86_64"], script = readFileSync(SCRIP
   const child = Bun.spawn(["/bin/sh"], {
     env: {
       PATH: `${shims}:${process.env.PATH}`,
-      HOME: home,
+      ...homeEnv(home),
       MENISK_BASE_URL: `file://${release}`,
     },
     stdin: new Blob([script]),

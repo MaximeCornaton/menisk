@@ -23,6 +23,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { version } from "../../package.json";
+import { homeEnv } from "../children.ts";
 import { onWindows, RELEASE_SUFFIX } from "../platform.ts";
 import { minorsAfterThisOne } from "../support.ts";
 
@@ -107,7 +108,7 @@ async function update(
 async function updateWith(program: string, env: Record<string, string>, ...args: string[]) {
   const child = Bun.spawn([program, "update", ...args], {
     cwd: root,
-    env: { HOME: home, PATH: process.env.PATH ?? "", ...env },
+    env: { ...homeEnv(home), PATH: process.env.PATH ?? "", ...env },
     stdin: "ignore",
     stdout: "pipe",
     stderr: "pipe",

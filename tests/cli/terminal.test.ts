@@ -5,6 +5,7 @@ import { forAgent } from "../../src/cli/terminal/terminal.ts";
 import { duration, money, size } from "../../src/cli/terminal/values.ts";
 import { cells, head, tail } from "../../src/cli/terminal/width.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
+import { homeEnv } from "../children.ts";
 import { placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { BUSY_STATUS, busy, DOCS, job, names } from "./fixtures.ts";
@@ -178,7 +179,7 @@ test("an idle small lane says the count and the memory the machine gives it", ()
 describe("--json is for the commands that have data", () => {
   const run = async (...args: string[]) => {
     const child = Bun.spawn([process.execPath, "--no-env-file", MAIN, ...args], {
-      env: { PATH: "/usr/bin:/bin", HOME: "/nonexistent-menisk-home" },
+      env: { PATH: "/usr/bin:/bin", ...homeEnv("/nonexistent-menisk-home") },
       stdout: "pipe",
       stderr: "pipe",
     });

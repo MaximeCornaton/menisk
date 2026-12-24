@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { namedProcesses, startTimes } from "../../src/adapters/processes.ts";
 import { onWindows } from "../platform.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, MENISK, TestMachine } from "./machine.ts";
 
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
 setDefaultTimeout(90_000);
@@ -238,7 +238,7 @@ describe.skipIf(onWindows)("a command in a container", () => {
 
   test("keeps the streams of the job as they were: input, output and errors", async () => {
     const script = 'read line; echo "out:$line"; echo err >&2; exit 3';
-    const child = machine.start([MAIN, "run", ...sh(script)], { input: "typed\n" });
+    const child = machine.start([...MENISK, "run", ...sh(script)], { input: "typed\n" });
     expect(await machine.result(child)).toEqual({
       output: "out:typed\n",
       errors: "err\n",

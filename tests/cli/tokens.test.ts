@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { holdLock } from "../adapters/holder.ts";
+import { homeEnv } from "../children.ts";
 import { jsonAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
 
@@ -17,7 +18,7 @@ setDefaultTimeout(60_000);
 async function tokens(root: string, ...args: string[]) {
   const child = Bun.spawn([process.execPath, "--no-env-file", MAIN, "tokens", ...args], {
     env: {
-      HOME: join(root, "home"),
+      ...homeEnv(join(root, "home")),
       PATH: "/usr/bin:/bin",
       CLAUDE_CONFIG_DIR: join(root, "elsewhere"),
     },

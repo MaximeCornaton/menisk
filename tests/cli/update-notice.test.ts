@@ -6,6 +6,7 @@ import { version } from "../../package.json";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
+import { homeEnv } from "../children.ts";
 import { onWindows } from "../platform.ts";
 import { inAct, jsonAt, minorsAfterThisOne, simulatedProcess } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
@@ -38,7 +39,7 @@ const LINE = (latest: string) => `menisk ${latest} is out (you have ${version}):
 
 const environment = (env: Record<string, string>): Record<string, string | undefined> => ({
   ...process.env,
-  HOME: machine.home,
+  ...homeEnv(machine.home),
   MENISK_JOB: undefined,
   MENISK_BASE_URL: `file://${release}`,
   MENISK_NO_UPDATE_CHECK: "",

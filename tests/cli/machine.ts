@@ -28,6 +28,7 @@ import { parseJson } from "../../src/domain/json.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import type { System } from "../../src/domain/system.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
+import { homeEnv } from "../children.ts";
 import { onWindows } from "../platform.ts";
 import { createRepository } from "../repository.ts";
 import {
@@ -62,6 +63,20 @@ else:
     os._exit(0)
 `;
 const TERMINAL = join(import.meta.dir, "terminal.py");
+const GIT_SHIM = join(import.meta.dir, "git-shim.ts");
+
+/** Makes a program of `bun` of a script. */
+function compile(script: string, program: string): void {
+  const build = Bun.spawnSync([
+    process.execPath,
+    "build",
+    "--compile",
+    script,
+    "--outfile",
+    program,
+  ]);
+  if (!build.success) throw new Error(`the build of ${script} failed: ${build.stderr.toString()}`);
+}
 const SCREEN = join(import.meta.dir, "screen.py");
 /** A terminal for a test is made by python3; where there is none, those tests are skipped. */
 export const HAS_TERMINAL_TOOL = !onWindows && Bun.which("python3") !== null;
@@ -252,8 +267,7 @@ export class TestMachine {
       env: {
         ...process.env,
         ...SET_BY_A_JOB,
-        HOME: this.home,
-        USERPROFILE: this.home,
+        ...homeEnv(this.home),
         LOG: this.log,
         // A test never asks GitHub which version is the latest: the ones that look at it say where.
         MENISK_NO_UPDATE_CHECK: "1",
@@ -291,7 +305,7 @@ export class TestMachine {
 
   /** As `menisk`, run from another folder. */
   meniskIn(cwd: string, ...args: string[]) {
-    return this.start([MAIN, ...args], { cwd });
+    return this.start([...MENISK, ...args], { cwd });
   }
 
   /**
@@ -301,13 +315,17 @@ export class TestMachine {
   shimmedGit(): NonNullable<Given["env"]> {
     const bin = join(this.home, "blind-bin");
     mkdirSync(bin, { recursive: true });
-    const git = join(bin, "git");
-    writeFileSync(
-      git,
-      `#!/bin/sh\ncase " $* " in *" status "*) [ -e "$LOG.slow" ] && sleep ${SLOW_GIT / 1000}; [ -e "$LOG.blind" ] && exit 0;; esac\nexec ${Bun.which("git")} "$@"\n`,
-      { mode: 0o755 },
-    );
-    return { PATH: `${bin}:${process.env.PATH}` };
+    // Windows runs no script by its first line, and looks for git.exe: there the shim is a compiled program.
+    if (onWindows) compile(GIT_SHIM, join(bin, "git.exe"));
+    else {
+      const script = `#!/bin/sh\nexec "${process.execPath}" "${GIT_SHIM}" "$@"\n`;
+      writeFileSync(join(bin, "git"), script, { mode: 0o755 });
+    }
+    return {
+      PATH: `${bin}${delimiter}${process.env.PATH}`,
+      REAL_GIT: Bun.which("git") ?? "git",
+      SLOW_GIT_MS: String(SLOW_GIT),
+    };
   }
 
   /** The program with a controlling terminal, as in a person's shell; its first line of output is its pid. */
@@ -317,7 +335,7 @@ export class TestMachine {
 
   /** As `inTerminal`, with the variables of `env` set over those of a test. */
   inTerminalWith(env: NonNullable<Given["env"]>, ...args: string[]) {
-    return this.inTerminalRunning([MAIN, ...args], env);
+    return this.inTerminalRunning([...MENISK, ...args], env);
   }
 
   /** As `inTerminalWith`, for any program in place of `menisk`. */

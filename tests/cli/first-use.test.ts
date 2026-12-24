@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
 import { isObject, parseJson } from "../../src/domain/json.ts";
-import { bun, forShell, SH } from "../children.ts";
+import { bun, forShell, homeEnv, SH } from "../children.ts";
 import { onWindows } from "../platform.ts";
 import { jsonAt, stringAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
@@ -44,7 +44,7 @@ async function run(
 ) {
   const child = Bun.spawn(program, {
     cwd: root,
-    env: { HOME: at, USERPROFILE: at, PATH: USEFUL, ...env },
+    env: { ...homeEnv(at), PATH: USEFUL, ...env },
     stdin: new Blob([input]),
     stdout: "pipe",
     stderr: "pipe",

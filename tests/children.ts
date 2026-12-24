@@ -13,3 +13,6 @@ export const SH = onWindows ? "sh" : "/bin/sh";
 
 /** A path as a shell reads it between double quotes: with `/`, which every shell takes, Windows included. */
 export const forShell = (path: string): string => path.replaceAll("\\", "/");
+
+/** The variables that say where the home of a child is: Windows reads `USERPROFILE`, the other systems `HOME`. */
+export const homeEnv = (home: string) => ({ HOME: home, USERPROFILE: home });

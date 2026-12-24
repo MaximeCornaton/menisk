@@ -9,7 +9,7 @@ import { heldBy } from "../../src/domain/processes.ts";
 import { onMacOs } from "../platform.ts";
 import { inAct, simulatedProcess } from "../support.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MENISK, TestMachine } from "./machine.ts";
 
 setDefaultTimeout(60_000);
 
@@ -112,14 +112,14 @@ describe.skipIf(!onMacOs)("the holder of a run", () => {
   });
 
   test("a refused command starts no holder", async () => {
-    const run = machine.start([MAIN, "run", "--", "suite"], { env: fakeHolder() });
+    const run = machine.start([...MENISK, "run", "--", "suite"], { env: fakeHolder() });
     expect(await run.exited).toBe(REFUSED);
     await Bun.sleep(NOTHING_STARTS_MS);
     expect(holds()).toEqual([]);
   });
 
   test("an accepted run starts one, for idle sleep only, on its own pid", async () => {
-    const run = machine.start([MAIN, "run", "--", "true"], {
+    const run = machine.start([...MENISK, "run", "--", "true"], {
       env: fakeHolder(),
     });
     expect(await run.exited).toBe(0);
@@ -132,7 +132,7 @@ describe.skipIf(!onMacOs)("the holder of a run", () => {
   // What a job holds is what Menisk computes of it: the members of its container, or what is below its command.
   test("the holder is in no member of the container of the job", async () => {
     const wrapper = machine.start(
-      [MAIN, "run", ...sh(`${AFTER_THE_HOLDER}; echo $$ >> $LOG; exec sleep 60`)],
+      [...MENISK, "run", ...sh(`${AFTER_THE_HOLDER}; echo $$ >> $LOG; exec sleep 60`)],
       {
         env: fakeHolder(),
       },
