@@ -39,7 +39,8 @@ async function say(shard: number, output: ReadableStream<Uint8Array>): Promise<v
 }
 
 async function passes(shard: number, asked: readonly string[]): Promise<boolean> {
-  const tests = Bun.spawn(["bun", "test", `--timeout=${TEST_LIMIT}`, ...asked], {
+  // This very Bun: one found by its name can be a launcher, and the guard would then not have the door as its parent.
+  const tests = Bun.spawn([process.execPath, "test", `--timeout=${TEST_LIMIT}`, ...asked], {
     env,
     stdout: "pipe",
     stderr: "pipe",
