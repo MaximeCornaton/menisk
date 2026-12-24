@@ -36,7 +36,7 @@ const rule = (given: Partial<Rule>): Rule => ({
 });
 
 const classOf = (line: string, rules: Rule[], where: Where) =>
-  ruleFor(NormalLine.of(line.split(" ")), rules, where).class;
+  ruleFor(NormalLine.of(line.split(" ")), rules, where).rule.class;
 
 describe("what any repository has", () => {
   test.each([
@@ -132,7 +132,7 @@ describe("what any repository has", () => {
     ["node scripts/generate.ts", "other", 4, false],
   ] as const)("%s", (line, className, cost, kept) => {
     const normal = NormalLine.of(line.split(" "));
-    const found = ruleFor(normal, [], place());
+    const { rule: found } = ruleFor(normal, [], place());
     expect([found.class, found.cost, keepsPass(found, normal)]).toEqual([className, cost, kept]);
   });
 });
@@ -213,7 +213,7 @@ test.each([
   "cd ~/code/app && menisk status",
 ])("a command of Menisk as an agent writes it is light: %s", (line) => {
   const classes = simpleCommands(line, "/work").map(
-    ({ words }) => ruleFor(NormalLine.of(words), [], place()).class,
+    ({ words }) => ruleFor(NormalLine.of(words), [], place()).rule.class,
   );
   expect(classes).toEqual(["menisk"]);
 });
@@ -224,7 +224,7 @@ test("no general rule keeps a pass: only the person's own rules may, knowing wha
 
 describe("a line has two readings: as written, and the command behind its wrappers", () => {
   const classFor = (command: readonly string[], rules: Rule[] = []) =>
-    ruleFor(NormalLine.of(command), rules, place()).class;
+    ruleFor(NormalLine.of(command), rules, place()).rule.class;
   const tests = rule({ class: "tests", match: /^bun test$/, refused: "always" });
   const words = (line: string) => line.split(" ");
 
@@ -247,6 +247,8 @@ describe("a line has two readings: as written, and the command behind its wrappe
     ];
     expect(classFor(words("env E2E=1 bun check"), own)).toBe("e2e");
     expect(classFor(words("timeout 60 bun x"), own)).toBe("bounded");
+    const chosen = (line: string) => ruleFor(NormalLine.of(words(line)), own, place()).ofWrapper;
+    expect([chosen("env E2E=1 bun check"), chosen("env A=1 npx tsc")]).toEqual([true, false]);
   });
 
   test("a rule that applies to both readings speaks of no wrapper: the order of the rules decides on the command", () => {

@@ -4,11 +4,10 @@ import type { NormalLine } from "../domain/command-line.ts";
 import type { Digest } from "../domain/digest.ts";
 import { keepsPass } from "../domain/pass.ts";
 import { hideLine } from "../domain/redaction.ts";
-import type { Rule } from "../domain/rule.ts";
+import type { ChosenRule, Rule } from "../domain/rule.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../domain/task.ts";
 
-export interface JudgedCommand {
-  rule: Rule;
+export interface JudgedCommand extends ChosenRule {
   /** Where it runs, as a rule reads it. */
   location: Location;
   /** The top of the repository whose files a pass speaks of, undefined when no pass is kept. */
@@ -28,9 +27,10 @@ export async function judgedCommand(
   rules: readonly Rule[],
 ): Promise<JudgedCommand> {
   const folder = await readFolder(path);
-  const rule = ruleFor(line, rules, folder);
+  const { rule, ofWrapper } = ruleFor(line, rules, folder);
   return {
     rule,
+    ofWrapper,
     location: { repository: folder.repository, folder: folder.folder },
     checks: keepsPass(rule, line) ? folder.top : undefined,
   };

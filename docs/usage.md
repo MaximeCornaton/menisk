@@ -195,7 +195,7 @@ Nothing is run. If the estimate looks wrong, write a rule (next section).
 
 What the queue keeps of a command, and shows (`menisk status`, `menisk history`), hides what looks like a secret. The line is read argument by argument and no quote is read: a secret ends with its argument.
 
-- A name that says a secret and gives hides everything after it, to the end of its argument, whatever that holds. A name says a secret, in any case, when it holds `token`, `secret`, `password`, `passwd`, `passphrase`, `pwd`, `credential`, `auth` (but not `author`), `api key`, `private key` or `access key` (written together or with `-`, `_` or `.`), or `pass` as its last part (`--pass`, `DB_PASS`, not `pass.word` or `pass-on-no-patterns`).
+- A name that says a secret and gives hides everything after it, to the end of its argument, whatever that holds. A name says a secret, in any case, when it holds `token`, `secret`, `password`, `passwd`, `passphrase`, `pwd`, `credential`, `auth` (but not `author`), `api key`, `private key` or `access key` (written together or with `-`, `_` or `.`), or `pass` as its last part (`--pass`, `DB_PASS`, `dbPass`, not `pass.word` or `pass-on-no-patterns`).
 - It gives by a mark, after any brackets, quotes, backslashes and blanks: a run of `= : + > ! ? |` that holds `=` (`=`, `+=`, `:=`, `==`, `=>`), a `>` with no blank before it (`<password>...`), or a colon (`Authorization: ...`, `"password": ...`). A colon that touches what stands on both sides of it, after a name not written as a header, is none (`auth:test`, `HEAD:src/Token.ts`). An option needs no mark (`--token ...`).
 - When nothing but brackets, quotes and blanks is left after the name of an option, or after a mark, the next argument is hidden whole (`--token ...`, `--token= ...`, `-H "Authorization: " ...`). If that argument reads as an option that says a secret, the one after it is hidden too. An empty argument, one that starts with `--` and a letter and a word of a wrapper (`:::`, `{}`, `;`, `+`) are never the value, nor is what follows an empty variable given by `env` (`env TOKEN= npx tsc`).
 - A variable whose name says nothing is hidden too when it is all capitals or given to a command by an `env` Menisk can read. The argument by which `env` gives it is hidden after its first `=`; elsewhere (`sh -c 'CI=1 npx tsc'`, `-DFOO=...`) its value ends at the first blank.
@@ -210,7 +210,7 @@ Runs written before this version, or by an older one that still works on the sam
 What stays in clear:
 
 - a bare argument (`mysql ...`) and a short option (`-p ...`);
-- a name that says nothing: `build=...`, `--user u:p`, `-passin pass:...`, `AccountKey=...`, `sig=...`, `--jwt`, `--key`, `Cookie: session=...`, `X-Amz-Signature=...`, and `pass` before the end of a name (`db_pass_prod=...`);
+- a name that says nothing: `build=...`, `--user u:p`, `-passin pass:...`, `AccountKey=...`, `sig=...`, `--jwt`, `--key`, `Cookie: session=...`, `X-Amz-Signature=...`, and `pass` before the end of a name or written into a longer word (`db_pass_prod=...`, `user_pass2=...`, `mypass=...`, `sshpass=...`);
 - a name outside ASCII (`--clé`);
 - a value after `||` or `??` behind a name, and after an `=` that is an argument of its own (`--token = ...`);
 - a name or an address written with percent encoding, and an address with no scheme (`user:password@host`);
@@ -261,7 +261,7 @@ Your rules are in `~/.menisk/rules.json`. They are tried in order, before the ge
       ]
     }
 
-A rule reads the command behind its wrappers (`env`, `timeout`, `nice`, `xargs`, `find -exec` and the like): `^npx tsc` applies to `timeout 60 npx tsc`. One of your rules that matches the line as written and not the command behind it, such as `^env FORCE=1 npx tsc` or `^timeout \d+ bun`, speaks of the wrapper and comes before the others. General rules read only the command behind. In a shell line, `exec`, `command` and `time` (written so, not `/usr/bin/time`) are words of the shell: no rule reads them, and after `command cd` the folder is unknown, as bash moves there and zsh does not.
+A rule reads the command behind its wrappers (`env`, `timeout`, `nice`, `xargs`, `find -exec` and the like): `^npx tsc` applies to `timeout 60 npx tsc`. One of your rules that matches the line as written and not the command behind it, such as `^env FORCE=1 npx tsc` or `^timeout \d+ bun`, speaks of the wrapper and comes before the others; what the command behind needed may raise its cost, never lower it. General rules read only the command behind. In a shell line, `exec`, `command` and `time` (written so, not `/usr/bin/time`) are words of the shell: no rule reads them, and after `command cd` the folder is unknown, as bash moves there and zsh does not.
 
 Two lines that pipe into `xargs npx eslint`, one with one file and one with a whole repository, are one command to Menisk, with one history.
 

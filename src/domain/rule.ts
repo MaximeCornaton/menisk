@@ -41,6 +41,13 @@ export interface Rule {
   refused?: "always" | "unless-allowed";
 }
 
+/** The rule of a line, and which of its readings chose it. */
+export interface ChosenRule {
+  rule: Rule;
+  /** It applies to the line as written and not to the command behind its wrappers: it speaks of the wrapper. */
+  ofWrapper: boolean;
+}
+
 /** What the folder a command runs in can say about paths. */
 export interface Place {
   isFolder(path: string): boolean;

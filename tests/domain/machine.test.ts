@@ -58,7 +58,9 @@ test.each([
     folder: "",
     place: { isFolder: () => false, repositoryHas: () => false },
   };
-  const { cost } = ruleFor(NormalLine.of(line.split(" ")), [], where);
+  const {
+    rule: { cost },
+  } = ruleFor(NormalLine.of(line.split(" ")), [], where);
   expect(laneOf(cost, capacityOf({ memory: 8, cores: 8 }))).toBe(lane);
 });
 

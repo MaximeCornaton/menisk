@@ -35,6 +35,11 @@ describe("simpleCommands", () => {
       ["tsc", "jest", "tsc", "jest", "tsc"],
     ],
     [
+      "letters of their options written together",
+      "exec -aname tsc; exec -la name jest; command -pp tsc; time -pp jest",
+      ["tsc", "jest", "tsc", "jest"],
+    ],
+    [
       "a query of command, as written",
       "command -v tsc; command -V tsc",
       ["command -v tsc", "command -V tsc"],
@@ -92,6 +97,7 @@ describe("the folder of a command", () => {
   test.each([
     "command cd a",
     "time command cd a",
+    "command time cd a",
     'cd "$x"',
     "cd ~/a",
     "cd '$x'",

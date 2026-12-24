@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { lineOf } from "../../src/app/line-of.ts";
+import { NO_KEY } from "../../src/domain/digest.ts";
 import { hideLine } from "../../src/domain/redaction.ts";
 import { displayOf, plainOf, shapeOf } from "../../src/domain/task.ts";
 import { FAKE_DIGEST, NOWHERE, shownAs, taskFor } from "../support.ts";
@@ -64,6 +65,8 @@ describe("the shape of a task", () => {
   test("a word that holds a hidden value never stands for any path", () => {
     const script = (text: string) => shape("node", "-e", text);
     expect(script("load('/a/light.js?token=x')")).not.toBe(script("load('/a/heavy.js?token=x')"));
+    // The word that stands for a value where there is no key.
+    expect(shape("eslint", `src/#${NO_KEY}`)).not.toBe(shape("eslint", "src/b.ts"));
   });
 
   test("a # in the name of a file is no hidden value: the file stands for any other", () => {

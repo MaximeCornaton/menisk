@@ -1,3 +1,4 @@
+import { COMMAND, NO_OPTIONS, type Options, optionsFrom } from "./options.ts";
 import { isShellLine, nameOf } from "./words.ts";
 
 /** What xargs, find and parallel give their command in place of the words they read: unknown, and computed. */
@@ -53,61 +54,6 @@ interface Unwrapped {
  */
 type Wrapper = (words: readonly string[]) => Unwrapped | undefined;
 
-/** The options of a wrapper. A word starting with `-` that is not here makes the wrapper unable to place its command. */
-interface Options {
-  /** Take no value. */
-  flags: readonly string[];
-  /** Take a value, the next word or the rest of their own: `-n 1`, `-n1`, `--max-args=1`. */
-  valued: readonly string[];
-  /** Flags that are written in a way a list cannot say. */
-  alsoFlags?: RegExp;
-  /** The options that go by two names, each long name with the one it is read as: given twice, the last one wins. */
-  sameAs?: Readonly<Record<string, string>>;
-}
-
-interface Read {
-  /** The first word that is not an option. */
-  at: number;
-  /** The value each option that takes one was given. */
-  given: ReadonlyMap<string, string>;
-}
-
-const NO_OPTIONS: Options = { flags: [], valued: [] };
-
-/** Passes the options that stand from `from`; undefined at one the table does not know. */
-function optionsFrom(words: readonly string[], from: number, table: Options): Read | undefined {
-  const given = new Map<string, string>();
-  const give = (name: string, value: string) => given.set(table.sameAs?.[name] ?? name, value);
-  let at = from;
-  for (;;) {
-    const word = words[at] ?? "";
-    if (word === "--") return { at: at + 1, given };
-    if (table.flags.includes(word) || table.alsoFlags?.test(word)) {
-      at++;
-      continue;
-    }
-    if (!word.startsWith("-") || word === "-") return { at, given };
-    const equals = word.indexOf("=");
-    const name = equals < 0 ? word : word.slice(0, equals);
-    const glued = equals < 0 ? undefined : word.slice(equals + 1);
-    if (table.valued.includes(word)) {
-      const value = words[at + 1];
-      if (value === undefined) return undefined;
-      give(word, value);
-      at += 2;
-    } else if (glued !== undefined && name.startsWith("--") && table.valued.includes(name)) {
-      give(name, glued);
-      at++;
-    } else {
-      const short = word.slice(0, 2);
-      if (word.startsWith("--") || word.length <= 2 || !table.valued.includes(short))
-        return undefined;
-      give(short, word.slice(2));
-      at++;
-    }
-  }
-}
-
 /**
  * The command that stands from `at` to `to` in `words`, followed by what the wrapper reads for it. The words from
  * `assignedAt` to the command are the variables the wrapper gives it.
@@ -136,12 +82,10 @@ const plain =
     return read && behind(words, read.at);
   };
 
-const NICE: Options = { flags: [], valued: ["-n", "--adjustment"], alsoFlags: /^-\d+$/ };
+const NICE: Options = { flags: [], valued: ["-n", "--adjustment"], alsoFlags: /^--?\d+$/ };
 const TIMEOUT: Options = {
-  flags: ["--foreground", "--preserve-status", "--verbose"],
+  flags: ["-f", "-p", "-v", "--foreground", "--preserve-status", "--verbose"],
   valued: ["-k", "--kill-after", "-s", "--signal"],
-  // `-f`, `-p` and `-v`, alone or written together.
-  alsoFlags: /^-[fpv]+$/,
 };
 const DURATION = /^[\d.]+[smhd]?$/;
 const CAFFEINATE: Options = { flags: ["-d", "-i", "-m", "-s", "-u"], valued: ["-t", "-w"] };
@@ -269,7 +213,7 @@ const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map<string, Wrapper>([
   ["timeout", timeout],
   ["gtimeout", timeout],
   ["nohup", plain(NO_OPTIONS)],
-  ["command", plain({ flags: ["-p"], valued: [] })],
+  ["command", plain(COMMAND)],
   ["caffeinate", plain(CAFFEINATE)],
   ["stdbuf", plain(STDBUF)],
   ["time", plain(TIME)],

@@ -995,9 +995,7 @@ test("a wrapped line with no run of its own takes the memory of the plain comman
   const expected = (...command: string[]) =>
     estimate(
       inAct(store, () => store.past(taskFor(command, HERE).text)),
-      4,
-      null,
-      false,
+      { fallback: 4, given: null, unknown: false, ofWrapper: false },
     );
   expect(expected("timeout", "60", "npx", "tsc")).toEqual({ cost: 0.4, from: "alike" });
   expect(expected("env", "NODE_OPTIONS=--fake", "npx", "tsc")).toEqual({

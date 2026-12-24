@@ -167,10 +167,16 @@ async function startedAsAdvised(line: string, reason: string) {
 describe("a wrapper does not hide the command behind it", () => {
   const FORMS = [
     "nice -n 5 CMD",
+    "nice --10 CMD",
+    "timeout -vk 5 60 CMD",
     "timeout -k 5s 600 CMD",
     "gtimeout 600 CMD",
     "nohup CMD",
+    "xargs -0rn1 CMD",
+    "caffeinate -dims CMD",
     "exec CMD",
+    "exec -aname CMD",
+    "exec -la name CMD",
     "command CMD",
     "caffeinate -t 5 CMD",
     "stdbuf -oL CMD",
@@ -189,7 +195,9 @@ describe("a wrapper does not hide the command behind it", () => {
 
   /** The words of the shell that stand before the command are not shown: Menisk is put after them. */
   const shownOf = (line: string) =>
-    line.replace(/^(cd \. && |exec |command |time -p )/, "").replaceAll("'", "");
+    line
+      .replace(/^(cd \. && |exec (-aname |-la name )?|command |time -p )/, "")
+      .replaceAll("'", "");
 
   test.each(FORMS)("%s: a long command is refused, and starts as advised", async (form) => {
     const line = form.replace("CMD", "npx tsc");

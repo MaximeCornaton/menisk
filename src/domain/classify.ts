@@ -1,6 +1,6 @@
 import { type NormalLine, namesOnlyFiles } from "./command-line.ts";
 import { ANY_COMMAND, DEFAULT_RULES } from "./default-rules.ts";
-import type { Rule, Where } from "./rule.ts";
+import type { ChosenRule, Rule, Where } from "./rule.ts";
 
 /**
  * The rule of a line, which has two readings: as written, and the command behind its wrappers. A rule of the machine
@@ -12,13 +12,14 @@ export function ruleFor(
   { raw, words }: NormalLine,
   machineRules: readonly Rule[],
   where: Where,
-): Rule {
+): ChosenRule {
   const ofWrapper = machineRules.find(
     (rule) => applies(rule, raw, where) && !applies(rule, words, where),
   );
-  if (ofWrapper) return ofWrapper;
+  if (ofWrapper) return { rule: ofWrapper, ofWrapper: true };
   const rules = [...machineRules, ...DEFAULT_RULES];
-  return rules.find((rule) => applies(rule, words, where)) ?? ANY_COMMAND;
+  const rule = rules.find((rule) => applies(rule, words, where)) ?? ANY_COMMAND;
+  return { rule, ofWrapper: false };
 }
 
 function applies(

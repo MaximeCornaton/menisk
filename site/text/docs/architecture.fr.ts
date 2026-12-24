@@ -168,7 +168,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Les commandes du même genre",
-                  text: "Une commande qu’aucune règle ne décrit apprend du même programme sur d’autres fichiers : quand 3 exécutions de ce genre ont réussi, elle demande le plus haut pic d’entre elles et des siennes. Toute autre classe garde le coût de sa règle, qui est déjà le prix mesuré de son genre. Une commande derrière une enveloppe sans mesure à elle prend d’abord celle de la commande qui est derrière, jamais sa réussite.",
+                  text: "Une commande qu’aucune règle ne décrit apprend du même programme sur d’autres fichiers : quand 3 exécutions de ce genre ont réussi, elle demande le plus haut pic d’entre elles et des siennes. Aucune autre classe n’apprend de son genre : sa règle en est déjà le prix mesuré. Quelle que soit la classe, une commande derrière une enveloppe sans mesure à elle prend celle de la commande qui est derrière, jamais sa réussite, et jamais pour abaisser une règle qui parle de l’enveloppe.",
                 },
                 {
                   term: "Ses propres commandes",

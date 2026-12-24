@@ -84,6 +84,13 @@ describe("the normal form of a line", () => {
     ["caffeinate -i -t 10 tsc", "tsc", [], { from: 5, to: 5 }],
     ["stdbuf -oL -e 0 tsc", "tsc", [], { from: 5, to: 5 }],
     ["time -p tsc", "tsc", [], { from: 3, to: 3 }],
+    // Letters written together are each an option, the last one maybe with a value.
+    ["nice --10 tsc", "tsc", [], { from: 3, to: 3 }],
+    ["timeout -vk 5 60 tsc", "tsc", [], { from: 5, to: 5 }],
+    ["timeout -vk5 60 tsc", "tsc", [], { from: 4, to: 4 }],
+    ["caffeinate -dims tsc", "tsc", [], { from: 3, to: 3 }],
+    ["time -lp tsc", "tsc", [], { from: 3, to: 3 }],
+    ["xargs -0rn1 bun test", `bun test ${XARGS_TARGETS}`, [], { from: 3, to: 4 }],
     ["/usr/bin/time -l -o out.txt -f %e npx tsc", "npx tsc", [], { from: 7, to: 8 }],
     ["env tsc", "tsc", [], { from: 2, to: 2 }],
     ["env - tsc", "tsc", [], { from: 3, to: 3 }],
@@ -164,6 +171,9 @@ describe("the normal form of a line", () => {
   test.each([
     "nice",
     "nice -z tsc",
+    "timeout -vz 5 tsc",
+    "timeout -vk",
+    "xargs -0i bun test",
     "timeout tsc",
     "timeout 5",
     "nohup",

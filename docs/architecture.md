@@ -82,11 +82,14 @@ A command goes through six steps. The rest of this section is the detail of each
   estimate is the highest of the kind's peaks and of its own, so the kind never prices it below what it needed
   itself; the runs of its own still decide once they are trusted. No other class reads its kind: the cost of its
   rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
-  would book the light ones large. `menisk explain` says "measured on commands like it". The hook uses the same
+  would book the light ones large. `menisk explain` says "measured on commands like it", and only
+  when no run of the line itself has the figure. The hook uses the same
   estimate (`estimate` is the one function, with `Past`, what `QueueStore.past` and `readRuns` give).
 - A line with a wrapper keeps its own task, so its own pass. For memory only, while its own runs are not trusted, it reads
   those of the plain command behind it (`plainOf` in `src/domain/task.ts`: no variable, nothing fed by the wrapper), for
-  any class and before its kind: `timeout 60 npx tsc` keeps the measure of `npx tsc`.
+  any class and before its kind: `timeout 60 npx tsc` keeps the measure of `npx tsc`. Under a rule that speaks of the wrapper
+  they only raise its cost, never lower it (`estimate`). A queued job does not keep that fact: the queue, which computes its
+  lane from the job, does not apply this yet.
 - What looks like a secret is hidden before a store sees it, by one facade and one reader; what does not look like one
   is kept as it is. `hideLine` in `src/domain/redaction.ts` takes the `NormalLine` and returns a `HiddenLine`: the
   arguments of the line as written, with each value replaced. The reader, `replaceSecrets` in `src/domain/secret-reader.ts`, reads argument by argument and no
@@ -377,17 +380,17 @@ its own: `heavyCommands` asks the queue's rules and history.
   never allows and never rewrites: without an answer, Claude Code decides as if there were no hook. Small jobs
   stay free. A command no rule describes is refused only once its own runs, or those of commands like it, have
   measured it large.
-- The wrappers in front of a command do not hide it (`src/domain/wrappers.ts`, one table: `nice`, `timeout`, `gtimeout`,
+- The wrappers in front of a command do not hide it (`src/domain/wrappers.ts`, one table, its options read by `src/domain/options.ts`, the one reader, which the words of the shell use too: `nice`, `timeout`, `gtimeout`,
   `nohup`, `command`, `caffeinate`, `stdbuf`, `time`, `env`, `xargs`, `find -exec`, `parallel`: programs that are files). `NormalLine.of`
   (`src/domain/command-line.ts`) peels them to the command, with the words as written (`raw`), the leading assignments and
   the place of the command in the raw words. A form the table cannot read with certainty (`command -v`, `env -C`,
   `xargs -P 4`, `find` with two `-exec`, `-execdir`, a quoted `env -S`) is not unwrapped, so it is no known program and passes.
-  The refusal says the line as it was written, and the queue gives the job its priority and its limit. A word the shell
+  The refusal says the line as it was written, the words of the shell left out, and the queue gives the job its priority and its limit. A word the shell
   computes (`$f`, a substitution, `~`) is unknown, never guessed as one test file: a kept pass is never given for it either.
 - A line has two readings, as written and the command behind its wrappers, and `ruleFor` (`src/domain/classify.ts`) is the one
   place that chooses: a personal rule that applies to the line as written and not to the command speaks of the wrapper and
   wins; otherwise the first rule, personal then built in, that applies to the command. A rule applies as a whole (`match`,
-  `onlyFiles`, `folder`, `repositoryHas`) to one reading.
+  `onlyFiles`, `folder`, `repositoryHas`) to one reading. Its answer says whether the line as written chose it.
 - The reason is all an agent needs to go on: what the command needs, and what to put before it (`caller`).
 - A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`,
   quotes, substitutions and here-documents, and takes the words of the shell `exec`, `command` and `time` with their own options before

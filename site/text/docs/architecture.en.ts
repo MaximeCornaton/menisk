@@ -165,7 +165,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Commands like it",
-                  text: "A command no rule describes learns from the same program on other files: once 3 such runs passed, it needs the highest peak of them and of its own. Any other class keeps the cost of its rule, which already is the measured price of its kind. A command behind a wrapper with no measure of its own takes first that of the command behind it, never its pass.",
+                  text: "A command no rule describes learns from the same program on other files: once 3 such runs passed, it needs the highest peak of them and of its own. No other class learns from its kind: its rule already is the measured price of the kind. Whatever the class, a command behind a wrapper with no measure of its own takes that of the plain command behind it, never its pass, and never to lower a rule that speaks of the wrapper.",
                 },
                 {
                   term: "Its own commands",

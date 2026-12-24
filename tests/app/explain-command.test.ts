@@ -71,6 +71,22 @@ test("a command a rule describes keeps the price of its rule", async () => {
   expect([explained.estimate, explained.lane]).toEqual([{ cost: 4, from: "default" }, "large"]);
 });
 
+test.each([
+  [/^env -i big/, ["env", "-i", "big", "a.txt"]],
+  [/^timeout [0-9]+ big/, ["timeout", "60", "big", "a.txt"]],
+])("the command behind never lowers %p, a rule that speaks of the wrapper", async (match, line) => {
+  const light = [0.4, 0.4, 0.4].map((peak) => ({ peak, passed: true }));
+  const explained = await explainCommand(
+    lineOf(line),
+    "/",
+    [{ ...SAYS_BIG, match, cost: 9 }],
+    () => ({ own: [], behind: light, alike: [] }),
+    MACHINE,
+    FAKE_DIGEST,
+  );
+  expect([explained.estimate, explained.lane]).toEqual([{ cost: 9, from: "default" }, "large"]);
+});
+
 // The hidden line names a command and decides nothing of it.
 test("a rule reads the line as written, and the past is asked by the hidden task", async () => {
   const asked: string[] = [];

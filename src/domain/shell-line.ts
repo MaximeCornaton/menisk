@@ -1,3 +1,4 @@
+import { COMMAND, type Options, optionsFrom } from "./options.ts";
 import { ASSIGNMENT, isComputed } from "./words.ts";
 
 /** One program started by a shell line. */
@@ -18,12 +19,12 @@ interface Word {
 const KEYWORDS = new Set(["if", "then", "elif", "else", "while", "until", "do", "!", "{"]);
 /**
  * Words of the shell that start a command, with the options of its own each takes before it: what runs before them
- * cannot start them. `named` is the option that takes the next word.
+ * cannot start them.
  */
-const STARTERS: ReadonlyMap<string, { flags: RegExp; named?: string }> = new Map([
-  ["exec", { flags: /^-[cl]+$/, named: "-a" }],
-  ["command", { flags: /^-p$/ }],
-  ["time", { flags: /^-p$/ }],
+const STARTERS: ReadonlyMap<string, Options> = new Map<string, Options>([
+  ["exec", { flags: ["-c", "-l"], valued: ["-a"] }],
+  ["command", COMMAND],
+  ["time", { flags: ["-p"], valued: [] }],
 ]);
 /** The one that runs a `cd` in one shell (bash) and not in another (zsh). */
 const UNSURE_OF_CD = "command";
@@ -58,15 +59,7 @@ function folderAfter(folder: Folder, [to, ...others]: readonly string[]): Folder
  */
 function afterStarter(words: readonly string[], at: number): number | undefined {
   const starter = STARTERS.get(words[at] ?? "");
-  if (!starter) return undefined;
-  let next = at + 1;
-  for (;;) {
-    const word = words[next] ?? "";
-    if (word === "--") return next + 1;
-    if (starter.flags.test(word)) next++;
-    else if (word === starter.named) next += 2;
-    else return word.startsWith("-") ? undefined : next;
-  }
+  return starter && optionsFrom(words, at + 1, starter)?.at;
 }
 
 /** Where the command starts, past what stands before it, and whether a `cd` there may not move the shell. */

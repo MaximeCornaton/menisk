@@ -40,26 +40,38 @@ function summary(runs: readonly Run[]): Summary {
   };
 }
 
+/** What is known of a job apart from its past runs. */
+export interface Basis {
+  /** What its rule says, in GB. */
+  fallback: number;
+  /** What the person asked, in GB. */
+  given: number | null;
+  /** No rule describes it. */
+  unknown: boolean;
+  /** Its rule speaks of its wrappers: the runs of the command behind them never lower it. */
+  ofWrapper: boolean;
+}
+
+/** A figure that past runs gave: said to be of this command only when one of its own runs has it. */
+function measured({ own }: Past, cost: number): Estimate {
+  return { cost, from: own.some((run) => run.peak === cost) ? "measured" : "alike" };
+}
+
 /**
  * The memory a job will need: the highest peak of the last runs of the same command in the same place.
  * Until enough of them passed, they may raise what its rule says and never lower it, and the runs of the command behind
- * its wrappers stand with them. A command no rule describes (`unknown`) has no rule to lean on: its kind decides, never
- * below the runs before it.
+ * its wrappers stand with them. Those stand for them once trusted, unless the rule speaks of the wrappers. A command no
+ * rule describes (`unknown`) has no rule to lean on: its kind decides, never below the runs before it.
  */
-export function estimate(
-  past: Past,
-  fallback: number,
-  given: number | null,
-  unknown: boolean,
-): Estimate {
+export function estimate(past: Past, { fallback, given, unknown, ofWrapper }: Basis): Estimate {
   if (given !== null) return { cost: given, from: "given" };
   const own = summary(past.own);
-  if (own.trusted) return { cost: own.highest, from: "measured" };
+  if (own.trusted) return measured(past, own.highest);
   const behind = summary(past.behind);
   const highest = Math.max(own.highest, behind.highest);
-  if (behind.trusted) return { cost: highest, from: "alike" };
+  if (behind.trusted && !ofWrapper) return measured(past, highest);
   const alike = summary(past.alike);
-  if (unknown && alike.trusted) return { cost: Math.max(highest, alike.highest), from: "alike" };
-  if (highest > fallback) return { cost: highest, from: "measured" };
+  if (unknown && alike.trusted) return measured(past, Math.max(highest, alike.highest));
+  if (highest > fallback) return measured(past, highest);
   return { cost: fallback, from: "default" };
 }

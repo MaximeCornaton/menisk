@@ -16,12 +16,13 @@ export function expectedOf(
   job: Pick<StoredJob, "class" | "defaultCost" | "givenCost" | "task">,
   capacity: Capacity,
 ) {
-  const { cost } = estimate(
-    store.past(job.task),
-    job.defaultCost,
-    job.givenCost,
-    describesNothing(job),
-  );
+  const { cost } = estimate(store.past(job.task), {
+    fallback: job.defaultCost,
+    given: job.givenCost,
+    unknown: describesNothing(job),
+    // A job does not keep which reading of its line chose its rule.
+    ofWrapper: false,
+  });
   return { cost, lane: laneOf(cost, capacity) };
 }
 
