@@ -43,13 +43,11 @@ const PIPE_BYTES = 1 << 20;
 function fullPipe(path: string): number {
   if (!Bun.spawnSync(["mkfifo", path]).success) throw new Error("no pipe could be made");
   const pipe = openSync(path, constants.O_RDWR | constants.O_NONBLOCK);
-  // Large pieces, then single bytes: a pipe that refuses a large piece may still take a small one.
-  for (const size of [1024, 1]) {
-    const piece = new Uint8Array(size);
-    expect(() => {
-      while (true) writeSync(pipe, piece);
-    }).toThrow("EAGAIN");
-  }
+  // Byte by byte: a pipe that refuses a larger piece may still take a smaller one.
+  const byte = new Uint8Array(1);
+  expect(() => {
+    while (true) writeSync(pipe, byte);
+  }).toThrow("EAGAIN");
   return pipe;
 }
 
