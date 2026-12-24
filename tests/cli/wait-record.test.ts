@@ -7,7 +7,7 @@ import { HOOK_EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { ENDING_SIGNALS } from "../../src/domain/signals.ts";
 import { decodeLine, WAIT_RECORD_FOLDER } from "../../src/domain/wait-record.ts";
 import { holdLock } from "../adapters/holder.ts";
-import { inAct, simulatedProcess } from "../support.ts";
+import { bashCall, inAct, simulatedProcess } from "../support.ts";
 import { until } from "../until.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -124,11 +124,7 @@ Bun.plugin({
 
   test("the hook and explain write nothing and load no adapter, a command that records loads it", async () => {
     makeQueue();
-    const call = JSON.stringify({
-      cwd: machine.repository,
-      tool_name: "Bash",
-      tool_input: { command: "bun test" },
-    });
+    const call = bashCall(machine.repository, "bun test");
     const holder = await holdLock(queueFile());
     try {
       // It went to the queue and gave up: the act that keeps no record is the one measured here.

@@ -2,11 +2,12 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { namedProcesses, startTimes } from "../../src/adapters/processes.ts";
+import { namedProcesses } from "../../src/adapters/processes.ts";
 import { present } from "../../src/domain/present.ts";
 import { lateStarter } from "../late-starter.ts";
+import { alive } from "../support.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, MEASURED, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, MEASURED, sh, TestMachine } from "./machine.ts";
 
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
 
@@ -19,10 +20,7 @@ beforeEach(() => {
 });
 afterEach(() => machine.stop());
 
-/** The command `/bin/sh -c script`, whose `$@` are `args`. */
-const sh = (script: string, ...args: string[]) => ["--", "/bin/sh", "-c", script, "sh", ...args];
 const run = (...args: string[]) => machine.menisk("run", ...args);
-const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid));
 const running = async () =>
   (await machine.status()).lanes.flatMap((lane) => lane.running.map(() => lane.lane));
 /** Its place is freed by the next sweep after the last of it ended, which a status makes. */

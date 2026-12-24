@@ -8,7 +8,7 @@ import { heldBy } from "../../src/domain/processes.ts";
 import { inAct, simulatedProcess } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, sh, TestMachine } from "./machine.ts";
 
 /** Only macOS holds the machine awake: the other systems do nothing, and have nothing to see. */
 const ON_MACOS = process.platform === "darwin";
@@ -35,8 +35,6 @@ beforeEach(() => {
   machine = new TestMachine(RULES);
 });
 afterEach(() => machine.stop());
-
-const sh = (script: string) => ["--", "/bin/sh", "-c", script];
 
 async function output(...command: string[]): Promise<string> {
   return new Response(Bun.spawn(command, { stdout: "pipe" }).stdout).text();

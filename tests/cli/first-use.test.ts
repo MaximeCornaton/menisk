@@ -1,58 +1,25 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
 import { isObject, parseJson } from "../../src/domain/json.ts";
-import { jsonAt, stringAt } from "../support.ts";
+import { bashCall, jsonAt, stringAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
+import { Stranger, SYSTEM_PATH } from "./stranger.ts";
 
-/** What a stranger has: a home where nothing has ever run, and the program in ~/.local/bin. */
+let stranger: Stranger;
 let root: string;
 let home: string;
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "menisk-first-"));
-  home = join(root, "home");
-  put(home);
+  stranger = new Stranger("first");
+  ({ root, home } = stranger);
+  // Claude Code has run in this home.
+  mkdirSync(join(home, ".claude"));
 });
-afterEach(() => rmSync(root, { recursive: true }));
+afterEach(() => stranger.remove());
 
-/** The program of the install: the sources, started as the installed one is. */
-function put(where: string, program = `exec "${process.execPath}" --no-env-file "${MAIN}" "$@"`) {
-  const file = join(where, ".local", "bin", "menisk");
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `#!/bin/sh\n${program}\n`, { mode: 0o755 });
-  mkdirSync(join(where, ".claude"), { recursive: true });
-}
-
-const USEFUL = "/usr/bin:/bin";
-async function run(
-  program: string[],
-  {
-    input = "",
-    env = {},
-    at = home,
-  }: { input?: string; env?: Record<string, string>; at?: string } = {},
-) {
-  const child = Bun.spawn(program, {
-    cwd: root,
-    env: { HOME: at, PATH: USEFUL, ...env },
-    stdin: new Blob([input]),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [output, errors, code] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { output, errors, code };
-}
-const menisk = (args: string[], options = {}) =>
-  run([process.execPath, "--no-env-file", MAIN, ...args], options);
-const sh = (line: string, options = {}) => run(["/bin/sh", "-c", line], options);
-const call = (command: string) =>
-  JSON.stringify({ cwd: root, tool_name: "Bash", tool_input: { command } });
+const menisk = (args: string[], options = {}) => stranger.menisk(args, options);
+const call = (command: string) => bashCall(root, command);
 const denial = (output: string) =>
   jsonAt(parseJson(output), "hookSpecificOutput", "permissionDecision");
 
@@ -61,7 +28,7 @@ describe("from the install to the first refusal, on a home where nothing has eve
     expect((await menisk(["install"])).code).toBe(0);
     const settings = parseJson(readFileSync(join(home, ".claude", "settings.json"), "utf8"));
     const line = stringAt(settings, "hooks", "PreToolUse", 0, "hooks", 0, "command");
-    const { output, errors, code } = await sh(line, { input: call("pnpm type-check") });
+    const { output, errors, code } = await stranger.shell(line, { input: call("pnpm type-check") });
     expect([errors, code, denial(output)]).toEqual(["", 0, "deny"]);
   });
 
@@ -79,16 +46,20 @@ describe("the line of the settings, whatever the home is called", () => {
     "a home named %p: the program is reached, and the line never refuses by itself",
     async (name) => {
       const at = join(root, name);
-      put(at, 'echo reached "$@"');
-      const { output, code } = await sh(preToolUseShape.line, { at });
+      stranger.put(at, 'echo reached "$@"');
+      const { output, code } = await stranger.shell(preToolUseShape.line, { home: at });
       expect([output, code]).toEqual(["reached hook\n", 0]);
     },
   );
 
   test("a program that fails or is missing is a silent pass for every agent: exit 0", async () => {
-    put(join(root, "failing"), "exit 2");
-    expect((await sh(preToolUseShape.line, { at: join(root, "failing") })).code).toBe(0);
-    expect((await sh(preToolUseShape.line, { at: join(root, "nobody") })).code).toBe(0);
+    stranger.put(join(root, "failing"), "exit 2");
+    expect((await stranger.shell(preToolUseShape.line, { home: join(root, "failing") })).code).toBe(
+      0,
+    );
+    expect((await stranger.shell(preToolUseShape.line, { home: join(root, "nobody") })).code).toBe(
+      0,
+    );
   });
 });
 
@@ -104,7 +75,7 @@ describe("what a refusal tells an agent to put before the command works from whe
   };
 
   test("menisk, when the PATH of the hook finds it", async () => {
-    expect(await reason({ PATH: `${join(home, ".local", "bin")}:${USEFUL}` })).toContain(
+    expect(await reason({ PATH: `${join(home, ".local", "bin")}:${SYSTEM_PATH}` })).toContain(
       "put menisk run -- before it\n",
     );
   });
@@ -113,7 +84,7 @@ describe("what a refusal tells an agent to put before the command works from whe
     const said = await reason({});
     expect(said).toContain('put "$HOME/.local/bin/menisk" run -- before it\n');
     const caller = `"$HOME/.local/bin/menisk" run -- /bin/echo queued`;
-    const ran = await sh(caller);
+    const ran = await stranger.shell(caller);
     expect([ran.errors, ran.code, ran.output]).toEqual(["", 0, "queued\n"]);
   });
 
@@ -128,7 +99,7 @@ describe("what a refusal tells an agent to put before the command works from whe
 describe("a system that cannot tell what a machine allows (Linux without cgroup v2)", () => {
   const unsupported = join(import.meta.dir, "unsupported-system.ts");
   const withIt = (args: string[]) =>
-    run([process.execPath, "--preload", unsupported, "--no-env-file", MAIN, ...args]);
+    stranger.run([process.execPath, "--preload", unsupported, "--no-env-file", MAIN, ...args]);
 
   test("the command runs at once, beside the queue and unguarded, and both are said", async () => {
     const { output, errors, code } = await withIt([
@@ -149,7 +120,7 @@ describe("a system that cannot tell what a machine allows (Linux without cgroup 
   test("the hook lets everything pass, without a word", async () => {
     const hook = await menisk(["hook"], { input: call("pnpm type-check") });
     expect(denial(hook.output)).toBe("deny");
-    const passed = await run(
+    const passed = await stranger.run(
       [process.execPath, "--preload", unsupported, "--no-env-file", MAIN, "hook"],
       {
         input: call("pnpm type-check"),

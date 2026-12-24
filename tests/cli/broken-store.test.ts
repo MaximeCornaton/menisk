@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { bashCall } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 const RULES = [
@@ -72,11 +73,7 @@ describe.each(Object.entries(broken))("the queue is %s", (name, spoil) => {
     async () => {
       await oneJob();
       spoil();
-      const input = JSON.stringify({
-        cwd: machine.repository,
-        tool_name: "Bash",
-        tool_input: { command: "bun test" },
-      });
+      const input = bashCall(machine.repository, "bun test");
       const bin = join(machine.home, "bin");
       mkdirSync(bin, { recursive: true });
       writeFileSync(join(bin, "menisk"), "#!/bin/sh\n", { mode: 0o755 });
@@ -113,11 +110,7 @@ describe.each([
   });
 
   test.each(HOOKED_WITH_VARIABLE)("the hook lets it pass, without a word: %s", async (command) => {
-    const input = JSON.stringify({
-      cwd: machine.repository,
-      tool_name: "Bash",
-      tool_input: { command },
-    });
+    const input = bashCall(machine.repository, command);
     const passed = await machine.result(machine.start([MAIN, "hook"], { input }));
     expect(passed).toEqual({ output: "", errors: "", code: 0 });
   });
@@ -140,11 +133,7 @@ describe("a read-only folder with no queue yet (the sandbox of an agent on a mac
   });
 
   test("the hook lets everything pass, without a word", async () => {
-    const input = JSON.stringify({
-      cwd: machine.repository,
-      tool_name: "Bash",
-      tool_input: { command: "bun test" },
-    });
+    const input = bashCall(machine.repository, "bun test");
     const bin = join(machine.home, "bin");
     mkdirSync(bin, { recursive: true });
     writeFileSync(join(bin, "menisk"), "#!/bin/sh\n", { mode: 0o755 });
