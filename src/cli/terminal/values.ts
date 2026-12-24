@@ -84,6 +84,9 @@ export function percent(n: number, of: number): string {
 
 const ID_SHOWN = 8;
 
+/** What marks where a text was cut, as the language of the reader can draw it. */
+export const dotsOf = (unicode: boolean) => (unicode ? "…" : "...");
+
 /** One value as text, for a person or for a pipe. */
 export function text(value: Value, mode: Mode, context: Context): string {
   switch (value.t) {

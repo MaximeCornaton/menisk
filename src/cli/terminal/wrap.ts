@@ -1,4 +1,4 @@
-/** Text that has to fit the window of a person: a word or a value cut, prose wrapped on its spaces. */
+/** Text that has to fit a width: a word or a value cut, and, for the window of a person, prose wrapped. */
 import type { Inline, Value } from "./blocks.ts";
 import { type Painter, type Pen, plain } from "./pen.ts";
 import { cells, head, tail } from "./width.ts";
@@ -11,12 +11,12 @@ const TAIL = 0.45;
 /** A command or a path is cut in its middle, anything else at its end. */
 export const middled = (value: Value) => value.t === "command" || value.t === "path";
 
-export function cut(shown: string, room: number, middle: boolean, pen: Pen): string {
+export function cut(shown: string, room: number, middle: boolean, dots: string): string {
   if (cells(shown) <= room) return shown;
-  const kept = Math.max(0, room - pen.dots.length);
-  if (!middle) return head(shown, kept) + pen.dots;
+  const kept = Math.max(0, room - dots.length);
+  if (!middle) return head(shown, kept) + dots;
   const end = Math.floor(kept * TAIL);
-  return head(shown, kept - end) + pen.dots + tail(shown, end);
+  return head(shown, kept - end) + dots + tail(shown, end);
 }
 
 /** A word of prose, or a whole value: `shown` is the look of a value, none for prose. */
@@ -53,7 +53,7 @@ export function wrap(
       const original = parts.find(
         (part): part is Value => typeof part !== "string" && pen.written(part) === word.text,
       );
-      const kept = cut(word.text.trimEnd(), whole, original ? middled(original) : false, pen);
+      const kept = cut(word.text.trimEnd(), whole, original ? middled(original) : false, pen.dots);
       word.shown = original ? pen.piece({ t: "text", v: kept }, tone) : undefined;
       word.text = kept;
     }

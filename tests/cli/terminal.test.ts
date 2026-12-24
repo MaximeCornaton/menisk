@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { statusDoc } from "../../src/cli/status.ts";
 import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
+import { COMMAND_MAX } from "../../src/cli/terminal/pipe.ts";
 import { forAgent } from "../../src/cli/terminal/terminal.ts";
 import { duration, money, size } from "../../src/cli/terminal/values.ts";
 import { cells, head, tail } from "../../src/cli/terminal/width.ts";
@@ -121,6 +122,20 @@ describe("a pipe table", () => {
     expect(rows.length).toBeGreaterThan(1);
     for (const row of rows) expect(row.split("\t")).toHaveLength(6);
     expect(rows.join("\n")).toContain("/Users/ana/DEV/shop");
+  });
+
+  test("cuts a long command in its middle, and only there", () => {
+    const line = `bun test ${"first.test.ts ".repeat(40)}last.test.ts`;
+    const table = b.table(
+      [{ head: "Command", key: "command", of: "command" }],
+      [[v.command(line)]],
+    );
+    const cell = piped([table]).split("\n")[1] ?? "";
+    expect(cells(cell)).toBe(COMMAND_MAX);
+    expect(cell).toStartWith("bun test first.test.ts");
+    expect(cell).toContain("...");
+    expect(cell).toEndWith("last.test.ts");
+    expect(forAgent([v.command(line)])).toBe(line);
   });
 });
 

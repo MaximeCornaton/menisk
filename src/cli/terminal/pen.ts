@@ -4,7 +4,7 @@
  */
 import type { Inline, Mark, Value } from "./blocks.ts";
 import { CSI, SGR } from "./escapes.ts";
-import { type Context, inline, text } from "./values.ts";
+import { type Context, dotsOf, inline, text } from "./values.ts";
 import { cells } from "./width.ts";
 
 const ANSI = new RegExp(SGR, "g");
@@ -70,7 +70,7 @@ export function penOf(context: Context) {
   return {
     columns: context.columns,
     unicode: context.unicode,
-    dots: context.unicode ? "…" : "...",
+    dots: dotsOf(context.unicode),
     bold,
     dim,
     good,
