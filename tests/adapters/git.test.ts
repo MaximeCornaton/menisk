@@ -16,7 +16,24 @@ const key = async (task = "check") => (await contentOf(task, root))?.key;
 const gitIn = (folder: string, ...args: string[]) =>
   runGit(folder, "-c", "protocol.file.allow=always", ...args);
 
+/** Another worktree of the repository, at the same commit. */
+function otherWorktree(): string {
+  const other = join(root, "..", `${basename(root)}-other`);
+  gitIn(root, "worktree", "add", "-q", "--detach", other);
+  return other;
+}
+
 describe("contentOf", () => {
+  // What git ignores may differ from one to the next: a pass of one would be a false one in the other.
+  test("the same files in another worktree are another content", async () => {
+    const other = otherWorktree();
+    const here = await contentOf("check", root);
+    const there = await contentOf("check", other);
+    rmSync(other, { recursive: true });
+    expect(there?.name).toBe(here?.name);
+    expect(there?.key).not.toBe(here?.key);
+  });
+
   test("the same files give the same content", async () => {
     const clean = await key();
     expect(clean).toBeString();
@@ -135,8 +152,7 @@ test("a git that answers nothing is an error, never an unchanged repository", as
 
 describe("readFolder", () => {
   test("the worktrees of a repository share its name, not their top", async () => {
-    const other = join(root, "..", `${basename(root)}-other`);
-    gitIn(root, "worktree", "add", "-q", "--detach", other);
+    const other = otherWorktree();
     const here = await readFolder(join(root, "apps", "large"));
     const there = await readFolder(join(other, "apps", "large"));
     expect(here.folder).toBe("apps/large/");

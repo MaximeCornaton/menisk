@@ -372,7 +372,7 @@ export const usage: Doc = {
           blocks: [
             {
               kind: "text",
-              text: "A check that your own rule marks `cached` is not run again on the same files for a day, when the command is direct. The key is what git holds, so say `cached` only of a check that reads nothing else. `--fresh` runs it anyway. A pass is kept for the line as written, wrappers included; a variable set outside of it (`CI=1 menisk run -- pnpm e2e`) is not part of it. A pass is checked against the files again just before it is answered: files edited while a run waited for the same check are not answered with its pass.",
+              text: "A check that your own rule marks `cached` is not run again on the same files for a day, when the command is direct. A pass counts only in the worktree that ran the check, since what is installed may differ in another one. The key is what git holds: the files it ignores (installed packages, generated files, `.env`), the variables, the versions of the tools and what lies outside of the repository are not compared. Say `cached` only of a check whose pass you trust on these terms. `--fresh` runs it anyway. A pass is kept for the line as written, wrappers included; a variable set outside of it (`CI=1 menisk run -- pnpm e2e`) is not part of it. A pass is checked against the files again just before it is answered: files edited while a run waited for the same check are not answered with its pass.",
             },
             {
               kind: "text",

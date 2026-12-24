@@ -3,10 +3,10 @@ import { DAY } from "./day.ts";
 import type { Rule } from "./rule.ts";
 import { isComputed } from "./words.ts";
 
-/**
- * Milliseconds a pass is worth. It also depends on what its key does not say: ignored files such as
- * the installed dependencies, variables, the versions of the tools.
- */
+/** What the key of a pass does not say, as whoever gets the pass is told. */
+export const NOT_COMPARED = "ignored files, variables and tool versions are not compared";
+
+/** Milliseconds a pass is worth: it also depends on what is `NOT_COMPARED`. */
 export const PASS_LIFE = DAY;
 
 /**

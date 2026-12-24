@@ -17,7 +17,7 @@ export interface Folder extends Where {
   top: string | undefined;
 }
 
-/** What a check says something about: a command, on one state of the files. */
+/** What a check says something about: a command, on one state of the files, in one worktree. */
 export interface Content {
   key: string;
   /** For a person: the commit, and whether the files differ from it. */
@@ -43,6 +43,9 @@ export async function readFolder(path: string): Promise<Folder> {
 }
 
 /**
+ * The worktree is part of the key: what git does not hold (installed packages, generated files) differs from one to the
+ * next at the same commit, so a check says something of the worktree it ran in and of no other.
+ *
  * Undefined when the files cannot be told: no commit yet, too many of them changed, one that cannot
  * be read, or another repository inside this one that is not at the commit this one names.
  */
@@ -65,7 +68,7 @@ export async function contentOf(task: string, top: string): Promise<Content | un
     files.push(change, ...file);
   }
   const state = changes.length === 0 ? "clean" : `working copy ${hash(...files).slice(0, 8)}`;
-  return { key: hash(task, commit, ...files), name: `${commit.slice(0, 10)}, ${state}` };
+  return { key: hash(task, top, commit, ...files), name: `${commit.slice(0, 10)}, ${state}` };
 }
 
 /**
