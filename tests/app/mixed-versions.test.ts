@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import type { StoredJob, StoredRunningJob } from "../../src/adapters/queue-store.ts";
+import {
+  commandIdOf,
+  type StoredJob,
+  type StoredRunningJob,
+} from "../../src/adapters/queue-store.ts";
 import { queueState, type StateReads } from "../../src/app/queue-state.ts";
 import { estimate, type Past } from "../../src/domain/estimate.ts";
 import type { Capacity } from "../../src/domain/machine.ts";
@@ -27,7 +31,7 @@ const SESSIONS = 4;
 const WEIGHTS = [0.3, 1, 2, 4, 9, 25];
 const CLASS = "tool";
 /** A class a rule describes: its jobs do not follow commands like them. */
-const DESCRIBED = false;
+const DESCRIBED = { unknown: false, ofWrapper: false };
 const NEW: Capacity = {
   large: { memory: 10, jobs: 5 },
   small: { memory: 3, jobs: 4, each: 1.5 },
@@ -61,6 +65,7 @@ interface Waiter {
 
 const passes = (peak: number): Past => ({
   own: Array.from({ length: PASSES }, () => ({ peak, passed: true })),
+  behind: [],
   alike: [],
 });
 
@@ -78,7 +83,9 @@ function oldState(
 ) {
   return {
     waiting: waiting.map((job) => {
-      const cost = job.weight ?? estimate(past(job.task), job.defaultCost, null, DESCRIBED).cost;
+      const cost =
+        job.weight ??
+        estimate(past(job.task), { ...DESCRIBED, fallback: job.defaultCost, given: null }).cost;
       const lane = laneOf(cost, capacity);
       return { ...job, cost, lane, servedAt: served(lane, job.session), refusedFor: HEAD_PATIENCE };
     }),
@@ -93,7 +100,7 @@ function drains(seed: number): boolean {
   const pasts = new Map<string, Past>();
   const served = new Map<string, number>();
   const held = new Map<string, HeldRefusal>();
-  const past = (task: string) => pasts.get(task) ?? { own: [], alike: [] };
+  const past = (task: string) => pasts.get(task) ?? { own: [], behind: [], alike: [] };
   const servedAt = (lane: string, session: number) => served.get(`${lane} ${session}`) ?? null;
   const pressure: Pressure = pick(4) === 0 ? "critical" : "normal";
 
@@ -104,7 +111,7 @@ function drains(seed: number): boolean {
     // What the runs said when the job entered, and what `--cost` gave.
     if (pick(2) === 0) pasts.set(task, passes(weight()));
     const given = pick(4) === 0 ? weight() : null;
-    const entry = estimate(past(task), defaultCost, given, DESCRIBED).cost;
+    const entry = estimate(past(task), { ...DESCRIBED, fallback: defaultCost, given }).cost;
     const row: StoredJob = {
       id: index + 1,
       pid: index + 1,
@@ -113,6 +120,7 @@ function drains(seed: number): boolean {
       class: CLASS,
       task,
       line: task,
+      commandId: commandIdOf(task),
       folder: "/",
       content: null,
       priority: pick(8) === 0,

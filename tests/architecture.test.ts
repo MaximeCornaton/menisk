@@ -609,7 +609,7 @@ describe("architecture", () => {
     const source = sourceOf("app/run-job.ts");
     const entered = source.indexOf("enterContainers()");
     expect(entered).toBeGreaterThan(0);
-    for (const spawning of ["knownCommand(", "readContent(", "contentOf(", "Bun.spawn"]) {
+    for (const spawning of ["judgedCommand(", "readContent(", "contentOf(", "Bun.spawn"]) {
       const first = source.indexOf(spawning);
       if (first >= 0) expect(first).toBeGreaterThan(entered);
     }
@@ -625,7 +625,8 @@ describe("architecture", () => {
         .map(({ name }) => name)
         .sort();
     expect(naming(/pmset|disablesleep/i)).toEqual([]);
-    expect(naming(/caffeinate/)).toEqual(["adapters/macos/holder.ts"]);
+    // The other file only knows `caffeinate` as a word to see through in front of a command (the wrappers table).
+    expect(naming(/caffeinate/)).toEqual(["adapters/macos/holder.ts", "domain/wrappers.ts"]);
     expect(naming(/systemd-inhibit/)).toEqual([]);
     expect(naming(/\bkeepAwake\(/)).toEqual([
       "adapters/linux/system.ts", // which does nothing
@@ -654,6 +655,129 @@ describe("architecture", () => {
       .map(({ name }) => name)
       .sort();
     expect(users).toEqual(["cli/terminal/terminal.ts"]);
+  });
+
+  // A secret is hidden before a store sees it, by one rule and one digest. Only the adapters that name content or a
+  // command line by a hash and the one file of `cli/` that builds the digest from the key file know `hash.ts`, so no layer above can hash a value its own way.
+  test("the digest is built in one place, and no rule of app or domain reaches the hash", () => {
+    const importsHash = files
+      .filter(({ name }) => importsOf(name).some(({ path }) => path === "adapters/hash.ts"))
+      .map(({ name }) => name)
+      .sort();
+    expect(importsHash).toEqual([
+      "adapters/git.ts",
+      "adapters/queue-store.ts",
+      "cli/machine-digest.ts",
+    ]);
+    const buildsDigest = files
+      .filter(({ source }) => /\b(digestAt|readingDigestAt)\(/.test(source))
+      .map(({ name }) => name)
+      .sort();
+    expect(buildsDigest).toEqual(["adapters/hash.ts", "cli/machine-digest.ts"]);
+    const machineDigest = files
+      .filter(({ source }) => /\bmachineDigest\(/.test(source))
+      .map(({ name }) => name)
+      .sort();
+    expect(machineDigest).toEqual(["cli/run.ts"]);
+    // Only `run` makes the key: what looks in the history reads it.
+    const reads = files
+      .filter(({ source }) => /\bmachineReadingDigest\(/.test(source))
+      .map(({ name }) => name)
+      .sort();
+    expect(reads).toEqual(["cli/explain.ts", "cli/refusal.ts"]);
+  });
+
+  // The store takes a `Task` and a `ShownLine`, which only `taskOf` and `displayOf` make: a plain text never reaches a row.
+  test("the store takes only the branded task and shown line", () => {
+    const store = sourceOf("adapters/queue-store.ts");
+    const block = (name: string) =>
+      store.match(new RegExp(`interface ${name}\\b[^{]*\\{[^}]*\\}`))?.[0] ?? "";
+    expect(block("JobFacts")).toMatch(/\btask: Task;/);
+    expect(block("JobFacts")).toMatch(/\bline: ShownLine;/);
+    expect(store).toMatch(/interface NewJob extends JobFacts \{/);
+    expect(block("Remembered")).toMatch(/\btask: Task;/);
+    expect(store).toMatch(/saveRun\(\{ text: task \}: Task,/);
+    expect(store).toMatch(/\badd\(\{ task, line, priority, \.\.\.job \}: NewJob\)/);
+    // The brands are made in one file, by the two functions that hide.
+    const brands = files
+      .filter(({ source }) => /\[(NAMED|SHOWN)\]: true,/.test(source))
+      .map(({ name }) => name);
+    expect(brands).toEqual(["domain/task.ts"]);
+  });
+
+  // One entry hides a line (`hideLine`, fed by `NormalLine`), and a task and a shown line are made from what it returns:
+  // neither decides alone which raw text is a secret.
+  test("a task and a shown line are made of a hidden line, which one place makes", () => {
+    const task = sourceOf("domain/task.ts");
+    expect(task).toMatch(/export function taskOf\(\{[^)]*\}: HiddenLine,/);
+    expect(task).toMatch(/export function displayOf\(\{[^)]*\}: HiddenLine\)/);
+    const hides = files.filter(({ source }) => /\bhideLine\(/.test(source)).map(({ name }) => name);
+    expect(hides).toEqual(["app/known-command.ts", "domain/redaction.ts"]);
+    // The reader and the names that say a secret are reached through that one entry only.
+    const importers = (module: string) =>
+      files
+        .filter(({ name }) => importsOf(name).some(({ path }) => path === module))
+        .map(({ name }) => name);
+    expect(importers("domain/secret-reader.ts")).toEqual(["domain/redaction.ts"]);
+    expect(importers("domain/secret-name.ts")).toEqual(["domain/secret-reader.ts"]);
+    const marks = files
+      .filter(({ source }) => /\[HIDDEN\]: true,/.test(source))
+      .map(({ name }) => name);
+    expect(marks).toEqual(["domain/redaction.ts"]);
+  });
+
+  // What an assignment is has one rule per program that reads one: the shell's (`words.ts`) and that of `env`
+  // (`wrappers.ts`). What hides a line or tells its kind asks `NormalLine` or that rule, and matches none of its own.
+  test("the reader and the kind of a command match no assignment of their own", () => {
+    const reads = files
+      .filter(({ source }) => /\bASSIGNMENT\b/.test(source))
+      .map(({ name }) => name);
+    expect(reads.sort()).toEqual(["domain/shell-line.ts", "domain/words.ts"]);
+  });
+
+  // A private file and the folder that holds it have their modes in one file.
+  test("the modes of private files and folders are written once", () => {
+    const writes = files
+      .filter(({ name }) => !name.startsWith("domain/"))
+      .filter(({ source }) => /\b0o[67]00\b/.test(source))
+      .map(({ name }) => name);
+    expect(writes).toEqual(["adapters/private-file.ts"]);
+  });
+
+  // A word that holds a space is a line for a shell, said by `isShellLine` and nowhere else.
+  test("a word that holds a space is told by one function", () => {
+    const writes = files
+      .filter(({ source }) => source.includes("/\\s/.test("))
+      .map(({ name }) => name);
+    expect(writes).toEqual([]);
+  });
+
+  // The wrappers are one table (`wrappers.ts`), read through `NormalLine.of`: no other file lists them, and what reads
+  // a normal line never names one.
+  test("no file but the wrappers table lists the wrappers", () => {
+    const NAMES = ["nice", "timeout", "gtimeout", "nohup", "caffeinate", "stdbuf", "xargs"];
+    const listing = files
+      .filter(({ name }) => name !== "domain/wrappers.ts")
+      .filter(({ source }) => NAMES.filter((word) => source.includes(`"${word}"`)).length >= 2)
+      .map(({ name }) => name);
+    expect(listing).toEqual([]);
+    for (const reader of ["domain/shell-line.ts", "domain/command-line.ts", "domain/pass.ts"]) {
+      const source = sourceOf(reader);
+      expect(NAMES.filter((word) => source.includes(`"${word}"`))).toEqual([]);
+    }
+  });
+
+  // What the shell computes before a command sees a word has one rule, `isComputed`, and a rule that reads a word asks it.
+  test("the character class of a computed word is written once", () => {
+    const writes = files.filter(({ source }) => source.includes("[$`]")).map(({ name }) => name);
+    expect(writes).toEqual(["domain/words.ts"]);
+  });
+
+  // Run, the hook and explain read a line through `NormalLine`, never through its words alone.
+  test("what knows a command takes a normal line", () => {
+    for (const name of ["app/known-command.ts", "app/explain-command.ts"]) {
+      expect(sourceOf(name)).toMatch(/line: NormalLine/);
+    }
   });
 
   // A file of the queue has one connection per process, owned by `Connections`: nothing else opens a database, so

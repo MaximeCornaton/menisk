@@ -4,8 +4,18 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type NewJob, openReading, QueueStore } from "../../src/adapters/queue-store.ts";
-import { taskOf } from "../../src/domain/task.ts";
-import { inAct, inReadAct, ORIGIN, readingAt, simulatedProcess, spanOf } from "../support.ts";
+import {
+  inAct,
+  inReadAct,
+  NOWHERE,
+  ORIGIN,
+  readingAt,
+  shownAs,
+  simulatedProcess,
+  spanOf,
+  taskFor,
+  taskNamed,
+} from "../support.ts";
 import { OldMenisk } from "./queue-store-v1.ts";
 
 // The installed menisk is replaced one process at a time: dozens of the old one and the new one
@@ -24,8 +34,8 @@ const job = (task: string): NewJob => ({
   born: "then",
   session: 100,
   class: "tests",
-  task,
-  line: "run",
+  task: taskNamed(task),
+  line: shownAs(["run"]),
   folder: "/",
   content: null,
   priority: false,
@@ -37,7 +47,7 @@ const job = (task: string): NewJob => ({
 });
 
 const ended = (task: string) => ({
-  task,
+  task: taskNamed(task),
   session: 100,
   class: "tests",
   lane: "small" as const,
@@ -101,8 +111,9 @@ test("a job queued by the old one is started and finished by the new one, and th
   const byOld = old.queue("by old", 10);
   const byNew = inAct(fresh, () => fresh.add(job("by new")));
 
-  expect(inAct(fresh, () => fresh.waiting().map((one) => one.task))).toEqual(["by old", "by new"]);
-  expect(old.waiting().map((one) => one.task)).toEqual(["by old", "by new"]);
+  const byNewText = taskNamed("by new").text;
+  expect(inAct(fresh, () => fresh.waiting().map((one) => one.task))).toEqual(["by old", byNewText]);
+  expect(old.waiting().map((one) => one.task)).toEqual(["by old", byNewText]);
   inAct(fresh, () => fresh.start(byOld, 1, readingAt(20)));
   old.start(byNew, 21);
   expect(old.running().map((one) => one.id)).toEqual([byOld, byNew]);
@@ -110,11 +121,11 @@ test("a job queued by the old one is started and finished by the new one, and th
 
   inAct(fresh, () => {
     fresh.remove(byOld);
-    fresh.saveRun("by old", { peak: 1, passed: true });
+    fresh.saveRun(taskNamed("by old"), { peak: 1, passed: true });
     fresh.remember(ended("by old"), Date.now());
   });
   old.finish(byNew, "by new", 2, true);
-  expect(old.runs("by old")).toEqual([{ peak: 1, passed: 1 }]);
+  expect(old.runs(taskNamed("by old").text)).toEqual([{ peak: 1, passed: 1 }]);
   expect(inAct(fresh, () => fresh.past("by new").own)).toEqual([{ peak: 2, passed: true }]);
   expect(inAct(fresh, () => fresh.jobs())).toEqual([]);
   old.close();
@@ -325,18 +336,19 @@ test("a job that a new one started before the table existed in this one has no c
 });
 
 test("a run the old one writes has no kind: it stays its own, and teaches no command like it", () => {
-  const task = taskOf(["scripts/lint.sh", "a.ts"], { repository: undefined, folder: "/" });
-  const like = taskOf(["scripts/lint.sh", "b.ts"], { repository: undefined, folder: "/" });
+  const task = taskFor(["scripts/lint.sh", "a.ts"], NOWHERE);
+  const like = taskFor(["scripts/lint.sh", "b.ts"], NOWHERE);
   const fresh = new QueueStore(path, simulatedProcess());
   inAct(fresh, () => fresh.saveRun(task, { peak: 1, passed: true }));
   const old = new OldMenisk(path);
-  old.finish(old.queue(task, 1), task, 7, true);
-  expect(inAct(fresh, () => fresh.past(like))).toEqual({
+  old.finish(old.queue(task.text, 1), task.text, 7, true);
+  expect(inAct(fresh, () => fresh.past(like.text))).toEqual({
     own: [],
+    behind: [],
     alike: [{ peak: 1, passed: true }],
   });
-  expect(inAct(fresh, () => fresh.past(task).own)).toHaveLength(2);
-  expect(old.runs(task)).toHaveLength(2);
+  expect(inAct(fresh, () => fresh.past(task.text).own)).toHaveLength(2);
+  expect(old.runs(task.text)).toHaveLength(2);
   old.close();
   fresh.close();
 });

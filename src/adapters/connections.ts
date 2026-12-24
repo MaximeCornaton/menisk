@@ -1,9 +1,9 @@
-import { mkdirSync, statSync } from "node:fs";
-import { dirname } from "node:path";
+import { statSync } from "node:fs";
 import { type Attempt, LockBusy } from "../domain/acts.ts";
 import { codeOf, fileIdOf, isBusy, isDeleted, opening, unusable } from "./database.ts";
 import { Busy, FileGone, NoAnswer, Unsupported } from "./no-answer.ts";
 import { OpenDatabase } from "./open-database.ts";
+import { makePrivateFolderOf } from "./private-file.ts";
 
 /** The path SQLite gives to a database that lives in memory and is never a file. */
 const MEMORY = ":memory:";
@@ -73,9 +73,9 @@ export class NoAct extends Error {}
 const UNUSABLE = /^SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH|IOERR|FULL)/;
 
 /** The folder of a database, made if there is none. Whatever refuses it, there is no database to be had there. */
-function makeFolder(folder: string, noun: string): void {
+function makeFolder(path: string, noun: string): void {
   try {
-    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    makePrivateFolderOf(path);
   } catch (error) {
     throw unusable(noun, error);
   }
@@ -270,7 +270,7 @@ export class Connection {
   #connect(): OpenDatabase {
     const { create, noun } = this.#place;
     if (this.#path === MEMORY) return this.#empty();
-    if (create) makeFolder(dirname(this.#path), noun);
+    if (create) makeFolder(this.#path, noun);
     const found = create
       ? this.#open(undefined)
       : opening(this.#path, this.#lookFor, (seen) => this.#open(seen), noun);

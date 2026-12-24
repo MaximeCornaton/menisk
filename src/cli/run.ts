@@ -8,6 +8,7 @@ import { sessionOf } from "../domain/session.ts";
 import { ENDING_SIGNALS } from "../domain/signals.ts";
 import { minutes, positive, splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
+import { machineDigest } from "./machine-digest.ts";
 import { machineRules } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
 import { processActs, processConnections } from "./process-acts.ts";
@@ -56,6 +57,7 @@ export async function run(args: string[]): Promise<RunEnding> {
     };
     return await runJob(request, {
       rules,
+      digest: machineDigest(),
       store,
       acts: await processActs("runPoll"),
       stopped,

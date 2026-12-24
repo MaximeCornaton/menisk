@@ -1,11 +1,11 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import { queueState, type StateReads } from "../../src/app/queue-state.ts";
 import { ANY_COMMAND } from "../../src/domain/default-rules.ts";
+import { REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
-import { taskOf } from "../../src/domain/task.ts";
-import { at, inAct, simulatedProcess } from "../support.ts";
+import { at, inAct, shownAs, simulatedProcess, taskFor } from "../support.ts";
 
 const HERE = { repository: undefined, folder: "/" };
 const CAPACITY = capacityOf({ memory: 16, cores: 10 });
@@ -13,12 +13,14 @@ const LIGHT = 0.1;
 const RULE_COST = 4;
 const HOUR = 3_600_000;
 
+const TASK = taskFor(["tool", "new.txt"], HERE);
+
 const jobOf = (given: Partial<NewJob>): NewJob => ({
   ...thisProcess(),
   session: 1,
   class: ANY_COMMAND.class,
-  task: taskOf(["tool", "new.txt"], HERE),
-  line: "tool new.txt",
+  task: TASK,
+  line: shownAs(["tool", "new.txt"]),
   folder: "/",
   content: null,
   priority: false,
@@ -34,7 +36,7 @@ function taught(): QueueStore {
   const store = new QueueStore(":memory:", simulatedProcess());
   inAct(store, () => {
     for (const file of ["a.txt", "b.txt", "c.txt"]) {
-      store.saveRun(taskOf(["tool", file], HERE), { peak: LIGHT, passed: true });
+      store.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, passed: true });
     }
   });
   return store;
@@ -74,18 +76,54 @@ test("a row with no weight, of a command a rule describes, keeps the cost of its
   store.close();
 });
 
+describe("a row with no weight, behind a wrapper: what this version keeps of the command behind it says nothing", () => {
+  const WRAPPED = taskFor(["timeout", "60", "tool", "new.txt"], HERE);
+  test.each([
+    ["its runs, for a command a rule describes", "tool", "new.txt"],
+    ["its runs, for one no rule describes", ANY_COMMAND.class, "new.txt"],
+    ["its kind, for one no rule describes", ANY_COMMAND.class, "other.txt"],
+  ])("%s", (_name, klass, file) => {
+    const store = new QueueStore(":memory:", simulatedProcess());
+    inAct(store, () => {
+      for (let run = 0; run < REMEMBERED_RUNS; run++)
+        store.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, passed: true });
+      store.add(jobOf({ class: klass, task: WRAPPED }));
+    });
+    expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: RULE_COST, lane: "large" });
+    store.close();
+  });
+
+  test("its own runs still weigh it", () => {
+    const store = new QueueStore(":memory:", simulatedProcess());
+    inAct(store, () => {
+      for (let run = 0; run < REMEMBERED_RUNS; run++)
+        store.saveRun(WRAPPED, { peak: LIGHT, passed: true });
+      store.add(jobOf({ class: "tool", task: WRAPPED }));
+    });
+    expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: LIGHT, lane: "small" });
+    store.close();
+  });
+});
+
 test("a head has been refused for the time the machine was awake, not for what the clock shows", () => {
   const store = taught();
   inAct(store, () => store.add(jobOf({ weight: 9 })));
   expect(waitingOf(store).refusedFor).toBeNull();
   // An hour ago by the wall clock, a minute of it awake.
-  const { task } = at(
+  const { commandId } = at(
     inAct(store, () => store.waiting()),
     0,
   );
   const began = { wall: HOUR, awake: 100_000 };
   inAct(store, () =>
-    store.keepRefusal({ lane: "large", session: 1, task, since: began, seen: began, weight: 9 }),
+    store.keepRefusal({
+      lane: "large",
+      session: 1,
+      commandId,
+      since: began,
+      seen: began,
+      weight: 9,
+    }),
   );
   expect(waitingOf(store).refusedFor).toBe(60_000);
   store.close();

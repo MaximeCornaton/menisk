@@ -16,6 +16,9 @@ export function isTimeout(value: unknown): value is number {
   return isPositive(value) && value <= LONGEST_TIMEOUT;
 }
 
+/** The ways a rule refuses, the strictest first: one that nothing lifts, then one that the caller may lift. */
+export const REFUSALS = ["always", "unless-allowed"] as const;
+
 /** What a command is. The first rule that applies to a command describes it. */
 export interface Rule {
   /** Its name, for a person. */
@@ -38,7 +41,21 @@ export interface Rule {
   timeout: number;
   /** A check: a pass of it is kept, and not run again on the same content. */
   cached: boolean;
-  refused?: "always" | "unless-allowed";
+  refused?: (typeof REFUSALS)[number];
+}
+
+/** How strictly a rule refuses, 0 for one that does not. */
+const strictnessOf = ({ refused }: Rule): number =>
+  refused ? REFUSALS.length - REFUSALS.indexOf(refused) : 0;
+/** Whether a rule refuses what another would let run, at least with the leave of the caller. */
+export const refusesMore = (one: Rule, other: Rule): boolean =>
+  strictnessOf(one) > strictnessOf(other);
+
+/** The rule of a line, and which of its readings chose it. */
+export interface ChosenRule {
+  rule: Rule;
+  /** It applies to the line as written and not to the command behind its wrappers: it speaks of the wrapper. */
+  ofWrapper: boolean;
 }
 
 /** What the folder a command runs in can say about paths. */

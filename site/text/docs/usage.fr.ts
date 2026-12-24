@@ -81,7 +81,7 @@ export const usage: Doc = {
             {
               hue: "yellow",
               title: "Un dossier de données",
-              text: "`~/.menisk/` contient la file, l’historique, un index de votre usage de jetons, vos règles, et des comptes du temps que ses commandes ont mis à verrouiller la file et cet index, sur les 7 derniers jours où quelque chose a été compté (des nombres seulement). Il est créé à la première utilisation.",
+              text: "`~/.menisk/` contient la file, l’historique, un index de votre usage de jetons, vos règles, `digest.key`, la clé qui masque les secrets, et des comptes du temps que ses commandes ont mis à verrouiller la file et cet index, sur les 7 derniers jours où quelque chose a été compté (des nombres seulement). Il est créé à la première utilisation.",
             },
             {
               hue: "green",
@@ -237,6 +237,21 @@ export const usage: Doc = {
           ],
         },
         {
+          kind: "details",
+          title: "Les secrets d’une ligne de commande",
+          blocks: [
+            {
+              kind: "text",
+              text: 'Ce que la file garde d’une commande, et montre dans `menisk status` et `menisk history`, cache ce qui ressemble à un secret. La ligne est lue argument par argument, et un secret finit avec son argument. Un nom qui dit un secret (`token`, `secret`, `password`, `passwd`, `passphrase`, `pwd`, `credential`, `auth` mais pas `author`, clé `api`, `private` ou `access`, et `pass` quand c’est la dernière partie du nom, `DB_PASS`, `dbPass` ou `dbPASS`) et qui donne, par une marque (`=`, `: `, `:=`, `=>`) ou comme option (`--token`), cache tout ce qui le suit dans son argument, ou l’argument suivant quand il ne reste rien. Une variable en majuscules, ou donnée par une ligne `env` lisible par Menisk, est cachée aussi, comme l’utilisateur et le mot de passe d’une adresse. Le prix : ce qui suit un secret dans le même argument n’est plus lisible (`git commit -m "fix(auth): ..."` perd son message), et `env -uGITHUB_TOKEN` cache le mot suivant. Chaque valeur est remplacée par `#` et 12 chiffres qui distinguent les valeurs égales et ne rendent rien, un HMAC-SHA-256 dont la clé est `~/.menisk/digest.key`, un fichier que seul `menisk run` crée. Les exécutions écrites avant, ou par une version plus ancienne, restent telles quelles dans `queue.db`, certaines pour toujours : supprimez le fichier quand rien ne tourne pour vous en défaire.',
+            },
+            {
+              kind: "callout",
+              tone: "warning",
+              text: 'Ce qui reste en clair : un argument nu (`mysql ...`) et une option courte (`-p ...`) ; un nom qui ne dit rien (`build=...`, `--user u:p`, `-passin pass:...`, `AccountKey=...`, `sig=...`, `--jwt`, `--key`, `Cookie: session=...`, `X-Amz-Signature=...`) ; pass avant la fin d’un nom ou écrit dans un mot plus long (`db_pass_prod=...`, `user_pass2=...`, `mypass=...`, `sshpass=...`) ; un nom hors ASCII (`--clé`) ; une valeur par défaut derrière un nom (`token || ...`, `token ?? ...`), ou une valeur après un signe égal écrit comme un argument à part (`--token = ...`) ; l’encodage par pourcents (`token%3D...`, `https%3A%2F%2F...`) et une adresse sans schéma (`user:password@host`) ; un nom qui n’est pas une option et sa valeur en deux mots, deux arguments ou deux champs (`npm config set _authToken ...`, `echo password ...`, `gh secret set TOKEN --body ...`, `name` et `value`) ; un nom et sa valeur séparés par une virgule ou une parenthèse (`h.set(\'Authorization\', ...)`, `setToken(\'...\')`) ; un index qui contient quelque chose (`TOKEN[0]=...`) et une balise avec des attributs (`<password type="a">...`) ; un nom qui n’est pas tout en capitales, avec un deux-points sans espace (`x-api-key:...`, `authToken:...`) ; une valeur qui commence par deux tirets et une lettre (`--token --...`) ; la suite, après un blanc, d’une variable dont le nom ne dit rien (`-e "CONN=a b"`) ; une here-string après un nom qui n’est pas une option (`gh secret set API_TOKEN <<< ...`) ; un en-tête sans les guillemets que son shell demande, après son premier mot (`-H Authorization: Bearer ...`) ; ce qu’un programme lit après sa propre marque de liste (`parallel t --token ::: ...`) ; une variable donnée par un env dans le texte d’un shell, quand son nom ne dit rien (`sh -c "env conn=... tsc"`) ; une adresse dont le mot de passe contient une barre oblique, un point d’interrogation, un dièse, un guillemet ou un blanc, ou dont les barres obliques sont échappées (`u:a/b@h`, `u:a?b@h`, `u:a#b@h`, `u:a\'b@h`, `u:a b@h`, `https:\\/\\/u:p@h`). Donnez un secret à une commande dans une variable ou une option dont le nom dit ce que c’est.',
+            },
+          ],
+        },
+        {
           kind: "chips",
           items: [
             "`--json` sur `status`, `history` et `tokens` pour un script",
@@ -247,7 +262,7 @@ export const usage: Doc = {
         {
           kind: "facts",
           title: "Options de `menisk run`",
-          text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier, et une commande qu’aucune règle ne décrit apprend aussi du même programme sur d’autres fichiers : rien à régler. Quand il le faut :",
+          text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier, et une commande qu’aucune règle ne décrit apprend aussi du même programme sur d’autres fichiers, et une commande derrière une enveloppe (`timeout 60 npx tsc`) part de la mesure de la commande qui est derrière : rien à régler. Quand il le faut :",
           items: [
             { term: "`--cost GB`", text: "Fixe la mémoire dont cette commande a besoin, en Go." },
             {
@@ -373,12 +388,16 @@ export const usage: Doc = {
           text: "Un fichier de règles faux arrête tous les travaux avec un message qui nomme la règle.",
         },
         {
+          kind: "text",
+          text: "Une règle lit la commande derrière ses enveloppes : `^npx tsc` s’applique à `timeout 60 npx tsc`. Une règle à vous qui correspond à la ligne telle qu’écrite et pas à la commande derrière (`^env FORCE=1 npx tsc`) parle de l’enveloppe et passe avant les autres, sauf si la règle de la commande refuse davantage : aucune des deux ne lève un refus de l’autre. Ce qu’a demandé la commande derrière peut relever son coût, jamais l’abaisser. Dans une ligne de shell, `exec`, `command` et `time` sont des mots du shell, qu’aucune règle ne lit. Les lignes qui finissent par `xargs npx eslint` sont une seule commande, quoi qu’elles lui donnent.",
+        },
+        {
           kind: "details",
           title: "Sauter une vérification déjà réussie",
           blocks: [
             {
               kind: "text",
-              text: "Une vérification que votre propre règle marque `cached` n’est pas relancée sur les mêmes fichiers pendant un jour, quand la commande est directe. La clé est ce que git contient : ne dites `cached` que d’une vérification qui ne lit rien d’autre. `--fresh` la lance quand même. Une réussite est vérifiée de nouveau contre les fichiers juste avant d’être donnée : des fichiers modifiés pendant qu’un lancement attendait la même vérification ne reçoivent pas sa réussite.",
+              text: "Une vérification que votre propre règle marque `cached` n’est pas relancée sur les mêmes fichiers pendant un jour, quand la commande est directe. La clé est ce que git contient : ne dites `cached` que d’une vérification qui ne lit rien d’autre. `--fresh` la lance quand même. Une réussite est gardée pour la ligne telle qu’écrite, enveloppes comprises ; une variable posée en dehors d’elle (`CI=1 menisk run -- pnpm e2e`) n’en fait pas partie. Une réussite est vérifiée de nouveau contre les fichiers juste avant d’être donnée : des fichiers modifiés pendant qu’un lancement attendait la même vérification ne reçoivent pas sa réussite.",
             },
             {
               kind: "text",
@@ -525,7 +544,7 @@ export const usage: Doc = {
         {
           kind: "callout",
           tone: "warning",
-          text: "Le crochet ne fait que rappeler un agent à l’ordre. Il ne voit pas une commande lourde derrière `bash -c`, un script ou une variable. La pression mémoire retient alors quand même la file. Il est là par habitude, pas contre une envie de le contourner.",
+          text: "Le crochet ne fait que rappeler un agent à l’ordre. Il ne voit pas une commande lourde derrière `bash -c`, un script, une variable ou une enveloppe qu’il ne connaît pas (`sudo`, `setsid`). La pression mémoire retient alors quand même la file. Il est là par habitude, pas contre une envie de le contourner.",
         },
         {
           kind: "facts",
@@ -612,7 +631,7 @@ export const usage: Doc = {
             },
             {
               term: "Où sont mes données ?",
-              text: "Dans `~/.menisk/`. Supprimez-le pour repartir de zéro.",
+              text: "Dans `~/.menisk/`. Supprimez-le pour repartir de zéro : `digest.key` part avec, et les valeurs masquées de l’ancien historique ne se comparent plus aux nouvelles.",
             },
             {
               term: "Comment signaler un problème ou proposer une idée ?",

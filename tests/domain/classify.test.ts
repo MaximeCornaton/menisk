@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ruleFor } from "../../src/domain/classify.ts";
+import { NormalLine } from "../../src/domain/command-line.ts";
 import { DEFAULT_RULES } from "../../src/domain/default-rules.ts";
 import { keepsPass } from "../../src/domain/pass.ts";
 import { isRefused, type Rule, type Where } from "../../src/domain/rule.ts";
@@ -35,7 +36,7 @@ const rule = (given: Partial<Rule>): Rule => ({
 });
 
 const classOf = (line: string, rules: Rule[], where: Where) =>
-  ruleFor(line.split(" "), rules, where).class;
+  ruleFor(NormalLine.of(line.split(" ")), rules, where).rule.class;
 
 describe("what any repository has", () => {
   test.each([
@@ -106,6 +107,8 @@ describe("what any repository has", () => {
     ["npx -p typescript tsc --noEmit", "type-check", 4, false],
     ["pnpm --filter app type-check", "type-check", 4, false],
     ["bash -c cd app && pnpm type-check", "type-check", 4, false],
+    // A shell reads a line of its own: the rules read the words of the line, `env` in a shell line is not seen through.
+    ["bash -c env A=1 npx tsc", "other", 4, false],
     // The name of a check in another word does not make a check.
     ["npx vitest run src/lint", "tests", 4, false],
     ["npx vitest run src/typecheck src/tsc --noEmit", "tests", 4, false],
@@ -128,12 +131,9 @@ describe("what any repository has", () => {
     ["pnpm --filter app build", "build", 4, false],
     ["node scripts/generate.ts", "other", 4, false],
   ] as const)("%s", (line, className, cost, kept) => {
-    const found = ruleFor(line.split(" "), [], place());
-    expect([found.class, found.cost, keepsPass(found, line.split(" "))]).toEqual([
-      className,
-      cost,
-      kept,
-    ]);
+    const normal = NormalLine.of(line.split(" "));
+    const { rule: found } = ruleFor(normal, [], place());
+    expect([found.class, found.cost, keepsPass(found, normal)]).toEqual([className, cost, kept]);
   });
 });
 
@@ -213,11 +213,69 @@ test.each([
   "cd ~/code/app && menisk status",
 ])("a command of Menisk as an agent writes it is light: %s", (line) => {
   const classes = simpleCommands(line, "/work").map(
-    ({ words }) => ruleFor(words, [], place()).class,
+    ({ words }) => ruleFor(NormalLine.of(words), [], place()).rule.class,
   );
   expect(classes).toEqual(["menisk"]);
 });
 
 test("no general rule keeps a pass: only the person's own rules may, knowing what their check reads", () => {
   expect(DEFAULT_RULES.filter((one) => one.cached).map((one) => one.class)).toEqual([]);
+});
+
+describe("a line has two readings: as written, and the command behind its wrappers", () => {
+  const classFor = (command: readonly string[], rules: Rule[] = []) =>
+    ruleFor(NormalLine.of(command), rules, place()).rule.class;
+  const tests = rule({ class: "tests", match: /^bun test$/, refused: "always" });
+  const words = (line: string) => line.split(" ");
+
+  test("a built in rule reads only the command: what find runs is its own, whatever find is given", () => {
+    expect(classFor(words("find build -exec npx biome check {} +"))).toBe("biome");
+    expect(classFor(["env", "A=x --help", "npx", "tsc"])).toBe("compile");
+  });
+
+  test("a rule of the machine that applies to the line and not to the command speaks of the wrapper, and wins", () => {
+    const rules = [
+      rule({ class: "tsc", match: /^npx tsc/ }),
+      rule({ class: "forced", match: /^env FORCE=1 npx tsc/, refused: "always" }),
+    ];
+    expect(classFor(words("env FORCE=1 npx tsc"), rules)).toBe("forced");
+    const own = [
+      rule({ class: "e2e", match: /^env E2E=1 bun check/, cost: 9 }),
+      rule({ class: "bounded", match: /^timeout \d+ bun x/, refused: "always" }),
+    ];
+    expect(classFor(words("env E2E=1 bun check"), own)).toBe("e2e");
+    expect(classFor(words("timeout 60 bun x"), own)).toBe("bounded");
+    const chosen = (line: string) => ruleFor(NormalLine.of(words(line)), own, place()).ofWrapper;
+    expect([chosen("env E2E=1 bun check"), chosen("env A=1 npx tsc")]).toEqual([true, false]);
+  });
+
+  const ALWAYS = { refused: "always" } as const;
+  const UNLESS_ALLOWED = { refused: "unless-allowed" } as const;
+  const LETS_RUN = {};
+  test.each([
+    { ofCommand: ALWAYS, ofWrapper: LETS_RUN, decides: "deploy" },
+    { ofCommand: ALWAYS, ofWrapper: UNLESS_ALLOWED, decides: "deploy" },
+    { ofCommand: ALWAYS, ofWrapper: ALWAYS, decides: "bounded" },
+    { ofCommand: UNLESS_ALLOWED, ofWrapper: LETS_RUN, decides: "deploy" },
+    { ofCommand: UNLESS_ALLOWED, ofWrapper: UNLESS_ALLOWED, decides: "bounded" },
+    { ofCommand: UNLESS_ALLOWED, ofWrapper: ALWAYS, decides: "bounded" },
+    { ofCommand: LETS_RUN, ofWrapper: UNLESS_ALLOWED, decides: "bounded" },
+    { ofCommand: LETS_RUN, ofWrapper: LETS_RUN, decides: "bounded" },
+  ])(
+    "neither reading lifts a refusal, whatever the order of the file: $ofCommand, $ofWrapper, $decides",
+    ({ ofCommand, ofWrapper, decides }) => {
+      const rules = [
+        rule({ class: "deploy", match: /^npx deploy/, ...ofCommand }),
+        rule({ class: "bounded", match: /^timeout /, ...ofWrapper }),
+      ];
+      for (const given of [rules, rules.toReversed()])
+        expect(classFor(words("timeout 60 npx deploy"), given)).toBe(decides);
+    },
+  );
+
+  test("a rule that applies to both readings speaks of no wrapper: the order of the rules decides on the command", () => {
+    expect(classFor(words("nice bun test"), [tests, rule({ class: "any", match: /./ })])).toBe(
+      "tests",
+    );
+  });
 });

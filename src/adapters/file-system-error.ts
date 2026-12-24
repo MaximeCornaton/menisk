@@ -1,3 +1,5 @@
+import { lstatSync } from "node:fs";
+
 /** What starts the codes of the runtime for a call that is wrong (`ERR_INVALID_ARG_TYPE`): a bug, not an answer. */
 const OF_THE_RUNTIME = "ERR_";
 
@@ -22,3 +24,31 @@ export const endsNowhere = (error: unknown): boolean =>
 
 export const isImpossiblePath = (error: unknown): boolean =>
   isFileSystemError(error) && NOTHING_CAN_LIE.includes(error.code);
+
+/** Whether nothing at all lies at `path`: a link that leads nowhere, or round, is something a person put there. */
+function nothingLiesAt(path: string): boolean {
+  try {
+    lstatSync(path);
+    return false;
+  } catch (error) {
+    return isImpossiblePath(error);
+  }
+}
+
+/**
+ * What `read` gives of a file that may not be there, undefined when it is not. "Not there" is believed only when nothing
+ * lies at `path`. When something does, it appeared since, or it is a link that leads nowhere: the second reading is the
+ * answer, its error included. Read first and check after: a file that an editor replaces in two steps would be missing
+ * between a check and its reading.
+ */
+export function readIfThere<Content>(
+  path: string,
+  read: (path: string) => Content,
+): Content | undefined {
+  try {
+    return read(path);
+  } catch (error) {
+    if (!isImpossiblePath(error)) throw error;
+    return nothingLiesAt(path) ? undefined : read(path);
+  }
+}

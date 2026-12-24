@@ -32,7 +32,7 @@ Four things, and nothing else:
 
 - **One program:** `~/.local/bin/menisk`, a single file.
 - **One line per coding agent:** a hook that runs before each shell command. It is added to the settings the agent already has.
-- **One data folder:** `~/.menisk/` holds the queue, the history, an index of your token usage, your rules, and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used.
+- **One data folder:** `~/.menisk/` holds the queue, the history, an index of your token usage, your rules, `digest.key`, the key that hides secrets (see below), and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used.
 - **Nothing in your repositories.**
 
 There is no daemon. No file of yours is replaced. The only network calls are the download of the install and the two of [Updating](#updating-and-removing). Git is used only when it is there.
@@ -84,7 +84,7 @@ Add `--json` to `status`, `history` and `tokens` when a script reads the answer.
 
 The command waits for its turn. Its input, output and exit code pass through, as if Menisk was not there. While it waits or runs, the Mac does not go to sleep for being idle.
 
-A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder. A command no rule describes also learns from the same program on other files. What the machine can take is computed from its memory and its cores. There is nothing to set.
+A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder. A command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) that has no measure of its own yet takes that of the command behind it. What the machine can take is computed from its memory and its cores. There is nothing to set.
 
 When you need to, `menisk run` takes these options:
 
@@ -200,6 +200,44 @@ Nothing is run. If the estimate looks wrong, write a rule (next section).
 
 `--days` goes up to 7. The Memory line tells you whether the estimates were right. The times are awake time: the sleep of the machine is not in them. A row written by an older version, or on a machine that cannot read its awake time, is in the times with its calendar time, and a note under the report says how many such rows there are (`older` in `menisk history --json`). Every unrounded figure, and the largest peaks, are in `menisk history --json`.
 
+What the queue keeps of a command, and shows (`menisk status`, `menisk history`), hides what looks like a secret. The line is read argument by argument and no quote is read: a secret ends with its argument.
+
+- A name that says a secret and gives hides everything after it, to the end of its argument, whatever that holds. A name says a secret, in any case, when it holds `token`, `secret`, `password`, `passwd`, `passphrase`, `pwd`, `credential`, `auth` (but not `author`), `api key`, `private key` or `access key` (written together or with `-`, `_` or `.`), or `pass` as its last part (`--pass`, `DB_PASS`, `dbPass`, `dbPASS`, not `pass.word` or `pass-on-no-patterns`).
+- It gives by a mark, after any brackets, quotes, backslashes and blanks: a run of `= : + > ! ? |` that holds `=` (`=`, `+=`, `:=`, `==`, `=>`), a `>` with no blank before it (`<password>...`), or a colon (`Authorization: ...`, `"password": ...`). A colon that touches what stands on both sides of it, after a name not written as a header, is none (`auth:test`, `HEAD:src/Token.ts`). An option needs no mark (`--token ...`).
+- When nothing but brackets, quotes and blanks is left after the name of an option, or after a mark, the next argument is hidden whole (`--token ...`, `--token= ...`, `-H "Authorization: " ...`). If that argument reads as an option that says a secret, the one after it is hidden too. An empty argument, one that starts with `--` and a letter and a word of a wrapper (`:::`, `{}`, `;`, `+`) are never the value, nor is what follows an empty variable given by `env` (`env TOKEN= npx tsc`).
+- A variable whose name says nothing is hidden too when it is all capitals or given to a command by an `env` Menisk can read. The argument by which `env` gives it is hidden after its first `=`; elsewhere (`sh -c 'CI=1 npx tsc'`, `-DFOO=...`) its value ends at the first blank.
+- In an address, the user and password (`https://user:password@host`, in any case, up to the last `@` before the host), inside one argument.
+
+The price: what follows a secret in the same argument is not readable. `sh -c "API_TOKEN=... npx tsc"` is shown as `sh -c API_TOKEN=#...`, `git commit -m "fix(auth): the login"` and `git commit -m "auth: ..."` lose their message, and an option whose name says a secret and that takes no value hides the next word (`docker run -eGITHUB_TOKEN img`, `env -uGITHUB_TOKEN npx tsc`). The commands are still told apart, by the digits. To keep a line readable, write `API_TOKEN=... menisk run -- npx tsc` or `env API_TOKEN=... npx tsc`.
+
+Each value is replaced by `#` and 12 hexadecimal digits, which tell equal values apart and give nothing back. The digits are an HMAC-SHA-256 keyed by `~/.menisk/digest.key`, a file of 32 random bytes that `menisk run` makes the first time a line holds such a value (mode 0600, in a folder of mode 0700). A file of any other length, or one that cannot be read (a link that leads nowhere or round included), is an error that says what to do, not a key to replace: `menisk run` and `menisk explain` stop on it, and the hook judges a command with a hidden value without its history, and says so. The hook and `explain` never make the key: without one, a fixed word stands for every value. Where the key cannot be made, `menisk run` runs the command beside the queue. Copying `queue.db` alone shows which values are equal and nothing that can be guessed from it.
+
+Runs written before this version, or by an older one that still works on the same file, stay in `queue.db` as they were written, secrets in clear included, and some stay for ever. To be rid of them, delete the file while no `menisk run` waits or runs: the history starts over.
+
+What stays in clear:
+
+- a bare argument (`mysql ...`) and a short option (`-p ...`);
+- a name that says nothing: `build=...`, `--user u:p`, `-passin pass:...`, `AccountKey=...`, `sig=...`, `--jwt`, `--key`, `Cookie: session=...`, `X-Amz-Signature=...`;
+- pass before the end of a name or written into a longer word: `db_pass_prod=...`, `user_pass2=...`, `mypass=...`, `sshpass=...`;
+- a name outside ASCII (`--clé`);
+- a default behind a name (`token || ...`, `token ?? ...`), and a value after an equals sign that is an argument of its own (`--token = ...`);
+- a name or an address written with percent encoding (`token%3D...`, `https%3A%2F%2F...`), and an address with no scheme (`user:password@host`);
+- a name that is not an option and its value as two words or two arguments (`npm config set _authToken ...`, `echo password ...`, `gh secret set TOKEN --body ...`), or as two fields (`name` and `value`);
+- a name and its value with a comma or a bracket between them (`h.set('Authorization', ...)`, `setToken('...')`);
+- an index that holds something (`TOKEN[0]=...`), and a tag with attributes (`<password type="a">...`);
+- a name that is not all in capitals, with a colon and no space (`x-api-key:...`, `authToken:...`);
+- after an option, a value that starts with two dashes and a letter (`--token --...`);
+- the rest, after a blank, of a variable whose name says nothing (`-e "CONN=a b"`);
+- a here-string after a name that is no option (`gh secret set API_TOKEN <<< ...`);
+- a header without the quotes its shell needs, past its first word (`-H Authorization: Bearer ...`);
+- what a program reads after its own list mark (`parallel t --token ::: ...`);
+- a variable given by an env written inside the text of a shell, when its name says nothing and is not in capitals (`sh -c "env conn=... tsc"`);
+- an address whose password holds a slash, a question mark, a hash, a quote or a blank, or whose slashes are escaped (`u:a/b@h`, `u:a?b@h`, `u:a#b@h`, `u:a'b@h`, `u:a b@h`, `https:\/\/u:p@h`).
+
+What a command prints is its own, and is not hidden, `nice` naming a program it does not find included.
+
+To keep a secret out of the history, give it to the command in a variable or an option whose name says what it is.
+
 ### Follow your tokens
 
     $ menisk tokens
@@ -233,6 +271,10 @@ Your rules are in `~/.menisk/rules.json`. They are tried in order, before the ge
       ]
     }
 
+A rule reads the command behind its wrappers (`env`, `timeout`, `nice`, `xargs`, `find -exec` and the like): `^npx tsc` applies to `timeout 60 npx tsc`. One of your rules that matches the line as written and not the command behind it, such as `^env FORCE=1 npx tsc` or `^timeout \d+ bun`, speaks of the wrapper and comes before the others, unless the rule of the command refuses more: neither lifts a refusal of the other. A rule that speaks of a wrapper is read from the start of the line: `^timeout 60 npx` does not see `env A=1 timeout 60 npx`. What the command behind needed may raise its cost, never lower it. General rules read only the command behind. In a shell line, `exec`, `command` and `time` (written so, not `/usr/bin/time`) are words of the shell: no rule reads them, and after `command cd` the folder is unknown, as bash moves there and zsh does not.
+
+Two lines that pipe into `xargs npx eslint`, one with one file and one with a whole repository, are one command to Menisk, with one history.
+
 Then `menisk explain -- pnpm e2e` answers `class e2e`, `estimate 6.0 GB` and `limit 45 min`.
 
 | Field           | Meaning                                                                                       |
@@ -253,7 +295,7 @@ A rule file that is wrong stops every job with a message that names the rule.
 <details>
 <summary>Details: skipping a check that already passed</summary>
 
-A check that your own rule marks `cached` is not run again on the same files for a day, when the command is direct. The key is what git holds, so say `cached` only of a check that reads nothing else. `--fresh` runs it anyway. A pass is checked against the files again just before it is answered: files edited while a run waited for the same check are not answered with its pass.
+A check that your own rule marks `cached` is not run again on the same files for a day, when the command is direct. The key is what git holds, so say `cached` only of a check that reads nothing else. `--fresh` runs it anyway. A pass is kept for the line as written, wrappers included, so `env CI=1 pnpm e2e` never takes the pass of `pnpm e2e`. A variable set outside of the line (`CI=1 menisk run -- pnpm e2e`) is not part of it. A pass is checked against the files again just before it is answered: files edited while a run waited for the same check are not answered with its pass.
 
 No general rule does this: Menisk cannot know what else your check reads (generated files, installed packages, tool versions).
 
@@ -349,7 +391,7 @@ holds, and forces what is left after 10 seconds, with what it started meanwhile:
 ## Limits
 
 > [!WARNING]
-> The hook only reminds an agent. It does not see a heavy command behind `bash -c`, a script or a variable. Memory pressure still holds the queue back then. It is there for habit, not against a wish to go around it.
+> The hook only reminds an agent. It does not see a heavy command behind `bash -c`, a script, a variable or a wrapper it does not know (`sudo`, `setsid`). Memory pressure still holds the queue back then. It is there for habit, not against a wish to go around it.
 
 - Menisk is young and tried on few machines. Every release is built and run once on macOS arm64, macOS Intel, Linux x64 and Linux arm64, but the memory figures were tuned on one Mac.
 - The queue is per machine and per user. Two containers that share one `~/.menisk` take each other's jobs for ended.
@@ -418,7 +460,7 @@ Only to update. `menisk update` downloads a release, and `menisk status` asks Gi
 Yes with Claude Code: the extension reads the same settings files as the terminal, so the hook applies there too.
 
 **Where is my data?**
-In `~/.menisk/`. Delete it to start from nothing.
+In `~/.menisk/`. Delete it to start from nothing: with it goes `digest.key`, and the hidden values of the old history are no longer comparable with the new.
 
 **How do I report a problem or suggest an idea?**
 In an issue on GitHub: your system, `menisk --version`, the command, what you expected and what happened. `menisk status` and `menisk explain` often show the cause. A security problem is reported privately, with Report a vulnerability in the Security tab of the repository (see [SECURITY.md](../SECURITY.md)), never in a public issue. Code from outside is not accepted for now (see [CONTRIBUTING.md](../CONTRIBUTING.md)). How Menisk is built is in the [architecture](architecture.md). The short version of this page is in the [README](../README.md).

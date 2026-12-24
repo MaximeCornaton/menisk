@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ruleFor } from "../../src/domain/classify.ts";
+import { NormalLine } from "../../src/domain/command-line.ts";
 import { DEFAULT_RULES } from "../../src/domain/default-rules.ts";
 import { capacityOf, LIGHT } from "../../src/domain/machine.ts";
 import { laneOf, serve } from "../../src/domain/queue.ts";
@@ -57,7 +58,9 @@ test.each([
     folder: "",
     place: { isFolder: () => false, repositoryHas: () => false },
   };
-  const { cost } = ruleFor(line.split(" "), [], where);
+  const {
+    rule: { cost },
+  } = ruleFor(NormalLine.of(line.split(" ")), [], where);
   expect(laneOf(cost, capacityOf({ memory: 8, cores: 8 }))).toBe(lane);
 });
 

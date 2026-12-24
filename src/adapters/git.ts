@@ -2,6 +2,7 @@ import { existsSync, lstatSync, readFileSync, readlinkSync, statSync } from "nod
 import { join, resolve } from "node:path";
 import { succeeded } from "../domain/exit-codes.ts";
 import type { Where } from "../domain/rule.ts";
+import { hash } from "./hash.ts";
 import { NoAnswer } from "./no-answer.ts";
 
 /** Above this, reading the files costs more than it saves. */
@@ -146,13 +147,6 @@ function fileAt(path: string): (string | Buffer)[] | undefined {
   } catch {
     return undefined;
   }
-}
-
-/** The length of each part is in the hash: moving text from one part to the next changes it. */
-function hash(...parts: (string | Buffer)[]): string {
-  const hasher = new Bun.CryptoHasher("sha256");
-  for (const part of parts) hasher.update(`${part.length}:`).update(part);
-  return hasher.digest("hex");
 }
 
 /** Any word of a command may be asked about, even one that cannot be a path. */

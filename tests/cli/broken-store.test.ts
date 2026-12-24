@@ -60,7 +60,7 @@ const broken = {
   "a file that is not a database": () => damaged(0),
   "a file damaged after its header": () => damaged(4096),
   "a file with one page damaged": () => damaged(4096, 4096),
-  "a file with one page damaged, of the refused heads": () => damagedTable("refused_head"),
+  "a file with one page damaged, of the refusals": () => damagedTable("refusal"),
 };
 
 /** A job has run: the queue exists, as it does after any earlier use. */
@@ -102,6 +102,51 @@ describe.each(Object.entries(broken))("the queue is %s", (name, spoil) => {
       expect(passed).toEqual({ output: "", errors: "", code: 0 });
     },
   );
+});
+
+/** A line whose variable asks the digest of the machine, which has no key here and cannot make one. */
+const WITH_VARIABLE = ["env", "NODE_ENV=fake", "/bin/sh", "-c", "echo ran; exit 3"];
+const HOOKED_WITH_VARIABLE = ["env NODE_ENV=fake npx tsc", "npx tsc; env NODE_ENV=fake npx jest"];
+
+describe.each([
+  ["beside a queue", oneJob],
+  ["with no queue yet", async () => {}],
+])("a read-only folder with no key, %s, and a line with a variable", (_, earlier) => {
+  beforeEach(async () => {
+    await earlier();
+    mkdirSync(folder, { recursive: true });
+    chmodSync(folder, 0o500);
+  });
+
+  test("the command runs beside the queue, with one line, and its own code", async () => {
+    const { output, errors, code } = await machine.result(
+      machine.menisk("run", "--", ...WITH_VARIABLE),
+    );
+    expect([output, code]).toEqual(["ran\n", 3]);
+    expect(errors).toMatch(
+      /^menisk: the key that hides secrets cannot be used \(\w+\), so the command runs beside the queue\n$/,
+    );
+  });
+
+  test.each(HOOKED_WITH_VARIABLE)("the hook lets it pass, without a word: %s", async (command) => {
+    const input = JSON.stringify({
+      cwd: machine.repository,
+      tool_name: "Bash",
+      tool_input: { command },
+    });
+    const passed = await machine.result(machine.start([MAIN, "hook"], { input }));
+    expect(passed).toEqual({ output: "", errors: "", code: 0 });
+  });
+
+  // The key is not what `explain` fails on: it says what it says of a line with no variable.
+  test("explain says of it what it says of a line with none", async () => {
+    const explain = (...command: string[]) =>
+      machine.result(machine.menisk("explain", "--", ...command));
+    const plain = await explain("true");
+    const given = await explain("env", "NODE_ENV=fake", "true");
+    expect([given.code, given.errors]).toEqual([plain.code, plain.errors]);
+    expect(given.errors).not.toContain("digest.key");
+  });
 });
 
 describe("a read-only folder with no queue yet (the sandbox of an agent on a machine where nothing ran)", () => {

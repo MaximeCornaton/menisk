@@ -1,4 +1,5 @@
-import { ASSIGNMENT } from "./command-line.ts";
+import { COMMAND, type Options, optionsFrom } from "./options.ts";
+import { ASSIGNMENT, isComputed } from "./words.ts";
 
 /** One program started by a shell line. */
 export interface SimpleCommand {
@@ -12,12 +13,21 @@ type Folder = string | undefined;
 
 interface Word {
   text: string;
-  /** Holds something the shell computes: a variable, the output of a command, a home. */
-  computed: boolean;
 }
 
 /** They stand before a command, and are not one. */
-const KEYWORDS = new Set(["if", "then", "elif", "else", "while", "until", "do", "time", "!", "{"]);
+const KEYWORDS = new Set(["if", "then", "elif", "else", "while", "until", "do", "!", "{"]);
+/**
+ * Words of the shell that start a command, with the options of its own each takes before it: what runs before them
+ * cannot start them.
+ */
+const STARTERS: ReadonlyMap<string, Options> = new Map<string, Options>([
+  ["exec", { flags: ["-c", "-l"], valued: ["-a"] }],
+  ["command", COMMAND],
+  ["time", { flags: ["-p"], valued: [] }],
+]);
+/** The one that runs a `cd` in one shell (bash) and not in another (zsh). */
+const UNSURE_OF_CD = "command";
 const SPACE = /[ \t]/;
 /** It ends a word, outside of quotes. */
 const ENDS_WORD = /[\s;&|<>()]/;
@@ -37,10 +47,36 @@ export function simpleCommands(line: string, folder: string): SimpleCommand[] {
   }
 }
 
-function folderAfter(folder: Folder, [to, ...others]: readonly Word[]): Folder {
-  if (!to || to.computed || to.text.startsWith("-") || others.length > 0) return undefined;
-  if (to.text.startsWith("/")) return to.text;
-  return folder && `${folder}/${to.text}`;
+function folderAfter(folder: Folder, [to, ...others]: readonly string[]): Folder {
+  if (!to || isComputed(to) || to.startsWith("-") || others.length > 0) return undefined;
+  if (to.startsWith("/")) return to;
+  return folder && `${folder}/${to}`;
+}
+
+/**
+ * Where the command starts after a word of the shell at `at` and its options. Undefined when there is no such word, or
+ * it has another option, as `command -v`: the line is then read as written.
+ */
+function afterStarter(words: readonly string[], at: number): number | undefined {
+  const starter = STARTERS.get(words[at] ?? "");
+  return starter && optionsFrom(words, at + 1, starter)?.at;
+}
+
+/** Where the command starts, past what stands before it, and whether a `cd` there may not move the shell. */
+function startOf(words: readonly string[]): { at: number; unsureOfCd: boolean } {
+  let at = 0;
+  let unsureOfCd = false;
+  for (;;) {
+    const word = words[at] ?? "";
+    if (KEYWORDS.has(word) || ASSIGNMENT.test(word)) {
+      at++;
+      continue;
+    }
+    const after = afterStarter(words, at);
+    if (after === undefined) return { at, unsureOfCd };
+    unsureOfCd ||= word === UNSURE_OF_CD;
+    at = after;
+  }
 }
 
 class Unreadable extends Error {}
@@ -97,16 +133,17 @@ class Reader {
 
   /** Keeps a command, and tells the folder of the next one. */
   #command(words: readonly Word[], folder: Folder): Folder {
-    const start = words.findIndex(({ text }) => !KEYWORDS.has(text) && !ASSIGNMENT.test(text));
-    if (start < 0) return folder;
-    const command = words.slice(start);
-    if (command[0]?.text === "cd") return folderAfter(folder, command.slice(1));
-    this.found.push({ words: command.map(({ text }) => text), folder });
+    const texts = words.map(({ text }) => text);
+    const { at, unsureOfCd } = startOf(texts);
+    const command = texts.slice(at);
+    if (command.length === 0) return folder;
+    if (command[0] === "cd") return unsureOfCd ? undefined : folderAfter(folder, command.slice(1));
+    this.found.push({ words: command, folder });
     return folder;
   }
 
   #word(folder: Folder): Word {
-    const word = { text: "", computed: this.#line[this.#at] === "~" };
+    const word = { text: "" };
     for (;;) {
       const next = this.#line[this.#at];
       const start = this.#at;
@@ -152,7 +189,6 @@ class Reader {
       word.text += next;
       return;
     }
-    word.computed = true;
     if (next === "`") this.#closing("`");
     else if (this.#skip("(")) this.list(folder, ")");
     else if (this.#skip("{")) this.#closing("}");
