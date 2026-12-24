@@ -556,8 +556,7 @@ abstract class Reads implements QueueReads {
     const [, ranAwake = UNREAD] = this.#awakeColumns(HISTORY_AWAKE);
     // The sessions of the rows from the first one of the window on, then for each the newest `most` of its own,
     // newest first: the index of `history_session` ends each walk after `most` rows, so no step is numbered to
-    // be left out, and none is joined to find who it belongs to. That first id, null when the window is empty,
-    // bounds both, so that neither walks what is older. A `+` keeps SQLite from walking a table or an index
+    // be left out, and none is joined to find who it belongs to. That first id bounds both, so that neither walks what is older. A `+` keeps SQLite from walking a table or an index
     // whole, in the order of the column, to spare itself a search or a sort.
     const first =
       this.db
@@ -565,12 +564,14 @@ abstract class Reads implements QueueReads {
           "select min(+id) as first from history where at >= ?",
         )
         .get(since)?.first ?? null;
+    // An empty window: no session has a step, and none is listed to find that out.
+    if (first === null) return steps;
     const sessions = this.db
-      .query<{ session: number }, [number | null]>(
+      .query<{ session: number }, [number]>(
         `select distinct +session as session from ${SESSION.table} where id >= ?`,
       )
       .all(first);
-    const newest = this.db.query<StepRow, [number, number | null, number, number]>(
+    const newest = this.db.query<StepRow, [number, number, number, number]>(
       `select h.class, h.outcome, h.ran, ${ranAwake} as ranAwake, h.at
        from ${SESSION.table} s join history h on h.id = s.id
        where s.session = ?1 and s.id >= ?2 and h.outcome != 'kept' and h.at >= ?3

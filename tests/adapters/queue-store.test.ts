@@ -51,8 +51,11 @@ const runsOf = (path: string, task: string) =>
     readRuns(() => openReading(path, simulatedProcess(), "try again"), act, task),
   );
 
-/** A line of a query plan that starts where a condition says, not at one end of a table or an index. */
-const BOUNDED_SEARCH = /^SEARCH .*\(.*[=<>].*\)$/;
+/**
+ * A line of a query plan that reads one row by its id, or starts where a bound on the id or the time says. An equality
+ * on another column is no bound: it reads all the rows that hold the value, however old.
+ */
+const BOUNDED_SEARCH = /^SEARCH .*\((rowid=\?|.*\b(id|rowid|at)>\?.*)\)$/;
 /** A line of a plan on the schema itself, which is as small as the program that made it. */
 const SCHEMA_READ = /sqlite_(master|schema)|pragma_/;
 
@@ -504,15 +507,18 @@ describe("history", () => {
     inAct(made, () => made.remember(ended(), 1000));
     made.close();
     const reader = openReading(file, simulatedProcess(), "try again");
-    const asked: string[] = [];
-    const steps = inReadAct(reader, () => {
-      const restore = onEachQuery((_, sql) => asked.push(sql));
-      try {
-        return reader.finishedSteps(0, 9);
-      } finally {
-        restore();
-      }
-    });
+    const readSince = (since: number) =>
+      inReadAct(reader, () => {
+        const asked: string[] = [];
+        const restore = onEachQuery((_, sql) => asked.push(sql));
+        try {
+          return { steps: reader.finishedSteps(since, 9), asked };
+        } finally {
+          restore();
+        }
+      });
+    const { steps, asked } = readSince(0);
+    const past = readSince(1001);
     reader.close();
     expect(steps.size).toBe(1);
     const planner = new Database(file, { readonly: true });
@@ -527,6 +533,9 @@ describe("history", () => {
     rmSync(folder, { recursive: true });
     expect(reads.length).toBeGreaterThan(0);
     expect(reads.filter((detail) => !BOUNDED_SEARCH.test(detail))).toEqual([]);
+    // A window with no row lists no session: the list would be every session that ever ran.
+    expect(past.steps.size).toBe(0);
+    expect(past.asked.filter((sql) => sql.includes("history_session"))).toEqual([]);
   });
 
   test("a queue where no job ever ended has no steps, and a reader makes no table to say so", () => {
