@@ -1,8 +1,10 @@
 import { readCapacity } from "../adapters/machine.ts";
 import { type Explanation, explainCommand } from "../app/explain-command.ts";
+import { lineOf } from "../app/line-of.ts";
 import type { Estimate } from "../domain/estimate.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
+import { machineReadingDigest } from "./machine-digest.ts";
 import { machineRules, rulesNotice } from "./machine-rules.ts";
 import { pastRuns } from "./past-runs.ts";
 import { processActs } from "./process-acts.ts";
@@ -22,7 +24,16 @@ export async function explain(args: string[]): Promise<Report> {
   const { rules } = machineRules();
   const acts = await processActs("explain");
   const explanation = await acts.run("explain", (act) =>
-    explainCommand(command, process.cwd(), rules, pastRuns(act), readCapacity()),
+    explainCommand(
+      lineOf(command),
+      process.cwd(),
+      rules,
+      pastRuns(act),
+      readCapacity(),
+      machineReadingDigest((damaged) => {
+        throw damaged;
+      }),
+    ),
   );
   const notice = rulesNotice();
   return { doc: [...explainDoc(command.join(" "), explanation), ...(notice ? [notice] : [])] };

@@ -1,8 +1,8 @@
-import { lstatSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { ANY_COMMAND, describesNothing } from "../domain/default-rules.ts";
 import { isList, isObject, parseJson } from "../domain/json.ts";
-import { isPositive, isTimeout, LONGEST_TIMEOUT, type Rule } from "../domain/rule.ts";
-import { cannotBeRead, isFileSystemError, isImpossiblePath } from "./file-system-error.ts";
+import { isPositive, isTimeout, LONGEST_TIMEOUT, REFUSALS, type Rule } from "../domain/rule.ts";
+import { cannotBeRead, isFileSystemError, readIfThere } from "./file-system-error.ts";
 
 /** The rules file is wrong: its message is for the person who wrote it. */
 export class RulesFileError extends Error {}
@@ -24,8 +24,6 @@ interface Field<T> {
   /** What the person is told the field must be. */
   expected: string;
 }
-
-const REFUSALS = ["always", "unless-allowed"] satisfies Rule["refused"][];
 
 const readText: Reader<string> = (value) =>
   typeof value === "string" && value !== "" ? value : undefined;
@@ -76,26 +74,16 @@ export const FIELDS: Fields<Rule> = {
   refused: { read: readRefusal, expected: REFUSALS.join(" or ") },
 };
 
-/** Whether nothing at all lies at `path`: a link that leads nowhere, or round, is something a person put there. */
-function nothingLiesAt(path: string): boolean {
-  try {
-    lstatSync(path);
-    return false;
-  } catch (error) {
-    return isImpossiblePath(error);
-  }
-}
-
 /** {"rules": [...], "caller": "..."}, the caller being optional. No rule when nothing lies at `path`. */
 export function readRules(path: string, caller = CALLER): MachineRules {
-  let content: string;
+  let content: string | undefined;
   try {
-    content = readFileSync(path, "utf8");
+    content = readIfThere(path, (file) => readFileSync(file, "utf8"));
   } catch (error) {
     if (!isFileSystemError(error)) throw error;
-    if (nothingLiesAt(path)) return { rules: [], caller };
     throw new RulesFileError(cannotBeRead(path, error));
   }
+  if (content === undefined) return { rules: [], caller };
   try {
     return parseRules(content, caller);
   } catch (error) {

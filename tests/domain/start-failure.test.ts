@@ -4,7 +4,7 @@ import { type FailedStart, startFailure } from "../../src/domain/start-failure.t
 const failed: FailedStart = {
   folder: "/work/shop",
   folderState: "open",
-  program: "tsc",
+  command: ["tsc", "--noEmit"],
   missing: false,
   code: "ENOENT",
 };
@@ -34,9 +34,15 @@ test.each<[string, Partial<FailedStart>, "catchAll" | "notExecutable" | "notFoun
   ],
   [
     "names with line breaks are said on one line",
-    { program: "a\nb", missing: true },
+    { command: ["a\nb"], missing: true },
     "notFound",
     "a b is not found",
+  ],
+  [
+    "a variable taken for the program is said with its secret hidden",
+    { command: ["API_TOKEN=fake", "npx", "tsc"], missing: true },
+    "notFound",
+    "API_TOKEN=#unkeyed is not found",
   ],
 ])("%s", (_name, facts, ending, why) => {
   expect(startFailure({ ...failed, ...facts })).toEqual({ ending, said: line(why) });

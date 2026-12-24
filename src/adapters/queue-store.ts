@@ -1,14 +1,14 @@
 import type { Attempt } from "../domain/acts.ts";
 import { lasted, type Reading, type Span } from "../domain/awake.ts";
 import type { Container } from "../domain/container.ts";
-import { type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
+import { NO_PAST, type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane, Pressure } from "../domain/queue.ts";
 import type { HeldRefusal, RefusalKey } from "../domain/refusal.ts";
-import { shapeOf } from "../domain/task.ts";
+import { plainOf, type ShownLine, shapeOf, type Task } from "../domain/task.ts";
 import {
   type BusyAdvice,
   type Connection,
@@ -18,6 +18,7 @@ import {
   type Schema,
   type Statements,
 } from "./connections.ts";
+import { hash } from "./hash.ts";
 
 /**
  * What a run is the kind of (`shapeOf`), null for a run an older menisk wrote, which does not know the column: they
@@ -90,11 +91,11 @@ const CREATE: Statements = [
   ) strict`,
   // What is refused and since when (`domain/refusal.ts`): an older menisk does not know the table, so a job it
   // starts leaves its row, which is then forgotten.
-  `create table if not exists refused_head (
-    lane text not null, session integer not null, task text not null,
+  `create table if not exists refusal (
+    lane text not null, session integer not null, command_id text not null,
     since_at integer not null, since_awake integer, seen_at integer not null, seen_awake integer,
     weight real not null,
-    primary key (lane, session, task)
+    primary key (lane, session, command_id)
   ) strict`,
   `create table if not exists run (
     id integer primary key autoincrement, task text not null, peak real not null,
@@ -229,8 +230,8 @@ export interface JobFacts extends ProcessIdentity {
   session: number;
   class: string;
   /** Jobs of one task share their memory history. */
-  task: string;
-  line: string;
+  task: Task;
+  line: ShownLine;
   folder: string;
   /** What a pass of this job would prove, null when a pass is not kept. */
   content: string | null;
@@ -256,7 +257,7 @@ export interface NewJob extends JobFacts {
 
 /** What a finished job leaves. */
 export interface Remembered extends Finished {
-  task: string;
+  task: Task;
   /** The coding agent process the job came from. */
   session: number;
   /** What its memory did; null for a command that did not run (`kept`). */
@@ -265,7 +266,12 @@ export interface Remembered extends Finished {
   pressureAtStart: Pressure | null;
 }
 
-export interface StoredJob extends JobFacts {
+export interface StoredJob extends Omit<JobFacts, "task" | "line"> {
+  /** What was kept: its text, as read back. */
+  task: string;
+  line: string;
+  /** The hash of its task, for what is kept beyond the job: an older menisk writes its line with the secrets in it. */
+  commandId: string;
   id: number;
   /** As `NewJob.weight`; null for a row an older menisk wrote with no `--cost`, which its rule weighs. */
   weight: number | null;
@@ -293,16 +299,25 @@ export interface StoredRunningJob extends StoredJob {
   cost: number;
 }
 
-type Row<J extends StoredJob> = Omit<J, "priority" | "command" | "container"> & {
+type Row<J extends StoredJob> = Omit<J, "priority" | "command" | "commandId" | "container"> & {
   priority: number;
   commandPid: number | null;
   commandBorn: string | null;
 };
 
+/** What tells a command line apart where its text must not be kept. */
+export const commandIdOf = (task: string): string => hash(task);
+
 function jobOf<J extends StoredJob>({ priority, commandPid, commandBorn, ...row }: Row<J>) {
   const command =
     commandPid === null || commandBorn === null ? null : { pid: commandPid, born: commandBorn };
-  return { ...row, priority: priority === 1, command, container: null };
+  return {
+    ...row,
+    commandId: commandIdOf(row.task),
+    priority: priority === 1,
+    command,
+    container: null,
+  };
 }
 
 interface ContainerRow {
@@ -343,7 +358,7 @@ interface TimedRow extends Omit<Finished, "waited" | "ran"> {
 
 type StepRow = Omit<FinishedStep, "ran"> & { ran: number | null; ranAwake: number | null };
 
-/** A row of `refused_head` as the table gives it. */
+/** A row of `refusal` as the table gives it. */
 interface RefusalRow extends RefusalKey {
   sinceAt: number;
   sinceAwake: number | null;
@@ -481,12 +496,12 @@ abstract class Reads implements QueueReads {
   /** Every refusal that is written down, one that is forgotten included: the domain tells them apart. */
   refusals(): HeldRefusal[] {
     // A queue that no writer of this version has upgraded has no refusal.
-    if (!isMade(this.db, "refused_head")) return [];
+    if (!isMade(this.db, "refusal")) return [];
     return this.db
       .query<RefusalRow, []>(
-        `select lane, session, task, since_at as sinceAt, since_awake as sinceAwake,
+        `select lane, session, command_id as commandId, since_at as sinceAt, since_awake as sinceAwake,
            seen_at as seenAt, seen_awake as seenAwake, weight
-         from refused_head`,
+         from refusal`,
       )
       .all()
       .map(({ sinceAt, sinceAwake, seenAt, seenAwake, ...row }) => ({
@@ -622,7 +637,7 @@ export class QueueStore extends Reads {
     this.writeAct(attempt, () => undefined);
   }
 
-  add(job: NewJob): number {
+  add({ task, line, priority, ...job }: NewJob): number {
     const { lastInsertRowid } = this.db
       .query(
         `insert into job (pid, born, session, class, task, line, folder, content, priority,
@@ -630,7 +645,7 @@ export class QueueStore extends Reads {
          values ($pid, $born, $session, $class, $task, $line, $folder, $content, $priority,
            $defaultCost, $weight, $timeout, $queuedAt, $queuedAwake)`,
       )
-      .run({ ...job, priority: job.priority ? 1 : 0 });
+      .run({ ...job, task: task.text, line: line.text, priority: priority ? 1 : 0 });
     return Number(lastInsertRowid);
   }
 
@@ -677,20 +692,20 @@ export class QueueStore extends Reads {
       .run(lane, session, at);
   }
 
-  keepRefusal({ lane, session, task, since, seen, weight }: HeldRefusal): void {
+  keepRefusal({ lane, session, commandId, since, seen, weight }: HeldRefusal): void {
     this.db
       .query(
-        `insert or replace into refused_head
-           (lane, session, task, since_at, since_awake, seen_at, seen_awake, weight)
+        `insert or replace into refusal
+           (lane, session, command_id, since_at, since_awake, seen_at, seen_awake, weight)
          values (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(lane, session, task, since.wall, since.awake, seen.wall, seen.awake, weight);
+      .run(lane, session, commandId, since.wall, since.awake, seen.wall, seen.awake, weight);
   }
 
-  endRefusal({ lane, session, task }: RefusalKey): void {
+  endRefusal({ lane, session, commandId }: RefusalKey): void {
     this.db
-      .query("delete from refused_head where lane = ? and session = ? and task = ?")
-      .run(lane, session, task);
+      .query("delete from refusal where lane = ? and session = ? and command_id = ?")
+      .run(lane, session, commandId);
   }
 
   /** The place of a job is also the one of its command, which may outlive its `menisk run`. */
@@ -730,7 +745,7 @@ export class QueueStore extends Reads {
     return "kill";
   }
 
-  saveRun(task: string, { peak, passed }: Run): void {
+  saveRun({ text: task }: Task, { peak, passed }: Run): void {
     this.db
       .query("insert into run (task, shape, peak, passed) values (?, ?, ?, ?)")
       .run(task, shapeOf(task), peak, passed ? 1 : 0);
@@ -749,8 +764,8 @@ export class QueueStore extends Reads {
   remember(job: Remembered, now: number): void {
     runEach(this.db, HISTORY);
     addAwake(this.db, HISTORY_AWAKE);
-    const { session, strain, pressureAtStart, waited, ran: lived, ...finished } = job;
-    const ran = job.outcome === "kept" ? this.#usualRun(job.task) : lived;
+    const { session, strain, pressureAtStart, waited, ran: lived, task, ...finished } = job;
+    const ran = job.outcome === "kept" ? this.#usualRun(task.text) : lived;
     const { lastInsertRowid } = this.db
       .query(
         `insert into history (at, task, class, lane, outcome, waited, waited_awake, ran, ran_awake, peak, estimate)
@@ -758,6 +773,7 @@ export class QueueStore extends Reads {
       )
       .run({
         ...finished,
+        task: task.text,
         now,
         waited: waited.wall,
         waitedAwake: waited.awake,
@@ -839,11 +855,16 @@ function isMade(db: Handle, table: string): boolean {
 
 /** What the runs of a task taught: nothing from a file with no `run` table (empty, or made by something else). */
 function storedPastOf(db: Handle, task: string): Past {
-  return isMade(db, "run") ? pastIn(db, task) : { own: [], alike: [] };
+  return isMade(db, "run") ? pastIn(db, task) : NO_PAST;
 }
 
 function pastIn(db: Handle, task: string): Past {
-  return { own: runsIn(db, task), alike: hasShape(db) ? alikeIn(db, task) : [] };
+  const plain = plainOf(task);
+  return {
+    own: runsIn(db, task),
+    behind: plain === undefined ? [] : runsIn(db, plain),
+    alike: hasShape(db) ? alikeIn(db, task) : [],
+  };
 }
 
 /** Whether the queue knows the kind of a run: one made by an older menisk, read before any writer upgraded it, does not. */

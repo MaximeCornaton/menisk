@@ -17,6 +17,7 @@ import {
   simulatedProcess,
   spanOf,
   sqliteError,
+  taskNamed,
   testActs,
   testClock,
 } from "../support.ts";
@@ -31,7 +32,7 @@ const SHORT_TABLE: ActTable = {
   history: { ...ACT_WAITS.history, wait: SHORT },
 };
 
-const TASK = "bun test";
+const TASK = taskNamed("bun test");
 const ended: Remembered = {
   task: TASK,
   session: 1,

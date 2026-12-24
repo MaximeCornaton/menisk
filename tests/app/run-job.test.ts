@@ -10,14 +10,16 @@ import {
   NO_STRAIN,
   ORIGIN,
   readingAt,
+  shownAs,
   simulatedProcess,
   spanOf,
+  taskNamed,
   testActs,
 } from "../support.ts";
 
 /** Each clock has its own values: a row that takes one clock's number for another's cannot pass. */
 const job = {
-  task: "t",
+  task: taskNamed("t"),
   session: 5,
   class: "tests",
   queuedAt: ORIGIN.wall + 1000,
@@ -43,7 +45,7 @@ test("the row of a job that ended: its lane, its waits and its estimate come fro
     strain: NO_STRAIN,
   } as const;
   expect(remembered(job, turn, result, endedAfter(9000, 900))).toEqual({
-    task: "t",
+    task: job.task,
     session: 5,
     class: "tests",
     lane: "large",
@@ -115,7 +117,7 @@ const said = (result: Supervised) => {
     say: (text: string) => lines.push(text),
     units: { minutes: (n: number) => `${n}min`, size: (gb: number) => `${gb}GB` },
   };
-  const code = Exit.run.exit(exitOf(result, queue, 30, "bun test")).status;
+  const code = Exit.run.exit(exitOf(result, queue, 30, shownAs(["bun", "test"]))).status;
   return { code, lines };
 };
 
@@ -138,7 +140,7 @@ test("a runaway says the facts, not an advice that was followed", () => {
 });
 
 describe("what a finished run leaves in the queue", () => {
-  const TASK = "bun test";
+  const TASK = taskNamed("bun test");
   const learned = async (result: Supervised) => {
     const store = new QueueStore(":memory:", simulatedProcess());
     await testActs().run("end", (act) =>
@@ -146,7 +148,7 @@ describe("what a finished run leaves in the queue", () => {
         settleRun(store, attempt, { id: undefined, task: TASK, result, pass: undefined }),
       ),
     );
-    const runs = inAct(store, () => store.past(TASK).own);
+    const runs = inAct(store, () => store.past(TASK.text).own);
     store.close();
     return runs;
   };

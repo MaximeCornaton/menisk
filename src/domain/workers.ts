@@ -1,3 +1,4 @@
+import type { NormalLine } from "./command-line.ts";
 import type { Capacity } from "./machine.ts";
 
 /**
@@ -24,10 +25,12 @@ export function limitedEnvironment(env: Environment, capacity: Capacity): Enviro
   return { ...env, ...Object.fromEntries(missing) };
 }
 
-/** jest reads its number of workers from its arguments only. */
-export function limitedCommand(command: readonly string[], { workers }: Capacity): string[] {
-  const line = command.join(" ");
-  return JEST.test(line) && !SAYS_ITS_WORKERS.test(line)
-    ? [...command, `--maxWorkers=${workers}`]
-    : [...command];
+/**
+ * jest reads its number of workers from its arguments only: the option goes after those of the command, where its
+ * wrapper does not read it. A command inside one word (`env -S 'npx jest'`) has no place for it, and runs as it is.
+ */
+export function limitedCommand({ raw, words, span }: NormalLine, { workers }: Capacity): string[] {
+  const line = words.join(" ");
+  if (!span || !JEST.test(line) || SAYS_ITS_WORKERS.test(line)) return [...raw];
+  return [...raw.slice(0, span.to), `--maxWorkers=${workers}`, ...raw.slice(span.to)];
 }

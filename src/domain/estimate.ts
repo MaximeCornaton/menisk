@@ -1,3 +1,6 @@
+import { describesNothing } from "./default-rules.ts";
+import type { Rule } from "./rule.ts";
+
 /** Recent enough to follow a command that grows, long enough to remember its worst case. */
 export const REMEMBERED_RUNS = 10;
 /** A run that fails early needed little: only passes show what a command really needs. */
@@ -13,9 +16,14 @@ export interface Run {
 export interface Past {
   /** The last runs of this command in this place. */
   own: readonly Run[];
+  /** The last runs of the plain command behind its wrappers (`plainOf`). */
+  behind: readonly Run[];
   /** The last runs of commands of its kind: the same program on other files (`shapeOf`). */
   alike: readonly Run[];
 }
+
+/** What is known of a command that has never run, or of one whose history cannot be told. */
+export const NO_PAST: Past = { own: [], behind: [], alike: [] };
 
 export interface Estimate {
   /** Memory in GB. */
@@ -35,23 +43,46 @@ function summary(runs: readonly Run[]): Summary {
   };
 }
 
+/** What is known of a job apart from its past runs. */
+export interface Basis {
+  /** What its rule says, in GB. */
+  fallback: number;
+  /** What the person asked, in GB. */
+  given: number | null;
+  /** No rule describes it. */
+  unknown: boolean;
+  /** Its rule speaks of its wrappers: the runs of the command behind them never lower it. */
+  ofWrapper: boolean;
+}
+
+/** What is asked of a job apart from what its rule says. */
+export type Asked = Pick<Basis, "given" | "ofWrapper">;
+
+/** The basis of a job under its rule: the one place that reads a rule into what is weighed. */
+export function basisOf({ class: name, cost }: Pick<Rule, "class" | "cost">, asked: Asked): Basis {
+  return { ...asked, fallback: cost, unknown: describesNothing({ class: name }) };
+}
+
+/** A figure that past runs gave: said to be of this command only when one of its own runs has it. */
+function measured({ own }: Past, cost: number): Estimate {
+  return { cost, from: own.some((run) => run.peak === cost) ? "measured" : "alike" };
+}
+
 /**
  * The memory a job will need: the highest peak of the last runs of the same command in the same place.
- * Until enough of them passed, they may raise what its rule says and never lower it. A command no rule
- * describes (`unknown`) has no rule to lean on: its kind decides, never below its own runs.
+ * Until enough of them passed, they may raise what its rule says and never lower it, and the runs of the command behind
+ * its wrappers stand with them. Those stand for them once trusted, unless the rule speaks of the wrappers. A command no
+ * rule describes (`unknown`) has no rule to lean on: its kind decides, never below the runs before it.
  */
-export function estimate(
-  past: Past,
-  fallback: number,
-  given: number | null,
-  unknown: boolean,
-): Estimate {
+export function estimate(past: Past, { fallback, given, unknown, ofWrapper }: Basis): Estimate {
   if (given !== null) return { cost: given, from: "given" };
   const own = summary(past.own);
-  if (own.trusted) return { cost: own.highest, from: "measured" };
+  if (own.trusted) return measured(past, own.highest);
+  const behind = summary(past.behind);
+  const highest = Math.max(own.highest, behind.highest);
+  if (behind.trusted && !ofWrapper) return measured(past, highest);
   const alike = summary(past.alike);
-  if (unknown && alike.trusted)
-    return { cost: Math.max(own.highest, alike.highest), from: "alike" };
-  if (own.highest > fallback) return { cost: own.highest, from: "measured" };
+  if (unknown && alike.trusted) return measured(past, Math.max(highest, alike.highest));
+  if (highest > fallback) return measured(past, highest);
   return { cost: fallback, from: "default" };
 }

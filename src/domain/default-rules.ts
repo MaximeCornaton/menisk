@@ -1,6 +1,6 @@
-import { ASSIGNS } from "./command-line.ts";
 import { LIGHT } from "./machine.ts";
 import type { Rule } from "./rule.ts";
+import { ASSIGNS } from "./words.ts";
 
 // GB measured on 17 Dec 2026: a typed eslint on named files 3.0, jest or vitest on one file 0.3 to 0.5, tsgo 2.5 to 4.0.
 const QUICK = { timeout: 10 } as const;
@@ -12,7 +12,7 @@ const TAKES_A_VALUE = "(?:--filter|-F|--package|-p) ";
 /** What may stand before the name of a command: variables, runners and their options. */
 const BEFORE = [
   String.raw`${ASSIGNS}\S* `,
-  String.raw`(?:env|corepack|npm|npx|pnpm|yarn|bun|bunx|run|exec|dlx|x)(?:@\S+)? `,
+  String.raw`(?:corepack|npm|npx|pnpm|yarn|bun|bunx|run|exec|dlx|x)(?:@\S+)? `,
   String.raw`${TAKES_A_VALUE}\S+ `,
   String.raw`(?!${TAKES_A_VALUE})-\S+ `,
 ];

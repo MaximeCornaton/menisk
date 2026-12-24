@@ -43,6 +43,8 @@ export interface Arrival {
   job: Omit<JobFacts, "content">;
   /** GB the caller gives (`--cost`), null when none: it enters the weight of the job, and no row keeps it apart. */
   givenCost: number | null;
+  /** Its rule speaks of its wrappers, from the reading that chose it: it enters the weight too, and no row keeps it. */
+  ofWrapper: boolean;
   /** The files as they were when the job entered the queue, read just before. */
   content: Content | undefined;
   /** The job this one was started by, if any. */
@@ -57,6 +59,7 @@ export interface Arrival {
 export interface Arriving {
   identity: Identity;
   givenCost: number | null;
+  ofWrapper: boolean;
   parent: number | undefined;
   fresh: boolean;
   readContent: ContentReader;
@@ -71,11 +74,11 @@ export async function enterQueue(
   arriving: Arriving,
   now: () => Reading = () => clock.now(),
 ): Promise<Arrival> {
-  const { identity, givenCost, parent, fresh, readContent } = arriving;
+  const { identity, givenCost, ofWrapper, parent, fresh, readContent } = arriving;
   const content = await readContent();
   const queued = now();
   const job = { ...identity, queuedAt: queued.wall, queuedAwake: queued.awake };
-  return { [ENTERED]: true, job, givenCost, content, parent, fresh, readContent };
+  return { [ENTERED]: true, job, givenCost, ofWrapper, content, parent, fresh, readContent };
 }
 
 /** Where a job stands in its lane, a job behind naming the head by its place in the lane, which is what a person reads. */
@@ -235,17 +238,20 @@ async function orUnanswered(ask: () => Promise<Step>): Promise<Step> {
  * job inside a job waits for nothing, since its parent holds its place until it ends.
  */
 function arrive(
-  { job: arrived, givenCost, parent, fresh }: Arrival,
+  { job: arrived, givenCost, ofWrapper, parent, fresh }: Arrival,
   key: string | null,
   store: QueueStore,
   machine: Machine,
   describe: Waiting["describe"],
 ): Arrived {
   const job = { ...arrived, content: key };
+  /** Asked by one of the two ways this run can end up in the books, once, with what only its owner knows. */
+  const weightAtEntry = () =>
+    weigh(store.past(job.task.text), job, { given: givenCost, ofWrapper });
   const shared = fresh ? null : key;
   const now = clock.now();
   if (shared !== null && store.hasPassed(shared, now.wall)) {
-    const weight = weigh(store, job, givenCost);
+    const weight = weightAtEntry();
     const waited = spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, now);
     const kept: Remembered = {
       task: job.task,
@@ -270,7 +276,7 @@ function arrive(
     const reason = `the same check is already in the queue for this content (pid ${same.pid}), waiting for its result`;
     return { outcome: "follows", reason };
   }
-  const weight = weigh(store, job, givenCost);
+  const weight = weightAtEntry();
   return askForTurn(store.add({ ...job, weight }), store, machine, describe);
 }
 

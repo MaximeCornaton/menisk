@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import {
   chmodSync,
   linkSync,
@@ -9,11 +8,10 @@ import {
   renameSync,
   rmdirSync,
   rmSync,
-  writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { parseJson } from "../domain/json.ts";
-import { isFileSystemError } from "./file-system-error.ts";
+import { linkIfAbsent, withTemporaryFile } from "./private-file.ts";
 
 /** The file as it was read: the bytes a copy and a later comparison need, and how it is laid out. */
 interface SettingsFile {
@@ -103,10 +101,8 @@ export function writeHookFile(
   file: SettingsFile | undefined,
 ): Written {
   if (!file) mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.menisk-${randomUUID()}.tmp`;
-  try {
-    // Private while it is written: the settings may hold secrets, and the mode is given at the end.
-    writeFileSync(temporary, render(settings, file?.text), { flag: "wx", mode: 0o600 });
+  // Private while it is written: the settings may hold secrets, and the mode is given at the end.
+  return withTemporaryFile(path, render(settings, file?.text), (temporary): Written => {
     if (file) chmodSync(temporary, file.mode);
     const copy = file ? movedAside(path) : undefined;
     if (copy && file && !readFileSync(copy).equals(file.bytes)) {
@@ -114,19 +110,15 @@ export function writeHookFile(
       return { kind: "moved" };
     }
     // Linking fails when a file has appeared at the place: it is the person's, and stays.
+    let linked: boolean;
     try {
-      linkSync(temporary, path);
+      linked = linkIfAbsent(temporary, path);
     } catch (error) {
-      if (!isFileSystemError(error) || error.code !== "EEXIST") {
-        if (copy) putBack(copy, path);
-        throw error;
-      }
-      return { kind: "moved" };
+      if (copy) putBack(copy, path);
+      throw error;
     }
-    return { kind: "written", copy };
-  } finally {
-    rmSync(temporary, { force: true });
-  }
+    return linked ? { kind: "written", copy } : { kind: "moved" };
+  });
 }
 
 /**

@@ -14,16 +14,20 @@ import {
 import type { JobFacts, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import type { Attempt } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
+import type { NormalLine } from "../domain/command-line.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
+import { type Digest, unkeyed } from "../domain/digest.ts";
 import { succeeded } from "../domain/exit-codes.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import { measured, outcomeOf, teaches } from "../domain/history.ts";
 import { type MemoryWatch, memoryWatch } from "../domain/memory-watch.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
+import type { ShownLine, Task } from "../domain/task.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { type Content, type ContentReader, contentReader } from "./content-reader.ts";
-import { knownCommand } from "./known-command.ts";
+import { type JudgedCommand, judgedCommand, namedCommand } from "./known-command.ts";
+import { lineOf } from "./line-of.ts";
 import { rememberIn } from "./remember.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
 import {
@@ -55,6 +59,8 @@ export interface JobRequest {
 
 export interface Queue extends Waiting {
   rules: readonly Rule[];
+  /** What stands for a value that is never kept: the secrets of a line are hidden by it before the store sees them. */
+  digest: Digest;
   /** The figures of a line, in the units of whoever reads it. */
   units: {
     minutes: (minutes: number) => string;
@@ -66,53 +72,37 @@ export interface Queue extends Waiting {
 export async function runJob(request: JobRequest, queue: Queue): Promise<RunEnding> {
   const { command, env } = request;
   const { stopped, say } = queue;
-  // Before anything is started, `knownCommand` included: some systems must join the job's container first.
+  // Before anything is started, `judgedCommand` included: some systems must join the job's container first.
   enterContainers();
-  const { rule, task, checks } = await knownCommand(command, request.folder, queue.rules);
+  const normal = lineOf(command);
+  const judged = await judgedCommand(normal, request.folder, queue.rules);
+  const { rule } = judged;
   if (isRefused(rule, request.allowRefused)) {
     say(`refused, ${rule.why}`);
     return "forThePerson";
   }
-
-  const readContent = contentReader(task, checks);
-  const line = command.join(" ");
-  const identity: Identity = {
-    ...thisProcess(),
-    session: request.session,
-    class: rule.class,
-    task,
-    line,
-    folder: request.folder,
-    priority: request.priority,
-    defaultCost: rule.cost,
-    timeout: request.timeout ?? rule.timeout,
-  };
-  const arrival = await enterQueue({
-    identity,
-    givenCost: request.cost ?? null,
-    parent: env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined,
-    fresh: request.fresh,
-    readContent,
-  });
-  const { job, parent } = arrival;
-  // Said once for this run: a clock that cannot be read is kept so for the life of the process, which cannot know
-  // whether another run said it. The times and the sweeps then count the sleep, as before. The limit of this run falls
-  // back to the timer of the process, which counts the sleep on Linux and not on macOS, so the line does not claim it.
+  // A first reading of the clock says whether the awake clock answers. Said once for this run: a clock that cannot be
+  // read is kept so for the life of the process, which cannot know whether another run said it. The times and the
+  // sweeps then count the sleep, as before. The limit of this run falls back to the timer of the process, which counts
+  // the sleep on Linux and not on macOS, so the line does not claim it.
+  clock.now();
   if (clock.unread)
     say(`${clock.unread}, so the times and the sweeps count the sleep of the machine`);
-  // Held from the arrival to the end of this run: its wait and its run, and nothing else.
+  // Held from here to the end of this run: its arrival, its wait and its run, and nothing else.
   keepAwake(process.pid);
-  let turn: Turn;
+  const limit = request.timeout ?? rule.timeout;
+  let taken: Taken;
   try {
-    turn = await waitForTurn(arrival, queue);
+    taken = await takeTurn(request, queue, normal, judged, limit);
   } catch (error) {
     if (!(error instanceof Unsupported)) throw error;
     // No queue is possible here: in doubt, the work goes on.
     say(`${error.message}, so the command runs beside the queue`);
     const { running } = launch(command, env, request.folder);
-    const result = await supervise(running, { limit: job.timeout, stopped, say });
-    return exitOf(result, queue, job.timeout, line);
+    const result = await supervise(running, { limit, stopped, say });
+    return exitOf(result, queue, limit, namedCommand(normal, judged.location, unkeyed).shown);
   }
+  const { turn, task, shown, readContent, job, parent } = taken;
   if (turn.outcome === "stopped") return "stopped";
   if (turn.outcome === "passed") {
     say(`already passed on this content (${turn.content.name}), not run again (--fresh runs it)`);
@@ -126,14 +116,14 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
     ...limitedEnvironment(env, turn.capacity),
     [JOB_VARIABLE]: String(id ?? parent),
   };
-  const argv = limitedCommand(command, turn.capacity);
+  const argv = limitedCommand(normal, turn.capacity);
   const placed =
     turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
   // The ceiling is read here, when the watch is made, before the command starts.
   const watch = memoryWatch({ ceiling: readCeiling, pressure: readPressure });
   const start = { argv, env: environment, folder: request.folder };
   const result = await follow(start, placed, queue, {
-    limit: job.timeout,
+    limit,
     stopped,
     say,
     watch,
@@ -148,7 +138,51 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
     readContent,
     history: turn.outcome === "started" ? remembered(job, turn, result, ended) : undefined,
   });
-  return exitOf(result, queue, job.timeout, line);
+  return exitOf(result, queue, limit, shown);
+}
+
+/** What a run that reached the queue goes on with. */
+interface Taken extends Pick<Arrival, "job" | "parent"> {
+  task: Task;
+  shown: ShownLine;
+  readContent: ContentReader;
+  turn: Turn;
+}
+
+/**
+ * Names the command for the store, arrives in the queue and waits for the turn: everything that needs the queue, and
+ * the key that stands with it, so that `Unsupported` from any of them sends the command beside the queue.
+ */
+async function takeTurn(
+  request: JobRequest,
+  queue: Queue,
+  line: NormalLine,
+  { rule, ofWrapper, location, checks }: JudgedCommand,
+  limit: number,
+): Promise<Taken> {
+  const { task, shown } = namedCommand(line, location, queue.digest);
+  const readContent = contentReader(task, checks);
+  const identity: Identity = {
+    ...thisProcess(),
+    session: request.session,
+    class: rule.class,
+    task,
+    line: shown,
+    folder: request.folder,
+    priority: request.priority,
+    defaultCost: rule.cost,
+    timeout: limit,
+  };
+  const arrival = await enterQueue({
+    identity,
+    givenCost: request.cost ?? null,
+    ofWrapper,
+    parent: request.env[JOB_VARIABLE] ? Number(request.env[JOB_VARIABLE]) : undefined,
+    fresh: request.fresh,
+    readContent,
+  });
+  const { job, parent } = arrival;
+  return { task, shown, readContent, job, parent, turn: await waitForTurn(arrival, queue) };
 }
 
 /** What the end of a run is told of it. */
@@ -299,12 +333,15 @@ async function hold(
   return true;
 }
 
-/** What the caller is told of a command that ended, and how it ends. Every end has its line or its silence. */
+/**
+ * What the caller is told of a command that ended, and how it ends. Every end has its line or its silence. The command
+ * is said as a store shows it: what reads this stderr (an agent, a log) keeps it.
+ */
 export function exitOf(
   result: Supervised,
   queue: Pick<Queue, "say" | "units">,
   minutes: number,
-  line: string,
+  { text: line }: ShownLine,
 ): RunEnding {
   const { say, units } = queue;
   switch (result.end) {
@@ -365,7 +402,7 @@ const hasFailed = (result: Supervised) =>
 interface Settled {
   /** The place it held, none for a job inside another. */
   id: number | undefined;
-  task: string;
+  task: Task;
   result: Supervised;
   /** What a pass of it would prove, undefined when a pass is not kept; `proven` when it passed on the files of its turn (the ones it arrived with, or read again before a pass answered). */
   pass: { key: string; proven: boolean } | undefined;

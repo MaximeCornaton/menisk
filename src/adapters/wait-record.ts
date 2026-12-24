@@ -13,11 +13,12 @@ import {
   outdatedFolders,
   type WaitRecord,
 } from "../domain/wait-record.ts";
+import { PRIVATE_FOLDER_MODE, PRIVATE_MODE } from "./private-file.ts";
 
 function append(folder: string, line: HistogramLine): void {
   const file = join(folder, fileOf(line));
   const size = statSync(file, { throwIfNoEntry: false })?.size ?? 0;
-  if (!isFull(size)) appendFileSync(file, encodeLine(line), { mode: 0o600 });
+  if (!isFull(size)) appendFileSync(file, encodeLine(line), { mode: PRIVATE_MODE });
 }
 
 /** The entries of a folder, none when it cannot be read. */
@@ -50,7 +51,7 @@ export function fileWaitRecord(folder: string): WaitRecord {
   return {
     add(lines) {
       // The folder of the record only: with no folder of Menisk above it, it fails, and nothing is created.
-      quietly(() => mkdirSync(folder, { mode: 0o700 }));
+      quietly(() => mkdirSync(folder, { mode: PRIVATE_FOLDER_MODE }));
       for (const line of lines) quietly(() => append(folder, line));
       // Appended first: what was counted is never lost to a failure of the prune, which counts it among the days.
       prune(folder);

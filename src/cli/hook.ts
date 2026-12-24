@@ -1,6 +1,7 @@
 import { answerPreToolUse, askPreToolUse } from "../adapters/agents/pre-tool-use.ts";
 import { Unsupported } from "../adapters/no-answer.ts";
-import { isDirect, withoutWrappers } from "../domain/command-line.ts";
+import { lineOf } from "../app/line-of.ts";
+import { isDirect } from "../domain/command-line.ts";
 import type { HookEnding } from "../domain/exits.ts";
 import { parseJson } from "../domain/json.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
@@ -27,8 +28,8 @@ export async function hook(): Promise<HookEnding> {
     // Not what any agent known sends, or not a shell command: nothing to say.
     if (!asked || asked.question.command === undefined) return "nothingToSay";
     const commands = simpleCommands(asked.question.command, asked.question.cwd)
-      .map(({ words, folder }) => ({ words: withoutWrappers(words), folder }))
-      .filter(({ words }) => isDirect(words));
+      .map(({ words, folder }) => ({ line: lineOf(words), folder }))
+      .filter(({ line }) => isDirect(line));
     if (commands.length === 0) return "nothingToSay";
     // Loaded for the few lines that need it: reading files and the database doubles the time.
     const { refusalOf } = await import("./refusal.ts");

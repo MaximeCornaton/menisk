@@ -6,7 +6,8 @@ import { MINUTE } from "./rule.ts";
 export interface RefusalKey {
   lane: Lane;
   session: number;
-  task: string;
+  /** Tells two command lines apart and says nothing of either (see `StoredJob`): a refusal may outlive its jobs. */
+  commandId: string;
 }
 
 /**
@@ -38,8 +39,8 @@ export const RENEWED_EVERY = MINUTE;
  */
 export const FORGOTTEN_AFTER = HEAD_PATIENCE + RENEWED_EVERY;
 
-export function refusalId({ lane, session, task }: RefusalKey): string {
-  return JSON.stringify([lane, session, task]);
+export function refusalId({ lane, session, commandId }: RefusalKey): string {
+  return JSON.stringify([lane, session, commandId]);
 }
 
 function stands({ seen }: Refusal, now: Stamp): boolean {
@@ -101,7 +102,7 @@ export function refusalChanges({
   const startedId = started && refusalId(started);
   const kept = new Map<string, HeldRefusal>();
   const ended = new Map<string, RefusalKey>();
-  for (const [id, { lane, session, task, cost }] of heaviestByKey(waiting)) {
+  for (const [id, { lane, session, commandId, cost }] of heaviestByKey(waiting)) {
     const before = held.get(id);
     const standing = before && stands(before, now) ? before : undefined;
     const after = written(standing, { weight: cost, head: headIds.has(id) }, now);
@@ -109,7 +110,7 @@ export function refusalChanges({
     if (started && id === startedId && current && started.cost >= current.weight) {
       if (before) ended.set(id, before);
     } else if (after) {
-      kept.set(id, { lane, session, task, ...after });
+      kept.set(id, { lane, session, commandId, ...after });
     }
   }
   if (kept.size > 0) {

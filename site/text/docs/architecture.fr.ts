@@ -168,7 +168,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Les commandes du même genre",
-                  text: "Une commande qu’aucune règle ne décrit apprend du même programme sur d’autres fichiers : quand 3 exécutions de ce genre ont réussi, elle demande le plus haut pic d’entre elles et des siennes. Toute autre classe garde le coût de sa règle, qui est déjà le prix mesuré de son genre.",
+                  text: "Une commande qu’aucune règle ne décrit apprend du même programme sur d’autres fichiers : quand 3 exécutions de ce genre ont réussi, elle demande le plus haut pic d’entre elles et des siennes. Aucune autre classe n’apprend de son genre : sa règle en est déjà le prix mesuré. Quelle que soit la classe, une commande derrière une enveloppe sans mesure à elle prend celle de la commande qui est derrière, jamais sa réussite, et jamais pour abaisser une règle qui parle de l’enveloppe.",
                 },
                 {
                   term: "Ses propres commandes",
@@ -430,7 +430,12 @@ export const architecture: Doc = {
             {
               hue: "yellow",
               title: "Il lit le shell",
-              text: "Une ligne de shell est découpée en commandes par une seule fonction pure (`src/domain/shell-line.ts`), qui suit `cd`, les guillemets, les substitutions et les here-documents. `nice` et `timeout` devant une commande ne la cachent pas.",
+              text: "Une ligne de shell est découpée en commandes par une seule fonction pure (`src/domain/shell-line.ts`), qui suit `cd`, les guillemets, les substitutions et les here-documents. Les enveloppes devant une commande (`nice`, `timeout`, `env`, `xargs`, `find -exec` et les autres, une seule table) ne la cachent pas ; une forme que la table ne lit pas avec certitude passe, et un mot que le shell calcule est inconnu. `exec`, `command` et `time` sont des mots du shell, lus avec leurs options avant de chercher un `cd`.",
+            },
+            {
+              hue: "yellow",
+              title: "Il masque les secrets",
+              text: "Ce qui ressemble à un secret est caché avant que le stockage le voie, par une seule façade (`hideLine` dans `src/domain/redaction.ts`) et un seul lecteur qui va argument par argument, un secret finissant avec son argument ; quels noms disent un secret n’a qu’une maison, `src/domain/secret-name.ts`. Chaque valeur est remplacée par un HMAC-SHA-256 de 12 chiffres dont la clé est `~/.menisk/digest.key`, un fichier de 32 octets (mode 0600) que seul `menisk run` crée. La clé d’un job et sa ligne affichée sont faites de ce seul résultat, et sont des types marqués, les seuls que le stockage accepte ; la règle et les vérifications lisent la ligne telle qu’écrite. Une clé abîmée arrête `menisk run` avec un message, et le hook juge sans son historique une commande qui a une valeur cachée.",
             },
           ],
         },
@@ -633,7 +638,7 @@ export const architecture: Doc = {
             },
             {
               term: "Derrière `bash -c`",
-              text: "Le crochet ne voit pas une commande lourde derrière `bash -c`, un script ou une variable. Il est là par habitude, pas contre une envie de le contourner.",
+              text: "Le crochet ne voit pas une commande lourde derrière `bash -c`, un script, une variable ou une enveloppe qu’il ne connaît pas (`sudo`, `setsid`). Il est là par habitude, pas contre une envie de le contourner.",
             },
             {
               term: "Veille",

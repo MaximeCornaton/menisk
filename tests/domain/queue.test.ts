@@ -299,7 +299,7 @@ describe("nobody waits for ever", () => {
     const held = new Map<string, HeldRefusal>();
     const keyOf = (one: Arrived) => `${one.lane} ${one.session}`;
     const known = (one: Arrived, now: Stamp) => {
-      const asked = { ...one, task: `job ${one.id}` };
+      const asked = { ...one, commandId: `job ${one.id}` };
       return {
         ...asked,
         servedAt: served.get(keyOf(one)) ?? null,

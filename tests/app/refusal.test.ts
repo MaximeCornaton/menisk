@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from "bun:test";
 import { clock } from "../../src/adapters/clock.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { commandIdOf, QueueStore } from "../../src/adapters/queue-store.ts";
 import { askForTurn, POLL } from "../../src/app/wait-for-turn.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { HEAD_PATIENCE, type Machine } from "../../src/domain/queue.ts";
 import { FORGOTTEN_AFTER, RENEWED_EVERY } from "../../src/domain/refusal.ts";
 import { MINUTE } from "../../src/domain/rule.ts";
-import { inAct, readingAt, simulatedProcess } from "../support.ts";
+import { inAct, readingAt, shownAs, simulatedProcess, taskNamed } from "../support.ts";
 
 // A large lane of 10 GB.
 const MACHINE: Machine = { capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" };
@@ -48,8 +48,8 @@ class World {
         ...thisProcess(),
         session,
         class: "other",
-        task,
-        line: task,
+        task: taskNamed(task),
+        line: shownAs([task]),
         folder: "/",
         content: null,
         priority,
@@ -98,7 +98,9 @@ class World {
 
   /** The written refusals of a command line, one for each session and lane that asked for it. */
   refusals(task: string) {
-    return inAct(this.store, () => this.store.refusals()).filter((one) => one.task === task);
+    return inAct(this.store, () => this.store.refusals()).filter(
+      (one) => one.commandId === commandIdOf(taskNamed(task).text),
+    );
   }
 
   /** A large lane of which two jobs hold 4 GB, so that a heavy job is refused and a light one fits. */

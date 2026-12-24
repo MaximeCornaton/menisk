@@ -6,7 +6,7 @@ import { clock } from "../../src/adapters/clock.ts";
 import type { Content } from "../../src/adapters/git.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
-import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
+import { commandIdOf, type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import type { ContentReader } from "../../src/app/content-reader.ts";
 import { queueState } from "../../src/app/queue-state.ts";
 import { viewOf } from "../../src/app/queue-status.ts";
@@ -30,8 +30,10 @@ import {
   inAct,
   readingAgo,
   refusedSince,
+  shownAs,
   simulatedProcess,
   spanOf,
+  taskNamed,
   testActs,
 } from "../support.ts";
 import { until } from "../until.ts";
@@ -57,8 +59,8 @@ const identity = (given: Partial<Identity> = {}): Identity => ({
   ...thisProcess(),
   session: 1,
   class: "other",
-  task: "task",
-  line: "true",
+  task: taskNamed("task"),
+  line: shownAs(["true"]),
   folder: "/",
   priority: false,
   defaultCost: 1,
@@ -102,7 +104,7 @@ function arrival(
   now?: () => Reading,
   givenCost: number | null = null,
 ): Promise<Arrival> {
-  const arriving = { identity: identity(given), givenCost, parent: undefined };
+  const arriving = { identity: identity(given), givenCost, ofWrapper: false, parent: undefined };
   return enterQueue({ ...arriving, fresh, readContent }, now);
 }
 
@@ -202,7 +204,11 @@ describe("a job that arrives behind others that have not asked yet", () => {
       // The turn of this session has been refused for as long as jobs may pass it.
       if (spent !== undefined) {
         store.keepRefusal(
-          refusedSince(HEAD_PATIENCE, { lane: "large", session: spent, task: "task" }, cost),
+          refusedSince(
+            HEAD_PATIENCE,
+            { lane: "large", session: spent, commandId: commandIdOf(taskNamed("task").text) },
+            cost,
+          ),
         );
       }
     });
@@ -368,7 +374,8 @@ describe("the patience of a head", () => {
 
   test("stays with the command line when the job is cancelled and queued again", async () => {
     const store = held();
-    const key = { lane: "large", session: HEAD_SESSION, task: "task" } as const;
+    const commandId = commandIdOf(taskNamed("task").text);
+    const key = { lane: "large", session: HEAD_SESSION, commandId } as const;
     inAct(store, () => store.keepRefusal(refusedSince(HEAD_PATIENCE, key, 11)));
     await ask(store, 11, HEAD_SESSION);
     inAct(store, () => {
@@ -464,11 +471,11 @@ test("a started turn says its lane, its estimate and when it started", async () 
 
 test("a pass that answers leaves a kept entry in the transaction that reads it", async () => {
   const store = new QueueStore(":memory:", simulatedProcess());
-  inAct(store, () => store.saveRun("task", { peak: 3, passed: true }));
+  inAct(store, () => store.saveRun(taskNamed("task"), { peak: 3, passed: true }));
   inAct(store, () =>
     store.remember(
       {
-        task: "task",
+        task: taskNamed("task"),
         session: 1,
         class: "other",
         lane: "large",
@@ -545,7 +552,7 @@ describe("the factory of the arrival", () => {
     };
     const now = () => (read ? AFTER : BEFORE);
     return enterQueue(
-      { identity: identity(), givenCost: null, parent: 7, fresh, readContent },
+      { identity: identity(), givenCost: null, ofWrapper: false, parent: 7, fresh, readContent },
       now,
     );
   }
@@ -804,9 +811,9 @@ describe("the weight of a job", () => {
     const store = new QueueStore(":memory:", simulatedProcess());
     inAct(store, () => {
       for (let run = 0; run < PASSES; run++) {
-        store.saveRun("task", { peak: MEASURED, passed: true });
+        store.saveRun(taskNamed("task"), { peak: MEASURED, passed: true });
       }
-      store.start(store.add(job({ task: "big" })), 1000, clock.now());
+      store.start(store.add(job({ task: taskNamed("big") })), 1000, clock.now());
     });
     return store;
   }
@@ -842,7 +849,7 @@ describe("the weight of a job", () => {
     const store = busy();
     const entered = await enter(store, null);
     expect(entered.weights()).toEqual([MEASURED]);
-    inAct(store, () => store.saveRun("task", { peak: MEASURED * 4, passed: true }));
+    inAct(store, () => store.saveRun(taskNamed("task"), { peak: MEASURED * 4, passed: true }));
     expect(
       inAct(store, () => queueState(store, SIXTEEN_GB.capacity, clock.now())).waiting,
     ).toMatchObject([{ cost: MEASURED }]);

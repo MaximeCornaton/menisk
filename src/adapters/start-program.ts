@@ -37,7 +37,7 @@ export function startProgram(
       failure: startFailure({
         folder,
         folderState: folderStateOf(folder),
-        program,
+        command,
         missing: error.code === "ENOENT" && found === undefined,
         // The runtime looks for a program that may run, and says of any other that it is not there.
         code: (found && refusalOf(found)) ?? error.code,

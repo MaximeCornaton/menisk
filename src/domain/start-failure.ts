@@ -1,4 +1,5 @@
 import type { RunEnding } from "./exits.ts";
+import { shownProgram } from "./redaction.ts";
 
 /** Whether the folder of a command can still be entered. */
 export type FolderState = "open" | "gone" | "shut";
@@ -7,8 +8,8 @@ export type FolderState = "open" | "gone" | "shut";
 export interface FailedStart {
   folder: string;
   folderState: FolderState;
-  /** What was to be started, as it was named. */
-  program: string;
+  /** What was to be started, as it was asked: its first word names the program. */
+  command: readonly string[];
   /** No file has that name, in its folder or in the path. */
   missing: boolean;
   /** The code of the system for the failed start, `ENOENT` for one. */
@@ -29,7 +30,7 @@ export interface StartFailure {
 export function startFailure({
   folder,
   folderState,
-  program,
+  command,
   missing,
   code,
 }: FailedStart): StartFailure {
@@ -37,6 +38,7 @@ export function startFailure({
     const state = folderState === "gone" ? "is gone" : "cannot be entered";
     return notStarted("catchAll", `the folder ${folder} ${state}`);
   }
+  const program = shownProgram(command);
   if (missing) return notStarted("notFound", `${program} is not found`);
   return notStarted("notExecutable", `${program} cannot be run (${code})`);
 }

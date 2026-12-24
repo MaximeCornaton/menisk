@@ -4,10 +4,12 @@ import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:
 import { dirname, join } from "node:path";
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
-import { knownCommand } from "../../src/app/known-command.ts";
+import { judgedCommand, namedCommand } from "../../src/app/known-command.ts";
+import { lineOf } from "../../src/app/line-of.ts";
 import { addHook } from "../../src/domain/hook-file.ts";
 import { isList, isObject, parseJson } from "../../src/domain/json.ts";
-import { at, inAct, jsonAt, simulatedProcess, stringAt } from "../support.ts";
+import { present } from "../../src/domain/present.ts";
+import { at, FAKE_DIGEST, inAct, jsonAt, simulatedProcess, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 const RULES = [
@@ -130,9 +132,116 @@ describe("the hook writes nothing", () => {
   });
 });
 
-test("nice and timeout do not hide it, and are left out of the answer", async () => {
-  expect(await reasonFor("nice -n 5 timeout 600 npx tsc")).toBe(
-    "`npx tsc` needs 4.0GB: put menisk run -- before it",
+/** What a heavy program of the tests says once it is started. */
+const STARTED = "started";
+/** Programs of the forms that a system may lack: each is stood in for by one that only says it was started. */
+const MAY_BE_MISSING = ["timeout", "gtimeout", "stdbuf", "caffeinate", "parallel", "time"];
+
+/**
+ * Does what a refusal says to a line, and runs it in a shell: Menisk is put before the command it shows, and the heavy
+ * program is a stub. It starts, or the advice could not be followed.
+ */
+async function startedAsAdvised(line: string, reason: string) {
+  const shown = stringAt(reason.match(/^`(?<command>[^`]+)`/)?.groups, "command");
+  const bin = join(machine.home, "stubs");
+  mkdirSync(bin, { recursive: true });
+  const stub = `#!/bin/sh\necho ${STARTED}\n`;
+  for (const name of ["npx", ...MAY_BE_MISSING.filter((program) => !Bun.which(program))])
+    writeFileSync(join(bin, name), stub, { mode: 0o755 });
+  const at = line.indexOf(present(shown.split(" ")[0], "first word of the advice"));
+  const advised = `${line.slice(0, at)}"${MAIN}" run -- ${line.slice(at)}`
+    .replace("/usr/bin/time", "time")
+    .replace("npx", join(bin, "npx"));
+  return machine.result(
+    machine.start(["bash", "-c", advised], {
+      input: "a\n",
+      env: { PATH: `${bin}:${process.env.PATH}` },
+    }),
+  );
+}
+
+// One line, each wrapper of the table in turn: the hook judges the command behind it, and says the line as it was written (the shell has already taken the quotes off).
+describe("a wrapper does not hide the command behind it", () => {
+  const FORMS = [
+    "nice -n 5 CMD",
+    "nice --10 CMD",
+    "timeout -vk 5 60 CMD",
+    "timeout -k 5s 600 CMD",
+    "gtimeout 600 CMD",
+    "nohup CMD",
+    "xargs -0rn1 CMD",
+    "caffeinate -dims CMD",
+    "exec CMD",
+    "exec -aname CMD",
+    "exec -la name CMD",
+    "command CMD",
+    "caffeinate -t 5 CMD",
+    "stdbuf -oL CMD",
+    "time -p CMD",
+    "/usr/bin/time -p -o out.txt CMD",
+    "env -i A=1 CMD",
+    "env -S 'A=1 CMD'",
+    "xargs -n 1 -P 1 CMD",
+    "find . -exec CMD {} +",
+    "parallel -j 1 CMD ::: a",
+    "parallel -j 1 -n 1 -k CMD ::: a",
+    "nice -n 5 timeout 600 CMD",
+    "env A=1 nice CMD",
+    "cd . && nice CMD",
+  ];
+
+  /** The words of the shell that stand before the command are not shown: Menisk is put after them. */
+  const shownOf = (line: string) =>
+    line
+      .replace(/^(cd \. && |exec (-aname |-la name )?|command |time -p )/, "")
+      .replaceAll("'", "");
+
+  test.each(FORMS)("%s: a long command is refused, and starts as advised", async (form) => {
+    const line = form.replace("CMD", "npx tsc");
+    const reason = await reasonFor(line);
+    expect(reason).toBe(`\`${shownOf(line)}\` needs 4.0GB: put menisk run -- before it`);
+    const { output, code } = await startedAsAdvised(line, reason);
+    expect([output, code]).toEqual([expect.stringContaining(STARTED), 0]);
+  });
+
+  // Before a group or a negation `time` is a word of the shell, as `if` is: the command is what it times.
+  test.each(["time { CMD; }", "time ! CMD"])("%s is read as the command it times", async (form) => {
+    const line = form.replace("CMD", "npx tsc");
+    const reason = await reasonFor(line);
+    expect(reason).toBe("`npx tsc` needs 4.0GB: put menisk run -- before it");
+    // `!` turns the code of what it times.
+    expect((await startedAsAdvised(line, reason)).output).toContain(STARTED);
+    expect(await hook(call(form.replace("CMD", "bun test a.test.ts")))).toEqual(PASSED);
+  });
+
+  test.each(FORMS)("%s: a quick one passes", async (form) => {
+    expect(await hook(call(form.replace("CMD", "bun test a.test.ts")))).toEqual(PASSED);
+  });
+
+  // A form the table cannot place is judged as written, and as written it is not a known program: in doubt it passes.
+  test.each([
+    "command -v tsc",
+    "env -C d npx tsc",
+    "env -P /x npx tsc",
+    "xargs",
+    "xargs -i npx tsc",
+    "xargs -P 4 npx tsc",
+    "find . -execdir npx tsc {} +",
+    "find . -exec npx tsc {} + -exec npx eslint {} +",
+    "parallel -j4 npx tsc ::: a",
+    "parallel --wd d -j 1 npx tsc ::: a",
+    "parallel -j 1 'npx tsc {}' ::: a",
+  ])("%s passes", async (line) => {
+    expect(await hook(call(line))).toEqual(PASSED);
+  });
+});
+
+test("a computed word is unknown, not the cheapest: the files xargs reads are not one test file", async () => {
+  expect(await reasonFor("git ls-files | xargs npx vitest run")).toBe(
+    "`xargs npx vitest run` needs 4.0GB: put menisk run -- before it",
+  );
+  expect(await reasonFor("for f in a b; do npx vitest run $f; done")).toBe(
+    "`npx vitest run $f` needs 4.0GB: put menisk run -- before it",
   );
 });
 
@@ -150,17 +259,23 @@ test.each([
   "echo 'npx tsc'",
   "npx tsc 'unfinished",
   "bun scripts/unknown.ts",
-  "for f in a b; do npx vitest run $f; done",
   "timeout 900 $H npx tsc",
 ])("passes without a word: %s", async (command) => {
   expect(await hook(call(command))).toEqual(PASSED);
 });
 
+/** The task `menisk run` would name for this command in the repository of the machine. */
+async function taskIn(command: string[]) {
+  const line = lineOf(command);
+  const { location } = await judgedCommand(line, machine.repository, []);
+  return namedCommand(line, location, FAKE_DIGEST).task;
+}
+
 test("so does a command its own runs have measured small, and one inside a job", async () => {
   expect(await hook(call("npx tsc"), { MENISK_JOB: "1" })).toEqual(PASSED);
   expect(await reasonFor("npx tsc")).toContain("4.0GB");
   const store = new QueueStore(queue, simulatedProcess());
-  const { task } = await knownCommand(["npx", "tsc"], machine.repository, []);
+  const task = await taskIn(["npx", "tsc"]);
   for (let run = 0; run < 3; run++)
     inAct(store, () => store.saveRun(task, { peak: 0.5, passed: true }));
   store.close();
@@ -170,7 +285,7 @@ test("so does a command its own runs have measured small, and one inside a job",
 test("a command no rule describes is as large as the commands like it have measured", async () => {
   const store = new QueueStore(queue, simulatedProcess());
   const teach = async (file: string, peak: number) => {
-    const { task } = await knownCommand(["bunx", "cowsay", file], machine.repository, []);
+    const task = await taskIn(["bunx", "cowsay", file]);
     inAct(store, () => store.saveRun(task, { peak, passed: true }));
   };
   for (const file of ["a.txt", "b.txt", "c.txt"]) await teach(file, 5);
