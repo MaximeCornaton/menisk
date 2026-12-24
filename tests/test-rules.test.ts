@@ -45,6 +45,22 @@ const RACED_FIXTURES: Fixtures = {
     FLAGGED,
     'test.skipIf(MAC)("x", async () => {\n  start("--timeout", "1");\n  await until(() => {\n    return m.logged()[0];\n  });\n});',
   ],
+  "tests/value-after-equals.ts": [
+    FLAGGED,
+    'test("x", async () => {\n  start("--timeout=0.05");\n  await until(() => machine.logged()[0]);\n});',
+  ],
+  "tests/within.ts": [
+    FLAGGED,
+    'test("x", async () => {\n  start("--timeout", "1");\n  await within(() => machine.logged()[0], 100);\n});',
+  ],
+  "tests/reading-passed.ts": [
+    FLAGGED,
+    'test("x", async () => {\n  start("--timeout", "1");\n  await until(machine.logged);\n});',
+  ],
+  "tests/words-of-a-refusal.ts": [
+    FINE,
+    'test("x", async () => {\n  expect(said).toContain("--timeout takes a number");\n  await until(() => machine.logged()[0]);\n});',
+  ],
   "tests/reads-after.ts": [
     FINE,
     'test("x", async () => {\n  await run("--timeout", "0.5");\n  expect(machine.logged()).toEqual([]);\n});',
