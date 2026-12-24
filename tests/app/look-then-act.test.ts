@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
-import { Unsupported } from "../../src/adapters/no-answer.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
 import { poll } from "../../src/app/poll.ts";
 import { settledView } from "../../src/app/queue-status.ts";
@@ -201,17 +200,4 @@ test("a step that is not yet due makes nobody act", async () => {
   store.writes = 0;
   expect(await shown()).toHaveLength(1);
   expect(store.writes).toBe(0);
-});
-
-test("on a database that cannot be written status answers from its look, and a poll does not", async () => {
-  const gone = inAct(store, () => store.add(newJob({ ...GONE_RUN })));
-  const id = waiting();
-  store.beforeWrite = () => {
-    throw new Unsupported("the disk is full");
-  };
-  // The one that waits, and not the dead one.
-  expect(await shown()).toHaveLength(1);
-  await expect(pollOf(id)).rejects.toThrow(Unsupported);
-  store.beforeWrite = undefined;
-  expect(ids()).toEqual([gone, id]);
 });

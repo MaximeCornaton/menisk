@@ -38,7 +38,7 @@ A command goes through six steps. The rest of this section is the detail of each
   found a step of a stop due, which makes the look out of date. There it looks again, decides again and writes: the
   look is never a decision, only a reason to ask. The dead row of a job is such a change: the first poll or `status`
   that sees it deletes it. A `status` also takes the exclusive lock once per run, whatever it finds: the first act of a
-  connection makes the schema. On a database that cannot be written (a full disk) it prints what its look found. The answer is the
+  connection makes the schema. The answer is the
   list of all the jobs that may start now, and each process starts its own: the one asking does not wait for those
   before it to ask, since their place is already counted. Naming only the next one started about one job a second,
   whatever the room. Replayed on two windows of 24 hours of work (19 Dec 2026, about 5200 commands each), the mean

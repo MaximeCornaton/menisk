@@ -118,7 +118,6 @@ export async function settledView(store: QueueStore, act: Act): Promise<QueueVie
       return withoutEnded(found);
     },
     leave: withoutEnded,
-    leavesUnwritable: true,
   });
   return viewOf(state, machine, hardware, measuredBy());
 }

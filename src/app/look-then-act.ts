@@ -1,4 +1,3 @@
-import { Unsupported } from "../adapters/no-answer.ts";
 import type { QueueStore } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import type { Alive } from "../domain/end-of-place.ts";
@@ -30,11 +29,6 @@ export interface Question<T, V, R> {
   act(judged: () => Judged<T, V>): R;
   /** Nothing to change: no transaction. */
   leave(judged: Judged<T, V>): R;
-  /**
-   * Set by a question that only tells what it would write: a database that cannot be written (a full disk) then
-   * gets it `leave` on the look, not the failure.
-   */
-  leavesUnwritable?: true;
 }
 
 /**
@@ -63,23 +57,17 @@ export async function lookThenAct<T, V, R>(
     const looked = { ...one, alive: aliveOf(found, held), machine };
     return { ...looked, verdict: question.judge(looked) };
   };
-  const looked = () => judge(first, swept.jobs, swept.held);
   if (!swept.outdated) {
-    const seen = looked();
+    const seen = judge(first, swept.jobs, swept.held);
     if (!question.changes(seen.verdict)) return question.leave(seen);
   }
-  try {
-    return blocking(act, (attempt) =>
-      store.writeAct(attempt, () =>
-        question.act(() => {
-          const look = lookAtQueue(store, machine.capacity);
-          const found = followed(jobsOf(look.state), look.stops);
-          return judge({ look, taken: question.take(look) }, found, swept.held);
-        }),
-      ),
-    );
-  } catch (error) {
-    if (!question.leavesUnwritable || !(error instanceof Unsupported)) throw error;
-    return question.leave(looked());
-  }
+  return blocking(act, (attempt) =>
+    store.writeAct(attempt, () =>
+      question.act(() => {
+        const look = lookAtQueue(store, machine.capacity);
+        const found = followed(jobsOf(look.state), look.stops);
+        return judge({ look, taken: question.take(look) }, found, swept.held);
+      }),
+    ),
+  );
 }

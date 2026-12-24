@@ -94,7 +94,7 @@ export interface Verdict {
   told: Told;
 }
 
-/** No refusal is looked at: one ends only in a poll that also starts a job or keeps a refusal (`refusalChanges`). */
+/** No ended refusal is looked at: one ends only in a poll that also starts a job or keeps a refusal (`refusalChanges`). */
 export function changesNothing({ ended, refusals, start, enters }: Changes): boolean {
   return ended.length === 0 && refusals.kept.length === 0 && start === undefined && !enters;
 }
