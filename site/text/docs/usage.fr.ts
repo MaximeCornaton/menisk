@@ -291,13 +291,15 @@ export const usage: Doc = {
             },
             {
               term: "`1`",
-              text: "Personne ne l’a vue finir, elle n’a pas démarré parce que la file est restée occupée (elle a été arrêtée), ou Menisk a planté.",
+              text: "Personne ne l’a vue finir, elle n’a pas démarré parce que la file est restée occupée (elle a été arrêtée) ou parce que son dossier n’existe plus ou n’est pas accessible, ou Menisk a planté.",
             },
             {
               term: "`2`",
               text: "Refusée par une de vos règles ou une règle générale, erreur dans ses arguments ou dans `rules.json`, ou machine ou base qui n’a pas répondu.",
             },
             { term: "`124`", text: "Sa limite de temps est passée." },
+            { term: "`126`", text: "Son programme existe et ne peut pas être exécuté." },
+            { term: "`127`", text: "Son programme n’existe pas." },
             {
               term: "`137`",
               text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, l’exécution n’est pas gardée, et le dit sur stderr. Une exécution à côté de la file n’est pas gardée non plus, et sa ligne sur stderr le dit.",

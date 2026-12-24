@@ -2,6 +2,7 @@ import { fstatSync } from "node:fs";
 import { type Container, GUARD_GRACE, PROTOCOL } from "../../domain/container.ts";
 import { Exit, type GuardEnding, PassedThrough } from "../../domain/exits.ts";
 import { ENDING_SIGNALS } from "../../domain/signals.ts";
+import { startProgram } from "../start-program.ts";
 import { climb, signalTo } from "../stop.ts";
 import { Channel } from "./channel.ts";
 import { type SessionReads, sessionSteps } from "./sessions.ts";
@@ -35,6 +36,8 @@ export async function guard(
 ): Promise<GuardEnding> {
   if (protocol !== PROTOCOL) return "otherProtocol";
   for (const signal of ENDING_SIGNALS) process.on(signal, () => {});
+  // Read before `ready`: the folder of the job, where its command starts.
+  const folder = process.cwd();
   const channel = new Channel(CHANNEL);
   channel.tell("ready\n");
   if ((await channel.next()) !== "go") return "notAsked";
@@ -44,17 +47,17 @@ export async function guard(
     return ending;
   };
 
-  let started: Bun.Subprocess;
-  try {
-    started = Bun.spawn([...command], {
-      stdio: ["inherit", given(JOB_OUTPUT), given(JOB_ERRORS)],
-    });
-  } catch (error) {
+  const start = startProgram(folder, command, process.env, [
+    "inherit",
+    given(JOB_OUTPUT),
+    given(JOB_ERRORS),
+  ]);
+  if ("failure" in start) {
     // Said to the wrapper, which prints it as every line an agent reads: this process writes none.
-    const why = (error instanceof Error ? error.message : String(error)).replaceAll(/\s+/g, " ");
-    channel.tell(`failed ${why}\n`);
-    return report("notFound");
+    channel.tell(`failed ${start.failure.said}\n`);
+    return report(start.failure.ending);
   }
+  const started = start.child;
   const born = reads.startOf(process.pid);
   const wrapperGone = (async () => {
     while ((await channel.next()) !== undefined);

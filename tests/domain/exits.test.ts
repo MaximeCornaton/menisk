@@ -5,8 +5,25 @@ import { Exit, PassedThrough } from "../../src/domain/exits.ts";
 
 // One list of names per table, checked against the table's keys, so a name added to a table fails here until it is
 // listed and converted.
-const RUN_NAMES = ["passed", "catchAll", "forThePerson", "tooLong", "runaway", "stopped"] as const;
-const GUARD_NAMES = ["notAsked", "noGuard", "otherProtocol", "notFound", "wrapperGone"] as const;
+const RUN_NAMES = [
+  "passed",
+  "catchAll",
+  "forThePerson",
+  "tooLong",
+  "notExecutable",
+  "notFound",
+  "runaway",
+  "stopped",
+] as const;
+const GUARD_NAMES = [
+  "notAsked",
+  "noGuard",
+  "otherProtocol",
+  "catchAll",
+  "notExecutable",
+  "notFound",
+  "wrapperGone",
+] as const;
 const HOOK_NAMES = ["nothingToSay", "answered", "nonBlockingError"] as const;
 
 describe("the converter of a table gives the number of each of its names", () => {

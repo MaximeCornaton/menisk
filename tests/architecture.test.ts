@@ -848,6 +848,22 @@ describe("architecture", () => {
     expect(makers(/\bnew Connections\(/, testFiles)).toEqual(["support.ts"]);
   });
 
+  test("the command of a job is started in one place", () => {
+    const starts = files
+      .filter(({ source }) => /\bBun\.spawn(?:Sync)?\(/.test(source))
+      .map(({ name }) => name)
+      .sort();
+    // Every other start is of a program that Menisk chose itself: `ps`, the installer, git, the holder, the guard.
+    expect(starts).toEqual([
+      "adapters/agents/claude.ts",
+      "adapters/git.ts",
+      "adapters/installer.ts",
+      "adapters/macos/holder.ts",
+      "adapters/posix/start.ts",
+      "adapters/start-program.ts",
+    ]);
+  });
+
   // A list of words that must never appear here. It lives in the clone's own git folder, shared by its
   // worktrees, never committed and never in Menisk's data folder.
   test("no word of the private list appears", async () => {

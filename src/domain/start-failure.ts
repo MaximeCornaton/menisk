@@ -1,0 +1,47 @@
+import type { RunEnding } from "./exits.ts";
+
+/** Whether the folder of a command can still be entered. */
+export type FolderState = "open" | "gone" | "shut";
+
+/** What is known when a program could not be started. */
+export interface FailedStart {
+  folder: string;
+  folderState: FolderState;
+  /** What was to be started, as it was named. */
+  program: string;
+  /** No file has that name, in its folder or in the path. */
+  missing: boolean;
+  /** The code of the system for the failed start, `ENOENT` for one. */
+  code: string;
+}
+
+/** A command that could not be started: how it ends, and the line that says why. */
+export interface StartFailure {
+  ending: Extract<RunEnding, "catchAll" | "notExecutable" | "notFound">;
+  said: string;
+}
+
+/**
+ * The one home of why a command cannot be started, of the sentence that says it and of the code it ends with: the
+ * one a shell gives (1 for a folder, as its `cd` does). The folder is asked first: in a folder that cannot be
+ * entered, the system blames the program.
+ */
+export function startFailure({
+  folder,
+  folderState,
+  program,
+  missing,
+  code,
+}: FailedStart): StartFailure {
+  if (folderState !== "open") {
+    const state = folderState === "gone" ? "is gone" : "cannot be entered";
+    return notStarted("catchAll", `the folder ${folder} ${state}`);
+  }
+  if (missing) return notStarted("notFound", `${program} is not found`);
+  return notStarted("notExecutable", `${program} cannot be run (${code})`);
+}
+
+/** One line, whatever the names hold: the guard sends it as one line of its protocol. */
+function notStarted(ending: StartFailure["ending"], why: string): StartFailure {
+  return { ending, said: `the command was not started: ${why.replaceAll(/[\r\n]+/g, " ")}` };
+}
