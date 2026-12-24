@@ -5,6 +5,7 @@ import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { NOT_COMPARED } from "../../src/domain/pass.ts";
 import { runGit } from "../repository.ts";
 import { inAct, simulatedProcess, stringAt } from "../support.ts";
 import { until } from "../until.ts";
@@ -276,9 +277,19 @@ describe("the same check on the same content", () => {
     const again = await run(...check());
     expect(again.code).toBe(0);
     expect(again.errors).toContain("already passed on this content");
+    expect(again.errors).toContain(NOT_COMPARED);
     expect(machine.logged()).toHaveLength(1);
     writeFileSync(join(machine.repository, "file.txt"), "two");
     await run(...check());
+    expect(machine.logged()).toHaveLength(2);
+  });
+
+  test("a pass does not answer in another worktree at the same commit, whose packages may differ", async () => {
+    await run(...check());
+    const elsewhere = join(machine.home, "elsewhere");
+    runGit(machine.repository, "worktree", "add", "--detach", "-q", elsewhere);
+    const other = await machine.result(machine.meniskIn(elsewhere, "run", ...check()));
+    expect(other).toMatchObject({ code: 0, errors: "" });
     expect(machine.logged()).toHaveLength(2);
   });
 
@@ -363,10 +374,7 @@ describe("the same check on the same content", () => {
   });
 
   test("a second caller whose files changed while it waited runs on them, and keeps their pass", async () => {
-    // The first run is in another worktree at the same commit: the same key, and its own end writes the pass.
-    const elsewhere = join(machine.home, "elsewhere");
-    runGit(machine.repository, "worktree", "add", "--detach", "-q", elsewhere);
-    const first = machine.result(machine.meniskIn(elsewhere, "run", ...check("wait")));
+    const first = run(...check("wait"));
     await until(() => machine.logged().length === 1);
     const second = machine.menisk("run", ...check("wait"));
     let told = "";
@@ -374,9 +382,13 @@ describe("the same check on the same content", () => {
       for await (const chunk of second.stderr) told += new TextDecoder().decode(chunk);
     })();
     await until(() => told.includes("already in the queue for this content"));
-    writeFileSync(join(machine.repository, "file.txt"), "two");
+    // It says so between two polls. Held there, it finds the pass of the first run and the changed files at once.
+    process.kill(second.pid, "SIGSTOP");
     writeFileSync(`${machine.log}.gate`, "");
-    expect([(await first).code, await second.exited]).toEqual([0, 0]);
+    expect((await first).code).toBe(0);
+    writeFileSync(join(machine.repository, "file.txt"), "two");
+    process.kill(second.pid, "SIGCONT");
+    expect(await second.exited).toBe(0);
     await reading;
     expect(told).toContain("the files changed since the pass was found");
     expect(told).not.toContain("already passed");
