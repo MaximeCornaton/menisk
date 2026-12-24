@@ -26,7 +26,7 @@ import { type Fit, type ScreenData, summaryLine, threadsDoc } from "./status-thr
 import { type Block, b, type Column, type Doc, type Row, v } from "./terminal/blocks.ts";
 import { fitted, showLive } from "./terminal/screen.ts";
 import type { Terminal } from "./terminal/terminal.ts";
-import { claimNotice, newerThanThis, noticeOf } from "./update-notice.ts";
+import { newerThanThis, noticeOf, readNotice } from "./update-notice.ts";
 import { bannerOf } from "./wait-reason-text.ts";
 
 export const STATUS_HELP: HelpEntry = {
@@ -93,10 +93,10 @@ async function readQueue(
   const store = new QueueStore(meniskFile("queue.db"), processConnections, { create: false });
   try {
     return await acts.run("status", async (act) => {
-      // The one exclusive act `status` keeps: it brings the queue to the current schema and claims the update check.
+      // The one exclusive act `status` keeps: it brings the queue to the current schema and reads the update check.
       // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
-      const claim = claimNotice(store, act, person);
-      const latest = await newerThanThis(store, act, claim);
+      const notice = readNotice(store, act, person);
+      const latest = await newerThanThis(store, act, notice);
       return { latest, view: sweep ? await settledView(store, act) : undefined };
     });
   } finally {

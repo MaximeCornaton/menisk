@@ -96,6 +96,14 @@ export function placesEnded(
   );
 }
 
+/** The jobs whose place has not ended. */
+export function stillPlaced<J extends { id: number }>(
+  jobs: readonly J[],
+  ended: ReadonlySet<number>,
+): J[] {
+  return jobs.filter((job) => !ended.has(job.id));
+}
+
 /** What is written of the stop of a job that nobody watches: when it was asked to end, and whether it was forced. */
 export interface Stop {
   term: Stamp;
@@ -103,7 +111,7 @@ export interface Stop {
 }
 
 /** The step of a stop that is due: TERM first, KILL once `grace` ms have passed since it, then nothing more. */
-export function stopStep(
+export function stepDue(
   stop: Stop | undefined,
   now: Stamp,
   grace: number,

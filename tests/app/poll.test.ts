@@ -5,18 +5,18 @@ import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
-import { decideAndApply, type Polled, poll } from "../../src/app/poll.ts";
-import { lookAtQueue } from "../../src/app/queue-look.ts";
-import { type Arrival, enterQueue } from "../../src/app/wait-for-turn.ts";
-import type { Attempt } from "../../src/domain/acts.ts";
-import { capacityOf } from "../../src/domain/machine.ts";
+import { type Polled, poll } from "../../src/app/poll.ts";
 import type { Machine } from "../../src/domain/queue.ts";
 import { holdRead } from "../adapters/holder.ts";
 import {
+  arrivalOf,
   at,
+  type Coming,
+  CountingStore,
   GONE_RUN,
-  identity,
+  HEAVY,
   inAct,
+  MACHINE,
   newJob,
   readingAt,
   simulatedProcess,
@@ -24,10 +24,8 @@ import {
   testActs,
 } from "../support.ts";
 
-// A large lane of 10 GB.
-const MACHINE: Machine = { capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" };
-/** Two of these never run together. */
-const HEAVY = 9.5;
+/** A job that fits beside another. */
+const LIGHT = 1;
 
 /** The clock of every process of a test: it moves only when told, so a look and its act are of one instant. */
 let elapsed = 0;
@@ -48,18 +46,6 @@ afterEach(() => {
   time.mockRestore();
   rmSync(folder, { recursive: true });
 });
-
-/** A process on the queue, that counts its exclusive acts and can be made to lag behind another before one. */
-class CountingStore extends QueueStore {
-  writes = 0;
-  beforeWrite: (() => void) | undefined;
-
-  override writeAct<T>(attempt: Attempt, work: () => T): T {
-    this.writes += 1;
-    this.beforeWrite?.();
-    return super.writeAct(attempt, work);
-  }
-}
 
 const aProcess = (): CountingStore => {
   const store = new CountingStore(path, simulatedProcess());
@@ -82,31 +68,16 @@ function queued(given: Partial<NewJob>, running = false): number {
   return id;
 }
 
-/** What a job that arrives says of itself: the job it was started by, and the files it is about. */
-interface Coming {
-  parent?: number | undefined;
-  content?: string | null;
-}
-
-const arrivalOf = ({ parent, content }: Coming): Promise<Arrival> =>
-  enterQueue({
-    identity: identity(),
-    givenCost: null,
-    ofWrapper: false,
-    parent,
-    fresh: false,
-    readContent: async () => (content ? { key: content, name: content } : undefined),
-  });
-
 /** One poll of the job `id`, as `menisk run` makes it. */
 async function pollOf(
   store: QueueStore,
   id: number | undefined,
   coming: Coming = {},
+  read: () => Machine = () => MACHINE,
 ): Promise<Polled> {
   const arrival = await arrivalOf(coming);
   const key = arrival.content?.key ?? null;
-  const asking = { store, arrival, id, key, read: () => MACHINE, describe: () => "" };
+  const asking = { store, arrival, id, key, read, describe: () => "" };
   return testActs().run("runPoll", (act) => poll(act, asking));
 }
 
@@ -156,6 +127,20 @@ test("two waiters that both ask to act for one place: one starts", async () => {
   expect([one.writes, other.writes]).toEqual([1, 1]);
   expect(polled.map(({ outcome }) => outcome)).toEqual(["started", "queued"]);
   expect(inAct(one, () => one.running()).map(({ id }) => id)).toEqual([first]);
+});
+
+test("a poll judges by the machine as it is once the sweep is done", async () => {
+  // Under critical pressure a job waits for whatever runs to end.
+  queued({ defaultCost: LIGHT }, true);
+  const waiting = queued({ defaultCost: LIGHT });
+  const store = aProcess();
+  let readings = 0;
+  // The first reading sizes the look; the one that judges comes after the sweep.
+  const read = (): Machine => {
+    readings += 1;
+    return readings === 1 ? MACHINE : { ...MACHINE, pressure: "critical" };
+  };
+  expect(await pollOf(store, waiting, {}, read)).toMatchObject({ outcome: "queued" });
 });
 
 test("a place freed between the look and the act is taken by that act", async () => {
@@ -223,11 +208,8 @@ describe("on a queue that did not move, the look asks for the act exactly when t
       const store = aProcess();
       // Some polls first, so that refusals are written.
       for (const id of ids.filter(() => draw.chance(0.8))) {
-        inAct(store, () => {
-          const look = lookAtQueue(store, MACHINE.capacity);
-          if (look.state.waiting.some((job) => job.id === id))
-            decideAndApply(store, look, { kind: "waiting", id }, new Map(), MACHINE);
-        });
+        if (inAct(store, () => store.waiting()).some((job) => job.id === id))
+          await pollOf(store, id);
       }
       elapsed += draw.one(LATER);
       const waiting = inAct(store, () => store.waiting()).map(({ id }) => id);

@@ -2,19 +2,25 @@ import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from 
 import { clock } from "../../src/adapters/clock.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { commandIdOf, QueueStore } from "../../src/adapters/queue-store.ts";
-import { decideAndApply } from "../../src/app/poll.ts";
-import { lookAtQueue } from "../../src/app/queue-look.ts";
+import type { Arrival } from "../../src/app/arrival.ts";
+import { poll } from "../../src/app/poll.ts";
 import { POLL } from "../../src/app/wait-for-turn.ts";
 import type { Reading } from "../../src/domain/awake.ts";
-import { capacityOf } from "../../src/domain/machine.ts";
-import { HEAD_PATIENCE, type Machine } from "../../src/domain/queue.ts";
+import { HEAD_PATIENCE } from "../../src/domain/queue.ts";
 import { FORGOTTEN_AFTER, RENEWED_EVERY } from "../../src/domain/refusal.ts";
 import { MINUTE } from "../../src/domain/rule.ts";
-import { inAct, readingAt, shownAs, simulatedProcess, taskNamed } from "../support.ts";
+import {
+  arrivalOf,
+  HEAVY,
+  inAct,
+  MACHINE,
+  readingAt,
+  shownAs,
+  simulatedProcess,
+  taskNamed,
+  testActs,
+} from "../support.ts";
 
-// A large lane of 10 GB.
-const MACHINE: Machine = { capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" };
-const HEAVY = 9.5;
 const LIGHT = 2;
 /** Minutes a started job runs. */
 const RUNS_FOR = 3;
@@ -36,7 +42,13 @@ class World {
   at = 0;
   /** Milliseconds the calendar was set forward, negative back. */
   set = 0;
+  readonly #arrival: Arrival;
   readonly #ends = new Map<number, number>();
+
+  /** `arrival` is what a poll asks with; a job that waits is named by its row, and arrives no more. */
+  private constructor(arrival: Arrival) {
+    this.#arrival = arrival;
+  }
 
   now(): Reading {
     const reading = readingAt(this.at);
@@ -68,19 +80,24 @@ class World {
     inAct(this.store, () => this.store.remove(id));
   }
 
-  /** Asks for the turn of one job: true when it starts. */
-  poll(id: number): boolean {
-    const { told } = inAct(this.store, () => {
-      const look = lookAtQueue(this.store, MACHINE.capacity);
-      return decideAndApply(this.store, look, { kind: "waiting", id }, new Map(), MACHINE);
-    });
-    if (told.outcome !== "started") return false;
+  /** Asks for the turn of one job, as its `menisk run` does: true when it starts. */
+  async poll(id: number): Promise<boolean> {
+    const asking = {
+      store: this.store,
+      arrival: this.#arrival,
+      id,
+      key: null,
+      read: () => MACHINE,
+      describe: () => "",
+    };
+    const { outcome } = await testActs().run("runPoll", (act) => poll(act, asking));
+    if (outcome !== "started") return false;
     this.#ends.set(id, this.at + RUNS_FOR * MINUTE);
     return true;
   }
 
   /** A minute: what is done ends, then every waiting job asks once: the ids that start. */
-  step(): number[] {
+  step(): Promise<number[]> {
     this.at += MINUTE;
     for (const [id, end] of this.#ends) {
       if (end > this.at) continue;
@@ -91,9 +108,11 @@ class World {
   }
 
   /** Every waiting job asks once: the ids that start. What runs goes on. */
-  askAll(): number[] {
-    const waiting = inAct(this.store, () => this.store.waiting());
-    return waiting.map(({ id }) => id).filter((id) => this.poll(id));
+  async askAll(): Promise<number[]> {
+    const started: number[] = [];
+    for (const { id } of inAct(this.store, () => this.store.waiting()))
+      if (await this.poll(id)) started.push(id);
+    return started;
   }
 
   /** The written refusal of a command line, if any. */
@@ -109,19 +128,20 @@ class World {
   }
 
   /** A large lane of which two jobs hold 4 GB, so that a heavy job is refused and a light one fits. */
-  static busy(): World {
-    const world = new World();
-    for (const n of [1, 2]) world.poll(world.arrive({ task: `running ${n}`, session: 100 + n }));
+  static async busy(): Promise<World> {
+    const world = new World(await arrivalOf());
+    for (const n of [1, 2])
+      await await world.poll(world.arrive({ task: `running ${n}`, session: 100 + n }));
     return world;
   }
 }
 
 let world: World;
 let time: Mock<typeof clock.now>;
-beforeEach(() => {
+beforeEach(async () => {
   time = spyOn(clock, "now");
   time.mockImplementation(() => world?.now() ?? readingAt(0));
-  world = World.busy();
+  world = await World.busy();
 });
 afterEach(() => {
   world.store.close();
@@ -139,10 +159,13 @@ interface Life {
  * A stream of light jobs, each of its own session and command, one a minute, and the heavy job of session 1: the
  * minute it starts, or undefined if it has not after an hour.
  */
-function startsAt({ queued = () => true, also = () => {} }: Life): number | undefined {
+async function startsAt({
+  queued = () => true,
+  also = () => {},
+}: Life): Promise<number | undefined> {
   const heavy = () => world.arrive({ task: "heavy", cost: HEAVY });
   let id: number | undefined = heavy();
-  world.poll(id);
+  await world.poll(id);
   for (let minute = 1; minute <= 60; minute++) {
     if (!queued(minute) && id !== undefined) {
       world.cancel(id);
@@ -152,7 +175,7 @@ function startsAt({ queued = () => true, also = () => {} }: Life): number | unde
     }
     world.arrive({ task: `light ${minute}`, session: 1000 + minute });
     also(minute);
-    const started = world.step();
+    const started = await world.step();
     if (id !== undefined && started.includes(id)) return minute;
   }
   return undefined;
@@ -194,55 +217,55 @@ describe("a heavy job behind a stream of light ones starts", () => {
         },
       },
     ],
-  ])("%s", (_, life) => {
-    expect(startsAt(life)).toBeLessThanOrEqual(BOUND);
+  ])("%s", async (_, life) => {
+    expect(await startsAt(life)).toBeLessThanOrEqual(BOUND);
   });
 });
 
-test("a refusal ends by the start of what was refused, and its row goes in the same act", () => {
+test("a refusal ends by the start of what was refused, and its row goes in the same act", async () => {
   const id = world.arrive({ task: "heavy", cost: HEAVY });
-  world.poll(id);
+  await world.poll(id);
   expect(world.refusal("heavy")).toMatchObject({ weight: HEAVY });
-  for (let minute = 0; minute < RUNS_FOR; minute++) world.step();
+  for (let minute = 0; minute < RUNS_FOR; minute++) await world.step();
   expect(inAct(world.store, () => world.store.running()).map((one) => one.id)).toEqual([id]);
   expect(world.refusal("heavy")).toBeUndefined();
 });
 
-test("a job of the session that is not of the command line ends nothing", () => {
-  world.poll(world.arrive({ task: "heavy", cost: HEAVY }));
-  expect(world.poll(world.arrive({ task: "sibling", priority: true }))).toBeTrue();
+test("a job of the session that is not of the command line ends nothing", async () => {
+  await world.poll(world.arrive({ task: "heavy", cost: HEAVY }));
+  expect(await world.poll(world.arrive({ task: "sibling", priority: true }))).toBeTrue();
   expect(world.refusal("heavy")).toBeDefined();
 });
 
-test("a head displaced for longer than the patience keeps since when it was refused", () => {
-  world.poll(world.arrive({ task: "heavy", cost: HEAVY }));
+test("a head displaced for longer than the patience keeps since when it was refused", async () => {
+  await world.poll(world.arrive({ task: "heavy", cost: HEAVY }));
   const since = world.refusal("heavy")?.since;
   expect(since).toBeDefined();
   world.arrive({ task: "urgent", cost: HEAVY, session: 2, priority: true });
   for (let minute = 0; minute <= PATIENCE; minute++) {
     world.at += MINUTE;
-    world.askAll();
+    await world.askAll();
   }
   expect(world.refusal("urgent")).toBeDefined();
   expect(world.refusal("heavy")).toMatchObject({ since, seen: { wall: world.now().wall } });
 });
 
-test("a lighter job of the command line ends nothing when it starts, the heavy one waiting or away", () => {
+test("a lighter job of the command line ends nothing when it starts, the heavy one waiting or away", async () => {
   const id = world.arrive({ task: "heavy", cost: HEAVY });
-  world.poll(id);
+  await world.poll(id);
   const since = world.refusal("heavy")?.since;
   expect(since).toBeDefined();
-  expect(world.poll(world.arrive({ task: "heavy" }))).toBeTrue();
+  expect(await world.poll(world.arrive({ task: "heavy" }))).toBeTrue();
   expect(world.refusal("heavy")).toMatchObject({ since, weight: HEAVY });
   world.cancel(id);
-  expect(world.poll(world.arrive({ task: "heavy" }))).toBeTrue();
+  expect(await world.poll(world.arrive({ task: "heavy" }))).toBeTrue();
   expect(world.refusal("heavy")).toMatchObject({ since, weight: HEAVY });
 });
 
-test("a heavier job of the command line raises what was refused at once, a lighter one never lowers it", () => {
+test("a heavier job of the command line raises what was refused at once, a lighter one never lowers it", async () => {
   const id = world.arrive({ task: "heavy", cost: 7 });
-  world.poll(id);
-  world.poll(world.arrive({ task: "heavy", cost: HEAVY }));
+  await world.poll(id);
+  await world.poll(world.arrive({ task: "heavy", cost: HEAVY }));
   expect(world.refusal("heavy")).toMatchObject({
     weight: HEAVY,
     seen: world.refusal("heavy")?.since,
@@ -251,112 +274,112 @@ test("a heavier job of the command line raises what was refused at once, a light
   for (const { id } of inAct(world.store, () => world.store.waiting())) world.cancel(id);
   world.arrive({ task: "heavy", cost: 7 });
   world.at += RENEWED_EVERY;
-  world.askAll();
+  await world.askAll();
   expect(world.refusal("heavy")).toMatchObject({ weight: HEAVY });
 });
 
-test("a waiting head is written once a minute, whatever the polls", () => {
+test("a waiting head is written once a minute, whatever the polls", async () => {
   const writes = spyOn(world.store, "keepRefusal");
   const id = world.arrive({ task: "heavy", cost: HEAVY });
   // What holds the room does not end: the head waits.
   for (let elapsed = 0; elapsed <= 10 * MINUTE; elapsed += POLL) {
     world.at = elapsed;
-    world.poll(id);
+    await world.poll(id);
   }
   expect(writes).toHaveBeenCalledTimes(1 + (10 * MINUTE) / RENEWED_EVERY);
 });
 
-test("a waiting head is renewed when the calendar was set back", () => {
+test("a waiting head is renewed when the calendar was set back", async () => {
   const id = world.arrive({ task: "heavy", cost: HEAVY });
-  world.poll(id);
+  await world.poll(id);
   world.set = -2 * 60 * MINUTE;
   world.at += RENEWED_EVERY;
-  world.poll(id);
+  await world.poll(id);
   expect(world.refusal("heavy")).toMatchObject({ seen: { wall: world.now().wall } });
 });
 
-test("a job refused behind the head spends nothing before it is the first", () => {
+test("a job refused behind the head spends nothing before it is the first", async () => {
   const head = world.arrive({ task: "heavy", cost: HEAVY });
   const behind = world.arrive({ task: "behind", cost: HEAVY, session: 2 });
-  world.askAll();
+  await world.askAll();
   expect(world.refusal("heavy")).toBeDefined();
   expect(world.refusal("behind")).toBeUndefined();
   world.cancel(head);
   world.at += RENEWED_EVERY;
-  world.poll(behind);
+  await world.poll(behind);
   expect(world.refusal("behind")).toMatchObject({ since: { wall: world.now().wall } });
 });
 
-test("a session does not spend the patience of another one that asks for the same command line", () => {
+test("a session does not spend the patience of another one that asks for the same command line", async () => {
   const id = world.arrive({ task: "heavy", cost: HEAVY });
-  world.poll(id);
+  await world.poll(id);
   world.cancel(id);
   world.at += RENEWED_EVERY;
-  world.poll(world.arrive({ task: "heavy", cost: HEAVY, session: 2 }));
+  await world.poll(world.arrive({ task: "heavy", cost: HEAVY, session: 2 }));
   expect(world.refusals("heavy")).toHaveLength(2);
   expect(world.refusals("heavy").find(({ session }) => session === 2)).toMatchObject({
     since: { wall: world.now().wall },
   });
 });
 
-test("a command line does not spend in one lane the patience it has in the other", () => {
+test("a command line does not spend in one lane the patience it has in the other", async () => {
   const SMALL = MACHINE.capacity.small.each;
-  while (world.poll(world.arrive({ task: "small", cost: SMALL, session: 200 })));
+  while (await world.poll(world.arrive({ task: "small", cost: SMALL, session: 200 })));
   const inLarge = world.arrive({ task: "heavy", cost: HEAVY, session: 1 });
-  world.poll(inLarge);
+  await world.poll(inLarge);
   world.cancel(inLarge);
   world.at += RENEWED_EVERY;
   for (const { id } of inAct(world.store, () => world.store.waiting())) world.cancel(id);
-  world.poll(world.arrive({ task: "heavy", cost: SMALL, session: 1 }));
+  await world.poll(world.arrive({ task: "heavy", cost: SMALL, session: 1 }));
   expect(world.refusals("heavy").find(({ lane }) => lane === "small")).toMatchObject({
     since: { wall: world.now().wall },
   });
 });
 
-test("a command line that comes back ten minutes after it left keeps its patience, whenever it was last written", () => {
+test("a command line that comes back ten minutes after it left keeps its patience, whenever it was last written", async () => {
   const id = world.arrive({ task: "heavy", cost: HEAVY });
-  world.poll(id);
+  await world.poll(id);
   const since = world.refusal("heavy")?.since;
   expect(since).toBeDefined();
   world.at += RENEWED_EVERY - 1;
-  world.poll(id);
+  await world.poll(id);
   world.cancel(id);
   world.at += HEAD_PATIENCE;
-  world.poll(world.arrive({ task: "heavy", cost: HEAVY }));
+  await world.poll(world.arrive({ task: "heavy", cost: HEAVY }));
   expect(world.refusal("heavy")).toMatchObject({ since });
 });
 
-test("a command line that no job has asked for is forgotten, one that comes back in time is not", () => {
+test("a command line that no job has asked for is forgotten, one that comes back in time is not", async () => {
   const id = world.arrive({ task: "heavy", cost: HEAVY });
-  world.poll(id);
+  await world.poll(id);
   const since = world.refusal("heavy")?.since;
   expect(since).toBeDefined();
   world.cancel(id);
   world.at += FORGOTTEN_AFTER - 1;
   const back = world.arrive({ task: "heavy", cost: HEAVY });
-  world.poll(back);
+  await world.poll(back);
   expect(world.refusal("heavy")).toMatchObject({ since });
   world.cancel(back);
   world.at += FORGOTTEN_AFTER;
-  world.poll(world.arrive({ task: "heavy", cost: HEAVY }));
+  await world.poll(world.arrive({ task: "heavy", cost: HEAVY }));
   expect(world.refusal("heavy")?.since.wall).toBe(world.now().wall);
 });
 
-test("the row an older menisk leaves when it starts the job is forgotten, and removed by a later write", () => {
+test("the row an older menisk leaves when it starts the job is forgotten, and removed by a later write", async () => {
   const id = world.arrive({ task: "heavy", cost: HEAVY });
-  world.poll(id);
+  await world.poll(id);
   // It starts and ends the job without a word about the refusal.
   inAct(world.store, () => world.store.start(id, HEAVY, world.now()));
   world.cancel(id);
   world.at += FORGOTTEN_AFTER;
-  world.poll(world.arrive({ task: "other", cost: HEAVY, session: 2 }));
+  await world.poll(world.arrive({ task: "other", cost: HEAVY, session: 2 }));
   expect(world.refusal("heavy")).toBeUndefined();
 });
 
-test("the table does not grow with time", () => {
+test("the table does not grow with time", async () => {
   for (let minute = 0; minute < 60; minute++) {
     const id = world.arrive({ task: `heavy ${minute}`, cost: HEAVY });
-    world.step();
+    await world.step();
     world.cancel(id);
   }
   expect(inAct(world.store, () => world.store.refusals()).length).toBeLessThanOrEqual(

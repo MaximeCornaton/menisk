@@ -1,5 +1,5 @@
 import type { Stamp } from "./awake.ts";
-import { type Alive, placesEnded, type TimedJob } from "./end-of-place.ts";
+import { type Alive, placesEnded, stillPlaced, type TimedJob } from "./end-of-place.ts";
 import { present } from "./present.ts";
 import {
   type Behind,
@@ -113,8 +113,8 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
   const { asker, alive } = snapshot;
   const ended = placesEnded([...snapshot.waiting, ...snapshot.running], alive, now);
   if (asker.kind === "waiting") ended.delete(asker.id);
-  const waiting = snapshot.waiting.filter((job) => !ended.has(job.id));
-  const running = snapshot.running.filter((job) => !ended.has(job.id));
+  const waiting = stillPlaced(snapshot.waiting, ended);
+  const running = stillPlaced(snapshot.running, ended);
   const unchanged = {
     ended: [...ended],
     refusals: { kept: [], ended: [] },

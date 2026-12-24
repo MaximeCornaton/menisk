@@ -1,7 +1,7 @@
 import type { Attempt } from "../domain/acts.ts";
 import type { Reading, Span } from "../domain/awake.ts";
 import type { Container } from "../domain/container.ts";
-import { type Stop, stopStep } from "../domain/end-of-place.ts";
+import { type Stop, stepDue } from "../domain/end-of-place.ts";
 import { NO_PAST, type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
@@ -620,13 +620,18 @@ export class QueueStore extends QueueReader {
     return this.connection.said(() => this.connection.write(attempt, work));
   }
 
+  /** What a statement that writes is run on: there is none outside a write act. */
+  private get writing(): Handle {
+    return this.connection.writing;
+  }
+
   /** Whether a queue lies where the store looked: the store is opened to say so, with no lock beyond the open, and none is made. */
   hasQueue(): boolean {
     return this.connection.said(() => this.connection.hasFile());
   }
 
   add({ task, line, priority, ...job }: NewJob): number {
-    const { lastInsertRowid } = this.db
+    const { lastInsertRowid } = this.writing
       .query(
         `insert into job (pid, born, session, class, task, line, folder, content, priority,
            default_cost, given_cost, timeout, queued_at, queued_awake)
@@ -640,7 +645,7 @@ export class QueueStore extends QueueReader {
   /** Where the processes of a job are kept together, for as long as the job is. */
   holdContainer(id: number, held: HeldContainer): void {
     const { container, wrapper, command, startedAt } = held;
-    this.db
+    this.writing
       .query(
         `insert or replace into job_container
            (job_id, kind, value, wrapper_pid, wrapper_born, command_pid, command_born, started_at)
@@ -660,24 +665,24 @@ export class QueueStore extends QueueReader {
 
   /** The rows of jobs that an older menisk freed: nothing holds them. */
   forgetOrphanContainers(): void {
-    this.db.query("delete from job_container where job_id not in (select id from job)").run();
-    this.db.query("delete from job_stop where job_id not in (select id from job)").run();
+    this.writing.query("delete from job_container where job_id not in (select id from job)").run();
+    this.writing.query("delete from job_stop where job_id not in (select id from job)").run();
   }
 
   start(id: number, cost: number, at: Reading): void {
-    this.db
+    this.writing
       .query("update job set started_at = ?, started_awake = ?, cost = ? where id = ?")
       .run(at.wall, at.awake, cost, id);
   }
 
   serve(lane: Lane, session: number, at: number): void {
-    this.db
+    this.writing
       .query("insert or replace into served (lane, session, at) values (?, ?, ?)")
       .run(lane, session, at);
   }
 
   keepRefusal({ lane, session, commandId, since, seen, weight }: HeldRefusal): void {
-    this.db
+    this.writing
       .query(
         `insert or replace into refusal
            (lane, session, command_id, since_at, since_awake, seen_at, seen_awake, weight)
@@ -687,46 +692,46 @@ export class QueueStore extends QueueReader {
   }
 
   endRefusal({ lane, session, commandId }: RefusalKey): void {
-    this.db
+    this.writing
       .query("delete from refusal where lane = ? and session = ? and command_id = ?")
       .run(lane, session, commandId);
   }
 
   /** The place of a job is also the one of its command, which may outlive its `menisk run`. */
   holdFor(id: number, command: ProcessIdentity): void {
-    this.db
+    this.writing
       .query("update job set command_pid = ?, command_born = ? where id = ?")
       .run(command.pid, command.born, id);
   }
 
   remove(id: number): void {
-    this.db.query("delete from job where id = ?").run(id);
-    this.db.query("delete from job_container where job_id = ?").run(id);
-    this.db.query("delete from job_stop where job_id = ?").run(id);
+    this.writing.query("delete from job where id = ?").run(id);
+    this.writing.query("delete from job_container where job_id = ?").run(id);
+    this.writing.query("delete from job_stop where job_id = ?").run(id);
   }
 
   /**
-   * Claims the step of the stop of an abandoned job that is due (`stopStep`), for the one sweeper that asks first.
+   * Claims the step of the stop of an abandoned job that is due (`stepDue`), for the one sweeper that asks first.
    * Call it inside a transaction.
    */
   claimStop(id: number, now: Reading, grace: number): "term" | "kill" | undefined {
-    const step = stopStep(this.stops().get(id), now, grace);
+    const step = stepDue(this.stops().get(id), now, grace);
     if (step === "term") {
-      this.db
+      this.writing
         .query("insert into job_stop (job_id, term_at, term_awake) values (?, ?, ?)")
         .run(id, now.wall, now.awake);
     }
     if (step === "kill") {
-      this.db.query("update job_stop set kill_at = ? where job_id = ?").run(now.wall, id);
+      this.writing.query("update job_stop set kill_at = ? where job_id = ?").run(now.wall, id);
     }
     return step;
   }
 
   saveRun({ text: task }: Task, { peak, passed }: Run): void {
-    this.db
+    this.writing
       .query("insert into run (task, shape, peak, passed) values (?, ?, ?, ?)")
       .run(task, shapeOf(task), peak, passed ? 1 : 0);
-    this.db
+    this.writing
       .query(
         `delete from run where task = $task and id not in
            (select id from run where task = $task order by id desc limit $kept)`,
@@ -739,11 +744,11 @@ export class QueueStore extends QueueReader {
    * or ends a job never depends on it. A `kept` job gets the time its command usually takes, on each clock.
    */
   remember(job: Remembered, now: number): void {
-    runEach(this.db, HISTORY);
-    addAwake(this.db, HISTORY_AWAKE);
+    runEach(this.writing, HISTORY);
+    addAwake(this.writing, HISTORY_AWAKE);
     const { session, strain, pressureAtStart, waited, ran: lived, task, ...finished } = job;
     const ran = job.outcome === "kept" ? this.#usualRun(task.text) : lived;
-    const { lastInsertRowid } = this.db
+    const { lastInsertRowid } = this.writing
       .query(
         `insert into history (at, task, class, lane, outcome, waited, waited_awake, ran, ran_awake, peak, estimate)
          values ($now, $task, $class, $lane, $outcome, $waited, $waitedAwake, $ran, $ranAwake, $peak, $estimate)`,
@@ -757,15 +762,15 @@ export class QueueStore extends QueueReader {
         ran: ran?.wall ?? null,
         ranAwake: ran?.awake ?? null,
       });
-    SESSION.write(this.db, lastInsertRowid, { session });
+    SESSION.write(this.writing, lastInsertRowid, { session });
     if (strain) this.#rememberStrain(lastInsertRowid, strain);
-    if (pressureAtStart) START.write(this.db, lastInsertRowid, { pressure: pressureAtStart });
-    this.db.query("delete from history where at < ?").run(now - HISTORY_LIFE);
-    for (const { prune } of ANNEX_TABLES) this.db.run(prune);
+    if (pressureAtStart) START.write(this.writing, lastInsertRowid, { pressure: pressureAtStart });
+    this.writing.query("delete from history where at < ?").run(now - HISTORY_LIFE);
+    for (const { prune } of ANNEX_TABLES) this.writing.run(prune);
   }
 
   #rememberStrain(id: number | bigint, { above, pressureAtPeak }: Strain): void {
-    STRAIN.write(this.db, id, { above, pressure: pressureAtPeak ?? null });
+    STRAIN.write(this.writing, id, { above, pressure: pressureAtPeak ?? null });
   }
 
   /** Inside a transaction. Reads only: a store that never asked has no table, and this does not make one. */
@@ -780,8 +785,8 @@ export class QueueStore extends QueueReader {
 
   /** Inside a transaction. A question without an answer keeps the last answer. */
   saveUpdateCheck(askedAt: number, latest: string | null): void {
-    runEach(this.db, UPDATE_CHECK);
-    this.db
+    runEach(this.writing, UPDATE_CHECK);
+    this.writing
       .query(
         `insert into update_check (id, asked_at, latest) values (1, $askedAt, $latest)
          on conflict (id) do update set asked_at = excluded.asked_at,
@@ -814,12 +819,12 @@ export class QueueStore extends QueueReader {
   }
 
   savePass(content: string, now: number): void {
-    this.db.query("insert or replace into pass (content, at) values (?, ?)").run(content, now);
-    this.db.query("delete from pass where at <= ?").run(now - PASS_LIFE);
+    this.writing.query("insert or replace into pass (content, at) values (?, ?)").run(content, now);
+    this.writing.query("delete from pass where at <= ?").run(now - PASS_LIFE);
   }
 
   forgetPass(content: string): void {
-    this.db.query("delete from pass where content = ?").run(content);
+    this.writing.query("delete from pass where content = ?").run(content);
   }
 }
 

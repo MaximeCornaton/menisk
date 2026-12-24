@@ -26,9 +26,3 @@ export function lookAtQueue(store: LookReads, capacity: Capacity): QueueLook {
 /** Every job of the queue, whatever it does. */
 export const jobsOf = ({ waiting, running }: Jobs): StoredJob[] => [...running, ...waiting];
 type Jobs = { waiting: readonly StoredJob[]; running: readonly StoredJob[] };
-
-/** The jobs whose place has not ended. */
-export function without(state: QueueState, ended: ReadonlySet<number>): QueueState {
-  const holds = ({ id }: StoredJob) => !ended.has(id);
-  return { ...state, waiting: state.waiting.filter(holds), running: state.running.filter(holds) };
-}

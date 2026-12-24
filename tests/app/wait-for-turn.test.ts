@@ -6,18 +6,12 @@ import { clock } from "../../src/adapters/clock.ts";
 import type { Content } from "../../src/adapters/git.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { commandIdOf, QueueStore } from "../../src/adapters/queue-store.ts";
+import { type Arrival, enterQueue, type Identity } from "../../src/app/arrival.ts";
 import type { ContentReader } from "../../src/app/content-reader.ts";
 import { queueState } from "../../src/app/queue-state.ts";
 import { viewOf } from "../../src/app/queue-status.ts";
 import { groupBySession } from "../../src/app/session-view.ts";
-import {
-  type Arrival,
-  CHANGED,
-  enterQueue,
-  type Identity,
-  POLL,
-  waitForTurn,
-} from "../../src/app/wait-for-turn.ts";
+import { CHANGED, POLL, waitForTurn } from "../../src/app/wait-for-turn.ts";
 import type { Attempt } from "../../src/domain/acts.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import type { Place } from "../../src/domain/decide.ts";
@@ -26,6 +20,7 @@ import { capacityOf } from "../../src/domain/machine.ts";
 import { HEAD_PATIENCE, type Machine, type Pressure } from "../../src/domain/queue.ts";
 import {
   awakeOf,
+  CountingStore,
   identity,
   inAct,
   newJob as job,
@@ -419,6 +414,20 @@ test("a started turn says its lane, its estimate and when it started", async () 
   expect(turn).toMatchObject({ outcome: "started", lane: "small", cost: 0.1 });
   expect(turn.outcome === "started" && turn.started.wall).toBeGreaterThanOrEqual(before.wall);
   expect(turn.outcome === "started" && turn.started.awake).toBeGreaterThanOrEqual(awakeOf(before));
+  store.close();
+});
+
+test("a pass is confirmed by a read: the one write of its turn is its history", async () => {
+  const store = new CountingStore(":memory:", simulatedProcess());
+  inAct(store, () => store.savePass("content", Date.now()));
+  store.writes = 0;
+  const waiting = { store, stopped: new Promise<never>(() => {}), say: () => {}, describe: words };
+  const turn = await waitForTurn(await arrival({}, reads(content("content"))), {
+    ...waiting,
+    acts,
+  });
+  expect(turn.outcome).toBe("passed");
+  expect(store.writes).toBe(1);
   store.close();
 });
 

@@ -25,19 +25,13 @@ import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import type { ShownLine, Task } from "../domain/task.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
+import { type Arrival, enterQueue, type Identity } from "./arrival.ts";
 import { type Content, type ContentReader, contentReader } from "./content-reader.ts";
 import { type JudgedCommand, judgedCommand, namedCommand } from "./known-command.ts";
 import { lineOf } from "./line-of.ts";
 import { rememberIn } from "./remember.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
-import {
-  type Arrival,
-  enterQueue,
-  type Identity,
-  type Turn,
-  type Waiting,
-  waitForTurn,
-} from "./wait-for-turn.ts";
+import { type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
 import { whileBusy } from "./while-busy.ts";
 
 type Started = Extract<Turn, { outcome: "started" }>;

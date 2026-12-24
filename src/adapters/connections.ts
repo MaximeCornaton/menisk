@@ -69,6 +69,9 @@ export class Nested extends Error {}
 /** A statement is made outside the act that is its only place. */
 export class NoAct extends Error {}
 
+/** A write is made by an act that asked only to read, or a connection that only reads is asked for a write act. */
+export class NotWriting extends Error {}
+
 /** Codes of SQLite for a database that cannot be used, for good: another path would be another answer, this one will not change. */
 const UNUSABLE = /^SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH|IOERR|FULL)/;
 
@@ -164,6 +167,8 @@ export class Connection {
   #file: string | undefined;
   #made = false;
   #handle: Handle | undefined;
+  /** What the act in progress asked for. Not the lock it holds: the first act of a new file holds more than asked. */
+  #asked: Lock | undefined;
   #closed = false;
 
   constructor(path: string, place: Place, claims: Claims, lookFor: typeof fileIdOf) {
@@ -177,6 +182,13 @@ export class Connection {
   get handle(): Handle {
     if (this.#handle === undefined) throw new NoAct("a statement is made outside an act");
     return this.#handle;
+  }
+
+  /** The same for a statement that writes: only an act that asked to write has it. */
+  get writing(): Handle {
+    const handle = this.handle;
+    if (this.#asked !== "write") throw new NotWriting("a write is made outside a write act");
+    return handle;
   }
 
   /** Whether a file lies where the connection looked: it is opened to say so, with no lock beyond the open. */
@@ -195,6 +207,8 @@ export class Connection {
 
   /** An act that may write, under the exclusive lock. */
   write<T>(attempt: Attempt, work: () => T): T {
+    if (this.#place.mode === "read")
+      throw new NotWriting("a connection that reads is asked to write");
     return this.#act("write", attempt, work);
   }
 
@@ -212,6 +226,7 @@ export class Connection {
       if (this.#file === undefined) begin();
       else attempt.acquire(begin);
       this.#handle = db;
+      this.#asked = asked;
       try {
         if (makes) made(db, this.#place.schema);
         const result = work();
@@ -224,6 +239,7 @@ export class Connection {
         throw error;
       } finally {
         this.#handle = undefined;
+        this.#asked = undefined;
       }
     });
   }

@@ -4,7 +4,7 @@ import {
   isAbandoned,
   isFree,
   isLeftBehind,
-  stopStep,
+  stepDue,
 } from "../../src/domain/end-of-place.ts";
 
 /** Far apart on purpose: a judgement that reads the wrong clock is off by years. */
@@ -188,6 +188,6 @@ describe("the step of a stop", () => {
     ["TERM was sent, the grace has passed", asked, GRACE, "kill"],
     ["KILL was sent", { ...asked, forced: true }, DAYS, undefined],
   ] as const)("%s", (_, stop, now, step) => {
-    expect(stopStep(stop, afterStart(now), GRACE)).toBe(step);
+    expect(stepDue(stop, afterStart(now), GRACE)).toBe(step);
   });
 });

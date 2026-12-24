@@ -370,3 +370,17 @@ describe("a job with a container", () => {
     expect(jobsOf(store).map((one) => one.id)).toEqual([id]);
   });
 });
+
+test("freeing places forgets what an older menisk left of the jobs it freed", () => {
+  inAct(store, () => {
+    store.holdContainer(999, {
+      container: { kind: "session", id: command.pid, born: "born" },
+      wrapper: KILLED,
+      command: KILLED,
+      startedAt: 1,
+    });
+    store.claimStop(999, clock.now(), PATIENCE.grace);
+  });
+  free(store);
+  expect(inAct(store, () => [store.containers(), [...store.stops()]])).toEqual([[], []]);
+});

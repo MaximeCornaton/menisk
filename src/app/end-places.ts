@@ -14,7 +14,7 @@ import {
   placesEnded,
   type Stop,
   type Stranded,
-  stopStep,
+  stepDue,
 } from "../domain/end-of-place.ts";
 import { present } from "../domain/present.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
@@ -51,7 +51,6 @@ export function followed(jobs: readonly StoredJob[], stops: ReadonlyMap<number, 
       alive: {
         wrapper: lives(job),
         command: lives(job.command),
-        members: job.container ? true : undefined,
         ending: job.container ? stop !== undefined && !stop.forced : undefined,
       },
     };
@@ -69,9 +68,18 @@ export function aliveOf(jobs: readonly Followed[], held: Held): Map<number, Aliv
 }
 
 /**
+ * What a sweep found of the jobs it was given. `acted`: it stopped a command or took a step of a stop since they
+ * were looked at, so the look is out of date and who judged from it has to look again.
+ */
+export interface Swept {
+  jobs: Followed[];
+  held: Held;
+  acted: boolean;
+}
+
+/**
  * What a sweep does of the jobs of a look, outside of any transaction that decides, since it takes milliseconds or
  * seconds: it stops the commands left behind, reads what the containers hold and stops the one that is abandoned.
- * It gives back what it found, read again when it stopped something, so that no caller judges processes it ended.
  */
 export async function sweep(
   store: QueueStore,
@@ -79,10 +87,11 @@ export async function sweep(
   jobs: readonly StoredJob[],
   stops: ReadonlyMap<number, Stop>,
   sweeping: Sweeping = SYSTEM,
-): Promise<{ jobs: Followed[]; held: Held }> {
-  let found = followed(jobs, stops);
-  if (await stopLeftBehind(found, sweeping)) found = followed(jobs, stops);
-  return { jobs: found, held: watchContainers(store, act, found, stops, sweeping) };
+): Promise<Swept> {
+  const found = followed(jobs, stops);
+  const stoppedLeftBehind = await stopLeftBehind(found, sweeping);
+  const { held, stoppedAbandoned } = watchContainers(store, act, found, stops, sweeping);
+  return { jobs: found, held, acted: stoppedLeftBehind || stoppedAbandoned };
 }
 
 /**
@@ -121,19 +130,22 @@ function watchContainers(
   jobs: Followed[],
   stops: ReadonlyMap<number, Stop>,
   { members, stop, patience }: Sweeping,
-): Held {
+): { held: Held; stoppedAbandoned: boolean } {
   const held = holdingsOf(jobs, members);
   const now = clock.now();
+  let stoppedAbandoned = false;
   for (const { job } of judged(jobs, held, now).filter(({ abandoned }) => abandoned)) {
     // No lock for a step that is not due. One sweeper acts on each step, and none waits: TERM now, KILL at a
     // later sweep once the grace passed.
-    if (!job.container || !stopStep(stops.get(job.id), now, patience.grace)) continue;
+    if (!job.container || !stepDue(stops.get(job.id), now, patience.grace)) continue;
     const step = blocking(act, (attempt) =>
       store.writeAct(attempt, () => store.claimStop(job.id, now, patience.grace)),
     );
-    if (step) stop(job.container, job, step === "kill");
+    if (!step) continue;
+    stop(job.container, job, step === "kill");
+    stoppedAbandoned = true;
   }
-  return held;
+  return { held, stoppedAbandoned };
 }
 
 /**

@@ -1,13 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { type Asker, changesNothing, decide, type Snapshot } from "../../src/domain/decide.ts";
-import { capacityOf } from "../../src/domain/machine.ts";
-import type { Machine } from "../../src/domain/queue.ts";
 import { refusalId } from "../../src/domain/refusal.ts";
+import { HEAVY, MACHINE } from "../support.ts";
 
-// A large lane of 10 GB.
-const MACHINE: Machine = { capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" };
-/** Two of these never run together. */
-const HEAVY = 9.5;
 const NOW = { wall: 1_800_000_000_000, awake: 100_000_000 };
 
 type Waiting = Snapshot["waiting"][number];

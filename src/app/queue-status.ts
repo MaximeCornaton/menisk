@@ -10,7 +10,7 @@ import type {
 } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import { lasted, type Reading, type Stamp } from "../domain/awake.ts";
-import { placesEnded, type Stranded } from "../domain/end-of-place.ts";
+import { placesEnded, type Stranded, stillPlaced } from "../domain/end-of-place.ts";
 import type { Capacity, Hardware } from "../domain/machine.ts";
 import type { Process } from "../domain/processes.ts";
 import {
@@ -24,8 +24,9 @@ import {
   serve,
 } from "../domain/queue.ts";
 import { MINUTE } from "../domain/rule.ts";
-import { aliveOf, followed, freePlaces, placesSeen, sweep } from "./end-places.ts";
-import { jobsOf, lookAtQueue, without } from "./queue-look.ts";
+import { freePlaces, placesSeen } from "./end-places.ts";
+import { lookThenAct } from "./look-then-act.ts";
+import { jobsOf, lookAtQueue } from "./queue-look.ts";
 import type { QueueJobs } from "./queue-state.ts";
 import { blocking } from "./while-busy.ts";
 
@@ -106,31 +107,21 @@ export const STEPS = { within: 60 * MINUTE, most: 30 };
 /** After a sweep: the places that ended are freed and what a `menisk run` left behind is stopped, as `menisk run` does. */
 export async function settledView(store: QueueStore, act: Act): Promise<QueueView> {
   const hardware = readHardware();
-  const { capacity } = readMachine(hardware);
-  const looked = blocking(act, (attempt) =>
-    store.readAct(attempt, () => lookAtQueue(store, capacity)),
-  );
-  const { jobs, held } = await sweep(store, act, jobsOf(looked.state), looked.stops);
-  const ended = placesEnded(jobsOf(looked.state), aliveOf(jobs, held), looked.now);
-  // Nothing to free is nothing written: the look is then what is shown.
-  const settled =
-    ended.size === 0
-      ? looked
-      : blocking(act, (attempt) =>
-          store.writeAct(attempt, () => {
-            const inside = lookAtQueue(store, capacity);
-            const living = jobsOf(inside.state);
-            const gone = placesEnded(
-              living,
-              aliveOf(followed(living, inside.stops), held),
-              inside.now,
-            );
-            freePlaces(store, gone);
-            return { ...inside, state: without(inside.state, gone) };
-          }),
-        );
-  const state = { ...settled.state, now: settled.now };
-  return viewOf(state, readMachine(hardware), hardware, measuredBy());
+  const read = () => readMachine(hardware);
+  const state = await lookThenAct(act, store, read, {
+    take: () => undefined,
+    judge: ({ look, alive }) => placesEnded(jobsOf(look.state), alive, look.now),
+    changes: (ended) => ended.size > 0,
+    act(judged) {
+      const { look, verdict: ended } = judged();
+      freePlaces(store, ended);
+      const waiting = stillPlaced(look.state.waiting, ended);
+      const running = stillPlaced(look.state.running, ended);
+      return { ...look.state, waiting, running, now: look.now };
+    },
+    leave: ({ look }) => ({ ...look.state, now: look.now }),
+  });
+  return viewOf(state, read(), hardware, measuredBy());
 }
 
 /**
@@ -153,7 +144,9 @@ export function seenView(
       const { ended, alive, stranded } = placesSeen(jobsOf(all), stops, members, now);
       return {
         now,
-        ...without(all, ended),
+        ...all,
+        waiting: stillPlaced(all.waiting, ended),
+        running: stillPlaced(all.running, ended),
         uncounted: all.running.filter((job) => ended.has(job.id) && alive.has(job.id)),
         stranded,
         finished: reading.finishedSteps(now.wall - STEPS.within, STEPS.most),

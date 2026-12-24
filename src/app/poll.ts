@@ -12,11 +12,11 @@ import {
 import type { Capacity } from "../domain/machine.ts";
 import { present } from "../domain/present.ts";
 import { laneOf, type Machine, type Pressure } from "../domain/queue.ts";
-import { aliveOf, type Followed, followed, freePlaces, type Held, sweep } from "./end-places.ts";
-import { jobsOf, lookAtQueue, type QueueLook } from "./queue-look.ts";
+import type { Arrival } from "./arrival.ts";
+import { freePlaces } from "./end-places.ts";
+import { type Judged, type Looked, lookThenAct } from "./look-then-act.ts";
+import type { QueueLook } from "./queue-look.ts";
 import { weigh } from "./queue-state.ts";
-import type { Arrival } from "./wait-for-turn.ts";
-import { blocking } from "./while-busy.ts";
 
 /** What one poll is asked with: the job that asks, and the ports of its process. */
 export interface Asking {
@@ -58,87 +58,58 @@ export type Polled =
   | { outcome: "queued"; id: number; reason: string }
   | { outcome: "follows"; reason: string };
 
-/** The look at the queue for one job, inside an act: what `decide` reads, and what a kept pass weighs. */
+/** What a poll reads with its look: who asks, and what a kept pass weighs. */
 interface Taken {
-  look: QueueLook;
   asker: Asker;
   keptWeight: number | undefined;
 }
 
-/**
- * One poll. It looks first, under a shared lock, and decides: nothing to change is the end of it, with no exclusive
- * lock. Else the act looks again under the exclusive one, decides again and applies: the look is never a decision,
- * only a reason to ask. The sweep and the look share one snapshot.
- */
-export async function poll(act: Act, asking: Asking): Promise<Polled> {
+type Polling = Judged<Taken, Verdict>;
+
+/** One poll: the job looks, and acts when there is something to change (`lookThenAct`). */
+export function poll(act: Act, asking: Asking): Promise<Polled> {
   const { store, read } = asking;
-  const { capacity } = read();
-  const taken = blocking(act, (attempt) =>
-    store.readAct(attempt, () => take(asking, asking.id, capacity)),
-  );
-  const { jobs, held } = await sweep(store, act, jobsOf(taken.look.state), taken.look.stops);
-  const machine = read();
-  const seen = judge(taken.look, taken.asker, jobs, held, machine);
-  if (changesNothing(seen.changes)) return told(asking, taken, seen, machine);
-  return blocking(act, (attempt) => store.writeAct(attempt, () => actOn(asking, held, machine)));
-}
-
-/** The act of a poll, under the exclusive lock. A job that enters takes its row and asks again, in the same act. */
-function actOn(asking: Asking, held: Held, machine: Machine): Polled {
-  const ask = (id: number | undefined) => {
-    const taken = take(asking, id, machine.capacity);
-    const verdict = decideAndApply(asking.store, taken.look, taken.asker, held, machine);
-    return { taken, verdict };
-  };
-  let { taken, verdict } = ask(asking.id);
-  if (verdict.changes.enters) ({ taken, verdict } = ask(enter(asking)));
-  return told(asking, taken, verdict, machine);
-}
-
-/**
- * Judges a look at the queue and writes what that changes, inside an act: what is read there is true until what is
- * written is committed, so nobody passes a head whose patience is not written down.
- */
-export function decideAndApply(
-  store: QueueStore,
-  look: QueueLook,
-  asker: Asker,
-  held: Held,
-  machine: Machine,
-): Verdict {
-  const jobs = followed(jobsOf(look.state), look.stops);
-  const verdict = judge(look, asker, jobs, held, machine);
-  apply(store, verdict.changes, look.now);
-  return verdict;
+  let { id } = asking;
+  return lookThenAct(act, store, read, {
+    take: (look) => take(asking, id, look),
+    judge,
+    changes: ({ changes }) => !changesNothing(changes),
+    // A job that enters takes its row and asks again, in the same transaction.
+    act(judged) {
+      const settle = () => {
+        const one = judged();
+        apply(store, one.verdict.changes, one.look.now);
+        return one;
+      };
+      let one = settle();
+      if (one.verdict.changes.enters) {
+        id = enter(asking);
+        one = settle();
+      }
+      return told(asking, one);
+    },
+    leave: (judged) => told(asking, judged),
+  });
 }
 
 /**
  * Reads what the decision needs. A job whose row does not wait arrives: its row may have been deleted, alone or with
  * the whole database.
  */
-function take(asking: Asking, id: number | undefined, capacity: Capacity): Taken {
+function take(asking: Asking, id: number | undefined, look: QueueLook): Taken {
   const { store, arrival, key } = asking;
-  const look = lookAtQueue(store, capacity);
   if (id !== undefined && look.state.waiting.some((job) => job.id === id))
-    return { look, asker: { kind: "waiting", id }, keptWeight: undefined };
+    return { asker: { kind: "waiting", id }, keptWeight: undefined };
   const content = arrival.fresh ? null : key;
   const passed = content !== null && store.hasPassed(content, look.now.wall);
   return {
-    look,
     asker: { kind: "arriving", parent: arrival.parent, content, passed },
     keptWeight: passed ? weightAtEntry(asking) : undefined,
   };
 }
 
-function judge(
-  look: QueueLook,
-  asker: Asker,
-  jobs: Followed[],
-  held: Held,
-  machine: Machine,
-): Verdict {
+function judge({ look, taken: { asker }, alive, machine }: Looked<Taken>): Verdict {
   const { waiting, running, refusals } = look.state;
-  const alive = aliveOf(jobs, held);
   return decide({ asker, waiting, running, refusals, alive }, machine, look.now);
 }
 
@@ -165,17 +136,18 @@ function enter(asking: Asking): number {
   return store.add({ ...arrival.job, content: key, weight: weightAtEntry(asking) });
 }
 
-function told(asking: Asking, taken: Taken, { told }: Verdict, machine: Machine): Polled {
+function told(asking: Asking, { look, taken, verdict, machine }: Polling): Polled {
   const { capacity, pressure } = machine;
+  const { told } = verdict;
   switch (told.outcome) {
     case "started": {
       const { id, lane, cost } = told.start;
-      return { outcome: "started", id, capacity, lane, cost, started: taken.look.now, pressure };
+      return { outcome: "started", id, capacity, lane, cost, started: look.now, pressure };
     }
     case "inside":
       return { outcome: "inside", capacity };
     case "passed":
-      return { outcome: "passed", kept: keptPass(asking, taken, capacity) };
+      return { outcome: "passed", kept: keptPass(asking, look, taken, capacity) };
     case "queued":
       return { outcome: "queued", id: told.id, reason: asking.describe(told.place) };
     case "follows": {
@@ -190,7 +162,8 @@ function told(asking: Asking, taken: Taken, { told }: Verdict, machine: Machine)
 /** What the history keeps of a job that a pass answers. */
 function keptPass(
   { arrival: { job } }: Asking,
-  { look, keptWeight }: Taken,
+  look: QueueLook,
+  { keptWeight }: Taken,
   capacity: Capacity,
 ): Remembered {
   const weight = present(keptWeight, "weight of a passed job");

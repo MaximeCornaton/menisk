@@ -30,10 +30,13 @@ A command goes through six steps. The rest of this section is the detail of each
 
 - No daemon. Each `menisk run` decides for itself on `~/.menisk/queue.db`, with one pure function:
   `decide(snapshot, machine, now)` in `src/domain/decide.ts`, which calls `serve(waiting, running, machine).starting`
-  in `src/domain/queue.ts`. Nothing else starts a job. A process asks again every 2 seconds, and a poll
-  (`src/app/poll.ts`) first looks under the shared lock: it reads the queue in one transaction, lets it go, reads what
-  lives of the jobs, and decides. With nothing to change it says so and takes no exclusive lock. Else it looks again
-  under the exclusive one, decides again and writes: the look is never a decision, only a reason to ask. The answer is the
+  in `src/domain/queue.ts`. Nothing else starts a job. A process asks again every 2 seconds.
+  A poll (`src/app/poll.ts`) and the `status` that answers once (`src/app/queue-status.ts`) go through one function,
+  `lookThenAct` (`src/app/look-then-act.ts`). It first looks under the shared lock (it reads the queue in one
+  transaction and lets it go), stops what a wrapper left behind and watches the containers, then reads the machine.
+  It takes the exclusive lock only when the judgement would change something, or when that sweep stopped or
+  claimed something, which makes the look out of date. There it looks again, decides again and writes: the look is
+  never a decision, only a reason to ask. The answer is the
   list of all the jobs that may start now, and each process starts its own: the one asking does not wait for those
   before it to ask, since their place is already counted. Naming only the next one started about one job a second,
   whatever the room. Replayed on two windows of 24 hours of work (19 Dec 2026, about 5200 commands each), the mean
@@ -153,7 +156,9 @@ A command goes through six steps. The rest of this section is the detail of each
   first on the system SQLite of macOS (3.43.2, `SQLITE_IOERR_LOCK` at its close), so no code makes one. The act
   says its lock, `read` or `write`, and `Connection` alone turns it into a transaction: a `write` act begins
   exclusively, a `read` act begins deferred and takes its shared lock at once (so that its wait is the wait for the
-  lock). The first act of a connection that writes is exclusive whatever was asked, since it makes the schema there
+  lock). The connection knows the lock of the act in progress: a `write` on a `read` connection is refused, and a
+  method of `QueueStore` that writes takes its statement through `Connection.writing`, refused outside a `write` act
+  (`NotWriting`). The first act of a connection that writes is exclusive whatever was asked, since it makes the schema there
   and nowhere else, also on a `queue.db` that was deleted and made again; a `read` connection makes nothing.
   The `Handle` it gives an act, and the only way to a statement, is `OpenDatabase` (`src/adapters/open-database.ts`),
   the one file that loads `bun:sqlite`. It prepares each distinct text once, keeps it, and finalizes all of them in the
@@ -236,8 +241,8 @@ A command goes through six steps. The rest of this section is the detail of each
   general ones of `src/domain/default-rules.ts`. The file is your own, and a wrong one stops
   every job with a message that names the rule. `status` and `explain` say when there is none.
 - A place belongs to the wrapper and to the command it started: each row carries the pid and the start time
-  of both, and a row whose two processes have ended is not counted by the decision and is dropped by the act that writes
-  it. So
+  of both, and a row whose two processes have ended is not counted by the decision. The next act that changes the queue
+  deletes it. So
   a wrapper killed outright does not free the memory its command still uses.
 - A place always ends (`src/domain/end-of-place.ts`). While the wrapper lives, its own timer rules, which
   counts the time the machine is awake and not the sleep of the Mac: at the limit it stops the command, TERM then KILL, waits 30 seconds at
@@ -368,10 +373,12 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
   function (`isDue`, once in 24 hours, `src/domain/update-check.ts`), versions are compared by semver in
   `src/domain/version.ts`. The time and the last answer are one row of `update_check` in `queue.db`: a table of its own,
   created by the first write that needs it, as `history` is, so an older menisk is not affected
-  (`tests/adapters/coexistence.test.ts`). It is written into the queue `status` opened and never makes one: with no queue there is no check at all (`QueueStore.hasQueue`, asked once in `newerVersion`), since a check that cannot be remembered would ask at every `status`. The store of `status` is then an empty queue in memory, which it leaves for the real queue if a `menisk run` makes it during the `status`. A question that fails counts as asked and keeps the last answer. The
+  (`tests/adapters/coexistence.test.ts`). It is written into the queue `status` opened and never makes one: with no queue there is no check at all (`QueueStore.hasQueue`, asked once in `readUpdateCheck`), since a check that cannot be remembered would ask at every `status`. The store of `status` is then an empty queue in memory, which it leaves for the real queue if a `menisk run` makes it during the `status`. A question that fails counts as asked and keeps the last answer. The
   question waits 1.5 s and any failure is silent. A person at a terminal gets the line and the question;
   a pipe (an agent) gets neither, and `--json` only the remembered version, because an agent would read "menisk update" as an
-  order. The day is claimed in the transaction that finds it due, before the question. `MENISK_NO_UPDATE_CHECK` turns it off, read in `cli/update-notice.ts`
+  order. The act that upgrades the queue only reads whether the question is due. The claim of the day is an act of its own,
+  before the question, which decides again: a claim that cannot be written (a full disk) loses the line, never the
+  queue. `MENISK_NO_UPDATE_CHECK` turns it off, read in `cli/update-notice.ts`
   only. `tests/architecture.test.ts` checks that no file but `adapters/release.ts` holds network code, and that
   `menisk hook` and `menisk run` cannot reach it.
 - `menisk install` and `menisk uninstall` add and take back one hook, before the shell command, in the file of each
