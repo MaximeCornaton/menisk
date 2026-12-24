@@ -6,8 +6,13 @@ export const isFileSystemError = (error: unknown): error is Error & { code: stri
 export const cannotBeRead = (path: string, { code }: { code: string }): string =>
   `${path} cannot be read (${code})`;
 
-/** The codes that say nothing can lie at this path: it is not there, a file stands where a folder should, or links go round. */
-const NOTHING_CAN_LIE = new Set(["ENOENT", "ENOTDIR", "ELOOP"]);
+/** The codes of a path that ends nowhere: it is not there, or a file stands where a folder should. */
+const NOWHERE: readonly string[] = ["ENOENT", "ENOTDIR"];
+/** The codes that say nothing can lie at this path: it ends nowhere, or links go round. */
+const NOTHING_CAN_LIE: readonly string[] = [...NOWHERE, "ELOOP"];
+
+export const endsNowhere = (error: unknown): boolean =>
+  isFileSystemError(error) && NOWHERE.includes(error.code);
 
 export const isImpossiblePath = (error: unknown): boolean =>
-  isFileSystemError(error) && NOTHING_CAN_LIE.has(error.code);
+  isFileSystemError(error) && NOTHING_CAN_LIE.includes(error.code);

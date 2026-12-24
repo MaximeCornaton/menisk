@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { recordOf } from "../../src/adapters/claude-transcripts.ts";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { findTranscripts, recordOf } from "../../src/adapters/claude-transcripts.ts";
+import { NoAnswer } from "../../src/adapters/no-answer.ts";
 
 /** A line of a transcript, with the usage as it is written (JSON text, so that 1e999 can be said). */
 const line = (usage: string) =>
@@ -55,5 +59,50 @@ describe("whatever a line says, no count of the call is negative or infinite", (
       `{"cache_creation_input_tokens":3,"cache_creation":{"ephemeral_1h_input_tokens":9}}`,
     );
     expect([tokens.cacheWrite5m, tokens.cacheWrite1h]).toEqual([0, 9]);
+  });
+});
+
+describe("the transcripts found under a folder", () => {
+  /** Lays a project with one transcript, then what `lay` adds, and gives the names that are found. */
+  const foundWith = (lay: (root: string) => void): string[] => {
+    const root = mkdtempSync(join(tmpdir(), "menisk-"));
+    try {
+      mkdirSync(join(root, "project"));
+      writeFileSync(join(root, "project", "own.jsonl"), "");
+      lay(root);
+      return findTranscripts(root).map(({ path }) => path.slice(root.length + 1));
+    } finally {
+      rmSync(root, { recursive: true });
+    }
+  };
+  const OWN = join("project", "own.jsonl");
+
+  test.each<[string, (root: string) => void, string[]]>([
+    [
+      "a link to a folder is followed",
+      (root) => symlinkSync(join(root, "project"), join(root, "same")),
+      [OWN, join("same", "own.jsonl")],
+    ],
+    [
+      "a folder named as a transcript is a folder",
+      (root) => mkdirSync(join(root, "folder.jsonl")),
+      [OWN],
+    ],
+    [
+      "a link to nothing is passed over",
+      (root) => symlinkSync(join(root, "nothing"), join(root, "lost")),
+      [OWN],
+    ],
+    [
+      "a link that goes through a file is passed over",
+      (root) => symlinkSync(join(root, OWN, "x"), join(root, "through")),
+      [OWN],
+    ],
+  ])("%s", (_, lay, names) => expect(foundWith(lay)).toEqual(names));
+
+  test("a link that goes round is refused by its own path", () => {
+    const round = (root: string) => symlinkSync(join(root, "round"), join(root, "round"));
+    expect(() => foundWith(round)).toThrow(NoAnswer);
+    expect(() => foundWith(round)).toThrow(/\/round cannot be read \(ELOOP\)$/);
   });
 });

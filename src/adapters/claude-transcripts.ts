@@ -10,7 +10,7 @@ import {
 import { basename, join } from "node:path";
 import type { Call } from "../domain/call.ts";
 import { isObject, parseJson } from "../domain/json.ts";
-import { cannotBeRead, isFileSystemError } from "./file-system-error.ts";
+import { cannotBeRead, endsNowhere, isFileSystemError } from "./file-system-error.ts";
 import { NoAnswer } from "./no-answer.ts";
 
 /** The only file that knows how Claude Code stores its transcripts. */
@@ -43,6 +43,18 @@ function fromDisk<T>(path: string, call: () => T): T {
   }
 }
 
+/** Whether a link leads to a folder; one that leads nowhere does not, and one that goes round is refused. */
+function leadsToFolder(link: string): boolean {
+  return fromDisk(link, () => {
+    try {
+      return statSync(link).isDirectory();
+    } catch (error) {
+      if (endsNowhere(error)) return false;
+      throw error;
+    }
+  });
+}
+
 /**
  * The names, from `root`, of every transcript under it, links followed. Walked folder by folder: a recursive `readdir`
  * of Bun names its root in every refusal, never the folder that refused.
@@ -52,10 +64,8 @@ function transcriptNames(root: string, within = ""): string[] {
   return fromDisk(folder, () => readdirSync(folder, { withFileTypes: true })).flatMap((entry) => {
     const name = join(within, entry.name);
     const path = join(root, name);
-    const leadsToFolder =
-      entry.isSymbolicLink() &&
-      fromDisk(path, () => statSync(path, { throwIfNoEntry: false }))?.isDirectory() === true;
-    if (entry.isDirectory() || leadsToFolder) return transcriptNames(root, name);
+    if (entry.isDirectory() || (entry.isSymbolicLink() && leadsToFolder(path)))
+      return transcriptNames(root, name);
     return name.endsWith(".jsonl") ? [name] : [];
   });
 }
