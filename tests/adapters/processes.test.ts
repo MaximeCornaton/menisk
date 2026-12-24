@@ -19,7 +19,7 @@ import { supervise } from "../../src/app/supervise.ts";
 import { memoryWatch, RUNAWAY_SHARE } from "../../src/domain/memory-watch.ts";
 import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
-import { NO_RECORD } from "../../src/domain/stop-record.ts";
+import { NO_RECORD, type StopState } from "../../src/domain/stop-record.ts";
 import { lateStarter } from "../late-starter.ts";
 import { stopTree } from "../support.ts";
 import { until } from "../until.ts";
@@ -170,6 +170,67 @@ async function withSystem(
   }
 }
 const alive = (pids: number[]) => startTimes(pids).size;
+
+/** How a stop at a terminal stands when the processes can no longer be listed, on a machine of three processes. */
+describe("the stop of a command at a terminal, once the processes cannot be listed", () => {
+  const GRACE = 300;
+  /** Stops 100 and its child 101: 100 ends on TERM, 101 only on KILL, and only the `listed` first looks can list. */
+  async function stopped(listed: number) {
+    const table = new Map([
+      [100, 1],
+      [101, 100],
+    ]);
+    const given: Array<[number, string]> = [];
+    let listings = 0;
+    let left: boolean | undefined;
+    const before = Date.now();
+    await withSystem(
+      {
+        pids: () => {
+          listings += 1;
+          if (listings > listed) throw new NoAnswer("injected");
+          return [...table.keys()];
+        },
+        parentOf: (pid) => table.get(pid),
+        startOf: (pid) => (table.has(pid) ? "born" : undefined),
+      },
+      async () => {
+        left = await stopHeld(
+          () => (table.has(100) ? [100] : []),
+          (pid, name) => {
+            given.push([pid, name]);
+            if (pid === 100 || name === "SIGKILL") table.delete(pid);
+          },
+          GRACE,
+          () => {},
+          NO_RECORD,
+        );
+      },
+    );
+    return { given, left, took: Date.now() - before };
+  }
+
+  test("still forces what was found before", async () => {
+    expect((await stopped(1)).given).toContainEqual([101, "SIGKILL"]);
+  });
+
+  test("never says that nothing is left, and does not cut the grace", async () => {
+    const { left, took } = await stopped(0);
+    expect(left).toBe(true);
+    expect(took).toBeGreaterThanOrEqual(GRACE);
+  });
+});
+
+test("a stop of a command at a terminal writes down what it asks and finds", async () => {
+  const root = start("sleep 30 & wait");
+  const [kid = 0] = await until(() => {
+    const below = treeOf(root.pid);
+    return below.length === 1 && below;
+  });
+  const written: StopState[] = [];
+  await runningTree(root).stop(500, () => {}, { keep: (stop) => written.push(stop) > 0 });
+  expect(written[0]?.found.map(({ pid }) => pid).sort()).toEqual([root.pid, kid].sort());
+});
 const folder = mkdtempSync(join(tmpdir(), "menisk-tree-"));
 const pidIn = (file: string) => writtenLines(file).map(Number)[0];
 

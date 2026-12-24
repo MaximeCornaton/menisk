@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import { Channel } from "../../src/adapters/posix/channel.ts";
 import { startInSession } from "../../src/adapters/posix/start.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { FORCE_LANDS_WITHIN, LOOK_EVERY } from "../../src/adapters/stop.ts";
@@ -288,6 +289,39 @@ describe("a container stopped after a forwarded signal", () => {
   );
 });
 
+describe("a guard whose stop fails", () => {
+  const source = (path: string) =>
+    JSON.stringify(new URL(`../../src/${path}`, import.meta.url).pathname);
+  /** The guard of a system whose list fails in a way that no stop expects. */
+  const GUARD = `
+    import { guard } from ${source("adapters/posix/guard.ts")};
+    import { system } from ${source("adapters/system.ts")};
+    import { PROTOCOL } from ${source("domain/container.ts")};
+    const pids = () => { throw new Error("injected"); };
+    const reads = { pids, startOf: system.startOf, placeOf: () => undefined };
+    await guard(reads, PROTOCOL, process.argv.slice(1));
+    process.exit(0);
+  `;
+
+  test("still forces its whole group once its wrapper has gone", async () => {
+    const out = file("failing-stop");
+    const script = `trap '' TERM; echo $$ >> ${out}; while :; do sleep 0.05; done`;
+    const leader = Bun.spawn([process.execPath, "-e", GUARD, "/bin/sh", "-c", script], {
+      detached: true,
+      stdio: ["ignore", "inherit", "inherit", "pipe"],
+    });
+    bystanders.push(-leader.pid);
+    const [, , , socket] = leader.stdio;
+    if (typeof socket !== "number") throw new Error("the guard has no channel");
+    const channel = new Channel(socket);
+    expect(await channel.next()).toBe("ready");
+    channel.tell("go\n");
+    const [pid = 0] = await until(pidsIn(out));
+    channel.close();
+    await until(() => alive([pid]).length === 0);
+  });
+});
+
 describe("a container whose processes cannot be listed", () => {
   /** Longer than what a stop adds for its KILL, so that a second grace shows. */
   const GRACE = 2 * FORCE_LANDS_WITHIN;
@@ -328,6 +362,16 @@ describe("a container whose processes cannot be listed", () => {
     await until(() => alive([pid]).length === 0);
     expect(said).toHaveLength(1);
     expect(said[0]).toContain("cannot be listed");
+  });
+
+  test("ends the group of its command though its guard, the leader, has gone", async () => {
+    const out = file("unlistable-leaderless");
+    const one = await unlistable(`echo $$ >> ${out}; exec sleep 60`, 1);
+    const [pid = 0] = await until(pidsIn(out));
+    process.kill(one.container.id, "SIGKILL");
+    await until(() => alive([one.container.id]).length === 0);
+    await one.stop(300, () => {}, NO_RECORD);
+    await until(() => alive([pid]).length === 0);
   });
 
   test("goes on with the same stop: TERM once, and the grace is not given twice", async () => {

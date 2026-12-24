@@ -480,7 +480,8 @@ describe("a job with a container", () => {
 
   test("holds what another sweep found while this one judged", async () => {
     const id = withContainer(120_000);
-    const orphan = Bun.spawn(["sleep", "60"]);
+    // In a group of its own, as what a job holds is: a stop signals by group, and ours is the runner's.
+    const orphan = Bun.spawn(["sleep", "60"], { detached: true });
     started.push(orphan);
     const found = [identified(orphan.pid)];
     watch(store, {
