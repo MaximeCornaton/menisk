@@ -25,7 +25,15 @@ import type { Reading } from "../../src/domain/awake.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { HEAD_PATIENCE, type Machine, type Pressure } from "../../src/domain/queue.ts";
-import { awakeOf, inAct, readingAgo, simulatedProcess, spanOf, testActs } from "../support.ts";
+import {
+  awakeOf,
+  inAct,
+  readingAgo,
+  refusedSince,
+  simulatedProcess,
+  spanOf,
+  testActs,
+} from "../support.ts";
 import { until } from "../until.ts";
 
 // A turn is asked every 2 seconds.
@@ -195,7 +203,11 @@ describe("a job that arrives behind others that have not asked yet", () => {
         store.add(job({ defaultCost, session: 2 + n }));
       }
       // The turn of this session has been refused for as long as jobs may pass it.
-      if (spent !== undefined) store.headed("large", spent, readingAgo(HEAD_PATIENCE));
+      if (spent !== undefined) {
+        store.keepRefusal(
+          refusedSince(HEAD_PATIENCE, { lane: "large", session: spent, task: "task" }, cost),
+        );
+      }
     });
     const said: string[] = [];
     const first = Promise.withResolvers<NodeJS.Signals>();
@@ -319,8 +331,8 @@ describe("the patience of a head", () => {
     return store;
   }
 
-  const refusedSince = (store: QueueStore, session: number) =>
-    inAct(store, () => store.turn("large", session).refusedSince);
+  const sinceOf = (store: QueueStore, session: number) =>
+    inAct(store, () => store.refusals()).find((one) => one.session === session)?.since;
 
   /** Arrives, and leaves at the first thing it is told. */
   async function ask(store: QueueStore, cost: number, session: number) {
@@ -341,10 +353,10 @@ describe("the patience of a head", () => {
   test("begins at its first refusal, and no later poll moves it", async () => {
     const store = held();
     await ask(store, 11, HEAD_SESSION);
-    const first = refusedSince(store, HEAD_SESSION);
-    expect(first).not.toBeNull();
+    const first = sinceOf(store, HEAD_SESSION);
+    expect(first).toBeDefined();
     await ask(store, 12, HEAD_SESSION);
-    expect(refusedSince(store, HEAD_SESSION)).toEqual(first);
+    expect(sinceOf(store, HEAD_SESSION)).toEqual(first);
     store.close();
   });
 
@@ -353,13 +365,14 @@ describe("the patience of a head", () => {
     inAct(store, () => store.add(job({ defaultCost: 11, session: HEAD_SESSION })));
     const { turn } = await ask(store, 3, 3);
     expect(turn).toMatchObject({ outcome: "started" });
-    expect(refusedSince(store, HEAD_SESSION)).not.toBeNull();
+    expect(sinceOf(store, HEAD_SESSION)).toBeDefined();
     store.close();
   });
 
-  test("stays with the turn when the job is cancelled and queued again", async () => {
+  test("stays with the command line when the job is cancelled and queued again", async () => {
     const store = held();
-    inAct(store, () => store.headed("large", HEAD_SESSION, readingAgo(HEAD_PATIENCE)));
+    const key = { lane: "large", session: HEAD_SESSION, task: "task" } as const;
+    inAct(store, () => store.keepRefusal(refusedSince(HEAD_PATIENCE, key, 11)));
     await ask(store, 11, HEAD_SESSION);
     inAct(store, () => {
       for (const { id } of store.waiting()) store.remove(id);
@@ -416,12 +429,12 @@ test("a job that starts before an older one of its session leaves it the turn", 
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
     );
   expect(await ask()).toMatchObject({ outcome: "started" });
-  expect(inAct(store, () => store.turn("small", 1)).servedAt).toBe(5);
+  expect(inAct(store, () => store.servedAt("small", 1))).toBe(5);
   inAct(store, () => {
     for (const { id } of store.waiting()) store.remove(id);
   });
   expect(await ask()).toMatchObject({ outcome: "started" });
-  expect(inAct(store, () => store.turn("small", 1)).servedAt).toBeGreaterThan(5);
+  expect(inAct(store, () => store.servedAt("small", 1))).toBeGreaterThan(5);
   store.close();
 });
 

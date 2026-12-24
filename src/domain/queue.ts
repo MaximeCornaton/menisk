@@ -1,4 +1,3 @@
-import type { Stamp } from "./awake.ts";
 import type { Capacity } from "./machine.ts";
 import { MINUTE } from "./rule.ts";
 
@@ -30,25 +29,8 @@ export interface WaitingJob extends Job {
   queuedAt: number;
   /** When this job's lane last served its session, null if it never did. */
   servedAt: number | null;
-  /** Milliseconds for which the head of this job's turn has been refused, null if it has not since it was served. */
+  /** Milliseconds since the refusal of this job's lane, session and task began (`refusal.ts`), null when none stands. */
   refusedFor: number | null;
-}
-
-/**
- * The turn of one session in one lane. The patience for its head belongs to the turn and not to a job, so a job
- * that is queued again keeps what has passed.
- */
-export interface SessionTurn {
-  /** When the lane last served the session, null if it never did. */
-  servedAt: number | null;
-  /** Since when the head of this turn is refused, null if it is not. */
-  refusedSince: Stamp | null;
-}
-
-/** Factory of the `SessionTurn`: a refusal counts only while it is later than the last service, so a start ends it. */
-export function sessionTurn(servedAt: number | null, refused: Stamp | null): SessionTurn {
-  const stands = refused !== null && (servedAt === null || refused.wall > servedAt);
-  return { servedAt, refusedSince: stands ? refused : null };
 }
 
 /** What the system says of its own memory. */
@@ -159,7 +141,7 @@ export interface Service<J extends Job> {
   starting: J[];
   /** Every waiting job that does not start. */
   standings: Map<number, Standing>;
-  /** The first job each lane refuses: the patience of its turn runs from the first time it is one. */
+  /** The first job each lane refuses: the patience for it runs from the first time it is one. */
   heads: J[];
 }
 
@@ -171,8 +153,8 @@ function passableFor({ priority, refusedFor }: WaitingJob): number {
 /**
  * The jobs that may start now: in each lane, those of the order that fit together beside what runs and what starts
  * before them. Each starts itself when it asks, so the place of those before it is kept: a job starts without
- * waiting for them, and never in their place. A refused job is passed by those that fit for `HEAD_PATIENCE` of its
- * turn, then closes its lane until it starts; the lanes do not wait for each other, but for one place when the
+ * waiting for them, and never in their place. A refused job is passed by those that fit for `HEAD_PATIENCE` from the
+ * first time it is the head, then closes its lane until it starts; the lanes do not wait for each other, but for one place when the
  * machine is out of memory: the priority job has it, then the oldest, so a stream of small jobs never holds a
  * large one. The only place where the rules are applied is `refusal`: a screen and a line to an agent read its
  * answer through `standings`, and weigh nothing again.

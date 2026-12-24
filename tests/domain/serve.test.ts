@@ -12,7 +12,6 @@ import {
   refusal,
   type Standing,
   serve,
-  sessionTurn,
   type WaitingJob,
   type WaitReason,
 } from "../../src/domain/queue.ts";
@@ -37,7 +36,7 @@ const job = (id: number, cost: number, given: Partial<WaitingJob> = {}): Waiting
 });
 /** A turn whose patience has run out: the lane closes at its refused job. */
 const SPENT = { refusedFor: HEAD_PATIENCE };
-/** The standing of the first job a lane refuses, while its turn has its whole patience. */
+/** The standing of the first job a lane refuses, while it has its whole patience. */
 const passed = (reason: WaitReason): Standing => ({
   kind: "refused",
   reason,
@@ -147,7 +146,7 @@ describe("why a job waits", () => {
     );
   });
 
-  test("the patience is ten minutes of the turn: one millisecond short of it a job passes, at it none does", () => {
+  test("the patience is ten minutes: one millisecond short of it a job passes, at it none does", () => {
     const startingPast = (refusedFor: number) =>
       serve([job(2, 12, { refusedFor }), job(3, 4)], [job(1, 10)], machine("normal"));
     expect(HEAD_PATIENCE).toBe(600_000);
@@ -280,18 +279,6 @@ describe("why a job waits", () => {
   test("serves the oldest of the lanes first when the machine is out of memory", () => {
     const waiting = [job(1, 0.2), job(2, 4, { priority: true })];
     expect(serve(waiting, [], machine("critical")).starting.map((one) => one.id)).toEqual([2]);
-  });
-});
-
-describe("the turn of a session in a lane", () => {
-  const refused = { wall: 100, awake: 40 };
-
-  test.each([null, 99])("served at %p, a later refusal stands", (servedAt) => {
-    expect(sessionTurn(servedAt, refused)).toEqual({ servedAt, refusedSince: refused });
-  });
-
-  test.each([100, 101])("served at %p, a refusal that is not later is over", (servedAt) => {
-    expect(sessionTurn(servedAt, refused)).toEqual({ servedAt, refusedSince: null });
   });
 });
 

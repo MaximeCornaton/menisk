@@ -26,7 +26,7 @@ import {
 } from "../domain/queue.ts";
 import { MINUTE } from "../domain/rule.ts";
 import { freePlaces, placesSeen, settle } from "./end-places.ts";
-import { type QueueState, queueState } from "./queue-state.ts";
+import { type QueueJobs, queueState } from "./queue-state.ts";
 import { blocking } from "./while-busy.ts";
 
 export interface JobStatus {
@@ -158,7 +158,7 @@ export function seenView(
   const measure = measuredBy();
   const held = new Map([...state.running, ...state.uncounted].map((job) => [job.id, measure(job)]));
   const used = (job: StoredRunningJob) => held.get(job.id) ?? null;
-  const shown = (counted: boolean) => (job: QueueState["running"][number]) => ({
+  const shown = (counted: boolean) => (job: QueueJobs["running"][number]) => ({
     ...runningOf(job, now, used(job)),
     lane: job.lane,
     counted,
@@ -178,7 +178,7 @@ export function seenView(
  * the same state as a machine would.
  */
 export function viewOf(
-  state: QueueState & { now: Reading },
+  state: QueueJobs & { now: Reading },
   { capacity, pressure }: Machine,
   hardware: Hardware,
   used: (job: StoredRunningJob) => number | null,

@@ -45,7 +45,8 @@ const unweighed = (store: QueueStore): StateReads => ({
   waiting: () => store.waiting().map((job) => ({ ...job, weight: null })),
   running: () => store.running(),
   past: (task) => store.past(task),
-  turn: (lane, session) => store.turn(lane, session),
+  servedAt: (lane, session) => store.servedAt(lane, session),
+  refusals: () => store.refusals(),
 });
 
 const NOW = { wall: 2 * HOUR, awake: 160_000 };
@@ -78,7 +79,14 @@ test("a head has been refused for the time the machine was awake, not for what t
   inAct(store, () => store.add(jobOf({ weight: 9 })));
   expect(waitingOf(store).refusedFor).toBeNull();
   // An hour ago by the wall clock, a minute of it awake.
-  inAct(store, () => store.headed("large", 1, { wall: HOUR, awake: 100_000, local: 0 }));
+  const { task } = at(
+    inAct(store, () => store.waiting()),
+    0,
+  );
+  const began = { wall: HOUR, awake: 100_000 };
+  inAct(store, () =>
+    store.keepRefusal({ lane: "large", session: 1, task, since: began, seen: began, weight: 9 }),
+  );
   expect(waitingOf(store).refusedFor).toBe(60_000);
   store.close();
 });

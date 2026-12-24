@@ -97,7 +97,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "Two lanes",
-              text: "Small and large jobs do not wait for each other. The lane of a job follows from the memory it needs, never from a declaration. A lane starts, in its order, the jobs that fit together. One that does not fit is passed by those that do for ten minutes, then the lane waits for it: a large job is not overtaken for ever. A priority job is never passed. The ten minutes belong to the turn of its session, so a job submitted again keeps what was spent.",
+              text: "Small and large jobs do not wait for each other. The lane of a job follows from the memory it needs, never from a declaration. A lane starts, in its order, the jobs that fit together. One that does not fit is passed by those that do for ten minutes, then the lane waits for it: a large job that stays in the queue is not overtaken for ever. A priority job is never passed. The ten minutes belong to its command line, so a job cancelled and queued again within ten minutes keeps what was spent. A job cancelled more often than its lane takes to empty may still never start, and so may one whose command line changes each time.",
             },
             {
               hue: "green",

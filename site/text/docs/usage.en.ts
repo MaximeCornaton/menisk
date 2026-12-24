@@ -167,7 +167,7 @@ export const usage: Doc = {
             },
             {
               command: "menisk status",
-              text: "What runs and what waits, in the order of the queue. Small and large jobs have their own lane. Behind a job that does not fit, those that fit start for up to ten minutes, then the lane waits for it.",
+              text: "What runs and what waits, in the order of the queue. Small and large jobs have their own lane. Behind a job that does not fit, those that fit start for up to ten minutes, then the lane waits for it. Cancelled and queued again within ten minutes, it keeps what was spent of them. It may still never start if it is cancelled more often than its lane takes to empty, or if its command line changes each time.",
               lines: [
                 "Large jobs  1 running, 1 waiting, 3.7 GB used of 10.0 GB, 5 at once at most",
                 "  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND",

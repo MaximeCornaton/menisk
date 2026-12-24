@@ -100,7 +100,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "Deux voies",
-              text: "Les petits et les gros travaux ne s’attendent pas. La voie d’un travail découle de la mémoire dont il a besoin, jamais d’une déclaration. Une voie démarre, dans son ordre, les travaux qui tiennent ensemble. Celui qui ne tient pas est doublé par ceux qui tiennent pendant dix minutes, puis la voie l’attend : un gros travail n’est donc pas doublé pour toujours. Un travail prioritaire n’est jamais doublé. Les dix minutes appartiennent au tour de sa session : un travail soumis de nouveau garde ce qui est déjà passé.",
+              text: "Les petits et les gros travaux ne s’attendent pas. La voie d’un travail découle de la mémoire dont il a besoin, jamais d’une déclaration. Une voie démarre, dans son ordre, les travaux qui tiennent ensemble. Celui qui ne tient pas est doublé par ceux qui tiennent pendant dix minutes, puis la voie l’attend : un gros travail qui reste dans la file n’est donc pas doublé pour toujours. Un travail prioritaire n’est jamais doublé. Les dix minutes appartiennent à sa ligne de commande : un travail annulé puis remis dans la file en moins de dix minutes garde ce qui est déjà passé. Un travail annulé plus souvent que sa voie ne met à se vider peut encore ne jamais démarrer, tout comme celui dont la ligne de commande change à chaque fois.",
             },
             {
               hue: "green",

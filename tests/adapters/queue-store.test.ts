@@ -119,20 +119,27 @@ describe("jobs", () => {
     inAct(store, () => store.serve("large", 100, 20));
     inAct(store, () => store.remove(first));
     const servedAt = (lane: Lane, session: number) =>
-      inAct(store, () => store.turn(lane, session).servedAt);
+      inAct(store, () => store.servedAt(lane, session));
     expect(servedAt("large", 100)).toBe(20);
     expect(servedAt("small", 100)).toBeNull();
     expect(servedAt("large", 200)).toBeNull();
   });
 
-  test("the head of a turn is kept with both clocks, lane by lane, until the lane serves the session", () => {
-    const refusedSince = () => inAct(store, () => store.turn("large", 100).refusedSince);
-    expect(refusedSince()).toBeNull();
-    inAct(store, () => store.headed("large", 100, readingAt(20)));
-    expect(refusedSince()).toEqual({ wall: readingAt(20).wall, awake: readingAt(20).awake });
-    expect(inAct(store, () => store.turn("small", 100).refusedSince)).toBeNull();
-    inAct(store, () => store.serve("large", 100, readingAt(30).wall));
-    expect(refusedSince()).toBeNull();
+  test("a refusal is kept with both clocks, by lane, session and command line, until it is ended", () => {
+    const key = { lane: "large", session: 100, task: "build" } as const;
+    const at = (ms: number) => ({ wall: readingAt(ms).wall, awake: readingAt(ms).awake });
+    const refusals = () => inAct(store, () => store.refusals());
+    expect(refusals()).toEqual([]);
+    inAct(store, () => store.keepRefusal({ ...key, since: at(20), seen: at(20), weight: 4 }));
+    const renewed = { ...key, since: at(20), seen: at(30), weight: 9.5 };
+    inAct(store, () => store.keepRefusal(renewed));
+    expect(refusals()).toEqual([renewed]);
+    for (const other of [{ lane: "small" }, { session: 200 }, { task: "test" }] as const) {
+      inAct(store, () => store.endRefusal({ ...key, ...other }));
+    }
+    expect(refusals()).toEqual([renewed]);
+    inAct(store, () => store.endRefusal(key));
+    expect(refusals()).toEqual([]);
   });
 
   test("an id is never given twice, so it tells who came first", () => {

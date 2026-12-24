@@ -1,12 +1,13 @@
 import type { Attempt } from "../domain/acts.ts";
-import { lasted, type Reading, type Span, type Stamp } from "../domain/awake.ts";
+import { lasted, type Reading, type Span } from "../domain/awake.ts";
 import type { Container } from "../domain/container.ts";
 import { type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
-import { type Lane, type Pressure, type SessionTurn, sessionTurn } from "../domain/queue.ts";
+import type { Lane, Pressure } from "../domain/queue.ts";
+import type { HeldRefusal, RefusalKey } from "../domain/refusal.ts";
 import { shapeOf } from "../domain/task.ts";
 import {
   type BusyAdvice,
@@ -87,11 +88,13 @@ const CREATE: Statements = [
   `create table if not exists served (
     lane text not null, session integer not null, at integer not null, primary key (lane, session)
   ) strict`,
-  // Since when the head of a turn is refused, beside `served`: a table an older menisk does not know, so its
-  // starts end a refusal by what they write in `served`.
+  // What is refused and since when (`domain/refusal.ts`): an older menisk does not know the table, so a job it
+  // starts leaves its row, which is then forgotten.
   `create table if not exists refused_head (
-    lane text not null, session integer not null, at integer not null, awake integer,
-    primary key (lane, session)
+    lane text not null, session integer not null, task text not null,
+    since_at integer not null, since_awake integer, seen_at integer not null, seen_awake integer,
+    weight real not null,
+    primary key (lane, session, task)
   ) strict`,
   `create table if not exists run (
     id integer primary key autoincrement, task text not null, peak real not null,
@@ -340,6 +343,15 @@ interface TimedRow extends Omit<Finished, "waited" | "ran"> {
 
 type StepRow = Omit<FinishedStep, "ran"> & { ran: number | null; ranAwake: number | null };
 
+/** A row of `refused_head` as the table gives it. */
+interface RefusalRow extends RefusalKey {
+  sinceAt: number;
+  sinceAwake: number | null;
+  seenAt: number;
+  seenAwake: number | null;
+  weight: number;
+}
+
 /** What the queue is called in what is said of it. */
 const NOUN = "the queue";
 
@@ -351,7 +363,8 @@ export interface QueueReads {
   containers(): ContainerRow[];
   stopping(): Set<number>;
   past(task: string): Past;
-  turn(lane: Lane, session: number): SessionTurn;
+  servedAt(lane: Lane, session: number): number | null;
+  refusals(): HeldRefusal[];
   finishedSince(since: number): Finished[];
   finishedSteps(since: number, most: number): Map<number, FinishedStep[]>;
 }
@@ -455,22 +468,32 @@ abstract class Reads implements QueueReads {
       .all();
   }
 
-  /** When this lane last served this session, and since when the head of its turn is refused. */
-  turn(lane: Lane, session: number): SessionTurn {
-    const served = this.db
+  /** When this lane last served this session, null if it never did. */
+  servedAt(lane: Lane, session: number): number | null {
+    const row = this.db
       .query<{ at: number }, [string, number]>(
         "select at from served where lane = ? and session = ?",
       )
       .get(lane, session);
+    return row?.at ?? null;
+  }
+
+  /** Every refusal that is written down, one that is forgotten included: the domain tells them apart. */
+  refusals(): HeldRefusal[] {
     // A queue that no writer of this version has upgraded has no refusal.
-    const refused = isMade(this.db, "refused_head")
-      ? this.db
-          .query<Stamp, [string, number]>(
-            "select at as wall, awake from refused_head where lane = ? and session = ?",
-          )
-          .get(lane, session)
-      : null;
-    return sessionTurn(served?.at ?? null, refused);
+    if (!isMade(this.db, "refused_head")) return [];
+    return this.db
+      .query<RefusalRow, []>(
+        `select lane, session, task, since_at as sinceAt, since_awake as sinceAwake,
+           seen_at as seenAt, seen_awake as seenAwake, weight
+         from refused_head`,
+      )
+      .all()
+      .map(({ sinceAt, sinceAwake, seenAt, seenAwake, ...row }) => ({
+        ...row,
+        since: { wall: sinceAt, awake: sinceAwake },
+        seen: { wall: seenAt, awake: seenAwake },
+      }));
   }
 
   /** The jobs that were asked to end and not yet forced: their place is held until the force. */
@@ -654,14 +677,20 @@ export class QueueStore extends Reads {
       .run(lane, session, at);
   }
 
-  /**
-   * Keeps since when the head of a turn is refused, in place of what was kept: the caller writes it only for a turn
-   * that has no refusal that stands.
-   */
-  headed(lane: Lane, session: number, at: Reading): void {
+  keepRefusal({ lane, session, task, since, seen, weight }: HeldRefusal): void {
     this.db
-      .query("insert or replace into refused_head (lane, session, at, awake) values (?, ?, ?, ?)")
-      .run(lane, session, at.wall, at.awake);
+      .query(
+        `insert or replace into refused_head
+           (lane, session, task, since_at, since_awake, seen_at, seen_awake, weight)
+         values (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(lane, session, task, since.wall, since.awake, seen.wall, seen.awake, weight);
+  }
+
+  endRefusal({ lane, session, task }: RefusalKey): void {
+    this.db
+      .query("delete from refused_head where lane = ? and session = ? and task = ?")
+      .run(lane, session, task);
   }
 
   /** The place of a job is also the one of its command, which may outlive its `menisk run`. */

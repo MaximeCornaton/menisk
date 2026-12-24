@@ -18,6 +18,7 @@ import {
   type Standing,
   serve,
 } from "../domain/queue.ts";
+import { refusalChanges } from "../domain/refusal.ts";
 import type { Content, ContentReader } from "./content-reader.ts";
 import { freePlaces, settle } from "./end-places.ts";
 import { queueState, weigh } from "./queue-state.ts";
@@ -273,20 +274,21 @@ function arrive(
   return askForTurn(store.add({ ...job, weight }), store, machine, describe);
 }
 
-function askForTurn(
+/** One poll of a waiting job: who starts is decided, and what the pass refuses is written down, in one act. */
+export function askForTurn(
   id: number,
   store: QueueStore,
   machine: Machine,
   describe: Waiting["describe"],
 ): Step {
   const now = clock.now();
-  const { waiting, running } = queueState(store, machine.capacity, now);
+  const { waiting, running, refusals } = queueState(store, machine.capacity, now);
   const { starting, standings, heads } = serve(waiting, running, machine);
-  // Before this job starts: no job passes a head whose patience has not begun.
-  for (const head of heads) {
-    if (head.refusedFor === null) store.headed(head.lane, head.session, now);
-  }
   const turn = starting.find((job) => job.id === id);
+  // Before this job starts, in the same act: no job passes a head whose patience is not written down.
+  const { kept, ended } = refusalChanges({ held: refusals, waiting, heads, started: turn, now });
+  for (const one of ended) store.endRefusal(one);
+  for (const one of kept) store.keepRefusal(one);
   if (turn) {
     store.start(id, turn.cost, now);
     if (isTurnOfSession(turn, waiting)) store.serve(turn.lane, turn.session, now.wall);

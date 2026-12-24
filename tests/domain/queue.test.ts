@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { Stamp } from "../../src/domain/awake.ts";
 import { type Capacity, capacityOf, type Hardware } from "../../src/domain/machine.ts";
 import {
   HEAD_PATIENCE,
@@ -11,9 +12,14 @@ import {
   type Pressure,
   placesIn,
   serve,
-  sessionTurn,
   type WaitingJob,
 } from "../../src/domain/queue.ts";
+import {
+  type HeldRefusal,
+  refusalChanges,
+  refusalId,
+  refusedFor,
+} from "../../src/domain/refusal.ts";
 import { MINUTE } from "../../src/domain/rule.ts";
 
 /** The one of no Mac: a limit written in the code instead of asked to the machine fails here. */
@@ -169,7 +175,7 @@ describe("serve", () => {
     expect(admitted([light(5)], [light(1), light(2), light(3), light(4)])).toEqual([]);
   });
 
-  test("a refused job is passed by what fits while its turn has patience, then closes its lane", () => {
+  test("a refused job is passed by what fits while it has patience, then closes its lane", () => {
     const waiting = (refusedFor: number) => [job(2, { cost: 17, refusedFor }), job(3, { cost: 2 })];
     expect(admitted(waiting(0), [job(1)])).toEqual([3]);
     expect(admitted(waiting(HEAD_PATIENCE), [job(1)])).toEqual([]);
@@ -285,25 +291,31 @@ describe("nobody waits for ever", () => {
 
   type Arrived = Omit<WaitingJob, "servedAt" | "refusedFor">;
 
-  /** The turns of the sessions, kept as the store keeps them: the last service and the first refusal. */
+  /**
+   * The last service of each session and the refusals, kept as the store keeps them and changed by the rules of
+   * the program. Each job that arrives is a command line of its own.
+   */
   function keptTurns(served: Map<string, number>) {
-    const refused = new Map<string, number>();
+    const held = new Map<string, HeldRefusal>();
     const keyOf = (one: Arrived) => `${one.lane} ${one.session}`;
-    const known = (one: Arrived, now: number): WaitingJob => {
-      const since = refused.get(keyOf(one));
-      const stamp = since === undefined ? null : { wall: since, awake: since };
-      const { servedAt, refusedSince } = sessionTurn(served.get(keyOf(one)) ?? null, stamp);
-      return { ...one, servedAt, refusedFor: refusedSince && now - refusedSince.wall };
+    const known = (one: Arrived, now: Stamp) => {
+      const asked = { ...one, task: `job ${one.id}` };
+      return {
+        ...asked,
+        servedAt: served.get(keyOf(one)) ?? null,
+        refusedFor: refusedFor(held.get(refusalId(asked)), now),
+      };
     };
-    /** One poll: the heads are recorded, then the last job that may start does. */
-    const poll = (waiting: Arrived[], running: Job[], machine: Machine, now: number) => {
+    /** One poll: the refusals are recorded, and the last job that may start does. */
+    const poll = (waiting: Arrived[], running: Job[], machine: Machine, at: number) => {
+      const now = { wall: at, awake: at };
       const seen = waiting.map((one) => known(one, now));
       const { starting, heads } = serve(seen, running, machine);
-      for (const head of heads) {
-        if (head.refusedFor === null) refused.set(keyOf(head), now);
-      }
       const next = starting.at(-1);
-      if (next && isTurnOfSession(next, seen)) served.set(keyOf(next), now);
+      const { kept, ended } = refusalChanges({ held, waiting: seen, heads, started: next, now });
+      for (const one of ended) held.delete(refusalId(one));
+      for (const one of kept) held.set(refusalId(one), one);
+      if (next && isTurnOfSession(next, seen)) served.set(keyOf(next), at);
       return next;
     };
     return { poll };

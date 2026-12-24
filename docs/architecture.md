@@ -42,12 +42,18 @@ A command goes through six steps. The rest of this section is the detail of each
   passed by those behind it that do, for `HEAD_PATIENCE` (ten minutes the machine is awake). Then the lane is
   closed behind it until it starts, so a large job is not overtaken for ever. A priority job that does not fit
   closes its lane at once.
-- That patience belongs to the turn, not to the job. `refused_head`, one row for each lane and session beside
-  `served`, says since when the job the lane refused first in the turn of that session is refused. It stands only
-  while later than the last start of the session in the lane (`sessionTurn`): a start ends it with no other write,
-  a start by an older menisk included, and a job cancelled and submitted again keeps what was spent. The poll that
-  finds a refusal records it before it starts its own job, so no job passes one that is not recorded. The bound:
-  for each refused job before a job, ten minutes, then at most one full time limit of what passed it.
+- That patience belongs to what is refused, not to the job. `refused_head` keeps one `Refusal`
+  (`domain/refusal.ts`) for each lane, session and command line: since when, when a job of it was last seen
+  waiting, and the heaviest weight that waited under it. Only the first refused job of a lane begins one. Any
+  waiting job of that command line keeps it, written at most once a minute, and at once when a heavier one waits.
+  It ends in two ways only: a job of the command line that weighs at least as much starts, or none has waited for
+  ten minutes the machine is awake (so the row an older menisk leaves when it starts the job is forgotten). A
+  lighter job of the command line, another job of the session and a priority job end nothing. The poll that finds
+  a refusal writes it before it starts its own job, so no job passes one that is not written.
+- The bound, for each refused job that is the first of its lane before a job: ten minutes, then the time what runs
+  takes to leave. The ten minutes are not given back while the same command line comes back within ten minutes.
+  The place in the order is not kept: a job cancelled more often than its lane takes to empty may never start, as
+  in v0.8.0, and neither may one whose command line changes each time.
 - What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
   and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as many
   threads as the square root of the cores, and there are as many at once as fill the cores about once, a job keeping

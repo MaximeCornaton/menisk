@@ -9,8 +9,8 @@ import {
   laneOf,
   type Pressure,
   serve,
-  sessionTurn,
 } from "../../src/domain/queue.ts";
+import { type HeldRefusal, refusalChanges, refusalId } from "../../src/domain/refusal.ts";
 import { MINUTE } from "../../src/domain/rule.ts";
 import { at } from "../support.ts";
 
@@ -92,9 +92,7 @@ function drains(seed: number): boolean {
   const weight = () => at(WEIGHTS, pick(WEIGHTS.length));
   const pasts = new Map<string, Past>();
   const served = new Map<string, number>();
-  const refused = new Map<string, number>();
-  // One round is a minute, on both clocks.
-  const stampOf = (at: number | undefined) => (at === undefined ? null : { wall: at, awake: at });
+  const held = new Map<string, HeldRefusal>();
   const past = (task: string) => pasts.get(task) ?? { own: [], alike: [] };
   const servedAt = (lane: string, session: number) => served.get(`${lane} ${session}`) ?? null;
   const pressure: Pressure = pick(4) === 0 ? "critical" : "normal";
@@ -138,25 +136,32 @@ function drains(seed: number): boolean {
     waiting: () => waiting.map(({ row }) => row),
     running: () => running,
     past,
-    turn: (lane, session) =>
-      sessionTurn(servedAt(lane, session), stampOf(refused.get(`${lane} ${session}`))),
+    servedAt,
+    refusals: () => [...held.values()],
   };
+  // One round is a minute, on both clocks.
   for (let round = 1; round < MOST_ROUNDS; round++) {
     running = running.filter((job) => job.ends > round);
     for (const waiter of [...waiting].sort(() => pick(3) - 1)) {
       const capacity = CAPACITIES[waiter.version];
       const now = round * MINUTE;
+      const stamp = { wall: now, awake: now };
       const state =
         waiter.version === "new"
-          ? queueState(reads, capacity, { wall: now, awake: now })
-          : oldState(reads.waiting(), reads.running(), past, servedAt, capacity);
+          ? queueState(reads, capacity, stamp)
+          : {
+              ...oldState(reads.waiting(), reads.running(), past, servedAt, capacity),
+              refusals: null,
+            };
       const { starting, heads } = serve(state.waiting, state.running, { capacity, pressure });
-      if (waiter.version === "new") {
-        for (const head of heads) {
-          if (head.refusedFor === null) refused.set(`${head.lane} ${head.session}`, now);
-        }
-      }
       const turn = starting.find((job) => job.id === waiter.row.id);
+      // A version of the past writes no refusal and ends none.
+      if (state.refusals) {
+        const changes = { held: state.refusals, waiting: state.waiting, heads, started: turn };
+        const { kept, ended } = refusalChanges({ ...changes, now: stamp });
+        for (const one of ended) held.delete(refusalId(one));
+        for (const one of kept) held.set(refusalId(one), one);
+      }
       if (!turn) continue;
       if (isTurnOfSession(turn, state.waiting)) served.set(`${turn.lane} ${turn.session}`, now);
       waiting = waiting.filter((one) => one !== waiter);
