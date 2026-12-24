@@ -12,7 +12,6 @@ import sys
 pid, master = pty.fork()
 if pid == 0:
     os.execvp(sys.argv[1], sys.argv[1:])
-os.write(1, f"{pid}\n".encode())
 # Asked to stop, it passes the request on: a command that is the only one to hear it would outlive the test.
 def pass_on(signum, frame):
     try:
@@ -22,6 +21,8 @@ def pass_on(signum, frame):
 
 
 signal.signal(signal.SIGTERM, pass_on)
+# Said once the request is heard: a test asks it to stop as soon as it has read this.
+os.write(1, f"{pid}\n".encode())
 typing = True
 status = None
 while status is None:
