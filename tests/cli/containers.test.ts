@@ -262,8 +262,9 @@ describe("a command in a container", () => {
   test("a job started inside it, when its run, its guard and its command are all killed, is still inside its place", async () => {
     // What is left of the job ignores its end, then starts a job of its own when told.
     const nested = `"$0" run -- /bin/sh -c "echo nested >> $LOG" >/dev/null 2>&1`;
-    const left = `(trap "" TERM HUP INT; while [ ! -e $LOG.go ]; do sleep 0.05; done; ${nested}) & wait`;
-    const script = `echo $$ >> $LOG; echo $PPID >> $LOG; ${left}`;
+    // It says it is there: a command killed before it has forked leaves nothing behind.
+    const left = `(trap "" TERM HUP INT; echo left >> $LOG; while [ ! -e $LOG.go ]; do sleep 0.05; done; ${nested}) & wait`;
+    const script = `echo $$ >> $LOG; ${left}`;
     const holder = run("--cost", "1000", "--", "/bin/sh", "-c", script, MAIN);
     await ready(2);
     await until(() => containers().length === 1);
