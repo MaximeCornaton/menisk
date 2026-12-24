@@ -661,7 +661,10 @@ export class QueueStore extends Reads {
       .run(lane, session, at);
   }
 
-  /** Keeps since when the head of a turn is refused: for the first refusal of the turn only. */
+  /**
+   * Keeps since when the head of a turn is refused, in place of what was kept: the caller writes it only for a turn
+   * that has no refusal that stands.
+   */
   headed(lane: Lane, session: number, at: Reading): void {
     this.db
       .query("insert or replace into refused_head (lane, session, at, awake) values (?, ?, ?, ?)")

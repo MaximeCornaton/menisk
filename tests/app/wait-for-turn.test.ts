@@ -361,9 +361,13 @@ describe("the patience of a head", () => {
     store.close();
   });
 
-  test("stays with the turn when the job is queued again", async () => {
+  test("stays with the turn when the job is cancelled and queued again", async () => {
     const store = held();
     inAct(store, () => store.headed("large", HEAD_SESSION, readingAgo(HEAD_PATIENCE)));
+    await ask(store, 11, HEAD_SESSION);
+    inAct(store, () => {
+      for (const { id } of store.waiting()) store.remove(id);
+    });
     const again = await ask(store, 11, HEAD_SESSION);
     expect(again.said).toMatchObject([{ station: { kind: "refused" } }]);
     expect(again.said).not.toMatchObject([{ station: { passable: expect.any(Number) } }]);

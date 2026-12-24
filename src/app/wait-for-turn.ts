@@ -5,7 +5,7 @@ import type { JobFacts, QueueStore, Remembered } from "../adapters/queue-store.t
 import { within } from "../adapters/within.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
-import { estimate, setAside } from "../domain/estimate.ts";
+import { setAside } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
 import {
   type Behind,
@@ -21,7 +21,7 @@ import {
 } from "../domain/queue.ts";
 import type { Content, ContentReader } from "./content-reader.ts";
 import { freePlaces, settle } from "./end-places.ts";
-import { queueState } from "./queue-state.ts";
+import { queueState, weigh } from "./queue-state.ts";
 import { rememberIn } from "./remember.ts";
 import { blocking } from "./while-busy.ts";
 
@@ -251,13 +251,10 @@ function arrive(
   describe: Waiting["describe"],
 ): Arrived {
   const job = { ...arrived, content: key };
-  // The one place a weight is decided: the runs are read once, when the job enters.
-  const weigh = () =>
-    estimate(store.past(job.task), { class: job.class, cost: job.defaultCost }, said).cost;
   const shared = fresh ? null : key;
   const now = clock.now();
   if (shared !== null && store.hasPassed(shared, now.wall)) {
-    const weight = weigh();
+    const weight = weigh(store, job, said);
     const waited = spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, now);
     const kept: Remembered = {
       task: job.task,
@@ -282,7 +279,7 @@ function arrive(
     const reason = `the same check is already in the queue for this content (pid ${same.pid}), waiting for its result`;
     return { outcome: "follows", reason };
   }
-  const weight = weigh();
+  const weight = weigh(store, job, said);
   const step = askForTurn(store.add({ ...job, weight }), store, machine, describe);
   return setAside(said, weight) ? { ...step, overruled: { said, measured: weight } } : step;
 }

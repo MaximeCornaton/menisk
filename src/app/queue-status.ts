@@ -173,8 +173,9 @@ export function seenView(
 }
 
 /**
- * The facts of the queue put in the order it serves them, with the reasons of the jobs that hold a lane. `used` says what a running job holds now: the one thing that is read from the system, so the rest is
- * pure and a test gives it the same state as a machine would.
+ * The facts of the queue put in the order it serves them, with the reasons of the jobs that hold a lane. `used` says
+ * what a running job holds now: the one thing that is read from the system, so the rest is pure and a test gives it
+ * the same state as a machine would.
  */
 export function viewOf(
   state: QueueState & { now: Reading },
