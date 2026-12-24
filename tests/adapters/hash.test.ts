@@ -7,6 +7,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -77,7 +78,7 @@ describe("the digest of a machine", () => {
   test("a key that cannot be read is a failure, not a missing key: nothing is made", () => {
     mkdirSync(path, { recursive: true });
     expect(() => digestAt(path)("abc")).toThrow(KeyError);
-    expect(() => digestAt(path)("abc")).toThrow(`cannot read its key ${path}`);
+    expect(() => digestAt(path)("abc")).toThrow(`${path} cannot be read (`);
     expect(readdirSync(path)).toEqual([]);
   });
 
@@ -156,8 +157,22 @@ describe("the digest of what only looks in the history", () => {
     const told: KeyError[] = [];
     expect(readingDigestAt(path, (error) => told.push(error))("abc")).toBe(NO_KEY);
     expect(told.map(({ message }) => message)).toEqual([
-      expect.stringContaining("cannot read its key"),
+      expect.stringContaining(`${path} cannot be read (EACCES)`),
     ]);
+  });
+});
+
+describe("a link where the key should be", () => {
+  test.each([
+    ["nowhere", () => join(home, "not-there"), "ENOENT"],
+    ["round", () => path, "ELOOP"],
+  ])("that leads %s is said, never taken for no key", (_, target, code) => {
+    mkdirSync(dirname(path), { recursive: true });
+    symlinkSync(target(), path);
+    expect(() => digestAt(path)("abc")).toThrow(`${path} cannot be read (${code})`);
+    const told: KeyError[] = [];
+    expect(readingDigestAt(path, (error) => told.push(error))("abc")).toBe(NO_KEY);
+    expect(told).toHaveLength(1);
   });
 });
 
@@ -167,7 +182,9 @@ describe("a key that cannot be made", () => {
   test("is what a queue that cannot be used is, said the same way", () => {
     chmodSync(home, 0o500);
     expect(() => digestAt(path)("abc")).toThrow(Unsupported);
-    expect(() => digestAt(path)("abc")).toThrow("the queue cannot be used (EACCES)");
+    expect(() => digestAt(path)("abc")).toThrow(
+      "the key that hides secrets cannot be used (EACCES)",
+    );
   });
 });
 

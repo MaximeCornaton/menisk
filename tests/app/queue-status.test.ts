@@ -166,7 +166,7 @@ test("a job that an older menisk wrote has no awake time: what it waited and ran
   const db = new Database(path);
   db.run("update job set queued_awake = null, started_awake = null");
   db.close();
-  const reader = openReading(path, simulatedProcess(), "busy");
+  const reader = openReading(path, simulatedProcess(), "none");
   const { running, waiting } = shownOf(reader);
   reader.close();
   rmSync(folder, { recursive: true });
@@ -184,7 +184,7 @@ test("a read connection, opened after its writer let go, shows the jobs that the
   queuedAndStarted(written);
   const viaWriter = shownOf(written);
   written.close();
-  const reader = openReading(path, simulatedProcess(), "busy");
+  const reader = openReading(path, simulatedProcess(), "none");
   const viaReader = shownOf(reader);
   reader.close();
   rmSync(folder, { recursive: true });

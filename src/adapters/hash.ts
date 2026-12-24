@@ -1,13 +1,15 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DIGEST_DIGITS, type Digest, NO_KEY } from "../domain/digest.ts";
-import { unusable } from "./connections.ts";
-import { isFileSystemError } from "./file-system-error.ts";
+import { unusable } from "./database.ts";
+import { cannotBeRead, isFileSystemError, nothingLiesAt } from "./file-system-error.ts";
 import { KeyError } from "./key-error.ts";
 import { makePrivateFolderOf, writePrivateOnce } from "./private-file.ts";
 
 /** Bytes of the key of a digest: one of another length is a damaged file, and a short key makes a digest guessable. */
 export const KEY_BYTES = 32;
+/** What the key is called when it cannot be made. */
+const KEY_NOUN = "the key that hides secrets";
 /** The length of each part is in the hash: moving text from one part to the next changes it. */
 export function hash(...parts: (string | Buffer)[]): string {
   const hasher = new Bun.CryptoHasher("sha256");
@@ -33,7 +35,7 @@ function digestBy(keyOf: () => Buffer | undefined): Digest {
  * Factory of the digest of `menisk run`: an HMAC-SHA-256 keyed by the file at `path`, so that a copy of a store alone
  * shows which values are equal and nothing that can be guessed from it. The first value asked for reads the key, or
  * makes it, once for every process that asks at the same time. A key that cannot be read is a `KeyError`, never a
- * missing key; one that cannot be made is `Unsupported`, as the queue of the same folder. `read` is how the file is
+ * missing key; one that cannot be made is `Unsupported`, as a queue that cannot be. `read` is how the file is
  * read, which a test replaces to make two processes meet.
  */
 export function digestAt(path: string, read: KeyReader = readKey): Digest {
@@ -73,7 +75,7 @@ function keyIn<Found extends Buffer | undefined>(
     // Anything the file system did not say is a bug, and keeps its stack.
     if (!isFileSystemError(error)) throw error;
     throw new KeyError(
-      `Menisk cannot read its key ${path} (${error.code}): let your user read and write it, or delete it so that a new key is made`,
+      `${cannotBeRead(path, error)}: it is the key of Menisk, let your user read and write it, or delete it so that a new key is made`,
     );
   }
   if (key !== undefined && key.length !== KEY_BYTES) {
@@ -88,7 +90,7 @@ function readKey(path: string): Buffer | undefined {
   try {
     return readFileSync(path);
   } catch (error) {
-    if (isFileSystemError(error) && error.code === "ENOENT") return undefined;
+    if (isFileSystemError(error) && nothingLiesAt(path)) return undefined;
     throw error;
   }
 }
@@ -100,7 +102,7 @@ function madeKey(path: string): Buffer {
     writePrivateOnce(path, randomBytes(KEY_BYTES));
   } catch (error) {
     if (!isFileSystemError(error)) throw error;
-    throw unusable(error.code, error);
+    throw unusable(KEY_NOUN, error);
   }
   return keyIn(path, (made) => readFileSync(made));
 }

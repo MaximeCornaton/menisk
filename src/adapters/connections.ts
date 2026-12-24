@@ -1,21 +1,32 @@
-import { Database } from "bun:sqlite";
 import { statSync } from "node:fs";
 import { type Attempt, LockBusy } from "../domain/acts.ts";
-import { codeOf, fileIdOf, isBusy, isDeleted, opening } from "./database.ts";
-import { NoAnswer, Unsupported } from "./no-answer.ts";
+import { codeOf, fileIdOf, isBusy, isDeleted, opening, unusable } from "./database.ts";
+import { Busy, FileGone, NoAnswer, Unsupported } from "./no-answer.ts";
+import { OpenDatabase } from "./open-database.ts";
 import { makePrivateFolderOf } from "./private-file.ts";
 
 /** The path SQLite gives to a database that lives in memory and is never a file. */
 const MEMORY = ":memory:";
 
 /**
- * What the work of an act holds of the database, and nothing more: statements, and the run of a script. It has no way
+ * What the work of an act holds of the database, and nothing more: statements, and the run of one. It has no way
  * to begin or end a transaction, to open or close anything, or to wait: those are the connection's, and the act's.
  */
-export type Handle = Pick<Database, "query" | "run">;
+export type Handle = Pick<OpenDatabase, "query" | "run">;
 
 /** One change that a database made by an older program lacks, applied where the schema is made. */
 export type Step = (db: Handle) => void;
+
+/**
+ * SQL statements, one in each string. A text of several is never run: `run` goes on after a statement that fails and
+ * says how the last one ended, so the failure of an earlier one is lost and the act commits.
+ */
+export type Statements = readonly string[];
+
+/** The one way several statements are run: one by one, so that the first that fails is thrown. */
+export function runEach(db: Pick<Handle, "run">, statements: Statements): void {
+  for (const statement of statements) db.run(statement);
+}
 
 /**
  * What a database holds: the statements that make it, then the steps that bring one made before them up to date. A
@@ -24,18 +35,18 @@ export type Step = (db: Handle) => void;
  * itself, at each write (the history of the queue).
  */
 export interface Schema {
-  create: string;
+  create: Statements;
   steps: readonly Step[];
 }
 
 function made(db: Handle, { create, steps }: Schema): void {
-  db.run(create);
+  runEach(db, create);
   for (const step of steps) step(db);
 }
 
 /** A queue with nothing in it, held in memory: what a connection reads where no file lies. */
-function emptyDatabase(schema: Schema): Database {
-  const db = new Database(MEMORY, { strict: true });
+function emptyDatabase(schema: Schema): OpenDatabase {
+  const db = new OpenDatabase(MEMORY, { create: true });
   made(db, schema);
   return db;
 }
@@ -45,9 +56,6 @@ function emptyDatabase(schema: Schema): Database {
  * act did not wait for anything, so it is a failure that stays what it is, never retried and never charged.
  */
 export class StrayBusy extends Error {}
-
-/** The file of the connection is gone or was replaced: the connection let it go, and the next act opens what lies there. */
-export class FileGone extends Error {}
 
 /** A second connection to a file that this process already holds one to. */
 export class AlreadyOpen extends Error {}
@@ -61,9 +69,17 @@ export class Nested extends Error {}
 /** A statement is made outside the act that is its only place. */
 export class NoAct extends Error {}
 
-/** Codes of a database or a folder that cannot be used, for good: another path would be another answer, this one will not change. */
-const UNUSABLE =
-  /^(SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH|IOERR|FULL)|EACCES|EROFS|EPERM)/;
+/** Codes of SQLite for a database that cannot be used, for good: another path would be another answer, this one will not change. */
+const UNUSABLE = /^SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH|IOERR|FULL)/;
+
+/** The folder of a database, made if there is none. Whatever refuses it, there is no database to be had there. */
+function makeFolder(path: string, noun: string): void {
+  try {
+    makePrivateFolderOf(path);
+  } catch (error) {
+    throw unusable(noun, error);
+  }
+}
 
 /** What was already told as a fact: told again, it is left as it is, so that each step of an act may tell what it meets. */
 const isTold = (error: unknown): boolean =>
@@ -72,38 +88,39 @@ const isTold = (error: unknown): boolean =>
   error instanceof FileGone ||
   error instanceof Unsupported;
 
-/** The queue, or what stands with it in the folder of Menisk, cannot be used: the one maker of that answer. */
-export const unusable = (code: string, cause: unknown): Unsupported =>
-  new Unsupported(`the queue cannot be used (${code})`, { cause });
-
 /** Where in an act an error was met: while taking the lock (the only wait there is), or in any other step. */
 export type Phase = "acquire" | "other";
 
 /**
- * What an error of the database or of the file system says, as a fact the program decides on: a lock held for too long
+ * What an error of the database says, as a fact the program decides on: a lock held for too long
  * is `LockBusy` (met while acquiring it, the one busy that is waited for again), a busy met in any other phase is
  * `StrayBusy`, a file that is gone is `FileGone`, a database or folder that cannot be used is `Unsupported`. The one
- * place that reads a code of SQLite, and the one rule of which busy is retried; what is already told, or has no code,
- * is left as it is.
+ * place that reads a code of SQLite, and the one rule of which busy is retried; what is already told, or is no error
+ * of SQLite, is left as it is. What the system refuses is told where the connection asks it: the folder, the access.
  */
-export function failureOf(error: unknown, phase: Phase): unknown {
+export function failureOf(error: unknown, phase: Phase, noun: string): unknown {
   if (isTold(error)) return error;
   if (isBusy(error)) {
     return phase === "acquire"
       ? new LockBusy("the lock is held by another process", { cause: error })
-      : new StrayBusy("the queue said busy where no lock was taken", { cause: error });
+      : new StrayBusy(`${noun} said busy where no lock was taken`, { cause: error });
   }
   if (isDeleted(error)) return new FileGone("the file is gone", { cause: error });
-  if (UNUSABLE.test(codeOf(error))) return unusable(codeOf(error), error);
-  return error;
+  return UNUSABLE.test(codeOf(error)) ? unusable(noun, error) : error;
 }
 
 /** How a connection is used: `write` runs every act exclusively and makes the schema, `read` takes shared locks and makes nothing. */
 export type Mode = "read" | "write";
 
+/** Whether a busy database is said as the fact alone, or with the advice to ask again: who is told decides. */
+export type BusyAdvice = "none" | "try again";
+
 /** What a connection is for. */
 export interface Place {
+  /** What the database is called in every sentence about it: "the queue". */
+  noun: string;
   mode: Mode;
+  busy: BusyAdvice;
   schema: Schema;
   /** The file and its folder are made when there are none: only the one command that makes the queue says it. */
   create: boolean;
@@ -137,7 +154,7 @@ export class Connection {
   readonly #place: Place;
   readonly #claims: Claims;
   readonly #lookFor: typeof fileIdOf;
-  #db: Database | undefined;
+  #db: OpenDatabase | undefined;
   /** The id of the file that `#db` is open on, undefined for the empty queue in memory. */
   #file: string | undefined;
   #made = false;
@@ -196,19 +213,40 @@ export class Connection {
     });
   }
 
+  /**
+   * Runs `step` and words for the person, from the noun of the place, what it got no answer for: a lock it was refused
+   * is `Busy`, a file that is gone `NoAnswer`. Any other error stays what it is.
+   */
+  said<T>(step: () => T): T {
+    const { noun, busy } = this.#place;
+    try {
+      return step();
+    } catch (error) {
+      if (error instanceof LockBusy) {
+        const advice = busy === "try again" ? ", try again in a moment" : "";
+        throw new Busy(`${noun} is busy${advice}`, { cause: error });
+      }
+      if (error instanceof FileGone) throw new NoAnswer(`${noun} was deleted`, { cause: error });
+      throw error;
+    }
+  }
+
   /** Lets the file go, for good. Closing twice is closing once. */
   close(): void {
     this.#release();
     this.#closed = true;
   }
 
-  /** What the connection met, said as `failureOf` says it; a file that is gone is let go first. */
+  /**
+   * What the connection met, said as `failureOf` says it. A file that is gone, or that cannot be used, is let go first:
+   * SQLite opens read only what it cannot write, and such a connection would stay so after the file became writable.
+   */
   #told<T>(step: () => T): T {
     try {
       return step();
     } catch (error) {
-      const told = failureOf(error, "other");
-      if (told instanceof FileGone) this.#release();
+      const told = failureOf(error, "other", this.#place.noun);
+      if (told instanceof FileGone || told instanceof Unsupported) this.#release();
       throw told;
     }
   }
@@ -217,7 +255,7 @@ export class Connection {
    * The open database, connected if it is not: a file replaced since is what a reader reads now, and a writer is told
    * that its own is gone (its work was lost with it).
    */
-  #ready(): Database {
+  #ready(): OpenDatabase {
     if (this.#closed) throw new Closed("the connection was closed");
     if (this.#db !== undefined && this.#lookFor(this.#path) !== this.#file) {
       const lost = this.#place.mode === "write" && this.#file !== undefined;
@@ -229,13 +267,13 @@ export class Connection {
   }
 
   /** Makes the folder (when it is to make the queue), finds the file by the one rule of an open, and tells an empty one. */
-  #connect(): Database {
-    const { create } = this.#place;
+  #connect(): OpenDatabase {
+    const { create, noun } = this.#place;
     if (this.#path === MEMORY) return this.#empty();
-    if (create) makePrivateFolderOf(this.#path);
+    if (create) makeFolder(this.#path, noun);
     const found = create
       ? this.#open(undefined)
-      : opening(this.#path, this.#lookFor, (seen) => this.#open(seen));
+      : opening(this.#path, this.#lookFor, (seen) => this.#open(seen), noun);
     return found ?? this.#empty();
   }
 
@@ -244,14 +282,14 @@ export class Connection {
    * `opening` saw was replaced under the open, and `opening` opens again. A file with nothing in it yet reads as the
    * empty queue.
    */
-  #open(seen: string | undefined): Database | undefined {
-    const { mode, create } = this.#place;
+  #open(seen: string | undefined): OpenDatabase | undefined {
+    const { mode, create, noun } = this.#place;
     if (mode === "read" && isEmptyFile(this.#path)) return undefined;
-    const db = new Database(this.#path, { readwrite: true, create, strict: true });
+    const db = new OpenDatabase(this.#path, { create });
     try {
       const file = this.#lookFor(this.#path);
       if (file === undefined || (seen !== undefined && file !== seen))
-        throw new NoAnswer("the queue moved while it was opened");
+        throw new NoAnswer(`${noun} moved while it was opened`);
       this.#claims.claim(file);
       this.#file = file;
     } catch (error) {
@@ -262,24 +300,24 @@ export class Connection {
     return db;
   }
 
-  #empty(): Database {
+  #empty(): OpenDatabase {
     this.#file = undefined;
     this.#made = true;
     return emptyDatabase(this.#place.schema);
   }
 
   /** The timed acquisition, the one place a busy is a wait: what it meets is told as `failureOf` tells it in that phase. */
-  #acquire(db: Database, wait: number): void {
+  #acquire(db: OpenDatabase, wait: number): void {
     try {
       this.#begin(db, wait);
     } catch (error) {
-      throw failureOf(error, "acquire");
+      throw failureOf(error, "acquire", this.#place.noun);
     }
   }
 
   /** The wait is set for this attempt, and what is begun is ended if its first lock fails. */
-  #begin(db: Database, wait: number): void {
-    db.run(`pragma busy_timeout = ${Math.trunc(wait)}`);
+  #begin(db: OpenDatabase, wait: number): void {
+    db.waitUpTo(wait);
     if (this.#place.mode === "write") {
       db.run("begin exclusive");
       return;
@@ -294,16 +332,17 @@ export class Connection {
   }
 
   #release(): void {
-    this.#db?.close();
+    const db = this.#db;
     if (this.#file !== undefined) this.#claims.free(this.#file);
     this.#db = undefined;
     this.#file = undefined;
     this.#made = false;
+    db?.close();
   }
 }
 
 /** Ends the transaction that failed, when SQLite has not: what is thrown is the failure, not this. */
-function rollBack(db: Database): void {
+function rollBack(db: OpenDatabase): void {
   try {
     if (db.inTransaction) db.run("rollback");
   } catch {

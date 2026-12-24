@@ -53,9 +53,11 @@ const only = (lines: HistogramLine[]) =>
 
 /** A database of one table, made where it lies. */
 const PLACE: Place = {
+  noun: "the queue",
   mode: "write",
+  busy: "none",
   create: true,
-  schema: { create: "create table if not exists one (id integer)", steps: [] },
+  schema: { create: ["create table if not exists one (id integer)"], steps: [] },
 };
 
 describe("what an act counts", () => {

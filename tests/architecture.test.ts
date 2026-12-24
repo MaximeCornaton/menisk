@@ -273,7 +273,14 @@ describe("architecture", () => {
     );
     expect(
       files.filter(({ source }) => source.includes("busy_timeout")).map(({ name }) => name),
-    ).toEqual(["adapters/connections.ts"]);
+    ).toEqual(["adapters/open-database.ts"]);
+    // The door says the pragma, on the word of the connection alone.
+    expect(
+      files
+        .filter(({ source }) => /\bwaitUpTo\(/.test(source))
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual(["adapters/connections.ts", "adapters/open-database.ts"]);
   });
 
   // A hook loads the clock for the limits it shares and never reads it: the read of the awake clock is made by the
@@ -561,20 +568,21 @@ describe("architecture", () => {
       const own = new Set([
         "adapters/queue-store.ts",
         "adapters/connections.ts",
+        "adapters/open-database.ts",
         "cli/past-runs.ts",
       ]);
       const opening = files
         .filter(({ name }) => reached(entry).has(name) && !own.has(name))
         .filter(
           ({ name, source }) =>
-            /\bQueueStore\b|\bnew Database\(/.test(source) || loads(name, "bun:sqlite"),
+            /\bQueueStore\b|\bnew (Open)?Database\(/.test(source) || loads(name, "bun:sqlite"),
         )
         .map(({ name }) => name);
       expect(opening).toEqual([]);
       const taken = importsOf("cli/past-runs.ts").filter(
         ({ path }) => path === "adapters/queue-store.ts",
       );
-      expect(taken.map(({ clause }) => clause)).toEqual(["{ BUSY_LATER, openReading }"]);
+      expect(taken.map(({ clause }) => clause)).toEqual(["{ openReading }"]);
       expect(sourceOf("cli/past-runs.ts")).toMatch(/\breadRuns\(/);
       expect(reached(entry).has("cli/past-runs.ts")).toBe(true);
     },
@@ -753,22 +761,18 @@ describe("architecture", () => {
   });
 
   // A file of the queue has one connection per process, owned by `Connections`: nothing else opens a database, so
-  // a second connection to a file cannot be made on the side, and no function takes a `Database` to use it. The
-  // check is a regular expression, and says what it misses: a `Database` inside a generic (`Promise<Database>`) or an
-  // inferred type; the import of `bun:sqlite` it does see, and that is the way in.
-  test("a database is opened, and its library is loaded, only in adapters/connections.ts", () => {
+  // a second connection to a file cannot be made on the side. And a statement has one door, `OpenDatabase`, which
+  // refuses a script and finalizes what it prepared: a file that cannot load `bun:sqlite` has no `Database`, so no
+  // `query`, `prepare` or `run` of Bun's. The check is a regular expression, and says what it misses: it reads the
+  // imports of the source, not what a file is handed.
+  test("Bun's database is held by the door to its statements, which only the connections open", () => {
     const names = (pattern: RegExp) =>
       files.filter(({ source }) => pattern.test(source)).map(({ name }) => name);
-    expect(names(/\bnew Database\(/)).toEqual(["adapters/connections.ts"]);
     expect(files.map(({ name }) => name).filter((name) => loads(name, "bun:sqlite"))).toEqual([
-      "adapters/connections.ts",
+      "adapters/open-database.ts",
     ]);
-    expect(
-      files
-        .filter(({ name }) => name !== "adapters/connections.ts")
-        .filter(({ source }) => /:\s*Database\b/.test(source))
-        .map(({ name }) => name),
-    ).toEqual([]);
+    expect(names(/\bnew Database\(/)).toEqual(["adapters/open-database.ts"]);
+    expect(names(/\bnew OpenDatabase\(/)).toEqual(["adapters/connections.ts"]);
   });
 
   // Only a connection reads what SQLite says of a failure: the stores and everything above ask what happened in the
@@ -933,12 +937,8 @@ describe("the record of waits", () => {
   });
 
   // What an act counts is what its attempts saw of the lock: no executor and no caller reads it off an error.
-  test("a refused lock is known by the act alone, and worded by its connection and one helper of the stores", () => {
-    expect(holding(/instanceof LockBusy\b/)).toEqual([
-      "adapters/connections.ts",
-      "adapters/no-answer.ts",
-      "domain/acts.ts",
-    ]);
+  test("a refused lock is known by the act alone, and worded by its connection", () => {
+    expect(holding(/instanceof LockBusy\b/)).toEqual(["adapters/connections.ts", "domain/acts.ts"]);
     expect(holding(/instanceof\b/).filter((name) => name === "app/while-busy.ts")).toEqual([]);
   });
 

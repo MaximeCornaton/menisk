@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { clock } from "../adapters/clock.ts";
-import { BUSY_NOW, openReading } from "../adapters/queue-store.ts";
+import { openReading } from "../adapters/queue-store.ts";
 import { historyReport } from "../app/history-report.ts";
 import { blocking } from "../app/while-busy.ts";
 import { DAY } from "../domain/day.ts";
@@ -28,7 +28,7 @@ export async function history(args: string[]): Promise<Report> {
   });
   const days = positive("--days", values.days);
   if (days > KEPT_DAYS) throw new UsageError(`--days takes at most ${KEPT_DAYS}, what is kept`);
-  const reading = openReading(meniskFile("queue.db"), processConnections, BUSY_NOW);
+  const reading = openReading(meniskFile("queue.db"), processConnections, "none");
   try {
     const acts = await processActs("history");
     const report = acts.run("history", (act) =>

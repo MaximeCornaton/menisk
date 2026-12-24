@@ -1,5 +1,15 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { chmodSync, closeSync, mkdirSync, openSync, writeFileSync, writeSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { join } from "node:path";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -24,7 +34,8 @@ beforeEach(() => {
   folder = join(machine.home, ".menisk");
 });
 afterEach(async () => {
-  chmodSync(folder, 0o700);
+  // A link to a disk that is not there has no mode to give back.
+  if (existsSync(folder)) chmodSync(folder, 0o700);
   await machine.stop();
 });
 
@@ -103,7 +114,7 @@ describe.each([
     );
     expect([output, code]).toEqual(["ran\n", 3]);
     expect(errors).toMatch(
-      /^menisk: the queue cannot be used \(\w+\), so the command runs beside the queue\n$/,
+      /^menisk: the key that hides secrets cannot be used \(\w+\), so the command runs beside the queue\n$/,
     );
   });
 
@@ -160,4 +171,86 @@ describe("a read-only folder with no queue yet (the sandbox of an agent on a mac
     expect(errors).toMatch(/the queue cannot be used/);
     expect(code).not.toBe(0);
   });
+});
+
+test("a queue folder that is a link to a disk that is not there: the command runs beside the queue", async () => {
+  rmSync(folder, { recursive: true });
+  symlinkSync(join(machine.home, "unplugged", "menisk"), folder);
+  const { output, errors, code } = await machine.result(
+    machine.menisk("run", "--", "/bin/sh", "-c", "echo ran; exit 3"),
+  );
+  expect([output, code]).toEqual(["ran\n", 3]);
+  expect(errors).toMatch(
+    /^menisk: the queue cannot be used \(\w+\), so the command runs beside the queue\n$/,
+  );
+});
+
+/** What stands where `~/.menisk` should be, so that nothing can lie in it: no rules file, and no queue can be made. */
+const NO_FOLDER: Record<string, (folder: string) => void> = {
+  "a plain file": (folder) => writeFileSync(folder, ""),
+  "a link that goes round": (folder) => symlinkSync(folder, folder),
+  "a link through a file": (folder) => {
+    writeFileSync(`${folder}-file`, "");
+    symlinkSync(join(`${folder}-file`, "menisk"), folder);
+  },
+};
+
+describe.each(Object.entries(NO_FOLDER))("the queue folder is %s", (_, spoil) => {
+  beforeEach(() => {
+    rmSync(folder, { recursive: true });
+    spoil(folder);
+  });
+
+  test("the command runs beside the queue, with one line, and its own code", async () => {
+    const { output, errors, code } = await machine.result(
+      machine.menisk("run", "--", "/bin/sh", "-c", "echo ran; exit 3"),
+    );
+    expect([output, code]).toEqual(["ran\n", 3]);
+    expect(errors).toMatch(
+      /^menisk: the queue cannot be used \(\w+\), so the command runs beside the queue\n$/,
+    );
+  });
+
+  test.each([["status"], ["history"]])(
+    "%s answers in one line at most, never a stack",
+    async (command) => {
+      const { errors } = await machine.result(machine.menisk(command));
+      expect(errors).toMatch(/^(menisk: the queue cannot be used \(\w+\)\n)?$/);
+    },
+  );
+});
+
+test("a queue folder that nobody may look into: its rules are said to be unreadable, in one line", async () => {
+  if (process.getuid?.() === 0) return;
+  chmodSync(folder, 0o000);
+  const { errors, code } = await machine.result(machine.menisk("run", "--", "/bin/echo", "ran"));
+  expect(errors).toBe(`menisk: ${join(folder, "rules.json")} cannot be read (EACCES)\n`);
+  expect(code).not.toBe(0);
+  for (const command of ["status", "history"]) {
+    const read = await machine.result(machine.menisk(command));
+    expect(read.errors).toMatch(/^menisk: the queue cannot be used \(EACCES\)\n$/);
+  }
+});
+
+test("a statement left alive beside the door does not take the place of how a command ended", async () => {
+  const preload = join(machine.home, "alive.ts");
+  const helper = JSON.stringify(join(import.meta.dir, "..", "adapters", "alive-statements.ts"));
+  writeFileSync(
+    preload,
+    `import { leaveStatementsAlive } from ${helper};\nleaveStatementsAlive();\n`,
+  );
+  const ended = await machine.result(
+    machine.start([
+      process.execPath,
+      "--preload",
+      preload,
+      MAIN,
+      "run",
+      "--",
+      "/bin/sh",
+      "-c",
+      "exit 3",
+    ]),
+  );
+  expect(ended).toEqual({ output: "", errors: "", code: 3 });
 });
