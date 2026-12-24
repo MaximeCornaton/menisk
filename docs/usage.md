@@ -101,11 +101,18 @@ The exit code of `menisk run` is the one of its command. When Menisk ends the co
 | Code | Why                                                                                                                                                                                                                                                       |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0    | It passed, or a pass on the same files answered it.                                                                                                                                                                                                       |
-| 1    | Nobody saw it end, it was not started because the queue stayed busy (it was stopped), or Menisk crashed.                                                                                                                                                  |
+| 1    | Nobody saw it end, it was not started because the queue stayed busy (it was stopped) or because its folder is gone or cannot be entered, or Menisk crashed.                                                                                               |
 | 2    | Refused by a rule of yours or a general one, an error in its arguments or in `rules.json`, or a machine or a database that did not answer.                                                                                                                |
 | 124  | Its time limit passed.                                                                                                                                                                                                                                    |
+| 126  | Its program is there and cannot be run.                                                                                                                                                                                                                   |
+| 127  | Its program is not there.                                                                                                                                                                                                                                 |
 | 137  | It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr. A run beside the queue is not guarded either, and its line on stderr says it runs beside the queue. |
 | 143  | Menisk was asked to stop (a signal to `menisk run`).                                                                                                                                                                                                      |
+
+A command that cannot be started is said in one line, on stderr, that names the folder or the program, and its place is
+given back. Where the system has `nice`, a program that is not there or cannot be run is said by `nice`, with the same
+codes. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as Menisk: its runtime
+says so, with 1.
 
 ### See what runs
 

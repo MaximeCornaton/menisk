@@ -75,6 +75,8 @@ export async function supervise(
       await command.stop(grace, say);
       await within(lastWait, command.exited, at);
     }
+    const why = command.said?.();
+    if (why) say(why);
     return { ...end, peak: watch.peak, strain: watch.strain() };
   } finally {
     clearInterval(sampling);

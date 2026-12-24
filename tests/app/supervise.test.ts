@@ -19,11 +19,10 @@ test.each([
   const script = `
     const { launch } = await import(${JSON.stringify(join(SRC, "adapters", "processes.ts"))});
     const { supervise } = await import(${JSON.stringify(join(SRC, "app", "supervise.ts"))});
-    const { PassedThrough } = await import(${JSON.stringify(join(SRC, "domain", "exits.ts"))});
-    const child = launch(["/bin/sleep", "20"], process.env);
+    const { running, pid } = launch(["/bin/sleep", "20"], process.env, process.cwd());
     // Nothing can be told to survive KILL: a command that cannot be stopped leaves it alive.
     const command = {
-      exited: child.exited.then(PassedThrough.exited),
+      exited: running.exited,
       measure: () => 0,
       forward() {},
       stop: async () => {},
@@ -31,7 +30,7 @@ test.each([
     };
     const stopped = ${stops} ? Promise.resolve("SIGTERM") : new Promise(() => {});
     const result = await supervise(command, { limit: ${limit}, stopped, patience: { grace: 0, lastWait: 100 } });
-    console.log(JSON.stringify([child.pid, result.end]));`;
+    console.log(JSON.stringify([pid, result.end]));`;
   const wrapper = Bun.spawn([process.execPath, "-e", script], {
     stdin: "ignore",
     stdout: "pipe",

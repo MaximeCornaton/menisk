@@ -15,12 +15,19 @@ export function succeeded(status: number): boolean {
  */
 export const EXIT_CODES = Object.freeze({
   passed: SUCCESS_STATUS,
-  /** The catch-all of a shell: nobody saw the command end, it was not started (the queue stayed busy), or Menisk crashed on a bug. */
+  /**
+   * The catch-all of a shell: nobody saw the command end, it was not started (the queue stayed busy, or its folder is
+   * gone or cannot be entered), or Menisk crashed on a bug.
+   */
   catchAll: 1,
   /** A message for the person: refused by a rule, an error in the arguments or in rules.json, or a machine or a database that did not answer. */
   forThePerson: 2,
   /** The code of `timeout`, for a time limit that passed. */
   tooLong: 124,
+  /** What a shell says of a program that is there and cannot be run. */
+  notExecutable: 126,
+  /** What a shell says of a program that is not there. */
+  notFound: 127,
   /** What a shell says of a command killed, which is what the system does to one that is out of memory. */
   runaway: exitCodeOf("SIGKILL"),
   stopped: exitCodeOf("SIGTERM"),
@@ -38,8 +45,10 @@ export const GUARD_EXIT_CODES = Object.freeze({
   noGuard: 2,
   /** The wrapper speaks another protocol. */
   otherProtocol: 2,
-  /** What a shell says of a command it cannot start. */
-  notFound: 127,
+  /** A command that could not be started: see `StartFailure`. */
+  catchAll: EXIT_CODES.catchAll,
+  notExecutable: EXIT_CODES.notExecutable,
+  notFound: EXIT_CODES.notFound,
   /** The wrapper died: the session was ended with the signal that stops. */
   wrapperGone: exitCodeOf("SIGTERM"),
 } as const);

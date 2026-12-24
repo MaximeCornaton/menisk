@@ -260,13 +260,15 @@ export const usage: Doc = {
             { term: "`0`", text: "It passed, or a pass on the same files answered it." },
             {
               term: "`1`",
-              text: "Nobody saw it end, it was not started because the queue stayed busy (it was stopped), or Menisk crashed.",
+              text: "Nobody saw it end, it was not started because the queue stayed busy (it was stopped) or because its folder is gone or cannot be entered, or Menisk crashed.",
             },
             {
               term: "`2`",
               text: "Refused by a rule of yours or a general one, an error in its arguments or in `rules.json`, or a machine or a database that did not answer.",
             },
             { term: "`124`", text: "Its time limit passed." },
+            { term: "`126`", text: "Its program is there and cannot be run." },
+            { term: "`127`", text: "Its program is not there." },
             {
               term: "`137`",
               text: "It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr. A run beside the queue is not guarded either, and its line on stderr says it runs beside the queue.",

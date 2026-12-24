@@ -2,12 +2,12 @@ import { clock } from "../adapters/clock.ts";
 import { readCeiling, readPressure } from "../adapters/machine.ts";
 import { Busy, Unsupported } from "../adapters/no-answer.ts";
 import {
+  canEnter,
   enterContainers,
   hasTerminal,
   identityOf,
   keepAwake,
   launch,
-  runningTree,
   startInContainer,
   thisProcess,
 } from "../adapters/processes.ts";
@@ -109,10 +109,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
     if (!(error instanceof Unsupported)) throw error;
     // No queue is possible here: in doubt, the work goes on.
     say(`${error.message}, so the command runs beside the queue`);
-    const result = await supervise(runningTree(launch(command, env)), {
-      limit: job.timeout,
-      stopped,
-    });
+    const { running } = launch(command, env, request.folder);
+    const result = await supervise(running, { limit: job.timeout, stopped, say });
     return exitOf(result, queue, job.timeout, line);
   }
   if (turn.outcome === "stopped") return "stopped";
@@ -133,7 +131,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
     turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
   // The ceiling is read here, when the watch is made, before the command starts.
   const watch = memoryWatch({ ceiling: readCeiling, pressure: readPressure });
-  const result = await follow(argv, environment, placed, queue, {
+  const start = { argv, env: environment, folder: request.folder };
+  const result = await follow(start, placed, queue, {
     limit: job.timeout,
     stopped,
     say,
@@ -183,6 +182,13 @@ export async function endRun(
   });
 }
 
+/** What a command is started with. */
+interface Start {
+  argv: string[];
+  env: Environment;
+  folder: string;
+}
+
 /** A job that has its own place: the one inside another is not placed, and holds nothing. */
 interface Placed {
   id: number;
@@ -197,20 +203,16 @@ interface Placed {
  * command beside the queue (no queue is possible) keeps only its peak, by design.
  */
 async function follow(
-  argv: string[],
-  env: Environment,
+  start: Start,
   placed: Placed | undefined,
   queue: Queue,
   supervision: Supervision & { watch: MemoryWatch },
 ): Promise<Supervised | undefined> {
   if (!supervision.watch.guarded)
     queue.say("the memory at which the machine kills could not be read: this run is not guarded");
-  const running = await begin(argv, env, placed, queue);
+  const running = await begin(start, placed, queue);
   if (running === undefined) return undefined;
-  const result = await supervise(running, supervision);
-  const told = running.said?.();
-  if (told) queue.say(told);
-  return result;
+  return supervise(running, supervision);
 }
 
 /**
@@ -220,13 +222,12 @@ async function follow(
  * a job inside another stays a member of its parent's container.
  */
 async function begin(
-  argv: string[],
-  env: Environment,
+  start: Start,
   placed: Placed | undefined,
   queue: Queue,
 ): Promise<Running | undefined> {
   const { store, say, acts } = queue;
-  const started = placed && !hasTerminal() ? await inContainer(argv, env, say) : undefined;
+  const started = placed && !hasTerminal() ? await inContainer(start, say) : undefined;
   if (started && placed) {
     if (!(await hold(queue, placed, started))) {
       started.abort();
@@ -236,10 +237,10 @@ async function begin(
     started.release();
     return started;
   }
-  const child = launch(argv, env);
+  const { running, pid } = launch(start.argv, start.env, start.folder);
   // Before anything else: killed in between, this process would leave a command without a place.
   await record(say, async () => {
-    const identity = identityOf(child.pid);
+    const identity = pid === undefined ? undefined : identityOf(pid);
     if (placed && identity) {
       await acts.run("track", (act) =>
         whileBusy(act, (attempt) =>
@@ -248,19 +249,20 @@ async function begin(
       );
     }
   });
-  return runningTree(child);
+  return running;
 }
 
 async function inContainer(
-  argv: string[],
-  env: Environment,
+  { argv, env, folder }: Start,
   say: Queue["say"],
 ): Promise<Contained | undefined> {
   try {
     return await startInContainer(argv, env);
   } catch (error) {
     if (!(error instanceof NoContainer)) throw error;
-    say(`no container (${error.message}), so the command runs as it did before them`);
+    // A folder that cannot be entered is the command's own reason: the start that follows says it, and no more.
+    if (canEnter(folder))
+      say(`no container (${error.message}), so the command runs as it did before them`);
     return undefined;
   }
 }

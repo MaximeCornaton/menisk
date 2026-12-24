@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
@@ -133,7 +133,24 @@ describe("a container", () => {
     started.push(one);
     one.release();
     expect((await one.exited)?.status).toBe(127);
-    expect(one.said?.()).toMatch(/\S/);
+    expect(one.said?.()).toBe("the command was not started: /nonexistent/program is not found");
+  });
+
+  test("tells the wrapper when its folder went away before it was asked to start", async () => {
+    const lost = realpathSync(mkdtempSync(join(tmpdir(), "menisk-lost-")));
+    const here = process.cwd();
+    let one: Contained;
+    try {
+      process.chdir(lost);
+      one = await containers.start(["true"], process.env);
+    } finally {
+      process.chdir(here);
+    }
+    started.push(one);
+    rmdirSync(lost);
+    one.release();
+    expect((await one.exited)?.status).toBe(1);
+    expect(one.said?.()).toBe(`the command was not started: the folder ${lost} is gone`);
   });
 
   test("is not recognised from the number of a session that has ended", async () => {

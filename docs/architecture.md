@@ -476,6 +476,11 @@ of `System`).
   other errors of the store take the path beside the queue as before. A guard that does not start, does not
   answer in 10 s or speaks another protocol gives no container, said once on one line, and the command runs
   as it did before containers.
+- A command has one start, `startProgram` (`adapters/start-program.ts`), called by the guard and by `launch`, always in
+  the folder of the job. A start the system refuses is never thrown: `domain/start-failure.ts` is the one home of why, of
+  the line that says it and of its code (the folder first, 1; no such program, 127; anything else, 126). The wrapper
+  sees a command that ended at once, so its place is given back and its history written as for any other. A guard that
+  cannot be spawned in a folder that cannot be entered is not said: the start that follows says the folder.
 - The terminal path is unchanged: a wrapper with a controlling terminal (opening `/dev/tty` works) keeps
   the way of v0.2.0, where the terminal itself gives Ctrl-C, Ctrl-Z and the input to the command. A nested job
   (decided on the turn outcome "inside") never makes a container.
