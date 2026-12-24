@@ -22,6 +22,8 @@ setDefaultTimeout(60_000);
 
 const PERMISSIONS = 0o777;
 const CREATORS = 16;
+/** Meetings of the creators in one test: enough to see a reading that loses the race of a key being made. */
+const ROUNDS = 200;
 /** Time for every creator to start before they cross the line together. */
 const HEAD_START = 2_000;
 
@@ -100,27 +102,38 @@ describe("the digest of a machine", () => {
     expect(readdirSync(dirname(path))).toEqual(["digest.key"]);
   });
 
-  test("processes that start together on a fresh folder all read one key", async () => {
+  test("processes that start together on fresh folders all read one key in each", async () => {
     const start = Date.now() + HEAD_START;
     const creators = Array.from({ length: CREATORS }, () =>
-      Bun.spawn(["bun", join(import.meta.dir, "digest-of.ts"), path, "value", String(start)], {
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
+      Bun.spawn(
+        [
+          "bun",
+          join(import.meta.dir, "digest-of.ts"),
+          home,
+          "value",
+          String(start),
+          String(ROUNDS),
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      ),
     );
     const results = await Promise.all(
       creators.map(async (child) => ({
-        digest: (await new Response(child.stdout).text()).trim(),
+        digests: (await new Response(child.stdout).text()).trim().split("\n"),
         errors: await new Response(child.stderr).text(),
         code: await child.exited,
       })),
     );
     expect(results.map(({ errors, code }) => [errors, code])).toEqual(results.map(() => ["", 0]));
-    expect(new Set(results.map(({ digest }) => digest))).toEqual(
-      new Set([digestAt(path)("value")]),
+    const keys = Array.from({ length: ROUNDS }, (_, round) =>
+      join(home, String(round), "digest.key"),
     );
-    expect(readdirSync(dirname(path))).toEqual(["digest.key"]);
-    expect(statSync(path).mode & PERMISSIONS).toBe(0o600);
+    const digests = keys.map((key) => digestAt(key)("value"));
+    for (const result of results) expect(result.digests).toEqual(digests);
+    for (const key of keys) {
+      expect(readdirSync(dirname(key))).toEqual(["digest.key"]);
+      expect(statSync(key).mode & PERMISSIONS).toBe(0o600);
+    }
   });
 });
 

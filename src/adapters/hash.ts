@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DIGEST_DIGITS, type Digest, NO_KEY } from "../domain/digest.ts";
 import { unusable } from "./database.ts";
-import { cannotBeRead, isFileSystemError, nothingLiesAt } from "./file-system-error.ts";
+import { cannotBeRead, isFileSystemError, readIfThere } from "./file-system-error.ts";
 import { KeyError } from "./key-error.ts";
 import { makePrivateFolderOf, writePrivateOnce } from "./private-file.ts";
 
@@ -86,14 +86,7 @@ function keyIn<Found extends Buffer | undefined>(
   return key;
 }
 
-function readKey(path: string): Buffer | undefined {
-  try {
-    return readFileSync(path);
-  } catch (error) {
-    if (isFileSystemError(error) && nothingLiesAt(path)) return undefined;
-    throw error;
-  }
-}
+const readKey: KeyReader = (path) => readIfThere(path, (file) => readFileSync(file));
 
 /** Makes the key unless another did, and reads the one that is there: whoever wins, every process has the same. */
 function madeKey(path: string): Buffer {

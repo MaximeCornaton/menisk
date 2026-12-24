@@ -112,7 +112,7 @@ A command goes through six steps. The rest of this section is the detail of each
   folder of mode 0700, through `writePrivateOnce`, which `hook-file.ts` also writes through: a file linked into place or
   not at all, so processes that start together read one key). A key that cannot be made is `Unsupported`, as a queue that
   cannot be used: the command runs beside the queue. `readingDigestAt`, for the hook and `explain`, never makes it:
-  without a key a fixed word that is not hexadecimal stands in for every value. Only a path where nothing lies (`nothingLiesAt`, as for the rules file) is
+  without a key a fixed word that is not hexadecimal stands in for every value. Only a path where nothing lies (`readIfThere`, as for the rules file) is
   no key: a key of another length, or one that cannot be read, a link that leads nowhere or round included, is a
   `KeyError` whose message names the file and what to do: `menisk run` and `menisk explain` stop
   with it; the hook puts the stand-in, so only a command with a hidden value is judged without its history, and says so
