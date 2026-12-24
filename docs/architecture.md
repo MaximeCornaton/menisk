@@ -46,8 +46,9 @@ A command goes through six steps. The rest of this section is the detail of each
   (`domain/refusal.ts`) for each lane, session and command line: since when, when a job of it was last seen
   waiting, and the heaviest weight that waited under it. Only the first refused job of a lane begins one. Any
   waiting job of that command line keeps it, written at most once a minute, and at once when a heavier one waits.
-  It ends in two ways only: a job of the command line that weighs at least as much starts, or none has waited for
-  ten minutes the machine is awake (so the row an older menisk leaves when it starts the job is forgotten). A
+  It ends in two ways only: a job of the command line that weighs at least as much starts, or none was seen waiting
+  for `FORGOTTEN_AFTER`, the ten minutes and the minute between two writes, the machine awake (so the row an older
+  menisk leaves when it starts the job is forgotten). A
   lighter job of the command line, another job of the session and a priority job end nothing. The poll that finds
   a refusal writes it before it starts its own job, so no job passes one that is not written.
 - The bound, for each refused job that is the first of its lane before a job: ten minutes, then the time what runs

@@ -91,7 +91,7 @@ function nowSteps(running: SessionView["running"]): Step[] {
 /**
  * What waits, in the order of the queue, with its place in its lane: a line that groups jobs says every place it
  * covers. A job that holds a lane says what it waits for, and stands alone on its line: a reason belongs to one place.
- * A run shows with the lines that go with it or not at all, within `MOST_LINES`.
+ * The time it may still be passed goes under it when `MOST_LINES` leave the room: the reason never makes way for it.
  */
 function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, Refused>): Step[] {
   const runs = runsOf(
@@ -112,8 +112,9 @@ function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, R
       ],
     };
     const lines = [step, ...(head ? passingStep(head) : [])];
-    // Once one run is left out, so are those behind it: what shows is the start of the queue.
-    if (more === 0 && shown.length + lines.length <= MOST_LINES) shown.push(...lines);
+    // Full once, full for every run behind: what shows is the start of the queue.
+    const room = MOST_LINES - shown.length;
+    if (room > 0) shown.push(...lines.slice(0, room));
     else more += run.length;
   }
   return more > 0 ? [...shown, { mark: "more", name: `+${more} more`, facts: [] }] : shown;

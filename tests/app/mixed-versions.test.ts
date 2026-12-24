@@ -14,7 +14,7 @@ import { type HeldRefusal, refusalChanges, refusalId } from "../../src/domain/re
 import { MINUTE } from "../../src/domain/rule.ts";
 import { at } from "../support.ts";
 
-// Dozens of released versions of menisk and of the new one wait on one queue.db. Each process starts its own job only, and
+// Jobs of released versions of menisk and of this one wait on one queue.db. Each process starts its own job only, and
 // only when its own reading of the queue says so: two readings that disagree on who goes first can wait for ever.
 
 const QUEUES = 3000;
@@ -67,7 +67,7 @@ const passes = (peak: number): Past => ({
 /**
  * The rule of the released versions, written here as it is frozen: a figure in `given_cost` is the weight, else
  * the runs as they are now are weighed against the rule. A refused job closes its lane at once, which `serve`
- * says of a turn whose patience is spent.
+ * does behind a job refused for `HEAD_PATIENCE`.
  */
 function oldState(
   waiting: readonly StoredJob[],

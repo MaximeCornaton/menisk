@@ -33,10 +33,10 @@ type Demand = RefusalKey & { cost: number };
 /** `seen` is written again only once it is this old, so a waiting key costs one write a minute. */
 export const RENEWED_EVERY = MINUTE;
 /**
- * A refusal is forgotten once no job of its key has waited for this long: a command line that comes back within
- * the patience it was given keeps what it had spent of it.
+ * A refusal is forgotten once `seen` is this old. A command line that comes back within the patience it was given
+ * keeps what it had spent of it: `seen` may be one renewal late on the job that left, so that is added.
  */
-export const FORGOTTEN_AFTER = HEAD_PATIENCE;
+export const FORGOTTEN_AFTER = HEAD_PATIENCE + RENEWED_EVERY;
 
 export function refusalId({ lane, session, task }: RefusalKey): string {
   return JSON.stringify([lane, session, task]);
@@ -53,8 +53,8 @@ export function refusedFor(refusal: Refusal | undefined, now: Stamp): number | n
 
 /**
  * What one poll writes of a key that has a job waiting, `weight` being the heaviest of them and `standing` its
- * refusal if one stands: a refusal begins by a head of a lane only, and a standing one is renewed by any waiting job, at once when a heavier one waits.
- * Undefined when there is nothing to write.
+ * refusal if one stands: a refusal begins by a head of a lane only, and a standing one is renewed by any waiting job,
+ * at once when a heavier one waits. Undefined when there is nothing to write.
  */
 function written(
   standing: Refusal | undefined,

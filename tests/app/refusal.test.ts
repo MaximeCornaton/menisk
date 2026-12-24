@@ -93,7 +93,12 @@ class World {
 
   /** The written refusal of a command line, if any. */
   refusal(task: string) {
-    return inAct(this.store, () => this.store.refusals()).find((one) => one.task === task);
+    return this.refusals(task)[0];
+  }
+
+  /** The written refusals of a command line, one for each session and lane that asked for it. */
+  refusals(task: string) {
+    return inAct(this.store, () => this.store.refusals()).filter((one) => one.task === task);
   }
 
   /** A large lane of which two jobs hold 4 GB, so that a heavy job is refused and a light one fits. */
@@ -252,6 +257,66 @@ test("a waiting head is written once a minute, whatever the polls", () => {
     world.poll(id);
   }
   expect(writes).toHaveBeenCalledTimes(1 + (10 * MINUTE) / RENEWED_EVERY);
+});
+
+test("a waiting head is renewed when the calendar was set back", () => {
+  const id = world.arrive({ task: "heavy", cost: HEAVY });
+  world.poll(id);
+  world.set = -2 * 60 * MINUTE;
+  world.at += RENEWED_EVERY;
+  world.poll(id);
+  expect(world.refusal("heavy")).toMatchObject({ seen: { wall: world.now().wall } });
+});
+
+test("a job refused behind the head spends nothing before it is the first", () => {
+  const head = world.arrive({ task: "heavy", cost: HEAVY });
+  const behind = world.arrive({ task: "behind", cost: HEAVY, session: 2 });
+  world.askAll();
+  expect(world.refusal("heavy")).toBeDefined();
+  expect(world.refusal("behind")).toBeUndefined();
+  world.cancel(head);
+  world.at += RENEWED_EVERY;
+  world.poll(behind);
+  expect(world.refusal("behind")).toMatchObject({ since: { wall: world.now().wall } });
+});
+
+test("a session does not spend the patience of another one that asks for the same command line", () => {
+  const id = world.arrive({ task: "heavy", cost: HEAVY });
+  world.poll(id);
+  world.cancel(id);
+  world.at += RENEWED_EVERY;
+  world.poll(world.arrive({ task: "heavy", cost: HEAVY, session: 2 }));
+  expect(world.refusals("heavy")).toHaveLength(2);
+  expect(world.refusals("heavy").find(({ session }) => session === 2)).toMatchObject({
+    since: { wall: world.now().wall },
+  });
+});
+
+test("a command line does not spend in one lane the patience it has in the other", () => {
+  const SMALL = MACHINE.capacity.small.each;
+  while (world.poll(world.arrive({ task: "small", cost: SMALL, session: 200 })));
+  const inLarge = world.arrive({ task: "heavy", cost: HEAVY, session: 1 });
+  world.poll(inLarge);
+  world.cancel(inLarge);
+  world.at += RENEWED_EVERY;
+  for (const { id } of inAct(world.store, () => world.store.waiting())) world.cancel(id);
+  world.poll(world.arrive({ task: "heavy", cost: SMALL, session: 1 }));
+  expect(world.refusals("heavy").find(({ lane }) => lane === "small")).toMatchObject({
+    since: { wall: world.now().wall },
+  });
+});
+
+test("a command line that comes back ten minutes after it left keeps its patience, whenever it was last written", () => {
+  const id = world.arrive({ task: "heavy", cost: HEAVY });
+  world.poll(id);
+  const since = world.refusal("heavy")?.since;
+  expect(since).toBeDefined();
+  world.at += RENEWED_EVERY - 1;
+  world.poll(id);
+  world.cancel(id);
+  world.at += HEAD_PATIENCE;
+  world.poll(world.arrive({ task: "heavy", cost: HEAVY }));
+  expect(world.refusal("heavy")).toMatchObject({ since });
 });
 
 test("a command line that no job has asked for is forgotten, one that comes back in time is not", () => {
