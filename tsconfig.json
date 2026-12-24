@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "types": ["bun"]
   },
-  "include": ["src", "scripts", "tests", "site/build.ts", "site/build"]
+  "include": ["src", "scripts", "tests", "bench", "site/build.ts", "site/build"]
 }
