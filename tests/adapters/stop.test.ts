@@ -210,3 +210,18 @@ test("one step looks and writes down, signals that look only when told, and noth
   stepOnce(steps([]), order("kill")).send();
   expect(acts).toEqual(["look", "keep", "ask", [1], "look", "keep", "force", [2], "look", "keep"]);
 });
+
+test("a KILL step is written down when it is due, whatever its look could read: its last wait runs from there", () => {
+  const machine = testClock();
+  const before = { asked: machine.now(), killDue: null };
+  const { stop } = stepOnce(
+    {
+      look: () => ({ held: [], listed: false }),
+      ask: () => {},
+      force: () => {},
+      keep: kept,
+    },
+    { before, step: "kill", at: machine },
+  );
+  expect(stop.killDue).not.toBeNull();
+});

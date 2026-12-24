@@ -17,6 +17,9 @@ import {
   testActs,
 } from "../support.ts";
 
+/** What every result holds beside its end. */
+const GIVEN = { strain: NO_STRAIN, left: undefined };
+
 /** Each clock has its own values: a row that takes one clock's number for another's cannot pass. */
 const job = {
   task: taskNamed("t"),
@@ -42,7 +45,7 @@ test("the row of a job that ended: its lane, its waits and its estimate come fro
     end: "exited",
     status: PassedThrough.exited(0),
     peak: 1.5,
-    strain: NO_STRAIN,
+    ...GIVEN,
   } as const;
   expect(remembered(job, turn, result, endedAfter(9000, 900))).toEqual({
     task: job.task,
@@ -64,7 +67,7 @@ test("a row written where the awake clock is not read has no awake time, never t
     end: "exited",
     status: PassedThrough.exited(0),
     peak: 1.5,
-    strain: NO_STRAIN,
+    ...GIVEN,
   } as const;
   const blind = { ...turn, started: { ...turn.started, awake: null } };
   expect(
@@ -76,7 +79,7 @@ test("a row written where the awake clock is not read has no awake time, never t
 });
 
 test("a clock set back gives a wait and a run time of 0 on the calendar, and none on the awake clock, never below", () => {
-  const result = { end: "stopped", peak: 0, strain: NO_STRAIN } as const;
+  const result = { end: "stopped", peak: 0, ...GIVEN } as const;
   expect(
     remembered(
       { ...job, queuedAt: ORIGIN.wall + 9000, queuedAwake: ORIGIN.awake + 9000 },
@@ -97,13 +100,12 @@ test("a job that ended before its first measure has no peak, not a peak of 0", (
     end: "exited",
     status: PassedThrough.exited(0),
     peak: 0,
-    strain: NO_STRAIN,
+    ...GIVEN,
   } as const;
   expect(remembered(job, turn, result, readingAt(9000)).peak).toBeNull();
 });
 
 /** One result of every kind of end: a kind that is not listed here does not compile. */
-const GIVEN = { strain: NO_STRAIN, left: undefined };
 const EVERY_RESULT: Record<End["end"], Supervised> = {
   exited: { end: "exited", status: PassedThrough.exited(3), peak: 1.5, ...GIVEN },
   "too long": { end: "too long", peak: 1.5, ...GIVEN },

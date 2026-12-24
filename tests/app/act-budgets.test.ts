@@ -51,6 +51,7 @@ const result = {
   status: PassedThrough.exited(0),
   peak: 1,
   strain: NO_STRAIN,
+  left: undefined,
 } as const;
 const ending: EndedRun = {
   id: undefined,

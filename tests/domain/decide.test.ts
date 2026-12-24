@@ -43,7 +43,10 @@ interface Looked {
 
 function look({ asker, waiting = [], running = [], gone = [] }: Looked): Snapshot {
   const alive = new Map(
-    [...waiting, ...running].map(({ id }) => [id, { wrapper: !gone.includes(id), command: false }]),
+    [...waiting, ...running].map(({ id }) => [
+      id,
+      { wrapper: !gone.includes(id), command: false, contained: false },
+    ]),
   );
   return { asker, waiting, running, refusals: new Map(), alive };
 }

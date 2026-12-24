@@ -420,7 +420,6 @@ describe("the stop of a command at a terminal, as a stop asked of the wrapper go
             limit: 1,
             stopped: Promise.resolve(asked),
             record: NO_RECORD,
-            patience: { grace: 10_000, lastWait: 10 },
           });
         },
       );
@@ -493,7 +492,7 @@ test("a child that a sample saw below the command and that left before the stop 
     limit: 1,
     stopped: stopAt,
     record: NO_RECORD,
-    patience: { grace: 300, lastWait: 5_000 },
+    grace: 300,
   });
   expect(result.end).toBe("stopped");
   expect(alive([root.pid])).toBe(0);
@@ -512,7 +511,7 @@ test("a real command above the share of a tiny memory, under a pressure that is 
     limit: 1,
     stopped: new Promise(() => {}),
     record: NO_RECORD,
-    patience: { grace: 300, lastWait: 5_000 },
+    grace: 300,
     watch: memoryWatch({
       ceiling: () => TINY_CEILING,
       pressure: () => "warning",
