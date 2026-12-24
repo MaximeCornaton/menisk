@@ -287,6 +287,8 @@ function deniedToAChild(root: string) {
       error: run.stderr.toString().slice(0, 600),
     });
   }
+  const privileges = Bun.spawnSync(["C:\\Windows\\System32\\whoami.exe", "/priv"]);
+  say("privileges", privileges.stdout.toString().match(/Se(Backup|Restore)Privilege.*/g));
   say(
     "child-read-maker",
     attempt(() => readFileSync(closed)),

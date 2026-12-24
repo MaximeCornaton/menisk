@@ -9,10 +9,11 @@ const DOOR = join(import.meta.dir, "..", "..", "src", "adapters", "terminal-mode
 const SCREEN = `
   const { terminalModes } = await import(${JSON.stringify(DOOR)});
   terminalModes.take();
-  console.log("taken", process.stdin.isRaw);
+  // One string without a space each: the pseudo console draws what a program writes, with its own codes between words.
+  console.log("taken:" + process.stdin.isRaw);
   process.stdin.once("data", (key) => {
     terminalModes.giveBack();
-    console.log("key", JSON.stringify(String(key)), process.stdin.isRaw);
+    console.log("key:" + key + ":" + process.stdin.isRaw);
     process.exit(0);
   });`;
 
@@ -32,7 +33,7 @@ test.if(onWindows)(
     });
     const screen = Bun.spawn(bun(SCREEN), { terminal });
     expect(await screen.exited).toBe(0);
-    expect(said).toContain("taken true");
-    expect(said).toContain('key "x" false');
+    expect(said).toContain("taken:true");
+    expect(said).toContain("key:x:false");
   },
 );
