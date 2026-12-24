@@ -21,8 +21,9 @@ const GLYPHS = {
 /** The heads of the two number columns of the key of a bar, and the space between its columns. */
 const KEY_HEADS = { reserved: "reserved", used: "in use" } as const;
 const KEY_GAP = "   ";
-/** The cells of a swatch of the key and the space after it. */
-const SWATCH = 2;
+/** What stands between a swatch of the key and its name, and the cells of both: a swatch is one glyph. */
+const SWATCH_GAP = " ";
+const SWATCH = 1 + SWATCH_GAP.length;
 /** What a cut name of the key keeps at least. */
 const NAME_MIN = 4;
 
@@ -129,7 +130,7 @@ function keyLines(named: readonly Named[], pen: Pen): string[] {
       ({ key, glyph, paint, tone }, at) =>
         INDENT_TEXT +
         paint(glyph) +
-        " " +
+        SWATCH_GAP +
         paint(pad(cut(key.name, names, false, pen), names, false)) +
         KEY_GAP +
         tone(pad(reserved[at] ?? "", reservedWidth, true)) +

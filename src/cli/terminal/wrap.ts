@@ -5,8 +5,6 @@ import { cells, head, tail } from "./width.ts";
 
 /** What a word that does not fit a line keeps at least. */
 export const WORD_MIN = 8;
-/** A text is shortened to this before something else gives way to it. */
-export const TEXT_COMFORT = 14;
 /** How much of a cut line is kept at its end: the end of a command tells which it is. */
 const TAIL = 0.45;
 

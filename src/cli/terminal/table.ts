@@ -4,10 +4,19 @@
  */
 import { present } from "../../domain/present.ts";
 import type { Block, Column, Doc, Kind, Row, Value } from "./blocks.ts";
-import { GAP, GAP_TEXT, INDENT, INDENT_TEXT, type Pen, pad, shownCells } from "./pen.ts";
+import {
+  GAP,
+  GAP_TEXT,
+  INDENT,
+  INDENT_TEXT,
+  type Pen,
+  pad,
+  shownCells,
+  TEXT_COMFORT,
+} from "./pen.ts";
 import { NUMBERS } from "./values.ts";
 import { cells } from "./width.ts";
-import { cut, middled, TEXT_COMFORT } from "./wrap.ts";
+import { cut, middled } from "./wrap.ts";
 
 type Table = Extract<Block, { kind: "table" }>;
 

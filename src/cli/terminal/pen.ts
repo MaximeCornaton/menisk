@@ -1,8 +1,8 @@
 /**
  * What the renderer for a person draws with, made once from the context: the colours, the signs, a value in
- * its own look, the margins, and the padding of painted text.
+ * its own look, the margins and the other measures its blocks share, and the padding of painted text.
  */
-import type { Inline, Value } from "./blocks.ts";
+import type { Inline, Mark, Value } from "./blocks.ts";
 import { type Context, inline, text } from "./values.ts";
 import { cells } from "./width.ts";
 
@@ -22,6 +22,8 @@ export const INDENT = 2;
 export const GAP = 2;
 export const INDENT_TEXT = " ".repeat(INDENT);
 export const GAP_TEXT = " ".repeat(GAP);
+/** A text is shortened to this before something else gives way to it. */
+export const TEXT_COMFORT = 14;
 
 export type Painter = (shown: string) => string;
 /** The look of what has none. */
@@ -47,6 +49,16 @@ export function penOf(context: Context) {
   const good = tint(GREEN);
   const warn = tint(YELLOW);
 
+  const signCells = context.unicode ? 1 : 2;
+  /** What each mark is told by, with and without the letters to draw it, and its colour. */
+  const signs: Record<Mark, { drawn: string; ascii: string; tone: Painter }> = {
+    passed: { drawn: "✓", ascii: "ok", tone: good },
+    failed: { drawn: "✗", ascii: "x", tone: tint(RED) },
+    running: { drawn: "●", ascii: "*", tone: good },
+    waiting: { drawn: "○", ascii: "o", tone: plain },
+    you: { drawn: "!", ascii: "!!", tone: warn },
+    more: { drawn: "", ascii: "", tone: plain },
+  };
   const written = (value: Value) => text(value, "person", context);
   const look = (value: Value, shown: string): string => {
     if (value.t === "name") return bold(shown);
@@ -64,12 +76,13 @@ export function penOf(context: Context) {
     dim,
     good,
     warn,
-    bad: tint(RED),
     tint,
-    /** The signs of what is done and of what needs attention, and the cells a sign takes. */
-    done: context.unicode ? good("✓") : good("ok"),
-    attention: context.unicode ? warn("!") : warn("!!"),
-    signCells: context.unicode ? 1 : 2,
+    /** The cells every sign takes. */
+    signCells,
+    sign: (mark: Mark): string => {
+      const { drawn, ascii, tone } = signs[mark];
+      return tone(pad(context.unicode ? drawn : ascii, signCells, false));
+    },
     written,
     look,
     /** A value in its own look; the tone of the line it is in goes around it. */

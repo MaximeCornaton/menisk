@@ -2,7 +2,7 @@
  * The threads of work, for a person: done, now and next side by side when the window holds them, one under
  * the other when it does not. The threads of a page share their widths.
  */
-import type { Block, Doc, Mark, Step } from "./blocks.ts";
+import type { Block, Doc, Step } from "./blocks.ts";
 import {
   GAP,
   GAP_TEXT,
@@ -12,14 +12,15 @@ import {
   type Pen,
   pad,
   plain,
+  TEXT_COMFORT,
   unnamed,
 } from "./pen.ts";
 import { cells } from "./width.ts";
-import { cut, TEXT_COMFORT, WORD_MIN } from "./wrap.ts";
+import { cut, WORD_MIN } from "./wrap.ts";
 
 type Thread = Extract<Block, { kind: "thread" }>;
 
-/** Threads go side by side from this width. */
+/** Threads go side by side from this width: the three columns of steps then keep at least 69 cells together. */
 const SIDE_FROM = 100;
 /** A title is cut to this in the first column. */
 const TITLE_MAX = 22;
@@ -29,23 +30,6 @@ const PARTS = ["done", "now", "next"] as const;
 
 export function threadDrawer(doc: Doc, pen: Pen): (thread: Thread) => string[] {
   const threads = doc.flatMap((block) => (block.kind === "thread" ? [block] : []));
-  const signs: Record<Mark, string> = pen.unicode
-    ? {
-        passed: pen.done,
-        failed: pen.bad("✗"),
-        running: pen.good("●"),
-        waiting: "○",
-        you: pen.attention,
-        more: " ",
-      }
-    : {
-        passed: pen.done,
-        failed: pen.bad("x "),
-        running: pen.good("* "),
-        waiting: "o ",
-        you: pen.attention,
-        more: "  ",
-      };
   const tones: Record<(typeof PARTS)[number], Painter> = {
     done: pen.dim,
     now: pen.bold,
@@ -58,7 +42,7 @@ export function threadDrawer(doc: Doc, pen: Pen): (thread: Thread) => string[] {
   const stepWidth = (step: Step) => signed + cells(step.name + factsText(step));
   /** One step: the sign, the name in the tone of its part, the facts dim. */
   const stepShown = (step: Step, room: number, tone: Painter): string => {
-    const sign = `${signs[step.mark]} `;
+    const sign = `${pen.sign(step.mark)} `;
     const left = Math.max(WORD_MIN, room - signed);
     const facts = factsText(step);
     const nameTone = step.mark === "you" ? pen.warn : tone;
