@@ -1,5 +1,6 @@
 import { accessSync, constants, statSync } from "node:fs";
 import { dirname } from "node:path";
+import { isFileSystemError } from "./file-system-error.ts";
 import { NoAnswer, Unsupported } from "./no-answer.ts";
 
 /**
@@ -119,9 +120,7 @@ export function isDeleted(error: unknown): boolean {
 
 /** The code of an error of SQLite or of the system, empty for any other. */
 export function codeOf(error: unknown): string {
-  return error instanceof Error && "code" in error && typeof error.code === "string"
-    ? error.code
-    : "";
+  return isFileSystemError(error) ? error.code : "";
 }
 
 /** The one sentence of a database or a folder that cannot be used, with the code of what was met. */

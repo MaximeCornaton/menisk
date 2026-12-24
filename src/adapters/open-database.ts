@@ -63,8 +63,11 @@ export class OpenDatabase {
     return this.#db.inTransaction;
   }
 
-  /** Lets the file go now: it throws if a statement is still alive, rather than keep the file open in silence. */
+  /**
+   * Lets the file go: every statement made here is kept, so finalized now. Never the form of `close` that throws: it is
+   * closed while an error or the end of a command is in progress, and would take its place.
+   */
   close(): void {
-    this.#db.close(true);
+    this.#db.close();
   }
 }

@@ -94,7 +94,7 @@ A command goes through six steps. The rest of this section is the detail of each
   deferred, takes its first lock at once (so that its wait is the wait for the lock), and makes nothing.
   The `Handle` it gives an act, and the only way to a statement, is `OpenDatabase` (`src/adapters/open-database.ts`),
   the one file that loads `bun:sqlite`. It prepares each distinct text once, keeps it, and finalizes all of them in the
-  close, which throws rather than leave one alive: Bun keeps 20 statements unless asked, closes only those, and with
+  close: Bun keeps 20 statements unless asked, closes only those, and with
   one more SQLite holds the file open until a garbage collection. It refuses a text that is not one statement with no
   semicolon (of a script, `query` runs the first statement and `run` goes on after one that fails), so a schema is a
   list of statements, run one by one by `runEach`. Whatever SQLite says is read once, by `failureOf`: a lock held too long is `LockBusy`, a file that is gone `FileGone`, a

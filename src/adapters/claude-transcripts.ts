@@ -43,11 +43,27 @@ function fromDisk<T>(path: string, call: () => T): T {
   }
 }
 
+/**
+ * The names, from `root`, of every transcript under it, links followed. Walked folder by folder: a recursive `readdir`
+ * of Bun names its root in every refusal, never the folder that refused.
+ */
+function transcriptNames(root: string, within = ""): string[] {
+  const folder = join(root, within);
+  return fromDisk(folder, () => readdirSync(folder, { withFileTypes: true })).flatMap((entry) => {
+    const name = join(within, entry.name);
+    const path = join(root, name);
+    const leadsToFolder =
+      entry.isSymbolicLink() &&
+      fromDisk(path, () => statSync(path, { throwIfNoEntry: false }))?.isDirectory() === true;
+    if (entry.isDirectory() || leadsToFolder) return transcriptNames(root, name);
+    return name.endsWith(".jsonl") ? [name] : [];
+  });
+}
+
 /** Every transcript under a Claude Code `projects` folder, in a stable order. */
 export function findTranscripts(root: string): TranscriptFile[] {
   if (!existsSync(root)) return [];
-  return fromDisk(root, () => readdirSync(root, { recursive: true, encoding: "utf8" }))
-    .filter((name) => name.endsWith(".jsonl"))
+  return transcriptNames(root)
     .sort()
     .map((name) => {
       const path = join(root, name);

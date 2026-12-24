@@ -186,3 +186,26 @@ test("a queue folder that nobody may look into: its rules are said to be unreada
     expect(read.errors).toMatch(/^menisk: the queue cannot be used \(EACCES\)\n$/);
   }
 });
+
+test("a statement left alive beside the door does not take the place of how a command ended", async () => {
+  const preload = join(machine.home, "alive.ts");
+  const helper = JSON.stringify(join(import.meta.dir, "..", "adapters", "alive-statements.ts"));
+  writeFileSync(
+    preload,
+    `import { leaveStatementsAlive } from ${helper};\nleaveStatementsAlive();\n`,
+  );
+  const ended = await machine.result(
+    machine.start([
+      process.execPath,
+      "--preload",
+      preload,
+      MAIN,
+      "run",
+      "--",
+      "/bin/sh",
+      "-c",
+      "exit 3",
+    ]),
+  );
+  expect(ended).toEqual({ output: "", errors: "", code: 3 });
+});

@@ -1,5 +1,5 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
@@ -89,4 +89,37 @@ test("a transcript that cannot be read is named, in one line, and the index is n
       EXIT_CODES.forThePerson,
       `menisk: ${transcript} cannot be read (EACCES)\n`,
     ]);
+  }));
+
+test("a folder of transcripts that cannot be read is named by its own path", () =>
+  inNewRoot(async (root) => {
+    if (process.getuid?.() === 0) return;
+    const sealed = join(root, "elsewhere", "projects", "p", "sealed");
+    mkdirSync(sealed, { recursive: true });
+    chmodSync(sealed, 0o000);
+    try {
+      const { code, errors } = await tokens(root);
+      expect([code, errors]).toEqual([
+        EXIT_CODES.forThePerson,
+        `menisk: ${sealed} cannot be read (EACCES)\n`,
+      ]);
+    } finally {
+      chmodSync(sealed, 0o700);
+    }
+  }));
+
+test("a folder of transcripts that is a link is read as one", () =>
+  inNewRoot(async (root) => {
+    const projects = join(root, "elsewhere", "projects");
+    mkdirSync(projects, { recursive: true });
+    mkdirSync(join(root, "moved"));
+    const call = {
+      type: "assistant",
+      timestamp: new Date().toISOString(),
+      message: { id: "m1", model: "claude-opus-5-5", usage: { input_tokens: 1, output_tokens: 1 } },
+    };
+    writeFileSync(join(root, "moved", "s1.jsonl"), `${JSON.stringify(call)}\n`);
+    symlinkSync(join(root, "moved"), join(projects, "p"));
+    const { output } = await tokens(root, "--json");
+    expect(jsonAt(parseJson(output), "total", "calls")).toBe(1);
   }));

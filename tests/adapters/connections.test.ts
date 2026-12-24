@@ -31,6 +31,7 @@ import { fileIdOf } from "../../src/adapters/database.ts";
 import { Busy, FileGone, NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 import { ACT_WAITS, LockBusy } from "../../src/domain/acts.ts";
 import { attemptOf, simulatedProcess, sqliteError, testActs } from "../support.ts";
+import { leaveStatementsAlive } from "./alive-statements.ts";
 import { holdLock } from "./holder.ts";
 
 setDefaultTimeout(60_000);
@@ -543,7 +544,10 @@ describe("what an error of the database says, in one place", () => {
   );
 });
 
-/** More distinct statements than Bun keeps unasked, and more than the program has. */
+/**
+ * More than the 20 statements that Bun keeps, and finalizes, unasked: past them a single one left alive holds the
+ * file, so ten more are enough to show it.
+ */
 const MANY = 30;
 /** A statement is prepared once per text, so each of these is one more statement. */
 const manyStatements = (handle: Handle) => {
@@ -664,4 +668,21 @@ describe("every sentence about a database is said from its noun", () => {
       new NoAnswer(`${LEDGER} keeps changing`),
     );
   });
+});
+
+test("a statement left alive beside the door does not take the place of what an act is told", () => {
+  const alive = leaveStatementsAlive();
+  try {
+    const connection = writing();
+    expect(() =>
+      act(connection, (db) => {
+        db.query("select 1").get();
+        throw sqliteError("SQLITE_FULL");
+      }),
+    ).toThrow(new Unsupported(`${NOUN} cannot be used (SQLITE_FULL)`));
+    expect(alive.held()).toBeGreaterThan(0);
+    expect(() => connection.close()).not.toThrow();
+  } finally {
+    alive.restore();
+  }
 });

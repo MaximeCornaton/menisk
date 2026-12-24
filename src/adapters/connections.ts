@@ -332,11 +332,12 @@ export class Connection {
   }
 
   #release(): void {
-    this.#db?.close();
+    const db = this.#db;
     if (this.#file !== undefined) this.#claims.free(this.#file);
     this.#db = undefined;
     this.#file = undefined;
     this.#made = false;
+    db?.close();
   }
 }
 
