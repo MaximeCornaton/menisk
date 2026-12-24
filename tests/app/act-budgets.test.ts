@@ -6,13 +6,7 @@ import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { StrayBusy } from "../../src/adapters/connections.ts";
 import { Busy, NoAnswer } from "../../src/adapters/no-answer.ts";
-import {
-  BUSY_LATER,
-  BUSY_NOW,
-  openReading,
-  QueueStore,
-  type Remembered,
-} from "../../src/adapters/queue-store.ts";
+import { openReading, QueueStore, type Remembered } from "../../src/adapters/queue-store.ts";
 import { type EndedRun, endRun } from "../../src/app/run-job.ts";
 import { blocking, whileBusy } from "../../src/app/while-busy.ts";
 import { ACT_WAITS, type Act, type ActTable, LockBusy, TRY_WAIT } from "../../src/domain/acts.ts";
@@ -204,7 +198,7 @@ describe("what a busy queue is told as", () => {
     try {
       const writing = () =>
         acts.run("runPoll", (act) => blocking(act, (attempt) => store.writeAct(attempt, () => 1)));
-      expect(writing).toThrow(BUSY_NOW);
+      expect(writing).toThrow(new Busy("the queue is busy"));
       expect(writing).toThrow(NoAnswer);
     } finally {
       await holder.release();
@@ -219,11 +213,11 @@ describe("what a busy queue is told as", () => {
     testActs().run("runPoll", (act) => blocking(act, (attempt) => made.upgrade(attempt)));
     made.close();
     const holder = await holdLock(other);
-    const reader = openReading(other, simulatedProcess(), BUSY_LATER);
+    const reader = openReading(other, simulatedProcess(), "try again");
     try {
       const reading = () =>
         acts.run("history", (act) => blocking(act, (attempt) => reader.readAct(attempt, () => 1)));
-      expect(reading).toThrow(BUSY_LATER);
+      expect(reading).toThrow(new Busy("the queue is busy, try again in a moment"));
     } finally {
       reader.close();
       await holder.release();

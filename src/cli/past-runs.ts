@@ -1,4 +1,4 @@
-import { BUSY_LATER, openReading } from "../adapters/queue-store.ts";
+import { openReading } from "../adapters/queue-store.ts";
 import { readRuns } from "../app/read-runs.ts";
 import type { Act } from "../domain/acts.ts";
 import type { Past } from "../domain/estimate.ts";
@@ -12,4 +12,4 @@ import { processConnections } from "./process-acts.ts";
 export const pastRuns =
   (act: Act) =>
   (task: string): Past =>
-    readRuns(() => openReading(meniskFile("queue.db"), processConnections, BUSY_LATER), act, task);
+    readRuns(() => openReading(meniskFile("queue.db"), processConnections, "try again"), act, task);

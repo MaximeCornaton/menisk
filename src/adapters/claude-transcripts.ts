@@ -10,6 +10,8 @@ import {
 import { basename, join } from "node:path";
 import type { Call } from "../domain/call.ts";
 import { isObject, parseJson } from "../domain/json.ts";
+import { cannotBeRead, endsNowhere, isFileSystemError } from "./file-system-error.ts";
+import { NoAnswer } from "./no-answer.ts";
 
 /** The only file that knows how Claude Code stores its transcripts. */
 
@@ -31,15 +33,52 @@ export interface TranscriptFile {
 
 export type TranscriptRecord = { call: Omit<Call, "conversation"> } | { title: string };
 
+/** One call of the file system on what Claude Code keeps: what it refuses is said in one line, with the path. */
+function fromDisk<T>(path: string, call: () => T): T {
+  try {
+    return call();
+  } catch (error) {
+    if (!isFileSystemError(error)) throw error;
+    throw new NoAnswer(cannotBeRead(path, error), { cause: error });
+  }
+}
+
+/** Whether a link leads to a folder; one that leads nowhere does not, and one that goes round is refused. */
+function leadsToFolder(link: string): boolean {
+  return fromDisk(link, () => {
+    try {
+      return statSync(link).isDirectory();
+    } catch (error) {
+      if (endsNowhere(error)) return false;
+      throw error;
+    }
+  });
+}
+
+/**
+ * The names, from `root`, of every transcript under it, links followed. Walked folder by folder: a recursive `readdir`
+ * of Bun names its root in every refusal, never the folder that refused.
+ */
+function transcriptNames(root: string, within = ""): string[] {
+  const folder = join(root, within);
+  return fromDisk(folder, () => readdirSync(folder, { withFileTypes: true })).flatMap((entry) => {
+    const name = join(within, entry.name);
+    const path = join(root, name);
+    if (entry.isDirectory() || (entry.isSymbolicLink() && leadsToFolder(path)))
+      return transcriptNames(root, name);
+    return name.endsWith(".jsonl") ? [name] : [];
+  });
+}
+
 /** Every transcript under a Claude Code `projects` folder, in a stable order. */
 export function findTranscripts(root: string): TranscriptFile[] {
   if (!existsSync(root)) return [];
-  return readdirSync(root, { recursive: true, encoding: "utf8" })
-    .filter((name) => name.endsWith(".jsonl"))
+  return transcriptNames(root)
     .sort()
     .map((name) => {
       const path = join(root, name);
-      return { path, size: statSync(path).size, conversation: conversationOf(name, path) };
+      const { size } = fromDisk(path, () => statSync(path));
+      return { path, size, conversation: conversationOf(name, path) };
     });
 }
 
@@ -52,7 +91,9 @@ function conversationOf(name: string, path: string): Conversation {
 }
 
 function subagentMeta(path: string): { agentType: string; description: string } {
-  const meta = existsSync(path) ? parse(readFileSync(path, "utf8")) : undefined;
+  const meta = existsSync(path)
+    ? parse(fromDisk(path, () => readFileSync(path, "utf8")))
+    : undefined;
   return { agentType: text(meta?.agentType), description: text(meta?.description) };
 }
 
@@ -68,13 +109,13 @@ export function readTranscript(
   from: number,
   onRecord: (record: TranscriptRecord) => void,
 ): number {
-  const file = openSync(path, "r");
+  const file = fromDisk(path, () => openSync(path, "r"));
   try {
     let next = from;
     let size = CHUNK;
     while (true) {
       const buffer = Buffer.allocUnsafe(size);
-      const read = readSync(file, buffer, 0, size, next);
+      const read = fromDisk(path, () => readSync(file, buffer, 0, size, next));
       const end = buffer.subarray(0, read).lastIndexOf(NEWLINE) + 1;
       if (end === 0) {
         if (read < size) return next;
