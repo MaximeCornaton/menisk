@@ -10,6 +10,7 @@ import { placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { BUSY_STATUS, busy, DOCS, job, names } from "./fixtures.ts";
 import { MAIN } from "./machine.ts";
+import { SYSTEM_PATH } from "./stranger.ts";
 
 const ESC = String.fromCharCode(27);
 const BEL = String.fromCharCode(7);
@@ -211,7 +212,7 @@ test("an idle small lane says the count and the memory the machine gives it", ()
 describe("--json is for the commands that have data", () => {
   const run = async (...args: string[]) => {
     const child = Bun.spawn([process.execPath, "--no-env-file", MAIN, ...args], {
-      env: { PATH: "/usr/bin:/bin", HOME: "/nonexistent-menisk-home" },
+      env: { PATH: SYSTEM_PATH, HOME: "/nonexistent-menisk-home" },
       stdout: "pipe",
       stderr: "pipe",
     });

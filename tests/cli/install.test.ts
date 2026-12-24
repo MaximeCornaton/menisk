@@ -12,6 +12,7 @@ import { version } from "../../package.json";
 import { parseJson } from "../../src/domain/json.ts";
 import { jsonAt, keysAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
+import { SYSTEM_PATH } from "./stranger.ts";
 
 let machine: TestMachine;
 let settings: string;
@@ -21,8 +22,7 @@ beforeEach(() => {
 });
 afterEach(() => machine.stop());
 
-const BARE_PATH = "/usr/bin:/bin";
-const menisk = (command: string, path = process.env.PATH ?? BARE_PATH) =>
+const menisk = (command: string, path = process.env.PATH ?? SYSTEM_PATH) =>
   machine.result(machine.start([process.execPath, MAIN, command], { env: { PATH: path } }));
 const claude = (text: string) => {
   mkdirSync(dirname(settings), { recursive: true });
@@ -37,7 +37,7 @@ describe("menisk install", () => {
     claude(`${before}\n`);
     const { output, errors, code } = await menisk(
       "install",
-      `${machine.home}/.local/bin:${BARE_PATH}`,
+      `${machine.home}/.local/bin:${SYSTEM_PATH}`,
     );
     const lines = output.trim().split("\n");
     expect([errors, code, lines.length]).toEqual(["", 0, 5]);
@@ -82,14 +82,14 @@ describe("menisk install", () => {
 
   test("a PATH without ~/.local/bin is told how to add it, and the try uses the full name", async () => {
     claude("{}\n");
-    const { output } = await menisk("install", BARE_PATH);
+    const { output } = await menisk("install", SYSTEM_PATH);
     expect(output).toContain('export PATH="$HOME/.local/bin:$PATH"');
     expect(output.trim().split("\n").at(-1)).toBe("Next: ~/.local/bin/menisk status");
   });
 
   test("a PATH that has it says so", async () => {
     claude("{}\n");
-    const { output } = await menisk("install", `${machine.home}/.local/bin:${BARE_PATH}`);
+    const { output } = await menisk("install", `${machine.home}/.local/bin:${SYSTEM_PATH}`);
     expect(output).not.toContain("PATH");
     expect(output.trim().split("\n").at(-1)).toBe("Next: menisk status");
   });
