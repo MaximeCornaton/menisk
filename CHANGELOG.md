@@ -2,9 +2,9 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.9.0
 
-The hook sees through the wrappers of a command, and what looks like a secret in a command line is hidden before it is stored.
+A large job that does not fit no longer stops the jobs behind it at once, the hook sees heavy commands behind their wrappers, what looks like a secret in a command line is hidden before it is stored, what goes wrong with a folder, a program or the queue's file is said in one line instead of a stack, and a frozen terminal no longer holds `menisk status --live` for ever.
 
 - A queue, a folder or a key that cannot be used no longer starts every waiting job at once: one command at a time runs beside the queue, the others wait and go back into it once it is put right. A job inside another job still starts at once, and so does one on a system that cannot be read. `docs/usage.md` says what this does not hold.
 - The hook sees through the wrappers `nice`, `timeout`, `gtimeout`, `nohup`, `command`, `caffeinate`, `stdbuf`, `time`, `env`, `xargs`, `find -exec` and `parallel -j 1`, from one table, and a form it cannot read with certainty (`command -v`, `env -C`, `xargs -P 4`, `find` with two `-exec`) passes. A word the shell computes (`$f`, a substitution, `~`) is now an unknown command, no longer taken for one test file: `for f in a b; do npx vitest run $f; done` is refused, and a kept pass is never answered for such a command. The refusal says the line as it was written, without the words of the shell (`exec`, `command`, `time`) that stand before the command.
