@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
@@ -12,8 +12,6 @@ import { version } from "../../package.json";
 import { parseJson } from "../../src/domain/json.ts";
 import { jsonAt, keysAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
-
-setDefaultTimeout(60_000);
 
 let machine: TestMachine;
 let settings: string;

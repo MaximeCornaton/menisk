@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
   closeSync,
@@ -12,8 +12,6 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { MAIN, TestMachine } from "./machine.ts";
-
-setDefaultTimeout(60_000);
 
 const RULES = [
   {

@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
@@ -7,8 +7,6 @@ import { parseJson } from "../../src/domain/json.ts";
 import { at, inAct, jsonAt, jsonObjects, simulatedProcess } from "../support.ts";
 import { until } from "../until.ts";
 import { TestMachine } from "./machine.ts";
-
-setDefaultTimeout(60_000);
 
 const RULE = { why: "reason", cost: 1, timeout: 5, cached: false };
 const RULES = [

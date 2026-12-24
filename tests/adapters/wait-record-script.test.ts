@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
@@ -20,8 +20,6 @@ import {
   RECORD_VERSION,
   WAIT_RECORD_FOLDER,
 } from "../../src/domain/wait-record.ts";
-
-setDefaultTimeout(60_000);
 
 const SCRIPT = join(import.meta.dir, "..", "..", "scripts", "wait-record.ts");
 const today = dayOf(Date.now());

@@ -1,10 +1,8 @@
-import { expect, setDefaultTimeout, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { awakeOf } from "../support.ts";
-
-setDefaultTimeout(30_000);
 
 const CLOCK = join(import.meta.dir, "..", "..", "src", "adapters", "clock.ts");
 const BOOT_SPAN = 100 * 365 * 24 * 3_600_000;

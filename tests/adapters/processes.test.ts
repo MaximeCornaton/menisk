@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,8 +22,6 @@ import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
-
-setDefaultTimeout(30_000);
 
 const started: Bun.Subprocess[] = [];
 const start = (script: string, ...args: string[]) => {
@@ -109,13 +107,15 @@ describe("memoryOf", () => {
     // The shell stays above bun, so the memory is one level below the root.
     const script = `trap 'kill $!' TERM; "$0" -e "$1" & wait`;
     const root = start(script, process.execPath, HOLD_200_MB);
-    const held = await until(() => {
-      const memory = memoryOf(processes(), [root.pid]);
-      return memory > 0.19 && memory;
+    // Bun alone holds it before the tree is measured: the shell would make up for a part not allocated yet.
+    const bun = await until(() => {
+      const [below = 0] = treeOf(root.pid);
+      return memoryOf(processes(), [below]) > 0.19 && below;
     });
+    const all = processes();
+    const held = memoryOf(all, [root.pid]);
+    expect(held).toBeGreaterThan(memoryOf(all, [bun]));
     expect(held).toBeLessThan(0.5);
-    const [bun = 0] = treeOf(root.pid);
-    expect(memoryOf(processes(), [bun])).toBeGreaterThan(0.19);
     await stopTree(identified(root), 1000);
   });
 

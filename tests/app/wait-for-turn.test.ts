@@ -1,4 +1,4 @@
-import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,9 +27,6 @@ import { capacityOf } from "../../src/domain/machine.ts";
 import type { Machine, Pressure } from "../../src/domain/queue.ts";
 import { awakeOf, inAct, readingAgo, simulatedProcess, spanOf, testActs } from "../support.ts";
 import { until } from "../until.ts";
-
-// A turn is asked every 2 seconds.
-setDefaultTimeout(30_000);
 
 /** Fails the first time it is asked, as a busy database does. */
 class FailsOnce extends QueueStore {

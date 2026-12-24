@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { version } from "../../package.json";
@@ -13,8 +13,6 @@ import { MAIN, TestMachine } from "./machine.ts";
 const NEWER = minorsAfterThisOne(1);
 /** A version after NEWER, for a release that came out the next day. */
 const LATER = minorsAfterThisOne(2);
-
-setDefaultTimeout(60_000);
 
 let machine: TestMachine;
 let release: string;

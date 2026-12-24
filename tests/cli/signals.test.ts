@@ -1,11 +1,10 @@
-import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { constants } from "node:os";
 import { exitCodeOf } from "../../src/domain/signals.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
 // What a caller sees of a command is the same in a container as without one: by status, and by signal.
-setDefaultTimeout(60_000);
 
 let machine: TestMachine;
 beforeEach(() => {

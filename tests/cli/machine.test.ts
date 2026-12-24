@@ -47,7 +47,6 @@ describe("the test machine", () => {
       );
       expect([...startTimes([program]).keys()]).toEqual([]);
     },
-    60_000,
   );
 
   test("the wait after a force lasts until what was forced is gone, not until the kill returns", async () => {
@@ -90,42 +89,33 @@ describe("the test machine", () => {
 
   describe("stop and what a test leaves in its home", () => {
     /** A bound of a stop that names a leak is a full `STOP_BOUND` of waiting: more than the default of a test. */
-    const LEAK_TEST_TIMEOUT = 60_000;
     /** Milliseconds a process of the home lives after the stop begins, in the test of the wait. */
     const ENDS_BY_ITSELF_AFTER_MS = 300;
     const MS_PER_SECOND = 1000;
 
-    test(
-      "a command left in its own session when the test ends is found, stopped, and fails the test with its pid",
-      async () => {
-        const leaky = new TestMachine();
-        const root = realpathSync(leaky.home);
-        const leader = await leaky.strandOne();
-        await expect(leaky.stop()).rejects.toThrow(new RegExp(`left behind.*\\b${leader}\\b`));
-        expect(startTimes([leader]).size).toBe(0);
-        expect(leftInHome(system, root)).toEqual([]);
-      },
-      LEAK_TEST_TIMEOUT,
-    );
+    test("a command left in its own session when the test ends is found, stopped, and fails the test with its pid", async () => {
+      const leaky = new TestMachine();
+      const root = realpathSync(leaky.home);
+      const leader = await leaky.strandOne();
+      await expect(leaky.stop()).rejects.toThrow(new RegExp(`left behind.*\\b${leader}\\b`));
+      expect(startTimes([leader]).size).toBe(0);
+      expect(leftInHome(system, root)).toEqual([]);
+    });
 
-    test(
-      "stop ends only what is in its own home: a folder that starts with its name is not in it",
-      async () => {
-        const sibling = `${machine.home}-other`;
-        mkdirSync(sibling);
-        const neighbour = Bun.spawn(["sleep", "99"], { cwd: sibling });
-        try {
-          await machine.stop();
-          expect(neighbour.exitCode).toBeNull();
-          expect(startTimes([neighbour.pid]).size).toBe(1);
-        } finally {
-          neighbour.kill("SIGKILL");
-          await neighbour.exited;
-          rmSync(sibling, { recursive: true });
-        }
-      },
-      LEAK_TEST_TIMEOUT,
-    );
+    test("stop ends only what is in its own home: a folder that starts with its name is not in it", async () => {
+      const sibling = `${machine.home}-other`;
+      mkdirSync(sibling);
+      const neighbour = Bun.spawn(["sleep", "99"], { cwd: sibling });
+      try {
+        await machine.stop();
+        expect(neighbour.exitCode).toBeNull();
+        expect(startTimes([neighbour.pid]).size).toBe(1);
+      } finally {
+        neighbour.kill("SIGKILL");
+        await neighbour.exited;
+        rmSync(sibling, { recursive: true });
+      }
+    });
 
     test("a new machine has nothing working in its home: git leaves no maintenance behind", () => {
       const fresh = new TestMachine();
@@ -186,28 +176,24 @@ describe("the test machine", () => {
       }
     });
 
-    test(
-      "a home that cannot be removed does not hide a leak: the failure of the removal is its cause",
-      async () => {
-        const busy = new Error(BUSY_MESSAGE);
-        const stuck = new TestMachine([], {
-          removeHome() {
-            throw busy;
-          },
-        });
-        const leader = await stuck.strandOne();
-        try {
-          const failure = await failureOf(stuck.stop());
-          expect(failure).toBeInstanceOf(Error);
-          expect(failure instanceof Error && failure.message).toMatch(/left behind/);
-          expect(failure instanceof Error && failure.cause).toBe(busy);
-        } finally {
-          expect(startTimes([leader]).size).toBe(0);
-          rmSync(stuck.home, { recursive: true, force: true });
-        }
-      },
-      LEAK_TEST_TIMEOUT,
-    );
+    test("a home that cannot be removed does not hide a leak: the failure of the removal is its cause", async () => {
+      const busy = new Error(BUSY_MESSAGE);
+      const stuck = new TestMachine([], {
+        removeHome() {
+          throw busy;
+        },
+      });
+      const leader = await stuck.strandOne();
+      try {
+        const failure = await failureOf(stuck.stop());
+        expect(failure).toBeInstanceOf(Error);
+        expect(failure instanceof Error && failure.message).toMatch(/left behind/);
+        expect(failure instanceof Error && failure.cause).toBe(busy);
+      } finally {
+        expect(startTimes([leader]).size).toBe(0);
+        rmSync(stuck.home, { recursive: true, force: true });
+      }
+    });
 
     test("a home that cannot be removed fails the stop by itself when nothing else failed", async () => {
       const busy = new Error(BUSY_MESSAGE);
