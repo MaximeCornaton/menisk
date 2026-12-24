@@ -1,9 +1,9 @@
-import { dlopen, FFIType } from "bun:ffi";
+import { ptr as addressOf, dlopen, FFIType } from "bun:ffi";
 import { LITTLE_ENDIAN } from "../byte-order.ts";
 import { NoAnswer } from "../no-answer.ts";
 import type { ProcessHandles } from "./end.ts";
 import { SnapshotReader } from "./look.ts";
-import { PERFORMANCE, RELATION_PROCESSOR_CORE, startText } from "./parse.ts";
+import { PERFORMANCE, RELATION_PROCESSOR_CORE, STATUS_SUCCESS, startText } from "./parse.ts";
 
 /**
  * The FFI facade of Windows: the only module that calls kernel32 and ntdll. It owns the `SnapshotReader`
@@ -23,6 +23,9 @@ const { symbols: kernel32 } = dlopen("kernel32.dll", {
 // Undocumented for the future (Microsoft says it may be altered): see docs/architecture.md.
 const { symbols: ntdll } = dlopen("ntdll.dll", {
   NtQuerySystemInformation: { args: [i32, ptr, u32, ptr], returns: i32 },
+  RtlDosPathNameToNtPathName_U_WithStatus: { args: [ptr, ptr, ptr, ptr], returns: u32 },
+  RtlFreeUnicodeString: { args: [ptr], returns: FFIType.void },
+  NtOpenFile: { args: [ptr, u32, ptr, ptr, u32, u32], returns: u32 },
 });
 
 const PROCESS_TERMINATE = 0x0001;
@@ -38,6 +41,14 @@ const TO_END = PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION;
 export const TERMINATED_EXIT_CODE = 1;
 const SYSTEM_PROCESS_INFORMATION = 5;
 const LONGEST_PATH = 4096;
+/** Writing data in a file; in a folder the same bit makes a file in it. */
+const FILE_WRITE_DATA = 0x2;
+/** Read, write and delete: the open asked is refused by no other holder that lets these be shared. */
+const SHARE_ALL = 0x7;
+const OBJ_CASE_INSENSITIVE = 0x40;
+/** The structures of an open by `NtOpenFile` (ntdef.h, 64-bit), in one buffer: where each one starts, and their fields. */
+const OPENING = { attributes: 0, name: 48, outcome: 64, handle: 80, size: 88 };
+const ATTRIBUTES = { length: 0, objectName: 16, flags: 24, size: 48 };
 
 /** A FILETIME: 100 ns ticks since 1601, in 8 bytes. */
 const filetime = () => new BigUint64Array(1);
@@ -117,4 +128,37 @@ export function coreRecords(): { records: Uint8Array; used: number } {
   )
     throw new NoAnswer("Windows does not tell its cores");
   return { records, used: needed[0] ?? 0 };
+}
+
+/**
+ * The NTSTATUS of an open of this file or folder for writing, which writes nothing and is closed at once. The path is
+ * the one `CreateFileW` would open. A path that cannot be made into one of the system gives the status of that.
+ */
+export function openStatus(path: string): number {
+  const dos = Buffer.from(`${path}\0`, "utf16le");
+  const bytes = new Uint8Array(OPENING.size);
+  const view = new DataView(bytes.buffer);
+  const name = bytes.subarray(OPENING.name, OPENING.outcome);
+  const named = ntdll.RtlDosPathNameToNtPathName_U_WithStatus(dos, name, null, null);
+  if (named !== STATUS_SUCCESS) return named;
+  try {
+    const attributes = OPENING.attributes;
+    view.setUint32(attributes + ATTRIBUTES.length, ATTRIBUTES.size, LITTLE_ENDIAN);
+    const nameAt = BigInt(addressOf(bytes)) + BigInt(OPENING.name);
+    view.setBigUint64(attributes + ATTRIBUTES.objectName, nameAt, LITTLE_ENDIAN);
+    view.setUint32(attributes + ATTRIBUTES.flags, OBJ_CASE_INSENSITIVE, LITTLE_ENDIAN);
+    const status = ntdll.NtOpenFile(
+      bytes.subarray(OPENING.handle),
+      FILE_WRITE_DATA,
+      bytes.subarray(attributes),
+      bytes.subarray(OPENING.outcome),
+      SHARE_ALL,
+      0,
+    );
+    const handle = view.getBigUint64(OPENING.handle, LITTLE_ENDIAN);
+    if (handle !== 0n) closeHandle(handle);
+    return status;
+  } finally {
+    ntdll.RtlFreeUnicodeString(name);
+  }
 }

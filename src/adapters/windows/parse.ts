@@ -1,4 +1,5 @@
 import type { Room } from "../../domain/room.ts";
+import type { WriteVerdict } from "../../domain/write-verdict.ts";
 import { LITTLE_ENDIAN } from "../byte-order.ts";
 
 /** What the Win32 calls write, read as the 64-bit layouts Microsoft Learn documents. Pure: tested on recorded bytes. */
@@ -128,3 +129,18 @@ export function machineOf(information: Uint8Array): {
 export function programName(path: string): string {
   return path.replaceAll("\\", "/").replace(/\.exe$/i, "");
 }
+
+/** The statuses of an open for writing that say why it cannot be had (ntstatus.h). */
+export const STATUS_ACCESS_DENIED = 0xc0000022;
+export const STATUS_SHARING_VIOLATION = 0xc0000043;
+export const STATUS_MEDIA_WRITE_PROTECTED = 0xc00000a2;
+
+const STATUS_VERDICT: ReadonlyMap<number, WriteVerdict> = new Map([
+  [STATUS_ACCESS_DENIED, "refused"],
+  [STATUS_MEDIA_WRITE_PROTECTED, "refused"],
+  [STATUS_SHARING_VIOLATION, "held"],
+]);
+
+/** What the status of an open for writing says: success, a path that is not there and any other status say nothing. */
+export const verdictOfStatus = (status: number): WriteVerdict =>
+  STATUS_VERDICT.get(status) ?? "unknown";

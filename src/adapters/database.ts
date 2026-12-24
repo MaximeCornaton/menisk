@@ -1,78 +1,59 @@
-import { closeSync, openSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { statSync } from "node:fs";
+import { dirname } from "node:path";
+import type { System } from "../domain/system.ts";
+import { firstOf, reasonOf, type WriteVerdict } from "../domain/write-verdict.ts";
 import { isFileSystemError } from "./file-system-error.ts";
 import { NoAnswer, Unsupported } from "./no-answer.ts";
+import { realPathOr } from "./real-path.ts";
+
+/** What a connection asks of the system about a path it cannot write. */
+export type WriteAsk = Pick<System, "writeVerdict">;
 
 /**
- * The file a folder is tried with, named by the process that tries it: every reader of the queue makes one, and two
- * processes that meet on one name would make and remove the same file under each other (a refused open on Windows).
+ * What stops a write of the database at this path. SQLite makes its journal beside the real file, so the folder of the
+ * real path is asked as well as the file.
  */
-export const probeName = (pid: number): string => `.menisk-probe-${pid}`;
-
-/**
- * Whether the system lets this program write in a folder: a file is made in it and removed, which is what SQLite
- * does when it opens a queue (its journal). The permission bits say nothing of an access control list (Windows), a
- * read-only mount or a quota, so they are not asked. Throws what the system says, `ENOENT` included.
- *
- * The file is written, not opened: on windows-latest `openSync(path, "w")` made a file in a folder whose list
- * denies it, but only in the process that had made the folder itself (`mkdirSync`, `mkdtempSync`), as a test does;
- * a fresh process was refused (EPERM), and `writeFileSync` was refused in both. Why the open is let through is not
- * known, so nothing here relies on it.
- */
-function proveFolderWritable(folder: string): void {
-  const probe = join(folder, probeName(process.pid));
-  writeFileSync(probe, "");
-  // The file is this process's own: it is gone, or it is removed now.
-  rmSync(probe, { force: true });
-}
-
-/** A file is tried by opening it for writing, which never makes one. */
-function proveFileWritable(file: string): void {
-  closeSync(openSync(file, "r+"));
+export function verdictAt(system: WriteAsk, path: string): WriteVerdict {
+  const file = realPathOr(path);
+  return firstOf([system.writeVerdict(dirname(file)), system.writeVerdict(file)]);
 }
 
 /**
- * The one home of the rule for an open of a file that may not be there. A folder that cannot be written is one
- * where no job can be queued: it is checked first, and is a queue that cannot be used (no folder is no queue). Then
- * the file is looked for, and none is no queue: it is not opened, because SQLite opens a file read and write, and
- * when that fails tries again read only, so a file made between its two tries gives a connection that can never
- * write. A file that cannot be written is checked before each attempt, for the same reason. After any failure
- * the file is looked for again, and its id decides: gone is no queue, the same file is a failure to say as it is,
- * another file in its place is opened again, once. At most two attempts are written here; a file that changes
- * again is `NoAnswer`, which whoever asks asks again.
+ * The one rule before the act: a file or folder that the system refuses to have written is a database that cannot be
+ * used, even to read (a held file is read, and a path that is not there says nothing).
+ */
+export function refusal(system: WriteAsk, path: string, noun: string): void {
+  if (verdictAt(system, path) === "refused") throw unusable(noun, "refused", undefined);
+}
+
+/**
+ * The one home of the rule for an open of a file that may not be there. What cannot be written is refused first
+ * (`refuse`), then the file is looked for, and none is no queue: it is not opened, because SQLite opens a file read
+ * and write, and when that fails tries again read only, so a file made between its two tries gives a connection that
+ * can never write. After any failure the file is looked for again, and its id decides: gone is no queue, the same file
+ * is a failure to say as it is, another file in its place is refused or opened again, once. At most two attempts are
+ * written here; a file that changes again is `NoAnswer`, which whoever asks asks again.
  */
 export function opening<T>(
   path: string,
   lookFor: typeof fileIdOf,
+  refuse: () => void,
   /** One open of the file, told the id of the file that lay there before it, so that it can tell one that moved under it. */
   open: (seen: string) => T | undefined,
-  /** What the database is called, for the sentences said here. */
+  /** What the database is called, for the sentence said here. */
   noun: string,
 ): T | undefined {
-  try {
-    proveFolderWritable(dirname(path));
-  } catch (error) {
-    // No folder is no queue: the command that makes the queue makes the folder.
-    if (codeOf(error) === "ENOENT") return undefined;
-    throw unusable(noun, error);
-  }
+  refuse();
   const first = lookFor(path);
   if (first === undefined) return undefined;
-  const attempt = (seen: string) => {
-    try {
-      proveFileWritable(path);
-    } catch (error) {
-      throw unusable(noun, error);
-    }
-    return open(seen);
-  };
   try {
-    return attempt(first);
+    return open(first);
   } catch (error) {
     const replacedBy = afterFailure(error, path, first, lookFor);
     if (replacedBy === undefined) return undefined;
+    refuse();
     try {
-      return attempt(replacedBy);
+      return open(replacedBy);
     } catch (again) {
       if (afterFailure(again, path, replacedBy, lookFor) === undefined) return undefined;
       throw new NoAnswer(`${noun} keeps changing`, { cause: again });
@@ -192,6 +173,12 @@ export function codeOf(error: unknown): string {
   return isFileSystemError(error) ? error.code : "";
 }
 
-/** The one sentence of a database or a folder that cannot be used, with the code of what was met. */
-export const unusable = (noun: string, cause: unknown): Unsupported =>
-  new Unsupported(`${noun} cannot be used (${codeOf(cause)})`, { cause });
+/**
+ * The one sentence of a database or a folder that cannot be used: why, when the system said it, else the code of what
+ * was met.
+ */
+export function unusable(noun: string, verdict: WriteVerdict, cause: unknown): Unsupported {
+  const reason = reasonOf(verdict);
+  const why = reason === undefined ? ` (${codeOf(cause)})` : `: ${reason}`;
+  return new Unsupported(`${noun} cannot be used${why}`, { cause });
+}

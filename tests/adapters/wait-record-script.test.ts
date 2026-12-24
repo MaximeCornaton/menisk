@@ -103,7 +103,7 @@ describe("the script that reads the record", () => {
   test("names a file it is not allowed to read, and reads the others", async () => {
     write(folder(), [line({ served: { 1: 1 } }), line({ act: "end", served: { 1: 1 } })]);
     const closed = fileOf(line({ act: "end" }));
-    const restore = unreadable(join(folder(), closed));
+    const restore = unreadable(join(folder(), closed), "file");
     const { output, code } = await run().finally(restore);
     expect(code).toBe(0);
     expect(output.split("\n")[0]).toBe("start budget 60000 ms: 1 acts, 1 served, gave up 0.0%");

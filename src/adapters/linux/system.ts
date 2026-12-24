@@ -7,6 +7,7 @@ import { type PosixSystem, posixContainers } from "../posix/containers.ts";
 import { posixEnd } from "../posix/end.ts";
 import { posixLook } from "../posix/look.ts";
 import type { Place } from "../posix/sessions.ts";
+import { writeVerdict } from "../posix/write-verdict.ts";
 import {
   hasEnded,
   parseAllowedCpus,
@@ -156,6 +157,7 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     containers: posixContainers({ pids, startOf, memoryOf, placeOf }),
     // No hold yet: the inhibitor of systemd is not validated on a real desktop (GNOME, KDE), so none is claimed.
     keepAwake() {},
+    writeVerdict,
     hardware() {
       const { memory, cpu } = limits();
       const bound = Math.min(meminfo().total, ...memory.map(({ limit }) => limit));

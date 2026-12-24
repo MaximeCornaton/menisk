@@ -14,6 +14,7 @@ import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
 import { type Connection, Connections, type Place } from "../src/adapters/connections.ts";
 import { type QueueReading, QueueStore } from "../src/adapters/queue-store.ts";
+import { system } from "../src/adapters/system.ts";
 import type { UsageStore } from "../src/adapters/usage-store.ts";
 import { blocking } from "../src/app/while-busy.ts";
 import {
@@ -316,9 +317,9 @@ export function testActs({
  * macOS. Nothing but this makes a `Connections` in the tests (`architecture.test.ts` holds it).
  */
 export function simulatedProcess(
-  options?: ConstructorParameters<typeof Connections>[0],
+  options: Partial<ConstructorParameters<typeof Connections>[0]> = {},
 ): Connections {
-  return new SimulatedProcess(options);
+  return new SimulatedProcess({ system, ...options });
 }
 
 /** What the simulated processes opened and `removeFolder` has not closed yet. */
@@ -395,14 +396,17 @@ export const placed = <J extends object>(jobs: readonly J[]): (J & { place: numb
 /** The result codes that a test gives an error, with their numbers (sqlite3.h). */
 const SQLITE_RESULTS = {
   SQLITE_ERROR: 1,
+  SQLITE_PERM: 3,
   SQLITE_BUSY: 5,
   SQLITE_BUSY_RECOVERY: 5 | (1 << 8),
   SQLITE_READONLY: 8,
   SQLITE_READONLY_DBMOVED: 8 | (4 << 8),
+  SQLITE_IOERR: 10,
   SQLITE_IOERR_VNODE: 10 | (27 << 8),
   SQLITE_CORRUPT: 11,
   SQLITE_FULL: 13,
   SQLITE_CANTOPEN: 14,
+  SQLITE_AUTH: 23,
   SQLITE_NOTADB: 26,
 } as const;
 

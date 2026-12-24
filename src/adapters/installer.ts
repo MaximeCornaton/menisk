@@ -1,7 +1,7 @@
-import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PassedThrough } from "../domain/exits.ts";
+import { realPathOr } from "./real-path.ts";
 import { ReleaseError } from "./release.ts";
 
 /**
@@ -42,12 +42,5 @@ export const INSTALLER: Installer = {
 
 /** Whether the running program is the one the installer places and replaces: a copy elsewhere is not its to touch. */
 export function isPlacedProgram(installer: Installer, running: string): boolean {
-  const real = (path: string) => {
-    try {
-      return realpathSync(path);
-    } catch {
-      return path;
-    }
-  };
-  return real(running) === real(installer.placed());
+  return realPathOr(running) === realPathOr(installer.placed());
 }

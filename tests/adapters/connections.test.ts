@@ -29,8 +29,15 @@ import {
 import { fileIdOf } from "../../src/adapters/database.ts";
 import { Busy, FileGone, NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 import { ACT_WAITS, LockBusy } from "../../src/domain/acts.ts";
-import { unwritable } from "../denied.ts";
-import { HELD_FILES_MOVE, HELD_FILES_SHOW, PLATFORM, POSIX_MODES } from "../platform.ts";
+import type { WriteVerdict } from "../../src/domain/write-verdict.ts";
+import { heldAgainstWriting, unwritable } from "../denied.ts";
+import {
+  FILES_CAN_BE_HELD,
+  HELD_FILES_MOVE,
+  HELD_FILES_SHOW,
+  PLATFORM,
+  POSIX_MODES,
+} from "../platform.ts";
 import {
   attemptOf,
   removeFolder,
@@ -64,6 +71,8 @@ beforeEach(() => {
 afterEach(() => removeFolder(folder));
 
 const NOUN = "the queue";
+/** A system that says nothing of why a path cannot be written. */
+const silent = (): WriteVerdict => "unknown";
 const place = (mode: Place["mode"], create = false): Place => ({
   noun: NOUN,
   mode,
@@ -507,6 +516,74 @@ describe.each(["read", "write"] as const)(
   },
 );
 
+test("a queue that the system refuses to have written is not made", () => {
+  const refusing = simulatedProcess({ system: { writeVerdict: () => "refused" } });
+  const connection = refusing.open(file, place("write", true));
+  expect(() => act(connection, () => undefined)).toThrow(
+    new Unsupported(`${NOUN} cannot be used: cannot be written`),
+  );
+  expect(existsSync(file)).toBe(false);
+});
+
+describe("what a code of SQLite says of a database, and when the system is asked why", () => {
+  const told = (code: SqliteCode, verdict: WriteVerdict) => {
+    let asked = 0;
+    const error = sqliteError(code);
+    const ask = () => {
+      asked += 1;
+      return verdict;
+    };
+    return { asked: () => asked, error, said: failureOf(error, "other", ask, NOUN) };
+  };
+
+  test.each<[SqliteCode, WriteVerdict, string]>([
+    ["SQLITE_READONLY", "refused", ": cannot be written"],
+    ["SQLITE_CANTOPEN", "held", ": held by another process"],
+    ["SQLITE_PERM", "refused", ": cannot be written"],
+    ["SQLITE_IOERR", "unknown", " (SQLITE_IOERR)"],
+    ["SQLITE_READONLY", "unknown", " (SQLITE_READONLY)"],
+  ])("%s says less than why, so the system is asked once: %s", (code, verdict, why) => {
+    const { asked, error, said } = told(code, verdict);
+    expect(said).toEqual(new Unsupported(`${NOUN} cannot be used${why}`, { cause: error }));
+    expect(asked()).toBe(1);
+  });
+
+  test.each<[SqliteCode]>([
+    ["SQLITE_NOTADB"],
+    ["SQLITE_CORRUPT"],
+    ["SQLITE_AUTH"],
+    ["SQLITE_FULL"],
+  ])("%s says all of why: nothing is asked", (code) => {
+    const { asked, error, said } = told(code, "refused");
+    expect(said).toEqual(new Unsupported(`${NOUN} cannot be used (${code})`, { cause: error }));
+    expect(asked()).toBe(0);
+  });
+
+  test.each<[SqliteCode]>([["SQLITE_BUSY"], ["SQLITE_IOERR_VNODE"], ["SQLITE_ERROR"]])(
+    "%s is no database that cannot be used: nothing is asked",
+    (code) => {
+      const { asked, said } = told(code, "refused");
+      expect(said).not.toBeInstanceOf(Unsupported);
+      expect(asked()).toBe(0);
+    },
+  );
+});
+
+describe.skipIf(!FILES_CAN_BE_HELD)("a file that another process holds against writing", () => {
+  test.each([["with its schema"], ["empty"]])("is said to be held, %s", async (state) => {
+    if (state === "empty") writeFileSync(file, "");
+    else made();
+    const release = await heldAgainstWriting(file);
+    try {
+      expect(() => act(writing(), () => undefined)).toThrow(
+        new Unsupported(`${NOUN} cannot be used: held by another process`),
+      );
+    } finally {
+      await release();
+    }
+  });
+});
+
 test("a queue folder that cannot be made is a queue that cannot be used, whatever the reason", () => {
   // A link to a disk that is not there, and a file where a folder should be: two reasons, neither one of a list.
   const unplugged = join(folder, "unplugged-link");
@@ -531,14 +608,11 @@ test.skipIf(!POSIX_MODES)(
 );
 
 describe("what an error of the database says, in one place", () => {
-  test.each<[SqliteCode, typeof FileGone | typeof Unsupported]>([
+  test.each<[SqliteCode, typeof FileGone]>([
     ["SQLITE_IOERR_VNODE", FileGone],
     ["SQLITE_READONLY_DBMOVED", FileGone],
-    ["SQLITE_READONLY", Unsupported],
-    ["SQLITE_CANTOPEN", Unsupported],
-    ["SQLITE_NOTADB", Unsupported],
   ])("%s is told as a fact", (code, kind) => {
-    expect(failureOf(sqliteError(code), "other", NOUN)).toBeInstanceOf(kind);
+    expect(failureOf(sqliteError(code), "other", silent, NOUN)).toBeInstanceOf(kind);
   });
 
   // Each carries what SQLite says of a busy database, which would be told again as another fact: what was told stays told.
@@ -550,8 +624,8 @@ describe("what an error of the database says, in one place", () => {
       new Unsupported("d"),
     ].map((error) => Object.assign(error, sqliteError("SQLITE_BUSY")));
     for (const error of told) {
-      expect(failureOf(error, "acquire", NOUN)).toBe(error);
-      expect(failureOf(error, "other", NOUN)).toBe(error);
+      expect(failureOf(error, "acquire", silent, NOUN)).toBe(error);
+      expect(failureOf(error, "other", silent, NOUN)).toBe(error);
     }
   });
 
@@ -564,14 +638,14 @@ describe("what an error of the database says, in one place", () => {
       // libuv numbers the errors of Windows below -4000: this one meets SQLite's busy under the mask.
       Object.assign(new Error("failed"), { code: "EADDRINUSE", errno: -4091 }),
     ])
-      expect(failureOf(error, "other", NOUN)).toBe(error);
+      expect(failureOf(error, "other", silent, NOUN)).toBe(error);
   });
 
   test.each<SqliteCode>(["SQLITE_BUSY", "SQLITE_BUSY_RECOVERY"])(
     "%s is a lock held while it is acquired, and a stray busy anywhere else",
     (code) => {
-      expect(failureOf(sqliteError(code), "acquire", NOUN)).toBeInstanceOf(LockBusy);
-      expect(failureOf(sqliteError(code), "other", NOUN)).toBeInstanceOf(StrayBusy);
+      expect(failureOf(sqliteError(code), "acquire", silent, NOUN)).toBeInstanceOf(LockBusy);
+      expect(failureOf(sqliteError(code), "other", silent, NOUN)).toBeInstanceOf(StrayBusy);
     },
   );
 });
@@ -664,7 +738,7 @@ describe("every sentence about a database is said from its noun", () => {
   });
 
   test("busy where no lock was taken", () => {
-    const told = failureOf(sqliteError("SQLITE_BUSY"), "other", LEDGER);
+    const told = failureOf(sqliteError("SQLITE_BUSY"), "other", silent, LEDGER);
     expect(told).toBeInstanceOf(StrayBusy);
     expect(told).toHaveProperty("message", `${LEDGER} said busy where no lock was taken`);
   });
@@ -685,7 +759,7 @@ describe("every sentence about a database is said from its noun", () => {
     const restore = unwritable(file, "file");
     try {
       expect(() => ledger({ mode: "read", create: false }).hasFile()).toThrow(
-        new Unsupported(`${LEDGER} cannot be used (EACCES)`),
+        new Unsupported(`${LEDGER} cannot be used: cannot be written`),
       );
     } finally {
       restore();

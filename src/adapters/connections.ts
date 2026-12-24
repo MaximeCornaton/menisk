@@ -1,6 +1,7 @@
 import { mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { type Attempt, LockBusy } from "../domain/acts.ts";
+import type { WriteVerdict } from "../domain/write-verdict.ts";
 import {
   fileIdOf,
   isBusy,
@@ -8,7 +9,10 @@ import {
   opening,
   type Primary,
   primaryOf,
+  refusal,
   unusable,
+  verdictAt,
+  type WriteAsk,
 } from "./database.ts";
 import { Busy, FileGone, NoAnswer, Unsupported } from "./no-answer.ts";
 import { OpenDatabase } from "./open-database.ts";
@@ -77,24 +81,21 @@ export class Nested extends Error {}
 /** A statement is made outside the act that is its only place. */
 export class NoAct extends Error {}
 
-/** The kinds of failure of a database that cannot be used, for good: another path would be another answer, this one will not change. */
-const UNUSABLE: ReadonlySet<Primary> = new Set([
-  "PERM",
-  "READONLY",
-  "IOERR",
-  "CORRUPT",
-  "FULL",
-  "CANTOPEN",
-  "AUTH",
-  "NOTADB",
-]);
+/**
+ * The kinds of failure of a database that cannot be used, for good: another path would be another answer, this one will
+ * not change. These ones say all of why.
+ */
+const SPOILT: ReadonlySet<Primary> = new Set(["CORRUPT", "FULL", "AUTH", "NOTADB"]);
+
+/** These ones say less than why (a folder that refuses, a file another process holds): the system is asked. */
+const UNEXPLAINED: ReadonlySet<Primary> = new Set(["PERM", "READONLY", "IOERR", "CANTOPEN"]);
 
 /** The folder of a database, made if there is none. Whatever refuses it, there is no database to be had there. */
 function makeFolder(folder: string, noun: string): void {
   try {
     mkdirSync(folder, { recursive: true, mode: 0o700 });
   } catch (error) {
-    throw unusable(noun, error);
+    throw unusable(noun, "unknown", error);
   }
 }
 
@@ -113,9 +114,15 @@ export type Phase = "acquire" | "other";
  * is `LockBusy` (met while acquiring it, the one busy that is waited for again), a busy met in any other phase is
  * `StrayBusy`, a file that is gone is `FileGone`, a database or folder that cannot be used is `Unsupported`. The one
  * place that decides from a code of SQLite, and the one rule of which busy is retried; what is already told, or is no error
- * of SQLite, is left as it is. What the system refuses is told where the connection asks it: the folder, the access.
+ * of SQLite, is left as it is. `ask` asks the system what stops a write, and is called only where the code of SQLite
+ * does not say it. What the system refuses before SQLite is told where the connection asks it: the folder, `refusal`.
  */
-export function failureOf(error: unknown, phase: Phase, noun: string): unknown {
+export function failureOf(
+  error: unknown,
+  phase: Phase,
+  ask: () => WriteVerdict,
+  noun: string,
+): unknown {
   if (isTold(error)) return error;
   if (isBusy(error)) {
     return phase === "acquire"
@@ -124,7 +131,9 @@ export function failureOf(error: unknown, phase: Phase, noun: string): unknown {
   }
   if (isDeleted(error)) return new FileGone("the file is gone", { cause: error });
   const primary = primaryOf(error);
-  return primary !== undefined && UNUSABLE.has(primary) ? unusable(noun, error) : error;
+  if (primary === undefined) return error;
+  if (SPOILT.has(primary)) return unusable(noun, "unknown", error);
+  return UNEXPLAINED.has(primary) ? unusable(noun, ask(), error) : error;
 }
 
 /** How a connection is used: `write` runs every act exclusively and makes the schema, `read` takes shared locks and makes nothing. */
@@ -172,6 +181,7 @@ export class Connection {
   readonly #place: Place;
   readonly #claims: Claims;
   readonly #lookFor: typeof fileIdOf;
+  readonly #system: WriteAsk;
   #db: OpenDatabase | undefined;
   /** The id of the file that `#db` is open on, undefined for the empty queue in memory. */
   #file: string | undefined;
@@ -179,11 +189,18 @@ export class Connection {
   #handle: Handle | undefined;
   #closed = false;
 
-  constructor(path: string, place: Place, claims: Claims, lookFor: typeof fileIdOf) {
+  constructor(
+    path: string,
+    place: Place,
+    claims: Claims,
+    lookFor: typeof fileIdOf,
+    system: WriteAsk,
+  ) {
     this.#path = path;
     this.#place = place;
     this.#claims = claims;
     this.#lookFor = lookFor;
+    this.#system = system;
   }
 
   /** What the work of the act in progress runs its statements on. */
@@ -263,11 +280,15 @@ export class Connection {
     try {
       return step();
     } catch (error) {
-      const told = failureOf(error, "other", this.#place.noun);
+      const told = failureOf(error, "other", this.#ask, this.#place.noun);
       if (told instanceof FileGone || told instanceof Unsupported) this.#release();
       throw told;
     }
   }
+
+  /** What stops a write of this file: a database in memory is never asked of. */
+  readonly #ask = (): WriteVerdict =>
+    this.#path === MEMORY ? "unknown" : verdictAt(this.#system, this.#path);
 
   /**
    * The open database, connected if it is not: a file replaced since is what a reader reads now, and a writer is told
@@ -284,15 +305,18 @@ export class Connection {
     return this.#db;
   }
 
-  /** Makes the folder (when it is to make the queue), finds the file by the one rule of an open, and tells an empty one. */
+  /** Makes the folder (when it is to make the queue), refuses what cannot be written, finds the file by the one rule of an open, and tells an empty one. */
   #connect(): OpenDatabase {
     const { create, noun } = this.#place;
     if (this.#path === MEMORY) return this.#empty();
-    if (create) makeFolder(dirname(this.#path), noun);
-    const found = create
-      ? this.#open(undefined)
-      : opening(this.#path, this.#lookFor, (seen) => this.#open(seen), noun);
-    return found ?? this.#empty();
+    const refuse = () => refusal(this.#system, this.#path, noun);
+    if (create) {
+      makeFolder(dirname(this.#path), noun);
+      refuse();
+      return this.#open(undefined) ?? this.#empty();
+    }
+    const open = (seen: string) => this.#open(seen);
+    return opening(this.#path, this.#lookFor, refuse, open, noun) ?? this.#empty();
   }
 
   /**
@@ -329,7 +353,7 @@ export class Connection {
     try {
       this.#begin(db, wait);
     } catch (error) {
-      throw failureOf(error, "acquire", this.#place.noun);
+      throw failureOf(error, "acquire", this.#ask, this.#place.noun);
     }
   }
 
@@ -377,12 +401,18 @@ export class Connections {
   readonly #claims = new Claims();
   readonly #lookFor: typeof fileIdOf;
 
-  /** `lookFor` is how a file is told from another: the real one in the program, a test's own to move a file at a chosen moment. */
-  constructor({ lookFor = fileIdOf }: { lookFor?: typeof fileIdOf } = {}) {
+  readonly #system: WriteAsk;
+
+  /**
+   * `system` says why a path cannot be written. `lookFor` is how a file is told from another: the real one in the
+   * program, a test's own to move a file at a chosen moment.
+   */
+  constructor({ system, lookFor = fileIdOf }: { system: WriteAsk; lookFor?: typeof fileIdOf }) {
+    this.#system = system;
     this.#lookFor = lookFor;
   }
 
   open(path: string, place: Place): Connection {
-    return new Connection(path, place, this.#claims, this.#lookFor);
+    return new Connection(path, place, this.#claims, this.#lookFor, this.#system);
   }
 }

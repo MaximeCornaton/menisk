@@ -1,80 +1,9 @@
 import { Database } from "bun:sqlite";
-import { expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { expect, test } from "bun:test";
+import { mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Place } from "../../src/adapters/connections.ts";
-import { absence, fileIdOf, idOf, probeName } from "../../src/adapters/database.ts";
-import { attemptOf, simulatedProcess } from "../support.ts";
-
-setDefaultTimeout(60_000);
-
-const SUPPORT = join(import.meta.dir, "..", "support.ts");
-const PROCESSES = 4;
-/** What the probe of the folder may add to an open of the queue, which every hook pays: a figure to be read, and a bound. */
-const PROBE_CALLS = 200;
-const PROBE_P95_MS = 25;
-const SCHEMA = { create: ["create table if not exists one (id integer)"], steps: [] };
-const QUEUE = { noun: "the queue", busy: "none", schema: SCHEMA } as const;
-const READING: Place = { ...QUEUE, mode: "read", create: false };
-const MAKING: Place = { ...QUEUE, mode: "write", create: true };
-
-/** A folder that holds a queue, made and let go. */
-function folderWithQueue(): { folder: string; file: string } {
-  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-  const file = join(folder, "queue.db");
-  const writer = simulatedProcess().open(file, MAKING);
-  writer.act(attemptOf(), () => undefined);
-  writer.close();
-  return { folder, file };
-}
-
-const probeFiles = (folder: string) =>
-  readdirSync(folder).filter((name) => name.startsWith(".menisk-probe"));
-
-test("the folder probe costs an open of the queue little, and leaves nothing in the folder", () => {
-  const { folder, file } = folderWithQueue();
-  const connections = simulatedProcess();
-  const times = Array.from({ length: PROBE_CALLS }, () => {
-    const start = performance.now();
-    const reader = connections.open(file, READING);
-    reader.hasFile();
-    reader.close();
-    return performance.now() - start;
-  }).sort((a, b) => a - b);
-  const p95 = times[Math.floor(PROBE_CALLS * 0.95)] ?? 0;
-  console.log(
-    `open of the queue: p50 ${(times[PROBE_CALLS / 2] ?? 0).toFixed(2)} ms, p95 ${p95.toFixed(2)} ms`,
-  );
-  expect(p95).toBeLessThan(PROBE_P95_MS);
-  expect(probeFiles(folder)).toEqual([]);
-  rmSync(folder, { recursive: true });
-});
-
-test("the processes that read the queue at once do not meet on the file of the folder probe", async () => {
-  const { folder, file } = folderWithQueue();
-  const script = `
-    const { simulatedProcess } = await import(${JSON.stringify(SUPPORT)});
-    const connections = simulatedProcess();
-    await Bun.sleep(${Date.now() + 1500} - Date.now());
-    for (let n = 0; n < ${PROBE_CALLS}; n++) {
-      const reader = connections.open(${JSON.stringify(file)}, ${JSON.stringify(READING)});
-      reader.hasFile();
-      reader.close();
-    }`;
-  const readers = Array.from({ length: PROCESSES }, () =>
-    Bun.spawn([process.execPath, "-e", script], { stderr: "inherit" }),
-  );
-  const codes = await Promise.all(readers.map((reader) => reader.exited));
-  expect(codes).toEqual(Array(PROCESSES).fill(0));
-  expect(probeFiles(folder)).toEqual([]);
-  rmSync(folder, { recursive: true });
-});
-
-test("two processes have two probe files", () => {
-  expect(probeName(1)).not.toBe(probeName(2));
-  expect(probeName(process.pid)).toContain(String(process.pid));
-});
+import { absence, fileIdOf, idOf } from "../../src/adapters/database.ts";
 
 test("what an open that found no file means, from the file before it and the one after", () => {
   expect(absence("1", undefined)).toEqual({ is: "no queue" });

@@ -55,13 +55,26 @@ const damagedWith = (at: number, length?: number) => () => {
   damaged(at, length);
   return NOTHING_TO_UNDO;
 };
-const broken: Record<string, () => () => void> = {
-  "a read-only folder (the sandbox of an agent)": () => unwritable(folder, "folder"),
-  "a read-only file": () => unwritable(join(folder, "queue.db"), "file"),
-  "a file that is not a database": damagedWith(0),
-  "a file damaged after its header": damagedWith(4096),
-  "a file with one page damaged": damagedWith(4096, 4096),
+/** What is said of a queue that the system refuses to have written. */
+const REFUSED = ": cannot be written";
+/** Each way a queue is spoiled, and what the sentence about it then says of why. */
+const broken: Record<string, { spoil: () => () => void; why: string }> = {
+  "a read-only folder (the sandbox of an agent)": {
+    spoil: () => unwritable(folder, "folder"),
+    why: REFUSED,
+  },
+  "a read-only file": {
+    spoil: () => unwritable(join(folder, "queue.db"), "file"),
+    why: REFUSED,
+  },
+  "a file that is not a database": { spoil: damagedWith(0), why: " (SQLITE_NOTADB)" },
+  "a file damaged after its header": { spoil: damagedWith(4096), why: " (SQLITE_CORRUPT)" },
+  "a file with one page damaged": { spoil: damagedWith(4096, 4096), why: " (SQLITE_CORRUPT)" },
 };
+
+/** What `menisk run` says of a queue it cannot use. */
+const besideTheQueue = (why: string) =>
+  `menisk: the queue cannot be used${why}, so the command runs beside the queue\n`;
 
 /** A job has run: the queue exists, as it does after any earlier use. */
 async function oneJob() {
@@ -69,7 +82,7 @@ async function oneJob() {
   expect([first.output, first.code]).toEqual(["first\n", 0]);
 }
 
-describe.each(Object.entries(broken))("the queue is %s", (name, spoil) => {
+describe.each(Object.entries(broken))("the queue is %s", (name, { spoil, why }) => {
   test("the command runs beside the queue, with one line, and its own code", async () => {
     await oneJob();
     undo = spoil();
@@ -77,9 +90,7 @@ describe.each(Object.entries(broken))("the queue is %s", (name, spoil) => {
       machine.menisk("run", "--", SH, "-c", "echo ran; exit 3"),
     );
     expect([output, code]).toEqual(["ran\n", 3]);
-    expect(errors).toMatch(
-      /^menisk: the queue cannot be used \(\w+\), so the command runs beside the queue\n$/,
-    );
+    expect(errors).toBe(besideTheQueue(why));
   });
 
   // One page may hold what the hook never reads: only a damage it can meet is a doubt.
@@ -127,7 +138,7 @@ describe("a read-only folder with no queue yet (the sandbox of an agent on a mac
   };
   test.each(Object.entries(READERS))("%s says the queue cannot be used", async (_, args) => {
     const { errors, code } = await machine.result(machine.menisk(...args));
-    expect(errors).toMatch(/the queue cannot be used/);
+    expect(errors).toBe(`menisk: the queue cannot be used${REFUSED}\n`);
     expect(code).not.toBe(0);
   });
 });
@@ -192,7 +203,7 @@ test.skipIf(!POSIX_MODES)(
     expect(code).not.toBe(0);
     for (const command of ["status", "history"]) {
       const read = await machine.result(machine.menisk(command));
-      expect(read.errors).toMatch(/^menisk: the queue cannot be used \(EACCES\)\n$/);
+      expect(read.errors).toBe(`menisk: the queue cannot be used${REFUSED}\n`);
     }
   },
 );

@@ -10,11 +10,17 @@ import {
   type ProcessRecord,
   processesOf,
   programName,
+  STATUS_ACCESS_DENIED,
   STATUS_INFO_LENGTH_MISMATCH,
+  STATUS_MEDIA_WRITE_PROTECTED,
+  STATUS_SHARING_VIOLATION,
+  STATUS_SUCCESS,
   statusOf,
+  verdictOfStatus,
 } from "../../src/adapters/windows/parse.ts";
 import { pressureOfRoom, pressureOfRooms } from "../../src/domain/room.ts";
 import { sessionOf } from "../../src/domain/session.ts";
+import type { WriteVerdict } from "../../src/domain/write-verdict.ts";
 import { onWindows } from "../platform.ts";
 
 // Laid out by hand, from the offsets of the code and the 64-bit structures of Microsoft Learn: the bytes that
@@ -196,4 +202,14 @@ describe("the buffer of the snapshot, when the list grew while it was read", () 
     expect(grownSnapshot(FIRST_SNAPSHOT, 0)).toBeGreaterThan(FIRST_SNAPSHOT);
     expect(grownSnapshot(FIRST_SNAPSHOT, 1)).toBeGreaterThan(FIRST_SNAPSHOT);
   });
+});
+
+test.each<[string, number, WriteVerdict]>([
+  ["access denied", STATUS_ACCESS_DENIED, "refused"],
+  ["a write-protected medium", STATUS_MEDIA_WRITE_PROTECTED, "refused"],
+  ["a sharing violation", STATUS_SHARING_VIOLATION, "held"],
+  ["success", STATUS_SUCCESS, "unknown"],
+  ["a name that is not found", 0xc0000034, "unknown"],
+])("an open for writing that says %s (%i) is %s", (_, status, verdict) => {
+  expect(verdictOfStatus(status)).toBe(verdict);
 });

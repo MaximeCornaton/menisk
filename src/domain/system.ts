@@ -2,6 +2,7 @@ import type { Containers } from "./container.ts";
 import type { Hardware } from "./machine.ts";
 import type { Found, Process } from "./processes.ts";
 import type { Pressure } from "./queue.ts";
+import type { WriteVerdict } from "./write-verdict.ts";
 
 /**
  * The processes as one look finds them: a pid, its parent, its start and its memory are all asked of the same look,
@@ -61,4 +62,9 @@ export interface System {
    * and the heat still put it to sleep. Does nothing where the system has no tool for it: Linux and Windows.
    */
   keepAwake(pid: number): void;
+  /**
+   * What stops a write at this path, a file or a folder, as the system says it now, without writing anything. A path
+   * that is not there says nothing. Never throws.
+   */
+  writeVerdict(path: string): WriteVerdict;
 }

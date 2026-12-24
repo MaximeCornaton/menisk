@@ -1,11 +1,12 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { holdLock } from "../adapters/holder.ts";
 import { homeEnv } from "../children.ts";
+import { READ_REFUSED, unreadable } from "../denied.ts";
 import { jsonAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
 
@@ -84,11 +85,11 @@ test("a transcript that cannot be read is named, in one line, and the index is n
     mkdirSync(project, { recursive: true });
     const transcript = join(project, "s1.jsonl");
     writeFileSync(transcript, "{}\n");
-    chmodSync(transcript, 0o000);
-    const { code, errors } = await tokens(root);
+    const restore = unreadable(transcript, "file");
+    const { code, errors } = await tokens(root).finally(restore);
     expect([code, errors]).toEqual([
       EXIT_CODES.forThePerson,
-      `menisk: ${transcript} cannot be read (EACCES)\n`,
+      `menisk: ${transcript} cannot be read (${READ_REFUSED})\n`,
     ]);
   }));
 
@@ -97,16 +98,12 @@ test("a folder of transcripts that cannot be read is named by its own path", () 
     if (process.getuid?.() === 0) return;
     const sealed = join(root, "elsewhere", "projects", "p", "sealed");
     mkdirSync(sealed, { recursive: true });
-    chmodSync(sealed, 0o000);
-    try {
-      const { code, errors } = await tokens(root);
-      expect([code, errors]).toEqual([
-        EXIT_CODES.forThePerson,
-        `menisk: ${sealed} cannot be read (EACCES)\n`,
-      ]);
-    } finally {
-      chmodSync(sealed, 0o700);
-    }
+    const restore = unreadable(sealed, "folder");
+    const { code, errors } = await tokens(root).finally(restore);
+    expect([code, errors]).toEqual([
+      EXIT_CODES.forThePerson,
+      `menisk: ${sealed} cannot be read (${READ_REFUSED})\n`,
+    ]);
   }));
 
 test("a folder of transcripts that is a link is read as one", () =>

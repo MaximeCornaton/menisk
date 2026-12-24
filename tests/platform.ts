@@ -18,3 +18,5 @@ export const POSIX_MODES = !onWindows;
 export const LINKS_KEEP_SPELLING = !onWindows;
 /** A file that a process holds shows among its descriptors, looked at by number: Windows gives none for SQLite's. */
 export const HELD_FILES_SHOW = !onWindows;
+/** A process can hold a file so that no other one writes it: Windows alone, where an open says what it shares. */
+export const FILES_CAN_BE_HELD = onWindows;

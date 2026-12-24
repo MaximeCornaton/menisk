@@ -674,8 +674,8 @@ describe("architecture", () => {
   // The docs name what the code has: each method of the port, and each system that has a folder.
   const ARCHITECTURE = readFileSync(join(import.meta.dir, "..", "docs", "architecture.md"), "utf8");
   const portSource = sourceOf("domain/system.ts");
-  /** `look`, `end`, `hardware`, `pressure`, `containers` and `keepAwake`: a port that has fewer was read wrong. */
-  const MIN_PORT_METHODS = 6;
+  /** The methods the port is known to have: a port read with fewer was read wrong. */
+  const MIN_PORT_METHODS = 8;
   const methodsOfPort = [
     ...(portSource.split("export interface System {")[1] ?? "").matchAll(/^ {2}(\w+)[(:]/gm),
   ].map((one) => one[1] ?? "");
@@ -775,6 +775,23 @@ describe("architecture", () => {
     ]);
     expect(names(/\bnew Database\(/)).toEqual(["adapters/open-database.ts"]);
     expect(names(/\bnew OpenDatabase\(/)).toEqual(["adapters/connections.ts"]);
+  });
+
+  // Why a queue cannot be used is said in one sentence, built by `unusable`; why a path cannot be written is asked of
+  // the system by `writeVerdict` alone.
+  test("a database that cannot be used is said by one factory, and writing a path is asked in one place", () => {
+    const names = (pattern: RegExp) =>
+      files
+        .filter(({ source }) => pattern.test(source))
+        .map(({ name }) => name)
+        .sort();
+    expect(names(/\} cannot be used/)).toEqual(["adapters/database.ts"]);
+    expect(names(/\bW_OK\b/)).toEqual(["adapters/posix/write-verdict.ts"]);
+    expect(names(/\bopenStatus\b/)).toEqual([
+      "adapters/windows/system.ts",
+      "adapters/windows/win32.ts",
+    ]);
+    expect(names(/\.writeVerdict\(/)).toEqual(["adapters/database.ts"]);
   });
 
   // Only a connection reads what SQLite says of a failure: the stores and everything above ask what happened in the
