@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { linuxAt } from "../../src/adapters/linux/system.ts";
@@ -126,30 +127,46 @@ describe("the members that left their session", () => {
 });
 
 describe("a /proc that hides the processes of others (hidepid)", () => {
-  const unreadable = (pid: number) => {
-    // A stat that cannot be opened, as the kernel does for another user's process.
-    chmodSync(join(root, "proc", String(pid), "stat"), 0);
+  const { readFileSync } = fs;
+  let spy: { mockRestore(): void } | undefined;
+  afterEach(() => spy?.mockRestore());
+  /** The stat of `pid` refused with `code`, as the kernel refuses it: no file of a folder can be made to say EPERM. */
+  const refuse = (pid: number, code: string) => {
+    const stat = join(root, "proc", String(pid), "stat");
+    const refusing = new Proxy(readFileSync, {
+      apply(read, self, args) {
+        if (args[0] === stat) throw Object.assign(new Error(code), { code });
+        return Reflect.apply(read, self, args);
+      },
+    });
+    spy = spyOn(fs, "readFileSync").mockImplementation(refusing);
   };
-  // Root reads everything: the refusal cannot be made.
-  const asRoot = globalThis.process.getuid?.() === 0;
 
-  test.skipIf(asRoot)("lets a process of another user be: it is not a member", () => {
-    process(50, 50, 50);
-    process(51, 50, 50);
-    process(60, 60, 60);
-    unreadable(60);
-    const here = statSync(join(root, "proc/60")).uid;
-    const reads = linuxAt(root, here + 1);
-    expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([51]);
-  });
+  // EPERM is what `hidepid=1` answers and ENOENT what `hidepid=2` does; EACCES is the refusal of a security module.
+  test.each(["EACCES", "EPERM", "ENOENT"])(
+    "lets a process of another user be, refused with %s: it is not a member",
+    (code) => {
+      process(50, 50, 50);
+      process(51, 50, 50);
+      process(60, 60, 60);
+      refuse(60, code);
+      const here = fs.statSync(join(root, "proc/60")).uid;
+      const reads = linuxAt(root, here + 1);
+      expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([51]);
+    },
+  );
 
-  test.skipIf(asRoot)("does not let one of its own that cannot be read pass as none", () => {
-    process(50, 50, 50);
-    process(60, 60, 60);
-    unreadable(60);
-    const here = statSync(join(root, "proc/60")).uid;
-    expect(() => linuxAt(root, here).containers.members(LEADER, { pid: 1, born: "x" })).toThrow(
-      NoAnswer,
-    );
-  });
+  // ENOENT is left out: it is what a process that has ended answers, and is read as that.
+  test.each(["EACCES", "EPERM"])(
+    "does not let one of its own, refused with %s, pass as none",
+    (code) => {
+      process(50, 50, 50);
+      process(60, 60, 60);
+      refuse(60, code);
+      const here = fs.statSync(join(root, "proc/60")).uid;
+      expect(() => linuxAt(root, here).containers.members(LEADER, { pid: 1, born: "x" })).toThrow(
+        NoAnswer,
+      );
+    },
+  );
 });

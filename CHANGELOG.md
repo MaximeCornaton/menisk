@@ -4,6 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
+- On a Linux whose `/proc` hides the processes of others with `hidepid=1`, a container is watched again: one process of another user was enough to leave its job with no memory figure and without the guard against a runaway.
 - A command that is first to seventh in its lane asks for its turn sooner (250 ms times its place, instead of 2 seconds), so a place that is freed is taken a little sooner. The gain is small.
 - On Linux, a process whose memory cannot be read is no longer counted 0: `menisk status` shows no figure for its job, and a measure that was missed is not taken for one.
 - `menisk status` in a pipe cuts a command wider than 200 cells in its middle, where it printed it whole; `status --json` still gives it whole.

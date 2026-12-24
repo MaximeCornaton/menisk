@@ -31,6 +31,12 @@ const CPUS = "/sys/devices/system/cpu";
 const NO_LIMIT = Number.POSITIVE_INFINITY;
 /** The codes of a file of /proc whose process has ended. */
 const ENDED: readonly string[] = ["ENOENT", "ESRCH"];
+/**
+ * The codes of a file of /proc that a process lives behind and this one may not read. `hidepid=1` answers EPERM
+ * (`proc_pid_permission` of the kernel, fs/proc/base.c). `hidepid=2` leaves the process out of the list, and answers
+ * ENOENT by its number: it reads as ended.
+ */
+const REFUSED: readonly string[] = ["EACCES", "EPERM"];
 /** The first process of the machine, or of the container. */
 const FIRST_PID = 1;
 
@@ -135,7 +141,7 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     try {
       text = readTold(path(`/proc/${pid}/stat`), `the session of process ${pid}`);
     } catch (error) {
-      // A /proc that hides what belongs to others (hidepid) lists their processes and refuses their files:
+      // A /proc that hides what belongs to others (hidepid=1) lists their processes and refuses their files:
       // a process of another user is never one of ours, which started them all.
       if (error instanceof NoAnswer && refused(error.cause) && ownedByAnother(pid))
         return undefined;
@@ -219,7 +225,7 @@ function readTold(file: string, what: string): string | undefined {
   }
 }
 
-const refused = (error: unknown) => isFileSystemError(error) && error.code === "EACCES";
+const refused = (error: unknown) => isFileSystemError(error) && REFUSED.includes(error.code);
 
 /** A file that the reader can do without: undefined whenever it cannot be read. */
 function readText(file: string): string | undefined {
