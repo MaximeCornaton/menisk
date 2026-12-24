@@ -1,10 +1,12 @@
-import { keep } from "./kept.ts";
-import { addressIn, type Language } from "./text/words.ts";
+// The language of Menisk's site, said by the address and kept for the next visit (kit/language.ts).
+import { STORE } from "./kept.ts";
+import { languagesOf } from "./kit/language.ts";
+import { homePathOf } from "./pages.ts";
+import { DEFAULT_LANGUAGE, LANGUAGE_CODES } from "./text/words.ts";
 
-/** The reader's choice of language: kept for the next visit, and said by the address, which can be shared. */
-export function settle(language: Language): void {
-  keep("language", language);
-  const address = addressIn(location.pathname, language) + location.hash;
-  if (address !== location.pathname + location.hash)
-    history.replaceState(history.state, "", address);
-}
+export const { addressIn, settle, first } = languagesOf({
+  codes: LANGUAGE_CODES,
+  defaultLanguage: DEFAULT_LANGUAGE,
+  store: STORE,
+  homeOf: homePathOf,
+});

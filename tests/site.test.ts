@@ -6,6 +6,7 @@ import { rulesOf } from "../site/kit/css.ts";
 import { leaving } from "../site/kit/dom.ts";
 import { menu } from "../site/kit/menu.ts";
 import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/kit/motion.ts";
+import { addressIn } from "../site/language.ts";
 import {
   BIG,
   COMMANDS_MEASURED,
@@ -24,7 +25,6 @@ import { en } from "../site/text/en.ts";
 import { footerNote, memoryTitle, sidesOf } from "../site/text/measures.ts";
 import { capitalised, IN_WORDS_UP_TO } from "../site/text/numbers.ts";
 import {
-  addressIn,
   FRACTION_TOLERANCE,
   FRACTIONS,
   LANGUAGE_CODES,

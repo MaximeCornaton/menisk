@@ -1,6 +1,6 @@
 import { showHeader } from "./kit/header.ts";
 import { carry, change } from "./kit/transition.ts";
-import { settle } from "./language.ts";
+import { first, settle } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
 import {
   DOCS,
@@ -16,12 +16,12 @@ import {
 import { showDoc } from "./sections/contents.ts";
 import { drawCrest } from "./sections/crest.ts";
 import { showFooter } from "./sections/footer.ts";
-import { firstLanguage, type Language, wordsIn } from "./text/words.ts";
+import { type Language, wordsIn } from "./text/words.ts";
 
 // One shell for every page written in blocks: the docs, and the legal page.
 const body = document.body;
 let page: Page = PAGES.find((one) => one === body.dataset.page) ?? "usage";
-let language: Language = firstLanguage();
+let language: Language = first();
 
 function speak(chosen: Language): void {
   language = chosen;

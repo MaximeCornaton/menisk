@@ -23,3 +23,16 @@ export function rulesOf(
   }
   return rules;
 }
+
+/** What the `:root` rules of a stylesheet that stand in no at-rule give each custom property: the names of a page. */
+export const rootOf = (css: string): Map<string, string> =>
+  new Map(
+    rulesOf(css)
+      .filter(({ within, selector }) => within.length === 0 && selector === ":root")
+      .flatMap(({ declarations }) => declarations)
+      .filter((one) => one.startsWith("--"))
+      .map((one) => [
+        one.slice(0, one.indexOf(":")).trim(),
+        one.slice(one.indexOf(":") + 1).trim(),
+      ]),
+  );

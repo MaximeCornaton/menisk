@@ -3,7 +3,7 @@ import { find } from "./kit/dom.ts";
 import { showHeader } from "./kit/header.ts";
 import { newRendering } from "./kit/lifetime.ts";
 import { carry } from "./kit/transition.ts";
-import { settle } from "./language.ts";
+import { first, settle } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
 import { isWritten } from "./pages.ts";
 import { showFooter } from "./sections/footer.ts";
@@ -14,7 +14,7 @@ import { showInstall } from "./sections/install.ts";
 import { showMemory } from "./sections/memory.ts";
 import { drawSurface } from "./sections/surface.ts";
 import { footerNote } from "./text/measures.ts";
-import { firstLanguage, type Language, wordsIn } from "./text/words.ts";
+import { type Language, wordsIn } from "./text/words.ts";
 
 function speak(language: Language): void {
   const rendering = newRendering();
@@ -34,4 +34,4 @@ function speak(language: Language): void {
 shine(lightNow());
 drawSurface();
 carry("scene", isWritten);
-speak(firstLanguage());
+speak(first());

@@ -885,10 +885,15 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   une"), since what the site counts is commands. `figure` always writes figures, for labels such
   as "5 big commands". A sentence that begins with a count gets its capital from `capitalised`, the only code that
   changes the case of a word.
-- Every page carries its own head, written by the build (`site/build/head.ts`) in the language of its folder: title,
-  description, canonical address, hreflang alternates, Open Graph, Twitter card and structured data, plus
-  `robots.txt` and `sitemap.xml`. Crawlers and link previews run no JavaScript, so none of it is drawn by the page.
-  The words are in `site/text`, the address of the site in `site/repository.ts`, the card in `site/social.png`.
+- Every page carries its own head, written by the build in the language of its folder: title, description, canonical
+  address, hreflang alternates, Open Graph, Twitter card and structured data, plus `robots.txt` and `sitemap.xml`.
+  Crawlers and link previews run no JavaScript, so none of it is drawn by the page. `heads` (`site/kit/head.ts`) writes
+  them, and each page in each language folder (`pageIn`), from the facts a site gives it; `site/build/head.ts` gives
+  Menisk's and its structured data. The words are in `site/text`, the address of the site in `site/repository.ts`, the
+  card in `site/social.png`. The theme colours are read from `--paper`, a `light-dark()` pair in the `:root` of the
+  theme (`paperOf`), where a `var()` is followed and a colour that a browser could not read in a `<meta>` is refused.
+- The language of an address has one home, `languagesOf` (`site/kit/language.ts`): the folder that names it, the change
+  of address on a choice and the language a page opens in. `site/language.ts` gives it Menisk's.
 - `site/pages.ts` holds the address of every page but the home page: the build, the menus, the switch between the docs
   and the language of an address read it there.
 - `/legal/` is not one of the docs, and only the footer leads to it. It is the legal notice and the privacy note, written at the legal minimum for a non-professional
