@@ -13,6 +13,8 @@ test("the codes are the ones a shell gives, each once", () => {
     catchAll: 1,
     forThePerson: 2,
     tooLong: 124,
+    notExecutable: 126,
+    notFound: 127,
     runaway: 137,
     stopped: 143,
   });
@@ -25,6 +27,8 @@ test("the guard says the status of its command, and these ends of its own", () =
     notAsked: 0,
     noGuard: 2,
     otherProtocol: 2,
+    catchAll: 1,
+    notExecutable: 126,
     notFound: 127,
     wrapperGone: 143,
   });

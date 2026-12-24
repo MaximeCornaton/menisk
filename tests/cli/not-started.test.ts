@@ -1,0 +1,217 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import {
+  chmodSync,
+  mkdirSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { delimiter, join } from "node:path";
+import { present } from "../../src/domain/present.ts";
+import { until } from "../until.ts";
+import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+
+/** Root enters every folder. */
+const IS_ROOT = process.getuid?.() === 0;
+
+let machine: TestMachine;
+beforeEach(() => {
+  machine = new TestMachine();
+});
+afterEach(() => machine.stop());
+
+const notStarted = (why: string) => `menisk: the command was not started: ${why}\n`;
+/** What the queue keeps once a run ended: no place held, and one row of history. */
+const settled = () => ({
+  places: machine.rows("select id from job"),
+  history: machine.rows("select outcome from history where task like '%marker%'"),
+});
+const SETTLED = { places: [], history: [{ outcome: "failed" }] };
+
+/** A job that waits behind another, whose folder `lose` takes away before its turn comes. */
+async function waitsThenLoses(lose: (folder: string) => void) {
+  const gate = `${machine.log}.gate`;
+  const holder = machine.menisk(
+    "run",
+    "--cost",
+    "1000",
+    "--",
+    "/bin/sh",
+    "-c",
+    `echo held >> $LOG; while [ ! -e ${gate} ]; do sleep 0.05; done`,
+  );
+  await until(() => machine.logged().length === 1);
+  const folder = join(machine.repository, "leaves");
+  mkdirSync(folder);
+  // As the system spells it: the one a program reads as its own.
+  const spelled = realpathSync(folder);
+  const waiter = machine.meniskIn(
+    folder,
+    "run",
+    "--cost",
+    "1000",
+    "--",
+    "/bin/sh",
+    "-c",
+    "echo marker >> $LOG",
+  );
+  await until(() => machine.rows("select id from job").length === 2);
+  lose(folder);
+  writeFileSync(gate, "");
+  const [, ended] = await Promise.all([machine.result(holder), machine.result(waiter)]);
+  // The first line is the wait line, the reason of which depends on the machine.
+  const [wait, ...after] = ended.errors.split(/(?<=\n)/);
+  expect(wait).toStartWith("menisk: waiting, ");
+  expect(machine.logged()).toEqual(["held"]);
+  return { code: ended.code, said: after.join(""), folder: spelled };
+}
+
+describe("a folder lost during the wait is said in one line", () => {
+  test.each([
+    ["deleted", (folder: string) => rmdirSync(folder)],
+    ["moved", (folder: string) => renameSync(folder, `${folder}-moved`)],
+    [
+      "replaced by a file",
+      (folder: string) => {
+        rmdirSync(folder);
+        writeFileSync(folder, "");
+      },
+    ],
+  ])("%s", async (_name, lose) => {
+    const { code, said, folder } = await waitsThenLoses(lose);
+    expect(said).toBe(notStarted(`the folder ${folder} is gone`));
+    expect(code).toBe(1);
+    expect(settled()).toEqual(SETTLED);
+  });
+
+  test.skipIf(IS_ROOT)("that cannot be entered", async () => {
+    let shut = "";
+    try {
+      const { code, said, folder } = await waitsThenLoses((folder) => {
+        shut = folder;
+        chmodSync(folder, 0o000);
+      });
+      expect(said).toBe(notStarted(`the folder ${folder} cannot be entered`));
+      expect(code).toBe(1);
+      expect(settled()).toEqual(SETTLED);
+    } finally {
+      if (shut) chmodSync(shut, 0o755);
+    }
+  });
+});
+
+describe("a program that cannot be started, where no nice says it", () => {
+  /** A path with git and nothing else, or with a `nice` of its own. */
+  function pathWith(nice?: string): string {
+    const bin = join(machine.home, "bin");
+    mkdirSync(bin);
+    symlinkSync(present(Bun.which("git") ?? undefined, "git"), join(bin, "git"));
+    if (nice !== undefined) writeFileSync(join(bin, "nice"), nice, { mode: 0o755 });
+    return bin;
+  }
+  /** `menisk run` that needs nothing of the path. */
+  const RUN = [process.execPath, "--no-env-file", "--config=/dev/null", MAIN, "run", "--"];
+  const runWith = (PATH: string, ...command: string[]) =>
+    machine.result(machine.start([...RUN, ...command], { env: { PATH } }));
+  const BAD_INTERPRETER = "#!/nonexistent/interpreter\n";
+  const held = () => machine.rows("select id from job");
+
+  const CASES = [
+    ["not there", "marker-absent", undefined, "is not found", 127],
+    ["a path that is not there", "./marker-absent", undefined, "is not found", 127],
+    ["not executable", "./marker-shut", "x\n", "cannot be run (EACCES)", 126],
+    ["without its interpreter", "./marker-lost", BAD_INTERPRETER, "cannot be run (ENOENT)", 126],
+  ] as const;
+  function written(program: string, content: string | undefined): void {
+    if (content === undefined) return;
+    const mode = content === BAD_INTERPRETER ? 0o755 : 0o644;
+    writeFileSync(join(machine.repository, program), content, { mode });
+  }
+
+  test.each(CASES)("%s", async (_name, program, content, why, code) => {
+    written(program, content);
+    const ended = await runWith(pathWith(), program);
+    expect(ended).toEqual({ output: "", errors: notStarted(`${program} ${why}`), code });
+    expect(settled()).toEqual(SETTLED);
+  });
+
+  // With no queue, the run itself starts the command, and no guard does.
+  test.each(CASES)("%s, beside the queue", async (_name, program, content, why, code) => {
+    written(program, content);
+    writeFileSync(join(machine.home, ".menisk", "queue.db"), "not a database");
+    const ended = await runWith(pathWith(), program);
+    expect(ended.errors).toEndWith(
+      `so the command runs beside the queue\n${notStarted(`${program} ${why}`)}`,
+    );
+    expect([ended.output, ended.code]).toEqual(["", code]);
+  });
+
+  describe("by its name in the path", () => {
+    const SHUT = { content: "x\n", mode: 0o644 };
+    const LOST = { content: BAD_INTERPRETER, mode: 0o755 };
+    /** Folders for the path, each with a file of the name `marker`. */
+    function folders(...files: { content: string; mode: number }[]): string[] {
+      return files.map(({ content, mode }, index) => {
+        const folder = join(machine.repository, `tools-${index}`);
+        mkdirSync(folder);
+        writeFileSync(join(folder, "marker"), content, { mode });
+        return folder;
+      });
+    }
+
+    test.each([
+      ["not executable", [SHUT], "EACCES"],
+      ["not executable, then without its interpreter", [SHUT, LOST], "ENOENT"],
+    ])("%s", async (_name, files, code) => {
+      const PATH = [pathWith(), ...folders(...files)].join(delimiter);
+      const ended = await runWith(PATH, "marker");
+      const errors = notStarted(`marker cannot be run (${code})`);
+      expect(ended).toEqual({ output: "", errors, code: 126 });
+      expect(settled()).toEqual(SETTLED);
+    });
+
+    test("an empty entry is no folder", async () => {
+      writeFileSync(join(machine.repository, "marker"), "#!/bin/sh\n", { mode: 0o755 });
+      const ended = await runWith(`${pathWith()}${delimiter}`, "marker");
+      expect(ended).toEqual({ output: "", errors: notStarted("marker is not found"), code: 127 });
+    });
+  });
+
+  test("a folder of the path that has the name of the program is not the program", async () => {
+    const PATH = pathWith();
+    mkdirSync(join(PATH, "marker"));
+    const ended = await runWith(PATH, "marker");
+    expect(ended).toEqual({ output: "", errors: notStarted("marker is not found"), code: 127 });
+  });
+
+  test("inside another job, which goes on", async () => {
+    const inner = `${RUN.map((word) => `'${word}'`).join(" ")} marker-absent; echo "ended $?" >> $LOG`;
+    const ended = await runWith(pathWith(), "/bin/sh", "-c", inner);
+    expect(ended).toEqual({
+      output: "",
+      errors: notStarted("marker-absent is not found"),
+      code: 0,
+    });
+    expect(machine.logged()).toEqual(["ended 127"]);
+    expect(held()).toEqual([]);
+  });
+
+  test.skipIf(!HAS_TERMINAL_TOOL)("at a terminal", async () => {
+    const ended = await machine.result(
+      machine.inTerminalRunning([...RUN, "marker-absent"], { PATH: pathWith() }),
+    );
+    expect(ended.output).toContain("the command was not started: marker-absent is not found");
+    expect(settled()).toEqual(SETTLED);
+  });
+
+  test("a nice that cannot start is named", async () => {
+    const PATH = pathWith(BAD_INTERPRETER);
+    const ended = await runWith(PATH, "marker");
+    const nice = join(PATH, "nice");
+    expect(ended.errors).toBe(notStarted(`${nice} cannot be run (ENOENT)`));
+    expect(ended.code).toBe(126);
+    expect(held()).toEqual([]);
+  });
+});
