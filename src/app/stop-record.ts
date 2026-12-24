@@ -21,3 +21,16 @@ export function stopRecordOf(store: QueueStore, acts: Acts<RecordedName>, id: nu
     },
   };
 }
+
+/**
+ * The record of the step a sweep makes, inside its own transaction: a write that fails fails that transaction, and
+ * the sweep then signals nothing.
+ */
+export function sweptRecordOf(store: QueueStore, id: number): StopRecord {
+  return {
+    keep: (stop) => {
+      store.keepStop(id, stop);
+      return true;
+    },
+  };
+}

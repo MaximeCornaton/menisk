@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { clock } from "../../src/adapters/clock.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   insideOf,
@@ -7,9 +8,10 @@ import {
   type SessionReads,
   sessionSteps,
 } from "../../src/adapters/posix/sessions.ts";
-import { climb, step } from "../../src/adapters/stop.ts";
+import { climb, type Steps, stepOnce } from "../../src/adapters/stop.ts";
 import type { Container } from "../../src/domain/container.ts";
 import { Roster } from "../../src/domain/processes.ts";
+import { NO_RECORD } from "../../src/domain/stop-record.ts";
 
 // Which processes belong to a job, from a table of processes that a test changes between two looks.
 const LEADER: Container = { kind: "session", id: 10, born: "b:100" };
@@ -181,6 +183,10 @@ describe("what a job held, from one look to the next", () => {
   });
 });
 
+/** One KILL of a stop with no record, made at once: a look and its signal. */
+const forceNow = <Held>(steps: Steps<Held>): void =>
+  stepOnce(steps, { record: NO_RECORD, before: undefined, step: "kill", at: clock })();
+
 describe("the ask of a stop of a container", () => {
   // A job that holds another job is stopped by each `menisk run` in turn: each gives one TERM to each group.
   test("gives one TERM to each group of the job, however many processes a group holds", () => {
@@ -192,6 +198,7 @@ describe("the ask of a stop of a container", () => {
     const sent: [number, NodeJS.Signals][] = [];
     const steps = sessionSteps(reads, LEADER, (pid, name) => void sent.push([pid, name]), {
       own: 10,
+      record: NO_RECORD,
     });
     steps.ask(steps.look().held);
     // The order of the groups is not a fact of the stop: what it gives is one TERM to each.
@@ -226,6 +233,7 @@ describe("the one look of a stop of a container", () => {
       },
       {
         own: 10,
+        record: NO_RECORD,
         unlisted: () => {
           fallbacks += 1;
         },
@@ -240,13 +248,12 @@ describe("the one look of a stop of a container", () => {
   });
 
   test("is the leader of the group of the command, while that group lives", async () => {
-    const { reads } = machine();
     const ended = Bun.spawn(["true"], { detached: true });
     await ended.exited;
-    expect(leaderOnly(reads, { ...LEADER, id: ended.pid })).toEqual([]);
+    expect(leaderOnly({ ...LEADER, id: ended.pid })).toEqual([]);
     const leader = Bun.spawn(["sleep", "30"], { detached: true });
     try {
-      expect(leaderOnly(reads, { ...LEADER, id: leader.pid })).toEqual([leader.pid]);
+      expect(leaderOnly({ ...LEADER, id: leader.pid })).toEqual([leader.pid]);
     } finally {
       leader.kill("SIGKILL");
     }
@@ -258,7 +265,10 @@ describe("the force of the group of the one that stops itself", () => {
   const forced = (held: { pid: number; group: number }[]) => {
     const sent: number[] = [];
     const { reads } = machine();
-    sessionSteps(reads, LEADER, (pid) => void sent.push(pid), { own: OWN.pid }).force(held);
+    sessionSteps(reads, LEADER, (pid) => void sent.push(pid), {
+      own: OWN.pid,
+      record: NO_RECORD,
+    }).force(held);
     return sent;
   };
 
@@ -302,7 +312,7 @@ describe("a stop of a container whose processes cannot be listed", () => {
   test("forces what it had found before, however many looks fail after", async () => {
     const one = failing((listing) => listing > 1);
     one.put(11, 10, CHILD_GROUP, 1, 110);
-    await climb(sessionSteps(one.reads, LEADER, one.send, { own: 10 }), 0);
+    await climb(sessionSteps(one.reads, LEADER, one.send, { own: 10, record: NO_RECORD }), 0);
     expect(forcedOf(one.sent).map(([target]) => target)).toContain(-CHILD_GROUP);
   });
 
@@ -314,7 +324,7 @@ describe("a stop of a container whose processes cannot be listed", () => {
       place: { session: 10, group: CHILD_GROUP, parent: 1 },
       start: undefined,
     });
-    await climb(sessionSteps(one.reads, LEADER, one.send, { own: 10 }), GRACE);
+    await climb(sessionSteps(one.reads, LEADER, one.send, { own: 10, record: NO_RECORD }), GRACE);
     const [first] = forcedOf(one.sent);
     expect(first?.[2]).toBeGreaterThanOrEqual(GRACE);
   });
@@ -333,9 +343,11 @@ describe("a stop of a container whose processes cannot be listed", () => {
       },
     };
     const sent: number[] = [];
-    step(
-      sessionSteps(untold, LEADER, (target) => void sent.push(target), { roster }),
-      "kill",
+    forceNow(
+      sessionSteps(untold, LEADER, (target) => void sent.push(target), {
+        roster,
+        record: NO_RECORD,
+      }),
     );
     expect(sent).toEqual([11]);
   });
@@ -351,9 +363,10 @@ describe("a stop of a container whose processes cannot be listed", () => {
     const sent = (ticks: number) => {
       put(10, 10, 10, 1, ticks);
       const targets: number[] = [];
-      step(
-        sessionSteps(unlisted, LEADER, (target) => void targets.push(target)),
-        "kill",
+      forceNow(
+        sessionSteps(unlisted, LEADER, (target) => void targets.push(target), {
+          record: NO_RECORD,
+        }),
       );
       return targets;
     };
@@ -366,7 +379,10 @@ describe("the stop of the one that stops its own session", () => {
     const { reads, put } = machine();
     put(10, 10, 10, 1, 100);
     const sent: number[] = [];
-    const steps = sessionSteps(reads, LEADER, (target) => void sent.push(target), { own: 10 });
+    const steps = sessionSteps(reads, LEADER, (target) => void sent.push(target), {
+      own: 10,
+      record: NO_RECORD,
+    });
     expect(await climb(steps, 10_000)).toBe(false);
     expect(sent).toEqual([]);
   });

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { climb, FORCE_LANDS_WITHIN, step } from "../../src/adapters/stop.ts";
-import type { StopSteps } from "../../src/domain/end-of-place.ts";
+import { climb, FORCE_LANDS_WITHIN, stepOnce } from "../../src/adapters/stop.ts";
+import type { StopStep, StopSteps } from "../../src/domain/end-of-place.ts";
+import { NO_RECORD } from "../../src/domain/stop-record.ts";
 import { type TestClock, testClock } from "../support.ts";
 
 const HOUR = 3_600_000;
@@ -176,7 +177,7 @@ test("a look that could not list the processes never says that nothing is left",
   expect([forced, isLeft]).toEqual([FORCES, true]);
 });
 
-test("one step looks, writes down, then signals that look, and signals nothing when nothing is left", () => {
+test("one step looks and writes down, signals that look only when told, and nothing when nothing is left", () => {
   const acts: (string | number[])[] = [];
   const steps = (held: number[]) => ({
     look: () => {
@@ -187,8 +188,16 @@ test("one step looks, writes down, then signals that look, and signals nothing w
     ask: (asked: readonly number[]) => acts.push("ask", [...asked]),
     force: (forced: readonly number[]) => acts.push("force", [...forced]),
   });
-  step(steps([1]), "term");
-  step(steps([2]), "kill");
-  step(steps([]), "kill");
+  const order = (step: StopStep) => ({
+    record: NO_RECORD,
+    before: undefined,
+    step,
+    at: testClock(),
+  });
+  const send = stepOnce(steps([1]), order("term"));
+  expect(acts).toEqual(["look", "keep"]);
+  send();
+  stepOnce(steps([2]), order("kill"))();
+  stepOnce(steps([]), order("kill"))();
   expect(acts).toEqual(["look", "keep", "ask", [1], "look", "keep", "force", [2], "look", "keep"]);
 });

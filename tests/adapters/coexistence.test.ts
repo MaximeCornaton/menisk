@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type NewJob, openReading, QueueStore } from "../../src/adapters/queue-store.ts";
+import { stepDue } from "../../src/domain/end-of-place.ts";
 import {
   inAct,
   inReadAct,
@@ -404,7 +405,14 @@ test("a stop that v0.8.0 began has nothing it found: a look of this version goes
   reading.close();
   const fresh = new QueueStore(path, simulatedProcess());
   const found = [{ pid: 7, born: "boot:7" }];
-  expect(inAct(fresh, () => fresh.claimStop(stopping, found, readingAt(1), GRACE))).toBeUndefined();
+  expect(
+    stepDue(
+      inAct(fresh, () => fresh.stop(stopping)),
+      readingAt(1),
+      GRACE,
+    ),
+  ).toBeUndefined();
+  inAct(fresh, () => fresh.keepStop(stopping, { asked: readingAt(1), forced: null, found }));
   // The older one forces it: the calendar tells the last wait of a force that has no awake stamp.
   older.db.query(KILL_080).run(wall + GRACE, stopping);
   expect(inAct(fresh, () => fresh.stops())).toEqual(

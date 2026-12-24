@@ -3,34 +3,40 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { clock } from "../../src/adapters/clock.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, membersOf, stepJob, thisProcess } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { freePlaces, type Held, type Sweeping, settle } from "../../src/app/end-places.ts";
 import { seenView } from "../../src/app/queue-status.ts";
 import type { Reading } from "../../src/domain/awake.ts";
+import { PATIENCE, type StopStep } from "../../src/domain/end-of-place.ts";
 import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
 import { MINUTE } from "../../src/domain/rule.ts";
 import {
+  forceOnce,
   inAct,
   ORIGIN,
   readingAgo,
-  readingAt,
   readingSlept,
   SeenStore,
   shownAs,
   simulatedProcess,
+  type TestClock,
   taskNamed,
   testActs,
+  testClock,
 } from "../support.ts";
 import { until } from "../until.ts";
 
-const PATIENCE = { grace: 300, lastWait: 0 };
 const KILLED = { pid: 2 ** 30, born: "before" };
 
 let store: SeenStore;
 let command: Bun.Subprocess<"ignore", "pipe">;
+/** The time of the sweeps of a test: it starts now, and runs only when the test says so. */
+let machine: TestClock;
 beforeEach(async () => {
+  machine = testClock(clock.now());
   store = new SeenStore(":memory:", simulatedProcess());
   // Does not stop when asked.
   command = Bun.spawn(
@@ -52,11 +58,21 @@ afterEach(async () => {
 const lives = () => identityOf(command.pid) !== undefined;
 
 /** One sweep, as the act `status` runs it, reading and signalling the system unless a test says otherwise. */
-const watch = (into: QueueStore, ports: Partial<Sweeping> = {}, patience = PATIENCE) =>
+const watch = (into: QueueStore, ports: Partial<Sweeping> = {}) =>
   testActs().run("status", (act) =>
-    settle(into, act, { members: membersOf, step: stepJob, ...ports }, patience),
+    settle(into, act, { members: membersOf, step: stepJob, ...ports }, machine),
   );
-const free = (from: QueueStore, held?: Held) => inAct(from, () => freePlaces(from, held));
+const free = (from: QueueStore, held?: Held) => inAct(from, () => freePlaces(from, held, machine));
+/** A step as the program makes it, written down, whose signal is only noted in `given`. */
+const noting =
+  (given: StopStep[]): Sweeping["step"] =>
+  (...args) => {
+    stepJob(...args);
+    const [, , , { step }] = args;
+    return () => {
+      if (step) given.push(step);
+    };
+  };
 const jobsOf = (from: QueueStore) => inAct(from, () => from.jobs());
 /** The whole sweep, then the places it ends, as `status` runs them. */
 const sweep = (into: QueueStore) => free(into, watch(into));
@@ -64,7 +80,7 @@ const sweep = (into: QueueStore) => free(into, watch(into));
 /** Sweeps a command that ignores TERM to its end: asked, then forced once the grace has passed, then found gone. */
 async function sweptToTheEnd(into: QueueStore): Promise<void> {
   sweep(into);
-  await Bun.sleep(PATIENCE.grace);
+  machine.run(PATIENCE.grace);
   sweep(into);
   await sweptUntilFreed(into);
 }
@@ -155,7 +171,7 @@ test("a sweep writes down what it finds of a command left behind before it asks,
   const stopNow = () => inAct(store, () => [...store.stops().values()])[0];
   expect(stopNow()?.forced).toBeNull();
   expect(stopNow()?.found.map(({ pid }) => pid)).toContain(command.pid);
-  await Bun.sleep(PATIENCE.grace);
+  machine.run(PATIENCE.grace);
   sweep(store);
   expect(stopNow()?.forced).not.toBeNull();
 });
@@ -285,39 +301,50 @@ describe("a job with a container", () => {
     expect(jobsOf(store)).toEqual([]);
   });
 
-  test("is stopped in two steps by two sweeps, none waiting: TERM, then KILL once the grace has passed", async () => {
+  test("is stopped in two steps by two sweeps, none waiting: TERM, then KILL once the grace has passed", () => {
     const id = withContainer(120_000);
-    const steps: string[] = [];
-    const record = {
-      step: (...[, , , name]: Parameters<Sweeping["step"]>) => void steps.push(name),
-    };
-    const grace = { grace: 200, lastWait: 0 };
+    const given: StopStep[] = [];
+    const ports = { step: noting(given) };
     const started = Date.now();
-    let held = watch(store, record, grace);
-    expect(Date.now() - started).toBeLessThan(150);
-    expect(steps).toEqual(["term"]);
+    let held = watch(store, ports);
+    expect(Date.now() - started).toBeLessThan(PATIENCE.grace);
+    expect(given).toEqual(["term"]);
     // Its place waits for the force: freeing it now would lose the second step.
     free(store, held);
     expect(jobsOf(store).map((one) => one.id)).toEqual([id]);
     // Too soon: nothing.
-    watch(store, record, grace);
-    expect(steps).toEqual(["term"]);
-    await Bun.sleep(250);
-    held = watch(store, record, grace);
-    expect(steps).toEqual(["term", "kill"]);
+    watch(store, ports);
+    expect(given).toEqual(["term"]);
+    machine.run(PATIENCE.grace);
+    held = watch(store, ports);
+    expect(given).toEqual(["term", "kill"]);
     // The sweep that forces gives nothing back: what it forced may still live, with its memory.
     free(store, held);
     expect(jobsOf(store).map((one) => one.id)).toEqual([id]);
     // Nothing was forced in truth: a later sweep finds it, forces it again, and its place still waits.
-    held = watch(store, record, grace);
-    expect(steps).toEqual(["term", "kill", "kill"]);
+    held = watch(store, ports);
+    expect(given).toEqual(["term", "kill", "kill"]);
     free(store, held);
     expect(jobsOf(store).map((one) => one.id)).toEqual([id]);
   });
 
+  test("whose stop is over gives its place back before its limit, with something left, and is signalled no more", () => {
+    const id = withContainer(1_000);
+    inAct(store, () => store.keepStop(id, { asked: machine.now(), forced: null, found: [] }));
+    const given: StopStep[] = [];
+    const ports = { step: noting(given) };
+    machine.run(PATIENCE.grace);
+    free(store, watch(store, ports));
+    machine.run(PATIENCE.lastWait - 1);
+    free(store, watch(store, ports));
+    expect(jobsOf(store).map((one) => one.id)).toEqual([id]);
+    machine.run(1);
+    free(store, watch(store, { members: membersOf, step: noting([]) }));
+    expect(jobsOf(store)).toEqual([]);
+    expect(given).toEqual(["kill", "kill"]);
+  });
+
   describe("asked to end by a sweep, with a child that outlives the TERM", () => {
-    /** Long enough for a sweep to look before it is over. */
-    const grace = { grace: 600, lastWait: 0 };
     const STUBBORN = '$SIG{TERM} = "IGNORE";';
     const SLOW = "$SIG{TERM} = sub { select(undef, undef, undef, 0.3); exit 0 };";
     const OWN_SESSION = "POSIX::setsid();";
@@ -348,7 +375,7 @@ describe("a job with a container", () => {
     }
     /** One sweep, as `menisk status` makes it: whether the job still has its place after it. */
     const sweep = () => {
-      free(store, watch(store, {}, grace));
+      free(store, watch(store));
       return jobsOf(store).length === 1;
     };
     const stopOf = (id: number) => inAct(store, () => store.stops().get(id));
@@ -364,7 +391,7 @@ describe("a job with a container", () => {
         await leader.exited;
         // Its parent is gone: only the stop knows it.
         expect([sweep(), isAlive(child)]).toEqual([true, true]);
-        await Bun.sleep(grace.grace);
+        machine.run(PATIENCE.grace);
         expect(sweep()).toBe(true);
         await until(() => !isAlive(child));
         expect(sweep()).toBe(false);
@@ -404,84 +431,80 @@ describe("a job with a container", () => {
   test("a pid that another process has since the last sweep is not signalled, and holds nothing", async () => {
     const id = withContainer(120_000, KILLED, KILLED.pid);
     const reused = { pid: command.pid, born: "before" };
-    inAct(store, () => store.claimStop(id, [reused], readingAgo(60_000), PATIENCE.grace));
+    inAct(store, () =>
+      store.keepStop(id, { asked: readingAgo(60_000), forced: null, found: [reused] }),
+    );
     sweep(store);
     expect(jobsOf(store)).toEqual([]);
     expect(lives()).toBe(true);
   });
 
-  test("is stopped by one sweeper only, whoever asks at the same time", async () => {
-    const folder = mkdtempSync(join(tmpdir(), "menisk-claim-"));
-    try {
-      const path = join(folder, "queue.db");
-      const a = new QueueStore(path, simulatedProcess());
-      const b = new QueueStore(path, simulatedProcess());
-      const id = inAct(a, () =>
-        a.add({
-          ...KILLED,
-          session: 1,
-          class: "other",
-          task: taskNamed("t"),
-          line: shownAs(["l"]),
-          folder: "/",
-          content: null,
-          priority: false,
-          defaultCost: 1,
-          weight: 1,
-          timeout: 1,
-          queuedAt: ORIGIN.wall,
-          queuedAwake: ORIGIN.awake,
-        }),
-      );
-      const claims = await Promise.all(
-        [a, b, a, b].map((one) =>
-          Promise.resolve().then(() =>
-            inAct(one, () => one.claimStop(id, [], readingAt(1000), 10)),
-          ),
-        ),
-      );
-      expect(claims.filter((claim) => claim === "term")).toHaveLength(1);
-      expect(claims.filter((claim) => claim === undefined)).toHaveLength(3);
-      expect(inAct(a, () => a.claimStop(id, [], readingAt(1005), 10))).toBeUndefined();
-      expect(inAct(b, () => b.claimStop(id, [], readingAt(1010), 10))).toBe("kill");
-      // A force is given again to what a later look finds: it ends what it finds once, however often it is given.
-      expect(inAct(a, () => a.claimStop(id, [], readingAt(5000), 10))).toBe("kill");
-      a.close();
-      b.close();
-    } finally {
-      rmSync(folder, { recursive: true });
-    }
+  /** A look that judges, after which `meanwhile` happens: the acting look comes later, with the queue held. */
+  const judgingThen =
+    (meanwhile: () => void): Sweeping["members"] =>
+    (...args) => {
+      const held = membersOf(...args);
+      meanwhile();
+      return held;
+    };
+
+  test("is signalled for what starts while the sweep waits for the queue", async () => {
+    const path = onFile();
+    const one = await starter(apart(), "");
+    one.start();
+    withContainer(120_000, KILLED, one.identity.pid);
+    watch(store, {
+      members: judgingThen(() => {
+        holdQueue(path);
+        one.ask();
+      }),
+    });
+    const late = one.newest();
+    await until(() => !aliveNow(late));
   });
 
-  test("keeps what a sweep found while another process holds the queue for a moment", () => {
-    const folder = mkdtempSync(join(tmpdir(), "menisk-held-"));
-    folders.push(folder);
-    const path = join(folder, "queue.db");
-    const locked = join(folder, "locked");
-    store.close();
-    store = new SeenStore(path, simulatedProcess());
-    const id = withContainer(120_000);
-    const holds = `
-      import { Database } from "bun:sqlite";
-      import { writeFileSync } from "node:fs";
-      const db = new Database(${JSON.stringify(path)});
-      db.run("begin exclusive");
-      writeFileSync(${JSON.stringify(locked)}, "");
-      await Bun.sleep(300);
-      db.run("commit");
-    `;
-    // Taken during the look, so that the transaction of the claim finds the queue held.
+  test("is not given again a step that another sweep gave while this one judged", () => {
+    withContainer(120_000);
+    const given: StopStep[] = [];
+    let other = false;
     watch(store, {
-      step: () => {},
-      members: (container, wrapper, roster) => {
-        started.push(Bun.spawn([process.execPath, "-e", holds]));
-        while (!existsSync(locked)) Bun.sleepSync(5);
-        return membersOf(container, wrapper, roster);
+      step: noting(given),
+      members: judgingThen(() => {
+        if (other) return;
+        other = true;
+        watch(store, { step: noting(given) });
+      }),
+    });
+    expect(given).toEqual(["term"]);
+  });
+
+  test("holds what another sweep found while this one judged", async () => {
+    const id = withContainer(120_000);
+    const orphan = Bun.spawn(["sleep", "60"]);
+    started.push(orphan);
+    const found = [identified(orphan.pid)];
+    watch(store, {
+      members: judgingThen(() =>
+        inAct(store, () =>
+          store.keepStop(id, { asked: readingAgo(60_000, machine.now()), forced: null, found }),
+        ),
+      ),
+    });
+    await orphan.exited;
+    expect(orphan.signalCode).toBe("SIGKILL");
+  });
+
+  test("is not looked at again once another process has ended its place", () => {
+    const id = withContainer(120_000);
+    let looks = 0;
+    watch(store, {
+      members: judgingThen(() => inAct(store, () => store.remove(id))),
+      step: (...args) => {
+        looks += 1;
+        return stepJob(...args);
       },
     });
-    expect(inAct(store, () => store.stops().get(id))?.found.map(({ pid }) => pid)).toContain(
-      command.pid,
-    );
+    expect(looks).toBe(0);
   });
 
   test("is not stopped before that: its limit may be far, its members still serve", async () => {
@@ -492,16 +515,13 @@ describe("a job with a container", () => {
 
   test("takes its stop a step further when it cannot be read, and keeps its place", () => {
     const id = withContainer(120_000);
-    const stepped: string[] = [];
+    const given: StopStep[] = [];
     const unreadable = () => {
       throw new NoAnswer("not told");
     };
-    const held = watch(store, {
-      members: unreadable,
-      step: (...[, , , name]) => void stepped.push(name),
-    });
+    const held = watch(store, { members: unreadable, step: noting(given) });
     free(store, held);
-    expect(stepped).toEqual(["term"]);
+    expect(given).toEqual(["term"]);
     expect(jobsOf(store).map((one) => one.id)).toEqual([id]);
   });
 
@@ -555,11 +575,18 @@ const identified = (pid: number): ProcessIdentity => {
 };
 const aliveNow = ({ pid, born }: ProcessIdentity) => identityOf(pid)?.born === born;
 
+/** A `sleep` in the session of the command, which says its pid. */
+const BESIDE = 'sleep 60 & echo $! >> "$0";';
+/** A `sleep` started in a session of its own, which says its pid once it is in it. `first` is perl run before. */
+const apart = (first = "") =>
+  `perl -MPOSIX -e 'POSIX::setsid(); ${first} open F, ">>", $ARGV[0]; print F "$$\\n"; close F; exec "sleep", "60"' "$0" &`;
+
 /**
- * A command that starts a `sleep` each time it is asked, and says its pid; it ignores TERM, as what it starts does.
- * `start` returns once that process runs: a test calls it in the middle of a sweep, which never waits.
+ * A command that runs `starts` each time it is asked, after `trap`. `ask` asks; `newest` returns the next process it
+ * started, once that one has said its pid; `start` does both, for a test that calls it in the middle of a sweep,
+ * which never waits.
  */
-async function starter() {
+async function starter(starts = BESIDE, trap = "trap '' TERM;") {
   const folder = mkdtempSync(join(tmpdir(), "menisk-starter-"));
   folders.push(folder);
   const said = join(folder, "started");
@@ -567,22 +594,56 @@ async function starter() {
     [
       "/bin/sh",
       "-c",
-      `trap '' TERM; echo ready; while read -r line; do sleep 60 & echo $! > "$0"; done; sleep 60`,
+      `${trap} echo ready; while read -r line; do sleep 0.1; ${starts} done; sleep 60`,
       said,
     ],
     { detached: true, stdin: "pipe", stdout: "pipe" },
   );
   started.push(child);
   await child.stdout.getReader().read();
-  const start = (): ProcessIdentity => {
+  const ask = () => {
     child.stdin.write("start\n");
     child.stdin.flush();
-    while (!existsSync(said) || !readFileSync(said, "utf8").endsWith("\n")) Bun.sleepSync(5);
-    const pid = Number(readFileSync(said, "utf8"));
+  };
+  let taken = 0;
+  const pids = () => (existsSync(said) ? readFileSync(said, "utf8").split("\n").slice(0, -1) : []);
+  const newest = (): ProcessIdentity => {
+    while (pids().length <= taken) Bun.sleepSync(5);
+    const pid = Number(pids()[taken++]);
     started.push({ pid });
     return identified(pid);
   };
-  return { child, identity: identified(child.pid), start };
+  const start = (): ProcessIdentity => {
+    ask();
+    return newest();
+  };
+  return { child, identity: identified(child.pid), ask, newest, start };
+}
+
+/** A process of another program holds the queue of `path` for 500 ms; returns once it does. */
+function holdQueue(path: string): void {
+  const locked = `${path}.locked`;
+  const holds = `
+    import { Database } from "bun:sqlite";
+    import { writeFileSync } from "node:fs";
+    const db = new Database(${JSON.stringify(path)});
+    db.run("begin exclusive");
+    writeFileSync(${JSON.stringify(locked)}, "");
+    await Bun.sleep(500);
+    db.run("commit");
+  `;
+  started.push(Bun.spawn([process.execPath, "-e", holds]));
+  while (!existsSync(locked)) Bun.sleepSync(5);
+}
+
+/** The store of the test, on a file that another connection can reach. */
+function onFile(): string {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-sweep-"));
+  folders.push(folder);
+  const path = join(folder, "queue.db");
+  store.close();
+  store = new SeenStore(path, simulatedProcess());
+  return path;
 }
 
 /** A job of a killed wrapper, past its limit, whose command is `command`. */
@@ -595,19 +656,70 @@ function leftWith(command: ProcessIdentity, into: QueueStore = store): number {
   });
 }
 
-test("what starts between the claim of a step and its signal is signalled", async () => {
+test("a child in its own session, born just before the acting look, is written, held and then forced", async () => {
+  const one = await starter(apart('$SIG{TERM} = "IGNORE";'), "");
+  leftWith(one.identity);
+  let late: ProcessIdentity | undefined;
+  watch(store, {
+    step: (...args) => {
+      late = one.start();
+      return stepJob(...args);
+    },
+  });
+  // Its parent ends at the TERM: only the row knows the child.
+  await one.child.exited;
+  sweep(store);
+  expect(jobsOf(store)).toHaveLength(1);
+  machine.run(PATIENCE.grace);
+  sweep(store);
+  await until(() => late !== undefined && !aliveNow(late));
+  await sweptUntilFreed(store);
+});
+
+test("a write that fails lets no signal leave, and the next sweep asks", async () => {
+  const path = onFile();
+  const one = await starter(BESIDE, "");
+  leftWith(one.identity);
+  const other = new Database(path);
+  other.run(
+    "create trigger refused before insert on job_stop begin select raise(abort, 'refused'); end",
+  );
+  expect(() => watch(store)).toThrow("refused");
+  other.run("drop trigger refused");
+  other.close();
+  // A signal takes a moment to land, so none is waited for: had a TERM left, it would be what ended the command.
+  one.child.kill("SIGHUP");
+  await one.child.exited;
+  expect(one.child.signalCode).toBe("SIGHUP");
+  const given: StopStep[] = [];
+  watch(store, { step: noting(given) });
+  expect(given).toEqual([]);
+});
+
+test("a TERM is stamped after the wait for the queue and the look", () => {
+  leftWith(identified(command.pid));
+  watch(store, {
+    step: (...args) => {
+      machine.run(8_000);
+      return stepJob(...args);
+    },
+  });
+  const { wall, awake } = machine.now();
+  expect(inAct(store, () => [...store.stops().values()])[0]?.asked).toEqual({ wall, awake });
+});
+
+test("a sweep with no step due and nothing new does not look under the queue lock", async () => {
   const one = await starter();
   leftWith(one.identity);
   sweep(store);
-  await Bun.sleep(PATIENCE.grace);
-  let late: ProcessIdentity | undefined;
+  let looks = 0;
   watch(store, {
-    step: (...step) => {
-      late = one.start();
-      stepJob(...step);
+    step: (...args) => {
+      looks += 1;
+      return stepJob(...args);
     },
   });
-  await until(() => late !== undefined && !aliveNow(late));
+  expect(looks).toBe(0);
 });
 
 test("what a sweep finds inside the grace is kept, and ended once its parent has", async () => {
@@ -619,14 +731,14 @@ test("what a sweep finds inside the grace is kept, and ended once its parent has
   sweep(store);
   one.child.kill("SIGKILL");
   await one.child.exited;
-  await Bun.sleep(PATIENCE.grace);
+  machine.run(PATIENCE.grace);
   sweep(store);
   await until(() => !aliveNow(late));
 });
 
 test("a sweep reaches no process by a number that another one has now, at a terminal", async () => {
   const stale = { pid: command.pid, born: "before" };
-  stepJob(null, stale, new Roster([stale]), "kill");
+  forceOnce(null, stale, new Roster([stale]));
   // Had the step forced it, that KILL would be what ended it: a signal takes a moment to land, so none is waited for.
   command.kill("SIGHUP");
   await command.exited;
@@ -635,10 +747,9 @@ test("a sweep reaches no process by a number that another one has now, at a term
 
 test("two sweeps of one command left behind give one TERM", () => {
   leftWith(identified(command.pid));
-  const given: string[] = [];
-  const step = (...[, , , name]: Parameters<Sweeping["step"]>) => void given.push(name);
-  watch(store, { step });
-  watch(store, { step });
+  const given: StopStep[] = [];
+  watch(store, { step: noting(given) });
+  watch(store, { step: noting(given) });
   expect(given).toEqual(["term"]);
 });
 
@@ -689,7 +800,7 @@ describe("a guard that has stopped, as by SIGSTOP", () => {
       const one = await stoppedGuard(program, 120_000);
       sweep(store);
       expect(jobsOf(store)).toHaveLength(1);
-      await Bun.sleep(PATIENCE.grace);
+      machine.run(PATIENCE.grace);
       sweep(store);
       await until(() => one.guard.signalCode !== null);
       expect(one.guard.signalCode).toBe("SIGKILL");
@@ -699,9 +810,9 @@ describe("a guard that has stopped, as by SIGSTOP", () => {
 
   test("is not touched while it is not overdue", async () => {
     await stoppedGuard("sleep 60", 95_000);
-    const stepped: string[] = [];
-    free(store, watch(store, { step: (...[, , , name]) => void stepped.push(name) }));
-    expect([stepped, jobsOf(store).length]).toEqual([[], 1]);
+    const given: StopStep[] = [];
+    free(store, watch(store, { step: noting(given) }));
+    expect([given, jobsOf(store).length]).toEqual([[], 1]);
   });
 });
 

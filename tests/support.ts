@@ -13,7 +13,7 @@ import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
 import { Connections } from "../src/adapters/connections.ts";
-import { rootOf, stopHeld } from "../src/adapters/processes.ts";
+import { rootOf, stepJob, stopHeld } from "../src/adapters/processes.ts";
 import { type QueueReading, QueueStore } from "../src/adapters/queue-store.ts";
 import { signalTo } from "../src/adapters/stop.ts";
 import type { UsageStore } from "../src/adapters/usage-store.ts";
@@ -28,12 +28,13 @@ import {
   type Attempt,
 } from "../src/domain/acts.ts";
 import type { Reading, Span } from "../src/domain/awake.ts";
+import type { Container } from "../src/domain/container.ts";
 import type { Digest } from "../src/domain/digest.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
 import type { Strain } from "../src/domain/memory-watch.ts";
 import { present } from "../src/domain/present.ts";
-import type { ProcessIdentity } from "../src/domain/processes.ts";
+import type { ProcessIdentity, Roster } from "../src/domain/processes.ts";
 import { hideLine } from "../src/domain/redaction.ts";
 import type { HeldRefusal, RefusalKey } from "../src/domain/refusal.ts";
 import { MINUTE } from "../src/domain/rule.ts";
@@ -409,8 +410,22 @@ export function refusedSince(ago: number, key: RefusalKey, weight: number): Held
   return { ...key, since: readingAgo(ago, now), seen: now, weight };
 }
 
+/** One KILL of the stop of a job, as a sweep gives it (`stepJob`), with no record. */
+export function forceOnce(
+  container: Container | null,
+  command: ProcessIdentity | null,
+  roster: Roster,
+): void {
+  stepJob(container, command, roster, {
+    record: NO_STOP_RECORD,
+    before: undefined,
+    step: "kill",
+    at: clock,
+  })();
+}
+
 /** The stop of a command without a container, as the program makes it, for a test that ends what it started. */
-export function stopTree(root: ProcessIdentity, grace: number): Promise<void> {
+export function stopTree(root: ProcessIdentity, grace: number): Promise<boolean> {
   return stopHeld(
     () => rootOf(root),
     (pid, name) => signalTo(pid, name),

@@ -1,16 +1,22 @@
 import type { Container, Running } from "../domain/container.ts";
-import type { StopStep } from "../domain/end-of-place.ts";
 import { Exit, PassedThrough } from "../domain/exits.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
 import type { StartFailure } from "../domain/start-failure.ts";
-import type { Steps } from "../domain/steps.ts";
-import { NO_RECORD, StopLog, type StopRecord } from "../domain/stop-record.ts";
+import { type StepOrder, StopLog, type StopRecord } from "../domain/stop-record.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
 import { startProgram } from "./start-program.ts";
-import { climb, type Send, SIGNAL_OF, signalTo, step, unlistedOnce } from "./stop.ts";
+import {
+  climb,
+  type Send,
+  SIGNAL_OF,
+  type Steps,
+  signalTo,
+  stepOnce,
+  unlistedOnce,
+} from "./stop.ts";
 import { system } from "./system.ts";
 
 export { canEnter } from "./start-program.ts";
@@ -119,7 +125,7 @@ function notStarted({ ending, said }: StartFailure): Running {
     said: () => said,
     measure: () => 0,
     forward: () => {},
-    stop: async () => {},
+    stop: async () => false,
     detach: () => {},
   };
 }
@@ -199,7 +205,7 @@ export function heldOfCommand(command: ProcessIdentity | null, roster: Roster): 
 /** What a stop of a command without a container adds to the one stop. */
 interface CommandStop {
   roster?: Roster;
-  record?: StopRecord;
+  record: StopRecord;
   /** Told when the processes cannot be listed (see `unlistedOnce`). */
   unlisted?: (error: NoAnswer) => void;
 }
@@ -212,7 +218,7 @@ interface CommandStop {
 function commandSteps(
   roots: () => number[],
   send: Send,
-  { roster = new Roster(), record = NO_RECORD, unlisted }: CommandStop,
+  { roster = new Roster(), record, unlisted }: CommandStop,
 ): Steps<number> {
   const log = new StopLog(record, roster);
   const signal = (held: readonly number[], name: NodeJS.Signals) => {
@@ -236,21 +242,18 @@ function commandSteps(
 }
 
 /**
- * One step of the end of a job that nobody watches: a look from what its stop had found (`roster`), and the signal
- * made from it. The one way a sweep signals.
+ * One step of the end of a job that nobody watches (see `Containers.step`): the one way a sweep signals. A command
+ * with no container is looked at from the command itself.
  */
 export function stepJob(
   container: Container | null,
   command: ProcessIdentity | null,
   roster: Roster,
-  name: StopStep,
-): void {
-  if (container) step(system.containers.steps(container, roster), name);
-  else
-    step(
-      commandSteps(() => rootsOf(command), signalTo, { roster }),
-      name,
-    );
+  order: StepOrder,
+): () => void {
+  if (container) return system.containers.step(container, roster, order);
+  const steps = commandSteps(() => rootsOf(command), signalTo, { roster, record: order.record });
+  return stepOnce(steps, order);
 }
 
 /** What runs first in `menisk run`, before any process is started: see `Containers.enter`. */
@@ -270,7 +273,7 @@ export async function stopHeld(
   grace: number,
   say: (text: string) => void,
   record: StopRecord,
-): Promise<void> {
+): Promise<boolean> {
   const unlisted = unlistedOnce(say, "its command and what was found before");
-  await climb(commandSteps(roots, send, { record, unlisted }), grace);
+  return climb(commandSteps(roots, send, { record, unlisted }), grace);
 }

@@ -1,7 +1,6 @@
 import type { Attempt } from "../domain/acts.ts";
 import type { Reading, Span } from "../domain/awake.ts";
 import type { Container } from "../domain/container.ts";
-import { type StopStep, stepDue } from "../domain/end-of-place.ts";
 import { NO_PAST, type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
@@ -9,7 +8,7 @@ import { PASS_LIFE } from "../domain/pass.ts";
 import { identityIn, type ProcessIdentity, textOf } from "../domain/processes.ts";
 import type { Lane, Pressure } from "../domain/queue.ts";
 import type { HeldRefusal, RefusalKey } from "../domain/refusal.ts";
-import type { StopState } from "../domain/stop-record.ts";
+import { merged, type StopState } from "../domain/stop-record.ts";
 import { plainOf, type ShownLine, shapeOf, type Task } from "../domain/task.ts";
 import {
   type BusyAdvice,
@@ -551,16 +550,24 @@ abstract class Reads implements QueueReads {
   /** The stops that are written down, by job. One statement when there is none, which is nearly always. */
   stops(): Map<number, StopState> {
     if (this.db.query("select 1 from job_stop limit 1").get() === null) return new Map();
-    const [termAwake = UNREAD, killAwake = UNREAD, found = UNREAD] = this.#lateColumns(STOP_LATE);
     return new Map(
       this.db
-        .query<StopRow, []>(
-          `select job_id as id, term_at as termAt, ${termAwake} as termAwake, kill_at as killAt,
-             ${killAwake} as killAwake, ${found} as found from job_stop`,
-        )
+        .query<StopRow, []>(this.#selectStops())
         .all()
         .map((row) => [row.id, stopOf(row)]),
     );
+  }
+
+  /** The stop of one job, when one is written down. */
+  stop(id: number): StopState | undefined {
+    const row = this.db.query<StopRow, [number]>(`${this.#selectStops()} where job_id = ?`).get(id);
+    return row ? stopOf(row) : undefined;
+  }
+
+  #selectStops(): string {
+    const [termAwake = UNREAD, killAwake = UNREAD, found = UNREAD] = this.#lateColumns(STOP_LATE);
+    return `select job_id as id, term_at as termAt, ${termAwake} as termAwake, kill_at as killAt,
+      ${killAwake} as killAwake, ${found} as found from job_stop`;
   }
 
   /** What the last runs of a task, and of commands of its kind, taught. */
@@ -763,21 +770,15 @@ export class QueueStore extends Reads {
     this.db.query("delete from job_stop where job_id = ?").run(id);
   }
 
-  /**
-   * The one writer of the record of a stop, whoever makes it: the first ask and the first force stay, and what each
-   * look found is added. A row that already says all of it is left unwritten, by SQLite itself.
-   */
-  keepStop(id: number, { asked, forced, found }: StopState): void {
-    const known = this.stops().get(id)?.found.map(textOf) ?? [];
-    const all = [...new Set([...known, ...found.map(textOf)])];
+  /** The one writer of the record of a stop, whoever makes it (`merged`): what changes nothing is not written. */
+  keepStop(id: number, news: StopState): void {
+    const next = merged(this.stop(id), news);
+    if (!next) return;
+    const { asked, forced, found } = next;
     this.db
       .query(
-        `insert into job_stop (job_id, term_at, term_awake, kill_at, kill_awake, found)
-         values ($id, $asked, $askedAwake, $forced, $forcedAwake, $found)
-         on conflict (job_id) do update set
-           kill_at = coalesce(kill_at, excluded.kill_at),
-           kill_awake = iif(kill_at is null, excluded.kill_awake, kill_awake),
-           found = excluded.found`,
+        `insert or replace into job_stop (job_id, term_at, term_awake, kill_at, kill_awake, found)
+         values ($id, $asked, $askedAwake, $forced, $forcedAwake, $found)`,
       )
       .run({
         id,
@@ -785,24 +786,13 @@ export class QueueStore extends Reads {
         askedAwake: asked.awake,
         forced: forced?.wall ?? null,
         forcedAwake: forced?.awake ?? null,
-        found: all.join("\n"),
+        found: found.map(textOf).join("\n"),
       });
   }
 
-  /**
-   * One step of the stop of a job that nobody watches, inside the sweep's transaction: the step that is due
-   * (`stepDue`) and what the sweep's first look found are written before any signal, so TERM is given by one sweeper
-   * only. Gives that step, undefined when none is due.
-   */
-  claimStop(
-    id: number,
-    found: readonly ProcessIdentity[],
-    now: Reading,
-    grace: number,
-  ): StopStep | undefined {
-    const step = stepDue(this.stops().get(id), now, grace);
-    this.keepStop(id, { asked: now, forced: step === "kill" ? now : null, found });
-    return step;
+  /** Whether the job is still in the queue: another process may have ended its place. */
+  hasJob(id: number): boolean {
+    return this.db.query("select 1 from job where id = ?").get(id) !== null;
   }
 
   saveRun({ text: task }: Task, { peak, passed }: Run): void {

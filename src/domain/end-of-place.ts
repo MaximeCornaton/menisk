@@ -30,19 +30,18 @@ export interface Alive {
   members?: boolean | undefined;
   /** Its command runs in a container, so the command is its guard, which watches it too. */
   contained: boolean;
-  /**
-   * Undefined for a job that no stop was written down for. Else whether that stop is not over (see `isEnding`): its
-   * place waits for what it holds to be gone.
-   */
-  ending?: boolean | undefined;
+  /** Its stop, when one was written down. */
+  stop?: StopSteps | undefined;
+  /** What it holds could not be read at this look. */
+  unread?: boolean | undefined;
 }
 
-/** A stop, as its steps were written down: each may be made by another process. */
-export interface StopSteps {
+/** A stop, as its steps are written down: each may be made by another process. */
+export interface StopSteps<At extends Stamp = Stamp> {
   /** When its members were asked to end. */
-  asked: Stamp;
+  asked: At;
   /** When they were first forced, null until then. */
-  forced: Stamp | null;
+  forced: At | null;
 }
 
 /** One step of that stop: TERM to all it holds, or KILL. */
@@ -65,7 +64,7 @@ export function stepDue(
  * A stop goes on until its force has had its last wait: a place is not given back while what it held still ends. What
  * cannot be read is never forced by a sweep, so its stop is then bounded from the ask: the grace, then that wait.
  */
-export function isEnding({ asked, forced }: StopSteps, now: Stamp, unread: boolean): boolean {
+function isEnding({ asked, forced }: StopSteps, now: Stamp, unread: boolean): boolean {
   if (forced !== null) return lasted(forced, now) < PATIENCE.lastWait;
   return !unread || lasted(asked, now) < PATIENCE.grace + PATIENCE.lastWait;
 }
@@ -90,16 +89,11 @@ function hasGuard(alive: Alive): boolean {
  * has not ended then (a stopped process) watches nothing, and no later ask, a sweep's own included, makes it watch
  * again.
  */
-export function isWatched(
-  job: TimedJob,
-  alive: Alive,
-  stop: StopSteps | undefined,
-  now: Stamp,
-): boolean {
+export function isWatched(job: TimedJob, alive: Alive, now: Stamp): boolean {
   if (alive.wrapper) return true;
   if (!hasGuard(alive)) return false;
   const late = PATIENCE.grace + PATIENCE.lastWait;
-  const askedLongAgo = stop !== undefined && lasted(stop.asked, now) >= late;
+  const askedLongAgo = alive.stop !== undefined && lasted(alive.stop.asked, now) >= late;
   return !askedLongAgo && !isOver(job, now, late);
 }
 
@@ -110,7 +104,7 @@ export function isWatched(
 export function isLeftBehind(job: TimedJob, alive: Alive, now: Stamp): boolean {
   return (
     !alive.contained &&
-    alive.ending === undefined &&
+    alive.stop === undefined &&
     !alive.wrapper &&
     alive.command &&
     isOver(job, now)
@@ -123,16 +117,11 @@ export function isLeftBehind(job: TimedJob, alive: Alive, now: Stamp): boolean {
  * waits for the limit and the last wait. What stops it names each process by its pid and its start, so a pid that is
  * another process now is never touched.
  */
-export function isAbandoned(
-  job: TimedJob,
-  alive: Alive,
-  stop: StopSteps | undefined,
-  now: Stamp,
-): boolean {
-  if (isWatched(job, alive, stop, now)) return false;
+export function isAbandoned(job: TimedJob, alive: Alive, now: Stamp): boolean {
+  if (isWatched(job, alive, now)) return false;
   if (isLeftBehind(job, alive, now)) return true;
   return (
-    alive.members === true && (alive.ending !== undefined || isOver(job, now, PATIENCE.lastWait))
+    alive.members === true && (alive.stop !== undefined || isOver(job, now, PATIENCE.lastWait))
   );
 }
 
@@ -149,16 +138,14 @@ export function isAlive(alive: Alive): boolean {
 export type Stranded = "left behind" | "abandoned" | "cannot be read";
 
 /**
- * Nothing of the job lives any more, or what is left of it has been waited for long enough. A guard that lives holds
- * the place until a stop of its job is over.
+ * Nothing of the job lives any more, or what is left of it has been waited for long enough: a stop that is over frees
+ * the place by itself, and the limit judges only a job with no stop, whose guard holds its place while it lives.
  */
 export function isFree(job: TimedJob, alive: Alive, now: Stamp): boolean {
-  const holds = alive.command || alive.members === true;
-  const isGuarded = hasGuard(alive) && alive.ending === undefined;
-  return (
-    !alive.wrapper &&
-    (!holds || (!isGuarded && !alive.ending && isOver(job, now, PATIENCE.lastWait)))
-  );
+  if (alive.wrapper) return false;
+  if (!alive.command && alive.members !== true) return true;
+  if (alive.stop) return !isEnding(alive.stop, now, alive.unread === true);
+  return !hasGuard(alive) && isOver(job, now, PATIENCE.lastWait);
 }
 
 /** Whether its limit, and `extra` more, has passed: its age is read on `lasted`, whichever clock its stamp has. */

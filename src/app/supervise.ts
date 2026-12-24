@@ -5,7 +5,10 @@ import type { End } from "../domain/end.ts";
 import { forwardedBefore, PATIENCE, type Patience } from "../domain/end-of-place.ts";
 import { type MemoryWatch, peakOnly, type Strain } from "../domain/memory-watch.ts";
 import { MINUTE } from "../domain/rule.ts";
-import { NO_RECORD, type StopRecord } from "../domain/stop-record.ts";
+import type { StopRecord } from "../domain/stop-record.ts";
+
+/** Said when the stop of a command ends with something of it still there. */
+export const STILL_THERE = "something of it is still there after the stop";
 
 /** Milliseconds between two looks at the memory of a command. */
 export const SAMPLE = 250;
@@ -27,8 +30,8 @@ export interface Supervision {
   at?: Clock;
   /** What the memory measures of the command show, and whether it ran away. Without one, only the peak is kept. */
   watch?: MemoryWatch;
-  /** Where its stop is written down, for a job with a place in the queue. */
-  record?: StopRecord;
+  /** Where its stop is written down: its row for a job with a place in the queue, `NO_RECORD` for one without. */
+  record: StopRecord;
 }
 
 /**
@@ -45,7 +48,7 @@ export async function supervise(
     say = () => {},
     at = clock,
     watch = peakOnly(),
-    record = NO_RECORD,
+    record,
   }: Supervision,
 ): Promise<Supervised> {
   const ran = Promise.withResolvers<End>();
@@ -77,7 +80,7 @@ export async function supervise(
     if (end.end !== "exited") {
       const first = asked.signal && forwardedBefore(asked.signal);
       if (first) command.forward(first);
-      await command.stop(grace, say, record);
+      if (await command.stop(grace, say, record)) say(STILL_THERE);
       await within(lastWait, command.exited, at);
     }
     const why = command.said?.();

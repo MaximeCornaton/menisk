@@ -159,7 +159,7 @@ describe("stopTree", () => {
 /** Runs `read` with a system that says what a test wants of `pids`, `parentOf` or `startOf`, and puts it back. */
 async function withSystem(
   change: Partial<Pick<typeof system, "pids" | "parentOf" | "startOf">>,
-  read: () => Promise<void>,
+  read: () => Promise<unknown>,
 ) {
   const kept = { pids: system.pids, parentOf: system.parentOf, startOf: system.startOf };
   Object.assign(system, change);
@@ -365,6 +365,7 @@ describe("the stop of a command at a terminal, as a stop asked of the wrapper go
           await supervise(runningTree(command), {
             limit: 1,
             stopped: Promise.resolve(asked),
+            record: NO_RECORD,
             patience: { grace: 10_000, lastWait: 10 },
           });
         },
@@ -437,6 +438,7 @@ test("a child that a sample saw below the command and that left before the stop 
   const result = await supervise(runningTree(root), {
     limit: 1,
     stopped: stopAt,
+    record: NO_RECORD,
     patience: { grace: 300, lastWait: 5_000 },
   });
   expect(result.end).toBe("stopped");
@@ -455,6 +457,7 @@ test("a real command above the share of a tiny memory, under a pressure that is 
   const result = await supervise(runningTree(root), {
     limit: 1,
     stopped: new Promise(() => {}),
+    record: NO_RECORD,
     patience: { grace: 300, lastWait: 5_000 },
     watch: memoryWatch({
       ceiling: () => TINY_CEILING,

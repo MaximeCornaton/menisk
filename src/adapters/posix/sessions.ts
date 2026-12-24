@@ -1,9 +1,8 @@
 import type { Container } from "../../domain/container.ts";
 import { heldBy, Roster } from "../../domain/processes.ts";
-import type { Inside, Steps } from "../../domain/steps.ts";
-import { NO_RECORD, StopLog, type StopRecord } from "../../domain/stop-record.ts";
+import { StopLog, type StopRecord } from "../../domain/stop-record.ts";
 import { NoAnswer } from "../no-answer.ts";
-import { type Send, SIGNAL_OF, signalTo } from "../stop.ts";
+import { type Send, SIGNAL_OF, type Steps, signalTo } from "../stop.ts";
 
 /** Where a process stands: its session, its process group and its parent. */
 export interface Place {
@@ -20,6 +19,12 @@ export interface SessionReads {
   startOf(pid: number): string | undefined;
   /** Undefined for a process that has ended; throws `NoAnswer` when it lives and the system does not tell. */
   placeOf(pid: number): Place | undefined;
+}
+
+/** A process of a container, as a stop signals it: by its group, or alone when the system does not tell it. */
+export interface Inside {
+  pid: number;
+  group: number | undefined;
 }
 
 /**
@@ -85,7 +90,7 @@ function sameLeader(reads: SessionReads, { id, born }: Container): number[] {
  * guard, whose child and own group it is, take as a root when the processes cannot be listed. A group answers while
  * one of its processes is not reaped, so one that has ended whole may still be found here.
  */
-export function leaderOnly(_reads: SessionReads, { id }: Container): number[] {
+export function leaderOnly({ id }: Container): number[] {
   return signalTo(-id, 0) ? [id] : [];
 }
 
@@ -94,9 +99,12 @@ export interface SessionStop {
   /** The process that stops its own session, the guard: it is spared until nothing else is left. */
   own?: number;
   roster?: Roster;
-  record?: StopRecord;
-  /** The leader as a root when the processes cannot be listed: `leaderOnly` for who watched it without a break. */
-  leader?: typeof sameLeader;
+  record: StopRecord;
+  /**
+   * The leader as a root when the processes cannot be listed: `leaderOnly` for who watched it without a break, else
+   * the leader only while it is the same process.
+   */
+  leader?: (container: Container) => number[];
   /** Told when the processes cannot be listed (see `unlistedOnce`). */
   unlisted?: (error: NoAnswer) => void;
 }
@@ -115,10 +123,10 @@ export function sessionSteps(
   {
     own,
     roster = new Roster(),
-    record = NO_RECORD,
-    leader = sameLeader,
+    record,
+    leader = (of) => sameLeader(reads, of),
     unlisted,
-  }: SessionStop = {},
+  }: SessionStop,
 ): Steps<Inside> {
   const log = new StopLog(record, roster);
   const signal = (targets: readonly number[], name: NodeJS.Signals) => {
@@ -131,7 +139,7 @@ export function sessionSteps(
       } catch (error) {
         if (!(error instanceof NoAnswer)) throw error;
         unlisted?.(error);
-        const found = roster.unlisted(leader(reads, container), reads.startOf);
+        const found = roster.unlisted(leader(container), reads.startOf);
         const held = found.map((pid) => ({
           pid,
           // The leader leads its group.

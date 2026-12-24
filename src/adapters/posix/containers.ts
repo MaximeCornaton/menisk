@@ -1,5 +1,5 @@
 import type { Containers } from "../../domain/container.ts";
-import { signalTo } from "../stop.ts";
+import { signalTo, stepOnce } from "../stop.ts";
 import { guard } from "./guard.ts";
 import { membersOf, sessionSteps } from "./sessions.ts";
 import { hasTerminal, memoryOfMembers, type PosixReads, startInSession } from "./start.ts";
@@ -12,7 +12,8 @@ export function posixContainers(reads: PosixReads): Containers {
     start: (command, env) => startInSession(reads, command, env),
     members: (container, _wrapper, roster) => membersOf(reads, container, roster),
     memory: (container) => memoryOfMembers(reads, container),
-    steps: (container, roster) => sessionSteps(reads, container, signalTo, { roster }),
+    step: (container, roster, order) =>
+      stepOnce(sessionSteps(reads, container, signalTo, { roster, record: order.record }), order),
     guard: (protocol, command) => guard(reads, protocol, command),
   };
 }

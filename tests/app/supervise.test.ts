@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { startTimes } from "../../src/adapters/processes.ts";
-import { supervise } from "../../src/app/supervise.ts";
+import { STILL_THERE, supervise } from "../../src/app/supervise.ts";
 import { PassedThrough } from "../../src/domain/exits.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { memoryWatch, RUNAWAY_SHARE } from "../../src/domain/memory-watch.ts";
 import { MINUTE } from "../../src/domain/rule.ts";
+import { NO_RECORD } from "../../src/domain/stop-record.ts";
 import { jsonAt, testClock } from "../support.ts";
 
 const SRC = join(import.meta.dir, "..", "..", "src");
@@ -17,17 +18,18 @@ test.each([
   const script = `
     const { launch } = await import(${JSON.stringify(join(SRC, "adapters", "processes.ts"))});
     const { supervise } = await import(${JSON.stringify(join(SRC, "app", "supervise.ts"))});
+    const { NO_RECORD } = await import(${JSON.stringify(join(SRC, "domain", "stop-record.ts"))});
     const { running, pid } = launch(["/bin/sleep", "20"], process.env, process.cwd());
     // Nothing can be told to survive KILL: a command that cannot be stopped leaves it alive.
     const command = {
       exited: running.exited,
       measure: () => 0,
       forward() {},
-      stop: async () => {},
+      stop: async () => false,
       detach() {},
     };
     const stopped = ${stops} ? Promise.resolve("SIGTERM") : new Promise(() => {});
-    const result = await supervise(command, { limit: ${limit}, stopped, patience: { grace: 0, lastWait: 100 } });
+    const result = await supervise(command, { limit: ${limit}, stopped, patience: { grace: 0, lastWait: 100 }, record: NO_RECORD });
     console.log(JSON.stringify([pid, result.end]));`;
   const wrapper = Bun.spawn([process.execPath, "-e", script], {
     stdin: "ignore",
@@ -51,17 +53,39 @@ test("the stop is asked once, with the way to say what it could not do", async (
     exited: new Promise<PassedThrough | undefined>(() => {}),
     measure: () => 0,
     forward() {},
-    stop: async (_grace: number, say: (text: string) => void) => say("partial"),
+    stop: async (_grace: number, say: (text: string) => void) => {
+      say("partial");
+      return false;
+    },
     detach() {},
   };
   const result = await supervise(command, {
     limit: 0.0005,
     stopped: new Promise(() => {}),
     patience: { grace: 0, lastWait: 10 },
+    record: NO_RECORD,
     say: (text) => said.push(text),
   });
   expect(result.end).toBe("too long");
   expect(said).toEqual(["partial"]);
+});
+
+test.each([
+  ["is still there", true, [STILL_THERE]],
+  ["has ended", false, []],
+])("says whether something of the job is left after its stop: it %s", async (_, left, expected) => {
+  const said: string[] = [];
+  await supervise(
+    { ...endless(), stop: async () => left },
+    {
+      limit: 0.0005,
+      stopped: new Promise(() => {}),
+      patience: { grace: 0, lastWait: 10 },
+      record: NO_RECORD,
+      say: (text) => said.push(text),
+    },
+  );
+  expect(said).toEqual(expected);
 });
 
 test.each<[NodeJS.Signals, string[]]>([
@@ -74,13 +98,17 @@ test.each<[NodeJS.Signals, string[]]>([
     exited: new Promise<PassedThrough | undefined>(() => {}),
     measure: () => 0,
     forward: (signal: string) => void calls.push(signal),
-    stop: async () => void calls.push("stop"),
+    stop: async () => {
+      calls.push("stop");
+      return false;
+    },
     detach() {},
   };
   await supervise(command, {
     limit: 1,
     stopped: Promise.resolve(asked),
     patience: { grace: 0, lastWait: 10 },
+    record: NO_RECORD,
   });
   expect(calls).toEqual([...given, "stop"]);
 });
@@ -90,7 +118,7 @@ const endless = () => ({
   exited: new Promise<PassedThrough | undefined>(() => {}),
   measure: () => 0,
   forward() {},
-  stop: async () => {},
+  stop: async () => false,
   detach() {},
 });
 
@@ -103,6 +131,7 @@ test("the time limit counts the time the machine runs: a sleep does not end the 
     limit: LIMIT,
     stopped: new Promise(() => {}),
     patience: { grace: 0, lastWait: 0 },
+    record: NO_RECORD,
     at: machine,
   }).then(({ end }) => ended.push(end));
   machine.sleep(60 * MINUTE);
@@ -123,7 +152,10 @@ describe("a runaway", () => {
     const command = {
       ...endless(),
       measure: () => gb,
-      stop: async (grace: number, say: unknown) => void stops.push([grace, typeof say]),
+      stop: async (grace: number, say: unknown) => {
+        stops.push([grace, typeof say]);
+        return false;
+      },
     };
     return { command, stops };
   };
@@ -137,6 +169,7 @@ describe("a runaway", () => {
       limit: 1,
       stopped: never,
       patience: PATIENCE_OF_TEST,
+      record: NO_RECORD,
       watch: watch(),
     });
     expect(result).toMatchObject({ end: "runaway", threshold: CEILING * RUNAWAY_SHARE, peak: 5 });
@@ -149,7 +182,7 @@ describe("a runaway", () => {
     const { command, stops } = using(5);
     const result = await supervise(
       { ...command, exited: Bun.sleep(10).then(() => PassedThrough.exited(0)) },
-      { limit: 1, stopped: never, patience: PATIENCE_OF_TEST, watch: watch() },
+      { limit: 1, stopped: never, patience: PATIENCE_OF_TEST, record: NO_RECORD, watch: watch() },
     );
     expect(result).toMatchObject({ end: "exited", status: PassedThrough.exited(0), peak: 5 });
     expect(stops).toEqual([]);
@@ -163,6 +196,7 @@ describe("a runaway", () => {
         limit: 1,
         stopped: never,
         patience: PATIENCE_OF_TEST,
+        record: NO_RECORD,
         watch: memoryWatch({
           ceiling: () => CEILING,
           pressure: () => {
@@ -182,6 +216,7 @@ describe("a runaway", () => {
       limit: 0.003,
       stopped: never,
       patience: PATIENCE_OF_TEST,
+      record: NO_RECORD,
     });
     expect(result).toMatchObject({ end: "too long", peak: 5 });
   });
@@ -192,6 +227,7 @@ describe("a runaway", () => {
       limit: 0.0005,
       stopped: never,
       patience: PATIENCE_OF_TEST,
+      record: NO_RECORD,
       watch: memoryWatch({ ceiling: () => CEILING, pressure: () => "warning", sustained: 60_000 }),
     });
     expect(result.end).toBe("too long");
@@ -203,6 +239,7 @@ describe("a runaway", () => {
       limit: 0.003,
       stopped: never,
       patience: PATIENCE_OF_TEST,
+      record: NO_RECORD,
       watch: watch(),
     });
     expect(result.end).toBe("too long");

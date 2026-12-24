@@ -2,6 +2,7 @@ import { fstatSync } from "node:fs";
 import { type Container, GUARD_GRACE, PROTOCOL } from "../../domain/container.ts";
 import { Exit, type GuardEnding, PassedThrough } from "../../domain/exits.ts";
 import { ENDING_SIGNALS } from "../../domain/signals.ts";
+import { NO_RECORD } from "../../domain/stop-record.ts";
 import { startProgram } from "../start-program.ts";
 import { climb, signalTo } from "../stop.ts";
 import { Channel } from "./channel.ts";
@@ -70,7 +71,11 @@ export async function guard(
     // What is still there then, or cannot be read, is left to the force of the whole group, the guard included.
     let isLeft = true;
     try {
-      const steps = sessionSteps(reads, own, signalTo, { own: process.pid, leader: leaderOnly });
+      const steps = sessionSteps(reads, own, signalTo, {
+        own: process.pid,
+        record: NO_RECORD,
+        leader: leaderOnly,
+      });
       isLeft = await climb(steps, GUARD_GRACE);
     } catch {
       // A stop that fails must not leave the job: the force below needs nothing to be read.

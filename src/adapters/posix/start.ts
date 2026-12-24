@@ -132,7 +132,7 @@ export async function startInSession(
         leader: leaderOnly,
         unlisted: unlistedOnce(say, "its own group and what was found before"),
       });
-      await climb(steps, grace);
+      return climb(steps, grace);
     },
     detach: () => channel.close(),
   };

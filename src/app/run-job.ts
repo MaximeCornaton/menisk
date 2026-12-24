@@ -101,7 +101,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
     // No queue is possible here: in doubt, the work goes on.
     say(`${error.message}, so the command runs beside the queue`);
     const { running } = launch(command, env, request.folder);
-    const result = await supervise(running, { limit, stopped, say });
+    const result = await supervise(running, { limit, stopped, say, record: NO_RECORD });
     return exitOf(result, queue, limit, namedCommand(normal, judged.location, unkeyed).shown);
   }
   const { turn, task, shown, readContent, job, parent } = taken;

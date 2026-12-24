@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { readCapacity } from "../../src/adapters/machine.ts";
-import { identityOf, membersOf, rootOf, stepJob } from "../../src/adapters/processes.ts";
+import { identityOf, membersOf, rootOf } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { system } from "../../src/adapters/system.ts";
 import type { Container } from "../../src/domain/container.ts";
@@ -15,6 +15,7 @@ import type { System } from "../../src/domain/system.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 import {
+  forceOnce,
   GONE_COMMAND,
   GONE_RUN,
   inAct,
@@ -571,7 +572,7 @@ function leftOf({ root, roster }: Force): number[] {
 }
 
 /**
- * Forces the sessions of these roots with one step of the stop of a container (see `stepJob`), which reaches every
+ * Forces the sessions of these roots with one step of the stop of a container (see `forceOnce`), which reaches every
  * process they hold, at a terminal too, then waits until nothing of them is left. Gives what they held when forced,
  * and what is still there after the bound. A system that cannot list its processes fails every root alike (see
  * `NoAnswer`), so the first failure ends the force.
@@ -581,7 +582,7 @@ export async function forceSessions(
 ): Promise<{ forced: number[]; survivors: number[] }> {
   const forces = roots.map((root) => ({ root, roster: new Roster() }));
   const forced = forces.flatMap(leftOf);
-  for (const { root, roster } of forces) stepJob(sessionOf(root), root, roster, "kill");
+  for (const { root, roster } of forces) forceOnce(sessionOf(root), root, roster);
   return { forced, survivors: await leftAfter(forces) };
 }
 
