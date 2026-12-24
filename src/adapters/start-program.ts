@@ -1,5 +1,5 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { delimiter, resolve } from "node:path";
 import { type FolderState, type StartFailure, startFailure } from "../domain/start-failure.ts";
 import type { Environment } from "../domain/workers.ts";
 import { endsNowhere, isFileSystemError } from "./file-system-error.ts";
@@ -31,15 +31,16 @@ export function startProgram(
     return { child: Bun.spawn([...command], { cwd: folder, env, stdio }) };
   } catch (error) {
     if (!isFileSystemError(error)) throw error;
-    const { code } = error;
     const [program = ""] = command;
+    const found = placeOf(program, folder, env);
     return {
       failure: startFailure({
         folder,
         folderState: folderStateOf(folder),
         program,
-        missing: code === "ENOENT" && !isThere(program, folder, env),
-        code,
+        missing: error.code === "ENOENT" && found === undefined,
+        // The runtime looks for a program that may run, and says of any other that it is not there.
+        code: (found && refusalOf(found)) ?? error.code,
       }),
     };
   }
@@ -55,9 +56,36 @@ function folderStateOf(folder: string): FolderState {
   }
 }
 
-/** A file that cannot start for another reason than its absence (its interpreter is not there) is still there. */
-function isThere(program: string, folder: string, env: Environment): boolean {
-  return program.includes("/")
-    ? existsSync(resolve(folder, program))
-    : Bun.which(program, { PATH: env.PATH ?? "", cwd: folder }) !== null;
+/**
+ * Where the name leads, that it can run or not: a program with no permission to run, or whose interpreter is not
+ * there, is there. In the path only a file counts, as for a shell.
+ */
+function placeOf(program: string, folder: string, env: Environment): string | undefined {
+  if (program.includes("/")) {
+    const path = resolve(folder, program);
+    return existsSync(path) ? path : undefined;
+  }
+  return (env.PATH ?? "")
+    .split(delimiter)
+    .map((entry) => resolve(folder, entry, program))
+    .find((path) => isFile(path));
+}
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** The code with which the system refuses to run a file for its permissions; undefined when it does not. */
+function refusalOf(path: string): string | undefined {
+  try {
+    accessSync(path, constants.X_OK);
+    return undefined;
+  } catch (error) {
+    if (!isFileSystemError(error)) throw error;
+    return error.code;
+  }
 }

@@ -1,6 +1,12 @@
+/** What starts the codes of the runtime for a call that is wrong (`ERR_INVALID_ARG_TYPE`): a bug, not an answer. */
+const OF_THE_RUNTIME = "ERR_";
+
 /** A failure that tells which it is with its code, as the file system raises it (SQLite too). */
 export const isFileSystemError = (error: unknown): error is Error & { code: string } =>
-  error instanceof Error && "code" in error && typeof error.code === "string";
+  error instanceof Error &&
+  "code" in error &&
+  typeof error.code === "string" &&
+  !error.code.startsWith(OF_THE_RUNTIME);
 
 /** The one sentence of what the system refuses to read. */
 export const cannotBeRead = (path: string, { code }: { code: string }): string =>

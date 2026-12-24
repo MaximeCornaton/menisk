@@ -11,7 +11,7 @@ import {
 import { join } from "node:path";
 import { present } from "../../src/domain/present.ts";
 import { until } from "../until.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
 /** Root enters every folder. */
 const IS_ROOT = process.getuid?.() === 0;
@@ -72,6 +72,13 @@ describe("a folder lost during the wait is said in one line", () => {
   test.each([
     ["deleted", (folder: string) => rmdirSync(folder)],
     ["moved", (folder: string) => renameSync(folder, `${folder}-moved`)],
+    [
+      "replaced by a file",
+      (folder: string) => {
+        rmdirSync(folder);
+        writeFileSync(folder, "");
+      },
+    ],
   ])("%s", async (_name, lose) => {
     const { code, said, folder } = await waitsThenLoses(lose);
     expect(said).toBe(notStarted(`the folder ${folder} is gone`));
@@ -104,28 +111,79 @@ describe("a program that cannot be started, where no nice says it", () => {
     if (nice !== undefined) writeFileSync(join(bin, "nice"), nice, { mode: 0o755 });
     return bin;
   }
-  const runWith = (PATH: string, program: string) =>
-    machine.result(
-      machine.start(
-        [process.execPath, "--no-env-file", "--config=/dev/null", MAIN, "run", "--", program],
-        { env: { PATH } },
-      ),
-    );
+  /** `menisk run` that needs nothing of the path. */
+  const RUN = [process.execPath, "--no-env-file", "--config=/dev/null", MAIN, "run", "--"];
+  const runWith = (PATH: string, ...command: string[]) =>
+    machine.result(machine.start([...RUN, ...command], { env: { PATH } }));
   const BAD_INTERPRETER = "#!/nonexistent/interpreter\n";
   const held = () => machine.rows("select id from job");
 
-  test.each([
+  const CASES = [
     ["not there", "marker-absent", undefined, "is not found", 127],
     ["a path that is not there", "./marker-absent", undefined, "is not found", 127],
     ["not executable", "./marker-shut", "x\n", "cannot be run (EACCES)", 126],
     ["without its interpreter", "./marker-lost", BAD_INTERPRETER, "cannot be run (ENOENT)", 126],
-  ])("%s", async (_name, program, content, why, code) => {
-    if (content !== undefined) {
-      const mode = content === BAD_INTERPRETER ? 0o755 : 0o644;
-      writeFileSync(join(machine.repository, program), content, { mode });
-    }
+  ] as const;
+  function written(program: string, content: string | undefined): void {
+    if (content === undefined) return;
+    const mode = content === BAD_INTERPRETER ? 0o755 : 0o644;
+    writeFileSync(join(machine.repository, program), content, { mode });
+  }
+
+  test.each(CASES)("%s", async (_name, program, content, why, code) => {
+    written(program, content);
     const ended = await runWith(pathWith(), program);
     expect(ended).toEqual({ output: "", errors: notStarted(`${program} ${why}`), code });
+    expect(settled()).toEqual(SETTLED);
+  });
+
+  // With no queue, the run itself starts the command, and no guard does.
+  test.each(CASES)("%s, beside the queue", async (_name, program, content, why, code) => {
+    written(program, content);
+    writeFileSync(join(machine.home, ".menisk", "queue.db"), "not a database");
+    const ended = await runWith(pathWith(), program);
+    expect(ended.errors).toEndWith(
+      `so the command runs beside the queue\n${notStarted(`${program} ${why}`)}`,
+    );
+    expect([ended.output, ended.code]).toEqual(["", code]);
+  });
+
+  test("in the path and not executable", async () => {
+    const PATH = pathWith();
+    writeFileSync(join(PATH, "marker-shut"), "x\n", { mode: 0o644 });
+    const ended = await runWith(PATH, "marker-shut");
+    expect(ended).toEqual({
+      output: "",
+      errors: notStarted("marker-shut cannot be run (EACCES)"),
+      code: 126,
+    });
+    expect(settled()).toEqual(SETTLED);
+  });
+
+  test("a folder of the path that has the name of the program is not the program", async () => {
+    const PATH = pathWith();
+    mkdirSync(join(PATH, "marker"));
+    const ended = await runWith(PATH, "marker");
+    expect(ended).toEqual({ output: "", errors: notStarted("marker is not found"), code: 127 });
+  });
+
+  test("inside another job, which goes on", async () => {
+    const inner = `${RUN.map((word) => `'${word}'`).join(" ")} marker-absent; echo "ended $?" >> $LOG`;
+    const ended = await runWith(pathWith(), "/bin/sh", "-c", inner);
+    expect(ended).toEqual({
+      output: "",
+      errors: notStarted("marker-absent is not found"),
+      code: 0,
+    });
+    expect(machine.logged()).toEqual(["ended 127"]);
+    expect(held()).toEqual([]);
+  });
+
+  test.skipIf(!HAS_TERMINAL_TOOL)("at a terminal", async () => {
+    const ended = await machine.result(
+      machine.inTerminalRunning([...RUN, "marker-absent"], { PATH: pathWith() }),
+    );
+    expect(ended.output).toContain("the command was not started: marker-absent is not found");
     expect(settled()).toEqual(SETTLED);
   });
 
