@@ -724,6 +724,19 @@ describe("architecture", () => {
     expect(makers(/\bnew Connections\(/, testFiles)).toEqual(["support.ts"]);
   });
 
+  // How long a test may take is one limit, given by the door of the tests (`scripts/test.ts`): one of its own is
+  // forgotten by the next file, and a test that measures a time does it with its own clock.
+  test("no test has a limit of its own", () => {
+    const OWN_LIMIT = /setDefaultTimeout|\n *\},? *\n? *(?:[A-Z_\d]+|\{ timeout: \w+ \}),?\n? *\);/;
+    expect(
+      testFiles.flatMap(({ name, source }) =>
+        name.endsWith(".test.ts") && name !== "architecture.test.ts" && OWN_LIMIT.test(source)
+          ? [name]
+          : [],
+      ),
+    ).toEqual([]);
+  });
+
   // A list of words that must never appear here. It lives in the clone's own git folder, shared by its
   // worktrees, never committed and never in Menisk's data folder.
   test("no word of the private list appears", async () => {

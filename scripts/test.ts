@@ -1,4 +1,5 @@
-// Runs the whole suite as `SHARDS` processes at the same time: `bun scripts/test.ts`. Most of its time is spent waiting
+// The one door of the tests: the whole suite as `SHARDS` processes at the same time (`bun scripts/test.ts`), or the files
+// that are named, in one (`bun scripts/test.ts ./tests/docs.test.ts`), with what else `bun test` takes (`-t name`). Most of its time is spent waiting
 // for programs it starts, so the shards share it without slowing each other. Not `bun test --parallel`: it runs each
 // file in a fresh global object, where Bun 1.3.14 loses the value of a module that waits as it loads
 // (`src/adapters/awake.ts`).
@@ -6,6 +7,11 @@
 
 /** More would gain little: the longest file alone takes about a quarter of the time of the whole suite (92 of 385 s). */
 const SHARDS = 4;
+/**
+ * Milliseconds a test may take, the same for all: far more than any needs, on the slowest machine of the CI. It ends a
+ * test that hangs, and measures none: the 5 s of `bun test` ended tests that start a program on a Mac that was busy.
+ */
+const TEST_LIMIT = 90_000;
 
 /** Ends the shards with this program: a stopped run leaves nothing behind. */
 const stopped = new AbortController();
@@ -28,8 +34,8 @@ async function say(shard: number, output: ReadableStream<Uint8Array>): Promise<v
   if (unfinished) console.log(`${shard}| ${unfinished}`);
 }
 
-async function passes(shard: number): Promise<boolean> {
-  const tests = Bun.spawn(["bun", "test", `--shard=${shard}/${SHARDS}`, "tests"], {
+async function passes(shard: number, asked: readonly string[]): Promise<boolean> {
+  const tests = Bun.spawn(["bun", "test", `--timeout=${TEST_LIMIT}`, ...asked], {
     env,
     stdout: "pipe",
     stderr: "pipe",
@@ -39,8 +45,13 @@ async function passes(shard: number): Promise<boolean> {
   return (await tests.exited) === 0;
 }
 
-const shards = Array.from({ length: SHARDS }, (_, index) => index + 1);
-const passed = await Promise.all(shards.map(passes));
+const named = process.argv.slice(2);
+const shards = Array.from({ length: named.length > 0 ? 1 : SHARDS }, (_, index) => index + 1);
+const passed = await Promise.all(
+  shards.map((shard) =>
+    passes(shard, named.length > 0 ? named : [`--shard=${shard}/${SHARDS}`, "tests"]),
+  ),
+);
 const failed = shards.filter((_, index) => !passed[index]);
 console.log(failed.length === 0 ? "every shard passed" : `failed: shard ${failed.join(", ")}`);
 process.exitCode = failed.length === 0 ? 0 : 1;

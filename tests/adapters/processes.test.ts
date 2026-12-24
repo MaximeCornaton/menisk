@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,8 +22,6 @@ import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
-
-setDefaultTimeout(30_000);
 
 const started: Bun.Subprocess[] = [];
 const start = (script: string, ...args: string[]) => {

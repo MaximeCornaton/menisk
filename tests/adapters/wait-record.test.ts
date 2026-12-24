@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import {
   chmodSync,
   existsSync,
@@ -16,8 +16,6 @@ import { join } from "node:path";
 import { fileWaitRecord } from "../../src/adapters/wait-record.ts";
 import { ACT_WAITS } from "../../src/domain/acts.ts";
 import { decodeLine, type HistogramLine, RECORD_FILE_BYTES } from "../../src/domain/wait-record.ts";
-
-setDefaultTimeout(60_000);
 
 let home: string;
 let folder: string;

@@ -1,13 +1,4 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  setDefaultTimeout,
-  test,
-} from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
   copyFileSync,
@@ -51,8 +42,6 @@ beforeAll(async () => {
   expect(await build.exited).toBe(0);
 });
 afterAll(() => rmSync(join(compiled, ".."), { recursive: true }));
-
-setDefaultTimeout(60_000);
 
 const ASSETS = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64"];
 
