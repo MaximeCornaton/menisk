@@ -1,9 +1,9 @@
 #!/bin/sh
 # The versions in turn, several times over: sh pairs.sh <rounds> <seconds a side> <waiting jobs> <polling processes>
-# main is what is published, quiet-poll the change measured, first-minutes the version that will ship.
+# release-0.10.0 is the version that will ship, poll-by-place the change measured.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
-versions='main quiet-poll first-minutes'
+versions='release-0.10.0 poll-by-place'
 mkdir -p "$here/db" "$here/home"
 for version in $versions; do
   mkdir -p "$here/sides/$version"
