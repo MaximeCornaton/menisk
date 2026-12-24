@@ -1,34 +1,34 @@
 import { Database } from "bun:sqlite";
 import {
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   realpathSync,
   rmSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { readCapacity } from "../../src/adapters/machine.ts";
-import {
-  identityOf,
-  membersOf,
-  rootOf,
-  stopMembers,
-  stopTree,
-} from "../../src/adapters/processes.ts";
+import { identityOf, membersOf, rootOf } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { system } from "../../src/adapters/system.ts";
+import { SAMPLE } from "../../src/app/supervise.ts";
 import type { Container } from "../../src/domain/container.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { parseJson } from "../../src/domain/json.ts";
-import type { ProcessIdentity } from "../../src/domain/processes.ts";
+import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
+import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/queue.ts";
 import type { System } from "../../src/domain/system.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 import {
+  forceOnce,
   GONE_COMMAND,
   GONE_RUN,
   inAct,
@@ -37,11 +37,14 @@ import {
   leftJob,
   readingAgo,
   simulatedProcess,
+  stopTree,
 } from "../support.ts";
 import { within } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
+/** Milliseconds after a job is ready for its memory to have been looked at several times. */
+export const MEASURED = 4 * SAMPLE;
 /** A session of its own, led by a process that sleeps, with one `sleep` in it: its first line of output is the leader's pid. */
 const SESSION_OF_ONE_SLEEP = `
 import os, subprocess, sys, time
@@ -58,6 +61,7 @@ else:
     sys.stdout.flush()
     os._exit(0)
 `;
+
 const TERMINAL = join(import.meta.dir, "terminal.py");
 const SCREEN = join(import.meta.dir, "screen.py");
 const PYTHON_FOUND = Bun.which("python3");
@@ -151,10 +155,9 @@ setInterval(() => {}, 1000);
 
 /** What an outer job sets: these tests may run inside one of the real queue. */
 const SET_BY_A_JOB = Object.fromEntries(
-  ["MENISK_JOB", ...Object.keys(limitedEnvironment({}, readCapacity()))].map((name) => [
-    name,
-    undefined,
-  ]),
+  [JOB_VARIABLE, RUN_VARIABLE, ...Object.keys(limitedEnvironment({}, readCapacity()))].map(
+    (name) => [name, undefined],
+  ),
 );
 
 /** What a test gives a program it starts: the variables it sees (undefined takes one away). */
@@ -373,9 +376,10 @@ export class TestMachine {
     const store = new QueueStore(join(this.home, ".menisk", "queue.db"), simulatedProcess());
     const now = clock.now();
     const id = inAct(store, () => {
-      const id = store.add(leftJob(startedAgo, now));
+      const run = this.#goneRun();
+      const id = store.add({ ...leftJob(startedAgo, now), ...run });
       store.start(id, 1, readingAgo(startedAgo, now));
-      if (command) store.holdFor(id, command);
+      if (command) store.holdFor(run, command);
       return id;
     });
     store.close();
@@ -392,11 +396,12 @@ export class TestMachine {
     const store = new QueueStore(join(this.home, ".menisk", "queue.db"), simulatedProcess());
     const now = clock.now();
     const id = inAct(store, () => {
-      const id = store.add(leftJob(startedAgo, now));
+      const run = this.#goneRun();
+      const id = store.add({ ...leftJob(startedAgo, now), ...run });
       store.start(id, 1, readingAgo(startedAgo, now));
-      store.holdContainer(id, {
+      store.holdContainer({
         container: sessionOf(identity),
-        wrapper: GONE_RUN,
+        wrapper: run,
         command: GONE_COMMAND,
         startedAt: now.wall - startedAgo,
       });
@@ -414,6 +419,13 @@ export class TestMachine {
     return (await this.#sessionOfOneSleep()).pid;
   }
 
+  #gone = 0;
+  /** A run that is gone, its own for each job left in the queue: a write goes to the row of one run. */
+  #goneRun(): ProcessIdentity {
+    this.#gone += 1;
+    return { ...GONE_RUN, born: `${GONE_RUN.born} ${this.#gone}` };
+  }
+
   /** The leader of a session of one `sleep`, in the repository, whose maker has ended. */
   async #sessionOfOneSleep(): Promise<ProcessIdentity> {
     const made = Bun.spawn([PYTHON, "-c", SESSION_OF_ONE_SLEEP], {
@@ -424,6 +436,20 @@ export class TestMachine {
     const identity = identityOf(leader);
     if (!identity) throw new Error("the leader of the session is gone");
     return identity;
+  }
+
+  /**
+   * Writes over a part of the queue's file, its header first unless told otherwise: what a program then meets cannot
+   * be used. Gives the repair in place: the bytes that were there are written back.
+   */
+  damageQueue(at = 0, length = 32768): () => void {
+    const path = join(this.home, ".menisk", "queue.db");
+    const before = readFileSync(path);
+    const file = openSync(path, "r+");
+    writeSync(file, Buffer.alloc(length, 7), 0, length, at);
+    closeSync(file);
+    // Written over in place: whoever holds the file open holds the repaired one.
+    return () => writeFileSync(path, before);
   }
 
   /** Reads the queue as it is now, for what the program does not say: no row while the queue is not made. */
@@ -573,17 +599,23 @@ export function sessionOf({ pid, born }: ProcessIdentity): Container {
   return { kind: "session", id: pid, born };
 }
 
-/**
- * What is left of the session of a root: the root while it is the process it was, and the members of its session.
- * The root stands as the wrapper the port asks for (see `Containers.members`): a session of the machine has no other
- * process that watches it.
- */
-function leftOf(root: ProcessIdentity): number[] {
-  return [...rootOf(root), ...membersOf(sessionOf(root), root)];
+/** The force of the session of a root: the roster of a stop holds what it found, as in the program. */
+export interface Force {
+  root: ProcessIdentity;
+  roster: Roster;
 }
 
 /**
- * Forces the sessions of these roots with the one stop of a container (see `stopMembers`), which reaches every
+ * What is left of a session that is forced: the root while it is the process it was, and the members of its session.
+ * The root stands as the wrapper the port asks for (see `Containers.members`): a session of the machine has no other
+ * process that watches it.
+ */
+function leftOf({ root, roster }: Force): number[] {
+  return [...rootOf(root), ...membersOf(sessionOf(root), root, roster)];
+}
+
+/**
+ * Forces the sessions of these roots with one step of the stop of a container (see `forceOnce`), which reaches every
  * process they hold, at a terminal too, then waits until nothing of them is left. Gives what they held when forced,
  * and what is still there after the bound. A system that cannot list its processes fails every root alike (see
  * `NoAnswer`), so the first failure ends the force.
@@ -591,21 +623,18 @@ function leftOf(root: ProcessIdentity): number[] {
 export async function forceSessions(
   roots: readonly ProcessIdentity[],
 ): Promise<{ forced: number[]; survivors: number[] }> {
-  const held = roots.flatMap(leftOf).flatMap((pid) => identityOf(pid) ?? []);
-  for (const root of roots) stopMembers(sessionOf(root), root, true);
-  return { forced: held.map(({ pid }) => pid), survivors: await leftAfter(roots, held) };
+  const forces = roots.map((root) => ({ root, roster: new Roster() }));
+  const forced = forces.flatMap(leftOf);
+  for (const { root, roster } of forces) forceOnce(sessionOf(root), root, roster);
+  return { forced, survivors: await leftAfter(forces) };
 }
 
 /**
- * What is left of these sessions, and of what they held, once all of it has ended or the bound has passed: a SIGKILL
- * ends a process a moment after it is sent, not when `kill` returns. What was held is followed by name: a process in
- * a session of its own is a member only while its parent lives, so with the parent gone the session no longer tells it.
+ * What is left of these sessions once all they held has ended or the bound has passed: a SIGKILL ends a process a
+ * moment after it is sent, not when `kill` returns.
  */
-export async function leftAfter(
-  roots: readonly ProcessIdentity[],
-  held: readonly ProcessIdentity[],
-): Promise<number[]> {
-  const left = () => [...new Set([...roots.flatMap(leftOf), ...held.flatMap(rootOf)])];
+export async function leftAfter(forces: readonly Force[]): Promise<number[]> {
+  const left = () => forces.flatMap(leftOf);
   await within(() => left().length === 0, STOP_BOUND);
   return left();
 }

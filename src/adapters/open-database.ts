@@ -22,6 +22,8 @@ export class NotOneStatement extends Error {}
  */
 export class OpenDatabase {
   readonly #db: Database;
+  /** Whether SQLite lets this connection write: it does until told otherwise. */
+  #writes = true;
   /** The texts found to be one statement. */
   readonly #checked = new Set<string>();
 
@@ -47,6 +49,16 @@ export class OpenDatabase {
    */
   waitUpTo(milliseconds: number): void {
     this.#db.run(`pragma busy_timeout = ${Math.trunc(milliseconds)}`);
+  }
+
+  /**
+   * Whether SQLite itself refuses every write of this connection. The pragma acts as it is prepared and makes every
+   * kept statement be prepared again, so it is run without being kept, and only when it changes.
+   */
+  allowWrites(allowed: boolean): void {
+    if (allowed === this.#writes) return;
+    this.#db.run(`pragma query_only = ${allowed ? "off" : "on"}`);
+    this.#writes = allowed;
   }
 
   /** Each distinct text is looked at once, on a statement of its own that is finalized at once. */

@@ -241,8 +241,11 @@ describe("architecture", () => {
     "adapters/release.ts": { why: "the limit of one request for a release", raw: false },
     "adapters/stop.ts": { why: "the ladder", raw: true },
     "adapters/within.ts": { why: "the timer `within` is made of", raw: true },
+    "app/next-poll.ts": {
+      why: "the wait between two asks of a job that waits, or of a row to leave",
+      raw: false,
+    },
     "app/supervise.ts": { why: "the time limit and the last wait of a job", raw: true },
-    "app/wait-for-turn.ts": { why: "the poll of a waiting job", raw: false },
     "app/while-busy.ts": {
       why: "the pause between the tries of a yielding act, which waits for the queue",
       raw: true,
@@ -306,6 +309,80 @@ describe("architecture", () => {
       "adapters/macos/libproc.ts",
       "adapters/macos/libsystem.ts",
       "adapters/macos/session.ts",
+    ]);
+  });
+
+  // Between two asks there is one wait, `next-poll.ts`, the one place that listens for the stop of a job that waits.
+  // `supervise.ts` listens for the stop of a command that runs.
+  test("the wait between two asks has one home", () => {
+    const naming = (pattern: RegExp) =>
+      files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
+    expect(naming(/\bwithin\(POLL\b/)).toEqual(["app/next-poll.ts"]);
+    expect(naming(/\bstopped\.then\(/).sort()).toEqual(["app/next-poll.ts", "app/supervise.ts"]);
+  });
+
+  // A job that lives leaves the queue by one act, and every run is started by one code.
+  test("a row is left in one place, and a command is launched in one place", () => {
+    const calls = (pattern: RegExp) =>
+      files.flatMap(({ name, source }) =>
+        (withoutComments(source).match(pattern) ?? []).map(() => name),
+      );
+    expect(calls(/\bacts\.run\("leave"/g)).toEqual(["app/leave-queue.ts"]);
+    expect(calls(/(?<!function )\b(?:launch|startInContainer)\(/g)).toEqual([
+      "app/run-job.ts",
+      "app/run-job.ts",
+    ]);
+    expect(calls(/the queue has not recorded this job/g)).toEqual(["app/not-recorded.ts"]);
+  });
+
+  // The variables of a job are named once. Whether a row runs is the sweep's to say, and whether a `menisk run`
+  // lives is the mark's: nothing else asks the system who lives.
+  test("the variables of a job are named once, and who lives is judged in two places", () => {
+    const naming = (pattern: RegExp) =>
+      files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
+    expect(naming(/"MENISK_(?:JOB|RUN)"/)).toEqual(["domain/queue.ts"]);
+    expect(naming(/(?<!function )\blivingAmong\(/).sort()).toEqual([
+      "app/end-places.ts",
+      "app/job-mark.ts",
+    ]);
+    expect(naming(/(?<!function )\brunLives\(/).sort()).toEqual(["app/beside.ts", "app/poll.ts"]);
+  });
+
+  // What a lost queue asks of a job has one home, `orBeside`: the naming of a command and the poll of a waiting job
+  // ask through it, and nothing else decides who runs beside the queue. A job beside it reads the same errors only to
+  // ask again until its row is left.
+  test("a job goes beside the queue through orBeside alone", () => {
+    const calls = (pattern: RegExp) =>
+      Object.fromEntries(
+        files
+          .map(({ name, source }) => [name, source.match(pattern)?.length ?? 0] as const)
+          .filter(([, count]) => count > 0),
+      );
+    expect(calls(/\borBeside(?:<\w+>)?\(/g)).toEqual({
+      "app/beside.ts": 1,
+      "app/run-job.ts": 1,
+      "app/wait-for-turn.ts": 1,
+    });
+    expect(calls(/\bplaceBeside\.take\(/g)).toEqual({ "app/beside.ts": 1 });
+    expect(
+      Object.keys(calls(/instanceof (?:Unsupported|Unusable)\b/g))
+        .filter((name) => name.startsWith("app/"))
+        .sort(),
+    ).toEqual(["app/beside.ts", "app/leave-queue.ts"]);
+    // What says that a file of Menisk cannot be used is made by `unusable` alone: the rest cannot mistake it.
+    expect(calls(/\bnew Unusable\(/g)).toEqual({ "adapters/database.ts": 1 });
+  });
+
+  test("the lock of the place beside the queue is bound by the two systems and made in one place", () => {
+    expect(
+      files
+        .filter(({ source }) => /\bFLOCK\b|\bflock\(/.test(withoutComments(source)))
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual([
+      "adapters/linux/place-beside.ts",
+      "adapters/macos/place-beside.ts",
+      "adapters/posix/place-beside.ts",
     ]);
   });
 
@@ -507,11 +584,14 @@ describe("architecture", () => {
     },
   );
 
-  // What a job holds is one rule, `heldBy`: the members of a container, the memory and the stop of a command at a
-  // terminal and the stop of a command left behind all ask it.
+  // What a job holds is one rule, `heldBy`: a read with no memory (the members of a container, the memory of a
+  // command at a terminal) asks it, and a look of a stop asks the `Roster`, which asks it from all the stop found.
   test("every read of what a job holds goes through heldBy, and no tree is walked on the side", () => {
-    expect(sourceOf("adapters/posix/sessions.ts")).toMatch(/heldBy\(/);
-    expect(sourceOf("adapters/processes.ts").match(/\bheldBy\(/g)).toHaveLength(2);
+    const asks = (name: string, rule: RegExp) => sourceOf(name).match(rule)?.length;
+    for (const name of ["adapters/posix/sessions.ts", "adapters/processes.ts"]) {
+      expect([name, asks(name, /\bheldBy\(/g)]).toEqual([name, 1]);
+      expect([name, asks(name, /\broster\.look\(/g)]).toEqual([name, 1]);
+    }
     expect(files.filter(({ source }) => /\bdescendantsOf\b/.test(source))).toEqual([]);
   });
 
@@ -530,11 +610,9 @@ describe("architecture", () => {
       expect(sourceOf(name)).toMatch(/\bclimb\(/);
     }
     expect(sourceOf("adapters/processes.ts").match(/\bclimb\(/g)).toHaveLength(1);
-    // The sweep's stop and the one of a command at a terminal are the same function.
-    const sweep = sourceOf("adapters/processes.ts").match(
-      /export async function stopTree[\s\S]*?\n}\n/,
-    )?.[0];
-    expect(sweep).toMatch(/\bstopHeld\(/);
+    // A sweep and the stop of a command at a terminal look at it and signal it the same way.
+    expect(sourceOf("adapters/processes.ts")).toMatch(/\bclimb\(commandSteps\(/);
+    expect(sourceOf("adapters/processes.ts")).toMatch(/\bstepOnce\(\s*commandSteps\(/);
   });
 
   // What both systems do alike is written once, in adapters/posix/, and only the two systems load it.
@@ -560,6 +638,8 @@ describe("architecture", () => {
       "app/end-places.ts",
       "app/wait-for-turn.ts",
       "app/supervise.ts",
+      "app/beside.ts",
+      "app/leave-queue.ts",
     ];
     expect(writers.filter((name) => reached("cli/hook.ts").has(name))).toEqual([]);
   });
@@ -1025,4 +1105,10 @@ describe("the day", () => {
       files.filter(({ source }) => writesADay(withoutComments(source))).map(({ name }) => name),
     ).toEqual(["domain/day.ts"]);
   });
+});
+
+// A signal of a stop is made from the look made just before it: only the one act of the ladder calls a step's signals.
+test("only the ladder of a stop asks or forces what a look found", () => {
+  const signals = files.filter(({ source }) => /\bsteps\.(?:ask|force)\(/.test(source));
+  expect(signals.map(({ name }) => name)).toEqual(["adapters/stop.ts"]);
 });

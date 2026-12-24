@@ -5,9 +5,33 @@ export interface ProcessIdentity {
   born: string;
 }
 
+/** Whether two name the same process: a pid alone may already be another one. */
+export const sameProcess = (one: ProcessIdentity, other: ProcessIdentity): boolean =>
+  one.pid === other.pid && one.born === other.born;
+
+/**
+ * The row of a `menisk run`, which has at most one in a queue. It is told by its process and never by an id: a queue
+ * file moved aside and put back holds the row the run entered with, while the run had another id in the meantime.
+ */
+export const rowOf = <Row extends ProcessIdentity>(
+  rows: readonly Row[],
+  run: ProcessIdentity,
+): Row | undefined => rows.find((row) => sameProcess(row, run));
+
 export interface Process {
   pid: number;
   parent: number;
+}
+
+/** A process as one text, to be written down; `identityIn` reads it back. The one home of this form. */
+export function textOf({ pid, born }: ProcessIdentity): string {
+  return `${pid}:${born}`;
+}
+
+/** Undefined for a text that names no process. */
+export function identityIn(text: string): ProcessIdentity | undefined {
+  const at = text.indexOf(":");
+  return at < 1 ? undefined : { pid: Number(text.slice(0, at)), born: text.slice(at + 1) };
 }
 
 /** The moment a process started, from what the system says: the ticks or microseconds after the last colon. */
@@ -46,29 +70,51 @@ export function heldBy(
 }
 
 /**
- * What a stop held, remembered from one look to the next of that stop, and from its first look. The first TERM
- * may end a shell, and what the shell started is then no more found through its parent: those found at an
- * earlier look stay held while they are the process that was seen (same start). What is found now is held
- * whatever its start says; a start that cannot be read is never remembered.
+ * What one stop holds, from its first look to its end: what a look finds belongs to the stop until that process has
+ * ended (same pid, same start). The first TERM may end a shell, and what the shell started is then no more found
+ * through its parent. So each look holds from the roots of now and from every process found before that still
+ * lives, with what those start meanwhile. What is found is held whatever its start says; a start that cannot be
+ * read is never remembered.
  */
 export class Roster {
-  readonly #starts = new Map<number, string>();
+  readonly #starts: Map<number, string>;
 
-  /** What is held now, then what an earlier look found and still is the same process. */
-  look(found: readonly number[], startOf: (pid: number) => string | undefined): number[] {
-    for (const pid of found) {
-      const start = startOf(pid);
-      if (start === undefined) this.#starts.delete(pid);
-      else this.#starts.set(pid, start);
-    }
-    const here = new Set(found);
-    for (const [pid, start] of this.#starts) {
-      if (!here.has(pid) && startOf(pid) !== start) this.#starts.delete(pid);
-    }
-    return [...new Set([...found, ...this.#starts.keys()])];
+  /** `found` is what the earlier looks of the same stop found, when another process made them. */
+  constructor(found: readonly ProcessIdentity[] = []) {
+    this.#starts = new Map(found.map(({ pid, born }) => [pid, born]));
   }
 
-  forget(pid: number): void {
-    this.#starts.delete(pid);
+  /**
+   * One look of the stop: what it holds now, by the one rule (see `heldBy`), which is then remembered. The processes
+   * are listed only when there is a root to hold from.
+   */
+  look(
+    listed: () => readonly Process[],
+    roots: readonly number[],
+    startOf: (pid: number) => string | undefined,
+  ): number[] {
+    const from = this.unlisted(roots, startOf);
+    const held = from.length === 0 ? [] : heldBy(listed(), from, startOf);
+    for (const pid of held) {
+      const start = startOf(pid);
+      if (start !== undefined) this.#starts.set(pid, start);
+    }
+    return held;
+  }
+
+  /**
+   * A look that cannot list the processes: these roots, and what the earlier looks found that still lives (same pid,
+   * same start). It forgets only what has ended.
+   */
+  unlisted(roots: readonly number[], startOf: (pid: number) => string | undefined): number[] {
+    for (const [pid, start] of this.#starts) {
+      if (startOf(pid) !== start) this.#starts.delete(pid);
+    }
+    return [...new Set([...roots, ...this.#starts.keys()])];
+  }
+
+  /** What the last look found, for another process to go on with the stop. */
+  found(): ProcessIdentity[] {
+    return [...this.#starts].map(([pid, born]) => ({ pid, born }));
   }
 }

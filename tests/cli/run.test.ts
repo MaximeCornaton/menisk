@@ -7,7 +7,7 @@ import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { NOT_COMPARED } from "../../src/domain/pass.ts";
 import { runGit } from "../repository.ts";
-import { inAct, simulatedProcess, stringAt } from "../support.ts";
+import { inAct, simulatedProcess, storedJobs, stringAt } from "../support.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, SLOW_GIT, TestMachine } from "./machine.ts";
 import { everyClauseShape, shapeOf } from "./reasons.ts";
@@ -336,7 +336,7 @@ describe("the same check on the same content", () => {
       store.close();
       return answer;
     };
-    const noQueuedJob = () => queue((store) => store.jobs());
+    const noQueuedJob = () => queue((store) => storedJobs(store));
 
     test("a kept pass counts its wait from the first reading of the files", async () => {
       await run(...check());

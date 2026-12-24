@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { EVERY, PATIENCE } from "../../src/cli/status.ts";
 import { GIVE_BACK_WAIT } from "../../src/cli/terminal/screen.ts";
 import { ACT_WAITS } from "../../src/domain/acts.ts";
-import { PLACE_FREED_AGO } from "../support.ts";
+import { PAST_LAST_WAIT_AGO } from "../support.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
 import { writeOldQueue } from "./old-queue.ts";
@@ -117,26 +117,27 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
     expect(screen.exit()).toBe(0);
   });
 
-  test("a command that lives on after its place was freed is shown, not counted, and not touched; a status that prints once stops it", async () => {
-    machine.leaveOneBehind(PLACE_FREED_AGO);
+  test("a command left behind long ago still holds its place, and is shown and not touched; a status that prints once asks it to end, and a later one gives its place up", async () => {
+    machine.leaveOneBehind(PAST_LAST_WAIT_AGO);
     const screen = watch(machine.onScreen(["status", "--live"]));
-    await until(() => screen.text().includes("place freed"));
-    expect(screen.text()).toContain("left behind, to be stopped, place freed");
-    expect(screen.text()).toContain("Nothing holds a place; 1 still runs, its place freed.");
-    expect(screen.text()).not.toContain("Idle");
+    await until(() => screen.text().includes("left behind, to be stopped"));
+    expect(screen.text()).toContain("1 running");
+    expect(screen.text()).not.toContain("place freed");
     screen.type("q");
     await screen.ended();
     expect(machine.rows("select id from job")).toHaveLength(1);
     const once = await machine.result(machine.menisk("status"));
     expect(once.output).not.toContain("left behind");
+    expect(machine.rows("select job_id from job_stop")).toHaveLength(1);
+    await machine.result(machine.menisk("status"));
     expect(machine.rows("select id from job")).toEqual([]);
   });
 
-  test("a container that nobody watches is shown, not counted, and untouched; a status that prints once stops it and counts it", async () => {
-    await machine.abandonOne(PLACE_FREED_AGO);
+  test("a container that nobody watches is shown, counted and untouched; a status that prints once stops it", async () => {
+    await machine.abandonOne(PAST_LAST_WAIT_AGO);
     const screen = watch(machine.onScreen(["status", "--live"]));
-    await until(() => screen.text().includes("abandoned, to be stopped, place freed"));
-    expect(screen.text()).toContain("Nothing holds a place; 1 still runs, its place freed.");
+    await until(() => screen.text().includes("abandoned, to be stopped"));
+    expect(screen.text()).toContain("1 running");
     screen.type("q");
     await screen.ended();
     expect(machine.rows("select job_id from job_stop")).toEqual([]);

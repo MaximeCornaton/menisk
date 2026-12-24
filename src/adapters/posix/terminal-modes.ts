@@ -31,7 +31,7 @@ const AT_ONCE = 0;
 /**
  * How many times a change is asked for before it is refused. A process in the background that changes the modes is
  * stopped by the system (SIGTTOU), and its call answers as a refusal does once it is continued: only asking again
- * tells the two apart, since `bun:ffi` does not keep the reason (`errno`). Each `bg` in a row uses one up; a terminal
+ * tells the two apart: these calls do not read `errno`, which `bun:ffi` does not give with an answer. Each `bg` in a row uses one up; a terminal
  * that is gone refuses them all at once.
  */
 const ASKED_AT_MOST = 16;

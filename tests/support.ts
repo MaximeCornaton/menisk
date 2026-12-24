@@ -13,9 +13,14 @@ import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
 import { Connections } from "../src/adapters/connections.ts";
-import { type QueueReading, QueueStore } from "../src/adapters/queue-store.ts";
+import { identityOf, rootOf, stepJob, stopHeld, thisProcess } from "../src/adapters/processes.ts";
+import type { NewJob, QueueReading, QueueReads } from "../src/adapters/queue-store.ts";
+import { QueueStore } from "../src/adapters/queue-store.ts";
+import { signalTo } from "../src/adapters/stop.ts";
 import type { UsageStore } from "../src/adapters/usage-store.ts";
+import { type Arrival, enterQueue, type Identity } from "../src/app/arrival.ts";
 import { lineOf } from "../src/app/line-of.ts";
+import { jobsOf } from "../src/app/queue-look.ts";
 import { blocking } from "../src/app/while-busy.ts";
 import {
   ACT_WAITS,
@@ -26,19 +31,36 @@ import {
   type Attempt,
 } from "../src/domain/acts.ts";
 import type { Reading, Span } from "../src/domain/awake.ts";
+import type { Container } from "../src/domain/container.ts";
 import type { Digest } from "../src/domain/digest.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
-import type { Strain } from "../src/domain/memory-watch.ts";
+import { capacityOf } from "../src/domain/machine.ts";
+import { memoryWatch, type Strain } from "../src/domain/memory-watch.ts";
+import type { PlaceBeside } from "../src/domain/place-beside.ts";
 import { present } from "../src/domain/present.ts";
-
+import type { ProcessIdentity, Roster } from "../src/domain/processes.ts";
+import type { Machine } from "../src/domain/queue.ts";
 import { hideLine } from "../src/domain/redaction.ts";
-
 import type { HeldRefusal, RefusalKey } from "../src/domain/refusal.ts";
-
 import { MINUTE } from "../src/domain/rule.ts";
+import { NO_RECORD as NO_STOP_RECORD, type StopState } from "../src/domain/stop-record.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../src/domain/task.ts";
 import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
+
+/** Milliseconds after which a wait that a test should have ended is stopped. */
+const STOP_BOUND = 15_000;
+
+/** The stop of a waiting job, asked by the test, or in any case in the end: a broken rule fails a test, never spins it. */
+export function boundedStop(): { stopped: Promise<NodeJS.Signals>; stop: () => void } {
+  const asked = Promise.withResolvers<NodeJS.Signals>();
+  const stop = () => asked.resolve("SIGTERM");
+  setTimeout(stop, STOP_BOUND).unref();
+  return { stopped: asked.promise, stop };
+}
+
+/** Where no job can wait beside the queue: for a test whose queue answers. */
+export const NO_PLACE_BESIDE: PlaceBeside = { take: () => "impossible" };
 
 /** A digest that needs no key: the length of the value, so equal values are equal and none gives itself back. */
 export const FAKE_DIGEST: Digest = (value) => value.length.toString(16).padStart(12, "0");
@@ -56,6 +78,24 @@ export const taskNamed = (word: string): Task => taskFor([word], NOWHERE);
 /** The line a store shows of a command, secrets hidden. */
 export const shownAs = (command: readonly string[]): ShownLine =>
   displayOf(hideLine(lineOf(command), FAKE_DIGEST));
+
+/** The processes that stand for the `menisk run` of a row, until `endRuns`. */
+const standIns: { kill(signal: NodeJS.Signals): void }[] = [];
+
+/**
+ * A live `menisk run` of its own for a row, as every row of a queue has: a process that waits on the pipe of this
+ * one, so it never outlives it.
+ */
+export function runOfItsOwn(): ProcessIdentity {
+  const child = Bun.spawn(["cat"], { stdin: "pipe", stdout: "ignore" });
+  standIns.push(child);
+  return present(identityOf(child.pid), "identity of a process just started");
+}
+
+/** Ends the processes `runOfItsOwn` started. */
+export function endRuns(): void {
+  for (const child of standIns.splice(0)) child.kill("SIGKILL");
+}
 
 /** The pid and start of a `menisk run` that is gone: no process has them. */
 export const GONE_RUN = { pid: 2_147_483_000, born: "not any process" };
@@ -169,10 +209,34 @@ export const leftJob = (startedAgo: number, now: Reading = clock.now()) => ({
 export const LEFT_LIMIT_MINUTES = 1;
 /** Past the last wait by more than a clock reading can undo. */
 const MARGIN = 5_000;
-/** How long ago a job of that limit started when its place is free by the sweep's rule, and its command lives. */
-export const PLACE_FREED_AGO = LEFT_LIMIT_MINUTES * MINUTE + PATIENCE.lastWait + MARGIN;
+/** How long ago a job of that limit started when the last wait after it has passed too. */
+export const PAST_LAST_WAIT_AGO = LEFT_LIMIT_MINUTES * MINUTE + PATIENCE.lastWait + MARGIN;
 /** How long ago it started when its limit has passed and its place is not free yet. */
 export const OVER_ITS_LIMIT_AGO = LEFT_LIMIT_MINUTES * MINUTE + MARGIN;
+
+/** A job of this process as it is before it queues, for a test that only needs one to exist. */
+export const identity = (given: Partial<Identity> = {}): Identity => ({
+  ...thisProcess(),
+  session: 1,
+  class: "other",
+  task: taskNamed("task"),
+  line: shownAs(["true"]),
+  folder: "/",
+  priority: false,
+  defaultCost: 1,
+  timeout: 1,
+  ...given,
+});
+
+/** The row of such a job, queued now, of a run of its own unless said: its weight is its default cost unless said. */
+export const newJob = (given: Partial<NewJob> = {}): NewJob => ({
+  ...identity(given.pid === undefined ? runOfItsOwn() : {}),
+  content: null,
+  queuedAt: Date.now(),
+  queuedAwake: clock.now().awake,
+  weight: given.defaultCost ?? identity().defaultCost,
+  ...given,
+});
 
 /** The item of a list at an index. */
 export const at = <T>(list: readonly T[], index: number): T =>
@@ -367,17 +431,11 @@ export function inAct<T>(
   return inBlockingAct("runPoll", (attempt) => store.writeAct(attempt, work));
 }
 
-/**
- * A store that is also looked at as a reading: for a test that writes a queue and shows it, where a queue in memory has
- * no file to open twice (a process opens one connection to a file, so a reader beside the writer cannot be).
- */
-export class SeenStore extends QueueStore implements QueueReading {
-  readAct<T>(attempt: Attempt, work: () => T): T {
-    return this.writeAct(attempt, work);
-  }
-}
+/** Every job a queue holds, waiting or not: inside an act of the store. */
+export const storedJobs = (from: Pick<QueueReads, "waiting" | "running">) =>
+  jobsOf({ running: from.running(), waiting: from.waiting() });
 
-/** The same, for a reading of the queue. */
+/** The one blocking act of a test, on a reading of the queue: a look, under the shared lock. */
 export function inReadAct<T>(reading: QueueReading, work: () => T): T {
   return inBlockingAct("history", (attempt) => reading.readAct(attempt, work));
 }
@@ -407,3 +465,65 @@ export function refusedSince(ago: number, key: RefusalKey, weight: number): Held
   const now = clock.now();
   return { ...key, since: readingAgo(ago, now), seen: now, weight };
 }
+
+/** The watch of a command whose machine tells no ceiling: it keeps the peak and judges nothing. */
+export const unguarded = () => memoryWatch({ ceiling: () => undefined, pressure: () => undefined });
+
+/** One KILL of the stop of a job, as a sweep gives it (`stepJob`), with no record. */
+export function forceOnce(
+  container: Container | null,
+  command: ProcessIdentity | null,
+  roster: Roster,
+): void {
+  stepJob(container, command, roster, { before: undefined, step: "kill", at: clock }).send();
+}
+
+/** The stop of a command without a container, as the program makes it, for a test that ends what it started. */
+export function stopTree(root: ProcessIdentity, grace: number): Promise<StopState | undefined> {
+  return stopHeld(
+    () => rootOf(root),
+    (pid, name) => signalTo(pid, name),
+    grace,
+    () => {},
+    NO_STOP_RECORD,
+  );
+}
+
+/** A large lane of 10 GB. */
+export const MACHINE: Machine = {
+  capacity: capacityOf({ memory: 16, cores: 10 }),
+  pressure: "normal",
+};
+/** Two of these never run together on `MACHINE`. */
+export const HEAVY = 9.5;
+
+/** A process on the queue that counts its write acts, and can be made to lag behind another before one. */
+export class CountingStore extends QueueStore {
+  writes = 0;
+  beforeWrite: (() => void) | undefined;
+
+  override writeAct<T>(attempt: Attempt, work: () => T): T {
+    this.writes += 1;
+    this.beforeWrite?.();
+    return super.writeAct(attempt, work);
+  }
+}
+
+/** What a job that arrives says of itself: the job it was started by, and the files it is about. */
+export interface Coming {
+  /** The `menisk run` that asks, this process unless said. */
+  run?: ProcessIdentity | undefined;
+  /** The row the variables of the job name; no `menisk run` is named. */
+  parent?: number | undefined;
+  content?: string | null;
+}
+
+export const arrivalOf = ({ run, parent, content }: Coming = {}): Promise<Arrival> =>
+  enterQueue({
+    identity: identity(run && { pid: run.pid, born: run.born }),
+    givenCost: null,
+    ofWrapper: false,
+    parent: { run: undefined, id: parent },
+    fresh: false,
+    readContent: async () => (content ? { key: content, name: content } : undefined),
+  });

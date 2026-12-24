@@ -32,8 +32,8 @@ interface Row {
  */
 export const TRY_WAIT = 10_000;
 
-/** How long one look of the live screen waits for a writer: it is asked again a second later. */
-const LIVE_LOOK = 500;
+/** How long one try of a flow that is soon asked again waits for a writer, so that its process is not held up. */
+const ASKED_AGAIN = 500;
 
 /**
  * The one table of waits: every act of the program, the executor that runs it and how long it may wait for the queue.
@@ -45,6 +45,8 @@ const LIVE_LOOK = 500;
 export const ACT_WAITS = {
   /** One poll of a job that waits for its turn, asked again at its own pace. */
   runPoll: { executor: "blocking", wait: 10_000, recorded: true },
+  /** A job that waited with a row takes it out as it goes beside the queue: asked again at each poll. */
+  leave: { executor: "blocking", wait: ASKED_AGAIN, recorded: true },
   /** What holds the place of a started command, and where its processes are kept: the command must not start without. */
   start: { executor: "yielding", wait: 60_000, recorded: true },
   /** The same for a command that a terminal reaches, already launched. */
@@ -53,10 +55,12 @@ export const ACT_WAITS = {
   end: { executor: "yielding", wait: 70_000, recorded: true },
   /** The history of a pass that was kept. */
   pass: { executor: "blocking", wait: 10_000, recorded: true },
+  /** What a stop writes down between two of its looks: it is tried again at the next, and no signal waits for it. */
+  stopRecord: { executor: "blocking", wait: 0, recorded: true },
   /** `menisk status`: the upgrade of the queue, the update check, the sweep. */
   status: { executor: "blocking", wait: 10_000, recorded: true },
   /** One look of `menisk status --live`. */
-  live: { executor: "blocking", wait: LIVE_LOOK, recorded: true },
+  live: { executor: "blocking", wait: ASKED_AGAIN, recorded: true },
   /** What `menisk tokens` indexes of one transcript. */
   usage: { executor: "blocking", wait: 10_000, recorded: true },
   /** What `menisk tokens` reports. */

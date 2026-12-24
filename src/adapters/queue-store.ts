@@ -1,13 +1,14 @@
 import type { Attempt } from "../domain/acts.ts";
-import { lasted, type Reading, type Span } from "../domain/awake.ts";
+import type { Reading, Span } from "../domain/awake.ts";
 import type { Container } from "../domain/container.ts";
 import { NO_PAST, type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
-import type { ProcessIdentity } from "../domain/processes.ts";
+import { identityIn, type ProcessIdentity, rowOf, textOf } from "../domain/processes.ts";
 import type { Lane, Pressure } from "../domain/queue.ts";
 import type { HeldRefusal, RefusalKey } from "../domain/refusal.ts";
+import { merged, type StopState } from "../domain/stop-record.ts";
 import { plainOf, type ShownLine, shapeOf, type Task } from "../domain/task.ts";
 import {
   type BusyAdvice,
@@ -33,21 +34,42 @@ function addShape(db: Handle): void {
 }
 
 /**
- * The awake stamps, added after the first schema, nullable: a row that an older menisk wrote has none, and so has a
- * row written where the awake clock cannot be read. A null is an unknown, never the wall clock under another name,
- * and the rules read it as such (`lasted`, `duration`). An older menisk names its columns, so it never sees these.
- * The upgrade step of `QUEUE_SCHEMA` adds them; the history table is made later, by the first write of a history,
- * which may be an older menisk's after the step ran, so every write of a history adds its columns too (`addAwake`).
- * Their one home is these lists.
+ * The columns added after the first schema, nullable: a row that an older menisk wrote has none. An older menisk names
+ * its columns, so it never sees these. The upgrade step of `QUEUE_SCHEMA` adds them; the history table is made later,
+ * by the first write of a history, which may be an older menisk's after the step ran, so every write of a history adds
+ * its columns too (`addLate`). Their one home is these lists.
+ *
+ * Most are awake stamps, null too in a row written where the awake clock cannot be read. A null is an unknown, never
+ * the wall clock under another name, and the rules read it as such (`lasted`, `duration`).
  */
-interface AwakeColumns {
+interface LateColumns {
   table: string;
-  columns: readonly string[];
+  columns: readonly (readonly [name: string, type: "integer" | "text"])[];
 }
-const JOB_AWAKE: AwakeColumns = { table: "job", columns: ["queued_awake", "started_awake"] };
-const STOP_AWAKE: AwakeColumns = { table: "job_stop", columns: ["term_awake"] };
-const HISTORY_AWAKE: AwakeColumns = { table: "history", columns: ["waited_awake", "ran_awake"] };
-/** What an awake column is read as where a queue has not been upgraded: a missing column reads as null, everywhere. */
+const JOB_LATE: LateColumns = {
+  table: "job",
+  columns: [
+    ["queued_awake", "integer"],
+    ["started_awake", "integer"],
+  ],
+};
+/** `found` is what the looks of a stop found, one process a line (`textOf`): the next step may be another process's. */
+const STOP_LATE: LateColumns = {
+  table: "job_stop",
+  columns: [
+    ["term_awake", "integer"],
+    ["kill_awake", "integer"],
+    ["found", "text"],
+  ],
+};
+const HISTORY_LATE: LateColumns = {
+  table: "history",
+  columns: [
+    ["waited_awake", "integer"],
+    ["ran_awake", "integer"],
+  ],
+};
+/** What a late column is read as where a queue has not been upgraded: a missing column reads as null, everywhere. */
 const UNREAD = "null";
 
 /** The columns of a table that exist, none for a table that does not (history is made by its first write). */
@@ -60,17 +82,17 @@ function columnsOf(db: Handle, table: string): Set<string> {
   );
 }
 
-/** Adds the awake columns that a table lacks, if the table exists. Idempotent. */
-function addAwake(db: Handle, { table, columns }: AwakeColumns) {
+/** Adds the late columns that a table lacks, if the table exists. Idempotent. */
+function addLate(db: Handle, { table, columns }: LateColumns) {
   const present = columnsOf(db, table);
   if (present.size === 0) return;
-  for (const column of columns) {
-    if (!present.has(column)) db.run(`alter table ${table} add column ${column} integer`);
+  for (const [name, type] of columns) {
+    if (!present.has(name)) db.run(`alter table ${table} add column ${name} ${type}`);
   }
 }
 
-function addAwakeColumns(db: Handle): void {
-  for (const added of [JOB_AWAKE, STOP_AWAKE, HISTORY_AWAKE]) addAwake(db, added);
+function addLateColumns(db: Handle): void {
+  for (const added of [JOB_LATE, STOP_LATE, HISTORY_LATE]) addLate(db, added);
 }
 
 const CREATE: Statements = [
@@ -111,7 +133,7 @@ const CREATE: Statements = [
     command_pid integer not null, command_born text not null, started_at integer not null
   ) strict`,
   // The stop of a job that nobody watches goes in two steps, TERM then KILL, by different sweeps: this says
-  // which was sent and when, so that one sweeper acts on each step.
+  // which was sent and when, for the next one to go on from. What they found is a late column (`STOP_LATE`).
   `create table if not exists job_stop (
     job_id integer primary key, term_at integer not null, kill_at integer
   ) strict`,
@@ -121,10 +143,7 @@ const CREATE: Statements = [
  * The queue: the one pair that the first act of every queue store's write connection and the empty queue that stands
  * in for none are made from. A read connection makes nothing and runs no step.
  */
-export const QUEUE_SCHEMA: Schema = {
-  create: CREATE,
-  steps: [addShape, addAwakeColumns],
-};
+export const QUEUE_SCHEMA: Schema = { create: CREATE, steps: [addShape, addLateColumns] };
 
 /**
  * What a job lived, for the days. Created by the first write of a history, in a transaction of its own:
@@ -132,7 +151,7 @@ export const QUEUE_SCHEMA: Schema = {
  * prunes to 10 per command: history is pruned by age, and nothing of it changes how a job is estimated.
  * The session of a row is in a table of its own (see `ANNEX_TABLES`): the processes that wrote `history` before it do not
  * know it, and a column added to their table would be a change of what they run on. The awake columns of a row are
- * not here: history gains them lazily, by each write (`addAwake`), because an older menisk can create the table
+ * not here: history gains them lazily, by each write (`addLate`), because an older menisk can create the table
  * after the upgrade step ran, with no awake column.
  */
 const HISTORY_ROW: Statements = [
@@ -320,6 +339,23 @@ function jobOf<J extends StoredJob>({ priority, commandPid, commandBorn, ...row 
   };
 }
 
+interface StopRow {
+  id: number;
+  termAt: number;
+  termAwake: number | null;
+  killAt: number | null;
+  killAwake: number | null;
+  found: string | null;
+}
+
+function stopOf({ termAt, termAwake, killAt, killAwake, found }: StopRow): StopState {
+  return {
+    asked: { wall: termAt, awake: termAwake },
+    killDue: killAt === null ? null : { wall: killAt, awake: killAwake },
+    found: (found ?? "").split("\n").flatMap((line) => identityIn(line) ?? []),
+  };
+}
+
 interface ContainerRow {
   jobId: number;
   kind: string;
@@ -333,9 +369,9 @@ interface ContainerRow {
 
 /** A kind that this menisk does not know (written by another system's) is no container here. */
 function containerOf({ kind, value }: ContainerRow): Container | null {
-  const at = value.indexOf(":");
-  if (kind !== "session" || at < 1) return null;
-  return { kind, id: Number(value.slice(0, at)), born: value.slice(at + 1) };
+  const leader = identityIn(value);
+  if (kind !== "session" || !leader) return null;
+  return { kind, id: leader.pid, born: leader.born };
 }
 
 /** A job of a session that ended and was run (not one a pass answered), for a person who looks. */
@@ -372,11 +408,10 @@ const NOUN = "the queue";
 
 /** What reads the state of the queue: the jobs that live now, and what past ones taught. Inside an act only. */
 export interface QueueReads {
-  jobs(): StoredJob[];
   waiting(): StoredJob[];
   running(): StoredRunningJob[];
   containers(): ContainerRow[];
-  stopping(): Set<number>;
+  stops(): Map<number, StopState>;
   past(task: string): Past;
   servedAt(lane: Lane, session: number): number | null;
   refusals(): HeldRefusal[];
@@ -385,9 +420,9 @@ export interface QueueReads {
 }
 
 /**
- * What only looks at the queue, for a screen that looks every second, the hook and the reports: it makes no table and
- * no file, and a file replaced under it is read as it lies now. Its acts are read acts: the queue keeps its journal in
- * a file (not WAL), so a reading holds a shared lock for the milliseconds it lasts, which a writer waits for.
+ * What only looks at the queue: it writes nothing. A file replaced under it is read as it lies now. Its acts are read
+ * acts: the queue keeps its journal in a file (not WAL), so a reading holds a shared lock for the milliseconds it lasts,
+ * which a writer waits for.
  */
 export interface QueueReading extends QueueReads {
   /** One act: the lock is taken within what `attempt` allows, and `work` reads inside it. */
@@ -396,7 +431,7 @@ export interface QueueReading extends QueueReads {
 }
 
 /** The reads that every connection to the queue has, whatever it does besides: the one home of each read. */
-abstract class Reads implements QueueReads {
+class QueueReader implements QueueReading {
   protected readonly connection: Connection;
 
   constructor(connection: Connection) {
@@ -408,20 +443,13 @@ abstract class Reads implements QueueReads {
     return this.connection.handle;
   }
 
-  /** One act on the connection: the one body of `readAct` and `writeAct`, which differ by the mode of the connection. */
-  protected actOn<T>(attempt: Attempt, work: () => T): T {
-    return this.connection.said(() => this.connection.act(attempt, work));
+  readAct<T>(attempt: Attempt, work: () => T): T {
+    return this.connection.said(() => this.connection.read(attempt, work));
   }
 
   /** Lets the file go, for good: a store is closed once, when its command ends. */
   close(): void {
     this.connection.close();
-  }
-
-  jobs(): StoredJob[] {
-    return this.#withContainers(
-      this.db.query<Row<StoredJob>, []>(`select ${this.#jobColumns()} from job`).all().map(jobOf),
-    );
   }
 
   waiting(): StoredJob[] {
@@ -446,9 +474,9 @@ abstract class Reads implements QueueReads {
     );
   }
 
-  /** The columns of a job; the awake ones read as null on a queue that no writer of this version has upgraded. */
+  /** The columns of a job; the late ones read as null on a queue that no writer of this version has upgraded. */
   #jobColumns(): string {
-    const [queued = UNREAD, started = UNREAD] = this.#awakeColumns(JOB_AWAKE);
+    const [queued = UNREAD, started = UNREAD] = this.#lateColumns(JOB_LATE);
     return `id, pid, born, session, class, task, line, folder, content, priority,
       default_cost as defaultCost, given_cost as weight, timeout, queued_at as queuedAt,
       ${queued} as queuedAwake, started_at as startedAt, ${started} as startedAwake,
@@ -456,12 +484,12 @@ abstract class Reads implements QueueReads {
   }
 
   /**
-   * What reads the awake columns of a table: each column, or null for each that the table lacks. The one rule for a
+   * What reads the late columns of a table: each column, or null for each that the table lacks. The one rule for a
    * missing column, for every reader: a reader cannot add it.
    */
-  #awakeColumns({ table, columns }: AwakeColumns): string[] {
+  #lateColumns({ table, columns }: LateColumns): string[] {
     const present = columnsOf(this.db, table);
-    return columns.map((column) => (present.has(column) ? column : UNREAD));
+    return columns.map(([name]) => (present.has(name) ? name : UNREAD));
   }
 
   #withContainers<J extends StoredJob>(jobs: J[]): J[] {
@@ -511,14 +539,27 @@ abstract class Reads implements QueueReads {
       }));
   }
 
-  /** The jobs that were asked to end and not yet forced: their place is held until the force. */
-  stopping(): Set<number> {
-    return new Set(
+  /** The stops that are written down, by job. One statement when there is none, which is nearly always. */
+  stops(): Map<number, StopState> {
+    if (this.db.query("select 1 from job_stop limit 1").get() === null) return new Map();
+    return new Map(
       this.db
-        .query<{ id: number }, []>("select job_id as id from job_stop where kill_at is null")
+        .query<StopRow, []>(this.#selectStops())
         .all()
-        .map(({ id }) => id),
+        .map((row) => [row.id, stopOf(row)]),
     );
+  }
+
+  /** The stop of one job, when one is written down. */
+  stop(id: number): StopState | undefined {
+    const row = this.db.query<StopRow, [number]>(`${this.#selectStops()} where job_id = ?`).get(id);
+    return row ? stopOf(row) : undefined;
+  }
+
+  #selectStops(): string {
+    const [termAwake = UNREAD, killAwake = UNREAD, found = UNREAD] = this.#lateColumns(STOP_LATE);
+    return `select job_id as id, term_at as termAt, ${termAwake} as termAwake, kill_at as killAt,
+      ${killAwake} as killAwake, ${found} as found from job_stop`;
   }
 
   /** What the last runs of a task, and of commands of its kind, taught. */
@@ -532,7 +573,7 @@ abstract class Reads implements QueueReads {
    */
   finishedSince(since: number): Finished[] {
     if (!isMade(this.db, "history")) return [];
-    const [waitedAwake = UNREAD, ranAwake = UNREAD] = this.#awakeColumns(HISTORY_AWAKE);
+    const [waitedAwake = UNREAD, ranAwake = UNREAD] = this.#lateColumns(HISTORY_LATE);
     return this.db
       .query<TimedRow, [number]>(
         `select class, lane, outcome, waited, ${waitedAwake} as waitedAwake, ran, ${ranAwake} as ranAwake,
@@ -553,7 +594,7 @@ abstract class Reads implements QueueReads {
   finishedSteps(since: number, most: number): Map<number, FinishedStep[]> {
     const steps = new Map<number, FinishedStep[]>();
     if (!isMade(this.db, SESSION.table)) return steps;
-    const [, ranAwake = UNREAD] = this.#awakeColumns(HISTORY_AWAKE);
+    const [, ranAwake = UNREAD] = this.#lateColumns(HISTORY_LATE);
     // The sessions of the rows from the first one of the window on, then for each the newest `most` of its own,
     // newest first: the index of `history_session` ends each walk after `most` rows, so no step is numbered to
     // be left out, and none is joined to find who it belongs to.
@@ -596,14 +637,8 @@ export function openReading(
   );
 }
 
-class QueueReader extends Reads implements QueueReading {
-  readAct<T>(attempt: Attempt, work: () => T): T {
-    return this.actOn(attempt, work);
-  }
-}
-
 /** The state of the queue, written: what decides and ends the jobs, in acts that are exclusive. */
-export class QueueStore extends Reads {
+export class QueueStore extends QueueReader {
   /**
    * `create` is for the life of the store: a store that writes makes the queue only when it is `menisk run`'s.
    * Any other command opens the queue that is there, and where there is none it works on an empty one that is
@@ -624,17 +659,12 @@ export class QueueStore extends Reads {
 
   /** One act: exclusive, the one process at a time, so that what is read inside stays true until its end. */
   writeAct<T>(attempt: Attempt, work: () => T): T {
-    return this.actOn(attempt, work);
+    return this.connection.said(() => this.connection.write(attempt, work));
   }
 
   /** Whether a queue lies where the store looked: the store is opened to say so, with no lock beyond the open, and none is made. */
   hasQueue(): boolean {
     return this.connection.said(() => this.connection.hasFile());
-  }
-
-  /** Opens the queue now: one that is there is brought to the current schema, none is made. */
-  upgrade(attempt: Attempt): void {
-    this.writeAct(attempt, () => undefined);
   }
 
   add({ task, line, priority, ...job }: NewJob): number {
@@ -649,9 +679,14 @@ export class QueueStore extends Reads {
     return Number(lastInsertRowid);
   }
 
-  /** Where the processes of a job are kept together, for as long as the job is. */
-  holdContainer(id: number, held: HeldContainer): void {
+  /**
+   * Where the processes of a job are kept together, for as long as the job is: on the row of the `menisk run` that
+   * watches it, when the queue has one.
+   */
+  holdContainer(held: HeldContainer): void {
     const { container, wrapper, command, startedAt } = held;
+    const id = this.#rowOf(wrapper);
+    if (id === undefined) return;
     this.db
       .query(
         `insert or replace into job_container
@@ -661,7 +696,7 @@ export class QueueStore extends Reads {
       .run(
         id,
         container.kind,
-        `${container.id}:${container.born}`,
+        textOf({ pid: container.id, born: container.born }),
         wrapper.pid,
         wrapper.born,
         command.pid,
@@ -674,10 +709,6 @@ export class QueueStore extends Reads {
   forgetOrphanContainers(): void {
     this.db.query("delete from job_container where job_id not in (select id from job)").run();
     this.db.query("delete from job_stop where job_id not in (select id from job)").run();
-  }
-
-  isWaiting(id: number): boolean {
-    return this.db.query("select 1 from job where id = ? and started_at is null").get(id) !== null;
   }
 
   start(id: number, cost: number, at: Reading): void {
@@ -708,11 +739,30 @@ export class QueueStore extends Reads {
       .run(lane, session, commandId);
   }
 
+  /**
+   * The row of a run (`rowOf`), undefined when the queue has none. Every write on the row of a run finds it here, in
+   * the transaction that writes: an id read earlier may be another row's, in another file.
+   */
+  #rowOf(run: ProcessIdentity): number | undefined {
+    const rows = this.db
+      .query<ProcessIdentity & { id: number }, []>("select id, pid, born from job")
+      .all();
+    return rowOf(rows, run)?.id;
+  }
+
   /** The place of a job is also the one of its command, which may outlive its `menisk run`. */
-  holdFor(id: number, command: ProcessIdentity): void {
+  holdFor(run: ProcessIdentity, command: ProcessIdentity): void {
+    const id = this.#rowOf(run);
+    if (id === undefined) return;
     this.db
       .query("update job set command_pid = ?, command_born = ? where id = ?")
       .run(command.pid, command.born, id);
+  }
+
+  /** A run takes its own row out. */
+  leave(run: ProcessIdentity): void {
+    const id = this.#rowOf(run);
+    if (id !== undefined) this.remove(id);
   }
 
   remove(id: number): void {
@@ -722,27 +772,35 @@ export class QueueStore extends Reads {
   }
 
   /**
-   * Claims the next step of the stop of an abandoned job, for the one sweeper that asks first: TERM, then KILL once
-   * `grace` ms have passed since the TERM (`lasted`: awake time when the TERM has an awake stamp and this sweeper
-   * reads one, the calendar otherwise, so a TERM of an older menisk keeps its grace). Undefined when the other step
-   * is done or not yet due. Call it inside a transaction.
+   * The one writer of the record of a stop, whoever makes it (`merged`): what changes nothing is not written. False
+   * when the run has no row, so that nothing holds the stop.
    */
-  claimStop(id: number, now: Reading, grace: number): "term" | "kill" | undefined {
-    const row = this.db
-      .query<{ termAt: number; termAwake: number | null; killAt: number | null }, [number]>(
-        "select term_at as termAt, term_awake as termAwake, kill_at as killAt from job_stop where job_id = ?",
+  keepStop(run: ProcessIdentity, news: StopState): boolean {
+    const id = this.#rowOf(run);
+    if (id === undefined) return false;
+    const next = merged(this.stop(id), news);
+    if (!next) return true;
+    const { asked, killDue, found } = next;
+    this.db
+      .query(
+        `insert or replace into job_stop (job_id, term_at, term_awake, kill_at, kill_awake, found)
+         values ($id, $asked, $askedAwake, $killAt, $killAwake, $found)`,
       )
-      .get(id);
-    if (!row) {
-      this.db
-        .query("insert into job_stop (job_id, term_at, term_awake) values (?, ?, ?)")
-        .run(id, now.wall, now.awake);
-      return "term";
-    }
-    const termed = { wall: row.termAt, awake: row.termAwake };
-    if (row.killAt !== null || lasted(termed, now) < grace) return undefined;
-    this.db.query("update job_stop set kill_at = ? where job_id = ?").run(now.wall, id);
-    return "kill";
+      .run({
+        id,
+        asked: asked.wall,
+        askedAwake: asked.awake,
+        killAt: killDue?.wall ?? null,
+        killAwake: killDue?.awake ?? null,
+        found: found.map(textOf).join("\n"),
+      });
+    return true;
+  }
+
+  /** The row of a run with its stop, undefined when the queue has none: another process may have ended its place. */
+  rowStop(run: ProcessIdentity): { stop: StopState | undefined } | undefined {
+    const id = this.#rowOf(run);
+    return id === undefined ? undefined : { stop: this.stop(id) };
   }
 
   saveRun({ text: task }: Task, { peak, passed }: Run): void {
@@ -763,7 +821,7 @@ export class QueueStore extends Reads {
    */
   remember(job: Remembered, now: number): void {
     runEach(this.db, HISTORY);
-    addAwake(this.db, HISTORY_AWAKE);
+    addLate(this.db, HISTORY_LATE);
     const { session, strain, pressureAtStart, waited, ran: lived, task, ...finished } = job;
     const ran = job.outcome === "kept" ? this.#usualRun(task.text) : lived;
     const { lastInsertRowid } = this.db

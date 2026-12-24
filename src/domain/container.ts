@@ -1,5 +1,6 @@
 import type { GuardEnding, PassedThrough } from "./exits.ts";
-import type { ProcessIdentity } from "./processes.ts";
+import type { ProcessIdentity, Roster } from "./processes.ts";
+import type { MadeStep, StepOrder, StopRecord, StopState } from "./stop-record.ts";
 import type { Environment } from "./workers.ts";
 
 /** What the guard and the wrapper say to each other; a guard that speaks another one does not start. */
@@ -21,7 +22,7 @@ export type Container = {
   born: string;
 };
 
-/** A command that runs, in a container or beside the queue. */
+/** A command that runs, in a container or without one. */
 export interface Running {
   /**
    * Its status once it ended. Undefined when nobody can tell how it ended: the guard of its container
@@ -37,9 +38,14 @@ export interface Running {
   forward(signal: NodeJS.Signals): void;
   /**
    * Asks all of it to end, and forces what is left after `grace` ms. Never touches what is not part of it, and
-   * never fails for want of a list of the processes: `say` is told when only part of it could be stopped.
+   * never fails for want of a list of the processes: `say` is told when only part of it could be stopped. Gives its
+   * stop when something of it was still there at the end, undefined when nothing was.
    */
-  stop(grace: number, say: (text: string) => void): Promise<void>;
+  stop(
+    grace: number,
+    say: (text: string) => void,
+    record: StopRecord,
+  ): Promise<StopState | undefined>;
   /** Why the command could not be started, once the job has ended. */
   said?(): string | undefined;
   /** The wrapper leaves: nothing of it waits for the command any more. */
@@ -77,16 +83,17 @@ export interface Containers {
   start(command: readonly string[], env: Environment): Promise<Contained>;
   /**
    * The processes that are in it now, without the ones that only watch it (the guard). Throws
-   * `NoAnswer` when the system does not tell, which is never "none".
+   * `NoAnswer` when the system does not tell, which is never "none". A stop gives its `roster`: it holds what
+   * its earlier looks found, and keeps what this one finds.
    */
-  members(container: Container, wrapper: ProcessIdentity): number[];
+  members(container: Container, wrapper: ProcessIdentity, roster?: Roster): number[];
   /** GB that its members need now, the guard apart: the one measure, for the peak and for `status`. */
   memory(container: Container, wrapper: ProcessIdentity): number;
   /**
-   * One step of the end of a job that nobody watches, never waiting: asks every member to end, or forces
-   * them. The caller sees to the time between the two.
+   * One step of its stop by who does not wait on it, a sweep: a look from what `roster` holds, and the send of the
+   * signal made from that look, for after the stop it gives is written and committed.
    */
-  stop(container: Container, wrapper: ProcessIdentity, force: boolean): void;
+  step(container: Container, roster: Roster, order: StepOrder): MadeStep;
   /**
    * The body of the process that `start` runs behind the command, for a system whose containers need one
    * (a session needs a leader that outlives the wrapper). Gives its exit status.

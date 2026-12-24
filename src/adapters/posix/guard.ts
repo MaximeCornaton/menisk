@@ -2,10 +2,11 @@ import { fstatSync } from "node:fs";
 import { type Container, GUARD_GRACE, PROTOCOL } from "../../domain/container.ts";
 import { Exit, type GuardEnding, PassedThrough } from "../../domain/exits.ts";
 import { ENDING_SIGNALS } from "../../domain/signals.ts";
+import { NO_RECORD } from "../../domain/stop-record.ts";
 import { startProgram } from "../start-program.ts";
 import { climb, signalTo } from "../stop.ts";
 import { Channel } from "./channel.ts";
-import { type SessionReads, sessionSteps } from "./sessions.ts";
+import { leaderOnly, type SessionReads, sessionSteps } from "./sessions.ts";
 
 /** The descriptor of the socket its wrapper gives it (`stdio[3]` of `Bun.spawn`). */
 const CHANNEL = 3;
@@ -68,11 +69,17 @@ export async function guard(
   if (status === undefined) {
     const own: Container = { kind: "session", id: process.pid, born: born ?? "" };
     try {
-      await climb(sessionSteps(reads, own, signalTo, { own: process.pid }), GUARD_GRACE);
+      const steps = sessionSteps(reads, own, signalTo, {
+        own: process.pid,
+        record: NO_RECORD,
+        leader: leaderOnly,
+      });
+      await climb(steps, GUARD_GRACE);
     } catch {
-      // The processes cannot be read: the whole group is what is left to end.
-      signalTo(-process.pid, "SIGKILL");
+      // A stop that fails must not leave the job: the force below needs nothing to be read.
     }
+    // What is left of its own group, the guard included.
+    signalTo(-process.pid, "SIGKILL");
     return "wrapperGone";
   }
   return report(status);
