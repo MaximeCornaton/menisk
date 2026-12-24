@@ -25,7 +25,9 @@ const RUNS_FOR = 3;
 const PASSES = 3;
 const SESSIONS = 4;
 const WEIGHTS = [0.3, 1, 2, 4, 9, 25];
-const RULE = { class: "tool" };
+const CLASS = "tool";
+/** A class a rule describes: its jobs do not follow commands like them. */
+const DESCRIBED = false;
 const NEW: Capacity = {
   large: { memory: 10, jobs: 5 },
   small: { memory: 3, jobs: 4, each: 1.5 },
@@ -76,7 +78,7 @@ function oldState(
 ) {
   return {
     waiting: waiting.map((job) => {
-      const cost = job.weight ?? estimate(past(job.task), { ...RULE, cost: job.defaultCost }).cost;
+      const cost = job.weight ?? estimate(past(job.task), job.defaultCost, null, DESCRIBED).cost;
       const lane = laneOf(cost, capacity);
       return { ...job, cost, lane, servedAt: served(lane, job.session), refusedFor: HEAD_PATIENCE };
     }),
@@ -101,23 +103,23 @@ function drains(seed: number): boolean {
     const task = `task ${index}`;
     const defaultCost = weight();
     const version = at(VERSIONS, pick(VERSIONS.length));
-    // What the runs said when the job entered, and what was said with `--cost`.
+    // What the runs said when the job entered, and what `--cost` gave.
     if (pick(2) === 0) pasts.set(task, passes(weight()));
-    const said = pick(4) === 0 ? weight() : undefined;
-    const entry = estimate(past(task), { ...RULE, cost: defaultCost }, said).cost;
+    const given = pick(4) === 0 ? weight() : null;
+    const entry = estimate(past(task), defaultCost, given, DESCRIBED).cost;
     const row: StoredJob = {
       id: index + 1,
       pid: index + 1,
       born: "then",
       session: 1 + pick(SESSIONS),
-      class: RULE.class,
+      class: CLASS,
       task,
       line: task,
       folder: "/",
       content: null,
       priority: pick(8) === 0,
       defaultCost,
-      weight: version === "new" ? entry : (said ?? null),
+      weight: version === "new" ? entry : given,
       timeout: 1,
       queuedAt: index,
       queuedAwake: null,

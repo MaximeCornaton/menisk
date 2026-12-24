@@ -16,14 +16,12 @@ import {
   CHANGED,
   enterQueue,
   type Identity,
-  type Overruled,
   type Place,
   POLL,
   waitForTurn,
 } from "../../src/app/wait-for-turn.ts";
 import type { Attempt } from "../../src/domain/acts.ts";
 import type { Reading } from "../../src/domain/awake.ts";
-import { SAID_MARGIN } from "../../src/domain/estimate.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { HEAD_PATIENCE, type Machine, type Pressure } from "../../src/domain/queue.ts";
@@ -97,14 +95,14 @@ function arrival(
   readContent: ContentReader = reads(undefined),
   fresh = false,
   now?: () => Reading,
-  said?: number,
+  givenCost: number | null = null,
 ): Promise<Arrival> {
-  const arriving = { identity: identity(given), said, parent: undefined };
+  const arriving = { identity: identity(given), givenCost, parent: undefined };
   return enterQueue({ ...arriving, fresh, readContent }, now);
 }
 
-/** What a job is told is said as: the words are the renderer's, the facts are the queue's. */
-const words = (told: Place | Overruled) => JSON.stringify(told);
+/** What the place of a job is said as: the words are the renderer's, the facts are the queue's. */
+const words = (place: Place) => JSON.stringify(place);
 
 const acts = testActs();
 
@@ -118,7 +116,6 @@ async function wait(
     stopped,
     say: (text: string) => said.push(text),
     describe: words,
-    overruled: words,
     acts,
   };
   return waitForTurn(await arrival(), waiting);
@@ -146,7 +143,6 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
     stopped: new Promise(() => {}),
     say: (text) => said.push(text),
     describe: words,
-    overruled: words,
     acts,
   });
   await until(() => said.length === 1);
@@ -209,7 +205,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
     };
     const turn = await waitForTurn(
       await arrival({ defaultCost: cost }),
-      { store, stopped: first.promise, say, describe: words, overruled: words, acts },
+      { store, stopped: first.promise, say, describe: words, acts },
       () => machine(pressure),
     );
     const started = inAct(store, () => store.running()).map((one) => one.cost);
@@ -336,7 +332,7 @@ describe("the patience of a head", () => {
     };
     const turn = await waitForTurn(
       await arrival({ defaultCost: cost, session }),
-      { store, stopped: first.promise, say, describe: words, overruled: words, acts },
+      { store, stopped: first.promise, say, describe: words, acts },
       () => SIXTEEN,
     );
     return { turn, said: said.map((text) => parseJson(text)) };
@@ -395,7 +391,6 @@ test("a waiter whose row is not among the waiting ones says so, and is not taken
       stopped.resolve("SIGTERM");
     },
     describe: words,
-    overruled: words,
     acts,
   });
   expect(turn).toEqual({ outcome: "stopped" });
@@ -416,7 +411,6 @@ test("a job that starts before an older one of its session leaves it the turn", 
         stopped: new Promise(() => {}),
         say: () => {},
         describe: words,
-        overruled: words,
         acts,
       },
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
@@ -450,7 +444,6 @@ test("a started turn says its lane, its estimate and when it started", async () 
     stopped: new Promise(() => {}),
     say: () => {},
     describe: words,
-    overruled: words,
     acts,
   });
   expect(turn).toMatchObject({ outcome: "started", lane: "small", cost: 0.1 });
@@ -489,7 +482,6 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
       stopped: new Promise(() => {}),
       say: () => {},
       describe: words,
-      overruled: words,
       acts,
     },
   );
@@ -523,7 +515,6 @@ test("a history that cannot be written is said, and the pass still answers", asy
     stopped: new Promise(() => {}),
     say: (text) => said.push(text),
     describe: words,
-    overruled: words,
     acts,
   });
   expect(turn).toEqual({ outcome: "passed", content: content("content") });
@@ -544,7 +535,7 @@ describe("the factory of the arrival", () => {
     };
     const now = () => (read ? AFTER : BEFORE);
     return enterQueue(
-      { identity: identity(), said: undefined, parent: 7, fresh, readContent },
+      { identity: identity(), givenCost: null, parent: 7, fresh, readContent },
       now,
     );
   }
@@ -588,7 +579,6 @@ test("a clock set back never gives a negative wait", async () => {
     stopped: new Promise(() => {}),
     say: () => {},
     describe: words,
-    overruled: words,
     acts,
   });
   expect(inAct(store, () => store.finishedSince(0))).toMatchObject([
@@ -617,7 +607,6 @@ describe("a pass answers for the files as they are when it answers", () => {
         stopped: new Promise(() => {}),
         say: (text) => said.push(text),
         describe: words,
-        overruled: words,
         acts,
       },
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
@@ -669,7 +658,6 @@ describe("a pass answers for the files as they are when it answers", () => {
         stopped: new Promise(() => {}),
         say: (text) => said.push(text),
         describe: words,
-        overruled: words,
         acts,
       },
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
@@ -754,7 +742,6 @@ describe("a pass answers for the files as they are when it answers", () => {
       stopped: new Promise(() => {}),
       say: (text) => said.push(text),
       describe: words,
-      overruled: words,
       acts,
     });
     expect(turn).toEqual({ outcome: "passed", content: C });
@@ -786,7 +773,6 @@ describe("a pass answers for the files as they are when it answers", () => {
       stopped: Promise.resolve("SIGTERM"),
       say: () => {},
       describe: words,
-      overruled: words,
       acts,
     });
     expect(turn).toEqual({ outcome: "stopped" });
@@ -801,6 +787,7 @@ describe("the weight of a job", () => {
   };
   const MEASURED = 2;
   const PASSES = 3;
+  const BELOW_BY = 0.25;
 
   /** A store whose "task" passed enough times at `MEASURED` GB, and a job that runs and leaves no room. */
   function busy(): QueueStore {
@@ -814,11 +801,17 @@ describe("the weight of a job", () => {
     return store;
   }
 
-  async function enter(store: QueueStore, said: number | undefined) {
+  async function enter(store: QueueStore, givenCost: number | null) {
     const lines: string[] = [];
     const stop = Promise.withResolvers<NodeJS.Signals>();
-    const arrived = await arrival({ defaultCost: 7 }, reads(undefined), false, undefined, said);
-    const waiting = { store, stopped: stop.promise, describe: words, overruled: words, acts };
+    const arrived = await arrival(
+      { defaultCost: 7 },
+      reads(undefined),
+      false,
+      undefined,
+      givenCost,
+    );
+    const waiting = { store, stopped: stop.promise, describe: words, acts };
     const turn = waitForTurn(
       arrived,
       { ...waiting, say: (text) => lines.push(text) },
@@ -837,7 +830,7 @@ describe("the weight of a job", () => {
 
   test("is decided when it enters and no later run changes it", async () => {
     const store = busy();
-    const entered = await enter(store, undefined);
+    const entered = await enter(store, null);
     expect(entered.weights()).toEqual([MEASURED]);
     inAct(store, () => store.saveRun("task", { peak: MEASURED * 4, passed: true }));
     expect(
@@ -847,18 +840,14 @@ describe("the weight of a job", () => {
     store.close();
   });
 
-  test.each([
-    [MEASURED + SAID_MARGIN, 0],
-    [MEASURED + SAID_MARGIN + 0.5, 1],
-    [MEASURED - SAID_MARGIN - 0.5, 1],
-  ])("a figure said of %p GB for a measured command is told %p times", async (said, times) => {
-    const store = busy();
-    const entered = await enter(store, said);
-    expect(entered.weights()).toEqual([MEASURED]);
-    expect(
-      entered.lines.filter((line) => line === words({ said, measured: MEASURED })),
-    ).toHaveLength(times);
-    await entered.stop();
-    store.close();
+  test("is the cost its caller gives, above or below what its runs measured", async () => {
+    // Both are large jobs, so both wait behind the one that runs.
+    for (const givenCost of [MEASURED - BELOW_BY, MEASURED * 2]) {
+      const store = busy();
+      const entered = await enter(store, givenCost);
+      expect(entered.weights()).toEqual([givenCost]);
+      await entered.stop();
+      store.close();
+    }
   });
 });

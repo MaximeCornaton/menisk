@@ -249,10 +249,7 @@ export const usage: Doc = {
           title: "Options de `menisk run`",
           text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier, et une commande qu’aucune règle ne décrit apprend aussi du même programme sur d’autres fichiers : rien à régler. Quand il le faut :",
           items: [
-            {
-              term: "`--cost GB`",
-              text: "Dit la mémoire dont elle a besoin, en Go, tant que ses propres exécutions ne l’ont pas montrée.",
-            },
+            { term: "`--cost GB`", text: "Fixe la mémoire dont cette commande a besoin, en Go." },
             {
               term: "`--timeout MIN`",
               text: "Fixe sa limite de temps, en minutes d’éveil de la machine.",

@@ -161,7 +161,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Until it is known",
-                  text: "Until 3 runs passed, they may raise the figure to start from, what `--cost` says or else the rule, and never lower it: a run that fails early needed little. Then its own runs decide, and a `--cost` more than 1 GB away from what the job weighs is said to be unused. A job is weighed once, as it enters the queue. A job stopped on request is not counted.",
+                  text: "Until 3 runs passed, they may raise what the rule says and never lower it: a run that fails early needed little. A job is weighed once, as it enters the queue: what `--cost` gives, else what its runs and its rule say. A job stopped on request is not counted.",
                 },
                 {
                   term: "Commands like it",

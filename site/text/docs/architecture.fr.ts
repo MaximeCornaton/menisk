@@ -164,7 +164,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Tant qu’on ne sait pas",
-                  text: "Tant que 3 exécutions n’ont pas réussi, elles peuvent relever le chiffre de départ, ce que dit `--cost` ou sinon la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Ensuite ses propres exécutions décident, et un `--cost` à plus de 1 Go de ce que pèse le travail est dit inutilisé. Un travail est pesé une fois, quand il entre dans la file. Un travail arrêté sur demande n’est pas compté.",
+                  text: "Tant que 3 exécutions n’ont pas réussi, elles peuvent relever ce que dit la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Un travail est pesé une fois, quand il entre dans la file : ce que donne `--cost`, sinon ce que disent ses exécutions et sa règle. Un travail arrêté sur demande n’est pas compté.",
                 },
                 {
                   term: "Les commandes du même genre",

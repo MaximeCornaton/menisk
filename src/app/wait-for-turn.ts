@@ -5,7 +5,6 @@ import type { JobFacts, QueueStore, Remembered } from "../adapters/queue-store.t
 import { within } from "../adapters/within.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
-import { setAside } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
 import {
   type Behind,
@@ -41,8 +40,8 @@ export interface Arrival {
   readonly [ENTERED]: true;
   /** Its content is the one of the turn, owned by `waitForTurn`, and its weight is decided when it enters. */
   job: Omit<JobFacts, "content">;
-  /** GB the caller says it needs (`--cost`), undefined when nothing is said. */
-  said: number | undefined;
+  /** GB the caller gives (`--cost`), null when none: it enters the weight of the job, and no row keeps it apart. */
+  givenCost: number | null;
   /** The files as they were when the job entered the queue, read just before. */
   content: Content | undefined;
   /** The job this one was started by, if any. */
@@ -56,7 +55,7 @@ export interface Arrival {
 /** What `enterQueue` builds an `Arrival` from. */
 export interface Arriving {
   identity: Identity;
-  said: number | undefined;
+  givenCost: number | null;
   parent: number | undefined;
   fresh: boolean;
   readContent: ContentReader;
@@ -71,11 +70,11 @@ export async function enterQueue(
   arriving: Arriving,
   now: () => Reading = () => clock.now(),
 ): Promise<Arrival> {
-  const { identity, said, parent, fresh, readContent } = arriving;
+  const { identity, givenCost, parent, fresh, readContent } = arriving;
   const content = await readContent();
   const queued = now();
   const job = { ...identity, queuedAt: queued.wall, queuedAwake: queued.awake };
-  return { [ENTERED]: true, job, said, content, parent, fresh, readContent };
+  return { [ENTERED]: true, job, givenCost, content, parent, fresh, readContent };
 }
 
 /** Where a job stands in its lane, a job behind naming the head by its place in the lane, which is what a person reads. */
@@ -83,12 +82,6 @@ export type Station = Refused | BehindAt;
 
 /** A job behind, with the place of its head in place of the head's id. */
 type BehindAt = Omit<Behind, "head"> & { place: number };
-
-/** A figure the caller said and the job does not weigh, with what its runs measured. */
-export interface Overruled {
-  said: number;
-  measured: number;
-}
 
 /** Where a job that waits stands: what the person or the agent that asked is told. */
 export interface Place {
@@ -112,8 +105,6 @@ export interface Waiting {
   say: (text: string) => void;
   /** The words for a place, in the units of whoever reads them. */
   describe: (place: Place) => string;
-  /** The words for a `--cost` set aside by what was measured, in the same units. */
-  overruled: (overruled: Overruled) => string;
 }
 
 interface Started {
@@ -157,8 +148,8 @@ type Step =
   | { outcome: "follows"; reason: string }
   | { outcome: "unanswered"; reason: string };
 
-/** What a job finds at its arrival: a step, or a pass that is not yet confirmed; and what it is told of its weight. */
-type Arrived = (Step | { outcome: "passed"; kept: Remembered }) & { overruled?: Overruled };
+/** What a job finds at its arrival: a step, or a pass that is not yet confirmed. */
+type Arrived = Step | { outcome: "passed"; kept: Remembered };
 
 /** Waits until the job may run, or until its check has passed somewhere else. */
 export async function waitForTurn(
@@ -166,7 +157,7 @@ export async function waitForTurn(
   waiting: Waiting,
   read: () => Machine = readMachine,
 ): Promise<Turn> {
-  const { store, acts, stopped, say, describe, overruled } = waiting;
+  const { store, acts, stopped, say, describe } = waiting;
   const stopRequest = stopped.then(() => true);
   let id: number | undefined;
   let said: Step["outcome"] | undefined;
@@ -178,7 +169,7 @@ export async function waitForTurn(
         const held = await settle(store, act);
         const machine = read();
         return blocking(act, (attempt) =>
-          store.writeAct<Arrived>(attempt, () => {
+          store.writeAct(attempt, () => {
             freePlaces(store, held);
             // Its row may have been deleted, alone or with the whole database: it arrives again.
             if (id === undefined || !store.isWaiting(id))
@@ -187,7 +178,6 @@ export async function waitForTurn(
           }),
         );
       });
-      if (arrived.overruled) say(overruled(arrived.overruled));
       return arrived.outcome === "passed" ? confirm(arrived.kept) : arrived;
     });
     if (step.outcome === "confirmed") return { outcome: "passed", content: step.content };
@@ -244,7 +234,7 @@ async function orUnanswered(ask: () => Promise<Step>): Promise<Step> {
  * job inside a job waits for nothing, since its parent holds its place until it ends.
  */
 function arrive(
-  { job: arrived, said, parent, fresh }: Arrival,
+  { job: arrived, givenCost, parent, fresh }: Arrival,
   key: string | null,
   store: QueueStore,
   machine: Machine,
@@ -254,7 +244,7 @@ function arrive(
   const shared = fresh ? null : key;
   const now = clock.now();
   if (shared !== null && store.hasPassed(shared, now.wall)) {
-    const weight = weigh(store, job, said);
+    const weight = weigh(store, job, givenCost);
     const waited = spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, now);
     const kept: Remembered = {
       task: job.task,
@@ -279,9 +269,8 @@ function arrive(
     const reason = `the same check is already in the queue for this content (pid ${same.pid}), waiting for its result`;
     return { outcome: "follows", reason };
   }
-  const weight = weigh(store, job, said);
-  const step = askForTurn(store.add({ ...job, weight }), store, machine, describe);
-  return setAside(said, weight) ? { ...step, overruled: { said, measured: weight } } : step;
+  const weight = weigh(store, job, givenCost);
+  return askForTurn(store.add({ ...job, weight }), store, machine, describe);
 }
 
 function askForTurn(

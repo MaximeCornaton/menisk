@@ -1,5 +1,6 @@
 import type { JobFacts, QueueReads, StoredJob, StoredRunningJob } from "../adapters/queue-store.ts";
 import { lasted, type Stamp } from "../domain/awake.ts";
+import { describesNothing } from "../domain/default-rules.ts";
 import { estimate } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
 import { type Lane, laneOf, type SessionTurn, type WaitingJob } from "../domain/queue.ts";
@@ -13,13 +14,19 @@ export interface QueueState {
 /** What the state of the queue is read from. */
 export type StateReads = Pick<QueueReads, "waiting" | "running" | "past" | "turn">;
 
-/** What the runs of a job, its rule and what its caller said make it weigh: asked once, as it enters. */
+/** What a job weighs: the cost its caller gives (`--cost`), else what its runs and its rule say. Asked once, as it enters. */
 export function weigh(
   store: Pick<QueueReads, "past">,
-  { task, class: name, defaultCost }: Pick<JobFacts, "task" | "class" | "defaultCost">,
-  said?: number,
+  job: Pick<JobFacts, "task" | "class" | "defaultCost">,
+  givenCost: number | null,
 ): number {
-  return estimate(store.past(task), { class: name, cost: defaultCost }, said).cost;
+  const { cost } = estimate(
+    store.past(job.task),
+    job.defaultCost,
+    givenCost,
+    describesNothing(job),
+  );
+  return cost;
 }
 
 /**
@@ -27,7 +34,7 @@ export function weigh(
  * the rule of that version.
  */
 function weightOf(store: StateReads, job: StoredJob): number {
-  return job.weight ?? weigh(store, job);
+  return job.weight ?? weigh(store, job, null);
 }
 
 /** The turns of the sessions, each read once, however many of its jobs wait. */

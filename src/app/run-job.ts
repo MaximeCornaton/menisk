@@ -47,7 +47,7 @@ export interface JobRequest {
   allowRefused: boolean;
   /** Runs even when a pass is kept. */
   fresh: boolean;
-  /** GB it says it needs: the figure to start from until its own runs have shown it. */
+  /** GB, in place of the estimate. */
   cost: number | undefined;
   /** Minutes, in place of the limit of its rule. */
   timeout: number | undefined;
@@ -89,7 +89,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   };
   const arrival = await enterQueue({
     identity,
-    said: request.cost,
+    givenCost: request.cost ?? null,
     parent: env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined,
     fresh: request.fresh,
     readContent,

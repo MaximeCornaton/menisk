@@ -1,12 +1,7 @@
-import { describesNothing } from "./default-rules.ts";
-import type { Rule } from "./rule.ts";
-
 /** Recent enough to follow a command that grows, long enough to remember its worst case. */
 export const REMEMBERED_RUNS = 10;
 /** A run that fails early needed little: only passes show what a command really needs. */
 const PASSES_TO_TRUST = 3;
-/** GB by which what a caller said must differ from the weight of its job before it is told that it was not used. */
-export const SAID_MARGIN = 1;
 
 export interface Run {
   /** The most memory it used, in GB. */
@@ -25,7 +20,7 @@ export interface Past {
 export interface Estimate {
   /** Memory in GB. */
   cost: number;
-  from: "measured" | "alike" | "default";
+  from: "given" | "measured" | "alike" | "default";
 }
 
 interface Summary {
@@ -41,23 +36,22 @@ function summary(runs: readonly Run[]): Summary {
 }
 
 /**
- * The memory a job will need: the highest peak of the last runs of the same command in the same place. Until
- * enough of them passed, they may raise the figure to start from and never lower it: what the caller says
- * (`said`, `--cost`), else the cost of the rule. A command no rule describes, with nothing said of it, has no
- * figure to lean on: its kind decides, never below its own runs.
+ * The memory a job will need: the highest peak of the last runs of the same command in the same place.
+ * Until enough of them passed, they may raise what its rule says and never lower it. A command no rule
+ * describes (`unknown`) has no rule to lean on: its kind decides, never below its own runs.
  */
-export function estimate(past: Past, rule: Pick<Rule, "class" | "cost">, said?: number): Estimate {
+export function estimate(
+  past: Past,
+  fallback: number,
+  given: number | null,
+  unknown: boolean,
+): Estimate {
+  if (given !== null) return { cost: given, from: "given" };
   const own = summary(past.own);
   if (own.trusted) return { cost: own.highest, from: "measured" };
   const alike = summary(past.alike);
-  if (said === undefined && describesNothing(rule) && alike.trusted)
+  if (unknown && alike.trusted)
     return { cost: Math.max(own.highest, alike.highest), from: "alike" };
-  const start = said ?? rule.cost;
-  if (own.highest > start) return { cost: own.highest, from: "measured" };
-  return { cost: start, from: "default" };
-}
-
-/** Whether what the caller said was set aside by so much that it is told: its own runs measured the weight. */
-export function setAside(said: number | undefined, weight: number): said is number {
-  return said !== undefined && Math.abs(said - weight) > SAID_MARGIN;
+  if (own.highest > fallback) return { cost: own.highest, from: "measured" };
+  return { cost: fallback, from: "default" };
 }
