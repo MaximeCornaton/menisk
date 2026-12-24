@@ -1,6 +1,6 @@
 // One repetition of one scenario: every contender on the same jobs, in an order the seed fixes.
 //   bun bench/run.ts --scenario busy --seed 1 --job <program> --menisk <program> --out <file>
-// `--scale` shrinks the memory the jobs are sized from, to try the harness without loading a machine.
+// `--memory` is the GiB the large jobs are sized from, when the machine is not what bounds them.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
@@ -26,7 +26,7 @@ const { values } = parseArgs({
     job: { type: "string", default: "" },
     menisk: { type: "string", default: "" },
     out: { type: "string", default: "outcomes.json" },
-    scale: { type: "string", default: "1" },
+    memory: { type: "string", default: String(totalmem() / BYTES_PER_GIB) },
     only: { type: "string" },
   },
 });
@@ -51,7 +51,7 @@ function jobsOf(scenario: string): Job[] {
   if (scenario === "real") return realJobs(copies(), seed);
   if (!isSynthetic(scenario)) throw new Error(`no scenario ${scenario}`);
   return syntheticJobs(SCENARIOS[scenario], seed, {
-    memoryGib: (totalmem() / BYTES_PER_GIB) * Number(values.scale),
+    memoryGib: Number(values.memory),
     program: resolve(values.job),
     folder: repository,
   });
