@@ -13,17 +13,20 @@ const PAGES = ["*.md", "docs/*.md", "site/*.html", "site/{sections,text}/**/*.ts
 );
 const SAID = /\bmenisk v?\d+\.\d+\.\d+/gi;
 
-const FILES: Record<string, string> = {
-  "package.json":
-    '{\n  "name": "menisk",\n  "version": "1.2.3",\n  "other": { "version": "9.9.9" }\n}\n',
-  "README.md":
-    "Since 1.2.3.\n\n    menisk 1.2.3 (darwin arm64, checksum verified) is in ~/.local/bin\n",
-  "CHANGELOG.md": "# Changelog\n\n## Unreleased\n\n- New.\n\n## v1.2.3\n\n- Old.\n",
+const PACKAGE =
+  '{\n  "name": "menisk",\n  "version": "1.2.3",\n  "other": { "version": "9.9.9" }\n}\n';
+const README =
+  "Since 1.2.3.\n\n    menisk 1.2.3 (darwin arm64, checksum verified) is in ~/.local/bin\n";
+const NOTES = "# Changelog\n\n## Unreleased\n\n- New.\n\n## v1.2.3\n\n- Old.\n";
+/** A repository with that README. */
+const reading = (readme = README) => {
+  const files = new Map([
+    ["package.json", PACKAGE],
+    ["README.md", readme],
+    [CHANGELOG, NOTES],
+  ]);
+  return (file: string) => files.get(file) ?? "";
 };
-const reading =
-  (changed: Record<string, string> = {}) =>
-  (file: string) =>
-    ({ ...FILES, ...changed })[file] ?? "";
 
 describe("the version", () => {
   test("every file that shows it shows the one of package.json", () => {
@@ -49,9 +52,9 @@ describe("a release", () => {
   test("writes the version where it is shown, and its title in the changelog", () => {
     expect(releasedFiles(reading(), "1.3.0")).toEqual(
       new Map([
-        ["package.json", FILES["package.json"]?.replace("1.2.3", "1.3.0")],
-        ["README.md", FILES["README.md"]?.replace("menisk 1.2.3", "menisk 1.3.0")],
-        ["CHANGELOG.md", FILES["CHANGELOG.md"]?.replace("Unreleased", "v1.3.0")],
+        ["package.json", PACKAGE.replace("1.2.3", "1.3.0")],
+        ["README.md", README.replace("menisk 1.2.3", "menisk 1.3.0")],
+        [CHANGELOG, NOTES.replace("Unreleased", "v1.3.0")],
       ]),
     );
   });
@@ -69,9 +72,9 @@ describe("a release", () => {
 
   test.each([
     ["no longer shows the version", "menisk\n", 0],
-    ["shows it twice", `${FILES["README.md"]}${FILES["README.md"]}`, 2],
+    ["shows it twice", README + README, 2],
   ])("is refused when the README %s", (_, readme, times) => {
-    expect(() => releasedFiles(reading({ "README.md": readme }), "1.3.0")).toThrow(
+    expect(() => releasedFiles(reading(readme), "1.3.0")).toThrow(
       `README.md shows the version ${times} times`,
     );
   });

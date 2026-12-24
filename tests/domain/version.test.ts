@@ -7,6 +7,7 @@ describe("parseVersion", () => {
     expect(parseVersion("v10.20.30")).toEqual({ core: [10, 20, 30], pre: [] });
     expect(parseVersion("1.0.0-rc.1")).toEqual({ core: [1, 0, 0], pre: ["rc", "1"] });
     expect(parseVersion("1.0.0+build.5")).toEqual({ core: [1, 0, 0], pre: [] });
+    expect(parseVersion("1.0.0-0a.0")).toEqual({ core: [1, 0, 0], pre: ["0a", "0"] });
     expect(parseVersion(" 1.2.3\n")).toEqual({ core: [1, 2, 3], pre: [] });
   });
 
@@ -20,6 +21,8 @@ describe("parseVersion", () => {
     "1.2.x",
     "1.2.3-",
     "1.2.3-a..b",
+    "01.2.3",
+    "1.2.3-rc.01",
     "<html>",
     "99999999999999999999.0.0",
   ])("does not read %p", (text) => expect(parseVersion(text)).toBeUndefined());

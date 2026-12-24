@@ -1,14 +1,26 @@
-// Fails when a change touches a released section of the changelog: `bun scripts/changelog-kept.ts <commit before>`.
+// Fails when the changelog no longer says what each tag published: `bun scripts/changelog-kept.ts`, with the tags there.
 // Not part of the program.
-import { CHANGELOG, releasesTouched } from "./changelog.ts";
+import { CHANGELOG, refuseRewritten } from "./changelog.ts";
+import { Refusal, refusing } from "./refusal.ts";
 
-const [before = ""] = process.argv.slice(2);
-const old = Bun.spawnSync(["git", "show", `${before}:${CHANGELOG}`]);
-if (!old.success) throw new Error(old.stderr.toString());
-const touched = releasesTouched(old.stdout.toString(), await Bun.file(CHANGELOG).text());
-if (touched.length > 0) {
-  console.error(
-    `${CHANGELOG}: ${touched.join(", ")} is released. A new note goes under "## Unreleased".`,
-  );
-  process.exit(1);
+/** What git answers. Every question asked here has an answer: nothing must not read as "nothing to keep". */
+function git(...asked: string[]): string {
+  const { success, stdout, stderr } = Bun.spawnSync(["git", ...asked]);
+  const answer = stdout.toString();
+  if (!success || answer === "")
+    throw new Refusal(`git ${asked.join(" ")}: ${stderr.toString() || "no answer"}`);
+  return answer;
 }
+
+await refusing(async () => {
+  // A checkout without its tags is refused here: it would find nothing to compare, and pass.
+  const tags = git("tag", "--list", "v*").trimEnd().split("\n");
+  // The first version had no changelog yet.
+  const telling = tags.filter((tag) =>
+    git("ls-tree", "--name-only", tag).split("\n").includes(CHANGELOG),
+  );
+  refuseRewritten(
+    new Map(telling.map((tag) => [tag, git("show", `${tag}:${CHANGELOG}`)])),
+    await Bun.file(CHANGELOG).text(),
+  );
+});

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { releasedAs, releasesTouched, sectionsOf } from "../scripts/changelog.ts";
+import { refuseRewritten, releasedAs, sectionsOf } from "../scripts/changelog.ts";
 
 const CHANGELOG = "# Changelog\n\nWords.\n\n## Unreleased\n\n- New.\n\n## v1.2.3\n\n- Old.\n";
 
@@ -13,7 +13,7 @@ describe("the changelog", () => {
   });
 
   test("a title is there once", () => {
-    expect(() => sectionsOf(`${CHANGELOG}\n## v1.2.3\n`)).toThrow('two sections "v1.2.3"');
+    expect(() => sectionsOf(`${CHANGELOG}\n## v1.2.3\n`)).toThrow('two sections "## v1.2.3"');
   });
 
   test("a release gives its version to the unreleased notes, and to nothing else", () => {
@@ -27,18 +27,25 @@ describe("the changelog", () => {
     expect(() => releasedAs("1.4.0", changelog)).toThrow("no note");
   });
 
-  test("a release, a new note and an edited one touch no released section", () => {
-    expect(releasesTouched(CHANGELOG, releasedAs("1.3.0", CHANGELOG))).toEqual([]);
-    expect(releasesTouched(CHANGELOG, CHANGELOG.replace("- New.", "- Other.\n- More."))).toEqual(
-      [],
-    );
+  test("a release, a new note and an edited one leave what is published", () => {
+    const published = new Map([["v1.2.3", CHANGELOG]]);
+    const next = releasedAs("1.3.0", CHANGELOG);
+    refuseRewritten(published, next);
+    // A title is not a release: its notes may change until its tag is there.
+    refuseRewritten(published, next.replace("- New.", "- Other.\n- More."));
+  });
+
+  test("a tag that had no section for itself has nothing to keep", () => {
+    refuseRewritten(new Map([["v1.0.0", CHANGELOG]]), CHANGELOG);
   });
 
   test.each([
     ["added to", CHANGELOG.replace("- Old.", "- Old.\n- Late.")],
     ["edited", CHANGELOG.replace("- Old.", "- Changed.")],
     ["removed", CHANGELOG.slice(0, CHANGELOG.indexOf("## v1.2.3"))],
-  ])("a released section that is %s is told", (_, changed) => {
-    expect(releasesTouched(CHANGELOG, changed)).toEqual(["v1.2.3"]);
+  ])("a published section that is %s is refused", (_, changed) => {
+    expect(() => refuseRewritten(new Map([["v1.2.3", CHANGELOG]]), changed)).toThrow(
+      "the notes of v1.2.3 are published",
+    );
   });
 });

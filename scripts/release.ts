@@ -3,16 +3,16 @@
 // Not part of the program.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Refusal, refusing } from "./refusal.ts";
 import { releasedFiles } from "./release-files.ts";
 
 const at = (file: string) => join(import.meta.dir, "..", file);
 
-const [next, ...others] = process.argv.slice(2);
-if (next === undefined || others.length > 0) {
-  console.error("bun run release <version>");
-  process.exit(1);
-}
-for (const [file, text] of releasedFiles((name) => readFileSync(at(name), "utf8"), next)) {
-  writeFileSync(at(file), text);
-  console.log(`${file} is ready for ${next}`);
-}
+await refusing(() => {
+  const [next, ...others] = process.argv.slice(2);
+  if (next === undefined || others.length > 0) throw new Refusal("bun run release <version>");
+  for (const [file, text] of releasedFiles((name) => readFileSync(at(name), "utf8"), next)) {
+    writeFileSync(at(file), text);
+    console.log(`${file} is ready for ${next}`);
+  }
+});

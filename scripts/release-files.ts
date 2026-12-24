@@ -1,5 +1,6 @@
 import { isNewer, plainVersion } from "../src/domain/version.ts";
 import { CHANGELOG, releasedAs } from "./changelog.ts";
+import { Refusal } from "./refusal.ts";
 
 /** Reads a file of the repository by its path from the root. */
 type Read = (file: string) => string;
@@ -17,17 +18,22 @@ class VersionPlace {
 
   /** The version it shows. It throws when the file shows none, or more than one. */
   shown(read: Read): string {
-    const found = read(this.file).match(this.#shown) ?? [];
-    const [one] = found;
-    if (one === undefined || found.length > 1)
-      throw new Error(`${this.file} shows the version ${found.length} times, not once`);
-    return one;
+    return this.#in(read(this.file));
   }
 
   /** The file, with another version in that place and nothing else changed. */
   showing(read: Read, version: string): string {
-    this.shown(read);
-    return read(this.file).replace(this.#shown, version);
+    const text = read(this.file);
+    this.#in(text);
+    return text.replace(this.#shown, version);
+  }
+
+  #in(text: string): string {
+    const found = text.match(this.#shown) ?? [];
+    const [one] = found;
+    if (one === undefined || found.length > 1)
+      throw new Refusal(`${this.file} shows the version ${found.length} times, not once`);
+    return one;
   }
 }
 
@@ -46,9 +52,9 @@ export const versionsShown = (read: Read): Map<string, string> =>
 
 /** The files of the next release, as they are to be written. It throws before it gives any, so a refusal changes nothing. */
 export function releasedFiles(read: Read, next: string): Map<string, string> {
-  if (plainVersion(next) !== next) throw new Error(`"${next}" is not a version, such as 1.2.3`);
+  if (plainVersion(next) !== next) throw new Refusal(`"${next}" is not a version, such as 1.2.3`);
   const current = HOME.shown(read);
-  if (!isNewer(next, current)) throw new Error(`${next} is not after ${current}`);
+  if (!isNewer(next, current)) throw new Refusal(`${next} is not after ${current}`);
   return new Map([
     ...PLACES.map((place): [string, string] => [place.file, place.showing(read, next)]),
     [CHANGELOG, releasedAs(next, read(CHANGELOG))],

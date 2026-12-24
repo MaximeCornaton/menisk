@@ -675,7 +675,8 @@ The sessions are named, and their state told, by the agent when it can say. For 
 The program is TypeScript on Bun, compiled to one file. A
 release is a tag `v<version>`. `bun run release <version>` prepares it: the version in every file that shows it
 (`scripts/release-files.ts`) and its title in the changelog. Once that is merged and tagged, GitHub builds the four programs, tries each on
-its own system and prepares a draft release with the checksums, which a person then publishes.
+its own system and prepares a draft release with the checksums, which a person then publishes. From then on its notes stay
+as they were: a pull request that changes the section of a tag in the changelog is refused (`scripts/changelog-kept.ts`).
 
 ## Site
 
