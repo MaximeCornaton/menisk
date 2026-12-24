@@ -90,7 +90,7 @@ exports[`what each command says, in every way it is shown status, live, pipe 1`]
 "4 running, 4 waiting.: 16.0GB, 10 cores
 memory: type-check 4.0GB reserved and 4.5GB in use, tests 2.0GB reserved and 1.8GB in use, build 3.0GB reserved and 2.5GB in use, free 1.0GB, small 0.5GB reserved and 0.3GB in use of 3.0GB
 10, done: tests x2 41s; bun test 1s; tests 14s, now: type-check 26s; lint 9s; tests 1s, next: deploy 2
-20, done: type-check 10s, now: build 58s, next: type-check 1, this lane lacks 3.0GB for this job; tests x2 3,4
+20, done: type-check 10s, now: build 58s, next: type-check 1, this lane lacks 3.0GB for this job; smaller jobs may pass it for 10m00s; tests x2 3,4
 30, done: check 3m41s, next: waits for you 4m00s"
 `;
 
@@ -119,6 +119,7 @@ exports[`what each command says, in every way it is shown status, live, 76 colum
   \x1B[2mdone\x1B[22m  \x1B[31m✗\x1B[39m \x1B[2mtype-check\x1B[22m\x1B[2m 10s\x1B[22m
   \x1B[2mnow \x1B[22m  \x1B[32m●\x1B[39m \x1B[1mbuild\x1B[22m\x1B[2m 58s\x1B[22m
   \x1B[2mnext\x1B[22m  ○ type-check\x1B[2m 1st, this lane lacks 3.0 GB for this job\x1B[22m
+          smaller jobs may pass it\x1B[2m for 10m 00s\x1B[22m
         ○ tests x2\x1B[2m 3rd, 4th\x1B[22m
 
 \x1B[1mblog\x1B[22m
@@ -144,6 +145,7 @@ exports[`what each command says, in every way it is shown status, live, 100 colu
          \x1B[32m✓\x1B[39m \x1B[2mtests\x1B[22m\x1B[2m 14s\x1B[22m        \x1B[32m●\x1B[39m \x1B[1mtests\x1B[22m\x1B[2m 1s\x1B[22m
 
 \x1B[1mmobile\x1B[22m   \x1B[31m✗\x1B[39m \x1B[2mtype-check\x1B[22m\x1B[2m 10s\x1B[22m   \x1B[32m●\x1B[39m \x1B[1mbuild\x1B[22m\x1B[2m 58s\x1B[22m        ○ type-check\x1B[2m 1st, this lane lacks 3.0 GB for this job\x1B[22m
+                                                 smaller jobs may pass it\x1B[2m for 10m 00s\x1B[22m
                                                ○ tests x2\x1B[2m 3rd, 4th\x1B[22m
 
 \x1B[1mblog\x1B[22m     \x1B[32m✓\x1B[39m \x1B[2mcheck\x1B[22m\x1B[2m 3m 41s\x1B[22m                        \x1B[33m!\x1B[39m \x1B[33mwaits for you\x1B[39m\x1B[2m 4m 00s\x1B[22m"
@@ -167,6 +169,7 @@ shop     ✓ tests x2 41s     ● type-check 26s   ○ deploy 2nd
          ✓ tests 14s        ● tests 1s
 
 mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, this lane lacks 3.0 GB for this job
+                                                 smaller jobs may pass it for 10m 00s
                                                ○ tests x2 3rd, 4th
 
 blog     ✓ check 3m 41s                        ! waits for you 4m 00s"

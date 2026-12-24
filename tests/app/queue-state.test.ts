@@ -1,16 +1,17 @@
 import { expect, test } from "bun:test";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
-import { expectedOf } from "../../src/app/queue-state.ts";
+import { queueState, type StateReads } from "../../src/app/queue-state.ts";
 import { ANY_COMMAND } from "../../src/domain/default-rules.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { taskOf } from "../../src/domain/task.ts";
-import { inAct, simulatedProcess } from "../support.ts";
+import { at, inAct, simulatedProcess } from "../support.ts";
 
 const HERE = { repository: undefined, folder: "/" };
 const CAPACITY = capacityOf({ memory: 16, cores: 10 });
 const LIGHT = 0.1;
 const RULE_COST = 4;
+const HOUR = 3_600_000;
 
 const jobOf = (given: Partial<NewJob>): NewJob => ({
   ...thisProcess(),
@@ -22,7 +23,7 @@ const jobOf = (given: Partial<NewJob>): NewJob => ({
   content: null,
   priority: false,
   defaultCost: RULE_COST,
-  givenCost: null,
+  weight: RULE_COST,
   timeout: 1,
   queuedAt: 1,
   queuedAwake: 1,
@@ -39,20 +40,53 @@ function taught(): QueueStore {
   return store;
 }
 
-test("a waiting job no rule describes follows the runs of commands like it, into the small lane", () => {
+/** The state as a row written by an older menisk with no `--cost` gives it: the store reads a row with no weight. */
+const unweighed = (store: QueueStore): StateReads => ({
+  waiting: () => store.waiting().map((job) => ({ ...job, weight: null })),
+  running: () => store.running(),
+  past: (task) => store.past(task),
+  servedAt: (lane, session) => store.servedAt(lane, session),
+  refusals: () => store.refusals(),
+});
+
+const NOW = { wall: 2 * HOUR, awake: 160_000 };
+const waitingOf = (store: QueueStore, reads: StateReads = store) =>
+  at(inAct(store, () => queueState(reads, CAPACITY, NOW)).waiting, 0);
+
+test("a waiting job weighs what it entered with, whatever the runs say since", () => {
   const store = taught();
-  expect(inAct(store, () => expectedOf(store, jobOf({}), CAPACITY))).toEqual({
-    cost: LIGHT,
-    lane: "small",
-  });
+  inAct(store, () => store.add(jobOf({ weight: 9 })));
+  expect(waitingOf(store)).toMatchObject({ cost: 9, lane: "large" });
   store.close();
 });
 
-test("a waiting job a rule describes keeps the cost of its rule", () => {
+test("a row with no weight, of a command no rule describes, follows the runs of commands like it", () => {
   const store = taught();
-  expect(inAct(store, () => expectedOf(store, jobOf({ class: "tool" }), CAPACITY))).toEqual({
-    cost: RULE_COST,
-    lane: "large",
-  });
+  inAct(store, () => store.add(jobOf({})));
+  expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: LIGHT, lane: "small" });
+  store.close();
+});
+
+test("a row with no weight, of a command a rule describes, keeps the cost of its rule", () => {
+  const store = taught();
+  inAct(store, () => store.add(jobOf({ class: "tool" })));
+  expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: RULE_COST, lane: "large" });
+  store.close();
+});
+
+test("a head has been refused for the time the machine was awake, not for what the clock shows", () => {
+  const store = taught();
+  inAct(store, () => store.add(jobOf({ weight: 9 })));
+  expect(waitingOf(store).refusedFor).toBeNull();
+  // An hour ago by the wall clock, a minute of it awake.
+  const { task } = at(
+    inAct(store, () => store.waiting()),
+    0,
+  );
+  const began = { wall: HOUR, awake: 100_000 };
+  inAct(store, () =>
+    store.keepRefusal({ lane: "large", session: 1, task, since: began, seen: began, weight: 9 }),
+  );
+  expect(waitingOf(store).refusedFor).toBe(60_000);
   store.close();
 });

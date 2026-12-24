@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { threadsDoc } from "../../src/cli/status-threads.ts";
 import { b } from "../../src/cli/terminal/blocks.ts";
 import { waitLine } from "../../src/cli/wait-line.ts";
-import { bannerOf, stationWords } from "../../src/cli/wait-reason-text.ts";
+import { bannerOf, passingStep, stationWords, waitWords } from "../../src/cli/wait-reason-text.ts";
 import type { WaitReason } from "../../src/domain/queue.ts";
 import { at } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
@@ -10,7 +10,7 @@ import { screen } from "./fixtures.ts";
 import { everyReason } from "./reasons.ts";
 
 const text = (parts: ReturnType<typeof stationWords>) => piped([b.note(parts)]);
-const head = (reason: WaitReason) => text(stationWords({ kind: "head", reason }));
+const head = (reason: WaitReason) => text(stationWords({ kind: "refused", reason }));
 const PLACE_OF_HEAD = 2;
 const PRESSURE: WaitReason = { why: "short of memory" };
 const behind = (ahead: WaitReason) =>
@@ -32,11 +32,11 @@ describe("the words of a refusal", () => {
     const reasons: WaitReason[] = [{ why: "short of memory" }, { why: "out of memory" }];
     for (const reason of reasons) {
       const clause = head(reason);
-      const station = { kind: "head", reason } as const;
+      const station = { kind: "refused", reason } as const;
       expect(waitLine({ place: 1, of: 1, lane: "large", cost: 1, station })).toContain(clause);
     }
     expect(
-      atTerminal([b.note(stationWords({ kind: "head", reason: { why: "at once", jobs: 2 } }))], {
+      atTerminal([b.note(stationWords({ kind: "refused", reason: { why: "at once", jobs: 2 } }))], {
         columns: 80,
         plain: true,
       }),
@@ -46,13 +46,24 @@ describe("the words of a refusal", () => {
   test("the live screen says of a head, on its line, the clause the banner gives as a sentence", () => {
     const mobile = at(screen.sessions, 1);
     const heads = new Map([
-      [at(mobile.waiting, 0).pid, { kind: "head" as const, reason: PRESSURE }],
+      [at(mobile.waiting, 0).pid, { kind: "refused" as const, reason: PRESSURE }],
     ]);
     const lines = atTerminal(threadsDoc({ view: { ...screen.view, heads }, sessions: [mobile] }), {
       columns: 120,
       plain: true,
     });
     expect(lines).toContain(`1st, ${head(PRESSURE)}`);
+  });
+
+  test("a head that may be passed is said so: the rule to the agent that waits, the time left to the screen", () => {
+    const head = { kind: "refused", reason: PRESSURE, passable: 90_000 } as const;
+    expect(waitLine({ place: 1, of: 2, lane: "large", cost: 1, station: head })).toEndWith(
+      ", smaller jobs may pass it for up to 10m00s",
+    );
+    expect(passingStep(head)).toMatchObject([{ facts: ["for ", { t: "duration", ms: 90_000 }] }]);
+    const closed = { kind: "refused", reason: PRESSURE } as const;
+    expect(waitWords(closed)).toEqual(stationWords(closed));
+    expect(passingStep(closed)).toEqual([]);
   });
 
   test("a job behind a head is told of that head by its place, for every reason, and never what is true of itself", () => {

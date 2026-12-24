@@ -11,7 +11,7 @@ import {
   startInContainer,
   thisProcess,
 } from "../adapters/processes.ts";
-import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
+import type { JobFacts, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import type { Attempt } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
@@ -85,11 +85,11 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
     folder: request.folder,
     priority: request.priority,
     defaultCost: rule.cost,
-    givenCost: request.cost ?? null,
     timeout: request.timeout ?? rule.timeout,
   };
   const arrival = await enterQueue({
     identity,
+    givenCost: request.cost ?? null,
     parent: env[JOB_VARIABLE] ? Number(env[JOB_VARIABLE]) : undefined,
     fresh: request.fresh,
     readContent,
@@ -327,8 +327,8 @@ export function exitOf(
 }
 
 export function remembered(
-  job: Pick<NewJob, "task" | "session" | "class" | "queuedAt" | "queuedAwake">,
-  turn: Pick<Started, "lane" | "cost" | "started">,
+  job: Pick<JobFacts, "task" | "session" | "class" | "queuedAt" | "queuedAwake">,
+  turn: Pick<Started, "lane" | "cost" | "started" | "pressure">,
   result: Supervised,
   ended: Reading,
 ): Remembered {
@@ -343,6 +343,7 @@ export function remembered(
     peak: measured(result.peak),
     estimate: turn.cost,
     strain: result.strain,
+    pressureAtStart: turn.pressure,
   };
 }
 

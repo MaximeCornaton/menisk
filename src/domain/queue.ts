@@ -1,4 +1,5 @@
 import type { Capacity } from "./machine.ts";
+import { MINUTE } from "./rule.ts";
 
 /** The variable that names its job to whatever the job starts. */
 export const JOB_VARIABLE = "MENISK_JOB";
@@ -6,6 +7,12 @@ export const JOB_VARIABLE = "MENISK_JOB";
 /** A small job needs so little memory that it may start beside a large one. */
 export const LANES = ["small", "large"] as const;
 export type Lane = (typeof LANES)[number];
+
+/**
+ * How long, in milliseconds the machine is awake, the jobs behind a refused one may start before it. Then the lane
+ * waits for it, so that a large job is not overtaken for ever.
+ */
+export const HEAD_PATIENCE = 10 * MINUTE;
 
 export interface Job {
   /** Grows with the time of arrival. */
@@ -22,6 +29,8 @@ export interface WaitingJob extends Job {
   queuedAt: number;
   /** When this job's lane last served its session, null if it never did. */
   servedAt: number | null;
+  /** Milliseconds since the refusal of this job's lane, session and task began (`refusal.ts`), null when none stands. */
+  refusedFor: number | null;
 }
 
 /** What the system says of its own memory. */
@@ -108,38 +117,47 @@ export function pressureReason(pressure: Pressure): WaitReason | undefined {
   return pressure === "warning" ? SHORT_OF_MEMORY : undefined;
 }
 
-/** The first job a lane does not start: it stops the lane for its own reason. */
-export interface Head {
-  kind: "head";
+/** A job its lane does not start for its own reason. */
+export interface Refused {
+  kind: "refused";
   reason: WaitReason;
+  /** Milliseconds during which jobs behind may still start before it: the first job a lane refuses, while the lane is open. */
+  passable?: number;
 }
 
-/** A job after the head of its lane: it waits for the head, which it names by `head` and whose reason it carries as `ahead`. */
+/** A job its lane is closed to: it waits for the job that closed it, named by `head`, whose reason it carries as `ahead`. */
 export interface Behind {
   kind: "behind";
-  /** The id of the head of its lane. */
+  /** The id of the job that closed the lane. */
   head: number;
   ahead: WaitReason;
 }
 
 /** Where a waiting job that does not start stands in its lane. */
-export type Standing = Head | Behind;
+export type Standing = Refused | Behind;
 
 /** What one pass over the waiting jobs gives: who starts, and where each of the others stands, by job id. */
 export interface Service<J extends Job> {
   starting: J[];
-  /** Every waiting job that does not start: the first one its lane refuses is the head, the jobs after it are behind. */
+  /** Every waiting job that does not start. */
   standings: Map<number, Standing>;
+  /** The first job each lane refuses: the patience for it runs from the first time it is one. */
+  heads: J[];
+}
+
+/** Milliseconds during which a refused job may still be passed: a priority job never is. */
+function passableFor({ priority, refusedFor }: WaitingJob): number {
+  return priority ? 0 : Math.max(0, HEAD_PATIENCE - (refusedFor ?? 0));
 }
 
 /**
- * The jobs that may start now: in each lane, the first ones of the order that fit together beside
- * what runs. Each starts itself when it asks, so the place of those before it is kept: a job starts
- * without waiting for them, and never in their place. The first that does not fit ends its lane, so
- * a large job is never overtaken for ever; the lanes do not wait for each other, but for one place
- * when the machine is out of memory: the priority job has it, then the oldest, so a stream of small
- * jobs never holds a large one. The only place where the rules are applied is `refusal`: a screen
- * and a line to an agent read its answer through `standings`, and weigh nothing again.
+ * The jobs that may start now: in each lane, those of the order that fit together beside what runs and what starts
+ * before them. Each starts itself when it asks, so the place of those before it is kept: a job starts without
+ * waiting for them, and never in their place. A refused job is passed by those that fit for `HEAD_PATIENCE` from the
+ * first time it is the head, then closes its lane until it starts; the lanes do not wait for each other, but for one place when the
+ * machine is out of memory: the priority job has it, then the oldest, so a stream of small jobs never holds a
+ * large one. The only place where the rules are applied is `refusal`: a screen and a line to an agent read its
+ * answer through `standings`, and weigh nothing again.
  */
 export function serve<J extends WaitingJob>(
   waiting: readonly J[],
@@ -154,23 +172,34 @@ export function serve<J extends WaitingJob>(
   const taken: Job[] = [...running];
   const starting: J[] = [];
   const standings = new Map<number, Standing>();
+  const heads: J[] = [];
   for (const { order } of orders) {
-    for (const [index, job] of order.entries()) {
-      const reason = refusal(job, taken, machine);
-      if (reason) {
-        standings.set(job.id, { kind: "head", reason });
-        for (const after of order.slice(index + 1)) {
-          standings.set(after.id, { kind: "behind", head: job.id, ahead: reason });
-        }
-        break;
+    let head: { job: J; reason: WaitReason } | undefined;
+    let closed: Omit<Behind, "kind"> | undefined;
+    for (const job of order) {
+      if (closed) {
+        standings.set(job.id, { kind: "behind", ...closed });
+        continue;
       }
-      taken.push(job);
-      starting.push(job);
+      const reason = refusal(job, taken, machine);
+      if (!reason) {
+        taken.push(job);
+        starting.push(job);
+        continue;
+      }
+      head ??= { job, reason };
+      standings.set(job.id, { kind: "refused", reason });
+      if (passableFor(job) === 0) closed = { head: job.id, ahead: reason };
     }
+    if (!head) continue;
+    const { job, reason } = head;
+    heads.push(job);
+    // A later refused job may have closed the lane: then nothing passes the first one either.
+    if (!closed) standings.set(job.id, { kind: "refused", reason, passable: passableFor(job) });
   }
   // In the order of the lanes, whichever was weighed first.
   starting.sort((a, b) => LANES.indexOf(a.lane) - LANES.indexOf(b.lane));
-  return { starting, standings };
+  return { starting, standings, heads };
 }
 
 /** A waiting job and its place in its lane, from 1. */
