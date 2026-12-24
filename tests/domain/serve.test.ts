@@ -130,6 +130,23 @@ describe("why a job waits", () => {
     );
   });
 
+  test("a later job that closes the lane takes from the first one its time to be passed", () => {
+    const tenGb = { ...CAPACITY, large: { ...CAPACITY.large, memory: 10 } };
+    const waiting = [job(2, 8), job(3, 7, SPENT), job(4, 2)];
+    const { starting, standings } = serve(waiting, [job(1, 4)], {
+      capacity: tenGb,
+      pressure: "normal",
+    });
+    expect(starting).toEqual([]);
+    expect(standings).toEqual(
+      new Map<number, Standing>([
+        [2, closing({ why: "memory", gb: 2 })],
+        [3, closing({ why: "memory", gb: 1 })],
+        [4, { kind: "behind", head: 3, ahead: { why: "memory", gb: 1 } }],
+      ]),
+    );
+  });
+
   test("the patience is ten minutes of the turn: one millisecond short of it a job passes, at it none does", () => {
     const startingPast = (refusedFor: number) =>
       serve([job(2, 12, { refusedFor }), job(3, 4)], [job(1, 10)], machine("normal"));
@@ -337,7 +354,7 @@ function reference(waiting: WaitingJob[], running: Job[], { capacity, pressure }
 
 /**
  * Who starts, who is refused and who is behind are three disjoint sets that cover the waiting jobs. The first
- * refused of a lane, and it alone, says how long it may be passed; each job behind is in the lane of the one that
+ * refused of a lane, and it alone, says how long it may be passed, while the lane is open; each job behind is in the lane of the one that
  * closed it, after it in the order of the lane, and names it and carries its reason.
  */
 function expectStandings(
@@ -358,7 +375,8 @@ function expectStandings(
     const job = waiting.find((one) => one.id === id);
     if (!job) throw new Error(`job ${id} has a standing and does not wait`);
     if (standing.kind === "refused") {
-      expect(standing.passable).toBe(expected.heads.get(id) || undefined);
+      const open = !expected.closers.has(job.lane);
+      expect(standing.passable).toBe(open ? expected.heads.get(id) : undefined);
       continue;
     }
     const closer = expected.closers.get(job.lane);

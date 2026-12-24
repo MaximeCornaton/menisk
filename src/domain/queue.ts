@@ -139,7 +139,7 @@ export function pressureReason(pressure: Pressure): WaitReason | undefined {
 export interface Refused {
   kind: "refused";
   reason: WaitReason;
-  /** Milliseconds during which jobs behind may still start before it: the first job a lane refuses, while any are left. */
+  /** Milliseconds during which jobs behind may still start before it: the first job a lane refuses, while the lane is open. */
   passable?: number;
 }
 
@@ -192,7 +192,7 @@ export function serve<J extends WaitingJob>(
   const standings = new Map<number, Standing>();
   const heads: J[] = [];
   for (const { order } of orders) {
-    let head: J | undefined;
+    let head: { job: J; reason: WaitReason } | undefined;
     let closed: Omit<Behind, "kind"> | undefined;
     for (const job of order) {
       if (closed) {
@@ -205,19 +205,15 @@ export function serve<J extends WaitingJob>(
         starting.push(job);
         continue;
       }
-      const passable = passableFor(job);
-      const first = head === undefined;
-      if (first) {
-        head = job;
-        heads.push(job);
-      }
-      standings.set(job.id, {
-        kind: "refused",
-        reason,
-        ...(first && passable > 0 ? { passable } : {}),
-      });
-      if (passable === 0) closed = { head: job.id, ahead: reason };
+      head ??= { job, reason };
+      standings.set(job.id, { kind: "refused", reason });
+      if (passableFor(job) === 0) closed = { head: job.id, ahead: reason };
     }
+    if (!head) continue;
+    const { job, reason } = head;
+    heads.push(job);
+    // A later refused job may have closed the lane: then nothing passes the first one either.
+    if (!closed) standings.set(job.id, { kind: "refused", reason, passable: passableFor(job) });
   }
   // In the order of the lanes, whichever was weighed first.
   starting.sort((a, b) => LANES.indexOf(a.lane) - LANES.indexOf(b.lane));
