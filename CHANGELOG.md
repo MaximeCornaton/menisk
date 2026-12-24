@@ -5,7 +5,7 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - `menisk tokens` whose index is deleted or replaced while it runs says so in one line and exits with 2, where it ended with a stack. What is said of the index names the index: "the index of token usage cannot be used", no longer "the queue".
-- When `~/.menisk` cannot hold the queue (a link to a disk that is not there, a plain file, links that go round), the queue cannot be used and `menisk run` runs the command beside it, in one line; `status` and `history` answer in one line too. Before, some of these ended with a stack, and the command did not run. A rules file that cannot be read is said in one line, with its path and its code.
+- When `~/.menisk` cannot hold the queue (a link to a disk that is not there, a plain file, links that go round), the queue cannot be used and `menisk run` runs the command beside it, in one line, and `status` and `history` end without a stack. Before, some of these ended with a stack, and the command did not run. A rules file that cannot be read is said in one line, with its path and its code.
 - `menisk tokens` names a transcript it cannot read, in one line.
 
 ## v0.8.0
