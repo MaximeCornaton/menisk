@@ -765,14 +765,11 @@ export class QueueStore extends Reads {
 
   /**
    * The one writer of the record of a stop, whoever makes it: the first ask and the first force stay, and what each
-   * look found is added. Writes nothing when the row already says all of it.
+   * look found is added. A row that already says all of it is left unwritten, by SQLite itself.
    */
   keepStop(id: number, { asked, forced, found }: StopState): void {
-    const before = this.stops().get(id);
-    const known = before?.found.map(textOf) ?? [];
+    const known = this.stops().get(id)?.found.map(textOf) ?? [];
     const all = [...new Set([...known, ...found.map(textOf)])];
-    const forcesFirst = forced !== null && before?.forced === null;
-    if (before && !forcesFirst && all.length === known.length) return;
     this.db
       .query(
         `insert into job_stop (job_id, term_at, term_awake, kill_at, kill_awake, found)

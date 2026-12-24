@@ -6,7 +6,6 @@ import type { Act } from "../domain/acts.ts";
 import type { Reading } from "../domain/awake.ts";
 import {
   type Alive,
-  hasGuard,
   isAbandoned,
   isAlive,
   isEnding,
@@ -102,12 +101,10 @@ function judged(jobs: Followed[], held: Held, now: Reading) {
   return jobs.map((one) => {
     const { job, alive, stop, roster } = one;
     // What was read is older than what is stored now: another sweep may have begun the stop in between, and what
-    // it found and still lives is held, whatever the reading missed. A guard that watches no more is held too.
+    // it found and still lives is held, whatever the reading missed. So is a guard that watches no more, which the
+    // look that read its container found.
     const unread = held.get(job.id) === "unread";
-    const holds =
-      held.get(job.id) !== "empty" ||
-      roster.found().length > 0 ||
-      (hasGuard(alive) && !isWatched(job, alive, stop, now));
+    const holds = held.get(job.id) !== "empty" || roster.found().length > 0;
     const seen = {
       ...alive,
       members: isTracked(one) ? holds : undefined,

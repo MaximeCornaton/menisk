@@ -80,7 +80,7 @@ export interface TimedJob {
 }
 
 /** The guard of its container lives: it is the process that leads the container, so its command. */
-export function hasGuard(alive: Alive): boolean {
+function hasGuard(alive: Alive): boolean {
   return alive.contained && alive.command;
 }
 
