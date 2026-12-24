@@ -25,6 +25,7 @@ import { parseJson } from "../../src/domain/json.ts";
 import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
 import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/queue.ts";
 import type { System } from "../../src/domain/system.ts";
+import { SECOND } from "../../src/domain/units.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 import {
@@ -333,7 +334,7 @@ export class TestMachine {
     const git = join(bin, "git");
     writeFileSync(
       git,
-      `#!/bin/sh\ncase " $* " in *" status "*) [ -e "$LOG.slow" ] && sleep ${SLOW_GIT / 1000}; [ -e "$LOG.blind" ] && exit 0;; esac\nexec ${Bun.which("git")} "$@"\n`,
+      `#!/bin/sh\ncase " $* " in *" status "*) [ -e "$LOG.slow" ] && sleep ${SLOW_GIT / SECOND}; [ -e "$LOG.blind" ] && exit 0;; esac\nexec ${Bun.which("git")} "$@"\n`,
       { mode: 0o755 },
     );
     return { PATH: `${bin}:${process.env.PATH}` };

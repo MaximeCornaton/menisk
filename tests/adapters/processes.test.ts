@@ -20,6 +20,7 @@ import { memoryWatch, RUNAWAY_SHARE } from "../../src/domain/memory-watch.ts";
 import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { NO_RECORD, type StopState } from "../../src/domain/stop-record.ts";
+import { SECOND } from "../../src/domain/units.ts";
 import { lateStarter } from "../late-starter.ts";
 import { type ReadyScript, readyScript } from "../ready-script.ts";
 import { alive, stopTree, unguarded } from "../support.ts";
@@ -58,7 +59,7 @@ async function ps() {
   const lines = (await new Response(child.stdout).text()).split("\n").filter(Boolean);
   return lines.map((line) => {
     const [pid, parent, user, state = "", ...time] = line.trim().split(/\s+/);
-    const start = Date.parse(`${time.join(" ")} UTC`) / 1000;
+    const start = Date.parse(`${time.join(" ")} UTC`) / SECOND;
     return { pid: Number(pid), parent: Number(parent), user: Number(user), state, start };
   });
 }

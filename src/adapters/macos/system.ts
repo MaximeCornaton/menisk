@@ -1,4 +1,5 @@
 import { totalmem } from "node:os";
+import { startedAt } from "../../domain/processes.ts";
 import type { System } from "../../domain/system.ts";
 import { BYTES_PER_GB } from "../../domain/units.ts";
 import { NoAnswer } from "../no-answer.ts";
@@ -12,7 +13,7 @@ import { bootTime, PRESSURE_LEVEL, sysctlNumber } from "./sysctl.ts";
 const pids = () => Array.from(allPids());
 const born = (pid: number) => startOf(pid)?.toString();
 /** A text that is no start of macOS is of no boot of it. */
-const ofThisBoot = (start: string) => Number(start) >= Number(bootTime());
+const ofThisBoot = (start: string) => Number(startedAt(start)) >= Number(bootTime());
 
 const ram = () => totalmem() / BYTES_PER_GB;
 

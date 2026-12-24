@@ -1,3 +1,5 @@
+import { SECOND } from "../src/domain/units.ts";
+
 /** Milliseconds between two looks of a wait. */
 const LOOK_INTERVAL = 50;
 /** Milliseconds `until` waits before it fails the test. */
@@ -21,6 +23,6 @@ export async function within<T>(read: Reading<T>, bound: number): Promise<T | un
 /** Waits for something to become true, and gives it; the test fails when it does not happen in time. */
 export async function until<T>(read: Reading<T>): Promise<T> {
   const value = await within(read, UNTIL_BOUND);
-  if (value === undefined) throw new Error(`it did not happen within ${UNTIL_BOUND / 1000} s`);
+  if (value === undefined) throw new Error(`it did not happen within ${UNTIL_BOUND / SECOND} s`);
   return value;
 }
