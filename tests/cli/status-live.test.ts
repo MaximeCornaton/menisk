@@ -325,14 +325,19 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output
     return { screen, program: await programOf(screen) };
   }
 
-  /** The end of the screen, and of its process: whatever is left of it is killed, so that nothing stays. */
+  /**
+   * The end of the screen, and of its process: whatever is left of it is killed, so that nothing stays. The end takes
+   * the whole wait of the give-back: one that is sooner says that this terminal still took output, and proves nothing.
+   */
   async function endsWith(screen: ReturnType<typeof watch>, program: number) {
+    const asked = Date.now();
     try {
       await screen.ended();
       await until(() => !alive(program));
     } finally {
       if (alive(program)) process.kill(program, "SIGKILL");
     }
+    expect(Date.now() - asked).toBeGreaterThanOrEqual(GIVE_BACK_WAIT);
   }
 
   const SIGNALS = [

@@ -10,11 +10,11 @@ With --hangup, the terminal is closed as soon as the program has written somethi
 or a remote session drops, and this runner ends at once, after saying which process the program is (`program=PID`).
 It says nothing of how the program ended: the file tells.
 
-With --stall SECONDS, the terminal stops taking output once the program has taken it (its modes are raw): its buffer is filled, as
-when a terminal stops taking output (a frozen window, a suspended multiplexer) while it stays open, so that what the
-program writes then waits, its error output included. This runner says `program=PID` once it is, and then reads
-nothing for SECONDS (0 is for ever: it waits until the program has ended). What is typed reaches the program all the
-while, as it does on a terminal that is full. After SECONDS it reads as a terminal does.
+With --stall SECONDS, the terminal stops taking output once the program has taken it (its modes are raw): its buffer
+is filled, as when a terminal stops taking output (a frozen window, a suspended multiplexer) while it stays open, so
+that what the program writes then waits, its error output included. This runner says `program=PID` once it is, and
+then reads nothing for SECONDS (0 is for ever: it waits until the program has ended). What is typed reaches the
+program all the while, as it does on a terminal that is full. After SECONDS it reads as a terminal does.
 
 With --full, the terminal is full before the program starts, and nothing is ever read: `--stall 0`, from the start.
 
@@ -36,6 +36,9 @@ import time
 # A terminal is full when the bytes it holds are the same this many times in a row, this many seconds apart.
 STEADY_SAMPLES = 5
 SAMPLE_PAUSE = 0.05
+# What the terminal is filled with, in turn: large pieces, then single bytes. Linux keeps small buffers it has used, and
+# gives them to small writes even when it refuses a large one.
+PIECES = (4096, 1)
 # Where the local modes are in what tcgetattr gives.
 LFLAG = 3
 
@@ -60,14 +63,17 @@ def fill():
     steady = 0
     held = -1
     while steady < STEADY_SAMPLES:
-        try:
-            os.write(filler, b"." * 4096)
-            steady = 0
-        except BlockingIOError:
-            now = struct.unpack("i", fcntl.ioctl(master, termios.FIONREAD, struct.pack("i", 0)))[0]
-            steady = steady + 1 if now == held else 0
-            held = now
-            time.sleep(SAMPLE_PAUSE)
+        for size in PIECES:
+            try:
+                while True:
+                    os.write(filler, b"." * size)
+                    steady = 0
+            except BlockingIOError:
+                pass
+        now = struct.unpack("i", fcntl.ioctl(master, termios.FIONREAD, struct.pack("i", 0)))[0]
+        steady = steady + 1 if now == held else 0
+        held = now
+        time.sleep(SAMPLE_PAUSE)
     os.close(filler)
 
 
@@ -85,8 +91,8 @@ def program_pid():
 
 
 def wait_for_raw():
-    """Waits until the program has taken the terminal: it says so by its modes, even to one that is full."""
-    while termios.tcgetattr(slave)[LFLAG] & termios.ICANON:
+    """Waits until the program has taken the terminal, which its modes say even when it is full, or has ended."""
+    while termios.tcgetattr(slave)[LFLAG] & termios.ICANON and not os.path.exists(outcome):
         time.sleep(SAMPLE_PAUSE)
 
 
@@ -120,8 +126,8 @@ sys.stdout.flush()
 filled = None
 if stall is not None:
     wait_for_raw()
-    if not full:
-        fill()
+    # Again when it was full from the start: raw modes may leave room where the ones before had none.
+    fill()
     os.close(slave)
     print(f"program={program_pid()}", flush=True)
     filled = time.monotonic()
