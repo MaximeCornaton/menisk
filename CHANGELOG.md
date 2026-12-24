@@ -7,6 +7,9 @@ Each version has its section; the release of a tag takes its notes from here.
 - A command that is first to seventh in its lane asks for its turn sooner (250 ms times its place, instead of 2 seconds), so a place that is freed is taken a little sooner. The gain is small.
 - `menisk status --live` no longer reads the whole history at each refresh to list what each session ran lately: it reads the rows of the last hour only.
 - When the hook refuses a shell call, it now says that nothing of the call ran: an agent no longer counts on the files that the lighter commands of the same line were to create.
+- A `~/.menisk` made by hand is now closed to other users by the first command that writes there: they could read the command lines and the session titles it holds. A link is left as you set it.
+- Menisk no longer stops processes that are not its own after the machine or its container restarted, when a session number of a job from before had been given again.
+- With git 2.38 or newer, a `cached` check run in a folder that only looks like a bare git repository no longer runs the programs that folder's `config` names.
 
 ## v0.10.0
 

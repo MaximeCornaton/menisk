@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
@@ -63,6 +71,15 @@ describe("from the install to the first refusal, on a home where nothing has eve
     const line = stringAt(settings, "hooks", "PreToolUse", 0, "hooks", 0, "command");
     const { output, errors, code } = await sh(line, { input: call("pnpm type-check") });
     expect([errors, code, denial(output)]).toEqual(["", 0, "deny"]);
+  });
+
+  // A person who writes rules before the first run makes the folder, with the mode their system gives.
+  test("a folder of Menisk made by hand is closed to others by the first command that writes", async () => {
+    const folder = join(home, ".menisk");
+    mkdirSync(folder);
+    chmodSync(folder, 0o755);
+    expect((await menisk(["tokens"])).code).toBe(0);
+    expect(statSync(folder).mode & 0o777).toBe(0o700);
   });
 
   test("a machine without git has no repository, and the hook and the queue still answer", async () => {

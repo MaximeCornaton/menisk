@@ -237,7 +237,9 @@ A command goes through six steps. The rest of this section is the detail of each
     `ANNEX_TABLES` of `src/adapters/queue-store.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows older than the oldest row of `history`.
 - Processes, memory and pressure are read from the system itself, never by starting `ps` or `sysctl`: a poll
   costs a few ms on a full machine, and a synchronous subprocess sometimes loses its output. Git is the only
-  subprocess, asynchronous and outside of any transaction. An answer that is missing is an error
+  subprocess, asynchronous and outside of any transaction. It is asked with `safe.bareRepository=explicit`: a folder
+  that holds `HEAD`, `config`, `objects` and `refs` can be committed, git would take it for a repository, and `status`
+  would run the programs its `config` names (a git older than 2.38 does not know the setting). An answer that is missing is an error
   (`NoAnswer`), never "nothing runs" or "nothing changed".
 - A job that waits is not lost for one missing answer or a busy database: it asks again at the next turn.
   When its row is gone, alone or with the whole `queue.db`, it arrives again. Ids start at the time the
@@ -578,6 +580,13 @@ of `System`).
   number and its start, stored as `kind` and `value` (`id:born`) in `job_container`, a table of its own that
   older versions do not know (rows added with the job, deleted with it; a row of a job that an older version
   freed is forgotten by the next act that changes something, which is harmless: it holds no place). A system that cannot tell throws `NoAnswer`, never "none".
+  When no process has the leader's number, the start says whether the session can still be there: a row of another
+  boot of the machine holds nothing (`ofThisBoot`, one in each system's adapter: on Linux the boot id and, since a
+  container that restarts keeps that of its host, a start not before that of pid 1; on macOS the boot time). Where
+  `hidepid` hides pid 1, the boot id alone tells. macOS moves its boot time with the clock: set forward, it can make
+  a job whose leader has ended hold nothing, which is then left alone; set back, it can make a row of an earlier boot
+  read as of this one. Within one boot, a number given again to a session whose own leader has ended
+  too needs a whole turn of the pids between two looks, and is not told apart.
 - The guard has no access to the queue. It reads one socket (its fd 3, a socket pair made by `Bun.spawn`): the
   wrapper says `go` once the job is recorded, the guard says `ready` first and `status <n>` at the end, then
   exits with the same status: it never gives itself a signal, so what the caller sees of a command is what it

@@ -119,18 +119,28 @@ const NO_FIXED_REPOSITORY = Object.fromEntries(
 );
 
 /**
+ * A folder that only looks like a bare repository (`HEAD`, `config`, `objects` and `refs` can be committed) is not
+ * one: its `config` names programs that git runs. Worktrees and submodules are read as before, and a git that does not
+ * know the setting ignores it.
+ */
+const NO_PLANTED_REPOSITORY = ["-c", "safe.bareRepository=explicit"] as const;
+
+/**
  * Undefined when git refuses, and when there is no git: a machine without it has no repository.
  * Takes no lock: other agents work in the same repository.
  */
 async function git(folder: string, ...args: string[]): Promise<string | undefined> {
   let child: Bun.Subprocess<"ignore", "pipe", "ignore">;
   try {
-    child = Bun.spawn(["git", "--no-optional-locks", "-C", folder, ...args], {
-      env: { ...process.env, ...NO_FIXED_REPOSITORY },
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "ignore",
-    });
+    child = Bun.spawn(
+      ["git", "--no-optional-locks", ...NO_PLANTED_REPOSITORY, "-C", folder, ...args],
+      {
+        env: { ...process.env, ...NO_FIXED_REPOSITORY },
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "ignore",
+      },
+    );
   } catch {
     return undefined;
   }
