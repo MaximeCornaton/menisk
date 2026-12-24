@@ -31,12 +31,12 @@ A command goes through six steps. The rest of this section is the detail of each
 
 - No daemon. Each `menisk run` decides for itself on `~/.menisk/queue.db`, with one pure function:
   `decide(snapshot, machine, now)` in `src/domain/decide.ts`, which calls `serve(waiting, running, machine).starting`
-  in `src/domain/queue.ts`. Nothing else starts a job. A queued process asks again after 250 ms times its place in its lane, 2 seconds at most
-  (`pauseBeforeAsk`); one that has no place (the queue did not answer, it waits for the result of the same check, the
-  files changed, it waits beside the queue) asks every 2 seconds. So a place that is given back is taken sooner, from
-  place 8 on nothing is gained, and the two lanes together look at most 824 times a minute more, about 0.06 core. It
-  is a small gain: in a window of 8 hours of real work the delay of the poll was 0.3% of all waiting (0.41 h), and in
-  no case does it make Menisk faster than three fixed slots.
+  in `src/domain/queue.ts`. Nothing else starts a job. A queued process asks again after 250 ms times its place in its
+  lane, 2 seconds at most (`pauseBeforeAsk`); one that has no place (the queue did not answer, it waits for the result
+  of the same check, the files changed, it waits beside the queue) asks every 2 seconds. So a place that is given back
+  is taken sooner, from place 8 on nothing is gained, and the two lanes together look at most 824 times a minute more,
+  about 0.06 core. It is a small gain: in a window of 8 hours of real work the delay of the poll was 0.3% of all
+  waiting (0.41 h), and in no case does it make Menisk faster than three fixed slots.
   A poll (`src/app/poll.ts`) and the `status` that answers once (`src/app/queue-status.ts`) go through one function,
   `lookThenAct` (`src/app/look-then-act.ts`). It first looks under the shared lock (it reads the queue in one
   transaction and lets it go), takes each job that nobody watches one step further in its stop (`sweep`), then reads
