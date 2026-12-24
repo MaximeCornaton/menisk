@@ -41,14 +41,14 @@ import {
 } from "../support.ts";
 import { within } from "../until.ts";
 import { writtenLines } from "../written.ts";
-import { CLOCK_RUNS_ONCE } from "./held-clock.ts";
+import { CLOCK_RUNS_ONCE } from "./held-clock-mark.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 /** Milliseconds after a job is ready for its memory to have been looked at several times. */
 export const MEASURED = 4 * SAMPLE;
 const HELD_CLOCK = join(import.meta.dir, "held-clock.ts");
 /** Minutes, short: a program looks at its clock again each time a limit of this length is over. */
-const HELD_LIMIT_MINUTES = 0.01;
+export const HELD_LIMIT_MINUTES = 0.01;
 /** A session of its own, led by a process that sleeps, with one `sleep` in it: its first line of output is the leader's pid. */
 const SESSION_OF_ONE_SLEEP = `
 import os, subprocess, sys, time
@@ -623,6 +623,11 @@ export interface Force {
   roster: Roster;
 }
 
+/** The force of each of these roots, with nothing found yet. */
+export function forcesOf(roots: readonly ProcessIdentity[]): Force[] {
+  return roots.map((root) => ({ root, roster: new Roster() }));
+}
+
 /**
  * What is left of a session that is forced: the root while it is the process it was, and the members of its session.
  * The root stands as the wrapper the port asks for (see `Containers.members`): a session of the machine has no other
@@ -641,7 +646,7 @@ function leftOf({ root, roster }: Force): number[] {
 export async function forceSessions(
   roots: readonly ProcessIdentity[],
 ): Promise<{ forced: number[]; survivors: number[] }> {
-  const forces = roots.map((root) => ({ root, roster: new Roster() }));
+  const forces = forcesOf(roots);
   const forced = forces.flatMap(leftOf);
   for (const { root, roster } of forces) forceOnce(sessionOf(root), root, roster);
   return { forced, survivors: await leftAfter(forces) };

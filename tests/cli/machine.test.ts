@@ -16,10 +16,13 @@ import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, membersOf, startTimes } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
 import { Roster } from "../../src/domain/processes.ts";
+import { MINUTE, SECOND } from "../../src/domain/rule.ts";
 import { until } from "../until.ts";
 import {
   forceSessions,
+  forcesOf,
   HAS_TERMINAL_TOOL,
+  HELD_LIMIT_MINUTES,
   leftAfter,
   leftInHome,
   sessionOf,
@@ -59,6 +62,14 @@ beforeEach(() => {
 afterEach(() => machine.stop());
 
 describe("the test machine", () => {
+  test("a held limit does not pass until the test says, however long the job runs", async () => {
+    // Twice the limit: a program whose clock ran would stop the job, and end it by 124.
+    const seconds = (2 * HELD_LIMIT_MINUTES * MINUTE) / SECOND;
+    const script = `sleep ${seconds}; exit 7`;
+    const { wrapper } = machine.underHeldLimit("--", "/bin/sh", "-c", script);
+    expect((await machine.result(wrapper)).code).toBe(7);
+  });
+
   test("a queue whose file is not there, or lies before its schema, has no row", () => {
     const rows = () => machine.rows("select id from job");
     expect(rows()).toEqual([]);
@@ -122,7 +133,7 @@ describe("the test machine", () => {
     test("lasts until what was forced is gone, not until the kill returns", async () => {
       const { sleep, identity } = lingering();
       const landed = Bun.sleep(KILL_LANDS_AFTER).then(() => sleep.kill("SIGKILL"));
-      expect(await leftAfter([{ root: identity, roster: new Roster() }])).toEqual([]);
+      expect(await leftAfter(forcesOf([identity]))).toEqual([]);
       expect(startTimes([sleep.pid]).size).toBe(0);
       await landed;
     });
