@@ -77,15 +77,10 @@ function asked(agoMs: number) {
   db.close();
 }
 
-function rows(): number | undefined {
-  const db = new Database(join(machine.home, ".menisk", "queue.db"), { readonly: true });
-  try {
-    return db.query<{ n: number }, []>("select count(*) as n from update_check").get()?.n;
-  } catch {
-    return undefined;
-  } finally {
-    db.close();
-  }
+/** The questions remembered; undefined while their table is not made, which the first question does. */
+function questions(): number | undefined {
+  const made = machine.rows("select 1 from sqlite_master where name = 'update_check'").length > 0;
+  return made ? machine.rows("select id from update_check").length : undefined;
 }
 
 describe("the notice of menisk status, for a person at a terminal", () => {
@@ -137,7 +132,7 @@ describe("the notice of menisk status, for a person at a terminal", () => {
   test("MENISK_NO_UPDATE_CHECK turns it off: no line, no question, nothing kept", async () => {
     const { output } = await atTerminal({ MENISK_NO_UPDATE_CHECK: "1" });
     expect(output).not.toContain("is out");
-    expect(rows()).toBeUndefined();
+    expect(questions()).toBeUndefined();
   });
 });
 
@@ -146,7 +141,7 @@ describe("what an agent gets: it reads status through a pipe", () => {
     const { output, errors, code } = await piped();
     expect([errors, code]).toEqual(["", 0]);
     expect(output).not.toMatch(/menisk update|is out/);
-    expect(rows()).toBeUndefined();
+    expect(questions()).toBeUndefined();
   });
 
   test("it still never tells what a person was told: the remembered answer is not printed in text", async () => {
@@ -157,7 +152,7 @@ describe("what an agent gets: it reads status through a pipe", () => {
   test("--json never asks, and carries only the remembered version, never the words of the line", async () => {
     const first = parseJson((await piped({}, "--json")).output);
     expect(jsonAt(first, "newerVersion")).toBeNull();
-    expect(rows()).toBeUndefined();
+    expect(questions()).toBeUndefined();
     await atTerminal();
     const second = (await piped({}, "--json")).output;
     expect(jsonAt(parseJson(second), "newerVersion")).toBe(NEWER);
@@ -184,8 +179,8 @@ describe("what an agent gets: it reads status through a pipe", () => {
       }),
     });
     expect((await machine.result(hook)).output).not.toContain("is out");
-    expect(rows()).toBeUndefined();
+    expect(questions()).toBeUndefined();
     await atTerminal();
-    expect(rows()).toBe(1);
+    expect(questions()).toBe(1);
   });
 });
