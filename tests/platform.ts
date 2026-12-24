@@ -16,3 +16,5 @@ export const SIGNALS_REACH = !onWindows;
 export const POSIX_MODES = !onWindows;
 /** The target of a symbolic link is read as it was written: Windows rewrites it with its own separator. */
 export const LINKS_KEEP_SPELLING = !onWindows;
+/** A file that a process holds shows among its descriptors, looked at by number: Windows gives none for SQLite's. */
+export const HELD_FILES_SHOW = !onWindows;

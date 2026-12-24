@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, readFileSync, realpathSync } from "node:fs";
+import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
@@ -23,6 +23,7 @@ import { bun, SH, WAIT } from "../children.ts";
 import { onMacOs, onWindows } from "../platform.ts";
 import { portOf, portWith } from "../ports.ts";
 import { until } from "../until.ts";
+import { writtenLines } from "../written.ts";
 
 setDefaultTimeout(30_000);
 
@@ -186,13 +187,7 @@ const NO_LIST = () => {
 };
 const alive = (pids: number[]) => startTimes(pids).size;
 const folder = mkdtempSync(join(tmpdir(), "menisk-tree-"));
-const readIfThere = (file: string) => {
-  try {
-    return readFileSync(file, "utf8").trim() || false;
-  } catch {
-    return false;
-  }
-};
+const pidIn = (file: string) => writtenLines(file).map(Number)[0];
 
 posixDescribe("the stop of a command at a terminal", () => {
   test("ends the command when the processes cannot be listed", async () => {
@@ -239,7 +234,7 @@ posixDescribe("the stop of a command at a terminal", () => {
 
   test("leaves a daemon that left before the stop, as a container does", async () => {
     const root = start('(sleep 30 & echo $! > "$0") & wait; sleep 30', `${folder}/daemon`);
-    const daemon = Number(await until(() => readIfThere(`${folder}/daemon`)));
+    const daemon = await until(() => pidIn(`${folder}/daemon`));
     await until(() => !treeOf(root.pid).includes(daemon));
     await runningTree(root).stop(500, () => {});
     await until(() => alive([root.pid]) === 0);
@@ -448,7 +443,7 @@ posixTest(
     const daemonFile = join(folder, "daemon");
     // The subshell holds a child for a while, then ends: the child is below the command at the first sample only.
     const root = start(`(sleep 30 & echo $! > "$0"; sleep 0.6) & sleep 30`, daemonFile);
-    const daemon = Number(await until(() => readIfThere(daemonFile)));
+    const daemon = await until(() => pidIn(daemonFile));
     const stopAt = Bun.sleep(1_200).then(() => "SIGINT" as const);
     const result = await supervise(runningTree(root), {
       limit: 1,
@@ -470,7 +465,7 @@ posixTest(
     const folder = mkdtempSync(join(tmpdir(), "menisk-runaway-"));
     const daemonFile = join(folder, "daemon");
     const root = start(`(sleep 30 & echo $! > "$0"; wait) & sleep 30`, daemonFile);
-    const daemon = Number(await until(() => readIfThere(daemonFile)));
+    const daemon = await until(() => pidIn(daemonFile));
     const result = await supervise(runningTree(root), {
       limit: 1,
       stopped: new Promise(() => {}),

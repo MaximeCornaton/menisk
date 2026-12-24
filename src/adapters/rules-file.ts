@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { ANY_COMMAND, describesNothing } from "../domain/default-rules.ts";
 import { isList, isObject, parseJson } from "../domain/json.ts";
 import { isPositive, isTimeout, LONGEST_TIMEOUT, type Rule } from "../domain/rule.ts";
-import { isFileSystemError } from "./file-system-error.ts";
+import { cannotBeRead, isFileSystemError, isImpossiblePath } from "./file-system-error.ts";
 
 /** The rules file is wrong: its message is for the person who wrote it. */
 export class RulesFileError extends Error {}
@@ -76,14 +76,25 @@ export const FIELDS: Fields<Rule> = {
   refused: { read: readRefusal, expected: REFUSALS.join(" or ") },
 };
 
-/** {"rules": [...], "caller": "..."}, the caller being optional. No rule without a file. */
+/** Whether nothing at all lies at `path`: a link that leads nowhere, or round, is something a person put there. */
+function nothingLiesAt(path: string): boolean {
+  try {
+    lstatSync(path);
+    return false;
+  } catch (error) {
+    return isImpossiblePath(error);
+  }
+}
+
+/** {"rules": [...], "caller": "..."}, the caller being optional. No rule when nothing lies at `path`. */
 export function readRules(path: string, caller = CALLER): MachineRules {
   let content: string;
   try {
     content = readFileSync(path, "utf8");
   } catch (error) {
-    if (isFileSystemError(error) && error.code === "ENOENT") return { rules: [], caller };
-    throw error;
+    if (!isFileSystemError(error)) throw error;
+    if (nothingLiesAt(path)) return { rules: [], caller };
+    throw new RulesFileError(cannotBeRead(path, error));
   }
   try {
     return parseRules(content, caller);

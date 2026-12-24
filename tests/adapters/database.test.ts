@@ -14,9 +14,10 @@ const PROCESSES = 4;
 /** What the probe of the folder may add to an open of the queue, which every hook pays: a figure to be read, and a bound. */
 const PROBE_CALLS = 200;
 const PROBE_P95_MS = 25;
-const SCHEMA = { create: "create table if not exists one (id integer)", steps: [] };
-const READING: Place = { mode: "read", schema: SCHEMA, create: false };
-const MAKING: Place = { mode: "write", schema: SCHEMA, create: true };
+const SCHEMA = { create: ["create table if not exists one (id integer)"], steps: [] };
+const QUEUE = { noun: "the queue", busy: "none", schema: SCHEMA } as const;
+const READING: Place = { ...QUEUE, mode: "read", create: false };
+const MAKING: Place = { ...QUEUE, mode: "write", create: true };
 
 /** A folder that holds a queue, made and let go. */
 function folderWithQueue(): { folder: string; file: string } {

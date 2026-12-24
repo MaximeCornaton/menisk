@@ -1,13 +1,5 @@
 import { Database } from "bun:sqlite";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, delimiter, join, sep } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
@@ -42,6 +34,7 @@ import {
   simulatedProcess,
 } from "../support.ts";
 import { within } from "../until.ts";
+import { writtenLines } from "../written.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 /** The program as a command: Windows does not run a script by its first line. */
@@ -485,7 +478,7 @@ export class TestMachine {
 
   /** The lines the jobs wrote in $LOG. */
   logged(): string[] {
-    return existsSync(this.log) ? readFileSync(this.log, "utf8").trim().split("\n") : [];
+    return writtenLines(this.log);
   }
 
   /**

@@ -2,6 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import {
   existsSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
   renameSync,
@@ -14,9 +15,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   AlreadyOpen,
+  type BusyAdvice,
   Closed,
   type Connection,
-  FileGone,
   failureOf,
   type Handle,
   Nested,
@@ -26,11 +27,12 @@ import {
   StrayBusy,
 } from "../../src/adapters/connections.ts";
 import { fileIdOf } from "../../src/adapters/database.ts";
-import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
+import { Busy, FileGone, NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 import { ACT_WAITS, LockBusy } from "../../src/domain/acts.ts";
 import { unwritable } from "../denied.ts";
-import { HELD_FILES_MOVE, PLATFORM, POSIX_MODES } from "../platform.ts";
+import { HELD_FILES_MOVE, HELD_FILES_SHOW, PLATFORM, POSIX_MODES } from "../platform.ts";
 import { attemptOf, removeFolder, simulatedProcess, sqliteError, testActs } from "../support.ts";
+import { leaveStatementsAlive } from "./alive-statements.ts";
 import { holdLock } from "./holder.ts";
 
 setDefaultTimeout(60_000);
@@ -43,7 +45,7 @@ const SQLITE_VERSION = (() => {
   return version;
 })();
 
-const SCHEMA: Schema = { create: "create table if not exists one (id integer)", steps: [] };
+const SCHEMA: Schema = { create: ["create table if not exists one (id integer)"], steps: [] };
 const SUPPORT = join(import.meta.dir, "..", "support.ts");
 
 let folder: string;
@@ -54,7 +56,14 @@ beforeEach(() => {
 });
 afterEach(() => removeFolder(folder));
 
-const place = (mode: Place["mode"], create = false): Place => ({ mode, schema: SCHEMA, create });
+const NOUN = "the queue";
+const place = (mode: Place["mode"], create = false): Place => ({
+  noun: NOUN,
+  mode,
+  busy: "none",
+  schema: SCHEMA,
+  create,
+});
 const writing = (path = file, lookFor: typeof fileIdOf = fileIdOf) =>
   simulatedProcess({ lookFor }).open(path, place("write", true));
 
@@ -78,9 +87,11 @@ describe("one connection to a file, in one process", () => {
       for (let n = 0; n < 20; n++) {
         await Bun.sleep(${Date.now() + 2000} + n * 50 - Date.now());
         const connection = simulatedProcess().open(${JSON.stringify(`${database}.`)} + n, {
+          noun: "the queue",
           mode: "write",
+          busy: "none",
           create: true,
-          schema: { create: "create table if not exists one (id integer)", steps: [] },
+          schema: { create: ["create table if not exists one (id integer)"], steps: [] },
         });
         connection.act(attempt, () => undefined);
         connection.close();
@@ -279,6 +290,17 @@ describe("the life of a connection", () => {
     },
   );
 
+  test("a connection that fell back to read-only lets the file go, and writes once it can", () => {
+    if (process.getuid?.() === 0) return;
+    made();
+    const restore = unwritable(file, "file");
+    const connection = writing();
+    const insert = () => act(connection, (db) => db.run("insert into one (id) values (2)"));
+    expect(insert).toThrow(Unsupported);
+    restore();
+    expect(insert).not.toThrow();
+  });
+
   test.skipIf(!HELD_FILES_MOVE)(
     "a reader reads the file that replaced its own, and says nothing",
     () => {
@@ -371,11 +393,13 @@ describe("what a connection makes, and what it does not", () => {
   test("the schema is made once, by the first act, inside its transaction", () => {
     const made: string[] = [];
     const counting: Schema = {
-      create: "create table if not exists one (id integer)",
+      create: ["create table if not exists one (id integer)"],
       steps: [() => void made.push("step")],
     };
     const connection = simulatedProcess().open(file, {
+      noun: NOUN,
       mode: "write",
+      busy: "none",
       create: true,
       schema: counting,
     });
@@ -476,6 +500,18 @@ describe.each(["read", "write"] as const)(
   },
 );
 
+test("a queue folder that cannot be made is a queue that cannot be used, whatever the reason", () => {
+  // A link to a disk that is not there, and a file where a folder should be: two reasons, neither one of a list.
+  const unplugged = join(folder, "unplugged-link");
+  symlinkSync(join(folder, "unplugged", "menisk"), unplugged);
+  const taken = join(folder, "taken");
+  writeFileSync(taken, "");
+  for (const where of [unplugged, join(taken, "menisk")]) {
+    const connection = writing(join(where, "queue.db"));
+    expect(() => act(connection, () => undefined)).toThrow(Unsupported);
+  }
+});
+
 test.skipIf(!POSIX_MODES)(
   "a folder is made for the queue at 0700 only by a connection that makes it",
   () => {
@@ -494,9 +530,8 @@ describe("what an error of the database says, in one place", () => {
     ["SQLITE_READONLY", Unsupported],
     ["SQLITE_CANTOPEN", Unsupported],
     ["SQLITE_NOTADB", Unsupported],
-    ["EACCES", Unsupported],
   ])("%s is told as a fact", (code, kind) => {
-    expect(failureOf(sqliteError(code), "other")).toBeInstanceOf(kind);
+    expect(failureOf(sqliteError(code), "other", NOUN)).toBeInstanceOf(kind);
   });
 
   // Each carries a code that would be told again as another fact: what was told stays told.
@@ -508,23 +543,168 @@ describe("what an error of the database says, in one place", () => {
       new Unsupported("d"),
     ].map((error) => Object.assign(error, { code: "SQLITE_BUSY" }));
     for (const error of told) {
-      expect(failureOf(error, "acquire")).toBe(error);
-      expect(failureOf(error, "other")).toBe(error);
+      expect(failureOf(error, "acquire", NOUN)).toBe(error);
+      expect(failureOf(error, "other", NOUN)).toBe(error);
     }
   });
 
   test("an error with no code of the database is left as it is", () => {
-    const plain = new Error("no such table");
-    expect(failureOf(plain, "other")).toBe(plain);
-    const other = sqliteError("SQLITE_ERROR");
-    expect(failureOf(other, "other")).toBe(other);
+    // The last one is what reading a file of someone else raises inside an act: it says nothing of the database.
+    for (const error of [
+      new Error("no such table"),
+      sqliteError("SQLITE_ERROR"),
+      sqliteError("EACCES"),
+    ])
+      expect(failureOf(error, "other", NOUN)).toBe(error);
   });
 
   test.each(["SQLITE_BUSY", "SQLITE_BUSY_RECOVERY"])(
     "%s is a lock held while it is acquired, and a stray busy anywhere else",
     (code) => {
-      expect(failureOf(sqliteError(code), "acquire")).toBeInstanceOf(LockBusy);
-      expect(failureOf(sqliteError(code), "other")).toBeInstanceOf(StrayBusy);
+      expect(failureOf(sqliteError(code), "acquire", NOUN)).toBeInstanceOf(LockBusy);
+      expect(failureOf(sqliteError(code), "other", NOUN)).toBeInstanceOf(StrayBusy);
     },
   );
+});
+
+/**
+ * More than the 20 statements that Bun keeps, and finalizes, unasked: past them a single one left alive holds the
+ * file, so ten more are enough to show it.
+ */
+const MANY = 30;
+/** A statement is prepared once per text, so each of these is one more statement. */
+const manyStatements = (handle: Handle) => {
+  for (let n = 0; n < MANY; n++) handle.query(`select ${n}`).get();
+};
+/** Past every descriptor that a test process has open. */
+const MOST_DESCRIPTORS = 256;
+
+/** How many descriptors of this process are open on the file at `path`. */
+function descriptorsOn(path: string): number {
+  const { dev, ino } = statSync(path);
+  let open = 0;
+  for (let descriptor = 0; descriptor < MOST_DESCRIPTORS; descriptor++) {
+    try {
+      const seen = fstatSync(descriptor);
+      if (seen.dev === dev && seen.ino === ino) open++;
+    } catch {
+      // Nothing is open under this number.
+    }
+  }
+  return open;
+}
+
+describe.skipIf(!HELD_FILES_SHOW)("a file that is let go is not held", () => {
+  test("after many statements, by a close", () => {
+    const connection = writing();
+    act(connection, manyStatements);
+    expect(descriptorsOn(file)).toBeGreaterThan(0);
+    connection.close();
+    expect(descriptorsOn(file)).toBe(0);
+  });
+
+  test.each([
+    ["cannot be used", "SQLITE_CORRUPT", Unsupported],
+    ["is gone", "SQLITE_IOERR_VNODE", FileGone],
+  ])("after many statements, by a failure that says it %s", (_, code, kind) => {
+    const connection = writing();
+    act(connection, manyStatements);
+    expect(() =>
+      act(connection, () => {
+        throw sqliteError(code);
+      }),
+    ).toThrow(kind);
+    expect(descriptorsOn(file)).toBe(0);
+    connection.close();
+  });
+
+  test("a failure that says nothing of the database leaves it open", () => {
+    const connection = writing();
+    expect(() =>
+      act(connection, () => {
+        throw sqliteError("EACCES");
+      }),
+    ).toThrow("failed");
+    expect(descriptorsOn(file)).toBeGreaterThan(0);
+    connection.close();
+  });
+});
+
+describe("every sentence about a database is said from its noun", () => {
+  const LEDGER = "the ledger";
+  const ledger = (over: Partial<Place> = {}, lookFor: typeof fileIdOf = fileIdOf) =>
+    simulatedProcess({ lookFor }).open(over.create === false ? file : join(folder, "queue.db"), {
+      ...place("write", true),
+      noun: LEDGER,
+      ...over,
+    });
+  const saidOf = (failure: Error, busy: BusyAdvice = "none") =>
+    ledger({ busy }).said(() => {
+      throw failure;
+    });
+
+  test("busy, to who is told and to who may ask again", () => {
+    expect(() => saidOf(new LockBusy("held"))).toThrow(new Busy(`${LEDGER} is busy`));
+    expect(() => saidOf(new LockBusy("held"), "try again")).toThrow(
+      new Busy(`${LEDGER} is busy, try again in a moment`),
+    );
+  });
+
+  test("deleted", () => {
+    expect(() => saidOf(new FileGone("gone"))).toThrow(new NoAnswer(`${LEDGER} was deleted`));
+  });
+
+  test("busy where no lock was taken", () => {
+    const told = failureOf(sqliteError("SQLITE_BUSY"), "other", LEDGER);
+    expect(told).toBeInstanceOf(StrayBusy);
+    expect(told).toHaveProperty("message", `${LEDGER} said busy where no lock was taken`);
+  });
+
+  test("cannot be used: said by the folder, by the access and by SQLite", () => {
+    const taken = join(folder, "taken");
+    writeFileSync(taken, "");
+    const beneath = simulatedProcess().open(join(taken, "menisk", "queue.db"), {
+      ...place("write", true),
+      noun: LEDGER,
+    });
+    expect(() => beneath.hasFile()).toThrow(`${LEDGER} cannot be used (`);
+    writeFileSync(file, "this is not a database, and is long enough to be read as a header");
+    expect(() => act(ledger(), () => undefined)).toThrow(
+      new Unsupported(`${LEDGER} cannot be used (SQLITE_NOTADB)`),
+    );
+    if (process.getuid?.() === 0) return;
+    unwritable(file, "file");
+    expect(() => ledger({ mode: "read", create: false }).hasFile()).toThrow(
+      new Unsupported(`${LEDGER} cannot be used (EACCES)`),
+    );
+  });
+
+  test("moved while it was opened, and keeps changing", () => {
+    expect(() => ledger({}, () => undefined).hasFile()).toThrow(
+      new NoAnswer(`${LEDGER} moved while it was opened`),
+    );
+    writeFileSync(file, "not empty, so that a reader opens it");
+    let looks = 0;
+    const another = () => String(looks++);
+    expect(() => ledger({ mode: "read", create: false }, another).hasFile()).toThrow(
+      new NoAnswer(`${LEDGER} keeps changing`),
+    );
+  });
+});
+
+test("a statement left alive beside the door does not take the place of what an act is told", () => {
+  const alive = leaveStatementsAlive();
+  try {
+    const connection = writing();
+    expect(() =>
+      act(connection, (db) => {
+        db.query("select 1").get();
+        throw sqliteError("SQLITE_FULL");
+      }),
+    ).toThrow(new Unsupported(`${NOUN} cannot be used (SQLITE_FULL)`));
+    expect(alive.held()).toBeGreaterThan(0);
+    expect(() => connection.close()).not.toThrow();
+  } finally {
+    alive.restore();
+  }
 });

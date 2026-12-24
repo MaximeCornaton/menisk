@@ -42,14 +42,17 @@ A command goes through six steps. The rest of this section is the detail of each
   does not fit, so a large job is never overtaken for ever.
 - What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
   and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as many
-  threads as the square root of the cores, and there are as many at once as fill the cores about once. Small jobs
+  threads as the square root of the cores, and there are as many at once as fill the cores about once, a job keeping
+  about two of them busy (`KEPT_BUSY`: it also reads files and waits for what it starts). Replayed on 24 hours of
+  work on a 10 core machine (23 Dec 2026, 3700 large jobs), five at once instead of three cut their mean wait from 506
+  to 382 s, and more than five changes nothing: what they weigh together holds them. Small jobs
   share half of what is left, at most one for each core and at least two at once, if their weight allows it: two jobs
   share the lane when their weights together fit its memory (`fits`). One of them needs at most half of that share,
   never more than `SMALL_AT_MOST`, never less than the lightest command (`LIGHT`) and never more than the share
   itself. So any job measured at `LIGHT` or less is small wherever the lane can hold it (a test of one file and
   biome are not queued behind large work); on a machine whose lane is narrower than the lightest command, that
   command is large, as the machine can hold no more. A job small only by this floor may start beside a large one
-  under warning pressure, as any small job does. A 16 GB Mac with 10 cores runs three large jobs within 10 GB, with 3 threads
+  under warning pressure, as any small job does. A 16 GB Mac with 10 cores runs up to five large jobs within 10 GB, with 3 threads
   each, beside small ones within 3 GB. Counted two at a time whatever their weight, small jobs waited 14 to 19 s
   on average, 48 s for one in ten, while two thirds of their share stayed unused; replayed on the same 50 minutes
   of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
@@ -88,13 +91,23 @@ A command goes through six steps. The rest of this section is the detail of each
   the same file, a symlink to it included, is `AlreadyOpen`. A second connection that meets a busy lock breaks the
   first on the system SQLite of macOS (3.43.2, `SQLITE_IOERR_LOCK` at its close), so no code makes one. A `write`
   connection begins every act exclusively and makes the schema once, inside its first act; a `read` connection begins
-  deferred, takes its first lock at once (so that its wait is the wait for the lock), and makes nothing. Whatever
-  SQLite says is read once, by `failureOf`: a lock held too long is `LockBusy`, a file that is gone `FileGone`, a
-  database that cannot be used `Unsupported`. Only a busy met while taking the lock is `LockBusy`, which `whileBusy`
+  deferred, takes its first lock at once (so that its wait is the wait for the lock), and makes nothing.
+  The `Handle` it gives an act, and the only way to a statement, is `OpenDatabase` (`src/adapters/open-database.ts`),
+  the one file that loads `bun:sqlite`. It prepares each distinct text once, keeps it, and finalizes all of them in the
+  close: Bun keeps 20 statements unless asked, closes only those, and with
+  one more SQLite holds the file open until a garbage collection. It refuses a text that is not one statement with no
+  semicolon (of a script, `query` runs the first statement and `run` goes on after one that fails), so a schema is a
+  list of statements, run one by one by `runEach`. Whatever SQLite says is read once, by `failureOf`: a lock held too long is `LockBusy`, a file that is gone `FileGone`, a
+  database that cannot be used `Unsupported`. On the last two the connection lets the file go, and the next act opens
+  what lies there (SQLite opens read only a file it cannot write, and would keep it so). Only a busy met while taking
+  the lock is `LockBusy`, which `whileBusy`
   tries again and charges to the act; a busy met in any other step (the open, the schema, the work, the commit) is
-  `StrayBusy`, a failure that is never tried again and never charged.
-  Each store words a `LockBusy` for the person through `sayingBusy` (`src/adapters/no-answer.ts`), as `Busy`, in its
-  own words, so a held queue and a held index of `tokens` are both told in one sentence.
+  `StrayBusy`, a failure that is never tried again and never charged. What the system refuses is told where the
+  connection asks it (the folder, the access), as `Unsupported` too: a system code met by the work of an act (an
+  unreadable transcript) says nothing of the database.
+  A store words for the person what it got no answer for through `Connection.said`: a `LockBusy` as `Busy`, with the
+  advice to try again when `Place.busy` says so, a `FileGone` as `NoAnswer`. Every sentence about a database is made
+  from the noun of its place, so the index of `tokens` is never called the queue.
 - A wait is an act of `ACT_WAITS` (`src/domain/acts.ts`), the one table of the program: its executor and its budget in
   milliseconds. `Acts` makes an `Act` for a flow, and the act owns the budget of the whole flow, counted in the time
   spent taking locks and nothing else (what a transaction does, or the flow between two of them, is not a wait). A busy
@@ -103,7 +116,7 @@ A command goes through six steps. The rest of this section is the detail of each
   left, `whileBusy` tries again in tries of at most `TRY_WAIT` with a short pause (the start of a command, its end),
   `performed` runs the executor the table gives (`src/app/while-busy.ts`). The end of a run is one act, `endRun`: the
   place given back and the history share one budget. `tests/architecture.test.ts` checks that no number of
-  milliseconds is passed to a store, and that `busy_timeout` is set only in the connection.
+  milliseconds is passed to a store, and that `busy_timeout` is set in one place, the door to a statement, on the word of the connection alone.
 - The time it takes to lock a file (the queue, or the index of `tokens`) is recorded, to tune the budgets, as counts
   and never as a log (`src/domain/wait-record.ts`, the one home of its shape, rules and limits). An `Act` owns its
   outcome, from what its attempts saw of the lock: a refusal (`LockBusy`) that leaves nothing of its budget is a
@@ -361,7 +374,7 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
 - The hook refuses with a command that works from where it is said: `menisk run --` when the hook's PATH finds
   `menisk`, else the installed path, quoted. A command written with that path counts as already queued. A `caller`
   in your own rules wins.
-- No command but `menisk run` makes `queue.db`. `COMMANDS` (`src/cli/commands.ts`, lazy loaders and nothing else) lists every command, and `tests/cli/commands.test.ts` classes each as one that never makes the queue or one that may (`run`, `__guard`, `install`, `update`, `uninstall`), and runs every one of the first class on a fresh home with the update check on. One `Connections.open(path, { mode, schema, create })` opens a queue, and a store keeps its `create` flag for its life: `status` opens an existing queue once as a writer with `create: false` (which brings an older schema up to date, so the live reader never meets a missing table) and sweeps it as before; `history`, `explain`, `tokens` and the hook only read. The open of a file that may not be there (the writer's and the readers') has one home, `opening` in `src/adapters/database.ts`, called by the connection. A folder that cannot be written is a queue that cannot be used (`Unsupported`; no folder is no queue), checked first. Then the file is looked for, and none is no queue: it is not opened, because SQLite opens a file read and write and, when that fails, tries again read only, so a file made between its two tries gives a connection that can never write (this was the `no such table: sqlite_sequence` of `status` racing the first `menisk run`). A file that cannot be written is `Unsupported` before each attempt. After any failed attempt the file is looked for again and its id (device, inode and birth time, `idOf`) decides: gone is no queue, the same file is the failure said as it is, another file in its place is opened again, once. Of that second open: gone is no queue, the same file is the failure said as it is, and a file that changed again is `NoAnswer` ("the queue keeps changing"), which the live screen asks again. A write that died halfway leaves a journal that only a lock can roll back: a reader that meets it rolls it back at its first lock, then reads (SQLite does it, and it changes no data), and makes no queue. A reader that cannot even take that lock is told as any busy queue is. `tests/cli/queue-made.test.ts` keeps this, and a queue of v0.1.1, read byte for byte unchanged.
+- No command but `menisk run` makes `queue.db`. `COMMANDS` (`src/cli/commands.ts`, lazy loaders and nothing else) lists every command, and `tests/cli/commands.test.ts` classes each as one that never makes the queue or one that may (`run`, `__guard`, `install`, `update`, `uninstall`), and runs every one of the first class on a fresh home with the update check on. One `Connections.open(path, { mode, schema, create })` opens a queue, and a store keeps its `create` flag for its life: `status` opens an existing queue once as a writer with `create: false` (which brings an older schema up to date, so the live reader never meets a missing table) and sweeps it as before; `history`, `explain`, `tokens` and the hook only read. The open of a file that may not be there (the writer's and the readers') has one home, `opening` in `src/adapters/database.ts`, called by the connection. A folder that cannot be written is a queue that cannot be used (`Unsupported`; no folder is no queue), checked first, and so is any other refusal of that check (links that go round, a file on the way). So is a folder that cannot be made, whatever refuses it: no list of codes. Then the file is looked for, and none is no queue: it is not opened, because SQLite opens a file read and write and, when that fails, tries again read only, so a file made between its two tries gives a connection that can never write (this was the `no such table: sqlite_sequence` of `status` racing the first `menisk run`). A file that cannot be written is `Unsupported` before each attempt. After any failed attempt the file is looked for again and its id (device, inode and birth time, `idOf`) decides: gone is no queue, the same file is the failure said as it is, another file in its place is opened again, once. Of that second open: gone is no queue, the same file is the failure said as it is, and a file that changed again is `NoAnswer` ("the queue keeps changing"), which the live screen asks again. A write that died halfway leaves a journal that only a lock can roll back: a reader that meets it rolls it back at its first lock, then reads (SQLite does it, and it changes no data), and makes no queue. A reader that cannot even take that lock is told as any busy queue is. `tests/cli/queue-made.test.ts` keeps this, and a queue of v0.1.1, read byte for byte unchanged.
 - An absent `queue.db` is "no history", not a failure; an absent git is "not a repository". A system that can never
   answer (Linux without cgroup v2, `Unsupported` in `adapters/no-answer.ts`, not the retryable `NoAnswer`) makes
   `menisk run` start the command at once beside the queue with one line saying so, and the hook let everything pass.

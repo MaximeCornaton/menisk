@@ -1,27 +1,26 @@
 import type { Attempt } from "../domain/acts.ts";
 import type { Call } from "../domain/call.ts";
 import type { Conversation } from "./claude-transcripts.ts";
-import type { Connection, Connections, Handle, Schema } from "./connections.ts";
-import { sayingBusy } from "./no-answer.ts";
+import type { Connection, Connections, Handle, Schema, Statements } from "./connections.ts";
 
-const CREATE = `
-  create table if not exists transcript (path text primary key, next integer not null) strict;
-  create table if not exists conversation (
+const CREATE: Statements = [
+  "create table if not exists transcript (path text primary key, next integer not null) strict",
+  `create table if not exists conversation (
     id text primary key, session text not null, kind text not null,
     agent_type text not null, title text not null
-  ) strict;
-  create table if not exists call (
+  ) strict`,
+  `create table if not exists call (
     id text primary key, conversation text not null, model text not null, fast integer not null,
     at integer not null, input integer not null, cache_read integer not null,
     cache_write_5m integer not null, cache_write_1h integer not null, output integer not null
-  ) strict;
-  create index if not exists call_conversation_at on call (conversation, at);
-`;
+  ) strict`,
+  "create index if not exists call_conversation_at on call (conversation, at)",
+];
 
 const SCHEMA: Schema = { create: CREATE, steps: [] };
 
-/** What is said when another `menisk tokens` holds the index for longer than an act waits for it. */
-const INDEX_BUSY = "the index of token usage is busy, try again in a moment";
+/** What the index is called in what is said of it. */
+const NOUN = "the index of token usage";
 
 interface CallRow {
   id: string;
@@ -42,16 +41,22 @@ export class UsageStore {
 
   /** The index is made where it lies, by the first act: it is the one file that `menisk tokens` owns. */
   constructor(path: string, connections: Connections) {
-    this.#connection = connections.open(path, { mode: "write", schema: SCHEMA, create: true });
+    this.#connection = connections.open(path, {
+      noun: NOUN,
+      mode: "write",
+      busy: "try again",
+      schema: SCHEMA,
+      create: true,
+    });
   }
 
   get #db(): Handle {
     return this.#connection.handle;
   }
 
-  /** One act: exclusive, the one process at a time. A held index is `Busy`, in the words of the index. */
+  /** One act: exclusive, the one process at a time. A held or deleted index is said in the words of the index. */
   act<T>(attempt: Attempt, work: () => T): T {
-    return sayingBusy(() => this.#connection.act(attempt, work), INDEX_BUSY);
+    return this.#connection.said(() => this.#connection.act(attempt, work));
   }
 
   /** Where the next read of this transcript starts. */

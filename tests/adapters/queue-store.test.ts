@@ -11,12 +11,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { StrayBusy } from "../../src/adapters/connections.ts";
+import { runEach, StrayBusy } from "../../src/adapters/connections.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   ALIKE_RUNS,
   ANNEX_TABLES,
-  BUSY_LATER,
   type NewJob,
   openReading,
   QUEUE_SCHEMA,
@@ -27,7 +26,7 @@ import { readRuns } from "../../src/app/read-runs.ts";
 import { type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
 import { taskOf } from "../../src/domain/task.ts";
-import { onWindows } from "../platform.ts";
+import { HELD_FILES_MOVE, onWindows } from "../platform.ts";
 import {
   attemptOf,
   inAct,
@@ -45,7 +44,7 @@ import { OldMenisk, SCHEMA_V1 } from "./queue-store-v1.ts";
 /** The runs of a task as the hook reads them: its own reading of the file, in the act `hook`. */
 const runsOf = (path: string, task: string) =>
   testActs().run("hook", (act) =>
-    readRuns(() => openReading(path, simulatedProcess(), BUSY_LATER), act, task),
+    readRuns(() => openReading(path, simulatedProcess(), "try again"), act, task),
   );
 
 const NOTHING: Past = { own: [], alike: [] };
@@ -261,9 +260,9 @@ describe("the runs of commands of one kind", () => {
   });
 
   test("only an upgrade step adds a column: every table the first schema made keeps its columns", () => {
-    const columns = (create: string) => {
+    const columns = (make: (db: Database) => void) => {
       const db = new Database(":memory:", { strict: true });
-      db.run(create);
+      make(db);
       const names = db
         .query<{ table: string; column: string }, []>(
           `select m.name as "table", c.name as "column" from sqlite_master m, pragma_table_info(m.name) c
@@ -273,9 +272,9 @@ describe("the runs of commands of one kind", () => {
       db.close();
       return names;
     };
-    const first = columns(SCHEMA_V1);
+    const first = columns((db) => db.run(SCHEMA_V1));
     const firstTables = new Set(first.map(({ table }) => table));
-    const now = columns(QUEUE_SCHEMA.create);
+    const now = columns((db) => runEach(db, QUEUE_SCHEMA.create));
     expect(now.filter(({ table }) => firstTables.has(table))).toEqual(first);
   });
 
@@ -456,7 +455,7 @@ describe("history", () => {
     };
     expect(tables()).not.toContain("history_session");
     expect(tables()).not.toContain("history_strain");
-    const reader = openReading(file, simulatedProcess(), BUSY_LATER);
+    const reader = openReading(file, simulatedProcess(), "try again");
     expect(inReadAct(reader, () => reader.finishedSteps(0, 9)).size).toBe(0);
     reader.close();
     expect(tables()).not.toContain("history_session");
@@ -720,7 +719,7 @@ describe("a store that only reads", () => {
     );
     writer.close();
     const before = readFileSync(file);
-    const reader = openReading(file, simulatedProcess(), BUSY_LATER);
+    const reader = openReading(file, simulatedProcess(), "try again");
     expect(inReadAct(reader, () => reader.running())).toMatchObject([{ id, cost: 3 }]);
     expect(inReadAct(reader, () => reader.finishedSteps(0, 5).get(100))).toHaveLength(1);
     reader.close();
@@ -736,7 +735,7 @@ describe("a store that only reads", () => {
   test("no queue file is an empty queue: nothing is made, and the queue is picked up when it appears", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");
-    const reader = openReading(file, simulatedProcess(), BUSY_LATER);
+    const reader = openReading(file, simulatedProcess(), "try again");
     expect(inReadAct(reader, () => reader.running())).toEqual([]);
     expect(inReadAct(reader, () => reader.waiting())).toEqual([]);
     expect(inReadAct(reader, () => reader.finishedSteps(0, 5)).size).toBe(0);
@@ -809,8 +808,7 @@ describe("a store that only reads", () => {
     rmSync(folder, { recursive: true });
   });
 
-  // Windows refuses to delete a file that is open: nobody deletes the database of a queue there.
-  test.skipIf(onWindows)(
+  test.skipIf(!HELD_FILES_MOVE)(
     "a queue deleted while it is read is an empty one, and read again once it is made",
     () => {
       const folder = mkdtempSync(join(tmpdir(), "menisk-"));
@@ -818,7 +816,7 @@ describe("a store that only reads", () => {
       const writer = new QueueStore(file, simulatedProcess());
       inAct(writer, () => writer.add(job()));
       writer.close();
-      const reader = openReading(file, simulatedProcess(), BUSY_LATER);
+      const reader = openReading(file, simulatedProcess(), "try again");
       expect(inReadAct(reader, () => reader.waiting())).toHaveLength(1);
       rmSync(file);
       expect(inReadAct(reader, () => reader.waiting())).toEqual([]);
@@ -836,7 +834,7 @@ describe("a store that only reads", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");
     writeFileSync(file, "");
-    const reader = openReading(file, simulatedProcess(), BUSY_LATER);
+    const reader = openReading(file, simulatedProcess(), "try again");
     expect(inReadAct(reader, () => reader.waiting())).toEqual([]);
     const writer = new QueueStore(file, simulatedProcess());
     const id = inAct(writer, () => writer.add(job()));
@@ -846,8 +844,7 @@ describe("a store that only reads", () => {
     rmSync(folder, { recursive: true });
   });
 
-  // Windows refuses to delete a file that is open: nobody deletes the database of a queue there.
-  test.skipIf(onWindows)(
+  test.skipIf(!HELD_FILES_MOVE)(
     "a queue deleted during a reading is read once: a reader that is told asks again at its next reading",
     () => {
       const folder = mkdtempSync(join(tmpdir(), "menisk-"));
@@ -855,7 +852,7 @@ describe("a store that only reads", () => {
       const writer = new QueueStore(file, simulatedProcess());
       inAct(writer, () => writer.add(job()));
       writer.close();
-      const reader = openReading(file, simulatedProcess(), BUSY_LATER);
+      const reader = openReading(file, simulatedProcess(), "try again");
       let reads = 0;
       const deleting = () => {
         reads++;
@@ -896,7 +893,7 @@ describe("a queue that a program died in the middle of writing", () => {
 
   test("a reading of it rolls the journal back and reads, and makes no table", () => {
     leaveHotJournal(file);
-    const reader = openReading(file, simulatedProcess(), BUSY_LATER);
+    const reader = openReading(file, simulatedProcess(), "try again");
     expect(inReadAct(reader, () => reader.past("tests"))).toEqual(NOTHING);
     reader.close();
     expect(existsSync(journal())).toBe(false);

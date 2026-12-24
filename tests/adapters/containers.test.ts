@@ -14,6 +14,7 @@ import { present } from "../../src/domain/present.ts";
 import { MAIN, MENISK } from "../cli/machine.ts";
 import { onWindows } from "../platform.ts";
 import { until } from "../until.ts";
+import { writtenLines } from "../written.ts";
 
 // What a container does with real processes, on the system these tests run on.
 // Read when a test runs: a system with no container (Windows) skips them and must still load this file.
@@ -52,22 +53,10 @@ const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid)
 const pidsIn =
   (file: string, count = 1) =>
   () => {
-    try {
-      const found = readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map(Number);
-      return found.length >= count && found;
-    } catch {
-      return false;
-    }
+    const found = writtenLines(file).map(Number);
+    return found.length >= count && found;
   };
 const file = (name: string) => join(folder, name);
-/** What a command wrote in a file so far. */
-const written = (path: string) => {
-  try {
-    return readFileSync(path, "utf8");
-  } catch {
-    return "";
-  }
-};
 const members = (one: Contained) => containers().members(one.container, one.command);
 
 // A session led by a guard, and the signals of POSIX: Windows keeps no container yet.
@@ -262,12 +251,12 @@ describe.skipIf(onWindows)("a container stopped after a forwarded signal", () =>
     async (signal, script) => {
       const out = file(`ignored-${signal}-${randomUUID()}`);
       const one = await run(script(out));
-      await until(() => written(out).includes("ready"));
+      await until(() => writtenLines(out).includes("ready"));
       one.forward(signal);
       const before = Date.now();
       await one.stop(5_000, () => {});
       expect(Date.now() - before).toBeLessThan(1_000);
-      expect(written(out)).toContain("term");
+      expect(writtenLines(out)).toContain("term");
     },
   );
 });
@@ -320,11 +309,11 @@ describe.skipIf(onWindows)("a container whose processes cannot be listed", () =>
       `trap 'echo term >> ${out}' TERM; echo ready >> ${out}; while :; do sleep 0.05; done`,
       LATE_LOOK,
     );
-    await until(() => written(out).includes("ready"));
+    await until(() => writtenLines(out).includes("ready"));
     const before = Date.now();
     await one.stop(GRACE, () => {});
     // The failure comes in the first grace: the KILL is at its end, and a look may follow it.
     expect(Date.now() - before).toBeLessThan(GRACE + LOOK_EVERY + SLACK);
-    expect(readFileSync(out, "utf8").trim().split("\n")).toEqual(["ready", "term"]);
+    expect(writtenLines(out)).toEqual(["ready", "term"]);
   });
 });
