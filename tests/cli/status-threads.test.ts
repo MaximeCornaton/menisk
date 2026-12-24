@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { SessionView } from "../../src/app/session-view.ts";
 import { summaryLine, threadsDoc } from "../../src/cli/status-threads.ts";
-import type { Head } from "../../src/domain/queue.ts";
+import type { Refused } from "../../src/domain/queue.ts";
+import { MINUTE } from "../../src/domain/rule.ts";
 import { at, spanOf } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { screen } from "./fixtures.ts";
@@ -132,7 +133,7 @@ describe("the threads of the live screen", () => {
   test("a head stands alone on its line, with its reason, and the jobs behind it are grouped after it", () => {
     const job = at(mobile.waiting, 0);
     const waiting = [1, 2, 3, 4].map((place) => ({ ...job, pid: 70 + place, place }));
-    const head: Head = { kind: "head", reason: { why: "memory", gb: 2 } };
+    const head: Refused = { kind: "refused", reason: { why: "memory", gb: 2 } };
     const view = { ...screen.view, heads: new Map([[at(waiting, 1).pid, head]]) };
     const text = atTerminal(threadsDoc({ view, sessions: [{ ...mobile, waiting }] }), {
       columns: 120,
@@ -141,6 +142,61 @@ describe("the threads of the live screen", () => {
     expect(text).toContain("type-check 1st");
     expect(text).toContain("type-check 2nd, this lane lacks 2.0 GB for this job");
     expect(text).toContain("type-check x2 3rd, 4th");
+  });
+
+  test("a refused head that may still be passed says for how long", () => {
+    const job = at(mobile.waiting, 0);
+    const waiting = [{ ...job, place: 1 }];
+    const head: Refused = {
+      kind: "refused",
+      reason: { why: "memory", gb: 2 },
+      passable: 7 * MINUTE,
+    };
+    const view = { ...screen.view, heads: new Map([[job.pid, head]]) };
+    const text = atTerminal(threadsDoc({ view, sessions: [{ ...mobile, waiting }] }), {
+      columns: 160,
+      plain: true,
+    });
+    expect(text).toContain("for this job");
+    expect(text).toContain("smaller jobs may pass it for 7m 00s");
+  });
+
+  describe("the time to be passed, among the three lines of `next`", () => {
+    /** One waiting job of each class, in order, of which one holds its lane and may still be passed. */
+    const nextWith = (classes: readonly string[], holding: number) => {
+      const job = at(mobile.waiting, 0);
+      const waiting = classes.map((name, index) => ({
+        ...job,
+        class: name,
+        pid: 70 + index,
+        place: index + 1,
+      }));
+      const head: Refused = {
+        kind: "refused",
+        reason: { why: "memory", gb: 2 },
+        passable: 7 * MINUTE,
+      };
+      const view = { ...screen.view, heads: new Map([[at(waiting, holding).pid, head]]) };
+      return atTerminal(threadsDoc({ view, sessions: [{ ...mobile, waiting }] }), {
+        columns: 160,
+        plain: true,
+      });
+    };
+
+    test("takes one of them", () => {
+      const text = nextWith(["type-check", "lint", "build"], 0);
+      expect(text).toContain("smaller jobs may pass it for 7m 00s");
+      expect(text).toContain("lint 2nd");
+      expect(text).not.toContain("build 3rd");
+      expect(text).toContain("+1 more");
+    });
+
+    test("is left out when one line is left: the reason the lane waits shows", () => {
+      const text = nextWith(["type-check", "lint", "build", "tests"], 2);
+      expect(text).toMatch(/build 3rd, .*for this job/);
+      expect(text).not.toContain("may pass it");
+      expect(text).toContain("+1 more");
+    });
   });
 
   test("a job left behind says so, and is not grouped with one that runs", () => {

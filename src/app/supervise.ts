@@ -6,7 +6,8 @@ import { forwardedBefore, PATIENCE, type Patience } from "../domain/end-of-place
 import { type MemoryWatch, peakOnly, type Strain } from "../domain/memory-watch.ts";
 import { MINUTE } from "../domain/rule.ts";
 
-const SAMPLE = 250;
+/** Milliseconds between two looks at the memory of a command. */
+export const SAMPLE = 250;
 
 export type Supervised = End & {
   /** The most memory all of it used, in GB; 0 when it ended before a measure. */

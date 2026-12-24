@@ -1,24 +1,27 @@
 import { clock } from "../adapters/clock.ts";
 import { readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
+import type { JobFacts, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import { within } from "../adapters/within.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import type { Capacity } from "../domain/machine.ts";
 import {
   type Behind,
-  type Head,
   isTurnOfSession,
   type Lane,
+  laneOf,
   type Machine,
+  type Pressure,
   placesIn,
+  type Refused,
   type Standing,
   serve,
 } from "../domain/queue.ts";
+import { refusalChanges } from "../domain/refusal.ts";
 import type { Content, ContentReader } from "./content-reader.ts";
 import { freePlaces, settle } from "./end-places.ts";
-import { expectedOf, queueState } from "./queue-state.ts";
+import { queueState, weigh } from "./queue-state.ts";
 import { rememberIn } from "./remember.ts";
 import { blocking } from "./while-busy.ts";
 
@@ -29,15 +32,17 @@ export const CHANGED = "the files changed since the pass was found, so it is for
 const VANISHED = "its place in the queue is gone, trying again";
 
 /** What a job is before it queues: who it is, apart from the files and the instant it entered. */
-export type Identity = Omit<NewJob, "content" | "queuedAt" | "queuedAwake">;
+export type Identity = Omit<JobFacts, "content" | "queuedAt" | "queuedAwake">;
 
 /** The brand of an `Arrival`: only `enterQueue` holds this key, so no other code can make one, by hand or by spread. */
 const ENTERED: unique symbol = Symbol("entered");
 
 export interface Arrival {
   readonly [ENTERED]: true;
-  /** Its content is the one of the turn, owned by `waitForTurn`. */
-  job: Omit<NewJob, "content">;
+  /** Its content is the one of the turn, owned by `waitForTurn`, and its weight is decided when it enters. */
+  job: Omit<JobFacts, "content">;
+  /** GB the caller gives (`--cost`), null when none: it enters the weight of the job, and no row keeps it apart. */
+  givenCost: number | null;
   /** The files as they were when the job entered the queue, read just before. */
   content: Content | undefined;
   /** The job this one was started by, if any. */
@@ -51,6 +56,7 @@ export interface Arrival {
 /** What `enterQueue` builds an `Arrival` from. */
 export interface Arriving {
   identity: Identity;
+  givenCost: number | null;
   parent: number | undefined;
   fresh: boolean;
   readContent: ContentReader;
@@ -65,15 +71,15 @@ export async function enterQueue(
   arriving: Arriving,
   now: () => Reading = () => clock.now(),
 ): Promise<Arrival> {
-  const { identity, parent, fresh, readContent } = arriving;
+  const { identity, givenCost, parent, fresh, readContent } = arriving;
   const content = await readContent();
   const queued = now();
   const job = { ...identity, queuedAt: queued.wall, queuedAwake: queued.awake };
-  return { [ENTERED]: true, job, content, parent, fresh, readContent };
+  return { [ENTERED]: true, job, givenCost, content, parent, fresh, readContent };
 }
 
 /** Where a job stands in its lane, a job behind naming the head by its place in the lane, which is what a person reads. */
-export type Station = Head | BehindAt;
+export type Station = Refused | BehindAt;
 
 /** A job behind, with the place of its head in place of the head's id. */
 type BehindAt = Omit<Behind, "head"> & { place: number };
@@ -87,7 +93,7 @@ export interface Place {
   lane: Lane;
   /** GB it needs. */
   cost: number;
-  /** Where it stands in its lane: the first job `serve` leaves in it, or behind that one. */
+  /** Where it stands in its lane: refused for its own reason, or behind the job that closes the lane. */
   station: Station;
 }
 
@@ -109,6 +115,8 @@ interface Started {
   lane: Lane;
   cost: number;
   started: Reading;
+  /** The pressure of the machine that let it start. */
+  pressure: Pressure;
 }
 
 interface Inside {
@@ -227,7 +235,7 @@ async function orUnanswered(ask: () => Promise<Step>): Promise<Step> {
  * job inside a job waits for nothing, since its parent holds its place until it ends.
  */
 function arrive(
-  { job: arrived, parent, fresh }: Arrival,
+  { job: arrived, givenCost, parent, fresh }: Arrival,
   key: string | null,
   store: QueueStore,
   machine: Machine,
@@ -237,19 +245,20 @@ function arrive(
   const shared = fresh ? null : key;
   const now = clock.now();
   if (shared !== null && store.hasPassed(shared, now.wall)) {
-    const { cost, lane } = expectedOf(store, job, machine.capacity);
+    const weight = weigh(store, job, givenCost);
     const waited = spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, now);
     const kept: Remembered = {
       task: job.task,
       session: job.session,
       class: job.class,
-      lane,
+      lane: laneOf(weight, machine.capacity),
       outcome: "kept",
       waited,
       ran: null,
       peak: null,
-      estimate: cost,
+      estimate: weight,
       strain: null,
+      pressureAtStart: null,
     };
     return { outcome: "passed", kept };
   }
@@ -261,29 +270,36 @@ function arrive(
     const reason = `the same check is already in the queue for this content (pid ${same.pid}), waiting for its result`;
     return { outcome: "follows", reason };
   }
-  return askForTurn(store.add(job), store, machine, describe);
+  const weight = weigh(store, job, givenCost);
+  return askForTurn(store.add({ ...job, weight }), store, machine, describe);
 }
 
-function askForTurn(
+/** One poll of a waiting job: who starts is decided, and what the pass refuses is written down, in one act. */
+export function askForTurn(
   id: number,
   store: QueueStore,
   machine: Machine,
   describe: Waiting["describe"],
 ): Step {
-  const { waiting, running } = queueState(store, machine.capacity);
-  const { starting, standings } = serve(waiting, running, machine);
+  const now = clock.now();
+  const { waiting, running, refusals } = queueState(store, machine.capacity, now);
+  const { starting, standings, heads } = serve(waiting, running, machine);
   const turn = starting.find((job) => job.id === id);
+  // Before this job starts, in the same act: no job passes a head whose patience is not written down.
+  const { kept, ended } = refusalChanges({ held: refusals, waiting, heads, started: turn, now });
+  for (const one of ended) store.endRefusal(one);
+  for (const one of kept) store.keepRefusal(one);
   if (turn) {
-    const started = clock.now();
-    store.start(id, turn.cost, started);
-    if (isTurnOfSession(turn, waiting)) store.serve(turn.lane, turn.session, started.wall);
+    store.start(id, turn.cost, now);
+    if (isTurnOfSession(turn, waiting)) store.serve(turn.lane, turn.session, now.wall);
     return {
       outcome: "started",
       id,
       capacity: machine.capacity,
       lane: turn.lane,
       cost: turn.cost,
-      started,
+      started: now,
+      pressure: machine.pressure,
     };
   }
   const standing = standings.get(id);
@@ -303,7 +319,7 @@ function askForTurn(
  * head with no place in it is no station.
  */
 function stationOf(standing: Standing, places: ReadonlyMap<number, number>): Station | undefined {
-  if (standing.kind === "head") return standing;
+  if (standing.kind === "refused") return standing;
   const { head, ...rest } = standing;
   const place = places.get(head);
   return place === undefined ? undefined : { ...rest, place };

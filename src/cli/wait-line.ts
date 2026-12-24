@@ -1,7 +1,7 @@
 import type { Place } from "../app/wait-for-turn.ts";
 import { v } from "./terminal/blocks.ts";
 import { forAgent } from "./terminal/terminal.ts";
-import { stationWords } from "./wait-reason-text.ts";
+import { waitWords } from "./wait-reason-text.ts";
 
 /**
  * What an agent reads each time its command waits, so one short line that never grows:
@@ -12,5 +12,5 @@ export const waitLine = ({ place, of, lane, cost, station }: Place): string =>
     `waiting, place ${place} of ${of} in the ${lane} jobs, needs about `,
     v.size(cost),
     ", ",
-    ...stationWords(station),
+    ...waitWords(station),
   ]);

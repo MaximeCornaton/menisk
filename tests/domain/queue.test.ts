@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import type { Stamp } from "../../src/domain/awake.ts";
 import { type Capacity, capacityOf, type Hardware } from "../../src/domain/machine.ts";
 import {
+  HEAD_PATIENCE,
   inLane,
   inOrder,
   isTurnOfSession,
@@ -12,6 +14,13 @@ import {
   serve,
   type WaitingJob,
 } from "../../src/domain/queue.ts";
+import {
+  type HeldRefusal,
+  refusalChanges,
+  refusalId,
+  refusedFor,
+} from "../../src/domain/refusal.ts";
+import { MINUTE } from "../../src/domain/rule.ts";
 
 /** The one of no Mac: a limit written in the code instead of asked to the machine fails here. */
 const CAPACITY: Capacity = {
@@ -34,6 +43,7 @@ const jobOn =
       priority: false,
       queuedAt: id,
       servedAt: null,
+      refusedFor: null,
       ...given,
     };
   };
@@ -140,7 +150,9 @@ describe("serve", () => {
   test("a job larger than the budget starts with no other large one", () => {
     const huge = (id: number) => job(id, { cost: 40 });
     expect(admitted([huge(1), job(2)], [])).toEqual([1]);
-    expect(admitted([job(1), huge(2), job(3)], [])).toEqual([1]);
+    expect(admitted([job(1), huge(2), job(3)], [])).toEqual([1, 3]);
+    const spent = job(2, { cost: 40, refusedFor: HEAD_PATIENCE });
+    expect(admitted([job(1), spent, job(3)], [])).toEqual([1]);
   });
 
   test("large jobs share the budget, to the last GB", () => {
@@ -163,8 +175,10 @@ describe("serve", () => {
     expect(admitted([light(5)], [light(1), light(2), light(3), light(4)])).toEqual([]);
   });
 
-  test("the head of a lane is never overtaken, even by a job that fits", () => {
-    expect(admitted([job(2, { cost: 17 }), job(3, { cost: 2 })], [job(1)])).toEqual([]);
+  test("a refused job is passed by what fits while it has patience, then closes its lane", () => {
+    const waiting = (refusedFor: number) => [job(2, { cost: 17, refusedFor }), job(3, { cost: 2 })];
+    expect(admitted(waiting(0), [job(1)])).toEqual([3]);
+    expect(admitted(waiting(HEAD_PATIENCE), [job(1)])).toEqual([]);
   });
 
   test("the head is the one of the order, not the oldest", () => {
@@ -268,12 +282,44 @@ describe("the turn of a session", () => {
 });
 
 describe("nobody waits for ever", () => {
-  const END = 1000;
+  const END = 2000;
   const RUNS_FOR = 2;
   const OTHERS = 10;
   const SERVED_BEFORE = 1;
+  /** One turn of the simulation is a minute. */
+  const PATIENCE_TURNS = HEAD_PATIENCE / MINUTE;
 
-  type Arrived = Omit<WaitingJob, "servedAt">;
+  type Arrived = Omit<WaitingJob, "servedAt" | "refusedFor">;
+
+  /**
+   * The last service of each session and the refusals, kept as the store keeps them and changed by the rules of
+   * the program. Each job that arrives is a command line of its own.
+   */
+  function keptTurns(served: Map<string, number>) {
+    const held = new Map<string, HeldRefusal>();
+    const keyOf = (one: Arrived) => `${one.lane} ${one.session}`;
+    const known = (one: Arrived, now: Stamp) => {
+      const asked = { ...one, task: `job ${one.id}` };
+      return {
+        ...asked,
+        servedAt: served.get(keyOf(one)) ?? null,
+        refusedFor: refusedFor(held.get(refusalId(asked)), now),
+      };
+    };
+    /** One poll: the refusals are recorded, and the last job that may start does. */
+    const poll = (waiting: Arrived[], running: Job[], machine: Machine, at: number) => {
+      const now = { wall: at, awake: at };
+      const seen = waiting.map((one) => known(one, now));
+      const { starting, heads } = serve(seen, running, machine);
+      const next = starting.at(-1);
+      const { kept, ended } = refusalChanges({ held, waiting: seen, heads, started: next, now });
+      for (const one of ended) held.delete(refusalId(one));
+      for (const one of kept) held.set(refusalId(one), one);
+      if (next && isTurnOfSession(next, seen)) served.set(keyOf(next), at);
+      return next;
+    };
+    return { poll };
+  }
 
   /**
    * How many turns the last of these jobs waits, on a machine that never catches up: others wait
@@ -284,18 +330,16 @@ describe("nobody waits for ever", () => {
     const job = jobOn(capacity);
     let waiting: Arrived[] = [];
     let running: (Job & { ends: number })[] = [];
-    const served = new Map([
-      [`small ${SERVED_BEFORE}`, 0],
-      [`large ${SERVED_BEFORE}`, 0],
-    ]);
-    const known = (one: Arrived) => ({
-      ...one,
-      servedAt: served.get(`${one.lane} ${one.session}`) ?? null,
-    });
+    const turns = keptTurns(
+      new Map([
+        [`small ${SERVED_BEFORE}`, 0],
+        [`large ${SERVED_BEFORE}`, 0],
+      ]),
+    );
     let id = 0;
     const arrive = (turn: number, given: Partial<WaitingJob>) => {
       id += 1;
-      waiting.push(job(id, { session: 1000 + id, queuedAt: turn, ...given }));
+      waiting.push(job(id, { session: 1000 + id, queuedAt: turn * MINUTE, ...given }));
       return id;
     };
     for (let n = 0; n < OTHERS; n++) {
@@ -307,12 +351,9 @@ describe("nobody waits for ever", () => {
       running = running.filter((one) => one.ends > turn);
       // All those that may start do within the turn, the last of them first.
       for (;;) {
-        const next = serve(waiting.map(known), running, { capacity, pressure }).starting.at(-1);
+        const next = turns.poll(waiting, running, { capacity, pressure }, turn * MINUTE);
         if (!next) break;
         if (next.id === last) return turn;
-        if (isTurnOfSession(next, waiting.map(known))) {
-          served.set(`${next.lane} ${next.session}`, turn);
-        }
         running.push({ ...next, ends: turn + RUNS_FOR });
         waiting = waiting.filter((one) => one.id !== next.id);
         arrive(turn, { cost: next.cost });
@@ -320,6 +361,34 @@ describe("nobody waits for ever", () => {
     }
     return END;
   }
+
+  test("a job waits its ten minutes, then at most as long as the longest of what passed it", () => {
+    const LIMIT = 45;
+    const ten: Machine = {
+      capacity: { ...CAPACITY, large: { memory: 10, jobs: 4 } },
+      pressure: "normal",
+    };
+    const job = jobOn(ten.capacity);
+    const turns = keptTurns(new Map());
+    const head = job(2, { cost: 9 });
+    let waiting: Arrived[] = [head];
+    let running: (Job & { ends: number })[] = [{ ...job(1, { cost: 2 }), ends: 1 + LIMIT }];
+    let started = END;
+    for (let turn = 1; turn < END && started === END; turn++) {
+      running = running.filter((one) => one.ends > turn);
+      // A job that fits beside the first arrives at each turn, and runs to its whole limit.
+      waiting.push(job(turn + 2, { cost: 2, queuedAt: turn }));
+      for (;;) {
+        const next = turns.poll(waiting, running, ten, turn * MINUTE);
+        if (!next) break;
+        if (next.id === head.id) started = turn;
+        running.push({ ...next, ends: turn + LIMIT });
+        waiting = waiting.filter((one) => one.id !== next.id);
+      }
+    }
+    expect(started).toBeGreaterThan(PATIENCE_TURNS);
+    expect(started).toBeLessThanOrEqual(1 + PATIENCE_TURNS + LIMIT);
+  });
 
   const small = { cost: 0.5 };
   const large = { cost: 4 };
@@ -341,9 +410,10 @@ describe("nobody waits for ever", () => {
       ["a large job of a session served before", [{ ...large, ...before }]],
       ["the third large job of a session", Array(3).fill({ ...large, ...before })],
     ])("%s starts", (_, jobs) => {
-      // At worst one job at a time, and for each job of the session one round of all the others.
+      // At worst one job at a time, each passed for its whole patience, and for each job of the session one
+      // round of all the others.
       expect(turnsOf(jobs, situation, situation.pressure)).toBeLessThan(
-        (jobs.length + 1) * 2 * (OTHERS + 1) * RUNS_FOR,
+        (jobs.length + 1) * 2 * (OTHERS + 1) * (PATIENCE_TURNS + RUNS_FOR),
       );
     });
   });

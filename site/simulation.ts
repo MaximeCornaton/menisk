@@ -61,18 +61,22 @@ export function simulate(hardware: Hardware, work = AGENTS, pause = 9): Simulati
   function step(): void {
     for (const agent of agents) {
       agent.since++;
-      if (agent.state === "waiting") agent.waited++;
-      else if (agent.state === "running" && agent.since > LASTS[agent.job.command]) {
+      if (agent.state === "waiting") {
+        agent.waited++;
+        if (agent.job.refusedFor !== null) agent.job.refusedFor += MS_PER_SECOND;
+      } else if (agent.state === "running" && agent.since > LASTS[agent.job.command]) {
         Object.assign(agent, { state: "thinking", since: 0 });
       } else if (agent.state === "thinking" && agent.since >= pause) {
         const job = ask(agent.job.session, next(agent));
         Object.assign(agent, { state: "waiting", since: 0, waited: 0, job });
       }
     }
-    const { starting: started } = serve(jobsThat("waiting"), jobsThat("running"), {
+    const { starting: started, heads } = serve(jobsThat("waiting"), jobsThat("running"), {
       capacity,
       pressure: "normal",
     });
+    // The demo keeps what the program writes in its queue: since when a head is refused.
+    for (const head of heads) head.refusedFor ??= 0;
     for (const agent of agents) {
       if (started.includes(agent.job)) Object.assign(agent, { state: "running", since: 0 });
     }
