@@ -472,11 +472,11 @@ The arrival is made by one factory, `enterQueue` in `src/app/wait-for-turn.ts`: 
 instant of entry, so what a job waited is its time in the queue and never its first read.
 
 The key does not hold what git ignores (installed dependencies, generated files, `.env`) or is told not to look at
-(`assume-unchanged`, `skip-worktree`, a clean filter), nor the other branches and tags (a check that compares with
-its base branch), the variables of the caller, the versions of the tools, the time, or anything outside of the repository. This is why a pass lives one day only, why it stays in its worktree
-(two of them at one commit may have other packages installed; a worktree is known by its path, so one removed and made
-again at the same path keeps the passes of the old one), and why the line that answers with a pass says what was
-not compared (`NOT_COMPARED` in `src/domain/pass.ts`).
+(`assume-unchanged`, `skip-worktree`, a clean filter), nor the other branches and tags (a check that compares with its
+base branch), the variables of the caller, the versions of the tools, the time, or anything outside of the repository.
+This is why a pass lives one day only, why it stays in its worktree (two of them at one commit may have other packages
+installed; a worktree is known by its path, so one removed and made again at the same path keeps the passes of the old
+one), and why the line that answers with a pass says what was not compared (`NOT_COMPARED` in `src/domain/pass.ts`).
 
 ### A job container
 
