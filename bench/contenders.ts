@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync } from "node:fs";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
@@ -88,6 +89,7 @@ export function menisk(name: string, program: string, knowledge: Knowledge): Con
   /** The data folder of the learning, made once and copied for each run. */
   let taught: string | undefined;
   const newHome = () => mkdtempSync(join(tmpdir(), "bench-home-"));
+  const envOf = (home: string) => jobEnv({ HOME: home, MENISK_NO_UPDATE_CHECK: "1" });
   const starter =
     (home: string): Starter =>
     (job, stop) => {
@@ -97,7 +99,7 @@ export function menisk(name: string, program: string, knowledge: Knowledge): Con
         {
           command: [program, "run", ...announced, "--", ...job.command],
           folder: job.folder,
-          env: jobEnv({ HOME: home, MENISK_NO_UPDATE_CHECK: "1" }),
+          env: envOf(home),
         },
         stop,
       );
@@ -109,6 +111,13 @@ export function menisk(name: string, program: string, knowledge: Knowledge): Con
     const commands = new Map(jobs.map((job) => [JSON.stringify(job.command), job]));
     for (const job of commands.values()) {
       for (let n = 0; n < RUNS_TO_LEARN; n++) await run(job, new AbortController().signal);
+      // What it will book, in the log: the proof that it learned.
+      const known = execFileSync(program, ["explain", "--", ...job.command], {
+        cwd: job.folder,
+        env: envOf(home),
+        encoding: "utf8",
+      });
+      console.log(known.trim());
     }
     return home;
   };

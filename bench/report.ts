@@ -26,7 +26,7 @@ const HEAD = [
   "contender",
   "runs",
   "all done, s",
-  "vs Menisk",
+  "total / Menisk",
   "small: median s",
   "small: worst s",
   "peak GiB",

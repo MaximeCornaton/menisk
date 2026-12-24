@@ -1,7 +1,7 @@
 import { seeded, shuffled } from "./random.ts";
 
 /** Million rounds of the job's loop that one core does in one second, on the runner the benchmark was set on. */
-const ROUNDS_PER_CPU_SECOND = 300;
+const ROUNDS_PER_CPU_SECOND = 700;
 const MIB_PER_GIB = 1024;
 
 interface Kind {
