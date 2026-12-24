@@ -12,6 +12,7 @@ import {
 import { join } from "node:path";
 import { SH } from "../children.ts";
 import { unwritable } from "../denied.ts";
+import { POSIX_MODES } from "../platform.ts";
 import { MAIN, MENISK, TestMachine } from "./machine.ts";
 
 setDefaultTimeout(60_000);
@@ -135,7 +136,7 @@ test("a queue folder that is a link to a disk that is not there: the command run
   rmSync(folder, { recursive: true });
   symlinkSync(join(machine.home, "unplugged", "menisk"), folder);
   const { output, errors, code } = await machine.result(
-    machine.menisk("run", "--", "/bin/sh", "-c", "echo ran; exit 3"),
+    machine.menisk("run", "--", SH, "-c", "echo ran; exit 3"),
   );
   expect([output, code]).toEqual(["ran\n", 3]);
   expect(errors).toMatch(
@@ -161,7 +162,7 @@ describe.each(Object.entries(NO_FOLDER))("the queue folder is %s", (_, spoil) =>
 
   test("the command runs beside the queue, with one line, and its own code", async () => {
     const { output, errors, code } = await machine.result(
-      machine.menisk("run", "--", "/bin/sh", "-c", "echo ran; exit 3"),
+      machine.menisk("run", "--", SH, "-c", "echo ran; exit 3"),
     );
     expect([output, code]).toEqual(["ran\n", 3]);
     expect(errors).toMatch(
@@ -178,17 +179,23 @@ describe.each(Object.entries(NO_FOLDER))("the queue folder is %s", (_, spoil) =>
   );
 });
 
-test("a queue folder that nobody may look into: its rules are said to be unreadable, in one line", async () => {
-  if (process.getuid?.() === 0) return;
-  chmodSync(folder, 0o000);
-  const { errors, code } = await machine.result(machine.menisk("run", "--", "/bin/echo", "ran"));
-  expect(errors).toBe(`menisk: ${join(folder, "rules.json")} cannot be read (EACCES)\n`);
-  expect(code).not.toBe(0);
-  for (const command of ["status", "history"]) {
-    const read = await machine.result(machine.menisk(command));
-    expect(read.errors).toMatch(/^menisk: the queue cannot be used \(EACCES\)\n$/);
-  }
-});
+test.skipIf(!POSIX_MODES)(
+  "a queue folder that nobody may look into: its rules are said to be unreadable, in one line",
+  async () => {
+    if (process.getuid?.() === 0) return;
+    chmodSync(folder, 0o000);
+    undo = () => chmodSync(folder, 0o700);
+    const { errors, code } = await machine.result(
+      machine.menisk("run", "--", SH, "-c", "echo ran"),
+    );
+    expect(errors).toBe(`menisk: ${join(folder, "rules.json")} cannot be read (EACCES)\n`);
+    expect(code).not.toBe(0);
+    for (const command of ["status", "history"]) {
+      const read = await machine.result(machine.menisk(command));
+      expect(read.errors).toMatch(/^menisk: the queue cannot be used \(EACCES\)\n$/);
+    }
+  },
+);
 
 test("a statement left alive beside the door does not take the place of how a command ended", async () => {
   const preload = join(machine.home, "alive.ts");
@@ -198,17 +205,7 @@ test("a statement left alive beside the door does not take the place of how a co
     `import { leaveStatementsAlive } from ${helper};\nleaveStatementsAlive();\n`,
   );
   const ended = await machine.result(
-    machine.start([
-      process.execPath,
-      "--preload",
-      preload,
-      MAIN,
-      "run",
-      "--",
-      "/bin/sh",
-      "-c",
-      "exit 3",
-    ]),
+    machine.start([process.execPath, "--preload", preload, MAIN, "run", "--", SH, "-c", "exit 3"]),
   );
   expect(ended).toEqual({ output: "", errors: "", code: 3 });
 });

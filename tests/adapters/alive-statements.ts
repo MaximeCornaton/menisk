@@ -2,7 +2,8 @@ import { Database, type Statement } from "bun:sqlite";
 
 /**
  * Makes every database that is queried keep one statement that nothing finalizes, as one made beside the door to the
- * statements would be. `held` counts them, `restore` puts Bun's `query` back.
+ * statements would be. `held` counts them, `restore` puts Bun's `query` back and finalizes them: Windows removes no
+ * file that one of them holds.
  */
 export function leaveStatementsAlive() {
   const { query } = Database.prototype;
@@ -16,5 +17,9 @@ export function leaveStatementsAlive() {
     }
     return query.call(this, sql);
   });
-  return { held: () => alive.size, restore: () => replace(query) };
+  const restore = () => {
+    replace(query);
+    for (const statement of alive.values()) statement.finalize();
+  };
+  return { held: () => alive.size, restore };
 }

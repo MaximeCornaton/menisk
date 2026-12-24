@@ -6,6 +6,7 @@ import { Busy, NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 import { UsageStore } from "../../src/adapters/usage-store.ts";
 import { blocking } from "../../src/app/while-busy.ts";
 import { ACT_WAITS, type ActTable } from "../../src/domain/acts.ts";
+import { HELD_FILES_MOVE } from "../platform.ts";
 import { inUsageAct, simulatedProcess, testActs } from "../support.ts";
 import { holdLock } from "./holder.ts";
 
@@ -50,14 +51,17 @@ test("a usage act excludes the act of another process: it is told busy, in the w
   expect(inUsageAct(store, () => store.nextRead("a.jsonl"))).toBe(0);
 });
 
-test("an index that was deleted under its command is told gone, in the words of the index", () => {
-  inUsageAct(store, () => store.nextRead("a.jsonl"));
-  rmSync(file);
-  expect(() => inUsageAct(store, () => store.nextRead("a.jsonl"))).toThrow(
-    new NoAnswer("the index of token usage was deleted"),
-  );
-  expect(inUsageAct(store, () => store.nextRead("a.jsonl"))).toBe(0);
-});
+test.skipIf(!HELD_FILES_MOVE)(
+  "an index that was deleted under its command is told gone, in the words of the index",
+  () => {
+    inUsageAct(store, () => store.nextRead("a.jsonl"));
+    rmSync(file);
+    expect(() => inUsageAct(store, () => store.nextRead("a.jsonl"))).toThrow(
+      new NoAnswer("the index of token usage was deleted"),
+    );
+    expect(inUsageAct(store, () => store.nextRead("a.jsonl"))).toBe(0);
+  },
+);
 
 test("an index that cannot be used is told as the index, never as the queue", () => {
   writeFileSync(file, "this is not a database, and is long enough to be read as a header");

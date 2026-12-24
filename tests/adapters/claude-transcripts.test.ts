@@ -103,6 +103,6 @@ describe("the transcripts found under a folder", () => {
   test("a link that goes round is refused by its own path", () => {
     const round = (root: string) => symlinkSync(join(root, "round"), join(root, "round"));
     expect(() => foundWith(round)).toThrow(NoAnswer);
-    expect(() => foundWith(round)).toThrow(/\/round cannot be read \(ELOOP\)$/);
+    expect(() => foundWith(round)).toThrow(/[\\/]round cannot be read \(ELOOP\)$/);
   });
 });

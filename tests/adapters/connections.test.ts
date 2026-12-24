@@ -673,10 +673,14 @@ describe("every sentence about a database is said from its noun", () => {
       new Unsupported(`${LEDGER} cannot be used (SQLITE_NOTADB)`),
     );
     if (process.getuid?.() === 0) return;
-    unwritable(file, "file");
-    expect(() => ledger({ mode: "read", create: false }).hasFile()).toThrow(
-      new Unsupported(`${LEDGER} cannot be used (EACCES)`),
-    );
+    const restore = unwritable(file, "file");
+    try {
+      expect(() => ledger({ mode: "read", create: false }).hasFile()).toThrow(
+        new Unsupported(`${LEDGER} cannot be used (EACCES)`),
+      );
+    } finally {
+      restore();
+    }
   });
 
   test("moved while it was opened, and keeps changing", () => {

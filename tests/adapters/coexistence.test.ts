@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +7,9 @@ import { type NewJob, openReading, QueueStore } from "../../src/adapters/queue-s
 import { taskOf } from "../../src/domain/task.ts";
 import { inAct, inReadAct, ORIGIN, readingAt, simulatedProcess, spanOf } from "../support.ts";
 import { OldMenisk } from "./queue-store-v1.ts";
+
+// Each job of the old one is several transactions, and a disk may be slow to sync them.
+setDefaultTimeout(60_000);
 
 // The installed menisk is replaced one process at a time: dozens of the old one and the new one
 // use the same ~/.menisk/queue.db, in both directions, for as long as the old ones live.
