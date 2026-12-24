@@ -161,7 +161,7 @@ export const usage: Doc = {
         {
           kind: "callout",
           tone: "warning",
-          text: "`Bash(npm test *)` does not match `menisk run -- npm test`. This holds for a rule that refuses or asks too: with it in `deny`, `npm test` is stopped and `menisk run -- npm test` is not.",
+          text: "`Bash(npm test *)` does not match `menisk run -- npm test`. This holds for a rule that refuses or asks too: with `Bash(npm install *)` in `deny`, `npm install` is stopped and `menisk run -- npm install` is not.",
         },
         {
           kind: "text",
@@ -169,7 +169,11 @@ export const usage: Doc = {
         },
         {
           kind: "text",
-          text: "Claude Code does not strip `menisk` as it does `timeout` ([wrappers](https://code.claude.com/docs/en/permissions#process-wrappers)). Keep your rule and add one for the queued form, narrow to allow, wide to refuse or ask:",
+          text: "Such rules compare text. A command can always be written in a way they do not see (an option before `--`, a wrapper, `sh -c '...'`, for Codex a redirection), so none is a security boundary ([an example](https://code.claude.com/docs/en/permissions#bash-rule-limits)). Of the rules below, only those of Claude Code were tried.",
+        },
+        {
+          kind: "text",
+          text: "Claude Code does not strip `menisk` as it does `timeout` ([wrappers](https://code.claude.com/docs/en/permissions#process-wrappers)). Keep your rule and add one for the queued form, narrow to allow, wide to refuse or ask. Deny wins over ask, and ask over allow:",
         },
         {
           kind: "terminal",
@@ -178,13 +182,9 @@ export const usage: Doc = {
           lines: [
             '"permissions": {',
             '  "allow": ["Bash(menisk run -- npm test *)"],',
-            '  "deny": ["Bash(menisk run * npm test*)"]',
+            '  "deny": ["Bash(menisk run * npm install*)"]',
             "}",
           ],
-        },
-        {
-          kind: "text",
-          text: "The wide one, in `deny` or `ask`, also matches `menisk run --timeout 40 -- npm test` and `menisk run -- timeout 600 npm test`, and a little more, such as `npm testing`. Neither form is a security boundary ([what a rule does not match](https://code.claude.com/docs/en/permissions#bash-rule-limits)).",
         },
         {
           kind: "callout",
@@ -193,27 +193,39 @@ export const usage: Doc = {
         },
         {
           kind: "text",
-          text: "Codex matches the first words exactly ([rules](https://developers.openai.com/codex/rules)), for example:",
+          text: "Codex matches the first words exactly ([rules](https://developers.openai.com/codex/rules)):",
         },
         {
           kind: "terminal",
           name: "rules",
           place: "~/.codex/rules/default.rules",
           lines: [
-            'prefix_rule(pattern = ["menisk", "run", "--", "npm", "test"], decision = "forbidden")',
+            'prefix_rule(pattern = ["menisk", "run", "--", "npm", "install"], decision = "forbidden")',
           ],
         },
         {
           kind: "text",
-          text: "`decision` is `allow`, `prompt` or `forbidden`. This rule misses a command with an option before `--` or a wrapper after it. A pattern of only `menisk`, `run`, `--` with `allow`, which is the default, runs every command outside the sandbox.",
+          text: "`decision` is `allow`, `prompt` or `forbidden`. A pattern of only `menisk`, `run`, `--` with `allow`, which is the default, runs every command outside the sandbox.",
         },
         {
           kind: "text",
-          text: "Gemini CLI: `commandPrefix` matches the start of the command too ([policy engine](https://geminicli.com/docs/reference/policy-engine/)). Write `menisk run -- npm test`, which misses the same two forms.",
+          text: "Gemini CLI takes a regular expression ([policy engine](https://geminicli.com/docs/reference/policy-engine/)):",
+        },
+        {
+          kind: "terminal",
+          name: "toml",
+          place: "~/.gemini/policies/menisk.toml",
+          lines: [
+            "[[rule]]",
+            'toolName = "run_shell_command"',
+            'commandRegex = "menisk run .*npm install"',
+            'decision = "deny"',
+            "priority = 100",
+          ],
         },
         {
           kind: "text",
-          text: "GitHub Copilot CLI: its documentation does not say how a rule reads a command behind another one. Check yours.",
+          text: "GitHub Copilot CLI: its `:*` rules match the start of a command ([command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)), so a rule on `npm test` most likely does not match behind the queue. Check yours.",
         },
       ],
     },
@@ -232,7 +244,7 @@ export const usage: Doc = {
             },
             {
               command: "menisk status",
-              text: "What runs and what waits, in the order of the queue. Small and large jobs have their own lane. Behind a job that does not fit, those that fit start for up to ten minutes, then the lane waits for it. Cancelled and queued again within ten minutes, it keeps what was spent of them. It may still never start if it is cancelled more often than its lane takes to empty, or if its command line changes each time. A command stays in what is reserved until its place is freed, while it is being stopped too. A command that runs beside the queue is not in `status`.",
+              text: "What runs and what waits, in the order of the queue. Small and large jobs have their own lane. Behind a job that does not fit, those that fit start for up to ten minutes, then the lane waits for it. Cancelled and queued again within ten minutes, it keeps what was spent of them. It may still never start if it is cancelled more often than its lane takes to empty, or if its command line changes each time. A command stays in what is reserved until its place is freed, while it is being stopped too. A command that runs beside the queue is not counted as running, nor in what is reserved.",
               lines: [
                 "Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used",
                 "  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND",

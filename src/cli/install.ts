@@ -90,6 +90,7 @@ function factOf({ agent, file, done }: Result): Fact {
       detail: [
         why,
         ["To use the hook, add this to ", ...where, " by hand: ", v.name(hookByHand(agent.shape))],
+        [agent.permissionRules],
       ],
     };
   }

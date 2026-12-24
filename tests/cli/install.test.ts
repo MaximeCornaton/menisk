@@ -111,6 +111,10 @@ describe("menisk install", () => {
     expect(lines[2]).toStartWith("  Left as it is, because it ");
     expect(lines[3]).toStartWith("  To use the hook, add this to it by hand: ");
     expect(lines[3]).toContain(JSON.stringify(COMMAND));
+    // Added by hand, the hook changes what the person's rules match all the same.
+    expect(lines[4]).toContain(
+      "Your Bash permission rules do not match a command behind menisk run",
+    );
     expect(readdirSync(dirname(settings))).toEqual(["settings.json"]);
     expect(readFileSync(settings, "utf8")).toBe(text ?? "{}");
   });

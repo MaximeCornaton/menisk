@@ -174,7 +174,7 @@ export const usage: Doc = {
         {
           kind: "callout",
           tone: "warning",
-          text: "`Bash(npm test *)` ne correspond pas à `menisk run -- npm test`. Cela vaut aussi pour une règle qui refuse ou qui demande : placée dans `deny`, elle arrête `npm test` et pas `menisk run -- npm test`.",
+          text: "`Bash(npm test *)` ne correspond pas à `menisk run -- npm test`. Cela vaut aussi pour une règle qui refuse ou qui demande : avec `Bash(npm install *)` dans `deny`, `npm install` est arrêtée et `menisk run -- npm install` ne l’est pas.",
         },
         {
           kind: "text",
@@ -182,7 +182,11 @@ export const usage: Doc = {
         },
         {
           kind: "text",
-          text: "Claude Code ne retire pas `menisk` comme il retire `timeout` ([les enveloppes](https://code.claude.com/docs/en/permissions#process-wrappers)). Gardez votre règle et ajoutez-en une pour la forme en file, étroite pour autoriser, large pour refuser ou demander :",
+          text: "Ces règles comparent du texte. Une commande peut toujours s’écrire d’une façon qu’elles ne voient pas (une option avant `--`, une enveloppe, `sh -c '...'`, pour Codex une redirection) : aucune n’est donc une barrière de sécurité ([un exemple](https://code.claude.com/docs/en/permissions#bash-rule-limits)). Des règles ci-dessous, seules celles de Claude Code ont été essayées.",
+        },
+        {
+          kind: "text",
+          text: "Claude Code ne retire pas `menisk` comme il retire `timeout` ([les enveloppes](https://code.claude.com/docs/en/permissions#process-wrappers)). Gardez votre règle et ajoutez-en une pour la forme en file, étroite pour autoriser, large pour refuser ou demander. Le refus l’emporte sur la demande, et la demande sur l’autorisation :",
         },
         {
           kind: "terminal",
@@ -191,13 +195,9 @@ export const usage: Doc = {
           lines: [
             '"permissions": {',
             '  "allow": ["Bash(menisk run -- npm test *)"],',
-            '  "deny": ["Bash(menisk run * npm test*)"]',
+            '  "deny": ["Bash(menisk run * npm install*)"]',
             "}",
           ],
-        },
-        {
-          kind: "text",
-          text: "La large, dans `deny` ou `ask`, couvre aussi `menisk run --timeout 40 -- npm test` et `menisk run -- timeout 600 npm test`, et un peu plus, comme `npm testing`. Aucune des deux n’est une barrière de sécurité ([ce qu’une règle ne couvre pas](https://code.claude.com/docs/en/permissions#bash-rule-limits)).",
         },
         {
           kind: "callout",
@@ -206,27 +206,39 @@ export const usage: Doc = {
         },
         {
           kind: "text",
-          text: "Codex compare exactement les premiers mots ([les règles](https://developers.openai.com/codex/rules)), par exemple :",
+          text: "Codex compare exactement les premiers mots ([les règles](https://developers.openai.com/codex/rules)) :",
         },
         {
           kind: "terminal",
           name: "rules",
           place: "~/.codex/rules/default.rules",
           lines: [
-            'prefix_rule(pattern = ["menisk", "run", "--", "npm", "test"], decision = "forbidden")',
+            'prefix_rule(pattern = ["menisk", "run", "--", "npm", "install"], decision = "forbidden")',
           ],
         },
         {
           kind: "text",
-          text: "`decision` vaut `allow`, `prompt` ou `forbidden`. Cette règle manque une commande avec une option avant `--` ou une enveloppe après. Un motif fait seulement de `menisk`, `run`, `--` avec `allow`, la valeur par défaut, lance toute commande hors du bac à sable.",
+          text: "`decision` vaut `allow`, `prompt` ou `forbidden`. Un motif fait seulement de `menisk`, `run`, `--` avec `allow`, la valeur par défaut, lance toute commande hors du bac à sable.",
         },
         {
           kind: "text",
-          text: "Gemini CLI : `commandPrefix` porte lui aussi sur le début de la commande ([le moteur de règles](https://geminicli.com/docs/reference/policy-engine/)). Écrivez `menisk run -- npm test`, qui manque les deux mêmes formes.",
+          text: "Gemini CLI accepte une expression régulière ([le moteur de règles](https://geminicli.com/docs/reference/policy-engine/)) :",
+        },
+        {
+          kind: "terminal",
+          name: "toml",
+          place: "~/.gemini/policies/menisk.toml",
+          lines: [
+            "[[rule]]",
+            'toolName = "run_shell_command"',
+            'commandRegex = "menisk run .*npm install"',
+            'decision = "deny"',
+            "priority = 100",
+          ],
         },
         {
           kind: "text",
-          text: "GitHub Copilot CLI : sa documentation ne dit pas comment une règle lit une commande derrière une autre. Vérifiez les vôtres.",
+          text: "GitHub Copilot CLI : ses règles en `:*` portent sur le début d’une commande ([la référence des commandes](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)), donc une règle sur `npm test` ne correspond très probablement pas derrière la file. Vérifiez les vôtres.",
         },
       ],
     },
@@ -245,7 +257,7 @@ export const usage: Doc = {
             },
             {
               command: "menisk status",
-              text: "Ce qui tourne et ce qui attend, dans l’ordre de la file. Les petites et les grosses commandes ont chacune leur voie. Derrière une commande qui ne tient pas, celles qui tiennent démarrent pendant dix minutes au plus, puis la voie l’attend. Annulée puis remise dans la file en moins de dix minutes, elle garde ce qui en est déjà passé. Elle peut encore ne jamais démarrer si elle est annulée plus souvent que sa voie ne met à se vider, ou si sa ligne de commande change à chaque fois. Une commande reste dans ce qui est réservé tant que sa place n’est pas libérée, y compris pendant qu’on l’arrête. Une commande qui tourne à côté de la file n’est pas dans `status`.",
+              text: "Ce qui tourne et ce qui attend, dans l’ordre de la file. Les petites et les grosses commandes ont chacune leur voie. Derrière une commande qui ne tient pas, celles qui tiennent démarrent pendant dix minutes au plus, puis la voie l’attend. Annulée puis remise dans la file en moins de dix minutes, elle garde ce qui en est déjà passé. Elle peut encore ne jamais démarrer si elle est annulée plus souvent que sa voie ne met à se vider, ou si sa ligne de commande change à chaque fois. Une commande reste dans ce qui est réservé tant que sa place n’est pas libérée, y compris pendant qu’on l’arrête. Une commande qui tourne à côté de la file n’est pas comptée parmi celles qui tournent, ni dans ce qui est réservé.",
               lines: [
                 "Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used",
                 "  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND",
@@ -327,7 +339,7 @@ export const usage: Doc = {
         {
           kind: "facts",
           title: "Options de `menisk run`",
-          text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier, et une commande qu’aucune règle ne décrit apprend aussi du même programme sur d’autres fichiers, et une commande derrière une enveloppe (`timeout 60 npx tsc`) part de la mesure de la commande qui est derrière : rien à régler. Quand il le faut :",
+          text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier (une règle l’estime tant qu’il n’y en a pas eu assez qui ont réussi), et une commande qu’aucune règle ne décrit apprend aussi du même programme sur d’autres fichiers, et une commande derrière une enveloppe (`timeout 60 npx tsc`) part de la mesure de la commande qui est derrière : rien à régler. Quand il le faut :",
           items: [
             { term: "`--cost GB`", text: "Fixe la mémoire dont cette commande a besoin, en Go." },
             {

@@ -90,7 +90,7 @@ const DOCUMENTED: Documented[] = [
   },
   {
     name: "GitHub Copilot CLI",
-    rules: "Check your permission rules: GitHub Copilot CLI",
+    rules: "Check your permission rules: those of GitHub Copilot CLI",
     folder: ".copilot",
     file: join("hooks", "menisk.json"),
     shell: (cwd, command) => ({

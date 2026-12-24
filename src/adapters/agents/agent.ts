@@ -58,8 +58,8 @@ const PERMISSION_RULES = `${SOURCE}/blob/${BRANCH}/docs/usage.md#permission-rule
 export const rulesLeftBehind = (rules: string) =>
   `Your ${rules} do not match a command behind menisk run, those that refuse or ask included: add one for each (${PERMISSION_RULES}).`;
 
-/** For an agent whose documentation does not say how its permission rules read such a command. */
+/** For an agent whose documentation only suggests how its permission rules read such a command. */
 export const rulesToCheck = (agent: string) =>
-  `Check your permission rules: ${agent}'s documentation does not say how they read a command behind menisk run (${PERMISSION_RULES}).`;
+  `Check your permission rules: those of ${agent} most likely do not match a command behind menisk run (${PERMISSION_RULES}).`;
 
 export const hooksFile = (agent: Agent) => join(agent.folder(), agent.file);

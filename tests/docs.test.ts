@@ -10,6 +10,7 @@ import { FIELDS } from "../src/adapters/rules-file.ts";
 import { splitCommand } from "../src/cli/arguments.ts";
 import { HELP_GROUPS, help } from "../src/cli/help.ts";
 import { EXIT_CODES } from "../src/domain/exit-codes.ts";
+import { parseJson } from "../src/domain/json.ts";
 import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
 import { MINUTE } from "../src/domain/rule.ts";
 import { CLEAR_FORMS } from "./secret-forms.ts";
@@ -61,35 +62,49 @@ function clearPassages(): [page: string, forms: string[]][] {
 }
 
 /** What Menisk accepts for one command: plain, an option before `--`, a wrapper or an argument after it. */
-const QUEUED = [
-  "menisk run -- npm test",
-  "menisk run --timeout 40 -- npm test",
-  "menisk run -- timeout 600 npm test",
-  "menisk run -- npm test --watch",
+const queued = (command: string) => [
+  `menisk run -- ${command}`,
+  `menisk run --timeout 40 -- ${command}`,
+  `menisk run -- timeout 600 ${command}`,
+  `menisk run -- ${command} --watch`,
 ];
-const OTHER_QUEUED = "menisk run -- rm -rf build";
+/** The command the guide allows, the one it refuses, and one it says nothing of. */
+const [ALLOWED, REFUSED, OTHER] = ["npm test", "npm install", "rm -rf build"];
+const LINES = [...queued(ALLOWED), ...queued(REFUSED), `menisk run -- ${OTHER}`];
+/** The queued forms of the allowed command that a narrow rule reads: those with nothing before the command. */
+const NARROW = [`menisk run -- ${ALLOWED}`, `menisk run -- ${ALLOWED} --watch`];
+const PLAIN = LINES.filter((line) => line.startsWith("menisk run -- "));
 
 /**
- * Every Claude Code rule the guide writes, with the queued commands it matches: what a person must add,
- * what must never be allowed, and their own rule, which no longer matches any.
+ * Every rule the guide writes, with the queued commands it matches: what a person must add, what must
+ * never be allowed, and their own rules, which no longer match any.
  */
 const GUIDE_RULES: Record<string, string[]> = {
   "Bash(npm test *)": [],
-  "Bash(menisk run -- npm test *)": ["menisk run -- npm test", "menisk run -- npm test --watch"],
-  "Bash(menisk run * npm test*)": QUEUED,
-  "Bash(menisk run *)": [...QUEUED, OTHER_QUEUED],
-  "Bash(menisk run -- *)": QUEUED.filter((line) => line.startsWith("menisk run -- ")).concat(
-    OTHER_QUEUED,
-  ),
+  "Bash(npm install *)": [],
+  "Bash(menisk run -- npm test *)": NARROW,
+  "Bash(menisk run * npm install*)": queued(REFUSED),
+  "Bash(menisk run *)": LINES,
+  "Bash(menisk run -- *)": PLAIN,
+  'commandRegex = "menisk run .*npm install"': queued(REFUSED),
 };
+/** Codex reads words, not text: its example is held as written. */
 const CODEX_RULE =
-  'prefix_rule(pattern = ["menisk", "run", "--", "npm", "test"], decision = "forbidden")';
+  'prefix_rule(pattern = ["menisk", "run", "--", "npm", "install"], decision = "forbidden")';
+/** The lists of the block a person pastes in their Claude Code settings. */
+const PASTED = {
+  allow: ["Bash(menisk run -- npm test *)"],
+  deny: ["Bash(menisk run * npm install*)"],
+};
 
 /**
- * A Bash rule as https://code.claude.com/docs/en/permissions#wildcard-patterns says it matches: `*` is any
- * text, and a rule whose only `*` ends it after a space matches the command without arguments too.
+ * A rule as its agent's page says it matches. Claude Code (code.claude.com/docs/en/permissions): `*` is any
+ * text, and a rule whose only `*` ends it after a space matches the command without arguments too. Gemini CLI
+ * (geminicli.com/docs/reference/policy-engine): the expression is read from the start of the command.
  */
 function ruleMatches(rule: string, line: string): boolean {
+  const [, regex] = rule.match(/^commandRegex = "(.*)"$/) ?? [];
+  if (regex !== undefined) return new RegExp(`^(?:${regex})`).test(line);
   const pattern = rule.slice("Bash(".length, -1);
   const bare = pattern.endsWith(" *") && pattern.split("*").length === 2;
   const source = (bare ? pattern.slice(0, -2) : pattern)
@@ -99,37 +114,79 @@ function ruleMatches(rule: string, line: string): boolean {
   return new RegExp(`^${source}${bare ? "( .*)?" : ""}$`).test(line);
 }
 
-/** The permission section of each guide, with what each must say in its language. */
-function permissionSections(): [page: string, text: string, says: string[]][] {
-  const says: Record<Language, string[]> = {
-    en: ["refuses or asks too", "security boundary", "Never allow"],
-    fr: ["refuse ou qui demande", "barrière de sécurité", "N’autorisez jamais"],
-  };
+/** What each permission section must say in its language: without one of these, the advice misleads. */
+const PERMISSION_WORDS: Record<Language, string[]> = {
+  en: [
+    "does not match `menisk run -- npm test`",
+    "refuses or asks too",
+    "can always be written in a way they do not see",
+    "security boundary",
+    "Deny wins over ask",
+    "Never allow",
+  ],
+  fr: [
+    "ne correspond pas à `menisk run -- npm test`",
+    "refuse ou qui demande",
+    "peut toujours s’écrire d’une façon qu’elles ne voient pas",
+    "barrière de sécurité",
+    "Le refus l’emporte sur la demande",
+    "N’autorisez jamais",
+  ],
+};
+
+/** The permission section of each guide: its words, its block of Claude Code settings, its language. */
+function permissionSections(): [page: string, text: string, block: string, language: Language][] {
   const [, guide = ""] = read("docs/usage.md").split("## Permission rules\n");
+  const section = guide.split("\n## ")[0] ?? "";
+  const [pasted = ""] = section.match(/^ {4}"permissions": \{\n[\s\S]*?^ {4}\}$/m) ?? [];
   return [
-    ["docs/usage.md", guide.split("\n## ")[0] ?? "", says.en],
-    ...LANGUAGE_CODES.map((language): [string, string, string[]] => {
-      const section = docIn(language, "usage").sections.find(({ id }) => id === "permissions");
-      return [`the usage page in ${language}`, strings(section).join("\n"), says[language]];
+    ["docs/usage.md", section, pasted, "en"],
+    ...LANGUAGE_CODES.map((language): [string, string, string, Language] => {
+      const page = docIn(language, "usage").sections.find(({ id }) => id === "permissions");
+      const block = page?.blocks.find((one) => one.kind === "terminal" && one.name === "json");
+      const lines = block?.kind === "terminal" ? block.lines : [];
+      return [
+        `the usage page in ${language}`,
+        strings(page).join("\n"),
+        lines.join("\n"),
+        language,
+      ];
     }),
   ];
 }
 
 describe("docs", () => {
-  test.each(permissionSections())("%s writes the permission rules that hold", (_, text, says) => {
-    const written = [...text.matchAll(/(?:Bash|prefix_rule)\([^)]*\)/g)].map(([rule]) => rule);
-    expect([...new Set(written)].sort()).toEqual([...Object.keys(GUIDE_RULES), CODEX_RULE].sort());
-    for (const words of says) expect(text).toContain(words);
-    for (const [rule, matched] of Object.entries(GUIDE_RULES)) {
-      const lines = [...QUEUED, OTHER_QUEUED];
-      expect([rule, lines.filter((line) => ruleMatches(rule, line))]).toEqual([
-        rule,
-        lines.filter((line) => matched.includes(line)),
-      ]);
-    }
-    for (const line of [...QUEUED, OTHER_QUEUED])
-      expect(() => splitCommand(line.split(" ").slice(2))).not.toThrow();
-  });
+  test.each(permissionSections())(
+    "%s writes the permission rules that hold",
+    (_, text, __, language) => {
+      const written = [...text.matchAll(/(?:Bash|prefix_rule)\([^)]*\)|commandRegex = "[^"]*"/g)];
+      expect([...new Set(written.map(([rule]) => rule))].sort()).toEqual(
+        [...Object.keys(GUIDE_RULES), CODEX_RULE].sort(),
+      );
+      for (const words of PERMISSION_WORDS[language]) expect(text).toContain(words);
+      for (const [rule, matched] of Object.entries(GUIDE_RULES))
+        expect([rule, LINES.filter((line) => ruleMatches(rule, line))]).toEqual([
+          rule,
+          LINES.filter((line) => matched.includes(line)),
+        ]);
+      for (const line of LINES) expect(() => splitCommand(line.split(" ").slice(2))).not.toThrow();
+    },
+  );
+
+  test.each(permissionSections())(
+    "%s gives a block that allows one command and refuses another",
+    (_, __, block) => {
+      const pasted = parseJson(`{${block}}`);
+      expect(pasted).toEqual({ permissions: PASTED });
+      const matched = (rules: string[]) =>
+        LINES.filter((line) => rules.some((rule) => ruleMatches(rule, line)));
+      const [allowed, denied] = [matched(PASTED.allow), matched(PASTED.deny)];
+      expect(allowed).not.toEqual([]);
+      expect(denied).not.toEqual([]);
+      // A refusal wins: an allowed command the block also refuses is a dead line, and no way is left.
+      expect(allowed.filter((line) => denied.includes(line))).toEqual([]);
+    },
+  );
 
   test.each(PAGES)("%s has the same sections and blocks in both languages", (page) => {
     const [en, fr] = LANGUAGE_CODES.map((language) => docIn(language, page));
