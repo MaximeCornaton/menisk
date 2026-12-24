@@ -817,6 +817,17 @@ describe("architecture", () => {
       .map(({ name }) => name)
       .sort();
     expect(readers).toEqual(["adapters/connections.ts", "adapters/database.ts"]);
+    // They read the number of a code, never the words of an error: words change with the version of SQLite.
+    const wording = files.filter(
+      ({ name, source }) => readers.includes(name) && /\.message\b|\bString\(/.test(source),
+    );
+    expect(wording.map(({ name }) => name)).toEqual([]);
+  });
+
+  // What Windows answers a call with is named where it is parsed, and nowhere else.
+  test("an NTSTATUS is written in the Windows parser only", () => {
+    const writers = files.filter(({ source }) => /\b0xc0[0-9a-f]{6}\b/i.test(source));
+    expect(writers.map(({ name }) => name)).toEqual(["adapters/windows/parse.ts"]);
   });
 
   // A wait has one home, the table of acts: no file keeps a number of milliseconds of its own for the queue, and no

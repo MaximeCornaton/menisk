@@ -525,6 +525,20 @@ test("a queue that the system refuses to have written is not made", () => {
   expect(existsSync(file)).toBe(false);
 });
 
+test("a folder that cannot be made says its own code: the system is not asked why", () => {
+  const taken = join(folder, "taken");
+  writeFileSync(taken, "");
+  let asked = 0;
+  const writeVerdict = (): WriteVerdict => {
+    asked += 1;
+    return "refused";
+  };
+  const connections = simulatedProcess({ system: { writeVerdict } });
+  const connection = connections.open(join(taken, "menisk", "queue.db"), place("write", true));
+  expect(() => act(connection, () => undefined)).toThrow(Unsupported);
+  expect(asked).toBe(0);
+});
+
 describe("what a code of SQLite says of a database, and when the system is asked why", () => {
   const told = (code: SqliteCode, verdict: WriteVerdict) => {
     let asked = 0;
