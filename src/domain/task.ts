@@ -1,6 +1,6 @@
+import { isFedByWrapper, NormalLine } from "./command-line.ts";
 import { isList, parseJson } from "./json.ts";
-import { type HiddenLine, mayHoldHidden } from "./redaction.ts";
-import { isEnvAssignment } from "./wrappers.ts";
+import { type HiddenLine, holdsHidden } from "./redaction.ts";
 
 /** Where a command runs. */
 export interface Location {
@@ -27,13 +27,18 @@ export interface ShownLine {
   readonly text: string;
 }
 
+const textOf = (
+  repository: string | null,
+  folder: string,
+  words: readonly (string | null)[],
+): string => JSON.stringify([repository, folder, ...words]);
+
 /**
- * Names one command in one place, word by word: `tsc "a b"` is not `tsc a b`. The variables it is given come first, as
- * `env` writes them, and are not words of its own. It is made of a line whose secrets are hidden, and of nothing else.
+ * Names one command in one place: the line as written, word by word (`tsc "a b"` is not `tsc a b`), its wrappers
+ * included, since none is known to change nothing. It is made of a line whose secrets are hidden, and of nothing else.
  */
-export function taskOf({ assignments, words }: HiddenLine, { repository, folder }: Location): Task {
-  const fields = [repository ?? null, folder, ...assignments, ...words];
-  return { [NAMED]: true, text: JSON.stringify(fields) };
+export function taskOf({ raw }: HiddenLine, { repository, folder }: Location): Task {
+  return { [NAMED]: true, text: textOf(repository ?? null, folder, raw) };
 }
 
 /** The line as it was written, its secrets hidden: what the history and the status show of a job. */
@@ -41,47 +46,53 @@ export function displayOf({ raw }: HiddenLine): ShownLine {
   return { [SHOWN]: true, text: raw.join(" ") };
 }
 
-/** What a task lists before the command: the repository and the folder. */
-const PLACE_FIELDS = 2;
-
 /** One word that names a path: a `/` in it, or a file extension. Never an option, never a quoted text. */
 const PATH_WORD = /^(?!-)(?!.*\s)(?:.*\/|.*\.[A-Za-z]+$)/;
 
 /** A word with a hidden value in it is not told by what is left of it: it never stands for any path. */
-const namesAPath = (word: string): boolean => PATH_WORD.test(word) && !mayHoldHidden(word);
+const namesAPath = (word: string): boolean => PATH_WORD.test(word) && !holdsHidden(word);
 
-type Field = string | null;
+const isText = (value: unknown): value is string => typeof value === "string";
 
-const isFields = (value: unknown): value is Field[] =>
-  isList(value) && value.every((field) => field === null || typeof field === "string");
-
-function fieldsOf(task: string): Field[] | undefined {
+/** What the text of a task says: its place, and the reading of its line. Undefined for a text that is none. */
+function readTask(task: string) {
+  let fields: unknown;
   try {
-    const fields = parseJson(task);
-    return isFields(fields) ? fields : undefined;
+    fields = parseJson(task);
   } catch {
     return undefined;
   }
+  if (!isList(fields)) return undefined;
+  const [repository, folder, ...words] = fields;
+  if (!(repository === null || isText(repository)) || !isText(folder) || !words.every(isText))
+    return undefined;
+  return { repository, folder, line: NormalLine.of(words) };
 }
 
 /**
- * The kind of a command: its task, with each word that names a path replaced by `null`, which no word is.
- * Where it runs, the program and every option stay, so `tsc a.ts b.ts` is the kind of `tsc c.ts d.ts` and
- * `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an inline script with a space in it never is the kind of another.
- * A text that is not a task is its own kind.
+ * The kind of a command, a guess that only sets a first figure: where it runs, the variables, the program and the
+ * arguments of the command behind its wrappers, each argument that names a path replaced by `null`, which no word is.
+ * So `tsc a.ts b.ts` is the kind of `nice tsc c.ts d.ts`, `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an
+ * inline script with a space in it never is the kind of another. A command that its wrapper feeds, and a text that is
+ * not a task, are their own kind.
  */
 export function shapeOf(task: string): string {
-  const fields = fieldsOf(task);
-  if (fields === undefined) return task;
-  const kept = keptFields(fields);
-  return JSON.stringify(
-    fields.map((field, at) => (at >= kept && field !== null && namesAPath(field) ? null : field)),
-  );
+  const read = readTask(task);
+  if (!read || isFedByWrapper(read.line)) return task;
+  const { repository, folder, line } = read;
+  const words = line.words.map((word, at) => (at > 0 && namesAPath(word) ? null : word));
+  return textOf(repository, folder, [...line.assignments, ...words]);
 }
 
-/** The fields that stay in their place in a shape: where it runs, the variables it is given, and the program. */
-function keptFields(fields: readonly Field[]): number {
-  let kept = PLACE_FIELDS;
-  while (isEnvAssignment(fields[kept] ?? "")) kept++;
-  return kept + 1;
+/**
+ * The task of the plain command behind the wrappers of a task, whose measured memory a guess may take, never its pass.
+ * None for a command with no wrapper, one given a variable, or one that its wrapper feeds.
+ */
+export function plainOf(task: string): string | undefined {
+  const read = readTask(task);
+  if (!read) return undefined;
+  const { repository, folder, line } = read;
+  if (line.words === line.raw || line.assignments.length > 0 || isFedByWrapper(line))
+    return undefined;
+  return textOf(repository, folder, line.words);
 }

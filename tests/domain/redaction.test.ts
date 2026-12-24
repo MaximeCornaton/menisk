@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { lineOf } from "../../src/app/line-of.ts";
 import { hideLine } from "../../src/domain/redaction.ts";
 import { CLEAR_FORMS, HIDDEN_FORMS, MARKER } from "../secret-forms.ts";
-import { FAKE_DIGEST, taskFor } from "../support.ts";
+import { FAKE_DIGEST, NOWHERE, taskFor } from "../support.ts";
 
 /** Says what it was asked, so a test sees which value was hidden and that none was kept. */
 const asked: string[] = [];
@@ -16,9 +16,6 @@ const hide = (...command: string[]) => {
   return hideLine(lineOf(command), digest);
 };
 const shown = (...command: string[]) => hide(...command).raw.join(" ");
-
-/** Where the tasks of this file run. */
-const HERE = { repository: undefined, folder: "/" };
 
 describe("what is hidden of a command line", () => {
   test.each(HIDDEN_FORMS)("$form", ({ command, hidden }) => {
@@ -117,18 +114,17 @@ describe("what is hidden of a command line", () => {
     "access_key",
     "pass",
     "db-pass",
-    "pass.word",
     "xTokenx",
   ])("%s says a secret", (name) => {
     expect(shown("tool", `--${name}`, "fake")).toBe(`tool --${name} #d1`);
   });
 
-  test.each(["author", "authors", "bypass", "passes", "monkey", "sshkey", "keyapi", "name"])(
-    "%s says none",
-    (name) => {
-      expect(shown("tool", `--${name}`, "value")).toBe(`tool --${name} value`);
-    },
-  );
+  test.each([
+    ...["author", "authors", "bypass", "passes", "monkey", "sshkey", "keyapi", "name"],
+    ...["pass-on-no-patterns", "pass.word", "pass_count"],
+  ])("%s says none", (name) => {
+    expect(shown("tool", `--${name}`, "value")).toBe(`tool --${name} value`);
+  });
 
   test.each([
     ["a lowercase name that says nothing", ["name=abc", "npx", "tsc"]],
@@ -173,7 +169,6 @@ describe("what is hidden of a command line", () => {
   ])("%s: kept as it is, and the digest is never asked", (_, command) => {
     const line = hide(...command);
     expect(line.raw).toEqual(command);
-    expect(line.words).toEqual(lineOf(command).words);
     expect(asked).toEqual([]);
   });
 
@@ -203,7 +198,7 @@ describe("what is hidden of a command line", () => {
 
 // A task names one command: its secrets hidden, and still apart from another by a plain word or by a secret.
 describe("the task of a line with a secret", () => {
-  const taskOf = (command: string[]) => taskFor(command, HERE).text;
+  const taskOf = (command: string[]) => taskFor(command, NOWHERE).text;
 
   test.each(HIDDEN_FORMS)("$form", ({ command }) => {
     const task = taskOf(command);
@@ -214,10 +209,10 @@ describe("the task of a line with a secret", () => {
     );
   });
 
-  test("the words and the variables are read from the hidden line", () => {
-    const line = hideLine(lineOf(["env", "-S", "name=fake-abc npx tsc"]), FAKE_DIGEST);
-    expect(line.assignments).toEqual(["name=#000000000008"]);
-    expect(line.words).toEqual(["npx", "tsc"]);
+  test("the task is the line as written, a wrapper and all, with what is hidden replaced", () => {
+    expect(taskOf(["env", "-S", "name=fake-abc npx tsc"])).toBe(
+      JSON.stringify([null, "/", "env", "-S", "name=#000000000008 npx tsc"]),
+    );
   });
 });
 

@@ -14,24 +14,19 @@ interface Word {
   text: string;
 }
 
-/** A group and a negation start a pipeline. */
-const STARTS_A_PIPELINE = new Set(["!", "{"]);
 /** They stand before a command, and are not one. */
-const KEYWORDS = new Set([
-  "if",
-  "then",
-  "elif",
-  "else",
-  "while",
-  "until",
-  "do",
-  ...STARTS_A_PIPELINE,
-]);
+const KEYWORDS = new Set(["if", "then", "elif", "else", "while", "until", "do", "!", "{"]);
 /**
- * `time` is a keyword only where what follows is the shell's and no program: a group or a negation. Before anything
- * else it is a wrapper, which reads its own options.
+ * Words of the shell that start a command, with the options of its own each takes before it: what runs before them
+ * cannot start them. `named` is the option that takes the next word.
  */
-const TIMES = "time";
+const STARTERS: ReadonlyMap<string, { flags: RegExp; named?: string }> = new Map([
+  ["exec", { flags: /^-[cl]+$/, named: "-a" }],
+  ["command", { flags: /^-p$/ }],
+  ["time", { flags: /^-p$/ }],
+]);
+/** The one that runs a `cd` in one shell (bash) and not in another (zsh). */
+const UNSURE_OF_CD = "command";
 const SPACE = /[ \t]/;
 /** It ends a word, outside of quotes. */
 const ENDS_WORD = /[\s;&|<>()]/;
@@ -51,16 +46,44 @@ export function simpleCommands(line: string, folder: string): SimpleCommand[] {
   }
 }
 
-function folderAfter(folder: Folder, [to, ...others]: readonly Word[]): Folder {
-  if (!to || isComputed(to.text) || to.text.startsWith("-") || others.length > 0) return undefined;
-  if (to.text.startsWith("/")) return to.text;
-  return folder && `${folder}/${to.text}`;
+function folderAfter(folder: Folder, [to, ...others]: readonly string[]): Folder {
+  if (!to || isComputed(to) || to.startsWith("-") || others.length > 0) return undefined;
+  if (to.startsWith("/")) return to;
+  return folder && `${folder}/${to}`;
 }
 
-/** Whether a word stands before a command and is not it, given the word after it. */
-function standsBefore(word: string, next: string): boolean {
-  if (word === TIMES) return STARTS_A_PIPELINE.has(next);
-  return KEYWORDS.has(word) || ASSIGNMENT.test(word);
+/**
+ * Where the command starts after a word of the shell at `at` and its options. Undefined when there is no such word, or
+ * it has another option, as `command -v`: the line is then read as written.
+ */
+function afterStarter(words: readonly string[], at: number): number | undefined {
+  const starter = STARTERS.get(words[at] ?? "");
+  if (!starter) return undefined;
+  let next = at + 1;
+  for (;;) {
+    const word = words[next] ?? "";
+    if (word === "--") return next + 1;
+    if (starter.flags.test(word)) next++;
+    else if (word === starter.named) next += 2;
+    else return word.startsWith("-") ? undefined : next;
+  }
+}
+
+/** Where the command starts, past what stands before it, and whether a `cd` there may not move the shell. */
+function startOf(words: readonly string[]): { at: number; unsureOfCd: boolean } {
+  let at = 0;
+  let unsureOfCd = false;
+  for (;;) {
+    const word = words[at] ?? "";
+    if (KEYWORDS.has(word) || ASSIGNMENT.test(word)) {
+      at++;
+      continue;
+    }
+    const after = afterStarter(words, at);
+    if (after === undefined) return { at, unsureOfCd };
+    unsureOfCd ||= word === UNSURE_OF_CD;
+    at = after;
+  }
 }
 
 class Unreadable extends Error {}
@@ -117,11 +140,12 @@ class Reader {
 
   /** Keeps a command, and tells the folder of the next one. */
   #command(words: readonly Word[], folder: Folder): Folder {
-    const start = words.findIndex(({ text }, at) => !standsBefore(text, words[at + 1]?.text ?? ""));
-    if (start < 0) return folder;
-    const command = words.slice(start);
-    if (command[0]?.text === "cd") return folderAfter(folder, command.slice(1));
-    this.found.push({ words: command.map(({ text }) => text), folder });
+    const texts = words.map(({ text }) => text);
+    const { at, unsureOfCd } = startOf(texts);
+    const command = texts.slice(at);
+    if (command.length === 0) return folder;
+    if (command[0] === "cd") return unsureOfCd ? undefined : folderAfter(folder, command.slice(1));
+    this.found.push({ words: command, folder });
     return folder;
   }
 

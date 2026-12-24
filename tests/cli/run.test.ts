@@ -263,6 +263,17 @@ test("the exit code is the one of the command, whatever happens to the queue", a
 describe("the same check on the same content", () => {
   const check = (does = "pass") => ["--", "bun", "check.js", does];
 
+  // A wrapper can change what the check is given: its pass is not the pass of the plain command.
+  test("a pass does not answer for the same check behind a wrapper", async () => {
+    const env = { NEEDED: "1" };
+    await machine.result(machine.start([MAIN, "run", ...check()], { env }));
+    const wrapped = machine.start([MAIN, "run", "--", "env", "-u", "NEEDED", ...check().slice(1)], {
+      env,
+    });
+    expect(await machine.result(wrapped)).toEqual({ output: "", errors: "", code: 0 });
+    expect(machine.logged()).toHaveLength(2);
+  });
+
   test("a pass is not run again, until a file changes", async () => {
     expect((await run(...check())).code).toBe(0);
     const again = await run(...check());

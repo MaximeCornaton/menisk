@@ -24,7 +24,7 @@ import {
   type Remembered,
 } from "../../src/adapters/queue-store.ts";
 import { readRuns } from "../../src/app/read-runs.ts";
-import { type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
+import { estimate, type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
 import {
   attemptOf,
@@ -49,7 +49,7 @@ const runsOf = (path: string, task: string) =>
     readRuns(() => openReading(path, simulatedProcess(), BUSY_LATER), act, task),
   );
 
-const NOTHING: Past = { own: [], alike: [] };
+const NOTHING: Past = { own: [], behind: [], alike: [] };
 const HERE = { repository: "/r/.git", folder: "" };
 const lint = (...files: string[]) => taskFor(["scripts/lint.sh", ...files], HERE);
 const lintText = (...files: string[]) => lint(...files).text;
@@ -173,6 +173,7 @@ describe("the runs of commands of one kind", () => {
     );
     expect(inAct(store, () => store.past(lintText("c.ts")))).toEqual({
       own: [],
+      behind: [],
       alike: [
         { peak: 2, passed: true },
         { peak: 1, passed: true },
@@ -229,6 +230,7 @@ describe("the runs of commands of one kind", () => {
     const before = readFileSync(path);
     expect(runsOf(path, lintText("a.ts"))).toEqual({
       own: [{ peak: 3, passed: true }],
+      behind: [],
       alike: [],
     });
     expect(readFileSync(path).equals(before)).toBe(true);
@@ -245,6 +247,7 @@ describe("the runs of commands of one kind", () => {
     inAct(onDisk, () => onDisk.saveRun(lint("b.ts"), { peak: 1, passed: true }));
     expect(inAct(onDisk, () => onDisk.past(lintText("c.ts")))).toEqual({
       own: [],
+      behind: [],
       alike: [{ peak: 1, passed: true }],
     });
     expect(inAct(onDisk, () => onDisk.past(lintText("a.ts"))).own).toEqual([
@@ -983,5 +986,22 @@ describe("a stop that waits on the awake clock", () => {
       expect(inAct(file, () => file.claimStop(stopping, at(1_009, 3), GRACE))).toBeUndefined();
       expect(inAct(file, () => file.claimStop(stopping, at(1_010, 3), GRACE))).toBe("kill");
     });
+  });
+});
+
+test("a wrapped line with no run of its own takes the memory of the plain command behind it", () => {
+  for (let run = 0; run < 3; run++)
+    inAct(store, () => store.saveRun(taskFor(["npx", "tsc"], HERE), { peak: 0.4, passed: true }));
+  const expected = (...command: string[]) =>
+    estimate(
+      inAct(store, () => store.past(taskFor(command, HERE).text)),
+      4,
+      null,
+      false,
+    );
+  expect(expected("timeout", "60", "npx", "tsc")).toEqual({ cost: 0.4, from: "alike" });
+  expect(expected("env", "NODE_OPTIONS=--fake", "npx", "tsc")).toEqual({
+    cost: 4,
+    from: "default",
   });
 });

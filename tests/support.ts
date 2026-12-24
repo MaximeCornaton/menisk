@@ -43,7 +43,8 @@ export const FAKE_DIGEST: Digest = (value) => value.length.toString(16).padStart
 export const taskFor = (command: readonly string[], where: Location): Task =>
   taskOf(hideLine(lineOf(command), FAKE_DIGEST), where);
 
-const NOWHERE: Location = { repository: undefined, folder: "/" };
+/** A place outside of every repository. */
+export const NOWHERE: Location = { repository: undefined, folder: "/" };
 
 /** A task whose one word is `word`, for a test that only needs a task to exist. */
 export const taskNamed = (word: string): Task => taskFor([word], NOWHERE);

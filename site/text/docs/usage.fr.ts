@@ -242,12 +242,12 @@ export const usage: Doc = {
           blocks: [
             {
               kind: "text",
-              text: 'Ce que la file garde d’une commande, et montre dans `menisk status` et `menisk history`, cache ce qui ressemble à un secret. La ligne est lue argument par argument, et un secret finit avec son argument. Un nom qui dit un secret (`token`, `secret`, `password`, `passwd`, `passphrase`, `pwd`, `credential`, `auth` mais pas `author`, clé `api`, `private` ou `access`, et `pass` quand c’est une partie entière du nom) et qui donne, par une marque (`=`, `: `, `:=`, `=>`) ou comme option (`--token`), cache tout ce qui le suit dans son argument, ou l’argument suivant quand il ne reste rien. Une variable en majuscules, ou donnée par une ligne `env` lisible par Menisk, est cachée aussi, comme l’utilisateur et le mot de passe d’une adresse. Le prix : ce qui suit un secret dans le même argument n’est plus lisible (`git commit -m "fix(auth): ..."` perd son message), et `env -uGITHUB_TOKEN` cache le mot suivant. Chaque valeur est remplacée par `#` et 12 chiffres qui distinguent les valeurs égales et ne rendent rien, un HMAC-SHA-256 dont la clé est `~/.menisk/digest.key`, un fichier que seul `menisk run` crée.',
+              text: 'Ce que la file garde d’une commande, et montre dans `menisk status` et `menisk history`, cache ce qui ressemble à un secret. La ligne est lue argument par argument, et un secret finit avec son argument. Un nom qui dit un secret (`token`, `secret`, `password`, `passwd`, `passphrase`, `pwd`, `credential`, `auth` mais pas `author`, clé `api`, `private` ou `access`, et `pass` quand c’est la dernière partie du nom) et qui donne, par une marque (`=`, `: `, `:=`, `=>`) ou comme option (`--token`), cache tout ce qui le suit dans son argument, ou l’argument suivant quand il ne reste rien. Une variable en majuscules, ou donnée par une ligne `env` lisible par Menisk, est cachée aussi, comme l’utilisateur et le mot de passe d’une adresse. Le prix : ce qui suit un secret dans le même argument n’est plus lisible (`git commit -m "fix(auth): ..."` perd son message), et `env -uGITHUB_TOKEN` cache le mot suivant. Chaque valeur est remplacée par `#` et 12 chiffres qui distinguent les valeurs égales et ne rendent rien, un HMAC-SHA-256 dont la clé est `~/.menisk/digest.key`, un fichier que seul `menisk run` crée. Les exécutions écrites avant, ou par une version plus ancienne, restent telles quelles dans `queue.db`, certaines pour toujours : supprimez le fichier quand rien ne tourne pour vous en défaire.',
             },
             {
               kind: "callout",
               tone: "warning",
-              text: "Ce qui reste en clair : un argument nu et une option courte comme `-p` ; un nom qui ne dit rien (`--user u:p`, `-passin pass:...`, `AccountKey=...`, `sig=...`) ; un nom qui n’est pas une option et sa valeur en deux mots, deux arguments ou deux champs ; un nom et sa valeur séparés par une virgule ; un index qui contient quelque chose (`TOKEN[0]=...`) et une balise avec des attributs ; un nom en minuscules avec un deux-points sans espace (`x-api-key:...`) ; une valeur qui commence par `--` et une lettre ; la suite, après un blanc, d’une variable dont le nom ne dit rien ; une here-string après un nom qui n’est pas une option ; un en-tête sans les guillemets que son shell demande ; ce que `parallel` lit après `:::` ; une variable donnée par un `env` dans le texte d’un shell, quand son nom ne dit rien ; une adresse dont le mot de passe contient `/`, `?`, `#`, un guillemet ou un blanc, ou dont les barres obliques sont échappées. Donnez un secret à une commande dans une variable ou une option dont le nom dit ce que c’est.",
+              text: "Ce qui reste en clair : un argument nu et une option courte comme `-p` ; un nom qui ne dit rien (`--user u:p`, `-passin pass:...`, `AccountKey=...`, `sig=...`, `--jwt`, `--key`, `Cookie: session=...`, `X-Amz-Signature=...`, `db_pass_prod=...`) ; un nom hors ASCII (`--clé`) ; une valeur après `||` ou `??`, ou après un `=` écrit comme un argument à part (`--token = ...`) ; l’encodage par pourcents et une adresse sans schéma ; un nom qui n’est pas une option et sa valeur en deux mots, deux arguments ou deux champs ; un nom et sa valeur séparés par une virgule ; un index qui contient quelque chose (`TOKEN[0]=...`) et une balise avec des attributs ; un nom en minuscules avec un deux-points sans espace (`x-api-key:...`) ; une valeur qui commence par `--` et une lettre ; la suite, après un blanc, d’une variable dont le nom ne dit rien ; une here-string après un nom qui n’est pas une option ; un en-tête sans les guillemets que son shell demande ; ce que `parallel` lit après `:::` ; une variable donnée par un `env` dans le texte d’un shell, quand son nom ne dit rien ; une adresse dont le mot de passe contient `/`, `?`, `#`, un guillemet ou un blanc, ou dont les barres obliques sont échappées. Donnez un secret à une commande dans une variable ou une option dont le nom dit ce que c’est.",
             },
           ],
         },
@@ -262,7 +262,7 @@ export const usage: Doc = {
         {
           kind: "facts",
           title: "Options de `menisk run`",
-          text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier, et une commande qu’aucune règle ne décrit apprend aussi du même programme sur d’autres fichiers : rien à régler. Quand il le faut :",
+          text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier, et une commande qu’aucune règle ne décrit apprend aussi du même programme sur d’autres fichiers, et une commande derrière une enveloppe (`timeout 60 npx tsc`) part de la mesure de la commande qui est derrière : rien à régler. Quand il le faut :",
           items: [
             { term: "`--cost GB`", text: "Fixe la mémoire dont cette commande a besoin, en Go." },
             {
@@ -386,12 +386,16 @@ export const usage: Doc = {
           text: "Un fichier de règles faux arrête tous les travaux avec un message qui nomme la règle.",
         },
         {
+          kind: "text",
+          text: "Une règle lit la commande derrière ses enveloppes : `^npx tsc` s’applique à `timeout 60 npx tsc`. Une règle à vous qui correspond à la ligne telle qu’écrite et pas à la commande derrière (`^env FORCE=1 npx tsc`) parle de l’enveloppe et passe avant les autres. Dans une ligne de shell, `exec`, `command` et `time` sont des mots du shell, qu’aucune règle ne lit. Les lignes qui finissent par `xargs npx eslint` sont une seule commande, quoi qu’elles lui donnent.",
+        },
+        {
           kind: "details",
           title: "Sauter une vérification déjà réussie",
           blocks: [
             {
               kind: "text",
-              text: "Une vérification que votre propre règle marque `cached` n’est pas relancée sur les mêmes fichiers pendant un jour, quand la commande est directe. La clé est ce que git contient : ne dites `cached` que d’une vérification qui ne lit rien d’autre. `--fresh` la lance quand même. Une réussite est vérifiée de nouveau contre les fichiers juste avant d’être donnée : des fichiers modifiés pendant qu’un lancement attendait la même vérification ne reçoivent pas sa réussite.",
+              text: "Une vérification que votre propre règle marque `cached` n’est pas relancée sur les mêmes fichiers pendant un jour, quand la commande est directe. La clé est ce que git contient : ne dites `cached` que d’une vérification qui ne lit rien d’autre. `--fresh` la lance quand même. Une réussite est gardée pour la ligne telle qu’écrite, enveloppes comprises ; une variable posée en dehors d’elle (`CI=1 menisk run -- pnpm e2e`) n’en fait pas partie. Une réussite est vérifiée de nouveau contre les fichiers juste avant d’être donnée : des fichiers modifiés pendant qu’un lancement attendait la même vérification ne reçoivent pas sa réussite.",
             },
             {
               kind: "text",

@@ -165,7 +165,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Commands like it",
-                  text: "A command no rule describes learns from the same program on other files: once 3 such runs passed, it needs the highest peak of them and of its own. Any other class keeps the cost of its rule, which already is the measured price of its kind.",
+                  text: "A command no rule describes learns from the same program on other files: once 3 such runs passed, it needs the highest peak of them and of its own. Any other class keeps the cost of its rule, which already is the measured price of its kind. A command behind a wrapper with no measure of its own takes first that of the command behind it, never its pass.",
                 },
                 {
                   term: "Its own commands",
@@ -427,12 +427,12 @@ export const architecture: Doc = {
             {
               hue: "yellow",
               title: "It reads shell",
-              text: "A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`, quotes, substitutions and here-documents. The wrappers in front of a command (`nice`, `timeout`, `env`, `xargs`, `find -exec` and the like, one table) do not hide it; a form the table cannot read with certainty passes, and a word the shell computes is unknown.",
+              text: "A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`, quotes, substitutions and here-documents. The wrappers in front of a command (`nice`, `timeout`, `env`, `xargs`, `find -exec` and the like, one table) do not hide it; a form the table cannot read with certainty passes, and a word the shell computes is unknown. `exec`, `command` and `time` are words of the shell, read with their options before it looks for `cd`.",
             },
             {
               hue: "yellow",
               title: "It hides secrets",
-              text: "What looks like a secret is hidden before the store sees it, by one facade (`hideLine` in `src/domain/redaction.ts`) and one reader that goes argument by argument, a secret ending with its argument; which names say a secret has one home, `src/domain/secret-name.ts`. Each value is replaced by a 12-digit HMAC-SHA-256 keyed by `~/.menisk/digest.key`, a 32-byte file (mode 0600) that only `menisk run` makes. The key of a job and its shown line are both made of that one result, and are branded types, the only ones the store accepts; the rule and the checks read the line as written. A damaged key stops `menisk run` with a message, and the hook judges a command that holds a secret without its history.",
+              text: "What looks like a secret is hidden before the store sees it, by one facade (`hideLine` in `src/domain/redaction.ts`) and one reader that goes argument by argument, a secret ending with its argument; which names say a secret has one home, `src/domain/secret-name.ts`. Each value is replaced by a 12-digit HMAC-SHA-256 keyed by `~/.menisk/digest.key`, a 32-byte file (mode 0600) that only `menisk run` makes. The key of a job and its shown line are both made of that one result, and are branded types, the only ones the store accepts; the rule and the checks read the line as written. A damaged key stops `menisk run` with a message, and the hook judges a command with a hidden value without its history.",
             },
           ],
         },

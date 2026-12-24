@@ -73,8 +73,10 @@ A command goes through six steps. The rest of this section is the detail of each
   program (`DIRECT` in `src/domain/command-line.ts`), whatever the size of the machine.
 - A command no rule describes (class `other`, `describesNothing`) has no rule to lean on, and its arguments change
   at every run (a file list, a test file), so its exact line is rarely run 3 times. It learns from its kind:
-  `shapeOf(task)` in `src/domain/task.ts`, the one home of the kind, is the task with each word that names a path
-  (no space, not an option, a `/` in it or a file extension) replaced by one placeholder. The place and the
+  `shapeOf(task)` in `src/domain/task.ts`, the one home of the kind, is the place, the variables and the command behind the
+  wrappers, with each word that names a path (no space, not an option, a `/` in it or a file extension) replaced by one
+  placeholder. A line whose wrapper decides what the command is given (`xargs`, `find -exec`, `parallel`) is its own
+  kind. The place and the
   program stay, so `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an inline script with a space in it (`sh -c "..."`) is
   never the kind of another. Once 3 runs of its kind passed (the last 10, read with a limit, never pruned), the
   estimate is the highest of the kind's peaks and of its own, so the kind never prices it below what it needed
@@ -82,19 +84,20 @@ A command goes through six steps. The rest of this section is the detail of each
   rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
   would book the light ones large. `menisk explain` says "measured on commands like it". The hook uses the same
   estimate (`estimate` is the one function, with `Past`, what `QueueStore.past` and `readRuns` give).
+- A line with a wrapper keeps its own task, so its own pass. For memory only, while its own runs are not trusted, it reads
+  those of the plain command behind it (`plainOf` in `src/domain/task.ts`: no variable, nothing fed by the wrapper), for
+  any class and before its kind: `timeout 60 npx tsc` keeps the measure of `npx tsc`.
 - What looks like a secret is hidden before a store sees it, by one facade and one reader; what does not look like one
   is kept as it is. `hideLine` in `src/domain/redaction.ts` takes the `NormalLine` and returns a `HiddenLine`: the
-  arguments of the line with each value replaced, and `raw`, `words` and `assignments` read again from them by
-  `NormalLine.of`. The reader, `replaceSecrets` in `src/domain/secret-reader.ts`, reads argument by argument and no
+  arguments of the line as written, with each value replaced. The reader, `replaceSecrets` in `src/domain/secret-reader.ts`, reads argument by argument and no
   grammar of a shell: a secret ends with its argument, which the process was given as a fact. Which names say a secret is
   in `src/domain/secret-name.ts` and nowhere else; which arguments give a variable is said by `NormalLine` (`assigned`),
-  from the wrapper that gives them, by the rule of `env` (`isEnvAssignment` in `wrappers.ts`), which the kind of a
-  command reads too. `NormalLine.of` reads at most `DEEPEST_WRAPPERS` wrappers, then leaves the line as one it cannot
+  from the wrapper that gives them, by the rule of `env` (`wrappers.ts`). `NormalLine.of` reads at most `DEEPEST_WRAPPERS` wrappers, then leaves the line as one it cannot
   place. The hidden line decides nothing: the rule, `isDirect`, the span of the job and the kept pass read the line as
   written, and only the key of the job (`taskOf`) and the line the history and the status show (`displayOf`) are made of
   the hidden one, never of the raw words. They are the branded types `Task` and `ShownLine` (`src/domain/task.ts`), the
   only ones `QueueStore.add`, `saveRun` and `remember` accept. In the kind of a command, a word that holds a hidden
-  value never stands for any path. What stays in clear is named once, in `docs/usage.md`; `tests/secret-forms.ts` is the
+  value (`holdsHidden`, on the mark that `src/domain/digest.ts` defines) never stands for any path. What stays in clear is named once, in `docs/usage.md`; `tests/secret-forms.ts` is the
   one list of hidden and clear forms, read by the unit test and by the end to end test through the real program, and
   `tests/domain/redaction-property.test.ts` draws lines, seeded, and searches what they leave.
 - The reader reads forward, so a line costs its length, and `tests/domain/redaction.test.ts` bounds the processor time
@@ -108,7 +111,7 @@ A command goes through six steps. The rest of this section is the detail of each
   (`Unsupported`): the command runs beside the queue. `readingDigestAt`, for the hook and `explain`, never makes it:
   without a key a fixed word that is not hexadecimal stands in for every value. A key of another length, or one that
   cannot be read, is a `KeyError` whose message names the file and what to do: `menisk run` and `menisk explain` stop
-  with it; the hook puts the stand-in, so only a command that holds a secret is judged without its history, and says so
+  with it; the hook puts the stand-in, so only a command with a hidden value is judged without its history, and says so
   in its reason.
 - `menisk run` judges a line in two steps (`src/app/known-command.ts`): `judgedCommand` finds the rule, the place and
   the checks and needs no key, so a refusal comes before any key is read; `namedCommand` then makes the task and the
@@ -375,15 +378,20 @@ its own: `heavyCommands` asks the queue's rules and history.
   stay free. A command no rule describes is refused only once its own runs, or those of commands like it, have
   measured it large.
 - The wrappers in front of a command do not hide it (`src/domain/wrappers.ts`, one table: `nice`, `timeout`, `gtimeout`,
-  `nohup`, `exec`, `command`, `caffeinate`, `stdbuf`, `time`, `env`, `xargs`, `find -exec`, `parallel`). `NormalLine.of`
+  `nohup`, `command`, `caffeinate`, `stdbuf`, `time`, `env`, `xargs`, `find -exec`, `parallel`: programs that are files). `NormalLine.of`
   (`src/domain/command-line.ts`) peels them to the command, with the words as written (`raw`), the leading assignments and
   the place of the command in the raw words. A form the table cannot read with certainty (`command -v`, `env -C`,
   `xargs -P 4`, `find` with two `-exec`, `-execdir`, a quoted `env -S`) is not unwrapped, so it is no known program and passes.
   The refusal says the line as it was written, and the queue gives the job its priority and its limit. A word the shell
   computes (`$f`, a substitution, `~`) is unknown, never guessed as one test file: a kept pass is never given for it either.
+- A line has two readings, as written and the command behind its wrappers, and `ruleFor` (`src/domain/classify.ts`) is the one
+  place that chooses: a personal rule that applies to the line as written and not to the command speaks of the wrapper and
+  wins; otherwise the first rule, personal then built in, that applies to the command. A rule applies as a whole (`match`,
+  `onlyFiles`, `folder`, `repositoryHas`) to one reading.
 - The reason is all an agent needs to go on: what the command needs, and what to put before it (`caller`).
 - A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`,
-  quotes, substitutions and here-documents. A line it cannot read holds no command. After a `cd` to a folder
+  quotes, substitutions and here-documents, and takes the words of the shell `exec`, `command` and `time` with their own options before
+  it looks for `cd` (`command -v` stays whole; after `command cd` the folder is unknown). A line it cannot read holds no command. After a `cd` to a folder
   only the shell can tell, general rules apply, without those of a repository nor any history.
 - In doubt the command passes. Claude Code ignores every exit code but 2, so
   the setting once turned any failure into 1. GitHub Copilot CLI refuses the tool when a hook fails with any code, and

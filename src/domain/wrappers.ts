@@ -26,7 +26,7 @@ const SPLIT_LONG = "--split-string";
  * The rule of `env` for a variable, which is not the shell's: any argument that holds a `=` which is not its first
  * character.
  */
-export const isEnvAssignment = (word: string): boolean => word.indexOf("=") > 0;
+const isEnvAssignment = (word: string): boolean => word.indexOf("=") > 0;
 
 /** The indexes of the arguments of a command in the words a wrapper was given, `to` being the first word after them. */
 export interface Span {
@@ -138,8 +138,10 @@ const plain =
 
 const NICE: Options = { flags: [], valued: ["-n", "--adjustment"], alsoFlags: /^-\d+$/ };
 const TIMEOUT: Options = {
-  flags: ["--foreground", "--preserve-status", "-v", "--verbose"],
+  flags: ["--foreground", "--preserve-status", "--verbose"],
   valued: ["-k", "--kill-after", "-s", "--signal"],
+  // `-f`, `-p` and `-v`, alone or written together.
+  alsoFlags: /^-[fpv]+$/,
 };
 const DURATION = /^[\d.]+[smhd]?$/;
 const CAFFEINATE: Options = { flags: ["-d", "-i", "-m", "-s", "-u"], valued: ["-t", "-w"] };
@@ -258,7 +260,8 @@ const find: Wrapper = (words) => {
 };
 
 /**
- * Normaliser table: the programs that start another one and leave what it does as it is. Each reads its own options and
+ * Normaliser table: the programs that start another one and leave what it does as it is, each a file of its name (a word
+ * that only the shell reads is `shell-line.ts`'s). Each reads its own options and
  * answers `undefined` for what it cannot place. The only place that knows their names.
  */
 const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map<string, Wrapper>([
@@ -266,7 +269,6 @@ const WRAPPERS: ReadonlyMap<string, Wrapper> = new Map<string, Wrapper>([
   ["timeout", timeout],
   ["gtimeout", timeout],
   ["nohup", plain(NO_OPTIONS)],
-  ["exec", plain(NO_OPTIONS)],
   ["command", plain({ flags: ["-p"], valued: [] })],
   ["caffeinate", plain(CAFFEINATE)],
   ["stdbuf", plain(STDBUF)],

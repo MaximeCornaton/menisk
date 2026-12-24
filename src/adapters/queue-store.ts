@@ -7,7 +7,7 @@ import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane, Pressure } from "../domain/queue.ts";
-import { type ShownLine, shapeOf, type Task } from "../domain/task.ts";
+import { plainOf, type ShownLine, shapeOf, type Task } from "../domain/task.ts";
 import {
   type Connection,
   type Connections,
@@ -775,7 +775,12 @@ function storedPastOf(db: Handle, task: string): Past {
 }
 
 function pastIn(db: Handle, task: string): Past {
-  return { own: runsIn(db, task), alike: hasShape(db) ? alikeIn(db, task) : [] };
+  const plain = plainOf(task);
+  return {
+    own: runsIn(db, task),
+    behind: plain === undefined ? [] : runsIn(db, plain),
+    alike: hasShape(db) ? alikeIn(db, task) : [],
+  };
 }
 
 /** Whether the queue knows the kind of a run: one made by an older menisk, read before any writer upgraded it, does not. */

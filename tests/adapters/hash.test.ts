@@ -15,6 +15,7 @@ import { digestAt, KEY_BYTES, readingDigestAt } from "../../src/adapters/hash.ts
 import { KeyError } from "../../src/adapters/key-error.ts";
 import { Unsupported } from "../../src/adapters/no-answer.ts";
 import { writePrivateOnce } from "../../src/adapters/private-file.ts";
+import { NO_KEY } from "../../src/domain/digest.ts";
 
 setDefaultTimeout(60_000);
 
@@ -122,7 +123,6 @@ describe("the digest of a machine", () => {
   });
 });
 
-const STAND_IN = "unkeyed";
 const thrown = (error: KeyError) => {
   throw error;
 };
@@ -135,8 +135,8 @@ describe("the digest of what only looks in the history", () => {
 
   test("makes no key, and gives one stand-in that no digest can be", () => {
     const reading = readingDigestAt(path, thrown);
-    expect([reading("abc"), reading("abd")]).toEqual([STAND_IN, STAND_IN]);
-    expect(STAND_IN).not.toMatch(/^[0-9a-f]+$/);
+    expect([reading("abc"), reading("abd")]).toEqual([NO_KEY, NO_KEY]);
+    expect(NO_KEY).not.toMatch(/^[0-9a-f]+$/);
     expect(readdirSync(home)).toEqual([]);
   });
 
@@ -145,7 +145,7 @@ describe("the digest of what only looks in the history", () => {
     writeFileSync(path, "short");
     const told: KeyError[] = [];
     const reading = readingDigestAt(path, (error) => told.push(error));
-    expect([reading("abc"), reading("abd")]).toEqual([STAND_IN, STAND_IN]);
+    expect([reading("abc"), reading("abd")]).toEqual([NO_KEY, NO_KEY]);
     expect(told.map(({ message }) => message)).toEqual([expect.stringContaining("holds 5 bytes")]);
     expect(() => readingDigestAt(path, thrown)("abc")).toThrow(KeyError);
   });
@@ -154,7 +154,7 @@ describe("the digest of what only looks in the history", () => {
     digestAt(path)("abc");
     chmodSync(path, 0o000);
     const told: KeyError[] = [];
-    expect(readingDigestAt(path, (error) => told.push(error))("abc")).toBe(STAND_IN);
+    expect(readingDigestAt(path, (error) => told.push(error))("abc")).toBe(NO_KEY);
     expect(told.map(({ message }) => message)).toEqual([
       expect.stringContaining("cannot read its key"),
     ]);

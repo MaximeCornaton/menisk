@@ -21,14 +21,14 @@ export interface NamedCommand {
   shown: ShownLine;
 }
 
-/** What is known of a command before it is named: the rule of the line as written, where it runs, and its checks. */
+/** What is known of a command before it is named: the rule of the line, where it runs, and its checks. */
 export async function judgedCommand(
   line: NormalLine,
   path: string,
   rules: readonly Rule[],
 ): Promise<JudgedCommand> {
   const folder = await readFolder(path);
-  const rule = ruleFor(line.words, rules, folder);
+  const rule = ruleFor(line, rules, folder);
   return {
     rule,
     location: { repository: folder.repository, folder: folder.folder },

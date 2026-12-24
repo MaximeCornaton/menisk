@@ -1,5 +1,5 @@
 import { isShellLine, nameOf } from "./words.ts";
-import { type Span, wrapperOf } from "./wrappers.ts";
+import { type Span, wrapperOf, XARGS_TARGETS } from "./wrappers.ts";
 
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish"]);
 /** More wrappers than any line nests: past them the line is one that cannot be placed, and reading it costs its length. */
@@ -63,6 +63,9 @@ export class NormalLine {
  * `span` says, and what its wrapper made up (the files `xargs` reads) stands at the end of its arguments.
  */
 const placeInRaw = (span: Span, place: number): number => Math.min(span.from - 1 + place, span.to);
+
+/** Whether its wrapper decides what the command is given, as `xargs` does: the line is then like no other. */
+export const isFedByWrapper = ({ words }: NormalLine): boolean => words.includes(XARGS_TARGETS);
 
 /**
  * What the command does is all in its words and in the files of its repository: a known program,

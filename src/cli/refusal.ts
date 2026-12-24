@@ -14,7 +14,7 @@ const SHOWN = 60;
 
 /**
  * What an agent must do of the commands the queue must run, undefined when there is none. With a damaged key, a command
- * that holds a secret cannot be told in the history: it is judged as if it had never run, and the reason says so. It is
+ * that holds a hidden value cannot be told in the history: it is judged as if it had never run, and the reason says so. It is
  * never let through unjudged because of the key, and the other commands of the line keep their history.
  */
 export async function refusalOf(commands: readonly Started[]): Promise<string | undefined> {
@@ -30,7 +30,7 @@ export async function refusalOf(commands: readonly Started[]): Promise<string | 
   const reason = heavy.map((command) => render(command, caller)).join("\n");
   const [damaged] = damage;
   if (!damaged) return reason;
-  return `${reason}\n${forAgent(`a command with a secret is judged without history: ${damaged.message}`)}`;
+  return `${reason}\n${forAgent(`a command with a hidden value is judged without history: ${damaged.message}`)}`;
 }
 
 /** Paid in tokens each time an agent reads it. */

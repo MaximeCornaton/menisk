@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { Digest } from "../domain/digest.ts";
+import { DIGEST_DIGITS, type Digest, NO_KEY } from "../domain/digest.ts";
 import { unusable } from "./connections.ts";
 import { isFileSystemError } from "./file-system-error.ts";
 import { KeyError } from "./key-error.ts";
@@ -8,9 +8,6 @@ import { makePrivateFolderOf, writePrivateOnce } from "./private-file.ts";
 
 /** Bytes of the key of a digest: one of another length is a damaged file, and a short key makes a digest guessable. */
 export const KEY_BYTES = 32;
-/** Hex digits of a digest: enough to tell values apart in one machine's history, too few to be of use alone. */
-const DIGEST_DIGITS = 12;
-
 /** The length of each part is in the hash: moving text from one part to the next changes it. */
 export function hash(...parts: (string | Buffer)[]): string {
   const hasher = new Bun.CryptoHasher("sha256");
@@ -20,9 +17,6 @@ export function hash(...parts: (string | Buffer)[]): string {
 
 /** How the file of a key is read: undefined when there is none. */
 type KeyReader = (path: string) => Buffer | undefined;
-
-/** What stands for every value where there is no key to tell them apart: not hexadecimal, so no stored run holds it. */
-const NO_KEY = "unkeyed";
 
 /** A digest keyed by what `keyOf` gives, asked at the first value and once; `NO_KEY` where it gives none. */
 function digestBy(keyOf: () => Buffer | undefined): Digest {
@@ -84,7 +78,7 @@ function keyIn<Found extends Buffer | undefined>(
   }
   if (key !== undefined && key.length !== KEY_BYTES) {
     throw new KeyError(
-      `${path} holds ${key.length} bytes, and a key is ${KEY_BYTES}: restore the file, or delete it so that a new key is made (the runs already stored of a command with a secret are then not found again)`,
+      `${path} holds ${key.length} bytes, and a key is ${KEY_BYTES}: restore the file, or delete it so that a new key is made (the runs already stored of a command with a hidden value are then not found again)`,
     );
   }
   return key;

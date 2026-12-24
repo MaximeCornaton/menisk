@@ -7,6 +7,7 @@ import { type NewJob, openReading, QueueStore } from "../../src/adapters/queue-s
 import {
   inAct,
   inReadAct,
+  NOWHERE,
   ORIGIN,
   readingAt,
   shownAs,
@@ -311,14 +312,15 @@ test("a job that a new one started before the table existed in this one has no c
 });
 
 test("a run the old one writes has no kind: it stays its own, and teaches no command like it", () => {
-  const task = taskFor(["scripts/lint.sh", "a.ts"], { repository: undefined, folder: "/" });
-  const like = taskFor(["scripts/lint.sh", "b.ts"], { repository: undefined, folder: "/" });
+  const task = taskFor(["scripts/lint.sh", "a.ts"], NOWHERE);
+  const like = taskFor(["scripts/lint.sh", "b.ts"], NOWHERE);
   const fresh = new QueueStore(path, simulatedProcess());
   inAct(fresh, () => fresh.saveRun(task, { peak: 1, passed: true }));
   const old = new OldMenisk(path);
   old.finish(old.queue(task.text, 1), task.text, 7, true);
   expect(inAct(fresh, () => fresh.past(like.text))).toEqual({
     own: [],
+    behind: [],
     alike: [{ peak: 1, passed: true }],
   });
   expect(inAct(fresh, () => fresh.past(task.text).own)).toHaveLength(2);

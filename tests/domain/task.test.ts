@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { lineOf } from "../../src/app/line-of.ts";
 import { hideLine } from "../../src/domain/redaction.ts";
-import { displayOf, shapeOf } from "../../src/domain/task.ts";
-import { FAKE_DIGEST, shownAs, taskFor } from "../support.ts";
+import { displayOf, plainOf, shapeOf } from "../../src/domain/task.ts";
+import { FAKE_DIGEST, NOWHERE, shownAs, taskFor } from "../support.ts";
 
 test("a task is one command, word by word, in one folder of one repository", () => {
   const here = { repository: "/r/.git", folder: "app/" };
@@ -64,6 +64,12 @@ describe("the shape of a task", () => {
   test("a word that holds a hidden value never stands for any path", () => {
     const script = (text: string) => shape("node", "-e", text);
     expect(script("load('/a/light.js?token=x')")).not.toBe(script("load('/a/heavy.js?token=x')"));
+  });
+
+  test("a # in the name of a file is no hidden value: the file stands for any other", () => {
+    const issue = (file: string) => shape("eslint", file);
+    expect(issue("src/#1.ts")).toBe(issue("src/b.ts"));
+    expect(issue("src/#unknown/a.ts")).toBe(issue("src/b.ts"));
   });
 
   test("any variable env is given stays in its place, and so does the program after it", () => {
@@ -132,5 +138,36 @@ describe("what a task and a shown line keep of a secret", () => {
     expect(shape("env", "A=1", "./a.sh", "x.ts")).not.toBe(shape("env", "A=1", "./b.sh", "x.ts"));
     expect(shape("env", "A=1", "./a.sh", "x.ts")).toBe(shape("env", "A=1", "./a.sh", "y.ts"));
     expect(shape("env", "A=1", "tsc", "x.ts")).not.toBe(shape("env", "A=12", "tsc", "x.ts"));
+  });
+});
+
+describe("a task is the line as written", () => {
+  const text = (...command: string[]) => taskFor(command, NOWHERE).text;
+
+  // What the code of main makes of these words: a history kept by it, or by this one, is one history.
+  test("so that a plain line and a wrapped one keep the text they have on main", () => {
+    expect(text("npx", "tsc", "a.ts")).toBe('[null,"/","npx","tsc","a.ts"]');
+    expect(text("nice", "-n", "5", "npx", "tsc")).toBe('[null,"/","nice","-n","5","npx","tsc"]');
+    expect(text("env", "-u", "NEEDED", "bun", "check.js")).toBe(
+      '[null,"/","env","-u","NEEDED","bun","check.js"]',
+    );
+  });
+
+  test("and has a plain command behind it only when a wrapper neither gives it a variable nor feeds it", () => {
+    expect(plainOf(text("timeout", "60", "npx", "tsc"))).toBe(text("npx", "tsc"));
+    for (const command of [
+      ["npx", "tsc"],
+      ["env", "NODE_OPTIONS=--fake", "npx", "tsc"],
+      ["xargs", "npx", "tsc"],
+    ])
+      expect(plainOf(text(...command))).toBeUndefined();
+    expect(plainOf("a task")).toBeUndefined();
+  });
+
+  test("its kind is the command behind, but for a line whose wrapper says what it is given", () => {
+    const shape = (...command: string[]) => shapeOf(text(...command));
+    expect(shape("nice", "tsc", "a.ts")).toBe(shape("tsc", "b.ts"));
+    const lint = (folder: string) => shape("find", folder, "-exec", "./lint.sh", "{}", "+");
+    expect(lint("src/")).not.toBe(lint("src/one/"));
   });
 });

@@ -4,9 +4,9 @@
  * follows its letter.
  */
 
-/** What says a secret anywhere in a name, in any case. `author` does not, and `pass` only as a whole part of a name. */
+/** What says a secret anywhere in a name, in any case. `author` does not, and `pass` only as the last part of a name. */
 const SAYS_SECRET =
-  /token|secret|passw(?:or)?d|passphrase|pwd|credential|auth(?!or(?!i[sz]))|(?:api|private|access)[-_.]?key|(?<![a-z0-9])pass(?![a-z0-9])/i;
+  /token|secret|passw(?:or)?d|passphrase|pwd|credential|auth(?!or(?!i[sz]))|(?:api|private|access)[-_.]?key|(?<![a-z0-9])pass$/i;
 /** The name of a variable as the shell writes one: any value it is given may be a secret. */
 const VARIABLE_IN_CAPITALS = /^[A-Z_][A-Z0-9_]*$/;
 /** How HTTP writes the name of a header. */

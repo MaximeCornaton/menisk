@@ -22,7 +22,29 @@ describe("simpleCommands", () => {
     ["the files of a command", "a <(b)", ["b", "a"]],
     ["words that only structure", "if ! a; then b; else c; fi", ["a", "b", "c", "fi"]],
     ["a loop", "for x in a; do tsc; done", ["for x in a", "tsc", "done"]],
-    ["time, which a wrapper of its own reads", "time -p tsc", ["time -p tsc"]],
+    ["a command the shell replaces itself with", "exec tsc a; A=1 exec jest", ["tsc a", "jest"]],
+    [
+      "words of the shell before a command",
+      "command tsc; time tsc; time exec tsc",
+      ["tsc", "tsc", "tsc"],
+    ],
+    ["only a word of the shell", "exec >log; time", []],
+    [
+      "words of the shell with options of their own",
+      "exec -c -l tsc; exec -cl -a name jest; command -p -- tsc; time -p -- jest; time -p A=1 tsc",
+      ["tsc", "jest", "tsc", "jest", "tsc"],
+    ],
+    [
+      "a query of command, as written",
+      "command -v tsc; command -V tsc",
+      ["command -v tsc", "command -V tsc"],
+    ],
+    [
+      "another option leaves the line as written",
+      "exec -z tsc; time -l tsc; command -x jest",
+      ["exec -z tsc", "time -l tsc", "command -x jest"],
+    ],
+    ["time by its path, a program", "/usr/bin/time -p tsc", ["/usr/bin/time -p tsc"]],
     ["time before a group, a keyword", "time { tsc; }", ["tsc", "}"]],
     ["time before a negation, a keyword", "time ! tsc", ["tsc"]],
     ["a comment", "a # b; c\nd", ["a", "d"]],
@@ -62,16 +84,24 @@ describe("the folder of a command", () => {
     ["cd a && cd /b && tsc", "/b"],
     ["(cd a && x); tsc", "/here"],
     ["cd a && (tsc)", "/here/a"],
+    ["time cd a && tsc", "/here/a"],
   ])("%s", (line, expected) => {
     expect(folder(line)).toBe(expected);
   });
 
-  test.each(['cd "$x"', "cd ~/a", "cd '$x'", "cd -", "cd", "cd a b", "cd $x && cd a"])(
-    "cannot be told after %s",
-    (line) => {
-      expect(simpleCommands(`${line}; tsc`, "/here")).toEqual([
-        { words: ["tsc"], folder: undefined },
-      ]);
-    },
-  );
+  test.each([
+    "command cd a",
+    "time command cd a",
+    'cd "$x"',
+    "cd ~/a",
+    "cd '$x'",
+    "cd -",
+    "cd",
+    "cd a b",
+    "cd $x && cd a",
+  ])("cannot be told after %s", (line) => {
+    expect(simpleCommands(`${line}; tsc`, "/here")).toEqual([
+      { words: ["tsc"], folder: undefined },
+    ]);
+  });
 });

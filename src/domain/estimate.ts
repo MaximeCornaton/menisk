@@ -13,12 +13,14 @@ export interface Run {
 export interface Past {
   /** The last runs of this command in this place. */
   own: readonly Run[];
+  /** The last runs of the plain command behind its wrappers (`plainOf`). */
+  behind: readonly Run[];
   /** The last runs of commands of its kind: the same program on other files (`shapeOf`). */
   alike: readonly Run[];
 }
 
 /** What is known of a command that has never run, or of one whose history cannot be told. */
-export const NO_PAST: Past = { own: [], alike: [] };
+export const NO_PAST: Past = { own: [], behind: [], alike: [] };
 
 export interface Estimate {
   /** Memory in GB. */
@@ -40,8 +42,9 @@ function summary(runs: readonly Run[]): Summary {
 
 /**
  * The memory a job will need: the highest peak of the last runs of the same command in the same place.
- * Until enough of them passed, they may raise what its rule says and never lower it. A command no rule
- * describes (`unknown`) has no rule to lean on: its kind decides, never below its own runs.
+ * Until enough of them passed, they may raise what its rule says and never lower it, and the runs of the command behind
+ * its wrappers stand with them. A command no rule describes (`unknown`) has no rule to lean on: its kind decides, never
+ * below the runs before it.
  */
 export function estimate(
   past: Past,
@@ -52,9 +55,11 @@ export function estimate(
   if (given !== null) return { cost: given, from: "given" };
   const own = summary(past.own);
   if (own.trusted) return { cost: own.highest, from: "measured" };
+  const behind = summary(past.behind);
+  const highest = Math.max(own.highest, behind.highest);
+  if (behind.trusted) return { cost: highest, from: "alike" };
   const alike = summary(past.alike);
-  if (unknown && alike.trusted)
-    return { cost: Math.max(own.highest, alike.highest), from: "alike" };
-  if (own.highest > fallback) return { cost: own.highest, from: "measured" };
+  if (unknown && alike.trusted) return { cost: Math.max(highest, alike.highest), from: "alike" };
+  if (highest > fallback) return { cost: highest, from: "measured" };
   return { cost: fallback, from: "default" };
 }

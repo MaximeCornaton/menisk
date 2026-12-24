@@ -229,12 +229,12 @@ export const usage: Doc = {
           blocks: [
             {
               kind: "text",
-              text: 'What the queue keeps of a command, and shows in `menisk status` and `menisk history`, hides what looks like a secret. The line is read argument by argument, and a secret ends with its argument. A name that says a secret (`token`, `secret`, `password`, `passwd`, `passphrase`, `pwd`, `credential`, `auth` but not `author`, `api`, `private` or `access` key, and `pass` as a whole part of a name) and that gives, by a mark (`=`, `: `, `:=`, `=>`) or as an option (`--token`), hides everything after it in its argument, or the next argument when nothing is left. A variable in capitals or given by an `env` line Menisk can read is hidden too, and so are the user and password of an address. The price: what follows a secret in the same argument is not readable (`git commit -m "fix(auth): ..."` loses its message), and `env -uGITHUB_TOKEN` hides the next word. Each value is replaced by `#` and 12 digits that tell equal values apart and give nothing back, an HMAC-SHA-256 keyed by `~/.menisk/digest.key`, a file that only `menisk run` makes.',
+              text: 'What the queue keeps of a command, and shows in `menisk status` and `menisk history`, hides what looks like a secret. The line is read argument by argument, and a secret ends with its argument. A name that says a secret (`token`, `secret`, `password`, `passwd`, `passphrase`, `pwd`, `credential`, `auth` but not `author`, `api`, `private` or `access` key, and `pass` as the last part of a name) and that gives, by a mark (`=`, `: `, `:=`, `=>`) or as an option (`--token`), hides everything after it in its argument, or the next argument when nothing is left. A variable in capitals or given by an `env` line Menisk can read is hidden too, and so are the user and password of an address. The price: what follows a secret in the same argument is not readable (`git commit -m "fix(auth): ..."` loses its message), and `env -uGITHUB_TOKEN` hides the next word. Each value is replaced by `#` and 12 digits that tell equal values apart and give nothing back, an HMAC-SHA-256 keyed by `~/.menisk/digest.key`, a file that only `menisk run` makes. Runs written before, or by an older version, stay in `queue.db` as they were, some for ever: delete the file while nothing runs to be rid of them.',
             },
             {
               kind: "callout",
               tone: "warning",
-              text: "What stays in clear: a bare argument and a short option such as `-p`; a name that says nothing (`--user u:p`, `-passin pass:...`, `AccountKey=...`, `sig=...`); a name that is not an option and its value as two words, two arguments or two fields; a name and its value with a comma between them; an index that holds something (`TOKEN[0]=...`) and a tag with attributes; a lowercase name with a colon and no space (`x-api-key:...`); a value that starts with `--` and a letter; the rest, after a blank, of a variable whose name says nothing; a here-string after a name that is no option; a header without the quotes its shell needs; what `parallel` reads after `:::`; a variable given by an `env` inside the text of a shell, when its name says nothing; an address whose password holds `/`, `?`, `#`, a quote or a blank, or whose slashes are escaped. Give a secret to a command in a variable or an option whose name says what it is.",
+              text: "What stays in clear: a bare argument and a short option such as `-p`; a name that says nothing (`--user u:p`, `-passin pass:...`, `AccountKey=...`, `sig=...`, `--jwt`, `--key`, `Cookie: session=...`, `X-Amz-Signature=...`, `db_pass_prod=...`); a name outside ASCII (`--clé`); a value after `||` or `??`, or after `=` written as an argument of its own (`--token = ...`); percent encoding and an address with no scheme; a name that is not an option and its value as two words, two arguments or two fields; a name and its value with a comma between them; an index that holds something (`TOKEN[0]=...`) and a tag with attributes; a lowercase name with a colon and no space (`x-api-key:...`); a value that starts with `--` and a letter; the rest, after a blank, of a variable whose name says nothing; a here-string after a name that is no option; a header without the quotes its shell needs; what `parallel` reads after `:::`; a variable given by an `env` inside the text of a shell, when its name says nothing; an address whose password holds `/`, `?`, `#`, a quote or a blank, or whose slashes are escaped. Give a secret to a command in a variable or an option whose name says what it is.",
             },
           ],
         },
@@ -249,7 +249,7 @@ export const usage: Doc = {
         {
           kind: "facts",
           title: "Options of `menisk run`",
-          text: "A command starts when the memory it needs is free. That memory is measured on the past runs of the same command in the same folder, and a command no rule describes also learns from the same program on other files, so there is nothing to set. When you need to:",
+          text: "A command starts when the memory it needs is free. That memory is measured on the past runs of the same command in the same folder, a command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) starts from the measure of the command behind it, so there is nothing to set. When you need to:",
           items: [
             { term: "`--cost GB`", text: "Sets the memory this command needs, in GB." },
             {
@@ -361,12 +361,16 @@ export const usage: Doc = {
           text: "A rule file that is wrong stops every job with a message that names the rule.",
         },
         {
+          kind: "text",
+          text: "A rule reads the command behind its wrappers: `^npx tsc` applies to `timeout 60 npx tsc`. One of your rules that matches the line as written and not the command behind it (`^env FORCE=1 npx tsc`) speaks of the wrapper and comes before the others. In a shell line, `exec`, `command` and `time` are words of the shell, which no rule reads. Lines that pipe into `xargs npx eslint` are one command, whatever they feed it.",
+        },
+        {
           kind: "details",
           title: "Skipping a check that already passed",
           blocks: [
             {
               kind: "text",
-              text: "A check that your own rule marks `cached` is not run again on the same files for a day, when the command is direct. The key is what git holds, so say `cached` only of a check that reads nothing else. `--fresh` runs it anyway. A pass is checked against the files again just before it is answered: files edited while a run waited for the same check are not answered with its pass.",
+              text: "A check that your own rule marks `cached` is not run again on the same files for a day, when the command is direct. The key is what git holds, so say `cached` only of a check that reads nothing else. `--fresh` runs it anyway. A pass is kept for the line as written, wrappers included; a variable set outside of it (`CI=1 menisk run -- pnpm e2e`) is not part of it. A pass is checked against the files again just before it is answered: files edited while a run waited for the same check are not answered with its pass.",
             },
             {
               kind: "text",

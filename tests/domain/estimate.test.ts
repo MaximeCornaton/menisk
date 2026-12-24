@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { estimate, type Past, type Run } from "../../src/domain/estimate.ts";
 
 const passed = (peak: number) => ({ peak, passed: true });
@@ -6,8 +6,8 @@ const failed = (peak: number) => ({ peak, passed: false });
 
 const DESCRIBED = false;
 const UNKNOWN = true;
-const own = (...runs: Run[]): Past => ({ own: runs, alike: [] });
-const alike = (...runs: Run[]): Past => ({ own: [], alike: runs });
+const own = (...runs: Run[]): Past => ({ own: runs, behind: [], alike: [] });
+const alike = (...runs: Run[]): Past => ({ own: [], behind: [], alike: runs });
 const NOTHING = own();
 
 test("a command never measured costs what its rule says", () => {
@@ -53,16 +53,60 @@ test("a command a rule describes never learns from its kind: its rule is the pri
 });
 
 test("a kind never prices a command below the highest of its own runs", () => {
-  const past = { own: [failed(3)], alike: LIGHT_KIND.alike };
+  const past = { own: [failed(3)], behind: [], alike: LIGHT_KIND.alike };
   expect(estimate(past, 4, null, UNKNOWN)).toEqual({ cost: 3, from: "alike" });
 });
 
 test("its own runs beat its kind once they are trusted", () => {
-  const past = { own: [passed(1), passed(1), passed(1)], alike: [passed(6), passed(6), passed(6)] };
+  const past = {
+    own: [passed(1), passed(1), passed(1)],
+    behind: [],
+    alike: [passed(6), passed(6), passed(6)],
+  };
   expect(estimate(past, 4, null, UNKNOWN)).toEqual({ cost: 1, from: "measured" });
 });
 
 test("a heavy run of the kind raises the price of every command like it", () => {
   const heavy = alike(passed(0.1), passed(0.1), passed(5));
   expect(estimate(heavy, 4, null, UNKNOWN)).toEqual({ cost: 5, from: "alike" });
+});
+
+describe("the runs of the plain command behind the wrappers", () => {
+  const behind = (own: Run[], runs: Run[], alikeRuns: Run[] = []): Past => ({
+    own,
+    behind: runs,
+    alike: alikeRuns,
+  });
+  const small = [passed(0.4), passed(0.4), passed(0.4)];
+
+  test("once trusted, stand for a line that has too few of its own, never below them", () => {
+    expect(estimate(behind([], small), 4, null, DESCRIBED)).toEqual({ cost: 0.4, from: "alike" });
+    expect(estimate(behind([failed(1)], small), 4, null, DESCRIBED)).toEqual({
+      cost: 1,
+      from: "alike",
+    });
+  });
+
+  test("come before the kind, and give way to the trusted runs of the line", () => {
+    const heavy = [passed(6), passed(6), passed(6)];
+    expect(estimate(behind([], small, heavy), 4, null, UNKNOWN)).toEqual({
+      cost: 0.4,
+      from: "alike",
+    });
+    expect(estimate(behind(heavy, small), 4, null, DESCRIBED)).toEqual({
+      cost: 6,
+      from: "measured",
+    });
+  });
+
+  test("until trusted, only raise what the rule says", () => {
+    expect(estimate(behind([], [passed(0.4)]), 4, null, DESCRIBED)).toEqual({
+      cost: 4,
+      from: "default",
+    });
+    expect(estimate(behind([], [failed(5)]), 4, null, DESCRIBED)).toEqual({
+      cost: 5,
+      from: "measured",
+    });
+  });
 });
