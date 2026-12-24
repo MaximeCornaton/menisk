@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,8 +22,6 @@ import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
-
-setDefaultTimeout(30_000);
 
 const started: Bun.Subprocess[] = [];
 const start = (script: string, ...args: string[]) => {
@@ -105,17 +103,22 @@ describe("memoryOf", () => {
   const HOLD_200_MB =
     "globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1); await Bun.sleep(60_000);";
 
-  test("holds what the whole tree allocates, its root included", async () => {
-    // The shell stays above bun, so the memory is one level below the root.
-    const script = `trap 'kill $!' TERM; "$0" -e "$1" & wait`;
+  /** GB: a little under the 200 MB held, and far more than a shell takes. */
+  const HELD = 0.19;
+  /** GB: more than what is held and the runtime that holds it take together. */
+  const HELD_AT_MOST = 0.5;
+
+  test.each([
+    ["the root itself", 'exec "$0" -e "$1"'],
+    ["a process below the root", `trap 'kill $!' TERM; "$0" -e "$1" & wait`],
+  ])("holds what %s allocates", async (_, script) => {
     const root = start(script, process.execPath, HOLD_200_MB);
+    // One reading at a time: what a process holds moves from one to the next.
     const held = await until(() => {
       const memory = memoryOf(processes(), [root.pid]);
-      return memory > 0.19 && memory;
+      return memory > HELD && memory;
     });
-    expect(held).toBeLessThan(0.5);
-    const [bun = 0] = treeOf(root.pid);
-    expect(memoryOf(processes(), [bun])).toBeGreaterThan(0.19);
+    expect(held).toBeLessThan(HELD_AT_MOST);
     await stopTree(identified(root), 1000);
   });
 

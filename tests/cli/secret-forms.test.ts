@@ -1,12 +1,9 @@
-import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HIDDEN_FORMS, MARKER } from "../secret-forms.ts";
 import { MAIN, TestMachine } from "./machine.ts";
-
-// Real processes, one run for each form, on a machine that may be busy.
-setDefaultTimeout(600_000);
 
 /** Every line is a job of its own, small, so that it is stored and starts at once. */
 const RULES = [{ class: "form", why: "w", match: ".", cost: 0.1, timeout: 5, cached: false }];

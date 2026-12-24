@@ -1,3 +1,6 @@
+import { describesNothing } from "./default-rules.ts";
+import type { Rule } from "./rule.ts";
+
 /** Recent enough to follow a command that grows, long enough to remember its worst case. */
 export const REMEMBERED_RUNS = 10;
 /** A run that fails early needed little: only passes show what a command really needs. */
@@ -50,6 +53,14 @@ export interface Basis {
   unknown: boolean;
   /** Its rule speaks of its wrappers: the runs of the command behind them never lower it. */
   ofWrapper: boolean;
+}
+
+/** What is asked of a job apart from what its rule says. */
+export type Asked = Pick<Basis, "given" | "ofWrapper">;
+
+/** The basis of a job under its rule: the one place that reads a rule into what is weighed. */
+export function basisOf({ class: name, cost }: Pick<Rule, "class" | "cost">, asked: Asked): Basis {
+  return { ...asked, fallback: cost, unknown: describesNothing({ class: name }) };
 }
 
 /** A figure that past runs gave: said to be of this command only when one of its own runs has it. */

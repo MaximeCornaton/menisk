@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,6 @@ import { holdLock } from "../adapters/holder.ts";
 import { inAct, simulatedProcess, testActs } from "../support.ts";
 
 // What every recorded act of the table counts, on every store, against a file that is held and one that is free.
-setDefaultTimeout(60_000);
 
 const isName = (name: string): name is ActName => Object.hasOwn(ACT_WAITS, name);
 const isRecordedName = (name: ActName): name is RecordedName => isRecorded(ACT_WAITS[name]);

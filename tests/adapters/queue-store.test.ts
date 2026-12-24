@@ -25,6 +25,7 @@ import {
 import { readRuns } from "../../src/app/read-runs.ts";
 import { estimate, type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
+import type { Lane } from "../../src/domain/queue.ts";
 import {
   attemptOf,
   inAct,
@@ -73,7 +74,7 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
   content: null,
   priority: false,
   defaultCost: 4,
-  givenCost: null,
+  weight: 4,
   timeout: 30,
   queuedAt: ORIGIN.wall + 10,
   queuedAwake: ORIGIN.awake + 10,
@@ -122,9 +123,28 @@ describe("jobs", () => {
     inAct(store, () => store.start(first, 4, readingAt(20)));
     inAct(store, () => store.serve("large", 100, 20));
     inAct(store, () => store.remove(first));
-    expect(inAct(store, () => store.servedAt("large", 100))).toBe(20);
-    expect(inAct(store, () => store.servedAt("small", 100))).toBeNull();
-    expect(inAct(store, () => store.servedAt("large", 200))).toBeNull();
+    const servedAt = (lane: Lane, session: number) =>
+      inAct(store, () => store.servedAt(lane, session));
+    expect(servedAt("large", 100)).toBe(20);
+    expect(servedAt("small", 100)).toBeNull();
+    expect(servedAt("large", 200)).toBeNull();
+  });
+
+  test("a refusal is kept with both clocks, by lane, session and command line, until it is ended", () => {
+    const key = { lane: "large", session: 100, task: "build" } as const;
+    const at = (ms: number) => ({ wall: readingAt(ms).wall, awake: readingAt(ms).awake });
+    const refusals = () => inAct(store, () => store.refusals());
+    expect(refusals()).toEqual([]);
+    inAct(store, () => store.keepRefusal({ ...key, since: at(20), seen: at(20), weight: 4 }));
+    const renewed = { ...key, since: at(20), seen: at(30), weight: 9.5 };
+    inAct(store, () => store.keepRefusal(renewed));
+    expect(refusals()).toEqual([renewed]);
+    for (const other of [{ lane: "small" }, { session: 200 }, { task: "test" }] as const) {
+      inAct(store, () => store.endRefusal({ ...key, ...other }));
+    }
+    expect(refusals()).toEqual([renewed]);
+    inAct(store, () => store.endRefusal(key));
+    expect(refusals()).toEqual([]);
   });
 
   test("an id is never given twice, so it tells who came first", () => {
@@ -399,6 +419,7 @@ describe("history", () => {
     peak: 0.4,
     estimate: 0.5,
     strain: null,
+    pressureAtStart: null,
     ...given,
   });
   const DAY = 86_400_000;
@@ -465,6 +486,7 @@ describe("history", () => {
         .map((one) => one.name);
     expect(tables()).not.toContain("history_session");
     expect(tables()).not.toContain("history_strain");
+    expect(tables()).not.toContain("history_start");
     const reader = openReading(file, simulatedProcess(), "try again");
     expect(inReadAct(reader, () => reader.finishedSteps(0, 9)).size).toBe(0);
     reader.close();
@@ -526,6 +548,16 @@ describe("history", () => {
       kept.close();
     });
 
+    test("keeps the pressure a run started under, and none for a command that did not run", () => {
+      const { file, kept } = onDisk();
+      inAct(kept, () => kept.remember(ended({ pressureAtStart: "warning" }), 1000));
+      inAct(kept, () => kept.remember(ended({ outcome: "kept", ran: null, peak: null }), 1001));
+      expect(rows(file, "select id, pressure from history_start")).toEqual([
+        { id: 1, pressure: "warning" },
+      ]);
+      kept.close();
+    });
+
     test("keeps nothing for a command that did not run", () => {
       const { file, kept } = onDisk();
       inAct(kept, () =>
@@ -549,6 +581,7 @@ describe("history", () => {
     const ORPHAN: Record<string, string> = {
       history_session: "insert into history_session (id, session) values (0, 1)",
       history_strain: "insert into history_strain (id, above, pressure) values (0, 1, null)",
+      history_start: "insert into history_start (id, pressure) values (0, 'normal')",
     };
 
     test("runs the prune of every entry of the list inside a write", () => {
@@ -722,6 +755,7 @@ describe("a store that only reads", () => {
           peak: 0.4,
           estimate: 0.5,
           strain: null,
+          pressureAtStart: null,
         },
         1000,
       ),

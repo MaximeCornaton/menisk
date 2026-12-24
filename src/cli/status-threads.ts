@@ -11,10 +11,10 @@ import { memoryShares } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
 import { duration } from "../domain/awake.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
-import type { Head } from "../domain/queue.ts";
+import type { Refused } from "../domain/queue.ts";
 import { runsOf } from "../domain/runs.ts";
 import { type Block, b, type Doc, type Step, v } from "./terminal/blocks.ts";
-import { bannerOf, stationWords } from "./wait-reason-text.ts";
+import { bannerOf, passingStep, stationWords } from "./wait-reason-text.ts";
 
 /** The most lines each part of a thread shows. */
 export const MOST_LINES = 3;
@@ -89,18 +89,21 @@ function nowSteps(running: SessionView["running"]): Step[] {
 }
 
 /**
- * What waits, in the order it is served, with its place in its lane: a line that groups jobs says every place it
- * covers. The first that does not fit says what it waits for, and stands alone on its line: a reason belongs to one place.
+ * What waits, in the order of the queue, with its place in its lane: a line that groups jobs says every place it
+ * covers. A job that holds a lane says what it waits for, and stands alone on its line: a reason belongs to one place.
+ * The time it may still be passed goes under it when `MOST_LINES` leave the room: the reason never makes way for it.
  */
-function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, Head>): Step[] {
+function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, Refused>): Step[] {
   const runs = runsOf(
     waiting,
     (a, c) => a.class === c.class && !heads.has(a.pid) && !heads.has(c.pid),
   );
-  const shown = runs.slice(0, MOST_LINES).map((run): Step => {
+  const shown: Step[] = [];
+  let more = 0;
+  for (const run of runs) {
     const [first] = run;
     const head = heads.get(first.pid);
-    return {
+    const step: Step = {
       mark: "waiting",
       name: labelOf(first.class, run.length),
       facts: [
@@ -108,12 +111,16 @@ function nextSteps(waiting: SessionView["waiting"], heads: ReadonlyMap<number, H
         ...(head ? [", ", ...stationWords(head)] : []),
       ],
     };
-  });
-  const more = runs.slice(MOST_LINES).reduce((count, run) => count + run.length, 0);
+    const lines = [step, ...(head ? passingStep(head) : [])];
+    // Full once, full for every run behind: what shows is the start of the queue.
+    const room = MOST_LINES - shown.length;
+    if (room > 0) shown.push(...lines.slice(0, room));
+    else more += run.length;
+  }
   return more > 0 ? [...shown, { mark: "more", name: `+${more} more`, facts: [] }] : shown;
 }
 
-function threadOf(session: SessionView, heads: ReadonlyMap<number, Head>, now: number): Block {
+function threadOf(session: SessionView, heads: ReadonlyMap<number, Refused>, now: number): Block {
   const you: Step[] =
     session.state?.is === "waits"
       ? [{ mark: "you", name: "waits for you", facts: [v.duration(now - session.state.since)] }]

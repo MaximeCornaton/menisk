@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,8 +21,6 @@ import {
   testActs,
   testClock,
 } from "../support.ts";
-
-setDefaultTimeout(60_000);
 
 /** The budget of the acts of these tests, in milliseconds: short, so that a test that waits it out is quick. */
 const SHORT = 600;
@@ -46,6 +44,7 @@ const ended: Remembered = {
   peak: 1,
   estimate: 1,
   strain: null,
+  pressureAtStart: null,
 };
 const result = {
   end: "exited",

@@ -97,7 +97,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "Two lanes",
-              text: "Small and large jobs do not wait for each other. The lane of a job follows from the memory it needs, never from a declaration. A lane starts its first jobs, as many as fit together, and stops at the first that does not fit: a large job is never overtaken for ever.",
+              text: "Small and large jobs do not wait for each other. The lane of a job follows from the memory it needs, never from a declaration. A lane starts, in its order, the jobs that fit together. One that does not fit is passed by those that do for ten minutes, then the lane waits for it: a large job that stays in the queue is not overtaken for ever. A priority job is never passed. The ten minutes belong to its command line, so a job cancelled and queued again within ten minutes keeps what was spent. A job cancelled more often than its lane takes to empty may still never start, and so may one whose command line changes each time.",
             },
             {
               hue: "green",
@@ -161,7 +161,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Until it is known",
-                  text: "Until 3 runs passed, they may raise what the rule says and never lower it: a run that fails early needed little. A job stopped on request is not counted.",
+                  text: "Until 3 runs passed, they may raise what the rule says and never lower it: a run that fails early needed little. A job is weighed once, as it enters the queue: what `--cost` gives, else what its runs and its rule say. A job stopped on request is not counted.",
                 },
                 {
                   term: "Commands like it",
@@ -611,7 +611,11 @@ export const architecture: Doc = {
           items: [
             {
               term: "An old and a new program",
-              text: "An old and a new program that share the queue can disagree on the lane of a job while both run, since each computes the lane from its own rules and limits.",
+              text: "Programs that share the queue read the lane of a job from the weight on its row. A row written by an older one with no `--cost` has none, and each program weighs it by its own rule, so two versions can disagree on its lane while both run.",
+            },
+            {
+              term: "Three places against five",
+              text: "A job of 0.7.0 that still waits counts three places for large jobs where a newer one counts five, so a steady flow of newer jobs may start before it for as long as it comes.",
             },
             {
               term: "Jobs in the background",

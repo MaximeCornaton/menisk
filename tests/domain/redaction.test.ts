@@ -229,11 +229,7 @@ const NOISE = 2;
 /** The best of this many reads of each line: the machine is shared. */
 const READS = 9;
 const MICROSECONDS_IN_A_MILLISECOND = 1000;
-/**
- * A cost is judged by its ratio of processor times. The clock only stops a reader that never ends: on a loaded machine
- * the reads of one ratio pass the five seconds a test is given by default.
- */
-const HUNG_AFTER_MS = 60_000;
+// A cost is judged by its ratio of processor times, never by the clock.
 const VARIABLES = 10_000;
 const FEWER = 4;
 
@@ -305,25 +301,17 @@ describe("the cost of reading a line", () => {
     "variables of env": (length) => ["env", ...words("a=x ", length), "tsc"],
   };
 
-  test.each(Object.entries(LINES))(
-    "of %s grows with its length",
-    (_, line) => {
-      expect(costRatio(line(SHORT), line(LONG))).toBeLessThan(AT_MOST);
-    },
-    HUNG_AFTER_MS,
-  );
+  test.each(Object.entries(LINES))("of %s grows with its length", (_, line) => {
+    expect(costRatio(line(SHORT), line(LONG))).toBeLessThan(AT_MOST);
+  });
 
-  test(
-    "of the variables env splits grows with their number",
-    () => {
-      const line = (count: number) => [
-        "env",
-        "-S",
-        Array.from({ length: count }, (_, at) => `v${at}=x`).join(" "),
-        ...Array.from({ length: count }, (_, at) => `w${at}`),
-      ];
-      expect(costRatio(line(VARIABLES / FEWER), line(VARIABLES))).toBeLessThan(AT_MOST);
-    },
-    HUNG_AFTER_MS,
-  );
+  test("of the variables env splits grows with their number", () => {
+    const line = (count: number) => [
+      "env",
+      "-S",
+      Array.from({ length: count }, (_, at) => `v${at}=x`).join(" "),
+      ...Array.from({ length: count }, (_, at) => `w${at}`),
+    ];
+    expect(costRatio(line(VARIABLES / FEWER), line(VARIABLES))).toBeLessThan(AT_MOST);
+  });
 });

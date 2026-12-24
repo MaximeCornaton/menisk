@@ -7,6 +7,7 @@ import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane, Pressure } from "../domain/queue.ts";
+import type { HeldRefusal, RefusalKey } from "../domain/refusal.ts";
 import { plainOf, type ShownLine, shapeOf, type Task } from "../domain/task.ts";
 import {
   type BusyAdvice,
@@ -87,6 +88,14 @@ const CREATE: Statements = [
   `create table if not exists served (
     lane text not null, session integer not null, at integer not null, primary key (lane, session)
   ) strict`,
+  // What is refused and since when (`domain/refusal.ts`): an older menisk does not know the table, so a job it
+  // starts leaves its row, which is then forgotten.
+  `create table if not exists refused_head (
+    lane text not null, session integer not null, task text not null,
+    since_at integer not null, since_awake integer, seen_at integer not null, seen_awake integer,
+    weight real not null,
+    primary key (lane, session, task)
+  ) strict`,
   `create table if not exists run (
     id integer primary key autoincrement, task text not null, peak real not null,
     passed integer not null
@@ -111,7 +120,10 @@ const CREATE: Statements = [
  * The queue: the one pair that the first act of every queue store's write connection and the empty queue that stands
  * in for none are made from. A read connection makes nothing and runs no step.
  */
-export const QUEUE_SCHEMA: Schema = { create: CREATE, steps: [addShape, addAwakeColumns] };
+export const QUEUE_SCHEMA: Schema = {
+  create: CREATE,
+  steps: [addShape, addAwakeColumns],
+};
 
 /**
  * What a job lived, for the days. Created by the first write of a history, in a transaction of its own:
@@ -188,8 +200,11 @@ const STRAIN = annex<{ above: number; pressure: Pressure | null }>("history_stra
   pressure: "text",
 });
 
+/** The pressure of the machine when a run started, to judge what starting past a refused job costs. */
+const START = annex<{ pressure: Pressure }>("history_start", { pressure: "text not null" });
+
 /** Every table beside `history`: the one list that creates them, and that `remember` prunes. */
-export const ANNEX_TABLES: readonly Annexed[] = [SESSION, STRAIN];
+export const ANNEX_TABLES: readonly Annexed[] = [SESSION, STRAIN, START];
 
 const HISTORY: Statements = [...HISTORY_ROW, ...ANNEX_TABLES.flatMap(({ create }) => create)];
 
@@ -210,7 +225,7 @@ export interface UpdateCheck {
 }
 
 /** Its own identity is the one of the `menisk run` that waits for it. */
-export interface NewJob extends ProcessIdentity {
+export interface JobFacts extends ProcessIdentity {
   session: number;
   class: string;
   /** Jobs of one task share their memory history. */
@@ -220,14 +235,23 @@ export interface NewJob extends ProcessIdentity {
   /** What a pass of this job would prove, null when a pass is not kept. */
   content: string | null;
   priority: boolean;
+  /** GB its rule says: what a row with no weight is read by. */
   defaultCost: number;
-  givenCost: number | null;
   /** Minutes of run time. */
   timeout: number;
   /** Epoch milliseconds of its arrival, and the awake reading of it. */
   queuedAt: number;
   /** Null where the awake clock could not be read. */
   queuedAwake: number | null;
+}
+
+/** A job as it enters the queue. */
+export interface NewJob extends JobFacts {
+  /**
+   * GB, decided once by the process that owns the row, so that every process reads the same weight. Its column is
+   * `given_cost`, which an older menisk already takes over its own estimate.
+   */
+  weight: number;
 }
 
 /** What a finished job leaves. */
@@ -237,13 +261,17 @@ export interface Remembered extends Finished {
   session: number;
   /** What its memory did; null for a command that did not run (`kept`). */
   strain: Strain | null;
+  /** The pressure of the machine when it started; null for a command that did not run. */
+  pressureAtStart: Pressure | null;
 }
 
-export interface StoredJob extends Omit<NewJob, "task" | "line"> {
+export interface StoredJob extends Omit<JobFacts, "task" | "line"> {
   /** What was kept: its text, as read back. */
   task: string;
   line: string;
   id: number;
+  /** As `NewJob.weight`; null for a row an older menisk wrote with no `--cost`, which its rule weighs. */
+  weight: number | null;
   /** Epoch milliseconds, null while it waits. */
   startedAt: number | null;
   /** Null while it waits, and where no awake clock was read (an older menisk, or a machine that cannot). */
@@ -318,6 +346,15 @@ interface TimedRow extends Omit<Finished, "waited" | "ran"> {
 
 type StepRow = Omit<FinishedStep, "ran"> & { ran: number | null; ranAwake: number | null };
 
+/** A row of `refused_head` as the table gives it. */
+interface RefusalRow extends RefusalKey {
+  sinceAt: number;
+  sinceAwake: number | null;
+  seenAt: number;
+  seenAwake: number | null;
+  weight: number;
+}
+
 /** What the queue is called in what is said of it. */
 const NOUN = "the queue";
 
@@ -330,6 +367,7 @@ export interface QueueReads {
   stopping(): Set<number>;
   past(task: string): Past;
   servedAt(lane: Lane, session: number): number | null;
+  refusals(): HeldRefusal[];
   finishedSince(since: number): Finished[];
   finishedSteps(since: number, most: number): Map<number, FinishedStep[]>;
 }
@@ -400,7 +438,7 @@ abstract class Reads implements QueueReads {
   #jobColumns(): string {
     const [queued = UNREAD, started = UNREAD] = this.#awakeColumns(JOB_AWAKE);
     return `id, pid, born, session, class, task, line, folder, content, priority,
-      default_cost as defaultCost, given_cost as givenCost, timeout, queued_at as queuedAt,
+      default_cost as defaultCost, given_cost as weight, timeout, queued_at as queuedAt,
       ${queued} as queuedAwake, started_at as startedAt, ${started} as startedAwake,
       command_pid as commandPid, command_born as commandBorn`;
   }
@@ -441,6 +479,24 @@ abstract class Reads implements QueueReads {
       )
       .get(lane, session);
     return row?.at ?? null;
+  }
+
+  /** Every refusal that is written down, one that is forgotten included: the domain tells them apart. */
+  refusals(): HeldRefusal[] {
+    // A queue that no writer of this version has upgraded has no refusal.
+    if (!isMade(this.db, "refused_head")) return [];
+    return this.db
+      .query<RefusalRow, []>(
+        `select lane, session, task, since_at as sinceAt, since_awake as sinceAwake,
+           seen_at as seenAt, seen_awake as seenAwake, weight
+         from refused_head`,
+      )
+      .all()
+      .map(({ sinceAt, sinceAwake, seenAt, seenAwake, ...row }) => ({
+        ...row,
+        since: { wall: sinceAt, awake: sinceAwake },
+        seen: { wall: seenAt, awake: seenAwake },
+      }));
   }
 
   /** The jobs that were asked to end and not yet forced: their place is held until the force. */
@@ -575,7 +631,7 @@ export class QueueStore extends Reads {
         `insert into job (pid, born, session, class, task, line, folder, content, priority,
            default_cost, given_cost, timeout, queued_at, queued_awake)
          values ($pid, $born, $session, $class, $task, $line, $folder, $content, $priority,
-           $defaultCost, $givenCost, $timeout, $queuedAt, $queuedAwake)`,
+           $defaultCost, $weight, $timeout, $queuedAt, $queuedAwake)`,
       )
       .run({ ...job, task: task.text, line: line.text, priority: priority ? 1 : 0 });
     return Number(lastInsertRowid);
@@ -622,6 +678,22 @@ export class QueueStore extends Reads {
     this.db
       .query("insert or replace into served (lane, session, at) values (?, ?, ?)")
       .run(lane, session, at);
+  }
+
+  keepRefusal({ lane, session, task, since, seen, weight }: HeldRefusal): void {
+    this.db
+      .query(
+        `insert or replace into refused_head
+           (lane, session, task, since_at, since_awake, seen_at, seen_awake, weight)
+         values (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(lane, session, task, since.wall, since.awake, seen.wall, seen.awake, weight);
+  }
+
+  endRefusal({ lane, session, task }: RefusalKey): void {
+    this.db
+      .query("delete from refused_head where lane = ? and session = ? and task = ?")
+      .run(lane, session, task);
   }
 
   /** The place of a job is also the one of its command, which may outlive its `menisk run`. */
@@ -680,7 +752,7 @@ export class QueueStore extends Reads {
   remember(job: Remembered, now: number): void {
     runEach(this.db, HISTORY);
     addAwake(this.db, HISTORY_AWAKE);
-    const { session, strain, waited, ran: lived, task, ...finished } = job;
+    const { session, strain, pressureAtStart, waited, ran: lived, task, ...finished } = job;
     const ran = job.outcome === "kept" ? this.#usualRun(task.text) : lived;
     const { lastInsertRowid } = this.db
       .query(
@@ -698,6 +770,7 @@ export class QueueStore extends Reads {
       });
     SESSION.write(this.db, lastInsertRowid, { session });
     if (strain) this.#rememberStrain(lastInsertRowid, strain);
+    if (pressureAtStart) START.write(this.db, lastInsertRowid, { pressure: pressureAtStart });
     this.db.query("delete from history where at < ?").run(now - HISTORY_LIFE);
     for (const { prune } of ANNEX_TABLES) this.db.run(prune);
   }

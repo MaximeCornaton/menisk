@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { contentOf } from "../../src/adapters/git.ts";
@@ -10,9 +10,6 @@ import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { FAKE_DIGEST, jsonAt, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
-
-// Real processes, on a machine that may be busy.
-setDefaultTimeout(90_000);
 
 /**
  * One command, three readers: `menisk run` names it when it stores it, the hook and `menisk explain` when they look for

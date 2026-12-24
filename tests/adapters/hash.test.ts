@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
@@ -17,8 +17,6 @@ import { KeyError } from "../../src/adapters/key-error.ts";
 import { Unsupported } from "../../src/adapters/no-answer.ts";
 import { writePrivateOnce } from "../../src/adapters/private-file.ts";
 import { NO_KEY } from "../../src/domain/digest.ts";
-
-setDefaultTimeout(60_000);
 
 const PERMISSIONS = 0o777;
 const CREATORS = 16;

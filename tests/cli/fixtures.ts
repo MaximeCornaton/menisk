@@ -131,7 +131,7 @@ const stored = (pid: number, session: number, klass: string, cost: number, folde
   content: null,
   priority: false,
   defaultCost: cost,
-  givenCost: null,
+  weight: cost,
   timeout: 30,
   queuedAt: NOW.wall,
   queuedAwake: NOW.awake,
@@ -154,6 +154,7 @@ const waits = (klass: string, session: number, pid: number, cost: number, waited
   command: null,
   container: null,
   servedAt: null,
+  refusedFor: null,
 });
 
 /**

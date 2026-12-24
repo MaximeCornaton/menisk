@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { holdAwake, startHolder } from "../../src/adapters/macos/holder.ts";
@@ -9,8 +9,6 @@ import { inAct, simulatedProcess } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
-
-setDefaultTimeout(60_000);
 
 /** Only macOS holds the machine awake: the other systems do nothing, and have nothing to see. */
 const ON_MACOS = process.platform === "darwin";

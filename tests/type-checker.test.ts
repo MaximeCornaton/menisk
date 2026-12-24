@@ -226,7 +226,8 @@ describe("the type checker", () => {
     expect(jsonAt(config, "plugins")).toEqual(["./biome/no-type-assertion.grit"]);
     // The overrides are the home of `parseJson` and `isList`, which read what a library tells as `any`, and the rules
     // of the site (tests/site-rules.test.ts): no measure and no font size in code, and no animation but through arrival.ts;
-    // and the rules of the end of the program (tests/exit-rules.test.ts), over src.
+    // and the rules of the end of the program (tests/exit-rules.test.ts), over src; and the one on how a test is
+    // written (tests/test-rules.test.ts).
     expect(jsonAt(config, "overrides")).toEqual([
       { includes: ["**", "!src/domain/json.ts"], plugins: ["./biome/no-untyped-json.grit"] },
       {
@@ -243,6 +244,7 @@ describe("the type checker", () => {
         plugins: ["./biome/no-measure-literal.grit", "./biome/no-font-size.grit"],
       },
       { includes: ["site/**", "!site/arrival.ts"], plugins: ["./biome/no-animate-call.grit"] },
+      { includes: ["tests/**"], plugins: ["./biome/no-own-limit.grit"] },
     ]);
     // The files are all of them but the built site and the prose.
     expect(jsonAt(config, "files", "includes")).toEqual(["**", "!**/dist", "!**/*.md"]);

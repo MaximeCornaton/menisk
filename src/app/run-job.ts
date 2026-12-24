@@ -11,7 +11,7 @@ import {
   startInContainer,
   thisProcess,
 } from "../adapters/processes.ts";
-import type { NewJob, QueueStore, Remembered } from "../adapters/queue-store.ts";
+import type { JobFacts, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import type { Attempt } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import type { NormalLine } from "../domain/command-line.ts";
@@ -155,7 +155,7 @@ async function takeTurn(
   request: JobRequest,
   queue: Queue,
   line: NormalLine,
-  { rule, location, checks }: JudgedCommand,
+  { rule, ofWrapper, location, checks }: JudgedCommand,
   limit: number,
 ): Promise<Taken> {
   const { task, shown } = namedCommand(line, location, queue.digest);
@@ -169,11 +169,12 @@ async function takeTurn(
     folder: request.folder,
     priority: request.priority,
     defaultCost: rule.cost,
-    givenCost: request.cost ?? null,
     timeout: limit,
   };
   const arrival = await enterQueue({
     identity,
+    givenCost: request.cost ?? null,
+    ofWrapper,
     parent: request.env[JOB_VARIABLE] ? Number(request.env[JOB_VARIABLE]) : undefined,
     fresh: request.fresh,
     readContent,
@@ -355,8 +356,8 @@ export function exitOf(
 }
 
 export function remembered(
-  job: Pick<NewJob, "task" | "session" | "class" | "queuedAt" | "queuedAwake">,
-  turn: Pick<Started, "lane" | "cost" | "started">,
+  job: Pick<JobFacts, "task" | "session" | "class" | "queuedAt" | "queuedAwake">,
+  turn: Pick<Started, "lane" | "cost" | "started" | "pressure">,
   result: Supervised,
   ended: Reading,
 ): Remembered {
@@ -371,6 +372,7 @@ export function remembered(
     peak: measured(result.peak),
     estimate: turn.cost,
     strain: result.strain,
+    pressureAtStart: turn.pressure,
   };
 }
 

@@ -685,8 +685,9 @@ describe("architecture", () => {
     const store = sourceOf("adapters/queue-store.ts");
     const block = (name: string) =>
       store.match(new RegExp(`interface ${name}\\b[^{]*\\{[^}]*\\}`))?.[0] ?? "";
-    expect(block("NewJob")).toMatch(/\btask: Task;/);
-    expect(block("NewJob")).toMatch(/\bline: ShownLine;/);
+    expect(block("JobFacts")).toMatch(/\btask: Task;/);
+    expect(block("JobFacts")).toMatch(/\bline: ShownLine;/);
+    expect(store).toMatch(/interface NewJob extends JobFacts \{/);
     expect(block("Remembered")).toMatch(/\btask: Task;/);
     expect(store).toMatch(/saveRun\(\{ text: task \}: Task,/);
     expect(store).toMatch(/\badd\(\{ task, line, priority, \.\.\.job \}: NewJob\)/);

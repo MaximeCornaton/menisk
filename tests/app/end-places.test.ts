@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,8 +29,6 @@ import {
   testActs,
 } from "../support.ts";
 import { until } from "../until.ts";
-
-setDefaultTimeout(30_000);
 
 const PATIENCE = { grace: 300, lastWait: 0 };
 const KILLED = { pid: 2 ** 30, born: "before" };
@@ -89,7 +87,7 @@ function pastItsLimit(
       content: null,
       priority: false,
       defaultCost: 1,
-      givenCost: null,
+      weight: 1,
       timeout: 1,
       queuedAt: ORIGIN.wall,
       queuedAwake: ORIGIN.awake,
@@ -188,7 +186,7 @@ describe("a job with a container", () => {
         content: null,
         priority: false,
         defaultCost: 1,
-        givenCost: null,
+        weight: 1,
         timeout: 1,
         queuedAt: ORIGIN.wall,
         queuedAwake: ORIGIN.awake,
@@ -291,7 +289,7 @@ describe("a job with a container", () => {
           content: null,
           priority: false,
           defaultCost: 1,
-          givenCost: null,
+          weight: 1,
           timeout: 1,
           queuedAt: ORIGIN.wall,
           queuedAwake: ORIGIN.awake,

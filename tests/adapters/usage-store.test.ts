@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,8 +8,6 @@ import { blocking } from "../../src/app/while-busy.ts";
 import { ACT_WAITS, type ActTable } from "../../src/domain/acts.ts";
 import { inUsageAct, simulatedProcess, testActs } from "../support.ts";
 import { holdLock } from "./holder.ts";
-
-setDefaultTimeout(60_000);
 
 /** A usage act that waits for the lock for a short while, so that a test that finds it held does not wait long. */
 const SHORT_TABLE: ActTable = { ...ACT_WAITS, usage: { ...ACT_WAITS.usage, wait: 200 } };

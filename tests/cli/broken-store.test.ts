@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
   closeSync,
@@ -12,8 +13,6 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { MAIN, TestMachine } from "./machine.ts";
-
-setDefaultTimeout(60_000);
 
 const RULES = [
   {
@@ -45,12 +44,23 @@ const damaged = (at: number, length = 32768) => {
   writeSync(file, Buffer.alloc(length, 7), 0, length, at);
   closeSync(file);
 };
+/** Damages every page of one table, its index included: what only the statements on that table meet. */
+function damagedTable(table: string) {
+  const db = new Database(join(folder, "queue.db"), { readonly: true });
+  const size = db.query<{ page_size: number }, []>("pragma page_size").get()?.page_size ?? 0;
+  const pages = db
+    .query<{ rootpage: number }, [string]>("select rootpage from sqlite_master where tbl_name = ?")
+    .all(table);
+  db.close();
+  for (const { rootpage } of pages) damaged((rootpage - 1) * size, size);
+}
 const broken = {
   "a read-only folder (the sandbox of an agent)": () => chmodSync(folder, 0o500),
   "a read-only file": () => chmodSync(join(folder, "queue.db"), 0o444),
   "a file that is not a database": () => damaged(0),
   "a file damaged after its header": () => damaged(4096),
   "a file with one page damaged": () => damaged(4096, 4096),
+  "a file with one page damaged, of the refused heads": () => damagedTable("refused_head"),
 };
 
 /** A job has run: the queue exists, as it does after any earlier use. */

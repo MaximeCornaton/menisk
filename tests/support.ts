@@ -31,7 +31,11 @@ import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
 import type { Strain } from "../src/domain/memory-watch.ts";
 import { present } from "../src/domain/present.ts";
+
 import { hideLine } from "../src/domain/redaction.ts";
+
+import type { HeldRefusal, RefusalKey } from "../src/domain/refusal.ts";
+
 import { MINUTE } from "../src/domain/rule.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../src/domain/task.ts";
 import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
@@ -155,7 +159,7 @@ export const leftJob = (startedAgo: number, now: Reading = clock.now()) => ({
   content: null,
   priority: false,
   defaultCost: 1,
-  givenCost: null,
+  weight: 1,
   timeout: LEFT_LIMIT_MINUTES,
   queuedAt: now.wall - startedAgo,
   queuedAwake: now.awake === null ? null : now.awake - startedAgo,
@@ -244,6 +248,8 @@ export function lintInCopy(files: Record<string, string>): Diagnostic[] {
       cwd: folder,
       env: { ...process.env, NO_COLOR: "1" },
     });
+    // Stopped before it answered (the test took too long): nothing it says, or does not say, is a diagnostic.
+    if (run.exitCode === null) throw new Error(`Biome was ended by ${run.signalCode}`);
     return [...run.stdout.toString().matchAll(DIAGNOSTIC_LINE)].map(([, file, message]) => ({
       file: relative(folder, file ?? ""),
       message: message ?? "",
@@ -394,4 +400,10 @@ export const placed = <J extends object>(jobs: readonly J[]): (J & { place: numb
 /** An error as SQLite raises it: its message and its code, which is all that `failureOf` reads. */
 export function sqliteError(code: string): Error {
   return Object.assign(new Error("failed"), { code });
+}
+
+/** A refusal that began `ago` milliseconds back and whose key still waits: as a poll keeps it. */
+export function refusedSince(ago: number, key: RefusalKey, weight: number): HeldRefusal {
+  const now = clock.now();
+  return { ...key, since: readingAgo(ago, now), seen: now, weight };
 }

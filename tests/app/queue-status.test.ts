@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
 import { openReading, type QueueReading, QueueStore } from "../../src/adapters/queue-store.ts";
-import { memoryShares, seenView } from "../../src/app/queue-status.ts";
+import { memoryShares, seenView, settledView } from "../../src/app/queue-status.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import {
   awakeOf,
@@ -47,7 +47,7 @@ const queueIn = (into: QueueStore, queued: Reading) =>
       content: null,
       priority: false,
       defaultCost: 1,
-      givenCost: null,
+      weight: 1,
       timeout: 1,
       queuedAt: queued.wall,
       queuedAwake: queued.awake,
@@ -228,4 +228,31 @@ test("the memory the bar shares is what the jobs are expected to need, not what 
     [2, 0.1],
   ]);
   expect(shares.small).toEqual({ expected: 1, used: null, limit: 3 });
+});
+
+test("a status says who holds a lane, and begins no patience", async () => {
+  // Two jobs that each need more than any lane: the second is refused.
+  const running = queue(readingAgo(0));
+  inAct(store, () => store.start(running, 1000, clock.now()));
+  inAct(store, () =>
+    store.add({
+      pid: process.pid,
+      born: own?.born ?? "",
+      session: 2,
+      class: "other",
+      task: taskNamed("task"),
+      line: shownAs(["command"]),
+      folder: "/",
+      content: null,
+      priority: false,
+      defaultCost: 1000,
+      weight: 1000,
+      timeout: 1,
+      queuedAt: clock.now().wall,
+      queuedAwake: clock.now().awake,
+    }),
+  );
+  const view = await testActs().run("status", (act) => settledView(store, act));
+  expect([...view.heads.values()]).toMatchObject([{ kind: "refused" }]);
+  expect(inAct(store, () => store.refusals())).toEqual([]);
 });

@@ -28,6 +28,7 @@ const turn = {
   lane: "large",
   cost: 2,
   started: { wall: ORIGIN.wall + 4000, awake: ORIGIN.awake + 400, local: ORIGIN.local },
+  pressure: "warning",
 } satisfies Parameters<typeof remembered>[1];
 const endedAfter = (wall: number, awake: number | null) => ({
   wall: ORIGIN.wall + wall,
@@ -53,6 +54,7 @@ test("the row of a job that ended: its lane, its waits and its estimate come fro
     peak: 1.5,
     estimate: 2,
     strain: NO_STRAIN,
+    pressureAtStart: "warning",
   });
 });
 
