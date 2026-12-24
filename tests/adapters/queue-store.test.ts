@@ -42,6 +42,7 @@ import {
 } from "../support.ts";
 import { holdLock } from "./holder.ts";
 import { leaveHotJournal } from "./hot-journal.ts";
+import { onEachQuery } from "./queries.ts";
 import { OldMenisk, SCHEMA_V1 } from "./queue-store-v1.ts";
 
 /** The runs of a task as the hook reads them: its own reading of the file, in the act `hook`. */
@@ -49,6 +50,11 @@ const runsOf = (path: string, task: string) =>
   testActs().run("hook", (act) =>
     readRuns(() => openReading(path, simulatedProcess(), "try again"), act, task),
   );
+
+/** A line of a query plan that starts where a condition says, not at one end of a table or an index. */
+const BOUNDED_SEARCH = /^SEARCH .*\(.*[=<>].*\)$/;
+/** A line of a plan on the schema itself, which is as small as the program that made it. */
+const SCHEMA_READ = /sqlite_(master|schema)|pragma_/;
 
 const NOTHING: Past = { own: [], behind: [], alike: [] };
 const HERE = { repository: "/r/.git", folder: "" };
@@ -473,6 +479,54 @@ describe("history", () => {
         .get(100)
         ?.map((one) => one.class),
     ).toEqual(["e", "c"]);
+  });
+
+  test("counts a step by its end, on either side of the edge of the window and after a clock set back", () => {
+    const EDGE = 5000;
+    const rows = [
+      { class: "old", session: 7, at: EDGE - 2 },
+      { class: "before", session: 100, at: EDGE - 1 },
+      { class: "at", session: 100, at: EDGE },
+      { class: "set back", session: 100, at: EDGE - 1 },
+      { class: "after", session: 100, at: EDGE + 1 },
+    ];
+    for (const { at, ...row } of rows) inAct(store, () => store.remember(ended(row), at));
+    const steps = inAct(store, () => store.finishedSteps(EDGE, 9));
+    expect([...steps.keys()]).toEqual([100]);
+    expect(steps.get(100)?.map((one) => one.class)).toEqual(["after", "at"]);
+    expect(inAct(store, () => store.finishedSteps(EDGE + 2, 9)).size).toBe(0);
+  });
+
+  test("reads the steps of a window without walking the history", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const made = new QueueStore(file, simulatedProcess());
+    inAct(made, () => made.remember(ended(), 1000));
+    made.close();
+    const reader = openReading(file, simulatedProcess(), "try again");
+    const asked: string[] = [];
+    const steps = inReadAct(reader, () => {
+      const restore = onEachQuery((_, sql) => asked.push(sql));
+      try {
+        return reader.finishedSteps(0, 9);
+      } finally {
+        restore();
+      }
+    });
+    reader.close();
+    expect(steps.size).toBe(1);
+    const planner = new Database(file, { readonly: true });
+    const reads = asked.flatMap((sql) =>
+      planner
+        .query<{ detail: string }, []>(`explain query plan ${sql}`)
+        .all()
+        .map((line) => line.detail)
+        .filter((detail) => /^(SCAN|SEARCH) /.test(detail) && !SCHEMA_READ.test(detail)),
+    );
+    planner.close();
+    rmSync(folder, { recursive: true });
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.filter((detail) => !BOUNDED_SEARCH.test(detail))).toEqual([]);
   });
 
   test("a queue where no job ever ended has no steps, and a reader makes no table to say so", () => {

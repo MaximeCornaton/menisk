@@ -556,23 +556,33 @@ abstract class Reads implements QueueReads {
     const [, ranAwake = UNREAD] = this.#awakeColumns(HISTORY_AWAKE);
     // The sessions of the rows from the first one of the window on, then for each the newest `most` of its own,
     // newest first: the index of `history_session` ends each walk after `most` rows, so no step is numbered to
-    // be left out, and none is joined to find who it belongs to.
+    // be left out, and none is joined to find who it belongs to. That first id, null when the window is empty,
+    // bounds both, so that neither walks what is older. A `+` keeps SQLite from walking a table or an index
+    // whole, in the order of the column, to spare itself a search or a sort.
+    const first =
+      this.db
+        .query<{ first: number | null }, [number]>(
+          "select min(+id) as first from history where at >= ?",
+        )
+        .get(since)?.first ?? null;
     const sessions = this.db
-      .query<{ session: number }, [number]>(
-        `select distinct session from ${SESSION.table}
-         where id >= (select min(id) from history where at >= ?1)`,
+      .query<{ session: number }, [number | null]>(
+        `select distinct +session as session from ${SESSION.table} where id >= ?`,
       )
-      .all(since);
-    const newest = this.db.query<StepRow, [number, number, number]>(
+      .all(first);
+    const newest = this.db.query<StepRow, [number, number | null, number, number]>(
       `select h.class, h.outcome, h.ran, ${ranAwake} as ranAwake, h.at
        from ${SESSION.table} s join history h on h.id = s.id
-       where s.session = ?1 and h.outcome != 'kept' and h.at >= ?2 order by s.id desc limit ?3`,
+       where s.session = ?1 and s.id >= ?2 and h.outcome != 'kept' and h.at >= ?3
+       order by s.id desc limit ?4`,
     );
     for (const { session } of sessions) {
-      const own = newest.all(session, since, most).map(({ ran, ranAwake: awake, ...step }) => ({
-        ...step,
-        ran: ran === null ? null : { wall: ran, awake },
-      }));
+      const own = newest
+        .all(session, first, since, most)
+        .map(({ ran, ranAwake: awake, ...step }) => ({
+          ...step,
+          ran: ran === null ? null : { wall: ran, awake },
+        }));
       if (own.length > 0) steps.set(session, own);
     }
     return steps;
