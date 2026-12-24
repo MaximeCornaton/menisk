@@ -94,7 +94,7 @@ export type Phase = "acquire" | "other";
 /**
  * What an error of the database says, as a fact the program decides on: a lock held for too long
  * is `LockBusy` (met while acquiring it, the one busy that is waited for again), a busy met in any other phase is
- * `StrayBusy`, a file that is gone is `FileGone`, a database or folder that cannot be used is `Unsupported`. The one
+ * `StrayBusy`, a file that is gone is `FileGone`, a database or folder that cannot be used is `Unusable`. The one
  * place that reads a code of SQLite, and the one rule of which busy is retried; what is already told, or is no error
  * of SQLite, is left as it is. What the system refuses is told where the connection asks it: the folder, the access.
  */

@@ -1,6 +1,6 @@
 import { ptr } from "bun:ffi";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { type FlockCalls, placeBesideOf } from "../../src/adapters/posix/place-beside.ts";
@@ -29,6 +29,10 @@ afterEach(() => {
 });
 
 const take = () => system.placeBeside(folder).take();
+/** As many as a wait of a few minutes makes. */
+const ASKS = 100;
+/** How many files this process holds open. */
+const descriptors = () => readdirSync("/dev/fd").length;
 
 describe("the place beside the queue, as the system gives it", () => {
   test("one holds it, and the next is told so", () => {
@@ -38,6 +42,14 @@ describe("the place beside the queue, as the system gives it", () => {
   test("a folder that nothing can be written in carries it", () => {
     chmodSync(folder, 0o500);
     expect([take(), take()]).toEqual(["taken", "held"]);
+  });
+
+  test("a refused ask leaves nothing open", () => {
+    expect(take()).toBe("taken");
+    const before = descriptors();
+    const waiter = system.placeBeside(folder);
+    expect(Array.from({ length: ASKS }, () => waiter.take())).not.toContain("taken");
+    expect(descriptors()).toBeLessThan(before + ASKS);
   });
 
   test("a folder that is not there gives none", () => {

@@ -21,7 +21,7 @@ const EXCLUSIVE_AT_ONCE = 2 | 4;
 /** What `flock` answers when the lock is taken. */
 const DONE = 0;
 
-/** Read right after the call that failed: whatever runs next may change it. */
+/** `bun:ffi` does not give `errno` with an answer: it is read where it lies, right after the call that failed. */
 function errnoOf(calls: FlockCalls): number | undefined {
   const location = calls.errnoLocation();
   return typeof location === "number" ? read.i32(location) : undefined;
