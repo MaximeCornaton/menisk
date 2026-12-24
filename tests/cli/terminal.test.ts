@@ -167,6 +167,17 @@ describe("a job whose memory is not known", () => {
   });
 });
 
+test("a lane says what is reserved beside what is used, so that a job can lack memory none uses yet", () => {
+  const starting = {
+    ...busy,
+    lanes: busy.lanes.map((lane) => ({
+      ...lane,
+      running: lane.running.map((one) => ({ ...one, used: 0 })),
+    })),
+  };
+  expect(piped(statusDoc(starting, names))).toContain("4.0GB reserved, 0.0GB used of 10.0GB");
+});
+
 test("an idle small lane says the count and the memory the machine gives it", () => {
   const idle = { ...busy, lanes: busy.lanes.map((l) => ({ ...l, running: [], waiting: [] })) };
   const lane = (memory: number) =>

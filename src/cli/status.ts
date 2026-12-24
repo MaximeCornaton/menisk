@@ -11,6 +11,7 @@ import {
   memoryShares,
   type QueueStatus,
   type QueueView,
+  reservedBy,
   seenView,
   settledView,
 } from "../app/queue-status.ts";
@@ -216,6 +217,8 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
   return [
     b.section(title, [
       `${lane.running.length} running, ${lane.waiting.length} waiting, `,
+      v.size(reservedBy(lane.running)),
+      " reserved, ",
       v.size(used),
       unknown > 0 ? ` used, ${unknown} unknown, of ` : " used of ",
       v.size(limit.memory),

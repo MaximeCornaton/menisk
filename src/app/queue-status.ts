@@ -263,6 +263,10 @@ export interface MemoryShares {
   small: { expected: number; used: number | null; limit: number };
 }
 
+/** GB that running jobs have reserved: what each is expected to need, the figure `serve` counts them at. */
+export const reservedBy = (running: readonly RunningJobStatus[]): number =>
+  running.reduce((sum, job) => sum + job.estimate, 0);
+
 export function memoryShares({ capacity, lanes }: QueueStatus): MemoryShares {
   const running = (lane: Lane) => lanes.find((one) => one.lane === lane)?.running ?? [];
   const large = running("large").map((job) => ({
@@ -274,9 +278,9 @@ export function memoryShares({ capacity, lanes }: QueueStatus): MemoryShares {
   const known = small.flatMap((job) => (typeof job.used === "number" ? [job.used] : []));
   return {
     jobs: large,
-    free: Math.max(0, capacity.large.memory - large.reduce((sum, job) => sum + job.expected, 0)),
+    free: Math.max(0, capacity.large.memory - reservedBy(running("large"))),
     small: {
-      expected: small.reduce((sum, job) => sum + job.estimate, 0),
+      expected: reservedBy(small),
       used:
         small.length > 0 && known.length === small.length
           ? known.reduce((sum, one) => sum + one, 0)

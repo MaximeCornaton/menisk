@@ -182,7 +182,7 @@ export const usage: Doc = {
               command: "menisk status",
               text: "Ce qui tourne et ce qui attend, dans l’ordre de la file. Les petites et les grosses commandes ont chacune leur voie. Derrière une commande qui ne tient pas, celles qui tiennent démarrent pendant dix minutes au plus, puis la voie l’attend. Annulée puis remise dans la file en moins de dix minutes, elle garde ce qui en est déjà passé. Elle peut encore ne jamais démarrer si elle est annulée plus souvent que sa voie ne met à se vider, ou si sa ligne de commande change à chaque fois.",
               lines: [
-                "Large jobs  1 running, 1 waiting, 3.7 GB used of 10.0 GB, 5 at once at most",
+                "Large jobs  1 running, 1 waiting, 4.0 GB reserved, 3.7 GB used of 10.0 GB, 5 at once at most",
                 "  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND",
                 "  running     4m 42s   3.7 GB  api      api migration  pnpm type-check",
                 "  waiting 1  30m 08s  ~7.0 GB  web      pid 70112      pnpm build",
