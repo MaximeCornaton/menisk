@@ -172,8 +172,7 @@ A command goes through six steps. The rest of this section is the detail of each
   attempt is charged at least the wait it was granted, so a busy that costs nothing cannot be repeated for ever, and at
   a budget of 0 an attempt still tries once without waiting. `blocking` makes one attempt that waits for all that is
   left, `whileBusy` tries again in tries of at most `TRY_WAIT` with a short pause (the start of a command, its end),
-  `performed` runs the executor the table gives (`src/app/while-busy.ts`). An act of the `at-once` kind has a budget of
-  0 and runs in `blocking`: who runs it asks again on its own (the command beside the queue, at each poll). The end of a run is one act, `endRun`: the
+  `performed` runs the executor the table gives (`src/app/while-busy.ts`). The end of a run is one act, `endRun`: the
   place given back and the history share one budget. `tests/architecture.test.ts` checks that no number of
   milliseconds is passed to a store, and that `busy_timeout` is set in one place, the door to a statement, on the word of the connection alone.
 - The time it takes to lock a file (the queue, or the index of `tokens`) is recorded, to tune the budgets, as counts
@@ -214,8 +213,8 @@ A command goes through six steps. The rest of this section is the detail of each
     alone.
   - A job abandoned by its dead wrapper is not watched: the sweep stops it at its time limit. A `menisk run`
     inside a job is a member of its parent's container, so the parent counts it in its sum: both watches may
-    fire, and the parent records the runaway. A command run beside the queue (no queue possible) keeps only its
-    peak.
+    fire, and the parent records the runaway. Every command is launched with a watch, beside the queue
+    too.
   - For each run, `history_strain` keeps the longest awake span above the memory at which the machine kills with the pressure
     not normal, and the pressure at the peak, for the next decision on where the line is. It is one of the
     `ANNEX_TABLES` of `src/adapters/queue-store.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows older than the oldest row of `history`.
@@ -241,9 +240,9 @@ A command goes through six steps. The rest of this section is the detail of each
   the limit has passed on the clock. A command in a container is never stopped by a sweep: see "A job
   container". The place of either is free 30 seconds after the limit even if something survives: macOS still
   counts that memory, and holds new jobs back.
-- A job inside a job uses the place of its parent. `MENISK_JOB` in its environment names the parent; while
-  that one runs, the inner job starts at once, with its own rule, refusals and time limit. It has no place of
-  its own, on purpose: see the known limits.
+- A job inside a job uses the place of its parent. `MENISK_RUN` in its environment names the `menisk run` it
+  was started by, and `MENISK_JOB` the row of that run; while one of them lives, the inner job starts at once,
+  with its own rule, refusals and time limit. It has no place of its own, on purpose: see the known limits.
 - Once the command runs, its own exit code is what the caller gets. A queue that cannot record it says so on
   stderr. A command never ends with a number: it ends with a name of the table of its protocol (`EXIT_CODES` for
   `menisk run`, `HOOK_EXIT_CODES`, `GUARD_EXIT_CODES`) or with the status of a program it ran (`PassedThrough`).
@@ -295,7 +294,7 @@ A command goes through six steps. The rest of this section is the detail of each
   it knows. Any writer's open adds such a column when it is missing, in the exclusive transaction of the open,
   with no backfill; a column added after the first schema lives in its upgrade step only, and every writer open (on a new file and on an old one) and the empty queue that stands in for none run the steps; `QUEUE_SCHEMA` holds the statements and the steps as one constant. A reader or an old binary that meets a file without it reads nothing of it. `tests/adapters/coexistence.test.ts` runs the frozen schema and
   statements of the old one (`queue-store-v1.ts`) against the current ones, in both directions.
-- A job gets the environment of its caller, plus `MENISK_JOB` and a limit on the threads and the workers of
+- A job gets the environment of its caller, plus `MENISK_RUN`, `MENISK_JOB` and a limit on the threads and the workers of
   test runners and linters, which start one per core by default. The installed command is a binary compiled without the `.env` of the folder, by the `build` script of
   `package.json` (the release workflow runs the same one); see Install.
 
@@ -420,15 +419,18 @@ put right takes its jobs back. A bare `Unsupported` is a machine that can never 
 - `src/adapters/posix/place-beside.ts` owns the descriptor and the reading of the answer: `held` is `EWOULDBLOCK`,
   read right after the call, and anything else is `impossible`, which starts the command. `macos/` and `linux/` only
   bind `flock` and the address of `errno`.
-- `MENISK_JOB` names the job a command runs in (`src/domain/job-mark.ts`), and `runsInside`
-  (`src/app/job-mark.ts`) alone says whether that job runs: a job of the queue by its id, among the running ones, a
-  job beside it by the pid and start of its `menisk run`, alive now. A mark of a job that is gone is no mark, so what
-  a command left behind arrives as any job. On a lost queue only the second kind can be told.
-- The process beside the queue owns the fact that its command runs, so it writes it (`src/app/take-in.ts`): at each
-  poll it asks the queue, waiting for nothing, and the first time the queue answers it is taken in as running (the row
-  it waited with, or a new one) with its true start, whatever the room says, since its memory is used. It ends through
-  `endRun` as every run does. So the room, `status`, the follower of the same check and the limit need no rule of
-  their own in `serve`.
+- Two variables mark what a command runs in (`src/domain/job-mark.ts`): `MENISK_RUN`, the pid and start of its
+  `menisk run`, and `MENISK_JOB`, the id of its row. A run with no row keeps the `MENISK_JOB` it inherited, so
+  that an older version below it still finds its parent. `runsInside` (`src/app/job-mark.ts`) alone says whether
+  a mark is inside a job: the run lives, or else its row exists and the run or the command it holds lives, the
+  rule of the sweep. A mark of a job that is gone is no mark. The wait, the door and the hook all ask it; the
+  hook reads the row in its own act and the door, with no queue, only asks about the run.
+- A command beside the queue has no row, and the queue is told nothing about it. A job that waited with a row
+  takes it out (`src/app/leave-queue.ts`, the act `leave`), at each poll until the queue answers or its command
+  ends: left there, a waiting row holds back the jobs behind it. A job that is stopped needs no such act, since
+  its process ends and the sweep frees the row.
+- Every run is launched by one code (`follow` and `begin` in `src/app/run-job.ts`): beside the queue, a
+  command gets the worker limits, the memory watch and a container like any other.
 
 ### What runs beside the queue
 
@@ -600,6 +602,8 @@ of `System`).
 - A job inside a job that is left in the background outlives the place of its parent, and several inside the
   same parent are not counted. Memory pressure still holds back new jobs.
 - A job that ran while `queue.db` was deleted is not counted until it ends. Memory pressure covers it too.
+- A command run beside a lost queue is not counted once the queue is put right, until it ends, at most its time
+  limit. If its `menisk run` and its guard are both killed, no sweep knows it.
 - Two containers that share one `~/.menisk` each take the other's jobs for ended: a pid and a start mean something in one pid namespace only.
 - A priority job that asks for a check already in the queue waits for that run, at the place it has.
 - The hook does not see a heavy command behind `bash -c`, a script, a variable or a wrapper it does not know (`sudo`, `setsid`). It is there

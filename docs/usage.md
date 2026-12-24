@@ -106,7 +106,7 @@ The exit code of `menisk run` is the one of its command. When Menisk ends the co
 | 124  | Its time limit passed.                                                                                                                                                                                                                                    |
 | 126  | Its program is there and cannot be run.                                                                                                                                                                                                                   |
 | 127  | Its program is not there.                                                                                                                                                                                                                                 |
-| 137  | It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr. A run beside the queue is not guarded either, and its line on stderr says it runs beside the queue. |
+| 137  | It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr. |
 | 143  | Menisk was asked to stop (a signal to `menisk run`).                                                                                                                                                                                                      |
 
 A command that cannot be started is said in one line, on stderr, that names the folder or the program, and its place is
@@ -387,21 +387,22 @@ holds, and forces what is left after 10 seconds: a process that cannot be signal
 
 ## When the queue cannot be used
 
-When the queue, its folder or the key cannot be used (a folder that cannot be written, as in the sandbox of an agent, or a damaged database), `menisk run` runs one command at a time beside the queue, on macOS and on Linux. The others wait, say so once, and keep asking the queue, so they go back into it once it is put right. A job started inside a job that runs beside the queue starts at once.
+When the queue, its folder or the key cannot be used (a folder that cannot be written, as in the sandbox of an agent, or a damaged database), `menisk run` runs one command at a time beside the queue, on macOS and on Linux. The others wait, say so once, and keep asking the queue, so they go back into it once it is put right. A command run beside the queue gets the same worker limits, memory watch, time limit and container as any other. A job started inside a job that runs starts at once.
 
-Once the queue is put right, a command still running beside it is written there as running, at its next ask, a few seconds at most: from then on `status`, the room, the same check and the time limit count it.
+The queue is told nothing about a command that started beside it: it stays beside until it ends. It takes its own waiting row out, so that it holds back no job.
+
+Some commands start at once, beside the queue, with no place to wait for: on a system that cannot be read, or where no lock can be taken (a folder that is missing and cannot be made, a link to a disk that is not there).
 
 What this does not do:
 
 - Jobs that already run when the queue is lost keep running, so at most they and one more run together.
-- A job inside a job of the queue cannot be told while the queue cannot be read: it takes its turn like any other.
+- A queue put right while a command runs beside it does not count that command until it ends, at most its time limit: jobs may start on top of it, `status` does not show it, and the same check does not wait for its result. Its pass, its memory and its history are not kept.
+- A queue deleted and made anew does not count the jobs that were running either.
 - Beside the queue there is no order, no priority and no small lane, so a wait has no bound but the time limits of the commands before it.
-- A command that hides its variables (`env -i`, `env -u`, `sudo`) from a `menisk run` inside it waits, on a lost queue, for its own parent, until the limit of that parent.
-- A command that outlives its killed `menisk run` no longer holds the place, so the next one starts.
-- A job that arrives after the queue is put right and before the command beside it has asked does not see that command.
-- A command that ends before the queue is put right leaves nothing in it. Where the key itself could not be had at its start, its pass is not kept.
+- A command that hides its parent (`env -i`, `env -u`, `sudo`, another process namespace) from a `menisk run` inside it waits, on a lost queue, for its own parent, until the limit of that parent.
+- With a terminal there is no container: a command that outlives its killed `menisk run` no longer holds the place, so the next one starts. Without a terminal, the next one may start while the guard is still ending it.
+- If a `menisk run` and its guard are both killed, nothing knows of a command beside the queue.
 - An older version of Menisk knows nothing of the place, and one started inside a command of this version does not see that it is inside it.
-- A folder that is missing and cannot be made (a link to a disk that is not there) gives no place: commands start at once.
 
 ## Limits
 
@@ -411,6 +412,7 @@ What this does not do:
 - Menisk is young and tried on few machines. Every release is built and run once on macOS arm64, macOS Intel, Linux x64 and Linux arm64, but the memory figures were tuned on one Mac.
 - The queue is per machine and per user. Two containers that share one `~/.menisk` take each other's jobs for ended.
 - A job started inside a job uses the place of its parent, and one left in the background outlives it.
+- The hook passes what a running job starts. A hook that cannot read the queue within its 50 ms lets the command pass.
 - Not supported: Windows, and Musl Linux (Alpine).
 - On a Linux without cgroup v2, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue and says so, and the hook lets everything pass.
 - The program is not signed with a developer certificate. The macOS one is signed ad hoc, which is enough to run it when it comes from the install line.

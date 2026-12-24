@@ -195,7 +195,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Un travail dans un travail",
-                  text: "Il utilise la place de son parent : `MENISK_JOB` dans son environnement nomme le parent. Il démarre tout de suite, avec sa propre règle, ses refus et sa limite de temps.",
+                  text: "Il utilise la place de son parent : `MENISK_RUN` dans son environnement nomme le `menisk run` qui l’a lancé, et `MENISK_JOB` la ligne de celui-ci. Il démarre tout de suite, avec sa propre règle, ses refus et sa limite de temps.",
                 },
                 {
                   term: "Jamais perdu",
@@ -207,7 +207,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Environnement",
-                  text: "Un travail reçoit l’environnement de son appelant, plus `MENISK_JOB` et une limite sur les fils et les workers des lanceurs de tests et des linters.",
+                  text: "Un travail reçoit l’environnement de son appelant, plus `MENISK_RUN`, `MENISK_JOB` et une limite sur les fils et les workers des lanceurs de tests et des linters.",
                 },
               ],
             },
@@ -449,7 +449,7 @@ export const architecture: Doc = {
             },
             {
               kind: "text",
-              text: "Une seule commande à la fois y tourne, pour qu’une file perdue par beaucoup de travaux ne les lance pas tous : elle tient un verrou sur le dossier des données, que le système reprend avec elle. Les autres attendent et redemandent la file (`orBeside` dans `src/app/beside.ts`). Un travail dans une commande qui y tourne démarre tout de suite, comme sur un système qu’on ne peut jamais lire. Dès que la file répond, la commande encore en cours y est inscrite comme telle.",
+              text: "Une seule commande à la fois y tourne, pour qu’une file perdue par beaucoup de travaux ne les lance pas tous : elle tient un verrou sur le dossier des données, que le système reprend avec elle. Les autres attendent et redemandent la file (`orBeside` dans `src/app/beside.ts`). Un travail dans un travail en cours démarre tout de suite, comme sur un système qu’on ne peut jamais lire. La file n’apprend rien d’une commande qui y tourne : un travail qui attendait avec une ligne la retire (`src/app/leave-queue.ts`). Elle est lancée comme toute autre, avec les limites de workers, la surveillance de la mémoire et un conteneur.",
             },
           ],
         },

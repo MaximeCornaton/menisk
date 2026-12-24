@@ -286,7 +286,7 @@ export const usage: Doc = {
             { term: "`127`", text: "Its program is not there." },
             {
               term: "`137`",
-              text: "It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr. A run beside the queue is not guarded either, and its line on stderr says it runs beside the queue.",
+              text: "It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr.",
             },
             { term: "`143`", text: "Menisk was asked to stop (a signal to `menisk run`)." },
           ],
@@ -534,7 +534,7 @@ export const usage: Doc = {
             },
             {
               term: "A job in a job",
-              text: "It uses the place of its parent, and one left in the background outlives it.",
+              text: "It uses the place of its parent, and one left in the background outlives it. The hook passes what a running job starts, and lets a command pass when it cannot read the queue within its 50 ms.",
             },
             { term: "Not supported", text: "Windows, and Musl Linux (Alpine)." },
             {
@@ -543,7 +543,7 @@ export const usage: Doc = {
             },
             {
               term: "Queue lost",
-              text: "When the queue, its folder or the key cannot be used, one command at a time runs beside it, and the others wait until it is free or the queue is put right. A job inside a command that runs beside the queue starts at once. Once the queue is put right, a command still beside it is written there as running. Jobs that already run keep running, and beside the queue there is no order, no priority, no small lane and no bound on a wait but the time limits before it. A command that hides its variables (`env -i`, `env -u`, `sudo`) from a `menisk run` inside it waits for its own parent, until the limit of that parent. A command that outlives its killed `menisk run` no longer holds the place. An older version knows nothing of the place, and a folder that is missing and cannot be made gives none: commands start at once.",
+              text: "When the queue, its folder or the key cannot be used, one command at a time runs beside it, with the same worker limits, memory watch, time limit and container as any other, and the others wait until it is free or the queue is put right. A job inside a job that runs starts at once. The queue is told nothing about a command that started beside it: put right while that command runs, it does not count it until it ends, at most its time limit, so jobs may start on top of it, and its pass, memory and history are not kept. A queue deleted and made anew does not count the jobs that were running either. Jobs that already run keep running, and beside the queue there is no order, no priority, no small lane and no bound on a wait but the time limits before it. A command that hides its parent (`env -i`, `env -u`, `sudo`, another process namespace) from a `menisk run` inside it waits for its own parent, until the limit of that parent. With a terminal, a command that outlives its killed `menisk run` no longer holds the place; without one, the next may start while the guard is still ending it. If a `menisk run` and its guard are both killed, nothing knows of a command beside the queue. An older version knows nothing of the place. Where no lock can be taken, such as a folder that is missing and cannot be made, or where the system cannot be read, commands start at once.",
             },
             {
               term: "Not signed",

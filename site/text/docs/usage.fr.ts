@@ -302,7 +302,7 @@ export const usage: Doc = {
             { term: "`127`", text: "Son programme n’existe pas." },
             {
               term: "`137`",
-              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, l’exécution n’est pas gardée, et le dit sur stderr. Une exécution à côté de la file n’est pas gardée non plus, et sa ligne sur stderr le dit.",
+              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, l’exécution n’est pas gardée, et le dit sur stderr.",
             },
             {
               term: "`143`",
@@ -559,7 +559,7 @@ export const usage: Doc = {
             },
             {
               term: "Un travail dans un travail",
-              text: "Il utilise la place de son parent, et un travail laissé en arrière-plan lui survit.",
+              text: "Il utilise la place de son parent, et un travail laissé en arrière-plan lui survit. Le crochet laisse passer ce que lance un travail en cours, et laisse passer une commande quand il ne peut pas lire la file dans ses 50 ms.",
             },
             { term: "Non pris en charge", text: "Windows, et Linux Musl (Alpine)." },
             {
@@ -568,7 +568,7 @@ export const usage: Doc = {
             },
             {
               term: "File perdue",
-              text: "Quand la file, son dossier ou la clé ne peuvent pas servir, une seule commande à la fois tourne à côté, et les autres attendent que la place se libère ou que la file soit réparée. Un travail dans une commande qui tourne à côté de la file démarre tout de suite. Une fois la file réparée, une commande encore à côté y est inscrite comme en cours. Les travaux déjà lancés continuent, et à côté de la file il n’y a ni ordre, ni priorité, ni voie des petites commandes, et une attente n’a d’autre borne que les limites de temps de celles d’avant. Une commande qui cache ses variables (`env -i`, `env -u`, `sudo`) à un `menisk run` lancé en son sein attend son propre parent, jusqu’à la limite de celui-ci. Une commande qui survit à son `menisk run` tué ne tient plus la place. Une version plus ancienne ne connaît pas cette place, et un dossier absent qu’on ne peut pas créer n’en donne aucune : les commandes démarrent tout de suite.",
+              text: "Quand la file, son dossier ou la clé ne peuvent pas servir, une seule commande à la fois tourne à côté, avec les mêmes limites de workers, la même surveillance de la mémoire, la même limite de temps et le même conteneur que toute autre, et les autres attendent que la place se libère ou que la file soit réparée. Un travail dans un travail en cours démarre tout de suite. La file n’apprend rien d’une commande partie à côté d’elle : réparée pendant que cette commande tourne, elle ne la compte pas jusqu’à sa fin, au plus sa limite de temps, si bien que des travaux peuvent démarrer par-dessus, et sa réussite, sa mémoire et son historique ne sont pas gardés. Une file supprimée puis recréée ne compte pas non plus les travaux qui tournaient. Les travaux déjà lancés continuent, et à côté de la file il n’y a ni ordre, ni priorité, ni voie des petites commandes, et une attente n’a d’autre borne que les limites de temps de celles d’avant. Une commande qui cache son parent (`env -i`, `env -u`, `sudo`, un autre espace de processus) à un `menisk run` lancé en son sein attend son propre parent, jusqu’à la limite de celui-ci. Avec un terminal, une commande qui survit à son `menisk run` tué ne tient plus la place ; sans terminal, la suivante peut démarrer pendant que le gardien l’arrête encore. Si un `menisk run` et son gardien sont tous deux tués, plus rien ne connaît une commande à côté de la file. Une version plus ancienne ne connaît pas cette place. Là où aucun verrou ne peut être pris, comme un dossier absent qu’on ne peut pas créer, ou là où le système ne peut pas être lu, les commandes démarrent tout de suite.",
             },
             {
               term: "Non signé",

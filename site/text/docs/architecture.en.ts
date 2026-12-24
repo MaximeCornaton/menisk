@@ -192,7 +192,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "A job in a job",
-                  text: "It uses the place of its parent: `MENISK_JOB` in its environment names the parent. It starts at once, with its own rule, refusals and time limit.",
+                  text: "It uses the place of its parent: `MENISK_RUN` in its environment names the `menisk run` it was started by, and `MENISK_JOB` the row of that run. It starts at once, with its own rule, refusals and time limit.",
                 },
                 {
                   term: "Not lost",
@@ -204,7 +204,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Environment",
-                  text: "A job gets the environment of its caller, plus `MENISK_JOB` and a limit on the threads and the workers of test runners and linters.",
+                  text: "A job gets the environment of its caller, plus `MENISK_RUN`, `MENISK_JOB` and a limit on the threads and the workers of test runners and linters.",
                 },
               ],
             },
@@ -446,7 +446,7 @@ export const architecture: Doc = {
             },
             {
               kind: "text",
-              text: "One command at a time runs there, so that a queue lost to many jobs does not start them all: it holds a lock on the data folder, which the system takes back with it. The others wait and ask the queue again (`orBeside` in `src/app/beside.ts`). A job inside a command that runs there starts at once, and so does one on a system that can never be read. Once the queue answers, the command still running is written there as running.",
+              text: "One command at a time runs there, so that a queue lost to many jobs does not start them all: it holds a lock on the data folder, which the system takes back with it. The others wait and ask the queue again (`orBeside` in `src/app/beside.ts`). A job inside a job that runs starts at once, and so does one on a system that can never be read. The queue is told nothing about a command that runs there: a job that waited with a row takes it out (`src/app/leave-queue.ts`). It is launched like any other, with the worker limits, the memory watch and a container.",
             },
           ],
         },
