@@ -155,7 +155,7 @@ type Step =
 /** What a job finds at its arrival: a step, or a pass that is not yet confirmed. */
 type Arrived = Step | { outcome: "passed"; kept: Remembered };
 
-/** Waits until the job may run, or until its check has passed somewhere else. */
+/** Waits until the job may run, or until another run of its check has passed. */
 export async function waitForTurn(
   arrival: Arrival,
   waiting: Waiting,

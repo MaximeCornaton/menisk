@@ -473,8 +473,9 @@ instant of entry, so what a job waited is its time in the queue and never its fi
 
 The key does not hold what git ignores (installed dependencies, generated files, `.env`) or is told not to look at
 (`assume-unchanged`, `skip-worktree`, a clean filter), nor the variables of the caller, the versions of the tools, the
-time, or anything outside of the repository. This is why a pass lives one day only, why it never leaves its worktree
-(two of them at one commit may have other packages installed), and why the line that answers with a pass says what was
+time, or anything outside of the repository. This is why a pass lives one day only, why it stays in its worktree
+(two of them at one commit may have other packages installed; a worktree is known by its path, so one removed and made
+again at the same path keeps the passes of the old one), and why the line that answers with a pass says what was
 not compared (`NOT_COMPARED` in `src/domain/pass.ts`).
 
 ### A job container

@@ -481,7 +481,7 @@ export const architecture: Doc = {
         {
           kind: "callout",
           tone: "note",
-          text: "The key does not hold what git ignores (installed dependencies, generated files, `.env`), nor the variables of the caller or the versions of the tools. This is why a pass lives one day only, never leaves its worktree, and is answered with a line that says what was not compared.",
+          text: "The key does not hold what git ignores (installed dependencies, generated files, `.env`), nor the variables of the caller, the versions of the tools, or files outside of the repository. This is why a pass lives one day only, stays in its worktree (known by its path), and is answered with a line that says what was not compared.",
         },
         {
           kind: "callout",

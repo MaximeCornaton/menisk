@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { contentOf } from "../../src/adapters/git.ts";
+import { contentOf, readFolder } from "../../src/adapters/git.ts";
 import { KEY_BYTES } from "../../src/adapters/hash.ts";
 import { judgedCommand, namedCommand } from "../../src/app/known-command.ts";
 import { lineOf } from "../../src/app/line-of.ts";
@@ -100,7 +100,8 @@ test("run, the hook and explain name one command by one task, and none keeps its
   // The rule and the pass agree: the class the job was given is the class explain says, and the pass kept is
   // the one a pass of that task keys.
   expect(text(job, "class")).toBe("agree");
-  const content = await contentOf(task, machine.repository);
+  const { top = "" } = await readFolder(machine.repository);
+  const content = await contentOf(task, top);
   if (!content) throw new Error("git told nothing of the repository");
   expect(passes.map((row) => row.content)).toEqual([content.key]);
 

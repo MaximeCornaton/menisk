@@ -44,7 +44,8 @@ export async function readFolder(path: string): Promise<Folder> {
 
 /**
  * The worktree is part of the key: what git does not hold (installed packages, generated files) differs from one to the
- * next at the same commit, so a check says something of the worktree it ran in and of no other.
+ * next at the same commit, so a check says something of the worktree it ran in and of no other. It is known by its
+ * path, `top`, as git spells it (`Folder`): the same folder spelled otherwise would be another key.
  *
  * Undefined when the files cannot be told: no commit yet, too many of them changed, one that cannot
  * be read, or another repository inside this one that is not at the commit this one names.

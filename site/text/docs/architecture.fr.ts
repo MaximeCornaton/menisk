@@ -484,7 +484,7 @@ export const architecture: Doc = {
         {
           kind: "callout",
           tone: "note",
-          text: "La clé ne contient pas ce que git ignore (dépendances installées, fichiers générés, `.env`), ni les variables de l’appelant ou les versions d’outils. C’est pourquoi une réussite ne vit qu’un jour, ne sort jamais de son worktree, et est donnée avec une ligne qui dit ce qui n’a pas été comparé.",
+          text: "La clé ne contient pas ce que git ignore (dépendances installées, fichiers générés, `.env`), ni les variables de l’appelant, les versions d’outils ou les fichiers hors du dépôt. C’est pourquoi une réussite ne vit qu’un jour, reste dans son worktree (reconnu à son chemin), et est donnée avec une ligne qui dit ce qui n’a pas été comparé.",
         },
         {
           kind: "callout",

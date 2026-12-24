@@ -3,8 +3,9 @@ import { DAY } from "./day.ts";
 import type { Rule } from "./rule.ts";
 import { isComputed } from "./words.ts";
 
-/** What the key of a pass does not say, as whoever gets the pass is told. */
-export const NOT_COMPARED = "ignored files, variables and tool versions are not compared";
+/** The main things the key of a pass does not say, as whoever gets the pass is told; the docs list them all. */
+export const NOT_COMPARED =
+  "ignored files, variables, tool versions and files outside of the repository are not compared";
 
 /** Milliseconds a pass is worth: it also depends on what is `NOT_COMPARED`. */
 export const PASS_LIFE = DAY;
