@@ -5,6 +5,7 @@
  */
 import { PassedThrough } from "../../domain/exits.ts";
 import { ENDING_SIGNALS } from "../../domain/signals.ts";
+import type { TerminalModes } from "../../domain/terminal-modes.ts";
 import { loopOf } from "./loop.ts";
 import { type Event, moved, type Phase } from "./phase.ts";
 import { cells, head } from "./width.ts";
@@ -69,6 +70,8 @@ export interface Picture {
 export interface Options {
   /** Milliseconds between two readings. */
   every: number;
+  /** The modes of the terminal, taken while the screen is on it. */
+  modes: TerminalModes;
   /** Stops this process until the shell continues it. */
   suspend: () => void;
 }
@@ -94,7 +97,7 @@ const LOST: Closing = { left: PassedThrough.signalled("SIGHUP"), keepPicture: fa
  * `finish`: the first one wins, and the screen never exits the process. A terminal that stopped taking output is a
  * fact of the writer (`terminalStalled`) that the exit of the program acts on, for every ending alike.
  */
-export function showLive(picture: Picture, { every, suspend }: Options): Promise<LeftBy> {
+export function showLive(picture: Picture, { every, modes, suspend }: Options): Promise<LeftBy> {
   const stdin = process.stdin;
   const stdout = process.stdout;
   return new Promise((resolve, reject) => {
@@ -124,7 +127,7 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
     });
 
     const take = () => {
-      stdin.setRawMode(true);
+      modes.take();
       stdin.resume();
       writer.write(SCREEN_ON);
       ours = true;
@@ -132,19 +135,14 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
       shown = "";
     };
     /**
-     * Gives the terminal back and waits for it to take the bytes that do it, a while. A terminal that did not
-     * is stalled, and its modes are not touched: changing them waits for its output to drain, for ever.
+     * Gives the terminal back: waits for it to take the bytes that do it, a while, then puts its modes back, which
+     * waits for nothing.
      */
     const give = (): Promise<void> => {
       handedBack ??= (async () => {
         ours = false;
         await writer.flush(SCREEN_OFF, GIVE_BACK_WAIT);
-        if (terminalStalled()) return;
-        try {
-          stdin.setRawMode(false);
-        } catch {
-          // The terminal is gone: there is no mode left to give back.
-        }
+        modes.giveBack();
         stdin.pause();
       })();
       return handedBack;
@@ -250,7 +248,9 @@ export function showLive(picture: Picture, { every, suspend }: Options): Promise
     };
     /** What gives the terminal back when the process exits with the screen still taken: one try, nothing waits. */
     const emergency = () => {
-      if (ours) writer.lastTry(SCREEN_OFF);
+      if (!ours) return;
+      modes.giveBack();
+      writer.lastTry(SCREEN_OFF);
     };
 
     const refresh = loopOf(
