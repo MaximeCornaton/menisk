@@ -54,6 +54,7 @@ jobs:
       - run: bun run build --outfile $env:PROGRAM
       # Temporary: the measure of the write verdict, removed once read.
       - run: bun .github/experiments/windows-verdict.ts
+      - run: bun .github/experiments/windows-console.ts
       - name: It starts, answers and runs a command, in a home of its own
         run: |
           function Run($exe) { & $exe @args; if ($LASTEXITCODE -ne 0) { throw "failed: $exe $args" } }

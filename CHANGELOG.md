@@ -12,6 +12,7 @@ Each version has its section; the release of a tag takes its notes from here.
 - A queue or an index that cannot be written now says why in one line, on every system: "cannot be written" (the rights, a read-only mount or disk, the access list of a Windows folder or file), or on Windows "held by another process". The system is asked and nothing is written to know it.
 - On Linux, a memory that has no size (a `/proc/meminfo` that says 0, or a cgroup limit of 0) is no answer for the pressure; it read as a calm memory before.
 - Stopping a `menisk run` on Windows ends its command but may leave what the command started: Windows is a preview where descendants can outlive a stopped job.
+- On a Mac, `menisk status --live` no longer hangs on a terminal that stopped reading (a frozen window, a suspended multiplexer): started there, or left there by `q` or a signal, it could wait for ever and hear no signal, not even TERM. The modes of such a terminal are now given back too.
 
 ## v0.8.0
 

@@ -10,7 +10,7 @@ const LOADERS: Record<SystemName, () => Promise<System>> = {
 
 /**
  * The factory of `System`: the one place that chooses the system (`platform.ts` says which one it is) and the
- * only one that builds a `System`. `awake.ts` is the chooser of the awake clock alone, for the reason it gives; a
- * guard in `tests/architecture.test.ts` allows no third.
+ * only one that builds a `System`. `awake.ts` and `terminal-modes.ts` choose the awake clock and the modes of the
+ * terminal alone, for the reasons they give; a guard in `tests/architecture.test.ts` allows no fourth.
  */
 export const system: System = await LOADERS[systemName]();

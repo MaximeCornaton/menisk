@@ -224,6 +224,53 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal goes away", () => {
   });
 });
 
+describe.skipIf(!HAS_TERMINAL_TOOL)("a screen that a shell holds as a job", () => {
+  const LIVE = '"$BUN" "$MAIN" status --live';
+  /** How many times the terminal was put on the screen. */
+  const shows = (screen: ReturnType<typeof watch>) => screen.text().split(ALTERNATE_ON).length - 1;
+  const shown = (screen: ReturnType<typeof watch>, times: number) =>
+    until(() => shows(screen) === times);
+
+  /** Waits until the shell has said so many times that its job is stopped, which it does before a prompt. */
+  const stoppedFor = (screen: ReturnType<typeof watch>, times: number) =>
+    until(() => {
+      screen.type("\n");
+      return screen.text().split("Stopped").length - 1 >= times;
+    });
+
+  /** Leaves the screen by `q`, and gives its status as the shell tells it. */
+  async function leftWith(screen: ReturnType<typeof watch>) {
+    screen.type(QUIT);
+    await until(() => screen.text().split(ALTERNATE_OFF).length > shows(screen));
+    screen.type("exit $?\n");
+    await screen.ended();
+    return screen.exit();
+  }
+
+  test("comes back with fg after Ctrl-Z and bg: its change of the modes, made in the background, stopped it", async () => {
+    const screen = watch(machine.shellOnScreen());
+    screen.type(`${LIVE}\n`);
+    await shown(screen, 1);
+    screen.type(CTRL_Z);
+    await stoppedFor(screen, 1);
+    screen.type("bg\n");
+    // The shell says again that it is stopped: the system did it, as it asked for the terminal.
+    await stoppedFor(screen, 2);
+    screen.type("fg\n");
+    await shown(screen, 2);
+    expect(await leftWith(screen)).toBe(0);
+  });
+
+  test("started in the background, it shows with fg", async () => {
+    const screen = watch(machine.shellOnScreen());
+    screen.type(`${LIVE} &\n`);
+    await stoppedFor(screen, 1);
+    screen.type("fg\n");
+    await shown(screen, 1);
+    expect(await leftWith(screen)).toBe(0);
+  });
+});
+
 /** The process of `menisk` of a screen that `onScreen` started with a stalled terminal, once it says which it is. */
 async function programOf(screen: ReturnType<typeof watch>) {
   await until(() => /program=\d+/.test(screen.text()));
@@ -272,33 +319,53 @@ function keepsQueue() {
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output", () => {
   /** A screen on a terminal that never takes output again, and its process. */
-  async function stalled() {
+  async function stalled(stall: 0 | "from the start" = 0) {
     await aJobRuns();
-    const screen = watch(machine.onScreen(["status", "--live"], { stall: 0 }));
+    const screen = watch(machine.onScreen(["status", "--live"], { stall }));
     return { screen, program: await programOf(screen) };
   }
 
-  /** The end of the screen, and of its process: whatever is left of it is killed, so that nothing stays. */
+  /**
+   * The end of the screen, and of its process: whatever is left of it is killed, so that nothing stays. The end takes
+   * the whole wait of the give-back: one that is sooner says that this terminal still took output, and proves nothing.
+   */
   async function endsWith(screen: ReturnType<typeof watch>, program: number) {
+    const asked = Date.now();
     try {
       await screen.ended();
       await until(() => !alive(program));
     } finally {
       if (alive(program)) process.kill(program, "SIGKILL");
     }
+    expect(Date.now() - asked).toBeGreaterThanOrEqual(GIVE_BACK_WAIT);
   }
 
-  test.each([
+  const SIGNALS = [
     ["a hangup", "SIGHUP", HANGUP],
     ["a termination", "SIGTERM", TERMINATE],
     ["an interrupt", "SIGINT", INTERRUPT],
-  ] as const)(
-    "ends on %s with its code, and the bytes that cannot go out hold nothing",
+  ] as const;
+
+  test.each(SIGNALS)(
+    "ends on %s with its code and the modes back, and the bytes that cannot go out hold nothing",
     async (_, signal, code) => {
       const { screen, program } = await stalled();
       process.kill(program, signal);
       await endsWith(screen, program);
       expect(screen.exit()).toBe(code);
+      expect(screen.restored()).toBe(true);
+    },
+  );
+
+  // Changing the modes must not wait for the terminal: the screen is started on one that already takes nothing.
+  test.each(SIGNALS)(
+    "ends on %s with its code when the terminal took nothing from the start",
+    async (_, signal, code) => {
+      const { screen, program } = await stalled("from the start");
+      process.kill(program, signal);
+      await endsWith(screen, program);
+      expect(screen.exit()).toBe(code);
+      expect(screen.restored()).toBe(true);
     },
   );
 

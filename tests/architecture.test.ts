@@ -209,12 +209,13 @@ describe("architecture", () => {
     expect(source).not.toMatch(/(spawn|exec|execFile)Sync/);
   });
 
-  // Two places choose the system: the rest asks `system`, or reads the awake clock through `clock`, and cannot tell
-  // macOS from Linux. The awake clock has a chooser of its own: `system` is loaded by the code that waits on it.
+  // Three places choose the system: the rest asks `system`, reads the awake clock through `clock` or takes the
+  // terminal through `terminalModes`, and cannot tell macOS from Linux. The awake clock has a chooser of its own, since
+  // `system` is loaded by the code that waits on it, and so have the modes of the terminal, which only a screen needs.
+  const CHOOSERS = ["adapters/system.ts", "adapters/awake.ts", "adapters/terminal-modes.ts"];
   test.each(files)("$name reaches into a system only through adapters/system.ts", ({ name }) => {
     const own = name.match(/^adapters\/(macos|linux|windows)\//)?.[1];
-    const choosers = ["adapters/system.ts", "adapters/awake.ts"];
-    const allowed = choosers.includes(name) ? ["macos", "linux", "windows"] : own ? [own] : [];
+    const allowed = CHOOSERS.includes(name) ? ["macos", "linux", "windows"] : own ? [own] : [];
     const reached = importsOf(name).map(
       ({ path }) => path?.match(/^adapters\/(macos|linux|windows)\//)?.[1],
     );
@@ -223,8 +224,8 @@ describe("architecture", () => {
     );
   });
 
-  // One place reads which system this is, so the two choosers (`system`, `awake`) cannot disagree; the tests
-  // read it in one place too (tests/platform.ts).
+  // One place reads which system this is, so the choosers cannot disagree; the tests read it in one place too
+  // (tests/platform.ts).
   test.each(files)(
     "$name reads process.platform only in adapters/platform.ts",
     ({ name, source }) => {
@@ -233,13 +234,12 @@ describe("architecture", () => {
     },
   );
 
-  // The factory is the choice: `systemName` is read by the two choosers only (and defined in platform.ts), so no
-  // third place picks an adapter by system, whether by import, by table or by a branch on the name.
+  // The factory is the choice: `systemName` is read by the choosers only (and defined in platform.ts), so no
+  // other place picks an adapter by system, whether by import, by table or by a branch on the name.
   test.each(files)(
-    "$name does not choose an adapter by system, only adapters/system.ts and adapters/awake.ts do",
+    "$name does not choose an adapter by system, only the choosers do",
     ({ name, source }) => {
-      if (["adapters/platform.ts", "adapters/system.ts", "adapters/awake.ts"].includes(name))
-        return;
+      if (name === "adapters/platform.ts" || CHOOSERS.includes(name)) return;
       expect(source.match(/\bsystemName\b|\bLOADERS\b/)?.[0]).toBeUndefined();
     },
   );
@@ -544,8 +544,23 @@ describe("architecture", () => {
     ).toBeUndefined();
   });
 
-  // That the terminal stopped taking output is a fact of the writer: the screen reads it to leave the modes alone,
-  // and the exit of the program to leave at once. Nothing else keeps a copy of it or decides by it.
+  // The modes of the terminal have one door, which changes them at once: on macOS and Linux the call of the runtime
+  // first waits until the terminal has read all that was written to it, for ever when it stopped reading, and no signal
+  // is heard meanwhile. Windows has no such wait, and there the runtime alone reads the keys as they are typed.
+  test.each(files)(
+    "$name does not change the modes of the terminal by itself",
+    ({ name, source }) => {
+      expect(source.match(/\bstty\b/)?.[0]).toBeUndefined();
+      if (name !== "adapters/windows/terminal-modes.ts") {
+        expect(source.match(/\bsetRawMode\b/)?.[0]).toBeUndefined();
+      }
+      if (name === "adapters/posix/terminal-modes.ts") return;
+      expect(source.match(/\btc[gs]etattr\b|\bcfmakeraw\b/)?.[0]).toBeUndefined();
+    },
+  );
+
+  // That the terminal stopped taking output is a fact of the writer: the screen reads it to write no more and not to
+  // stop there, and the exit of the program to leave at once. Nothing else keeps a copy of it or decides by it.
   test.each(files)(
     "$name reads whether the terminal is stalled only if it ends a screen or the program",
     ({ name, source }) => {
