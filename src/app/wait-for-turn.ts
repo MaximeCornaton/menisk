@@ -49,7 +49,7 @@ type Step =
   | { outcome: "changed"; reason: string }
   | { outcome: "unanswered"; reason: string };
 
-/** Waits until the job may run, or until its check has passed somewhere else. */
+/** Waits until the job may run, or until another run of its check has passed. */
 export async function waitForTurn(
   arrival: Arrival,
   waiting: Waiting,

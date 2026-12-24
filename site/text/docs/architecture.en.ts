@@ -452,7 +452,7 @@ export const architecture: Doc = {
       id: "pass",
       title: "What a pass is worth.",
       short: "Passes",
-      lead: "The same check on the same content runs once: a pass is kept for one day.",
+      lead: "The same check on the same content of a worktree runs once: a pass is kept for one day.",
       blocks: [
         {
           kind: "text",
@@ -474,14 +474,14 @@ export const architecture: Doc = {
             {
               hue: "green",
               title: "The files can be told",
-              text: "`contentOf` in `src/adapters/git.ts`: the commit, then every changed or untracked file with its mode and its text. It cannot be told, for example, when more than 200 files changed: the command then runs, and nothing is kept.",
+              text: "`contentOf` in `src/adapters/git.ts`: the worktree, the commit, then every changed or untracked file with its mode and its text. It cannot be told, for example, when more than 200 files changed: the command then runs, and nothing is kept.",
             },
           ],
         },
         {
           kind: "callout",
           tone: "note",
-          text: "The key does not hold what git ignores (installed dependencies, `.env`), nor the variables of the caller: this is why a pass lives one day only.",
+          text: "The key does not hold what git ignores (installed dependencies, generated files, `.env`), nor the variables of the caller, the versions of the tools, or files outside of the repository. This is why a pass lives one day only, stays in its worktree (known by its path), and is answered with a line that says what was not compared.",
         },
         {
           kind: "callout",
