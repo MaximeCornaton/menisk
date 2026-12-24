@@ -7,16 +7,21 @@ import { cells, head, tail } from "./width.ts";
 export const WORD_MIN = 8;
 /** How much of a cut line is kept at its end: the end of a command tells which it is. */
 const TAIL = 0.45;
+/** The code units of the widest grapheme a cut keeps whole: a family of emoji with its skin tones takes 25. */
+export const CLUSTER_MAX = 32;
 
 /** A command or a path is cut in its middle, anything else at its end. */
 export const middled = (value: Value) => value.t === "command" || value.t === "path";
 
 export function cut(shown: string, room: number, middle: boolean, dots: string): string {
-  if (cells(shown) <= room) return shown;
+  // No more than this of either end is ever segmented, however long the text: more does not hold in the room.
+  const reach = (room + 1) * CLUSTER_MAX;
+  if (shown.length <= reach && cells(shown) <= room) return shown;
   const kept = Math.max(0, room - dots.length);
-  if (!middle) return head(shown, kept) + dots;
+  const start = shown.slice(0, reach);
+  if (!middle) return head(start, kept) + dots;
   const end = Math.floor(kept * TAIL);
-  return head(shown, kept - end) + dots + tail(shown, end);
+  return head(start, kept - end) + dots + tail(shown.slice(-reach), end);
 }
 
 /** A word of prose, or a whole value: `shown` is the look of a value, none for prose. */

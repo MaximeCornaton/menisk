@@ -200,7 +200,7 @@ For a program, `status` through a pipe is plain text:
     running	4m42s	3.7GB	~/DEV/api	4001	pnpm type-check
     waiting#1	30m08s	~7.0GB	~/DEV/web	4002	pnpm build
 
-A command longer than 200 characters is cut in its middle there, so that its start and its end still tell which it is; `status --json` and `explain` keep it whole, and `history` lists no command.
+A command wider than 200 cells (a wide letter or an emoji takes two) is cut in its middle there, so that its start and its end still tell which it is. Only `status --json` gives it back whole: `explain` prints the command it is given, and `history` lists none.
 
 In that text, a lane says what its running jobs have reserved, the figure that decides who starts, beside what they use now. A command stays in what is reserved until its place is freed, while it is being stopped too. A command that runs beside the queue is not counted as running, nor in what is reserved. Each line is a command with the project it runs in and the session that asked for it, by its pid.
 

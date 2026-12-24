@@ -231,7 +231,7 @@ describe("docs", () => {
   });
 
   test("docs/usage.md gives the length a pipe cuts a command to", () => {
-    expect(read("docs/usage.md")).toContain(`longer than ${COMMAND_MAX} characters`);
+    expect(read("docs/usage.md")).toContain(`wider than ${COMMAND_MAX} cells`);
   });
 
   test("the anchors are unique and the text has no long dash", () => {

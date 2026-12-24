@@ -1,10 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { statusDoc } from "../../src/cli/status.ts";
 import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
 import { COMMAND_MAX } from "../../src/cli/terminal/pipe.ts";
 import { forAgent } from "../../src/cli/terminal/terminal.ts";
 import { duration, money, size } from "../../src/cli/terminal/values.ts";
 import { cells, head, tail } from "../../src/cli/terminal/width.ts";
+import { CLUSTER_MAX } from "../../src/cli/terminal/wrap.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
@@ -137,6 +138,19 @@ describe("a pipe table", () => {
     expect(cell).toContain("...");
     expect(cell).toEndWith("last.test.ts");
     expect(forAgent([v.command(line)])).toBe(line);
+  });
+
+  test("segments no more of a long command than a cut can show", () => {
+    const line = "x".repeat(100 * COMMAND_MAX * CLUSTER_MAX);
+    const table = b.table(
+      [{ head: "Command", key: "command", of: "command" }],
+      [[v.command(line)]],
+    );
+    const segmented = spyOn(Intl.Segmenter.prototype, "segment");
+    piped([table]);
+    const longest = Math.max(...segmented.mock.calls.map(([text]) => text.length));
+    segmented.mockRestore();
+    expect(longest).toBeLessThanOrEqual((COMMAND_MAX + 1) * CLUSTER_MAX);
   });
 });
 
