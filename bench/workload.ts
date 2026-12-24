@@ -1,7 +1,7 @@
 import { seeded, shuffled } from "./random.ts";
 
 /** Million rounds of the job's loop that one core does in one second, on the runner the benchmark was set on. */
-const ROUNDS_PER_CPU_SECOND = 700;
+const ROUNDS_PER_CPU_SECOND = 400;
 const MIB_PER_GIB = 1024;
 
 interface Kind {
@@ -49,6 +49,18 @@ export const SCENARIOS = {
       [large(0.55, 30), 1],
     ],
     window: 30,
+  },
+  /** Large jobs all asked for at once, several times what the machine holds. */
+  crowded: {
+    mix: [
+      [LIGHT_SMALL, 6],
+      [MIDDLE_SMALL, 6],
+      [HEAVY_SMALL, 6],
+      [large(0.25, 12), 4],
+      [large(0.4, 20), 3],
+      [large(0.55, 30), 1],
+    ],
+    window: 10,
   },
   /** The same jobs with large ones half as large: memory is short far less often. */
   modest: {
