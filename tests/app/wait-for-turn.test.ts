@@ -173,9 +173,10 @@ test("a job that waits keeps its row through a queue lost for one poll", async (
   await until(() => said.length === 1);
   const before = rows();
   store.lose();
-  await until(() => said.length === 2);
-  // One more poll, on the queue put right.
-  await Bun.sleep(POLL * 2);
+  // The line of the wait beside, then the line of the queue again, once it is put right.
+  await until(() => said.length === 3);
+  expect(said[1]).toContain("so it waits for the command beside the queue");
+  expect(said[2]).toContain('"place":1');
   expect(before[0]).toBe(holder);
   expect(rows()).toEqual(before);
   stop.resolve("SIGTERM");
@@ -612,7 +613,14 @@ describe("the factory of the arrival", () => {
     };
     const now = () => (read ? AFTER : BEFORE);
     return enterQueue(
-      { identity: identity(), givenCost: null, ofWrapper: false, parent: 7, fresh, readContent },
+      {
+        identity: identity(),
+        givenCost: null,
+        ofWrapper: false,
+        parent: { id: 7 },
+        fresh,
+        readContent,
+      },
       now,
     );
   }
@@ -627,7 +635,7 @@ describe("the factory of the arrival", () => {
     const arrived = await entered(true);
     expect(arrived.content).toEqual(content("read"));
     expect(await arrived.readContent()).toEqual(content("read"));
-    expect(arrived).toMatchObject({ parent: 7, fresh: true });
+    expect(arrived).toMatchObject({ parent: { id: 7 }, fresh: true });
   });
 
   test("it reads once and makes no row of the job: the key belongs to the turn", async () => {

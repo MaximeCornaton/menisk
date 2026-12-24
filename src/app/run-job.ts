@@ -20,17 +20,25 @@ import { type Digest, unkeyed } from "../domain/digest.ts";
 import { succeeded } from "../domain/exit-codes.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import { measured, outcomeOf, teaches } from "../domain/history.ts";
+import { JOB_VARIABLE, markOf } from "../domain/job-mark.ts";
 import { type MemoryWatch, memoryWatch } from "../domain/memory-watch.ts";
-import { BESIDE_JOB, JOB_VARIABLE } from "../domain/queue.ts";
+import type { Pressure } from "../domain/queue.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import type { ShownLine, Task } from "../domain/task.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { type Beside, orBeside, type Stopped } from "./beside.ts";
 import { type Content, type ContentReader, contentReader } from "./content-reader.ts";
-import { type JudgedCommand, judgedCommand, namedCommand } from "./known-command.ts";
+import { marked, markedBeside } from "./job-mark.ts";
+import {
+  type JudgedCommand,
+  judgedCommand,
+  type NamedCommand,
+  namedCommand,
+} from "./known-command.ts";
 import { lineOf } from "./line-of.ts";
 import { rememberIn } from "./remember.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
+import { type Entry, takeIn } from "./take-in.ts";
 import {
   type Arrival,
   enterQueue,
@@ -96,12 +104,10 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   if (taken.outcome === "stopped") return "stopped";
   if (taken.outcome === "beside") {
     say(`${taken.reason}, so the command runs beside the queue`);
-    const marked = { ...env, [JOB_VARIABLE]: String(BESIDE_JOB) };
-    const { running } = launch(command, marked, request.folder);
-    const result = await supervise(running, { limit, stopped, say });
+    const result = await runBeside(request, queue, limit, taken);
     return exitOf(result, queue, limit, namedCommand(normal, judged.location, unkeyed).shown);
   }
-  const { turn, task, shown, readContent, job, parent } = taken;
+  const { turn, task, shown, readContent, job } = taken;
   if (turn.outcome === "passed") {
     say(`already passed on this content (${turn.content.name}), not run again (--fresh runs it)`);
     return "passed";
@@ -110,10 +116,9 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   // What the turn is about: the files it arrived with, or that it read again before a pass answered.
   const { content } = turn;
 
-  const environment = {
-    ...limitedEnvironment(env, turn.capacity),
-    [JOB_VARIABLE]: String(id ?? parent),
-  };
+  const limited = limitedEnvironment(env, turn.capacity);
+  // A job inside another keeps the mark it has.
+  const environment = id === undefined ? limited : marked(limited, { id });
   const argv = limitedCommand(normal, turn.capacity);
   const placed =
     turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
@@ -139,13 +144,54 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   return exitOf(result, queue, limit, shown);
 }
 
+/**
+ * The command beside the queue, followed to its end. One that has no job around it is told to the queue as soon as
+ * it answers, and ends there as every run does.
+ */
+async function runBeside(
+  { command, env, folder }: JobRequest,
+  queue: Queue,
+  limit: number,
+  { inside, entry }: Unqueued,
+): Promise<Supervised> {
+  const { stopped, say } = queue;
+  const started = clock.now();
+  // A job inside another keeps the mark it has.
+  const { running, pid } = launch(command, inside ? env : markedBeside(env), folder);
+  const followed = supervise(running, { limit, stopped, say });
+  const over = followed.then((): true => true);
+  const takingIn = inside ? undefined : takeIn(queue, () => entry(started), { started, pid, over });
+  const result = await followed;
+  const ended = clock.now();
+  const taken = await takingIn;
+  if (taken) {
+    const { id, lane, cost, content, arrival } = taken;
+    // The machine that let it start was never read.
+    const turn = { lane, cost, started, pressure: null };
+    await endRun(queue, {
+      id,
+      task: arrival.job.task,
+      result,
+      content,
+      readContent: arrival.readContent,
+      history: remembered(arrival.job, turn, result, ended),
+    });
+  }
+  return result;
+}
+
 /** What a run that reached the queue goes on with. */
-interface Queued extends Pick<Arrival, "job" | "parent"> {
+interface Queued extends Pick<Arrival, "job"> {
   outcome: "queued";
   task: Task;
   shown: ShownLine;
   readContent: ContentReader;
   turn: Exclude<Turn, Beside | Stopped>;
+}
+
+/** A run beside the queue, and what tells the queue of it, asked once it can. */
+interface Unqueued extends Beside {
+  entry: (started: Reading) => Promise<Entry>;
 }
 
 /**
@@ -158,34 +204,53 @@ async function takeTurn(
   line: NormalLine,
   { rule, ofWrapper, location, checks }: JudgedCommand,
   limit: number,
-): Promise<Queued | Beside | Stopped> {
-  const parent = request.env[JOB_VARIABLE] ? Number(request.env[JOB_VARIABLE]) : undefined;
-  const named = await orBeside(parent, () => namedCommand(line, location, queue.digest), queue);
-  if (named.outcome !== "answered") return named;
+): Promise<Queued | Unqueued | Stopped> {
+  const parent = markOf(request.env[JOB_VARIABLE]);
+  const name = () => namedCommand(line, location, queue.digest);
+  const enter = (
+    { task, shown }: NamedCommand,
+    readContent: ContentReader,
+    now?: () => Reading,
+  ) => {
+    const identity: Identity = {
+      ...thisProcess(),
+      session: request.session,
+      class: rule.class,
+      task,
+      line: shown,
+      folder: request.folder,
+      priority: request.priority,
+      defaultCost: rule.cost,
+      timeout: limit,
+    };
+    const givenCost = request.cost ?? null;
+    const { fresh } = request;
+    return enterQueue({ identity, givenCost, ofWrapper, parent, fresh, readContent }, now);
+  };
+  const named = await orBeside(parent, name, queue);
+  if (named.outcome === "stopped") return named;
+  if (named.outcome === "beside") {
+    // Named only once its key can be had, after its start: what its files were then can no longer be told.
+    const entry = async (started: Reading) => {
+      const arrival = await enter(
+        name(),
+        async () => undefined,
+        () => started,
+      );
+      return { arrival, row: undefined, content: undefined };
+    };
+    return { ...named, entry };
+  }
   const { task, shown } = named.answer;
   const readContent = contentReader(task, checks);
-  const identity: Identity = {
-    ...thisProcess(),
-    session: request.session,
-    class: rule.class,
-    task,
-    line: shown,
-    folder: request.folder,
-    priority: request.priority,
-    defaultCost: rule.cost,
-    timeout: limit,
-  };
-  const arrival = await enterQueue({
-    identity,
-    givenCost: request.cost ?? null,
-    ofWrapper,
-    parent,
-    fresh: request.fresh,
-    readContent,
-  });
+  const arrival = await enter(named.answer, readContent);
   const turn = await waitForTurn(arrival, queue);
-  if (turn.outcome === "beside" || turn.outcome === "stopped") return turn;
-  return { outcome: "queued", task, shown, readContent, job: arrival.job, parent, turn };
+  if (turn.outcome === "stopped") return turn;
+  if (turn.outcome === "beside") {
+    const { row, content, ...beside } = turn;
+    return { ...beside, entry: async () => ({ arrival, row, content }) };
+  }
+  return { outcome: "queued", task, shown, readContent, job: arrival.job, turn };
 }
 
 /** What the end of a run is told of it. */
@@ -368,7 +433,7 @@ export function exitOf(
 
 export function remembered(
   job: Pick<JobFacts, "task" | "session" | "class" | "queuedAt" | "queuedAwake">,
-  turn: Pick<Started, "lane" | "cost" | "started" | "pressure">,
+  turn: Pick<Started, "lane" | "cost" | "started"> & { pressure: Pressure | null },
   result: Supervised,
   ended: Reading,
 ): Remembered {

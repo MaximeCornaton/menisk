@@ -1,15 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { Unsupported, Unusable } from "../../src/adapters/no-answer.ts";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { thisProcess } from "../../src/adapters/processes.ts";
 import { orBeside } from "../../src/app/beside.ts";
 import type { PlaceBeside } from "../../src/domain/place-beside.ts";
-import { BESIDE_JOB } from "../../src/domain/queue.ts";
-import { inAct, leftJob, simulatedProcess } from "../support.ts";
+import { GONE_RUN } from "../support.ts";
 
 const LOST = new Unusable("the queue cannot be used (SQLITE_NOTADB)");
 const UNREADABLE = new Unsupported("this system cannot be read");
-/** The id of a job that has a row of its own. */
-const PARENT = 7;
 
 /** A wait whose place answers one after the other, the last for ever, and which keeps what it was asked and said. */
 function waiting(
@@ -52,7 +49,7 @@ describe("what needs the queue", () => {
     "runs beside a lost queue when the place is %s",
     async (place) => {
       const asked = await orBeside(undefined, queue(LOST).ask, waiting([place]));
-      expect(asked).toEqual({ outcome: "beside", reason: LOST.message });
+      expect(asked).toEqual({ outcome: "beside", reason: LOST.message, inside: false });
     },
   );
 
@@ -74,32 +71,29 @@ describe("what needs the queue", () => {
   test("of a system that cannot be read starts at once, whoever holds the place", async () => {
     const wait = waiting(["held"]);
     const asked = await orBeside(undefined, queue(UNREADABLE).ask, wait);
-    expect(asked).toEqual({ outcome: "beside", reason: UNREADABLE.message });
+    expect(asked).toEqual({ outcome: "beside", reason: UNREADABLE.message, inside: false });
     expect(wait.taken()).toBe(0);
   });
 
-  test("of a job that has a parent starts beside without asking for the place", async () => {
+  test("of a job inside a job that runs beside the queue starts without asking for the place", async () => {
     const wait = waiting(["held"]);
-    const asked = await orBeside(PARENT, queue(LOST).ask, wait);
-    expect(asked).toEqual({ outcome: "beside", reason: LOST.message });
+    const asked = await orBeside({ run: thisProcess() }, queue(LOST).ask, wait);
+    expect(asked).toEqual({ outcome: "beside", reason: LOST.message, inside: true });
     expect(wait.taken()).toBe(0);
   });
 
-  test("of a job inside a command beside the queue asks neither the queue nor the place", async () => {
-    const wait = waiting(["held"]);
-    const healed = queue();
-    const asked = await orBeside(BESIDE_JOB, healed.ask, wait);
-    expect(asked.outcome).toBe("beside");
-    expect([healed.asked(), wait.taken()]).toEqual([0, 0]);
+  test.each([
+    ["a job of the queue, which cannot be asked", { id: 7 }],
+    ["a job that is gone", { run: GONE_RUN }],
+  ])("of a job whose mark names %s takes the place as any job", async (_, mark) => {
+    const wait = waiting(["taken"]);
+    const asked = await orBeside(mark, queue(LOST).ask, wait);
+    expect(asked).toEqual({ outcome: "beside", reason: LOST.message, inside: false });
+    expect(wait.taken()).toBe(1);
   });
 
   test("lets any other failure through", async () => {
     const wait = waiting(["held"]);
     await expect(orBeside(undefined, queue(new Error("a bug")).ask, wait)).rejects.toThrow("a bug");
   });
-});
-
-test("the mark of a command beside the queue is the id of no row", () => {
-  const store = new QueueStore(":memory:", simulatedProcess());
-  expect(inAct(store, () => store.add(leftJob(0)))).toBeGreaterThan(BESIDE_JOB);
 });

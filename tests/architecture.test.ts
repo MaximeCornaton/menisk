@@ -241,8 +241,8 @@ describe("architecture", () => {
     "adapters/release.ts": { why: "the limit of one request for a release", raw: false },
     "adapters/stop.ts": { why: "the ladder", raw: true },
     "adapters/within.ts": { why: "the timer `within` is made of", raw: true },
-    "app/beside.ts": {
-      why: "the poll of a job that waits for the place beside the queue",
+    "app/next-poll.ts": {
+      why: "the wait between two asks of a job that waits, or of a command beside the queue",
       raw: false,
     },
     "app/supervise.ts": { why: "the time limit and the last wait of a job", raw: true },
@@ -313,6 +313,23 @@ describe("architecture", () => {
     ]);
   });
 
+  // Between two asks there is one wait, `nextPoll`: a job that waits, in the queue or beside it, and a command
+  // beside the queue that asks to be taken in.
+  test("the wait between two asks has one home", () => {
+    expect(
+      files.filter(({ source }) => /\bwithin\(POLL\b/.test(source)).map(({ name }) => name),
+    ).toEqual(["app/next-poll.ts"]);
+  });
+
+  // What says which job a command runs in, and whether it runs, has one home each.
+  test("the mark of a job is read, written and judged in one place", () => {
+    const naming = (pattern: RegExp) =>
+      files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
+    expect(naming(/"MENISK_JOB"/)).toEqual(["domain/job-mark.ts"]);
+    expect(naming(/\bmarkText\(/).sort()).toEqual(["app/job-mark.ts", "domain/job-mark.ts"]);
+    expect(naming(/\.id === mark\.id|\.id === parent\b/)).toEqual(["app/job-mark.ts"]);
+  });
+
   // What a lost queue asks of a job has one home, `orBeside`: the naming of a command and the poll of a waiting job
   // ask through it, and nothing else decides who runs beside the queue.
   test("a job goes beside the queue through orBeside alone", () => {
@@ -332,7 +349,7 @@ describe("architecture", () => {
       Object.keys(calls(/instanceof (?:Unsupported|Unusable)\b/g)).filter((name) =>
         name.startsWith("app/"),
       ),
-    ).toEqual(["app/beside.ts"]);
+    ).toEqual(["app/beside.ts", "app/take-in.ts"]);
     // What says that a file of Menisk cannot be used is made by `unusable` alone: the rest cannot mistake it.
     expect(calls(/\bnew Unusable\(/g)).toEqual({ "adapters/database.ts": 1 });
   });
@@ -602,6 +619,7 @@ describe("architecture", () => {
       "app/wait-for-turn.ts",
       "app/supervise.ts",
       "app/beside.ts",
+      "app/take-in.ts",
     ];
     expect(writers.filter((name) => reached("cli/hook.ts").has(name))).toEqual([]);
   });

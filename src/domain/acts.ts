@@ -45,6 +45,8 @@ const LIVE_LOOK = 500;
 export const ACT_WAITS = {
   /** One poll of a job that waits for its turn, asked again at its own pace. */
   runPoll: { executor: "blocking", wait: 10_000, recorded: true },
+  /** A command beside the queue asking to be taken in: it asks again at the next poll, so it waits for nothing. */
+  takeIn: { executor: "blocking", wait: 0, recorded: true },
   /** What holds the place of a started command, and where its processes are kept: the command must not start without. */
   start: { executor: "yielding", wait: 60_000, recorded: true },
   /** The same for a command that a terminal reaches, already launched. */

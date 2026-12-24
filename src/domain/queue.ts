@@ -1,12 +1,6 @@
 import type { Capacity } from "./machine.ts";
 import { MINUTE } from "./rule.ts";
 
-/** The variable that names its job to whatever the job starts. */
-export const JOB_VARIABLE = "MENISK_JOB";
-
-/** The `JOB_VARIABLE` of a command that runs beside the queue: the id of no row, since the rows count from above it. */
-export const BESIDE_JOB = 0;
-
 /** Milliseconds between two asks of a job that waits. */
 export const POLL = 2000;
 
