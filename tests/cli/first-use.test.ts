@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -6,8 +6,6 @@ import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts
 import { isObject, parseJson } from "../../src/domain/json.ts";
 import { jsonAt, stringAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
-
-setDefaultTimeout(60_000);
 
 /** What a stranger has: a home where nothing has ever run, and the program in ~/.local/bin. */
 let root: string;

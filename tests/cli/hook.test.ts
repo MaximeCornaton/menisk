@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
@@ -9,9 +9,6 @@ import { addHook } from "../../src/domain/hook-file.ts";
 import { isList, isObject, parseJson } from "../../src/domain/json.ts";
 import { at, inAct, jsonAt, simulatedProcess, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
-
-// These tests run real processes, on a machine that may be busy.
-setDefaultTimeout(60_000);
 
 const RULES = [
   {

@@ -1,12 +1,11 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { basename, join } from "node:path";
 import { namedProcesses, startTimes } from "../../src/adapters/processes.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
-setDefaultTimeout(90_000);
 
 /** Seconds the job of the busy queue test runs before it writes its end. */
 const JOB_RUNS = 2;

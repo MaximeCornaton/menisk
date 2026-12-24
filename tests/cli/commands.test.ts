@@ -1,12 +1,10 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { COMMANDS, entry } from "../../src/cli/commands.ts";
 import { Exit } from "../../src/domain/exits.ts";
 import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
 import { ask, READERS, updateCheckOn } from "./readers.ts";
-
-setDefaultTimeout(60_000);
 
 /**
  * The commands that make `~/.menisk/queue.db`, or run what makes it: a job is queued by `run`, its guard is
