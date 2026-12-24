@@ -1,12 +1,12 @@
-import { find, make, readingLine, whenScrolled } from "../kit/dom.ts";
-import { menu } from "../menu.ts";
-import type { Words } from "../text/words.ts";
+import { find, make, readingLine, whenScrolled } from "./dom.ts";
+import { menu } from "./menu.ts";
 
 /** The way to the folder that holds the home page: the docs pages say it, the home page is there. */
 export const homeOf = () => document.body.dataset.home ?? "";
 
-export function showHeader(words: Words): void {
-  const links = menu(words, homeOf()).map(({ name, href }) => {
+/** The reading menu, in `#nav` of the header `#top`: `nav` names each section of the home page by its id. */
+export function showHeader(nav: Record<string, string>): void {
+  const links = menu(nav, homeOf()).map(({ name, href }) => {
     const link = make("a", name);
     link.setAttribute("href", href);
     return link;
@@ -30,7 +30,7 @@ function backToTop(): void {
     brand.setAttribute("href", location.pathname);
     brand.onclick = (event) => {
       event.preventDefault();
-      // Smoothly or at once, as page.css says for the reader.
+      // Smoothly or at once, as base.css says for the reader.
       scrollTo({ top: 0 });
       clean();
     };

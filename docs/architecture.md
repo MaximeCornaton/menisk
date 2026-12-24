@@ -826,7 +826,18 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
 - It runs the rules it shows. The agents of "How it works" and the machine of "Your memory" go through the program's
   own `serve` and `capacityOf`: the site imports `src/domain` and nothing else of the program, so a rule that changes
   there changes on the page.
-- `site/theme.css` is the only file that names a colour, a size of text, a distance or a duration. A colour with two
+- `site/kit/` is what a page of this family is built with, and names nothing of Menisk: another site imports it from
+  the package (`menisk/site/kit/...`, pinned to a version) and links its stylesheets, so nothing of it is copied. It
+  holds the rendering, arrivals, reel, header and its reading menu, footer switches, lines to copy, the window that
+  types them, blocks, labels and the arrival of a hero; `scale.css` (fonts, sizes of text, distances, corners,
+  breakpoints, durations, curves, hues of the blocks), `base.css` (the shared parts of a page) and `home.css` (the
+  layouts of a home page), with its fonts. What it takes from a site comes in as an argument (the prefix of what the
+  browser keeps, the words, the lines to copy) or as a name the site's stylesheet defines, listed once at the top of
+  `base.css`. A test refuses an import or an address of the kit that leaves its folder, a mention of Menisk, and a
+  name that the list and the kit do not agree on or that Menisk does not define (`tests/site-kit.test.ts`).
+- `site/kit/scale.css` and `site/theme.css` are the only files that name a colour, a size of text, a distance or a
+  duration: the kit the sizes and the hues of the blocks, the theme Menisk's colours and the measures of its own
+  drawings. A colour with two
   values has them side by side, `light-dark(day, night)`: the page follows the system, or the choice made in the footer. The colours of the
   logo are in `logo.svg`, which is also the icon of the tab and cannot read the theme.
 - Motion has one home per act. A drawing of the page is a rendering (`site/kit/lifetime.ts`): a language change starts a
@@ -835,16 +846,16 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   (`site/kit/arrival.ts`): it moves on the first rendering of the visit only, when its own condition holds and the reader
   accepts movement; otherwise, and whenever its motion stops, it is shown as it ends, once. An arrival ends by time,
   never by frames drawn, so a part off the screen still comes to its end. `animate` in that file is the only call that
-  starts an animation, and its times, easings, distances and angles are tokens of `site/theme.css`, which its keyframes
+  starts an animation, and its times, easings, distances and angles are tokens of the two stylesheets of values, which its keyframes
   name as `var(...)`. Biome reads three rules
   (`biome/no-animate-call.grit`, `biome/no-measure-literal.grit`, `biome/no-font-size.grit`, in the overrides of
   `biome.json`): no `.animate(` call, `new Animation(` or `new KeyframeEffect(` outside that file; no string or template
   of site code, but the prose of `site/text/docs`, that holds a number with a CSS length, angle or percentage unit; and
   no font size set by code (the key `font-size`, `fontSize` or `font`, `setAttribute`, `setProperty`, `style.fontSize = ...`). What the second
-  one guards: site code names no measure, CSS is the home of measures, and a value that is a token of `site/theme.css` is
-  written as the token (`tests/site.test.ts` refuses a measure of `site/page.css` that is a scale of the theme, for the
+  one guards: site code names no measure, CSS is the home of measures, and a value that is a token is
+  written as the token (`tests/site.test.ts` refuses a measure of a stylesheet that is a scale of the tokens, for the
   job of that scale). The size of a letter is CSS too: a text of a drawing takes a class, `site/page.css` gives the class a
-  size, and the size is a token of `site/theme.css` named by what the text writes (`--size-glass-number`, `--size-hook`), shared with a text of the page only when it is the same role, never because the value is equal. A label that stands on the line it is written at takes its baseline from `--label-drop` alone, and code gives it no offset (`tests/labels.test.ts`); the letters of a cube's label fit its face by one rule, from two facts that code writes (`--letters`, the length of its word, and `--face`, the `SIDE` of the cube) and two tokens (`--letter-advance`, the measured em advance of a Gabarito bold letter, and `--label-fill`, the share of the face a word fills), up to `--size-cube-label-max`, and a test checks that each command fits; a label is drawn by `drawLabel`, whose attributes are the closed type `LabelAttributes` (no caller passes `style`) and whose class is one of `LABELS`; an offset in an SVG attribute is a named
+  size, and the size is a token of `site/theme.css` (of `site/kit/scale.css` for a block's) named by what the text writes (`--size-glass-number`, `--size-hook`), shared with a text of the page only when it is the same role, never because the value is equal. A label that stands on the line it is written at takes its baseline from `--label-drop` alone, and code gives it no offset (`tests/labels.test.ts`); the letters of a cube's label fit its face by one rule, from two facts that code writes (`--letters`, the length of its word, and `--face`, the `SIDE` of the block) and two tokens (`--letter-advance`, the measured em advance of a Gabarito bold letter, and `--label-fill`, the share of the face a word fills), up to `--size-cube-label-max`, and a test checks that each command fits; a label is drawn by the `drawLabel` of `labeller` (`site/kit/label.ts`), whose attributes are the closed type `LabelAttributes` (no caller passes `style`) and whose voice is one of a closed list (`LABELS` for Menisk's drawings); an offset in an SVG attribute is a named
   constant. The bound: a constant joined to a unit in a template (`${LIFT}px`) is for review, since a computed `${x}px`
   is legitimate and the rule cannot tell them apart. `tests/site-rules.test.ts` holds the fixtures of the three rules. Code decides less motion through `lessMotion()` (`site/kit/motion.ts`), the one place
   that asks the browser: it asks once, then follows the changes, since a list that is read while it is listened to can

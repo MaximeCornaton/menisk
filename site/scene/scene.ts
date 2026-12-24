@@ -1,5 +1,6 @@
-import { type Command, drawCube, MEMORY, type Pose, sideOf } from "../draw/cube.ts";
+import { type Command, drawCube, MEMORY, sideOf } from "../draw/cube.ts";
 import type { Part } from "../kit/arrival.ts";
+import type { Pose } from "../kit/block.ts";
 import { whileSeen } from "../kit/dom.ts";
 import { page } from "../kit/lifetime.ts";
 import { draw, ink, set } from "../kit/svg.ts";

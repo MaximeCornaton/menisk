@@ -1,5 +1,6 @@
 /** The docs of the site are written as blocks, each drawn by its own renderer (site/sections/blocks.ts). A word between backticks is code. */
-export type Hue = "orange" | "violet" | "yellow" | "green" | "pink";
+import type { Hue } from "../../kit/block.ts";
+
 export type Tone = "note" | "tip" | "important" | "warning";
 
 export type Block =

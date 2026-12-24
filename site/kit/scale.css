@@ -1,0 +1,158 @@
+/* The sizes a site is built with: fonts, sizes of text, distances, corners, breakpoints, durations, curves and the
+   hues of the blocks. Its colours of paper, ink and the rest are the site's (base.css lists them). */
+@font-face {
+  font-family: Gabarito;
+  font-weight: 600 800;
+  font-display: swap;
+  src: url("./fonts/gabarito.woff2") format("woff2");
+}
+@font-face {
+  font-family: Nunito;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url("./fonts/nunito.woff2") format("woff2");
+}
+
+/* The page follows the system, or what the reader chose. */
+:root {
+  color-scheme: light dark;
+
+  /* Cubes: the face, its edge in the shade, its reflection */
+  --violet: #8a72f7;
+  --violet-edge: #6649ca;
+  --violet-shine: #b1a9f7;
+  --orange: #f6623d;
+  --orange-edge: #c83406;
+  --orange-shine: #fea791;
+  --yellow: #fbbc03;
+  --yellow-edge: #c89509;
+  --yellow-shine: #ffe5b1;
+  --pink: #ed5996;
+  --pink-edge: #bf2c70;
+  --pink-shine: #f9a1bf;
+  --green: #02bb7b;
+  --green-edge: #048e5c;
+  --green-shine: #84deaf;
+  --on-cube: #fff;
+  --on-yellow: #5a3c00;
+
+  /* Text: weight, size / line, family */
+  --sans: Nunito, system-ui, sans-serif;
+  --display: Gabarito, system-ui, sans-serif;
+  --mono: ui-monospace, Menlo, monospace;
+  --text-title: 700 clamp(42px, 5.4vw, 64px) / 1.05 var(--display);
+  --text-heading: 700 clamp(33px, 4vw, 46px) / 1.1 var(--display);
+  --text-figure: 700 34px / 42px var(--display);
+  --text-name: 700 22px / 28px var(--display);
+  --text-step: 700 19px / 25px var(--display);
+  --text-brand: 700 26px / 1 var(--display);
+  --text-lead: 500 20px / 32px var(--sans);
+  --text-body: 500 18px / 29px var(--sans);
+  --text-note: 500 16px / 25px var(--sans);
+  --text-small: 500 15px / 23px var(--sans);
+  --text-button: 700 15px / 1 var(--sans);
+  --text-code: 500 13.5px / 22px var(--mono);
+  /* The letters of the blocks */
+  --size-cube-label-max: 34px;
+  --size-badge: 46px;
+  /* A block's label: its word fills this share of the face, and a letter of Gabarito bold is at most this wide, in
+     em. --face and --letters come from the code (label.ts) */
+  --label-fill: 0.72;
+  --letter-advance: 0.452;
+  --user-unit: 1px;
+  /* The baseline of a label that is centred, below its middle: a third of its letters */
+  --label-drop: 0.3333em;
+
+  /* Distances: each about half as much again as the one before */
+  --space-1: 6px;
+  --space-2: 10px;
+  --space-3: 16px;
+  --space-4: 26px;
+  --space-5: 44px;
+  --space-6: 72px;
+  --space-7: 180px;
+  --header-height: 72px;
+  --page: 1180px;
+  --margin: clamp(20px, 3.2vw, 28px);
+  /* The width of a line to read, and of the column of an install */
+  --doc-width: 720px;
+  --install-width: 1000px;
+
+  /* A change of page: how long, how it eases, how far the content slides */
+  --page-time: 0.42s;
+  --page-ease: var(--ease-soft);
+  --page-shift: 36px;
+  --page-rise: 8px;
+
+  /* Breakpoints. A media query cannot read a custom property, so the two widths are written in the queries as well,
+     and a test checks that no query uses another. Titles, headings and the margin do not wait for a breakpoint: they
+     follow the width of the window. Above the tablet width a page keeps its desktop layout and only narrows. */
+  /* Tablet, up to this (a little under 900, so that a window of 900 keeps the desktop): what stands side by side
+     stacks */
+  --bp-tablet: 880px;
+  /* Phone, up to this: one column everywhere; the header keeps only its call to act; the sizes of text and the
+     distances shrink */
+  --bp-phone: 700px;
+
+  --round-1: 9px;
+  --round-2: 14px;
+  --round-3: 28px;
+
+  /* A curve that starts quickly and lands softly: what settles, and a change of page */
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* The interface: what answers the pointer, a line that draws itself, what settles in place.
+     Zeroed below for the reader who asks for less movement */
+  --quick: 0.15s ease-out;
+  --line-draws: 0.25s ease-out;
+  --settle: 0.5s var(--ease-soft);
+  /* Something that comes in: between two that come one after the other, how long each takes and
+     the little overshoot it lands with. Every arrival of the site moves with these; code starts it
+     (arrival.ts) and code stops it for the reader who asks for less movement */
+  --stagger: 80ms;
+  --rise-time: 0.6s;
+  --rise-ease: cubic-bezier(0.25, 1.3, 0.5, 1);
+  /* How far a word of a title rises as it comes in */
+  --word-rise: 0.45em;
+  /* How far it comes from, a block of a section. A section starts to come in when its top is the third above the
+     bottom of the window, a part of the window that any section reaches, however tall */
+  --block-rise: 28px;
+  --comes-in-above: 20%;
+  /* A number that turns in its window (reel.ts): a spin that slows down and lands, then each next value one beat
+     after the one before */
+  --spin-time: 1s;
+  --spin-ease: cubic-bezier(0.15, 0.75, 0.3, 1.05);
+  --roll-time: 440ms;
+  --roll-beat: 300ms;
+  /* A window types its lines, hidden at first from the right, then prints what it prints, one line each beat
+     (typed.ts) */
+  --types-from: inset(0 100% 0 0);
+  --type-time: 1.4s;
+  --print-beat: 0.4s;
+}
+
+[data-light="day"] {
+  color-scheme: light;
+}
+[data-light="night"] {
+  color-scheme: dark;
+}
+
+@media (max-width: 700px) {
+  :root {
+    --text-figure: 700 31px / 38px var(--display);
+    --text-lead: 600 18px / 29px var(--sans);
+    --text-body: 600 18px / 28px var(--sans);
+    --text-code: 500 13px / 21px var(--mono);
+    --space-5: 34px;
+    --space-6: 46px;
+    --space-7: 104px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --quick: 0s;
+    --line-draws: 0s;
+    --settle: 0s;
+  }
+}

@@ -39,11 +39,11 @@ export function showHow(words: Words, rendering: Rendering): void {
     make(
       "div.page",
       heading(title, lead(words.machines[VISITOR.machine].one, words.gigabytes(VISITOR.memory))),
-      make("div.stage", sea, make("div.agents"), make("div.queue-window")),
+      make("div.stage", sea, make("div.agents"), make("div.over")),
       make("p.small.note", note(words.count(SPEED))),
       make("h3.path", path),
       make(
-        "ol",
+        "ol.way",
         ...steps.map(([name = "", what = ""], index) =>
           make("li", make(`div.picture.${PICTURES[index]}`), make("h3", name), make("p", what)),
         ),
@@ -92,7 +92,7 @@ function refresh(): void {
     ...agents.map((agent, index) => agentWindow(agent, index, placeOf(agent), words)),
   );
   show(
-    ".queue-window",
+    ".over",
     queueWindow(
       agents
         .filter(({ state }) => state !== "thinking")
@@ -182,7 +182,7 @@ function queueWindow(agents: Agent[], words: Words): HTMLElement {
     words.how.queue,
     "menisk status",
     make("p", `large jobs, ${jobs} at once, ${memory.toFixed(1)} GB together`),
-    make("table", make("thead", head), make("tbody", ...rows)),
+    make("table.rows", make("thead", head), make("tbody", ...rows)),
   );
   window.classList.add("dark");
   return window;

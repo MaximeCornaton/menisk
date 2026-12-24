@@ -1,9 +1,9 @@
 import { onEnd } from "./lifetime.ts";
 import { lessMotion, onLessMotionChange } from "./motion.ts";
-/** An element of the page that index.html promises. */
+/** An element that the HTML of the page promises. */
 export function find(id: string): HTMLElement {
   const element = document.getElementById(id);
-  if (!element) throw new Error(`index.html has no #${id}`);
+  if (!element) throw new Error(`the page has no #${id}`);
   return element;
 }
 
@@ -17,7 +17,7 @@ export function make(name: string, ...content: (Node | string)[]): HTMLElement {
 }
 
 /**
- * A link that leaves the site: the one place that makes one. It wears the arrow (page.css, `.external`) and opens in
+ * A link that leaves the site: the one place that makes one. It wears the arrow (base.css, `.external`) and opens in
  * a tab of its own, without giving that tab a hold on this one.
  */
 export function outside(name: string, href: string): HTMLElement {

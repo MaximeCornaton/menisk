@@ -1,17 +1,16 @@
-import { pageOf } from "../pages.ts";
 import { lessMotion } from "./motion.ts";
 
 /**
  * Every change of view of the site goes through this file, and nowhere else calls `startViewTransition`. A change has a
- * kind, and the kind says how it moves (the motion is in page.css, under `html[data-change="..."]`, with the durations and
- * the easing of theme.css):
- *   page      one page of the site for another (the browser does it, `carryGlass` tells it what is the same on both)
+ * kind, and the kind says how it moves (the motion is in base.css and the site's CSS, under
+ * `html[data-change="..."]`, with the durations and the easing of scale.css):
+ *   page      one page of the site for another (the browser does it, `carry` tells it what is the same on both)
  *   doc       one doc for the other, on the docs page: the band stays, the body slides the way the reader goes
  *   theme     day, night or the system: the new light grows from the switch that was pressed
  *   language  the same page in the other language: made at once, with no motion (a dip or two texts at once would show)
  * The header and the switches are not part of the moving: each is its own element for the browser. When the browser
  * cannot, or the reader asks for calm, the change is made at once. The one home of "calm" for changes of view is the
- * `::view-transition` rule of page.css; the check below is its side in code: for a change made here, it decides whether
+ * `::view-transition` rule of base.css; the check below is its side in code: for a change made here, it decides whether
  * there is a transition at all, which CSS cannot.
  */
 export type Kind = "page" | "doc" | "theme" | "language";
@@ -79,26 +78,26 @@ function reveal(root: HTMLElement, from: Element): void {
 }
 
 /**
- * The glass is one element in two pages: the one of the home page and the one of the docs. The browser may morph one into
- * the other, but only when it is on the screen: from nowhere it would fly in.
+ * The element of `id` is one in two pages. The browser may morph one into the other, but only when it is on the screen:
+ * from nowhere it would fly in. `forward` says whether a path is a step forward from where the reader is.
  */
-export function carryGlass(id: string): void {
+export function carry(id: string, forward: (path: string) => boolean): void {
   addEventListener("pageswap", ({ viewTransition, activation }) => {
-    const glass = document.getElementById(id);
-    if (glass) {
-      const box = glass.getBoundingClientRect();
-      // Off the screen it is not carried. Only "none" is written on the element, the name every rule of page.css gives
+    const carried = document.getElementById(id);
+    if (carried) {
+      const box = carried.getBoundingClientRect();
+      // Off the screen it is not carried. Only "none" is written on the element, the name every rule of the page gives
       // it when it is not carried: a page the browser keeps and brings back keeps it, and a change of light still finds
-      // the glass in its light. On the screen the name is the one of page.css.
-      glass.style.setProperty(
+      // the element in its light. On the screen the name is the one of the page's CSS.
+      carried.style.setProperty(
         "view-transition-name",
         box.bottom > 0 && box.top < innerHeight ? "" : "none",
       );
     }
-    // To a page of text the new page comes from the right, back to the home page from the left.
+    // Forward, the new page comes from the right, back from the left.
     // An address the browser does not give (no activation, or an entry without one) counts as going forward.
     const to = activation?.entry.url;
-    const going = to ? !!pageOf(new URL(to).pathname) : true;
+    const going = to ? forward(new URL(to).pathname) : true;
     viewTransition?.types.add(going ? "forward" : "back");
   });
 }

@@ -1,34 +1,22 @@
 import { drawLiquid, flood, levelAlong } from "../draw/liquid.ts";
-import {
-  animate,
-  arrive,
-  cameFromOutside,
-  finished,
-  inSequence,
-  riseOf,
-  startOf,
-} from "../kit/arrival.ts";
+import { arrive, cameFromOutside, finished, startOf } from "../kit/arrival.ts";
+import { showCommand } from "../kit/command.ts";
 import { find, make } from "../kit/dom.ts";
+import { heroSequence, type Riser, riseHero, wordByWord } from "../kit/hero.ts";
 import { page, type Rendering } from "../kit/lifetime.ts";
 import { easeOf, timeOf } from "../kit/motion.ts";
 import { fillReel } from "../kit/reel.ts";
+import { INSTALL_LINE } from "../repository.ts";
 import { drawScene } from "../scene/scene.ts";
 import { AGENT_NAMES, type Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
 import { climb, LAST, LEVELS, ON_THE_REEL } from "./climb.ts";
-import { showCommand } from "./command.ts";
 
-/** Spaces a line may break on; a no-break space is not one of them. */
-const BREAKS = /([ \t\n]+)/;
 /** The start of a text, up to the first space a line may break on. */
 const GLUED = /^[^ \t\n]*/;
 
-/** A word of the title, and each block after it, rises into place; the agents fall in and land with a bounce. The
-    distances and angles are the theme's. */
-const RISE: Keyframe[] = [
-  { opacity: 0, translate: "0 var(--word-rise)" },
-  { opacity: 1, translate: "0 0" },
-];
+/** The agents of the title fall in from above and land with a bounce, not as the other words rise. The distances and
+    angles are the theme's. */
 /** Of the time of their fall, the part after which the agents have landed and settle back. */
 const LANDED = 0.6;
 const DROP: Keyframe[] = [
@@ -36,13 +24,6 @@ const DROP: Keyframe[] = [
   { opacity: 1, translate: "0 var(--drop-past)", rotate: "var(--drop-tilt-back)", offset: LANDED },
   { opacity: 1, translate: "0 0", rotate: "0deg" },
 ];
-
-/** One part of the hero as it comes in: what moves, its place in the one sequence of the hero, and how it moves. */
-interface Riser {
-  element: HTMLElement;
-  order: number;
-  keyframes: Keyframe[];
-}
 
 /** What the first screen is made of, for its arrival. */
 interface Title {
@@ -57,7 +38,7 @@ interface Title {
 export function showHero(words: Words, rendering: Rendering): void {
   const { title, lead } = words.hero;
   const command = make("div.command");
-  showCommand(command, words);
+  showCommand(command, [INSTALL_LINE], words);
   readIn(words.gigabytes);
   const [before = "", agentsText = "", after = ""] = title(
     words.machines[VISITOR.machine].name,
@@ -74,21 +55,15 @@ export function showHero(words: Words, rendering: Rendering): void {
   const roll = make("span.roll");
   const amount = make("span.amount", roll);
   const agents = make("span.agents-word", agentsText);
-  const { nodes, placed, lines } = oneByOne(start, amount, end, agents, after);
+  const heading = wordByWord(start, amount, end, agents, after);
   const marked = lead<HTMLElement>({
     weigh: (part) => make("b.weigh", part),
     run: (part) => make("b.run", part),
     wait: (part) => make("b.wait", part),
   });
   const blocks = [make("p", ...marked), command, supports(words)];
-  find("promise").replaceChildren(make("h1", ...nodes), ...blocks);
-  // One sequence for the whole hero: the words of the title, then each block, on a line of its own.
-  const lined = [...placed, ...blocks.map((element, index) => ({ element, line: lines + index }))];
-  const sequence = inSequence(lined).map(({ element, order }) => ({
-    element,
-    order,
-    keyframes: element === agents ? DROP : RISE,
-  }));
+  find("promise").replaceChildren(make("h1", ...heading.nodes), ...blocks);
+  const sequence = heroSequence(heading, blocks, new Map([[agents, DROP]]));
   const amountRises = sequence.find(({ element }) => element === amount);
   if (!amountRises) throw new Error("the title of the hero has no amount");
   const parts = { sequence, amountOrder: amountRises.order, roll, shown };
@@ -110,9 +85,7 @@ export function showHero(words: Words, rendering: Rendering): void {
 /** The first screen comes in: its parts rise in one sequence, and as the amount rises its reel climbs (climb.ts). */
 async function play(title: Title, signal: AbortSignal): Promise<void> {
   const { sequence, amountOrder, roll, shown } = title;
-  const rising = sequence.map(({ element, order, keyframes }) =>
-    animate(element, keyframes, riseOf(order), signal),
-  );
+  const rising = riseHero(sequence, signal);
   const values = ON_THE_REEL.map(({ memory }) => shown(memory));
   const reel = fillReel(
     roll,
@@ -130,34 +103,6 @@ async function play(title: Title, signal: AbortSignal): Promise<void> {
     beat: timeOf("--roll-beat"),
   };
   await climb(reel, water, () => finished(rising), pace, signal);
-}
-
-/** Each word of the title in its own box, with the line it stands on, so that they can come in one after the other. */
-function oneByOne(...parts: (string | HTMLElement)[]): {
-  nodes: Node[];
-  placed: { element: HTMLElement; line: number }[];
-  lines: number;
-} {
-  const placed: { element: HTMLElement; line: number }[] = [];
-  let line = 0;
-  const word = (element: HTMLElement) => {
-    element.classList.add("word");
-    placed.push({ element, line });
-    return element;
-  };
-  const nodes = parts.flatMap((part) =>
-    typeof part !== "string"
-      ? [word(part)]
-      : part
-          .split(BREAKS)
-          .filter(Boolean)
-          .map((piece) => {
-            if (!BREAKS.test(piece)) return word(make("span", piece));
-            if (piece.includes("\n")) line++;
-            return document.createTextNode(piece);
-          }),
-  );
-  return { nodes, placed, lines: line + 1 };
 }
 
 /** What Menisk works with, then where it goes: the agents stand out, the language joins the names. */

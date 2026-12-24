@@ -1,6 +1,7 @@
-import { type Command, drawCube, poseOf } from "../draw/cube.ts";
+import { type Command, drawCube } from "../draw/cube.ts";
 import { drawDepths } from "../draw/depths.ts";
 import { drawWater } from "../draw/water.ts";
+import { poseOf } from "../kit/block.ts";
 import { find } from "../kit/dom.ts";
 import { page } from "../kit/lifetime.ts";
 import { set } from "../kit/svg.ts";

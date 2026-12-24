@@ -1,5 +1,6 @@
+import type { Hue } from "../kit/block.ts";
 import { make, outside, terminal } from "../kit/dom.ts";
-import type { Block, Hue, Section } from "../text/docs/types.ts";
+import type { Block, Section } from "../text/docs/types.ts";
 import type { Words } from "../text/words.ts";
 
 /** Hues for things that follow one another: the cubes of the home page. */

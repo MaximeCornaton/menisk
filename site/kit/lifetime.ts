@@ -6,11 +6,11 @@
 export interface Rendering {
   /** Aborted when the next rendering starts. */
   life: AbortSignal;
-  /** The first rendering of the visit: the only one whose parts may come in (site/kit/arrival.ts). */
+  /** The first rendering of the visit: the only one whose parts may come in (arrival.ts). */
   first: boolean;
 }
 
-/** What is drawn once for the whole visit (the glass, the surface, the agents at work): its rendering never ends. */
+/** What is drawn once for the whole visit (what stays across a change of language): its rendering never ends. */
 export const page: Rendering = { life: new AbortController().signal, first: true };
 
 let current: AbortController | undefined;

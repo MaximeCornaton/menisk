@@ -145,9 +145,9 @@ export function comingIn(section: Section): Part {
       const rising = [...section.blocks()].map((block, order) =>
         animate(block, COMES_IN, riseOf(order), signal),
       );
-      // When its top passes a line of the window (theme.css), which any section reaches, however tall it is.
+      // When its top passes a line of the window (scale.css), which any section reaches, however tall it is.
       // A margin of an observer takes pixels or a part of the window, never a calculation: the line is drawn up from the
-      // bottom of the window by the theme's part.
+      // bottom of the window by the token's part.
       const line = { rootMargin: `0px 0px -${distanceOf("--comes-in-above")} 0px` };
       return onceSeen(section.sight, line, rising, signal);
     },

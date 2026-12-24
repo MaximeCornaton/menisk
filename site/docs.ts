@@ -1,11 +1,21 @@
-import { carryGlass, change } from "./kit/transition.ts";
+import { showHeader } from "./kit/header.ts";
+import { carry, change } from "./kit/transition.ts";
 import { settle } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
-import { DOCS, type DocPage, homeFrom, isDoc, PAGES, type Page, pageAt, pageOf } from "./pages.ts";
+import {
+  DOCS,
+  type DocPage,
+  homeFrom,
+  isDoc,
+  isWritten,
+  PAGES,
+  type Page,
+  pageAt,
+  pageOf,
+} from "./pages.ts";
 import { showDoc } from "./sections/contents.ts";
 import { drawCrest } from "./sections/crest.ts";
 import { showFooter } from "./sections/footer.ts";
-import { showHeader } from "./sections/header.ts";
 import { firstLanguage, type Language, wordsIn } from "./text/words.ts";
 
 // One shell for every page written in blocks: the docs, and the legal page.
@@ -22,7 +32,7 @@ function speak(chosen: Language): void {
   body.dataset.page = page;
   for (const brand of document.querySelectorAll("a.brand")) brand.setAttribute("href", home);
   document.documentElement.lang = chosen;
-  showHeader(words);
+  showHeader(words.nav);
   showDoc(words, page);
   showFooter(words, isDoc(page) ? words.docs.note : words.legalNote, (next) => {
     settle(next);
@@ -68,7 +78,7 @@ addEventListener("popstate", () => {
 
 shine(lightNow());
 drawCrest();
-carryGlass("docs-crest");
+carry("docs-crest", isWritten);
 speak(language);
 // The text is drawn by this page, so the address of a section is followed once it is there.
 if (location.hash)

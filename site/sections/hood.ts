@@ -1,6 +1,7 @@
 import { capacityOf } from "../../src/domain/machine.ts";
-import { drawCube, hueOf, MEMORY, poseOf } from "../draw/cube.ts";
+import { drawCube, hueOf, MEMORY } from "../draw/cube.ts";
 import { drawLabel, LABELS, type Label } from "../draw/label.ts";
+import { poseOf } from "../kit/block.ts";
 import { find, heading, make, whileSeen, writeText } from "../kit/dom.ts";
 import type { Rendering } from "../kit/lifetime.ts";
 import { draw, ink, set } from "../kit/svg.ts";
