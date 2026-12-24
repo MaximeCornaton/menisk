@@ -2,12 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { threadsDoc } from "../../src/cli/status-threads.ts";
 import { b } from "../../src/cli/terminal/blocks.ts";
 import { waitLine } from "../../src/cli/wait-line.ts";
-import {
-  bannerOf,
-  passingStep,
-  stationWords,
-  waitWords,
-} from "../../src/cli/wait-reason-text.ts";
+import { bannerOf, passingStep, stationWords, waitWords } from "../../src/cli/wait-reason-text.ts";
 import type { WaitReason } from "../../src/domain/queue.ts";
 import { at } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
