@@ -207,17 +207,17 @@ const REAL_PORTS: Ports = {
   removeHome: (home) => rmSync(home, { recursive: true, force: true }),
 };
 
-/**
- * A temporary home with its own queue and rules, and a repository to work in. It owns what it starts: every
- * process it starts, and everything those start, works in the repository, so that the home tells what is left of
- * the machine whatever put it outside its roots (see `stop`).
- */
 /** The arguments of `menisk run` for a shell script, whose `$@` are `args`. */
 export const sh = (script: string, ...args: string[]) => {
   const named = args.length ? ["sh", ...args] : [];
   return ["--", "/bin/sh", "-c", script, ...named];
 };
 
+/**
+ * A temporary home with its own queue and rules, and a repository to work in. It owns what it starts: every
+ * process it starts, and everything those start, works in the repository, so that the home tells what is left of
+ * the machine whatever put it outside its roots (see `stop`).
+ */
 export class TestMachine {
   readonly home = mkdtempSync(join(tmpdir(), "menisk-home-"));
   readonly repository = join(this.home, "repository");

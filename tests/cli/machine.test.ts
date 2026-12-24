@@ -26,6 +26,7 @@ import {
   leftAfter,
   leftInHome,
   sessionOf,
+  sh,
   TERMINAL_TOOL,
   TestMachine,
 } from "./machine.ts";
@@ -66,7 +67,7 @@ describe("the test machine", () => {
     // Twice the limit: a program whose clock ran would stop the job, and end it by 124.
     const seconds = (2 * HELD_LIMIT_MINUTES * MINUTE) / SECOND;
     const script = `sleep ${seconds}; exit 7`;
-    const { wrapper } = machine.underHeldLimit("--", "/bin/sh", "-c", script);
+    const { wrapper } = machine.underHeldLimit(...sh(script));
     expect((await machine.result(wrapper)).code).toBe(7);
   });
 

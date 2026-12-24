@@ -9,15 +9,18 @@ const workflows = readdirSync(WORKFLOWS)
   .map((name) => readFileSync(join(WORKFLOWS, name), "utf8"))
   .join("\n");
 
-/** What each line that names a version of Bun says of it. A container image cannot read `.bun-version`. */
-const named = (yaml: string) =>
-  [...yaml.matchAll(/\b(bun-version|bun-version-file|image: oven\/bun):[ \t]*(\S+)/g)].map(
-    ([, key, value]) => `${key}: ${value}`,
-  );
+/** Every text of the workflows that a pattern matches. */
+const found = (pattern: RegExp) => [...workflows.matchAll(pattern)].map(([text]) => text);
 
-test("every workflow takes the version of Bun from .bun-version, and an image of Bun is of that version", () => {
-  expect([...new Set(named(workflows))].sort()).toEqual([
-    "bun-version-file: .bun-version",
-    `image: oven/bun: ${pinned}`,
-  ]);
+test("every step that sets up Bun reads .bun-version", () => {
+  const steps = found(/setup-bun@/g);
+  expect(steps.length).toBeGreaterThan(0);
+  expect(found(/\bbun-version(?:-file)?:[ \t]*\S+/g)).toEqual(
+    steps.map(() => "bun-version-file: .bun-version"),
+  );
+});
+
+// A container image cannot read `.bun-version`.
+test("every image of Bun is of that version", () => {
+  expect([...new Set(found(/oven\/bun(?![\w-])[^\s"']*/g))]).toEqual([`oven/bun:${pinned}`]);
 });

@@ -339,6 +339,7 @@ keep the machine awake (`keepAwake`) and the
   - Memory is `Pss` plus `SwapPss` of `smaps_rollup`: a shared page counts once in all, and swapped memory counts.
     When it cannot be read (another user, a sandbox, an old kernel), `VmRSS` plus `VmSwap` of `status` replaces it:
     it counts a shared page for each process that maps it, so it never says less.
+    A `status` that is there and cannot be read is `NoAnswer`, never 0: a missed measure judges no command.
   - A container's limits count more than its hardware: the smallest `memory.max` or `memory.high` and the
     smallest `cpu.max` of the cgroup of the process and of every one above it. The ceiling that the guard against
     a runaway reads (`ceiling`) counts the RAM and `memory.max` only. Without cgroup v2 they are

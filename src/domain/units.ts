@@ -4,7 +4,7 @@
 export const SECOND = 1_000;
 export const MINUTE = 60 * SECOND;
 export const HOUR = 60 * MINUTE;
-export const DAY = 86_400_000;
+export const DAY = 24 * HOUR;
 
 export const NANOSECONDS_PER_MILLISECOND = 1_000_000;
 

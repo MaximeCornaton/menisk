@@ -9,7 +9,7 @@ import { decodeLine, WAIT_RECORD_FOLDER } from "../../src/domain/wait-record.ts"
 import { holdLock } from "../adapters/holder.ts";
 import { bashCall, inAct, simulatedProcess } from "../support.ts";
 import { until } from "../until.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { MAIN, sh, TestMachine } from "./machine.ts";
 
 // What the record of waits looks like from outside: written when a process ends, never when the hook runs.
 
@@ -60,15 +60,14 @@ test("a menisk run that waits for a held queue writes its waits when it ends", a
 });
 
 test("a record that cannot be written changes nothing a run says or how it ends", async () => {
-  const run = () =>
-    machine.result(machine.menisk("run", "--", "/bin/sh", "-c", "echo out; echo err >&2; exit 3"));
+  const run = () => machine.result(machine.menisk("run", ...sh("echo out; echo err >&2; exit 3")));
   const written = await run();
   expect(recorded().map((line) => line?.act)).toContain("runPoll");
   const other = new TestMachine(RULES);
   try {
     writeFileSync(join(other.home, ".menisk", WAIT_RECORD_FOLDER), "in the way");
     const blocked = await other.result(
-      other.menisk("run", "--", "/bin/sh", "-c", "echo out; echo err >&2; exit 3"),
+      other.menisk("run", ...sh("echo out; echo err >&2; exit 3")),
     );
     expect(blocked).toEqual(written);
   } finally {

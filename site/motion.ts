@@ -1,9 +1,10 @@
-import { SECOND } from "../src/domain/units.ts";
 /**
  * The motion of the site, and who decides it. Motion that code starts (every arrival, site/arrival.ts) reads
  * `lessMotion()`, here only. Motion that CSS runs alone (transitions of the interface, the changes of page) reads
  * the media query in CSS, where it is its one home. Never both for one motion.
  */
+
+import { SECOND } from "../src/domain/units.ts";
 
 /** The times and easings of the theme (theme.css) that code moves with: one rhythm for CSS and code. */
 export const TIMES = [

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bashCall } from "../support.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { MAIN, sh, TestMachine } from "./machine.ts";
 
 const RULES = [
   {
@@ -59,7 +59,7 @@ describe.each(Object.entries(broken))("the queue is %s", (name, spoil) => {
     await oneJob();
     spoil();
     const { output, errors, code } = await machine.result(
-      machine.menisk("run", "--", "/bin/sh", "-c", "echo ran; exit 3"),
+      machine.menisk("run", ...sh("echo ran; exit 3")),
     );
     expect([output, code]).toEqual(["ran\n", 3]);
     expect(errors).toMatch(
@@ -160,7 +160,7 @@ test("a queue folder that is a link to a disk that is not there: the command run
   rmSync(folder, { recursive: true });
   symlinkSync(join(machine.home, "unplugged", "menisk"), folder);
   const { output, errors, code } = await machine.result(
-    machine.menisk("run", "--", "/bin/sh", "-c", "echo ran; exit 3"),
+    machine.menisk("run", ...sh("echo ran; exit 3")),
   );
   expect([output, code]).toEqual(["ran\n", 3]);
   expect(errors).toMatch(
@@ -186,7 +186,7 @@ describe.each(Object.entries(NO_FOLDER))("the queue folder is %s", (_, spoil) =>
 
   test("the command runs beside the queue, with one line, and its own code", async () => {
     const { output, errors, code } = await machine.result(
-      machine.menisk("run", "--", "/bin/sh", "-c", "echo ran; exit 3"),
+      machine.menisk("run", ...sh("echo ran; exit 3")),
     );
     expect([output, code]).toEqual(["ran\n", 3]);
     expect(errors).toMatch(

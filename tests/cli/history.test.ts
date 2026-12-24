@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { HOUR } from "../../src/domain/units.ts";
 import { at, inAct, jsonAt, jsonObjects, simulatedProcess, storedJobs } from "../support.ts";
 import { until } from "../until.ts";
 import { sh, TestMachine } from "./machine.ts";
@@ -163,7 +164,7 @@ describe("menisk history", () => {
     await machine.run(...sh("exit 0"));
     change(
       `insert into history (at, task, class, lane, outcome, waited, ran, peak, estimate)
-       values (${Date.now() - 30 * 3_600_000}, 't', 'old', 'small', 'passed', 0, 1, 0.1, 0.1)`,
+       values (${Date.now() - 30 * HOUR}, 't', 'old', 'small', 'passed', 0, 1, 0.1, 0.1)`,
     );
     const classes = async (...args: string[]) =>
       (await day(...args)).classes.map((one) => one.class).sort();

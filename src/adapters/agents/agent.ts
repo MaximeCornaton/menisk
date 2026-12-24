@@ -49,10 +49,6 @@ export interface Agent {
   answer: (reason: string) => unknown;
 }
 
-/** The one setting that switches the hooks off, under the name Claude Code and Copilot CLI give it. */
-export const offByDisableAllHooks = (settings: Settings) =>
-  settings.disableAllHooks === true ? "disableAllHooks" : undefined;
-
 const PERMISSION_RULES = `${SOURCE}/blob/${BRANCH}/docs/usage.md#permission-rules`;
 
 /**

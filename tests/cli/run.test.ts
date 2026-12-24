@@ -188,8 +188,8 @@ describe("a job inside a job", () => {
   });
 
   test("does not free the place of its parent", async () => {
-    const script = `"$0" run -- true; echo after >> $LOG; sleep 60`;
-    machine.menisk("run", "--cost", "1000", "--", "/bin/sh", "-c", script, MAIN);
+    const script = `"$1" run -- true; echo after >> $LOG; sleep 60`;
+    machine.menisk("run", "--cost", "1000", ...sh(script, MAIN));
     await until(() => machine.logged().length === 1);
     const { lanes } = await machine.status();
     expect(lanes.map((lane) => lane.running.length)).toEqual([0, 1]);

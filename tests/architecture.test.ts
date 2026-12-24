@@ -1031,6 +1031,7 @@ describe("the record of waits", () => {
     const queue = [
       "adapters/database.ts",
       "adapters/connections.ts",
+      "adapters/queue-schema.ts",
       "adapters/queue-store.ts",
       "adapters/usage-store.ts",
     ];
@@ -1123,10 +1124,10 @@ describe("the day", () => {
     }
   });
 
-  test("is written in domain/units.ts only", () => {
+  test("is written in numbers nowhere: DAY of domain/units.ts is made of its hour", () => {
     expect(
       files.filter(({ source }) => writesADay(withoutComments(source))).map(({ name }) => name),
-    ).toEqual(["domain/units.ts"]);
+    ).toEqual([]);
   });
 });
 
@@ -1160,14 +1161,6 @@ describe("the units of time and of memory", () => {
       "src/domain/units.ts",
     ]);
   });
-});
-
-test("the setting that switches the hooks off is named once", () => {
-  expect(
-    files
-      .filter(({ source }) => /disableAllHooks/.test(withoutComments(source)))
-      .map(({ name }) => name),
-  ).toEqual(["adapters/agents/agent.ts"]);
 });
 
 // A signal of a stop is made from the look made just before it: only the one act of the ladder calls a step's signals.

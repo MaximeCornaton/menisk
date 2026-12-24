@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { flatShape } from "../../domain/hook-file.ts";
 import { isObject, parseJson } from "../../domain/json.ts";
-import { type Agent, offByDisableAllHooks, rulesToCheck } from "./agent.ts";
+import { type Agent, rulesToCheck } from "./agent.ts";
 
 /**
  * GitHub Copilot CLI, from https://docs.github.com/en/copilot/reference/hooks-reference : it reads every
@@ -23,7 +23,7 @@ export const COPILOT: Agent = {
   }),
   own: true,
   permissionRules: rulesToCheck("GitHub Copilot CLI"),
-  hooksOff: offByDisableAllHooks,
+  hooksOff: (settings) => (settings.disableAllHooks === true ? "disableAllHooks" : undefined),
   processes: /\/copilot$/,
   ask(input) {
     if (!isObject(input) || typeof input.toolName !== "string") return undefined;
