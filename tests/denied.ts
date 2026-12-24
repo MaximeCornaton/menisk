@@ -26,6 +26,8 @@ const MODES = { folder: FOLDER_MODE, file: FILE_MODE };
 const READ_ACCESS = 0x80000000;
 const SHARE_READING = 0x1;
 const OPEN_EXISTING = 3;
+// On Windows a process that holds the backup privilege turned on reads and lists what is denied to it, as root does on
+// POSIX: an administrator's Git Bash turns it on for all it starts. `unreadable` denies nothing there.
 /** The system code of a read that is refused: Windows says `EPERM` where POSIX says `EACCES`. */
 export const READ_REFUSED = onWindows ? "EPERM" : "EACCES";
 /** The database that holds a folder: Windows removes no file that SQLite has open. */

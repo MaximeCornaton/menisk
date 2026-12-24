@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setDefaultTimeout, test } from "bun:test";
 import { bun, WAIT } from "../children.ts";
 import { onWindows } from "../platform.ts";
 
@@ -9,6 +9,9 @@ const CALLS = 1000;
 const UNUSED_PID = 2 ** 22 - 4;
 
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+
+// Thousands of looks at the whole system: seconds of work, more on a loaded runner.
+setDefaultTimeout(60_000);
 
 /** What this test asks of Windows itself, so that it does not rely on what it checks. */
 async function windows() {

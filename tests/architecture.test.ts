@@ -546,7 +546,7 @@ describe("architecture", () => {
 
   // The modes of the terminal have one door, which changes them at once: on macOS and Linux the call of the runtime
   // first waits until the terminal has read all that was written to it, for ever when it stopped reading, and no signal
-  // is heard meanwhile. Windows has no such wait, and there the runtime alone reads the keys as they are typed.
+  // is heard meanwhile. On Windows no call does better than the one of the runtime, which alone reads keys as typed.
   test.each(files)(
     "$name does not change the modes of the terminal by itself",
     ({ name, source }) => {

@@ -31,8 +31,9 @@ jobs:
         with:
           bun-version: 1.3.14
       - run: bun install --frozen-lockfile
+      # In the shell of the runner, never Git Bash on Windows: it turns on the backup privilege of its account, which
+      # every program it starts inherits, and a file denied to that account is then read all the same.
       - run: bun run check
-        shell: bash
 
   # The compiled program on Windows, and the figures it reads of the machine against what Windows itself says
   # of it: the structures are read from bytes, which no test on another system can prove.
@@ -52,11 +53,6 @@ jobs:
           bun-version: 1.3.14
       - run: bun install --frozen-lockfile
       - run: bun run build --outfile $env:PROGRAM
-      # Temporary: the measure of the write verdict, removed once read.
-      - run: bun .github/experiments/windows-verdict.ts
-      - run: bun .github/experiments/windows-verdict.ts
-        shell: bash
-      - run: bun .github/experiments/windows-console.ts
       - name: It starts, answers and runs a command, in a home of its own
         run: |
           function Run($exe) { & $exe @args; if ($LASTEXITCODE -ne 0) { throw "failed: $exe $args" } }
