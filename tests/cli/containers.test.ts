@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { namedProcesses, startTimes } from "../../src/adapters/processes.ts";
@@ -8,7 +8,6 @@ import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
-setDefaultTimeout(90_000);
 
 /** Milliseconds the queue stays held past the first attempt of the job's end, so that attempt fails. */
 const PAST_ONE_ATTEMPT = 3_000;

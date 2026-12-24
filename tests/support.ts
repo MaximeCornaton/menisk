@@ -224,6 +224,8 @@ export function lintInCopy(files: Record<string, string>): Diagnostic[] {
       cwd: folder,
       env: { ...process.env, NO_COLOR: "1" },
     });
+    // Stopped before it answered (the test took too long): nothing it says, or does not say, is a diagnostic.
+    if (run.exitCode === null) throw new Error(`Biome was ended by ${run.signalCode}`);
     return [...run.stdout.toString().matchAll(DIAGNOSTIC_LINE)].map(([, file, message]) => ({
       file: relative(folder, file ?? ""),
       message: message ?? "",

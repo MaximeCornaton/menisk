@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
@@ -7,8 +7,6 @@ import { inAct, simulatedProcess } from "../support.ts";
 import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
 import { writeOldQueue } from "./old-queue.ts";
 import { ask, READERS, updateCheckOn } from "./readers.ts";
-
-setDefaultTimeout(60_000);
 
 let machine: TestMachine;
 let checkOn: Record<string, string>;
