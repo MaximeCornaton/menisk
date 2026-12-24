@@ -241,6 +241,10 @@ describe("architecture", () => {
     "adapters/release.ts": { why: "the limit of one request for a release", raw: false },
     "adapters/stop.ts": { why: "the ladder", raw: true },
     "adapters/within.ts": { why: "the timer `within` is made of", raw: true },
+    "app/beside.ts": {
+      why: "the poll of a job that waits for the place beside the queue",
+      raw: false,
+    },
     "app/supervise.ts": { why: "the time limit and the last wait of a job", raw: true },
     "app/wait-for-turn.ts": { why: "the poll of a waiting job", raw: false },
     "app/while-busy.ts": {
@@ -306,6 +310,43 @@ describe("architecture", () => {
       "adapters/macos/libproc.ts",
       "adapters/macos/libsystem.ts",
       "adapters/macos/session.ts",
+    ]);
+  });
+
+  // What a lost queue asks of a job has one home, `orBeside`: the naming of a command and the poll of a waiting job
+  // ask through it, and nothing else decides who runs beside the queue.
+  test("a job goes beside the queue through orBeside alone", () => {
+    const calls = (pattern: RegExp) =>
+      Object.fromEntries(
+        files
+          .map(({ name, source }) => [name, source.match(pattern)?.length ?? 0] as const)
+          .filter(([, count]) => count > 0),
+      );
+    expect(calls(/\borBeside(?:<\w+>)?\(/g)).toEqual({
+      "app/beside.ts": 1,
+      "app/run-job.ts": 1,
+      "app/wait-for-turn.ts": 1,
+    });
+    expect(calls(/\bplaceBeside\.take\(/g)).toEqual({ "app/beside.ts": 1 });
+    expect(
+      Object.keys(calls(/instanceof (?:Unsupported|Unusable)\b/g)).filter((name) =>
+        name.startsWith("app/"),
+      ),
+    ).toEqual(["app/beside.ts"]);
+    // What says that a file of Menisk cannot be used is made by `unusable` alone: the rest cannot mistake it.
+    expect(calls(/\bnew Unusable\(/g)).toEqual({ "adapters/database.ts": 1 });
+  });
+
+  test("the lock of the place beside the queue is bound by the two systems and made in one place", () => {
+    expect(
+      files
+        .filter(({ source }) => /\bFLOCK\b|\bflock\(/.test(withoutComments(source)))
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual([
+      "adapters/linux/place-beside.ts",
+      "adapters/macos/place-beside.ts",
+      "adapters/posix/place-beside.ts",
     ]);
   });
 
@@ -560,6 +601,7 @@ describe("architecture", () => {
       "app/end-places.ts",
       "app/wait-for-turn.ts",
       "app/supervise.ts",
+      "app/beside.ts",
     ];
     expect(writers.filter((name) => reached("cli/hook.ts").has(name))).toEqual([]);
   });

@@ -21,6 +21,7 @@ import {
   roomOfCgroup,
   withoutDeleted,
 } from "./parse.ts";
+import { placeBeside } from "./place-beside.ts";
 
 const BYTES_PER_GB = 1024 ** 3;
 const CGROUP = "/sys/fs/cgroup";
@@ -135,6 +136,7 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     parentOf: (pid) => alive(pid)?.parent,
     startOf,
     containers: posixContainers({ pids, startOf, memoryOf, placeOf }),
+    placeBeside,
     pathOf(pid) {
       try {
         // A program replaced on disk while it runs is still the same one.

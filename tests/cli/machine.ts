@@ -1,5 +1,15 @@
 import { Database } from "bun:sqlite";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
@@ -414,6 +424,13 @@ export class TestMachine {
     const identity = identityOf(leader);
     if (!identity) throw new Error("the leader of the session is gone");
     return identity;
+  }
+
+  /** Writes over a part of the queue's file, its header first unless told otherwise: what a program then meets cannot be used. */
+  damageQueue(at = 0, length = 32768): void {
+    const file = openSync(join(this.home, ".menisk", "queue.db"), "r+");
+    writeSync(file, Buffer.alloc(length, 7), 0, length, at);
+    closeSync(file);
   }
 
   /** Reads the queue as it is now, for what the program does not say. */

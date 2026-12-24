@@ -1,7 +1,7 @@
 import { accessSync, constants, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { isFileSystemError } from "./file-system-error.ts";
-import { NoAnswer, Unsupported } from "./no-answer.ts";
+import { NoAnswer, Unusable } from "./no-answer.ts";
 
 /**
  * The one home of the rule for an open of a file that may not be there. A folder that cannot be written is one
@@ -124,5 +124,5 @@ export function codeOf(error: unknown): string {
 }
 
 /** The one sentence of a database or a folder that cannot be used, with the code of what was met. */
-export const unusable = (noun: string, cause: unknown): Unsupported =>
-  new Unsupported(`${noun} cannot be used (${codeOf(cause)})`, { cause });
+export const unusable = (noun: string, cause: unknown): Unusable =>
+  new Unusable(`${noun} cannot be used (${codeOf(cause)})`, { cause });

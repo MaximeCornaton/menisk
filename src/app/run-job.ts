@@ -1,6 +1,6 @@
 import { clock } from "../adapters/clock.ts";
 import { readCeiling, readPressure } from "../adapters/machine.ts";
-import { Busy, Unsupported } from "../adapters/no-answer.ts";
+import { Busy } from "../adapters/no-answer.ts";
 import {
   canEnter,
   enterContainers,
@@ -21,10 +21,11 @@ import { succeeded } from "../domain/exit-codes.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import { measured, outcomeOf, teaches } from "../domain/history.ts";
 import { type MemoryWatch, memoryWatch } from "../domain/memory-watch.ts";
-import { JOB_VARIABLE } from "../domain/queue.ts";
+import { BESIDE_JOB, JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import type { ShownLine, Task } from "../domain/task.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
+import { type Beside, orBeside, type Stopped } from "./beside.ts";
 import { type Content, type ContentReader, contentReader } from "./content-reader.ts";
 import { type JudgedCommand, judgedCommand, namedCommand } from "./known-command.ts";
 import { lineOf } from "./line-of.ts";
@@ -91,19 +92,16 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   // Held from here to the end of this run: its arrival, its wait and its run, and nothing else.
   keepAwake(process.pid);
   const limit = request.timeout ?? rule.timeout;
-  let taken: Taken;
-  try {
-    taken = await takeTurn(request, queue, normal, judged, limit);
-  } catch (error) {
-    if (!(error instanceof Unsupported)) throw error;
-    // No queue is possible here: in doubt, the work goes on.
-    say(`${error.message}, so the command runs beside the queue`);
-    const { running } = launch(command, env, request.folder);
+  const taken = await takeTurn(request, queue, normal, judged, limit);
+  if (taken.outcome === "stopped") return "stopped";
+  if (taken.outcome === "beside") {
+    say(`${taken.reason}, so the command runs beside the queue`);
+    const marked = { ...env, [JOB_VARIABLE]: String(BESIDE_JOB) };
+    const { running } = launch(command, marked, request.folder);
     const result = await supervise(running, { limit, stopped, say });
     return exitOf(result, queue, limit, namedCommand(normal, judged.location, unkeyed).shown);
   }
   const { turn, task, shown, readContent, job, parent } = taken;
-  if (turn.outcome === "stopped") return "stopped";
   if (turn.outcome === "passed") {
     say(`already passed on this content (${turn.content.name}), not run again (--fresh runs it)`);
     return "passed";
@@ -142,16 +140,17 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
 }
 
 /** What a run that reached the queue goes on with. */
-interface Taken extends Pick<Arrival, "job" | "parent"> {
+interface Queued extends Pick<Arrival, "job" | "parent"> {
+  outcome: "queued";
   task: Task;
   shown: ShownLine;
   readContent: ContentReader;
-  turn: Turn;
+  turn: Exclude<Turn, Beside | Stopped>;
 }
 
 /**
  * Names the command for the store, arrives in the queue and waits for the turn: everything that needs the queue, and
- * the key that stands with it, so that `Unsupported` from any of them sends the command beside the queue.
+ * the key that stands with it, so that each asks through `orBeside`.
  */
 async function takeTurn(
   request: JobRequest,
@@ -159,8 +158,11 @@ async function takeTurn(
   line: NormalLine,
   { rule, ofWrapper, location, checks }: JudgedCommand,
   limit: number,
-): Promise<Taken> {
-  const { task, shown } = namedCommand(line, location, queue.digest);
+): Promise<Queued | Beside | Stopped> {
+  const parent = request.env[JOB_VARIABLE] ? Number(request.env[JOB_VARIABLE]) : undefined;
+  const named = await orBeside(parent, () => namedCommand(line, location, queue.digest), queue);
+  if (named.outcome !== "answered") return named;
+  const { task, shown } = named.answer;
   const readContent = contentReader(task, checks);
   const identity: Identity = {
     ...thisProcess(),
@@ -177,12 +179,13 @@ async function takeTurn(
     identity,
     givenCost: request.cost ?? null,
     ofWrapper,
-    parent: request.env[JOB_VARIABLE] ? Number(request.env[JOB_VARIABLE]) : undefined,
+    parent,
     fresh: request.fresh,
     readContent,
   });
-  const { job, parent } = arrival;
-  return { task, shown, readContent, job, parent, turn: await waitForTurn(arrival, queue) };
+  const turn = await waitForTurn(arrival, queue);
+  if (turn.outcome === "beside" || turn.outcome === "stopped") return turn;
+  return { outcome: "queued", task, shown, readContent, job: arrival.job, parent, turn };
 }
 
 /** What the end of a run is told of it. */

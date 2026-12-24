@@ -1,5 +1,8 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-/** A file of this machine's Menisk: its databases, its rules. */
-export const meniskFile = (name: string) => join(homedir(), ".menisk", name);
+/** The folder of this machine's Menisk. */
+export const meniskFolder = () => join(homedir(), ".menisk");
+
+/** A file of it: its databases, its rules. */
+export const meniskFile = (name: string) => join(meniskFolder(), name);

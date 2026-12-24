@@ -1,5 +1,6 @@
 import type { Containers } from "./container.ts";
 import type { Hardware } from "./machine.ts";
+import type { PlaceBeside } from "./place-beside.ts";
 import type { Pressure } from "./queue.ts";
 
 /** Everything Menisk asks of the system it runs on, answered by macOS and by Linux alike. */
@@ -31,6 +32,8 @@ export interface System {
   /** Throws `NoAnswer` when the system does not tell. */
   pressure(): Pressure;
   containers: Containers;
+  /** The place beside the queue, held on the folder of Menisk (see `PlaceBeside`). */
+  placeBeside(folder: string): PlaceBeside;
   /**
    * Keeps the machine from sleeping for being idle until this process ends, and only that: the lid, a low battery
    * and the heat still put it to sleep. Does nothing where the system has no tool for it.

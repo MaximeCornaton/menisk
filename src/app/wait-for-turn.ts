@@ -6,12 +6,14 @@ import { within } from "../adapters/within.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import type { Capacity } from "../domain/machine.ts";
+import type { PlaceBeside } from "../domain/place-beside.ts";
 import {
   type Behind,
   isTurnOfSession,
   type Lane,
   laneOf,
   type Machine,
+  POLL,
   type Pressure,
   placesIn,
   type Refused,
@@ -19,13 +21,13 @@ import {
   serve,
 } from "../domain/queue.ts";
 import { refusalChanges } from "../domain/refusal.ts";
+import { type Beside, orBeside, type Stopped } from "./beside.ts";
 import type { Content, ContentReader } from "./content-reader.ts";
 import { freePlaces, settle } from "./end-places.ts";
 import { queueState, weigh } from "./queue-state.ts";
 import { rememberIn } from "./remember.ts";
 import { blocking } from "./while-busy.ts";
 
-export const POLL = 2000;
 /** Said when the files changed between a pass found for them and the answer. */
 export const CHANGED = "the files changed since the pass was found, so it is for other files";
 /** What a waiter says when its row is not among the waiting ones, and then asks again, which arrives again. */
@@ -107,6 +109,8 @@ export interface Waiting {
   /** Settles when this process is asked to stop. */
   stopped: Promise<NodeJS.Signals>;
   say: (text: string) => void;
+  /** Where a job waits when the queue cannot be used. */
+  placeBeside: PlaceBeside;
   /** The words for a place, in the units of whoever reads them. */
   describe: (place: Place) => string;
 }
@@ -135,7 +139,8 @@ interface Inside {
 export type Turn =
   | ((Started | Inside) & { content: Content | undefined })
   | { outcome: "passed"; content: Content }
-  | { outcome: "stopped" };
+  | Beside
+  | Stopped;
 
 /**
  * `queued` waits for its place, `follows` for the result of the same check, `unanswered` for a
@@ -155,7 +160,7 @@ type Step =
 /** What a job finds at its arrival: a step, or a pass that is not yet confirmed. */
 type Arrived = Step | { outcome: "passed"; kept: Remembered };
 
-/** Waits until the job may run, or until its check has passed somewhere else. */
+/** Waits until the job may run, in the queue or beside it, or until its check has passed somewhere else. */
 export async function waitForTurn(
   arrival: Arrival,
   waiting: Waiting,
@@ -168,22 +173,29 @@ export async function waitForTurn(
   // The files this job is about: the one home of its key, for its row, its pass and its turn.
   let content = arrival.content;
   for (;;) {
-    const step = await orUnanswered(async () => {
-      const arrived = await acts.run("runPoll", async (act) => {
-        const held = await settle(store, act);
-        const machine = read();
-        return blocking(act, (attempt) =>
-          store.writeAct(attempt, () => {
-            freePlaces(store, held);
-            // Its row may have been deleted, alone or with the whole database: it arrives again.
-            if (id === undefined || !store.isWaiting(id))
-              return arrive(arrival, content?.key ?? null, store, machine, describe);
-            return askForTurn(id, store, machine, describe);
-          }),
-        );
-      });
-      return arrived.outcome === "passed" ? confirm(arrived.kept) : arrived;
-    });
+    const asked = await orBeside(
+      arrival.parent,
+      () =>
+        orUnanswered(async () => {
+          const arrived = await acts.run("runPoll", async (act) => {
+            const held = await settle(store, act);
+            const machine = read();
+            return blocking(act, (attempt) =>
+              store.writeAct(attempt, () => {
+                freePlaces(store, held);
+                // Its row may have been deleted, alone or with the whole database: it arrives again.
+                if (id === undefined || !store.isWaiting(id))
+                  return arrive(arrival, content?.key ?? null, store, machine, describe);
+                return askForTurn(id, store, machine, describe);
+              }),
+            );
+          });
+          return arrived.outcome === "passed" ? confirm(arrived.kept) : arrived;
+        }),
+      waiting,
+    );
+    if (asked.outcome !== "answered") return asked;
+    const step = asked.answer;
     if (step.outcome === "confirmed") return { outcome: "passed", content: step.content };
     if (step.outcome === "started" || step.outcome === "inside") return { ...step, content };
     if (step.outcome === "again") {

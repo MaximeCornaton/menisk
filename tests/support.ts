@@ -30,6 +30,7 @@ import type { Digest } from "../src/domain/digest.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
 import type { Strain } from "../src/domain/memory-watch.ts";
+import type { PlaceBeside } from "../src/domain/place-beside.ts";
 import { present } from "../src/domain/present.ts";
 
 import { hideLine } from "../src/domain/redaction.ts";
@@ -39,6 +40,9 @@ import type { HeldRefusal, RefusalKey } from "../src/domain/refusal.ts";
 import { MINUTE } from "../src/domain/rule.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../src/domain/task.ts";
 import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
+
+/** Where no job can wait beside the queue: for a test whose queue answers. */
+export const NO_PLACE_BESIDE: PlaceBeside = { take: () => "impossible" };
 
 /** A digest that needs no key: the length of the value, so equal values are equal and none gives itself back. */
 export const FAKE_DIGEST: Digest = (value) => value.length.toString(16).padStart(12, "0");

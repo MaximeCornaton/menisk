@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import type { Content } from "../../src/adapters/git.ts";
-import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import { NoAnswer, Unusable } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { commandIdOf, type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import type { ContentReader } from "../../src/app/content-reader.ts";
@@ -17,17 +17,17 @@ import {
   enterQueue,
   type Identity,
   type Place,
-  POLL,
   waitForTurn,
 } from "../../src/app/wait-for-turn.ts";
 import type { Attempt } from "../../src/domain/acts.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
-import { HEAD_PATIENCE, type Machine, type Pressure } from "../../src/domain/queue.ts";
+import { HEAD_PATIENCE, type Machine, POLL, type Pressure } from "../../src/domain/queue.ts";
 import {
   awakeOf,
   inAct,
+  NO_PLACE_BESIDE,
   readingAgo,
   refusedSince,
   shownAs,
@@ -51,6 +51,27 @@ class FailsOnce extends QueueStore {
     const problem = this.#problem;
     this.#problem = undefined;
     if (problem) throw problem;
+    return super.writeAct(attempt, work);
+  }
+}
+
+/** Cannot be used for one of its acts, the one its `lose` names: put right by the next. */
+class LostOnce extends QueueStore {
+  #lost = false;
+
+  constructor() {
+    super(":memory:", simulatedProcess());
+  }
+
+  lose() {
+    this.#lost = true;
+  }
+
+  override writeAct<T>(attempt: Attempt, work: () => T): T {
+    if (this.#lost) {
+      this.#lost = false;
+      throw new Unusable("the queue cannot be used (SQLITE_NOTADB)");
+    }
     return super.writeAct(attempt, work);
   }
 }
@@ -123,10 +144,43 @@ async function wait(
     stopped,
     say: (text: string) => said.push(text),
     describe: words,
+    placeBeside: NO_PLACE_BESIDE,
     acts,
   };
   return waitForTurn(await arrival(), waiting);
 }
+
+test("a job that waits keeps its row through a queue lost for one poll", async () => {
+  const store = new LostOnce();
+  const stop = Promise.withResolvers<NodeJS.Signals>();
+  // Fills its lane for as long as the test lasts, so the job that arrives waits.
+  const holder = inAct(store, () => {
+    const id = store.add(job({ defaultCost: 1000 }));
+    store.start(id, 1000, readingAgo(0));
+    return id;
+  });
+  const said: string[] = [];
+  const waiting = {
+    store,
+    stopped: stop.promise,
+    say: (text: string) => said.push(text),
+    describe: words,
+    placeBeside: { take: () => "held" as const },
+    acts,
+  };
+  const turn = waitForTurn(await arrival({ defaultCost: 1000 }), waiting);
+  const rows = () => inAct(store, () => store.jobs().map(({ id }) => id));
+  await until(() => said.length === 1);
+  const before = rows();
+  store.lose();
+  await until(() => said.length === 2);
+  // One more poll, on the queue put right.
+  await Bun.sleep(POLL * 2);
+  expect(before[0]).toBe(holder);
+  expect(rows()).toEqual(before);
+  stop.resolve("SIGTERM");
+  expect((await turn).outcome).toBe("stopped");
+});
 
 test("a turn without an answer is said, then asked again", async () => {
   const said: string[] = [];
@@ -150,6 +204,7 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
     stopped: new Promise(() => {}),
     say: (text) => said.push(text),
     describe: words,
+    placeBeside: NO_PLACE_BESIDE,
     acts,
   });
   await until(() => said.length === 1);
@@ -220,7 +275,7 @@ describe("a job that arrives behind others that have not asked yet", () => {
     };
     const turn = await waitForTurn(
       await arrival({ defaultCost: cost }),
-      { store, stopped: first.promise, say, describe: words, acts },
+      { store, stopped: first.promise, say, describe: words, placeBeside: NO_PLACE_BESIDE, acts },
       () => machine(pressure),
     );
     const started = inAct(store, () => store.running()).map((one) => one.cost);
@@ -347,7 +402,7 @@ describe("the patience of a head", () => {
     };
     const turn = await waitForTurn(
       await arrival({ defaultCost: cost, session }),
-      { store, stopped: first.promise, say, describe: words, acts },
+      { store, stopped: first.promise, say, describe: words, placeBeside: NO_PLACE_BESIDE, acts },
       () => SIXTEEN,
     );
     return { turn, said: said.map((text) => parseJson(text)) };
@@ -408,6 +463,7 @@ test("a waiter whose row is not among the waiting ones says so, and is not taken
       stopped.resolve("SIGTERM");
     },
     describe: words,
+    placeBeside: NO_PLACE_BESIDE,
     acts,
   });
   expect(turn).toEqual({ outcome: "stopped" });
@@ -428,6 +484,7 @@ test("a job that starts before an older one of its session leaves it the turn", 
         stopped: new Promise(() => {}),
         say: () => {},
         describe: words,
+        placeBeside: NO_PLACE_BESIDE,
         acts,
       },
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
@@ -461,6 +518,7 @@ test("a started turn says its lane, its estimate and when it started", async () 
     stopped: new Promise(() => {}),
     say: () => {},
     describe: words,
+    placeBeside: NO_PLACE_BESIDE,
     acts,
   });
   expect(turn).toMatchObject({ outcome: "started", lane: "small", cost: 0.1 });
@@ -499,6 +557,7 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
       stopped: new Promise(() => {}),
       say: () => {},
       describe: words,
+      placeBeside: NO_PLACE_BESIDE,
       acts,
     },
   );
@@ -532,6 +591,7 @@ test("a history that cannot be written is said, and the pass still answers", asy
     stopped: new Promise(() => {}),
     say: (text) => said.push(text),
     describe: words,
+    placeBeside: NO_PLACE_BESIDE,
     acts,
   });
   expect(turn).toEqual({ outcome: "passed", content: content("content") });
@@ -596,6 +656,7 @@ test("a clock set back never gives a negative wait", async () => {
     stopped: new Promise(() => {}),
     say: () => {},
     describe: words,
+    placeBeside: NO_PLACE_BESIDE,
     acts,
   });
   expect(inAct(store, () => store.finishedSince(0))).toMatchObject([
@@ -624,6 +685,7 @@ describe("a pass answers for the files as they are when it answers", () => {
         stopped: new Promise(() => {}),
         say: (text) => said.push(text),
         describe: words,
+        placeBeside: NO_PLACE_BESIDE,
         acts,
       },
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
@@ -675,6 +737,7 @@ describe("a pass answers for the files as they are when it answers", () => {
         stopped: new Promise(() => {}),
         say: (text) => said.push(text),
         describe: words,
+        placeBeside: NO_PLACE_BESIDE,
         acts,
       },
       () => ({ capacity: capacityOf({ memory: 16, cores: 10 }), pressure: "normal" }),
@@ -759,6 +822,7 @@ describe("a pass answers for the files as they are when it answers", () => {
       stopped: new Promise(() => {}),
       say: (text) => said.push(text),
       describe: words,
+      placeBeside: NO_PLACE_BESIDE,
       acts,
     });
     expect(turn).toEqual({ outcome: "passed", content: C });
@@ -790,6 +854,7 @@ describe("a pass answers for the files as they are when it answers", () => {
       stopped: Promise.resolve("SIGTERM"),
       say: () => {},
       describe: words,
+      placeBeside: NO_PLACE_BESIDE,
       acts,
     });
     expect(turn).toEqual({ outcome: "stopped" });
@@ -828,7 +893,13 @@ describe("the weight of a job", () => {
       undefined,
       givenCost,
     );
-    const waiting = { store, stopped: stop.promise, describe: words, acts };
+    const waiting = {
+      store,
+      stopped: stop.promise,
+      describe: words,
+      placeBeside: NO_PLACE_BESIDE,
+      acts,
+    };
     const turn = waitForTurn(
       arrived,
       { ...waiting, say: (text) => lines.push(text) },

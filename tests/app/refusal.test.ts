@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from 
 import { clock } from "../../src/adapters/clock.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { commandIdOf, QueueStore } from "../../src/adapters/queue-store.ts";
-import { askForTurn, POLL } from "../../src/app/wait-for-turn.ts";
+import { askForTurn } from "../../src/app/wait-for-turn.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
-import { HEAD_PATIENCE, type Machine } from "../../src/domain/queue.ts";
+import { HEAD_PATIENCE, type Machine, POLL } from "../../src/domain/queue.ts";
 import { FORGOTTEN_AFTER, RENEWED_EVERY } from "../../src/domain/refusal.ts";
 import { MINUTE } from "../../src/domain/rule.ts";
 import { inAct, readingAt, shownAs, simulatedProcess, taskNamed } from "../support.ts";

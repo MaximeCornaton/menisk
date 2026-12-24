@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import { AGENTS } from "../adapters/agents/index.ts";
 import { namedProcesses } from "../adapters/processes.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
+import { system } from "../adapters/system.ts";
 import { runJob } from "../app/run-job.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import { sessionOf } from "../domain/session.ts";
@@ -10,7 +11,7 @@ import { minutes, positive, splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineDigest } from "./machine-digest.ts";
 import { machineRules } from "./machine-rules.ts";
-import { meniskFile } from "./menisk-file.ts";
+import { meniskFile, meniskFolder } from "./menisk-file.ts";
 import { processActs, processConnections } from "./process-acts.ts";
 import { v } from "./terminal/blocks.ts";
 import { forAgent } from "./terminal/terminal.ts";
@@ -62,6 +63,7 @@ export async function run(args: string[]): Promise<RunEnding> {
       acts: await processActs("runPoll"),
       stopped,
       say,
+      placeBeside: system.placeBeside(meniskFolder()),
       describe: waitLine,
       units,
     });
