@@ -542,6 +542,10 @@ export const usage: Doc = {
               text: "On such a Linux, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue and says so, and the hook lets everything pass.",
             },
             {
+              term: "Queue lost",
+              text: "When the queue, its folder or the key cannot be used, one command at a time runs beside it, and the others wait until it is free or the queue is put right. A job inside another starts at once. Jobs that already run keep running, and beside the queue there is no order, no priority and no small lane. A command that outlives its killed `menisk run` no longer holds the place. Once the queue is put right, `menisk status` shows the job still beside it as waiting, and the queue keeps room for it. An older version knows nothing of the place, and a folder that is missing and cannot be made gives none: commands start at once.",
+            },
+            {
               term: "Not signed",
               text: "The program is not signed with a developer certificate. The macOS one is signed ad hoc, which is enough to run it when it comes from the install line.",
             },

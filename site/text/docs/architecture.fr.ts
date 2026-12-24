@@ -445,7 +445,11 @@ export const architecture: Doc = {
           blocks: [
             {
               kind: "text",
-              text: "Un dossier en lecture seule (le bac à sable d’un agent), ou un fichier qui n’est pas une base ou qui est corrompu, lève `Unsupported` (`src/adapters/connections.ts`) : le crochet laisse tout passer, et `menisk run` lance la commande à côté de la file avec une ligne qui dit pourquoi. Une base occupée n’est pas ce cas : on redemande.",
+              text: "Un dossier en lecture seule (le bac à sable d’un agent), ou un fichier qui n’est pas une base ou qui est corrompu, lève `Unusable`, un `Unsupported` (`src/adapters/database.ts`) : le crochet laisse tout passer, et `menisk run` lance la commande à côté de la file avec une ligne qui dit pourquoi. Une base occupée n’est pas ce cas : on redemande.",
+            },
+            {
+              kind: "text",
+              text: "Une seule commande à la fois y tourne, pour qu’une file perdue par beaucoup de travaux ne les lance pas tous : elle tient un verrou sur le dossier des données, que le système reprend avec elle. Les autres attendent et redemandent la file (`orBeside` dans `src/app/beside.ts`). Un travail dans un autre démarre tout de suite, comme sur un système qu’on ne peut jamais lire.",
             },
           ],
         },

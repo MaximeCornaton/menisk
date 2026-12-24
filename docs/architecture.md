@@ -129,8 +129,8 @@ A command goes through six steps. The rest of this section is the detail of each
   nothing to hide reads no key. `app/` and `domain/` never import the adapter: `src/cli/machine-digest.ts` builds the two
   factories of `src/adapters/hash.ts`. `digestAt`, for `run`, makes the key when there is none (32 bytes, mode 0600 in a
   folder of mode 0700, through `writePrivateOnce`, which `hook-file.ts` also writes through: a file linked into place or
-  not at all, so processes that start together read one key). A key that cannot be made is `Unsupported`, as a queue that
-  cannot be used: the command runs beside the queue. `readingDigestAt`, for the hook and `explain`, never makes it:
+  not at all, so processes that start together read one key). A key that cannot be made is `Unusable`, as a queue that
+  cannot be used: the command runs [beside the queue](#a-queue-that-cannot-be-used). `readingDigestAt`, for the hook and `explain`, never makes it:
   without a key a fixed word that is not hexadecimal stands in for every value. Only a path where nothing lies (`readIfThere`, as for the rules file) is
   no key: a key of another length, or one that cannot be read, a link that leads nowhere or round included, is a
   `KeyError` whose message names the file and what to do: `menisk run` and `menisk explain` stop
@@ -303,7 +303,8 @@ A command goes through six steps. The rest of this section is the detail of each
 The program runs on macOS and on Linux (x64 and arm64: a real machine, a virtual one, a container). Everything it
 asks of the system is the port `System` of `src/domain/system.ts`: every pid, and for a pid its parent, its start,
 its program, its working folder and its memory; for the machine its memory, its physical cores and its memory pressure; for a run, to
-keep the machine awake (`keepAwake`). Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
+keep the machine awake (`keepAwake`) and the
+[place beside the queue](#a-queue-that-cannot-be-used) (`placeBeside`). Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
 - macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. The adapter also starts `caffeinate -i -w <pid>`
   for each `menisk run`, once, before it waits for its turn: the Mac does not sleep for being idle until the run ends.
@@ -393,15 +394,34 @@ Nobody's file is ever replaced, and Menisk holds no preference of anyone.
 - The hook refuses with a command that works from where it is said: `menisk run --` when the hook's PATH finds
   `menisk`, else the installed path, quoted. A command written with that path counts as already queued. A `caller`
   in your own rules wins.
-- No command but `menisk run` makes `queue.db`. `COMMANDS` (`src/cli/commands.ts`, lazy loaders and nothing else) lists every command, and `tests/cli/commands.test.ts` classes each as one that never makes the queue or one that may (`run`, `__guard`, `install`, `update`, `uninstall`), and runs every one of the first class on a fresh home with the update check on. One `Connections.open(path, { mode, schema, create })` opens a queue, and a store keeps its `create` flag for its life: `status` opens an existing queue once as a writer with `create: false` (which brings an older schema up to date, so the live reader never meets a missing table) and sweeps it as before; `history`, `explain`, `tokens` and the hook only read. The open of a file that may not be there (the writer's and the readers') has one home, `opening` in `src/adapters/database.ts`, called by the connection. A folder that cannot be written is a queue that cannot be used (`Unsupported`; no folder is no queue), checked first, and so is any other refusal of that check (links that go round, a file on the way). So is a folder that cannot be made, whatever refuses it: no list of codes. Then the file is looked for, and none is no queue: it is not opened, because SQLite opens a file read and write and, when that fails, tries again read only, so a file made between its two tries gives a connection that can never write (this was the `no such table: sqlite_sequence` of `status` racing the first `menisk run`). A file that cannot be written is `Unsupported` before each attempt. After any failed attempt the file is looked for again and its id (device, inode and birth time, `idOf`) decides: gone is no queue, the same file is the failure said as it is, another file in its place is opened again, once. Of that second open: gone is no queue, the same file is the failure said as it is, and a file that changed again is `NoAnswer` ("the queue keeps changing"), which the live screen asks again. A write that died halfway leaves a journal that only a lock can roll back: a reader that meets it rolls it back at its first lock, then reads (SQLite does it, and it changes no data), and makes no queue. A reader that cannot even take that lock is told as any busy queue is. `tests/cli/queue-made.test.ts` keeps this, and a queue of v0.1.1, read byte for byte unchanged.
+- No command but `menisk run` makes `queue.db`. `COMMANDS` (`src/cli/commands.ts`, lazy loaders and nothing else) lists every command, and `tests/cli/commands.test.ts` classes each as one that never makes the queue or one that may (`run`, `__guard`, `install`, `update`, `uninstall`), and runs every one of the first class on a fresh home with the update check on. One `Connections.open(path, { mode, schema, create })` opens a queue, and a store keeps its `create` flag for its life: `status` opens an existing queue once as a writer with `create: false` (which brings an older schema up to date, so the live reader never meets a missing table) and sweeps it as before; `history`, `explain`, `tokens` and the hook only read. The open of a file that may not be there (the writer's and the readers') has one home, `opening` in `src/adapters/database.ts`, called by the connection. A folder that cannot be written is a queue that cannot be used (`Unusable`; no folder is no queue), checked first, and so is any other refusal of that check (links that go round, a file on the way). So is a folder that cannot be made, whatever refuses it: no list of codes. Then the file is looked for, and none is no queue: it is not opened, because SQLite opens a file read and write and, when that fails, tries again read only, so a file made between its two tries gives a connection that can never write (this was the `no such table: sqlite_sequence` of `status` racing the first `menisk run`). A file that cannot be written is `Unusable` before each attempt. After any failed attempt the file is looked for again and its id (device, inode and birth time, `idOf`) decides: gone is no queue, the same file is the failure said as it is, another file in its place is opened again, once. Of that second open: gone is no queue, the same file is the failure said as it is, and a file that changed again is `NoAnswer` ("the queue keeps changing"), which the live screen asks again. A write that died halfway leaves a journal that only a lock can roll back: a reader that meets it rolls it back at its first lock, then reads (SQLite does it, and it changes no data), and makes no queue. A reader that cannot even take that lock is told as any busy queue is. `tests/cli/queue-made.test.ts` keeps this, and a queue of v0.1.1, read byte for byte unchanged.
 - An absent `queue.db` is "no history", not a failure; an absent git is "not a repository". A system that can never
   answer (Linux without cgroup v2, `Unsupported` in `adapters/no-answer.ts`, not the retryable `NoAnswer`) makes
   `menisk run` start the command at once beside the queue with one line saying so, and the hook let everything pass.
+  A file of Menisk that cannot be used is the narrower `Unusable`, which [waits](#a-queue-that-cannot-be-used).
 - The version is `version` in `package.json`, told by `menisk --version` (`cli/version.ts` is the one file that
   reads it). The release workflow (`.github/workflows/release.yml`), on a tag `v*`, builds each program on its own
   system (macOS arm64 and Intel, Linux x64 and arm64), signs the macOS ones ad hoc, checks that the tag says the
   version, runs `--help`, `status` and `run -- true`, runs `install.sh` against the file, and only then prepares a
   draft release with `SHA256SUMS` and `install.sh`. A person publishes it.
+
+### A queue that cannot be used
+
+A queue lost to many jobs at once must not start them all. `orBeside` (`src/app/beside.ts`) is the one door to what
+needs the queue and the one home of the wait, with two callers: the naming of a command (the key) and each poll of
+`waitForTurn`, which keeps its row. On `Unusable` (`src/adapters/no-answer.ts`, made by `unusable` of `database.ts` alone) a job
+takes the one place beside the queue, the port `PlaceBeside`, or waits `POLL` and asks the queue again, so that a queue
+put right takes its jobs back. A bare `Unsupported` is a machine that can never be read: the command starts at once.
+
+- The place is an exclusive lock on the data folder, opened read only, so a folder that cannot be written carries it
+  and nothing is left behind. The system takes it back with its holder, killed or not, so it is never given back and
+  never swept. The descriptor is not inherited by the command.
+- `src/adapters/posix/place-beside.ts` owns the descriptor and the reading of the answer: `held` is `EWOULDBLOCK`,
+  read right after the call, and anything else is `impossible`, which starts the command. `macos/` and `linux/` only
+  bind `flock` and the address of `errno`.
+- A command beside the queue has `BESIDE_JOB`, the id of no row, as its `MENISK_JOB`. A job inside it starts at once
+  and asks neither the queue nor the place, which its parent holds. A job inside a job of the queue does not ask for
+  the place either: it is in the room of its parent.
 
 ### What runs beside the queue
 
@@ -433,9 +453,10 @@ its own: `heavyCommands` asks the queue's rules and history.
   other agents read the hooks of Claude Code too, so the line now turns every failure into 0, with nothing on stdout. The
   database is opened for reading and waited for 50 ms, and Claude Code gives up after 2 seconds.
 - A store that cannot be written or read is a system that cannot answer. A folder that is read-only
-  (the sandbox of an agent), a file that is not a database or is corrupt, raise `Unsupported`
-  (`src/adapters/database.ts`): the hook lets everything pass, and `menisk run` runs the command beside
-  the queue with one line that says why. A busy database is not that: it is asked again.
+  (the sandbox of an agent), a file that is not a database or is corrupt, raise `Unusable`, an `Unsupported`
+  (`src/adapters/database.ts`): the hook lets everything pass, and `menisk run` runs the command
+  [beside the queue](#a-queue-that-cannot-be-used) with one line that says why. A busy database is not that: it is
+  asked again.
 - It runs before every Bash call, so code is loaded only by the command that needs it (`src/cli/commands.ts`, and
   `--splitting` in the `build` script): about 15 ms for most lines, 40 ms for one that holds a direct command.
 

@@ -210,7 +210,7 @@ What the queue keeps of a command, and shows (`menisk status`, `menisk history`)
 
 The price: what follows a secret in the same argument is not readable. `sh -c "API_TOKEN=... npx tsc"` is shown as `sh -c API_TOKEN=#...`, `git commit -m "fix(auth): the login"` and `git commit -m "auth: ..."` lose their message, and an option whose name says a secret and that takes no value hides the next word (`docker run -eGITHUB_TOKEN img`, `env -uGITHUB_TOKEN npx tsc`). The commands are still told apart, by the digits. To keep a line readable, write `API_TOKEN=... menisk run -- npx tsc` or `env API_TOKEN=... npx tsc`.
 
-Each value is replaced by `#` and 12 hexadecimal digits, which tell equal values apart and give nothing back. The digits are an HMAC-SHA-256 keyed by `~/.menisk/digest.key`, a file of 32 random bytes that `menisk run` makes the first time a line holds such a value (mode 0600, in a folder of mode 0700). A file of any other length, or one that cannot be read (a link that leads nowhere or round included), is an error that says what to do, not a key to replace: `menisk run` and `menisk explain` stop on it, and the hook judges a command with a hidden value without its history, and says so. The hook and `explain` never make the key: without one, a fixed word stands for every value. Where the key cannot be made, `menisk run` runs the command beside the queue. Copying `queue.db` alone shows which values are equal and nothing that can be guessed from it.
+Each value is replaced by `#` and 12 hexadecimal digits, which tell equal values apart and give nothing back. The digits are an HMAC-SHA-256 keyed by `~/.menisk/digest.key`, a file of 32 random bytes that `menisk run` makes the first time a line holds such a value (mode 0600, in a folder of mode 0700). A file of any other length, or one that cannot be read (a link that leads nowhere or round included), is an error that says what to do, not a key to replace: `menisk run` and `menisk explain` stop on it, and the hook judges a command with a hidden value without its history, and says so. The hook and `explain` never make the key: without one, a fixed word stands for every value. Where the key cannot be made, `menisk run` runs the command [beside the queue](#when-the-queue-cannot-be-used). Copying `queue.db` alone shows which values are equal and nothing that can be guessed from it.
 
 Runs written before this version, or by an older one that still works on the same file, stay in `queue.db` as they were written, secrets in clear included, and some stay for ever. To be rid of them, delete the file while no `menisk run` waits or runs: the history starts over.
 
@@ -384,6 +384,19 @@ holds, and forces what is left after 10 seconds: a process that cannot be signal
   its time limit plus 30 seconds. Then the next `menisk run` (every run sweeps on arrival), or `menisk status`, stops what is left
   of the job (TERM first, KILL at a later sweep 10 seconds on, so no command waits for it) (its session, and the processes below it, each checked by pid and start) and frees the place.
 - If Menisk cannot make a container, it says so in one line and runs the command as before.
+
+## When the queue cannot be used
+
+When the queue, its folder or the key cannot be used (a folder that cannot be written, as in the sandbox of an agent, or a damaged database), `menisk run` runs one command at a time beside the queue, on macOS and on Linux. The others wait, say so once, and keep asking the queue, so they go back into it once it is put right. A job started inside another job starts at once.
+
+What this does not do:
+
+- Jobs that already run when the queue is lost keep running, so at most they and one more run together.
+- Beside the queue there is no order, no priority and no small lane.
+- A command that outlives its killed `menisk run` no longer holds the place, so the next one starts.
+- Once the queue is put right, `menisk status` shows the job that still runs beside it as waiting until it ends, and the queue keeps room for it, as for a job about to start.
+- An older version of Menisk knows nothing of the place.
+- A folder that is missing and cannot be made (a link to a disk that is not there) gives no place: commands start at once.
 
 ## Limits
 

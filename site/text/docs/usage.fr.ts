@@ -567,6 +567,10 @@ export const usage: Doc = {
               text: "Sur un tel Linux, les limites d’un conteneur ne peuvent pas être connues. `menisk run` lance la commande tout de suite à côté de la file et le dit, et le crochet laisse tout passer.",
             },
             {
+              term: "File perdue",
+              text: "Quand la file, son dossier ou la clé ne peuvent pas servir, une seule commande à la fois tourne à côté, et les autres attendent que la place se libère ou que la file soit réparée. Un travail dans un autre démarre tout de suite. Les travaux déjà lancés continuent, et à côté de la file il n’y a ni ordre, ni priorité, ni voie des petites commandes. Une commande qui survit à son `menisk run` tué ne tient plus la place. Une fois la file réparée, `menisk status` montre en attente le travail encore à côté, et la file lui garde sa place. Une version plus ancienne ne connaît pas cette place, et un dossier absent qu’on ne peut pas créer n’en donne aucune : les commandes démarrent tout de suite.",
+            },
+            {
               term: "Non signé",
               text: "Le programme n’est pas signé avec un certificat de développeur. Celui de macOS est signé ad hoc, ce qui suffit pour le lancer quand il vient de la ligne d’installation.",
             },

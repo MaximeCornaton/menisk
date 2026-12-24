@@ -442,7 +442,11 @@ export const architecture: Doc = {
           blocks: [
             {
               kind: "text",
-              text: "A folder that is read-only (the sandbox of an agent), or a file that is not a database or is corrupt, raises `Unsupported` (`src/adapters/connections.ts`): the hook lets everything pass, and `menisk run` runs the command beside the queue with one line that says why. A busy database is not that: it is asked again.",
+              text: "A folder that is read-only (the sandbox of an agent), or a file that is not a database or is corrupt, raises `Unusable`, an `Unsupported` (`src/adapters/database.ts`): the hook lets everything pass, and `menisk run` runs the command beside the queue with one line that says why. A busy database is not that: it is asked again.",
+            },
+            {
+              kind: "text",
+              text: "One command at a time runs there, so that a queue lost to many jobs does not start them all: it holds a lock on the data folder, which the system takes back with it. The others wait and ask the queue again (`orBeside` in `src/app/beside.ts`). A job inside another starts at once, and so does one on a system that can never be read.",
             },
           ],
         },
