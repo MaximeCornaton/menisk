@@ -72,3 +72,8 @@ export class Roster {
     this.#starts.delete(pid);
   }
 }
+
+/** What holds the place of a job: its `menisk run`, and the command it started once that is known. */
+export interface JobHolders extends ProcessIdentity {
+  command: ProcessIdentity | null;
+}

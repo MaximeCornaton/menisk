@@ -55,6 +55,14 @@ function startOfThisProcess(): string {
   return born;
 }
 
+/** Which of these processes live now, asked of the system at once: a pid may already be another process. */
+export function livingAmong(
+  asked: readonly (ProcessIdentity | null)[],
+): (one: ProcessIdentity | null) => boolean {
+  const born = startTimes(asked.flatMap((one) => (one ? [one.pid] : [])));
+  return (one) => one !== null && born.get(one.pid) === one.born;
+}
+
 /** Undefined when the process has ended. */
 export function identityOf(pid: number): ProcessIdentity | undefined {
   const born = startTimes([pid]).get(pid);

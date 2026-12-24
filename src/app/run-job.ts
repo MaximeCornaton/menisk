@@ -20,25 +20,20 @@ import { type Digest, unkeyed } from "../domain/digest.ts";
 import { succeeded } from "../domain/exit-codes.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import { measured, outcomeOf, teaches } from "../domain/history.ts";
-import { JOB_VARIABLE, markOf } from "../domain/job-mark.ts";
-import { type MemoryWatch, memoryWatch } from "../domain/memory-watch.ts";
-import type { Pressure } from "../domain/queue.ts";
+import { marked, markOf } from "../domain/job-mark.ts";
+import { memoryWatch } from "../domain/memory-watch.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import type { ShownLine, Task } from "../domain/task.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
-import { type Beside, orBeside, type Stopped } from "./beside.ts";
+import { type Beside, type Inside, orBeside, type Stopped } from "./beside.ts";
 import { type Content, type ContentReader, contentReader } from "./content-reader.ts";
-import { marked, markedBeside } from "./job-mark.ts";
-import {
-  type JudgedCommand,
-  judgedCommand,
-  type NamedCommand,
-  namedCommand,
-} from "./known-command.ts";
+import { ownRun } from "./job-mark.ts";
+import { type JudgedCommand, judgedCommand, namedCommand } from "./known-command.ts";
+import { leaveQueue } from "./leave-queue.ts";
 import { lineOf } from "./line-of.ts";
+import { notRecorded } from "./not-recorded.ts";
 import { rememberIn } from "./remember.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
-import { type Entry, takeIn } from "./take-in.ts";
 import {
   type Arrival,
   enterQueue,
@@ -101,83 +96,54 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   keepAwake(process.pid);
   const limit = request.timeout ?? rule.timeout;
   const taken = await takeTurn(request, queue, normal, judged, limit);
-  if (taken.outcome === "stopped") return "stopped";
-  if (taken.outcome === "beside") {
-    say(`${taken.reason}, so the command runs beside the queue`);
-    const result = await runBeside(request, queue, limit, taken);
-    return exitOf(result, queue, limit, namedCommand(normal, judged.location, unkeyed).shown);
-  }
-  const { turn, task, shown, readContent, job } = taken;
+  const { turn, shown } = taken;
+  if (turn.outcome === "stopped") return "stopped";
   if (turn.outcome === "passed") {
     say(`already passed on this content (${turn.content.name}), not run again (--fresh runs it)`);
     return "passed";
   }
-  const id = turn.outcome === "started" ? turn.id : undefined;
-  // What the turn is about: the files it arrived with, or that it read again before a pass answered.
-  const { content } = turn;
+  if (turn.outcome === "beside") say(`${turn.reason}, so the command runs beside the queue`);
 
-  const limited = limitedEnvironment(env, turn.capacity);
-  // A job inside another keeps the mark it has.
-  const environment = id === undefined ? limited : marked(limited, { id });
-  const argv = limitedCommand(normal, turn.capacity);
+  const { capacity } = turn;
+  const id = turn.outcome === "started" ? turn.id : undefined;
+  const limited = capacity ? limitedEnvironment(env, capacity) : env;
+  // A job inside another has no place of its own: it keeps the mark it has, and stays in its parent's container.
+  const takesPlace = turn.outcome !== "inside";
+  const environment = takesPlace ? marked(limited, { run: ownRun(), id }) : limited;
+  const argv = capacity ? limitedCommand(normal, capacity) : [...normal.raw];
   const placed =
-    turn.outcome === "started" ? { id: turn.id, startedAt: turn.started.wall, job } : undefined;
+    taken.outcome === "queued" && turn.outcome === "started"
+      ? { id: turn.id, startedAt: turn.started.wall, job: taken.job }
+      : undefined;
   // The ceiling is read here, when the watch is made, before the command starts.
   const watch = memoryWatch({ ceiling: readCeiling, pressure: readPressure });
-  const start = { argv, env: environment, folder: request.folder };
-  const result = await follow(start, placed, queue, {
-    limit,
-    stopped,
-    say,
-    watch,
-  });
+  const followed = follow(
+    { argv, env: environment, folder: request.folder, contained: takesPlace },
+    placed,
+    queue,
+    { limit, stopped, say, watch },
+  );
+  const leaving =
+    turn.outcome === "beside" && turn.row !== undefined
+      ? leaveQueue(queue, turn.row, followed)
+      : undefined;
+  const result = await followed;
   if (result === undefined) return "catchAll";
   const ended = clock.now();
-  await endRun(queue, {
-    id,
-    task,
-    result,
-    content,
-    readContent,
-    history: turn.outcome === "started" ? remembered(job, turn, result, ended) : undefined,
-  });
-  return exitOf(result, queue, limit, shown);
-}
-
-/**
- * The command beside the queue, followed to its end. One that has no job around it is told to the queue as soon as
- * it answers, and ends there as every run does.
- */
-async function runBeside(
-  { command, env, folder }: JobRequest,
-  queue: Queue,
-  limit: number,
-  { inside, entry }: Unqueued,
-): Promise<Supervised> {
-  const { stopped, say } = queue;
-  const started = clock.now();
-  // A job inside another keeps the mark it has.
-  const { running, pid } = launch(command, inside ? env : markedBeside(env), folder);
-  const followed = supervise(running, { limit, stopped, say });
-  const over = followed.then((): true => true);
-  const takingIn = inside ? undefined : takeIn(queue, () => entry(started), { started, pid, over });
-  const result = await followed;
-  const ended = clock.now();
-  const taken = await takingIn;
-  if (taken) {
-    const { id, lane, cost, content, arrival } = taken;
-    // The machine that let it start was never read.
-    const turn = { lane, cost, started, pressure: null };
+  await leaving;
+  if (taken.outcome === "queued") {
+    const { task, readContent, job } = taken;
     await endRun(queue, {
       id,
-      task: arrival.job.task,
+      task,
       result,
-      content,
-      readContent: arrival.readContent,
-      history: remembered(arrival.job, turn, result, ended),
+      // What the turn is about: the files it arrived with, or that it read again before a pass answered.
+      content: turn.outcome === "beside" ? undefined : turn.content,
+      readContent,
+      history: turn.outcome === "started" ? remembered(job, turn, result, ended) : undefined,
     });
   }
-  return result;
+  return exitOf(result, queue, limit, shown);
 }
 
 /** What a run that reached the queue goes on with. */
@@ -189,9 +155,11 @@ interface Queued extends Pick<Arrival, "job"> {
   turn: Exclude<Turn, Beside | Stopped>;
 }
 
-/** A run beside the queue, and what tells the queue of it, asked once it can. */
-interface Unqueued extends Beside {
-  entry: (started: Reading) => Promise<Entry>;
+/** A run that keeps nothing in the queue: beside it, inside a job while it cannot be read, or stopped. */
+interface Unqueued {
+  outcome: "unqueued";
+  shown: ShownLine;
+  turn: (Inside & { content: undefined }) | (Beside & { row: number | undefined }) | Stopped;
 }
 
 /**
@@ -204,52 +172,42 @@ async function takeTurn(
   line: NormalLine,
   { rule, ofWrapper, location, checks }: JudgedCommand,
   limit: number,
-): Promise<Queued | Unqueued | Stopped> {
-  const parent = markOf(request.env[JOB_VARIABLE]);
-  const name = () => namedCommand(line, location, queue.digest);
-  const enter = (
-    { task, shown }: NamedCommand,
-    readContent: ContentReader,
-    now?: () => Reading,
-  ) => {
-    const identity: Identity = {
-      ...thisProcess(),
-      session: request.session,
-      class: rule.class,
-      task,
-      line: shown,
-      folder: request.folder,
-      priority: request.priority,
-      defaultCost: rule.cost,
-      timeout: limit,
-    };
-    const givenCost = request.cost ?? null;
-    const { fresh } = request;
-    return enterQueue({ identity, givenCost, ofWrapper, parent, fresh, readContent }, now);
-  };
-  const named = await orBeside(parent, name, queue);
-  if (named.outcome === "stopped") return named;
-  if (named.outcome === "beside") {
-    // Named only once its key can be had, after its start: what its files were then can no longer be told.
-    const entry = async (started: Reading) => {
-      const arrival = await enter(
-        name(),
-        async () => undefined,
-        () => started,
-      );
-      return { arrival, row: undefined, content: undefined };
-    };
-    return { ...named, entry };
-  }
+): Promise<Queued | Unqueued> {
+  const parent = markOf(request.env);
+  /** Shown as a command with no key is: what reads it is not a store. */
+  const unqueued = (turn: Unqueued["turn"]): Unqueued => ({
+    outcome: "unqueued",
+    shown: namedCommand(line, location, unkeyed).shown,
+    turn,
+  });
+  const named = await orBeside(parent, () => namedCommand(line, location, queue.digest), queue);
+  // Nothing was asked of the queue yet: no row to leave, no files read.
+  if (named.outcome === "stopped") return unqueued(named);
+  if (named.outcome === "inside") return unqueued({ ...named, content: undefined });
+  if (named.outcome === "beside") return unqueued({ ...named, row: undefined });
   const { task, shown } = named.answer;
   const readContent = contentReader(task, checks);
-  const arrival = await enter(named.answer, readContent);
+  const identity: Identity = {
+    ...thisProcess(),
+    session: request.session,
+    class: rule.class,
+    task,
+    line: shown,
+    folder: request.folder,
+    priority: request.priority,
+    defaultCost: rule.cost,
+    timeout: limit,
+  };
+  const arrival = await enterQueue({
+    identity,
+    givenCost: request.cost ?? null,
+    ofWrapper,
+    parent,
+    fresh: request.fresh,
+    readContent,
+  });
   const turn = await waitForTurn(arrival, queue);
-  if (turn.outcome === "stopped") return turn;
-  if (turn.outcome === "beside") {
-    const { row, content, ...beside } = turn;
-    return { ...beside, entry: async () => ({ arrival, row, content }) };
-  }
+  if (turn.outcome === "beside" || turn.outcome === "stopped") return unqueued(turn);
   return { outcome: "queued", task, shown, readContent, job: arrival.job, turn };
 }
 
@@ -289,9 +247,11 @@ interface Start {
   argv: string[];
   env: Environment;
   folder: string;
+  /** It takes a place of its own, so it gets a container of its own where one can be had. */
+  contained: boolean;
 }
 
-/** A job that has its own place: the one inside another is not placed, and holds nothing. */
+/** A job that has a row: what holds its place is written there. */
 interface Placed {
   id: number;
   startedAt: number;
@@ -300,15 +260,15 @@ interface Placed {
 }
 
 /**
- * Starts the command and follows it to its end; undefined when it was not allowed to run, and said why. The command
- * it starts is never started without a watch, said unguarded when its ceiling is unknown, before it starts. The
- * command beside the queue (no queue is possible) keeps only its peak, by design.
+ * Starts the command and follows it to its end, the one launch of every run; undefined when it was not allowed to
+ * run, and said why. No command is started without a watch, said unguarded when its ceiling is unknown, before it
+ * starts.
  */
 async function follow(
   start: Start,
   placed: Placed | undefined,
   queue: Queue,
-  supervision: Supervision & { watch: MemoryWatch },
+  supervision: Supervision,
 ): Promise<Supervised | undefined> {
   if (!supervision.watch.guarded)
     queue.say("the memory at which the machine kills could not be read: this run is not guarded");
@@ -319,8 +279,8 @@ async function follow(
 
 /**
  * Starts the command, once the queue knows what holds its place; undefined when it was not allowed to run,
- * and said why. The sequence is the same everywhere: start, the rows, release. Only a job with its own
- * place and no terminal gets a container: with one, the terminal reaches the command as it always did; and
+ * and said why. The sequence is the same everywhere: start, the rows if the job has one, release. Only a job with
+ * its own place and no terminal gets a container: with one, the terminal reaches the command as it always did; and
  * a job inside another stays a member of its parent's container.
  */
 async function begin(
@@ -329,9 +289,9 @@ async function begin(
   queue: Queue,
 ): Promise<Running | undefined> {
   const { store, say, acts } = queue;
-  const started = placed && !hasTerminal() ? await inContainer(start, say) : undefined;
-  if (started && placed) {
-    if (!(await hold(queue, placed, started))) {
+  const started = start.contained && !hasTerminal() ? await inContainer(start, say) : undefined;
+  if (started) {
+    if (placed && !(await hold(queue, placed, started))) {
       started.abort();
       say("the queue stayed busy for a minute: the command was not started");
       return undefined;
@@ -396,7 +356,7 @@ async function hold(
     );
   } catch (error) {
     if (error instanceof Busy) return false;
-    say(`the queue has not recorded this job: ${error instanceof Error ? error.message : error}`);
+    say(notRecorded(error));
   }
   return true;
 }
@@ -433,7 +393,7 @@ export function exitOf(
 
 export function remembered(
   job: Pick<JobFacts, "task" | "session" | "class" | "queuedAt" | "queuedAwake">,
-  turn: Pick<Started, "lane" | "cost" | "started"> & { pressure: Pressure | null },
+  turn: Pick<Started, "lane" | "cost" | "started" | "pressure">,
   result: Supervised,
   ended: Reading,
 ): Remembered {
@@ -457,7 +417,7 @@ async function record(say: Queue["say"], work: () => void | Promise<void>): Prom
   try {
     await work();
   } catch (error) {
-    say(`the queue has not recorded this job: ${error instanceof Error ? error.message : error}`);
+    say(notRecorded(error));
   }
 }
 

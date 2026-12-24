@@ -5,7 +5,7 @@ import { NO_PAST, type Past, REMEMBERED_RUNS, type Run } from "../domain/estimat
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
-import type { ProcessIdentity } from "../domain/processes.ts";
+import type { JobHolders, ProcessIdentity } from "../domain/processes.ts";
 import type { Lane, Pressure } from "../domain/queue.ts";
 import type { HeldRefusal, RefusalKey } from "../domain/refusal.ts";
 import { plainOf, type ShownLine, shapeOf, type Task } from "../domain/task.ts";
@@ -308,9 +308,20 @@ type Row<J extends StoredJob> = Omit<J, "priority" | "command" | "commandId" | "
 /** What tells a command line apart where its text must not be kept. */
 export const commandIdOf = (task: string): string => hash(task);
 
+/** The two columns that name the command of a job, both null until it is started. */
+interface CommandColumns {
+  commandPid: number | null;
+  commandBorn: string | null;
+}
+
+function commandOf({ commandPid, commandBorn }: CommandColumns): ProcessIdentity | null {
+  return commandPid === null || commandBorn === null
+    ? null
+    : { pid: commandPid, born: commandBorn };
+}
+
 function jobOf<J extends StoredJob>({ priority, commandPid, commandBorn, ...row }: Row<J>) {
-  const command =
-    commandPid === null || commandBorn === null ? null : { pid: commandPid, born: commandBorn };
+  const command = commandOf({ commandPid, commandBorn });
   return {
     ...row,
     commandId: commandIdOf(row.task),
@@ -377,6 +388,7 @@ export interface QueueReads {
   running(): StoredRunningJob[];
   containers(): ContainerRow[];
   stopping(): Set<number>;
+  holdersOf(id: number): JobHolders | undefined;
   past(task: string): Past;
   servedAt(lane: Lane, session: number): number | null;
   refusals(): HeldRefusal[];
@@ -444,6 +456,18 @@ abstract class Reads implements QueueReads {
         .all()
         .map(jobOf),
     );
+  }
+
+  /** What holds the place of a running job, undefined for no such job: a queue whose table is not made has none. */
+  holdersOf(id: number): JobHolders | undefined {
+    if (columnsOf(this.db, "job").size === 0) return undefined;
+    const row = this.db
+      .query<CommandColumns & ProcessIdentity, [number]>(
+        `select pid, born, command_pid as commandPid, command_born as commandBorn
+         from job where id = ? and started_at is not null`,
+      )
+      .get(id);
+    return row ? { pid: row.pid, born: row.born, command: commandOf(row) } : undefined;
   }
 
   /** The columns of a job; the awake ones read as null on a queue that no writer of this version has upgraded. */

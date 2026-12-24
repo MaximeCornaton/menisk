@@ -242,11 +242,10 @@ describe("architecture", () => {
     "adapters/stop.ts": { why: "the ladder", raw: true },
     "adapters/within.ts": { why: "the timer `within` is made of", raw: true },
     "app/next-poll.ts": {
-      why: "the wait between two asks of a job that waits, or of a command beside the queue",
+      why: "the wait between two asks of a job that waits, or of a row to leave",
       raw: false,
     },
     "app/supervise.ts": { why: "the time limit and the last wait of a job", raw: true },
-    "app/wait-for-turn.ts": { why: "the poll of a waiting job", raw: false },
     "app/while-busy.ts": {
       why: "the pause between the tries of a yielding act, which waits for the queue",
       raw: true,
@@ -313,26 +312,43 @@ describe("architecture", () => {
     ]);
   });
 
-  // Between two asks there is one wait, `nextPoll`: a job that waits, in the queue or beside it, and a command
-  // beside the queue that asks to be taken in.
+  // Between two asks there is one wait, `next-poll.ts`, and one place listens for the stop of a job that waits.
   test("the wait between two asks has one home", () => {
-    expect(
-      files.filter(({ source }) => /\bwithin\(POLL\b/.test(source)).map(({ name }) => name),
-    ).toEqual(["app/next-poll.ts"]);
+    const naming = (pattern: RegExp) =>
+      files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
+    expect(naming(/\bwithin\(POLL\b/)).toEqual(["app/next-poll.ts"]);
+    expect(naming(/\bstopped\.then\(/)).toEqual(["app/next-poll.ts"]);
+  });
+
+  // A job that lives leaves the queue by one act, and every run is started by one code.
+  test("a row is left in one place, and a command is launched in one place", () => {
+    const calls = (pattern: RegExp) =>
+      files.flatMap(({ name, source }) =>
+        (withoutComments(source).match(pattern) ?? []).map(() => name),
+      );
+    expect(calls(/\bacts\.run\("leave"/g)).toEqual(["app/leave-queue.ts"]);
+    expect(calls(/(?<!function )\b(?:launch|startInContainer)\(/g)).toEqual([
+      "app/run-job.ts",
+      "app/run-job.ts",
+    ]);
+    expect(calls(/the queue has not recorded this job:/g)).toEqual(["app/not-recorded.ts"]);
   });
 
   // What says which job a command runs in, and whether it runs, has one home each.
   test("the mark of a job is read, written and judged in one place", () => {
     const naming = (pattern: RegExp) =>
       files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
-    expect(naming(/"MENISK_JOB"/)).toEqual(["domain/job-mark.ts"]);
-    expect(naming(/\bmarkText\(/).sort()).toEqual(["app/job-mark.ts", "domain/job-mark.ts"]);
-    expect(naming(/\.id === mark\.id|\.id === parent\b/)).toEqual(["app/job-mark.ts"]);
+    expect(naming(/"MENISK_(?:JOB|RUN)"/)).toEqual(["domain/job-mark.ts"]);
+    expect(naming(/\bholdersOf\(/).sort()).toEqual([
+      "adapters/queue-store.ts",
+      "app/wait-for-turn.ts",
+      "cli/past-runs.ts",
+    ]);
   });
 
   // What a lost queue asks of a job has one home, `orBeside`: the naming of a command and the poll of a waiting job
-  // ask through it, and nothing else decides who runs beside the queue. A command already beside it reads the same
-  // errors only to ask again until the queue takes it in.
+  // ask through it, and nothing else decides who runs beside the queue. A job beside it reads the same errors only to
+  // ask again until its row is left.
   test("a job goes beside the queue through orBeside alone", () => {
     const calls = (pattern: RegExp) =>
       Object.fromEntries(
@@ -350,7 +366,7 @@ describe("architecture", () => {
       Object.keys(calls(/instanceof (?:Unsupported|Unusable)\b/g))
         .filter((name) => name.startsWith("app/"))
         .sort(),
-    ).toEqual(["app/beside.ts", "app/take-in.ts"]);
+    ).toEqual(["app/beside.ts", "app/leave-queue.ts"]);
     // What says that a file of Menisk cannot be used is made by `unusable` alone: the rest cannot mistake it.
     expect(calls(/\bnew Unusable\(/g)).toEqual({ "adapters/database.ts": 1 });
   });
@@ -620,7 +636,7 @@ describe("architecture", () => {
       "app/wait-for-turn.ts",
       "app/supervise.ts",
       "app/beside.ts",
-      "app/take-in.ts",
+      "app/leave-queue.ts",
     ];
     expect(writers.filter((name) => reached("cli/hook.ts").has(name))).toEqual([]);
   });
@@ -631,12 +647,12 @@ describe("architecture", () => {
     expect(source.match(/console\.|process\.std(?:out|err)|writeSync\(/)?.[0]).toBeUndefined();
   });
 
-  // What only looks at the queue reads it with `readRuns`, which reads on a read connection, through `pastRuns`.
+  // What only looks at the queue reads it with `lookOnce`, which reads on a read connection, through `past-runs.ts`.
   // No other way in is taken: a `QueueStore` would write (create the file, and wait for a lock another
   // process holds) before every command, and `explain` runs nothing. The connection that does it is the one the
   // process holds, and no file but `connections.ts` opens a database.
   test.each(["cli/hook.ts", "cli/explain.ts"])(
-    "%s reads the queue only through pastRuns",
+    "%s reads the queue only through past-runs",
     (entry) => {
       const own = new Set([
         "adapters/queue-store.ts",
@@ -655,8 +671,8 @@ describe("architecture", () => {
       const taken = importsOf("cli/past-runs.ts").filter(
         ({ path }) => path === "adapters/queue-store.ts",
       );
-      expect(taken.map(({ clause }) => clause)).toEqual(["{ openReading }"]);
-      expect(sourceOf("cli/past-runs.ts")).toMatch(/\breadRuns\(/);
+      expect(taken.map(({ clause }) => clause)).toEqual(["{ openReading, type QueueReading }"]);
+      expect(sourceOf("cli/past-runs.ts")).toMatch(/\blookOnce\(/);
       expect(reached(entry).has("cli/past-runs.ts")).toBe(true);
     },
   );
@@ -890,7 +906,7 @@ describe("architecture", () => {
   // An act is given, never a number: what a store or an executor takes is the act or the attempt it made.
   // It looks at the first argument of the call only, which is where the act or the attempt is.
   test("no executor or store is called with a number for an act", () => {
-    const calls = /\b(?:readAct|writeAct|readRuns|whileBusy|blocking|performed)\(\s*(?:\d|"|\{)/;
+    const calls = /\b(?:readAct|writeAct|lookOnce|whileBusy|blocking|performed)\(\s*(?:\d|"|\{)/;
     expect(files.filter(({ source }) => calls.test(source)).map(({ name }) => name)).toEqual([]);
   });
 

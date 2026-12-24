@@ -3,7 +3,7 @@ import { within } from "../adapters/within.ts";
 import type { Running } from "../domain/container.ts";
 import type { End } from "../domain/end.ts";
 import { forwardedBefore, PATIENCE, type Patience } from "../domain/end-of-place.ts";
-import { type MemoryWatch, peakOnly, type Strain } from "../domain/memory-watch.ts";
+import type { MemoryWatch, Strain } from "../domain/memory-watch.ts";
 import { MINUTE } from "../domain/rule.ts";
 
 /** Milliseconds between two looks at the memory of a command. */
@@ -24,8 +24,8 @@ export interface Supervision {
   patience?: Patience;
   say?: (text: string) => void;
   at?: Clock;
-  /** What the memory measures of the command show, and whether it ran away. Without one, only the peak is kept. */
-  watch?: MemoryWatch;
+  /** What the memory measures of the command show, and whether it ran away. */
+  watch: MemoryWatch;
 }
 
 /**
@@ -41,7 +41,7 @@ export async function supervise(
     patience: { grace, lastWait } = PATIENCE,
     say = () => {},
     at = clock,
-    watch = peakOnly(),
+    watch,
   }: Supervision,
 ): Promise<Supervised> {
   const ran = Promise.withResolvers<End>();

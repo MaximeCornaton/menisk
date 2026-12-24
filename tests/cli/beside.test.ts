@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readCapacity } from "../../src/adapters/machine.ts";
+import { startTimes } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
-import { until } from "../until.ts";
+import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
+import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/job-mark.ts";
+import { until, within } from "../until.ts";
+import { writtenLines } from "../written.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 /** GB no machine has: such a job runs alone in its lane, and those behind it wait. */
@@ -83,18 +88,8 @@ const THREE = ["a", "b", "c"];
 const FOUR = [...THREE, "d"];
 const WAITS = "so it waits for the command beside the queue";
 const BESIDE = "so the command runs beside the queue";
-/** The check of the machine's repository, whose pass is kept: as large as `ALL`. */
-const CHECKED = {
-  class: "check",
-  why: "w",
-  match: "^bun check.js",
-  cost: Number(ALL),
-  timeout: 5,
-  cached: true,
-};
-/** What the check logs when it starts. */
-const CHECK_STARTED = "checked";
-
+/** Milliseconds a nested job has to end once it is let go: far under the limit of its parent. */
+const NESTED_BOUND = 15_000;
 /** Every one of the three ran to its end, and never two of them at once. */
 async function oneAtATime(children: ReturnType<typeof run>[]) {
   const ended = await Promise.all(children.map((child) => machine.result(child)));
@@ -195,30 +190,116 @@ describe("a queue that is lost", () => {
     );
   });
 
-  test("a job inside the command beside it starts at once, though the queue put right has no room for it", async () => {
+  test("a job inside the command beside it starts at once, though the queue put right has no room", async () => {
     await makeQueue();
     machine.damageQueue();
     const outer = nestsOnGo("outer", "--cost", ALL);
     await started("outer");
     repair();
-    await until(async () => (await runningNow()) === 1);
+    const holder = run(gated("holder"), "--cost", ALL);
+    await started("holder");
     open("go");
     const { output, code } = await machine.result(outer);
     expect([output, code]).toEqual(["nested\n", 0]);
+    open("holder");
+    expect((await machine.result(holder)).code).toBe(0);
   });
 
-  test("a job inside a job of the queue waits for the place: a lost queue cannot tell that its parent runs", async () => {
+  test("a job inside a job of the queue starts while its parent runs, beside another command", async () => {
     const parent = nestsOnGo("parent");
-    const errors = listen(parent);
     await started("parent");
     machine.damageQueue();
     const holder = run(gated("holder"));
     await started("holder");
     open("go");
-    await errors.says(WAITS);
-    open("holder");
-    expect(await Promise.all([parent.exited, holder.exited])).toEqual([0, 0]);
+    expect(await within(() => parent.exitCode !== null, NESTED_BOUND)).toBe(true);
     expect(await new Response(parent.stdout).text()).toBe("nested\n");
+    open("holder");
+    expect((await machine.result(holder)).code).toBe(0);
+  });
+
+  test("put right in place while one runs beside: its row goes, and the job behind it starts", async () => {
+    await makeQueue();
+    const holder = run(gated("holder"), "--cost", ALL);
+    await started("holder");
+    const beside = run(gated("beside"), "--cost", ALL);
+    await until(() => machine.rows("select id from job").length === 2);
+    const mend = machine.damageQueue();
+    await started("beside");
+    mend();
+    const behind = run(span("a"), "--cost", ALL);
+    open("holder");
+    await started("a");
+    expect(machine.logged()).not.toContain("end beside");
+    open("beside");
+    expect(await Promise.all([holder.exited, beside.exited, behind.exited])).toEqual([0, 0, 0]);
+  });
+
+  test("nothing of the command beside is written in a queue made anew while it runs", async () => {
+    await makeQueue();
+    machine.damageQueue();
+    const beside = run(gated("beside"));
+    await started("beside");
+    repair();
+    await makeQueue();
+    const kept = () => [machine.rows("select * from run"), machine.rows("select * from history")];
+    const before = kept();
+    open("beside");
+    expect((await machine.result(beside)).code).toBe(0);
+    expect(kept()).toEqual(before);
+  });
+
+  test("the marks: a started job says its row and its run, a command beside its run and what it inherited", async () => {
+    const marks = ["/bin/sh", "-c", `echo "$${JOB_VARIABLE} $${RUN_VARIABLE}"`];
+    const said = async (env: Record<string, string> = {}) =>
+      (await machine.result(machine.start([MAIN, "run", "--", ...marks], { env }))).output;
+    expect(await said()).toMatch(/^\d+ \d+@\S.*\n$/);
+    machine.damageQueue();
+    expect(await said()).toMatch(/^ \d+@\S.*\n$/);
+    // A 0.9.0 job around it: what it says of itself reaches its grandchildren.
+    expect(await said({ [JOB_VARIABLE]: "5" })).toMatch(/^5 \d+@\S.*\n$/);
+  });
+
+  test("the command beside gets the worker limits", async () => {
+    await makeQueue();
+    machine.damageQueue();
+    const { output } = await machine.result(run(["/bin/sh", "-c", 'echo "$GOMAXPROCS"']));
+    expect(output).toBe(`${readCapacity().threads}\n`);
+  });
+
+  test("the memory watch stops the command beside", async () => {
+    await makeQueue();
+    machine.damageQueue();
+    const preload = join(import.meta.dir, "runaway-machine.ts");
+    const { errors, code } = await machine.result(
+      machine.start([
+        process.execPath,
+        "--preload",
+        preload,
+        MAIN,
+        "run",
+        "--",
+        "/bin/sleep",
+        "60",
+      ]),
+    );
+    expect(errors).toContain("with the memory under pressure");
+    expect(code).toBe(EXIT_CODES.runaway);
+  });
+
+  test("the guard of the command beside does not hold its place, and ends it with its `menisk run`", async () => {
+    await makeQueue();
+    machine.damageQueue();
+    const holder = run(["/bin/sh", "-c", "trap '' TERM; echo $$ > $LOG.pid; exec sleep 60"]);
+    const pid = Number(await until(() => writtenLines(`${machine.log}.pid`)[0]));
+    const place = system.placeBeside(folder);
+    expect(place.take()).toBe("held");
+    holder.kill("SIGKILL");
+    await holder.exited;
+    expect(place.take()).toBe("taken");
+    // Still alive as the place is taken: the guard gives it its grace.
+    expect(startTimes([pid]).has(pid)).toBe(true);
+    await until(() => !startTimes([pid]).has(pid));
   });
 });
 
@@ -265,30 +346,4 @@ test("a system that cannot be read starts at once, though the place is held", as
     ]),
   );
   expect([output, code]).toEqual(["x\n", 0]);
-});
-
-/** The jobs `status` says are running. */
-const runningNow = async () =>
-  (await machine.status()).lanes.flatMap((lane) => lane.running).length;
-
-test("a queue put right takes in the command beside it: a job that does not fit waits, and the same check gets its result", async () => {
-  writeFileSync(join(folder, "rules.json"), JSON.stringify({ rules: [CHECKED] }));
-  await makeQueue();
-  machine.damageQueue();
-  const check = ["bun", "check.js", "wait"];
-  const beside = run(check);
-  await logged(CHECK_STARTED);
-  repair();
-  await until(async () => (await runningNow()) === 1);
-  const same = run(check);
-  const follower = listen(same);
-  await follower.says("the same check is already in the queue for this content");
-  const large = run(span("a"), "--cost", ALL);
-  await listen(large).says("place 1");
-  expect(machine.logged()).not.toContain("start a");
-  open("gate");
-  expect(await Promise.all([beside.exited, same.exited, large.exited])).toEqual([0, 0, 0]);
-  expect(await follower.all).toContain("already passed on this content");
-  expect(machine.logged().filter((line) => line === CHECK_STARTED)).toHaveLength(1);
-  expect(await runningNow()).toBe(0);
 });

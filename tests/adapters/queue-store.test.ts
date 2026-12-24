@@ -23,7 +23,7 @@ import {
   QueueStore,
   type Remembered,
 } from "../../src/adapters/queue-store.ts";
-import { readRuns } from "../../src/app/read-runs.ts";
+import { lookOnce } from "../../src/app/look-once.ts";
 import { estimate, type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
 import type { Lane } from "../../src/domain/queue.ts";
@@ -47,7 +47,11 @@ import { OldMenisk, SCHEMA_V1 } from "./queue-store-v1.ts";
 /** The runs of a task as the hook reads them: its own reading of the file, in the act `hook`. */
 const runsOf = (path: string, task: string) =>
   testActs().run("hook", (act) =>
-    readRuns(() => openReading(path, simulatedProcess(), "try again"), act, task),
+    lookOnce(
+      () => openReading(path, simulatedProcess(), "try again"),
+      act,
+      (reading) => reading.past(task),
+    ),
   );
 
 const NOTHING: Past = { own: [], behind: [], alike: [] };

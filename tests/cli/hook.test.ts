@@ -3,13 +3,25 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { preToolUseShape } from "../../src/adapters/agents/pre-tool-use-shape.ts";
+import { clock } from "../../src/adapters/clock.ts";
+import { thisProcess } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { judgedCommand, namedCommand } from "../../src/app/known-command.ts";
 import { lineOf } from "../../src/app/line-of.ts";
 import { addHook } from "../../src/domain/hook-file.ts";
+import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/job-mark.ts";
 import { isList, isObject, parseJson } from "../../src/domain/json.ts";
 import { present } from "../../src/domain/present.ts";
-import { at, FAKE_DIGEST, inAct, jsonAt, simulatedProcess, stringAt } from "../support.ts";
+import {
+  at,
+  FAKE_DIGEST,
+  GONE_RUN,
+  inAct,
+  jsonAt,
+  leftJob,
+  simulatedProcess,
+  stringAt,
+} from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 const RULES = [
@@ -271,8 +283,39 @@ async function taskIn(command: string[]) {
   return namedCommand(line, location, FAKE_DIGEST).task;
 }
 
-test("so does a command its own runs have measured small, and one inside a job", async () => {
-  expect(await hook(call("npx tsc"), { MENISK_JOB: "1" })).toEqual(PASSED);
+/** A `menisk run` that lives, this test process, and one that is gone. */
+const { pid, born } = thisProcess();
+const LIVING = `${pid}@${born}`;
+const GONE = `${GONE_RUN.pid}@${GONE_RUN.born}`;
+
+test("so does a command inside a job that runs: its run lives, or the row it names does", async () => {
+  expect(await hook(call("npx tsc"), { [RUN_VARIABLE]: LIVING })).toEqual(PASSED);
+  const id = machine.leaveOneBehind(0);
+  expect(await hook(call("npx tsc"), { [JOB_VARIABLE]: String(id) })).toEqual(PASSED);
+});
+
+test.each<Record<string, string>>([
+  { [JOB_VARIABLE]: "1" },
+  { [JOB_VARIABLE]: "rubbish" },
+  { [RUN_VARIABLE]: GONE },
+])("a mark that names nothing alive does not silence it: %p", async (env) => {
+  const { output } = await hook(call("npx tsc"), env);
+  expect(output).toContain("needs 4.0GB");
+});
+
+test("a row that nobody has swept yet does not silence it", async () => {
+  const store = new QueueStore(queue, simulatedProcess());
+  const id = inAct(store, () => {
+    const id = store.add(leftJob(0, clock.now()));
+    store.start(id, 1, clock.now());
+    return id;
+  });
+  store.close();
+  const { output } = await hook(call("npx tsc"), { [JOB_VARIABLE]: String(id) });
+  expect(output).toContain("needs 4.0GB");
+});
+
+test("so does a command its own runs have measured small", async () => {
   expect(await reasonFor("npx tsc")).toContain("4.0GB");
   const store = new QueueStore(queue, simulatedProcess());
   const task = await taskIn(["npx", "tsc"]);

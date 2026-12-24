@@ -2,7 +2,6 @@ import { clock } from "../adapters/clock.ts";
 import { readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import type { JobFacts, QueueStore, Remembered } from "../adapters/queue-store.ts";
-import { within } from "../adapters/within.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import type { JobMark } from "../domain/job-mark.ts";
@@ -21,11 +20,11 @@ import {
   serve,
 } from "../domain/queue.ts";
 import { refusalChanges } from "../domain/refusal.ts";
-import { type Beside, orBeside, type Stopped } from "./beside.ts";
+import { type Beside, type Inside, orBeside, type Stopped } from "./beside.ts";
 import type { Content, ContentReader } from "./content-reader.ts";
 import { freePlaces, settle } from "./end-places.ts";
 import { runsInside } from "./job-mark.ts";
-import { nextPoll } from "./next-poll.ts";
+import { pausesUntil } from "./next-poll.ts";
 import { queueState, weigh } from "./queue-state.ts";
 import { rememberIn } from "./remember.ts";
 import { blocking } from "./while-busy.ts";
@@ -51,8 +50,8 @@ export interface Arrival {
   ofWrapper: boolean;
   /** The files as they were when the job entered the queue, read just before. */
   content: Content | undefined;
-  /** The job this one was started by, if any. */
-  parent: JobMark | undefined;
+  /** What the variables say of the job this one was started by. */
+  parent: JobMark;
   /** Runs even when the same check has passed, or runs now. */
   fresh: boolean;
   /** The files as they are now: read again before a pass answers. */
@@ -64,7 +63,7 @@ export interface Arriving {
   identity: Identity;
   givenCost: number | null;
   ofWrapper: boolean;
-  parent: JobMark | undefined;
+  parent: JobMark;
   fresh: boolean;
   readContent: ContentReader;
 }
@@ -128,28 +127,16 @@ interface Started {
   pressure: Pressure;
 }
 
-interface Inside {
-  outcome: "inside";
-  capacity: Capacity;
-}
-
 /**
- * `inside` runs in the place of its parent, and has none of its own. A turn says which files it is about: the ones
- * the job arrived with, or the ones it read again before a pass answered. It proves and keeps its pass for those.
- * Undefined when they cannot be told.
+ * A turn that runs says which files it is about: the ones the job arrived with, or the ones it read again before a
+ * pass answered. It proves and keeps its pass for those. Undefined when they cannot be told. A job that goes beside
+ * the queue says the row it waited with, if it had one, which it has to take out.
  */
 export type Turn =
   | ((Started | Inside) & { content: Content | undefined })
   | { outcome: "passed"; content: Content }
-  | (Beside & Waited)
+  | (Beside & { row: number | undefined })
   | Stopped;
-
-/** What a job had of the queue when it went beside it. */
-interface Waited {
-  /** Its row, if it waited with one. */
-  row: number | undefined;
-  content: Content | undefined;
-}
 
 /**
  * `queued` waits for its place, `follows` for the result of the same check, `unanswered` for a
@@ -176,7 +163,7 @@ export async function waitForTurn(
   read: () => Machine = readMachine,
 ): Promise<Turn> {
   const { store, acts, stopped, say, describe } = waiting;
-  const stopRequest = stopped.then(() => true);
+  const pauses = pausesUntil(stopped);
   let id: number | undefined;
   let said: Step["outcome"] | undefined;
   // The files this job is about: the one home of its key, for its row, its pass and its turn.
@@ -210,14 +197,15 @@ export async function waitForTurn(
         },
       },
     );
-    if (asked.outcome === "beside") return { ...asked, row: id, content };
+    if (asked.outcome === "beside") return { ...asked, row: id };
+    if (asked.outcome === "inside") return { ...asked, content };
     if (asked.outcome === "stopped") return asked;
     const step = asked.answer;
     if (step.outcome === "confirmed") return { outcome: "passed", content: step.content };
     if (step.outcome === "started" || step.outcome === "inside") return { ...step, content };
     if (step.outcome === "again") {
       // A job always answers a stop, whatever it reads again.
-      if (await within(0, stopRequest)) return { outcome: "stopped" };
+      if (await pauses.now()) return { outcome: "stopped" };
       continue;
     }
 
@@ -225,7 +213,7 @@ export async function waitForTurn(
     if (step.outcome !== said) say(step.reason);
     said = step.outcome;
     // Its place in the queue needs no care: it leaves with this process.
-    if (await nextPoll(stopRequest)) return { outcome: "stopped" };
+    if (await pauses.poll()) return { outcome: "stopped" };
   }
 
   /**
@@ -262,31 +250,25 @@ async function orUnanswered(ask: () => Promise<Step>): Promise<Step> {
   }
 }
 
-/** What a job weighs as it enters the queue, asked once by whichever way it ends up in the books. */
-export function entryWeight(
-  { job, givenCost, ofWrapper }: Arrival,
-  store: Pick<QueueStore, "past">,
-): number {
-  return weigh(store.past(job.task.text), job, { given: givenCost, ofWrapper });
-}
-
 /**
  * The same check on the same content runs once: a pass is read, a run in flight is waited for. A
  * job inside a job waits for nothing, since its parent holds its place until it ends.
  */
 function arrive(
-  arrival: Arrival,
+  { job: arrived, givenCost, ofWrapper, parent, fresh }: Arrival,
   key: string | null,
   store: QueueStore,
   machine: Machine,
   describe: Waiting["describe"],
 ): Arrived {
-  const { job: arrived, parent, fresh } = arrival;
   const job = { ...arrived, content: key };
+  /** Asked by one of the two ways this run can end up in the books, once, with what only its owner knows. */
+  const weightAtEntry = () =>
+    weigh(store.past(job.task.text), job, { given: givenCost, ofWrapper });
   const shared = fresh ? null : key;
   const now = clock.now();
   if (shared !== null && store.hasPassed(shared, now.wall)) {
-    const weight = entryWeight(arrival, store);
+    const weight = weightAtEntry();
     const waited = spanBetween({ wall: job.queuedAt, awake: job.queuedAwake }, now);
     const kept: Remembered = {
       task: job.task,
@@ -303,7 +285,7 @@ function arrive(
     };
     return { outcome: "passed", kept };
   }
-  if (runsInside(parent, store.running())) {
+  if (runsInside(parent, (id) => store.holdersOf(id))) {
     return { outcome: "inside", capacity: machine.capacity };
   }
   const same = shared !== null && store.jobs().find((other) => other.content === shared);
@@ -311,7 +293,7 @@ function arrive(
     const reason = `the same check is already in the queue for this content (pid ${same.pid}), waiting for its result`;
     return { outcome: "follows", reason };
   }
-  const weight = entryWeight(arrival, store);
+  const weight = weightAtEntry();
   return askForTurn(store.add({ ...job, weight }), store, machine, describe);
 }
 

@@ -23,15 +23,9 @@ const isRecordedName = (name: ActName): name is RecordedName => isRecorded(ACT_W
 const NAMES = Object.keys(ACT_WAITS).filter(isName);
 const RECORDED = NAMES.filter(isRecordedName);
 
-/**
- * The table of the program with every wait at a millisecond, so that a held file is given up at once. An act asked at
- * once has none to shorten.
- */
+/** The table of the program with every wait at a millisecond, so that a held file is given up at once. */
 const TABLE: ActTable = { ...ACT_WAITS };
-for (const name of NAMES) {
-  const row = ACT_WAITS[name];
-  if (row.executor !== "at-once") TABLE[name] = { ...row, wait: 1 };
-}
+for (const name of NAMES) TABLE[name] = { ...ACT_WAITS[name], wait: 1 };
 
 /** A store as an act sees it: one transaction that does nothing, on the file it opened. */
 interface Store {

@@ -29,7 +29,7 @@ import type { Reading, Span } from "../src/domain/awake.ts";
 import type { Digest } from "../src/domain/digest.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
-import type { Strain } from "../src/domain/memory-watch.ts";
+import { memoryWatch, type Strain } from "../src/domain/memory-watch.ts";
 import type { PlaceBeside } from "../src/domain/place-beside.ts";
 import { present } from "../src/domain/present.ts";
 
@@ -411,3 +411,6 @@ export function refusedSince(ago: number, key: RefusalKey, weight: number): Held
   const now = clock.now();
   return { ...key, since: readingAgo(ago, now), seen: now, weight };
 }
+
+/** The watch of a command whose machine tells no ceiling: it keeps the peak and judges nothing. */
+export const unguarded = () => memoryWatch({ ceiling: () => undefined, pressure: () => undefined });

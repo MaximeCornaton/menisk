@@ -3,7 +3,6 @@ import { Unsupported } from "../adapters/no-answer.ts";
 import { lineOf } from "../app/line-of.ts";
 import { isDirect } from "../domain/command-line.ts";
 import type { HookEnding } from "../domain/exits.ts";
-import { JOB_VARIABLE } from "../domain/job-mark.ts";
 import { parseJson } from "../domain/json.ts";
 import { simpleCommands } from "../domain/shell-line.ts";
 import type { HelpEntry } from "./help-entry.ts";
@@ -22,8 +21,6 @@ export const HOOK_HELP: HelpEntry = {
  */
 export async function hook(): Promise<HookEnding> {
   try {
-    // What a job starts is already under the queue.
-    if (process.env[JOB_VARIABLE]) return "nothingToSay";
     const asked = await askedBy(parseJson(await Bun.stdin.text()));
     // Not what any agent known sends, or not a shell command: nothing to say.
     if (!asked || asked.question.command === undefined) return "nothingToSay";

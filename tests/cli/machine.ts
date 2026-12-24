@@ -26,6 +26,7 @@ import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { system } from "../../src/adapters/system.ts";
 import type { Container } from "../../src/domain/container.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
+import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/job-mark.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
 import type { System } from "../../src/domain/system.ts";
@@ -152,10 +153,9 @@ setInterval(() => {}, 1000);
 
 /** What an outer job sets: these tests may run inside one of the real queue. */
 const SET_BY_A_JOB = Object.fromEntries(
-  ["MENISK_JOB", ...Object.keys(limitedEnvironment({}, readCapacity()))].map((name) => [
-    name,
-    undefined,
-  ]),
+  [JOB_VARIABLE, RUN_VARIABLE, ...Object.keys(limitedEnvironment({}, readCapacity()))].map(
+    (name) => [name, undefined],
+  ),
 );
 
 /** What a test gives a program it starts: the variables it sees (undefined takes one away). */
@@ -427,11 +427,18 @@ export class TestMachine {
     return identity;
   }
 
-  /** Writes over a part of the queue's file, its header first unless told otherwise: what a program then meets cannot be used. */
-  damageQueue(at = 0, length = 32768): void {
-    const file = openSync(join(this.home, ".menisk", "queue.db"), "r+");
+  /**
+   * Writes over a part of the queue's file, its header first unless told otherwise: what a program then meets cannot
+   * be used. Gives the repair in place: the bytes that were there are written back.
+   */
+  damageQueue(at = 0, length = 32768): () => void {
+    const path = join(this.home, ".menisk", "queue.db");
+    const before = readFileSync(path);
+    const file = openSync(path, "r+");
     writeSync(file, Buffer.alloc(length, 7), 0, length, at);
     closeSync(file);
+    // Written over in place: whoever holds the file open holds the repaired one.
+    return () => writeFileSync(path, before);
   }
 
   /** Reads the queue as it is now, for what the program does not say: no row while the queue is not made. */

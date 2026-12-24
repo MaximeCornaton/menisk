@@ -6,7 +6,7 @@ import { PassedThrough } from "../../src/domain/exits.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { memoryWatch, RUNAWAY_SHARE } from "../../src/domain/memory-watch.ts";
 import { MINUTE } from "../../src/domain/rule.ts";
-import { jsonAt, testClock } from "../support.ts";
+import { jsonAt, testClock, unguarded } from "../support.ts";
 
 const SRC = join(import.meta.dir, "..", "..", "src");
 
@@ -26,8 +26,9 @@ test.each([
       stop: async () => {},
       detach() {},
     };
+    const { memoryWatch } = await import(${JSON.stringify(join(SRC, "domain", "memory-watch.ts"))});
     const stopped = ${stops} ? Promise.resolve("SIGTERM") : new Promise(() => {});
-    const result = await supervise(command, { limit: ${limit}, stopped, patience: { grace: 0, lastWait: 100 } });
+    const result = await supervise(command, { watch: memoryWatch({ ceiling: () => undefined, pressure: () => undefined }), limit: ${limit}, stopped, patience: { grace: 0, lastWait: 100 } });
     console.log(JSON.stringify([pid, result.end]));`;
   const wrapper = Bun.spawn([process.execPath, "-e", script], {
     stdin: "ignore",
@@ -55,6 +56,7 @@ test("the stop is asked once, with the way to say what it could not do", async (
     detach() {},
   };
   const result = await supervise(command, {
+    watch: unguarded(),
     limit: 0.0005,
     stopped: new Promise(() => {}),
     patience: { grace: 0, lastWait: 10 },
@@ -78,6 +80,7 @@ test.each<[NodeJS.Signals, string[]]>([
     detach() {},
   };
   await supervise(command, {
+    watch: unguarded(),
     limit: 1,
     stopped: Promise.resolve(asked),
     patience: { grace: 0, lastWait: 10 },
@@ -100,6 +103,7 @@ test("the time limit counts the time the machine runs: a sleep does not end the 
   const machine = testClock();
   const ended: string[] = [];
   const watching = supervise(endless(), {
+    watch: unguarded(),
     limit: LIMIT,
     stopped: new Promise(() => {}),
     patience: { grace: 0, lastWait: 0 },
@@ -176,9 +180,10 @@ describe("a runaway", () => {
     expect(stops).toEqual([]);
   });
 
-  test("without a watch the memory ends nothing, and the peak is still kept", async () => {
+  test("with no ceiling the memory ends nothing, and the peak is still kept", async () => {
     const { command } = using(5);
     const result = await supervise(command, {
+      watch: unguarded(),
       limit: 0.003,
       stopped: never,
       patience: PATIENCE_OF_TEST,

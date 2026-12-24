@@ -20,6 +20,7 @@ import { supervise } from "../../src/app/supervise.ts";
 import { memoryWatch, RUNAWAY_SHARE } from "../../src/domain/memory-watch.ts";
 import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
+import { unguarded } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -352,6 +353,7 @@ describe("the stop of a command at a terminal, as a stop asked of the wrapper go
         },
         async () => {
           await supervise(runningTree(command), {
+            watch: unguarded(),
             limit: 1,
             stopped: Promise.resolve(asked),
             patience: { grace: 10_000, lastWait: 10 },
@@ -423,6 +425,7 @@ test("a child that a sample saw below the command and that left before the stop 
   const daemon = await until(() => pidIn(daemonFile));
   const stopAt = Bun.sleep(1_200).then(() => "SIGINT" as const);
   const result = await supervise(runningTree(root), {
+    watch: unguarded(),
     limit: 1,
     stopped: stopAt,
     patience: { grace: 300, lastWait: 5_000 },

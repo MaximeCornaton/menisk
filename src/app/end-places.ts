@@ -1,6 +1,6 @@
 import { clock } from "../adapters/clock.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import { membersOf, startTimes, stopMembers, stopTree } from "../adapters/processes.ts";
+import { livingAmong, membersOf, stopMembers, stopTree } from "../adapters/processes.ts";
 import type { QueueReads, QueueStore, StoredJob } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import type { Reading } from "../domain/awake.ts";
@@ -13,7 +13,6 @@ import {
   PATIENCE,
   type Stranded,
 } from "../domain/end-of-place.ts";
-import type { ProcessIdentity } from "../domain/processes.ts";
 import { blocking } from "./while-busy.ts";
 
 /** What a container whose watchers are gone holds: members, none, or it could not be read (which holds as much). */
@@ -165,10 +164,7 @@ export function freePlaces(store: QueueStore, held: Held = new Map()): void {
 function followed(store: QueueReads): Followed[] {
   const jobs = store.jobs();
   const ending = store.stopping();
-  const born = startTimes(
-    jobs.flatMap((job) => [job.pid, ...(job.command ? [job.command.pid] : [])]),
-  );
-  const lives = (one: ProcessIdentity | null) => one !== null && born.get(one.pid) === one.born;
+  const lives = livingAmong(jobs.flatMap((job) => [job, job.command]));
   return jobs.map((job) => ({
     job,
     alive: {

@@ -21,6 +21,7 @@ import {
 } from "../../src/app/wait-for-turn.ts";
 import type { Attempt } from "../../src/domain/acts.ts";
 import type { Reading } from "../../src/domain/awake.ts";
+import { markOf } from "../../src/domain/job-mark.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { HEAD_PATIENCE, type Machine, POLL, type Pressure } from "../../src/domain/queue.ts";
@@ -125,7 +126,7 @@ function arrival(
   now?: () => Reading,
   givenCost: number | null = null,
 ): Promise<Arrival> {
-  const arriving = { identity: identity(given), givenCost, ofWrapper: false, parent: undefined };
+  const arriving = { identity: identity(given), givenCost, ofWrapper: false, parent: markOf({}) };
   return enterQueue({ ...arriving, fresh, readContent }, now);
 }
 
@@ -617,7 +618,7 @@ describe("the factory of the arrival", () => {
         identity: identity(),
         givenCost: null,
         ofWrapper: false,
-        parent: { id: 7 },
+        parent: { run: undefined, id: 7 },
         fresh,
         readContent,
       },
@@ -635,7 +636,7 @@ describe("the factory of the arrival", () => {
     const arrived = await entered(true);
     expect(arrived.content).toEqual(content("read"));
     expect(await arrived.readContent()).toEqual(content("read"));
-    expect(arrived).toMatchObject({ parent: { id: 7 }, fresh: true });
+    expect(arrived).toMatchObject({ parent: { run: undefined, id: 7 }, fresh: true });
   });
 
   test("it reads once and makes no row of the job: the key belongs to the turn", async () => {

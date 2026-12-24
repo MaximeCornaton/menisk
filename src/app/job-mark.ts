@@ -1,39 +1,44 @@
 import { NoAnswer } from "../adapters/no-answer.ts";
-import { identityOf, thisProcess } from "../adapters/processes.ts";
-import { JOB_VARIABLE, type JobMark, markText } from "../domain/job-mark.ts";
-import type { Environment } from "../domain/workers.ts";
+import { livingAmong, thisProcess } from "../adapters/processes.ts";
+import { isAlive } from "../domain/end-of-place.ts";
+import type { JobMark } from "../domain/job-mark.ts";
+import type { JobHolders, ProcessIdentity } from "../domain/processes.ts";
 
 /**
  * Whether what carries this mark is inside a job that runs, and so in its place: the one answer, whether the queue
- * can be asked or not. A job of the queue is among the running ones, which are `running`: none where the queue cannot
- * be asked. A job beside it runs as long as its `menisk run`. A mark of a job that is gone, or of a process that the
- * system does not describe, is no mark.
+ * can be read or not. Its `menisk run` lives; or the row it names is a running job that something still holds, which
+ * `jobOf` reads and which is not asked when the first answer is enough. A dead mark, or processes that the system does
+ * not describe, is no mark.
  */
-export function runsInside(mark: JobMark | undefined, running: readonly { id: number }[]): boolean {
-  if (mark === undefined) return false;
-  if ("id" in mark) return running.some((job) => job.id === mark.id);
+export function runsInside(
+  { run, id }: JobMark,
+  jobOf: (id: number) => JobHolders | undefined,
+): boolean {
+  if (run && told(() => livingAmong([run])(run))) return true;
+  const job = id === undefined ? undefined : jobOf(id);
+  if (!job) return false;
+  return told(() => {
+    const lives = livingAmong([job, job.command]);
+    return isAlive({ wrapper: lives(job), command: lives(job.command) });
+  });
+}
+
+/** This `menisk run` as a mark names it, undefined where the system does not describe it. */
+export function ownRun(): ProcessIdentity | undefined {
   try {
-    return identityOf(mark.run.pid)?.born === mark.run.born;
+    return thisProcess();
   } catch (error) {
     if (!(error instanceof NoAnswer)) throw error;
-    return false;
+    return undefined;
   }
 }
 
-/** The variables of a command inside the job of this mark. */
-export function marked(env: Environment, mark: JobMark): Environment {
-  return { ...env, [JOB_VARIABLE]: markText(mark) };
-}
-
-/**
- * The variables of a command beside the queue, which this process answers for. A system that does not describe this
- * process gives no mark: what the command starts arrives as any job.
- */
-export function markedBeside(env: Environment): Environment {
+/** A system that does not answer tells of no living process. */
+function told(ask: () => boolean): boolean {
   try {
-    return marked(env, { run: thisProcess() });
+    return ask();
   } catch (error) {
     if (!(error instanceof NoAnswer)) throw error;
-    return env;
+    return false;
   }
 }

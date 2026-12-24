@@ -12,19 +12,19 @@ import {
 /**
  * How an act waits for the queue. `blocking`: one try that waits the whole of what is left of its budget, in one
  * synchronous wait. `yielding`: tries of `TRY_WAIT` milliseconds one after the other, with a pause between them (the
- * executor `whileBusy` makes them), for a write that must be done and may take a minute. `at-once`: one try that waits
- * for nothing, for a flow that whoever runs it makes again on its own.
+ * executor `whileBusy` makes them), for a write that must be done and may take a minute.
  */
-export type Executor = "blocking" | "yielding" | "at-once";
+export type Executor = "blocking" | "yielding";
 
 /** How an act ended, for its record: it took a lock, or a refused one spent what was left of its budget. */
 export type Outcome = "served" | "gave-up";
 
-/** `wait`: milliseconds the act may spend taking locks, in all, from its first try to its last. */
-type Row = { recorded: Recorded } & (
-  | { executor: Exclude<Executor, "at-once">; wait: number }
-  | { executor: "at-once"; wait: 0 }
-);
+interface Row {
+  executor: Executor;
+  /** Milliseconds the act may spend taking locks, in all, from its first try to its last. */
+  wait: number;
+  recorded: Recorded;
+}
 
 /**
  * The longest one try of a yielding act waits: what a writer waited for each statement before the acts, the most a
@@ -32,8 +32,8 @@ type Row = { recorded: Recorded } & (
  */
 export const TRY_WAIT = 10_000;
 
-/** How long one look of the live screen waits for a writer: it is asked again a second later. */
-const LIVE_LOOK = 500;
+/** How long one try of a flow that is soon asked again waits for a writer, so that its process is not held up. */
+const ASKED_AGAIN = 500;
 
 /**
  * The one table of waits: every act of the program, the executor that runs it and how long it may wait for the queue.
@@ -45,8 +45,8 @@ const LIVE_LOOK = 500;
 export const ACT_WAITS = {
   /** One poll of a job that waits for its turn, asked again at its own pace. */
   runPoll: { executor: "blocking", wait: 10_000, recorded: true },
-  /** A command beside the queue asking to be taken in: it asks again at the next poll. */
-  takeIn: { executor: "at-once", wait: 0, recorded: true },
+  /** A job that waited with a row takes it out as it goes beside the queue: asked again at each poll. */
+  leave: { executor: "blocking", wait: ASKED_AGAIN, recorded: true },
   /** What holds the place of a started command, and where its processes are kept: the command must not start without. */
   start: { executor: "yielding", wait: 60_000, recorded: true },
   /** The same for a command that a terminal reaches, already launched. */
@@ -58,7 +58,7 @@ export const ACT_WAITS = {
   /** `menisk status`: the upgrade of the queue, the update check, the sweep. */
   status: { executor: "blocking", wait: 10_000, recorded: true },
   /** One look of `menisk status --live`. */
-  live: { executor: "blocking", wait: LIVE_LOOK, recorded: true },
+  live: { executor: "blocking", wait: ASKED_AGAIN, recorded: true },
   /** What `menisk tokens` indexes of one transcript. */
   usage: { executor: "blocking", wait: 10_000, recorded: true },
   /** What `menisk tokens` reports. */
@@ -174,9 +174,9 @@ class Act {
     return Math.max(0, this.budget - this.#waited);
   }
 
-  /** The one attempt of an act that does not yield, which waits for all that is left. */
+  /** The one attempt of a blocking act, which waits for all that is left. */
   attempt(): Attempt {
-    if (this.executor === "yielding") throw new Error(`${this.name} yields: it runs in whileBusy`);
+    if (this.executor !== "blocking") throw new Error(`${this.name} yields: it runs in whileBusy`);
     return this.#attemptOf(this.remaining());
   }
 

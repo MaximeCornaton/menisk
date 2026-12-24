@@ -1,11 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Reading } from "../../src/domain/awake.ts";
-import {
-  memoryWatch,
-  peakOnly,
-  RUNAWAY_SHARE,
-  SUSTAINED_FOR,
-} from "../../src/domain/memory-watch.ts";
+import { memoryWatch, RUNAWAY_SHARE, SUSTAINED_FOR } from "../../src/domain/memory-watch.ts";
 import type { Pressure } from "../../src/domain/queue.ts";
 import { readingAt } from "../support.ts";
 
@@ -220,7 +215,7 @@ describe("the peak and the strain", () => {
 });
 
 test("where the machine does not tell the memory at which it kills, the watch keeps the peak and judges nothing", () => {
-  const watch = peakOnly();
+  const watch = memoryWatch({ ceiling: () => undefined, pressure: () => "warning" });
   const never = () => {
     throw new Error("nothing is read where nothing is judged");
   };
@@ -237,5 +232,4 @@ test("a watch is guarded when its ceiling is read, and not when the ceiling is u
   expect(memoryWatch({ ceiling: () => CEILING, pressure }).guarded).toBe(true);
   expect(memoryWatch({ ceiling: () => undefined, pressure }).guarded).toBe(false);
   expect(memoryWatch({ ceiling: failing, pressure }).guarded).toBe(false);
-  expect(peakOnly().guarded).toBe(false);
 });
