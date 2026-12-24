@@ -100,7 +100,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "Deux voies",
-              text: "Les petits et les gros travaux ne s’attendent pas. La voie d’un travail découle de la mémoire dont il a besoin, jamais d’une déclaration. Une voie démarre ses premiers travaux, autant qu’il en tient ensemble, et s’arrête au premier qui ne tient pas : un gros travail n’est donc jamais doublé pour toujours.",
+              text: "Les petits et les gros travaux ne s’attendent pas. La voie d’un travail découle de la mémoire dont il a besoin, jamais d’une déclaration. Une voie démarre, dans son ordre, les travaux qui tiennent ensemble. Celui qui ne tient pas est doublé par ceux qui tiennent pendant dix minutes, puis la voie l’attend : un gros travail qui reste dans la file n’est donc pas doublé pour toujours. Un travail prioritaire n’est jamais doublé. Les dix minutes appartiennent à sa ligne de commande : un travail annulé puis remis dans la file en moins de dix minutes garde ce qui est déjà passé. Un travail annulé plus souvent que sa voie ne met à se vider peut encore ne jamais démarrer, tout comme celui dont la ligne de commande change à chaque fois.",
             },
             {
               hue: "green",
@@ -164,7 +164,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Tant qu’on ne sait pas",
-                  text: "Tant que 3 exécutions n’ont pas réussi, elles peuvent relever ce que dit la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Un travail arrêté sur demande n’est pas compté.",
+                  text: "Tant que 3 exécutions n’ont pas réussi, elles peuvent relever ce que dit la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Un travail est pesé une fois, quand il entre dans la file : ce que donne `--cost`, sinon ce que disent ses exécutions et sa règle. Un travail arrêté sur demande n’est pas compté.",
                 },
                 {
                   term: "Les commandes du même genre",
@@ -609,7 +609,11 @@ export const architecture: Doc = {
           items: [
             {
               term: "Un ancien et un nouveau programme",
-              text: "Un ancien et un nouveau programme qui partagent la file peuvent différer sur la voie d’un travail tant que les deux tournent, chacun la calculant avec ses propres règles et limites.",
+              text: "Les programmes qui partagent la file lisent la voie d’un travail sur le poids inscrit sur sa ligne. Une ligne écrite par un programme plus ancien sans `--cost` n’en a pas, et chacun la pèse selon sa propre règle : deux versions peuvent donc différer sur sa voie tant que les deux tournent.",
+            },
+            {
+              term: "Trois places contre cinq",
+              text: "Un travail de la 0.7.0 encore en attente compte trois places pour les gros travaux là où un programme plus récent en compte cinq : un flux continu de travaux plus récents peut donc démarrer avant lui aussi longtemps qu’il dure.",
             },
             {
               term: "Travaux en arrière-plan",

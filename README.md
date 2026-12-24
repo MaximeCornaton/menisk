@@ -44,7 +44,7 @@ How a command goes through Menisk, step by step: [under the hood](https://maxime
 ## The commands
 
     menisk run -- pnpm type-check   # waits for its turn; input, output and exit code pass through
-    menisk status                   # what runs, what waits, in the order it will be served
+    menisk status                   # what runs, what waits, in the order of the queue
     menisk explain -- pnpm test     # its class and the memory it needs; runs nothing
     menisk tokens                   # where the tokens of Claude Code went (also: menisk history)
 

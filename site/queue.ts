@@ -15,7 +15,17 @@ export function jobOf(
   session = id,
 ): Job {
   const lane = laneOf(cost, capacity);
-  return { id, command, cost, lane, session, priority: false, queuedAt: id, servedAt: null };
+  return {
+    id,
+    command,
+    cost,
+    lane,
+    session,
+    priority: false,
+    queuedAt: id,
+    servedAt: null,
+    refusedFor: null,
+  };
 }
 
 export const memoryOf = (jobs: readonly Job[]) => jobs.reduce((sum, { cost }) => sum + cost, 0);
