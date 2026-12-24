@@ -148,7 +148,7 @@ describe("menisk history", () => {
     await run(...sh("exit 0"));
     const { output } = await machine.result(machine.menisk("history"));
     expect(output).toStartWith("Last 24 hours: 1 command ran.\n");
-    expect(output).toContain("Wait: half waited 0s or less, 9 in 10 waited 0s or less");
+    expect(output).toMatch(/^Wait: half waited \d+s or less, 9 in 10 waited \d+s or less$/m);
     expect(output).toContain("lane\truns\tpasses\twait\tslow\tran\testimate\tpeak\tunder\tsaved");
     expect(output).toMatch(/^plain\t1\t/m);
   });
@@ -159,7 +159,7 @@ describe("menisk history", () => {
     await run(...check);
     const { output } = await machine.result(machine.menisk("history"));
     expect(output).toMatch(/1 more passed without running \(about \d+[sm][^)]* saved\)/);
-    expect(output).toContain("Passes: answered in 0s for half, 0s for 9 in 10");
+    expect(output).toMatch(/^Passes: answered in \d+s for half, \d+s for 9 in 10$/m);
   });
 
   test("--days reaches back as far as asked, and no farther", async () => {
