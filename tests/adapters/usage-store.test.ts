@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Busy } from "../../src/adapters/no-answer.ts";
+import { Busy, NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 import { UsageStore } from "../../src/adapters/usage-store.ts";
 import { blocking } from "../../src/app/while-busy.ts";
 import { ACT_WAITS, type ActTable } from "../../src/domain/acts.ts";
@@ -48,4 +48,20 @@ test("a usage act excludes the act of another process: it is told busy, in the w
     await holder.release();
   }
   expect(inUsageAct(store, () => store.nextRead("a.jsonl"))).toBe(0);
+});
+
+test("an index that was deleted under its command is told gone, in the words of the index", () => {
+  inUsageAct(store, () => store.nextRead("a.jsonl"));
+  rmSync(file);
+  expect(() => inUsageAct(store, () => store.nextRead("a.jsonl"))).toThrow(
+    new NoAnswer("the index of token usage was deleted"),
+  );
+  expect(inUsageAct(store, () => store.nextRead("a.jsonl"))).toBe(0);
+});
+
+test("an index that cannot be used is told as the index, never as the queue", () => {
+  writeFileSync(file, "this is not a database, and is long enough to be read as a header");
+  expect(() => inUsageAct(store, () => store.nextRead("a.jsonl"))).toThrow(
+    new Unsupported("the index of token usage cannot be used (SQLITE_NOTADB)"),
+  );
 });

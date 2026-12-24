@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import type { SessionFacts } from "../adapters/agents/agent.ts";
 import { openSessions } from "../adapters/agents/index.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import { BUSY_NOW, openReading, type QueueReading, QueueStore } from "../adapters/queue-store.ts";
+import { openReading, type QueueReading, QueueStore } from "../adapters/queue-store.ts";
 import { suspendThisProcess } from "../adapters/suspend.ts";
 import {
   type JobStatus,
@@ -119,7 +119,7 @@ async function live(
   extra: readonly Block[],
   acts: Acts<RecordedName>,
 ): Promise<RunEnding> {
-  const reader = openReading(meniskFile("queue.db"), processConnections, BUSY_NOW);
+  const reader = openReading(meniskFile("queue.db"), processConnections, "none");
   try {
     // The first reading is made before the screen opens, so that it never shows nothing and its failure is plain.
     let data = await lookAt(reader, acts);

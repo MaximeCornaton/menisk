@@ -1,6 +1,7 @@
 import { accessSync, constants, statSync } from "node:fs";
 import { dirname } from "node:path";
-import { NoAnswer } from "./no-answer.ts";
+import { isFileSystemError } from "./file-system-error.ts";
+import { NoAnswer, Unsupported } from "./no-answer.ts";
 
 /**
  * The one home of the rule for an open of a file that may not be there. A folder that cannot be written is one
@@ -17,17 +18,24 @@ export function opening<T>(
   lookFor: typeof fileIdOf,
   /** One open of the file, told the id of the file that lay there before it, so that it can tell one that moved under it. */
   open: (seen: string) => T | undefined,
+  /** What the database is called, for the sentences said here. */
+  noun: string,
 ): T | undefined {
   try {
     accessSync(dirname(path), constants.W_OK);
   } catch (error) {
+    // No folder is no queue: the command that makes the queue makes the folder.
     if (codeOf(error) === "ENOENT") return undefined;
-    throw error;
+    throw unusable(noun, error);
   }
   const first = lookFor(path);
   if (first === undefined) return undefined;
   const attempt = (seen: string) => {
-    accessSync(path, constants.W_OK);
+    try {
+      accessSync(path, constants.W_OK);
+    } catch (error) {
+      throw unusable(noun, error);
+    }
     return open(seen);
   };
   try {
@@ -39,7 +47,7 @@ export function opening<T>(
       return attempt(replacedBy);
     } catch (again) {
       if (afterFailure(again, path, replacedBy, lookFor) === undefined) return undefined;
-      throw new NoAnswer("the queue keeps changing", { cause: again });
+      throw new NoAnswer(`${noun} keeps changing`, { cause: again });
     }
   }
 }
@@ -72,11 +80,6 @@ type Absence = { is: "no queue" } | { is: "same file" } | { is: "replaced"; by: 
 export function absence(before: string, after: string | undefined): Absence {
   if (after === undefined) return { is: "no queue" };
   return after === before ? { is: "same file" } : { is: "replaced", by: after };
-}
-
-/** The file of an open database is gone: said, so that whoever asked asks again once there is a queue to read. */
-export function lostQueue(cause?: unknown): NoAnswer {
-  return new NoAnswer("the queue was deleted", { cause });
 }
 
 /** Another process kept the database for longer than this one waits. */
@@ -117,7 +120,9 @@ export function isDeleted(error: unknown): boolean {
 
 /** The code of an error of SQLite or of the system, empty for any other. */
 export function codeOf(error: unknown): string {
-  return error instanceof Error && "code" in error && typeof error.code === "string"
-    ? error.code
-    : "";
+  return isFileSystemError(error) ? error.code : "";
 }
+
+/** The one sentence of a database or a folder that cannot be used, with the code of what was met. */
+export const unusable = (noun: string, cause: unknown): Unsupported =>
+  new Unsupported(`${noun} cannot be used (${codeOf(cause)})`, { cause });

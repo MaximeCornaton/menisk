@@ -80,7 +80,7 @@ test("a start by an older menisk ends the refusal of a turn, which it does not k
 
 test("a queue no writer of this version has opened is read, and has no refusal", () => {
   new OldMenisk(path).close();
-  const reader = openReading(path, simulatedProcess(), "busy");
+  const reader = openReading(path, simulatedProcess(), "none");
   expect(inReadAct(reader, () => reader.turn("large", 100))).toEqual({
     servedAt: null,
     refusedSince: null,
@@ -225,7 +225,7 @@ test("a reader reads a missing awake column as unknown, in every list, whatever 
   );
   db.run("insert into history_session values (1, 100)");
   db.close();
-  const reader = openReading(path, simulatedProcess(), "busy");
+  const reader = openReading(path, simulatedProcess(), "none");
   inReadAct(reader, () => {
     expect(reader.jobs().map((one) => [one.task, one.queuedAwake, one.startedAwake])).toEqual([
       ["running", null, null],
@@ -250,7 +250,7 @@ test("a reader with the awake clock reads the calendar of a row that a machine w
     ),
   );
   fresh.close();
-  const reader = openReading(path, simulatedProcess(), "busy");
+  const reader = openReading(path, simulatedProcess(), "none");
   expect(inReadAct(reader, () => reader.finishedSince(0))).toMatchObject([
     { waited: spanOf(5_000, null), ran: spanOf(100_000, null) },
   ]);

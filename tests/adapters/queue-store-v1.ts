@@ -4,6 +4,7 @@ import { Database } from "bun:sqlite";
  * The database layer of Menisk before `history` (`HISTORY_V1` is what v0.1.1 made of it), frozen: the schema and the statements of
  * `src/adapters/queue-store.ts` at commit d3fe70e, which the installed binary still runs. Never
  * update it to follow the sources: it is the other process the new one must live beside.
+ * Its schemas are scripts, run on a `Database` of Bun as that program ran them: the door of this one refuses a script.
  */
 export const SCHEMA_V1 = `
   create table if not exists job (

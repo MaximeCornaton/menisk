@@ -9,14 +9,14 @@ import type { ProcessIdentity } from "../domain/processes.ts";
 import { type Lane, type Pressure, type SessionTurn, sessionTurn } from "../domain/queue.ts";
 import { shapeOf } from "../domain/task.ts";
 import {
+  type BusyAdvice,
   type Connection,
   type Connections,
-  FileGone,
   type Handle,
+  runEach,
   type Schema,
+  type Statements,
 } from "./connections.ts";
-import { lostQueue } from "./database.ts";
-import { sayingBusy } from "./no-answer.ts";
 
 /**
  * What a run is the kind of (`shapeOf`), null for a run an older menisk wrote, which does not know the column: they
@@ -71,53 +71,47 @@ function addAwakeColumns(db: Handle): void {
   for (const added of [JOB_AWAKE, STOP_AWAKE, HISTORY_AWAKE]) addAwake(db, added);
 }
 
-const CREATE = `
-  create table if not exists job (
+const CREATE: Statements = [
+  `create table if not exists job (
     id integer primary key autoincrement, pid integer not null, born text not null,
     session integer not null, class text not null, task text not null, line text not null,
     folder text not null, content text, priority integer not null, default_cost real not null,
     given_cost real, timeout real not null, queued_at integer not null, started_at integer, cost real,
     command_pid integer, command_born text
-  ) strict;
-  -- An id names one job for ever, also when the file is deleted while jobs wait and run: those of
-  -- the next database start above, at the time of its creation.
-  insert into sqlite_sequence (name, seq)
+  ) strict`,
+  // An id names one job for ever, also when the file is deleted while jobs wait and run: those of
+  // the next database start above, at the time of its creation.
+  `insert into sqlite_sequence (name, seq)
     select 'job', cast(unixepoch('subsec') * 1000 as integer)
-    where not exists (select 1 from sqlite_sequence where name = 'job');
-  create table if not exists served (
+    where not exists (select 1 from sqlite_sequence where name = 'job')`,
+  `create table if not exists served (
     lane text not null, session integer not null, at integer not null, primary key (lane, session)
-  ) strict;
-  create table if not exists run (
+  ) strict`,
+  // Since when the head of a turn is refused, beside `served`: a table an older menisk does not know, so its
+  // starts end a refusal by what they write in `served`.
+  `create table if not exists refused_head (
+    lane text not null, session integer not null, at integer not null, awake integer,
+    primary key (lane, session)
+  ) strict`,
+  `create table if not exists run (
     id integer primary key autoincrement, task text not null, peak real not null,
     passed integer not null
-  ) strict;
-  create index if not exists run_task on run (task);
-  create table if not exists pass (content text primary key, at integer not null) strict;
-  -- What keeps the processes of a job together, beside the job: an older menisk does not know it and
-  -- never reads or deletes it. No foreign key, so a job that it deletes does not delete this row.
-  create table if not exists job_container (
+  ) strict`,
+  "create index if not exists run_task on run (task)",
+  "create table if not exists pass (content text primary key, at integer not null) strict",
+  // What keeps the processes of a job together, beside the job: an older menisk does not know it and
+  // never reads or deletes it. No foreign key, so a job that it deletes does not delete this row.
+  `create table if not exists job_container (
     job_id integer primary key, kind text not null, value text not null,
     wrapper_pid integer not null, wrapper_born text not null,
     command_pid integer not null, command_born text not null, started_at integer not null
-  ) strict;
-  -- The stop of a job that nobody watches goes in two steps, TERM then KILL, by different sweeps: this says
-  -- which was sent and when, so that one sweeper acts on each step.
-  create table if not exists job_stop (
+  ) strict`,
+  // The stop of a job that nobody watches goes in two steps, TERM then KILL, by different sweeps: this says
+  // which was sent and when, so that one sweeper acts on each step.
+  `create table if not exists job_stop (
     job_id integer primary key, term_at integer not null, kill_at integer
-  ) strict;
-`;
-
-/**
- * Since when the head of a turn is refused, beside `served`: a table an older menisk does not know, so its starts
- * end a refusal by what they write in `served`. A step of its own, one statement to a run, so that its failure
- * is said.
- */
-function addRefusedHead(db: Handle): void {
-  db.run(`create table if not exists refused_head (
-    lane text not null, session integer not null, at integer not null, awake integer,
-    primary key (lane, session)
-  ) strict`);
-}
+  ) strict`,
+];
 
 /**
  * The queue: the one pair that the first act of every queue store's write connection and the empty queue that stands
@@ -125,7 +119,7 @@ function addRefusedHead(db: Handle): void {
  */
 export const QUEUE_SCHEMA: Schema = {
   create: CREATE,
-  steps: [addShape, addAwakeColumns, addRefusedHead],
+  steps: [addShape, addAwakeColumns],
 };
 
 /**
@@ -137,15 +131,15 @@ export const QUEUE_SCHEMA: Schema = {
  * not here: history gains them lazily, by each write (`addAwake`), because an older menisk can create the table
  * after the upgrade step ran, with no awake column.
  */
-const HISTORY_ROW = `
-  create table if not exists history (
+const HISTORY_ROW: Statements = [
+  `create table if not exists history (
     id integer primary key autoincrement, at integer not null, task text not null,
     class text not null, lane text not null, outcome text not null,
     waited integer not null, ran integer, peak real, estimate real not null
-  ) strict;
-  create index if not exists history_at on history (at);
-  create index if not exists history_task on history (task);
-`;
+  ) strict`,
+  "create index if not exists history_at on history (at)",
+  "create index if not exists history_task on history (task)",
+];
 
 /** What a column of a table beside `history` holds. */
 type ColumnValue = string | number | null;
@@ -153,7 +147,7 @@ type ColumnValue = string | number | null;
 /** What the creation of the history and its prune need of a table beside it. */
 interface Annexed {
   table: string;
-  create: string;
+  create: Statements;
   /** The statement that forgets the rows whose history row is gone. */
   prune: string;
 }
@@ -176,12 +170,15 @@ function annex<Row extends Record<string, ColumnValue>>(
   const names = Object.keys(columns);
   const definitions = Object.entries(columns).map(([name, type]) => `${name} ${type}`);
   const lookup = indexed
-    ? `create index if not exists ${table}_${indexed} on ${table} (${indexed}, id);`
-    : "";
+    ? [`create index if not exists ${table}_${indexed} on ${table} (${indexed}, id)`]
+    : [];
   const insert = `insert into ${table} (id, ${names.join(", ")}) values ($id, ${names.map((name) => `$${name}`).join(", ")})`;
   return {
     table,
-    create: `create table if not exists ${table} (id integer primary key, ${definitions.join(", ")}) strict; ${lookup}`,
+    create: [
+      `create table if not exists ${table} (id integer primary key, ${definitions.join(", ")}) strict`,
+      ...lookup,
+    ],
     prune: `delete from ${table} where id < (select min(id) from history)`,
     write: (db, id, row) => void db.query(insert).run({ id, ...row }),
   };
@@ -206,17 +203,17 @@ const START = annex<{ pressure: Pressure }>("history_start", { pressure: "text n
 /** Every table beside `history`: the one list that creates them, and that `remember` prunes. */
 export const ANNEX_TABLES: readonly Annexed[] = [SESSION, STRAIN, START];
 
-const HISTORY = HISTORY_ROW + ANNEX_TABLES.map(({ create }) => create).join("\n");
+const HISTORY: Statements = [...HISTORY_ROW, ...ANNEX_TABLES.flatMap(({ create }) => create)];
 
 /**
  * When the latest version was last asked for, and what was answered: one row, in a table of its own that
  * an older menisk does not know. Created by the first write, in the same transaction.
  */
-const UPDATE_CHECK = `
-  create table if not exists update_check (
+const UPDATE_CHECK: Statements = [
+  `create table if not exists update_check (
     id integer primary key check (id = 1), asked_at integer not null, latest text
-  ) strict;
-`;
+  ) strict`,
+];
 
 /** The last time the latest version was asked for; `latest` is the last answer, null when there was none. */
 export interface UpdateCheck {
@@ -343,22 +340,8 @@ interface TimedRow extends Omit<Finished, "waited" | "ran"> {
 
 type StepRow = Omit<FinishedStep, "ran"> & { ran: number | null; ranAwake: number | null };
 
-/** What is said when a writer holds the queue for longer than an act waits for it: by a store, and by a reading of the runs. */
-export const BUSY_NOW = "the queue is busy";
-export const BUSY_LATER = "the queue is busy, try again in a moment";
-
-/**
- * Says what an act on the queue met, once and in one place: a refused lock as `sayingBusy` words it, a file that is
- * gone as `lostQueue`. What the connection could not use (`Unsupported`), and any other error, stay as they are.
- */
-function toldOf<T>(act: () => T, busy: string): T {
-  try {
-    return sayingBusy(act, busy);
-  } catch (error) {
-    if (error instanceof FileGone) throw lostQueue(error);
-    throw error;
-  }
-}
+/** What the queue is called in what is said of it. */
+const NOUN = "the queue";
 
 /** What reads the state of the queue: the jobs that live now, and what past ones taught. Inside an act only. */
 export interface QueueReads {
@@ -387,11 +370,9 @@ export interface QueueReading extends QueueReads {
 /** The reads that every connection to the queue has, whatever it does besides: the one home of each read. */
 abstract class Reads implements QueueReads {
   protected readonly connection: Connection;
-  readonly #busy: string;
 
-  constructor(connection: Connection, busy: string) {
+  constructor(connection: Connection) {
     this.connection = connection;
-    this.#busy = busy;
   }
 
   /** What the act in progress reads and writes with. */
@@ -401,12 +382,7 @@ abstract class Reads implements QueueReads {
 
   /** One act on the connection: the one body of `readAct` and `writeAct`, which differ by the mode of the connection. */
   protected actOn<T>(attempt: Attempt, work: () => T): T {
-    return this.said(() => this.connection.act(attempt, work));
-  }
-
-  /** What an act on this connection meets, said as `toldOf` says it. */
-  protected said<T>(act: () => T): T {
-    return toldOf(act, this.#busy);
+    return this.connection.said(() => this.connection.act(attempt, work));
   }
 
   /** Lets the file go, for good: a store is closed once, when its command ends. */
@@ -566,10 +542,19 @@ abstract class Reads implements QueueReads {
 }
 
 /** A reading of the queue: Factory of the one kind of connection that never writes. */
-export function openReading(path: string, connections: Connections, busy: string): QueueReading {
+export function openReading(
+  path: string,
+  connections: Connections,
+  busy: BusyAdvice,
+): QueueReading {
   return new QueueReader(
-    connections.open(path, { mode: "read", schema: QUEUE_SCHEMA, create: false }),
-    busy,
+    connections.open(path, {
+      noun: NOUN,
+      mode: "read",
+      busy,
+      schema: QUEUE_SCHEMA,
+      create: false,
+    }),
   );
 }
 
@@ -588,7 +573,15 @@ export class QueueStore extends Reads {
    * sweep) is lost with the process, and the queue is still made by the first `menisk run` only.
    */
   constructor(path: string, connections: Connections, { create = true } = {}) {
-    super(connections.open(path, { mode: "write", schema: QUEUE_SCHEMA, create }), BUSY_NOW);
+    super(
+      connections.open(path, {
+        noun: NOUN,
+        mode: "write",
+        busy: "none",
+        schema: QUEUE_SCHEMA,
+        create,
+      }),
+    );
   }
 
   /** One act: exclusive, the one process at a time, so that what is read inside stays true until its end. */
@@ -598,7 +591,7 @@ export class QueueStore extends Reads {
 
   /** Whether a queue lies where the store looked: the store is opened to say so, with no lock beyond the open, and none is made. */
   hasQueue(): boolean {
-    return this.said(() => this.connection.hasFile());
+    return this.connection.said(() => this.connection.hasFile());
   }
 
   /** Opens the queue now: one that is there is brought to the current schema, none is made. */
@@ -725,7 +718,7 @@ export class QueueStore extends Reads {
    * or ends a job never depends on it. A `kept` job gets the time its command usually takes, on each clock.
    */
   remember(job: Remembered, now: number): void {
-    this.db.run(HISTORY);
+    runEach(this.db, HISTORY);
     addAwake(this.db, HISTORY_AWAKE);
     const { session, strain, pressureAtStart, waited, ran: lived, ...finished } = job;
     const ran = job.outcome === "kept" ? this.#usualRun(job.task) : lived;
@@ -765,7 +758,7 @@ export class QueueStore extends Reads {
 
   /** Inside a transaction. A question without an answer keeps the last answer. */
   saveUpdateCheck(askedAt: number, latest: string | null): void {
-    this.db.run(UPDATE_CHECK);
+    runEach(this.db, UPDATE_CHECK);
     this.db
       .query(
         `insert into update_check (id, asked_at, latest) values (1, $askedAt, $latest)

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FIELDS, parseRules, RulesFileError, readRules } from "../../src/adapters/rules-file.ts";
@@ -107,6 +107,33 @@ describe("parseRules", () => {
 describe("readRules", () => {
   test("no file, no rule", () => {
     expect(readRules("/nowhere/rules.json")).toEqual({ rules: [], caller: "menisk run --" });
+  });
+
+  const NOTHING_THERE: Record<string, (folder: string) => string> = {
+    "a folder that loops": (folder) => {
+      symlinkSync(join(folder, "loop"), join(folder, "loop"));
+      return join(folder, "loop", "rules.json");
+    },
+    "a folder that is a file": (folder) => {
+      writeFileSync(join(folder, "file"), "");
+      return join(folder, "file", "rules.json");
+    },
+  };
+  test.each(Object.entries(NOTHING_THERE))("in %s, no rule", (_, lay) => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    expect(readRules(lay(folder))).toEqual({ rules: [], caller: "menisk run --" });
+    rmSync(folder, { recursive: true });
+  });
+
+  test.each([
+    ["a link that goes round", "rules.json", "ELOOP"],
+    ["a link that leads nowhere", "nowhere", "ENOENT"],
+  ])("%s is a file that cannot be read", (_, target, code) => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const path = join(folder, "rules.json");
+    symlinkSync(join(folder, target), path);
+    expect(() => readRules(path)).toThrow(new RulesFileError(`${path} cannot be read (${code})`));
+    rmSync(folder, { recursive: true });
   });
 
   test("an error names the file", () => {
