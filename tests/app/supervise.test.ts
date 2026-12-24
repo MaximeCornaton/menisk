@@ -9,8 +9,11 @@ import { MINUTE } from "../../src/domain/rule.ts";
 import { bun } from "../children.ts";
 import { onWindows } from "../platform.ts";
 import { jsonAt, testClock } from "../support.ts";
+import { within } from "../until.ts";
 
 const SRC = join(import.meta.dir, "..", "..", "src");
+/** Milliseconds Windows may take to end what a wrapper that has ended held: far under the life of the command. */
+const ENDS_WITH_IT = 10_000;
 
 test.each([
   ["too long", 0.001, false],
@@ -40,9 +43,13 @@ test.each([
   // On macOS and Linux the command outlives a wrapper that could not stop it. On Windows it ends with the
   // wrapper: the runtime puts what it starts in a job object that kills on close, and that holds for the
   // direct child only. What the command starts in turn is not reached (stage 2 of the Windows plan: job objects).
-  const lives = startTimes([pid]).has(pid);
-  expect(lives).toBe(!onWindows);
-  if (lives) process.kill(pid, "SIGKILL");
+  // Windows ends it a moment after the wrapper has ended.
+  const lives = () => startTimes([pid]).has(pid);
+  if (onWindows) expect(await within(() => !lives(), ENDS_WITH_IT)).toBe(true);
+  else {
+    expect(lives()).toBe(true);
+    process.kill(pid, "SIGKILL");
+  }
 });
 
 test("the stop is asked once, with the way to say what it could not do", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { getPriority, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loweringSelf } from "../../src/adapters/windows/below-screen.ts";
 import { BELOW_SCREEN } from "../../src/domain/system.ts";
@@ -52,13 +52,7 @@ const LOWEST_PRIORITY = 19;
 describe("a command started below the screen", () => {
   // `nice` adds the level to the one of the caller; Windows lowers the caller to the level. It is started by a
   // process of its own, which is the one Windows lowers: the runner of the tests never is.
-  const expected = onWindows
-    ? BELOW_SCREEN
-    : Math.min(LOWEST_PRIORITY, getPriority() + BELOW_SCREEN);
-
   test("both the command and what it starts run that far below the screen", async () => {
-    // Otherwise a command started with no priority at all would reach it, and the test would prove nothing.
-    expect(expected).toBeGreaterThan(getPriority());
     const folder = mkdtempSync(join(tmpdir(), "menisk-priority-"));
     try {
       const starter = Bun.spawn(
@@ -67,6 +61,10 @@ describe("a command started below the screen", () => {
       );
       expect(await starter.exited).toBe(0);
       const said = (name: string) => Number(readFileSync(join(folder, name), "utf8"));
+      const from = said("starter");
+      const expected = onWindows ? BELOW_SCREEN : Math.min(LOWEST_PRIORITY, from + BELOW_SCREEN);
+      // Otherwise a command started with no priority at all would reach it, and the test would prove nothing.
+      expect(expected).toBeGreaterThan(from);
       expect([said("command"), said("below")].map((priority) => priority >= expected)).toEqual([
         true,
         true,

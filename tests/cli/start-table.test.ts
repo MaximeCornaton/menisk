@@ -20,11 +20,11 @@ interface Start {
 
 /** The status `nice` gives of a program that is there and may not be run: it passes through, as any command's. */
 const NICE_NOT_EXECUTABLE = 126;
-/** What `nice` says of a program it finds and may not run, as macOS and Linux spell it. */
+/** What `nice` says of a program it finds and may not run: BSD, GNU and uutils each spell it their own way. */
 const REFUSED_BY_NICE: Start = {
   code: NICE_NOT_EXECUTABLE,
   output: "",
-  errors: /^nice: .*marker.*Permission denied\n$/,
+  errors: /^\S*nice: .*marker.*Permission denied.*\n$/,
 };
 /** What `menisk run` says of a program that Windows does not start. */
 const REFUSED_BY_WINDOWS: Start = {
