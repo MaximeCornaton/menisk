@@ -495,8 +495,8 @@ its own: `heavyCommands` asks the queue's rules and history.
 
 ### What a pass is worth
 
-The same check on the same content runs once: a second caller waits for the first, and a pass is kept for one
-day. `--fresh` runs it anyway, and a check that fails takes its pass back. Three conditions, all allow lists:
+The same check on the same content of a worktree runs once: a second caller waits for the first, and a pass is kept
+for one day. `--fresh` runs it anyway, and a check that fails takes its pass back. Three conditions, all allow lists:
 
 - Its rule says it is a check (`cached`). No general rule does, because the key below cannot prove that a check
   reads nothing else: a stranger's repository never gets a pass it cannot trust. The person's own rules
@@ -505,7 +505,7 @@ day. `--fresh` runs it anyway, and a check that fails takes its pass back. Three
 - The command is direct (`isDirect` in `src/domain/command-line.ts`): a known checker or script runner, with or
   without `env`, no shell anywhere, no option that moves it (`-C`, `--cwd`, `--dir`, `--prefix`), no path
   outside of where it runs, no argument that holds a whole command. Anything else runs each time.
-- The files can be told (`contentOf` in `src/adapters/git.ts`): the commit, then every changed or untracked
+- The files can be told (`contentOf` in `src/adapters/git.ts`): the worktree, the commit, then every changed or untracked
   file with its mode and its text. They cannot when a submodule differs from its commit, when another
   repository lies untracked inside this one, when a changed file cannot be read, or when more than 200 files
   changed. The command then runs, and nothing is kept.
@@ -525,8 +525,12 @@ arrival and at its end only: files edited and put back between the two (a stash,
 The arrival is made by one factory, `enterQueue` in `src/app/wait-for-turn.ts`: it reads the files, then takes the
 instant of entry, so what a job waited is its time in the queue and never its first read.
 
-The key does not hold what git ignores (installed dependencies, `.env`), nor the variables of the caller: this is
-why a pass lives one day only.
+The key does not hold what git ignores (installed dependencies, generated files, `.env`) or is told not to look at
+(`assume-unchanged`, `skip-worktree`, a clean filter), nor the other branches and tags (a check that compares with its
+base branch), the variables of the caller, the versions of the tools, the time, or anything outside of the repository.
+This is why a pass lives one day only, why it stays in its worktree (two of them at one commit may have other packages
+installed; a worktree is known by its path, so one removed and made again at the same path keeps the passes of the old
+one), and why the line that answers with a pass says what was not compared (`NOT_COMPARED` in `src/domain/pass.ts`).
 
 ### A job container
 

@@ -22,6 +22,7 @@ import type { RunEnding } from "../domain/exits.ts";
 import { measured, outcomeOf, teaches } from "../domain/history.ts";
 import { marked, markOf } from "../domain/job-mark.ts";
 import { memoryWatch } from "../domain/memory-watch.ts";
+import { NOT_COMPARED } from "../domain/pass.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import type { ShownLine, Task } from "../domain/task.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
@@ -94,7 +95,9 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   const { turn, shown } = taken;
   if (turn.outcome === "stopped") return "stopped";
   if (turn.outcome === "passed") {
-    say(`already passed on this content (${turn.content.name}), not run again (--fresh runs it)`);
+    say(
+      `already passed on this content (${turn.content.name}), not run again; ${NOT_COMPARED} (--fresh runs it)`,
+    );
     return "passed";
   }
   if (turn.outcome === "beside") say(`${turn.reason}, so the command runs beside the queue`);

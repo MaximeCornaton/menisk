@@ -459,7 +459,7 @@ export const architecture: Doc = {
       id: "pass",
       title: "Ce que vaut une réussite.",
       short: "Réussites",
-      lead: "La même vérification sur le même contenu ne tourne qu’une fois : une réussite est gardée un jour.",
+      lead: "La même vérification sur le même contenu d’un worktree ne tourne qu’une fois : une réussite est gardée un jour.",
       blocks: [
         {
           kind: "text",
@@ -481,14 +481,14 @@ export const architecture: Doc = {
             {
               hue: "green",
               title: "Les fichiers sont connus",
-              text: "`contentOf` dans `src/adapters/git.ts` : le commit, puis chaque fichier modifié ou non suivi avec son mode et son texte. On ne peut pas le dire, par exemple, quand plus de 200 fichiers ont changé : la commande tourne alors, et rien n’est gardé.",
+              text: "`contentOf` dans `src/adapters/git.ts` : le worktree, le commit, puis chaque fichier modifié ou non suivi avec son mode et son texte. On ne peut pas le dire, par exemple, quand plus de 200 fichiers ont changé : la commande tourne alors, et rien n’est gardé.",
             },
           ],
         },
         {
           kind: "callout",
           tone: "note",
-          text: "La clé ne contient pas ce que git ignore (dépendances installées, `.env`), ni les variables de l’appelant : c’est pourquoi une réussite ne vit qu’un jour.",
+          text: "La clé ne contient pas ce que git ignore (dépendances installées, fichiers générés, `.env`), ni les variables de l’appelant, les versions d’outils ou les fichiers hors du dépôt. C’est pourquoi une réussite ne vit qu’un jour, reste dans son worktree (reconnu à son chemin), et est donnée avec une ligne qui dit ce qui n’a pas été comparé.",
         },
         {
           kind: "callout",
