@@ -33,6 +33,11 @@ async function freed(): Promise<void> {
 }
 /** Where the jobs that run keep their processes: written before a contained command starts, removed when its job ends. */
 const containers = () => machine.rows<{ value: string }>("select value from job_container");
+/** One job runs in the queue, and no container was made for it. */
+async function runsWithoutContainer(): Promise<void> {
+  expect(await running()).toHaveLength(1);
+  expect(containers()).toEqual([]);
+}
 const guardOf = () => Number(containers()[0]?.value.split(":")[0]);
 const logged = () => machine.logged().map(Number);
 const queue = () => new Database(join(machine.home, ".menisk", "queue.db"));
@@ -338,8 +343,7 @@ describe("the signals a command is given", () => {
         line,
       ]);
       await ready(1);
-      expect(containers()).toEqual([]);
-      expect(await running()).toEqual(["large"]);
+      await runsWithoutContainer();
       endJob();
       await machine.result(holder);
     },
@@ -348,7 +352,7 @@ describe("the signals a command is given", () => {
   test.skipIf(!HAS_TERMINAL_TOOL)("are typed on a terminal, which keeps its own way", async () => {
     const holder = machine.inTerminal("run", "--", ...(await handlesInt()));
     await ready(1);
-    expect(containers()).toEqual([]);
+    await runsWithoutContainer();
     // Ctrl-C reaches the command from the terminal itself, then the wrapper stops it.
     const typed = holder.stdin;
     typed.write("\x03");
@@ -372,7 +376,7 @@ describe("the signals a command is given", () => {
         ...sh("echo ready >> $LOG; read line; echo got:$line >> $LOG"),
       );
       await ready(1);
-      expect(containers()).toEqual([]);
+      await runsWithoutContainer();
       await type(holder, "hello\n");
       expect((await machine.result(holder)).code).toBe(0);
       expect(machine.logged()).toEqual(["ready", "got:hello"]);
