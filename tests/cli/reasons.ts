@@ -1,6 +1,6 @@
 import { b } from "../../src/cli/terminal/blocks.ts";
-import { stationWords } from "../../src/cli/wait-reason-text.ts";
-import type { Big, WaitReason } from "../../src/domain/queue.ts";
+import { waitWords } from "../../src/cli/wait-reason-text.ts";
+import { type Big, HEAD_PATIENCE, type WaitReason } from "../../src/domain/queue.ts";
 import { piped } from "../terminal.ts";
 
 /** What tells one reason apart from another: its `why`, and for `alone` which job is the big one. */
@@ -23,9 +23,11 @@ export function shapeOf(clause: string): string {
   return clause.replace(/\d+(\.\d+)?/g, "N");
 }
 
-/** The shapes of what a head says, for every reason there is, from the words themselves. */
+/** The shapes of what the wait line says of a head, passed or not, for every reason there is, from the words. */
 export function everyClauseShape(): string[] {
-  return everyReason().map((reason) =>
-    shapeOf(piped([b.note(stationWords({ kind: "refused", reason }))])),
+  return everyReason().flatMap((reason) =>
+    [{}, { passable: HEAD_PATIENCE }].map((passing) =>
+      shapeOf(piped([b.note(waitWords({ kind: "refused", reason, ...passing }))])),
+    ),
   );
 }

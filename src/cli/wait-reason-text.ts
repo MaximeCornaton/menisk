@@ -75,10 +75,15 @@ export function stationWords(station: Station): Inline {
  * That jobs behind may start before a refused one, said once to the agent that waits: true for its whole wait,
  * whenever it reads it. Nothing for a job that is not passed.
  */
-export function passingRule(station: Station): Inline {
+function passingRule(station: Station): Inline {
   return station.kind === "refused" && station.passable !== undefined
     ? [", smaller jobs may pass it for up to ", v.duration(HEAD_PATIENCE)]
     : [];
+}
+
+/** What the wait line says of where a job stands: its station, and whether it may be passed. */
+export function waitWords(station: Station): Inline {
+  return [...stationWords(station), ...passingRule(station)];
 }
 
 /** How long they still may, on a line of its own under a head, for a screen that shows the present. */

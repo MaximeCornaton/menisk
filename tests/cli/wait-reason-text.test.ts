@@ -4,9 +4,9 @@ import { b } from "../../src/cli/terminal/blocks.ts";
 import { waitLine } from "../../src/cli/wait-line.ts";
 import {
   bannerOf,
-  passingRule,
   passingStep,
   stationWords,
+  waitWords,
 } from "../../src/cli/wait-reason-text.ts";
 import type { WaitReason } from "../../src/domain/queue.ts";
 import { at } from "../support.ts";
@@ -67,7 +67,7 @@ describe("the words of a refusal", () => {
     );
     expect(passingStep(head)).toMatchObject([{ facts: ["for ", { t: "duration", ms: 90_000 }] }]);
     const closed = { kind: "refused", reason: PRESSURE } as const;
-    expect(passingRule(closed)).toEqual([]);
+    expect(waitWords(closed)).toEqual(stationWords(closed));
     expect(passingStep(closed)).toEqual([]);
   });
 
