@@ -75,6 +75,8 @@ const jobs = jobsOf(values.scenario);
 const outcomes: Outcome[] = [];
 for (const contender of shuffled(contenders, seeded(seed))) {
   if (asked && !asked.includes(contender.name)) continue;
+  // Said before it starts: a machine that dies names what it was running.
+  console.log(`running: ${contender.name}`);
   const start = await contender.open(jobs);
   await Bun.sleep(SETTLE);
   const measured = await replay(jobs, start);

@@ -24,6 +24,9 @@ jobs:
         with:
           bun-version: 1.3.14
       - run: sh bench/setup.sh "$RUNNER_TEMP/bench"
+      # systemd-oomd kills the whole group of the runner when its jobs fill the memory: without it the kernel takes
+      # the jobs, one by one, and the run can be measured.
+      - run: systemctl is-active systemd-oomd || true; sudo systemctl stop systemd-oomd.socket systemd-oomd || true
       - run: >
           bun bench/run.ts --scenario ${{ matrix.scenario }} --seed ${{ matrix.seed }}
           --job "$RUNNER_TEMP/bench/job" --menisk "$RUNNER_TEMP/bench/menisk"
