@@ -1,7 +1,8 @@
 # Menisk
 
-Fills one machine and one Claude subscription to the limit, never over it. Read `docs/architecture.md`
-before changing anything: it holds the layers, the decisions and their reasons.
+Queues the heavy commands of coding agents by the memory each is expected to need, so that one machine does as much as it
+can without filling up. Read `docs/architecture.md` before changing anything: it holds the layers, the decisions and their
+reasons. How a change is made, from its design to its release, is the skill `menisk-build` (`.claude/skills/`).
 
 ## Before adding anything
 
