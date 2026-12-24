@@ -43,10 +43,9 @@ async function runAndRead(command: readonly string[] = COMMAND) {
   let live: { task: string; line: string; class: string }[] = [];
   for (let tries = 0; live.length === 0 && tries < 200; tries++) {
     await Bun.sleep(50);
-    if (existsSync(queue()))
-      live = machine.rows<{ task: string; line: string; class: string }>(
-        "select task, line, class from job",
-      );
+    live = machine.rows<{ task: string; line: string; class: string }>(
+      "select task, line, class from job",
+    );
   }
   // The check waits at its gate, long enough for its memory to be measured.
   const status = await machine.result(machine.meniskIn(machine.repository, "status"));

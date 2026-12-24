@@ -1,5 +1,13 @@
 import { Database } from "bun:sqlite";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
@@ -413,12 +421,16 @@ export class TestMachine {
     return identity;
   }
 
-  /** Reads the queue as it is now, for what the program does not say. */
+  /** Reads the queue as it is now, for what the program does not say: no row while the queue is not made. */
   rows<T>(sql: string): T[] {
-    const db = new Database(join(this.home, ".menisk", "queue.db"), { readonly: true });
+    const path = join(this.home, ".menisk", "queue.db");
+    if (!existsSync(path)) return [];
+    const db = new Database(path, { readonly: true });
     try {
       // A program writes at the same time: reading waits for it, as a program of Menisk does.
       db.run("pragma busy_timeout = 5000");
+      // The file lies a moment before its schema, which is made in one act: no table is no queue yet.
+      if (db.query("select 1 from sqlite_master").get() === null) return [];
       return db.query<T, []>(sql).all();
     } finally {
       db.close();

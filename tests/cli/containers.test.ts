@@ -32,7 +32,13 @@ async function freed(): Promise<void> {
   for (let tries = 0; tries < 200 && (await running()).length > 0; tries++) await Bun.sleep(50);
   expect(await running()).toEqual([]);
 }
+/** Where the jobs that run keep their processes: written before a contained command starts, removed when its job ends. */
 const containers = () => machine.rows<{ value: string }>("select value from job_container");
+/** One job runs in the queue, and no container was made for it. */
+async function runsWithoutContainer(): Promise<void> {
+  expect(await running()).toHaveLength(1);
+  expect(containers()).toEqual([]);
+}
 const guardOf = () => Number(containers()[0]?.value.split(":")[0]);
 const logged = () => machine.logged().map(Number);
 const queue = () => new Database(join(machine.home, ".menisk", "queue.db"));
@@ -364,8 +370,7 @@ describe("the signals a command is given", () => {
         line,
       ]);
       await ready(1);
-      expect(containers()).toEqual([]);
-      expect(await running()).toEqual(["large"]);
+      await runsWithoutContainer();
       endJob();
       await machine.result(holder);
     },
@@ -374,6 +379,7 @@ describe("the signals a command is given", () => {
   test.skipIf(!HAS_TERMINAL_TOOL)("are typed on a terminal, which keeps its own way", async () => {
     const holder = machine.inTerminal("run", "--", ...(await handlesInt()));
     await ready(1);
+    await runsWithoutContainer();
     // Ctrl-C reaches the command from the terminal itself, then the wrapper stops it.
     const typed = holder.stdin;
     typed.write("\x03");
@@ -381,7 +387,6 @@ describe("the signals a command is given", () => {
     await machine.result(holder);
     // The INT came from the terminal to the group of the command: a command moved to its own group would not log it.
     expect(machine.logged()).toEqual(["ready", "int"]);
-    expect(containers()).toEqual([]);
   });
 
   const type = async (holder: ReturnType<typeof machine.inTerminal>, text: string) => {
@@ -393,12 +398,15 @@ describe("the signals a command is given", () => {
   test.skipIf(!HAS_TERMINAL_TOOL)(
     "what is typed reaches the command, as before containers",
     async () => {
-      const holder = machine.inTerminal("run", ...sh("read line; echo got:$line >> $LOG"));
-      await Bun.sleep(1_000);
+      const holder = machine.inTerminal(
+        "run",
+        ...sh("echo ready >> $LOG; read line; echo got:$line >> $LOG"),
+      );
+      await ready(1);
+      await runsWithoutContainer();
       await type(holder, "hello\n");
       expect((await machine.result(holder)).code).toBe(0);
-      expect(machine.logged()).toEqual(["got:hello"]);
-      expect(containers()).toEqual([]);
+      expect(machine.logged()).toEqual(["ready", "got:hello"]);
     },
   );
 
