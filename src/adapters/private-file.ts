@@ -10,8 +10,6 @@ export const PRIVATE_MODE = 0o600;
 export const PRIVATE_FOLDER_MODE = 0o700;
 /** What a mode gives to the group and to the others. */
 const OTHERS_ACCESS = 0o077;
-/** The bits of a mode that say who may do what, apart from those that say what the file is. */
-const PERMISSIONS = 0o7777;
 
 /**
  * Makes the folder that holds a private file of Menisk, and the ones above it that are missing: the person's alone.
@@ -29,7 +27,7 @@ export function makePrivateFolderOf(path: string): void {
 function closeToOthers(folder: string): void {
   const stat = lstatSync(folder);
   if (stat.isDirectory() && stat.mode & OTHERS_ACCESS) {
-    chmodSync(folder, stat.mode & PERMISSIONS & ~OTHERS_ACCESS);
+    chmodSync(folder, stat.mode & ~OTHERS_ACCESS);
   }
 }
 
