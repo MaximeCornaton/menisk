@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
@@ -29,6 +29,7 @@ import {
   awakeOf,
   boundedStop,
   CountingStore,
+  endRuns,
   identity,
   inAct,
   newJob as job,
@@ -88,6 +89,8 @@ class LostOnce extends QueueStore {
     return super.writeAct(attempt, work);
   }
 }
+
+afterEach(endRuns);
 
 const content = (key: string): Content => ({ key, name: `files ${key}` });
 
@@ -179,14 +182,55 @@ test("a job that waits keeps its row through a queue lost for one poll", async (
   expect((await turn).outcome).toBe("stopped");
 });
 
-test("a job that goes beside the queue says the row it waited with", async () => {
-  const { store, holder, rows, turn, arrived } = await waitingBehind("taken");
-  const [mine] = rows().filter((id) => id !== holder);
+test("a job that goes beside the queue after waiting in it says the run whose row has to go", async () => {
+  const { store, turn, arrived } = await waitingBehind("taken");
   store.lose();
-  expect(await turn).toMatchObject({
-    outcome: "beside",
-    row: { id: mine, run: { pid: arrived.job.pid, born: arrived.job.born } },
+  const { pid, born } = arrived.job;
+  expect(await turn).toMatchObject({ outcome: "beside", queuedAs: { pid, born } });
+});
+
+test("a queue file moved aside, a new one, then the first one back: the job goes on in its row there, and starts", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+  const path = join(folder, "queue.db");
+  const aside = `${path}.aside`;
+  /** A queue made at `path`, where a job fills its lane. */
+  const filled = () => {
+    const other = new QueueStore(path, simulatedProcess());
+    const holder = inAct(other, () => {
+      const id = other.add(job({ defaultCost: 1000 }));
+      other.start(id, 1000, clock.now());
+      return id;
+    });
+    return { other, holder };
+  };
+  const first = filled();
+  const store = new QueueStore(path, simulatedProcess());
+  const places: string[] = [];
+  const turn = waitForTurn(await arrival({ defaultCost: 1000 }), {
+    store,
+    stopped: boundedStop().stopped,
+    // A place is said again each time the queue answers after it did not.
+    say: (text) => void (text.startsWith("{") && places.push(text)),
+    describe: words,
+    placeBeside: NO_PLACE_BESIDE,
+    acts,
   });
+  await until(() => places.length === 1);
+  // macOS ends a connection whose file is moved, so the first file is read again by a new one.
+  first.other.close();
+  renameSync(path, aside);
+  const second = filled();
+  await until(() => places.length === 2);
+  second.other.close();
+  renameSync(aside, path);
+  await until(() => places.length === 3);
+  const back = new QueueStore(path, simulatedProcess());
+  expect(inAct(back, () => back.waiting())).toHaveLength(1);
+  inAct(back, () => back.remove(first.holder));
+  expect(await turn).toMatchObject({ outcome: "started" });
+  expect(inAct(back, () => back.waiting())).toEqual([]);
+  for (const one of [store, back]) one.close();
+  rmSync(folder, { recursive: true });
 });
 
 test("a job whose variables name only the row of a job that runs goes inside it", async () => {
@@ -232,7 +276,7 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
 
   const store = new QueueStore(path, simulatedProcess());
   const said: string[] = [];
-  const turn = waitForTurn(await arrival(large), {
+  const turn = waitForTurn(await arrival({ defaultCost: 1000 }), {
     store,
     stopped: new Promise(() => {}),
     say: (text) => said.push(text),

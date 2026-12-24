@@ -6,7 +6,7 @@ import { NO_PAST, type Past, REMEMBERED_RUNS, type Run } from "../domain/estimat
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
-import type { ProcessIdentity } from "../domain/processes.ts";
+import { type ProcessIdentity, rowOf } from "../domain/processes.ts";
 import type { Lane, Pressure } from "../domain/queue.ts";
 import type { HeldRefusal, RefusalKey } from "../domain/refusal.ts";
 import { plainOf, type ShownLine, shapeOf, type Task } from "../domain/task.ts";
@@ -371,12 +371,6 @@ interface RefusalRow extends RefusalKey {
 /** What the queue is called in what is said of it. */
 const NOUN = "the queue";
 
-/** The row a `menisk run` entered the queue with, and its own identity. */
-export interface OwnRow {
-  id: number;
-  run: ProcessIdentity;
-}
-
 /** What reads the state of the queue: the jobs that live now, and what past ones taught. Inside an act only. */
 export interface QueueReads {
   waiting(): StoredJob[];
@@ -705,12 +699,13 @@ export class QueueStore extends QueueReader {
       .run(command.pid, command.born, id);
   }
 
-  /** A run takes its own row out. By its identity too: a queue file restored from a copy gives its ids again. */
-  leave({ id, run }: OwnRow): void {
-    const mine = this.db
-      .query("select 1 from job where id = ? and pid = ? and born = ?")
-      .get(id, run.pid, run.born);
-    if (mine) this.remove(id);
+  /** A run takes its own row out (`rowOf`). */
+  leave(run: ProcessIdentity): void {
+    const rows = this.db
+      .query<ProcessIdentity & { id: number }, []>("select id, pid, born from job")
+      .all();
+    const own = rowOf(rows, run);
+    if (own) this.remove(own.id);
   }
 
   remove(id: number): void {

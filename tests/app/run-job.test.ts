@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { exitOf, remembered, settleRun } from "../../src/app/run-job.ts";
 import type { Supervised } from "../../src/app/supervise.ts";
@@ -6,16 +6,21 @@ import { whileBusy } from "../../src/app/while-busy.ts";
 import type { End } from "../../src/domain/end.ts";
 import { Exit, PassedThrough } from "../../src/domain/exits.ts";
 import {
+  endRuns,
   inAct,
   NO_STRAIN,
+  newJob,
   ORIGIN,
   readingAt,
   shownAs,
   simulatedProcess,
   spanOf,
+  storedJobs,
   taskNamed,
   testActs,
 } from "../support.ts";
+
+afterEach(endRuns);
 
 /** Each clock has its own values: a row that takes one clock's number for another's cannot pass. */
 const job = {
@@ -145,13 +150,28 @@ describe("what a finished run leaves in the queue", () => {
     const store = new QueueStore(":memory:", simulatedProcess());
     await testActs().run("end", (act) =>
       whileBusy(act, (attempt) =>
-        settleRun(store, attempt, { row: undefined, task: TASK, result, pass: undefined }),
+        settleRun(store, attempt, { run: undefined, task: TASK, result, pass: undefined }),
       ),
     );
     const runs = inAct(store, () => store.past(TASK.text).own);
     store.close();
     return runs;
   };
+
+  test("the place given back is the row of its run, and no other's", async () => {
+    const store = new QueueStore(":memory:", simulatedProcess());
+    const mine = newJob();
+    const [other] = inAct(store, () => [
+      store.add({ ...mine, born: "another run" }),
+      store.add(mine),
+    ]);
+    const settled = { run: mine, task: TASK, result: EVERY_RESULT.exited, pass: undefined };
+    await testActs().run("end", (act) =>
+      whileBusy(act, (attempt) => settleRun(store, attempt, settled)),
+    );
+    expect(inAct(store, () => storedJobs(store).map((row) => row.id))).toEqual([other]);
+    store.close();
+  });
 
   test("a run that ended by itself or at its limit teaches its peak", async () => {
     expect(await learned(EVERY_RESULT.exited)).toEqual([{ peak: 1.5, passed: false }]);

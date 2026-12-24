@@ -1,5 +1,5 @@
 import { NoAnswer, Unusable } from "../adapters/no-answer.ts";
-import type { OwnRow } from "../adapters/queue-store.ts";
+import type { ProcessIdentity } from "../domain/processes.ts";
 import { nextPoll } from "./next-poll.ts";
 import type { Waiting } from "./wait-for-turn.ts";
 import { blocking } from "./while-busy.ts";
@@ -11,14 +11,14 @@ import { blocking } from "./while-busy.ts";
  */
 export async function leaveQueue(
   { store, acts, say }: Pick<Waiting, "store" | "acts" | "say">,
-  row: OwnRow,
+  run: ProcessIdentity,
   over: Promise<unknown>,
 ): Promise<void> {
   const ended = Promise.allSettled([over]);
   do {
     try {
       acts.run("leave", (act) =>
-        blocking(act, (attempt) => store.writeAct(attempt, () => store.leave(row))),
+        blocking(act, (attempt) => store.writeAct(attempt, () => store.leave(run))),
       );
       return;
     } catch (error) {

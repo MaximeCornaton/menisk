@@ -445,9 +445,10 @@ put right takes its jobs back. A bare `Unsupported` is a machine that can never 
   only the run can be asked about. The hook only looks for `MENISK_JOB`.
 - A command beside the queue has no row, and the queue is told nothing about it. A job that waited with a row
   takes it out (`src/app/leave-queue.ts`, the act `leave`), at each poll until the queue answers or its command
-  ends: left there, a waiting row holds back the jobs behind it. It is removed by its id and the pid and start of
-  its run (`leave`), and a poll takes it for its own by the same, so that a queue file restored from a copy, which
-  gives ids again, cannot make a job remove or wait on another's row. A job that is stopped needs no such act,
+  ends: left there, a waiting row holds back the jobs behind it. A `menisk run` has at most one row in a queue, told
+  by its pid and start and never by an id (`rowOf`, in `src/domain/processes.ts`, which `leave` and the `take` of a
+  poll read): a queue file moved aside and put back holds the row the run entered with, while the run had another id
+  in the meantime, and a file restored from a copy gives ids again. A job that is stopped needs no such act,
   since its process ends and the sweep frees the row.
 - Every run is launched by one code (`follow` and `begin` in `src/app/run-job.ts`): beside the queue, a
   command gets the worker limits, the memory watch and a container like any other.

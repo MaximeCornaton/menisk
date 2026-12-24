@@ -53,7 +53,7 @@ const result = {
   strain: NO_STRAIN,
 } as const;
 const ending: EndedRun = {
-  row: undefined,
+  run: undefined,
   task: TASK,
   result,
   content: undefined,

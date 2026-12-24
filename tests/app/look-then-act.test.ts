@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
+import type { NewJob } from "../../src/adapters/queue-store.ts";
 import { poll } from "../../src/app/poll.ts";
 import { settledView } from "../../src/app/queue-status.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
@@ -12,6 +13,7 @@ import { MINUTE } from "../../src/domain/rule.ts";
 import {
   arrivalOf,
   CountingStore,
+  endRuns,
   GONE_RUN,
   HEAVY,
   inAct,
@@ -46,6 +48,7 @@ beforeEach(() => {
   store = new CountingStore(path, simulatedProcess());
 });
 afterEach(async () => {
+  endRuns();
   for (const one of [store, ...others]) one.close();
   others = [];
   for (const command of commands) {
@@ -115,15 +118,19 @@ async function leftBehind(): Promise<Holder> {
 const expire = ({ id, startedAgo }: Holder) =>
   inAct(store, () => store.start(id, HEAVY, readingAgo(startedAgo)));
 
-const waiting = () => inAct(store, () => store.add(newJob({ defaultCost: HEAVY })));
+/** A job that waits: the `menisk run` it is of. */
+function waiting(): NewJob {
+  const job = newJob({ defaultCost: HEAVY });
+  inAct(store, () => store.add(job));
+  return job;
+}
 
-/** One poll of the waiting job `id`. */
-async function pollOf(id: number) {
-  const arrival = await arrivalOf();
+/** One poll of the `menisk run` of a waiting job. */
+async function pollOf(run: ProcessIdentity) {
+  const arrival = await arrivalOf({ run });
   const asking = {
     store,
     arrival,
-    id,
     key: null,
     read: () => MACHINE,
     describe: () => "",
@@ -141,11 +148,11 @@ test.each([
   ["a command left behind that is stopped", leftBehind],
 ])("the place of %s is given by the same poll", async (_, leave) => {
   const holder = await leave();
-  const id = waiting();
+  const job = waiting();
   // It already knows why it waits: this poll has nothing to write, so only the stop makes the next one act.
-  expect(await pollOf(id)).toMatchObject({ outcome: "queued" });
+  expect(await pollOf(job)).toMatchObject({ outcome: "queued" });
   expire(holder);
-  expect(await pollOf(id)).toMatchObject({ outcome: "started" });
+  expect(await pollOf(job)).toMatchObject({ outcome: "started" });
 });
 
 test.each([
@@ -182,8 +189,8 @@ test("status frees the places its act finds ended, and shows none of them", asyn
 
 test("a step another sweeper claimed between the look and the claim still makes the poll act", async () => {
   const holder = await abandoned();
-  const id = waiting();
-  expect(await pollOf(id)).toMatchObject({ outcome: "queued" });
+  const job = waiting();
+  expect(await pollOf(job)).toMatchObject({ outcome: "queued" });
   expire(holder);
   const other = new CountingStore(path, simulatedProcess());
   others.push(other);
@@ -192,7 +199,7 @@ test("a step another sweeper claimed between the look and the claim still makes 
     store.beforeWrite = undefined;
     inAct(other, () => other.claimStop(holder.id, clock.now(), PATIENCE.grace));
   };
-  expect(await pollOf(id)).toMatchObject({ outcome: "started" });
+  expect(await pollOf(job)).toMatchObject({ outcome: "started" });
 });
 
 test("a step that is not yet due makes nobody act", async () => {

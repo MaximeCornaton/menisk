@@ -1,10 +1,11 @@
 import { clock } from "../adapters/clock.ts";
 import { readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import type { OwnRow, QueueStore, Remembered } from "../adapters/queue-store.ts";
+import type { QueueStore, Remembered } from "../adapters/queue-store.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { Place } from "../domain/decide.ts";
 import type { PlaceBeside } from "../domain/place-beside.ts";
+import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Machine } from "../domain/queue.ts";
 import type { Arrival } from "./arrival.ts";
 import { type Beside, type Inside, orBeside, type Stopped } from "./beside.ts";
@@ -33,12 +34,12 @@ export interface Waiting {
 /**
  * A turn that runs says which files it is about: the ones the job arrived with, or the ones it read again before a
  * pass answered. It proves and keeps its pass for those. Undefined when they cannot be told. A job that goes beside
- * the queue says the row it waited with, if it had one, which it has to take out.
+ * the queue after it waited in it says the run whose row it has to take out.
  */
 export type Turn =
   | ((Started | Inside) & { content: Content | undefined })
   | { outcome: "passed"; content: Content }
-  | (Beside & { row: OwnRow | undefined })
+  | (Beside & { queuedAs: ProcessIdentity | undefined })
   | Stopped;
 
 /**
@@ -61,7 +62,8 @@ export async function waitForTurn(
 ): Promise<Turn> {
   const { store, acts, stopped, say, describe } = waiting;
   const pauses = pausesUntil(stopped);
-  let id: number | undefined;
+  /** Whether the queue was told to keep a row for this job. */
+  let hasRow = false;
   let said: Step["outcome"] | undefined;
   // The files this job is about: the one home of its key, for its row, its pass and its turn.
   let content = arrival.content;
@@ -71,7 +73,7 @@ export async function waitForTurn(
       () =>
         orUnanswered(async () => {
           const key = content?.key ?? null;
-          const asking = { store, arrival, id, key, read, describe };
+          const asking = { store, arrival, key, read, describe };
           const arrived = await acts.run("runPoll", (act) => poll(act, asking));
           return arrived.outcome === "passed" ? confirm(arrived.kept) : arrived;
         }),
@@ -85,8 +87,7 @@ export async function waitForTurn(
         },
       },
     );
-    if (asked.outcome === "beside")
-      return { ...asked, row: id === undefined ? undefined : { id, run: arrival.job } };
+    if (asked.outcome === "beside") return { ...asked, queuedAs: hasRow ? arrival.job : undefined };
     if (asked.outcome === "inside") return { ...asked, content };
     if (asked.outcome === "stopped") return asked;
     const step = asked.answer;
@@ -98,7 +99,7 @@ export async function waitForTurn(
       continue;
     }
 
-    if (step.outcome === "queued") id = step.id;
+    if (step.outcome === "queued") hasRow = true;
     if (step.outcome !== said) say(step.reason);
     said = step.outcome;
     // Its place in the queue needs no care: it leaves with this process.

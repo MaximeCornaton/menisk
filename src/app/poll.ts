@@ -11,7 +11,7 @@ import {
 } from "../domain/decide.ts";
 import type { Capacity } from "../domain/machine.ts";
 import { present } from "../domain/present.ts";
-import { sameProcess } from "../domain/processes.ts";
+import { rowOf } from "../domain/processes.ts";
 import { laneOf, type Machine, type Pressure } from "../domain/queue.ts";
 import type { Arrival } from "./arrival.ts";
 import type { Inside } from "./beside.ts";
@@ -25,8 +25,6 @@ import { weigh } from "./queue-state.ts";
 export interface Asking {
   store: QueueStore;
   arrival: Arrival;
-  /** Its row, undefined until it has one. */
-  id: number | undefined;
   /** The key of the files it is about. */
   key: string | null;
   read: () => Machine;
@@ -53,7 +51,7 @@ export type Polled =
   | Started
   | Inside
   | { outcome: "passed"; kept: Remembered }
-  | { outcome: "queued"; id: number; reason: string }
+  | { outcome: "queued"; reason: string }
   | { outcome: "follows"; reason: string };
 
 /** What a poll reads with its look: who asks, and what a kept pass weighs. */
@@ -67,9 +65,8 @@ type Polling = Judged<Taken, Verdict>;
 /** One poll: the job looks, and acts when there is something to change (`lookThenAct`). */
 export function poll(act: Act, asking: Asking): Promise<Polled> {
   const { store, read } = asking;
-  let { id } = asking;
   return lookThenAct(act, store, read, {
-    take: (look) => take(asking, id, look),
+    take: (look) => take(asking, look),
     judge,
     changes: ({ changes }) => !changesNothing(changes),
     // A job that enters takes its row and asks again, in the same transaction.
@@ -81,7 +78,7 @@ export function poll(act: Act, asking: Asking): Promise<Polled> {
       };
       let one = settle();
       if (one.verdict.changes.enters) {
-        id = enter(asking);
+        enter(asking);
         one = settle();
       }
       return told(asking, one);
@@ -91,15 +88,13 @@ export function poll(act: Act, asking: Asking): Promise<Polled> {
 }
 
 /**
- * Reads what the decision needs. A job whose row does not wait arrives: its row may have been deleted, alone or with
- * the whole database.
+ * Reads what the decision needs. A job with no waiting row of its own arrives: it never had one, or it was deleted,
+ * alone or with the whole database.
  */
-function take(asking: Asking, id: number | undefined, look: QueueLook): Taken {
+function take(asking: Asking, look: QueueLook): Taken {
   const { store, arrival, key } = asking;
-  // Its row by its identity too: a queue file restored from a copy gives its ids again.
-  const own = look.state.waiting.find((job) => job.id === id);
-  if (id !== undefined && own && sameProcess(own, arrival.job))
-    return { asker: { kind: "waiting", id }, keptWeight: undefined };
+  const own = rowOf(look.state.waiting, arrival.job);
+  if (own) return { asker: { kind: "waiting", id: own.id }, keptWeight: undefined };
   const content = arrival.fresh ? null : key;
   const passed = content !== null && store.hasPassed(content, look.now.wall);
   const parent = { id: arrival.parent.id, runs: runLives(arrival.parent) };
@@ -131,9 +126,9 @@ function weightAtEntry({ store, arrival: { job, givenCost, ofWrapper } }: Asking
 }
 
 /** Gives the arriving job its row. */
-function enter(asking: Asking): number {
+function enter(asking: Asking): void {
   const { store, arrival, key } = asking;
-  return store.add({ ...arrival.job, content: key, weight: weightAtEntry(asking) });
+  store.add({ ...arrival.job, content: key, weight: weightAtEntry(asking) });
 }
 
 function told(asking: Asking, { look, taken, verdict, machine }: Polling): Polled {
@@ -149,7 +144,7 @@ function told(asking: Asking, { look, taken, verdict, machine }: Polling): Polle
     case "passed":
       return { outcome: "passed", kept: keptPass(asking, look, taken, capacity) };
     case "queued":
-      return { outcome: "queued", id: told.id, reason: asking.describe(told.place) };
+      return { outcome: "queued", reason: asking.describe(told.place) };
     case "follows": {
       const reason = `the same check is already in the queue for this content (pid ${told.pid}), waiting for its result`;
       return { outcome: "follows", reason };

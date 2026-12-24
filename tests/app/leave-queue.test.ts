@@ -24,11 +24,10 @@ class Failing extends QueueStore {
 
 function leaving() {
   const store = new Failing();
-  const id = inAct(store, () => store.add(leftJob(0, clock.now())));
+  inAct(store, () => store.add(leftJob(0, clock.now())));
   const said: string[] = [];
   const say = (text: string) => void said.push(text);
-  const row = { id, run: GONE_RUN };
-  return { store, row, said, queue: { store, acts: testActs(), say } };
+  return { store, said, queue: { store, acts: testActs(), say } };
 }
 
 /** Longer than any removal that is asked a few times. */
@@ -39,24 +38,24 @@ const running = () => Bun.sleep(OVER_BOUND);
 const rows = (store: QueueStore) => inAct(store, () => storedJobs(store));
 
 test("the row is removed once the queue answers", async () => {
-  const { store, row, said, queue } = leaving();
+  const { store, said, queue } = leaving();
   store.errors = [new Unusable("lost"), new NoAnswer("busy")];
-  await leaveQueue(queue, row, running());
+  await leaveQueue(queue, GONE_RUN, running());
   expect(rows(store)).toEqual([]);
   expect(said).toEqual([]);
 });
 
 test("it is asked no longer once the command has ended", async () => {
-  const { store, row, queue } = leaving();
+  const { store, queue } = leaving();
   store.endless = new Unusable("lost");
-  await leaveQueue(queue, row, Promise.reject(new Error("the command failed")));
+  await leaveQueue(queue, GONE_RUN, Promise.reject(new Error("the command failed")));
   store.endless = undefined;
   expect(rows(store)).toHaveLength(1);
 });
 
 test("a failure that will not get better is said once, and not asked again", async () => {
-  const { store, row, said, queue } = leaving();
+  const { store, said, queue } = leaving();
   store.errors = [new Error("a bug")];
-  await leaveQueue(queue, row, running());
+  await leaveQueue(queue, GONE_RUN, running());
   expect(said).toEqual(["the queue still holds the row of this command: a bug"]);
 });

@@ -53,10 +53,13 @@ const run = (command: string[], ...options: string[]) =>
 /** A command that runs `script` with `menisk` as its `$0`, for the jobs it starts inside itself. */
 const nesting = (script: string, ...options: string[]) =>
   run(["/bin/sh", "-c", script, MAIN], ...options);
-/** Says `name` started, then starts `echo nested` as a job inside it once `go` is opened; `options` are for both. */
-const nestsOnGo = (name: string, ...options: string[]) =>
+/** A command whose line holds a value to hide, so that naming it needs the key. */
+const secret = (command: string[]) => ["env", "NODE_ENV=fake", ...command];
+const SAYS_NESTED = "/bin/echo nested";
+/** Says `name` started, then starts `inner` as a job inside it once `go` is opened; `options` are for both. */
+const nestsOnGo = (name: string, options: string[] = [], inner = SAYS_NESTED) =>
   nesting(
-    `echo start ${name} >> $LOG; while [ ! -e $LOG.go ]; do sleep 0.05; done; "$0" run ${options.join(" ")} -- /bin/echo nested`,
+    `echo start ${name} >> $LOG; while [ ! -e $LOG.go ]; do sleep 0.05; done; "$0" run ${options.join(" ")} -- ${inner}`,
     ...options,
   );
 
@@ -200,7 +203,7 @@ describe("a queue that is lost", () => {
   test("a job inside the command beside it starts at once, though the queue put right has no room", async () => {
     await makeQueue();
     machine.damageQueue();
-    const outer = nestsOnGo("outer", "--cost", ALL);
+    const outer = nestsOnGo("outer", ["--cost", ALL]);
     await started("outer");
     repair();
     const holder = run(gated("holder"), "--cost", ALL);
@@ -259,6 +262,13 @@ describe("a queue that is lost", () => {
     open("beside");
     expect((await machine.result(beside)).code).toBe(0);
     expect(kept()).toEqual(before);
+  });
+
+  test("a job inside a job keeps the marks of its parent", async () => {
+    const says = `echo "$${JOB_VARIABLE} $${RUN_VARIABLE}"`;
+    const { output } = await machine.result(nesting(`${says}; "$0" run -- /bin/sh -c '${says}'`));
+    const [outer, inner] = output.trimEnd().split("\n");
+    expect(inner).toBe(outer);
   });
 
   test("the marks: a started job says its row and its run, a command beside its run and what it inherited", async () => {
@@ -328,7 +338,36 @@ describe.skipIf(process.getuid?.() === 0)("a folder that nothing can be written 
 
   test("with no key: the jobs whose key cannot be made run one at a time", async () => {
     chmodSync(folder, 0o500);
-    await oneAtATime(THREE.map((name) => run(["env", "NODE_ENV=fake", ...span(name)])));
+    await oneAtATime(THREE.map((name) => run(secret(span(name)))));
+  });
+
+  test("with no key: a stop ends the wait to name a command, which never starts", async () => {
+    chmodSync(folder, 0o500);
+    const holder = run(secret(gated("holder")));
+    await started("holder");
+    const waiter = run(secret(span("a")));
+    await listen(waiter).says(WAITS);
+    waiter.kill("SIGTERM");
+    expect(await waiter.exited).toBe(EXIT_CODES.stopped);
+    expect(machine.logged()).not.toContain("start a");
+    open("holder");
+    expect((await machine.result(holder)).code).toBe(0);
+  });
+
+  test("with no key: a job inside a job is named at once, though another command holds the place", async () => {
+    await makeQueue();
+    const parent = nestsOnGo("parent", [], secret([SAYS_NESTED]).join(" "));
+    await started("parent");
+    // The line of the parent holds the value too, so it made the key: without one the job inside cannot be named.
+    rmSync(join(folder, "digest.key"));
+    chmodSync(folder, 0o500);
+    const holder = run(gated("holder"));
+    await started("holder");
+    open("go");
+    expect(await within(() => parent.exitCode !== null, NESTED_BOUND)).toBe(true);
+    expect(await new Response(parent.stdout).text()).toBe("nested\n");
+    open("holder");
+    expect((await machine.result(holder)).code).toBe(0);
   });
 });
 

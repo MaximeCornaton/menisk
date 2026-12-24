@@ -83,15 +83,14 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
 });
 
 describe("jobs", () => {
-  test("a run leaves by the row it entered with: not by an id that a copy of the file gave again", () => {
+  test("a run takes out its own row, told by its pid and its start, and no other's", () => {
     const run = { pid: job().pid, born: job().born };
-    const id = inAct(store, () => store.add(job()));
-    const rows = () => inAct(store, () => storedJobs(store).map((row) => row.id));
-    inAct(store, () => store.leave({ id, run: { ...run, born: "another run" } }));
-    inAct(store, () => store.leave({ id, run: { ...run, pid: run.pid + 1 } }));
-    expect(rows()).toEqual([id]);
-    inAct(store, () => store.leave({ id, run }));
-    expect(rows()).toEqual([]);
+    const others = [{ born: "another run" }, { pid: run.pid + 1 }].map((other) =>
+      inAct(store, () => store.add(job(other))),
+    );
+    inAct(store, () => store.add(job()));
+    inAct(store, () => store.leave(run));
+    expect(inAct(store, () => storedJobs(store).map((row) => row.id))).toEqual(others);
   });
 
   test("a job waits, runs, then leaves", () => {

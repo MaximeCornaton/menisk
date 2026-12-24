@@ -13,7 +13,7 @@ import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
 import { Connections } from "../src/adapters/connections.ts";
-import { thisProcess } from "../src/adapters/processes.ts";
+import { identityOf, thisProcess } from "../src/adapters/processes.ts";
 import type { NewJob, QueueReading, QueueReads } from "../src/adapters/queue-store.ts";
 import { QueueStore } from "../src/adapters/queue-store.ts";
 import type { UsageStore } from "../src/adapters/usage-store.ts";
@@ -37,6 +37,7 @@ import { capacityOf } from "../src/domain/machine.ts";
 import { memoryWatch, type Strain } from "../src/domain/memory-watch.ts";
 import type { PlaceBeside } from "../src/domain/place-beside.ts";
 import { present } from "../src/domain/present.ts";
+import type { ProcessIdentity } from "../src/domain/processes.ts";
 import type { Machine } from "../src/domain/queue.ts";
 
 import { hideLine } from "../src/domain/redaction.ts";
@@ -77,6 +78,24 @@ export const taskNamed = (word: string): Task => taskFor([word], NOWHERE);
 /** The line a store shows of a command, secrets hidden. */
 export const shownAs = (command: readonly string[]): ShownLine =>
   displayOf(hideLine(lineOf(command), FAKE_DIGEST));
+
+/** The processes that stand for the `menisk run` of a row, until `endRuns`. */
+const standIns: { kill(signal: NodeJS.Signals): void }[] = [];
+
+/**
+ * A live `menisk run` of its own for a row, as every row of a queue has: a process that waits on the pipe of this
+ * one, so it never outlives it.
+ */
+export function runOfItsOwn(): ProcessIdentity {
+  const child = Bun.spawn(["cat"], { stdin: "pipe", stdout: "ignore" });
+  standIns.push(child);
+  return present(identityOf(child.pid), "identity of a process just started");
+}
+
+/** Ends the processes `runOfItsOwn` started. */
+export function endRuns(): void {
+  for (const child of standIns.splice(0)) child.kill("SIGKILL");
+}
 
 /** The pid and start of a `menisk run` that is gone: no process has them. */
 export const GONE_RUN = { pid: 2_147_483_000, born: "not any process" };
@@ -209,9 +228,9 @@ export const identity = (given: Partial<Identity> = {}): Identity => ({
   ...given,
 });
 
-/** The row of such a job, queued now: its weight is its default cost unless said. */
+/** The row of such a job, queued now, of a run of its own unless said: its weight is its default cost unless said. */
 export const newJob = (given: Partial<NewJob> = {}): NewJob => ({
-  ...identity(),
+  ...identity(given.pid === undefined ? runOfItsOwn() : {}),
   content: null,
   queuedAt: Date.now(),
   queuedAwake: clock.now().awake,
@@ -472,14 +491,16 @@ export class CountingStore extends QueueStore {
 
 /** What a job that arrives says of itself: the job it was started by, and the files it is about. */
 export interface Coming {
-  /** The row the variables of the job name, and whether its `menisk run` is named too. */
+  /** The `menisk run` that asks, this process unless said. */
+  run?: ProcessIdentity | undefined;
+  /** The row the variables of the job name; no `menisk run` is named. */
   parent?: number | undefined;
   content?: string | null;
 }
 
-export const arrivalOf = ({ parent, content }: Coming = {}): Promise<Arrival> =>
+export const arrivalOf = ({ run, parent, content }: Coming = {}): Promise<Arrival> =>
   enterQueue({
-    identity: identity(),
+    identity: identity(run && { pid: run.pid, born: run.born }),
     givenCost: null,
     ofWrapper: false,
     parent: { run: undefined, id: parent },

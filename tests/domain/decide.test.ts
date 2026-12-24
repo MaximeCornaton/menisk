@@ -129,7 +129,7 @@ describe("a job that waits", () => {
   test("is told its place and writes down the refusal of the head, once", () => {
     const queue = { waiting: [job(2)], running: [started(1)] };
     const first = verdictOf({ asker: waitingFor(2), ...queue });
-    expect(first.told).toMatchObject({ outcome: "queued", id: 2, place: { place: 1, of: 1 } });
+    expect(first.told).toMatchObject({ outcome: "queued", place: { place: 1, of: 1 } });
     expect(first.changes.refusals.kept).toHaveLength(1);
     const again = decide(
       {

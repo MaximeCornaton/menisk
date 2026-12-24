@@ -391,17 +391,19 @@ When the queue, its folder or the key cannot be used (a folder that cannot be wr
 
 The queue is told nothing about a command that started beside it: it stays beside until it ends. It takes its own waiting row out, so that it holds back no job.
 
-Some commands start at once, beside the queue, with no place to wait for: on a system that cannot be read, or where the home folder cannot be locked (no `HOME` folder there, or one that cannot be opened). Two `HOME`s are two queues, and two places beside them.
+Some commands start at once, beside the queue, with no place to wait for: on a system that cannot be read, or where the home folder cannot be locked (no `HOME` folder there, or one that cannot be opened). On Linux a home on NFS is expected to be one of them, as `flock(2)` asks there for a file open for writing, which a folder cannot be; this was not tried. Two `HOME`s are two queues, and two places beside them.
 
 On a disk with no room left, a waiting command keeps waiting until the queue has something to write for it, its turn first of all, and then takes the place beside the queue.
 
 What this does not do:
 
-- Jobs that already run when the queue is lost keep running, so at most they and one more run together.
+- Jobs that already run when the queue is lost keep running. Lost for all, at most they and one more run together. Lost for one session only, as in a sandbox that cannot write it, the others go on using the queue, and the command beside it runs on top of what the queue starts.
 - A queue put right while a command runs beside it does not count that command until it ends, at most its time limit: jobs may start on top of it, `status` does not show it, and the same check does not wait for its result. Its pass, its memory and its history are not kept.
 - A queue deleted and made anew does not count the jobs that were running either.
 - Beside the queue there is no order, no priority and no small lane, so a wait has no bound but the time limits of the commands before it.
-- A command that hides its parent (`env -i`, `env -u`, `sudo`, another process namespace) from a `menisk run` inside it waits, on a lost queue, for its own parent, until the limit of that parent.
+- Commands that need each other (`menisk run -- a | menisk run -- b`) stand still there, one running and the other waiting, until the limit of the first.
+- A `menisk run` that is suspended keeps the place past the limit of its command, until it goes on or ends.
+- A command that hides its parent (`env -i`, `env -u`, `sudo`, another process namespace, a sandbox) from a `menisk run` inside it waits, on a lost queue, for its own parent, until the limit of that parent.
 - With a terminal there is no container: a command that outlives its killed `menisk run` no longer holds the place, so the next one starts. Without a terminal, the next one may start while the guard is still ending it.
 - If a `menisk run` and its guard are both killed, nothing knows of a command beside the queue.
 - An older version of Menisk knows nothing of the place, and one started inside a command of this version does not see that it is inside it.

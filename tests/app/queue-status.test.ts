@@ -11,6 +11,7 @@ import { memoryShares, seenView, settledView } from "../../src/app/queue-status.
 import type { Reading } from "../../src/domain/awake.ts";
 import {
   awakeOf,
+  endRuns,
   inAct,
   leftJob,
   MACHINE,
@@ -18,6 +19,7 @@ import {
   PLACE_FREED_AGO,
   readingAgo,
   readingSlept,
+  runOfItsOwn,
   shownAs,
   simulatedProcess,
   storedJobs,
@@ -29,7 +31,10 @@ let store: QueueStore;
 beforeEach(() => {
   store = new QueueStore(":memory:", simulatedProcess());
 });
-afterEach(() => store.close());
+afterEach(() => {
+  store.close();
+  endRuns();
+});
 
 /** The view the status screen shows, read as the act of the screen reads it. */
 const seen = (reading: QueueReading) => testActs().run("live", (act) => seenView(reading, act));
@@ -39,8 +44,7 @@ const queue = (queued: Reading) => queueIn(store, queued);
 const queueIn = (into: QueueStore, queued: Reading) =>
   inAct(into, () =>
     into.add({
-      pid: process.pid,
-      born: own?.born ?? "",
+      ...runOfItsOwn(),
       session: 1,
       class: "other",
       task: taskNamed("task"),
@@ -237,8 +241,7 @@ test("a status says who holds a lane, and begins no patience", async () => {
   inAct(store, () => store.start(running, 1000, clock.now()));
   inAct(store, () =>
     store.add({
-      pid: process.pid,
-      born: own?.born ?? "",
+      ...runOfItsOwn(),
       session: 2,
       class: "other",
       task: taskNamed("task"),

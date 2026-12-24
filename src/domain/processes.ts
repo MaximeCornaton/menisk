@@ -9,6 +9,15 @@ export interface ProcessIdentity {
 export const sameProcess = (one: ProcessIdentity, other: ProcessIdentity): boolean =>
   one.pid === other.pid && one.born === other.born;
 
+/**
+ * The row of a `menisk run`, which has at most one in a queue. It is told by its process and never by an id: a queue
+ * file moved aside and put back holds the row the run entered with, while the run had another id in the meantime.
+ */
+export const rowOf = <Row extends ProcessIdentity>(
+  rows: readonly Row[],
+  run: ProcessIdentity,
+): Row | undefined => rows.find((row) => sameProcess(row, run));
+
 export interface Process {
   pid: number;
   parent: number;

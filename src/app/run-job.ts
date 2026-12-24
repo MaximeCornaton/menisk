@@ -11,7 +11,7 @@ import {
   startInContainer,
   thisProcess,
 } from "../adapters/processes.ts";
-import type { JobFacts, OwnRow, QueueStore, Remembered } from "../adapters/queue-store.ts";
+import type { JobFacts, QueueStore, Remembered } from "../adapters/queue-store.ts";
 import type { Attempt } from "../domain/acts.ts";
 import { type Reading, spanBetween } from "../domain/awake.ts";
 import type { NormalLine } from "../domain/command-line.ts";
@@ -23,6 +23,7 @@ import { measured, outcomeOf, teaches } from "../domain/history.ts";
 import { marked, markOf } from "../domain/job-mark.ts";
 import { memoryWatch } from "../domain/memory-watch.ts";
 import { NOT_COMPARED } from "../domain/pass.ts";
+import type { ProcessIdentity } from "../domain/processes.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
 import type { ShownLine, Task } from "../domain/task.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
@@ -121,8 +122,8 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
     { limit, stopped, say, watch },
   );
   const leaving =
-    turn.outcome === "beside" && turn.row !== undefined
-      ? leaveQueue(queue, turn.row, followed)
+    turn.outcome === "beside" && turn.queuedAs !== undefined
+      ? leaveQueue(queue, turn.queuedAs, followed)
       : undefined;
   const result = await followed;
   if (result === undefined) return "catchAll";
@@ -131,7 +132,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
   if (taken.outcome === "queued") {
     const { task, readContent, job } = taken;
     await endRun(queue, {
-      row: placed && { id: placed.id, run: placed.job },
+      run: placed?.job,
       task,
       result,
       // What the turn is about: the files it arrived with, or that it read again before a pass answered.
@@ -156,7 +157,7 @@ interface Queued extends Pick<Arrival, "job"> {
 interface Unqueued {
   outcome: "unqueued";
   shown: ShownLine;
-  turn: (Inside & { content: undefined }) | (Beside & { row: OwnRow | undefined }) | Stopped;
+  turn: Inside | (Beside & { queuedAs: ProcessIdentity | undefined }) | Stopped;
 }
 
 /**
@@ -185,8 +186,8 @@ async function takeTurn(
   });
   // Nothing was asked of the queue yet: no row to leave, no files read.
   if (named.outcome === "stopped") return unqueued(named);
-  if (named.outcome === "inside") return unqueued({ ...named, content: undefined });
-  if (named.outcome === "beside") return unqueued({ ...named, row: undefined });
+  if (named.outcome === "inside") return unqueued(named);
+  if (named.outcome === "beside") return unqueued({ ...named, queuedAs: undefined });
   const { task, shown } = named.answer;
   const readContent = contentReader(task, checks);
   const identity: Identity = {
@@ -230,7 +231,7 @@ export interface EndedRun extends Omit<Settled, "pass"> {
  */
 export async function endRun(
   { store, say, acts }: Pick<Queue, "store" | "say" | "acts">,
-  { row, task, result, content, readContent, history }: EndedRun,
+  { run, task, result, content, readContent, history }: EndedRun,
 ): Promise<void> {
   await acts.run("end", async (act) => {
     await record(say, async () => {
@@ -238,7 +239,7 @@ export async function endRun(
       const proven =
         hasPassed(result) && content !== undefined && (await readContent())?.key === content.key;
       const pass = content && { key: content.key, proven };
-      await whileBusy(act, (attempt) => settleRun(store, attempt, { row, task, result, pass }));
+      await whileBusy(act, (attempt) => settleRun(store, attempt, { run, task, result, pass }));
     });
     if (history !== undefined) await rememberIn(act, store, history, say);
   });
@@ -432,8 +433,8 @@ const hasFailed = (result: Supervised) =>
 
 /** What a finished run leaves in the queue. */
 interface Settled {
-  /** The row of the place it held, none for a job that had none. */
-  row: OwnRow | undefined;
+  /** The run whose row gave it its place, none for a job that had none. */
+  run: ProcessIdentity | undefined;
   task: Task;
   result: Supervised;
   /** What a pass of it would prove, undefined when a pass is not kept; `proven` when it passed on the files of its turn (the ones it arrived with, or read again before a pass answered). */
@@ -447,11 +448,11 @@ interface Settled {
 export function settleRun(
   store: QueueStore,
   attempt: Attempt,
-  { row, task, result, pass }: Settled,
+  { run, task, result, pass }: Settled,
 ): void {
   const peak = measured(result.peak);
   store.writeAct(attempt, () => {
-    if (row) store.leave(row);
+    if (run) store.leave(run);
     if (teaches(result) && peak !== null) store.saveRun(task, { peak, passed: hasPassed(result) });
     if (pass?.proven) store.savePass(pass.key, clock.now().wall);
     if (pass && hasFailed(result)) store.forgetPass(pass.key);

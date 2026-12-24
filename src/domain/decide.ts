@@ -93,7 +93,7 @@ export type Told =
   | { outcome: "follows"; pid: number }
   | { outcome: "enters" }
   | { outcome: "started"; start: Start }
-  | { outcome: "queued"; id: number; place: Place };
+  | { outcome: "queued"; place: Place };
 
 export interface Verdict {
   changes: Changes;
@@ -149,7 +149,7 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
   }
   return {
     changes: { ...unchanged, refusals },
-    told: { outcome: "queued", id: mine.id, place: placeOf(mine, waiting, standings) },
+    told: { outcome: "queued", place: placeOf(mine, waiting, standings) },
   };
 }
 
