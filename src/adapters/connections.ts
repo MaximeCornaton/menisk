@@ -1,7 +1,15 @@
 import { mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { type Attempt, LockBusy } from "../domain/acts.ts";
-import { codeOf, fileIdOf, isBusy, isDeleted, opening, unusable } from "./database.ts";
+import {
+  fileIdOf,
+  isBusy,
+  isDeleted,
+  opening,
+  type Primary,
+  primaryOf,
+  unusable,
+} from "./database.ts";
 import { Busy, FileGone, NoAnswer, Unsupported } from "./no-answer.ts";
 import { OpenDatabase } from "./open-database.ts";
 
@@ -69,8 +77,17 @@ export class Nested extends Error {}
 /** A statement is made outside the act that is its only place. */
 export class NoAct extends Error {}
 
-/** Codes of SQLite for a database that cannot be used, for good: another path would be another answer, this one will not change. */
-const UNUSABLE = /^SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH|IOERR|FULL)/;
+/** The kinds of failure of a database that cannot be used, for good: another path would be another answer, this one will not change. */
+const UNUSABLE: ReadonlySet<Primary> = new Set([
+  "PERM",
+  "READONLY",
+  "IOERR",
+  "CORRUPT",
+  "FULL",
+  "CANTOPEN",
+  "AUTH",
+  "NOTADB",
+]);
 
 /** The folder of a database, made if there is none. Whatever refuses it, there is no database to be had there. */
 function makeFolder(folder: string, noun: string): void {
@@ -95,7 +112,7 @@ export type Phase = "acquire" | "other";
  * What an error of the database says, as a fact the program decides on: a lock held for too long
  * is `LockBusy` (met while acquiring it, the one busy that is waited for again), a busy met in any other phase is
  * `StrayBusy`, a file that is gone is `FileGone`, a database or folder that cannot be used is `Unsupported`. The one
- * place that reads a code of SQLite, and the one rule of which busy is retried; what is already told, or is no error
+ * place that decides from a code of SQLite, and the one rule of which busy is retried; what is already told, or is no error
  * of SQLite, is left as it is. What the system refuses is told where the connection asks it: the folder, the access.
  */
 export function failureOf(error: unknown, phase: Phase, noun: string): unknown {
@@ -106,7 +123,8 @@ export function failureOf(error: unknown, phase: Phase, noun: string): unknown {
       : new StrayBusy(`${noun} said busy where no lock was taken`, { cause: error });
   }
   if (isDeleted(error)) return new FileGone("the file is gone", { cause: error });
-  return UNUSABLE.test(codeOf(error)) ? unusable(noun, error) : error;
+  const primary = primaryOf(error);
+  return primary !== undefined && UNUSABLE.has(primary) ? unusable(noun, error) : error;
 }
 
 /** How a connection is used: `write` runs every act exclusively and makes the schema, `read` takes shared locks and makes nothing. */

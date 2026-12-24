@@ -110,9 +110,46 @@ export function absence(before: string, after: string | undefined): Absence {
   return after === before ? { is: "same file" } : { is: "replaced", by: after };
 }
 
+export type Primary =
+  "PERM" | "BUSY" | "READONLY" | "IOERR" | "CORRUPT" | "FULL" | "CANTOPEN" | "AUTH" | "NOTADB";
+
+/** The primary result codes of SQLite that a rule reads, by their number (sqlite3.h). */
+const PRIMARY: ReadonlyMap<number, Primary> = new Map([
+  [3, "PERM"],
+  [5, "BUSY"],
+  [8, "READONLY"],
+  [10, "IOERR"],
+  [11, "CORRUPT"],
+  [13, "FULL"],
+  [14, "CANTOPEN"],
+  [23, "AUTH"],
+  [26, "NOTADB"],
+]);
+
+/** The bits of a result code that say its primary one; the others say which case of it. */
+const PRIMARY_MASK = 0xff;
+
+/**
+ * The number of the result code of an error of SQLite, extended; undefined for any other error. A system error has a
+ * number too (libuv's, on Windows, meets those of SQLite under the mask), so the name of the error decides.
+ */
+function resultOf(error: unknown): number | undefined {
+  if (!(error instanceof Error) || error.name !== "SQLiteError") return undefined;
+  return "errno" in error && typeof error.errno === "number" ? error.errno : undefined;
+}
+
+/**
+ * What kind of failure an error of SQLite is: read from its number, never from its text. Undefined for an error that is
+ * not SQLite's, and for a kind that no rule reads.
+ */
+export function primaryOf(error: unknown): Primary | undefined {
+  const result = resultOf(error);
+  return result === undefined ? undefined : PRIMARY.get(result & PRIMARY_MASK);
+}
+
 /** Another process kept the database for longer than this one waits. */
 export function isBusy(error: unknown): boolean {
-  return codeOf(error).startsWith("SQLITE_BUSY");
+  return primaryOf(error) === "BUSY";
 }
 
 /** What tells one file from another: the device and inode, and the birth time that tells a reused inode. */
@@ -137,13 +174,17 @@ export function fileIdOf(path: string): string | undefined {
   }
 }
 
+/** The result codes that say the file is deleted: `SQLITE_READONLY_DBMOVED` and `SQLITE_IOERR_VNODE`. */
+const DELETED: readonly number[] = [8 | (4 << 8), 10 | (27 << 8)];
+
 /**
  * The file of an open database was deleted, said by SQLite. A writer is told at once, a reader when
  * macOS has told SQLite, a few milliseconds later. On Linux a transaction that only reads is told
  * nothing: `fileIdOf` tells.
  */
 export function isDeleted(error: unknown): boolean {
-  return ["SQLITE_READONLY_DBMOVED", "SQLITE_IOERR_VNODE"].includes(codeOf(error));
+  const result = resultOf(error);
+  return result !== undefined && DELETED.includes(result);
 }
 
 /** The code of an error of SQLite or of the system, empty for any other. */

@@ -97,7 +97,8 @@ A command goes through six steps. The rest of this section is the detail of each
   close: Bun keeps 20 statements unless asked, closes only those, and with
   one more SQLite holds the file open until a garbage collection. It refuses a text that is not one statement with no
   semicolon (of a script, `query` runs the first statement and `run` goes on after one that fails), so a schema is a
-  list of statements, run one by one by `runEach`. Whatever SQLite says is read once, by `failureOf`: a lock held too long is `LockBusy`, a file that is gone `FileGone`, a
+  list of statements, run one by one by `runEach`. Whatever SQLite says is read once, by `failureOf`, from the number of the result
+  code (`primaryOf` in `src/adapters/database.ts`), never from its text: a lock held too long is `LockBusy`, a file that is gone `FileGone`, a
   database that cannot be used `Unsupported`. On the last two the connection lets the file go, and the next act opens
   what lies there (SQLite opens read only a file it cannot write, and would keep it so). Only a busy met while taking
   the lock is `LockBusy`, which `whileBusy`

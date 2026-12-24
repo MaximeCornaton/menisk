@@ -392,7 +392,27 @@ export const NO_STRAIN: Strain = { above: 0, pressureAtPeak: undefined };
 export const placed = <J extends object>(jobs: readonly J[]): (J & { place: number })[] =>
   jobs.map((job, at) => ({ ...job, place: at + 1 }));
 
-/** An error as SQLite raises it: its message and its code, which is all that `failureOf` reads. */
-export function sqliteError(code: string): Error {
-  return Object.assign(new Error("failed"), { code });
+/** The result codes that a test gives an error, with their numbers (sqlite3.h). */
+const SQLITE_RESULTS = {
+  SQLITE_ERROR: 1,
+  SQLITE_BUSY: 5,
+  SQLITE_BUSY_RECOVERY: 5 | (1 << 8),
+  SQLITE_READONLY: 8,
+  SQLITE_READONLY_DBMOVED: 8 | (4 << 8),
+  SQLITE_IOERR_VNODE: 10 | (27 << 8),
+  SQLITE_CORRUPT: 11,
+  SQLITE_FULL: 13,
+  SQLITE_CANTOPEN: 14,
+  SQLITE_NOTADB: 26,
+} as const;
+
+export type SqliteCode = keyof typeof SQLITE_RESULTS;
+
+/** An error as SQLite raises it: its name, its number and its code. */
+export function sqliteError(code: SqliteCode): Error {
+  return Object.assign(new Error("failed"), {
+    name: "SQLiteError",
+    code,
+    errno: SQLITE_RESULTS[code],
+  });
 }

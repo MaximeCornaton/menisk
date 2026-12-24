@@ -31,7 +31,14 @@ import { Busy, FileGone, NoAnswer, Unsupported } from "../../src/adapters/no-ans
 import { ACT_WAITS, LockBusy } from "../../src/domain/acts.ts";
 import { unwritable } from "../denied.ts";
 import { HELD_FILES_MOVE, HELD_FILES_SHOW, PLATFORM, POSIX_MODES } from "../platform.ts";
-import { attemptOf, removeFolder, simulatedProcess, sqliteError, testActs } from "../support.ts";
+import {
+  attemptOf,
+  removeFolder,
+  type SqliteCode,
+  simulatedProcess,
+  sqliteError,
+  testActs,
+} from "../support.ts";
 import { leaveStatementsAlive } from "./alive-statements.ts";
 import { holdLock } from "./holder.ts";
 
@@ -524,7 +531,7 @@ test.skipIf(!POSIX_MODES)(
 );
 
 describe("what an error of the database says, in one place", () => {
-  test.each([
+  test.each<[SqliteCode, typeof FileGone | typeof Unsupported]>([
     ["SQLITE_IOERR_VNODE", FileGone],
     ["SQLITE_READONLY_DBMOVED", FileGone],
     ["SQLITE_READONLY", Unsupported],
@@ -534,14 +541,14 @@ describe("what an error of the database says, in one place", () => {
     expect(failureOf(sqliteError(code), "other", NOUN)).toBeInstanceOf(kind);
   });
 
-  // Each carries a code that would be told again as another fact: what was told stays told.
+  // Each carries what SQLite says of a busy database, which would be told again as another fact: what was told stays told.
   test("an error that was already told is left as it is, whatever its code and the phase", () => {
     const told = [
       new LockBusy("a"),
       new StrayBusy("b"),
       new FileGone("c"),
       new Unsupported("d"),
-    ].map((error) => Object.assign(error, { code: "SQLITE_BUSY" }));
+    ].map((error) => Object.assign(error, sqliteError("SQLITE_BUSY")));
     for (const error of told) {
       expect(failureOf(error, "acquire", NOUN)).toBe(error);
       expect(failureOf(error, "other", NOUN)).toBe(error);
@@ -553,12 +560,14 @@ describe("what an error of the database says, in one place", () => {
     for (const error of [
       new Error("no such table"),
       sqliteError("SQLITE_ERROR"),
-      sqliteError("EACCES"),
+      Object.assign(new Error("failed"), { code: "EACCES" }),
+      // libuv numbers the errors of Windows below -4000: this one meets SQLite's busy under the mask.
+      Object.assign(new Error("failed"), { code: "EADDRINUSE", errno: -4091 }),
     ])
       expect(failureOf(error, "other", NOUN)).toBe(error);
   });
 
-  test.each(["SQLITE_BUSY", "SQLITE_BUSY_RECOVERY"])(
+  test.each<SqliteCode>(["SQLITE_BUSY", "SQLITE_BUSY_RECOVERY"])(
     "%s is a lock held while it is acquired, and a stray busy anywhere else",
     (code) => {
       expect(failureOf(sqliteError(code), "acquire", NOUN)).toBeInstanceOf(LockBusy);
@@ -603,7 +612,7 @@ describe.skipIf(!HELD_FILES_SHOW)("a file that is let go is not held", () => {
     expect(descriptorsOn(file)).toBe(0);
   });
 
-  test.each([
+  test.each<[string, SqliteCode, typeof FileGone | typeof Unsupported]>([
     ["cannot be used", "SQLITE_CORRUPT", Unsupported],
     ["is gone", "SQLITE_IOERR_VNODE", FileGone],
   ])("after many statements, by a failure that says it %s", (_, code, kind) => {
@@ -622,7 +631,7 @@ describe.skipIf(!HELD_FILES_SHOW)("a file that is let go is not held", () => {
     const connection = writing();
     expect(() =>
       act(connection, () => {
-        throw sqliteError("EACCES");
+        throw Object.assign(new Error("failed"), { code: "EACCES" });
       }),
     ).toThrow("failed");
     expect(descriptorsOn(file)).toBeGreaterThan(0);
