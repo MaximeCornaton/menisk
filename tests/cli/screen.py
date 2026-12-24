@@ -4,7 +4,8 @@ Usage: screen.py OUTCOME [--hangup | --stall SECONDS | --full] ROWS COLUMNS prog
 
 How the program ended is written to the file OUTCOME by a small shell around it, once it ends: whether it put the
 terminal settings back (`modes=restored` or `modes=changed`) and its status (`exit=N`, 128 + n for a signal). It is
-a file because a terminal that takes no output could not carry it. This runner prints the file when it ends.
+a file because a terminal that takes no output could not carry it, and it appears whole: that it is there says the
+program has ended. This runner prints the file when it ends.
 
 With --hangup, the terminal is closed as soon as the program has written something, as when a window is closed
 or a remote session drops, and this runner ends at once, after saying which process the program is (`program=PID`).
@@ -109,7 +110,7 @@ if os.fork() == 0:
             'trap : INT; outcome=$1; shift; before=$(stty -g); '
             """sh -c 'echo $$ > "$0.pid"; exec "$@"' "$outcome" "$@"; code=$?; after=$(stty -g); """
             '{ if [ "$before" = "$after" ]; then echo modes=restored; else echo modes=changed; fi; '
-            'echo exit=$code; } > "$outcome"'
+            'echo exit=$code; } > "$outcome.part"; mv "$outcome.part" "$outcome"'
         )
         os.write(writer, f"{os.getpid()}\n".encode())
         os.close(writer)
