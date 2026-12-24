@@ -24,6 +24,7 @@ import {
 } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { system } from "../../src/adapters/system.ts";
+import { SAMPLE } from "../../src/app/supervise.ts";
 import type { Container } from "../../src/domain/container.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { parseJson } from "../../src/domain/json.ts";
@@ -46,6 +47,8 @@ import { within } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
+/** Milliseconds after a job is ready for its memory to have been looked at several times. */
+export const MEASURED = 4 * SAMPLE;
 /** A session of its own, led by a process that sleeps, with one `sleep` in it: its first line of output is the leader's pid. */
 const SESSION_OF_ONE_SLEEP = `
 import os, subprocess, sys, time

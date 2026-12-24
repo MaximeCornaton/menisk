@@ -3,17 +3,14 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { namedProcesses, startTimes } from "../../src/adapters/processes.ts";
-import { SAMPLE } from "../../src/app/supervise.ts";
 import { present } from "../../src/domain/present.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, MEASURED, TestMachine } from "./machine.ts";
 
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
 
 /** Milliseconds the queue stays held past the first attempt of the job's end, so that attempt fails. */
 const PAST_ONE_ATTEMPT = 3_000;
-/** Milliseconds after a job is ready for its memory to have been looked at several times. */
-const MEASURED = 4 * SAMPLE;
 
 let machine: TestMachine;
 beforeEach(() => {

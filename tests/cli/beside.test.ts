@@ -17,7 +17,7 @@ import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/queue.ts";
 import { until, within } from "../until.ts";
 import { writtenLines } from "../written.ts";
-import { MAIN, TestMachine } from "./machine.ts";
+import { MAIN, MEASURED, TestMachine } from "./machine.ts";
 
 /** GB no machine has: such a job runs alone in its lane, and those behind it wait. */
 const ALL = "1000";
@@ -254,6 +254,8 @@ describe("a queue that is lost", () => {
     await makeQueue();
     const kept = () => [machine.rows("select * from run"), machine.rows("select * from history")];
     const before = kept();
+    // Its end has a peak to teach: only that the queue is not told keeps it out.
+    await Bun.sleep(MEASURED);
     open("beside");
     expect((await machine.result(beside)).code).toBe(0);
     expect(kept()).toEqual(before);
