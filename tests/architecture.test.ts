@@ -734,6 +734,21 @@ describe("architecture", () => {
     expect(users).toEqual(["cli/terminal/terminal.ts"]);
   });
 
+  // The folder of the terminal has four doors. Every other module of it is its own, a new one without a word here.
+  test("from outside the terminal, only its doors are imported", () => {
+    const folder = "cli/terminal/";
+    const taken = files
+      .filter(({ name }) => !name.startsWith(folder))
+      .flatMap(({ name }) => importsOf(name).map(({ path }) => path ?? ""))
+      .filter((path) => path.startsWith(folder));
+    expect([...new Set(taken)].sort()).toEqual([
+      "cli/terminal/blocks.ts", // what a command builds
+      "cli/terminal/screen.ts", // the live screen
+      "cli/terminal/terminal.ts", // what draws
+      "cli/terminal/writer.ts", // whether the terminal still takes output
+    ]);
+  });
+
   // A secret is hidden before a store sees it, by one rule and one digest. Only the adapters that name content or a
   // command line by a hash and the one file of `cli/` that builds the digest from the key file know `hash.ts`, so no layer above can hash a value its own way.
   test("the digest is built in one place, and no rule of app or domain reaches the hash", () => {
