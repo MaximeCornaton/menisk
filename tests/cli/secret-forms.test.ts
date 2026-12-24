@@ -7,7 +7,8 @@ import { MAIN, TestMachine } from "./machine.ts";
 
 /**
  * One form of each program: the rows of the rule prove that every form is hidden (`tests/domain/redaction.test.ts`), and
- * this run proves that nothing leaves the program without it. All the forms took up to 92 s on a machine of the CI.
+ * this run proves that none stays once the commands have ended (`secret-refusal.test.ts` looks while they live). All
+ * the forms took up to 92 s on a machine of the CI.
  */
 const FORMS = HIDDEN_FORMS.filter(
   ({ command: [program] }, index) =>
