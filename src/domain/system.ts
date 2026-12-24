@@ -19,7 +19,10 @@ export interface System {
    * answer when it lands: another process's folder is only in its PEB there.
    */
   cwdOf(pid: number): string | undefined;
-  /** Bytes it needs, swapped or compressed memory included. 0 for a process that has ended. */
+  /**
+   * Bytes it needs, swapped or compressed memory included. 0 for a process that has ended; on Linux `NoAnswer`
+   * when it lives and the system does not tell.
+   */
   memoryOf(pid: number): number;
   /** Throws `NoAnswer` when the system does not tell. */
   hardware(): Hardware;

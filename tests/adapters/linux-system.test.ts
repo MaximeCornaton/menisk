@@ -102,6 +102,26 @@ test("an unreadable PSI is no stall, an unreadable MemAvailable is no answer", (
   expect(() => machine({ "/proc/meminfo": "MemTotal: 1 kB\n" }).pressure()).toThrow(NoAnswer);
 });
 
+const ROLLUP = "Pss: 100 kB\nSwapPss: 0 kB\n";
+const STATUS = "VmRSS: 200 kB\nVmSwap: 0 kB\n";
+/** A file that is there and cannot be read, whoever reads: a folder stands in its place. */
+const unreadable = (name: string) => mkdirSync(join(root, name), { recursive: true });
+
+test("the memory of a process is its rollup, else its status, and 0 once it has ended", () => {
+  const linux = machine({ "/proc/7/status": STATUS, "/proc/8/smaps_rollup": ROLLUP });
+  expect(linux.memoryOf(8)).toBe(100 * BYTES_PER_KB);
+  expect(linux.memoryOf(7)).toBe(200 * BYTES_PER_KB);
+  unreadable("/proc/7/smaps_rollup");
+  expect(linux.memoryOf(7)).toBe(200 * BYTES_PER_KB);
+  expect(linux.memoryOf(9)).toBe(0);
+});
+
+test("a process whose status is there and cannot be read is not told, never 0", () => {
+  const linux = machine({});
+  unreadable("/proc/7/status");
+  expect(() => linux.memoryOf(7)).toThrow(NoAnswer);
+});
+
 test("the memory is the smallest limit of the cgroup and of every one above it, memory.high included", () => {
   const system = machine({
     "/proc/self/cgroup": "0::/a/b\n",

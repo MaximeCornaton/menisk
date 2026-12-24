@@ -244,15 +244,13 @@ function measuredBy(): (job: StoredRunningJob) => number | null {
 
 /** What all of a job needs now: what its container holds, else the tree below its command. */
 function usedBy(job: StoredRunningJob, all: Process[]): number | null {
-  if (job.container) {
-    try {
-      return memoryOfMembers(job.container, job);
-    } catch (error) {
-      if (!(error instanceof NoAnswer)) throw error;
-      return null;
-    }
+  try {
+    if (job.container) return memoryOfMembers(job.container, job);
+    return job.command ? memoryOf(all, rootOf(job.command)) : 0;
+  } catch (error) {
+    if (!(error instanceof NoAnswer)) throw error;
+    return null;
   }
-  return job.command ? memoryOf(all, rootOf(job.command)) : 0;
 }
 
 /**
