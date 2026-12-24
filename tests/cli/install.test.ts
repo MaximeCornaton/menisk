@@ -32,7 +32,7 @@ const copies = () => readdirSync(dirname(settings)).filter((name) => name.includ
 const COMMAND = '"$HOME/.local/bin/menisk" hook || exit 0';
 
 describe("menisk install", () => {
-  test("adds the hook, keeps the rest and a copy, and says it in four lines", async () => {
+  test("adds the hook, keeps the rest and a copy, and says it in five lines", async () => {
     const before = JSON.stringify({ model: "sonnet", hooks: { PostToolUse: [] } }, null, 2);
     claude(`${before}\n`);
     const { output, errors, code } = await menisk(
@@ -40,11 +40,14 @@ describe("menisk install", () => {
       `${machine.home}/.local/bin:${BARE_PATH}`,
     );
     const lines = output.trim().split("\n");
-    expect([errors, code, lines.length]).toEqual(["", 0, 4]);
+    expect([errors, code, lines.length]).toEqual(["", 0, 5]);
     expect(lines[0]).toBe("Added the Menisk hook to 1 coding agent.");
     expect(lines[1]).toBe("Claude Code: ~/.claude/settings.json");
     expect(lines[2]).toStartWith("  copy kept as ~/.claude/settings.json.menisk-");
-    expect(lines[3]).toBe("Next: menisk status");
+    expect(lines[3]).toStartWith(
+      "  Your Bash permission rules do not match a command behind menisk run",
+    );
+    expect(lines[4]).toBe("Next: menisk status");
     const after = parseJson(readFileSync(settings, "utf8"));
     expect(keysAt(after)).toEqual(["model", "hooks"]);
     expect(jsonAt(after, "hooks")).toEqual({

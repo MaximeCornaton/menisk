@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { Agent } from "./agent.ts";
+import { type Agent, rulesLeftBehind } from "./agent.ts";
 import { answerPreToolUse, askPreToolUse } from "./pre-tool-use.ts";
 import { preToolUseShape } from "./pre-tool-use-shape.ts";
 
@@ -10,7 +10,10 @@ export const CODEX: Agent = {
   folder: () => process.env.CODEX_HOME || join(homedir(), ".codex"),
   file: "hooks.json",
   shape: preToolUseShape,
-  afterInstall: "Codex runs it once you trust it: open /hooks in Codex.",
+  afterInstall: [
+    "Codex runs it once you trust it: open /hooks in Codex.",
+    rulesLeftBehind("Codex rules"),
+  ],
   processes: /\/codex$/,
   ask: askPreToolUse,
   answer: answerPreToolUse,

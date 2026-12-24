@@ -39,6 +39,8 @@ interface Documented {
   own: boolean;
   /** A file of the person's that turns every hook off, and the setting the message names. */
   off: { file: unknown; setting: string };
+  /** Its pages say how its permission rules read the start of a command: install tells the person. */
+  rulesSaid: boolean;
   /** The reason the agent gives the model, read from the answer. */
   reasonOf: (answer: unknown) => string;
 }
@@ -46,6 +48,7 @@ interface Documented {
 const DOCUMENTED: Documented[] = [
   {
     name: "Gemini CLI",
+    rulesSaid: true,
     folder: ".gemini",
     file: "settings.json",
     shell: (cwd, command) => ({
@@ -86,6 +89,7 @@ const DOCUMENTED: Documented[] = [
   },
   {
     name: "GitHub Copilot CLI",
+    rulesSaid: false,
     folder: ".copilot",
     file: join("hooks", "menisk.json"),
     shell: (cwd, command) => ({
@@ -168,6 +172,7 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     expect([errors, code]).toEqual(["", 0]);
     expect(output.split("\n")[0]).toBe("Added the Menisk hook to 1 coding agent.");
     expect(output.split("\n")[1]).toEndWith(`: ~/${agent.folder}/${agent.file}`);
+    expect(output.includes("do not match a command behind menisk run")).toBe(agent.rulesSaid);
     const file = read();
     expect(file).toEqual(agent.installed(agent.lineIn(file)));
     expect(agent.lineIn(file)).toBe('"$HOME/.local/bin/menisk" hook || exit 0');

@@ -5,6 +5,7 @@ import { PAGES } from "../site/pages.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import type { Block } from "../site/text/docs/types.ts";
 import { LANGUAGE_CODES, type Language } from "../site/text/words.ts";
+import { AGENTS } from "../src/adapters/agents/index.ts";
 import { FIELDS } from "../src/adapters/rules-file.ts";
 import { HELP_GROUPS, help } from "../src/cli/help.ts";
 import { EXIT_CODES } from "../src/domain/exit-codes.ts";
@@ -94,6 +95,18 @@ describe("docs", () => {
         expect(everything(page, language)).not.toMatch(LONG_DASH);
       }
     }
+  });
+
+  test("the link that install gives for permission rules leads to a section of the guide", () => {
+    const slug = (title: string) => title.toLowerCase().replaceAll(" ", "-");
+    const anchors = [...read("docs/usage.md").matchAll(/^#+ (.+)$/gm)].map(([, title = ""]) =>
+      slug(title),
+    );
+    const linked = AGENTS.flatMap(({ afterInstall = [] }) => afterInstall).flatMap((said) =>
+      [...said.matchAll(/docs\/usage\.md#([a-z-]+)/g)].map(([, anchor = ""]) => anchor),
+    );
+    expect(linked).not.toEqual([]);
+    for (const anchor of linked) expect(anchors).toContain(anchor);
   });
 
   test("every path of the repository the docs name exists", () => {

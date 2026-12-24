@@ -153,6 +153,31 @@ export const usage: Doc = {
       ],
     },
     {
+      id: "permissions",
+      title: "Permission rules.",
+      short: "Permissions",
+      lead: "Your rules read a command from its start, and a heavy one now starts with `menisk run --`.",
+      blocks: [
+        {
+          kind: "callout",
+          tone: "warning",
+          text: "A rule such as `Bash(npm test *)` does not match `menisk run -- npm test`. This holds for a rule that refuses or asks too: with it in `deny`, `npm test` is stopped and `menisk run -- npm test` is not.",
+        },
+        {
+          kind: "text",
+          text: "Claude Code strips a fixed set of wrappers before it matches, `timeout` and `nice` among them, and `menisk` is not one. So write each rule on a heavy command a second time, in the same list, with the runner in front: `Bash(menisk run -- npm test *)`.",
+        },
+        {
+          kind: "text",
+          text: 'Where `~/.local/bin` is not in the PATH of the hook, the runner is written `"$HOME/.local/bin/menisk" run --`: the refusal says which. A command with an option before `--`, such as `menisk run --timeout 40 -- npm test`, is another text again.',
+        },
+        {
+          kind: "text",
+          text: "The same goes for Codex, where a `prefix_rule` matches the first words of the command: start its pattern with `menisk`, `run`, `--`. And for Gemini CLI, where `commandPrefix` matches the start of the command. The documentation of GitHub Copilot CLI does not say how its rules read a command behind another one: check yours.",
+        },
+      ],
+    },
+    {
       id: "commands",
       title: "Everyday commands.",
       short: "Commands",
@@ -377,25 +402,6 @@ export const usage: Doc = {
             {
               kind: "text",
               text: "No general rule does this: Menisk cannot know what else your check reads (generated files, installed packages, tool versions).",
-            },
-          ],
-        },
-        {
-          kind: "details",
-          title: "Permission rules of Claude Code",
-          blocks: [
-            {
-              kind: "text",
-              text: "Claude Code matches a permission rule on the text of the command, after stripping a fixed set of wrappers (`timeout`, `time`, `nice`, `nohup`, `stdbuf`). `menisk` is not one of them.",
-            },
-            {
-              kind: "callout",
-              tone: "warning",
-              text: "A rule such as `Bash(npm test *)` does not match `menisk run -- npm test`, the form Menisk tells the agent to write. This holds for `allow`, `ask` and `deny` alike.",
-            },
-            {
-              kind: "text",
-              text: 'Each rule on a heavy command needs a second one that includes the runner, for example `Bash(menisk run -- npm test *)`. The runner is written `menisk run --` when `~/.local/bin` is in the PATH of the hook, and `"$HOME/.local/bin/menisk" run --` when it is not (the refusal says which).',
             },
           ],
         },

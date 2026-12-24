@@ -58,6 +58,22 @@ An agent is hooked only when its folder exists. Without any agent, the hook is s
 
 </details>
 
+## Permission rules
+
+The permission rules of your agent read a command from its start. A heavy command now starts with `menisk run --`, so a rule such as `Bash(npm test *)` does not match `menisk run -- npm test`.
+
+> [!WARNING]
+> This holds for a rule that refuses or asks too: with `Bash(npm test *)` in `deny`, `npm test` is stopped and `menisk run -- npm test` is not.
+
+Claude Code strips a fixed set of wrappers before it matches, `timeout` and `nice` among them, and `menisk` is not one ([its permission rules](https://code.claude.com/docs/en/permissions#wrappers)). So write each rule on a heavy command a second time, in the same list, with the runner in front:
+
+    Bash(npm test *)
+    Bash(menisk run -- npm test *)
+
+Where `~/.local/bin` is not in the PATH of the hook, the runner is written `"$HOME/.local/bin/menisk" run --`: the refusal says which. A command with an option before `--`, such as `menisk run --timeout 40 -- npm test`, is another text again.
+
+The same goes for Codex, where a `prefix_rule` matches the first words of the command ([rules](https://developers.openai.com/codex/rules)): start its pattern with `menisk`, `run`, `--`. And for Gemini CLI, where `commandPrefix` matches the start of the command ([policy engine](https://geminicli.com/docs/reference/policy-engine/)). The documentation of GitHub Copilot CLI does not say how its rules read a command behind another one: check yours.
+
 ## Everyday commands
 
 > [!TIP]
@@ -427,18 +443,6 @@ The processes `codex`, `gemini` and `copilot` are recognised by their names, whi
 - Cursor reads Claude Code's hooks by itself (its third-party import). A person who has both runs Menisk's Claude line in Cursor, unverified.
 - OpenCode and Amp reach their agent only through JavaScript plug-ins loaded into the agent, not through a command that refuses.
 - Windsurf has no hooks page of its own (its address leads to the documentation of another product).
-
-</details>
-
-<details>
-<summary>Details: permission rules of Claude Code</summary>
-
-Claude Code matches a permission rule on the text of the command, after stripping a fixed set of wrappers (`timeout`, `time`, `nice`, `nohup`, `stdbuf`). `menisk` is not one of them.
-
-> [!WARNING]
-> A rule such as `Bash(npm test *)` does not match `menisk run -- npm test`, the form Menisk tells the agent to write. This holds for `allow`, `ask` and `deny` alike: a `deny` or `ask` rule on `Bash(npm install *)` does not stop `menisk run -- npm install x`.
-
-Each rule on a heavy command needs a second one that includes the runner, for example `Bash(menisk run -- npm test *)`. The runner is written `menisk run --` when `~/.local/bin` is in the PATH of the hook, and `"$HOME/.local/bin/menisk" run --` when it is not (the refusal says which).
 
 </details>
 

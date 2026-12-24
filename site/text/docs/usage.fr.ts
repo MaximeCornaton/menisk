@@ -166,6 +166,31 @@ export const usage: Doc = {
       ],
     },
     {
+      id: "permissions",
+      title: "Règles de permission.",
+      short: "Permissions",
+      lead: "Vos règles lisent une commande depuis son début, et une commande lourde commence désormais par `menisk run --`.",
+      blocks: [
+        {
+          kind: "callout",
+          tone: "warning",
+          text: "Une règle comme `Bash(npm test *)` ne correspond pas à `menisk run -- npm test`. Cela vaut aussi pour une règle qui refuse ou qui demande : placée dans `deny`, elle arrête `npm test` et pas `menisk run -- npm test`.",
+        },
+        {
+          kind: "text",
+          text: "Claude Code retire un ensemble fixe d’enveloppes avant de comparer, dont `timeout` et `nice`, et `menisk` n’en fait pas partie. Écrivez donc une seconde fois chaque règle sur une commande lourde, dans la même liste, avec le lanceur devant : `Bash(menisk run -- npm test *)`.",
+        },
+        {
+          kind: "text",
+          text: 'Quand `~/.local/bin` n’est pas dans le PATH du crochet, le lanceur s’écrit `"$HOME/.local/bin/menisk" run --` : le refus dit lequel. Une commande avec une option avant `--`, comme `menisk run --timeout 40 -- npm test`, est encore un autre texte.',
+        },
+        {
+          kind: "text",
+          text: "Il en va de même pour Codex, où une règle `prefix_rule` porte sur les premiers mots de la commande : commencez son motif par `menisk`, `run`, `--`. Et pour Gemini CLI, où `commandPrefix` porte sur le début de la commande. La documentation de GitHub Copilot CLI ne dit pas comment ses règles lisent une commande derrière une autre : vérifiez les vôtres.",
+        },
+      ],
+    },
+    {
       id: "commands",
       title: "Les commandes du quotidien.",
       short: "Commandes",
@@ -402,25 +427,6 @@ export const usage: Doc = {
             {
               kind: "text",
               text: "Aucune règle générale ne le fait : Menisk ne peut pas savoir ce que lit d’autre votre vérification (fichiers générés, paquets installés, versions d’outils).",
-            },
-          ],
-        },
-        {
-          kind: "details",
-          title: "Règles de permission de Claude Code",
-          blocks: [
-            {
-              kind: "text",
-              text: "Claude Code compare une règle de permission au texte de la commande, après avoir retiré un ensemble fixe d’enveloppes (`timeout`, `time`, `nice`, `nohup`, `stdbuf`). `menisk` n’en fait pas partie.",
-            },
-            {
-              kind: "callout",
-              tone: "warning",
-              text: "Une règle comme `Bash(npm test *)` ne correspond pas à `menisk run -- npm test`, la forme que Menisk dit à l’agent d’écrire. C’est vrai pour `allow`, `ask` et `deny`.",
-            },
-            {
-              kind: "text",
-              text: 'Chaque règle sur une commande lourde en demande une seconde qui inclut le lanceur, par exemple `Bash(menisk run -- npm test *)`. Le lanceur s’écrit `menisk run --` quand `~/.local/bin` est dans le PATH du crochet, et `"$HOME/.local/bin/menisk" run --` sinon (le refus dit lequel).',
             },
           ],
         },

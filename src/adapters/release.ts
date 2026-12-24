@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { SOURCE } from "../domain/project.ts";
 import { within } from "./within.ts";
 
 /** The latest release cannot be reached or read: the message is for the person who asked. */
@@ -13,7 +14,7 @@ export interface Release {
   file(name: string, timeout: number): Promise<string>;
 }
 
-const PROJECT = "https://github.com/MaximeCornaton/menisk/releases/latest";
+const PROJECT = `${SOURCE}/releases/latest`;
 const MOST_REDIRECTS = 5;
 
 /**

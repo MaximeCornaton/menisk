@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { groupedShape } from "../../domain/hook-file.ts";
 import { isObject } from "../../domain/json.ts";
-import type { Agent } from "./agent.ts";
+import { type Agent, rulesLeftBehind } from "./agent.ts";
 
 /**
  * Gemini CLI, from https://geminicli.com/docs/hooks/ : the file is `~/.gemini/settings.json`, the event
@@ -23,6 +23,7 @@ export const GEMINI: Agent = {
     isObject(settings.hooksConfig) && settings.hooksConfig.enabled === false
       ? "hooksConfig.enabled"
       : undefined,
+  afterInstall: [rulesLeftBehind("Gemini CLI policy rules on shell commands")],
   processes: /\/gemini$/,
   ask(input) {
     if (!isObject(input) || input.hook_event_name !== "BeforeTool") return undefined;

@@ -69,6 +69,7 @@ describe("menisk install, with Codex", () => {
     expect(lines[1]).toBe("Codex: ~/.codex/hooks.json");
     expect(lines[2]).toStartWith("  copy kept as ~/.codex/hooks.json.menisk-");
     expect(lines[3]).toBe("  Codex runs it once you trust it: open /hooks in Codex.");
+    expect(lines[4]).toStartWith("  Your Codex rules do not match a command behind menisk run");
     expect(keysAt(read())).toEqual(["description", "hooks"]);
     expect(jsonAt(read(), "hooks", "PreToolUse", 0, "matcher")).toBe("Bash");
     expect(readdirSync(home)).not.toContain(".claude");

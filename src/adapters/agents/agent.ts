@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { HookShape, Settings } from "../../domain/hook-file.ts";
+import { BRANCH, SOURCE } from "../../domain/project.ts";
 
 /** What an agent asked, when it asked before a tool: no command when the tool is not a shell. */
 export interface Question {
@@ -28,8 +29,8 @@ export interface Agent {
   file: string;
   /** Where our hook goes in that file, and how it is written. */
   shape: HookShape;
-  /** What the person must still do for the hook to run, when the agent asks for it. */
-  afterInstall?: string;
+  /** What the person is told once the hook is added: what is left for them to do with this agent. */
+  afterInstall?: readonly string[];
   /** The file is Menisk's own (the agent reads every file of a folder): uninstall deletes it once it holds nothing else. */
   own?: true;
   /** How its hooks can be switched off in the file, if they can: the name of the setting that does it, when it is set. */
@@ -45,5 +46,14 @@ export interface Agent {
   /** What the agent reads from the hook to refuse the command, with the reason it gives the model. */
   answer: (reason: string) => unknown;
 }
+
+const PERMISSION_RULES = `${SOURCE}/blob/${BRANCH}/docs/usage.md#permission-rules`;
+
+/**
+ * For an agent whose documentation says its permission rules read a command from its start, which is now
+ * `menisk run`: what the person is told of those rules, named as the agent names them.
+ */
+export const rulesLeftBehind = (rules: string) =>
+  `Your ${rules} do not match a command behind menisk run, those that refuse or ask included: add one for each (${PERMISSION_RULES}).`;
 
 export const hooksFile = (agent: Agent) => join(agent.folder(), agent.file);

@@ -105,7 +105,7 @@ function factOf({ agent, file, done }: Result): Fact {
       ]
     : [];
   const after: Inline[] =
-    done.status === "already" || !agent.afterInstall ? [] : [[agent.afterInstall]];
+    done.status === "already" ? [] : (agent.afterInstall ?? []).map((said) => [said]);
   return {
     label,
     mark: done.off ? "attention" : "done",
