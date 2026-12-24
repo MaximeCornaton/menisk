@@ -11,6 +11,7 @@ import { settleRun } from "../../src/app/run-job.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
 import { MINUTE } from "../../src/domain/rule.ts";
+import { leftAfter } from "../cli/machine.ts";
 import {
   arrivalOf,
   CountingStore,
@@ -44,6 +45,8 @@ let path: string;
 let store: CountingStore;
 let others: CountingStore[] = [];
 let commands: Bun.Subprocess<"ignore", "pipe">[] = [];
+/** The processes that lead the sessions of the commands. */
+let leaders: ProcessIdentity[] = [];
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "menisk-"));
   path = join(folder, "queue.db");
@@ -62,10 +65,15 @@ afterEach(async () => {
     await command.exited;
   }
   commands = [];
+  leaders = [];
   rmSync(folder, { recursive: true });
 });
 
-const allEnded = () => Promise.all(commands.map((command) => command.exited));
+/** Once nothing is left of the session of any command: a member can outlive its leader for a moment. */
+const allEnded = async () => {
+  const sessions = leaders.map((root) => ({ root, roster: new Roster() }));
+  expect(await leftAfter(sessions)).toEqual([]);
+};
 
 /** A command in a session of its own that says when it is ready. */
 async function commandOf(script: string): Promise<ProcessIdentity> {
@@ -74,6 +82,7 @@ async function commandOf(script: string): Promise<ProcessIdentity> {
   await command.stdout.getReader().read();
   const identity = identityOf(command.pid);
   if (!identity) throw new Error("the command is gone before it was read");
+  leaders.push(identity);
   return identity;
 }
 
