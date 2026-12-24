@@ -32,7 +32,7 @@ export function startProgram(
   } catch (error) {
     if (!isFileSystemError(error)) throw error;
     const [program = ""] = command;
-    const found = placeOf(program, folder, env);
+    const found = programAt(program, folder, env);
     return {
       failure: startFailure({
         folder,
@@ -57,18 +57,21 @@ function folderStateOf(folder: string): FolderState {
 }
 
 /**
- * Where the name leads, that it can run or not: a program with no permission to run, or whose interpreter is not
- * there, is there. In the path only a file counts, as for a shell.
+ * Where the name of a program leads, that it can run or not: one with no permission to run, or whose interpreter is
+ * not there, is there. In the path, as the runtime looks: only files count, an empty entry is none, and the first
+ * that may run comes before one that may not.
  */
-function placeOf(program: string, folder: string, env: Environment): string | undefined {
+function programAt(program: string, folder: string, env: Environment): string | undefined {
   if (program.includes("/")) {
     const path = resolve(folder, program);
     return existsSync(path) ? path : undefined;
   }
-  return (env.PATH ?? "")
+  const files = (env.PATH ?? "")
     .split(delimiter)
+    .filter((entry) => entry !== "")
     .map((entry) => resolve(folder, entry, program))
-    .find((path) => isFile(path));
+    .filter(isFile);
+  return files.find((path) => refusalOf(path) === undefined) ?? files[0];
 }
 
 function isFile(path: string): boolean {

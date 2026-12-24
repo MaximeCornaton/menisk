@@ -8,7 +8,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { present } from "../../src/domain/present.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
@@ -148,16 +148,35 @@ describe("a program that cannot be started, where no nice says it", () => {
     expect([ended.output, ended.code]).toEqual(["", code]);
   });
 
-  test("in the path and not executable", async () => {
-    const PATH = pathWith();
-    writeFileSync(join(PATH, "marker-shut"), "x\n", { mode: 0o644 });
-    const ended = await runWith(PATH, "marker-shut");
-    expect(ended).toEqual({
-      output: "",
-      errors: notStarted("marker-shut cannot be run (EACCES)"),
-      code: 126,
+  describe("by its name in the path", () => {
+    const SHUT = { content: "x\n", mode: 0o644 };
+    const LOST = { content: BAD_INTERPRETER, mode: 0o755 };
+    /** Folders for the path, each with a file of the name `marker`. */
+    function folders(...files: { content: string; mode: number }[]): string[] {
+      return files.map(({ content, mode }, index) => {
+        const folder = join(machine.repository, `tools-${index}`);
+        mkdirSync(folder);
+        writeFileSync(join(folder, "marker"), content, { mode });
+        return folder;
+      });
+    }
+
+    test.each([
+      ["not executable", [SHUT], "EACCES"],
+      ["not executable, then without its interpreter", [SHUT, LOST], "ENOENT"],
+    ])("%s", async (_name, files, code) => {
+      const PATH = [pathWith(), ...folders(...files)].join(delimiter);
+      const ended = await runWith(PATH, "marker");
+      const errors = notStarted(`marker cannot be run (${code})`);
+      expect(ended).toEqual({ output: "", errors, code: 126 });
+      expect(settled()).toEqual(SETTLED);
     });
-    expect(settled()).toEqual(SETTLED);
+
+    test("an empty entry is no folder", async () => {
+      writeFileSync(join(machine.repository, "marker"), "#!/bin/sh\n", { mode: 0o755 });
+      const ended = await runWith(`${pathWith()}${delimiter}`, "marker");
+      expect(ended).toEqual({ output: "", errors: notStarted("marker is not found"), code: 127 });
+    });
   });
 
   test("a folder of the path that has the name of the program is not the program", async () => {
