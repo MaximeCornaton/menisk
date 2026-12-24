@@ -1,6 +1,7 @@
 import type { Attempt } from "../domain/acts.ts";
-import { lasted, type Reading, type Span } from "../domain/awake.ts";
+import type { Reading, Span } from "../domain/awake.ts";
 import type { Container } from "../domain/container.ts";
+import { type Stop, stopStep } from "../domain/end-of-place.ts";
 import { NO_PAST, type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
@@ -372,11 +373,10 @@ const NOUN = "the queue";
 
 /** What reads the state of the queue: the jobs that live now, and what past ones taught. Inside an act only. */
 export interface QueueReads {
-  jobs(): StoredJob[];
   waiting(): StoredJob[];
   running(): StoredRunningJob[];
   containers(): ContainerRow[];
-  stopping(): Set<number>;
+  stops(): Map<number, Stop>;
   past(task: string): Past;
   servedAt(lane: Lane, session: number): number | null;
   refusals(): HeldRefusal[];
@@ -385,9 +385,9 @@ export interface QueueReads {
 }
 
 /**
- * What only looks at the queue, for a screen that looks every second, the hook and the reports: it makes no table and
- * no file, and a file replaced under it is read as it lies now. Its acts are read acts: the queue keeps its journal in
- * a file (not WAL), so a reading holds a shared lock for the milliseconds it lasts, which a writer waits for.
+ * What only looks at the queue: it writes nothing. A file replaced under it is read as it lies now. Its acts are read
+ * acts: the queue keeps its journal in a file (not WAL), so a reading holds a shared lock for the milliseconds it lasts,
+ * which a writer waits for.
  */
 export interface QueueReading extends QueueReads {
   /** One act: the lock is taken within what `attempt` allows, and `work` reads inside it. */
@@ -396,7 +396,7 @@ export interface QueueReading extends QueueReads {
 }
 
 /** The reads that every connection to the queue has, whatever it does besides: the one home of each read. */
-abstract class Reads implements QueueReads {
+class QueueReader implements QueueReading {
   protected readonly connection: Connection;
 
   constructor(connection: Connection) {
@@ -408,20 +408,13 @@ abstract class Reads implements QueueReads {
     return this.connection.handle;
   }
 
-  /** One act on the connection: the one body of `readAct` and `writeAct`, which differ by the mode of the connection. */
-  protected actOn<T>(attempt: Attempt, work: () => T): T {
-    return this.connection.said(() => this.connection.act(attempt, work));
+  readAct<T>(attempt: Attempt, work: () => T): T {
+    return this.connection.said(() => this.connection.read(attempt, work));
   }
 
   /** Lets the file go, for good: a store is closed once, when its command ends. */
   close(): void {
     this.connection.close();
-  }
-
-  jobs(): StoredJob[] {
-    return this.#withContainers(
-      this.db.query<Row<StoredJob>, []>(`select ${this.#jobColumns()} from job`).all().map(jobOf),
-    );
   }
 
   waiting(): StoredJob[] {
@@ -511,13 +504,19 @@ abstract class Reads implements QueueReads {
       }));
   }
 
-  /** The jobs that were asked to end and not yet forced: their place is held until the force. */
-  stopping(): Set<number> {
-    return new Set(
+  /** By job, the stops under way. */
+  stops(): Map<number, Stop> {
+    return new Map(
       this.db
-        .query<{ id: number }, []>("select job_id as id from job_stop where kill_at is null")
+        .query<{ id: number; termAt: number; termAwake: number | null; forced: number }, []>(
+          `select job_id as id, term_at as termAt, term_awake as termAwake, kill_at is not null as forced
+           from job_stop`,
+        )
         .all()
-        .map(({ id }) => id),
+        .map(({ id, termAt, termAwake, forced }) => [
+          id,
+          { term: { wall: termAt, awake: termAwake }, forced: forced === 1 },
+        ]),
     );
   }
 
@@ -596,14 +595,8 @@ export function openReading(
   );
 }
 
-class QueueReader extends Reads implements QueueReading {
-  readAct<T>(attempt: Attempt, work: () => T): T {
-    return this.actOn(attempt, work);
-  }
-}
-
 /** The state of the queue, written: what decides and ends the jobs, in acts that are exclusive. */
-export class QueueStore extends Reads {
+export class QueueStore extends QueueReader {
   /**
    * `create` is for the life of the store: a store that writes makes the queue only when it is `menisk run`'s.
    * Any other command opens the queue that is there, and where there is none it works on an empty one that is
@@ -624,17 +617,12 @@ export class QueueStore extends Reads {
 
   /** One act: exclusive, the one process at a time, so that what is read inside stays true until its end. */
   writeAct<T>(attempt: Attempt, work: () => T): T {
-    return this.actOn(attempt, work);
+    return this.connection.said(() => this.connection.write(attempt, work));
   }
 
   /** Whether a queue lies where the store looked: the store is opened to say so, with no lock beyond the open, and none is made. */
   hasQueue(): boolean {
     return this.connection.said(() => this.connection.hasFile());
-  }
-
-  /** Opens the queue now: one that is there is brought to the current schema, none is made. */
-  upgrade(attempt: Attempt): void {
-    this.writeAct(attempt, () => undefined);
   }
 
   add({ task, line, priority, ...job }: NewJob): number {
@@ -674,10 +662,6 @@ export class QueueStore extends Reads {
   forgetOrphanContainers(): void {
     this.db.query("delete from job_container where job_id not in (select id from job)").run();
     this.db.query("delete from job_stop where job_id not in (select id from job)").run();
-  }
-
-  isWaiting(id: number): boolean {
-    return this.db.query("select 1 from job where id = ? and started_at is null").get(id) !== null;
   }
 
   start(id: number, cost: number, at: Reading): void {
@@ -722,27 +706,20 @@ export class QueueStore extends Reads {
   }
 
   /**
-   * Claims the next step of the stop of an abandoned job, for the one sweeper that asks first: TERM, then KILL once
-   * `grace` ms have passed since the TERM (`lasted`: awake time when the TERM has an awake stamp and this sweeper
-   * reads one, the calendar otherwise, so a TERM of an older menisk keeps its grace). Undefined when the other step
-   * is done or not yet due. Call it inside a transaction.
+   * Claims the step of the stop of an abandoned job that is due (`stopStep`), for the one sweeper that asks first.
+   * Call it inside a transaction.
    */
   claimStop(id: number, now: Reading, grace: number): "term" | "kill" | undefined {
-    const row = this.db
-      .query<{ termAt: number; termAwake: number | null; killAt: number | null }, [number]>(
-        "select term_at as termAt, term_awake as termAwake, kill_at as killAt from job_stop where job_id = ?",
-      )
-      .get(id);
-    if (!row) {
+    const step = stopStep(this.stops().get(id), now, grace);
+    if (step === "term") {
       this.db
         .query("insert into job_stop (job_id, term_at, term_awake) values (?, ?, ?)")
         .run(id, now.wall, now.awake);
-      return "term";
     }
-    const termed = { wall: row.termAt, awake: row.termAwake };
-    if (row.killAt !== null || lasted(termed, now) < grace) return undefined;
-    this.db.query("update job_stop set kill_at = ? where job_id = ?").run(now.wall, id);
-    return "kill";
+    if (step === "kill") {
+      this.db.query("update job_stop set kill_at = ? where job_id = ?").run(now.wall, id);
+    }
+    return step;
   }
 
   saveRun({ text: task }: Task, { peak, passed }: Run): void {

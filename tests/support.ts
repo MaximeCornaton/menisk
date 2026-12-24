@@ -13,9 +13,12 @@ import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
 import { Connections } from "../src/adapters/connections.ts";
-import { type QueueReading, QueueStore } from "../src/adapters/queue-store.ts";
+import { thisProcess } from "../src/adapters/processes.ts";
+import type { NewJob, QueueReading, QueueReads } from "../src/adapters/queue-store.ts";
 import type { UsageStore } from "../src/adapters/usage-store.ts";
 import { lineOf } from "../src/app/line-of.ts";
+import { jobsOf } from "../src/app/queue-look.ts";
+import type { Identity } from "../src/app/wait-for-turn.ts";
 import { blocking } from "../src/app/while-busy.ts";
 import {
   ACT_WAITS,
@@ -173,6 +176,30 @@ const MARGIN = 5_000;
 export const PLACE_FREED_AGO = LEFT_LIMIT_MINUTES * MINUTE + PATIENCE.lastWait + MARGIN;
 /** How long ago it started when its limit has passed and its place is not free yet. */
 export const OVER_ITS_LIMIT_AGO = LEFT_LIMIT_MINUTES * MINUTE + MARGIN;
+
+/** A job of this process as it is before it queues, for a test that only needs one to exist. */
+export const identity = (given: Partial<Identity> = {}): Identity => ({
+  ...thisProcess(),
+  session: 1,
+  class: "other",
+  task: taskNamed("task"),
+  line: shownAs(["true"]),
+  folder: "/",
+  priority: false,
+  defaultCost: 1,
+  timeout: 1,
+  ...given,
+});
+
+/** The row of such a job, queued now: its weight is its default cost unless said. */
+export const newJob = (given: Partial<NewJob> = {}): NewJob => ({
+  ...identity(),
+  content: null,
+  queuedAt: Date.now(),
+  queuedAwake: clock.now().awake,
+  weight: given.defaultCost ?? identity().defaultCost,
+  ...given,
+});
 
 /** The item of a list at an index. */
 export const at = <T>(list: readonly T[], index: number): T =>
@@ -367,17 +394,11 @@ export function inAct<T>(
   return inBlockingAct("runPoll", (attempt) => store.writeAct(attempt, work));
 }
 
-/**
- * A store that is also looked at as a reading: for a test that writes a queue and shows it, where a queue in memory has
- * no file to open twice (a process opens one connection to a file, so a reader beside the writer cannot be).
- */
-export class SeenStore extends QueueStore implements QueueReading {
-  readAct<T>(attempt: Attempt, work: () => T): T {
-    return this.writeAct(attempt, work);
-  }
-}
+/** Every job a queue holds, waiting or not: inside an act of the store. */
+export const storedJobs = (from: Pick<QueueReads, "waiting" | "running">) =>
+  jobsOf({ running: from.running(), waiting: from.waiting() });
 
-/** The same, for a reading of the queue. */
+/** The one blocking act of a test, on a reading of the queue: a look, under the shared lock. */
 export function inReadAct<T>(reading: QueueReading, work: () => T): T {
   return inBlockingAct("history", (attempt) => reading.readAct(attempt, work));
 }

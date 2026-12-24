@@ -69,7 +69,9 @@ beforeEach(() => {
   file = join(folder, "queue.db");
   store = new QueueStore(file, simulatedProcess());
   // The queue exists before another process holds it.
-  testActs().run("runPoll", (act) => blocking(act, (attempt) => store.upgrade(attempt)));
+  testActs().run("runPoll", (act) =>
+    blocking(act, (attempt) => store.writeAct(attempt, () => undefined)),
+  );
 });
 afterEach(() => {
   store.close();
@@ -210,7 +212,9 @@ describe("what a busy queue is told as", () => {
   test("a reader says to try again", async () => {
     const other = join(folder, "other.db");
     const made = new QueueStore(other, simulatedProcess());
-    testActs().run("runPoll", (act) => blocking(act, (attempt) => made.upgrade(attempt)));
+    testActs().run("runPoll", (act) =>
+      blocking(act, (attempt) => made.writeAct(attempt, () => undefined)),
+    );
     made.close();
     const holder = await holdLock(other);
     const reader = openReading(other, simulatedProcess(), "try again");

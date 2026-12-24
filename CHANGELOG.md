@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- A command that waits takes the exclusive lock of the queue only when it has something to change: it first looks under a shared lock, so a queue where nothing moves is read and never written.
+
 ## v0.9.0
 
 A large job that does not fit no longer stops the jobs behind it at once, the hook sees heavy commands behind their wrappers, what looks like a secret in a command line is hidden before it is stored, what goes wrong with a folder, a program or the queue's file is said in one line instead of a stack, and a frozen terminal no longer holds `menisk status --live` for ever.

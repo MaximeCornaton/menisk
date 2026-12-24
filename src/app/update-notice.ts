@@ -10,36 +10,45 @@ import { blocking } from "./while-busy.ts";
 /** Longer would make `menisk status` wait for the network. */
 export const NOTICE_TIMEOUT = 1500;
 
+/** What an act found of the update check: what is remembered, and whether this process is the one that asks. */
+export interface Claim {
+  now: number;
+  asks: boolean;
+  known: string | null;
+}
+
 /**
- * The newer version to tell of, if one is known. With `ask`, it asks at most once a day, and a question that
- * failed counts as asked: it is repeated the next day, not at every `status`. The day is claimed in the
- * transaction that finds it due, so two `status` at that moment ask once. Without `ask` it only tells what
- * is remembered and writes nothing. With no queue there is no check at all: a check that cannot be
- * remembered would ask at every `status`. Store errors reach the caller.
+ * Inside an act: claims the day's question. With `ask`, it is asked at most once a day, and a question that failed
+ * counts as asked: it is repeated the next day, not at every `status`. The day is claimed in the transaction that
+ * finds it due, so two `status` at that moment ask once. Without `ask` nothing is written. With no queue there is
+ * no check at all: a check that cannot be remembered would ask at every `status`.
  */
+export function claimUpdateCheck(
+  store: QueueStore,
+  { ask, now = clock.now().wall }: { ask: boolean; now?: number },
+): Claim | undefined {
+  if (!store.hasQueue()) return undefined;
+  const last = store.updateCheck();
+  const asks = ask && isDue(last?.askedAt ?? null, now);
+  if (asks) store.saveUpdateCheck(now, null);
+  return { now, asks, known: last?.latest ?? null };
+}
+
+/** The newer version to tell of, if one is known, asked first when the claim says so. Store errors reach the caller. */
 export async function newerVersion(
   store: QueueStore,
   act: Act,
+  { now, asks, known }: Claim,
   release: Release,
   current: string,
-  { ask, now = clock.now().wall }: { ask: boolean; now?: number },
 ): Promise<string | undefined> {
-  if (!store.hasQueue()) return undefined;
-  const { last, claimed } = blocking(act, (attempt) =>
-    store.writeAct(attempt, () => {
-      const last = store.updateCheck();
-      const claimed = ask && isDue(last?.askedAt ?? null, now);
-      if (claimed) store.saveUpdateCheck(now, null);
-      return { last, claimed };
-    }),
-  );
-  let known = last?.latest ?? null;
-  if (claimed) {
+  let latest = known;
+  if (asks) {
     const answer = await latestVersion(release, NOTICE_TIMEOUT).catch(() => null);
     if (answer !== null) {
       blocking(act, (attempt) => store.writeAct(attempt, () => store.saveUpdateCheck(now, answer)));
     }
-    known = answer ?? known;
+    latest = answer ?? latest;
   }
-  return known !== null && isNewer(known, current) ? known : undefined;
+  return latest !== null && isNewer(latest, current) ? latest : undefined;
 }

@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, type Mock, spyOn, test } from 
 import { clock } from "../../src/adapters/clock.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { commandIdOf, QueueStore } from "../../src/adapters/queue-store.ts";
-import { askForTurn, POLL } from "../../src/app/wait-for-turn.ts";
+import { decideAndApply } from "../../src/app/poll.ts";
+import { lookAtQueue } from "../../src/app/queue-look.ts";
+import { POLL } from "../../src/app/wait-for-turn.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { HEAD_PATIENCE, type Machine } from "../../src/domain/queue.ts";
@@ -68,8 +70,11 @@ class World {
 
   /** Asks for the turn of one job: true when it starts. */
   poll(id: number): boolean {
-    const step = inAct(this.store, () => askForTurn(id, this.store, MACHINE, () => ""));
-    if (step.outcome !== "started") return false;
+    const { told } = inAct(this.store, () => {
+      const look = lookAtQueue(this.store, MACHINE.capacity);
+      return decideAndApply(this.store, look, { kind: "waiting", id }, new Map(), MACHINE);
+    });
+    if (told.outcome !== "started") return false;
     this.#ends.set(id, this.at + RUNS_FOR * MINUTE);
     return true;
   }

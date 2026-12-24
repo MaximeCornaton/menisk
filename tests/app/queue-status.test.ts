@@ -16,16 +16,16 @@ import {
   PLACE_FREED_AGO,
   readingAgo,
   readingSlept,
-  SeenStore,
   shownAs,
   simulatedProcess,
+  storedJobs,
   taskNamed,
   testActs,
 } from "../support.ts";
 
-let store: SeenStore;
+let store: QueueStore;
 beforeEach(() => {
-  store = new SeenStore(":memory:", simulatedProcess());
+  store = new QueueStore(":memory:", simulatedProcess());
 });
 afterEach(() => store.close());
 
@@ -83,7 +83,7 @@ test("a command that outlived its limit and its run is shown as left behind, and
   const view = seen(store);
   expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["left behind", true]]);
   expect(view.status.lanes.flatMap((lane) => lane.running)).toHaveLength(1);
-  expect(inAct(store, () => store.jobs()).map((one) => one.id)).toEqual([id]);
+  expect(inAct(store, () => storedJobs(store)).map((one) => one.id)).toEqual([id]);
 });
 
 test("a command that lives on after its place was freed is shown, not counted, with what it holds", () => {
@@ -91,13 +91,13 @@ test("a command that lives on after its place was freed is shown, not counted, w
   const view = seen(store);
   expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["left behind", false]]);
   expect(view.status.lanes.flatMap((lane) => lane.running)).toEqual([]);
-  expect(inAct(store, () => store.jobs()).map((one) => one.id)).toEqual([id]);
+  expect(inAct(store, () => storedJobs(store)).map((one) => one.id)).toEqual([id]);
 });
 
 test("a job that ended, whose command and run are gone, is not shown", () => {
   const id = left(PLACE_FREED_AGO, false);
   expect(seen(store).running).toEqual([]);
-  expect(inAct(store, () => store.jobs()).map((one) => one.id)).toEqual([id]);
+  expect(inAct(store, () => storedJobs(store)).map((one) => one.id)).toEqual([id]);
 });
 
 test("a job still inside its limit is not left behind", () => {
@@ -179,7 +179,7 @@ test("a job that an older menisk wrote has no awake time: what it waited and ran
 test("a read connection, opened after its writer let go, shows the jobs that the writer queued and started", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
-  const written = new SeenStore(path, simulatedProcess());
+  const written = new QueueStore(path, simulatedProcess());
   queuedAndStarted(written);
   const viaWriter = shownOf(written);
   written.close();

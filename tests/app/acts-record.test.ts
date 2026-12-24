@@ -125,7 +125,7 @@ describe("what an act counts", () => {
     const { acts, writes } = harness();
     const connection = simulatedProcess().open(":memory:", PLACE);
     const waited = acts.run("status", (act) => {
-      blocking(act, (attempt) => connection.act(attempt, () => undefined));
+      blocking(act, (attempt) => connection.write(attempt, () => undefined));
       return act.waited();
     });
     acts.flush();
@@ -260,7 +260,7 @@ describe("the record never changes an act", () => {
         add() {
           // A transaction of an act in progress makes another one fail.
           try {
-            connection.act(
+            connection.write(
               testActs().run("hook", (act) => act.attempt()),
               () => undefined,
             );
@@ -273,7 +273,7 @@ describe("the record never changes an act", () => {
     });
     const poll = () =>
       acts.run("runPoll", (act) =>
-        blocking(act, (attempt) => connection.act(attempt, () => undefined)),
+        blocking(act, (attempt) => connection.write(attempt, () => undefined)),
       );
     poll();
     clock.run(FLUSH_EVERY);

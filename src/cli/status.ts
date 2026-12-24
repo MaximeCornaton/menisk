@@ -27,7 +27,7 @@ import { type Fit, type ScreenData, summaryLine, threadsDoc } from "./status-thr
 import { type Block, b, type Column, type Doc, type Row, v } from "./terminal/blocks.ts";
 import { fitted, showLive } from "./terminal/screen.ts";
 import type { Terminal } from "./terminal/terminal.ts";
-import { newerThanThis, noticeOf } from "./update-notice.ts";
+import { claimNotice, newerThanThis, noticeOf } from "./update-notice.ts";
 import { bannerOf } from "./wait-reason-text.ts";
 
 export const STATUS_HELP: HelpEntry = {
@@ -83,7 +83,7 @@ export async function status(args: string[], terminal: Terminal): Promise<RunEnd
 }
 
 /**
- * What the write store of `status` finds, in one act: the upgrade of the queue, the version to tell of, and the sweep
+ * What the write store of `status` finds: the upgrade of the queue, the version to tell of, and the view with its sweep
  * when the queue is printed (the screen makes none, so `view` is undefined). The store is closed at the end, before
  * the screen opens its reader: a file has one connection in this process.
  */
@@ -94,9 +94,12 @@ async function readQueue(
   const store = new QueueStore(meniskFile("queue.db"), processConnections, { create: false });
   try {
     return await acts.run("status", async (act) => {
-      blocking(act, (attempt) => store.upgrade(attempt));
+      // The one exclusive act `status` keeps: it brings the queue to the current schema and claims the update check.
       // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
-      const latest = await newerThanThis(store, act, person);
+      const claim = blocking(act, (attempt) =>
+        store.writeAct(attempt, () => claimNotice(store, person)),
+      );
+      const latest = await newerThanThis(store, act, claim);
       return { latest, view: sweep ? await settledView(store, act) : undefined };
     });
   } finally {

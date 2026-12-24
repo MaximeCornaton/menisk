@@ -6,7 +6,7 @@ import { version } from "../../package.json";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
-import { inAct, jsonAt, minorsAfterThisOne, simulatedProcess } from "../support.ts";
+import { inAct, jsonAt, minorsAfterThisOne, simulatedProcess, storedJobs } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 /** A version above the one of this program, whatever it is: the next minor. */
@@ -23,7 +23,7 @@ beforeEach(() => {
   say(NEWER);
   // The memo is kept in a queue that is there: `menisk run` makes it, and a status never does.
   const queue = new QueueStore(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
-  inAct(queue, () => queue.jobs());
+  inAct(queue, () => storedJobs(queue));
   queue.close();
 });
 afterEach(() => machine.stop());

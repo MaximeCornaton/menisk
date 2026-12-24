@@ -27,7 +27,7 @@ test("a failing statement in the middle of a schema is thrown, and nothing of th
       steps: [],
     },
   });
-  expect(() => connection.act(attemptOf(), () => undefined)).toThrow("NOT NULL");
+  expect(() => connection.write(attemptOf(), () => undefined)).toThrow("NOT NULL");
   connection.close();
   const db = new Database(file, { readonly: true });
   expect(db.query("select name from sqlite_master").all()).toEqual([]);
