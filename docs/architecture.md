@@ -238,7 +238,8 @@ A command goes through six steps. The rest of this section is the detail of each
   most for the end, and leaves. A command run from a terminal has no container (see below): once its wrapper
   is gone, the sweeps (every `menisk run` on arrival, and `menisk status`) ask the process tree of the command to end once
   the limit has passed on the clock, and force it 10 seconds later. A command in a container has its guard: see "A job
-  container". The place of either is free 30 seconds after the limit even if something survives: macOS still
+  container". The place of either is free 30 seconds after the KILL of its stop even if
+  something survives, or 30 seconds after the limit when no stop was written: macOS still
   counts that memory, and holds new jobs back.
 - A job inside a job uses the place of its parent. `MENISK_JOB` in its environment names the parent; while
   that one runs, the inner job starts at once, with its own rule, refusals and time limit. It has no place of
@@ -519,10 +520,10 @@ of `System`).
   nothing or `FORCE_LANDS_WITHIN` (1 s) is over: a killed process lives on for about 14 ms for each GB it holds, and
   its place is not given back before its memory. One act is all of it, private to that file: a look, what it found
   written down, then the signal made from that very look. `climb` makes it over and over and is the only code that
-  waits for a job to end; `step` makes it once, for a sweep. Nothing else asks or forces (a test keeps it). What is
-  looked at and signalled is a port, `Steps` (`domain/steps.ts`), with one adapter for a container (`sessionSteps`, in
-  groups) and one for a command at a terminal (`commandSteps` in `adapters/processes.ts`, in processes, children
-  before their parent).
+  waits for a job to end; `stepOnce` makes it once, for a sweep, and gives back the signal to send. Nothing else asks
+  or forces (a test keeps it). What is looked at and signalled is a port, `Steps` (`adapters/stop.ts`), with one adapter
+  for a container (`sessionSteps`, in groups) and one for a command at a terminal (`commandSteps` in
+  `adapters/processes.ts`, in processes, children before their parent).
 - When the wrapper asks to stop (time limit, runaway, signal), it first gives the signal it received to the group of the
   command, except a TERM, which the ladder gives (`forwardedBefore`: in a container the command hears a TERM
   once, and a program that force-quits on a second one is not forced; at a terminal the wrapper never forwarded,
@@ -556,18 +557,20 @@ of `System`).
   waits for the limit plus the last 30 seconds (a container whose two watchers died together, `pkill -9 menisk`). What
   a stop found that still lives holds the place, as the members of a container do.
 - Such a stop goes in steps that never wait: TERM, then KILL at each later sweep once 10 seconds have passed
-  (`stepDue`). Each sweep looks once outside any transaction. One transaction then writes the step that is due and what
-  that look found (`QueueStore.claimStop`), on the wait of the sweep, so the sweep that inserts the row is the one that
-  gives the TERM, what is found inside the grace is kept, and a sweep with neither a step nor news writes nothing. The
-  signal is made from a second look, just after (`stepJob`), so what started meanwhile is signalled; what that look
-  alone finds is written by no one, and found again by the next sweep. A process whose start cannot be read (a setuid
-  program on macOS) is in the look, so it is signalled, and never in the record: the next look finds it again through
-  its session or its parent. The place is given back when a sweep finds nothing, or when the last 30 seconds after the
-  first KILL are over (`isEnding`, `isFree`); a stop whose members cannot be read is bounded from the ask, by 10 and 30
-  seconds. A sweep that listed the processes before another one began the stop finds less than was written since: the
-  transaction that frees the place reads the row again, and a process of it that lives holds the place. A session
-  number is given again by the system only after a pid wrap; the leader and its start name the session, and each
-  process its start, so a stranger is not signalled. Members are read only for jobs that nobody watches.
+  (`stepDue`). A sweep first looks and judges with nothing held. Then, for a job with a step due or with news for its
+  row, one transaction does it all: it reads the row again, looks, writes the step and what was found, and commits; the
+  signal made from that look is sent after the commit (`settle` in `app/end-places.ts`). So a sweep signals nothing
+  that is not written first: its only memory is the row, and the written row is the claim of the step, so two sweeps
+  give one TERM. The listing of the processes is made under the write lock, for such a job only: on a Mac with 660
+  processes at a load of 27 to 40 the whole transaction took 2 ms at the median and 17 ms at the 99th percentile
+  (300 runs, 24 Dec 2026). It reads the system with calls that do not wait, so it can be slow and not hang: the other
+  writers then wait within their own limits, and a sweep that is killed lets the lock go. A process whose start cannot
+  be read (a setuid program on macOS) is in the look, so it is signalled, and never written: the next look finds it
+  again through its session or its parent. The place is given back when a sweep finds nothing, or when the last 30
+  seconds after the first KILL are over (`isEnding`, `isFree`), whatever is left of the time limit; a stop whose
+  members cannot be read is bounded from the ask, by 10 and 30 seconds. A session number is given again by the system
+  only after a pid wrap; the leader and its start name the session, and each process its start, so a stranger is not
+  signalled. Members are read only for jobs that nobody watches.
 - The guard forces its own group only at a look with nothing outside it, or when its stop is over with something
   left: the command shares that group, and the group ends the guard, which has to see the rest gone first.
 - One start sequence, with no branch on the system: the guard is ready; the job is recorded (`hold`: the
@@ -625,13 +628,14 @@ of `System`).
 - A command left behind at a terminal is asked by one sweep and forced by a later one: a lone `menisk status` starts
   its end and does not finish it, and what it starts in a session of its own between two sweeps may be missed. It is one
   way for every job that nobody watches.
-- A sweep killed between its claim and its signal gives no TERM: the KILL comes after the grace. A TERM is never given
-  again for an empty record, since a row written by v0.8.0 has none either.
+- A sweep killed between its commit and its signal gives no TERM: the KILL comes after the grace. A TERM is never given
+  again for an empty record, since a row written by v0.9.0 or older has none either.
 - A process is found by its session or its parent, never by its process group. A setuid program started in a session of
   its own, or at a terminal, is lost once its parent ended: no record can name it.
-- While a v0.8.0 or older `menisk` shares the queue, its sweep frees the place of an abandoned job once its session is
+- While a v0.9.0 or older `menisk` shares the queue, its sweep frees the place of an abandoned job once its session is
   empty, and a child in a session of its own that outlives the TERM lives on uncounted, as before. It reads the record
   of a stop that a newer one left as a TERM already given, and forces the session 10 seconds after it.
+- A `menisk run` that is stopped (SIGSTOP) keeps its place: it still lives, and nothing else ends it.
 - `pkill -9 menisk` kills the wrapper and the guard together: the command lives on, its place is held until its limit
   plus 30 seconds, then the next sweep stops what is left of the job and frees the place.
 - The waits and run times of `menisk history` are awake time, which leaves out the sleep of the machine, like the time limit. A row with no awake time (an older version wrote it, or the machine could not read the clock) is in the times by its calendar time, which counts the sleep as before this version, and `menisk history` says how many such rows there are (`older` in `--json`). A row can have one time of each kind.

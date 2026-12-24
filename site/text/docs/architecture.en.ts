@@ -127,7 +127,7 @@ export const architecture: Doc = {
             {
               hue: "green",
               title: "A place always ends",
-              text: "At its time limit, or when it runs away, the wrapper stops the process tree of its command, `TERM` then `KILL`. Its place is free 30 seconds after the limit even if something survives.",
+              text: "At its time limit, or when it runs away, the wrapper stops the process tree of its command, `TERM` then `KILL`. Its place is free 30 seconds after the `KILL` even if something survives.",
             },
           ],
         },

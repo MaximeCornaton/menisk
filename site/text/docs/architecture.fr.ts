@@ -130,7 +130,7 @@ export const architecture: Doc = {
             {
               hue: "green",
               title: "Une place finit toujours",
-              text: "À sa limite de temps, ou quand elle s’emballe, le lanceur arrête l’arbre de processus de sa commande, `TERM` puis `KILL`. Sa place est libre 30 secondes après la limite, même si quelque chose survit.",
+              text: "À sa limite de temps, ou quand elle s’emballe, le lanceur arrête l’arbre de processus de sa commande, `TERM` puis `KILL`. Sa place est libre 30 secondes après le `KILL`, même si quelque chose survit.",
             },
           ],
         },

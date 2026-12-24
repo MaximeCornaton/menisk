@@ -389,6 +389,7 @@ holds, and forces what is left after 10 seconds, with what it started meanwhile:
   starts its end and does not finish it, and what the command starts in a session of its own in between may be missed.
 - A guard that no longer runs (stopped with SIGSTOP) is taken for gone 40 seconds after the time limit of its job, or
   after a stop was asked, whichever comes first: the sweeps then end the job.
+- A `menisk run` stopped with SIGSTOP still lives, so it keeps its place until it runs again or is killed.
 - A setuid program (one that runs as another user) started in a session of its own, or at a terminal, is lost to
   Menisk once its parent has ended.
 - A `menisk run` that is killed while it stops its job (a time limit, a runaway, a signal) leaves what the stop found

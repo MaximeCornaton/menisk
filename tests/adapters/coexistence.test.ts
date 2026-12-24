@@ -383,13 +383,13 @@ test("the awake columns are added to the file of an older menisk, which has none
   fresh.close();
 });
 
-/** What v0.8.0 made of the stop of an abandoned job: its table, and the statements of its two steps. */
+/** What v0.9.0 and older make of the stop of an abandoned job: its table, and the statements of its two steps. */
 const STOP_080 = `create table job_stop (
   job_id integer primary key, term_at integer not null, kill_at integer, term_awake integer) strict`;
 const TERM_080 = "insert into job_stop (job_id, term_at, term_awake) values (?, ?, ?)";
 const KILL_080 = "update job_stop set kill_at = ? where job_id = ?";
 
-test("a stop that v0.8.0 began has nothing it found: a look of this version goes on with it and writes down what it finds", () => {
+test("a stop that v0.9.0 or an older version began has nothing it found: a look of this version goes on with it and writes down what it finds", () => {
   const GRACE = 10;
   const older = new OldMenisk(path);
   older.db.run(STOP_080);
