@@ -31,12 +31,11 @@ A command goes through six steps. The rest of this section is the detail of each
 
 - No daemon. Each `menisk run` decides for itself on `~/.menisk/queue.db`, with one pure function:
   `decide(snapshot, machine, now)` in `src/domain/decide.ts`, which calls `serve(waiting, running, machine).starting`
-  in `src/domain/queue.ts`. Nothing else starts a job. A queued process asks again after 250 ms times its place in its
-  lane, 2 seconds at most (`pauseBeforeAsk`); one that has no place (the queue did not answer, it waits for the result
-  of the same check, the files changed, it waits beside the queue) asks every 2 seconds. So a place that is given back
-  is taken sooner, from place 8 on nothing is gained, and the two lanes together look at most 824 times a minute more,
-  about 0.06 core. It is a small gain: in a window of 8 hours of real work the delay of the poll was 0.3% of all
-  waiting (0.41 h), and in no case does it make Menisk faster than three fixed slots.
+  in `src/domain/queue.ts`. Nothing else starts a job. A queued process asks again after 250 milliseconds times its
+  place in its lane, 2 seconds at most (`pauseBeforeAsk`); one that has no place (the queue did not answer, it waits
+  for the result of the same check, the files changed, it waits beside the queue) asks again after 2 seconds. So a
+  place that is given back is taken sooner, from place 8 on nothing is gained, and the two lanes together look at most
+  824 times a minute more, about 0.06 core. It is a small gain.
   A poll (`src/app/poll.ts`) and the `status` that answers once (`src/app/queue-status.ts`) go through one function,
   `lookThenAct` (`src/app/look-then-act.ts`). It first looks under the shared lock (it reads the queue in one
   transaction and lets it go), takes each job that nobody watches one step further in its stop (`sweep`), then reads
@@ -651,8 +650,10 @@ of `System`).
 - The place of such a job is given back when a sweep finds nothing, or 30 seconds after its KILL step was due
   (`isEnding`, `isFree`), whatever could be read since and whatever is left of the time limit. The step is written
   when it is due, a look that could list nothing included, so a job whose processes cannot be read ends by the same
-  rule. Until then every sweep that finds something left gives it KILL again, under the write lock: a waiting
-  `menisk run` sweeps at each ask, so a process that no KILL ends costs that lock for 30 seconds at most.
+  rule. Until then every sweep that finds something left gives it KILL again, under the write lock: a waiting `menisk
+  run` sweeps at each ask. So a process that no KILL ends costs that lock for 30 seconds at most. Measured with 10
+  waiters: one TERM as before and the 10 seconds of grace never shortened, but KILL sent about 350 times in those 30
+  seconds instead of 150 when every waiter asked after 2 seconds, and the lock held 1.9% of the time instead of 0.7%.
 - The guard forces its own group at a look with nothing outside it, and once its stop is over: the command shares
   that group, and the group ends the guard, which has to see the rest gone first.
 - One start sequence, with no branch on the system: the guard is ready; the job is recorded (`hold`: the

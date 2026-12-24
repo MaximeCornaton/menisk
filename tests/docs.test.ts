@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { PAGES } from "../site/pages.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import type { Block } from "../site/text/docs/types.ts";
-import { LANGUAGE_CODES, type Language } from "../site/text/words.ts";
+import { LANGUAGE_CODES, type Language, wordsIn } from "../site/text/words.ts";
 import { AGENTS } from "../src/adapters/agents/index.ts";
 import { FIELDS } from "../src/adapters/rules-file.ts";
 import { splitCommand } from "../src/cli/arguments.ts";
@@ -12,7 +12,8 @@ import { HELP_GROUPS, help } from "../src/cli/help.ts";
 import { EXIT_CODES } from "../src/domain/exit-codes.ts";
 import { parseJson } from "../src/domain/json.ts";
 import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
-import { MINUTE } from "../src/domain/rule.ts";
+import { LANES, POLL, POLL_PER_PLACE, pauseBeforeAsk } from "../src/domain/queue.ts";
+import { MINUTE, SECOND } from "../src/domain/rule.ts";
 import { CLEAR_FORMS } from "./secret-forms.ts";
 import { atTerminal, piped } from "./terminal.ts";
 
@@ -384,6 +385,61 @@ describe("docs", () => {
         expect(text(), `${name} lacks the share ${share}`).toContain(share);
         expect(text(), `${name} lacks the span ${span}`).toContain(span);
       }
+    });
+
+    // The home page says the rule too: its sentences that are built with a number are read as they come out.
+    const pacing = [
+      ...places,
+      ["README.md", () => read("README.md"), "en"],
+      ...LANGUAGE_CODES.map(
+        (language) =>
+          [`home ${language}`, () => strings(wordsIn(language)).join("\n"), language] as const,
+      ),
+    ] as const;
+    const NAMES_THE_PACE = /asks? again|redemande/;
+    /** The rule that was: one pause for every job. */
+    const flat = (language: Language) =>
+      new RegExp(
+        `(every|toutes les)\\s(${POLL / SECOND}|${wordsIn(language).count(POLL / SECOND)})\\s(s\\b|second)`,
+        "i",
+      );
+    /** What the two lanes look more in a minute, at most, than if every waiting job paused for `POLL`. */
+    const MORE_LOOKS = Math.floor(
+      LANES.length *
+        Array.from({ length: Math.ceil(POLL / POLL_PER_PLACE) }, (_, at) => at + 1).reduce(
+          (sum, place) => sum + MINUTE / pauseBeforeAsk(place) - MINUTE / POLL,
+          0,
+        ),
+    );
+
+    test("no page says that every waiting job asks after the same time", () => {
+      for (const [name, text, language] of pacing)
+        expect(text(), `${name} gives the old rule`).not.toMatch(flat(language));
+    });
+
+    test("every page that says when a job asks again says it as the code has it", () => {
+      const naming = pacing.filter(([, text]) => NAMES_THE_PACE.test(text()));
+      expect(naming.map(([name]) => name).toSorted()).toEqual([
+        "architecture en",
+        "architecture fr",
+        "docs/architecture.md",
+        "home en",
+        "home fr",
+      ]);
+      for (const [name, text, language] of naming) {
+        const { count, duration } = wordsIn(language);
+        // The home page gives the longest pause alone, its count in words before the unit of both languages.
+        const figures = name.startsWith("home")
+          ? [`${count(POLL / SECOND)} second`]
+          : [duration(POLL), duration(POLL_PER_PLACE)];
+        for (const figure of figures)
+          expect(text().replaceAll("\u00a0", " "), `${name} lacks ${figure}`).toContain(
+            figure.replaceAll("\u00a0", " "),
+          );
+      }
+      const written = read("docs/architecture.md").replaceAll(/\s+/g, " ");
+      expect(written).toContain(`from place ${Math.ceil(POLL / POLL_PER_PLACE)} on`);
+      expect(written).toContain(`at most ${MORE_LOOKS} times a minute more`);
     });
   });
 

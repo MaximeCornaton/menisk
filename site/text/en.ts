@@ -1,3 +1,5 @@
+import { POLL } from "../../src/domain/queue.ts";
+import { SECOND } from "../../src/domain/rule.ts";
 import type { Marks } from "./marks.ts";
 import { capitalised, countIn } from "./numbers.ts";
 
@@ -107,7 +109,7 @@ export const en = {
       ["menisk run -- …", "The agent sends the same command again, through Menisk this time."],
       [
         "how big? my turn?",
-        "Menisk looks at what this command needed the last ten times, and at who came before. It asks again within two seconds, sooner when its turn is near.",
+        `Menisk looks at what this command needed the last ten times, and at who came before. It asks again within ${count(POLL / SECOND)} seconds, sooner when its turn is near.`,
       ],
       [
         "is there room?",

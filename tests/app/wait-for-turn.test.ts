@@ -28,6 +28,7 @@ import {
   POLL_PER_PLACE,
   type Pressure,
 } from "../../src/domain/queue.ts";
+import { MINUTE } from "../../src/domain/rule.ts";
 import {
   awakeOf,
   boundedStop,
@@ -360,8 +361,14 @@ describe("the pause of a waiting job before it asks again", () => {
     [100, POLL],
   ])("at place %i of its lane it is %i ms", async (place, pause) => {
     const store = filled(new QueueStore(":memory:", simulatedProcess()), place - 1);
+    // One more behind, so that its place is not the length of its lane.
+    const later = {
+      ...job({ defaultCost: 1000, session: 1 + place }),
+      queuedAt: Date.now() + MINUTE,
+    };
+    inAct(store, () => store.add(later));
     const { said, pauses } = await pausesOf(store);
-    expect(parseJson(said[0] ?? "")).toMatchObject({ place });
+    expect(parseJson(said[0] ?? "")).toMatchObject({ place, of: place + 1 });
     expect(pauses).toEqual([pause]);
   });
 

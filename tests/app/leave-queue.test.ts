@@ -1,9 +1,11 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { clock } from "../../src/adapters/clock.ts";
 import { NoAnswer, Unusable } from "../../src/adapters/no-answer.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
+import * as timing from "../../src/adapters/within.ts";
 import { leaveQueue } from "../../src/app/leave-queue.ts";
 import type { Attempt } from "../../src/domain/acts.ts";
+import { POLL } from "../../src/domain/queue.ts";
 import { GONE_RUN, inAct, leftJob, simulatedProcess, storedJobs, testActs } from "../support.ts";
 
 /** A queue whose writes fail with the errors given, one a write, the last of an endless list for ever. */
@@ -37,10 +39,16 @@ const running = () => Bun.sleep(OVER_BOUND);
 
 const rows = (store: QueueStore) => inAct(store, () => storedJobs(store));
 
-test("the row is removed once the queue answers", async () => {
+test("the row is removed once the queue answers, asked after the whole poll: it has no place", async () => {
   const { store, said, queue } = leaving();
   store.errors = [new Unusable("lost"), new NoAnswer("busy")];
-  await leaveQueue(queue, GONE_RUN, running());
+  const within = spyOn(timing, "within");
+  try {
+    await leaveQueue(queue, GONE_RUN, running());
+    expect(within.mock.calls.map(([milliseconds]) => milliseconds)).toEqual([POLL, POLL]);
+  } finally {
+    within.mockRestore();
+  }
   expect(rows(store)).toEqual([]);
   expect(said).toEqual([]);
 });
