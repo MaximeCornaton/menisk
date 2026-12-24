@@ -5,6 +5,14 @@ import { join } from "node:path";
 import { HIDDEN_FORMS, MARKER } from "../secret-forms.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
+/**
+ * One form of each program: the rows of the rule prove that every form is hidden (`tests/domain/redaction.test.ts`), and
+ * this run proves that nothing leaves the program without it. All the forms took up to 92 s on a machine of the CI.
+ */
+const FORMS = HIDDEN_FORMS.filter(
+  ({ command: [program] }, index) =>
+    HIDDEN_FORMS.findIndex(({ command }) => command[0] === program) === index,
+);
 /** Every line is a job of its own, small, so that it is stored and starts at once. */
 const RULES = [{ class: "form", why: "w", match: ".", cost: 0.1, timeout: 5, cached: false }];
 const AT_ONCE = 8;
@@ -21,7 +29,9 @@ let stubs: string;
 beforeEach(() => {
   machine = new TestMachine(RULES);
   stubs = mkdtempSync(join(tmpdir(), "menisk-stubs-"));
-  for (const program of new Set(HIDDEN_FORMS.map(({ command }) => command[0] ?? "")))
+  for (const {
+    command: [program = ""],
+  } of FORMS)
     writeFileSync(join(stubs, program), stubOf(program), { mode: 0o755 });
 });
 afterEach(async () => {
@@ -29,7 +39,7 @@ afterEach(async () => {
   rmSync(stubs, { recursive: true, force: true });
 });
 
-test("no form of a secret is kept in any file of the home, shown by a command, or said on stderr", async () => {
+test("no secret is kept in any file of the home, shown by a command, or said on stderr", async () => {
   const env = { PATH: `${stubs}:${process.env.PATH}` };
   const told: string[] = [];
   const read = async (args: string[]) => {
@@ -37,19 +47,17 @@ test("no form of a secret is kept in any file of the home, shown by a command, o
     told.push(result.errors);
     return result;
   };
-  for (let from = 0; from < HIDDEN_FORMS.length; from += AT_ONCE) {
+  for (let from = 0; from < FORMS.length; from += AT_ONCE) {
     // A form whose first word is no program a system can start may end badly: what counts is what was kept.
     await Promise.all(
-      HIDDEN_FORMS.slice(from, from + AT_ONCE).map(({ command }) =>
-        read(["run", "--", ...command]),
-      ),
+      FORMS.slice(from, from + AT_ONCE).map(({ command }) => read(["run", "--", ...command])),
     );
   }
   for (const args of [["status"], ["status", "--json"], ["history"], ["history", "--json"]])
     told.push((await read(args)).output);
 
   // Each form was stored: the search below is of what the runs kept, not of an empty home.
-  expect(machine.rows("select task from history")).toHaveLength(HIDDEN_FORMS.length);
+  expect(machine.rows("select task from history")).toHaveLength(FORMS.length);
   const files = readdirSync(machine.home, { recursive: true, withFileTypes: true }).filter(
     (entry) => entry.isFile(),
   );

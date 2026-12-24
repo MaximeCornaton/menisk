@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { ANY_COMMAND, describesNothing } from "../domain/default-rules.ts";
 import { isList, isObject, parseJson } from "../domain/json.ts";
-import { isPositive, isTimeout, LONGEST_TIMEOUT, type Rule } from "../domain/rule.ts";
+import { isPositive, isTimeout, LONGEST_TIMEOUT, REFUSALS, type Rule } from "../domain/rule.ts";
 import { cannotBeRead, isFileSystemError, readIfThere } from "./file-system-error.ts";
 
 /** The rules file is wrong: its message is for the person who wrote it. */
@@ -24,8 +24,6 @@ interface Field<T> {
   /** What the person is told the field must be. */
   expected: string;
 }
-
-const REFUSALS = ["always", "unless-allowed"] satisfies Rule["refused"][];
 
 const readText: Reader<string> = (value) =>
   typeof value === "string" && value !== "" ? value : undefined;

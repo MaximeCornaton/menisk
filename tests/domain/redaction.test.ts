@@ -23,7 +23,7 @@ describe("what is hidden of a command line", () => {
     expect(JSON.stringify(hide(...command))).not.toContain(MARKER);
   });
 
-  // The real program runs each form: a system that reads its first word as an option says it back on stderr.
+  // The real program runs one form of each program: a system that reads its first word as an option says it back on stderr.
   test("each form starts with a program", () => {
     expect(HIDDEN_FORMS.filter(({ command }) => command[0]?.startsWith("-"))).toEqual([]);
   });
