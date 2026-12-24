@@ -30,7 +30,7 @@ test.if(linux)("the real rollup of a process that holds 2 GB, and its cost", asy
     [
       process.execPath,
       "-e",
-      "globalThis.held = Buffer.alloc(2 * BYTES_PER_GB, 1); console.log('held'); await Bun.sleep(60_000);",
+      `globalThis.held = Buffer.alloc(${2 * BYTES_PER_GB}, 1); console.log('held'); await Bun.sleep(60_000);`,
     ],
     { stdout: "pipe" },
   );
