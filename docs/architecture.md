@@ -1,6 +1,7 @@
 # Architecture
 
-Menisk fills one machine to its limit, never over it, and shows where your tokens go.
+Menisk queues the heavy commands of coding agents by the memory each is expected to need, and shows where your
+tokens go.
 
 > [!NOTE]
 > Read this page before changing anything: it holds the layers, the decisions and their reasons.
@@ -361,7 +362,7 @@ keep the machine awake (`keepAwake`) and the
 
 ### Install
 
-Nobody's file is ever replaced, and Menisk holds no preference of anyone.
+A settings file keeps every other value and is copied before Menisk changes it. Menisk holds no preference of anyone.
 
 - `install.sh` (POSIX sh) is what a stranger runs. It names the program for the system (`uname`), downloads it and
   `SHA256SUMS` from the latest release, checks the sha256, runs the program once (`--version`), renames it into

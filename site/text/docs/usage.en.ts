@@ -2,7 +2,7 @@ import type { Doc } from "./types.ts";
 
 export const usage: Doc = {
   title: "Using Menisk",
-  lead: "Menisk runs the heavy commands of your coding agents one after the other, so that your machine is full and never over it. This page takes about two minutes.",
+  lead: "Menisk queues the heavy commands of your coding agents and starts each one when there is room. This page takes about two minutes.",
   sections: [
     {
       id: "install",
@@ -69,7 +69,7 @@ export const usage: Doc = {
             {
               hue: "violet",
               title: "One line per coding agent",
-              text: "A hook that runs before each shell command, added to the settings the agent already has.",
+              text: "A hook that runs before each shell command, added to the settings the agent already has, after a copy of the file when there is one.",
             },
             {
               hue: "yellow",
@@ -79,7 +79,7 @@ export const usage: Doc = {
             {
               hue: "green",
               title: "Nothing in your repositories",
-              text: "No daemon, no file of yours replaced. The only network calls are the download of the install and the two of updating. Git is used only when it is there.",
+              text: "No daemon. The only network calls are the download of the install and the two of updating. Git is used only when it is there.",
             },
           ],
         },
@@ -153,6 +153,83 @@ export const usage: Doc = {
       ],
     },
     {
+      id: "permissions",
+      title: "Permission rules.",
+      short: "Permissions",
+      lead: "Your rules read a command from its start, and a heavy one now starts with `menisk run --`.",
+      blocks: [
+        {
+          kind: "callout",
+          tone: "warning",
+          text: "`Bash(npm test *)` does not match `menisk run -- npm test`. This holds for a rule that refuses or asks too: with `Bash(npm install *)` in `deny`, `npm install` is stopped and `menisk run -- npm install` is not.",
+        },
+        {
+          kind: "text",
+          text: 'First put `~/.local/bin` in your PATH. Without it the agent writes `"$HOME/.local/bin/menisk" run --`, which the rules below do not match and Codex rules cannot express.',
+        },
+        {
+          kind: "text",
+          text: "Such rules compare text. A command can always be written in a way they do not see (an option before `--`, a wrapper, `sh -c '...'`, for Codex a redirection), so none is a security boundary ([an example](https://code.claude.com/docs/en/permissions#bash-rule-limits)). Of the rules below, only those of Claude Code were tried.",
+        },
+        {
+          kind: "text",
+          text: "Claude Code does not strip `menisk` as it does `timeout` ([wrappers](https://code.claude.com/docs/en/permissions#process-wrappers)). Keep your rule and add one for the queued form, narrow to allow, wide to refuse or ask. Deny wins over ask, and ask over allow:",
+        },
+        {
+          kind: "terminal",
+          name: "json",
+          place: "~/.claude/settings.json",
+          lines: [
+            '"permissions": {',
+            '  "allow": ["Bash(menisk run -- npm test *)"],',
+            '  "deny": ["Bash(menisk run * npm install*)"]',
+            "}",
+          ],
+        },
+        {
+          kind: "callout",
+          tone: "warning",
+          text: "Never allow `Bash(menisk run *)` or `Bash(menisk run -- *)`: they allow every command.",
+        },
+        {
+          kind: "text",
+          text: "Codex matches the first words exactly ([rules](https://developers.openai.com/codex/rules)):",
+        },
+        {
+          kind: "terminal",
+          name: "rules",
+          place: "~/.codex/rules/default.rules",
+          lines: [
+            'prefix_rule(pattern = ["menisk", "run", "--", "npm", "install"], decision = "forbidden")',
+          ],
+        },
+        {
+          kind: "text",
+          text: "`decision` is `allow`, `prompt` or `forbidden`. A pattern of only `menisk`, `run`, `--` with `allow`, which is the default, runs every command outside the sandbox.",
+        },
+        {
+          kind: "text",
+          text: "Gemini CLI takes a regular expression, and of its rules the highest priority wins ([policy engine](https://geminicli.com/docs/reference/policy-engine/)):",
+        },
+        {
+          kind: "terminal",
+          name: "toml",
+          place: "~/.gemini/policies/menisk.toml",
+          lines: [
+            "[[rule]]",
+            'toolName = "run_shell_command"',
+            'commandRegex = "menisk run .*npm install"',
+            'decision = "deny"',
+            "priority = 100",
+          ],
+        },
+        {
+          kind: "text",
+          text: "GitHub Copilot CLI: its `:*` rules match the start of a command ([command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)), so a rule on `npm test` most likely does not match behind the queue. Check yours.",
+        },
+      ],
+    },
+    {
       id: "commands",
       title: "Everyday commands.",
       short: "Commands",
@@ -163,13 +240,13 @@ export const usage: Doc = {
           items: [
             {
               command: "menisk run -- pnpm type-check",
-              text: "Runs the command when there is room. Its input, output and exit code pass through, as if Menisk was not there. While it waits or runs, the Mac does not go to sleep for being idle.",
+              text: "Runs the command when there is room. Its input, output and exit code pass through. While it waits or runs, the Mac does not go to sleep for being idle.",
             },
             {
               command: "menisk status",
-              text: "What runs and what waits, in the order of the queue. Small and large jobs have their own lane. Behind a job that does not fit, those that fit start for up to ten minutes, then the lane waits for it. Cancelled and queued again within ten minutes, it keeps what was spent of them. It may still never start if it is cancelled more often than its lane takes to empty, or if its command line changes each time.",
+              text: "What runs and what waits, in the order of the queue. Small and large jobs have their own lane. Behind a job that does not fit, those that fit start for up to ten minutes, then the lane waits for it. Cancelled and queued again within ten minutes, it keeps what was spent of them. It may still never start if it is cancelled more often than its lane takes to empty, or if its command line changes each time. A command stays in what is reserved until its place is freed, while it is being stopped too. A command that runs beside the queue is not counted as running, nor in what is reserved.",
               lines: [
-                "Large jobs  1 running, 1 waiting, 3.7 GB used of 10.0 GB, 5 at once at most",
+                "Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used",
                 "  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND",
                 "  running     4m 42s   3.7 GB  api      api migration  pnpm type-check",
                 "  waiting 1  30m 08s  ~7.0 GB  web      pid 70112      pnpm build",
@@ -249,7 +326,7 @@ export const usage: Doc = {
         {
           kind: "facts",
           title: "Options of `menisk run`",
-          text: "A command starts when the memory it needs is free. That memory is measured on the past runs of the same command in the same folder, a command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) starts from the measure of the command behind it, so there is nothing to set. When you need to:",
+          text: "A command starts when the memory it needs is free. That memory is measured on the past runs of the same command in the same folder (a rule guesses it until enough of them passed), a command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) starts from the measure of the command behind it, so there is nothing to set. When you need to:",
           items: [
             { term: "`--cost GB`", text: "Sets the memory this command needs, in GB." },
             {
@@ -380,32 +457,13 @@ export const usage: Doc = {
             },
           ],
         },
-        {
-          kind: "details",
-          title: "Permission rules of Claude Code",
-          blocks: [
-            {
-              kind: "text",
-              text: "Claude Code matches a permission rule on the text of the command, after stripping a fixed set of wrappers (`timeout`, `time`, `nice`, `nohup`, `stdbuf`). `menisk` is not one of them.",
-            },
-            {
-              kind: "callout",
-              tone: "warning",
-              text: "A rule such as `Bash(npm test *)` does not match `menisk run -- npm test`, the form Menisk tells the agent to write. This holds for `allow`, `ask` and `deny` alike.",
-            },
-            {
-              kind: "text",
-              text: 'Each rule on a heavy command needs a second one that includes the runner, for example `Bash(menisk run -- npm test *)`. The runner is written `menisk run --` when `~/.local/bin` is in the PATH of the hook, and `"$HOME/.local/bin/menisk" run --` when it is not (the refusal says which).',
-            },
-          ],
-        },
       ],
     },
     {
       id: "update",
       title: "Updating and removing.",
       short: "Update",
-      lead: "One command to update. Three to remove.",
+      lead: "One command to update. To remove: `menisk uninstall`, then what it tells you.",
       blocks: [
         {
           kind: "cards",
@@ -598,7 +656,7 @@ export const usage: Doc = {
           items: [
             {
               term: "Does it slow my agent down?",
-              text: "The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one waits only when the machine has no room for it.",
+              text: "The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one is first refused and sent again behind `menisk run`: it then waits only when the machine has no room for it.",
             },
             {
               term: "What if Menisk guesses wrong?",

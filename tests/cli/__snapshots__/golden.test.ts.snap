@@ -4,7 +4,7 @@ exports[`what each command says, in every way it is shown status, busy, pipe 1`]
 "1 running, 2 waiting.
 The machine is short of memory: large jobs run one at a time.
 Small jobs: up to 4 at once, 3.0GB together
-Large jobs: 1 running, 2 waiting, 3.7GB used of 10.0GB, 2 at once at most
+Large jobs: 1 of 2 running, 2 waiting, 4.0GB reserved of 10.0GB, 3.7GB used
 state	time	memory	project	session	command
 running	12m05s	3.7GB	/Users/ana/DEV/shop	48213	bunx tsc --noEmit -p tsconfig.build.json
 waiting#1	4m12s	~4.0GB	/Users/ana/DEV/api	51907	bun test tests/checkout/refund-flow.test.ts tests/checkout
@@ -17,7 +17,8 @@ exports[`what each command says, in every way it is shown status, busy, 76 colum
 
 \x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m3.0 GB\x1B[22m\x1B[2m together\x1B[22m
 
-\x1B[1mLarge jobs\x1B[22m  \x1B[2m1 running, 2 waiting, \x1B[22m\x1B[2m3.7 GB\x1B[22m\x1B[2m used of \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m, 2 at once at most\x1B[22m
+\x1B[1mLarge jobs\x1B[22m  \x1B[2m1 of 2 running, 2 waiting, \x1B[22m\x1B[2m4.0 GB\x1B[22m\x1B[2m reserved of \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m, \x1B[22m\x1B[2m3.7 GB\x1B[22m
+  \x1B[2mused\x1B[22m
   \x1B[2mSTATE\x1B[22m          \x1B[2mTIME\x1B[22m   \x1B[2mMEMORY\x1B[22m  \x1B[2mPROJECT\x1B[22m     \x1B[2mCOMMAND\x1B[22m
   \x1B[32mrunning\x1B[39m     12m 05s   3.7 GB  DEV/shop    bunx tsc --noEmit …ig.build.json
   waiting 1    4m 12s  \x1B[2m~4.0 GB\x1B[22m  api         bun test tests/che…ests/checkout
@@ -32,7 +33,7 @@ exports[`what each command says, in every way it is shown status, busy, 100 colu
 
 \x1B[1mSmall jobs\x1B[22m  \x1B[2mup to 4 at once, \x1B[22m\x1B[2m3.0 GB\x1B[22m\x1B[2m together\x1B[22m
 
-\x1B[1mLarge jobs\x1B[22m  \x1B[2m1 running, 2 waiting, \x1B[22m\x1B[2m3.7 GB\x1B[22m\x1B[2m used of \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m, 2 at once at most\x1B[22m
+\x1B[1mLarge jobs\x1B[22m  \x1B[2m1 of 2 running, 2 waiting, \x1B[22m\x1B[2m4.0 GB\x1B[22m\x1B[2m reserved of \x1B[22m\x1B[2m10.0 GB\x1B[22m\x1B[2m, \x1B[22m\x1B[2m3.7 GB\x1B[22m\x1B[2m used\x1B[22m
   \x1B[2mSTATE\x1B[22m          \x1B[2mTIME\x1B[22m   \x1B[2mMEMORY\x1B[22m  \x1B[2mPROJECT\x1B[22m     \x1B[2mSESSION\x1B[22m           \x1B[2mCOMMAND\x1B[22m
   \x1B[32mrunning\x1B[39m     12m 05s   3.7 GB  DEV/shop    payment refactor  bunx tsc --noEmit -p …onfig.build.json
   waiting 1    4m 12s  \x1B[2m~4.0 GB\x1B[22m  api         \x1B[2mpid 51907\x1B[22m         bun test tests/checko…s tests/checkout
@@ -47,7 +48,7 @@ The machine is short of memory: large jobs run one at a time.
 
 Small jobs  up to 4 at once, 3.0 GB together
 
-Large jobs  1 running, 2 waiting, 3.7 GB used of 10.0 GB, 2 at once at most
+Large jobs  1 of 2 running, 2 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used
   STATE          TIME   MEMORY  PROJECT     SESSION           COMMAND
   running     12m 05s   3.7 GB  DEV/shop    payment refactor  bunx tsc --noEmit -p …onfig.build.json
   waiting 1    4m 12s  ~4.0 GB  api         pid 51907         bun test tests/checko…s tests/checkout

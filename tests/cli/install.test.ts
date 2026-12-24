@@ -32,7 +32,7 @@ const copies = () => readdirSync(dirname(settings)).filter((name) => name.includ
 const COMMAND = '"$HOME/.local/bin/menisk" hook || exit 0';
 
 describe("menisk install", () => {
-  test("adds the hook, keeps the rest and a copy, and says it in four lines", async () => {
+  test("adds the hook, keeps the rest and a copy, and says it in five lines", async () => {
     const before = JSON.stringify({ model: "sonnet", hooks: { PostToolUse: [] } }, null, 2);
     claude(`${before}\n`);
     const { output, errors, code } = await menisk(
@@ -40,11 +40,15 @@ describe("menisk install", () => {
       `${machine.home}/.local/bin:${BARE_PATH}`,
     );
     const lines = output.trim().split("\n");
-    expect([errors, code, lines.length]).toEqual(["", 0, 4]);
+    expect([errors, code, lines.length]).toEqual(["", 0, 5]);
     expect(lines[0]).toBe("Added the Menisk hook to 1 coding agent.");
     expect(lines[1]).toBe("Claude Code: ~/.claude/settings.json");
     expect(lines[2]).toStartWith("  copy kept as ~/.claude/settings.json.menisk-");
-    expect(lines[3]).toBe("Next: menisk status");
+    expect(lines[3]).toStartWith(
+      "  Your Bash permission rules do not match a command behind menisk run",
+    );
+    expect(lines[3]).toContain("those that refuse or ask included");
+    expect(lines[4]).toBe("Next: menisk status");
     const after = parseJson(readFileSync(settings, "utf8"));
     expect(keysAt(after)).toEqual(["model", "hooks"]);
     expect(jsonAt(after, "hooks")).toEqual({
@@ -68,6 +72,8 @@ describe("menisk install", () => {
     expect(output).toStartWith(
       "The Menisk hook was already in 1 coding agent.\nClaude Code: ~/.claude/settings.json\n  already there\n",
     );
+    // A person who updates ends here: what holds for as long as the hook is there is said again.
+    expect(output).toContain("Your Bash permission rules do not match a command behind menisk run");
     expect([readFileSync(settings, "utf8"), readdirSync(dirname(settings))]).toEqual([
       once,
       folder,
@@ -105,6 +111,10 @@ describe("menisk install", () => {
     expect(lines[2]).toStartWith("  Left as it is, because it ");
     expect(lines[3]).toStartWith("  To use the hook, add this to it by hand: ");
     expect(lines[3]).toContain(JSON.stringify(COMMAND));
+    // Added by hand, the hook changes what the person's rules match all the same.
+    expect(lines[4]).toContain(
+      "Your Bash permission rules do not match a command behind menisk run",
+    );
     expect(readdirSync(dirname(settings))).toEqual(["settings.json"]);
     expect(readFileSync(settings, "utf8")).toBe(text ?? "{}");
   });

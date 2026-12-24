@@ -39,6 +39,8 @@ interface Documented {
   own: boolean;
   /** A file of the person's that turns every hook off, and the setting the message names. */
   off: { file: unknown; setting: string };
+  /** What install says of its permission rules, at its start. */
+  rules: string;
   /** The reason the agent gives the model, read from the answer. */
   reasonOf: (answer: unknown) => string;
 }
@@ -46,6 +48,8 @@ interface Documented {
 const DOCUMENTED: Documented[] = [
   {
     name: "Gemini CLI",
+    rules:
+      "Your Gemini CLI policy rules on shell commands do not match a command behind menisk run",
     folder: ".gemini",
     file: "settings.json",
     shell: (cwd, command) => ({
@@ -86,6 +90,7 @@ const DOCUMENTED: Documented[] = [
   },
   {
     name: "GitHub Copilot CLI",
+    rules: "Check your permission rules: those of GitHub Copilot CLI",
     folder: ".copilot",
     file: join("hooks", "menisk.json"),
     shell: (cwd, command) => ({
@@ -168,12 +173,15 @@ describe.each(DOCUMENTED)("$name", (agent) => {
     expect([errors, code]).toEqual(["", 0]);
     expect(output.split("\n")[0]).toBe("Added the Menisk hook to 1 coding agent.");
     expect(output.split("\n")[1]).toEndWith(`: ~/${agent.folder}/${agent.file}`);
+    expect(output).toContain(agent.rules);
     const file = read();
     expect(file).toEqual(agent.installed(agent.lineIn(file)));
     expect(agent.lineIn(file)).toBe('"$HOME/.local/bin/menisk" hook || exit 0');
     // Run twice, nothing changes.
     const before = readFileSync(path(), "utf8");
-    expect((await menisk("install")).output).toContain("already there");
+    const again = (await menisk("install")).output;
+    expect(again).toContain("already there");
+    expect(again).toContain(agent.rules);
     expect(readFileSync(path(), "utf8")).toBe(before);
   });
 
@@ -435,6 +443,7 @@ describe("a third agent is a file of agents/ and a line of its index", () => {
       name: "Made-up",
       folder: () => folder,
       file: "rules.json",
+      permissionRules: "What the made-up agent says of its rules.",
       shape: flatShape({ event: "before", field: "run", extra: {} }),
       processes: /\/made-up$/,
       ask: (input: unknown) =>
@@ -443,7 +452,9 @@ describe("a third agent is a file of agents/ and a line of its index", () => {
           : undefined,
       answer: (reason: string) => ({ no: reason }),
     };
-    expect(piped(install([], [fake]))).toContain(`${folder}/rules.json`);
+    const said = piped(install([], [fake]));
+    expect(said).toContain(`${folder}/rules.json`);
+    expect(said).toContain(fake.permissionRules);
     const file = parseJson(readFileSync(join(folder, "rules.json"), "utf8"));
     expect(stringAt(file, "hooks", "before", 0, "run")).toEndWith("hook || exit 0");
     const asked = askedBy({ "made-up": "pnpm test" }, [fake, ...AGENTS]);

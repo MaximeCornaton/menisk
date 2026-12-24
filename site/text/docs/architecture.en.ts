@@ -6,7 +6,7 @@ const { gigabytes } = wordsIn("en");
 
 export const architecture: Doc = {
   title: "Architecture",
-  lead: "Menisk fills one machine to its limit, never over it, and shows where your tokens go.",
+  lead: "Menisk queues the heavy commands of coding agents by the memory each is expected to need, and shows where your tokens go.",
   sections: [
     {
       id: "layers",
@@ -305,7 +305,7 @@ export const architecture: Doc = {
       id: "install",
       title: "Install and hooks.",
       short: "Install",
-      lead: "Nobody’s file is ever replaced, and Menisk holds no preference of anyone.",
+      lead: "A settings file keeps every other value and is copied before Menisk changes it. Menisk holds no preference of anyone.",
       blocks: [
         {
           kind: "steps",

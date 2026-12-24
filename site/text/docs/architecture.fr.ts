@@ -6,7 +6,7 @@ const { gigabytes } = wordsIn("fr");
 
 export const architecture: Doc = {
   title: "Architecture",
-  lead: "Menisk remplit une machine jusqu’à sa limite, sans jamais la dépasser, et montre où partent vos jetons.",
+  lead: "Menisk met en file les commandes lourdes des agents de code selon la mémoire que chacune devrait demander, et montre où partent vos jetons.",
   sections: [
     {
       id: "layers",
@@ -308,7 +308,7 @@ export const architecture: Doc = {
       id: "install",
       title: "Installation et crochets.",
       short: "Installation",
-      lead: "Le fichier de personne n’est jamais remplacé, et Menisk n’a de préférence pour personne.",
+      lead: "Un fichier de réglages garde toutes ses autres valeurs et est copié avant que Menisk le change. Menisk n’a de préférence pour personne.",
       blocks: [
         {
           kind: "steps",

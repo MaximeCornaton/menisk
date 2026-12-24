@@ -2,7 +2,7 @@ import type { Doc } from "./types.ts";
 
 export const usage: Doc = {
   title: "Utiliser Menisk",
-  lead: "Menisk fait passer les commandes lourdes de vos agents de code l’une après l’autre, pour que votre machine soit pleine sans jamais déborder. Cette page prend environ deux minutes.",
+  lead: "Menisk met en file les commandes lourdes de vos agents de code et lance chacune quand il y a la place. Cette page prend environ deux minutes.",
   sections: [
     {
       id: "install",
@@ -76,7 +76,7 @@ export const usage: Doc = {
             {
               hue: "violet",
               title: "Une ligne par agent de code",
-              text: "Un crochet qui s’exécute avant chaque commande du shell, ajouté aux réglages que l’agent a déjà.",
+              text: "Un crochet qui s’exécute avant chaque commande du shell, ajouté aux réglages que l’agent a déjà, après une copie du fichier s’il y en a un.",
             },
             {
               hue: "yellow",
@@ -86,7 +86,7 @@ export const usage: Doc = {
             {
               hue: "green",
               title: "Rien dans vos dépôts",
-              text: "Pas de démon, aucun de vos fichiers remplacé. Les seuls appels réseau sont le téléchargement de l’installation et les deux de la mise à jour. Git n’est utilisé que s’il est là.",
+              text: "Pas de démon. Les seuls appels réseau sont le téléchargement de l’installation et les deux de la mise à jour. Git n’est utilisé que s’il est là.",
             },
           ],
         },
@@ -166,6 +166,83 @@ export const usage: Doc = {
       ],
     },
     {
+      id: "permissions",
+      title: "Règles de permission.",
+      short: "Permissions",
+      lead: "Vos règles lisent une commande depuis son début, et une commande lourde commence désormais par `menisk run --`.",
+      blocks: [
+        {
+          kind: "callout",
+          tone: "warning",
+          text: "`Bash(npm test *)` ne correspond pas à `menisk run -- npm test`. Cela vaut aussi pour une règle qui refuse ou qui demande : avec `Bash(npm install *)` dans `deny`, `npm install` est arrêtée et `menisk run -- npm install` ne l’est pas.",
+        },
+        {
+          kind: "text",
+          text: 'Mettez d’abord `~/.local/bin` dans votre PATH. Sans cela l’agent écrit `"$HOME/.local/bin/menisk" run --`, que les règles ci-dessous ne reconnaissent pas et que les règles de Codex ne peuvent pas exprimer.',
+        },
+        {
+          kind: "text",
+          text: "Ces règles comparent du texte. Une commande peut toujours s’écrire d’une façon qu’elles ne voient pas (une option avant `--`, une enveloppe, `sh -c '...'`, pour Codex une redirection) : aucune n’est donc une barrière de sécurité ([un exemple](https://code.claude.com/docs/en/permissions#bash-rule-limits)). Des règles ci-dessous, seules celles de Claude Code ont été essayées.",
+        },
+        {
+          kind: "text",
+          text: "Claude Code ne retire pas `menisk` comme il retire `timeout` ([les enveloppes](https://code.claude.com/docs/en/permissions#process-wrappers)). Gardez votre règle et ajoutez-en une pour la forme en file, étroite pour autoriser, large pour refuser ou demander. Le refus l’emporte sur la demande, et la demande sur l’autorisation :",
+        },
+        {
+          kind: "terminal",
+          name: "json",
+          place: "~/.claude/settings.json",
+          lines: [
+            '"permissions": {',
+            '  "allow": ["Bash(menisk run -- npm test *)"],',
+            '  "deny": ["Bash(menisk run * npm install*)"]',
+            "}",
+          ],
+        },
+        {
+          kind: "callout",
+          tone: "warning",
+          text: "N’autorisez jamais `Bash(menisk run *)` ni `Bash(menisk run -- *)` : elles autorisent toute commande.",
+        },
+        {
+          kind: "text",
+          text: "Codex compare exactement les premiers mots ([les règles](https://developers.openai.com/codex/rules)) :",
+        },
+        {
+          kind: "terminal",
+          name: "rules",
+          place: "~/.codex/rules/default.rules",
+          lines: [
+            'prefix_rule(pattern = ["menisk", "run", "--", "npm", "install"], decision = "forbidden")',
+          ],
+        },
+        {
+          kind: "text",
+          text: "`decision` vaut `allow`, `prompt` ou `forbidden`. Un motif fait seulement de `menisk`, `run`, `--` avec `allow`, la valeur par défaut, lance toute commande hors du bac à sable.",
+        },
+        {
+          kind: "text",
+          text: "Gemini CLI accepte une expression régulière, et parmi ses règles la priorité la plus haute l’emporte ([le moteur de règles](https://geminicli.com/docs/reference/policy-engine/)) :",
+        },
+        {
+          kind: "terminal",
+          name: "toml",
+          place: "~/.gemini/policies/menisk.toml",
+          lines: [
+            "[[rule]]",
+            'toolName = "run_shell_command"',
+            'commandRegex = "menisk run .*npm install"',
+            'decision = "deny"',
+            "priority = 100",
+          ],
+        },
+        {
+          kind: "text",
+          text: "GitHub Copilot CLI : ses règles en `:*` portent sur le début d’une commande ([la référence des commandes](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)), donc une règle sur `npm test` ne correspond très probablement pas derrière la file. Vérifiez les vôtres.",
+        },
+      ],
+    },
+    {
       id: "commands",
       title: "Les commandes du quotidien.",
       short: "Commandes",
@@ -176,13 +253,13 @@ export const usage: Doc = {
           items: [
             {
               command: "menisk run -- pnpm type-check",
-              text: "Lance la commande quand il y a de la place. Son entrée, sa sortie et son code de sortie passent tels quels, comme si Menisk n’était pas là. Tant qu’elle attend ou tourne, le Mac ne se met pas en veille pour cause d’inactivité.",
+              text: "Lance la commande quand il y a de la place. Son entrée, sa sortie et son code de sortie passent tels quels. Tant qu’elle attend ou tourne, le Mac ne se met pas en veille pour cause d’inactivité.",
             },
             {
               command: "menisk status",
-              text: "Ce qui tourne et ce qui attend, dans l’ordre de la file. Les petites et les grosses commandes ont chacune leur voie. Derrière une commande qui ne tient pas, celles qui tiennent démarrent pendant dix minutes au plus, puis la voie l’attend. Annulée puis remise dans la file en moins de dix minutes, elle garde ce qui en est déjà passé. Elle peut encore ne jamais démarrer si elle est annulée plus souvent que sa voie ne met à se vider, ou si sa ligne de commande change à chaque fois.",
+              text: "Ce qui tourne et ce qui attend, dans l’ordre de la file. Les petites et les grosses commandes ont chacune leur voie. Derrière une commande qui ne tient pas, celles qui tiennent démarrent pendant dix minutes au plus, puis la voie l’attend. Annulée puis remise dans la file en moins de dix minutes, elle garde ce qui en est déjà passé. Elle peut encore ne jamais démarrer si elle est annulée plus souvent que sa voie ne met à se vider, ou si sa ligne de commande change à chaque fois. Une commande reste dans ce qui est réservé tant que sa place n’est pas libérée, y compris pendant qu’on l’arrête. Une commande qui tourne à côté de la file n’est pas comptée parmi celles qui tournent, ni dans ce qui est réservé.",
               lines: [
-                "Large jobs  1 running, 1 waiting, 3.7 GB used of 10.0 GB, 5 at once at most",
+                "Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used",
                 "  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND",
                 "  running     4m 42s   3.7 GB  api      api migration  pnpm type-check",
                 "  waiting 1  30m 08s  ~7.0 GB  web      pid 70112      pnpm build",
@@ -262,7 +339,7 @@ export const usage: Doc = {
         {
           kind: "facts",
           title: "Options de `menisk run`",
-          text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier, et une commande qu’aucune règle ne décrit apprend aussi du même programme sur d’autres fichiers, et une commande derrière une enveloppe (`timeout 60 npx tsc`) part de la mesure de la commande qui est derrière : rien à régler. Quand il le faut :",
+          text: "Une commande démarre quand la mémoire dont elle a besoin est libre. Cette mémoire est mesurée sur les exécutions passées de la même commande dans le même dossier (une règle l’estime tant qu’il n’y en a pas eu assez qui ont réussi), et une commande qu’aucune règle ne décrit apprend aussi du même programme sur d’autres fichiers, et une commande derrière une enveloppe (`timeout 60 npx tsc`) part de la mesure de la commande qui est derrière : rien à régler. Quand il le faut :",
           items: [
             { term: "`--cost GB`", text: "Fixe la mémoire dont cette commande a besoin, en Go." },
             {
@@ -405,32 +482,13 @@ export const usage: Doc = {
             },
           ],
         },
-        {
-          kind: "details",
-          title: "Règles de permission de Claude Code",
-          blocks: [
-            {
-              kind: "text",
-              text: "Claude Code compare une règle de permission au texte de la commande, après avoir retiré un ensemble fixe d’enveloppes (`timeout`, `time`, `nice`, `nohup`, `stdbuf`). `menisk` n’en fait pas partie.",
-            },
-            {
-              kind: "callout",
-              tone: "warning",
-              text: "Une règle comme `Bash(npm test *)` ne correspond pas à `menisk run -- npm test`, la forme que Menisk dit à l’agent d’écrire. C’est vrai pour `allow`, `ask` et `deny`.",
-            },
-            {
-              kind: "text",
-              text: 'Chaque règle sur une commande lourde en demande une seconde qui inclut le lanceur, par exemple `Bash(menisk run -- npm test *)`. Le lanceur s’écrit `menisk run --` quand `~/.local/bin` est dans le PATH du crochet, et `"$HOME/.local/bin/menisk" run --` sinon (le refus dit lequel).',
-            },
-          ],
-        },
       ],
     },
     {
       id: "update",
       title: "Mettre à jour et retirer.",
       short: "Mise à jour",
-      lead: "Une commande pour mettre à jour. Trois pour tout retirer.",
+      lead: "Une commande pour mettre à jour. Pour retirer : `menisk uninstall`, puis ce qu’il vous dit.",
       blocks: [
         {
           kind: "cards",
@@ -623,7 +681,7 @@ export const usage: Doc = {
           items: [
             {
               term: "Ça ralentit mon agent ?",
-              text: "Le crochet prend environ 15 ms pour la plupart des commandes et 40 ms pour une qui contient une commande directe. Une petite commande passe tout droit. Une lourde n’attend que si la machine n’a pas de place pour elle.",
+              text: "Le crochet prend environ 15 ms pour la plupart des commandes et 40 ms pour une qui contient une commande directe. Une petite commande passe tout droit. Une lourde est d’abord refusée puis renvoyée derrière `menisk run` : elle n’attend alors que si la machine n’a pas de place pour elle.",
             },
             {
               term: "Et si Menisk se trompe ?",

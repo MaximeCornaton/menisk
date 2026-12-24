@@ -8,14 +8,17 @@ Each version has its section; the release of a tag takes its notes from here.
 - A stop keeps hold of the processes it found until they end, so a browser or a worker started in a session of its own stays counted. One whose parent had already ended when the stop looked is still not found.
 - A stop that is cut short (its `menisk run` killed) is finished by the next `menisk run` or `menisk status`, from what was written in the queue.
 - A place is held while what was forced is still there, until 30 seconds after the KILL at most, and `menisk run` says so. A guard stopped with SIGSTOP no longer keeps its place for ever. A job whose processes live keeps its place until it has been asked to stop, however long after its time limit.
+- While an older `menisk` shares the queue, its sweeps can still give such a place back early.
 - A check asked while the run of the same one is being stopped, or has died or ended leaving a process behind, runs on its own instead of waiting for a result that will not come.
 - A command left behind at a terminal is now asked to stop by one `menisk status` or `menisk run`, and forced by a later one, at least 10 seconds on. In 0.9.0 one `menisk status` did both and waited in between.
 - A command run by `menisk run` now has `MENISK_RUN` in its environment, which names that `menisk run`, so that a job started inside it starts at once even when the queue cannot be read. Leave it as it is.
-- While an older `menisk` shares the queue, its sweeps can still give such a place back early.
 - A command that waits writes to the queue almost only when something changes, so many waiting commands no longer keep it busy when nothing moves.
 - When the first act of a command on a new queue failed, its next one ended with `no such table: job`: the queue is now made by the next act.
+- The line of a lane in `menisk status` now says what its running jobs have reserved, out of its limit, then what they use, and how many run out of how many may: a job that waits for memory no longer stands under a line that shows almost none used.
 - The README and the site show the current version: `bun run release <version>` writes it in every file that shows it, and a test fails when another page holds one.
 - A pass that is kept (`cached` in your rules) now counts only in the worktree that ran the check. Two worktrees at the same commit can have other packages installed, and the pass of one could be a false one in the other. A check asked in a second worktree no longer waits for the one that runs in the first: both run. The line that answers with a pass now says what was not compared. Passes kept by an earlier version are run once more.
+- What `menisk install` says and the usage guide now tell that the agent's permission rules do not match a command behind `menisk run`, those that refuse or ask included, and what to add. `menisk install`, which an update runs, says it again where the hook is already there, or is left for the person to add.
+- The README, the docs and the site no longer promise a machine that is never over its limit, that every command is weighed, or that nothing is sent at all: they say that heavy commands are queued by the memory each is expected to need, and what stays to delete after `menisk uninstall`.
 
 ## v0.9.0
 
