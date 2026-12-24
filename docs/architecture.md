@@ -38,8 +38,16 @@ A command goes through six steps. The rest of this section is the detail of each
   used at once does not change.
 - Two lanes, which do not wait for each other. The lane of a job is never declared: it follows from the
   memory it needs. The jobs of a lane are counted and weighed together, and one that needs more than its lane
-  may use runs alone in it. A lane starts its first jobs, as many as fit together, and stops at the first that
-  does not fit, so a large job is never overtaken for ever.
+  may use runs alone in it. A lane starts, in its order, the jobs that fit together. One that does not fit is
+  passed by those behind it that do, for `HEAD_PATIENCE` (ten minutes the machine is awake). Then the lane is
+  closed behind it until it starts, so a large job is not overtaken for ever. A priority job that does not fit
+  closes its lane at once.
+- That patience belongs to the turn, not to the job. `refused_head`, one row for each lane and session beside
+  `served`, says since when the job the lane refused first in the turn of that session is refused. It stands only
+  while later than the last start of the session in the lane (`sessionTurn`): a start ends it with no other write,
+  a start by an older menisk included, and a job cancelled and submitted again keeps what was spent. The poll that
+  finds a refusal records it before it starts its own job, so no job passes one that is not recorded. The bound:
+  for each refused job before a job, ten minutes, then at most one full time limit of what passed it.
 - What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
   and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as many
   threads as the square root of the cores, and there are as many at once as fill the cores about once, a job keeping
@@ -60,7 +68,7 @@ A command goes through six steps. The rest of this section is the detail of each
 - Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session
   is one Claude Code or Codex process: its agents share its turns. One never served counts as served when its job
   arrived, so new sessions do not pass before an old one for ever. A job that starts before an older one of its
-  session, because both fit, leaves it the turn (`isTurnOfSession`): else the older would lose its place. When one place is left for both lanes,
+  session, named with it or passing it, leaves it the turn (`isTurnOfSession`): else the older would lose its place. When one place is left for both lanes,
   the priority job has it, then the oldest. `tests/domain/queue.test.ts` simulates a machine that never
   catches up, at each level of pressure: every job starts after a bounded number of turns. Priority jobs
   are the exception, they pass as long as they come.
@@ -195,7 +203,9 @@ A command goes through six steps. The rest of this section is the detail of each
   the largest peak, the runs that needed more than the estimate, the machine time passes saved.
   Rows older than 7 days are deleted by the insert of the next one. The session of each row (the Claude Code
   or Codex process) is in `history_session`, a table of its own, so that the waits
-  and costs of sessions can be told apart; no decision reads it.
+  and costs of sessions can be told apart; no decision reads it. The memory pressure under which each run started is
+  in `history_start`, another of these tables: under warning pressure large jobs run one at a time and nothing
+  passes a refused job in their lane, so without it nobody can tell how often passing could act.
 - Time has one facade, `adapters/clock.ts`: a reading is `{wall, awake, local}`. `wall` is the calendar and places an
   event or orders events; `awake` is the milliseconds the machine has run since it started, which stop while it
   sleeps; `local` is the time this process has run (`performance.now()`), never stored. The awake clock is
@@ -487,6 +497,8 @@ of `System`).
 - Programs that share the queue read the lane of a job from the weight on its row. A row written by an older one
   with no `--cost` has none, and each program weighs it by its own rule, so two versions can disagree on its lane
   while both run.
+- A job of 0.7.0 that still waits counts three places for large jobs where a newer one counts five, so a steady
+  flow of newer jobs may start before it for as long as it comes.
 - A job inside a job that is left in the background outlives the place of its parent, and several inside the
   same parent are not counted. Memory pressure still holds back new jobs.
 - A job that ran while `queue.db` was deleted is not counted until it ends. Memory pressure covers it too.
@@ -576,7 +588,7 @@ Every command answers with a `Report`: a `Doc` (a list of blocks of typed values
 
 The screen is asked for, never guessed: `menisk status --live`, with a terminal for both input and output, `TERM` not `dumb` and no `--json` (`interactive` in `terminal.ts`, decided once). Otherwise it prints once and says why on stderr. `menisk status` alone never opens it, so an agent always gets one answer.
 
-Why a job waits has one source: `refusal` in `domain/queue.ts`, the rule `serve` applies. `serve` returns the jobs that start and the standing of every other waiting job, by id: the first job a lane refuses is its `head`, with its `WaitReason`, and each job after it is `behind`, with the id of that head and its reason as `ahead`, recorded where the head is refused. The screen shows the heads only (`QueueView.heads`); the wait line an agent reads takes the standing of its own job (`Place.station`, where `askForTurn` turns the id of the head into its place in the lane). A place has one home too, `placesIn` in `domain/queue.ts`, which numbers the waiting jobs of a lane in the order it serves them and is read by `askForTurn` and by `viewOf`, so the place the line names for a head is the place the screen shows. Its words have one home too, in `cli/wait-reason-text.ts`: `stationWords` (the wait line and the live screen) and `bannerOf` (every banner): a head says its own reason, a job behind says `behind place N, which does not fit` and what that head waits for, so a job is never told what is only true of the head. The words of a job behind are decided case by case, with no default (`headOfBehind`), so a new reason is a type error until its words for a job behind are chosen; the exported surface is `stationWords` and `bannerOf` only. The reasons are: out of memory, short of memory, alone (a job larger than its lane, which starts only when none runs: `itself` when it is this one, `another` when it is one beside it that it waits to end), as many at once as the lane takes, and a lane short of some memory. `tests/domain/serve.test.ts` checks the reasons and their figures against the rules as they were written before, where "alone" refines the last two. A step is a command that was asked for, from `history`: nothing of the plan or the intention of an agent is read.
+Why a job waits has one source: `refusal` in `domain/queue.ts`, the rule `serve` applies. `serve` returns the jobs that start, the standing of every other waiting job, by id, and the first job each lane refuses (`heads`), whose patience runs. A job the lane refuses is `refused`, with its own `WaitReason` and, for the first one while it may still be passed, the time left (`passable`, computed by `serve` alone). A job after the one that closes the lane is `behind`, with the id of that job and its reason as `ahead`, recorded where the lane closes. The screen shows the reasons of the first refused job of each lane and of the job that closes it (`QueueView.heads`); the wait line an agent reads takes the standing of its own job (`Place.station`, where `askForTurn` turns the id of the closing job into its place in the lane). A place has one home too, `placesIn` in `domain/queue.ts`, which numbers the waiting jobs of a lane in the order it serves them and is read by `askForTurn` and by `viewOf`, so the place the line names for a head is the place the screen shows. Its words have one home too, in `cli/wait-reason-text.ts`: `stationWords` (the wait line and the live screen) and `bannerOf` (every banner): a refused job says its own reason, a job behind says `behind place N, which does not fit` and what that job waits for, so a job is never told what is only true of another. The wait line is said once for each outcome, so it says what stays true for the whole wait (`passingRule`: smaller jobs may pass it for up to ten minutes); `menisk status --live` gives the time left on its own line (`passingStep`). The words of a job behind are decided case by case, with no default (`headOfBehind`), so a new reason is a type error until its words for a job behind are chosen; the exported surface is `stationWords` and `bannerOf` only. The reasons are: out of memory, short of memory, alone (a job larger than its lane, which starts only when none runs: `itself` when it is this one, `another` when it is one beside it that it waits to end), as many at once as the lane takes, and a lane short of some memory. `tests/domain/serve.test.ts` checks the reasons and their figures against the rules as they were written before, where "alone" refines the last two. A step is a command that was asked for, from `history`: nothing of the plan or the intention of an agent is read.
 
 The sessions are named, and their state told, by the agent when it can say. For Claude Code that is `sessions/<pid>.json` in its folder (`Agent.sessions`), a file that is observed and not documented. Only what was seen is understood: `status` `busy` is `working`; any other value, or none, shows nothing. Nothing makes it say that a session waits for the person until that value has been seen in a file. A file is believed only for a process proven to be the one that wrote it (its program is the agent's and its start time, from `ps`, is the one the file records, the answer of `ps` kept for the life of the process), only when it is a regular file of at most 64 KB, and at most 200 files are looked at. `--json` and the pipe never read the files. The line an agent reads while its command waits is built in `cli/wait-line.ts` and handed to the queue, which knows places and not units. Tests: `tests/cli/golden.test.ts` pins every command's blocks in the pipe, at 76 and 100 columns, with colour and with `NO_COLOR`, the live screen included; `tests/cli/status-live.test.ts` runs the real program on a pseudo terminal.
 

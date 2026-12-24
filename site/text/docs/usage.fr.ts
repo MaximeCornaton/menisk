@@ -180,7 +180,7 @@ export const usage: Doc = {
             },
             {
               command: "menisk status",
-              text: "Ce qui tourne et ce qui attend, dans l’ordre où ce sera servi. Les petites et les grosses commandes ont chacune leur voie.",
+              text: "Ce qui tourne et ce qui attend, dans l’ordre de la file. Les petites et les grosses commandes ont chacune leur voie. Derrière une commande qui ne tient pas, celles qui tiennent démarrent pendant dix minutes au plus, puis la voie l’attend.",
               lines: [
                 "Large jobs  1 running, 1 waiting, 3.7 GB used of 10.0 GB, 5 at once at most",
                 "  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND",

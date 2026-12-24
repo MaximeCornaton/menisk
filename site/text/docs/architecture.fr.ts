@@ -100,7 +100,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "Deux voies",
-              text: "Les petits et les gros travaux ne s’attendent pas. La voie d’un travail découle de la mémoire dont il a besoin, jamais d’une déclaration. Une voie démarre ses premiers travaux, autant qu’il en tient ensemble, et s’arrête au premier qui ne tient pas : un gros travail n’est donc jamais doublé pour toujours.",
+              text: "Les petits et les gros travaux ne s’attendent pas. La voie d’un travail découle de la mémoire dont il a besoin, jamais d’une déclaration. Une voie démarre, dans son ordre, les travaux qui tiennent ensemble. Celui qui ne tient pas est doublé par ceux qui tiennent pendant dix minutes, puis la voie l’attend : un gros travail n’est donc pas doublé pour toujours. Un travail prioritaire n’est jamais doublé. Les dix minutes appartiennent au tour de sa session : un travail soumis de nouveau garde ce qui est déjà passé.",
             },
             {
               hue: "green",
@@ -610,6 +610,10 @@ export const architecture: Doc = {
             {
               term: "Un ancien et un nouveau programme",
               text: "Les programmes qui partagent la file lisent la voie d’un travail sur le poids inscrit sur sa ligne. Une ligne écrite par un programme plus ancien sans `--cost` n’en a pas, et chacun la pèse selon sa propre règle : deux versions peuvent donc différer sur sa voie tant que les deux tournent.",
+            },
+            {
+              term: "Trois places contre cinq",
+              text: "Un travail de la 0.7.0 encore en attente compte trois places pour les gros travaux là où un programme plus récent en compte cinq : un flux continu de travaux plus récents peut donc démarrer avant lui aussi longtemps qu’il dure.",
             },
             {
               term: "Travaux en arrière-plan",

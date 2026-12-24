@@ -97,7 +97,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "Two lanes",
-              text: "Small and large jobs do not wait for each other. The lane of a job follows from the memory it needs, never from a declaration. A lane starts its first jobs, as many as fit together, and stops at the first that does not fit: a large job is never overtaken for ever.",
+              text: "Small and large jobs do not wait for each other. The lane of a job follows from the memory it needs, never from a declaration. A lane starts, in its order, the jobs that fit together. One that does not fit is passed by those that do for ten minutes, then the lane waits for it: a large job is not overtaken for ever. A priority job is never passed. The ten minutes belong to the turn of its session, so a job submitted again keeps what was spent.",
             },
             {
               hue: "green",
@@ -607,6 +607,10 @@ export const architecture: Doc = {
             {
               term: "An old and a new program",
               text: "Programs that share the queue read the lane of a job from the weight on its row. A row written by an older one with no `--cost` has none, and each program weighs it by its own rule, so two versions can disagree on its lane while both run.",
+            },
+            {
+              term: "Three places against five",
+              text: "A job of 0.7.0 that still waits counts three places for large jobs where a newer one counts five, so a steady flow of newer jobs may start before it for as long as it comes.",
             },
             {
               term: "Jobs in the background",
