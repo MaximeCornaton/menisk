@@ -1,3 +1,4 @@
+import { WINDOWS_TODAY } from "../windows.ts";
 import type { Doc } from "./types.ts";
 
 export const usage: Doc = {
@@ -52,7 +53,7 @@ export const usage: Doc = {
         {
           kind: "chips",
           items: ["macOS, Apple silicon or Intel", "Linux, x64 or arm64"],
-          quiet: ["No Windows version yet"],
+          quiet: [WINDOWS_TODAY.en],
         },
       ],
     },
@@ -519,7 +520,8 @@ export const usage: Doc = {
               term: "A job in a job",
               text: "It uses the place of its parent, and one left in the background outlives it.",
             },
-            { term: "Not supported", text: "Windows, and Musl Linux (Alpine)." },
+            { term: "Windows", text: WINDOWS_TODAY.en },
+            { term: "Not supported", text: "Musl Linux (Alpine)." },
             {
               term: "No cgroup v2",
               text: "On such a Linux, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue and says so, and the hook lets everything pass.",

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { PAGES } from "../site/pages.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import type { Block } from "../site/text/docs/types.ts";
+import { WINDOWS_TODAY } from "../site/text/windows.ts";
 import { LANGUAGE_CODES, type Language } from "../site/text/words.ts";
 import { FIELDS } from "../src/adapters/rules-file.ts";
 import { HELP_GROUPS, help } from "../src/cli/help.ts";
@@ -36,6 +37,13 @@ const everything = (page: (typeof PAGES)[number], language: Language) =>
   strings(docIn(language, page)).join("\n");
 
 describe("docs", () => {
+  test.each(["docs/usage.md", "CHANGELOG.md"])(
+    "%s says where Windows stands as the site does",
+    (file) => {
+      expect(read(file)).toContain(WINDOWS_TODAY.en);
+    },
+  );
+
   test.each(PAGES)("%s has the same sections and blocks in both languages", (page) => {
     const [en, fr] = LANGUAGE_CODES.map((language) => docIn(language, page));
     if (!en || !fr) throw new Error("missing language");

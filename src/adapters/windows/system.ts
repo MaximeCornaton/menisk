@@ -1,4 +1,5 @@
 import type { System } from "../../domain/system.ts";
+import { windowsBelowScreen } from "./below-screen.ts";
 import { windowsEnd } from "./end.ts";
 import { windowsLook } from "./look.ts";
 import { hardware, pressure, ram } from "./machine.ts";
@@ -15,6 +16,7 @@ export const windows: System = {
   end: windowsEnd(handles),
   keepAwake() {},
   containers: undefined,
+  belowScreen: windowsBelowScreen,
   hardware,
   // Windows kills nothing for memory: a process that runs away above the RAM is what the watch is for, as on macOS.
   ceiling: ram,

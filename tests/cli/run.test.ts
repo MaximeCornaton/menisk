@@ -66,9 +66,8 @@ describe("what passes through", () => {
     expect((await run(...sh("kill -9 $$"))).code).toBe(137);
   });
 
-  // A program that is missing is the spawn's own error, with no `nice` in front of it to say it as a status:
-  // `menisk run` says it in one line and gives the status a shell gives (127), on every system. A command that
-  // ends with 127 by itself keeps it.
+  // One line and the status a shell gives (127) on every system: `nice` says it on macOS and Linux, `menisk run`
+  // on Windows. A command that ends with 127 by itself keeps it.
   test("a program that does not exist: its name in one line, and 127", async () => {
     const { output, errors, code } = await run("--", "no-such-command");
     expect({ code, output, lines: errors.trimEnd().split("\n").length }).toEqual({

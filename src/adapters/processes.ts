@@ -8,7 +8,6 @@ import type { Ending, ProcessLook, System } from "../domain/system.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
 import { NotStarted, whyNotStarted } from "./not-started.ts";
-import { BELOW_SCREEN, lowerSelfThenSpawn, ownPriorities } from "./priority.ts";
 import { cannotList, climb, readableStart, SIGNAL_OF } from "./stop.ts";
 import { system } from "./system.ts";
 
@@ -84,35 +83,19 @@ export function memoryOf(look: ProcessLook, roots: readonly number[]): number {
 }
 
 /**
- * The one way a command is started below the screen in priority: this process is lowered to `level` right before
- * `spawn` (see `lowerSelfThenSpawn`), and what `spawn` starts inherits it. `level` is the one place a test asks
- * another one.
- */
-export function startBelowScreen<Started>(
-  spawn: () => Started,
-  level: number = BELOW_SCREEN,
-): Started {
-  return lowerSelfThenSpawn(level, ownPriorities, spawn);
-}
-
-/**
  * Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. Throws `NotStarted`
- * when the system cannot start it (a program that is missing): the command's own status is its own.
+ * when the system cannot start it: the command's own status is its own.
  */
-export function launch(
-  command: readonly string[],
-  env: Environment,
-  level?: number,
-): Bun.Subprocess {
-  return startBelowScreen(() => {
+export function launch(command: readonly string[], env: Environment): Bun.Subprocess {
+  return system.belowScreen.start(command, (argv) => {
     try {
       // Not unreferenced here: on Windows the runtime never tells the end of a command that was (`exited` stays
       // pending). `runningTree` lets go of it when the wrapper stops waiting (`detach`).
-      return Bun.spawn([...command], { stdio: ["inherit", "inherit", "inherit"], env });
+      return Bun.spawn(argv, { stdio: ["inherit", "inherit", "inherit"], env });
     } catch (error) {
       throw new NotStarted(whyNotStarted(error), { cause: error });
     }
-  }, level);
+  });
 }
 
 /** What a stop asks of the system: a look at the processes, and the end of one of them. */

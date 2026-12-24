@@ -107,11 +107,13 @@ A command goes through six steps. The rest of this section is the detail of each
   built by `unusable` in `database.ts`. Some codes of SQLite say all of why (corrupt, full, not a database, refused by
   authorisation) and are shown. The others (read-only, cannot open, permission, I/O) say less than why, so the system
   is asked: `writeVerdict` answers `refused` ("cannot be written"), `held` ("held by another process") or `unknown`
-  (the code is shown), of the folder of the real path and of the file (`verdictAt`, the first of
+  (the code is shown), of the folder of the database and of its file (`verdictAt`, the first of
   `refused`, `held`, `unknown`). It writes nothing: `access` on macOS and Linux (which does not see a sandbox that
   refuses only the creation of files: there the first write says it), an open for writing by `NtOpenFile` on Windows.
   What the system refuses before SQLite opens is told where the connection asks it (the folder it makes, `refusal`), as
   `Unsupported` too: a system code met by the work of an act (an unreadable transcript) says nothing of the database.
+  `refusal` also refuses a folder that cannot be reached for another reason than its absence (a link that goes round),
+  which would otherwise read as an empty queue.
   A store words for the person what it got no answer for through `Connection.said`: a `LockBusy` as `Busy`, with the
   advice to try again when `Place.busy` says so, a `FileGone` as `NoAnswer`. Every sentence about a database is made
   from the noun of its place, so the index of `tokens` is never called the queue.
@@ -250,7 +252,7 @@ A command goes through six steps. The rest of this section is the detail of each
 The program runs on macOS, on Linux (x64 and arm64: a real machine, a virtual one, a container) and on Windows (x64).
 Everything it asks of the system is the port `System` of `src/domain/system.ts`, and every method of it is named
 here: `look` for the processes (one `ProcessLook`: `processes`, `startOf`, `pathOf`, `cwdOf` (the working folder, which Windows does not tell) and `memoryOf`, made by each act that reads them and never kept from one act to the next); `end` for ending one process, only while it is still the process that was found; `hardware`, `ceiling` (the memory at which the system kills) and `pressure` for the
-machine; `containers` (undefined where a system has none) and `keepAwake` for a run; `writeVerdict` for what stops a write at a path. Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
+machine; `containers` (undefined where a system has none), `belowScreen` (how a command is started below the screen in priority) and `keepAwake` for a run; `writeVerdict` for what stops a write at a path. Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
 - macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. The adapter also starts `caffeinate -i -w <pid>`
   for each `menisk run`, once, before it waits for its turn: the Mac does not sleep for being idle until the run ends.
@@ -280,8 +282,7 @@ machine; `containers` (undefined where a system has none) and `keepAwake` for a 
     the 2 seconds a waiting job asks again); and what is left, of the machine (`MemAvailable`) and of every
     cgroup with a limit (limit - `memory.current` + `inactive_file`, which the kernel drops first): warning under
     a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
-  - The signals (`TERM`, then `KILL`) are the same as on macOS. The priority is not a port: it is one rule, the same
-    on every system (`adapters/priority.ts`, below).
+  - The signals (`TERM`, then `KILL`) and the priority (`adapters/posix`, below) are the same as on macOS.
 - Windows (`adapters/windows`): `bun:ffi` calls of `kernel32` and `ntdll`. `parse.ts` is pure and tested on the bytes
   of the structures as Microsoft Learn lays them out (`tests/adapters/windows-parse.test.ts`); `win32.ts` makes the
   calls; `machine.ts` answers the machine; `system.ts` is only the table of references.
@@ -311,9 +312,6 @@ machine; `containers` (undefined where a system has none) and `keepAwake` for a 
     and what it started in turn is not held (job objects are the next stage). The runtime kills the command itself when
     the wrapper ends, and only it. A stop is a `TerminateProcess` through `System.end` (there is no TERM to answer and
     no console to send a control event to), then the grace ends at once when nothing is left.
-  - The priority is set before the command exists, by the same rule as on macOS and Linux
-    (`lowerSelfThenSpawn`): see the priority rule below. Windows gives a child the priority class of its parent, so the
-    command and all it starts are below the screen.
   - Nothing keeps the machine awake yet: `keepAwake` does nothing (`SetThreadExecutionState` is the plan, in the wrapper).
 - The cost of one reading of `smaps_rollup`, measured by `tests/adapters/linux-live.test.ts` on the machines of GitHub:
   0.4 to 1.6 ms for a small process, 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, because the kernel walks its
@@ -321,13 +319,20 @@ machine; `containers` (undefined where a system has none) and `keepAwake` for a 
   the next step is to read the large ones less often (the memory of a process changes slowly), not to read `status`,
   which counts shared pages twice.
 
-The priority rule is one, and the same on every system (`adapters/priority.ts`, not a port): the wrapper
-(`menisk run`) lowers its own priority to `BELOW_SCREEN` (10 on the scale of `nice`, a level and not an amount added)
-right before it spawns, and the command and all it starts inherit it from their first instruction. It never raises
-it: a wrapper already lower keeps its own, and one that may not change it leaves it. The cost: the wrapper itself
-runs below normal for its life. There is no `nice` in front of the command, so a program that is missing is the
-spawn's own error: `menisk run` says it in one line and exits 127, as a shell does, and a command's own 127 stays its
-own.
+A command is started below the screen by one port, `belowScreen`, which every start goes through, in a container or
+beside it: the start gives it the command, and it gives back the arguments to hand to the system. The level is
+`BELOW_SCREEN` (10 on the scale of `nice`).
+
+- macOS and Linux (`adapters/posix/below-screen.ts`) put `nice -n 10` in front of the command, which adds the level to
+  the one of the caller, so only the command and what it starts are lowered. Without a `nice` in the `PATH` the command
+  runs at its own priority.
+- Windows (`adapters/windows/below-screen.ts`) has no `nice`: the wrapper (`menisk run`) lowers its own priority to the
+  level right before it spawns, and the command and all it starts inherit the class from their first instruction. It
+  never raises it: a wrapper already lower keeps its own, and one that may not change it leaves it. The cost: the
+  wrapper itself runs below normal for its life.
+
+A program that the system cannot start (on Windows, or where there is no `nice`) is the spawn's own error: `menisk run`
+says it in one line and exits 127.
 
 ### Install
 

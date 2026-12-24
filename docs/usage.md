@@ -24,7 +24,7 @@ Check that it works:
 Menisk works on macOS (Apple silicon or Intel) and Linux (x64 or arm64).
 
 > [!NOTE]
-> There is no Windows version yet.
+> Windows (x64) runs from source, with Bun; there is no Windows program to download yet.
 
 ## What it does to your machine
 
@@ -345,7 +345,8 @@ holds, and forces what is left after 10 seconds: a process that cannot be signal
 - Menisk is young and tried on few machines. Every release is built and run once on macOS arm64, macOS Intel, Linux x64 and Linux arm64, but the memory figures were tuned on one Mac.
 - The queue is per machine and per user. Two containers that share one `~/.menisk` take each other's jobs for ended.
 - A job started inside a job uses the place of its parent, and one left in the background outlives it.
-- Not supported: Windows, and Musl Linux (Alpine).
+- Windows (x64) runs from source, with Bun; there is no Windows program to download yet.
+- Not supported: Musl Linux (Alpine).
 - On a Linux without cgroup v2, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue and says so, and the hook lets everything pass.
 - The program is not signed with a developer certificate. The macOS one is signed ad hoc, which is enough to run it when it comes from the install line.
 

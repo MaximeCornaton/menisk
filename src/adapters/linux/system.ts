@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { BYTES_PER_GB } from "../../domain/machine.ts";
 import type { Room } from "../../domain/room.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
+import { posixBelowScreen } from "../posix/below-screen.ts";
 import { type PosixSystem, posixContainers } from "../posix/containers.ts";
 import { posixEnd } from "../posix/end.ts";
 import { posixLook } from "../posix/look.ts";
@@ -158,6 +159,7 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     // No hold yet: the inhibitor of systemd is not validated on a real desktop (GNOME, KDE), so none is claimed.
     keepAwake() {},
     writeVerdict,
+    belowScreen: posixBelowScreen,
     hardware() {
       const { memory, cpu } = limits();
       const bound = Math.min(meminfo().total, ...memory.map(({ limit }) => limit));

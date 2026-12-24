@@ -10,6 +10,7 @@ import {
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
+import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { SH } from "../children.ts";
 import { unwritable } from "../denied.ts";
 import { POSIX_MODES } from "../platform.ts";
@@ -179,6 +180,7 @@ describe.each(Object.entries(NO_FOLDER))("the queue folder is %s", (_, spoil) =>
     );
   });
 
+  // A plain file in place of the folder can be reached, and holds nothing: there is no queue there to read.
   test.each([["status"], ["history"]])(
     "%s answers in one line at most, never a stack",
     async (command) => {
@@ -187,6 +189,17 @@ describe.each(Object.entries(NO_FOLDER))("the queue folder is %s", (_, spoil) =>
     },
   );
 });
+
+test.each([["status"], ["history"]])(
+  "a queue folder that is a link that goes round: %s says the queue cannot be used, never an empty one",
+  async (command) => {
+    rmSync(folder, { recursive: true });
+    symlinkSync(folder, folder);
+    const { output, errors, code } = await machine.result(machine.menisk(command));
+    expect([output, code]).toEqual(["", EXIT_CODES.forThePerson]);
+    expect(errors).toMatch(/^menisk: the queue cannot be used \(\w+\)\n$/);
+  },
+);
 
 test.skipIf(!POSIX_MODES)(
   "a queue folder that nobody may look into: its rules are said to be unreadable, in one line",

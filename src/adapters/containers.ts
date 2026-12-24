@@ -2,7 +2,6 @@ import type { Container, Containers } from "../domain/container.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
-import { startBelowScreen } from "./processes.ts";
 import { system } from "./system.ts";
 
 /** Said when something that only a system with containers has is asked of one that has none. */
@@ -62,5 +61,5 @@ export function startInContainer(
   command: readonly string[],
   env: Environment,
 ) {
-  return startBelowScreen(() => containers.start(command, env));
+  return system.belowScreen.start(command, (argv) => containers.start(argv, env));
 }

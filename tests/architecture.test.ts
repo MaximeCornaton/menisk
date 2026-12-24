@@ -734,15 +734,16 @@ describe("architecture", () => {
     ]);
   });
 
-  // A command is started below the screen by one act, which gives the rule the act that spawns
-  // (`startBelowScreen`): the priority of this process is read and set in one place, and the rule is applied in one.
+  // A command is started below the screen through the port (`System.belowScreen`), by the two starts there are: beside
+  // any container and in one. macOS and Linux put `nice` in front; only Windows reads and sets a priority of its own.
   // The byte order of what a system writes is said once, for every adapter that reads such bytes.
-  test("a command is started below the screen in one place, and the byte order is said in one", () => {
-    expect(naming(/\blowerSelfThenSpawn\b/)).toEqual([
-      "adapters/priority.ts",
+  test("a command is started below the screen in one place for each system, and the byte order is said in one", () => {
+    expect(naming(/\bbelowScreen\.start\(/)).toEqual([
+      "adapters/containers.ts",
       "adapters/processes.ts",
     ]);
-    expect(naming(/\b(?:set|get)Priority\b/)).toEqual(["adapters/priority.ts"]);
+    expect(naming(/\bniced\(/)).toEqual(["adapters/posix/below-screen.ts"]);
+    expect(naming(/\b(?:set|get)Priority\b/)).toEqual(["adapters/windows/below-screen.ts"]);
     expect(naming(/\bconst LITTLE_ENDIAN\b/)).toEqual(["adapters/byte-order.ts"]);
   });
 

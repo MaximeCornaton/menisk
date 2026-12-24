@@ -1,5 +1,6 @@
 import type { Marks } from "./marks.ts";
 import { capitalised, countIn } from "./numbers.ts";
+import { WINDOWS_TODAY } from "./windows.ts";
 
 const count = countIn("en");
 /** How many run or wait: none, or a count. */
@@ -48,7 +49,7 @@ export const en = {
     on: "on",
     once: "Installed once per machine, nothing in your repositories.",
     systemNames: ["macOS", "Linux"],
-    notYet: "Not on Windows yet.",
+    notYet: WINDOWS_TODAY.en,
   },
   how: {
     title: "Menisk queues them for you.",

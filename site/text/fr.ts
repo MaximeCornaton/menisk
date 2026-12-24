@@ -1,5 +1,6 @@
 import type { Marks } from "./marks.ts";
 import { capitalised, countIn } from "./numbers.ts";
+import { WINDOWS_TODAY } from "./windows.ts";
 import type { Text } from "./words.ts";
 
 const count = countIn("fr");
@@ -49,7 +50,7 @@ export const fr: Text = {
     on: "sur",
     once: "Une seule installation par machine, rien dans vos dépôts.",
     systemNames: ["macOS", "Linux"],
-    notYet: "Pas encore sur Windows.",
+    notYet: WINDOWS_TODAY.fr,
   },
   how: {
     title: "Menisk fait la queue à leur place.",

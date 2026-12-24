@@ -1,3 +1,4 @@
+import { WINDOWS_TODAY } from "../windows.ts";
 import type { Doc } from "./types.ts";
 
 export const usage: Doc = {
@@ -55,7 +56,7 @@ export const usage: Doc = {
         {
           kind: "chips",
           items: ["macOS, Apple silicon ou Intel", "Linux, x64 ou arm64"],
-          quiet: ["Pas encore de version Windows"],
+          quiet: [WINDOWS_TODAY.fr],
         },
       ],
     },
@@ -544,7 +545,8 @@ export const usage: Doc = {
               term: "Un travail dans un travail",
               text: "Il utilise la place de son parent, et un travail laissé en arrière-plan lui survit.",
             },
-            { term: "Non pris en charge", text: "Windows, et Linux Musl (Alpine)." },
+            { term: "Windows", text: WINDOWS_TODAY.fr },
+            { term: "Non pris en charge", text: "Linux Musl (Alpine)." },
             {
               term: "Sans cgroup v2",
               text: "Sur un tel Linux, les limites d’un conteneur ne peuvent pas être connues. `menisk run` lance la commande tout de suite à côté de la file et le dit, et le crochet laisse tout passer.",

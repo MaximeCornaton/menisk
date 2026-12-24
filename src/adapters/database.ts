@@ -4,26 +4,35 @@ import type { System } from "../domain/system.ts";
 import { firstOf, reasonOf, type WriteVerdict } from "../domain/write-verdict.ts";
 import { isFileSystemError } from "./file-system-error.ts";
 import { NoAnswer, Unsupported } from "./no-answer.ts";
-import { realPathOr } from "./real-path.ts";
 
 /** What a connection asks of the system about a path it cannot write. */
 export type WriteAsk = Pick<System, "writeVerdict">;
 
-/**
- * What stops a write of the database at this path. SQLite makes its journal beside the real file, so the folder of the
- * real path is asked as well as the file.
- */
+/** What stops a write of the database at this path: SQLite makes its journal beside it, so the folder is asked too. */
 export function verdictAt(system: WriteAsk, path: string): WriteVerdict {
-  const file = realPathOr(path);
-  return firstOf([system.writeVerdict(dirname(file)), system.writeVerdict(file)]);
+  return firstOf([system.writeVerdict(dirname(path)), system.writeVerdict(path)]);
 }
 
 /**
  * The one rule before the act: a file or folder that the system refuses to have written is a database that cannot be
- * used, even to read (a held file is read, and a path that is not there says nothing).
+ * used, even to read (a held file is read, and a path that is not there says nothing). So is a folder that cannot be
+ * reached (see `reach`).
  */
 export function refusal(system: WriteAsk, path: string, noun: string): void {
   if (verdictAt(system, path) === "refused") throw unusable(noun, "refused", undefined);
+  reach(dirname(path), noun);
+}
+
+/**
+ * A folder that is not there is no database. One that cannot be reached for any other reason (a link that goes round or
+ * through a file) is a database that cannot be used, never an empty one.
+ */
+function reach(folder: string, noun: string): void {
+  try {
+    statSync(folder);
+  } catch (error) {
+    if (codeOf(error) !== "ENOENT") throw unusable(noun, "unknown", error);
+  }
 }
 
 /**

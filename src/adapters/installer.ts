@@ -1,13 +1,14 @@
+import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { PassedThrough } from "../domain/exits.ts";
-import { realPathOr } from "./real-path.ts";
 import { ReleaseError } from "./release.ts";
 
 /**
  * The one installer of this system, which is also what a stranger runs the first time. Menisk downloads,
  * checks and places nothing itself: it hands the script of the latest release to the shell and lets
- * its output through. Another system adds its entry here, chosen by the platform, and nowhere else.
+ * its output through. Another system (Windows, with its own script) adds its entry here, chosen by
+ * the platform, and nowhere else.
  */
 export interface Installer {
   /** The file of a release that holds it. */
@@ -42,5 +43,12 @@ export const INSTALLER: Installer = {
 
 /** Whether the running program is the one the installer places and replaces: a copy elsewhere is not its to touch. */
 export function isPlacedProgram(installer: Installer, running: string): boolean {
-  return realPathOr(running) === realPathOr(installer.placed());
+  const real = (path: string) => {
+    try {
+      return realpathSync(path);
+    } catch {
+      return path;
+    }
+  };
+  return real(running) === real(installer.placed());
 }

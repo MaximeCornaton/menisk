@@ -8,9 +8,6 @@ export function succeeded(status: number): boolean {
   return status === SUCCESS_STATUS;
 }
 
-/** What a shell says of a command it cannot start: said by `menisk run` and by the guard of a container. */
-const NOT_FOUND = 127;
-
 /**
  * The exit codes of `menisk run` and of the end of the program (`src/cli/main.ts`), each named by its meaning for a
  * shell: the one home of their numbers. The documents list exactly these. A command that ran gives its own code; the
@@ -23,7 +20,7 @@ export const EXIT_CODES = Object.freeze({
   /** A message for the person: refused by a rule, an error in the arguments or in rules.json, or a machine or a database that did not answer. */
   forThePerson: 2,
   /** The system could not start the command: its program is missing, or may not run. */
-  notFound: NOT_FOUND,
+  notFound: 127,
   /** The code of `timeout`, for a time limit that passed. */
   tooLong: 124,
   /** What a shell says of a command killed, which is what the system does to one that is out of memory. */
@@ -44,7 +41,7 @@ export const GUARD_EXIT_CODES = Object.freeze({
   /** The wrapper speaks another protocol. */
   otherProtocol: 2,
   /** The guard could not start the command, as `menisk run` says it of one it starts itself. */
-  notFound: NOT_FOUND,
+  notFound: EXIT_CODES.notFound,
   /** The wrapper died: the session was ended with the signal that stops. */
   wrapperGone: exitCodeOf("SIGTERM"),
 } as const);

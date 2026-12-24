@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
-import { getPriority, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 /**
@@ -12,15 +12,9 @@ const LEAVES_WITHIN = 15_000;
 
 test("the process that started a command leaves soon after the command has ended", async () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-launch-"));
-  // Started apart, as `launch` lowers the process it runs in; the level asked is its own, so nothing is changed.
+  // Started apart, as `launch` lowers the process it runs in on Windows.
   const starter = Bun.spawn(
-    [
-      process.execPath,
-      "--no-env-file",
-      join(import.meta.dir, "launch-priority.ts"),
-      folder,
-      String(getPriority()),
-    ],
+    [process.execPath, "--no-env-file", join(import.meta.dir, "launch-priority.ts"), folder],
     { stdout: "ignore", stderr: "inherit" },
   );
   try {

@@ -32,6 +32,19 @@ export interface ProcessLook {
 /** How an end is asked: `ask` lets the process answer where the system can (TERM), `force` does not (KILL). */
 export type Ending = "ask" | "force";
 
+/** How far below the screen a command runs, on the scale of `nice`: the higher, the lower. */
+export const BELOW_SCREEN = 10;
+
+/** The start of a command below the screen in priority, each system by its own way. */
+export interface BelowScreen {
+  /**
+   * Starts `command` below the screen: `spawn` is given the arguments to hand to the system, and what it gives is
+   * given back. macOS and Linux put `nice` in front, which adds `BELOW_SCREEN` to the level of the caller; Windows
+   * lowers the caller to that level first, and the command inherits it.
+   */
+  start<Started>(command: readonly string[], spawn: (argv: string[]) => Started): Started;
+}
+
 /** Everything Menisk asks of the system it runs on, answered by macOS, Linux and Windows alike. */
 export interface System {
   /** A new look at the processes: made once by each act that reads them, never kept from one act to the next. */
@@ -57,6 +70,8 @@ export interface System {
   pressure(): Pressure;
   /** Undefined where the system has no container to hold a job: its commands are started and reached directly. */
   containers: Containers | undefined;
+  /** How a command is started below the screen: see `BelowScreen`. */
+  belowScreen: BelowScreen;
   /**
    * Keeps the machine from sleeping for being idle until this process ends, and only that: the lid, a low battery
    * and the heat still put it to sleep. Does nothing where the system has no tool for it: Linux and Windows.

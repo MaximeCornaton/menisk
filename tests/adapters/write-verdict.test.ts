@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { verdictAt } from "../../src/adapters/database.ts";
 import { system } from "../../src/adapters/system.ts";
-import type { WriteVerdict } from "../../src/domain/write-verdict.ts";
 import { unwritable } from "../denied.ts";
 
 let folder: string;
@@ -33,18 +32,4 @@ describe("what this system says of writing a path", () => {
       restore();
     }
   });
-});
-
-test("the folder asked about is the one of the real file, where SQLite writes beside it", () => {
-  const linked = join(folder, "linked");
-  mkdirSync(linked);
-  const link = join(linked, "queue.db");
-  symlinkSync(file, link);
-  const asked: string[] = [];
-  const writeVerdict = (path: string): WriteVerdict => {
-    asked.push(path);
-    return "unknown";
-  };
-  verdictAt({ writeVerdict }, link);
-  expect(asked).toEqual([realpathSync(folder), realpathSync(file)]);
 });

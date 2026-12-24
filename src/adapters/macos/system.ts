@@ -1,6 +1,7 @@
 import { totalmem } from "node:os";
 import { BYTES_PER_GB } from "../../domain/machine.ts";
 import { NoAnswer } from "../no-answer.ts";
+import { posixBelowScreen } from "../posix/below-screen.ts";
 import { type PosixSystem, posixContainers } from "../posix/containers.ts";
 import { posixEnd } from "../posix/end.ts";
 import { posixLook } from "../posix/look.ts";
@@ -23,6 +24,7 @@ export const macos: PosixSystem = {
   keepAwake: (pid) => startHolder(...holdAwake(pid)),
   containers: posixContainers({ pids, startOf: born, memoryOf: footprintOf, placeOf }),
   writeVerdict,
+  belowScreen: posixBelowScreen,
   hardware() {
     const cores = sysctlNumber("hw.physicalcpu");
     if (!cores) throw new NoAnswer("macOS does not tell its number of cores");
