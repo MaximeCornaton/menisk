@@ -7,6 +7,7 @@ import type { Block } from "../site/text/docs/types.ts";
 import { LANGUAGE_CODES, type Language } from "../site/text/words.ts";
 import { AGENTS } from "../src/adapters/agents/index.ts";
 import { FIELDS } from "../src/adapters/rules-file.ts";
+import { splitCommand } from "../src/cli/arguments.ts";
 import { HELP_GROUPS, help } from "../src/cli/help.ts";
 import { EXIT_CODES } from "../src/domain/exit-codes.ts";
 import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
@@ -59,7 +60,77 @@ function clearPassages(): [page: string, forms: string[]][] {
   ];
 }
 
+/** What Menisk accepts for one command: plain, an option before `--`, a wrapper or an argument after it. */
+const QUEUED = [
+  "menisk run -- npm test",
+  "menisk run --timeout 40 -- npm test",
+  "menisk run -- timeout 600 npm test",
+  "menisk run -- npm test --watch",
+];
+const OTHER_QUEUED = "menisk run -- rm -rf build";
+
+/**
+ * Every Claude Code rule the guide writes, with the queued commands it matches: what a person must add,
+ * what must never be allowed, and their own rule, which no longer matches any.
+ */
+const GUIDE_RULES: Record<string, string[]> = {
+  "Bash(npm test *)": [],
+  "Bash(menisk run -- npm test *)": ["menisk run -- npm test", "menisk run -- npm test --watch"],
+  "Bash(menisk run * npm test*)": QUEUED,
+  "Bash(menisk run *)": [...QUEUED, OTHER_QUEUED],
+  "Bash(menisk run -- *)": QUEUED.filter((line) => line.startsWith("menisk run -- ")).concat(
+    OTHER_QUEUED,
+  ),
+};
+const CODEX_RULE =
+  'prefix_rule(pattern = ["menisk", "run", "--", "npm", "test"], decision = "forbidden")';
+
+/**
+ * A Bash rule as https://code.claude.com/docs/en/permissions#wildcard-patterns says it matches: `*` is any
+ * text, and a rule whose only `*` ends it after a space matches the command without arguments too.
+ */
+function ruleMatches(rule: string, line: string): boolean {
+  const pattern = rule.slice("Bash(".length, -1);
+  const bare = pattern.endsWith(" *") && pattern.split("*").length === 2;
+  const source = (bare ? pattern.slice(0, -2) : pattern)
+    .split("*")
+    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
+    .join(".*");
+  return new RegExp(`^${source}${bare ? "( .*)?" : ""}$`).test(line);
+}
+
+/** The permission section of each guide, with what each must say in its language. */
+function permissionSections(): [page: string, text: string, says: string[]][] {
+  const says: Record<Language, string[]> = {
+    en: ["refuses or asks too", "security boundary", "Never allow"],
+    fr: ["refuse ou qui demande", "barrière de sécurité", "N’autorisez jamais"],
+  };
+  const [, guide = ""] = read("docs/usage.md").split("## Permission rules\n");
+  return [
+    ["docs/usage.md", guide.split("\n## ")[0] ?? "", says.en],
+    ...LANGUAGE_CODES.map((language): [string, string, string[]] => {
+      const section = docIn(language, "usage").sections.find(({ id }) => id === "permissions");
+      return [`the usage page in ${language}`, strings(section).join("\n"), says[language]];
+    }),
+  ];
+}
+
 describe("docs", () => {
+  test.each(permissionSections())("%s writes the permission rules that hold", (_, text, says) => {
+    const written = [...text.matchAll(/(?:Bash|prefix_rule)\([^)]*\)/g)].map(([rule]) => rule);
+    expect([...new Set(written)].sort()).toEqual([...Object.keys(GUIDE_RULES), CODEX_RULE].sort());
+    for (const words of says) expect(text).toContain(words);
+    for (const [rule, matched] of Object.entries(GUIDE_RULES)) {
+      const lines = [...QUEUED, OTHER_QUEUED];
+      expect([rule, lines.filter((line) => ruleMatches(rule, line))]).toEqual([
+        rule,
+        lines.filter((line) => matched.includes(line)),
+      ]);
+    }
+    for (const line of [...QUEUED, OTHER_QUEUED])
+      expect(() => splitCommand(line.split(" ").slice(2))).not.toThrow();
+  });
+
   test.each(PAGES)("%s has the same sections and blocks in both languages", (page) => {
     const [en, fr] = LANGUAGE_CODES.map((language) => docIn(language, page));
     if (!en || !fr) throw new Error("missing language");
@@ -102,7 +173,7 @@ describe("docs", () => {
     const anchors = [...read("docs/usage.md").matchAll(/^#+ (.+)$/gm)].map(([, title = ""]) =>
       slug(title),
     );
-    const linked = AGENTS.flatMap(({ afterInstall = [] }) => afterInstall).flatMap((said) =>
+    const linked = AGENTS.map(({ permissionRules }) => permissionRules).flatMap((said) =>
       [...said.matchAll(/docs\/usage\.md#([a-z-]+)/g)].map(([, anchor = ""]) => anchor),
     );
     expect(linked).not.toEqual([]);

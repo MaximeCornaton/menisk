@@ -305,7 +305,7 @@ export const architecture: Doc = {
       id: "install",
       title: "Install and hooks.",
       short: "Install",
-      lead: "Nobody’s file is ever replaced, and Menisk holds no preference of anyone.",
+      lead: "A settings file keeps every other value and is copied before Menisk changes it. Menisk holds no preference of anyone.",
       blocks: [
         {
           kind: "steps",

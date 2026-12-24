@@ -47,6 +47,7 @@ describe("menisk install", () => {
     expect(lines[3]).toStartWith(
       "  Your Bash permission rules do not match a command behind menisk run",
     );
+    expect(lines[3]).toContain("those that refuse or ask included");
     expect(lines[4]).toBe("Next: menisk status");
     const after = parseJson(readFileSync(settings, "utf8"));
     expect(keysAt(after)).toEqual(["model", "hooks"]);
@@ -71,6 +72,8 @@ describe("menisk install", () => {
     expect(output).toStartWith(
       "The Menisk hook was already in 1 coding agent.\nClaude Code: ~/.claude/settings.json\n  already there\n",
     );
+    // A person who updates ends here: what holds for as long as the hook is there is said again.
+    expect(output).toContain("Your Bash permission rules do not match a command behind menisk run");
     expect([readFileSync(settings, "utf8"), readdirSync(dirname(settings))]).toEqual([
       once,
       folder,

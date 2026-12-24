@@ -23,7 +23,7 @@ export const GEMINI: Agent = {
     isObject(settings.hooksConfig) && settings.hooksConfig.enabled === false
       ? "hooksConfig.enabled"
       : undefined,
-  afterInstall: [rulesLeftBehind("Gemini CLI policy rules on shell commands")],
+  permissionRules: rulesLeftBehind("Gemini CLI policy rules on shell commands"),
   processes: /\/gemini$/,
   ask(input) {
     if (!isObject(input) || input.hook_event_name !== "BeforeTool") return undefined;

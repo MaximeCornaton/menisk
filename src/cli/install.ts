@@ -104,8 +104,8 @@ function factOf({ agent, file, done }: Result): Fact {
         ],
       ]
     : [];
-  const after: Inline[] =
-    done.status === "already" ? [] : (agent.afterInstall ?? []).map((said) => [said]);
+  const todo: Inline[] =
+    done.status === "already" || agent.onceWritten === undefined ? [] : [[agent.onceWritten]];
   return {
     label,
     mark: done.off ? "attention" : "done",
@@ -114,7 +114,8 @@ function factOf({ agent, file, done }: Result): Fact {
       ...(done.status === "already" ? [["already there"]] : []),
       ...copyKept(done.copy),
       ...off,
-      ...after,
+      ...todo,
+      [agent.permissionRules],
     ],
   };
 }

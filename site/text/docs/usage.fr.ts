@@ -76,7 +76,7 @@ export const usage: Doc = {
             {
               hue: "violet",
               title: "Une ligne par agent de code",
-              text: "Un crochet qui s’exécute avant chaque commande du shell, ajouté aux réglages que l’agent a déjà, après une copie.",
+              text: "Un crochet qui s’exécute avant chaque commande du shell, ajouté aux réglages que l’agent a déjà, après une copie du fichier s’il y en a un.",
             },
             {
               hue: "yellow",
@@ -174,19 +174,59 @@ export const usage: Doc = {
         {
           kind: "callout",
           tone: "warning",
-          text: "Une règle comme `Bash(npm test *)` ne correspond pas à `menisk run -- npm test`. Cela vaut aussi pour une règle qui refuse ou qui demande : placée dans `deny`, elle arrête `npm test` et pas `menisk run -- npm test`.",
+          text: "`Bash(npm test *)` ne correspond pas à `menisk run -- npm test`. Cela vaut aussi pour une règle qui refuse ou qui demande : placée dans `deny`, elle arrête `npm test` et pas `menisk run -- npm test`.",
         },
         {
           kind: "text",
-          text: "Claude Code retire un ensemble fixe d’enveloppes avant de comparer, dont `timeout` et `nice`, et `menisk` n’en fait pas partie. Écrivez donc une seconde fois chaque règle sur une commande lourde, dans la même liste, avec le lanceur devant : `Bash(menisk run -- npm test *)`.",
+          text: 'Mettez d’abord `~/.local/bin` dans votre PATH. Sans cela l’agent écrit `"$HOME/.local/bin/menisk" run --`, que les règles ci-dessous ne reconnaissent pas et que les règles de Codex ne peuvent pas exprimer.',
         },
         {
           kind: "text",
-          text: 'Quand `~/.local/bin` n’est pas dans le PATH du crochet, le lanceur s’écrit `"$HOME/.local/bin/menisk" run --` : le refus dit lequel. Une commande avec une option avant `--`, comme `menisk run --timeout 40 -- npm test`, est encore un autre texte.',
+          text: "Claude Code ne retire pas `menisk` comme il retire `timeout` ([les enveloppes](https://code.claude.com/docs/en/permissions#process-wrappers)). Gardez votre règle et ajoutez-en une pour la forme en file, étroite pour autoriser, large pour refuser ou demander :",
+        },
+        {
+          kind: "terminal",
+          name: "json",
+          place: "~/.claude/settings.json",
+          lines: [
+            '"permissions": {',
+            '  "allow": ["Bash(menisk run -- npm test *)"],',
+            '  "deny": ["Bash(menisk run * npm test*)"]',
+            "}",
+          ],
         },
         {
           kind: "text",
-          text: "Il en va de même pour Codex, où une règle `prefix_rule` porte sur les premiers mots de la commande : commencez son motif par `menisk`, `run`, `--`. Et pour Gemini CLI, où `commandPrefix` porte sur le début de la commande. La documentation de GitHub Copilot CLI ne dit pas comment ses règles lisent une commande derrière une autre : vérifiez les vôtres.",
+          text: "La large, dans `deny` ou `ask`, couvre aussi `menisk run --timeout 40 -- npm test` et `menisk run -- timeout 600 npm test`, et un peu plus, comme `npm testing`. Aucune des deux n’est une barrière de sécurité ([ce qu’une règle ne couvre pas](https://code.claude.com/docs/en/permissions#bash-rule-limits)).",
+        },
+        {
+          kind: "callout",
+          tone: "warning",
+          text: "N’autorisez jamais `Bash(menisk run *)` ni `Bash(menisk run -- *)` : elles autorisent toute commande.",
+        },
+        {
+          kind: "text",
+          text: "Codex compare exactement les premiers mots ([les règles](https://developers.openai.com/codex/rules)), par exemple :",
+        },
+        {
+          kind: "terminal",
+          name: "rules",
+          place: "~/.codex/rules/default.rules",
+          lines: [
+            'prefix_rule(pattern = ["menisk", "run", "--", "npm", "test"], decision = "forbidden")',
+          ],
+        },
+        {
+          kind: "text",
+          text: "`decision` vaut `allow`, `prompt` ou `forbidden`. Cette règle manque une commande avec une option avant `--` ou une enveloppe après. Un motif fait seulement de `menisk`, `run`, `--` avec `allow`, la valeur par défaut, lance toute commande hors du bac à sable.",
+        },
+        {
+          kind: "text",
+          text: "Gemini CLI : `commandPrefix` porte lui aussi sur le début de la commande ([le moteur de règles](https://geminicli.com/docs/reference/policy-engine/)). Écrivez `menisk run -- npm test`, qui manque les deux mêmes formes.",
+        },
+        {
+          kind: "text",
+          text: "GitHub Copilot CLI : sa documentation ne dit pas comment une règle lit une commande derrière une autre. Vérifiez les vôtres.",
         },
       ],
     },
@@ -205,9 +245,9 @@ export const usage: Doc = {
             },
             {
               command: "menisk status",
-              text: "Ce qui tourne et ce qui attend, dans l’ordre de la file. Les petites et les grosses commandes ont chacune leur voie. Derrière une commande qui ne tient pas, celles qui tiennent démarrent pendant dix minutes au plus, puis la voie l’attend. Annulée puis remise dans la file en moins de dix minutes, elle garde ce qui en est déjà passé. Elle peut encore ne jamais démarrer si elle est annulée plus souvent que sa voie ne met à se vider, ou si sa ligne de commande change à chaque fois.",
+              text: "Ce qui tourne et ce qui attend, dans l’ordre de la file. Les petites et les grosses commandes ont chacune leur voie. Derrière une commande qui ne tient pas, celles qui tiennent démarrent pendant dix minutes au plus, puis la voie l’attend. Annulée puis remise dans la file en moins de dix minutes, elle garde ce qui en est déjà passé. Elle peut encore ne jamais démarrer si elle est annulée plus souvent que sa voie ne met à se vider, ou si sa ligne de commande change à chaque fois. Une commande reste dans ce qui est réservé tant que sa place n’est pas libérée, y compris pendant qu’on l’arrête. Une commande qui tourne à côté de la file n’est pas dans `status`.",
               lines: [
-                "Large jobs  1 running, 1 waiting, 4.0 GB reserved, 3.7 GB used of 10.0 GB, 5 at once at most",
+                "Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used",
                 "  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND",
                 "  running     4m 42s   3.7 GB  api      api migration  pnpm type-check",
                 "  waiting 1  30m 08s  ~7.0 GB  web      pid 70112      pnpm build",
@@ -625,7 +665,7 @@ export const usage: Doc = {
           items: [
             {
               term: "Ça ralentit mon agent ?",
-              text: "Le crochet prend environ 15 ms pour la plupart des commandes et 40 ms pour une qui contient une commande directe. Une petite commande passe tout droit. Une lourde est d’abord refusée, renvoyée derrière `menisk run`, puis attend son tour.",
+              text: "Le crochet prend environ 15 ms pour la plupart des commandes et 40 ms pour une qui contient une commande directe. Une petite commande passe tout droit. Une lourde est d’abord refusée puis renvoyée derrière `menisk run` : elle n’attend alors que si la machine n’a pas de place pour elle.",
             },
             {
               term: "Et si Menisk se trompe ?",

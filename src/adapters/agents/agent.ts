@@ -29,8 +29,10 @@ export interface Agent {
   file: string;
   /** Where our hook goes in that file, and how it is written. */
   shape: HookShape;
-  /** What the person is told once the hook is added: what is left for them to do with this agent. */
-  afterInstall?: readonly string[];
+  /** What is left for the person to do once the hook is written: said when it is added or updated. */
+  onceWritten?: string;
+  /** What holds of its permission rules as long as the hook is there: said at every install. */
+  permissionRules: string;
   /** The file is Menisk's own (the agent reads every file of a folder): uninstall deletes it once it holds nothing else. */
   own?: true;
   /** How its hooks can be switched off in the file, if they can: the name of the setting that does it, when it is set. */
@@ -55,5 +57,9 @@ const PERMISSION_RULES = `${SOURCE}/blob/${BRANCH}/docs/usage.md#permission-rule
  */
 export const rulesLeftBehind = (rules: string) =>
   `Your ${rules} do not match a command behind menisk run, those that refuse or ask included: add one for each (${PERMISSION_RULES}).`;
+
+/** For an agent whose documentation does not say how its permission rules read such a command. */
+export const rulesToCheck = (agent: string) =>
+  `Check your permission rules: ${agent}'s documentation does not say how they read a command behind menisk run (${PERMISSION_RULES}).`;
 
 export const hooksFile = (agent: Agent) => join(agent.folder(), agent.file);

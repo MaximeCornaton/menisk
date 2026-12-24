@@ -344,7 +344,7 @@ keep the machine awake (`keepAwake`). Nothing else differs: the rules of `src/do
 
 ### Install
 
-Nobody's file is ever replaced, and Menisk holds no preference of anyone.
+A settings file keeps every other value and is copied before Menisk changes it. Menisk holds no preference of anyone.
 
 - `install.sh` (POSIX sh) is what a stranger runs. It names the program for the system (`uname`), downloads it and
   `SHA256SUMS` from the latest release, checks the sha256, runs the program once (`--version`), renames it into

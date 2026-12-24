@@ -116,7 +116,7 @@ export const CLAUDE_CODE: Agent = {
   file: "settings.json",
   shape: preToolUseShape,
   hooksOff: (settings) => (settings.disableAllHooks === true ? "disableAllHooks" : undefined),
-  afterInstall: [rulesLeftBehind("Bash permission rules")],
+  permissionRules: rulesLeftBehind("Bash permission rules"),
   pidVariable: "CLAUDE_PID",
   sessions: () => openSessionsOf(),
   processes: /\/claude$|\/claude\/versions\/[^/]+$/,

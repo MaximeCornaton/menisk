@@ -69,7 +69,7 @@ export const usage: Doc = {
             {
               hue: "violet",
               title: "One line per coding agent",
-              text: "A hook that runs before each shell command, added to the settings the agent already has, after a copy.",
+              text: "A hook that runs before each shell command, added to the settings the agent already has, after a copy of the file when there is one.",
             },
             {
               hue: "yellow",
@@ -161,19 +161,59 @@ export const usage: Doc = {
         {
           kind: "callout",
           tone: "warning",
-          text: "A rule such as `Bash(npm test *)` does not match `menisk run -- npm test`. This holds for a rule that refuses or asks too: with it in `deny`, `npm test` is stopped and `menisk run -- npm test` is not.",
+          text: "`Bash(npm test *)` does not match `menisk run -- npm test`. This holds for a rule that refuses or asks too: with it in `deny`, `npm test` is stopped and `menisk run -- npm test` is not.",
         },
         {
           kind: "text",
-          text: "Claude Code strips a fixed set of wrappers before it matches, `timeout` and `nice` among them, and `menisk` is not one. So write each rule on a heavy command a second time, in the same list, with the runner in front: `Bash(menisk run -- npm test *)`.",
+          text: 'First put `~/.local/bin` in your PATH. Without it the agent writes `"$HOME/.local/bin/menisk" run --`, which the rules below do not match and Codex rules cannot express.',
         },
         {
           kind: "text",
-          text: 'Where `~/.local/bin` is not in the PATH of the hook, the runner is written `"$HOME/.local/bin/menisk" run --`: the refusal says which. A command with an option before `--`, such as `menisk run --timeout 40 -- npm test`, is another text again.',
+          text: "Claude Code does not strip `menisk` as it does `timeout` ([wrappers](https://code.claude.com/docs/en/permissions#process-wrappers)). Keep your rule and add one for the queued form, narrow to allow, wide to refuse or ask:",
+        },
+        {
+          kind: "terminal",
+          name: "json",
+          place: "~/.claude/settings.json",
+          lines: [
+            '"permissions": {',
+            '  "allow": ["Bash(menisk run -- npm test *)"],',
+            '  "deny": ["Bash(menisk run * npm test*)"]',
+            "}",
+          ],
         },
         {
           kind: "text",
-          text: "The same goes for Codex, where a `prefix_rule` matches the first words of the command: start its pattern with `menisk`, `run`, `--`. And for Gemini CLI, where `commandPrefix` matches the start of the command. The documentation of GitHub Copilot CLI does not say how its rules read a command behind another one: check yours.",
+          text: "The wide one, in `deny` or `ask`, also matches `menisk run --timeout 40 -- npm test` and `menisk run -- timeout 600 npm test`, and a little more, such as `npm testing`. Neither form is a security boundary ([what a rule does not match](https://code.claude.com/docs/en/permissions#bash-rule-limits)).",
+        },
+        {
+          kind: "callout",
+          tone: "warning",
+          text: "Never allow `Bash(menisk run *)` or `Bash(menisk run -- *)`: they allow every command.",
+        },
+        {
+          kind: "text",
+          text: "Codex matches the first words exactly ([rules](https://developers.openai.com/codex/rules)), for example:",
+        },
+        {
+          kind: "terminal",
+          name: "rules",
+          place: "~/.codex/rules/default.rules",
+          lines: [
+            'prefix_rule(pattern = ["menisk", "run", "--", "npm", "test"], decision = "forbidden")',
+          ],
+        },
+        {
+          kind: "text",
+          text: "`decision` is `allow`, `prompt` or `forbidden`. This rule misses a command with an option before `--` or a wrapper after it. A pattern of only `menisk`, `run`, `--` with `allow`, which is the default, runs every command outside the sandbox.",
+        },
+        {
+          kind: "text",
+          text: "Gemini CLI: `commandPrefix` matches the start of the command too ([policy engine](https://geminicli.com/docs/reference/policy-engine/)). Write `menisk run -- npm test`, which misses the same two forms.",
+        },
+        {
+          kind: "text",
+          text: "GitHub Copilot CLI: its documentation does not say how a rule reads a command behind another one. Check yours.",
         },
       ],
     },
@@ -192,9 +232,9 @@ export const usage: Doc = {
             },
             {
               command: "menisk status",
-              text: "What runs and what waits, in the order of the queue. Small and large jobs have their own lane. Behind a job that does not fit, those that fit start for up to ten minutes, then the lane waits for it. Cancelled and queued again within ten minutes, it keeps what was spent of them. It may still never start if it is cancelled more often than its lane takes to empty, or if its command line changes each time.",
+              text: "What runs and what waits, in the order of the queue. Small and large jobs have their own lane. Behind a job that does not fit, those that fit start for up to ten minutes, then the lane waits for it. Cancelled and queued again within ten minutes, it keeps what was spent of them. It may still never start if it is cancelled more often than its lane takes to empty, or if its command line changes each time. A command stays in what is reserved until its place is freed, while it is being stopped too. A command that runs beside the queue is not in `status`.",
               lines: [
-                "Large jobs  1 running, 1 waiting, 4.0 GB reserved, 3.7 GB used of 10.0 GB, 5 at once at most",
+                "Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used",
                 "  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND",
                 "  running     4m 42s   3.7 GB  api      api migration  pnpm type-check",
                 "  waiting 1  30m 08s  ~7.0 GB  web      pid 70112      pnpm build",
@@ -600,7 +640,7 @@ export const usage: Doc = {
           items: [
             {
               term: "Does it slow my agent down?",
-              text: "The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one is first refused, sent again behind `menisk run`, and then waits for its turn.",
+              text: "The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one is first refused and sent again behind `menisk run`: it then waits only when the machine has no room for it.",
             },
             {
               term: "What if Menisk guesses wrong?",

@@ -308,7 +308,7 @@ export const architecture: Doc = {
       id: "install",
       title: "Installation et crochets.",
       short: "Installation",
-      lead: "Le fichier de personne n’est jamais remplacé, et Menisk n’a de préférence pour personne.",
+      lead: "Un fichier de réglages garde toutes ses autres valeurs et est copié avant que Menisk le change. Menisk n’a de préférence pour personne.",
       blocks: [
         {
           kind: "steps",

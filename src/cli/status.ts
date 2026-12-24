@@ -216,13 +216,13 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
   const common = (job: JobStatus): Row => [v.folder(job.folder), session(job), v.command(job.line)];
   return [
     b.section(title, [
-      `${lane.running.length} running, ${lane.waiting.length} waiting, `,
+      `${lane.running.length} of ${limit.jobs} running, ${lane.waiting.length} waiting, `,
       v.size(reservedBy(lane.running)),
-      " reserved, ",
-      v.size(used),
-      unknown > 0 ? ` used, ${unknown} unknown, of ` : " used of ",
+      " reserved of ",
       v.size(limit.memory),
-      `, ${limit.jobs} at once at most`,
+      ", ",
+      v.size(used),
+      unknown > 0 ? ` used, ${unknown} unknown` : " used",
     ]),
     b.table(COLUMNS, [
       ...lane.running.map((job) => [

@@ -31,7 +31,7 @@ Menisk works on macOS (Apple silicon or Intel) and Linux (x64 or arm64).
 Four things, and nothing else:
 
 - **One program:** `~/.local/bin/menisk`, a single file.
-- **One line per coding agent:** a hook that runs before each shell command. It is added to the settings the agent already has, after a copy.
+- **One line per coding agent:** a hook that runs before each shell command. It is added to the settings the agent already has, after a copy of the file when there is one.
 - **One data folder:** `~/.menisk/` holds the queue, the history, an index of your token usage, your rules, `digest.key`, the key that hides secrets (see below), and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used.
 - **Nothing in your repositories.**
 
@@ -60,19 +60,34 @@ An agent is hooked only when its folder exists. Without any agent, the hook is s
 
 ## Permission rules
 
-The permission rules of your agent read a command from its start. A heavy command now starts with `menisk run --`, so a rule such as `Bash(npm test *)` does not match `menisk run -- npm test`.
+Your agent's permission rules read a command from its start, and a heavy one now starts with `menisk run --`: `Bash(npm test *)` does not match `menisk run -- npm test`.
 
 > [!WARNING]
 > This holds for a rule that refuses or asks too: with `Bash(npm test *)` in `deny`, `npm test` is stopped and `menisk run -- npm test` is not.
 
-Claude Code strips a fixed set of wrappers before it matches, `timeout` and `nice` among them, and `menisk` is not one ([its permission rules](https://code.claude.com/docs/en/permissions#wrappers)). So write each rule on a heavy command a second time, in the same list, with the runner in front:
+First put `~/.local/bin` in your PATH. Without it the agent writes `"$HOME/.local/bin/menisk" run --`, which the rules below do not match and Codex rules cannot express.
 
-    Bash(npm test *)
-    Bash(menisk run -- npm test *)
+**Claude Code** does not strip `menisk` as it does `timeout` ([wrappers](https://code.claude.com/docs/en/permissions#process-wrappers)). Keep your rule and add one for the queued form, narrow to allow, wide to refuse or ask:
 
-Where `~/.local/bin` is not in the PATH of the hook, the runner is written `"$HOME/.local/bin/menisk" run --`: the refusal says which. A command with an option before `--`, such as `menisk run --timeout 40 -- npm test`, is another text again.
+    "permissions": {
+      "allow": ["Bash(menisk run -- npm test *)"],
+      "deny": ["Bash(menisk run * npm test*)"]
+    }
 
-The same goes for Codex, where a `prefix_rule` matches the first words of the command ([rules](https://developers.openai.com/codex/rules)): start its pattern with `menisk`, `run`, `--`. And for Gemini CLI, where `commandPrefix` matches the start of the command ([policy engine](https://geminicli.com/docs/reference/policy-engine/)). The documentation of GitHub Copilot CLI does not say how its rules read a command behind another one: check yours.
+The wide one, in `deny` or `ask`, also matches `menisk run --timeout 40 -- npm test` and `menisk run -- timeout 600 npm test`, and a little more, such as `npm testing`. Neither form is a security boundary ([what a rule does not match](https://code.claude.com/docs/en/permissions#bash-rule-limits)).
+
+> [!WARNING]
+> Never allow `Bash(menisk run *)` or `Bash(menisk run -- *)`: they allow every command.
+
+**Codex** matches the first words exactly ([rules](https://developers.openai.com/codex/rules)), for example:
+
+    prefix_rule(pattern = ["menisk", "run", "--", "npm", "test"], decision = "forbidden")
+
+`decision` is `allow`, `prompt` or `forbidden`. This rule misses a command with an option before `--` or a wrapper after it. A pattern of only `menisk`, `run`, `--` with `allow`, which is the default, runs every command outside the sandbox.
+
+**Gemini CLI**: `commandPrefix` matches the start of the command too ([policy engine](https://geminicli.com/docs/reference/policy-engine/)). Write `menisk run -- npm test`, which misses the same two forms.
+
+**GitHub Copilot CLI**: its documentation does not say how a rule reads a command behind another one. Check yours.
 
 ## Everyday commands
 
@@ -174,12 +189,12 @@ For a program, `status` through a pipe is plain text:
     $ menisk status | cat
     1 running, 1 waiting.
     Small jobs: up to 10 at once, 3.0GB together
-    Large jobs: 1 running, 1 waiting, 4.0GB reserved, 3.7GB used of 10.0GB, 5 at once at most
+    Large jobs: 1 of 5 running, 1 waiting, 4.0GB reserved of 10.0GB, 3.7GB used
     state	time	memory	project	session	command
     running	4m42s	3.7GB	~/DEV/api	4001	pnpm type-check
     waiting#1	30m08s	~7.0GB	~/DEV/web	4002	pnpm build
 
-In that text, a lane says what its running jobs have reserved, the figure that decides who starts, beside what they use now. Each line is a command with the project it runs in and the session that asked for it, by its pid.
+In that text, a lane says what its running jobs have reserved, the figure that decides who starts, beside what they use now. A command stays in what is reserved until its place is freed, while it is being stopped too. A command that runs beside the queue is not in `status`. Each line is a command with the project it runs in and the session that asked for it, by its pid.
 
 One design for every command: at a terminal the output has colour, only where it means something (green running, yellow a warning, dim what is secondary), and fits the width of the window: a line is never wider than the window and a long name or command is shortened with `…`. Through a pipe, as an agent reads it, the same facts come as plain text: one header line in lowercase words, one row per line, cells separated by a tab, the folder in full (`~` for the home) and no padding. What an agent reads on stderr (a waiting job, a refusal) uses the same units, `4.0GB` and `30min`. `NO_COLOR` turns the colour off, `--json` prints the same data for a program.
 
@@ -449,7 +464,7 @@ The processes `codex`, `gemini` and `copilot` are recognised by their names, whi
 ## Questions
 
 **Does it slow my agent down?**
-The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one is first refused, sent again behind `menisk run`, and then waits for its turn.
+The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one is first refused and sent again behind `menisk run`: it then waits only when the machine has no room for it.
 
 **What if Menisk guesses wrong?**
 Run `menisk explain -- <command>` to see what it thinks, and `menisk history` to see whether the estimates were right. Then write a rule with the right `cost` and `timeout`.

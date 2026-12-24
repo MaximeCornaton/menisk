@@ -52,6 +52,13 @@ describe("a person line is never wider than the window", () => {
     });
   }
 
+  test("what is reserved, its limit and what is used stay on one line at 80 columns", () => {
+    const shown = atTerminal(BUSY_STATUS, { columns: 80, plain: true });
+    expect(lines(shown)).toContain(
+      "Large jobs  1 of 2 running, 2 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used",
+    );
+  });
+
   test("a session stays when the line fits (100 columns)", () => {
     const shown = atTerminal(BUSY_STATUS, { columns: 100 });
     expect(shown).toContain("SESSION");
@@ -162,7 +169,7 @@ describe("a job whose memory is not known", () => {
       })),
     };
     const shown = piped(statusDoc(unknown, names));
-    expect(shown).toContain("0.0GB used, 1 unknown, of");
+    expect(shown).toContain("reserved of 10.0GB, 0.0GB used, 1 unknown");
     expect(shown).toMatch(/running\t[^\t]*\t\?\t/);
   });
 });
@@ -175,7 +182,7 @@ test("a lane says what is reserved beside what is used, so that a job can lack m
       running: lane.running.map((one) => ({ ...one, used: 0 })),
     })),
   };
-  expect(piped(statusDoc(starting, names))).toContain("4.0GB reserved, 0.0GB used of 10.0GB");
+  expect(piped(statusDoc(starting, names))).toContain("4.0GB reserved of 10.0GB, 0.0GB used");
 });
 
 test("an idle small lane says the count and the memory the machine gives it", () => {

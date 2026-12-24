@@ -10,10 +10,8 @@ export const CODEX: Agent = {
   folder: () => process.env.CODEX_HOME || join(homedir(), ".codex"),
   file: "hooks.json",
   shape: preToolUseShape,
-  afterInstall: [
-    "Codex runs it once you trust it: open /hooks in Codex.",
-    rulesLeftBehind("Codex rules"),
-  ],
+  onceWritten: "Codex runs it once you trust it: open /hooks in Codex.",
+  permissionRules: rulesLeftBehind("Codex rules"),
   processes: /\/codex$/,
   ask: askPreToolUse,
   answer: answerPreToolUse,
