@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { bun } from "../children.ts";
 import { onWindows } from "../platform.ts";
+import { until } from "../until.ts";
 
 const DOOR = join(import.meta.dir, "..", "..", "src", "adapters", "terminal-modes.ts");
 
@@ -33,7 +34,8 @@ test.if(onWindows)(
     });
     const screen = Bun.spawn(bun(SCREEN), { terminal });
     expect(await screen.exited).toBe(0);
+    // The console draws what a program writes in its own time, which may be after the program has ended.
+    await until(() => said.includes("key:x:false"));
     expect(said).toContain("taken:true");
-    expect(said).toContain("key:x:false");
   },
 );
