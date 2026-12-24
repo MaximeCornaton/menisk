@@ -1,41 +1,18 @@
 name: check
-# A pull request is checked on one Linux, one that changes only pages too: tests read them. The four systems are
-# checked before a release, or when somebody asks for it.
+# This branch only: the dispatch of `check` compares what the queue costs while jobs wait, before and after the
+# quiet poll, with the invented jobs of bench/quiet-poll/.
 on:
-  pull_request:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 permissions:
   contents: read
-
-# CI never asks which version is the latest: it stays offline, and nobody reads that line there.
-env:
-  MENISK_NO_UPDATE_CHECK: "1"
-
 jobs:
-  check:
-    # The queue asks the system for its processes, its memory and its pressure: macOS and Linux answer
-    # differently. Both processors: on macOS Menisk reads structures that a compiler lays out.
+  quiet-poll:
     strategy:
       fail-fast: false
       matrix:
-        machine: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]'
-          || '["macos-latest", "macos-15-intel", "ubuntu-latest", "ubuntu-24.04-arm"]') }}
+        machine: ["macos-latest", "macos-15-intel", "ubuntu-latest", "ubuntu-24.04-arm"]
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.3.14
-      - run: bun install --frozen-lockfile
-      - run: bun run check
-
-  # What a tag published stays as it was. The tags come with the whole history.
-  changelog:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,34 +20,4 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version: 1.3.14
-      - run: bun scripts/changelog-kept.ts
-
-  # A container with less than its machine: its limits count, not the hardware under it. As a user
-  # that is not root, like an agent: a file it cannot read is one it cannot read.
-  container:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    container:
-      image: oven/bun:1.3.14
-      options: --memory 6g --cpus 1
-    steps:
-      - run: apt-get update && apt-get install -y git procps curl perl python3
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: chown -R bun .
-      - run: su bun -s /bin/sh -c "bun install --frozen-lockfile && bun src/cli/main.ts status && bun run check"
-
-  # A container that is nearly full says so, though nothing waits yet: no swap, so the kernel kills before.
-  full:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    container:
-      image: oven/bun:1.3.14
-      options: --memory 2g --memory-swap 2g
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: status says critical when 94% of the container is held
-        run: |
-          bun -e "globalThis.held = Buffer.alloc(1.88 * 1024 ** 3, 1); await Bun.sleep(20000)" &
-          sleep 8
-          bun src/cli/main.ts status
-          bun src/cli/main.ts status --json | grep -F '"pressure":"critical"'
+      - run: sh bench/quiet-poll/pairs.sh 5 24 80 16
