@@ -98,6 +98,7 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     // The ticks count from the boot: the same pid and ticks after a reboot is another process.
     return stat && `${bootId()}:${stat.start}`;
   };
+  const ofThisBoot = (born: string) => born.startsWith(`${bootId()}:`);
   const memoryOf = (pid: number) => {
     const rollup = parseRollup(read(`/proc/${pid}/smaps_rollup`) ?? "");
     // Not readable (another user, an old kernel, a sandbox): the resident size and the swap, which
@@ -135,7 +136,7 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     pids,
     parentOf: (pid) => alive(pid)?.parent,
     startOf,
-    containers: posixContainers({ pids, startOf, memoryOf, placeOf }),
+    containers: posixContainers({ pids, startOf, memoryOf, placeOf, ofThisBoot }),
     placeBeside,
     pathOf(pid) {
       try {

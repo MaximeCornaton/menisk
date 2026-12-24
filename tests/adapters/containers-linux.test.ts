@@ -75,6 +75,11 @@ describe("the members of a session", () => {
     process(51, 50, 50);
     expect(members()).toEqual([51]);
   });
+
+  test("are none when the leader started before the machine did: that session is gone", () => {
+    process(51, 50, 50);
+    expect(members({ ...LEADER, born: "earlier:100" })).toEqual([]);
+  });
 });
 
 describe("the members that left their session", () => {
