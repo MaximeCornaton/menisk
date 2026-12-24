@@ -1,6 +1,6 @@
 import { NoAnswer, Unusable } from "../adapters/no-answer.ts";
+import type { OwnRow } from "../adapters/queue-store.ts";
 import { nextPoll } from "./next-poll.ts";
-import { notRecorded } from "./not-recorded.ts";
 import type { Waiting } from "./wait-for-turn.ts";
 import { blocking } from "./while-busy.ts";
 
@@ -11,20 +11,22 @@ import { blocking } from "./while-busy.ts";
  */
 export async function leaveQueue(
   { store, acts, say }: Pick<Waiting, "store" | "acts" | "say">,
-  id: number,
+  row: OwnRow,
   over: Promise<unknown>,
 ): Promise<void> {
   const ended = Promise.allSettled([over]);
   do {
     try {
       acts.run("leave", (act) =>
-        blocking(act, (attempt) => store.writeAct(attempt, () => store.remove(id))),
+        blocking(act, (attempt) => store.writeAct(attempt, () => store.leave(row))),
       );
       return;
     } catch (error) {
       // No answer yet: asked again. Anything else will not get better.
       if (!(error instanceof NoAnswer || error instanceof Unusable)) {
-        say(notRecorded(error));
+        say(
+          `the queue still holds the row of this command: ${error instanceof Error ? error.message : error}`,
+        );
         return;
       }
     }

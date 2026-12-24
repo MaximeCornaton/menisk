@@ -4,6 +4,7 @@ import {
   isAbandoned,
   isFree,
   isLeftBehind,
+  stepDue,
 } from "../../src/domain/end-of-place.ts";
 
 /** Far apart on purpose: a judgement that reads the wrong clock is off by years. */
@@ -175,4 +176,18 @@ test("a TERM is not given before the stop, since the stop gives it", () => {
 
 test.each(["SIGINT", "SIGHUP"] as const)("%s is given before the stop", (signal) => {
   expect(forwardedBefore(signal)).toBe(signal);
+});
+
+describe("the step of a stop", () => {
+  const GRACE = 200;
+  const asked = { term: afterStart(0), forced: false };
+
+  test.each([
+    ["nothing was sent", undefined, 0, "term"],
+    ["TERM was sent, the grace has not passed", asked, GRACE - 1, undefined],
+    ["TERM was sent, the grace has passed", asked, GRACE, "kill"],
+    ["KILL was sent", { ...asked, forced: true }, DAYS, undefined],
+  ] as const)("%s", (_, stop, now, step) => {
+    expect(stepDue(stop, afterStart(now), GRACE)).toBe(step);
+  });
 });

@@ -32,7 +32,7 @@ export interface System {
   /** Throws `NoAnswer` when the system does not tell. */
   pressure(): Pressure;
   containers: Containers;
-  /** The place beside the queue, held on the folder of Menisk (see `PlaceBeside`). */
+  /** The place beside the queue, held on a folder that is there (see `PlaceBeside`). */
   placeBeside(folder: string): PlaceBeside;
   /**
    * Keeps the machine from sleeping for being idle until this process ends, and only that: the lid, a low battery

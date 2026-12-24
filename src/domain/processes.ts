@@ -5,6 +5,10 @@ export interface ProcessIdentity {
   born: string;
 }
 
+/** Whether two name the same process: a pid alone may already be another one. */
+export const sameProcess = (one: ProcessIdentity, other: ProcessIdentity): boolean =>
+  one.pid === other.pid && one.born === other.born;
+
 export interface Process {
   pid: number;
   parent: number;
@@ -71,9 +75,4 @@ export class Roster {
   forget(pid: number): void {
     this.#starts.delete(pid);
   }
-}
-
-/** What holds the place of a job: its `menisk run`, and the command it started once that is known. */
-export interface JobHolders extends ProcessIdentity {
-  command: ProcessIdentity | null;
 }

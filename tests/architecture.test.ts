@@ -332,19 +332,20 @@ describe("architecture", () => {
       "app/run-job.ts",
       "app/run-job.ts",
     ]);
-    expect(calls(/the queue has not recorded this job:/g)).toEqual(["app/not-recorded.ts"]);
+    expect(calls(/the queue has not recorded this job/g)).toEqual(["app/not-recorded.ts"]);
   });
 
-  // What says which job a command runs in, and whether it runs, has one home each.
-  test("the mark of a job is read, written and judged in one place", () => {
+  // The variables of a job are named once. Whether a row runs is the sweep's to say, and whether a `menisk run`
+  // lives is the mark's: nothing else asks the system who lives.
+  test("the variables of a job are named once, and who lives is judged in two places", () => {
     const naming = (pattern: RegExp) =>
       files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
-    expect(naming(/"MENISK_(?:JOB|RUN)"/)).toEqual(["domain/job-mark.ts"]);
-    expect(naming(/\bholdersOf\(/).sort()).toEqual([
-      "adapters/queue-store.ts",
-      "app/wait-for-turn.ts",
-      "cli/past-runs.ts",
+    expect(naming(/"MENISK_(?:JOB|RUN)"/)).toEqual(["domain/queue.ts"]);
+    expect(naming(/(?<!function )\blivingAmong\(/).sort()).toEqual([
+      "app/end-places.ts",
+      "app/job-mark.ts",
     ]);
+    expect(naming(/(?<!function )\brunLives\(/).sort()).toEqual(["app/beside.ts", "app/poll.ts"]);
   });
 
   // What a lost queue asks of a job has one home, `orBeside`: the naming of a command and the poll of a waiting job
@@ -648,12 +649,12 @@ describe("architecture", () => {
     expect(source.match(/console\.|process\.std(?:out|err)|writeSync\(/)?.[0]).toBeUndefined();
   });
 
-  // What only looks at the queue reads it with `lookOnce`, which reads on a read connection, through `past-runs.ts`.
+  // What only looks at the queue reads it with `readRuns`, which reads on a read connection, through `pastRuns`.
   // No other way in is taken: a `QueueStore` would write (create the file, and wait for a lock another
   // process holds) before every command, and `explain` runs nothing. The connection that does it is the one the
   // process holds, and no file but `connections.ts` opens a database.
   test.each(["cli/hook.ts", "cli/explain.ts"])(
-    "%s reads the queue only through past-runs",
+    "%s reads the queue only through pastRuns",
     (entry) => {
       const own = new Set([
         "adapters/queue-store.ts",
@@ -672,8 +673,8 @@ describe("architecture", () => {
       const taken = importsOf("cli/past-runs.ts").filter(
         ({ path }) => path === "adapters/queue-store.ts",
       );
-      expect(taken.map(({ clause }) => clause)).toEqual(["{ openReading, type QueueReading }"]);
-      expect(sourceOf("cli/past-runs.ts")).toMatch(/\blookOnce\(/);
+      expect(taken.map(({ clause }) => clause)).toEqual(["{ openReading }"]);
+      expect(sourceOf("cli/past-runs.ts")).toMatch(/\breadRuns\(/);
       expect(reached(entry).has("cli/past-runs.ts")).toBe(true);
     },
   );
@@ -907,7 +908,7 @@ describe("architecture", () => {
   // An act is given, never a number: what a store or an executor takes is the act or the attempt it made.
   // It looks at the first argument of the call only, which is where the act or the attempt is.
   test("no executor or store is called with a number for an act", () => {
-    const calls = /\b(?:readAct|writeAct|lookOnce|whileBusy|blocking|performed)\(\s*(?:\d|"|\{)/;
+    const calls = /\b(?:readAct|writeAct|readRuns|whileBusy|blocking|performed)\(\s*(?:\d|"|\{)/;
     expect(files.filter(({ source }) => calls.test(source)).map(({ name }) => name)).toEqual([]);
   });
 

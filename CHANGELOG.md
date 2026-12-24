@@ -4,9 +4,9 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-A queue that is lost no longer lets every waiting command start at once.
-
-- When the queue, its folder or its key cannot be used, one command at a time now runs beside the queue, on macOS and Linux, and the others wait and go back into the queue once it is put right. A command beside it is not counted by that queue until it ends. `docs/usage.md` says what this does not hold.
+- When the queue, its folder or its key cannot be used, commands now run one at a time beside it, on macOS and Linux, where they used to start all at once. Killing the `menisk run` of one of them ends its command, as for any job. The limits on workers and the memory watch apply to it too. `docs/usage.md` says what this does not hold.
+- A command that waits writes to the queue only when something changes, so many waiting commands no longer keep it busy when nothing moves.
+- When the first act of a command on a new queue failed, its next one ended with `no such table: job`: the queue is now made by the next act.
 - The README and the site show the current version: `bun run release <version>` writes it in every file that shows it, and a test fails when another page holds one.
 
 ## v0.9.0

@@ -3,9 +3,10 @@ import { readCapacity } from "../../src/adapters/machine.ts";
 import { Unsupported, Unusable } from "../../src/adapters/no-answer.ts";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { orBeside } from "../../src/app/beside.ts";
+import { pausesUntil } from "../../src/app/next-poll.ts";
 import { markOf } from "../../src/domain/job-mark.ts";
 import type { PlaceBeside } from "../../src/domain/place-beside.ts";
-import { GONE_RUN } from "../support.ts";
+import { boundedStop, GONE_RUN } from "../support.ts";
 
 const LOST = new Unusable("the queue cannot be used (SQLITE_NOTADB)");
 const UNREADABLE = new Unsupported("this system cannot be read");
@@ -13,17 +14,14 @@ const NONE = markOf({});
 const BESIDE = { outcome: "beside", capacity: readCapacity() } as const;
 
 /** A wait whose place answers one after the other, the last for ever, and which keeps what it was asked and said. */
-function waiting(
-  answers: ReturnType<PlaceBeside["take"]>[],
-  stopped = new Promise<NodeJS.Signals>(() => {}),
-) {
+function waiting(answers: ReturnType<PlaceBeside["take"]>[], stopped = boundedStop().stopped) {
   const said: string[] = [];
   let taken = 0;
   return {
     said,
     taken: () => taken,
     placeBeside: { take: () => answers[Math.min(taken++, answers.length - 1)] ?? "impossible" },
-    stopped,
+    pauses: pausesUntil(stopped),
     say: (text: string) => void said.push(text),
   };
 }

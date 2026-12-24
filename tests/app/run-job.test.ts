@@ -145,7 +145,7 @@ describe("what a finished run leaves in the queue", () => {
     const store = new QueueStore(":memory:", simulatedProcess());
     await testActs().run("end", (act) =>
       whileBusy(act, (attempt) =>
-        settleRun(store, attempt, { id: undefined, task: TASK, result, pass: undefined }),
+        settleRun(store, attempt, { row: undefined, task: TASK, result, pass: undefined }),
       ),
     );
     const runs = inAct(store, () => store.past(TASK.text).own);

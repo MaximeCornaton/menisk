@@ -1,12 +1,10 @@
 import type { KeyError } from "../adapters/key-error.ts";
 import { readCapacity } from "../adapters/machine.ts";
 import { type HeavyCommand, heavyCommands, type Started } from "../app/heavy-commands.ts";
-import { runsInside } from "../app/job-mark.ts";
-import { markOf } from "../domain/job-mark.ts";
 import { isRefused } from "../domain/rule.ts";
 import { machineReadingDigest } from "./machine-digest.ts";
 import { machineRules } from "./machine-rules.ts";
-import { jobHolders, pastRuns } from "./past-runs.ts";
+import { pastRuns } from "./past-runs.ts";
 import { processActs } from "./process-acts.ts";
 import { v } from "./terminal/blocks.ts";
 import { forAgent } from "./terminal/terminal.ts";
@@ -26,10 +24,7 @@ export async function refusalOf(commands: readonly Started[]): Promise<string | 
   const digest = machineReadingDigest((error) => damage.push(error));
   const acts = await processActs("hook");
   const heavy = await acts.run("hook", (act) =>
-    // What a job starts is already under the queue.
-    runsInside(markOf(process.env), jobHolders(act))
-      ? []
-      : heavyCommands(commands, rules, pastRuns(act), capacity, digest),
+    heavyCommands(commands, rules, pastRuns(act), capacity, digest),
   );
   if (heavy.length === 0) return undefined;
   const reason = heavy.map((command) => render(command, caller)).join("\n");

@@ -92,7 +92,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "No daemon",
-              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `serve(waiting, running, machine).starting` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds. A queue file has one connection per process (`Connections`, a second one is `AlreadyOpen`), because a second connection that meets a busy lock breaks the first on the system SQLite of macOS, and every wait for the queue is an act of one table, `ACT_WAITS`, with its own budget counted in the time spent taking locks. The time each act takes to lock the queue's file, or that it gave up, is counted in `~/.menisk/waits-1/`, numbers only, over the last 7 days that counted something; the hook and `menisk explain` keep none.",
+              text: "Each `menisk run` decides for itself on `~/.menisk/queue.db`, with one pure function: `decide` in `src/domain/decide.ts`, which calls `serve(waiting, running, machine).starting` of `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds: it looks under a shared lock and takes the exclusive one only when it has something to change, or has just stopped a command. A queue file has one connection per process (`Connections`, a second one is `AlreadyOpen`), because a second connection that meets a busy lock breaks the first on the system SQLite of macOS, and every wait for the queue is an act of one table, `ACT_WAITS`, with its own budget counted in the time spent taking locks. The time each act takes to lock the queue's file, or that it gave up, is counted in `~/.menisk/waits-1/`, numbers only, over the last 7 days that counted something; the hook and `menisk explain` keep none.",
             },
             {
               hue: "orange",
@@ -184,7 +184,7 @@ export const architecture: Doc = {
               items: [
                 {
                   term: "Who owns a place",
-                  text: "A place belongs to the wrapper and to the command it started: each row carries the pid and the start time of both, and a row whose two processes have ended is dropped in the same transaction as the decision.",
+                  text: "A place belongs to the wrapper and to the command it started: each row carries the pid and the start time of both, and a row whose two processes have ended is not counted by the decision. The next act that changes the queue deletes it.",
                 },
                 {
                   term: "After the wrapper",
@@ -192,7 +192,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "A job in a job",
-                  text: "It uses the place of its parent: `MENISK_RUN` in its environment names the `menisk run` it was started by, and `MENISK_JOB` the row of that run. It starts at once, with its own rule, refusals and time limit.",
+                  text: "It uses the place of its parent: `MENISK_RUN` in its environment names the `menisk run` it was started by, and `MENISK_JOB` the row of that run. While one of the two is still running, it starts at once, with its own rule, refusals and time limit.",
                 },
                 {
                   term: "Not lost",
@@ -446,7 +446,7 @@ export const architecture: Doc = {
             },
             {
               kind: "text",
-              text: "One command at a time runs there, so that a queue lost to many jobs does not start them all: it holds a lock on the data folder, which the system takes back with it. The others wait and ask the queue again (`orBeside` in `src/app/beside.ts`). A job inside a job that runs starts at once, and so does one on a system that can never be read. The queue is told nothing about a command that runs there: a job that waited with a row takes it out (`src/app/leave-queue.ts`). It is launched like any other, with the worker limits, the memory watch and a container.",
+              text: "One command at a time runs there, so that a queue lost to many jobs does not start them all: it holds a lock on the home folder, which the system takes back with it. The others wait and ask the queue again (`orBeside` in `src/app/beside.ts`). A job inside a job that runs starts at once, and so does one on a system that can never be read. The queue is told nothing about a command that runs there: a job that waited with a row takes it out (`src/app/leave-queue.ts`). It is launched like any other, with the worker limits, the memory watch and a container.",
             },
           ],
         },

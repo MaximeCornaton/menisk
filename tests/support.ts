@@ -13,9 +13,13 @@ import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
 import { Connections } from "../src/adapters/connections.ts";
-import { type QueueReading, QueueStore } from "../src/adapters/queue-store.ts";
+import { thisProcess } from "../src/adapters/processes.ts";
+import type { NewJob, QueueReading, QueueReads } from "../src/adapters/queue-store.ts";
+import { QueueStore } from "../src/adapters/queue-store.ts";
 import type { UsageStore } from "../src/adapters/usage-store.ts";
+import { type Arrival, enterQueue, type Identity } from "../src/app/arrival.ts";
 import { lineOf } from "../src/app/line-of.ts";
+import { jobsOf } from "../src/app/queue-look.ts";
 import { blocking } from "../src/app/while-busy.ts";
 import {
   ACT_WAITS,
@@ -29,9 +33,11 @@ import type { Reading, Span } from "../src/domain/awake.ts";
 import type { Digest } from "../src/domain/digest.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
+import { capacityOf } from "../src/domain/machine.ts";
 import { memoryWatch, type Strain } from "../src/domain/memory-watch.ts";
 import type { PlaceBeside } from "../src/domain/place-beside.ts";
 import { present } from "../src/domain/present.ts";
+import type { Machine } from "../src/domain/queue.ts";
 
 import { hideLine } from "../src/domain/redaction.ts";
 
@@ -40,6 +46,17 @@ import type { HeldRefusal, RefusalKey } from "../src/domain/refusal.ts";
 import { MINUTE } from "../src/domain/rule.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../src/domain/task.ts";
 import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
+
+/** Milliseconds after which a wait that a test should have ended is stopped. */
+const STOP_BOUND = 15_000;
+
+/** The stop of a waiting job, asked by the test, or in any case in the end: a broken rule fails a test, never spins it. */
+export function boundedStop(): { stopped: Promise<NodeJS.Signals>; stop: () => void } {
+  const asked = Promise.withResolvers<NodeJS.Signals>();
+  const stop = () => asked.resolve("SIGTERM");
+  setTimeout(stop, STOP_BOUND).unref();
+  return { stopped: asked.promise, stop };
+}
 
 /** Where no job can wait beside the queue: for a test whose queue answers. */
 export const NO_PLACE_BESIDE: PlaceBeside = { take: () => "impossible" };
@@ -177,6 +194,30 @@ const MARGIN = 5_000;
 export const PLACE_FREED_AGO = LEFT_LIMIT_MINUTES * MINUTE + PATIENCE.lastWait + MARGIN;
 /** How long ago it started when its limit has passed and its place is not free yet. */
 export const OVER_ITS_LIMIT_AGO = LEFT_LIMIT_MINUTES * MINUTE + MARGIN;
+
+/** A job of this process as it is before it queues, for a test that only needs one to exist. */
+export const identity = (given: Partial<Identity> = {}): Identity => ({
+  ...thisProcess(),
+  session: 1,
+  class: "other",
+  task: taskNamed("task"),
+  line: shownAs(["true"]),
+  folder: "/",
+  priority: false,
+  defaultCost: 1,
+  timeout: 1,
+  ...given,
+});
+
+/** The row of such a job, queued now: its weight is its default cost unless said. */
+export const newJob = (given: Partial<NewJob> = {}): NewJob => ({
+  ...identity(),
+  content: null,
+  queuedAt: Date.now(),
+  queuedAwake: clock.now().awake,
+  weight: given.defaultCost ?? identity().defaultCost,
+  ...given,
+});
 
 /** The item of a list at an index. */
 export const at = <T>(list: readonly T[], index: number): T =>
@@ -371,17 +412,11 @@ export function inAct<T>(
   return inBlockingAct("runPoll", (attempt) => store.writeAct(attempt, work));
 }
 
-/**
- * A store that is also looked at as a reading: for a test that writes a queue and shows it, where a queue in memory has
- * no file to open twice (a process opens one connection to a file, so a reader beside the writer cannot be).
- */
-export class SeenStore extends QueueStore implements QueueReading {
-  readAct<T>(attempt: Attempt, work: () => T): T {
-    return this.writeAct(attempt, work);
-  }
-}
+/** Every job a queue holds, waiting or not: inside an act of the store. */
+export const storedJobs = (from: Pick<QueueReads, "waiting" | "running">) =>
+  jobsOf({ running: from.running(), waiting: from.waiting() });
 
-/** The same, for a reading of the queue. */
+/** The one blocking act of a test, on a reading of the queue: a look, under the shared lock. */
 export function inReadAct<T>(reading: QueueReading, work: () => T): T {
   return inBlockingAct("history", (attempt) => reading.readAct(attempt, work));
 }
@@ -414,3 +449,40 @@ export function refusedSince(ago: number, key: RefusalKey, weight: number): Held
 
 /** The watch of a command whose machine tells no ceiling: it keeps the peak and judges nothing. */
 export const unguarded = () => memoryWatch({ ceiling: () => undefined, pressure: () => undefined });
+
+/** A large lane of 10 GB. */
+export const MACHINE: Machine = {
+  capacity: capacityOf({ memory: 16, cores: 10 }),
+  pressure: "normal",
+};
+/** Two of these never run together on `MACHINE`. */
+export const HEAVY = 9.5;
+
+/** A process on the queue that counts its write acts, and can be made to lag behind another before one. */
+export class CountingStore extends QueueStore {
+  writes = 0;
+  beforeWrite: (() => void) | undefined;
+
+  override writeAct<T>(attempt: Attempt, work: () => T): T {
+    this.writes += 1;
+    this.beforeWrite?.();
+    return super.writeAct(attempt, work);
+  }
+}
+
+/** What a job that arrives says of itself: the job it was started by, and the files it is about. */
+export interface Coming {
+  /** The row the variables of the job name, and whether its `menisk run` is named too. */
+  parent?: number | undefined;
+  content?: string | null;
+}
+
+export const arrivalOf = ({ parent, content }: Coming = {}): Promise<Arrival> =>
+  enterQueue({
+    identity: identity(),
+    givenCost: null,
+    ofWrapper: false,
+    parent: { run: undefined, id: parent },
+    fresh: false,
+    readContent: async () => (content ? { key: content, name: content } : undefined),
+  });

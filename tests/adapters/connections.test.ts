@@ -23,6 +23,7 @@ import {
   type Handle,
   Nested,
   NoAct,
+  NotWriting,
   type Place,
   type Schema,
   StrayBusy,
@@ -31,8 +32,9 @@ import { fileIdOf } from "../../src/adapters/database.ts";
 import { Busy, FileGone, NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 import { ACT_WAITS, LockBusy } from "../../src/domain/acts.ts";
 import { attemptOf, simulatedProcess, sqliteError, testActs } from "../support.ts";
+import { until } from "../until.ts";
 import { leaveStatementsAlive } from "./alive-statements.ts";
-import { holdLock } from "./holder.ts";
+import { askWrite, holdLock, holdRead, refusesReaders } from "./holder.ts";
 
 /** The version of SQLite this run uses, asked of a database that lives in memory. */
 const SQLITE_VERSION = (() => {
@@ -67,9 +69,20 @@ const place = (mode: Place["mode"], create = false): Place => ({
 const writing = (path = file, lookFor: typeof fileIdOf = fileIdOf) =>
   simulatedProcess({ lookFor }).open(path, place("write", true));
 
-/** One act of a connection that does nothing but ask whether a file lies there. */
+/** One exclusive act of a connection, with the work of the test. */
 const act = <T>(connection: Connection, work: (handle: Handle) => T): T =>
-  connection.act(attemptOf(), () => work(connection.handle));
+  connection.write(attemptOf(), () => work(connection.handle));
+
+/** An attempt that gives up soon: for a lock the test knows is held. */
+const shortAttempt = () =>
+  testActs({ table: { ...ACT_WAITS, runPoll: { ...ACT_WAITS.runPoll, wait: 100 } } }).run(
+    "runPoll",
+    (act) => act.attempt(),
+  );
+
+/** The same under the act of who only reads. */
+const reading = <T>(connection: Connection, work: (handle: Handle) => T): T =>
+  connection.read(attemptOf(), () => work(connection.handle));
 
 const made = () => {
   const connection = writing();
@@ -93,7 +106,7 @@ describe("one connection to a file, in one process", () => {
           create: true,
           schema: { create: ["create table if not exists one (id integer)"], steps: [] },
         });
-        connection.act(attempt, () => undefined);
+        connection.write(attempt, () => undefined);
         connection.close();
       }`;
     const opened = Array.from({ length: 4 }, () =>
@@ -107,7 +120,7 @@ describe("one connection to a file, in one process", () => {
     const first = processOne.open(file, place("write", true));
     const second = processOne.open(file, place("read"));
     act(first, (db) => db.run("insert into one (id) values (1)"));
-    expect(() => act(second, () => undefined)).toThrow(AlreadyOpen);
+    expect(() => reading(second, () => undefined)).toThrow(AlreadyOpen);
     expect(act(first, (db) => db.query("select count(*) as n from one").get())).toEqual({ n: 1 });
   });
 
@@ -117,7 +130,9 @@ describe("one connection to a file, in one process", () => {
     act(first, () => undefined);
     const link = join(folder, "link.db");
     symlinkSync(file, link);
-    expect(() => act(processOne.open(link, place("read")), () => undefined)).toThrow(AlreadyOpen);
+    expect(() => reading(processOne.open(link, place("read")), () => undefined)).toThrow(
+      AlreadyOpen,
+    );
   });
 
   test("a file is free again once its connection is closed", () => {
@@ -153,17 +168,11 @@ describe("one connection to a file, in one process", () => {
     const holder = await holdLock(file);
     try {
       // What met a busy lock and was closed broke the first on the system SQLite of macOS: it is never opened.
-      expect(() => act(processOne.open(file, place("read")), () => undefined)).toThrow(AlreadyOpen);
+      expect(() => reading(processOne.open(file, place("read")), () => undefined)).toThrow(
+        AlreadyOpen,
+      );
       // The first meets the holder as busy, which is the one answer there is to a lock held by another process.
-      expect(() =>
-        first.act(
-          testActs({ table: { ...ACT_WAITS, runPoll: { ...ACT_WAITS.runPoll, wait: 100 } } }).run(
-            "runPoll",
-            (a) => a.attempt(),
-          ),
-          () => undefined,
-        ),
-      ).toThrow(LockBusy);
+      expect(() => first.write(shortAttempt(), () => undefined)).toThrow(LockBusy);
     } finally {
       await holder.release();
     }
@@ -233,7 +242,7 @@ describe("the life of a connection", () => {
 
   test("looking for the file inside an act is Nested, and the act goes on", () => {
     const connection = writing();
-    const result = connection.act(attemptOf(), () => {
+    const result = connection.write(attemptOf(), () => {
       expect(() => connection.hasFile()).toThrow(Nested);
       return "done";
     });
@@ -242,8 +251,8 @@ describe("the life of a connection", () => {
 
   test("an act inside an act is Nested, and the first act goes on", () => {
     const connection = writing();
-    const result = connection.act(attemptOf(), () => {
-      expect(() => connection.act(attemptOf(), () => undefined)).toThrow(Nested);
+    const result = connection.write(attemptOf(), () => {
+      expect(() => connection.write(attemptOf(), () => undefined)).toThrow(Nested);
       return "done";
     });
     expect(result).toBe("done");
@@ -301,12 +310,16 @@ describe("the life of a connection", () => {
   test("a reader reads the file that replaced its own, and says nothing", () => {
     made();
     const reader = simulatedProcess().open(file, place("read"));
-    expect(act(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({ n: 1 });
+    expect(reading(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({
+      n: 1,
+    });
     renameSync(file, `${file}.first`);
     const replacement = writing();
     act(replacement, () => undefined);
     replacement.close();
-    expect(act(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({ n: 0 });
+    expect(reading(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({
+      n: 0,
+    });
   });
 
   test("a file replaced between the id before the open and the id after it is opened again, and read", () => {
@@ -324,7 +337,7 @@ describe("the life of a connection", () => {
     };
     const connection = simulatedProcess({ lookFor: replacedAtTheOpen }).open(file, place("read"));
     // The file it found first had one row; the one that took its place has none, and is the one that is read.
-    expect(act(connection, (db) => db.query("select count(*) as n from one").get())).toEqual({
+    expect(reading(connection, (db) => db.query("select count(*) as n from one").get())).toEqual({
       n: 0,
     });
   });
@@ -332,7 +345,7 @@ describe("the life of a connection", () => {
   test("a connection that was not told which file it holds reads the id of the file after its open, and keys by it", () => {
     made();
     const processOne = simulatedProcess({ lookFor: (path) => fileIdOf(path) });
-    act(processOne.open(file, place("read")), () => undefined);
+    reading(processOne.open(file, place("read")), () => undefined);
     expect(() => act(processOne.open(file, place("write")), () => undefined)).toThrow(AlreadyOpen);
   });
 });
@@ -341,7 +354,9 @@ describe("what a connection makes, and what it does not", () => {
   test("a reader makes neither the file nor its folder, and none is an empty queue", () => {
     const missing = join(folder, "not-made", "queue.db");
     const reader = simulatedProcess().open(missing, place("read"));
-    expect(act(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({ n: 0 });
+    expect(reading(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({
+      n: 0,
+    });
     expect(existsSync(dirname(missing))).toBe(false);
     expect(reader.hasFile()).toBe(false);
   });
@@ -360,7 +375,9 @@ describe("what a connection makes, and what it does not", () => {
   test("a file with nothing in it is made by the first act of a writer, and read as empty by a reader", () => {
     writeFileSync(file, "");
     const reader = simulatedProcess().open(file, place("read"));
-    expect(act(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({ n: 0 });
+    expect(reading(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({
+      n: 0,
+    });
     expect(statSync(file).size).toBe(0);
     const writer = simulatedProcess().open(file, place("write"));
     act(writer, (db) => db.run("insert into one (id) values (1)"));
@@ -372,7 +389,7 @@ describe("what a connection makes, and what it does not", () => {
     other.run("create table elsewhere (id integer)");
     other.close();
     const reader = simulatedProcess().open(file, place("read"));
-    expect(() => act(reader, (db) => db.query("select * from one").get())).toThrow();
+    expect(() => reading(reader, (db) => db.query("select * from one").get())).toThrow();
     expect(
       new Database(file, { readonly: true }).query("select name from sqlite_master").all(),
     ).toEqual([{ name: "elsewhere" }]);
@@ -402,7 +419,7 @@ describe("what a connection makes, and what it does not", () => {
     const waited = (wait: number) => {
       const table = { ...ACT_WAITS, runPoll: { ...ACT_WAITS.runPoll, wait } };
       const attempt = testActs({ table }).run("runPoll", (act) => act.attempt());
-      return connection.act(attempt, () => connection.handle.query("pragma busy_timeout").get());
+      return connection.write(attempt, () => connection.handle.query("pragma busy_timeout").get());
     };
     expect([waited(300), waited(700), waited(300)]).toEqual([
       { timeout: 300 },
@@ -473,7 +490,7 @@ describe.each(["read", "write"] as const)(
 
     test("a file that is not a database is unusable, and said as it is", () => {
       writeFileSync(file, "this is not a database, and is long enough to be read as a header");
-      expect(() => act(connect(file), () => undefined)).toThrow(Unsupported);
+      expect(() => reading(connect(file), () => undefined)).toThrow(Unsupported);
     });
   },
 );
@@ -683,4 +700,77 @@ test("a statement left alive beside the door does not take the place of what an 
   } finally {
     alive.restore();
   }
+});
+
+describe("the lock of an act", () => {
+  test("a write made by an act that asked to read is refused, in the first act of a new file too", () => {
+    const connection = writing();
+    const write = () =>
+      connection.read(attemptOf(), () => connection.writing.run("insert into one (id) values (1)"));
+    expect(write).toThrow(NotWriting);
+    expect(write).toThrow(NotWriting);
+    expect(act(connection, (db) => db.query("select count(*) as n from one").get())).toEqual({
+      n: 0,
+    });
+  });
+
+  test("the door of a write is open in a write act, and shut outside any act", () => {
+    const connection = writing();
+    connection.write(attemptOf(), () => connection.writing.run("insert into one (id) values (1)"));
+    expect(() => connection.writing).toThrow(NoAct);
+  });
+
+  test("a connection that reads refuses a write act", () => {
+    made();
+    const reader = simulatedProcess().open(file, place("read"));
+    expect(() => reader.write(attemptOf(), () => undefined)).toThrow(NotWriting);
+  });
+
+  const count = (connection: Connection) =>
+    connection.read(attemptOf(), () =>
+      connection.handle.query("select count(*) as n from one").get(),
+    );
+
+  test("the first act of a writer is exclusive, whatever it asked for: it makes the schema", () => {
+    expect(count(writing())).toEqual({ n: 0 });
+  });
+
+  test("a first act that fails leaves the schema to be made by the next", () => {
+    const connection = writing();
+    expect(() =>
+      connection.write(attemptOf(), () => {
+        throw new Error("the work failed");
+      }),
+    ).toThrow("the work failed");
+    expect(count(connection)).toEqual({ n: 0 });
+  });
+
+  test("a read of a made file shares it with a process that reads, a write waits for it", async () => {
+    const connection = writing();
+    act(connection, () => undefined);
+    const reader = await holdRead(file);
+    try {
+      expect(count(connection)).toEqual({ n: 0 });
+      expect(() => connection.write(shortAttempt(), () => undefined)).toThrow(LockBusy);
+    } finally {
+      await reader.release();
+    }
+  });
+
+  test(`on ${process.platform}, new readers are refused while a writer waits, until it is served`, async () => {
+    const made = new Database(file);
+    made.run("create table one (id integer)");
+    made.close();
+    const reader = await holdRead(file);
+    const writer = askWrite(file);
+    try {
+      await until(() => refusesReaders(file));
+      await reader.release();
+      expect(await writer.served).toContain("served");
+    } finally {
+      writer.stop();
+      await reader.release();
+    }
+    expect(refusesReaders(file)).toBe(false);
+  });
 });

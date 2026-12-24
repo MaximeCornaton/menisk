@@ -1,10 +1,6 @@
 import type { ProcessIdentity } from "./processes.ts";
+import { JOB_VARIABLE, RUN_VARIABLE } from "./queue.ts";
 import type { Environment } from "./workers.ts";
-
-/** The variable that names, to whatever a job starts, the `menisk run` it runs under: it lives as long as the job. */
-export const RUN_VARIABLE = "MENISK_RUN";
-/** The variable that names the row of that job, a bare number as 0.9.0 reads it; a job with no row does not set it. */
-export const JOB_VARIABLE = "MENISK_JOB";
 
 /** What the variables of a command say of the job it runs in: each part is there or not. */
 export interface JobMark {

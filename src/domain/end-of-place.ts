@@ -1,4 +1,5 @@
 import { lasted, type Stamp } from "./awake.ts";
+import { present } from "./present.ts";
 import { MINUTE } from "./rule.ts";
 
 /** Milliseconds given to a command that has to end. */
@@ -80,6 +81,43 @@ export type Stranded = "left behind" | "abandoned" | "cannot be read";
 export function isFree(job: TimedJob, alive: Alive, now: Stamp): boolean {
   const holds = alive.command || alive.members === true;
   return !alive.wrapper && (!holds || (!alive.ending && isOver(job, now, PATIENCE.lastWait)));
+}
+
+/** By id, the places that have ended: what admission does not count, and what an act frees. */
+export function placesEnded(
+  jobs: readonly (TimedJob & { id: number })[],
+  alive: ReadonlyMap<number, Alive>,
+  now: Stamp,
+): Set<number> {
+  return new Set(
+    jobs
+      .filter((job) => isFree(job, present(alive.get(job.id), "facts of a job"), now))
+      .map(({ id }) => id),
+  );
+}
+
+/** The jobs whose place has not ended. */
+export function stillPlaced<J extends { id: number }>(
+  jobs: readonly J[],
+  ended: ReadonlySet<number>,
+): J[] {
+  return jobs.filter((job) => !ended.has(job.id));
+}
+
+/** What is written of the stop of a job that nobody watches: when it was asked to end, and whether it was forced. */
+export interface Stop {
+  term: Stamp;
+  forced: boolean;
+}
+
+/** The step of a stop that is due: TERM first, KILL once `grace` ms have passed since it, then nothing more. */
+export function stepDue(
+  stop: Stop | undefined,
+  now: Stamp,
+  grace: number,
+): "term" | "kill" | undefined {
+  if (!stop) return "term";
+  return stop.forced || lasted(stop.term, now) < grace ? undefined : "kill";
 }
 
 /** Whether its limit, and `extra` more, has passed: its age is read on `lasted`, whichever clock its stamp has. */

@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
+import { parseJson } from "../../src/domain/json.ts";
+import { holdRead, refusesReaders } from "../adapters/holder.ts";
 import { leaveHotJournal } from "../adapters/hot-journal.ts";
-import { inAct, simulatedProcess } from "../support.ts";
+import { inAct, jsonAt, simulatedProcess, storedJobs } from "../support.ts";
+import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
 import { writeOldQueue } from "./old-queue.ts";
 import { ask, READERS, updateCheckOn } from "./readers.ts";
@@ -62,7 +65,7 @@ describe("a queue that is there and has run nothing yet", () => {
   test("no command that never makes the queue makes a table in it", async () => {
     mkdirSync(folder(), { recursive: true });
     const store = new QueueStore(queueFile(), simulatedProcess());
-    inAct(store, () => store.jobs());
+    inAct(store, () => storedJobs(store));
     store.close();
     const before = tables();
     expect(before).not.toContain("history");
@@ -97,4 +100,26 @@ describe("a queue that a program died in the middle of writing", () => {
       expect(machine.rows("select content from pass")).toEqual([]);
     },
   );
+});
+
+describe("status while another process reads the queue", () => {
+  test("waits for it, then prints the queue on its output", async () => {
+    mkdirSync(folder(), { recursive: true });
+    const store = new QueueStore(queueFile(), simulatedProcess());
+    inAct(store, () => storedJobs(store));
+    store.close();
+    const reader = await holdRead(queueFile());
+    const status = machine.menisk("status", "--json");
+    try {
+      // Its one exclusive act waits for the reader: only then does the reader let go.
+      await until(() => refusesReaders(queueFile()));
+    } finally {
+      await reader.release();
+    }
+    const { output, code } = await machine.result(status);
+    expect({ code, pressure: jsonAt(parseJson(output), "pressure") }).toEqual({
+      code: 0,
+      pressure: expect.any(String),
+    });
+  });
 });

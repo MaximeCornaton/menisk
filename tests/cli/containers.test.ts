@@ -4,6 +4,7 @@ import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { namedProcesses, startTimes } from "../../src/adapters/processes.ts";
 import { SAMPLE } from "../../src/app/supervise.ts";
+import { present } from "../../src/domain/present.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
@@ -232,6 +233,27 @@ describe("a command in a container", () => {
     process.kill(daemon, "SIGKILL");
     const [{ peak = 1 } = {}] = machine.rows<{ peak: number }>("select peak from history");
     expect(peak).toBeLessThan(0.25);
+  });
+
+  test("a job started inside it, when its run, its guard and its command are all killed, is still inside its place", async () => {
+    // What is left of the job ignores its end, then starts a job of its own when told.
+    const nested = `"$0" run -- /bin/sh -c "echo nested >> $LOG" >/dev/null 2>&1`;
+    const left = `(trap "" TERM HUP INT; while [ ! -e $LOG.go ]; do sleep 0.05; done; ${nested}) & wait`;
+    const script = `echo $$ >> $LOG; echo $PPID >> $LOG; ${left}`;
+    const holder = run("--cost", "1000", "--", "/bin/sh", "-c", script, MAIN);
+    await ready(2);
+    await until(() => containers().length === 1);
+    const [command] = logged();
+    const guard = guardOf();
+    // Stopped first, so that it does not stop the job when its run is gone.
+    process.kill(guard, "SIGSTOP");
+    process.kill(holder.pid, "SIGKILL");
+    await holder.exited;
+    process.kill(guard, "SIGKILL");
+    process.kill(present(command, "pid of the command"), "SIGKILL");
+    writeFileSync(`${machine.log}.go`, "");
+    // Its row holds the whole lane: a job that took it for another's would wait behind it.
+    await until(() => machine.logged().includes("nested"));
   });
 
   test("a job inside it does not make a container of its own", async () => {

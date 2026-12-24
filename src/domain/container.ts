@@ -21,7 +21,7 @@ export type Container = {
   born: string;
 };
 
-/** A command that runs, in a container or beside the queue. */
+/** A command that runs, in a container or without one. */
 export interface Running {
   /**
    * Its status once it ended. Undefined when nobody can tell how it ended: the guard of its container

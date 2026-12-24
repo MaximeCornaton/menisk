@@ -1,27 +1,14 @@
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { livingAmong, thisProcess } from "../adapters/processes.ts";
-import { isAlive } from "../domain/end-of-place.ts";
 import type { JobMark } from "../domain/job-mark.ts";
-import type { JobHolders, ProcessIdentity } from "../domain/processes.ts";
+import type { ProcessIdentity } from "../domain/processes.ts";
 
 /**
- * Whether what carries this mark is inside a job that runs, and so in its place: the one answer, whether the queue
- * can be read or not. Its `menisk run` lives; or the row it names is a running job that something still holds, which
- * `jobOf` reads and which is not asked when the first answer is enough. A dead mark, or processes that the system does
- * not describe, is no mark.
+ * Whether the `menisk run` this mark names lives: what carries it is then inside its job. A dead run, or processes
+ * that the system does not describe, is no mark. The row a mark names is judged by the sweep alone (`decide`).
  */
-export function runsInside(
-  { run, id }: JobMark,
-  jobOf: (id: number) => JobHolders | undefined,
-): boolean {
-  if (run && told(() => livingAmong([run])(run))) return true;
-  const job = id === undefined ? undefined : jobOf(id);
-  if (!job) return false;
-  const held = told(() => {
-    const lives = livingAmong([job, job.command]);
-    return isAlive({ wrapper: lives(job), command: lives(job.command) });
-  });
-  return held === true;
+export function runLives({ run }: JobMark): boolean {
+  return run !== undefined && told(() => livingAmong([run])(run)) === true;
 }
 
 /** This `menisk run` as a mark names it, undefined where the system does not describe it. */

@@ -135,8 +135,9 @@ const passedThrough = (status: Promise<number>) => status.then(PassedThrough.exi
 export type Command = Pick<Bun.Subprocess, "pid" | "exitCode" | "signalCode" | "exited" | "kill">;
 
 /**
- * A command started beside the queue, or by a wrapper that has a terminal, as it always was: its whole
- * process tree is what it needs, and what is stopped. The terminal gives it its signals itself.
+ * A command started without a container (its wrapper has a terminal, it is inside another job, or none can be had),
+ * as it always was: its whole process tree is what it needs, and what is stopped. The terminal gives it its signals
+ * itself.
  */
 export function runningTree(child: Command): Running {
   // Bun reaps the command itself, so its pid may be another process's once it ended: it is a root only while

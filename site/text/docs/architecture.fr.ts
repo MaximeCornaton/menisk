@@ -95,7 +95,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Pas de démon",
-              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `serve(waiting, running, machine).starting` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes. Un fichier de file a une seule connexion par processus (`Connections`, une deuxième est `AlreadyOpen`), parce qu’une deuxième connexion qui rencontre un verrou occupé casse la première sur le SQLite système de macOS, et toute attente de la file est un acte d’une seule table, `ACT_WAITS`, avec son propre budget compté dans le temps passé à prendre les verrous. Le temps que chaque acte met à verrouiller le fichier de la file, ou son abandon, est compté dans `~/.menisk/waits-1/`, des nombres seulement, sur les 7 derniers jours où quelque chose a été compté ; le crochet et `menisk explain` n’en gardent rien.",
+              text: "Chaque `menisk run` décide seul sur `~/.menisk/queue.db`, avec une seule fonction pure : `decide` dans `src/domain/decide.ts`, qui appelle `serve(waiting, running, machine).starting` de `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes : il regarde sous un verrou partagé et ne prend le verrou exclusif que s’il a quelque chose à changer, ou s’il vient d’arrêter une commande. Un fichier de file a une seule connexion par processus (`Connections`, une deuxième est `AlreadyOpen`), parce qu’une deuxième connexion qui rencontre un verrou occupé casse la première sur le SQLite système de macOS, et toute attente de la file est un acte d’une seule table, `ACT_WAITS`, avec son propre budget compté dans le temps passé à prendre les verrous. Le temps que chaque acte met à verrouiller le fichier de la file, ou son abandon, est compté dans `~/.menisk/waits-1/`, des nombres seulement, sur les 7 derniers jours où quelque chose a été compté ; le crochet et `menisk explain` n’en gardent rien.",
             },
             {
               hue: "orange",
@@ -187,7 +187,7 @@ export const architecture: Doc = {
               items: [
                 {
                   term: "À qui est une place",
-                  text: "Une place appartient au lanceur et à la commande qu’il a démarrée : chaque ligne porte le pid et l’heure de démarrage des deux, et une ligne dont les deux processus ont fini est retirée dans la même transaction que la décision.",
+                  text: "Une place appartient au lanceur et à la commande qu’il a démarrée : chaque ligne porte le pid et l’heure de démarrage des deux, et une ligne dont les deux processus ont fini n’est pas comptée par la décision. Le prochain acte qui modifie la file la supprime.",
                 },
                 {
                   term: "Après le lanceur",
@@ -195,7 +195,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Un travail dans un travail",
-                  text: "Il utilise la place de son parent : `MENISK_RUN` dans son environnement nomme le `menisk run` qui l’a lancé, et `MENISK_JOB` la ligne de celui-ci. Il démarre tout de suite, avec sa propre règle, ses refus et sa limite de temps.",
+                  text: "Il utilise la place de son parent : `MENISK_RUN` dans son environnement nomme le `menisk run` qui l’a lancé, et `MENISK_JOB` la ligne de celui-ci. Tant que l’un des deux tourne encore, il démarre tout de suite, avec sa propre règle, ses refus et sa limite de temps.",
                 },
                 {
                   term: "Jamais perdu",
@@ -449,7 +449,7 @@ export const architecture: Doc = {
             },
             {
               kind: "text",
-              text: "Une seule commande à la fois y tourne, pour qu’une file perdue par beaucoup de travaux ne les lance pas tous : elle tient un verrou sur le dossier des données, que le système reprend avec elle. Les autres attendent et redemandent la file (`orBeside` dans `src/app/beside.ts`). Un travail dans un travail en cours démarre tout de suite, comme sur un système qu’on ne peut jamais lire. La file n’apprend rien d’une commande qui y tourne : un travail qui attendait avec une ligne la retire (`src/app/leave-queue.ts`). Elle est lancée comme toute autre, avec les limites de workers, la surveillance de la mémoire et un conteneur.",
+              text: "Une seule commande à la fois y tourne, pour qu’une file perdue par beaucoup de travaux ne les lance pas tous : elle tient un verrou sur le dossier personnel, que le système reprend avec elle. Les autres attendent et redemandent la file (`orBeside` dans `src/app/beside.ts`). Un travail dans un travail en cours démarre tout de suite, comme sur un système qu’on ne peut jamais lire. La file n’apprend rien d’une commande qui y tourne : un travail qui attendait avec une ligne la retire (`src/app/leave-queue.ts`). Elle est lancée comme toute autre, avec les limites de workers, la surveillance de la mémoire et un conteneur.",
             },
           ],
         },

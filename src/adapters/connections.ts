@@ -69,6 +69,9 @@ export class Nested extends Error {}
 /** A statement is made outside the act that is its only place. */
 export class NoAct extends Error {}
 
+/** A write is made by an act that asked only to read, or a connection that only reads is asked for a write act. */
+export class NotWriting extends Error {}
+
 /** Codes of SQLite for a database that cannot be used, for good: another path would be another answer, this one will not change. */
 const UNUSABLE = /^SQLITE_(READONLY|CANTOPEN|NOTADB|CORRUPT|PERM|AUTH|IOERR|FULL)/;
 
@@ -109,8 +112,11 @@ export function failureOf(error: unknown, phase: Phase, noun: string): unknown {
   return UNUSABLE.test(codeOf(error)) ? unusable(noun, error) : error;
 }
 
-/** How a connection is used: `write` runs every act exclusively and makes the schema, `read` takes shared locks and makes nothing. */
+/** How a connection is used: `write` makes the schema and may take either lock, `read` takes shared locks only and makes nothing. */
 export type Mode = "read" | "write";
+
+/** The lock an act asks for: `read` is shared, `write` is exclusive. */
+type Lock = Mode;
 
 /** Whether a busy database is said as the fact alone, or with the advice to ask again: who is told decides. */
 export type BusyAdvice = "none" | "try again";
@@ -145,9 +151,11 @@ const isEmptyFile = (path: string): boolean => statSync(path).size === 0;
 
 /**
  * One file of the queue, held by one process through one object. It connects when its first act begins, and runs
- * every act as one transaction: `write` is exclusive and makes the schema once, inside the first one; `read` begins
- * deferred and takes its first lock at once (`select count(*) from sqlite_master`), so that the time it waits is the
- * time of that read. Where no file lies it works on an empty queue in memory, and looks again at each act.
+ * every act as one transaction: `write` is exclusive; `read` begins deferred and takes its first lock at once
+ * (`select count(*) from sqlite_master`), so that the time it waits is the time of that read. A connection that writes
+ * makes the schema once: until it has, every act is exclusive, whatever was asked, so that no reading meets a queue
+ * without its tables (a file deleted and made again). Where no file lies it works on an empty queue in memory, and
+ * looks again at each act.
  */
 export class Connection {
   readonly #path: string;
@@ -159,6 +167,8 @@ export class Connection {
   #file: string | undefined;
   #made = false;
   #handle: Handle | undefined;
+  /** What the act in progress asked for. Not the lock it holds: the first act of a new file holds more than asked. */
+  #asked: Lock | undefined;
   #closed = false;
 
   constructor(path: string, place: Place, claims: Claims, lookFor: typeof fileIdOf) {
@@ -174,6 +184,13 @@ export class Connection {
     return this.#handle;
   }
 
+  /** The same for a statement that writes: only an act that asked to write has it. */
+  get writing(): Handle {
+    const handle = this.handle;
+    if (this.#asked !== "write") throw new NotWriting("a write is made outside a write act");
+    return handle;
+  }
+
   /** Whether a file lies where the connection looked: it is opened to say so, with no lock beyond the open. */
   hasFile(): boolean {
     if (this.#handle !== undefined) throw new Nested("the file is looked for inside an act");
@@ -183,32 +200,46 @@ export class Connection {
     });
   }
 
+  /** An act that only reads, under a shared lock. */
+  read<T>(attempt: Attempt, work: () => T): T {
+    return this.#act("read", attempt, work);
+  }
+
+  /** An act that may write, under the exclusive lock. */
+  write<T>(attempt: Attempt, work: () => T): T {
+    if (this.#place.mode === "read")
+      throw new NotWriting("a connection that reads is asked to write");
+    return this.#act("write", attempt, work);
+  }
+
   /**
    * One act: the lock is taken within what `attempt` allows, `work` runs on the handle, and everything is committed,
    * or rolled back when anything fails. The empty queue in memory has no lock: its transaction begins without the
    * attempt, which is charged nothing and sees nothing.
    */
-  act<T>(attempt: Attempt, work: () => T): T {
+  #act<T>(asked: Lock, attempt: Attempt, work: () => T): T {
     if (this.#handle !== undefined) throw new Nested("an act begins inside another");
     return this.#told(() => {
       const db = this.#ready();
-      const begin = () => this.#acquire(db, attempt.wait);
+      const makes = this.#place.mode === "write" && !this.#made;
+      const begin = () => this.#acquire(db, makes ? "write" : asked, attempt.wait);
       if (this.#file === undefined) begin();
       else attempt.acquire(begin);
       this.#handle = db;
+      this.#asked = asked;
       try {
-        if (this.#place.mode === "write" && !this.#made) {
-          made(db, this.#place.schema);
-          this.#made = true;
-        }
+        if (makes) made(db, this.#place.schema);
         const result = work();
         db.run("commit");
+        // Only what is committed is made: an act that failed left the file as it found it.
+        if (makes) this.#made = true;
         return result;
       } catch (error) {
         rollBack(db);
         throw error;
       } finally {
         this.#handle = undefined;
+        this.#asked = undefined;
       }
     });
   }
@@ -307,18 +338,18 @@ export class Connection {
   }
 
   /** The timed acquisition, the one place a busy is a wait: what it meets is told as `failureOf` tells it in that phase. */
-  #acquire(db: OpenDatabase, wait: number): void {
+  #acquire(db: OpenDatabase, lock: Lock, wait: number): void {
     try {
-      this.#begin(db, wait);
+      this.#begin(db, lock, wait);
     } catch (error) {
       throw failureOf(error, "acquire", this.#place.noun);
     }
   }
 
   /** The wait is set for this attempt, and what is begun is ended if its first lock fails. */
-  #begin(db: OpenDatabase, wait: number): void {
+  #begin(db: OpenDatabase, lock: Lock, wait: number): void {
     db.waitUpTo(wait);
-    if (this.#place.mode === "write") {
+    if (lock === "write") {
       db.run("begin exclusive");
       return;
     }

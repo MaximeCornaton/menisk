@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runEach, StrayBusy } from "../../src/adapters/connections.ts";
+import { NotWriting, runEach, StrayBusy } from "../../src/adapters/connections.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   ALIKE_RUNS,
@@ -20,15 +20,15 @@ import {
   type NewJob,
   openReading,
   QUEUE_SCHEMA,
+  type QueueReading,
   QueueStore,
   type Remembered,
 } from "../../src/adapters/queue-store.ts";
-import { lookOnce } from "../../src/app/look-once.ts";
+import { readRuns } from "../../src/app/read-runs.ts";
 import { estimate, type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
 import type { Lane } from "../../src/domain/queue.ts";
 import {
-  attemptOf,
   inAct,
   inReadAct,
   ORIGIN,
@@ -36,6 +36,7 @@ import {
   shownAs,
   simulatedProcess,
   spanOf,
+  storedJobs,
   taskFor,
   taskNamed,
   testActs,
@@ -47,11 +48,7 @@ import { OldMenisk, SCHEMA_V1 } from "./queue-store-v1.ts";
 /** The runs of a task as the hook reads them: its own reading of the file, in the act `hook`. */
 const runsOf = (path: string, task: string) =>
   testActs().run("hook", (act) =>
-    lookOnce(
-      () => openReading(path, simulatedProcess(), "try again"),
-      act,
-      (reading) => reading.past(task),
-    ),
+    readRuns(() => openReading(path, simulatedProcess(), "try again"), act, task),
   );
 
 const NOTHING: Past = { own: [], behind: [], alike: [] };
@@ -87,6 +84,17 @@ const job = (given: Partial<NewJob> = {}): NewJob => ({
 });
 
 describe("jobs", () => {
+  test("a run leaves by the row it entered with: not by an id that a copy of the file gave again", () => {
+    const run = { pid: job().pid, born: job().born };
+    const id = inAct(store, () => store.add(job()));
+    const rows = () => inAct(store, () => storedJobs(store).map((row) => row.id));
+    inAct(store, () => store.leave({ id, run: { ...run, born: "another run" } }));
+    inAct(store, () => store.leave({ id, run: { ...run, pid: run.pid + 1 } }));
+    expect(rows()).toEqual([id]);
+    inAct(store, () => store.leave({ id, run }));
+    expect(rows()).toEqual([]);
+  });
+
   test("a job waits, runs, then leaves", () => {
     const id = inAct(store, () => store.add(job({ priority: true })));
     expect(inAct(store, () => store.waiting())).toEqual([
@@ -121,7 +129,7 @@ describe("jobs", () => {
     ]);
 
     inAct(store, () => store.remove(id));
-    expect(inAct(store, () => store.jobs())).toEqual([]);
+    expect(inAct(store, () => storedJobs(store))).toEqual([]);
   });
 
   test("a session is served lane by lane, and stays so when its job has left", () => {
@@ -168,7 +176,7 @@ describe("jobs", () => {
     expect(add).toThrow(NoAnswer);
     const after = add();
     expect(after).toBeGreaterThan(before);
-    expect(inAct(onDisk, () => onDisk.jobs()).map(({ id }) => id)).toEqual([after]);
+    expect(inAct(onDisk, () => storedJobs(onDisk)).map(({ id }) => id)).toEqual([after]);
     onDisk.close();
     rmSync(folder, { recursive: true });
   });
@@ -266,7 +274,7 @@ describe("the runs of commands of one kind", () => {
     const { path, folder } = oldFile();
     expect(columnsOf(path)).not.toContain("shape");
     const onDisk = new QueueStore(path, simulatedProcess());
-    onDisk.upgrade(attemptOf());
+    inAct(onDisk, () => undefined);
     expect(columnsOf(path)).toContain("shape");
     expect(planOf(path)).toContain("USING INDEX run_shape (shape=?)");
     inAct(onDisk, () => onDisk.saveRun(lint("b.ts"), { peak: 1, passed: true }));
@@ -281,7 +289,7 @@ describe("the runs of commands of one kind", () => {
     expect(runsOf(path, lintText("c.ts")).alike).toEqual([{ peak: 1, passed: true }]);
     onDisk.close();
     const again = new QueueStore(path, simulatedProcess());
-    again.upgrade(attemptOf());
+    inAct(again, () => undefined);
     again.close();
     rmSync(folder, { recursive: true });
   });
@@ -290,7 +298,7 @@ describe("the runs of commands of one kind", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const path = join(folder, "queue.db");
     const made = new QueueStore(path, simulatedProcess());
-    made.upgrade(attemptOf());
+    inAct(made, () => undefined);
     made.close();
     expect(columnsOf(path)).toContain("shape");
     expect(planOf(path)).toContain("USING INDEX run_shape (shape=?)");
@@ -483,7 +491,7 @@ describe("history", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");
     const made = new QueueStore(file, simulatedProcess());
-    inAct(made, () => made.jobs());
+    inAct(made, () => storedJobs(made));
     made.close();
     const tables = () =>
       new Database(file, { readonly: true })
@@ -699,7 +707,7 @@ describe("the container of a job", () => {
     const id = inAct(store, () => store.add(job()));
     inAct(store, () => store.start(id, 1, readingAt(20)));
     inAct(store, () => store.holdContainer(id, held()));
-    expect(inAct(store, () => store.jobs())[0]?.container).toEqual({
+    expect(inAct(store, () => storedJobs(store))[0]?.container).toEqual({
       kind: "session",
       id: 7,
       born: "then",
@@ -724,7 +732,7 @@ describe("the container of a job", () => {
     new Database(file).run(
       `insert into job_container values (${id}, 'job-object', 'handle', 1, 'then', 2, 'then', 20)`,
     );
-    expect(inAct(own, () => own.jobs())[0]?.container).toBeNull();
+    expect(inAct(own, () => storedJobs(own))[0]?.container).toBeNull();
     own.close();
     rmSync(folder, { recursive: true });
   });
@@ -801,7 +809,7 @@ describe("a store that only reads", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");
     const unmade = new QueueStore(file, simulatedProcess(), { create: false });
-    unmade.upgrade(attemptOf());
+    inAct(unmade, () => undefined);
     inAct(unmade, () => unmade.saveUpdateCheck(1, "9.9.9"));
     expect(inAct(unmade, () => unmade.updateCheck())).toEqual({ askedAt: 1, latest: "9.9.9" });
     expect(existsSync(file)).toBe(false);
@@ -813,11 +821,11 @@ describe("a store that only reads", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");
     const unmade = new QueueStore(file, simulatedProcess(), { create: false });
-    unmade.upgrade(attemptOf());
+    inAct(unmade, () => undefined);
     const writer = new QueueStore(file, simulatedProcess());
     const id = inAct(writer, () => writer.add(job()));
     writer.close();
-    expect(inAct(unmade, () => unmade.jobs()).map((one) => one.id)).toEqual([id]);
+    expect(inAct(unmade, () => storedJobs(unmade)).map((one) => one.id)).toEqual([id]);
     unmade.close();
     rmSync(folder, { recursive: true });
   });
@@ -826,12 +834,12 @@ describe("a store that only reads", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");
     const made = new QueueStore(file, simulatedProcess());
-    made.upgrade(attemptOf());
+    inAct(made, () => undefined);
     made.close();
     const opened = new QueueStore(file, simulatedProcess(), { create: false });
-    opened.upgrade(attemptOf());
+    inAct(opened, () => undefined);
     rmSync(file);
-    expect(() => inAct(opened, () => opened.jobs())).toThrow(NoAnswer);
+    expect(() => inAct(opened, () => storedJobs(opened))).toThrow(NoAnswer);
     opened.close();
     rmSync(folder, { recursive: true });
   });
@@ -843,7 +851,7 @@ describe("a store that only reads", () => {
     old.run(SCHEMA_V1);
     old.close();
     const upgraded = new QueueStore(file, simulatedProcess(), { create: false });
-    upgraded.upgrade(attemptOf());
+    inAct(upgraded, () => undefined);
     upgraded.close();
     const db = new Database(file, { readonly: true });
     expect(
@@ -1041,4 +1049,64 @@ test("a wrapped line with no run of its own takes the memory of the plain comman
     cost: 4,
     from: "default",
   });
+});
+
+/** What a queue store does that its readers do not: every method that writes, and the reads it has of its own. */
+type Writer = Exclude<
+  keyof QueueStore,
+  keyof QueueReading | "writeAct" | "hasQueue" | "hasPassed" | "updateCheck"
+>;
+
+/** One call of each: the type holds a method that writes to being listed here. */
+const WRITES: Record<Writer, (target: QueueStore) => unknown> = {
+  add: (target) => target.add(job()),
+  holdContainer: (target) =>
+    target.holdContainer(1, {
+      container: { kind: "session", id: 1, born: "born" },
+      wrapper: { pid: 1, born: "born" },
+      command: { pid: 1, born: "born" },
+      startedAt: 1,
+    }),
+  forgetOrphanContainers: (target) => target.forgetOrphanContainers(),
+  start: (target) => target.start(1, 1, readingAt(0)),
+  serve: (target) => target.serve("large", 1, 1),
+  keepRefusal: (target) =>
+    target.keepRefusal({
+      lane: "large",
+      session: 1,
+      commandId: "one",
+      since: readingAt(0),
+      seen: readingAt(0),
+      weight: 1,
+    }),
+  endRefusal: (target) => target.endRefusal({ lane: "large", session: 1, commandId: "one" }),
+  holdFor: (target) => target.holdFor(1, { pid: 1, born: "born" }),
+  remove: (target) => target.remove(1),
+  leave: (target) => target.leave({ id: 1, run: { pid: 1, born: "born" } }),
+  claimStop: (target) => target.claimStop(1, readingAt(0), 1),
+  saveRun: (target) => target.saveRun(taskNamed("one"), { peak: 1, passed: true }),
+  remember: (target) =>
+    target.remember(
+      {
+        task: taskNamed("one"),
+        session: 1,
+        class: "other",
+        lane: "large",
+        outcome: "passed",
+        waited: spanOf(0),
+        ran: null,
+        peak: null,
+        estimate: 1,
+        strain: null,
+        pressureAtStart: null,
+      },
+      0,
+    ),
+  saveUpdateCheck: (target) => target.saveUpdateCheck(0, null),
+  savePass: (target) => target.savePass("content", 0),
+  forgetPass: (target) => target.forgetPass("content"),
+};
+
+test.each(Object.entries(WRITES))("%s is refused in an act that asked to read", (_, write) => {
+  expect(() => inReadAct(store, () => write(store))).toThrow(NotWriting);
 });

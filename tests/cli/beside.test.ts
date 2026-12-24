@@ -1,11 +1,20 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
-import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/job-mark.ts";
+import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/queue.ts";
 import { until, within } from "../until.ts";
 import { writtenLines } from "../written.ts";
 import { MAIN, TestMachine } from "./machine.ts";
@@ -30,11 +39,11 @@ const span = (name: string) => [
   "-c",
   `echo start ${name} >> $LOG; sleep 0.3; echo end ${name} >> $LOG`,
 ];
-/** A command that says it started, and ends once the gate of its name is opened. */
-const gated = (name: string) => [
+/** A command that says it started, and ends once the gate of its name is opened; `first` is run before that. */
+const gated = (name: string, first = "") => [
   "/bin/sh",
   "-c",
-  `echo start ${name} >> $LOG; while [ ! -e $LOG.${name} ]; do sleep 0.05; done; echo end ${name} >> $LOG`,
+  `${first}echo start ${name} >> $LOG; while [ ! -e $LOG.${name} ]; do sleep 0.05; done; echo end ${name} >> $LOG`,
 ];
 const open = (name: string) => writeFileSync(`${machine.log}.${name}`, "");
 const logged = (line: string) => until(() => machine.logged().includes(line));
@@ -216,14 +225,17 @@ describe("a queue that is lost", () => {
     expect((await machine.result(holder)).code).toBe(0);
   });
 
-  test("put right in place while one runs beside: its row goes, and the job behind it starts", async () => {
+  test("put right in place while one runs beside: its row goes, it is no job of the queue, and the job behind it starts", async () => {
     await makeQueue();
     const holder = run(gated("holder"), "--cost", ALL);
     await started("holder");
-    const beside = run(gated("beside"), "--cost", ALL);
+    // It says the row its variables name: none, though it had one while it waited.
+    const saysRow = `echo "row \${${JOB_VARIABLE}:-none}" >> $LOG; `;
+    const beside = run(gated("beside", saysRow), "--cost", ALL);
     await until(() => machine.rows("select id from job").length === 2);
     const mend = machine.damageQueue();
     await started("beside");
+    expect(machine.logged()).toContain("row none");
     mend();
     const behind = run(span("a"), "--cost", ALL);
     open("holder");
@@ -290,7 +302,7 @@ describe("a queue that is lost", () => {
     machine.damageQueue();
     const holder = run(["/bin/sh", "-c", "trap '' TERM; echo $$ > $LOG.pid; exec sleep 60"]);
     const pid = Number(await until(() => writtenLines(`${machine.log}.pid`)[0]));
-    const place = system.placeBeside(folder);
+    const place = system.placeBeside(machine.home);
     expect(place.take()).toBe("held");
     holder.kill("SIGKILL");
     await holder.exited;
@@ -318,18 +330,38 @@ describe.skipIf(process.getuid?.() === 0)("a folder that nothing can be written 
   });
 });
 
-test("a folder that is not there and cannot be made gives no place: commands start", async () => {
-  rmSync(folder, { recursive: true });
+test("a folder that is not there and cannot be made: they run one at a time", async () => {
+  rmSync(folder, { recursive: true, force: true });
   symlinkSync(join(machine.home, "unplugged", "menisk"), folder);
-  const first = run(gated("first"));
-  await started("first");
-  expect((await machine.result(run(["/bin/echo", "second"]))).output).toBe("second\n");
-  open("first");
-  expect((await machine.result(first)).code).toBe(0);
+  await oneAtATime(THREE.map((name) => run(span(name))));
+});
+
+describe.skipIf(process.getuid?.() === 0)("a home that nothing can be written in", () => {
+  /** A home of its own, empty and closed to writes: what an agent sandboxed since its first use has. */
+  let closed: string;
+  beforeEach(() => {
+    closed = mkdtempSync(join(tmpdir(), "menisk-closed-"));
+    chmodSync(closed, 0o500);
+  });
+  afterEach(() => {
+    chmodSync(closed, 0o700);
+    rmSync(closed, { recursive: true });
+  });
+
+  test("with no queue yet: they run one at a time", async () => {
+    await oneAtATime(
+      THREE.map((name) =>
+        machine.start([process.execPath, "--no-env-file", MAIN, "run", "--", ...span(name)], {
+          env: { HOME: closed },
+        }),
+      ),
+    );
+    expect(readdirSync(closed)).toEqual([]);
+  });
 });
 
 test("a system that cannot be read starts at once, though the place is held", async () => {
-  expect(system.placeBeside(folder).take()).toBe("taken");
+  expect(system.placeBeside(machine.home).take()).toBe("taken");
   const unsupported = join(import.meta.dir, "unsupported-system.ts");
   const { output, code } = await machine.result(
     machine.start([

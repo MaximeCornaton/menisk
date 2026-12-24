@@ -391,7 +391,9 @@ When the queue, its folder or the key cannot be used (a folder that cannot be wr
 
 The queue is told nothing about a command that started beside it: it stays beside until it ends. It takes its own waiting row out, so that it holds back no job.
 
-Some commands start at once, beside the queue, with no place to wait for: on a system that cannot be read, or where no lock can be taken (a folder that is missing and cannot be made, a link to a disk that is not there).
+Some commands start at once, beside the queue, with no place to wait for: on a system that cannot be read, or where the home folder cannot be locked (no `HOME` folder there, or one that cannot be opened). Two `HOME`s are two queues, and two places beside them.
+
+On a disk with no room left, a waiting command keeps waiting until the queue has something to write for it, its turn first of all, and then takes the place beside the queue.
 
 What this does not do:
 
@@ -412,7 +414,6 @@ What this does not do:
 - Menisk is young and tried on few machines. Every release is built and run once on macOS arm64, macOS Intel, Linux x64 and Linux arm64, but the memory figures were tuned on one Mac.
 - The queue is per machine and per user. Two containers that share one `~/.menisk` take each other's jobs for ended.
 - A job started inside a job uses the place of its parent, and one left in the background outlives it.
-- The hook passes what a running job starts. A hook that cannot read the queue within its 50 ms lets the command pass.
 - Not supported: Windows, and Musl Linux (Alpine).
 - On a Linux without cgroup v2, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue, with no memory guard, says both, and the hook lets everything pass.
 - The program is not signed with a developer certificate. The macOS one is signed ad hoc, which is enough to run it when it comes from the install line.

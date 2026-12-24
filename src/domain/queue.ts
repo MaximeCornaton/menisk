@@ -1,6 +1,10 @@
 import type { Capacity } from "./machine.ts";
 import { MINUTE } from "./rule.ts";
 
+/** The variable that names its job to whatever the job starts: the row, a bare number as 0.9.0 reads it. */
+export const JOB_VARIABLE = "MENISK_JOB";
+/** The variable that names, to whatever a job starts, the `menisk run` it runs under: it lives as long as the job. */
+export const RUN_VARIABLE = "MENISK_RUN";
 /** Milliseconds between two asks of a job that waits. */
 export const POLL = 2000;
 
