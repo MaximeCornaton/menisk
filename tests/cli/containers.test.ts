@@ -32,6 +32,11 @@ async function freed(): Promise<void> {
   expect(await running()).toEqual([]);
 }
 const containers = () => machine.rows<{ value: string }>("select value from job_container");
+/** The queue held one job, which ended, and nothing says where its processes were: no container was made for it. */
+const ranWithoutContainer = () => {
+  expect(machine.rows("select id from history")).toHaveLength(1);
+  expect(containers()).toEqual([]);
+};
 const guardOf = () => Number(containers()[0]?.value.split(":")[0]);
 const logged = () => machine.logged().map(Number);
 const queue = () => new Database(join(machine.home, ".menisk", "queue.db"));
@@ -354,7 +359,7 @@ describe("the signals a command is given", () => {
     await machine.result(holder);
     // The INT came from the terminal to the group of the command: a command moved to its own group would not log it.
     expect(machine.logged()).toEqual(["ready", "int"]);
-    expect(containers()).toEqual([]);
+    ranWithoutContainer();
   });
 
   const type = async (holder: ReturnType<typeof machine.inTerminal>, text: string) => {
@@ -371,7 +376,7 @@ describe("the signals a command is given", () => {
       await type(holder, "hello\n");
       expect((await machine.result(holder)).code).toBe(0);
       expect(machine.logged()).toEqual(["got:hello"]);
-      expect(containers()).toEqual([]);
+      ranWithoutContainer();
     },
   );
 
