@@ -87,9 +87,11 @@ const writing = (path = file, lookFor: typeof fileIdOf = fileIdOf) =>
 const act = <T>(connection: Connection, work: (handle: Handle) => T): T =>
   connection.act(attemptOf(), () => work(connection.handle));
 
+const insert = (db: Handle) => db.run("insert into one (id) values (1)");
+
 const made = () => {
   const connection = writing();
-  act(connection, (db) => db.run("insert into one (id) values (1)"));
+  act(connection, insert);
   connection.close();
 };
 
@@ -575,7 +577,8 @@ describe.skipIf(!FILES_CAN_BE_HELD)("a file that another process holds against w
     else made();
     const release = await heldAgainstWriting(file);
     try {
-      expect(() => act(writing(), () => undefined)).toThrow(
+      // A transaction that writes nothing is one SQLite opens a held file for, to read: the act has to write.
+      expect(() => act(writing(), insert)).toThrow(
         new Unsupported(`${NOUN} cannot be used: held by another process`),
       );
     } finally {

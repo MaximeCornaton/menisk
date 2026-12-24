@@ -23,6 +23,7 @@ import { Connections } from "../../src/adapters/connections.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { UsageStore } from "../../src/adapters/usage-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { dayOf, fileOf, WAIT_RECORD_FOLDER } from "../../src/domain/wait-record.ts";
 
 const { u32, u64, i32 } = FFIType;
 const { symbols: ntdll } = dlopen("ntdll.dll", {
@@ -263,21 +264,27 @@ await Bun.sleep(${HOLD_MS});`;
 /** The test of the record's script had its child read a file denied to everyone: what each reader of one is told. */
 function deniedToAChild(root: string) {
   const home = join(root, "home");
-  const folder = join(home, ".menisk", "waits-1");
+  const folder = join(home, ".menisk", WAIT_RECORD_FOLDER);
   mkdirSync(folder, { recursive: true });
-  const closed = join(folder, "1.end.jsonl");
-  writeFileSync(closed, "not empty\n");
+  const closed = join(
+    folder,
+    fileOf({ act: "end", day: dayOf(Date.now()), budget: 60_000, served: {}, gaveUp: 0 }),
+  );
+  writeFileSync(closed, "not a line\n");
   icacls(closed, "/deny", "*S-1-1-0:(RD)");
-  const read = `require("node:fs").readFileSync(${JSON.stringify(closed)}); console.log("read")`;
   const env = { ...process.env, HOME: home, USERPROFILE: home };
-  for (const [name, spawned] of Object.entries({ inherited: process.env, homed: env })) {
-    const run = Bun.spawnSync([process.execPath, "--no-env-file", "-e", read], {
-      env: spawned,
+  const read = `require("node:fs").readFileSync(${JSON.stringify(closed)}); console.log("read")`;
+  const script = join(import.meta.dir, "..", "..", "scripts", "wait-record.ts");
+  for (const [name, args] of Object.entries({ eval: ["-e", read], script: [script] })) {
+    const run = Bun.spawnSync([process.execPath, "--no-env-file", ...args], {
+      env,
+      stdout: "pipe",
       stderr: "pipe",
     });
     say(`child-read-${name}`, {
-      out: run.stdout.toString().trim(),
-      error: run.stderr.toString().match(/E[A-Z]+:/)?.[0],
+      code: run.exitCode,
+      out: run.stdout.toString().slice(0, 600),
+      error: run.stderr.toString().slice(0, 600),
     });
   }
   say(
