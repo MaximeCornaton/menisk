@@ -485,13 +485,13 @@ describe("architecture", () => {
     ).toBeUndefined();
   });
 
-  // The modes of the terminal have one door, which changes them at once: `setRawMode` first waits until the terminal
-  // has read all that was written to it, for ever when it stopped reading, and no signal is heard meanwhile.
+  // The modes of the terminal have one door, which changes them at once: the one of the runtime first waits until the
+  // terminal has read all that was written to it, for ever when it stopped reading, and no signal is heard meanwhile.
   test.each(files)(
     "$name does not change the modes of the terminal by itself",
     ({ name, source }) => {
-      expect(source.match(/\bsetRawMode\(|\bstty\b/)?.[0]).toBeUndefined();
-      if (name.endsWith("terminal-modes.ts")) return;
+      expect(source.match(/\bsetRawMode\b|\bstty\b/)?.[0]).toBeUndefined();
+      if (name === "adapters/posix/terminal-modes.ts") return;
       expect(source.match(/\btc[gs]etattr\b|\bcfmakeraw\b/)?.[0]).toBeUndefined();
     },
   );

@@ -35,8 +35,8 @@ let stalled = false;
 /**
  * The fact that a write to the terminal waits and cannot be cancelled: the terminal stopped taking output. It
  * holds the process, since an exit waits for it. The writer is the only one that learns it. The screen reads it
- * not to write more and not to stop on such a terminal, and the exit of the program (`main.ts`) reads it to leave at once, whatever the program was doing and however it
- * ended: nothing may be written to this terminal after.
+ * not to write more and not to stop on such a terminal, and the exit of the program (`main.ts`) reads it to leave at
+ * once, whatever the program was doing and however it ended: nothing may be written to this terminal after.
  */
 export const terminalStalled = (): boolean => stalled;
 

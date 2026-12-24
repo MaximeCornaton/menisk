@@ -313,16 +313,20 @@ export class TestMachine {
    * default. `CLAUDE_PID` is cleared: the tests may run
    * under that agent.
    */
-  onScreen(
-    args: string[],
-    {
-      rows = 30,
-      columns = 100,
-      env = {},
-      hangup = false,
-      stall,
-      program = MAIN,
-    }: ScreenOptions = {},
+  onScreen(args: string[], { program = MAIN, ...options }: ScreenOptions = {}) {
+    return this.#onScreen(["bun", program, ...args], options);
+  }
+
+  /** As `onScreen`, for a shell that reads what is typed and has jobs (`fg`, `bg`); `menisk` is `"$BUN" "$MAIN"`. */
+  shellOnScreen() {
+    return this.#onScreen(["bash", "--noprofile", "--norc", "-i"], {
+      env: { BUN: process.execPath, MAIN, PS1: "" },
+    });
+  }
+
+  #onScreen(
+    command: string[],
+    { rows = 30, columns = 100, env = {}, hangup = false, stall }: Omit<ScreenOptions, "program">,
   ) {
     const size = [String(rows), String(columns)];
     return this.startTyped(
@@ -338,9 +342,7 @@ export class TestMachine {
               ? []
               : ["--stall", String(stall)]),
         ...size,
-        "bun",
-        program,
-        ...args,
+        ...command,
       ],
       {
         env: { CLAUDE_PID: undefined, TERM: "xterm-256color", ...env },

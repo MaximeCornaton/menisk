@@ -5,7 +5,8 @@ import { terminalModesOf } from "../../src/adapters/posix/terminal-modes.ts";
 function library({ modes = 1, answers = 0 } = {}) {
   const asked: { terminal: number; when: number; modes: number | undefined }[] = [];
   let loads = 0;
-  const terminal = { modes, answers };
+  // A change is interrupted `interrupts` times, and each time the shell leaves the modes `meanwhile`.
+  const terminal = { modes, answers, interrupts: 0, meanwhile: modes };
   return {
     asked,
     terminal,
@@ -19,6 +20,11 @@ function library({ modes = 1, answers = 0 } = {}) {
         },
         tcsetattr: (to: number, when: number, from: Uint8Array) => {
           asked.push({ terminal: to, when, modes: from[0] });
+          if (terminal.interrupts > 0) {
+            terminal.interrupts--;
+            terminal.modes = terminal.meanwhile;
+            return -1;
+          }
           terminal.modes = from[0] ?? 0;
           return terminal.answers;
         },
@@ -63,6 +69,26 @@ describe("the modes of the terminal", () => {
     terminalModesOf(load).giveBack();
     expect(loads()).toBe(0);
     expect(asked).toEqual([]);
+  });
+
+  test("are changed all the same when the change is interrupted, over what the shell set meanwhile", () => {
+    const { asked, load, terminal } = library({ modes: 7 });
+    const modes = terminalModesOf(load);
+    Object.assign(terminal, { interrupts: 2, meanwhile: 8 });
+    modes.take();
+    expect(terminal.modes).toBe(RAW);
+    terminal.interrupts = 1;
+    modes.giveBack();
+    expect(asked.map(({ modes }) => modes)).toEqual([RAW, RAW, RAW, 8, 8]);
+    expect(terminal.modes).toBe(8);
+  });
+
+  test("of a terminal that takes no change: it is refused after a bounded number of tries", () => {
+    const { load, terminal } = library();
+    terminal.interrupts = Number.POSITIVE_INFINITY;
+    expect(() => terminalModesOf(load).take()).toThrow(
+      "the terminal does not take the modes of a screen",
+    );
   });
 
   test("of a terminal that refuses: taking them throws, giving them back does not", () => {

@@ -10,7 +10,7 @@ With --hangup, the terminal is closed as soon as the program has written somethi
 or a remote session drops, and this runner ends at once, after saying which process the program is (`program=PID`).
 It says nothing of how the program ended: the file tells.
 
-With --stall SECONDS, the terminal stops taking output a second after the program started: its buffer is filled, as
+With --stall SECONDS, the terminal stops taking output once the program has taken it (its modes are raw): its buffer is filled, as
 when a terminal stops taking output (a frozen window, a suspended multiplexer) while it stays open, so that what the
 program writes then waits, its error output included. This runner says `program=PID` once it is, and then reads
 nothing for SECONDS (0 is for ever: it waits until the program has ended). What is typed reaches the program all the
@@ -36,6 +36,8 @@ import time
 # A terminal is full when the bytes it holds are the same this many times in a row, this many seconds apart.
 STEADY_SAMPLES = 5
 SAMPLE_PAUSE = 0.05
+# Where the local modes are in what tcgetattr gives.
+LFLAG = 3
 
 outcome = sys.argv[1]
 hangup = sys.argv[2] == "--hangup"
@@ -82,6 +84,12 @@ def program_pid():
         time.sleep(SAMPLE_PAUSE)
 
 
+def wait_for_raw():
+    """Waits until the program has taken the terminal: it says so by its modes, even to one that is full."""
+    while termios.tcgetattr(slave)[LFLAG] & termios.ICANON:
+        time.sleep(SAMPLE_PAUSE)
+
+
 if full:
     fill()
 if os.fork() == 0:
@@ -111,7 +119,7 @@ sys.stdout.write(shell)
 sys.stdout.flush()
 filled = None
 if stall is not None:
-    time.sleep(1)
+    wait_for_raw()
     if not full:
         fill()
     os.close(slave)

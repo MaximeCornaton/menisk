@@ -224,6 +224,53 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal goes away", () => {
   });
 });
 
+describe.skipIf(!HAS_TERMINAL_TOOL)("a screen that a shell holds as a job", () => {
+  const LIVE = '"$BUN" "$MAIN" status --live';
+  /** How many times the terminal was put on the screen. */
+  const shows = (screen: ReturnType<typeof watch>) => screen.text().split(ALTERNATE_ON).length - 1;
+  const shown = (screen: ReturnType<typeof watch>, times: number) =>
+    until(() => shows(screen) === times);
+
+  /** Waits until the shell has said so many times that its job is stopped, which it does before a prompt. */
+  const stoppedFor = (screen: ReturnType<typeof watch>, times: number) =>
+    until(() => {
+      screen.type("\n");
+      return screen.text().split("Stopped").length - 1 >= times;
+    });
+
+  /** Leaves the screen by `q`, and gives its status as the shell tells it. */
+  async function leftWith(screen: ReturnType<typeof watch>) {
+    screen.type(QUIT);
+    await until(() => screen.text().split(ALTERNATE_OFF).length > shows(screen));
+    screen.type("exit $?\n");
+    await screen.ended();
+    return screen.exit();
+  }
+
+  test("comes back with fg after Ctrl-Z and bg: its change of the modes, made in the background, stopped it", async () => {
+    const screen = watch(machine.shellOnScreen());
+    screen.type(`${LIVE}\n`);
+    await shown(screen, 1);
+    screen.type(CTRL_Z);
+    await stoppedFor(screen, 1);
+    screen.type("bg\n");
+    // The shell says again that it is stopped: the system did it, as it asked for the terminal.
+    await stoppedFor(screen, 2);
+    screen.type("fg\n");
+    await shown(screen, 2);
+    expect(await leftWith(screen)).toBe(0);
+  });
+
+  test("started in the background, it shows with fg", async () => {
+    const screen = watch(machine.shellOnScreen());
+    screen.type(`${LIVE} &\n`);
+    await stoppedFor(screen, 1);
+    screen.type("fg\n");
+    await shown(screen, 1);
+    expect(await leftWith(screen)).toBe(0);
+  });
+});
+
 /** The process of `menisk` of a screen that `onScreen` started with a stalled terminal, once it says which it is. */
 async function programOf(screen: ReturnType<typeof watch>) {
   await until(() => /program=\d+/.test(screen.text()));
