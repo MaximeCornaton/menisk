@@ -85,9 +85,12 @@ interface Holder {
   startedAgo: number;
 }
 
-/** One whose container holds a command that ignores TERM, asked long enough ago to be forced now. */
+/**
+ * One whose container holds a command that ignores TERM, asked long enough ago to be forced now. The leader of a
+ * session is not a member of it: the member is one child that stays, never one started again and again.
+ */
 async function abandoned(): Promise<Holder> {
-  const command = await commandOf("trap '' TERM; echo ready; while true; do sleep 0.1; done");
+  const command = await commandOf("trap '' TERM; sleep 300 & echo ready; wait");
   const id = left((id) => {
     store.holdContainer(id, {
       container: { kind: "session", id: command.pid, born: command.born },
