@@ -362,13 +362,7 @@ describe("the signals a command is given", () => {
     async () => {
       // At a terminal, `menisk run -- x | cat` has a pipe for its output and a terminal still: v0.2.0 way.
       const line = `${MAIN} run --cost 1000 -- /bin/sh -c 'echo ready >> $LOG; ${UNTIL_ENDED}' | cat`;
-      const holder = machine.startTyped([
-        "python3",
-        join(import.meta.dir, "terminal.py"),
-        "/bin/sh",
-        "-c",
-        line,
-      ]);
+      const holder = machine.inTerminalRunning(["/bin/sh", "-c", line]);
       await ready(1);
       await runsWithoutContainer();
       endJob();

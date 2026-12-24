@@ -60,6 +60,8 @@ const SCREEN = join(import.meta.dir, "screen.py");
 const PYTHON_FOUND = Bun.which("python3");
 /** A terminal for a test is made by python3, by its own path: a test gives its program the path it wants. */
 const PYTHON = PYTHON_FOUND ?? "python3";
+/** Runs the program that follows it at a terminal of its own (see `terminal.py`). */
+export const TERMINAL_TOOL: readonly string[] = [PYTHON, TERMINAL];
 /** Where there is none, the tests at a terminal are skipped. */
 export const HAS_TERMINAL_TOOL = PYTHON_FOUND !== null;
 
@@ -310,7 +312,7 @@ export class TestMachine {
 
   /** As `inTerminalWith`, for any program in place of `menisk`. */
   inTerminalRunning(program: string[], env: NonNullable<Given["env"]> = {}) {
-    return this.startTyped([PYTHON, TERMINAL, ...program], { env });
+    return this.startTyped([...TERMINAL_TOOL, ...program], { env });
   }
 
   /**
