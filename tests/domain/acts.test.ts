@@ -16,6 +16,7 @@ import { testActs, testClock } from "../support.ts";
 const END_WAITS_BEFORE = 60_000 + 10_000;
 const ACT_NAMES = [
   "runPoll",
+  "takeIn",
   "start",
   "track",
   "end",
@@ -30,11 +31,12 @@ const ACT_NAMES = [
 ];
 
 describe("the table of waits", () => {
-  test("holds exactly the acts of the program, each with an executor and a whole, positive wait", () => {
+  test("holds exactly the acts of the program, each with an executor and a whole wait, none only for one asked at once", () => {
     expect(Object.keys(ACT_WAITS).sort()).toEqual([...ACT_NAMES].sort());
     for (const { executor, wait } of Object.values(ACT_WAITS)) {
-      expect(["blocking", "yielding"]).toContain(executor);
-      expect(Number.isInteger(wait) && wait > 0).toBe(true);
+      expect(["blocking", "yielding", "at-once"]).toContain(executor);
+      expect(Number.isInteger(wait)).toBe(true);
+      expect(wait > 0).toBe(executor !== "at-once");
     }
   });
 
@@ -99,6 +101,13 @@ describe("an act", () => {
     const acts = testActs();
     acts.run("history", (act) => {
       expect(act.attempt().wait).toBe(ACT_WAITS.history.wait);
+      expect(() => act.nextTry()).toThrow("blocks");
+    });
+  });
+
+  test("an act asked at once has one attempt that waits for nothing", () => {
+    testActs().run("takeIn", (act) => {
+      expect(act.attempt().wait).toBe(0);
       expect(() => act.nextTry()).toThrow("blocks");
     });
   });

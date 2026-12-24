@@ -12,19 +12,19 @@ import {
 /**
  * How an act waits for the queue. `blocking`: one try that waits the whole of what is left of its budget, in one
  * synchronous wait. `yielding`: tries of `TRY_WAIT` milliseconds one after the other, with a pause between them (the
- * executor `whileBusy` makes them), for a write that must be done and may take a minute.
+ * executor `whileBusy` makes them), for a write that must be done and may take a minute. `at-once`: one try that waits
+ * for nothing, for a flow that whoever runs it makes again on its own.
  */
-export type Executor = "blocking" | "yielding";
+export type Executor = "blocking" | "yielding" | "at-once";
 
 /** How an act ended, for its record: it took a lock, or a refused one spent what was left of its budget. */
 export type Outcome = "served" | "gave-up";
 
-interface Row {
-  executor: Executor;
-  /** Milliseconds the act may spend taking locks, in all, from its first try to its last. */
-  wait: number;
-  recorded: Recorded;
-}
+/** `wait`: milliseconds the act may spend taking locks, in all, from its first try to its last. */
+type Row = { recorded: Recorded } & (
+  | { executor: Exclude<Executor, "at-once">; wait: number }
+  | { executor: "at-once"; wait: 0 }
+);
 
 /**
  * The longest one try of a yielding act waits: what a writer waited for each statement before the acts, the most a
@@ -45,8 +45,8 @@ const LIVE_LOOK = 500;
 export const ACT_WAITS = {
   /** One poll of a job that waits for its turn, asked again at its own pace. */
   runPoll: { executor: "blocking", wait: 10_000, recorded: true },
-  /** A command beside the queue asking to be taken in: it asks again at the next poll, so it waits for nothing. */
-  takeIn: { executor: "blocking", wait: 0, recorded: true },
+  /** A command beside the queue asking to be taken in: it asks again at the next poll. */
+  takeIn: { executor: "at-once", wait: 0, recorded: true },
   /** What holds the place of a started command, and where its processes are kept: the command must not start without. */
   start: { executor: "yielding", wait: 60_000, recorded: true },
   /** The same for a command that a terminal reaches, already launched. */
@@ -174,9 +174,9 @@ class Act {
     return Math.max(0, this.budget - this.#waited);
   }
 
-  /** The one attempt of a blocking act, which waits for all that is left. */
+  /** The one attempt of an act that does not yield, which waits for all that is left. */
   attempt(): Attempt {
-    if (this.executor !== "blocking") throw new Error(`${this.name} yields: it runs in whileBusy`);
+    if (this.executor === "yielding") throw new Error(`${this.name} yields: it runs in whileBusy`);
     return this.#attemptOf(this.remaining());
   }
 

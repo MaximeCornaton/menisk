@@ -172,7 +172,8 @@ A command goes through six steps. The rest of this section is the detail of each
   attempt is charged at least the wait it was granted, so a busy that costs nothing cannot be repeated for ever, and at
   a budget of 0 an attempt still tries once without waiting. `blocking` makes one attempt that waits for all that is
   left, `whileBusy` tries again in tries of at most `TRY_WAIT` with a short pause (the start of a command, its end),
-  `performed` runs the executor the table gives (`src/app/while-busy.ts`). The end of a run is one act, `endRun`: the
+  `performed` runs the executor the table gives (`src/app/while-busy.ts`). An act of the `at-once` kind has a budget of
+  0 and runs in `blocking`: who runs it asks again on its own (the command beside the queue, at each poll). The end of a run is one act, `endRun`: the
   place given back and the history share one budget. `tests/architecture.test.ts` checks that no number of
   milliseconds is passed to a store, and that `busy_timeout` is set in one place, the door to a statement, on the word of the connection alone.
 - The time it takes to lock a file (the queue, or the index of `tokens`) is recorded, to tune the budgets, as counts
