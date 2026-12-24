@@ -28,9 +28,9 @@ import {
 import { fileIdOf } from "../../src/adapters/database.ts";
 import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 import { ACT_WAITS, LockBusy } from "../../src/domain/acts.ts";
-import { onWindows, PLATFORM } from "../platform.ts";
-import { attemptOf, simulatedProcess, sqliteError, testActs } from "../support.ts";
-import { unwritable } from "../unwritable.ts";
+import { unwritable } from "../denied.ts";
+import { HELD_FILES_MOVE, PLATFORM, POSIX_MODES } from "../platform.ts";
+import { attemptOf, removeFolder, simulatedProcess, sqliteError, testActs } from "../support.ts";
 import { holdLock } from "./holder.ts";
 
 setDefaultTimeout(60_000);
@@ -52,9 +52,7 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "menisk-"));
   file = join(folder, "queue.db");
 });
-afterEach(() => {
-  rmSync(folder, { recursive: true });
-});
+afterEach(() => removeFolder(folder));
 
 const place = (mode: Place["mode"], create = false): Place => ({ mode, schema: SCHEMA, create });
 const writing = (path = file, lookFor: typeof fileIdOf = fileIdOf) =>
@@ -267,47 +265,60 @@ describe("the life of a connection", () => {
     });
   });
 
-  test("a writer is told that its file was replaced, and its next act opens what lies there", () => {
-    const connection = writing();
-    act(connection, (db) => db.run("insert into one (id) values (1)"));
-    renameSync(file, `${file}.first`);
-    new Database(file, { strict: true }).close();
-    expect(() => act(connection, () => undefined)).toThrow(FileGone);
-    expect(act(connection, (db) => db.query("select count(*) as n from one").get())).toEqual({
-      n: 0,
-    });
-  });
+  test.skipIf(!HELD_FILES_MOVE)(
+    "a writer is told that its file was replaced, and its next act opens what lies there",
+    () => {
+      const connection = writing();
+      act(connection, (db) => db.run("insert into one (id) values (1)"));
+      renameSync(file, `${file}.first`);
+      new Database(file, { strict: true }).close();
+      expect(() => act(connection, () => undefined)).toThrow(FileGone);
+      expect(act(connection, (db) => db.query("select count(*) as n from one").get())).toEqual({
+        n: 0,
+      });
+    },
+  );
 
-  test("a reader reads the file that replaced its own, and says nothing", () => {
-    made();
-    const reader = simulatedProcess().open(file, place("read"));
-    expect(act(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({ n: 1 });
-    renameSync(file, `${file}.first`);
-    const replacement = writing();
-    act(replacement, () => undefined);
-    replacement.close();
-    expect(act(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({ n: 0 });
-  });
+  test.skipIf(!HELD_FILES_MOVE)(
+    "a reader reads the file that replaced its own, and says nothing",
+    () => {
+      made();
+      const reader = simulatedProcess().open(file, place("read"));
+      expect(act(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({
+        n: 1,
+      });
+      renameSync(file, `${file}.first`);
+      const replacement = writing();
+      act(replacement, () => undefined);
+      replacement.close();
+      expect(act(reader, (db) => db.query("select count(*) as n from one").get())).toEqual({
+        n: 0,
+      });
+    },
+  );
 
-  test("a file replaced between the id before the open and the id after it is opened again, and read", () => {
-    made();
-    let looks = 0;
-    const replacedAtTheOpen: typeof fileIdOf = (path) => {
-      looks += 1;
-      if (looks === 2) {
-        renameSync(file, `${file}.first`);
-        const replacement = writing(file);
-        act(replacement, () => undefined);
-        replacement.close();
-      }
-      return fileIdOf(path);
-    };
-    const connection = simulatedProcess({ lookFor: replacedAtTheOpen }).open(file, place("read"));
-    // The file it found first had one row; the one that took its place has none, and is the one that is read.
-    expect(act(connection, (db) => db.query("select count(*) as n from one").get())).toEqual({
-      n: 0,
-    });
-  });
+  test.skipIf(!HELD_FILES_MOVE)(
+    "a file replaced between the id before the open and the id after it is opened again, and read",
+    () => {
+      made();
+      let looks = 0;
+      const replacedAtTheOpen: typeof fileIdOf = (path) => {
+        looks += 1;
+        if (looks === 2) {
+          renameSync(file, `${file}.first`);
+          const replacement = writing(file);
+          act(replacement, () => undefined);
+          replacement.close();
+        }
+        return fileIdOf(path);
+      };
+      const connection = simulatedProcess({ lookFor: replacedAtTheOpen }).open(file, place("read"));
+      // The file it found first had one row; the one that took its place has none, and is the one that is read.
+      expect(act(connection, (db) => db.query("select count(*) as n from one").get())).toEqual({
+        n: 0,
+      });
+    },
+  );
 
   test("a connection that was not told which file it holds reads the id of the file after its open, and keys by it", () => {
     made();
@@ -334,7 +345,6 @@ describe("what a connection makes, and what it does not", () => {
     const making = simulatedProcess().open(missing, place("write", true));
     act(making, () => undefined);
     expect(existsSync(missing)).toBe(true);
-    expect(statSync(dirname(missing)).mode & 0o777).toBe(0o700);
   });
 
   test("a file with nothing in it is made by the first act of a writer, and read as empty by a reader", () => {
@@ -353,9 +363,9 @@ describe("what a connection makes, and what it does not", () => {
     other.close();
     const reader = simulatedProcess().open(file, place("read"));
     expect(() => act(reader, (db) => db.query("select * from one").get())).toThrow();
-    expect(
-      new Database(file, { readonly: true }).query("select name from sqlite_master").all(),
-    ).toEqual([{ name: "elsewhere" }]);
+    const seen = new Database(file, { readonly: true });
+    expect(seen.query("select name from sqlite_master").all()).toEqual([{ name: "elsewhere" }]);
+    seen.close();
   });
 
   test("the schema is made once, by the first act, inside its transaction", () => {
@@ -466,7 +476,7 @@ describe.each(["read", "write"] as const)(
   },
 );
 
-test.skipIf(onWindows)(
+test.skipIf(!POSIX_MODES)(
   "a folder is made for the queue at 0700 only by a connection that makes it",
   () => {
     const nested = join(folder, "a", "b", "queue.db");

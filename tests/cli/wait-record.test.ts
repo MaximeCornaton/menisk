@@ -7,6 +7,8 @@ import { HOOK_EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { ENDING_SIGNALS } from "../../src/domain/signals.ts";
 import { decodeLine, WAIT_RECORD_FOLDER } from "../../src/domain/wait-record.ts";
 import { holdLock } from "../adapters/holder.ts";
+import { bun, SH } from "../children.ts";
+import { SIGNALS_REACH } from "../platform.ts";
 import { inAct, simulatedProcess } from "../support.ts";
 import { until } from "../until.ts";
 import { MAIN, TestMachine } from "./machine.ts";
@@ -45,7 +47,7 @@ test("a menisk run that waits for a held queue writes its waits when it ends", a
   makeQueue();
   const holder = await holdLock(queueFile());
   let errors = "";
-  const child = machine.menisk("run", "--", "/usr/bin/true");
+  const child = machine.menisk("run", "--", ...bun(""));
   const read = (async () => {
     for await (const chunk of child.stderr) errors += new TextDecoder().decode(chunk);
   })();
@@ -62,14 +64,14 @@ test("a menisk run that waits for a held queue writes its waits when it ends", a
 
 test("a record that cannot be written changes nothing a run says or how it ends", async () => {
   const run = () =>
-    machine.result(machine.menisk("run", "--", "/bin/sh", "-c", "echo out; echo err >&2; exit 3"));
+    machine.result(machine.menisk("run", "--", SH, "-c", "echo out; echo err >&2; exit 3"));
   const written = await run();
   expect(recorded().map((line) => line?.act)).toContain("runPoll");
   const other = new TestMachine(RULES);
   try {
     writeFileSync(join(other.home, ".menisk", WAIT_RECORD_FOLDER), "in the way");
     const blocked = await other.result(
-      other.menisk("run", "--", "/bin/sh", "-c", "echo out; echo err >&2; exit 3"),
+      other.menisk("run", "--", SH, "-c", "echo out; echo err >&2; exit 3"),
     );
     expect(blocked).toEqual(written);
   } finally {
@@ -77,22 +79,28 @@ test("a record that cannot be written changes nothing a run says or how it ends"
   }
 });
 
-describe.each(ENDING_SIGNALS.map((signal) => [signal]))("a menisk run stopped by %s", (signal) => {
-  test("writes its waits", async () => {
-    makeQueue();
-    // Larger than any lane: the first job runs alone, the second waits for it.
-    const first = machine.menisk("run", "--cost", "1000", "--", "/bin/sleep", "30");
-    await until(() => machine.rows("select id from job where started_at is not null").length === 1);
-    const second = machine.menisk("run", "--cost", "1000", "--", "/usr/bin/true");
-    await until(() => machine.rows("select id from job").length === 2);
-    second.kill(signal);
-    await second.exited;
-    // The first one still runs, so what is written is the second's.
-    expect(recorded().map((line) => line?.act)).toEqual(["runPoll"]);
-    first.kill("SIGTERM");
-    await first.exited;
-  });
-});
+// A process that Windows stops runs no code of its own: what it measured is lost with it.
+describe.skipIf(!SIGNALS_REACH).each(ENDING_SIGNALS.map((signal) => [signal]))(
+  "a menisk run stopped by %s",
+  (signal) => {
+    test("writes its waits", async () => {
+      makeQueue();
+      // Larger than any lane: the first job runs alone, the second waits for it.
+      const first = machine.menisk("run", "--cost", "1000", "--", "/bin/sleep", "30");
+      await until(
+        () => machine.rows("select id from job where started_at is not null").length === 1,
+      );
+      const second = machine.menisk("run", "--cost", "1000", "--", "/usr/bin/true");
+      await until(() => machine.rows("select id from job").length === 2);
+      second.kill(signal);
+      await second.exited;
+      // The first one still runs, so what is written is the second's.
+      expect(recorded().map((line) => line?.act)).toEqual(["runPoll"]);
+      first.kill("SIGTERM");
+      await first.exited;
+    });
+  },
+);
 
 test("on a machine with no queue, history meets no lock and creates no record", async () => {
   expect((await machine.result(machine.menisk("history"))).code).toBe(0);
@@ -109,7 +117,7 @@ describe("what keeps no record", () => {
 Bun.plugin({
   name: "seen",
   setup(build) {
-    build.onLoad({ filter: /adapters\\/wait-record\\.ts$/ }, ({ path }) => {
+    build.onLoad({ filter: /adapters[\\\\/]wait-record\\.ts$/ }, ({ path }) => {
       appendFileSync(${JSON.stringify(machine.log)}, "loaded\\n");
       return { contents: readFileSync(path, "utf8"), loader: "ts" };
     });

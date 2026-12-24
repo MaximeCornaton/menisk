@@ -826,7 +826,22 @@ describe("architecture", () => {
     expect(makers(/\bnew Acts\b/, files)).toEqual(["cli/process-acts.ts"]);
     expect(makers(/\bnew Connections\(/, files)).toEqual(["cli/process-acts.ts"]);
     expect(makers(/\bnew Acts\b/, testFiles)).toEqual(["support.ts"]);
-    expect(makers(/\bnew Connections\(/, testFiles)).toEqual(["support.ts"]);
+    expect(makers(/\bnew Connections\(|\bextends Connections\b/, testFiles)).toEqual([
+      "support.ts",
+    ]);
+  });
+
+  // Windows reads another variable for the home, and starts no script by its first line: a test that spells either
+  // by hand runs on the home of the machine, or not at all.
+  test("a child is given its home, and Menisk is run, by their one helper", () => {
+    const spelling = (pattern: RegExp) =>
+      testFiles
+        .filter(({ name, source }) => name !== "architecture.test.ts" && pattern.test(source))
+        .map(({ name }) => name)
+        .sort();
+    // The second one gives a variable of a command that is only read, to no process.
+    expect(spelling(/\bHOME:/)).toEqual(["children.ts", "domain/workers.test.ts"]);
+    expect(spelling(/\[MAIN\b/)).toEqual(["cli/machine.ts"]);
   });
 
   // A list of words that must never appear here. It lives in the clone's own git folder, shared by its

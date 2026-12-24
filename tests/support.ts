@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, posix, relative, sep } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
-import { Connections } from "../src/adapters/connections.ts";
+import { type Connection, Connections, type Place } from "../src/adapters/connections.ts";
 import { type QueueReading, QueueStore } from "../src/adapters/queue-store.ts";
 import type { UsageStore } from "../src/adapters/usage-store.ts";
 import { blocking } from "../src/app/while-busy.ts";
@@ -318,7 +318,27 @@ export function testActs({
 export function simulatedProcess(
   options?: ConstructorParameters<typeof Connections>[0],
 ): Connections {
-  return new Connections(options);
+  return new SimulatedProcess(options);
+}
+
+/** What the simulated processes opened and `removeFolder` has not closed yet. */
+const simulated: Connection[] = [];
+
+class SimulatedProcess extends Connections {
+  override open(path: string, place: Place): Connection {
+    const connection = super.open(path, place);
+    simulated.push(connection);
+    return connection;
+  }
+}
+
+/**
+ * Removes the folder of a test whose processes were simulated here: they end first, as a real process would, and let
+ * their files go, without which Windows removes none of them.
+ */
+export function removeFolder(folder: string): void {
+  for (const connection of simulated.splice(0)) connection.close();
+  rmSync(folder, { recursive: true });
 }
 
 /** The attempt of a blocking act of the program's table, for a test that calls a connection on its own. */

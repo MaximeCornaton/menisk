@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { SH } from "../children.ts";
-import { unwritable } from "../unwritable.ts";
+import { unwritable } from "../denied.ts";
 import { MENISK, TestMachine } from "./machine.ts";
 
 setDefaultTimeout(60_000);

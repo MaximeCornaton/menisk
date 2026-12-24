@@ -1,13 +1,5 @@
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  truncateSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -20,6 +12,8 @@ import {
   RECORD_VERSION,
   WAIT_RECORD_FOLDER,
 } from "../../src/domain/wait-record.ts";
+import { homeEnv } from "../children.ts";
+import { unreadable } from "../denied.ts";
 
 setDefaultTimeout(60_000);
 
@@ -49,7 +43,7 @@ function write(folder: string, lines: readonly HistogramLine[]): void {
 
 async function run(...args: string[]) {
   const child = Bun.spawn([process.execPath, "--no-env-file", SCRIPT, ...args], {
-    env: { HOME: home },
+    env: homeEnv(home),
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -109,8 +103,8 @@ describe("the script that reads the record", () => {
   test("names a file it is not allowed to read, and reads the others", async () => {
     write(folder(), [line({ served: { 1: 1 } }), line({ act: "end", served: { 1: 1 } })]);
     const closed = fileOf(line({ act: "end" }));
-    chmodSync(join(folder(), closed), 0);
-    const { output, code } = await run();
+    const restore = unreadable(join(folder(), closed));
+    const { output, code } = await run().finally(restore);
     expect(code).toBe(0);
     expect(output.split("\n")[0]).toBe("start budget 60000 ms: 1 acts, 1 served, gave up 0.0%");
     expect(output).toContain(`Files that could not be read: ${closed}.\n`);

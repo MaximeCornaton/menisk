@@ -18,6 +18,7 @@ import { blocking, whileBusy } from "../../src/app/while-busy.ts";
 import { ACT_WAITS, type Act, type ActTable, LockBusy, TRY_WAIT } from "../../src/domain/acts.ts";
 import { PassedThrough } from "../../src/domain/exits.ts";
 import { holdLock } from "../adapters/holder.ts";
+import { HELD_FILES_MOVE } from "../platform.ts";
 import {
   NO_STRAIN,
   simulatedProcess,
@@ -230,14 +231,17 @@ describe("what a busy queue is told as", () => {
     }
   });
 
-  test("a queue that was deleted is told as a lost queue, and the next act opens what lies there", () => {
-    const write = () =>
-      testActs().run("runPoll", (act) =>
-        blocking(act, (attempt) => store.writeAct(attempt, () => clock.now().wall)),
-      );
-    write();
-    rmSync(file);
-    expect(write).toThrow(NoAnswer);
-    expect(write).not.toThrow();
-  });
+  test.skipIf(!HELD_FILES_MOVE)(
+    "a queue that was deleted is told as a lost queue, and the next act opens what lies there",
+    () => {
+      const write = () =>
+        testActs().run("runPoll", (act) =>
+          blocking(act, (attempt) => store.writeAct(attempt, () => clock.now().wall)),
+        );
+      write();
+      rmSync(file);
+      expect(write).toThrow(NoAnswer);
+      expect(write).not.toThrow();
+    },
+  );
 });

@@ -6,6 +6,7 @@ import { linuxAt } from "../../src/adapters/linux/system.ts";
 import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 import { BYTES_PER_GB } from "../../src/domain/machine.ts";
 import type { Pressure } from "../../src/domain/queue.ts";
+import { LINKS_KEEP_SPELLING } from "../platform.ts";
 
 // A Linux that is a folder: what the system reads, and what it decides of it.
 let root: string;
@@ -172,13 +173,16 @@ const linkAt = (name: string, target: string) => {
   symlinkSync(target, join(root, "proc", String(PID), name));
 };
 
-test("the folder of a process is its link, with the same rule for a removed one as its program", () => {
-  linkAt("cwd", "/work/here (deleted)");
-  linkAt("exe", "/bin/tool (deleted)");
-  const system = linuxAt(root);
-  expect(system.look().cwdOf(PID)).toBe("/work/here");
-  expect(system.look().pathOf(PID)).toBe("/bin/tool");
-});
+test.skipIf(!LINKS_KEEP_SPELLING)(
+  "the folder of a process is its link, with the same rule for a removed one as its program",
+  () => {
+    linkAt("cwd", "/work/here (deleted)");
+    linkAt("exe", "/bin/tool (deleted)");
+    const system = linuxAt(root);
+    expect(system.look().cwdOf(PID)).toBe("/work/here");
+    expect(system.look().pathOf(PID)).toBe("/bin/tool");
+  },
+);
 
 test("the folder of a process that is gone, or that is not readable, is not told", () => {
   expect(linuxAt(root).look().cwdOf(PID)).toBeUndefined();

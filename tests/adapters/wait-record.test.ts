@@ -16,6 +16,8 @@ import { join } from "node:path";
 import { fileWaitRecord } from "../../src/adapters/wait-record.ts";
 import { ACT_WAITS } from "../../src/domain/acts.ts";
 import { decodeLine, type HistogramLine, RECORD_FILE_BYTES } from "../../src/domain/wait-record.ts";
+import { unremovable } from "../denied.ts";
+import { POSIX_MODES } from "../platform.ts";
 
 setDefaultTimeout(60_000);
 
@@ -42,14 +44,18 @@ const readLines = (name: string) =>
 const mode = (path: string) => statSync(path).mode & 0o777;
 
 describe("an append", () => {
-  test("lands in the file of its day and act, private, and appends to what is there", () => {
+  test("lands in the file of its day and act, and appends to what is there", () => {
     add(line());
     expect(listed()).toEqual(["20800.start.jsonl"]);
-    expect([mode(folder), mode(join(folder, "20800.start.jsonl"))]).toEqual([0o700, 0o600]);
     const first = readFileSync(join(folder, "20800.start.jsonl"), "utf8");
     add(line({ served: { 2: 1 } }));
     expect(readFileSync(join(folder, "20800.start.jsonl"), "utf8").startsWith(first)).toBe(true);
     expect(readLines("20800.start.jsonl")).toHaveLength(2);
+  });
+
+  test.skipIf(!POSIX_MODES)("makes a private folder and a private file", () => {
+    add(line());
+    expect([mode(folder), mode(join(folder, "20800.start.jsonl"))]).toEqual([0o700, 0o600]);
   });
 
   test("a full file takes no line, and the file of another act still does", () => {
@@ -172,7 +178,7 @@ describe("the prune", () => {
     const newer = made("waits-2");
     const other = made("waits-x");
     writeFileSync(join(home, "waits-000"), "a file, not a folder");
-    chmodSync(join(locked, "kept"), 0o500);
+    const restore = unremovable(join(locked, "kept"));
     try {
       add(line());
       expect([locked, old, newer, other].map((path) => existsSync(path))).toEqual([
@@ -183,7 +189,7 @@ describe("the prune", () => {
       ]);
       expect(existsSync(join(home, "waits-000"))).toBe(true);
     } finally {
-      chmodSync(join(locked, "kept"), 0o700);
+      restore();
     }
   });
 });

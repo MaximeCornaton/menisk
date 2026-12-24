@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test
 import { constants } from "node:os";
 import { exitCodeOf } from "../../src/domain/signals.ts";
 import { SH } from "../children.ts";
-import { onWindows } from "../platform.ts";
+import { onWindows, SIGNALS_REACH } from "../platform.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
 
@@ -57,7 +57,7 @@ for (const status of [0, 1, 7]) {
 }
 
 // Windows has no TERM to give or to hear: a stop there ends the process outright.
-const posixTest = test.skipIf(onWindows);
+const posixTest = test.skipIf(!SIGNALS_REACH);
 
 // A program that logs each TERM it hears: a TERM given twice by one `menisk run` shows as two lines.
 const LOGS_TERM = { term: "logged" } as const;
