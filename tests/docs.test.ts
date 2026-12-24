@@ -10,6 +10,7 @@ import { HELP_GROUPS, help } from "../src/cli/help.ts";
 import { EXIT_CODES } from "../src/domain/exit-codes.ts";
 import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
 import { MINUTE } from "../src/domain/rule.ts";
+import { CLEAR_FORMS } from "./secret-forms.ts";
 import { atTerminal, piped } from "./terminal.ts";
 
 const ROOT = join(import.meta.dir, "..");
@@ -29,11 +30,33 @@ const shape = (block: Block): unknown => ({
   items: "items" in block ? block.items.length : 0,
   inside: block.kind === "details" ? block.blocks.map(shape) : [],
 });
-/** The words between backticks, the placeholders in angle brackets set aside. */
-const codes = (text: string) =>
-  [...text.matchAll(/`([^`]+)`/g)].map((one) => (one[1] ?? "").replace(/<[^>]+>/g, "<>"));
+/** The words between backticks. */
+const quoted = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map((one) => one[1] ?? "");
+/** The same, the placeholders in angle brackets set aside. */
+const codes = (text: string) => quoted(text).map((code) => code.replace(/<[^>]+>/g, "<>"));
 const everything = (page: (typeof PAGES)[number], language: Language) =>
   strings(docIn(language, page)).join("\n");
+/** The list of `docs/usage.md` of what stays in clear. */
+const CLEAR_LIST = /What stays in clear:\n\n((?:- .*\n)+)/;
+/** How the site opens the same list, one clause for each bullet, set apart by `;`. */
+const CLEAR_OPENING: Record<Language, string> = {
+  en: "What stays in clear:",
+  fr: "Ce qui reste en clair",
+};
+
+/** The bullets or clauses of each page that say what stays in clear. */
+function clearPassages(): [page: string, forms: string[]][] {
+  const [, list = ""] = read("docs/usage.md").match(CLEAR_LIST) ?? [];
+  return [
+    ["docs/usage.md", list.trim().split("\n")],
+    ...LANGUAGE_CODES.map((language): [string, string[]] => {
+      const text = strings(docIn(language, "usage")).find((one) =>
+        one.startsWith(CLEAR_OPENING[language]),
+      );
+      return [`the usage page in ${language}`, text?.split(";") ?? []];
+    }),
+  ];
+}
 
 describe("docs", () => {
   test.each(PAGES)("%s has the same sections and blocks in both languages", (page) => {
@@ -54,6 +77,13 @@ describe("docs", () => {
       }
     }
     expect(codes(strings(fr).join("\n"))).toEqual(codes(strings(en).join("\n")));
+  });
+
+  // Both ways: a form of the table is quoted by every page, and a page quotes nothing the table does not hold.
+  test.each(clearPassages())("%s says what stays in clear as CLEAR_FORMS does", (_, forms) => {
+    for (const form of forms) expect(quoted(form), `no example in: ${form}`).not.toEqual([]);
+    const examples = CLEAR_FORMS.flatMap(({ docs }) => docs);
+    expect([...new Set(forms.flatMap(quoted))].sort()).toEqual([...new Set(examples)].sort());
   });
 
   test("the anchors are unique and the text has no long dash", () => {

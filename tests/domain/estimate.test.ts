@@ -119,6 +119,7 @@ describe("the runs of the plain command behind the wrappers", () => {
   });
 
   test("a figure is said to be of the line only when a run of its own has it", () => {
+    expect(estimate(behind([passed(0.2)], small), DESCRIBED)).toEqual({ cost: 0.4, from: "alike" });
     expect(estimate(behind([failed(5)], [passed(0.4)]), DESCRIBED).from).toBe("measured");
     expect(
       estimate(behind([passed(5), passed(1)], [passed(5), passed(5), passed(5)]), DESCRIBED),

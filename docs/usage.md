@@ -195,7 +195,7 @@ Nothing is run. If the estimate looks wrong, write a rule (next section).
 
 What the queue keeps of a command, and shows (`menisk status`, `menisk history`), hides what looks like a secret. The line is read argument by argument and no quote is read: a secret ends with its argument.
 
-- A name that says a secret and gives hides everything after it, to the end of its argument, whatever that holds. A name says a secret, in any case, when it holds `token`, `secret`, `password`, `passwd`, `passphrase`, `pwd`, `credential`, `auth` (but not `author`), `api key`, `private key` or `access key` (written together or with `-`, `_` or `.`), or `pass` as its last part (`--pass`, `DB_PASS`, `dbPass`, not `pass.word` or `pass-on-no-patterns`).
+- A name that says a secret and gives hides everything after it, to the end of its argument, whatever that holds. A name says a secret, in any case, when it holds `token`, `secret`, `password`, `passwd`, `passphrase`, `pwd`, `credential`, `auth` (but not `author`), `api key`, `private key` or `access key` (written together or with `-`, `_` or `.`), or `pass` as its last part (`--pass`, `DB_PASS`, `dbPass`, `dbPASS`, not `pass.word` or `pass-on-no-patterns`).
 - It gives by a mark, after any brackets, quotes, backslashes and blanks: a run of `= : + > ! ? |` that holds `=` (`=`, `+=`, `:=`, `==`, `=>`), a `>` with no blank before it (`<password>...`), or a colon (`Authorization: ...`, `"password": ...`). A colon that touches what stands on both sides of it, after a name not written as a header, is none (`auth:test`, `HEAD:src/Token.ts`). An option needs no mark (`--token ...`).
 - When nothing but brackets, quotes and blanks is left after the name of an option, or after a mark, the next argument is hidden whole (`--token ...`, `--token= ...`, `-H "Authorization: " ...`). If that argument reads as an option that says a secret, the one after it is hidden too. An empty argument, one that starts with `--` and a letter and a word of a wrapper (`:::`, `{}`, `;`, `+`) are never the value, nor is what follows an empty variable given by `env` (`env TOKEN= npx tsc`).
 - A variable whose name says nothing is hidden too when it is all capitals or given to a command by an `env` Menisk can read. The argument by which `env` gives it is hidden after its first `=`; elsewhere (`sh -c 'CI=1 npx tsc'`, `-DFOO=...`) its value ends at the first blank.
@@ -210,21 +210,22 @@ Runs written before this version, or by an older one that still works on the sam
 What stays in clear:
 
 - a bare argument (`mysql ...`) and a short option (`-p ...`);
-- a name that says nothing: `build=...`, `--user u:p`, `-passin pass:...`, `AccountKey=...`, `sig=...`, `--jwt`, `--key`, `Cookie: session=...`, `X-Amz-Signature=...`, and `pass` before the end of a name or written into a longer word (`db_pass_prod=...`, `user_pass2=...`, `mypass=...`, `sshpass=...`);
+- a name that says nothing: `build=...`, `--user u:p`, `-passin pass:...`, `AccountKey=...`, `sig=...`, `--jwt`, `--key`, `Cookie: session=...`, `X-Amz-Signature=...`;
+- pass before the end of a name or written into a longer word: `db_pass_prod=...`, `user_pass2=...`, `mypass=...`, `sshpass=...`;
 - a name outside ASCII (`--clé`);
-- a value after `||` or `??` behind a name, and after an `=` that is an argument of its own (`--token = ...`);
-- a name or an address written with percent encoding, and an address with no scheme (`user:password@host`);
-- a name that is not an option and its value as two words or two arguments (`npm config set _authToken ...`), or as two fields (`name` and `value`);
+- a default behind a name (`token || ...`, `token ?? ...`), and a value after an equals sign that is an argument of its own (`--token = ...`);
+- a name or an address written with percent encoding (`token%3D...`, `https%3A%2F%2F...`), and an address with no scheme (`user:password@host`);
+- a name that is not an option and its value as two words or two arguments (`npm config set _authToken ...`, `echo password ...`, `gh secret set TOKEN --body ...`), or as two fields (`name` and `value`);
 - a name and its value with a comma between them (`h.set('Authorization', ...)`);
 - an index that holds something (`TOKEN[0]=...`), and a tag with attributes (`<password type="a">...`);
 - a lowercase name with a colon and no space (`x-api-key:...`);
-- after an option, a value that starts with `--` and a letter;
+- after an option, a value that starts with two dashes and a letter (`--token --...`);
 - the rest, after a blank, of a variable whose name says nothing (`-e "CONN=a b"`);
 - a here-string after a name that is no option (`gh secret set API_TOKEN <<< ...`);
-- a header without the quotes its shell needs (`-H Authorization: Bearer ...` keeps what follows `Bearer`);
-- what `parallel` reads after `:::`;
-- a variable given by an `env` written inside the text of a shell, when its name says nothing and is not in capitals (`sh -c "env conn=... tsc"`);
-- an address whose password holds `/`, `?`, `#`, a quote or a blank, or whose slashes are escaped.
+- a header without the quotes its shell needs, past its first word (`-H Authorization: Bearer ...`);
+- what a program reads after its own list mark (`parallel t --token ::: ...`);
+- a variable given by an env written inside the text of a shell, when its name says nothing and is not in capitals (`sh -c "env conn=... tsc"`);
+- an address whose password holds a slash, a question mark, a hash, a quote or a blank, or whose slashes are escaped (`u:a/b@h`, `u:a?b@h`, `u:a#b@h`, `u:a'b@h`, `u:a b@h`, `https:\/\/u:p@h`).
 
 To keep a secret out of the history, give it to the command in a variable or an option whose name says what it is.
 
