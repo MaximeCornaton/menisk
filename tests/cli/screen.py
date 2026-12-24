@@ -1,6 +1,6 @@
 """Runs a command on a pseudo-terminal of a given size, as a person's own terminal would.
 
-Usage: screen.py OUTCOME [--hangup | --stall SECONDS] ROWS COLUMNS program [argument...]
+Usage: screen.py OUTCOME [--hangup | --stall SECONDS | --full] ROWS COLUMNS program [argument...]
 
 How the program ended is written to the file OUTCOME by a small shell around it, once it ends: whether it put the
 terminal settings back (`modes=restored` or `modes=changed`) and its status (`exit=N`, 128 + n for a signal). It is
@@ -16,6 +16,10 @@ program writes then waits, its error output included. This runner says `program=
 nothing for SECONDS (0 is for ever: it waits until the program has ended). What is typed reaches the program all the
 while, as it does on a terminal that is full. After SECONDS it reads as a terminal does.
 
+With --full, the terminal is full before the program starts, and nothing is ever read: `--stall 0`, from the start.
+
+Which process the program is, is written by the program's own process before it becomes the program, to OUTCOME.pid.
+
 The program is left to init, so that no coding agent is among its ancestors even when the tests themselves run
 under one. The first line of the output is the pid of its shell. What this program reads on its input is typed on
 the terminal: Ctrl-C is the byte 3.
@@ -25,7 +29,6 @@ import os
 import pty
 import select
 import struct
-import subprocess
 import sys
 import termios
 import time
@@ -36,12 +39,51 @@ SAMPLE_PAUSE = 0.05
 
 outcome = sys.argv[1]
 hangup = sys.argv[2] == "--hangup"
-stall = float(sys.argv[3]) if sys.argv[2] == "--stall" else None
-rows, columns, *program = sys.argv[4 if stall is not None else 3 if hangup else 2 :]
+full = sys.argv[2] == "--full"
+stall = 0.0 if full else float(sys.argv[3]) if sys.argv[2] == "--stall" else None
+rows, columns, *program = sys.argv[3 if hangup or full else 4 if stall is not None else 2 :]
 master, slave = pty.openpty()
 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", int(rows), int(columns), 0, 0))
 reader, writer = os.pipe()
 
+
+def fill():
+    """Fills what the terminal holds, so that nothing more goes in until it is read.
+
+    Through a description of its own: the program's must stay as it is.
+    It is full once what the terminal holds stops growing while its writes are refused: a kernel moves what it holds
+    along after a refusal, so that a refusal alone does not say it.
+    """
+    filler = os.open(os.ttyname(slave), os.O_WRONLY | os.O_NONBLOCK | os.O_NOCTTY)
+    steady = 0
+    held = -1
+    while steady < STEADY_SAMPLES:
+        try:
+            os.write(filler, b"." * 4096)
+            steady = 0
+        except BlockingIOError:
+            now = struct.unpack("i", fcntl.ioctl(master, termios.FIONREAD, struct.pack("i", 0)))[0]
+            steady = steady + 1 if now == held else 0
+            held = now
+            time.sleep(SAMPLE_PAUSE)
+    os.close(filler)
+
+
+def program_pid():
+    """Which process the program is, once it has said so."""
+    while True:
+        try:
+            with open(f"{outcome}.pid") as said:
+                pid = said.read()
+            if pid.endswith("\n"):
+                return pid.strip()
+        except FileNotFoundError:
+            pass
+        time.sleep(SAMPLE_PAUSE)
+
+
+if full:
+    fill()
 if os.fork() == 0:
     if os.fork() == 0:
         # The grandchild: its parent leaves at once and init takes it. It only then takes the terminal, as a new
@@ -50,7 +92,8 @@ if os.fork() == 0:
         os.close(reader)
         os.login_tty(slave)
         script = (
-            'trap : INT; outcome=$1; shift; before=$(stty -g); "$@"; code=$?; after=$(stty -g); '
+            'trap : INT; outcome=$1; shift; before=$(stty -g); '
+            """sh -c 'echo $$ > "$0.pid"; exec "$@"' "$outcome" "$@"; code=$?; after=$(stty -g); """
             '{ if [ "$before" = "$after" ]; then echo modes=restored; else echo modes=changed; fi; '
             'echo exit=$code; } > "$outcome"'
         )
@@ -69,26 +112,10 @@ sys.stdout.flush()
 filled = None
 if stall is not None:
     time.sleep(1)
-    # Fills what the terminal holds, so that nothing more goes in until it is read.
-    # Through a description of its own: the program's must stay as it is.
-    # It is full once what the terminal holds stops growing while its writes are refused: a kernel moves what it holds
-    # along after a refusal, so that a refusal alone does not say it.
-    filler = os.open(os.ttyname(slave), os.O_WRONLY | os.O_NONBLOCK | os.O_NOCTTY)
-    steady = 0
-    held = -1
-    while steady < STEADY_SAMPLES:
-        try:
-            os.write(filler, b"." * 4096)
-            steady = 0
-        except BlockingIOError:
-            now = struct.unpack("i", fcntl.ioctl(master, termios.FIONREAD, struct.pack("i", 0)))[0]
-            steady = steady + 1 if now == held else 0
-            held = now
-            time.sleep(SAMPLE_PAUSE)
-    os.close(filler)
+    if not full:
+        fill()
     os.close(slave)
-    child = subprocess.run(["pgrep", "-P", shell.strip()], capture_output=True, text=True).stdout.split()
-    print(f"program={child[0] if child else 0}", flush=True)
+    print(f"program={program_pid()}", flush=True)
     filled = time.monotonic()
 typing = True
 while True:
@@ -105,9 +132,7 @@ while True:
             break
         os.write(1, data)
         if hangup:
-            # Says which process the program is (the shell holds it as its child) before nothing can tell.
-            child = subprocess.run(["pgrep", "-P", shell.strip()], capture_output=True, text=True).stdout.split()
-            print(f"program={child[0] if child else 0}", flush=True)
+            print(f"program={program_pid()}", flush=True)
             os.close(master)
             sys.exit(0)
     if 0 in ready:

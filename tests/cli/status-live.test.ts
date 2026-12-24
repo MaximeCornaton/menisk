@@ -272,9 +272,9 @@ function keepsQueue() {
 
 describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output", () => {
   /** A screen on a terminal that never takes output again, and its process. */
-  async function stalled() {
+  async function stalled(stall: 0 | "from the start" = 0) {
     await aJobRuns();
-    const screen = watch(machine.onScreen(["status", "--live"], { stall: 0 }));
+    const screen = watch(machine.onScreen(["status", "--live"], { stall }));
     return { screen, program: await programOf(screen) };
   }
 
@@ -288,17 +288,32 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal stops taking output
     }
   }
 
-  test.each([
+  const SIGNALS = [
     ["a hangup", "SIGHUP", HANGUP],
     ["a termination", "SIGTERM", TERMINATE],
     ["an interrupt", "SIGINT", INTERRUPT],
-  ] as const)(
-    "ends on %s with its code, and the bytes that cannot go out hold nothing",
+  ] as const;
+
+  test.each(SIGNALS)(
+    "ends on %s with its code and the modes back, and the bytes that cannot go out hold nothing",
     async (_, signal, code) => {
       const { screen, program } = await stalled();
       process.kill(program, signal);
       await endsWith(screen, program);
       expect(screen.exit()).toBe(code);
+      expect(screen.restored()).toBe(true);
+    },
+  );
+
+  // Changing the modes must not wait for the terminal: the screen is started on one that already takes nothing.
+  test.each(SIGNALS)(
+    "ends on %s with its code when the terminal took nothing from the start",
+    async (_, signal, code) => {
+      const { screen, program } = await stalled("from the start");
+      process.kill(program, signal);
+      await endsWith(screen, program);
+      expect(screen.exit()).toBe(code);
+      expect(screen.restored()).toBe(true);
     },
   );
 

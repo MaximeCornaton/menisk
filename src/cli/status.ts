@@ -4,6 +4,7 @@ import { openSessions } from "../adapters/agents/index.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { openReading, type QueueReading, QueueStore } from "../adapters/queue-store.ts";
 import { suspendThisProcess } from "../adapters/suspend.ts";
+import { terminalModes } from "../adapters/terminal-modes.ts";
 import {
   type JobStatus,
   type LaneStatus,
@@ -169,7 +170,7 @@ async function live(
         },
         last: () => terminal.render(doc()),
       },
-      { every: EVERY, suspend: suspendThisProcess },
+      { every: EVERY, modes: terminalModes, suspend: suspendThisProcess },
     );
   } finally {
     reader.close();

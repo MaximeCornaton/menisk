@@ -195,11 +195,12 @@ describe("architecture", () => {
     expect(source).not.toMatch(/(spawn|exec|execFile)Sync/);
   });
 
-  // Two places choose the system: the rest asks `system`, or reads the awake clock through `clock`, and cannot tell
-  // macOS from Linux. The awake clock has a chooser of its own: `system` is loaded by the code that waits on it.
+  // Three places choose the system: the rest asks `system`, reads the awake clock through `clock` or takes the
+  // terminal through `terminalModes`, and cannot tell macOS from Linux. The awake clock has a chooser of its own, since
+  // `system` is loaded by the code that waits on it, and so have the modes of the terminal, which only a screen needs.
   test.each(files)("$name reaches into a system only through adapters/system.ts", ({ name }) => {
     const own = name.match(/^adapters\/(macos|linux)\//)?.[1];
-    const choosers = ["adapters/system.ts", "adapters/awake.ts"];
+    const choosers = ["adapters/system.ts", "adapters/awake.ts", "adapters/terminal-modes.ts"];
     const allowed = choosers.includes(name) ? ["macos", "linux"] : own ? [own] : [];
     const reached = importsOf(name).map(
       ({ path }) => path?.match(/^adapters\/(macos|linux)\//)?.[1],
@@ -209,7 +210,7 @@ describe("architecture", () => {
     );
   });
 
-  // One place reads which system this is, so the two choosers (`system`, `awake`) cannot disagree.
+  // One place reads which system this is, so the choosers cannot disagree.
   test.each(files)(
     "$name reads process.platform only in adapters/platform.ts",
     ({ name, source }) => {
@@ -484,8 +485,19 @@ describe("architecture", () => {
     ).toBeUndefined();
   });
 
-  // That the terminal stopped taking output is a fact of the writer: the screen reads it to leave the modes alone,
-  // and the exit of the program to leave at once. Nothing else keeps a copy of it or decides by it.
+  // The modes of the terminal have one door, which changes them at once: `setRawMode` first waits until the terminal
+  // has read all that was written to it, for ever when it stopped reading, and no signal is heard meanwhile.
+  test.each(files)(
+    "$name does not change the modes of the terminal by itself",
+    ({ name, source }) => {
+      expect(source.match(/\bsetRawMode\(|\bstty\b/)?.[0]).toBeUndefined();
+      if (name.endsWith("terminal-modes.ts")) return;
+      expect(source.match(/\btc[gs]etattr\b|\bcfmakeraw\b/)?.[0]).toBeUndefined();
+    },
+  );
+
+  // That the terminal stopped taking output is a fact of the writer: the screen reads it to write no more and not to
+  // stop there, and the exit of the program to leave at once. Nothing else keeps a copy of it or decides by it.
   test.each(files)(
     "$name reads whether the terminal is stalled only if it ends a screen or the program",
     ({ name, source }) => {

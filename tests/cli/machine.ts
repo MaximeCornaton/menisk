@@ -157,7 +157,8 @@ interface ScreenOptions {
   columns?: number;
   env?: Record<string, string>;
   hangup?: boolean;
-  stall?: number;
+  /** Seconds the terminal takes no output, 0 for ever, or for ever and full before the program starts. */
+  stall?: number | "from the start";
   program?: string;
 }
 
@@ -329,7 +330,13 @@ export class TestMachine {
         "python3",
         SCREEN,
         join(this.home, `outcome-${crypto.randomUUID()}`),
-        ...(hangup ? ["--hangup"] : stall === undefined ? [] : ["--stall", String(stall)]),
+        ...(hangup
+          ? ["--hangup"]
+          : stall === "from the start"
+            ? ["--full"]
+            : stall === undefined
+              ? []
+              : ["--stall", String(stall)]),
         ...size,
         "bun",
         program,

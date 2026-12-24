@@ -6,9 +6,11 @@
  */
 import { existsSync } from "node:fs";
 import { suspendThisProcess } from "../../src/adapters/suspend.ts";
+import { terminalModes } from "../../src/adapters/terminal-modes.ts";
 import { setExitStatus } from "../../src/cli/end-with.ts";
 import { showLive } from "../../src/cli/terminal/screen.ts";
 import { Exit, type RunEnding } from "../../src/domain/exits.ts";
+import type { TerminalModes } from "../../src/domain/terminal-modes.ts";
 
 const [breaks, marker] = process.argv.slice(2);
 const RESIZE_AFTER = 300;
@@ -17,14 +19,15 @@ const READING_EVERY = 100;
 const QUIET = 60_000;
 const BROKEN: RunEnding = "forThePerson";
 
-if (breaks === "take") {
-  const setRawMode = process.stdin.setRawMode.bind(process.stdin);
-  let taken = 0;
-  process.stdin.setRawMode = (mode) => {
-    if (mode && ++taken > 1) throw new Error("the terminal cannot be taken again");
-    return setRawMode(mode);
-  };
-}
+let taken = 0;
+/** The real modes, but for `take`: they are taken once. */
+const modes: TerminalModes = {
+  take: () => {
+    if (breaks === "take" && ++taken > 1) throw new Error("the terminal cannot be taken again");
+    terminalModes.take();
+  },
+  giveBack: terminalModes.giveBack,
+};
 
 let drawn = 0;
 const done = showLive(
@@ -43,6 +46,7 @@ const done = showLive(
   },
   {
     every: breaks === "look" ? READING_EVERY : QUIET,
+    modes,
     suspend:
       breaks === "take" ? () => void process.kill(process.pid, "SIGCONT") : suspendThisProcess,
   },
