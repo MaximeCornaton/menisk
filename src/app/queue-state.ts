@@ -4,6 +4,7 @@ import { type Asked, basisOf, estimate, type Past } from "../domain/estimate.ts"
 import type { Capacity } from "../domain/machine.ts";
 import { type Lane, laneOf, type WaitingJob } from "../domain/queue.ts";
 import { type Refusals, refusalId, refusedFor } from "../domain/refusal.ts";
+import { isWrapped } from "../domain/task.ts";
 
 /** The jobs of the queue, the waiting ones ready for `serve`. */
 export interface QueueJobs {
@@ -35,13 +36,21 @@ export function weigh(
 }
 
 /**
- * What a waiting job weighs: the weight it entered with. Only a row of an older menisk has none, and is weighed as that
- * one weighs it, so that both put it in the same lane: the runs of the command behind its wrappers say nothing there.
+ * What an older menisk reads of the runs of a task: it took a wrapper for the command, so what this version keeps of the
+ * command behind it, its runs and its kind, says nothing there.
+ */
+function pastOfOlder(store: StateReads, task: string): Past {
+  const { own, alike } = store.past(task);
+  return { own, behind: [], alike: isWrapped(task) ? [] : alike };
+}
+
+/**
+ * What a waiting job weighs: the weight it entered with. Only a row of an older menisk has none, and is weighed on what
+ * that one reads, so that a job does not leave the lane it waits in.
  */
 function weightOf(store: StateReads, job: StoredJob): number {
   if (job.weight !== null) return job.weight;
-  const past = { ...store.past(job.task), behind: [] };
-  return weigh(past, job, { given: null, ofWrapper: false });
+  return weigh(pastOfOlder(store, job.task), job, { given: null, ofWrapper: false });
 }
 
 /** When each lane last served each session, each read once, however many of its jobs wait. */

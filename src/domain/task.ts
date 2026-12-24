@@ -92,7 +92,14 @@ export function plainOf(task: string): string | undefined {
   const read = readTask(task);
   if (!read) return undefined;
   const { repository, folder, line } = read;
-  if (line.words === line.raw || line.assignments.length > 0 || isFedByWrapper(line))
-    return undefined;
+  if (!hasWrapper(line) || line.assignments.length > 0 || isFedByWrapper(line)) return undefined;
   return textOf(repository, folder, line.words);
+}
+
+const hasWrapper = ({ words, raw }: NormalLine): boolean => words !== raw;
+
+/** Whether the command of a task stands behind a wrapper, which an older menisk took for the command itself. */
+export function isWrapped(task: string): boolean {
+  const read = readTask(task);
+  return read !== undefined && hasWrapper(read.line);
 }

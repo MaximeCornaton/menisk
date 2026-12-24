@@ -364,7 +364,7 @@ export const usage: Doc = {
         },
         {
           kind: "text",
-          text: "A rule reads the command behind its wrappers: `^npx tsc` applies to `timeout 60 npx tsc`. One of your rules that matches the line as written and not the command behind it (`^env FORCE=1 npx tsc`) speaks of the wrapper and comes before the others, except before a rule that refuses the command: no wrapper lifts a refusal. What the command behind needed may raise its cost, never lower it. In a shell line, `exec`, `command` and `time` are words of the shell, which no rule reads. Lines that pipe into `xargs npx eslint` are one command, whatever they feed it.",
+          text: "A rule reads the command behind its wrappers: `^npx tsc` applies to `timeout 60 npx tsc`. One of your rules that matches the line as written and not the command behind it (`^env FORCE=1 npx tsc`) speaks of the wrapper and comes before the others, unless the rule of the command refuses more: neither lifts a refusal of the other. What the command behind needed may raise its cost, never lower it. In a shell line, `exec`, `command` and `time` are words of the shell, which no rule reads. Lines that pipe into `xargs npx eslint` are one command, whatever they feed it.",
         },
         {
           kind: "details",

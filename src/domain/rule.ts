@@ -38,8 +38,16 @@ export interface Rule {
   timeout: number;
   /** A check: a pass of it is kept, and not run again on the same content. */
   cached: boolean;
-  refused?: "always" | "unless-allowed";
+  refused?: keyof typeof STRICTNESS;
 }
+
+/** How strict a refusal is: one that nothing lifts, then one that the caller may lift. */
+const STRICTNESS = { always: 2, "unless-allowed": 1 };
+/** How strictly a rule refuses, 0 for one that does not. */
+const strictnessOf = ({ refused }: Rule): number => (refused ? STRICTNESS[refused] : 0);
+/** Whether a rule refuses what another would let run, at least with the leave of the caller. */
+export const refusesMore = (one: Rule, other: Rule): boolean =>
+  strictnessOf(one) > strictnessOf(other);
 
 /** The rule of a line, and which of its readings chose it. */
 export interface ChosenRule {

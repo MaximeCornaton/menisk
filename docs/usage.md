@@ -234,6 +234,8 @@ What stays in clear:
 - a variable given by an env written inside the text of a shell, when its name says nothing and is not in capitals (`sh -c "env conn=... tsc"`);
 - an address whose password holds a slash, a question mark, a hash, a quote or a blank, or whose slashes are escaped (`u:a/b@h`, `u:a?b@h`, `u:a#b@h`, `u:a'b@h`, `u:a b@h`, `https:\/\/u:p@h`).
 
+What a command prints is its own, and is not hidden, `nice` naming a program it does not find included.
+
 To keep a secret out of the history, give it to the command in a variable or an option whose name says what it is.
 
 ### Follow your tokens
@@ -269,7 +271,7 @@ Your rules are in `~/.menisk/rules.json`. They are tried in order, before the ge
       ]
     }
 
-A rule reads the command behind its wrappers (`env`, `timeout`, `nice`, `xargs`, `find -exec` and the like): `^npx tsc` applies to `timeout 60 npx tsc`. One of your rules that matches the line as written and not the command behind it, such as `^env FORCE=1 npx tsc` or `^timeout \d+ bun`, speaks of the wrapper and comes before the others, except before the rule of the command when that one refuses it: no wrapper lifts a refusal. What the command behind needed may raise its cost, never lower it. General rules read only the command behind. In a shell line, `exec`, `command` and `time` (written so, not `/usr/bin/time`) are words of the shell: no rule reads them, and after `command cd` the folder is unknown, as bash moves there and zsh does not.
+A rule reads the command behind its wrappers (`env`, `timeout`, `nice`, `xargs`, `find -exec` and the like): `^npx tsc` applies to `timeout 60 npx tsc`. One of your rules that matches the line as written and not the command behind it, such as `^env FORCE=1 npx tsc` or `^timeout \d+ bun`, speaks of the wrapper and comes before the others, unless the rule of the command refuses more: neither lifts a refusal of the other. What the command behind needed may raise its cost, never lower it. General rules read only the command behind. In a shell line, `exec`, `command` and `time` (written so, not `/usr/bin/time`) are words of the shell: no rule reads them, and after `command cd` the folder is unknown, as bash moves there and zsh does not.
 
 Two lines that pipe into `xargs npx eslint`, one with one file and one with a whole repository, are one command to Menisk, with one history.
 

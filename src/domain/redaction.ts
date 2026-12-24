@@ -1,5 +1,5 @@
-import type { NormalLine } from "./command-line.ts";
-import { DIGEST_DIGITS, type Digest, NO_KEY } from "./digest.ts";
+import { NormalLine } from "./command-line.ts";
+import { DIGEST_DIGITS, type Digest, NO_KEY, unkeyed } from "./digest.ts";
 import { replaceSecrets } from "./secret-reader.ts";
 
 /** The brand of a hidden line: only `hideLine` holds this key, so words of any other source are never taken for one. */
@@ -36,3 +36,7 @@ export function hideLine(line: NormalLine, digest: Digest): HiddenLine {
   };
   return { [HIDDEN]: true, raw: replaceSecrets(line, standIn) ?? line.raw };
 }
+
+/** The program of a command as it is said where no store is: its first word, which may be a variable by mistake. */
+export const shownProgram = (command: readonly string[]): string =>
+  hideLine(NormalLine.of(command), unkeyed).raw[0] ?? "";

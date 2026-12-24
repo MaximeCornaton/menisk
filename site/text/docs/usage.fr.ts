@@ -389,7 +389,7 @@ export const usage: Doc = {
         },
         {
           kind: "text",
-          text: "Une règle lit la commande derrière ses enveloppes : `^npx tsc` s’applique à `timeout 60 npx tsc`. Une règle à vous qui correspond à la ligne telle qu’écrite et pas à la commande derrière (`^env FORCE=1 npx tsc`) parle de l’enveloppe et passe avant les autres, sauf avant une règle qui refuse la commande : aucune enveloppe ne lève un refus. Ce qu’a demandé la commande derrière peut relever son coût, jamais l’abaisser. Dans une ligne de shell, `exec`, `command` et `time` sont des mots du shell, qu’aucune règle ne lit. Les lignes qui finissent par `xargs npx eslint` sont une seule commande, quoi qu’elles lui donnent.",
+          text: "Une règle lit la commande derrière ses enveloppes : `^npx tsc` s’applique à `timeout 60 npx tsc`. Une règle à vous qui correspond à la ligne telle qu’écrite et pas à la commande derrière (`^env FORCE=1 npx tsc`) parle de l’enveloppe et passe avant les autres, sauf si la règle de la commande refuse davantage : aucune des deux ne lève un refus de l’autre. Ce qu’a demandé la commande derrière peut relever son coût, jamais l’abaisser. Dans une ligne de shell, `exec`, `command` et `time` sont des mots du shell, qu’aucune règle ne lit. Les lignes qui finissent par `xargs npx eslint` sont une seule commande, quoi qu’elles lui donnent.",
         },
         {
           kind: "details",

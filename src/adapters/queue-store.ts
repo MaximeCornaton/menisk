@@ -91,7 +91,7 @@ const CREATE: Statements = [
   ) strict`,
   // What is refused and since when (`domain/refusal.ts`): an older menisk does not know the table, so a job it
   // starts leaves its row, which is then forgotten.
-  `create table if not exists refused_head (
+  `create table if not exists refusal (
     lane text not null, session integer not null, command_id text not null,
     since_at integer not null, since_awake integer, seen_at integer not null, seen_awake integer,
     weight real not null,
@@ -358,7 +358,7 @@ interface TimedRow extends Omit<Finished, "waited" | "ran"> {
 
 type StepRow = Omit<FinishedStep, "ran"> & { ran: number | null; ranAwake: number | null };
 
-/** A row of `refused_head` as the table gives it. */
+/** A row of `refusal` as the table gives it. */
 interface RefusalRow extends RefusalKey {
   sinceAt: number;
   sinceAwake: number | null;
@@ -496,12 +496,12 @@ abstract class Reads implements QueueReads {
   /** Every refusal that is written down, one that is forgotten included: the domain tells them apart. */
   refusals(): HeldRefusal[] {
     // A queue that no writer of this version has upgraded has no refusal.
-    if (!isMade(this.db, "refused_head")) return [];
+    if (!isMade(this.db, "refusal")) return [];
     return this.db
       .query<RefusalRow, []>(
         `select lane, session, command_id as commandId, since_at as sinceAt, since_awake as sinceAwake,
            seen_at as seenAt, seen_awake as seenAwake, weight
-         from refused_head`,
+         from refusal`,
       )
       .all()
       .map(({ sinceAt, sinceAwake, seenAt, seenAwake, ...row }) => ({
@@ -695,7 +695,7 @@ export class QueueStore extends Reads {
   keepRefusal({ lane, session, commandId, since, seen, weight }: HeldRefusal): void {
     this.db
       .query(
-        `insert or replace into refused_head
+        `insert or replace into refusal
            (lane, session, command_id, since_at, since_awake, seen_at, seen_awake, weight)
          values (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
@@ -704,7 +704,7 @@ export class QueueStore extends Reads {
 
   endRefusal({ lane, session, commandId }: RefusalKey): void {
     this.db
-      .query("delete from refused_head where lane = ? and session = ? and command_id = ?")
+      .query("delete from refusal where lane = ? and session = ? and command_id = ?")
       .run(lane, session, commandId);
   }
 

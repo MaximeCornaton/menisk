@@ -60,7 +60,7 @@ const broken = {
   "a file that is not a database": () => damaged(0),
   "a file damaged after its header": () => damaged(4096),
   "a file with one page damaged": () => damaged(4096, 4096),
-  "a file with one page damaged, of the refused heads": () => damagedTable("refused_head"),
+  "a file with one page damaged, of the refusals": () => damagedTable("refusal"),
 };
 
 /** A job has run: the queue exists, as it does after any earlier use. */

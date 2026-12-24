@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { thisProcess } from "../../src/adapters/processes.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import { queueState, type StateReads } from "../../src/app/queue-state.ts";
@@ -76,15 +76,33 @@ test("a row with no weight, of a command a rule describes, keeps the cost of its
   store.close();
 });
 
-test("a row with no weight is weighed as an older menisk does: the runs of the command behind its wrappers say nothing", () => {
-  const store = new QueueStore(":memory:", simulatedProcess());
-  inAct(store, () => {
-    for (let run = 0; run < REMEMBERED_RUNS; run++)
-      store.saveRun(taskFor(["tool", "new.txt"], HERE), { peak: LIGHT, passed: true });
-    store.add(jobOf({ class: "tool", task: taskFor(["timeout", "60", "tool", "new.txt"], HERE) }));
+describe("a row with no weight, behind a wrapper: what this version keeps of the command behind it says nothing", () => {
+  const WRAPPED = taskFor(["timeout", "60", "tool", "new.txt"], HERE);
+  test.each([
+    ["its runs, for a command a rule describes", "tool", "new.txt"],
+    ["its runs, for one no rule describes", ANY_COMMAND.class, "new.txt"],
+    ["its kind, for one no rule describes", ANY_COMMAND.class, "other.txt"],
+  ])("%s", (_name, klass, file) => {
+    const store = new QueueStore(":memory:", simulatedProcess());
+    inAct(store, () => {
+      for (let run = 0; run < REMEMBERED_RUNS; run++)
+        store.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, passed: true });
+      store.add(jobOf({ class: klass, task: WRAPPED }));
+    });
+    expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: RULE_COST, lane: "large" });
+    store.close();
   });
-  expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: RULE_COST, lane: "large" });
-  store.close();
+
+  test("its own runs still weigh it", () => {
+    const store = new QueueStore(":memory:", simulatedProcess());
+    inAct(store, () => {
+      for (let run = 0; run < REMEMBERED_RUNS; run++)
+        store.saveRun(WRAPPED, { peak: LIGHT, passed: true });
+      store.add(jobOf({ class: "tool", task: WRAPPED }));
+    });
+    expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: LIGHT, lane: "small" });
+    store.close();
+  });
 });
 
 test("a head has been refused for the time the machine was awake, not for what the clock shows", () => {

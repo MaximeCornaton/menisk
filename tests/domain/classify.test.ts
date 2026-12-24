@@ -249,17 +249,27 @@ describe("a line has two readings: as written, and the command behind its wrappe
     expect([chosen("env E2E=1 bun check"), chosen("env A=1 npx tsc")]).toEqual([true, false]);
   });
 
-  test.each(["always", "unless-allowed"] as const)(
-    "a refusal (%s) of the command is not lifted by a rule that speaks of its wrapper, whatever their order",
-    (refused) => {
+  const ALWAYS = { refused: "always" } as const;
+  const UNLESS_ALLOWED = { refused: "unless-allowed" } as const;
+  const LETS_RUN = {};
+  test.each([
+    { ofCommand: ALWAYS, ofWrapper: LETS_RUN, decides: "deploy" },
+    { ofCommand: ALWAYS, ofWrapper: UNLESS_ALLOWED, decides: "deploy" },
+    { ofCommand: ALWAYS, ofWrapper: ALWAYS, decides: "bounded" },
+    { ofCommand: UNLESS_ALLOWED, ofWrapper: LETS_RUN, decides: "deploy" },
+    { ofCommand: UNLESS_ALLOWED, ofWrapper: UNLESS_ALLOWED, decides: "bounded" },
+    { ofCommand: UNLESS_ALLOWED, ofWrapper: ALWAYS, decides: "bounded" },
+    { ofCommand: LETS_RUN, ofWrapper: UNLESS_ALLOWED, decides: "bounded" },
+    { ofCommand: LETS_RUN, ofWrapper: LETS_RUN, decides: "bounded" },
+  ])(
+    "neither reading lifts a refusal, whatever the order of the file: $ofCommand, $ofWrapper, $decides",
+    ({ ofCommand, ofWrapper, decides }) => {
       const rules = [
-        rule({ class: "deploy", match: /^npx deploy/, refused }),
-        rule({ class: "bounded", match: /^timeout / }),
+        rule({ class: "deploy", match: /^npx deploy/, ...ofCommand }),
+        rule({ class: "bounded", match: /^timeout /, ...ofWrapper }),
       ];
-      for (const given of [rules, rules.toReversed()]) {
-        expect(classFor(words("timeout 60 npx deploy"), given)).toBe("deploy");
-        expect(classFor(words("timeout 60 npx tsc"), given)).toBe("bounded");
-      }
+      for (const given of [rules, rules.toReversed()])
+        expect(classFor(words("timeout 60 npx deploy"), given)).toBe(decides);
     },
   );
 

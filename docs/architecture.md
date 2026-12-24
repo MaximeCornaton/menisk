@@ -42,7 +42,7 @@ A command goes through six steps. The rest of this section is the detail of each
   passed by those behind it that do, for `HEAD_PATIENCE` (ten minutes the machine is awake). Then the lane is
   closed behind it until it starts, so a large job is not overtaken for ever. A priority job that does not fit
   closes its lane at once.
-- That patience belongs to what is refused, not to the job. `refused_head` keeps one `Refusal`
+- That patience belongs to what is refused, not to the job. `refusal` keeps one `Refusal`
   (`domain/refusal.ts`) for each lane, session and command line (named by a hash of its task, since the row may outlive
   the job and an older menisk writes its lines with their secrets): since when, when a job of it was last seen
   waiting, and the heaviest weight that waited under it. Only the first refused job of a lane begins one. Any
@@ -421,7 +421,7 @@ its own: `heavyCommands` asks the queue's rules and history.
   computes (`$f`, a substitution, `~`) is unknown, never guessed as one test file: a kept pass is never given for it either.
 - A line has two readings, as written and the command behind its wrappers, and `ruleFor` (`src/domain/classify.ts`) is the one
   place that chooses: a personal rule that applies to the line as written and not to the command speaks of the wrapper and
-  comes before the first rule, personal then built in, that applies to the command, unless that one refuses it: no wrapper lifts a refusal. A rule applies as a whole (`match`,
+  comes before the first rule, personal then built in, that applies to the command, unless that one refuses more (`refusesMore`): neither lifts a refusal of the other. A rule applies as a whole (`match`,
   `onlyFiles`, `folder`, `repositoryHas`) to one reading. Its answer says whether the line as written chose it.
 - The reason is all an agent needs to go on: what the command needs, and what to put before it (`caller`).
 - A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`,

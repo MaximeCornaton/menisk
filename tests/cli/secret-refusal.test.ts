@@ -22,7 +22,7 @@ afterEach(() => machine.stop());
 const job = (secret: string) =>
   machine.start([MAIN, "run", "--", "env", `API_TOKEN=${MARKER}-${secret}`, "sleep", "600"]);
 
-const refused = () => machine.rows<{ id: string }>("select command_id as id from refused_head");
+const refused = () => machine.rows<{ id: string }>("select command_id as id from refusal");
 const waiting = () => machine.rows("select id from job where started_at is null");
 
 test("what is written and shown of a refused job holds no secret, and two secrets stay two command lines", async () => {
