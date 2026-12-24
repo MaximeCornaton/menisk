@@ -9,7 +9,7 @@ export interface StopState<At extends Stamp = Stamp> extends StopSteps<At> {
 
 /** Where a stop writes down what it does, for whoever goes on with it if its maker dies. */
 export interface StopRecord {
-  /** False when it could not be written now: it never waits, and never fails the stop. */
+  /** False when it could not be written now, or nothing holds it: it never waits, and never fails the stop. */
   keep(stop: StopState): boolean;
 }
 

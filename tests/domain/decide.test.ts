@@ -89,6 +89,15 @@ describe("a job that arrives", () => {
     expect(told).toEqual({ outcome: "enters" });
   });
 
+  // A row that waits holds no place, so it has none to share.
+  test("started by a job whose row only waits is a job as any other", () => {
+    const { told } = verdictOf({
+      asker: arriving({ parent: { id: 1, runs: false } }),
+      waiting: [job(1)],
+    });
+    expect(told).toEqual({ outcome: "enters" });
+  });
+
   test.each([
     ["waits", { waiting: [job(1, { content: "a" })] }],
     ["runs", { running: [started(1, { content: "a" })] }],

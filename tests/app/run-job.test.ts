@@ -1,13 +1,28 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as machine from "../../src/adapters/machine.ts";
+import * as processes from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
-import { exitOf, PLACE_HELD, remembered, STILL_THERE, settleRun } from "../../src/app/run-job.ts";
+import {
+  exitOf,
+  PLACE_HELD,
+  remembered,
+  runJob,
+  STILL_THERE,
+  settleRun,
+} from "../../src/app/run-job.ts";
 import type { Supervised } from "../../src/app/supervise.ts";
 import { whileBusy } from "../../src/app/while-busy.ts";
 import type { End } from "../../src/domain/end.ts";
 import { Exit, PassedThrough } from "../../src/domain/exits.ts";
 import {
   endRuns,
+  FAKE_DIGEST,
   inAct,
+  MACHINE,
+  NO_PLACE_BESIDE,
   NO_STRAIN,
   newJob,
   ORIGIN,
@@ -214,5 +229,85 @@ describe("what a finished run leaves in the queue", () => {
     expect(await learned(EVERY_RESULT.stopped)).toEqual([]);
     expect(await learned(EVERY_RESULT.unwatched)).toEqual([]);
     expect(await learned(EVERY_RESULT.runaway)).toEqual([]);
+  });
+});
+
+describe("a run whose command's stop gives something back", () => {
+  /** The limit, in minutes, at which the command is stopped: a tenth of a second. */
+  const SOON = 0.002;
+  const LEFT = { asked: ORIGIN, killDue: ORIGIN, found: [] };
+
+  /**
+   * One whole run on `store`, and what it said. The command has no container, and its real stop is made to give
+   * something back, as one with a process that no KILL ends does.
+   */
+  async function run(store: QueueStore): Promise<string[]> {
+    const { launch } = processes;
+    const faked = [
+      spyOn(processes, "enterContainers").mockImplementation(() => {}),
+      spyOn(processes, "keepAwake").mockImplementation(() => {}),
+      spyOn(processes, "hasTerminal").mockImplementation(() => true),
+      spyOn(processes, "launch").mockImplementation((...args) => {
+        const { running, pid } = launch(...args);
+        const stop: typeof running.stop = async (...asked) => {
+          await running.stop(...asked);
+          return LEFT;
+        };
+        return { running: { ...running, stop }, pid };
+      }),
+      spyOn(machine, "readMachine").mockImplementation(() => MACHINE),
+    ];
+    const said: string[] = [];
+    try {
+      await runJob(
+        {
+          command: ["/bin/sleep", "60"],
+          folder: tmpdir(),
+          env: {},
+          session: 1,
+          priority: false,
+          allowRefused: false,
+          fresh: true,
+          cost: 1,
+          timeout: SOON,
+        },
+        {
+          rules: [],
+          digest: FAKE_DIGEST,
+          store,
+          acts: testActs(),
+          stopped: new Promise(() => {}),
+          say: (text) => said.push(text),
+          placeBeside: NO_PLACE_BESIDE,
+          describe: () => "",
+          units: { minutes: String, size: String },
+        },
+      );
+    } finally {
+      for (const fake of faked) fake.mockRestore();
+    }
+    return said;
+  }
+
+  test("with a place keeps its row with the stop written, and says its place is held", async () => {
+    const store = new QueueStore(":memory:", simulatedProcess());
+    expect(await run(store)).toContain(PLACE_HELD);
+    expect(inAct(store, () => [storedJobs(store).length, store.stops().size])).toEqual([1, 1]);
+    store.close();
+  });
+
+  test("beside the queue says only what is left", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-run-"));
+    // A queue under a plain file cannot be used.
+    writeFileSync(join(folder, "file"), "");
+    const store = new QueueStore(join(folder, "file", "queue.db"), simulatedProcess());
+    try {
+      const said = await run(store);
+      expect(said).toContain(STILL_THERE);
+      expect(said).not.toContain(PLACE_HELD);
+    } finally {
+      store.close();
+      rmSync(folder, { recursive: true });
+    }
   });
 });

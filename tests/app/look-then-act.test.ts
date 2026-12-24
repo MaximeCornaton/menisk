@@ -3,13 +3,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
-import { identityOf } from "../../src/adapters/processes.ts";
+import { identityOf, membersOf } from "../../src/adapters/processes.ts";
 import type { NewJob } from "../../src/adapters/queue-store.ts";
 import { poll } from "../../src/app/poll.ts";
 import { settledView } from "../../src/app/queue-status.ts";
 import { settleRun } from "../../src/app/run-job.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
-import type { ProcessIdentity } from "../../src/domain/processes.ts";
+import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
 import { MINUTE } from "../../src/domain/rule.ts";
 import {
   arrivalOf,
@@ -112,10 +112,17 @@ async function contained() {
  * now, unless told otherwise. The leader of a session is not a member of it: the member is one child that stays, never one started again and again.
  */
 async function abandoned(termAgo = TERM_AGO): Promise<Holder> {
-  const { id } = await contained();
+  const { id, command } = await contained();
   const asked = () =>
     store.keepStop(GONE_RUN, { asked: readingAgo(termAgo), killDue: null, found: [] });
-  return { id, expire: () => inAct(store, asked) };
+  return { id, command, expire: () => inAct(store, asked) };
+}
+
+/** What a look finds in the container of `contained`. */
+function foundIn(command: ProcessIdentity): readonly ProcessIdentity[] {
+  const roster = new Roster();
+  membersOf({ kind: "session", id: command.pid, born: command.born }, GONE_RUN, roster);
+  return roster.found();
 }
 
 /** A job whose `menisk run` is gone and whose command, with no container, goes on. */
@@ -229,16 +236,34 @@ test("a step another sweeper took between the look and the write still makes the
   holder.expire();
   const other = new CountingStore(path, simulatedProcess());
   others.push(other);
+  // It found what this poll finds, so that the step alone is news to the look.
+  const found = foundIn(holder.command);
+  expect(found).not.toEqual([]);
   // The first write act of this poll is that of its KILL.
   store.beforeWrite = () => {
     store.beforeWrite = undefined;
     const now = clock.now();
-    inAct(other, () => other.keepStop(GONE_RUN, { asked: now, killDue: now, found: [] }));
+    inAct(other, () => other.keepStop(GONE_RUN, { asked: now, killDue: now, found }));
   };
   store.writes = 0;
   await pollOf(job);
   // The write of the sweep, then the act that looks again.
   expect(store.writes).toBe(2);
+});
+
+test("a place ended by another between the look and the write is given by that same poll", async () => {
+  const holder = await abandoned();
+  const job = waiting();
+  expect(await pollOf(job)).toMatchObject({ outcome: "queued" });
+  holder.expire();
+  const other = new CountingStore(path, simulatedProcess());
+  others.push(other);
+  // The first write act of this poll is that of its KILL.
+  store.beforeWrite = () => {
+    store.beforeWrite = undefined;
+    inAct(other, () => other.remove(holder.id));
+  };
+  expect(await pollOf(job)).toMatchObject({ outcome: "started" });
 });
 
 test("a step that is not yet due makes nobody act", async () => {

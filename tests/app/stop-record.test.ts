@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { stopRecordOf } from "../../src/app/stop-record.ts";
+import { Roster } from "../../src/domain/processes.ts";
+import { StopLog } from "../../src/domain/stop-record.ts";
 import { GONE_RUN, inAct, leftJob, ORIGIN, simulatedProcess, testActs } from "../support.ts";
 
 test("a record is not taken while the queue is busy or cannot be written, and never fails the stop", () => {
@@ -28,4 +30,18 @@ test("a record is not taken while the queue is busy or cannot be written, and ne
   } finally {
     rmSync(folder, { recursive: true });
   }
+});
+
+// A queue file moved aside during a stop, then put back: the look in between meets a file with no row of the run.
+test("a stop that met no row of its run is told again, and written once the row is there", () => {
+  const store = new QueueStore(":memory:", simulatedProcess());
+  const log = new StopLog(stopRecordOf(store, testActs(), GONE_RUN), new Roster());
+  // As a row gives a moment back: the two clocks it keeps.
+  const stop = { asked: { wall: ORIGIN.wall, awake: ORIGIN.awake }, killDue: null };
+  inAct(store, () => store.stops());
+  log.keep(stop);
+  inAct(store, () => store.add(leftJob(0)));
+  log.keep(stop);
+  expect(inAct(store, () => [...store.stops().values()])).toEqual([{ ...stop, found: [] }]);
+  store.close();
 });

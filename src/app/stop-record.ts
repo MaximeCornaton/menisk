@@ -16,10 +16,9 @@ export function stopRecordOf(
   return {
     keep: (stop) => {
       try {
-        acts.run("stopRecord", (act) =>
+        return acts.run("stopRecord", (act) =>
           blocking(act, (attempt) => store.writeAct(attempt, () => store.keepStop(run, stop))),
         );
-        return true;
       } catch {
         return false;
       }

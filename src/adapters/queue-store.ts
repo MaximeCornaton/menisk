@@ -679,8 +679,10 @@ export class QueueStore extends QueueReader {
     return Number(lastInsertRowid);
   }
 
-  /** Where the processes of a job are kept together, for as long as the job is. */
-  /** On the row of the `menisk run` that watches it, when the queue has one. */
+  /**
+   * Where the processes of a job are kept together, for as long as the job is: on the row of the `menisk run` that
+   * watches it, when the queue has one.
+   */
   holdContainer(held: HeldContainer): void {
     const { container, wrapper, command, startedAt } = held;
     const id = this.#rowOf(wrapper);
@@ -737,7 +739,6 @@ export class QueueStore extends QueueReader {
       .run(lane, session, commandId);
   }
 
-  /** The place of a job is also the one of its command, which may outlive its `menisk run`. */
   /**
    * The row of a run (`rowOf`), undefined when the queue has none. Every write on the row of a run finds it here, in
    * the transaction that writes: an id read earlier may be another row's, in another file.
@@ -749,6 +750,7 @@ export class QueueStore extends QueueReader {
     return rowOf(rows, run)?.id;
   }
 
+  /** The place of a job is also the one of its command, which may outlive its `menisk run`. */
   holdFor(run: ProcessIdentity, command: ProcessIdentity): void {
     const id = this.#rowOf(run);
     if (id === undefined) return;
@@ -769,12 +771,15 @@ export class QueueStore extends QueueReader {
     this.db.query("delete from job_stop where job_id = ?").run(id);
   }
 
-  /** The one writer of the record of a stop, whoever makes it (`merged`): what changes nothing is not written. */
-  keepStop(run: ProcessIdentity, news: StopState): void {
+  /**
+   * The one writer of the record of a stop, whoever makes it (`merged`): what changes nothing is not written. False
+   * when the run has no row, so that nothing holds the stop.
+   */
+  keepStop(run: ProcessIdentity, news: StopState): boolean {
     const id = this.#rowOf(run);
-    if (id === undefined) return;
+    if (id === undefined) return false;
     const next = merged(this.stop(id), news);
-    if (!next) return;
+    if (!next) return true;
     const { asked, killDue, found } = next;
     this.db
       .query(
@@ -789,6 +794,7 @@ export class QueueStore extends QueueReader {
         killAwake: killDue?.awake ?? null,
         found: found.map(textOf).join("\n"),
       });
+    return true;
   }
 
   /** The row of a run with its stop, undefined when the queue has none: another process may have ended its place. */
