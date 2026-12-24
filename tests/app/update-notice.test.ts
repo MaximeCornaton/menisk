@@ -6,7 +6,6 @@ import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { type Release, ReleaseError } from "../../src/adapters/release.ts";
 import { latestVersion } from "../../src/app/latest-release.ts";
 import { claimUpdateCheck, newerVersion } from "../../src/app/update-notice.ts";
-import { blocking } from "../../src/app/while-busy.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
 import { inAct, simulatedProcess, testActs } from "../support.ts";
 
@@ -31,9 +30,7 @@ const noticeOf = (
   options: { ask: boolean; now?: number },
 ) =>
   testActs().run("status", async (act) => {
-    const claim = blocking(act, (attempt) =>
-      target.writeAct(attempt, () => claimUpdateCheck(target, options)),
-    );
+    const claim = claimUpdateCheck(target, act, options);
     return claim && (await newerVersion(target, act, claim, release, current));
   });
 

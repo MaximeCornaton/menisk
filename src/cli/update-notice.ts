@@ -9,11 +9,11 @@ import { versionNumber } from "./version.ts";
 export const NO_CHECK = "MENISK_NO_UPDATE_CHECK";
 
 /**
- * Inside an act: the claim of the update check, none when it is turned off. Only a person at a terminal makes it ask
- * the network; the others read what is remembered.
+ * The one exclusive act of `status`, with the claim of the update check, none when it is turned off. Only a person at
+ * a terminal makes it ask the network; the others read what is remembered.
  */
-export function claimNotice(store: QueueStore, ask: boolean): Claim | undefined {
-  return process.env[NO_CHECK] ? undefined : claimUpdateCheck(store, { ask });
+export function claimNotice(store: QueueStore, act: Act, ask: boolean): Claim | undefined {
+  return claimUpdateCheck(store, act, process.env[NO_CHECK] ? undefined : { ask });
 }
 
 /** The newer version Menisk knows of, undefined when none is or whatever goes wrong: it is a courtesy. */

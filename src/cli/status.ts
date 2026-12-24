@@ -15,7 +15,6 @@ import {
   settledView,
 } from "../app/queue-status.ts";
 import { groupBySession } from "../app/session-view.ts";
-import { blocking } from "../app/while-busy.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import type { Share } from "../domain/machine.ts";
@@ -96,9 +95,7 @@ async function readQueue(
     return await acts.run("status", async (act) => {
       // The one exclusive act `status` keeps: it brings the queue to the current schema and claims the update check.
       // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
-      const claim = blocking(act, (attempt) =>
-        store.writeAct(attempt, () => claimNotice(store, person)),
-      );
+      const claim = claimNotice(store, act, person);
       const latest = await newerThanThis(store, act, claim);
       return { latest, view: sweep ? await settledView(store, act) : undefined };
     });

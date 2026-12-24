@@ -5,6 +5,7 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - A command that waits takes the exclusive lock of the queue only when it has something to change: it first looks under a shared lock, so a queue where nothing moves is read and never written.
+- When the first act of a command on a new queue failed, its next one ended with `no such table: job`: the queue is now made by the next act.
 
 ## v0.9.0
 

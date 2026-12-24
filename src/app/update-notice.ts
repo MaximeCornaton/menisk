@@ -10,7 +10,7 @@ import { blocking } from "./while-busy.ts";
 /** Longer would make `menisk status` wait for the network. */
 export const NOTICE_TIMEOUT = 1500;
 
-/** What an act found of the update check: what is remembered, and whether this process is the one that asks. */
+/** What the act found of the update check: what is remembered, and whether this process is the one that asks. */
 export interface Claim {
   now: number;
   asks: boolean;
@@ -18,16 +18,24 @@ export interface Claim {
 }
 
 /**
- * Inside an act: claims the day's question. With `ask`, it is asked at most once a day, and a question that failed
+ * The one exclusive act of `status`: it brings a queue that is there to the current schema and, in the same
+ * transaction, claims the day's question. With `ask`, it is asked at most once a day, and a question that failed
  * counts as asked: it is repeated the next day, not at every `status`. The day is claimed in the transaction that
- * finds it due, so two `status` at that moment ask once. Without `ask` nothing is written. With no queue there is
- * no check at all: a check that cannot be remembered would ask at every `status`.
+ * finds it due, so two `status` at that moment ask once. Without `ask` nothing is written. No check is wanted when
+ * `check` is undefined, and with no queue there is none at all: a check that cannot be remembered would ask at every
+ * `status`. Whether there is a queue is asked before the act, which may not look for a file.
  */
 export function claimUpdateCheck(
   store: QueueStore,
-  { ask, now = clock.now().wall }: { ask: boolean; now?: number },
+  act: Act,
+  check: { ask: boolean; now?: number } | undefined,
 ): Claim | undefined {
-  if (!store.hasQueue()) return undefined;
+  const wanted = check && store.hasQueue() ? check : undefined;
+  return blocking(act, (attempt) => store.writeAct(attempt, () => wanted && claim(store, wanted)));
+}
+
+/** Inside the act. */
+function claim(store: QueueStore, { ask, now = clock.now().wall }: { ask: boolean; now?: number }) {
   const last = store.updateCheck();
   const asks = ask && isDue(last?.askedAt ?? null, now);
   if (asks) store.saveUpdateCheck(now, null);
