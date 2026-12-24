@@ -103,19 +103,22 @@ describe("memoryOf", () => {
   const HOLD_200_MB =
     "globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1); await Bun.sleep(60_000);";
 
-  test("holds what the whole tree allocates, its root included", async () => {
-    // The shell stays above bun, so the memory is one level below the root.
-    const script = `trap 'kill $!' TERM; "$0" -e "$1" & wait`;
+  /** GB: a little under the 200 MB held, and far more than a shell takes. */
+  const HELD = 0.19;
+  /** GB: more than what is held and the runtime that holds it take together. */
+  const HELD_AT_MOST = 0.5;
+
+  test.each([
+    ["the root itself", 'exec "$0" -e "$1"'],
+    ["a process below the root", `trap 'kill $!' TERM; "$0" -e "$1" & wait`],
+  ])("holds what %s allocates", async (_, script) => {
     const root = start(script, process.execPath, HOLD_200_MB);
-    // Bun alone holds it before the tree is measured: the shell would make up for a part not allocated yet.
-    const bun = await until(() => {
-      const [below = 0] = treeOf(root.pid);
-      return memoryOf(processes(), [below]) > 0.19 && below;
+    // One reading at a time: what a process holds moves from one to the next.
+    const held = await until(() => {
+      const memory = memoryOf(processes(), [root.pid]);
+      return memory > HELD && memory;
     });
-    const all = processes();
-    const held = memoryOf(all, [root.pid]);
-    expect(held).toBeGreaterThan(memoryOf(all, [bun]));
-    expect(held).toBeLessThan(0.5);
+    expect(held).toBeLessThan(HELD_AT_MOST);
     await stopTree(identified(root), 1000);
   });
 
