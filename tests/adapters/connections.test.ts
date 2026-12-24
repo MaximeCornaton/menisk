@@ -703,21 +703,32 @@ test("a statement left alive beside the door does not take the place of what an 
 });
 
 describe("the lock of an act", () => {
-  test("a write made by an act that asked to read is refused, in the first act of a new file too", () => {
+  test.each([
+    "insert into one (id) values (1)",
+    "update one set id = 2",
+    "delete from one",
+    "create table two (id integer)",
+    "drop table one",
+  ])("an act that asked to read is refused `%s`, and the next write act runs it", (statement) => {
+    made();
     const connection = writing();
-    const write = () =>
-      connection.read(attemptOf(), () => connection.writing.run("insert into one (id) values (1)"));
+    // Twice: the first act of this connection holds the exclusive lock to make the schema, the second does not.
+    const write = () => reading(connection, (db) => db.run(statement));
     expect(write).toThrow(NotWriting);
     expect(write).toThrow(NotWriting);
-    expect(act(connection, (db) => db.query("select count(*) as n from one").get())).toEqual({
-      n: 0,
-    });
+    expect(() => act(connection, (db) => db.run(statement))).not.toThrow();
   });
 
-  test("the door of a write is open in a write act, and shut outside any act", () => {
+  test("a database that refuses a write is not a write made by a read: the two are told apart", () => {
     const connection = writing();
-    connection.write(attemptOf(), () => connection.writing.run("insert into one (id) values (1)"));
-    expect(() => connection.writing).toThrow(NoAct);
+    const refusing = (code: string) => () => {
+      throw sqliteError(code);
+    };
+    // Plain READONLY inside a read act is what SQLite says of a write this program must not have made.
+    expect(() => reading(connection, refusing("SQLITE_READONLY"))).toThrow(NotWriting);
+    // In a write act the same code is of the file, and so is any other READONLY wherever it is met.
+    expect(() => act(connection, refusing("SQLITE_READONLY"))).toThrow(Unsupported);
+    expect(() => reading(connection, refusing("SQLITE_READONLY_DIRECTORY"))).toThrow(Unsupported);
   });
 
   test("a connection that reads refuses a write act", () => {
@@ -731,8 +742,16 @@ describe("the lock of an act", () => {
       connection.handle.query("select count(*) as n from one").get(),
     );
 
-  test("the first act of a writer is exclusive, whatever it asked for: it makes the schema", () => {
-    expect(count(writing())).toEqual({ n: 0 });
+  test("the first act of a writer is exclusive, whatever it asked for: it makes the schema", async () => {
+    made();
+    const reader = await holdRead(file);
+    const connection = writing();
+    try {
+      expect(() => connection.read(shortAttempt(), () => undefined)).toThrow(LockBusy);
+    } finally {
+      await reader.release();
+    }
+    expect(count(connection)).toEqual({ n: 1 });
   });
 
   test("a first act that fails leaves the schema to be made by the next", () => {

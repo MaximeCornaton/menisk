@@ -116,7 +116,6 @@ function judge({ look, taken: { asker }, alive, machine }: Looked<Taken>): Verdi
 
 /** Writes what was decided, and nothing else. */
 function apply(store: QueueStore, changes: Changes, now: Reading): void {
-  if (changesNothing(changes)) return;
   freePlaces(store, changes.ended);
   for (const one of changes.refusals.ended) store.endRefusal(one);
   for (const one of changes.refusals.kept) store.keepRefusal(one);

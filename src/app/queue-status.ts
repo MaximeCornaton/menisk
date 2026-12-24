@@ -25,7 +25,7 @@ import {
 } from "../domain/queue.ts";
 import { MINUTE } from "../domain/rule.ts";
 import { freePlaces, placesSeen } from "./end-places.ts";
-import { lookThenAct } from "./look-then-act.ts";
+import { type Judged, lookThenAct } from "./look-then-act.ts";
 import { jobsOf, lookAtQueue } from "./queue-look.ts";
 import type { QueueJobs } from "./queue-state.ts";
 import { blocking } from "./while-busy.ts";
@@ -108,20 +108,25 @@ export const STEPS = { within: 60 * MINUTE, most: 30 };
 export async function settledView(store: QueueStore, act: Act): Promise<QueueView> {
   const hardware = readHardware();
   const read = () => readMachine(hardware);
-  const state = await lookThenAct(act, store, read, {
+  const { state, machine } = await lookThenAct(act, store, read, {
     take: () => undefined,
     judge: ({ look, alive }) => placesEnded(jobsOf(look.state), alive, look.now),
     changes: (ended) => ended.size > 0,
     act(judged) {
-      const { look, verdict: ended } = judged();
-      freePlaces(store, ended);
-      const waiting = stillPlaced(look.state.waiting, ended);
-      const running = stillPlaced(look.state.running, ended);
-      return { ...look.state, waiting, running, now: look.now };
+      const found = judged();
+      freePlaces(store, found.verdict);
+      return withoutEnded(found);
     },
-    leave: ({ look }) => ({ ...look.state, now: look.now }),
+    leave: withoutEnded,
   });
-  return viewOf(state, read(), hardware, measuredBy());
+  return viewOf(state, machine, hardware, measuredBy());
+}
+
+/** What a judged look shows of the queue: the jobs whose place has not ended, and the machine that judged. */
+function withoutEnded({ look, verdict: ended, machine }: Judged<undefined, Set<number>>) {
+  const waiting = stillPlaced(look.state.waiting, ended);
+  const running = stillPlaced(look.state.running, ended);
+  return { state: { ...look.state, waiting, running, now: look.now }, machine };
 }
 
 /**

@@ -1,9 +1,10 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
+import * as machine from "../../src/adapters/machine.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
 import { openReading, type QueueReading, QueueStore } from "../../src/adapters/queue-store.ts";
 import { memoryShares, seenView, settledView } from "../../src/app/queue-status.ts";
@@ -12,6 +13,7 @@ import {
   awakeOf,
   inAct,
   leftJob,
+  MACHINE,
   OVER_ITS_LIMIT_AGO,
   PLACE_FREED_AGO,
   readingAgo,
@@ -254,4 +256,15 @@ test("a status says who holds a lane, and begins no patience", async () => {
   const view = await testActs().run("status", (act) => settledView(store, act));
   expect([...view.heads.values()]).toMatchObject([{ kind: "refused" }]);
   expect(inAct(store, () => store.refusals())).toEqual([]);
+});
+
+test("the pressure a status shows is the one it judged with", async () => {
+  // The first reading gives the capacity of the look, the second judges: none is made for the screen.
+  const reading = spyOn(machine, "readMachine")
+    .mockReturnValueOnce(MACHINE)
+    .mockReturnValueOnce({ ...MACHINE, pressure: "warning" })
+    .mockReturnValue({ ...MACHINE, pressure: "critical" });
+  const view = await testActs().run("status", (act) => settledView(store, act));
+  reading.mockRestore();
+  expect(view.status.pressure).toBe("warning");
 });

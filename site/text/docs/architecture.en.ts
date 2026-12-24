@@ -184,7 +184,7 @@ export const architecture: Doc = {
               items: [
                 {
                   term: "Who owns a place",
-                  text: "A place belongs to the wrapper and to the command it started: each row carries the pid and the start time of both, and a row whose two processes have ended is not counted by the decision. The next act that changes the queue deletes it.",
+                  text: "A place belongs to the wrapper and to the command it started: each row carries the pid and the start time of both, and a row whose two processes have ended is not counted by the decision, and the first poll or `menisk status` that sees it deletes it.",
                 },
                 {
                   term: "After the wrapper",

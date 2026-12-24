@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { clock } from "../../src/adapters/clock.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
 import { poll } from "../../src/app/poll.ts";
 import { settledView } from "../../src/app/queue-status.ts";
@@ -86,10 +87,11 @@ interface Holder {
 }
 
 /**
- * One whose container holds a command that ignores TERM, asked long enough ago to be forced now. The leader of a
+ * One whose container holds a command that ignores TERM, asked `termAgo` before now: long enough ago to be forced
+ * now, unless told otherwise. The leader of a
  * session is not a member of it: the member is one child that stays, never one started again and again.
  */
-async function abandoned(): Promise<Holder> {
+async function abandoned(termAgo = TERM_AGO): Promise<Holder> {
   const command = await commandOf("trap '' TERM; sleep 300 & echo ready; wait");
   const id = left((id) => {
     store.holdContainer(id, {
@@ -98,7 +100,7 @@ async function abandoned(): Promise<Holder> {
       command: GONE_RUN,
       startedAt: 1,
     });
-    store.claimStop(id, readingAgo(TERM_AGO), PATIENCE.grace);
+    store.claimStop(id, readingAgo(termAgo), PATIENCE.grace);
   });
   return { id, startedAgo: PAST_LAST_WAIT };
 }
@@ -135,7 +137,7 @@ const shown = async () =>
 const ids = () => inAct(store, () => storedJobs(store)).map(({ id }) => id);
 
 test.each([
-  ["a container that is killed", abandoned],
+  ["a container that is killed", () => abandoned()],
   ["a command left behind that is stopped", leftBehind],
 ])("the place of %s is given by the same poll", async (_, leave) => {
   const holder = await leave();
@@ -147,7 +149,7 @@ test.each([
 });
 
 test.each([
-  ["a container that is killed", abandoned],
+  ["a container that is killed", () => abandoned()],
   ["a command left behind that is stopped", leftBehind],
 ])("status does not list %s", async (_, leave) => {
   expire(await leave());
@@ -176,4 +178,26 @@ test("status frees the places its act finds ended, and shows none of them", asyn
   expect(later).toBeDefined();
   expect(ids()).not.toContain(seen);
   expect(ids()).toEqual([]);
+});
+
+test("a step another sweeper claimed between the look and the claim still makes the poll act", async () => {
+  const holder = await abandoned();
+  const id = waiting();
+  expect(await pollOf(id)).toMatchObject({ outcome: "queued" });
+  expire(holder);
+  const other = new CountingStore(path, simulatedProcess());
+  others.push(other);
+  // The first write act of this poll is its claim of the KILL.
+  store.beforeWrite = () => {
+    store.beforeWrite = undefined;
+    inAct(other, () => other.claimStop(holder.id, clock.now(), PATIENCE.grace));
+  };
+  expect(await pollOf(id)).toMatchObject({ outcome: "started" });
+});
+
+test("a step that is not yet due makes nobody act", async () => {
+  expire(await abandoned(0));
+  store.writes = 0;
+  expect(await shown()).toHaveLength(1);
+  expect(store.writes).toBe(0);
 });

@@ -33,7 +33,7 @@ export interface Question<T, V, R> {
 
 /**
  * Looks at the queue under a shared lock, sweeps, and judges. It asks for the exclusive lock only when there is
- * something to change: the judgement writes, or the sweep acted, which leaves the look out of date. The act looks
+ * something to change: the judgement writes, or the sweep left the look out of date. The act looks
  * again and judges again: the first look is never a decision, only a reason to ask.
  */
 export async function lookThenAct<T, V, R>(
@@ -57,7 +57,7 @@ export async function lookThenAct<T, V, R>(
     const looked = { ...one, alive: aliveOf(found, held), machine };
     return { ...looked, verdict: question.judge(looked) };
   };
-  if (!swept.acted) {
+  if (!swept.outdated) {
     const seen = judge(first, swept.jobs, swept.held);
     if (!question.changes(seen.verdict)) return question.leave(seen);
   }
