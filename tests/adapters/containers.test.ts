@@ -4,7 +4,6 @@ import { mkdtempSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
-import { Channel } from "../../src/adapters/posix/channel.ts";
 import { startInSession } from "../../src/adapters/posix/start.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { FORCE_LANDS_WITHIN, LOOK_EVERY } from "../../src/adapters/stop.ts";
@@ -302,22 +301,34 @@ describe("a guard whose stop fails", () => {
     await guard(reads, PROTOCOL, process.argv.slice(1));
     process.exit(0);
   `;
+  /** Its wrapper, a process to kill: the guard sees it gone when its end of the channel closes with it. */
+  const WRAPPER = `
+    import { Channel } from ${source("adapters/posix/channel.ts")};
+    const [program, ...command] = process.argv.slice(1);
+    const guard = Bun.spawn([process.execPath, "-e", program, ...command], {
+      detached: true,
+      // The channel, then what a wrapper hands the job as its output and errors.
+      stdio: ["ignore", "inherit", "inherit", "pipe", 2, 2],
+    });
+    const channel = new Channel(guard.stdio[3]);
+    await channel.next();
+    channel.tell("go\\n");
+    console.log(guard.pid);
+    await Bun.sleep(60_000);
+  `;
 
   test("still forces its whole group once its wrapper has gone", async () => {
     const out = file("failing-stop");
     const script = `trap '' TERM; echo $$ >> ${out}; while :; do sleep 0.05; done`;
-    const leader = Bun.spawn([process.execPath, "-e", GUARD, "/bin/sh", "-c", script], {
-      detached: true,
-      stdio: ["ignore", "inherit", "inherit", "pipe"],
+    const wrapper = Bun.spawn([process.execPath, "-e", WRAPPER, GUARD, "/bin/sh", "-c", script], {
+      stdout: "pipe",
+      stderr: "inherit",
     });
-    bystanders.push(-leader.pid);
-    const [, , , socket] = leader.stdio;
-    if (typeof socket !== "number") throw new Error("the guard has no channel");
-    const channel = new Channel(socket);
-    expect(await channel.next()).toBe("ready");
-    channel.tell("go\n");
+    bystanders.push(wrapper.pid);
+    const told = await wrapper.stdout.getReader().read();
+    bystanders.push(-Number(new TextDecoder().decode(told.value)));
     const [pid = 0] = await until(pidsIn(out));
-    channel.close();
+    wrapper.kill("SIGKILL");
     await until(() => alive([pid]).length === 0);
   });
 });

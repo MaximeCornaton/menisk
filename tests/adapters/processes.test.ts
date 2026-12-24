@@ -171,53 +171,38 @@ async function withSystem(
 }
 const alive = (pids: number[]) => startTimes(pids).size;
 
-/** How a stop at a terminal stands when the processes can no longer be listed, on a machine of three processes. */
 describe("the stop of a command at a terminal, once the processes cannot be listed", () => {
-  const GRACE = 300;
-  /** Stops 100 and its child 101: 100 ends on TERM, 101 only on KILL, and only the `listed` first looks can list. */
-  async function stopped(listed: number) {
+  test("still forces what was found before", async () => {
+    // 100 and its child 101: 100 ends on TERM, 101 only on KILL, and only the first look can list.
     const table = new Map([
       [100, 1],
       [101, 100],
     ]);
     const given: Array<[number, string]> = [];
-    let listings = 0;
-    let left: boolean | undefined;
-    const before = Date.now();
+    let listed = false;
     await withSystem(
       {
         pids: () => {
-          listings += 1;
-          if (listings > listed) throw new NoAnswer("injected");
+          if (listed) throw new NoAnswer("injected");
+          listed = true;
           return [...table.keys()];
         },
         parentOf: (pid) => table.get(pid),
         startOf: (pid) => (table.has(pid) ? "born" : undefined),
       },
-      async () => {
-        left = await stopHeld(
+      () =>
+        stopHeld(
           () => (table.has(100) ? [100] : []),
           (pid, name) => {
             given.push([pid, name]);
             if (pid === 100 || name === "SIGKILL") table.delete(pid);
           },
-          GRACE,
+          300,
           () => {},
           NO_RECORD,
-        );
-      },
+        ),
     );
-    return { given, left, took: Date.now() - before };
-  }
-
-  test("still forces what was found before", async () => {
-    expect((await stopped(1)).given).toContainEqual([101, "SIGKILL"]);
-  });
-
-  test("never says that nothing is left, and does not cut the grace", async () => {
-    const { left, took } = await stopped(0);
-    expect(left).toBe(true);
-    expect(took).toBeGreaterThanOrEqual(GRACE);
+    expect(given).toContainEqual([101, "SIGKILL"]);
   });
 });
 

@@ -9,6 +9,8 @@ export interface Patience {
   lastWait: number;
 }
 export const PATIENCE: Patience = { grace: 10_000, lastWait: 30_000 };
+/** As long as a stop may take from its ask, when nothing says that it ended: its grace, then the last wait. */
+const STOP_BOUND = PATIENCE.grace + PATIENCE.lastWait;
 
 /**
  * The signal to give the command before the stop, if any. A TERM is not given: the TERM of the stop is it, so
@@ -62,11 +64,11 @@ export function stepDue(
 
 /**
  * A stop goes on until its force has had its last wait: a place is not given back while what it held still ends. What
- * cannot be read is never forced by a sweep, so its stop is then bounded from the ask: the grace, then that wait.
+ * cannot be read is never forced by a sweep, so its stop is then bounded from the ask (`STOP_BOUND`).
  */
 function isEnding({ asked, forced }: StopSteps, now: Stamp, unread: boolean): boolean {
   if (forced !== null) return lasted(forced, now) < PATIENCE.lastWait;
-  return !unread || lasted(asked, now) < PATIENCE.grace + PATIENCE.lastWait;
+  return !unread || lasted(asked, now) < STOP_BOUND;
 }
 
 export interface TimedJob {
@@ -85,16 +87,15 @@ function hasGuard(alive: Alive): boolean {
 
 /**
  * Who watches it: its `menisk run` while it lives, or in a container its guard while it lives and is not overdue. A
- * guard is overdue a grace and a last wait after the limit, or after a stop was asked, whichever comes first: one that
+ * guard is overdue a grace and a last wait (`STOP_BOUND`) after the limit, or after a stop was asked, whichever comes first: one that
  * has not ended then (a stopped process) watches nothing, and no later ask, a sweep's own included, makes it watch
  * again.
  */
 export function isWatched(job: TimedJob, alive: Alive, now: Stamp): boolean {
   if (alive.wrapper) return true;
   if (!hasGuard(alive)) return false;
-  const late = PATIENCE.grace + PATIENCE.lastWait;
-  const askedLongAgo = alive.stop !== undefined && lasted(alive.stop.asked, now) >= late;
-  return !askedLongAgo && !isOver(job, now, late);
+  const askedLongAgo = alive.stop !== undefined && lasted(alive.stop.asked, now) >= STOP_BOUND;
+  return !askedLongAgo && !isOver(job, now, STOP_BOUND);
 }
 
 /**

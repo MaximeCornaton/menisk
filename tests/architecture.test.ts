@@ -535,7 +535,7 @@ describe("architecture", () => {
     expect(sourceOf("adapters/processes.ts").match(/\bclimb\(/g)).toHaveLength(1);
     // A sweep and the stop of a command at a terminal look at it and signal it the same way.
     expect(sourceOf("adapters/processes.ts")).toMatch(/\bclimb\(commandSteps\(/);
-    expect(sourceOf("adapters/processes.ts")).toMatch(/\bstep\(\s*commandSteps\(/);
+    expect(sourceOf("adapters/processes.ts")).toMatch(/\bstepOnce\(\s*commandSteps\(/);
   });
 
   // What both systems do alike is written once, in adapters/posix/, and only the two systems load it.

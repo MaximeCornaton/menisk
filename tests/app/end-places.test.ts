@@ -448,9 +448,10 @@ describe("a job with a container", () => {
       return held;
     };
 
-  test("is signalled for what starts while the sweep waits for the queue", async () => {
+  test("is held and forced for what starts while the sweep waits for the queue", async () => {
     const path = onFile();
-    const one = await starter(apart(), "");
+    // The child ignores TERM from its fork on; its parent does not, and leaves it to nothing but the row.
+    const one = await starter(`trap '' TERM; ${apart()} trap - TERM;`, "");
     one.start();
     withContainer(120_000, KILLED, one.identity.pid);
     watch(store, {
@@ -460,6 +461,9 @@ describe("a job with a container", () => {
       }),
     });
     const late = one.newest();
+    await one.child.exited;
+    machine.run(PATIENCE.grace);
+    watch(store);
     await until(() => !aliveNow(late));
   });
 

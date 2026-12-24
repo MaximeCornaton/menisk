@@ -252,8 +252,10 @@ export function stepJob(
   order: StepOrder,
 ): () => void {
   if (container) return system.containers.step(container, roster, order);
-  const steps = commandSteps(() => rootsOf(command), signalTo, { roster, record: order.record });
-  return stepOnce(steps, order);
+  return stepOnce(
+    commandSteps(() => rootsOf(command), signalTo, { roster, record: order.record }),
+    order,
+  );
 }
 
 /** What runs first in `menisk run`, before any process is started: see `Containers.enter`. */
