@@ -32,7 +32,7 @@ Four things, and nothing else:
 
 - **One program:** `~/.local/bin/menisk`, a single file.
 - **One line per coding agent:** a hook that runs before each shell command. It is added to the settings the agent already has, after a copy of the file when there is one.
-- **One data folder:** `~/.menisk/` holds the queue, the history, an index of your token usage, your rules, `digest.key`, the key that hides secrets (see below), and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used.
+- **One data folder:** `~/.menisk/` holds the queue, the history, an index of your token usage, your rules, `digest.key`, the key that hides secrets (see below), and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used, and is yours alone: Menisk takes back the access of other users when the folder has any, one you made by hand included. A `~/.menisk` that is a link leads to a folder you chose, whose mode Menisk leaves as it is.
 - **Nothing in your repositories.**
 
 There is no daemon. The only network calls are the download of the install and the two of [Updating](#updating-and-removing). Git is used only when it is there.

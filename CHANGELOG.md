@@ -14,6 +14,9 @@ Each version has its section; the release of a tag takes its notes from here.
 - A command run by `menisk run` now has `MENISK_RUN` in its environment, which names that `menisk run`, so that a job started inside it starts at once even when the queue cannot be read. Leave it as it is.
 - A command that waits writes to the queue almost only when something changes, so many waiting commands no longer keep it busy when nothing moves.
 - When the first act of a command on a new queue failed, its next one ended with `no such table: job`: the queue is now made by the next act.
+- A `~/.menisk` made by hand is now closed to other users by the first command that writes there: they could read the command lines and the session titles it holds. A link is left as you set it.
+- Menisk no longer stops processes that are not its own after the machine restarted, when a session number of a job from before had been given again.
+- With git 2.38 or newer, a `cached` check run in a folder that only looks like a bare git repository no longer runs the programs that folder's `config` names.
 - The line of a lane in `menisk status` now says what its running jobs have reserved, out of its limit, then what they use, and how many run out of how many may: a job that waits for memory no longer stands under a line that shows almost none used.
 - The README and the site show the current version: `bun run release <version>` writes it in every file that shows it, and a test fails when another page holds one.
 - A pass that is kept (`cached` in your rules) now counts only in the worktree that ran the check. Two worktrees at the same commit can have other packages installed, and the pass of one could be a false one in the other. A check asked in a second worktree no longer waits for the one that runs in the first: both run. The line that answers with a pass now says what was not compared. Passes kept by an earlier version are run once more.
