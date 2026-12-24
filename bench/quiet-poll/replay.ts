@@ -84,7 +84,7 @@ if (role === "main") {
   const starts = flat("starts").slice(SLOTS);
   const gaps = starts.map((t, i) => t - ends[i]!).filter((x) => !Number.isNaN(x)).sort((a, b) => a - b);
   console.log(
-    `${side}: exclusive/s ${(flat("write").length / SECONDS).toFixed(1)} held ${(sum(flat("write")) / SECONDS / 10).toFixed(1)}% | shared/s ${(flat("read").length / SECONDS).toFixed(1)} held ${(sum(flat("read")) / SECONDS / 10).toFixed(1)}% | polls gave up ${sum(flat("gave"))} of ${flat("polls").length} | give back p99 ${at(flat("back"), 0.99)} gave up ${sum(flat("lost"))} | cpu ${(sum(flat("cpu")) / SECONDS).toFixed(0)} ms/s\n  poll wait ${say(flat("polls"))}\n  give back ${say(flat("back"))}\n  free to start ${say(gaps)} | most running ${Math.max(...flat("over"))}`,
+    `${side}: exclusive/s ${(flat("write").length / SECONDS).toFixed(1)} held ${(sum(flat("write")) / SECONDS / 10).toFixed(1)}% | shared/s ${(flat("read").length / SECONDS).toFixed(1)} held ${(sum(flat("read")) / SECONDS / 10).toFixed(1)}% | polls gave up ${sum(flat("gave"))} of ${flat("polls").length} | give back p99 ${at(flat("back"), 0.99)} gave up ${sum(flat("lost"))} | cpu ${(sum(flat("cpu")) / SECONDS).toFixed(0)} ms/s\n  poll wait ${say(flat("polls"))}\n  give back ${say(flat("back"))}\n  free to start ${say(gaps)} | started ${flat("starts").length} | most running ${Math.max(...flat("over"))}`,
   );
   process.exit(0);
 }
@@ -105,8 +105,8 @@ const counted = {
       }
     }),
 };
-/** An act that gives back a place: what it waited, or that it gave up. */
-async function giveBack(work: () => void): Promise<void> {
+/** An act that gives back a place: what it waited, or that it gave up. True when it was done. */
+async function giveBack(work: () => void): Promise<boolean> {
   let waited = 0;
   try {
     await acts.run("end", async (act: any) => {
@@ -114,10 +114,11 @@ async function giveBack(work: () => void): Promise<void> {
       waited = act.waited();
     });
     out.back.push(waited);
-    out.ends.push(now());
+    return true;
   } catch (error) {
     if (!String((error as Error).message).includes("busy")) throw error;
     out.lost[0]!++;
+    return false;
   }
 }
 
@@ -161,11 +162,13 @@ if (role === "ender") {
 async function giveBackLater(id: number, name: string): Promise<void> {
   await sleep(3000 + Math.random() * 4000);
   if (now() >= end) return;
-  await giveBack(() => {
+  const given = await giveBack(() => {
     out.over.push(store.running().length);
     store.remove(id);
     store.savePass(name, clock.now().wall);
   });
+  // Only a place that a job held lets another start: the enders give back none.
+  if (given) out.ends.push(now());
 }
 const used = process.cpuUsage(cpu);
 out.cpu = [(used.user + used.system) / 1000];
