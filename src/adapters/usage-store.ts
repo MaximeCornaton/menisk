@@ -56,7 +56,7 @@ export class UsageStore {
 
   /** One act: exclusive, the one process at a time. A held or deleted index is said in the words of the index. */
   act<T>(attempt: Attempt, work: () => T): T {
-    return this.#connection.said(() => this.#connection.act(attempt, work));
+    return this.#connection.said(() => this.#connection.write(attempt, work));
   }
 
   /** Where the next read of this transcript starts. */

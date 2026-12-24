@@ -6,11 +6,13 @@ import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { startInSession } from "../../src/adapters/posix/start.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
-import { LOOK_EVERY } from "../../src/adapters/stop.ts";
+import { FORCE_LANDS_WITHIN, LOOK_EVERY } from "../../src/adapters/stop.ts";
 import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
 import { present } from "../../src/domain/present.ts";
+import { NO_RECORD } from "../../src/domain/stop-record.ts";
 import { MAIN } from "../cli/machine.ts";
+import { lateStarter } from "../late-starter.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -31,7 +33,7 @@ afterAll(() => rmSync(folder, { recursive: true }));
 const started: Contained[] = [];
 const bystanders: number[] = [];
 afterEach(async () => {
-  for (const one of started.splice(0)) await one.stop(200, () => {});
+  for (const one of started.splice(0)) await one.stop(200, () => {}, NO_RECORD);
   for (const pid of bystanders.splice(0)) {
     try {
       process.kill(pid, "SIGKILL");
@@ -72,7 +74,7 @@ describe("a container", () => {
     const pids = await until(pidsIn(out, 2));
     const bystander = Bun.spawn(["sleep", "60"]);
     bystanders.push(bystander.pid);
-    await one.stop(1000, () => {});
+    await one.stop(1000, () => {}, NO_RECORD);
     expect(alive(pids)).toEqual([]);
     expect(members(one)).toEqual([]);
     expect(alive([bystander.pid])).toEqual([bystander.pid]);
@@ -85,7 +87,7 @@ describe("a container", () => {
     );
     const [pid = 0] = await until(pidsIn(out));
     expect(members(one)).toContain(pid);
-    await one.stop(1000, () => {});
+    await one.stop(1000, () => {}, NO_RECORD);
     expect(alive([pid])).toEqual([]);
   });
 
@@ -98,7 +100,7 @@ describe("a container", () => {
     expect(members(one)).toContain(pid);
     // The child holds 300 MB and is counted: a browser started by a test runner is what the job needs.
     expect(containers.memory(one.container, one.command)).toBeGreaterThan(0.25);
-    await one.stop(1000, () => {});
+    await one.stop(1000, () => {}, NO_RECORD);
     expect(alive([pid])).toEqual([]);
   });
 
@@ -112,7 +114,7 @@ describe("a container", () => {
     // Its parent has ended: nothing links it to the job any more.
     expect(members(one)).not.toContain(pid);
     expect(containers.memory(one.container, one.command)).toBeLessThan(0.25);
-    await one.stop(500, () => {});
+    await one.stop(500, () => {}, NO_RECORD);
     expect(alive([pid])).toEqual([pid]);
   });
 
@@ -124,8 +126,20 @@ describe("a container", () => {
     const [pid = 0] = await until(pidsIn(out));
     bystanders.push(pid);
     expect(members(one)).toContain(pid);
-    await one.stop(500, () => {});
+    await one.stop(500, () => {}, NO_RECORD);
     await until(() => alive([pid]).length === 0);
+  });
+
+  test("forces what a member starts in a session of its own during the stop, its own parent long ended", async () => {
+    const out = file("late");
+    const one = await run(`${lateStarter(out)} & wait`);
+    const [starter = 0] = await until(pidsIn(out));
+    expect(members(one)).toContain(starter);
+    await one.stop(1_500, () => {}, NO_RECORD);
+    const [, late = 0] = await until(pidsIn(out, 2));
+    bystanders.push(starter, late);
+    // The stop is over once what it forced is gone: nothing is waited for here.
+    expect(alive([starter, late])).toEqual([]);
   });
 
   test("tells the wrapper, and writes nothing itself, when the command cannot be started", async () => {
@@ -171,7 +185,7 @@ describe("a container", () => {
     // Nothing reported it: this is not an end. The command is still there to be stopped by the one who watches.
     expect(await one.exited).toBeUndefined();
     expect(alive([command])).toEqual([command]);
-    await one.stop(1000, () => {});
+    await one.stop(1000, () => {}, NO_RECORD);
     expect(alive([command])).toEqual([]);
   });
 });
@@ -267,18 +281,64 @@ describe("a container stopped after a forwarded signal", () => {
       await until(() => writtenLines(out).includes("ready"));
       one.forward(signal);
       const before = Date.now();
-      await one.stop(5_000, () => {});
+      await one.stop(5_000, () => {}, NO_RECORD);
       expect(Date.now() - before).toBeLessThan(1_000);
       expect(writtenLines(out)).toContain("term");
     },
   );
 });
 
+describe("a guard whose stop fails", () => {
+  const source = (path: string) =>
+    JSON.stringify(new URL(`../../src/${path}`, import.meta.url).pathname);
+  /** The guard of a system whose list fails in a way that no stop expects. */
+  const GUARD = `
+    import { guard } from ${source("adapters/posix/guard.ts")};
+    import { system } from ${source("adapters/system.ts")};
+    import { PROTOCOL } from ${source("domain/container.ts")};
+    const pids = () => { throw new Error("injected"); };
+    const reads = { pids, startOf: system.startOf, placeOf: () => undefined };
+    await guard(reads, PROTOCOL, process.argv.slice(1));
+    process.exit(0);
+  `;
+  /** Its wrapper, a process to kill: the guard sees it gone when its end of the channel closes with it. */
+  const WRAPPER = `
+    import { Channel } from ${source("adapters/posix/channel.ts")};
+    const [program, ...command] = process.argv.slice(1);
+    const guard = Bun.spawn([process.execPath, "-e", program, ...command], {
+      detached: true,
+      // The channel, then what a wrapper hands the job as its output and errors.
+      stdio: ["ignore", "inherit", "inherit", "pipe", 2, 2],
+    });
+    const channel = new Channel(guard.stdio[3]);
+    await channel.next();
+    channel.tell("go\\n");
+    console.log(guard.pid);
+    await Bun.sleep(60_000);
+  `;
+
+  test("still forces its whole group once its wrapper has gone", async () => {
+    const out = file("failing-stop");
+    const script = `trap '' TERM; echo $$ >> ${out}; while :; do sleep 0.05; done`;
+    const wrapper = Bun.spawn([process.execPath, "-e", WRAPPER, GUARD, "/bin/sh", "-c", script], {
+      stdout: "pipe",
+      stderr: "inherit",
+    });
+    bystanders.push(wrapper.pid);
+    const told = await wrapper.stdout.getReader().read();
+    bystanders.push(-Number(new TextDecoder().decode(told.value)));
+    const [pid = 0] = await until(pidsIn(out));
+    wrapper.kill("SIGKILL");
+    await until(() => alive([pid]).length === 0);
+  });
+});
+
 describe("a container whose processes cannot be listed", () => {
-  const GRACE = 1_000;
+  /** Longer than what a stop adds for its KILL, so that a second grace shows. */
+  const GRACE = 2 * FORCE_LANDS_WITHIN;
   const SLACK = 300;
-  /** The failure comes late in the first grace, after most of it has gone. */
-  const LATE_LOOK = 9;
+  /** The failure comes late in the first grace, at about three quarters of it: a second grace would show. */
+  const LATE_LOOK = Math.round(((3 / 4) * GRACE) / LOOK_EVERY);
   /** Reads that list the guard alone, and fail from the look number `failFrom` on. */
   async function unlistable(script: string, failFrom: number) {
     let leader = 0;
@@ -309,10 +369,20 @@ describe("a container whose processes cannot be listed", () => {
     const one = await unlistable(`echo $$ >> ${out}; sleep 60 & wait`, 1);
     const [pid = 0] = await until(pidsIn(out));
     const said: string[] = [];
-    await one.stop(300, (text) => said.push(text));
+    await one.stop(300, (text) => said.push(text), NO_RECORD);
     await until(() => alive([pid]).length === 0);
     expect(said).toHaveLength(1);
     expect(said[0]).toContain("cannot be listed");
+  });
+
+  test("ends the group of its command though its guard, the leader, has gone", async () => {
+    const out = file("unlistable-leaderless");
+    const one = await unlistable(`echo $$ >> ${out}; exec sleep 60`, 1);
+    const [pid = 0] = await until(pidsIn(out));
+    process.kill(one.container.id, "SIGKILL");
+    await until(() => alive([one.container.id]).length === 0);
+    await one.stop(300, () => {}, NO_RECORD);
+    await until(() => alive([pid]).length === 0);
   });
 
   test("goes on with the same stop: TERM once, and the grace is not given twice", async () => {
@@ -324,9 +394,10 @@ describe("a container whose processes cannot be listed", () => {
     );
     await until(() => writtenLines(out).includes("ready"));
     const before = Date.now();
-    await one.stop(GRACE, () => {});
-    // The failure comes in the first grace: the KILL is at its end, and a look may follow it.
-    expect(Date.now() - before).toBeLessThan(GRACE + LOOK_EVERY + SLACK);
+    await one.stop(GRACE, () => {}, NO_RECORD);
+    // The failure comes in the first grace, and the KILL at its end. In a container whose first process reaps
+    // nothing, the group then answers for ever: the stop waits for it as long as a KILL may take, never longer.
+    expect(Date.now() - before).toBeLessThan(GRACE + FORCE_LANDS_WITHIN + SLACK);
     expect(writtenLines(out)).toEqual(["ready", "term"]);
   });
 });

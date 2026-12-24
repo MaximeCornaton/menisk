@@ -4,10 +4,26 @@ import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
 import type { StartFailure } from "../domain/start-failure.ts";
+import {
+  type MadeStep,
+  NO_RECORD,
+  type StepOrder,
+  StopLog,
+  type StopRecord,
+  type StopState,
+} from "../domain/stop-record.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
 import { startProgram } from "./start-program.ts";
-import { cannotList, climb, type Send, signalTo } from "./stop.ts";
+import {
+  climb,
+  type Send,
+  SIGNAL_OF,
+  type Steps,
+  signalTo,
+  stepOnce,
+  unlistedOnce,
+} from "./stop.ts";
 import { system } from "./system.ts";
 
 export { canEnter } from "./start-program.ts";
@@ -53,6 +69,14 @@ function startOfThisProcess(): string {
   const born = system.startOf(process.pid);
   if (born === undefined) throw new NoAnswer("the system does not describe processes");
   return born;
+}
+
+/** Which of these processes live now, asked of the system at once: a pid may already be another process. */
+export function livingAmong(
+  asked: readonly (ProcessIdentity | null)[],
+): (one: ProcessIdentity | null) => boolean {
+  const born = startTimes(asked.flatMap((one) => (one ? [one.pid] : [])));
+  return (one) => one !== null && born.get(one.pid) === one.born;
 }
 
 /** Undefined when the process has ended. */
@@ -116,7 +140,7 @@ function notStarted({ ending, said }: StartFailure): Running {
     said: () => said,
     measure: () => 0,
     forward: () => {},
-    stop: async () => {},
+    stop: async () => undefined,
     detach: () => {},
   };
 }
@@ -127,8 +151,9 @@ const passedThrough = (status: Promise<number>) => status.then(PassedThrough.exi
 export type Command = Pick<Bun.Subprocess, "pid" | "exitCode" | "signalCode" | "exited" | "kill">;
 
 /**
- * A command started beside the queue, or by a wrapper that has a terminal, as it always was: its whole
- * process tree is what it needs, and what is stopped. The terminal gives it its signals itself.
+ * A command started without a container (its wrapper has a terminal, it is inside another job, or none can be had),
+ * as it always was: its whole process tree is what it needs, and what is stopped. The terminal gives it its signals
+ * itself.
  */
 export function runningTree(child: Command): Running {
   // Bun reaps the command itself, so its pid may be another process's once it ended: it is a root only while
@@ -139,20 +164,25 @@ export function runningTree(child: Command): Running {
     exited: passedThrough(child.exited),
     measure: () => memoryOf(processes(), roots()),
     forward: () => {},
-    stop: (grace, say) =>
+    stop: (grace, say, record) =>
       stopHeld(
         roots,
         (pid, name) => (pid === child.pid ? child.kill(name) : signalTo(pid, name)),
         grace,
         say,
+        record,
       ),
     detach: () => {},
   };
 }
 
-/** The pids in a container now, without its guard. Throws `NoAnswer` when the system does not tell. */
-export function membersOf(container: Container, wrapper: ProcessIdentity): number[] {
-  return system.containers.members(container, wrapper);
+/** The pids in a container now, without its guard (see `Containers.members`). */
+export function membersOf(
+  container: Container,
+  wrapper: ProcessIdentity,
+  roster?: Roster,
+): number[] {
+  return system.containers.members(container, wrapper, roster);
 }
 
 /** Starts a command in a container of its own, below the screen in priority. */
@@ -170,9 +200,78 @@ export function memoryOfMembers(container: Container, wrapper: ProcessIdentity):
   return system.containers.memory(container, wrapper);
 }
 
-/** One step of the end of a container that nobody watches: asks all of it to end, or forces it. */
-export function stopMembers(container: Container, wrapper: ProcessIdentity, force: boolean): void {
-  system.containers.stop(container, wrapper, force);
+/** One look of the stop of a command without a container: what these roots and its `roster` hold now. */
+function lookAtCommand(roster: Roster, roots: readonly number[]): number[] {
+  return roster.look(processes, roots, readableStart);
+}
+
+/** The roots of a command as its row holds it: none for a row with no command. */
+function rootsOf(command: ProcessIdentity | null): number[] {
+  return command ? rootOf(command) : [];
+}
+
+/**
+ * What a command without a container holds for its stop now: the command while it is the process it was, and what
+ * the `roster` of the stop holds. Throws `NoAnswer` when the processes cannot be listed.
+ */
+export function heldOfCommand(command: ProcessIdentity | null, roster: Roster): number[] {
+  return lookAtCommand(roster, rootsOf(command));
+}
+
+/** What a stop of a command without a container adds to the one stop. */
+interface CommandStop {
+  roster?: Roster;
+  record: StopRecord;
+  /** Told when the processes cannot be listed (see `unlistedOnce`). */
+  unlisted?: (error: NoAnswer) => void;
+}
+
+/**
+ * How a command without a container is looked at and signalled by the stop: each process it holds (see `Roster`),
+ * the children before their parent. It needs no list of the processes to end its roots, and so never fails for want
+ * of one.
+ */
+function commandSteps(
+  roots: () => number[],
+  send: Send,
+  { roster = new Roster(), record, unlisted }: CommandStop,
+): Steps<number> {
+  const log = new StopLog(record, roster);
+  const signal = (held: readonly number[], name: NodeJS.Signals) => {
+    // The order opposite to the one they were found in.
+    for (const pid of held.toReversed()) send(pid, name);
+  };
+  return {
+    look: () => {
+      try {
+        return { held: lookAtCommand(roster, roots()), listed: true };
+      } catch (error) {
+        if (!(error instanceof NoAnswer)) throw error;
+        unlisted?.(error);
+        return { held: roster.unlisted(roots(), readableStart), listed: false };
+      }
+    },
+    keep: (stop) => log.keep(stop),
+    ask: (held) => signal(held, SIGNAL_OF.term),
+    force: (held) => signal(held, SIGNAL_OF.kill),
+  };
+}
+
+/**
+ * One step of the end of a job that nobody watches (see `Containers.step`): the one way a sweep signals. A command
+ * with no container is looked at from the command itself.
+ */
+export function stepJob(
+  container: Container | null,
+  command: ProcessIdentity | null,
+  roster: Roster,
+  order: StepOrder,
+): MadeStep {
+  if (container) return system.containers.step(container, roster, order);
+  return stepOnce(
+    commandSteps(() => rootsOf(command), signalTo, { roster, record: NO_RECORD }),
+    order,
+  );
 }
 
 /** What runs first in `menisk run`, before any process is started: see `Containers.enter`. */
@@ -185,57 +284,14 @@ export function niced(command: readonly string[], nice: string | null): string[]
   return nice ? [nice, "-n", "10", ...command] : [...command];
 }
 
-/**
- * Asks a process and all those below it to stop, then forces what is left after `grace` ms. Does
- * nothing when the process has ended, even if its pid is now the one of another.
- */
-export async function stopTree(root: ProcessIdentity, grace: number): Promise<void> {
-  await stopHeld(
-    () => rootOf(root),
-    (pid, name) => signalTo(pid, name),
-    grace,
-    () => {},
-  );
-}
-
-/**
- * The stop of a command that has no container: what it holds, as read at each look (see `heldBy`, `Roster`),
- * ended by the one stop. It needs no list of the processes to end its roots, and so never fails for want of
- * one: it says so once, and ends what it can find without it.
- */
+/** The stop of a command that has no container, by the one stop. */
 export async function stopHeld(
   roots: () => number[],
   send: Send,
   grace: number,
   say: (text: string) => void,
-): Promise<void> {
-  const roster = new Roster();
-  let said = false;
-  const listed = (): Process[] => {
-    try {
-      return processes();
-    } catch (error) {
-      if (!(error instanceof NoAnswer)) throw error;
-      if (!said) say(cannotList(error, "its command"));
-      said = true;
-      return [];
-    }
-  };
-  await climb(
-    {
-      look: () => {
-        const rooted = roots();
-        const found = rooted.length === 0 ? [] : heldBy(listed(), rooted, readableStart);
-        return roster.look(found, readableStart);
-      },
-      // The children before their parent.
-      ask: (held) => {
-        for (const pid of held.toReversed()) send(pid, "SIGTERM");
-      },
-      force: (held) => {
-        for (const pid of held.toReversed()) send(pid, "SIGKILL");
-      },
-    },
-    grace,
-  );
+  record: StopRecord,
+): Promise<StopState | undefined> {
+  const unlisted = unlistedOnce(say, "its command and what was found before");
+  return climb(commandSteps(roots, send, { record, unlisted }), grace);
 }

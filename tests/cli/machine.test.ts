@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, membersOf, startTimes } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
+import { Roster } from "../../src/domain/processes.ts";
 import { until } from "../until.ts";
 import {
   forceSessions,
@@ -121,7 +122,7 @@ describe("the test machine", () => {
     test("lasts until what was forced is gone, not until the kill returns", async () => {
       const { sleep, identity } = lingering();
       const landed = Bun.sleep(KILL_LANDS_AFTER).then(() => sleep.kill("SIGKILL"));
-      expect(await leftAfter([identity], [])).toEqual([]);
+      expect(await leftAfter([{ root: identity, roster: new Roster() }])).toEqual([]);
       expect(startTimes([sleep.pid]).size).toBe(0);
       await landed;
     });
@@ -132,7 +133,8 @@ describe("the test machine", () => {
       parent.sleep.kill("SIGKILL");
       await parent.sleep.exited;
       const landed = Bun.sleep(KILL_LANDS_AFTER).then(() => child.sleep.kill("SIGKILL"));
-      expect(await leftAfter([parent.identity], [parent.identity, child.identity])).toEqual([]);
+      const roster = new Roster([child.identity]);
+      expect(await leftAfter([{ root: parent.identity, roster }])).toEqual([]);
       expect(startTimes([child.sleep.pid]).size).toBe(0);
       await landed;
     });

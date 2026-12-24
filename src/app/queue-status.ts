@@ -1,4 +1,3 @@
-import { clock } from "../adapters/clock.ts";
 import { readHardware, readMachine } from "../adapters/machine.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
 import { membersOf, memoryOf, memoryOfMembers, processes, rootOf } from "../adapters/processes.ts";
@@ -11,7 +10,7 @@ import type {
 } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import { lasted, type Reading, type Stamp } from "../domain/awake.ts";
-import type { Stranded } from "../domain/end-of-place.ts";
+import { placesEnded, type Stranded, stillPlaced } from "../domain/end-of-place.ts";
 import type { Capacity, Hardware } from "../domain/machine.ts";
 import type { Process } from "../domain/processes.ts";
 import {
@@ -25,8 +24,10 @@ import {
   serve,
 } from "../domain/queue.ts";
 import { MINUTE } from "../domain/rule.ts";
-import { freePlaces, placesSeen, settle } from "./end-places.ts";
-import { type QueueJobs, queueState } from "./queue-state.ts";
+import { freePlaces, placesSeen } from "./end-places.ts";
+import { type Judged, lookThenAct } from "./look-then-act.ts";
+import { jobsOf, lookAtQueue } from "./queue-look.ts";
+import type { QueueJobs } from "./queue-state.ts";
 import { blocking } from "./while-busy.ts";
 
 export interface JobStatus {
@@ -82,7 +83,7 @@ export interface QueueView {
 /** A running job as the screen shows it: one that lives, whether admission counts it or not. */
 export interface SeenRunning extends RunningJobStatus {
   lane: Lane;
-  /** False when its place is free (it outlived its limit and the last wait) but something of it lives: it is shown, not counted. */
+  /** False when its place is free (its stop is over) but something of it lives: it is shown, not counted. */
   counted: boolean;
   /** Why nobody watches it; the next sweep stops it, or asks again for what it could not read. */
   stranded: Stranded | null;
@@ -103,25 +104,29 @@ export interface SeenView extends QueueView {
 /** How far back a finished job is still a step of a session, and how many of each session are read. */
 export const STEPS = { within: 60 * MINUTE, most: 30 };
 
-/** What runs and what waits, in the order it will be served. */
-export async function queueStatus(store: QueueStore, act: Act): Promise<QueueStatus> {
-  return (await settledView(store, act)).status;
+/** After a sweep: the places that ended are freed and the jobs nobody watches taken one step further, as `menisk run` does. */
+export function settledView(store: QueueStore, act: Act): QueueView {
+  const hardware = readHardware();
+  const read = () => readMachine(hardware);
+  const { state, machine } = lookThenAct(act, store, read, {
+    take: () => undefined,
+    judge: ({ look, alive }) => placesEnded(jobsOf(look.state), alive, look.now),
+    changes: (ended) => ended.size > 0,
+    act(judged) {
+      const found = judged();
+      freePlaces(store, found.verdict);
+      return withoutEnded(found);
+    },
+    leave: withoutEnded,
+  });
+  return viewOf(state, machine, hardware, measuredBy());
 }
 
-/** After a sweep: the places that ended are freed and what a `menisk run` left behind is stopped, as `menisk run` does. */
-export async function settledView(store: QueueStore, act: Act): Promise<QueueView> {
-  const held = await settle(store, act);
-  const hardware = readHardware();
-  const machine = readMachine(hardware);
-  const state = blocking(act, (attempt) =>
-    store.writeAct(attempt, () => {
-      freePlaces(store, held);
-      // The clock is read with the queue: a job another process queues meanwhile is not after "now".
-      const now = clock.now();
-      return { ...queueState(store, machine.capacity, now), now };
-    }),
-  );
-  return viewOf(state, machine, hardware, measuredBy());
+/** What a judged look shows of the queue: the jobs whose place has not ended, and the machine that judged. */
+function withoutEnded({ look, verdict: ended, machine }: Judged<undefined, Set<number>>) {
+  const waiting = stillPlaced(look.state.waiting, ended);
+  const running = stillPlaced(look.state.running, ended);
+  return { state: { ...look.state, waiting, running, now: look.now }, machine };
 }
 
 /**
@@ -140,13 +145,13 @@ export function seenView(
   const machine = readMachine(hardware);
   const state = blocking(act, (attempt) =>
     reading.readAct(attempt, () => {
-      const now = clock.now();
-      const { ended, alive, stranded } = placesSeen(reading, members, now);
-      const all = queueState(reading, machine.capacity, now);
+      const { now, state: all, stops } = lookAtQueue(reading, machine.capacity);
+      const { ended, alive, stranded } = placesSeen(jobsOf(all), stops, members, now);
       return {
         now,
-        waiting: all.waiting.filter((job) => !ended.has(job.id)),
-        running: all.running.filter((job) => !ended.has(job.id)),
+        ...all,
+        waiting: stillPlaced(all.waiting, ended),
+        running: stillPlaced(all.running, ended),
         uncounted: all.running.filter((job) => ended.has(job.id) && alive.has(job.id)),
         stranded,
         finished: reading.finishedSteps(now.wall - STEPS.within, STEPS.most),

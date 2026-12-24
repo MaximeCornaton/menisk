@@ -1,16 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import {
-  chmodSync,
-  closeSync,
-  existsSync,
-  mkdirSync,
-  openSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-  writeSync,
-} from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MAIN, TestMachine } from "./machine.ts";
 
@@ -38,12 +28,6 @@ afterEach(async () => {
   await machine.stop();
 });
 
-/** The damage a file takes after a first job has made it: here, not before. */
-const damaged = (at: number, length = 32768) => {
-  const file = openSync(join(folder, "queue.db"), "r+");
-  writeSync(file, Buffer.alloc(length, 7), 0, length, at);
-  closeSync(file);
-};
 /** Damages every page of one table, its index included: what only the statements on that table meet. */
 function damagedTable(table: string) {
   const db = new Database(join(folder, "queue.db"), { readonly: true });
@@ -52,14 +36,14 @@ function damagedTable(table: string) {
     .query<{ rootpage: number }, [string]>("select rootpage from sqlite_master where tbl_name = ?")
     .all(table);
   db.close();
-  for (const { rootpage } of pages) damaged((rootpage - 1) * size, size);
+  for (const { rootpage } of pages) machine.damageQueue((rootpage - 1) * size, size);
 }
 const broken = {
   "a read-only folder (the sandbox of an agent)": () => chmodSync(folder, 0o500),
   "a read-only file": () => chmodSync(join(folder, "queue.db"), 0o444),
-  "a file that is not a database": () => damaged(0),
-  "a file damaged after its header": () => damaged(4096),
-  "a file with one page damaged": () => damaged(4096, 4096),
+  "a file that is not a database": () => machine.damageQueue(),
+  "a file damaged after its header": () => machine.damageQueue(4096),
+  "a file with one page damaged": () => machine.damageQueue(4096, 4096),
   "a file with one page damaged, of the refusals": () => damagedTable("refusal"),
 };
 

@@ -13,13 +13,15 @@ import {
   runningTree,
   startTimes,
   stopHeld,
-  stopTree,
 } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
 import { supervise } from "../../src/app/supervise.ts";
 import { memoryWatch, RUNAWAY_SHARE } from "../../src/domain/memory-watch.ts";
 import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
+import { NO_RECORD, type StopState } from "../../src/domain/stop-record.ts";
+import { lateStarter } from "../late-starter.ts";
+import { stopTree, unguarded } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -157,7 +159,7 @@ describe("stopTree", () => {
 /** Runs `read` with a system that says what a test wants of `pids`, `parentOf` or `startOf`, and puts it back. */
 async function withSystem(
   change: Partial<Pick<typeof system, "pids" | "parentOf" | "startOf">>,
-  read: () => Promise<void>,
+  read: () => Promise<unknown>,
 ) {
   const kept = { pids: system.pids, parentOf: system.parentOf, startOf: system.startOf };
   Object.assign(system, change);
@@ -168,6 +170,60 @@ async function withSystem(
   }
 }
 const alive = (pids: number[]) => startTimes(pids).size;
+
+describe("the stop of a command at a terminal, once the processes cannot be listed", () => {
+  test("still forces what was found before", async () => {
+    // 100 and its child 101: 100 ends on TERM, 101 only on KILL, and only the first look can list.
+    const table = new Map([
+      [100, 1],
+      [101, 100],
+    ]);
+    const given: Array<[number, string]> = [];
+    let listed = false;
+    await withSystem(
+      {
+        pids: () => {
+          if (listed) throw new NoAnswer("injected");
+          listed = true;
+          return [...table.keys()];
+        },
+        parentOf: (pid) => table.get(pid),
+        startOf: (pid) => (table.has(pid) ? "born" : undefined),
+      },
+      () =>
+        stopHeld(
+          () => (table.has(100) ? [100] : []),
+          (pid, name) => {
+            given.push([pid, name]);
+            if (pid === 100 || name === "SIGKILL") table.delete(pid);
+          },
+          300,
+          () => {},
+          NO_RECORD,
+        ),
+    );
+    expect(given).toContainEqual([101, "SIGKILL"]);
+  });
+});
+
+test("a stop of a command at a terminal writes down what it asks and finds", async () => {
+  const root = start("sleep 30 & wait");
+  const [kid = 0] = await until(() => {
+    const below = treeOf(root.pid);
+    return below.length === 1 && below;
+  });
+  const written: StopState[] = [];
+  await runningTree(root).stop(500, () => {}, { keep: (stop) => written.push(stop) > 0 });
+  expect(written[0]?.found.map(({ pid }) => pid).sort()).toEqual([root.pid, kid].sort());
+});
+test("a stop of a command at a terminal writes down its KILL step", async () => {
+  const root = start("trap '' TERM; sleep 30 & wait");
+  await until(() => treeOf(root.pid).length === 1);
+  const written: StopState[] = [];
+  await runningTree(root).stop(300, () => {}, { keep: (stop) => written.push(stop) > 0 });
+  expect(written[0]?.killDue).toBeNull();
+  expect(written.at(-1)?.killDue).not.toBeNull();
+});
 const folder = mkdtempSync(join(tmpdir(), "menisk-tree-"));
 const pidIn = (file: string) => writtenLines(file).map(Number)[0];
 
@@ -181,7 +237,7 @@ describe("the stop of a command at a terminal", () => {
           throw new NoAnswer("injected");
         },
       },
-      () => runningTree(root).stop(1000, () => {}),
+      () => runningTree(root).stop(1000, () => {}, NO_RECORD),
     );
     await until(() => alive([root.pid]) === 0);
   });
@@ -192,8 +248,17 @@ describe("the stop of a command at a terminal", () => {
       const below = treeOf(root.pid);
       return below.length === 1 && below;
     });
-    await runningTree(root).stop(500, () => {});
+    await runningTree(root).stop(500, () => {}, NO_RECORD);
     await until(() => alive([root.pid, kid]) === 0);
+  });
+
+  test("ends what a member starts during the stop, its own parent long ended", async () => {
+    const file = `${folder}/late`;
+    const root = start(`${lateStarter(file)} & wait`);
+    await until(() => pidIn(file));
+    await runningTree(root).stop(1_500, () => {}, NO_RECORD);
+    const pids = writtenLines(file).map(Number);
+    expect([pids.length, alive(pids)]).toEqual([2, 0]);
   });
 
   test("gives the KILL to a member whose start cannot be read, as to every member", async () => {
@@ -204,7 +269,7 @@ describe("the stop of a command at a terminal", () => {
     });
     const startOf = system.startOf;
     await withSystem({ startOf: (pid) => (pid === kid ? undefined : startOf(pid)) }, () =>
-      runningTree(root).stop(300, () => {}),
+      runningTree(root).stop(300, () => {}, NO_RECORD),
     );
     await until(() => alive([kid]) === 0);
   });
@@ -214,7 +279,7 @@ describe("the stop of a command at a terminal", () => {
     await until(() => treeOf(root.pid).length === 1);
     const startOf = system.startOf;
     await withSystem({ startOf: (pid) => (pid === process.pid ? undefined : startOf(pid)) }, () =>
-      runningTree(root).stop(500, () => {}),
+      runningTree(root).stop(500, () => {}, NO_RECORD),
     );
     await until(() => alive([root.pid]) === 0);
   });
@@ -223,7 +288,7 @@ describe("the stop of a command at a terminal", () => {
     const root = start('(sleep 30 & echo $! > "$0") & wait; sleep 30', `${folder}/daemon`);
     const daemon = await until(() => pidIn(`${folder}/daemon`));
     await until(() => !treeOf(root.pid).includes(daemon));
-    await runningTree(root).stop(500, () => {});
+    await runningTree(root).stop(500, () => {}, NO_RECORD);
     await until(() => alive([root.pid]) === 0);
     expect(alive([daemon])).toBe(1);
     process.kill(daemon, "SIGKILL");
@@ -237,7 +302,7 @@ describe("the stop of a command at a terminal", () => {
     });
     process.kill(root.pid, "SIGKILL");
     await root.exited;
-    await runningTree(root).stop(300, () => {});
+    await runningTree(root).stop(300, () => {}, NO_RECORD);
     expect(alive([kid])).toBe(1);
     process.kill(kid, "SIGKILL");
   });
@@ -254,7 +319,7 @@ describe("the stop of a command at a terminal", () => {
         throw new Error("signalled");
       },
     };
-    await runningTree(gone).stop(300, () => {});
+    await runningTree(gone).stop(300, () => {}, NO_RECORD);
     expect(alive([stranger.pid, ...treeOf(stranger.pid)])).toBe(2);
   });
 });
@@ -269,7 +334,7 @@ describe("the stop of a command at a terminal, said and measured", () => {
     await until(() => treeOf(root.pid).length === 1);
     const said: string[] = [];
     await withSystem({ pids: NO_LIST }, () =>
-      runningTree(root).stop(300, (text) => said.push(text)),
+      runningTree(root).stop(300, (text) => said.push(text), NO_RECORD),
     );
     expect(said).toHaveLength(1);
     expect(said[0]).toContain("cannot be listed");
@@ -279,14 +344,14 @@ describe("the stop of a command at a terminal, said and measured", () => {
   test("says nothing when the processes can be listed", async () => {
     const root = start("sleep 30");
     const said: string[] = [];
-    await runningTree(root).stop(300, (text) => said.push(text));
+    await runningTree(root).stop(300, (text) => said.push(text), NO_RECORD);
     expect(said).toEqual([]);
   });
 
   test("ends when the system cannot tell the start of a process, as a start that is unreadable", async () => {
     const root = start("sleep 30 & wait");
     await until(() => treeOf(root.pid).length === 1);
-    await withSystem({ startOf: NO_LIST }, () => runningTree(root).stop(500, () => {}));
+    await withSystem({ startOf: NO_LIST }, () => runningTree(root).stop(500, () => {}, NO_RECORD));
     await until(() => alive([root.pid]) === 0);
   });
 
@@ -352,9 +417,10 @@ describe("the stop of a command at a terminal, as a stop asked of the wrapper go
         },
         async () => {
           await supervise(runningTree(command), {
+            watch: unguarded(),
             limit: 1,
             stopped: Promise.resolve(asked),
-            patience: { grace: 10_000, lastWait: 10 },
+            record: NO_RECORD,
           });
         },
       );
@@ -391,13 +457,14 @@ describe("the stop ladder at a terminal, on a table of processes", () => {
           },
           grace,
           () => {},
+          NO_RECORD,
         ),
     );
     return given;
   }
 
   test("gives each signal to the children before their parent", async () => {
-    expect(await onMachine(new Set(), 0)).toEqual([
+    expect(await onMachine(new Set(["SIGKILL"]), 0)).toEqual([
       [102, "SIGTERM"],
       [101, "SIGTERM"],
       [100, "SIGTERM"],
@@ -423,9 +490,11 @@ test("a child that a sample saw below the command and that left before the stop 
   const daemon = await until(() => pidIn(daemonFile));
   const stopAt = Bun.sleep(1_200).then(() => "SIGINT" as const);
   const result = await supervise(runningTree(root), {
+    watch: unguarded(),
     limit: 1,
     stopped: stopAt,
-    patience: { grace: 300, lastWait: 5_000 },
+    record: NO_RECORD,
+    grace: 300,
   });
   expect(result.end).toBe("stopped");
   expect(alive([root.pid])).toBe(0);
@@ -443,7 +512,8 @@ test("a real command above the share of a tiny memory, under a pressure that is 
   const result = await supervise(runningTree(root), {
     limit: 1,
     stopped: new Promise(() => {}),
-    patience: { grace: 300, lastWait: 5_000 },
+    record: NO_RECORD,
+    grace: 300,
     watch: memoryWatch({
       ceiling: () => TINY_CEILING,
       pressure: () => "warning",

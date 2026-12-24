@@ -363,7 +363,7 @@ export const usage: Doc = {
             { term: "`127`", text: "Its program is not there." },
             {
               term: "`137`",
-              text: "It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr. A run beside the queue is not guarded either, and its line on stderr says it runs beside the queue.",
+              text: "It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr.",
             },
             { term: "`143`", text: "Menisk was asked to stop (a signal to `menisk run`)." },
           ],
@@ -597,7 +597,11 @@ export const usage: Doc = {
             { term: "Not supported", text: "Windows, and Musl Linux (Alpine)." },
             {
               term: "No cgroup v2",
-              text: "On such a Linux, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue and says so, and the hook lets everything pass.",
+              text: "On such a Linux, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue, with no memory guard, says both, and the hook lets everything pass.",
+            },
+            {
+              term: "Queue lost",
+              text: "When the queue, its folder or the key cannot be used, one command at a time runs beside it, with the same worker limits, memory watch, time limit and container as any other, and the others wait until it is free or the queue is put right. A job inside a job that runs starts at once. The queue is told nothing about a command that started beside it: put right while that command runs, it does not count it until it ends, at most its time limit, so jobs may start on top of it, and its pass, memory and history are not kept. A queue deleted and made anew does not count the jobs that were running either. Jobs that already run keep running; where only one session cannot write the queue, as in a sandbox, the others go on using it, and its command runs on top of theirs. Beside the queue there is no order, no priority, no small lane and no bound on a wait but the time limits before it. Commands that need each other (`menisk run -- a | menisk run -- b`) stand still there until the limit of the first, and a suspended `menisk run` keeps the place past its limit. A command that hides its parent (`env -i`, `env -u`, `sudo`, another process namespace, a sandbox) from a `menisk run` inside it waits for its own parent, until the limit of that parent. With a terminal, a command that outlives its killed `menisk run` no longer holds the place; without one, the next may start while the guard is still ending it. What the stop of a command beside the queue could not end holds the place only until its `menisk run` ends: no sweep knows of it. If a `menisk run` and its guard are both killed, nothing knows of a command beside the queue. An older version knows nothing of the place. On a disk with no room left, a waiting command keeps waiting until the queue has something to write for it, its turn first of all, and then takes the place beside it. Where the home folder cannot be locked, or where the system cannot be read, commands start at once; on Linux a home on NFS is expected to be such a case, not tried. Two `HOME`s are two queues, and two places beside them.",
             },
             {
               term: "Not signed",

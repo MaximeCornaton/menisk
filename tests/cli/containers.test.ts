@@ -3,16 +3,15 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { namedProcesses, startTimes } from "../../src/adapters/processes.ts";
-import { SAMPLE } from "../../src/app/supervise.ts";
+import { present } from "../../src/domain/present.ts";
+import { lateStarter } from "../late-starter.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, MEASURED, TestMachine } from "./machine.ts";
 
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
 
 /** Milliseconds the queue stays held past the first attempt of the job's end, so that attempt fails. */
 const PAST_ONE_ATTEMPT = 3_000;
-/** Milliseconds after a job is ready for its memory to have been looked at several times. */
-const MEASURED = 4 * SAMPLE;
 
 let machine: TestMachine;
 beforeEach(() => {
@@ -84,6 +83,32 @@ describe("a command in a container", () => {
     await until(() => containers().length === 1);
     process.kill(holder.pid, "SIGKILL");
     await until(() => alive([child]).length === 0);
+    await freed();
+  });
+
+  test("that is killed during its own stop leaves what the stop found to the sweeps, which force it", async () => {
+    const holder = run("--cost", "1000", ...sh(`${STUBBORN} wait`));
+    const [child = 0] = await ready(1);
+    await until(() => containers().length === 1);
+    process.kill(holder.pid, "SIGTERM");
+    await until(() => machine.rows("select job_id from job_stop").length === 1);
+    process.kill(holder.pid, "SIGKILL");
+    await holder.exited;
+    // The child is alone in a session nobody leads now: only the row of the stop still names it.
+    expect(await running()).toEqual(["large"]);
+    // Each status is a sweep: the KILL is due a grace after the TERM the wrapper gave.
+    await until(async () => (await running()).length === 0);
+    expect(alive([child])).toEqual([]);
+  });
+
+  test("is forced to the last, what a child starts in yet another session after the TERM included, when its wrapper is killed", async () => {
+    const holder = run("--cost", "1000", ...sh(`${lateStarter("$ENV{LOG}")} & wait`));
+    const [starter = 0] = await until(() => machine.logged().length === 1 && logged());
+    await until(() => containers().length === 1);
+    process.kill(holder.pid, "SIGKILL");
+    const both = await until(() => machine.logged().length === 2 && logged());
+    expect(both).toContain(starter);
+    await until(() => alive(both).length === 0);
     await freed();
   });
 
@@ -232,6 +257,27 @@ describe("a command in a container", () => {
     process.kill(daemon, "SIGKILL");
     const [{ peak = 1 } = {}] = machine.rows<{ peak: number }>("select peak from history");
     expect(peak).toBeLessThan(0.25);
+  });
+
+  test("a job started inside it, when its run, its guard and its command are all killed, is still inside its place", async () => {
+    // What is left of the job ignores its end, then starts a job of its own when told.
+    const nested = `"$0" run -- /bin/sh -c "echo nested >> $LOG" >/dev/null 2>&1`;
+    const left = `(trap "" TERM HUP INT; while [ ! -e $LOG.go ]; do sleep 0.05; done; ${nested}) & wait`;
+    const script = `echo $$ >> $LOG; echo $PPID >> $LOG; ${left}`;
+    const holder = run("--cost", "1000", "--", "/bin/sh", "-c", script, MAIN);
+    await ready(2);
+    await until(() => containers().length === 1);
+    const [command] = logged();
+    const guard = guardOf();
+    // Stopped first, so that it does not stop the job when its run is gone.
+    process.kill(guard, "SIGSTOP");
+    process.kill(holder.pid, "SIGKILL");
+    await holder.exited;
+    process.kill(guard, "SIGKILL");
+    process.kill(present(command, "pid of the command"), "SIGKILL");
+    writeFileSync(`${machine.log}.go`, "");
+    // Its row holds the whole lane: a job that took it for another's would wait behind it.
+    await until(() => machine.logged().includes("nested"));
   });
 
   test("a job inside it does not make a container of its own", async () => {

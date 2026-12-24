@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AGENTS } from "../../src/adapters/agents/index.ts";
-import { heldBy, Roster } from "../../src/domain/processes.ts";
+import { heldBy, identityIn, type Process, Roster, textOf } from "../../src/domain/processes.ts";
 import { sessionOf } from "../../src/domain/session.ts";
 
 const isAgent = (path: string) => AGENTS.some((agent) => agent.processes.test(path));
@@ -127,35 +127,100 @@ describe("heldBy", () => {
 });
 
 describe("Roster", () => {
-  const fresh = () =>
-    new Map([
-      [1, "a"],
-      [2, "b"],
-    ]);
+  /** A table of processes that a test changes between two looks: the parent and the start of each. */
+  function machine(first: readonly (readonly [pid: number, parent: number, start: string])[]) {
+    const table = new Map<number, { parent: number; start: string }>();
+    const put = (pid: number, parent: number, start: string) => table.set(pid, { parent, start });
+    for (const one of first) put(...one);
+    const listed = (): Process[] => [...table].map(([pid, { parent }]) => ({ pid, parent }));
+    const startOf = (pid: number) => table.get(pid)?.start;
+    return {
+      put,
+      end: (pid: number) => table.delete(pid),
+      look: (roster: Roster, roots: readonly number[]) => roster.look(listed, roots, startOf),
+    };
+  }
 
   test("keeps what an earlier look found, while it is the process seen", () => {
-    const starts = fresh();
+    const { put, end, look } = machine([
+      [1, 0, "b:1"],
+      [2, 1, "b:2"],
+    ]);
     const roster = new Roster();
-    const startOf = (pid: number) => starts.get(pid);
-    expect(roster.look([1, 2], startOf).sort()).toEqual([1, 2]);
-    expect(roster.look([], startOf).sort()).toEqual([1, 2]);
+    expect(look(roster, [1])).toEqual([1, 2]);
+    end(1);
+    put(2, 0, "b:2");
+    expect(look(roster, [])).toEqual([2]);
+  });
+
+  test("holds what a remembered process starts after its own parent ended, and what that starts", () => {
+    const { put, end, look } = machine([
+      [1, 0, "b:1"],
+      [2, 1, "b:2"],
+    ]);
+    const roster = new Roster();
+    look(roster, [1]);
+    end(1);
+    put(2, 0, "b:2");
+    put(3, 2, "b:3");
+    put(4, 3, "b:4");
+    expect(look(roster, [])).toEqual([2, 3, 4]);
+    // Found once, held to its end, whatever ends above it.
+    end(2);
+    end(3);
+    put(4, 0, "b:4");
+    expect(look(roster, [])).toEqual([4]);
+  });
+
+  test("never holds what left before the first look", () => {
+    const { look } = machine([
+      [1, 0, "b:1"],
+      [2, 0, "b:2"],
+    ]);
+    expect(look(new Roster(), [1])).toEqual([1]);
   });
 
   test("drops one that ended, or whose pid another process has now", () => {
-    const starts = fresh();
+    const { put, end, look } = machine([
+      [1, 0, "b:1"],
+      [2, 1, "b:2"],
+    ]);
     const roster = new Roster();
-    const startOf = (pid: number) => starts.get(pid);
-    roster.look([1, 2], startOf);
-    starts.set(1, "other");
-    starts.delete(2);
-    expect(roster.look([], startOf)).toEqual([]);
+    look(roster, [1]);
+    put(1, 0, "b:9");
+    end(2);
+    expect(look(roster, [])).toEqual([]);
+    expect(roster.found()).toEqual([]);
   });
 
   test("holds what is found whatever its start says, and never remembers it", () => {
-    const starts = fresh();
     const roster = new Roster();
-    const startOf = (pid: number) => starts.get(pid);
-    expect(roster.look([9], startOf)).toEqual([9]);
-    expect(roster.look([], startOf)).toEqual([]);
+    const listed = () => [{ pid: 9, parent: 1 }];
+    expect(roster.look(listed, [9], () => undefined)).toEqual([9]);
+    expect(roster.found()).toEqual([]);
+    expect(roster.look(listed, [], () => undefined)).toEqual([]);
   });
+
+  test("goes on from what the looks of another process found", () => {
+    const { put, look } = machine([
+      [2, 0, "b:2"],
+      [3, 2, "b:3"],
+    ]);
+    const roster = new Roster([
+      { pid: 2, born: "b:2" },
+      { pid: 5, born: "b:5" },
+    ]);
+    put(5, 0, "b:9");
+    expect(look(roster, [])).toEqual([2, 3]);
+    expect(roster.found()).toEqual([
+      { pid: 2, born: "b:2" },
+      { pid: 3, born: "b:3" },
+    ]);
+  });
+});
+
+test("a process written down as one text is read back the same, its start with colons included", () => {
+  const one = { pid: 12, born: "7f3a-boot:345" };
+  expect(identityIn(textOf(one))).toEqual(one);
+  expect(["", "12", ":345"].map(identityIn)).toEqual([undefined, undefined, undefined]);
 });

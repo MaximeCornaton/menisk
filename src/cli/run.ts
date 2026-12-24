@@ -1,7 +1,9 @@
+import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { AGENTS } from "../adapters/agents/index.ts";
 import { namedProcesses } from "../adapters/processes.ts";
 import { QueueStore } from "../adapters/queue-store.ts";
+import { system } from "../adapters/system.ts";
 import { runJob } from "../app/run-job.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import { sessionOf } from "../domain/session.ts";
@@ -62,6 +64,8 @@ export async function run(args: string[]): Promise<RunEnding> {
       acts: await processActs("runPoll"),
       stopped,
       say,
+      // The home folder is there before Menisk is, and can be locked though nothing can be written in it.
+      placeBeside: system.placeBeside(homedir()),
       describe: waitLine,
       units,
     });

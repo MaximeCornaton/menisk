@@ -101,7 +101,3 @@ export function memoryWatch({
     strain: () => ({ above: strained.longest, pressureAtPeak }),
   };
 }
-
-/** A watch that judges nothing: where the ceiling of the machine is not known, only the peak is kept. */
-export const peakOnly = (): MemoryWatch =>
-  memoryWatch({ ceiling: () => undefined, pressure: () => undefined });

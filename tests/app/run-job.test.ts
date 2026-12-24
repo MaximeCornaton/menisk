@@ -1,21 +1,44 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as machine from "../../src/adapters/machine.ts";
+import * as processes from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
-import { exitOf, remembered, settleRun } from "../../src/app/run-job.ts";
+import {
+  exitOf,
+  PLACE_HELD,
+  remembered,
+  runJob,
+  STILL_THERE,
+  settleRun,
+} from "../../src/app/run-job.ts";
 import type { Supervised } from "../../src/app/supervise.ts";
 import { whileBusy } from "../../src/app/while-busy.ts";
 import type { End } from "../../src/domain/end.ts";
 import { Exit, PassedThrough } from "../../src/domain/exits.ts";
 import {
+  endRuns,
+  FAKE_DIGEST,
   inAct,
+  MACHINE,
+  NO_PLACE_BESIDE,
   NO_STRAIN,
+  newJob,
   ORIGIN,
   readingAt,
   shownAs,
   simulatedProcess,
   spanOf,
+  storedJobs,
   taskNamed,
   testActs,
 } from "../support.ts";
+
+afterEach(endRuns);
+
+/** What every result holds beside its end. */
+const GIVEN = { strain: NO_STRAIN, left: undefined };
 
 /** Each clock has its own values: a row that takes one clock's number for another's cannot pass. */
 const job = {
@@ -42,7 +65,7 @@ test("the row of a job that ended: its lane, its waits and its estimate come fro
     end: "exited",
     status: PassedThrough.exited(0),
     peak: 1.5,
-    strain: NO_STRAIN,
+    ...GIVEN,
   } as const;
   expect(remembered(job, turn, result, endedAfter(9000, 900))).toEqual({
     task: job.task,
@@ -64,7 +87,7 @@ test("a row written where the awake clock is not read has no awake time, never t
     end: "exited",
     status: PassedThrough.exited(0),
     peak: 1.5,
-    strain: NO_STRAIN,
+    ...GIVEN,
   } as const;
   const blind = { ...turn, started: { ...turn.started, awake: null } };
   expect(
@@ -76,7 +99,7 @@ test("a row written where the awake clock is not read has no awake time, never t
 });
 
 test("a clock set back gives a wait and a run time of 0 on the calendar, and none on the awake clock, never below", () => {
-  const result = { end: "stopped", peak: 0, strain: NO_STRAIN } as const;
+  const result = { end: "stopped", peak: 0, ...GIVEN } as const;
   expect(
     remembered(
       { ...job, queuedAt: ORIGIN.wall + 9000, queuedAwake: ORIGIN.awake + 9000 },
@@ -97,27 +120,27 @@ test("a job that ended before its first measure has no peak, not a peak of 0", (
     end: "exited",
     status: PassedThrough.exited(0),
     peak: 0,
-    strain: NO_STRAIN,
+    ...GIVEN,
   } as const;
   expect(remembered(job, turn, result, readingAt(9000)).peak).toBeNull();
 });
 
 /** One result of every kind of end: a kind that is not listed here does not compile. */
 const EVERY_RESULT: Record<End["end"], Supervised> = {
-  exited: { end: "exited", status: PassedThrough.exited(3), peak: 1.5, strain: NO_STRAIN },
-  "too long": { end: "too long", peak: 1.5, strain: NO_STRAIN },
-  stopped: { end: "stopped", peak: 1.5, strain: NO_STRAIN },
-  unwatched: { end: "unwatched", peak: 1.5, strain: NO_STRAIN },
-  runaway: { end: "runaway", threshold: 14, span: 60_000, peak: 20, strain: NO_STRAIN },
+  exited: { end: "exited", status: PassedThrough.exited(3), peak: 1.5, ...GIVEN },
+  "too long": { end: "too long", peak: 1.5, ...GIVEN },
+  stopped: { end: "stopped", peak: 1.5, ...GIVEN },
+  unwatched: { end: "unwatched", peak: 1.5, ...GIVEN },
+  runaway: { end: "runaway", threshold: 14, span: 60_000, peak: 20, ...GIVEN },
 };
 
-const said = (result: Supervised) => {
+const said = (result: Supervised, placed = true) => {
   const lines: string[] = [];
   const queue = {
     say: (text: string) => lines.push(text),
     units: { minutes: (n: number) => `${n}min`, size: (gb: number) => `${gb}GB` },
   };
-  const code = Exit.run.exit(exitOf(result, queue, 30, shownAs(["bun", "test"]))).status;
+  const code = Exit.run.exit(exitOf(result, queue, 30, shownAs(["bun", "test"]), placed)).status;
   return { code, lines };
 };
 
@@ -133,6 +156,16 @@ test.each([
   expect(told.lines).toHaveLength(lines);
 });
 
+test.each([
+  ["with a place says that it is held for it", true, PLACE_HELD],
+  ["beside the queue says only what is left", false, STILL_THERE],
+])("a stop that left something ends the run as usual, and one %s", (_, placed, line) => {
+  const left = { asked: ORIGIN, killDue: ORIGIN, found: [] };
+  const usual = said(EVERY_RESULT["too long"], placed);
+  const told = said({ ...EVERY_RESULT["too long"], left }, placed);
+  expect(told).toEqual({ code: usual.code, lines: [line, ...usual.lines] });
+});
+
 test("a runaway says the facts, not an advice that was followed", () => {
   expect(said(EVERY_RESULT.runaway).lines).toEqual([
     "stopped after 1min above 14GB with the memory under pressure (peak 20GB): it leaks or loops, run it again once that is fixed: bun test",
@@ -145,13 +178,47 @@ describe("what a finished run leaves in the queue", () => {
     const store = new QueueStore(":memory:", simulatedProcess());
     await testActs().run("end", (act) =>
       whileBusy(act, (attempt) =>
-        settleRun(store, attempt, { id: undefined, task: TASK, result, pass: undefined }),
+        settleRun(store, attempt, { run: undefined, task: TASK, result, pass: undefined }),
       ),
     );
     const runs = inAct(store, () => store.past(TASK.text).own);
     store.close();
     return runs;
   };
+
+  test("the place given back is the row of its run, and no other's", async () => {
+    const store = new QueueStore(":memory:", simulatedProcess());
+    const mine = newJob();
+    const [other] = inAct(store, () => [
+      store.add({ ...mine, born: "another run" }),
+      store.add(mine),
+    ]);
+    const settled = { run: mine, task: TASK, result: EVERY_RESULT.exited, pass: undefined };
+    await testActs().run("end", (act) =>
+      whileBusy(act, (attempt) => settleRun(store, attempt, settled)),
+    );
+    expect(inAct(store, () => storedJobs(store).map((row) => row.id))).toEqual([other]);
+    store.close();
+  });
+
+  // A queue file put back while its run already runs holds the row it waited with: that run's end takes it.
+  test("a row of the run that was never started leaves at its end as any other, or keeps what its stop left", async () => {
+    const after = async (left: Supervised["left"]) => {
+      const store = new QueueStore(":memory:", simulatedProcess());
+      const mine = newJob();
+      inAct(store, () => store.add(mine));
+      const result = { ...EVERY_RESULT.exited, left };
+      const settled = { run: mine, task: TASK, result, pass: undefined };
+      await testActs().run("end", (act) =>
+        whileBusy(act, (attempt) => settleRun(store, attempt, settled)),
+      );
+      const rows = inAct(store, () => [storedJobs(store).length, store.stops().size]);
+      store.close();
+      return rows;
+    };
+    expect(await after(undefined)).toEqual([0, 0]);
+    expect(await after({ asked: ORIGIN, killDue: ORIGIN, found: [] })).toEqual([1, 1]);
+  });
 
   test("a run that ended by itself or at its limit teaches its peak", async () => {
     expect(await learned(EVERY_RESULT.exited)).toEqual([{ peak: 1.5, passed: false }]);
@@ -162,5 +229,85 @@ describe("what a finished run leaves in the queue", () => {
     expect(await learned(EVERY_RESULT.stopped)).toEqual([]);
     expect(await learned(EVERY_RESULT.unwatched)).toEqual([]);
     expect(await learned(EVERY_RESULT.runaway)).toEqual([]);
+  });
+});
+
+describe("a run whose command's stop gives something back", () => {
+  /** The limit, in minutes, at which the command is stopped: a tenth of a second. */
+  const SOON = 0.002;
+  const LEFT = { asked: ORIGIN, killDue: ORIGIN, found: [] };
+
+  /**
+   * One whole run on `store`, and what it said. The command has no container, and its real stop is made to give
+   * something back, as one with a process that no KILL ends does.
+   */
+  async function run(store: QueueStore): Promise<string[]> {
+    const { launch } = processes;
+    const faked = [
+      spyOn(processes, "enterContainers").mockImplementation(() => {}),
+      spyOn(processes, "keepAwake").mockImplementation(() => {}),
+      spyOn(processes, "hasTerminal").mockImplementation(() => true),
+      spyOn(processes, "launch").mockImplementation((...args) => {
+        const { running, pid } = launch(...args);
+        const stop: typeof running.stop = async (...asked) => {
+          await running.stop(...asked);
+          return LEFT;
+        };
+        return { running: { ...running, stop }, pid };
+      }),
+      spyOn(machine, "readMachine").mockImplementation(() => MACHINE),
+    ];
+    const said: string[] = [];
+    try {
+      await runJob(
+        {
+          command: ["/bin/sleep", "60"],
+          folder: tmpdir(),
+          env: {},
+          session: 1,
+          priority: false,
+          allowRefused: false,
+          fresh: true,
+          cost: 1,
+          timeout: SOON,
+        },
+        {
+          rules: [],
+          digest: FAKE_DIGEST,
+          store,
+          acts: testActs(),
+          stopped: new Promise(() => {}),
+          say: (text) => said.push(text),
+          placeBeside: NO_PLACE_BESIDE,
+          describe: () => "",
+          units: { minutes: String, size: String },
+        },
+      );
+    } finally {
+      for (const fake of faked) fake.mockRestore();
+    }
+    return said;
+  }
+
+  test("with a place keeps its row with the stop written, and says its place is held", async () => {
+    const store = new QueueStore(":memory:", simulatedProcess());
+    expect(await run(store)).toContain(PLACE_HELD);
+    expect(inAct(store, () => [storedJobs(store).length, store.stops().size])).toEqual([1, 1]);
+    store.close();
+  });
+
+  test("beside the queue says only what is left", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-run-"));
+    // A queue under a plain file cannot be used.
+    writeFileSync(join(folder, "file"), "");
+    const store = new QueueStore(join(folder, "file", "queue.db"), simulatedProcess());
+    try {
+      const said = await run(store);
+      expect(said).toContain(STILL_THERE);
+      expect(said).not.toContain(PLACE_HELD);
+    } finally {
+      store.close();
+      rmSync(folder, { recursive: true });
+    }
   });
 });

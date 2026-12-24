@@ -379,7 +379,7 @@ export const usage: Doc = {
             { term: "`127`", text: "Son programme n’existe pas." },
             {
               term: "`137`",
-              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, l’exécution n’est pas gardée, et le dit sur stderr. Une exécution à côté de la file n’est pas gardée non plus, et sa ligne sur stderr le dit.",
+              text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, l’exécution n’est pas gardée, et le dit sur stderr.",
             },
             {
               term: "`143`",
@@ -622,7 +622,11 @@ export const usage: Doc = {
             { term: "Non pris en charge", text: "Windows, et Linux Musl (Alpine)." },
             {
               term: "Sans cgroup v2",
-              text: "Sur un tel Linux, les limites d’un conteneur ne peuvent pas être connues. `menisk run` lance la commande tout de suite à côté de la file et le dit, et le crochet laisse tout passer.",
+              text: "Sur un tel Linux, les limites d’un conteneur ne peuvent pas être connues. `menisk run` lance la commande tout de suite à côté de la file, sans garde de la mémoire, dit les deux, et le crochet laisse tout passer.",
+            },
+            {
+              term: "File perdue",
+              text: "Quand la file, son dossier ou la clé ne peuvent pas servir, une seule commande à la fois tourne à côté, avec les mêmes limites de workers, la même surveillance de la mémoire, la même limite de temps et le même conteneur que toute autre, et les autres attendent que la place se libère ou que la file soit réparée. Un travail dans un travail en cours démarre tout de suite. La file n’apprend rien d’une commande partie à côté d’elle : réparée pendant que cette commande tourne, elle ne la compte pas jusqu’à sa fin, au plus sa limite de temps, si bien que des travaux peuvent démarrer par-dessus, et sa réussite, sa mémoire et son historique ne sont pas gardés. Une file supprimée puis recréée ne compte pas non plus les travaux qui tournaient. Les travaux déjà lancés continuent ; quand une seule session ne peut pas écrire la file, comme dans un bac à sable, les autres continuent de s’en servir, et sa commande tourne par-dessus les leurs. À côté de la file il n’y a ni ordre, ni priorité, ni voie des petites commandes, et une attente n’a d’autre borne que les limites de temps de celles d’avant. Des commandes qui ont besoin l’une de l’autre (`menisk run -- a | menisk run -- b`) y restent bloquées jusqu’à la limite de la première, et un `menisk run` suspendu garde la place au-delà de sa limite. Une commande qui cache son parent (`env -i`, `env -u`, `sudo`, un autre espace de processus, un bac à sable) à un `menisk run` lancé en son sein attend son propre parent, jusqu’à la limite de celui-ci. Avec un terminal, une commande qui survit à son `menisk run` tué ne tient plus la place ; sans terminal, la suivante peut démarrer pendant que le gardien l’arrête encore. Ce que l’arrêt d’une commande à côté de la file n’a pas pu terminer ne tient la place que jusqu’à la fin de son `menisk run` : aucun balayage ne le connaît. Si un `menisk run` et son gardien sont tous deux tués, plus rien ne connaît une commande à côté de la file. Une version plus ancienne ne connaît pas cette place. Sur un disque plein, une commande en attente attend encore jusqu’à ce que la file ait quelque chose à écrire pour elle, son tour d’abord, puis prend la place à côté. Là où le dossier personnel ne peut pas être verrouillé, ou là où le système ne peut pas être lu, les commandes démarrent tout de suite ; sous Linux, un dossier personnel sur NFS devrait être dans ce cas, non essayé. Deux `HOME` font deux files, et deux places à côté d’elles.",
             },
             {
               term: "Non signé",

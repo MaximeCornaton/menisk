@@ -6,7 +6,7 @@ import { version } from "../../package.json";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
-import { inAct, jsonAt, minorsAfterThisOne, simulatedProcess } from "../support.ts";
+import { inAct, jsonAt, minorsAfterThisOne, simulatedProcess, storedJobs } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 /** A version above the one of this program, whatever it is: the next minor. */
@@ -23,7 +23,7 @@ beforeEach(() => {
   say(NEWER);
   // The memo is kept in a queue that is there: `menisk run` makes it, and a status never does.
   const queue = new QueueStore(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
-  inAct(queue, () => queue.jobs());
+  inAct(queue, () => storedJobs(queue));
   queue.close();
 });
 afterEach(() => machine.stop());
@@ -54,11 +54,11 @@ async function atTerminal(env: Record<string, string> = {}, ...args: string[]) {
       },
     },
   });
-  await child.exited;
+  const code = await child.exited;
   await Bun.sleep(20);
   // What a person reads: the words, whatever colour they come in.
   const colours = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
-  return { output: output.replaceAll("\r\n", "\n").replace(colours, "") };
+  return { output: output.replaceAll("\r\n", "\n").replace(colours, ""), code };
 }
 
 /** The same through pipes, as an agent runs it. */
@@ -127,6 +127,22 @@ describe("the notice of menisk status, for a person at a terminal", () => {
     // A newer version is out and the question would be answered: a line would say so if it were asked.
     expect((await atTerminal()).output).not.toContain("is out");
     expect(existsSync(join(machine.home, ".menisk", "queue.db"))).toBe(false);
+  });
+
+  test("a question that cannot be written, as on a full disk, never hides the queue", async () => {
+    const queue = new QueueStore(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
+    // The table is there and the question is due.
+    inAct(queue, () => queue.saveUpdateCheck(0, null));
+    queue.close();
+    const db = new Database(join(machine.home, ".menisk", "queue.db"));
+    db.run(
+      "create trigger refuse before insert on update_check begin select raise(rollback, 'database or disk is full'); end",
+    );
+    db.close();
+    const { output, code } = await atTerminal();
+    expect(code).toBe(0);
+    expect(output).toContain("Small jobs");
+    expect(output).not.toContain("is out");
   });
 
   test("MENISK_NO_UPDATE_CHECK turns it off: no line, no question, nothing kept", async () => {

@@ -1,6 +1,7 @@
 import { clock } from "../adapters/clock.ts";
 import type { QueueStore, Remembered } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
+import { notRecorded } from "./not-recorded.ts";
 import { performed } from "./while-busy.ts";
 
 /**
@@ -20,8 +21,6 @@ export async function rememberIn(
       store.writeAct(attempt, () => store.remember(job, clock.now().wall)),
     );
   } catch (error) {
-    say(
-      `the queue has not recorded this job in its history: ${error instanceof Error ? error.message : error}`,
-    );
+    say(notRecorded(error, " in its history"));
   }
 }

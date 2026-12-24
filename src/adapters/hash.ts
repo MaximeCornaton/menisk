@@ -35,7 +35,7 @@ function digestBy(keyOf: () => Buffer | undefined): Digest {
  * Factory of the digest of `menisk run`: an HMAC-SHA-256 keyed by the file at `path`, so that a copy of a store alone
  * shows which values are equal and nothing that can be guessed from it. The first value asked for reads the key, or
  * makes it, once for every process that asks at the same time. A key that cannot be read is a `KeyError`, never a
- * missing key; one that cannot be made is `Unsupported`, as a queue that cannot be. `read` is how the file is
+ * missing key; one that cannot be made is `Unusable`, as a queue that cannot be. `read` is how the file is
  * read, which a test replaces to make two processes meet.
  */
 export function digestAt(path: string, read: KeyReader = readKey): Digest {

@@ -12,3 +12,9 @@ export class FileGone extends Error {}
  * (Linux without cgroup v2 hides the limits of a container). Work goes on beside the queue.
  */
 export class Unsupported extends Error {}
+
+/**
+ * A file of Menisk (the queue, its folder, the key) cannot be used. The machine can be read, so the commands that meet
+ * it still take turns: one at a time beside the queue.
+ */
+export class Unusable extends Unsupported {}
