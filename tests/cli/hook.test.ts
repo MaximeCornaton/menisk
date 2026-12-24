@@ -11,6 +11,7 @@ import { isList, isObject, parseJson } from "../../src/domain/json.ts";
 import { present } from "../../src/domain/present.ts";
 import { at, FAKE_DIGEST, inAct, jsonAt, simulatedProcess, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
+import { reasonLines } from "./reason-lines.ts";
 
 const RULES = [
   {
@@ -47,8 +48,7 @@ const hook = (input: string, env: Record<string, string> = {}) =>
 const call = (command: string) =>
   JSON.stringify({ cwd: machine.repository, tool_name: "Bash", tool_input: { command } });
 const PASSED = { output: "", errors: "", code: 0 };
-/** The reason the hook gives: a line for each command it refuses, then what it means for the rest of the call. */
-const refusal = (...lines: string[]) => [...lines, "Nothing of this call ran."].join("\n");
+const refusal = (...lines: string[]) => reasonLines(...lines).join("\n");
 
 async function reasonFor(command: string): Promise<string> {
   const { output, code } = await hook(call(command));

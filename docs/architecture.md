@@ -423,7 +423,9 @@ its own: `heavyCommands` asks the queue's rules and history.
   place that chooses: a personal rule that applies to the line as written and not to the command speaks of the wrapper and
   comes before the first rule, personal then built in, that applies to the command, unless that one refuses more (`refusesMore`): neither lifts a refusal of the other. A rule applies as a whole (`match`,
   `onlyFiles`, `folder`, `repositoryHas`) to one reading. Its answer says whether the line as written chose it.
-- The reason is all an agent needs to go on: what the command needs, and what to put before it (`caller`).
+- The reason is all an agent needs to go on: what each command needs and what to put before it (`caller`), or why it
+  is refused; that a command with a hidden value was judged without history, when the key is damaged; and that nothing
+  of the call ran, since every agent refuses a shell call whole.
 - A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`,
   quotes, substitutions and here-documents, and takes the words of the shell `exec`, `command` and `time` with their own options before
   it looks for `cd` (`command -v` stays whole; after `command cd` the folder is unknown). A line it cannot read holds no command. After a `cd` to a folder
