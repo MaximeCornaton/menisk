@@ -260,6 +260,33 @@ await Bun.sleep(${HOLD_MS});`;
   }
 }
 
+/** The test of the record's script had its child read a file denied to everyone: what each reader of one is told. */
+function deniedToAChild(root: string) {
+  const home = join(root, "home");
+  const folder = join(home, ".menisk", "waits-1");
+  mkdirSync(folder, { recursive: true });
+  const closed = join(folder, "1.end.jsonl");
+  writeFileSync(closed, "not empty\n");
+  icacls(closed, "/deny", "*S-1-1-0:(RD)");
+  const read = `require("node:fs").readFileSync(${JSON.stringify(closed)}); console.log("read")`;
+  const env = { ...process.env, HOME: home, USERPROFILE: home };
+  for (const [name, spawned] of Object.entries({ inherited: process.env, homed: env })) {
+    const run = Bun.spawnSync([process.execPath, "--no-env-file", "-e", read], {
+      env: spawned,
+      stderr: "pipe",
+    });
+    say(`child-read-${name}`, {
+      out: run.stdout.toString().trim(),
+      error: run.stderr.toString().match(/E[A-Z]+:/)?.[0],
+    });
+  }
+  say(
+    "child-read-maker",
+    attempt(() => readFileSync(closed)),
+  );
+  icacls(closed, "/remove:d", "*S-1-1-0");
+}
+
 const [verb, target] = process.argv.slice(2);
 if (verb === "observe" && target !== undefined) {
   console.log(JSON.stringify(observe(target)));
@@ -273,5 +300,6 @@ if (verb === "observe" && target !== undefined) {
   refusals(root);
   ownSqlite(root);
   longPaths(root);
+  deniedToAChild(root);
   await heldFile(root);
 }
