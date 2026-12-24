@@ -182,6 +182,7 @@ test("a damaged key is a failure, never a new key: run says what to do, and the 
   expect(reason.split("\n")).toEqual([
     expect.stringContaining("API_TOKEN="),
     expect.stringContaining("judged without history"),
+    "Nothing of this call ran.",
   ]);
   const explained = await machine.result(
     machine.meniskIn(machine.repository, "explain", "--", ...COMMAND),

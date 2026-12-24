@@ -6,6 +6,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 - The README and the site show the current version: `bun run release <version>` writes it in every file that shows it, and a test fails when another page holds one.
 - A pass that is kept (`cached` in your rules) now counts only in the worktree that ran the check. Two worktrees at the same commit can have other packages installed, and the pass of one could be a false one in the other. A check asked in a second worktree no longer waits for the one that runs in the first: both run. The line that answers with a pass now says what was not compared. Passes kept by an earlier version are run once more.
+- When the hook refuses a shell call, it now says that nothing of the call ran: an agent no longer counts on the files that the lighter commands of the same line were to create.
 
 ## v0.9.0
 
