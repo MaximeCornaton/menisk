@@ -41,10 +41,14 @@ import {
 } from "../support.ts";
 import { within } from "../until.ts";
 import { writtenLines } from "../written.ts";
+import { CLOCK_RUNS_ONCE } from "./held-clock.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
 /** Milliseconds after a job is ready for its memory to have been looked at several times. */
 export const MEASURED = 4 * SAMPLE;
+const HELD_CLOCK = join(import.meta.dir, "held-clock.ts");
+/** Minutes, short: a program looks at its clock again each time a limit of this length is over. */
+const HELD_LIMIT_MINUTES = 0.01;
 /** A session of its own, led by a process that sleeps, with one `sleep` in it: its first line of output is the leader's pid. */
 const SESSION_OF_ONE_SLEEP = `
 import os, subprocess, sys, time
@@ -283,6 +287,20 @@ export class TestMachine {
 
   menisk(...args: string[]) {
     return this.start([MAIN, ...args]);
+  }
+
+  /**
+   * `menisk run` with a time limit that passes only once the test says, by `endLimit`: the job says first that it is
+   * ready, however long the machine takes to set it up.
+   */
+  underHeldLimit(...args: string[]) {
+    const file = `${this.log}.limit`;
+    const limit = ["--timeout", String(HELD_LIMIT_MINUTES)];
+    const wrapper = this.start(
+      [process.execPath, "--preload", HELD_CLOCK, MAIN, "run", ...limit, ...args],
+      { env: { [CLOCK_RUNS_ONCE]: file } },
+    );
+    return { wrapper, endLimit: () => writeFileSync(file, "") };
   }
 
   /** As `menisk`, run from another folder. */

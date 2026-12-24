@@ -133,9 +133,10 @@ describe("the place of a job", () => {
 
   test("a command at its time limit is stopped with what it started, and the next job starts", async () => {
     const script = "echo $$ >> $LOG; sleep 60 & echo $! >> $LOG; wait";
-    const holder = machine.menisk("run", "--cost", "1000", "--timeout", "0.05", ...sh(script));
+    const { wrapper, endLimit } = machine.underHeldLimit("--cost", "1000", ...sh(script));
     const pids = await until(() => machine.logged().length === 2 && machine.logged().map(Number));
-    expect((await machine.result(holder)).code).toBe(124);
+    endLimit();
+    expect((await machine.result(wrapper)).code).toBe(124);
     expect(alive(pids)).toEqual([]);
     expect((await run("--cost", "1000", ...sh("true"))).code).toBe(0);
   });
