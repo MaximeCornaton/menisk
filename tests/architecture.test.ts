@@ -331,7 +331,8 @@ describe("architecture", () => {
   });
 
   // What a lost queue asks of a job has one home, `orBeside`: the naming of a command and the poll of a waiting job
-  // ask through it, and nothing else decides who runs beside the queue.
+  // ask through it, and nothing else decides who runs beside the queue. A command already beside it reads the same
+  // errors only to ask again until the queue takes it in.
   test("a job goes beside the queue through orBeside alone", () => {
     const calls = (pattern: RegExp) =>
       Object.fromEntries(
@@ -346,9 +347,9 @@ describe("architecture", () => {
     });
     expect(calls(/\bplaceBeside\.take\(/g)).toEqual({ "app/beside.ts": 1 });
     expect(
-      Object.keys(calls(/instanceof (?:Unsupported|Unusable)\b/g)).filter((name) =>
-        name.startsWith("app/"),
-      ),
+      Object.keys(calls(/instanceof (?:Unsupported|Unusable)\b/g))
+        .filter((name) => name.startsWith("app/"))
+        .sort(),
     ).toEqual(["app/beside.ts", "app/take-in.ts"]);
     // What says that a file of Menisk cannot be used is made by `unusable` alone: the rest cannot mistake it.
     expect(calls(/\bnew Unusable\(/g)).toEqual({ "adapters/database.ts": 1 });

@@ -113,12 +113,16 @@ describe("the queue takes in the command beside it", () => {
     expect(found.said).toEqual([]);
   });
 
-  test("a command that ends before the queue answers is not taken in", async () => {
+  test("a command that ends before the queue answers is not taken in, nor asked about again", async () => {
     const found = scene();
+    let asked = 0;
+    // A second ask ends the loop by a failure that is said: an ask that never stops would hang, not fail.
     const entry = async (): Promise<Entry> => {
+      if (asked++ > 0) throw new Error("asked again");
       throw new Unusable("the queue cannot be used");
     };
     expect(await takeIn(found.queue, entry, ended())).toBeUndefined();
+    expect(found.said).toEqual([]);
     expect(rows(found.store)).toEqual([]);
   });
 
