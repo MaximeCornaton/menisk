@@ -5,6 +5,7 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - `menisk status --live` no longer reads the whole history at each refresh to list what each session ran lately: it reads the rows of the last hour only.
+- When the hook refuses a shell call, it now says that nothing of the call ran: an agent no longer counts on the files that the lighter commands of the same line were to create.
 
 ## v0.10.0
 

@@ -104,14 +104,14 @@ describe("what a refusal tells an agent to put before the command works from whe
   };
 
   test("menisk, when the PATH of the hook finds it", async () => {
-    expect(await reason({ PATH: `${join(home, ".local", "bin")}:${USEFUL}` })).toEndWith(
-      "put menisk run -- before it",
+    expect(await reason({ PATH: `${join(home, ".local", "bin")}:${USEFUL}` })).toContain(
+      "put menisk run -- before it\n",
     );
   });
 
   test("else the program of the install, which the shell expands, and which runs", async () => {
     const said = await reason({});
-    expect(said).toEndWith('put "$HOME/.local/bin/menisk" run -- before it');
+    expect(said).toContain('put "$HOME/.local/bin/menisk" run -- before it\n');
     const caller = `"$HOME/.local/bin/menisk" run -- /bin/echo queued`;
     const ran = await sh(caller);
     expect([ran.errors, ran.code, ran.output]).toEqual(["", 0, "queued\n"]);

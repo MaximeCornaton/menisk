@@ -11,6 +11,7 @@ import { isList, isObject, parseJson } from "../../src/domain/json.ts";
 import { present } from "../../src/domain/present.ts";
 import { at, FAKE_DIGEST, inAct, jsonAt, simulatedProcess, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
+import { reasonLines } from "./reason-lines.ts";
 
 const RULES = [
   {
@@ -47,6 +48,7 @@ const hook = (input: string, env: Record<string, string> = {}) =>
 const call = (command: string) =>
   JSON.stringify({ cwd: machine.repository, tool_name: "Bash", tool_input: { command } });
 const PASSED = { output: "", errors: "", code: 0 };
+const refusal = (...lines: string[]) => reasonLines(...lines).join("\n");
 
 async function reasonFor(command: string): Promise<string> {
   const { output, code } = await hook(call(command));
@@ -61,17 +63,17 @@ async function reasonFor(command: string): Promise<string> {
 
 test("a heavy command is refused, with what to put before it", async () => {
   expect(await reasonFor("git status && npx tsc --noEmit | tail -3")).toBe(
-    "`npx tsc --noEmit` needs 4.0GB: put menisk run -- before it",
+    refusal("`npx tsc --noEmit` needs 4.0GB: put menisk run -- before it"),
   );
   const path = join(machine.home, ".menisk", "rules.json");
   writeFileSync(path, JSON.stringify({ caller: "/tools/heavy.sh", rules: RULES }));
   expect(await reasonFor("cd $W; npx tsc")).toBe(
-    "`npx tsc` needs 4.0GB: put /tools/heavy.sh before it",
+    refusal("`npx tsc` needs 4.0GB: put /tools/heavy.sh before it"),
   );
 });
 
 describe("the hook writes nothing", () => {
-  const DENIED = "`npx tsc` needs 4.0GB: put menisk run -- before it";
+  const DENIED = refusal("`npx tsc` needs 4.0GB: put menisk run -- before it");
   test.skipIf(globalThis.process.getuid?.() === 0)(
     "so a queue it cannot write is no reason to stop a command, and is left as it was",
     async () => {
@@ -199,7 +201,7 @@ describe("a wrapper does not hide the command behind it", () => {
   test.each(FORMS)("%s: a long command is refused, and starts as advised", async (form) => {
     const line = form.replace("CMD", "npx tsc");
     const reason = await reasonFor(line);
-    expect(reason).toBe(`\`${shownOf(line)}\` needs 4.0GB: put menisk run -- before it`);
+    expect(reason).toBe(refusal(`\`${shownOf(line)}\` needs 4.0GB: put menisk run -- before it`));
     const { output, code } = await startedAsAdvised(line, reason);
     expect([output, code]).toEqual([expect.stringContaining(STARTED), 0]);
   });
@@ -208,7 +210,7 @@ describe("a wrapper does not hide the command behind it", () => {
   test.each(["time { CMD; }", "time ! CMD"])("%s is read as the command it times", async (form) => {
     const line = form.replace("CMD", "npx tsc");
     const reason = await reasonFor(line);
-    expect(reason).toBe("`npx tsc` needs 4.0GB: put menisk run -- before it");
+    expect(reason).toBe(refusal("`npx tsc` needs 4.0GB: put menisk run -- before it"));
     // `!` turns the code of what it times.
     expect((await startedAsAdvised(line, reason)).output).toContain(STARTED);
     expect(await hook(call(form.replace("CMD", "bun test a.test.ts")))).toEqual(PASSED);
@@ -238,16 +240,16 @@ describe("a wrapper does not hide the command behind it", () => {
 
 test("a computed word is unknown, not the cheapest: the files xargs reads are not one test file", async () => {
   expect(await reasonFor("git ls-files | xargs npx vitest run")).toBe(
-    "`xargs npx vitest run` needs 4.0GB: put menisk run -- before it",
+    refusal("`xargs npx vitest run` needs 4.0GB: put menisk run -- before it"),
   );
   expect(await reasonFor("for f in a b; do npx vitest run $f; done")).toBe(
-    "`npx vitest run $f` needs 4.0GB: put menisk run -- before it",
+    refusal("`npx vitest run $f` needs 4.0GB: put menisk run -- before it"),
   );
 });
 
 test("one the queue refuses is refused with its reason, whatever it needs", async () => {
   expect(await reasonFor("bun test; npx tsc")).toBe(
-    "`bun test` is refused: reason\n`npx tsc` needs 4.0GB: put menisk run -- before it",
+    refusal("`bun test` is refused: reason", "`npx tsc` needs 4.0GB: put menisk run -- before it"),
   );
 });
 
@@ -291,7 +293,7 @@ test("a command no rule describes is as large as the commands like it have measu
   for (const file of ["a.txt", "b.txt", "c.txt"]) await teach(file, 5);
   store.close();
   expect(await reasonFor("bunx cowsay d.txt")).toBe(
-    "`bunx cowsay d.txt` needs 5.0GB: put menisk run -- before it",
+    refusal("`bunx cowsay d.txt` needs 5.0GB: put menisk run -- before it"),
   );
   expect(await hook(call("bunx moo d.txt"))).toEqual(PASSED);
 });
