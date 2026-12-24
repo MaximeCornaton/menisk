@@ -3,7 +3,7 @@
 <h1 align="center">Menisk</h1>
 
 <p align="center">Your Mac has 16 GB? Your AI agents have no idea.<br>
-Menisk weighs every heavy command of your coding agents and starts it when there is room.</p>
+Menisk weighs your coding agents' heavy commands and starts each one when there is room.</p>
 
 <p align="center">
   <a href="https://github.com/MaximeCornaton/menisk/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/MaximeCornaton/menisk?color=036ec5"></a>
@@ -13,7 +13,7 @@ Menisk weighs every heavy command of your coding agents and starts it when there
 </p>
 
 Type-checks, test suites and builds of several agents at once fill the memory of a machine and slow everything down.
-Menisk queues them so that the machine is full and never over it, and shows where your Claude Code tokens go. One
+Menisk queues them by the memory each is expected to need, and shows where your Claude Code tokens go. One
 hook, in Claude Code, Codex, Gemini CLI and GitHub Copilot CLI, tells the agent to put `menisk run --` before a heavy command.
 
 ## Install
@@ -46,17 +46,18 @@ How a command goes through Menisk, step by step: [under the hood](https://maxime
     menisk run -- pnpm type-check   # waits for its turn; input, output and exit code pass through
     menisk status                   # what runs, what waits, in the order of the queue
     menisk explain -- pnpm test     # its class and the memory it needs; runs nothing
-    menisk tokens                   # where the tokens of Claude Code went (also: menisk history)
+    menisk history                  # what the queue did: waits, run times, estimates
+    menisk tokens                   # where the tokens of Claude Code went
 
-Nothing to set: what a command needs is measured on its past runs, and what the machine can take is computed from its
-memory and cores. Options and your own rules are in [docs/usage.md](docs/usage.md).
+Nothing to set: what a command needs is measured on its past runs (a rule guesses it until enough of them passed), and
+what the machine can take is computed from its memory and cores. Options and your own rules are in [docs/usage.md](docs/usage.md).
 
 ## Remove it
 
     menisk uninstall
 
-It takes back exactly that hook, after saving a copy of the settings, and tells you which two things to delete
-yourself: `rm ~/.local/bin/menisk` and `rm -r ~/.menisk`.
+It takes back exactly that hook, after saving a copy of the settings, and tells you what to delete yourself: the copies
+of your settings it kept, `~/.local/bin/menisk` and `~/.menisk`.
 
 ## Read more
 

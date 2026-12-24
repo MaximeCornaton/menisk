@@ -2,7 +2,7 @@ import type { Doc } from "./types.ts";
 
 export const usage: Doc = {
   title: "Utiliser Menisk",
-  lead: "Menisk fait passer les commandes lourdes de vos agents de code l’une après l’autre, pour que votre machine soit pleine sans jamais déborder. Cette page prend environ deux minutes.",
+  lead: "Menisk met en file les commandes lourdes de vos agents de code et lance chacune quand il y a la place. Cette page prend environ deux minutes.",
   sections: [
     {
       id: "install",
@@ -76,7 +76,7 @@ export const usage: Doc = {
             {
               hue: "violet",
               title: "Une ligne par agent de code",
-              text: "Un crochet qui s’exécute avant chaque commande du shell, ajouté aux réglages que l’agent a déjà.",
+              text: "Un crochet qui s’exécute avant chaque commande du shell, ajouté aux réglages que l’agent a déjà, après une copie.",
             },
             {
               hue: "yellow",
@@ -86,7 +86,7 @@ export const usage: Doc = {
             {
               hue: "green",
               title: "Rien dans vos dépôts",
-              text: "Pas de démon, aucun de vos fichiers remplacé. Les seuls appels réseau sont le téléchargement de l’installation et les deux de la mise à jour. Git n’est utilisé que s’il est là.",
+              text: "Pas de démon. Les seuls appels réseau sont le téléchargement de l’installation et les deux de la mise à jour. Git n’est utilisé que s’il est là.",
             },
           ],
         },
@@ -201,7 +201,7 @@ export const usage: Doc = {
           items: [
             {
               command: "menisk run -- pnpm type-check",
-              text: "Lance la commande quand il y a de la place. Son entrée, sa sortie et son code de sortie passent tels quels, comme si Menisk n’était pas là. Tant qu’elle attend ou tourne, le Mac ne se met pas en veille pour cause d’inactivité.",
+              text: "Lance la commande quand il y a de la place. Son entrée, sa sortie et son code de sortie passent tels quels. Tant qu’elle attend ou tourne, le Mac ne se met pas en veille pour cause d’inactivité.",
             },
             {
               command: "menisk status",
@@ -436,7 +436,7 @@ export const usage: Doc = {
       id: "update",
       title: "Mettre à jour et retirer.",
       short: "Mise à jour",
-      lead: "Une commande pour mettre à jour. Trois pour tout retirer.",
+      lead: "Une commande pour mettre à jour. Pour retirer : `menisk uninstall`, puis ce qu’il vous dit.",
       blocks: [
         {
           kind: "cards",
@@ -625,7 +625,7 @@ export const usage: Doc = {
           items: [
             {
               term: "Ça ralentit mon agent ?",
-              text: "Le crochet prend environ 15 ms pour la plupart des commandes et 40 ms pour une qui contient une commande directe. Une petite commande passe tout droit. Une lourde n’attend que si la machine n’a pas de place pour elle.",
+              text: "Le crochet prend environ 15 ms pour la plupart des commandes et 40 ms pour une qui contient une commande directe. Une petite commande passe tout droit. Une lourde est d’abord refusée, renvoyée derrière `menisk run`, puis attend son tour.",
             },
             {
               term: "Et si Menisk se trompe ?",

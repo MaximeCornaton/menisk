@@ -6,7 +6,7 @@ const { gigabytes } = wordsIn("fr");
 
 export const architecture: Doc = {
   title: "Architecture",
-  lead: "Menisk remplit une machine jusqu’à sa limite, sans jamais la dépasser, et montre où partent vos jetons.",
+  lead: "Menisk met en file les commandes lourdes des agents de code selon la mémoire que chacune devrait demander, et montre où partent vos jetons.",
   sections: [
     {
       id: "layers",

@@ -1,6 +1,6 @@
 # Using Menisk
 
-Menisk runs the heavy commands of your coding agents one after the other, so that your machine is full and never over it. This page takes about two minutes.
+Menisk queues the heavy commands of your coding agents and starts each one when there is room. This page takes about two minutes.
 
 ## Install
 
@@ -31,11 +31,11 @@ Menisk works on macOS (Apple silicon or Intel) and Linux (x64 or arm64).
 Four things, and nothing else:
 
 - **One program:** `~/.local/bin/menisk`, a single file.
-- **One line per coding agent:** a hook that runs before each shell command. It is added to the settings the agent already has.
+- **One line per coding agent:** a hook that runs before each shell command. It is added to the settings the agent already has, after a copy.
 - **One data folder:** `~/.menisk/` holds the queue, the history, an index of your token usage, your rules, `digest.key`, the key that hides secrets (see below), and counts of the time its commands took to lock the queue and that index, over the last 7 days that counted something (numbers only). It is created when first used.
 - **Nothing in your repositories.**
 
-There is no daemon. No file of yours is replaced. The only network calls are the download of the install and the two of [Updating](#updating-and-removing). Git is used only when it is there.
+There is no daemon. The only network calls are the download of the install and the two of [Updating](#updating-and-removing). Git is used only when it is there.
 
 | Agent              | File that gets the hook        |
 | ------------------ | ------------------------------ |
@@ -98,9 +98,9 @@ Add `--json` to `status`, `history` and `tokens` when a script reads the answer.
 
     $ menisk run -- pnpm type-check
 
-The command waits for its turn. Its input, output and exit code pass through, as if Menisk was not there. While it waits or runs, the Mac does not go to sleep for being idle.
+The command waits for its turn. Its input, output and exit code pass through. While it waits or runs, the Mac does not go to sleep for being idle.
 
-A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder. A command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) that has no measure of its own yet takes that of the command behind it. What the machine can take is computed from its memory and its cores. There is nothing to set.
+A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder, and guessed by a rule until enough of them passed. A command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) that has no measure of its own yet takes that of the command behind it. What the machine can take is computed from its memory and its cores. There is nothing to set.
 
 When you need to, `menisk run` takes these options:
 
@@ -449,7 +449,7 @@ The processes `codex`, `gemini` and `copilot` are recognised by their names, whi
 ## Questions
 
 **Does it slow my agent down?**
-The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one waits only when the machine has no room for it.
+The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one is first refused, sent again behind `menisk run`, and then waits for its turn.
 
 **What if Menisk guesses wrong?**
 Run `menisk explain -- <command>` to see what it thinks, and `menisk history` to see whether the estimates were right. Then write a rule with the right `cost` and `timeout`.

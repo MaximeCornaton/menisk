@@ -8,6 +8,7 @@ Each version has its section; the release of a tag takes its notes from here.
 - The README and the site show the current version: `bun run release <version>` writes it in every file that shows it, and a test fails when another page holds one.
 - A pass that is kept (`cached` in your rules) now counts only in the worktree that ran the check. Two worktrees at the same commit can have other packages installed, and the pass of one could be a false one in the other. A check asked in a second worktree no longer waits for the one that runs in the first: both run. The line that answers with a pass now says what was not compared. Passes kept by an earlier version are run once more.
 - What `menisk install` says and the usage guide now tell that the agent's permission rules do not match a command behind `menisk run`, those that refuse or ask included, and what to add.
+- The README, the docs and the site no longer promise a machine that is never over its limit, that every command is weighed, or that nothing is sent at all: they say that heavy commands are queued by the memory each is expected to need, and what stays to delete after `menisk uninstall`.
 
 ## v0.9.0
 

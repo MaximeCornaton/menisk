@@ -2,7 +2,7 @@ import type { Doc } from "./types.ts";
 
 export const usage: Doc = {
   title: "Using Menisk",
-  lead: "Menisk runs the heavy commands of your coding agents one after the other, so that your machine is full and never over it. This page takes about two minutes.",
+  lead: "Menisk queues the heavy commands of your coding agents and starts each one when there is room. This page takes about two minutes.",
   sections: [
     {
       id: "install",
@@ -69,7 +69,7 @@ export const usage: Doc = {
             {
               hue: "violet",
               title: "One line per coding agent",
-              text: "A hook that runs before each shell command, added to the settings the agent already has.",
+              text: "A hook that runs before each shell command, added to the settings the agent already has, after a copy.",
             },
             {
               hue: "yellow",
@@ -79,7 +79,7 @@ export const usage: Doc = {
             {
               hue: "green",
               title: "Nothing in your repositories",
-              text: "No daemon, no file of yours replaced. The only network calls are the download of the install and the two of updating. Git is used only when it is there.",
+              text: "No daemon. The only network calls are the download of the install and the two of updating. Git is used only when it is there.",
             },
           ],
         },
@@ -188,7 +188,7 @@ export const usage: Doc = {
           items: [
             {
               command: "menisk run -- pnpm type-check",
-              text: "Runs the command when there is room. Its input, output and exit code pass through, as if Menisk was not there. While it waits or runs, the Mac does not go to sleep for being idle.",
+              text: "Runs the command when there is room. Its input, output and exit code pass through. While it waits or runs, the Mac does not go to sleep for being idle.",
             },
             {
               command: "menisk status",
@@ -274,7 +274,7 @@ export const usage: Doc = {
         {
           kind: "facts",
           title: "Options of `menisk run`",
-          text: "A command starts when the memory it needs is free. That memory is measured on the past runs of the same command in the same folder, a command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) starts from the measure of the command behind it, so there is nothing to set. When you need to:",
+          text: "A command starts when the memory it needs is free. That memory is measured on the past runs of the same command in the same folder (a rule guesses it until enough of them passed), a command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) starts from the measure of the command behind it, so there is nothing to set. When you need to:",
           items: [
             { term: "`--cost GB`", text: "Sets the memory this command needs, in GB." },
             {
@@ -411,7 +411,7 @@ export const usage: Doc = {
       id: "update",
       title: "Updating and removing.",
       short: "Update",
-      lead: "One command to update. Three to remove.",
+      lead: "One command to update. To remove: `menisk uninstall`, then what it tells you.",
       blocks: [
         {
           kind: "cards",
@@ -600,7 +600,7 @@ export const usage: Doc = {
           items: [
             {
               term: "Does it slow my agent down?",
-              text: "The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one waits only when the machine has no room for it.",
+              text: "The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one is first refused, sent again behind `menisk run`, and then waits for its turn.",
             },
             {
               term: "What if Menisk guesses wrong?",

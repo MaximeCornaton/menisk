@@ -10,7 +10,7 @@ export const en = {
   meta: {
     title: "Menisk: a memory-aware queue for your AI coding agents",
     description:
-      "Menisk weighs each command your AI coding agents run and starts it when there is room, so your machine never runs out of memory. Free and open source.",
+      "Menisk weighs the heavy commands your AI coding agents run and starts each one when there is room. Free and open source.",
     imageAlt:
       "Menisk. Heavy commands wait their turn. Cubes named eslint, jest, vitest, tsc and build float on the water line.",
   },
@@ -39,8 +39,8 @@ export const en = {
     lead: <Part>({ weigh, run, wait }: Marks<Part>) => [
       "Menisk ",
       weigh("weighs"),
-      " every command and ",
-      run("starts it"),
+      " heavy commands and ",
+      run("starts each one"),
       " when there is room. Otherwise, ",
       wait("it waits"),
       ".",
@@ -53,7 +53,7 @@ export const en = {
   how: {
     title: "Menisk queues them for you.",
     lead: (machine: string, memory: string) =>
-      `Four agents, ${machine} of ${memory}. Each command goes through the queue, and the queue answers the agent where it works.`,
+      `Four agents, ${machine} of ${memory}. Each heavy command goes through the queue, and the queue answers the agent where it works.`,
     note: (speed: string) =>
       `Made-up commands, the real rules of Menisk, ${speed} times faster than life.`,
     done: "Done",
@@ -115,13 +115,10 @@ export const en = {
       ],
       ["start", "The command starts as usual, with a fair number of threads."],
       ["how much it takes", "While it runs, its memory is measured four times a second."],
-      [
-        "output and result",
-        "The agent gets what the command printed and how it ended, as if nothing was in between.",
-      ],
+      ["output and result", "The agent gets what the command printed and how it ended."],
       [
         "for next time",
-        "Its heaviest moment is written down, so the next estimate is right. With your own rules, a check that passed can even be skipped on the same files for a day.",
+        "Its heaviest moment is written down, so the next estimate is closer. With your own rules, a check that passed can even be skipped on the same files for a day.",
       ],
     ],
   },
@@ -131,10 +128,10 @@ export const en = {
     facts: [
       [
         "It adds one line",
-        "to the settings of each coding agent it finds. Nothing else is touched.",
+        "to the settings of each coding agent it finds. No other setting changes.",
       ],
       ["Nothing runs in the background.", "Each command checks the queue, then leaves."],
-      ["Nothing leaves your machine.", "No figure, no name, no command."],
+      ["Your data stays on your machine.", "No figure, no name, no command is sent."],
     ],
     guide: "Full guide",
     remove: "To remove it:",

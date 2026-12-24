@@ -6,7 +6,7 @@ const { gigabytes } = wordsIn("en");
 
 export const architecture: Doc = {
   title: "Architecture",
-  lead: "Menisk fills one machine to its limit, never over it, and shows where your tokens go.",
+  lead: "Menisk queues the heavy commands of coding agents by the memory each is expected to need, and shows where your tokens go.",
   sections: [
     {
       id: "layers",

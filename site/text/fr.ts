@@ -8,7 +8,7 @@ export const fr: Text = {
   meta: {
     title: "Menisk\u00a0: la file d’attente mémoire de vos agents de code IA",
     description:
-      "Menisk pèse chaque commande de vos agents de code IA et la lance quand il y a la place, pour que votre machine ne manque jamais de mémoire. Gratuit et open source.",
+      "Menisk pèse les commandes lourdes de vos agents de code IA et lance chacune quand il y a la place. Gratuit et open source.",
     imageAlt:
       "Carte Menisk : « Heavy commands wait their turn. » Des cubes nommés eslint, jest, vitest, tsc et build flottent sur la ligne d’eau.",
   },
@@ -40,8 +40,8 @@ export const fr: Text = {
     lead: <Part>({ weigh, run, wait }: Marks<Part>) => [
       "Menisk ",
       weigh("pèse"),
-      " chaque commande et ",
-      run("la lance"),
+      " les commandes lourdes et ",
+      run("lance chacune"),
       " quand il y a la place. Sinon, ",
       wait("elle attend"),
       ".",
@@ -54,7 +54,7 @@ export const fr: Text = {
   how: {
     title: "Menisk fait la queue à leur place.",
     lead: (machine, memory) =>
-      `Quatre agents, ${machine} de ${memory}. Chaque commande passe par la file, et la file répond à l’agent là où il travaille.`,
+      `Quatre agents, ${machine} de ${memory}. Chaque commande lourde passe par la file, et la file répond à l’agent là où il travaille.`,
     note: (speed: string) =>
       `Commandes inventées, vraies règles de Menisk, ${speed} fois plus vite que la réalité.`,
     done: "Fini",
@@ -127,13 +127,10 @@ export const fr: Text = {
         "ce qu’elle prend",
         "Pendant qu’elle tourne, sa mémoire est mesurée quatre fois par seconde.",
       ],
-      [
-        "sortie et résultat",
-        "L’agent reçoit ce que la commande a affiché et comment elle a fini, comme s’il n’y avait rien entre les deux.",
-      ],
+      ["sortie et résultat", "L’agent reçoit ce que la commande a affiché et comment elle a fini."],
       [
         "pour la prochaine",
-        "Son moment le plus lourd est noté, donc la prochaine estimation sera juste. Avec vos propres règles, un contrôle réussi peut même être sauté sur les mêmes fichiers pendant un jour.",
+        "Son moment le plus lourd est noté, donc la prochaine estimation sera plus juste. Avec vos propres règles, un contrôle réussi peut même être sauté sur les mêmes fichiers pendant un jour.",
       ],
     ],
   },
@@ -143,10 +140,10 @@ export const fr: Text = {
     facts: [
       [
         "Il ajoute une ligne",
-        "aux réglages de chaque agent qu’il trouve. Rien d’autre n’est touché.",
+        "aux réglages de chaque agent qu’il trouve. Aucun autre réglage ne change.",
       ],
       ["Rien ne tourne en arrière-plan.", "Chaque commande regarde la file, puis s’en va."],
-      ["Rien ne sort de votre machine.", "Ni chiffre, ni nom, ni commande."],
+      ["Vos données restent chez vous.", "Aucun chiffre, aucun nom, aucune commande n’est envoyé."],
     ],
     guide: "Guide complet",
     remove: "Pour l’enlever\u00a0:",
