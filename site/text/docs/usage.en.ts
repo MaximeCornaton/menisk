@@ -40,7 +40,7 @@ export const usage: Doc = {
           text: "Two commands, and an empty queue.",
           lines: [
             "$ menisk --version",
-            "menisk 0.3.0",
+            "menisk <version>",
             "$ menisk status",
             "Idle. Nothing runs and nothing waits.",
             "",
@@ -433,8 +433,8 @@ export const usage: Doc = {
           place: "to update",
           lines: [
             "$ menisk update",
-            "Updating menisk from 0.2.0 to 0.3.0.",
-            "menisk 0.3.0 (darwin arm64, checksum verified) is in ~/.local/bin",
+            "Updating menisk from <yours> to <latest>.",
+            "menisk <latest> (darwin arm64, checksum verified) is in ~/.local/bin",
           ],
         },
         {
@@ -472,7 +472,7 @@ export const usage: Doc = {
               items: [
                 {
                   term: "Who gets it",
-                  text: "A person at a terminal: `menisk status` ends with a line like `menisk 0.3.0 is out (you have 0.2.0): menisk update`. Through a pipe, as an agent runs it, `status` prints no such line and asks nothing, so an agent never reads `menisk update` as something to do. `menisk status --json` never asks: its `newerVersion` is the version remembered from an earlier day, or `null`.",
+                  text: "A person at a terminal: `menisk status` ends with a line like `menisk <latest> is out (you have <yours>): menisk update`. Through a pipe, as an agent runs it, `status` prints no such line and asks nothing, so an agent never reads `menisk update` as something to do. `menisk status --json` never asks: its `newerVersion` is the version remembered from an earlier day, or `null`.",
                 },
                 {
                   term: "Only status",

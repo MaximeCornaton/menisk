@@ -4,7 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
-- The README shows the current version in the output of the install: `bun run release <version>` writes it in every file that says it, and a test fails when a page says another one.
+- The README and the site show the current version: `bun run release <version>` writes it in every file that shows it, and a test fails when another page holds one.
 
 ## v0.9.0
 

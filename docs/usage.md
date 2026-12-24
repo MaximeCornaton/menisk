@@ -13,7 +13,7 @@ It downloads the program for your machine and checks its checksum. Then it adds 
 Check that it works:
 
     $ menisk --version
-    menisk 0.3.0
+    menisk <version>
     $ menisk status
     Idle. Nothing runs and nothing waits.
 
@@ -304,8 +304,8 @@ No general rule does this: Menisk cannot know what else your check reads (genera
 ## Updating and removing
 
     $ menisk update
-    Updating menisk from 0.2.0 to 0.3.0.
-    menisk 0.3.0 (darwin arm64, checksum verified) is in ~/.local/bin
+    Updating menisk from <yours> to <latest>.
+    menisk <latest> (darwin arm64, checksum verified) is in ~/.local/bin
     ...
 
 `menisk update` asks which release is the latest. When yours is it, it says so and downloads nothing. Otherwise it
@@ -323,7 +323,7 @@ authorities, not the one of your system): the install line, which uses `curl` an
 
 `menisk status` tells a person when a newer version is out, in one last line:
 
-    menisk 0.3.0 is out (you have 0.2.0): menisk update
+    menisk <latest> is out (you have <yours>): menisk update
 
 That is for the person at a terminal, who decides to update. When `status` runs through a pipe, as an agent runs it,
 it prints no such line and asks nothing, so that an agent never reads "menisk update" as something to do.

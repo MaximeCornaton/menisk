@@ -1,53 +1,56 @@
-import { isNewer, parseVersion } from "../src/domain/version.ts";
+import { isNewer, plainVersion } from "../src/domain/version.ts";
+import { CHANGELOG, releasedAs } from "./changelog.ts";
 
 /** Reads a file of the repository by its path from the root. */
 type Read = (file: string) => string;
 
-/** A file that says the version of the program, and the one place where it does: the match is the version alone. */
-interface VersionPlace {
-  file: string;
-  version: RegExp;
+/** The one place of a file that shows the version. */
+class VersionPlace {
+  readonly file: string;
+  /** It matches the version alone, wherever it is shown: twice is a file that is not written as expected. */
+  readonly #shown: RegExp;
+
+  constructor(file: string, shown: RegExp) {
+    this.file = file;
+    this.#shown = shown;
+  }
+
+  /** The version it shows. It throws when the file shows none, or more than one. */
+  shown(read: Read): string {
+    const found = read(this.file).match(this.#shown) ?? [];
+    const [one] = found;
+    if (one === undefined || found.length > 1)
+      throw new Error(`${this.file} shows the version ${found.length} times, not once`);
+    return one;
+  }
+
+  /** The file, with another version in that place and nothing else changed. */
+  showing(read: Read, version: string): string {
+    this.shown(read);
+    return read(this.file).replace(this.#shown, version);
+  }
 }
 
-/** The place every other one follows. */
-const PACKAGE: VersionPlace = { file: "package.json", version: /(?<=^ {2}"version": ")[^"]+/gm };
+/** The home of the version, which every other place follows. */
+const HOME = new VersionPlace("package.json", /(?<=^ {2}"version": ")[^"]+/gm);
 
-/** Every file that says the version. A page that shows it is added here, and nowhere else. */
-const VERSION_PLACES: readonly VersionPlace[] = [
-  PACKAGE,
-  { file: "README.md", version: /(?<=^ {4}menisk )\S+(?= \(.*checksum verified\))/gm },
+/** Every place a release writes. Any other page writes `<version>`, which never grows old. */
+const PLACES: readonly VersionPlace[] = [
+  HOME,
+  new VersionPlace("README.md", /(?<=^ {4}menisk )\S+(?= \(.*checksum verified\))/gm),
 ];
 
-const CHANGELOG = "CHANGELOG.md";
-/** The title of what the next release brings, which becomes its version. */
-const UNRELEASED = /(?<=^## )Unreleased$/gm;
+/** The version each file shows. */
+export const versionsShown = (read: Read): Map<string, string> =>
+  new Map(PLACES.map((place) => [place.file, place.shown(read)]));
 
-/** The one match of a pattern in a file: none, or two, is a file that is not written as expected. */
-function theOne(text: string, pattern: RegExp, file: string): string {
-  const found = text.match(pattern) ?? [];
-  const [one] = found;
-  if (one === undefined || found.length > 1)
-    throw new Error(`${file}: expected one match of ${pattern}, found ${found.length}`);
-  return one;
-}
-
-/** What each file says the version is. */
-export const versionsSaid = (read: Read): Map<string, string> =>
-  new Map(VERSION_PLACES.map(({ file, version }) => [file, theOne(read(file), version, file)]));
-
-/** The files of the next release, as they are to be written. It throws before any is, so a refused release changes nothing. */
+/** The files of the next release, as they are to be written. It throws before it gives any, so a refusal changes nothing. */
 export function releasedFiles(read: Read, next: string): Map<string, string> {
-  const current = theOne(read(PACKAGE.file), PACKAGE.version, PACKAGE.file);
-  if (!parseVersion(next) || next.startsWith("v"))
-    throw new Error(`${next} is not a version, such as 1.2.3`);
+  if (plainVersion(next) !== next) throw new Error(`"${next}" is not a version, such as 1.2.3`);
+  const current = HOME.shown(read);
   if (!isNewer(next, current)) throw new Error(`${next} is not after ${current}`);
-  const written = (file: string, pattern: RegExp, said: string): [string, string] => {
-    const text = read(file);
-    theOne(text, pattern, file);
-    return [file, text.replace(pattern, said)];
-  };
   return new Map([
-    ...VERSION_PLACES.map(({ file, version }) => written(file, version, next)),
-    written(CHANGELOG, UNRELEASED, `v${next}`),
+    ...PLACES.map((place): [string, string] => [place.file, place.showing(read, next)]),
+    [CHANGELOG, releasedAs(next, read(CHANGELOG))],
   ]);
 }

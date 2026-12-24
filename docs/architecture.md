@@ -673,9 +673,8 @@ The sessions are named, and their state told, by the agent when it can say. For 
 `bun test` alone keeps its own limit of 5 s, and ends the tests that start programs: go through `scripts/test.ts`.
 
 The program is TypeScript on Bun, compiled to one file. A
-release is a tag `v<version>`. `bun run release <version>` writes that version in every file that says it (`package.json`,
-the README, the title of the changelog; the list is in `scripts/release-files.ts`), and a test fails when a page says
-another one. Once that is merged and tagged, GitHub builds the four programs, tries each on
+release is a tag `v<version>`. `bun run release <version>` prepares it: the version in every file that shows it
+(`scripts/release-files.ts`) and its title in the changelog. Once that is merged and tagged, GitHub builds the four programs, tries each on
 its own system and prepares a draft release with the checksums, which a person then publishes.
 
 ## Site

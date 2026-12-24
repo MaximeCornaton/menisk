@@ -676,7 +676,7 @@ export const architecture: Doc = {
             },
             {
               term: "A release",
-              text: "A tag `v<version>`: GitHub builds the four programs, tries each on its own system and prepares a draft release with the checksums, which a person then publishes.",
+              text: "`bun run release <version>` writes the version in every file that shows it (`scripts/release-files.ts`). Then a tag `v<version>`: GitHub builds the four programs, tries each on its own system and prepares a draft release with the checksums, which a person then publishes.",
             },
           ],
         },
