@@ -25,7 +25,7 @@ macOS (Apple silicon or Intel) and Linux (x64 or arm64). Nothing else is needed:
 It downloads the program for your machine, checks its sha256 against the one published with the release, puts it in
 `~/.local/bin`, adds the hook to each of those agents you have (a copy is kept) and asks for no password. It prints one line for the program, then what it did for each agent it hooks, your PATH when it is missing there, and a first command to try:
 
-    menisk 0.9.0 (darwin arm64, checksum verified) is in ~/.local/bin
+    menisk 0.10.0 (darwin arm64, checksum verified) is in ~/.local/bin
     Added the Menisk hook to 1 coding agent.
 
       ✓ Claude Code  ~/.claude/settings.json

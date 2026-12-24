@@ -2,7 +2,9 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.10.0
+
+When the queue cannot be used, commands run one at a time instead of all at once. A stop holds what it stops until it has really ended, and one that is cut short is finished by the next command. Many commands that wait no longer hold back those that end.
 
 - When the queue, its folder or its key cannot be used, commands now run one at a time beside it, on macOS and Linux, where they used to start all at once. Killing the `menisk run` of one of them ends its command, as for any job. The limits on workers and the memory watch apply to it too. `docs/usage.md` says what this does not hold.
 - A stop keeps hold of the processes it found until they end, so a browser or a worker started in a session of its own stays counted. One whose parent had already ended when the stop looked is still not found.
@@ -12,7 +14,7 @@ Each version has its section; the release of a tag takes its notes from here.
 - A check asked while the run of the same one is being stopped, or has died or ended leaving a process behind, runs on its own instead of waiting for a result that will not come.
 - A command left behind at a terminal is now asked to stop by one `menisk status` or `menisk run`, and forced by a later one, at least 10 seconds on. In 0.9.0 one `menisk status` did both and waited in between.
 - A command run by `menisk run` now has `MENISK_RUN` in its environment, which names that `menisk run`, so that a job started inside it starts at once even when the queue cannot be read. Leave it as it is.
-- A command that waits writes to the queue almost only when something changes, so many waiting commands no longer keep it busy when nothing moves.
+- A command that waits writes to the queue almost only when something changes, so many waiting commands no longer keep it busy when nothing moves. Measured with 80 waiting on four systems: they take its lock alone about 3 to 5 times less often, and on a Mac with Apple silicon the slowest one in a hundred of the places given back took 25 seconds, and now takes about one.
 - When the first act of a command on a new queue failed, its next one ended with `no such table: job`: the queue is now made by the next act.
 - The line of a lane in `menisk status` now says what its running jobs have reserved, out of its limit, then what they use, and how many run out of how many may: a job that waits for memory no longer stands under a line that shows almost none used.
 - The README and the site show the current version: `bun run release <version>` writes it in every file that shows it, and a test fails when another page holds one.
