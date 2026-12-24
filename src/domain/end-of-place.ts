@@ -23,15 +23,21 @@ export interface Alive {
   wrapper: boolean;
   command: boolean;
   /**
-   * Undefined for a job without a container: the command is the only thing it holds. Else whether its
-   * container has members, or cannot be read, which holds as much: it is asked again, and the limit ends it.
+   * Whether something of the job is held beside its command: the members of its container, or what its stop found
+   * that still lives. What cannot be read holds as much: it is asked again, and a limit ends it. Undefined for a job
+   * with no container and no stop written down: the command is the only thing it holds.
    */
   members?: boolean | undefined;
-  /** Its stop is not over (see `isEnding`): its place waits for its members to be gone. */
+  /** Its command runs in a container, so the command is its guard, which watches it too. */
+  contained: boolean;
+  /**
+   * Undefined for a job that no stop was written down for. Else whether that stop is not over (see `isEnding`): its
+   * place waits for what it holds to be gone.
+   */
   ending?: boolean | undefined;
 }
 
-/** The stop of a container that nobody watches, as its steps were written down: each may be made by another sweep. */
+/** A stop, as its steps were written down: each may be made by another process. */
 export interface StopSteps {
   /** When its members were asked to end. */
   asked: Stamp;
@@ -55,9 +61,13 @@ export function stepDue(
   return lasted(stop.asked, now) >= grace ? "kill" : undefined;
 }
 
-/** A stop goes on until its force has had its last wait: a place is not given back while what it held still ends. */
-export function isEnding({ forced }: StopSteps, now: Stamp): boolean {
-  return forced === null || lasted(forced, now) < PATIENCE.lastWait;
+/**
+ * A stop goes on until its force has had its last wait: a place is not given back while what it held still ends. What
+ * cannot be read is never forced by a sweep, so its stop is then bounded from the ask: the grace, then that wait.
+ */
+export function isEnding({ asked, forced }: StopSteps, now: Stamp, unread: boolean): boolean {
+  if (forced !== null) return lasted(forced, now) < PATIENCE.lastWait;
+  return !unread || lasted(asked, now) < PATIENCE.grace + PATIENCE.lastWait;
 }
 
 export interface TimedJob {
@@ -73,23 +83,30 @@ export interface TimedJob {
  * Its command has outlived its limit and the `menisk run` that kept it. One that lives is never
  * judged here: its own timer rules. A job with a
  * container is never stopped from here: only the process that watched it without a break may stop it
- * (its wrapper, its guard). When both are gone, see `isAbandoned`.
+ * (its wrapper, its guard). A stop already written down goes on by its steps. For both, see `isAbandoned`.
  */
 export function isLeftBehind(job: TimedJob, alive: Alive, now: Stamp): boolean {
-  return alive.members === undefined && !alive.wrapper && alive.command && isOver(job, now);
+  return (
+    !alive.contained &&
+    alive.ending === undefined &&
+    !alive.wrapper &&
+    alive.command &&
+    isOver(job, now)
+  );
 }
 
 /**
- * Its container still holds members, nobody watches it, and its limit has passed by the last wait: it is
- * stopped from the sweep, the one that watched it without a break being gone. What stops it names the
- * session by its leader and its start, so a pid that is another process now is never touched.
+ * It holds something and nobody watches it (its `menisk run` is gone, and in a container its guard too): it is
+ * stopped by the steps of the sweep, the one that watched it without a break being gone. A stop already asked goes
+ * on at once; one never asked waits for the limit and the last wait. What stops it names each process by its pid
+ * and its start, so a pid that is another process now is never touched.
  */
 export function isAbandoned(job: TimedJob, alive: Alive, now: Stamp): boolean {
   return (
     alive.members === true &&
     !alive.wrapper &&
-    !alive.command &&
-    isOver(job, now, PATIENCE.lastWait)
+    !(alive.contained && alive.command) &&
+    (alive.ending !== undefined || isOver(job, now, PATIENCE.lastWait))
   );
 }
 
@@ -100,7 +117,7 @@ export function isAlive(alive: Alive): boolean {
 
 /**
  * A job that runs on and nobody watches, as a view says it: its command outlived its limit and its `menisk run`;
- * its container still holds members past its limit; or its container holds what could not be read, which is said
+ * it still holds processes that a stop or its limit ends; or it holds what could not be read, which is said
  * whatever the clock says (asked again at the next look). Three words that cannot overlap.
  */
 export type Stranded = "left behind" | "abandoned" | "cannot be read";

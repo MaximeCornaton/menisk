@@ -1,5 +1,6 @@
 import type { GuardEnding, PassedThrough } from "./exits.ts";
 import type { ProcessIdentity, Roster } from "./processes.ts";
+import type { StopRecord } from "./stop-record.ts";
 import type { Environment } from "./workers.ts";
 
 /** What the guard and the wrapper say to each other; a guard that speaks another one does not start. */
@@ -39,7 +40,7 @@ export interface Running {
    * Asks all of it to end, and forces what is left after `grace` ms. Never touches what is not part of it, and
    * never fails for want of a list of the processes: `say` is told when only part of it could be stopped.
    */
-  stop(grace: number, say: (text: string) => void): Promise<void>;
+  stop(grace: number, say: (text: string) => void, record: StopRecord): Promise<void>;
   /** What the guard said of a command it could not start, once the job has ended. */
   said?(): string | undefined;
   /** The wrapper leaves: nothing of it waits for the command any more. */
@@ -84,10 +85,15 @@ export interface Containers {
   /** GB that its members need now, the guard apart: the one measure, for the peak and for `status`. */
   memory(container: Container, wrapper: ProcessIdentity): number;
   /**
-   * One step of the end of a job that nobody watches, never waiting: asks every member to end, or forces
-   * them, with what the `roster` of the stop holds. The caller sees to the time between the two.
+   * One step of the end of a job that nobody watches, never waiting: asks to end, or forces, the processes `claimed`
+   * in the record of its stop, and no other. The caller sees to the time between the two.
    */
-  stop(container: Container, wrapper: ProcessIdentity, force: boolean, roster: Roster): void;
+  stop(
+    container: Container,
+    wrapper: ProcessIdentity,
+    force: boolean,
+    claimed: readonly ProcessIdentity[],
+  ): void;
   /**
    * The body of the process that `start` runs behind the command, for a system whose containers need one
    * (a session needs a leader that outlives the wrapper). Gives its exit status.

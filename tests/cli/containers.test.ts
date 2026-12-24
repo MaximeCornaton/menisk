@@ -82,6 +82,21 @@ describe("a command in a container", () => {
     await freed();
   });
 
+  test("that is killed during its own stop leaves what the stop found to the sweeps, which force it", async () => {
+    const holder = run("--cost", "1000", ...sh(`${STUBBORN} wait`));
+    const [child = 0] = await ready(1);
+    await until(() => containers().length === 1);
+    process.kill(holder.pid, "SIGTERM");
+    await until(() => machine.rows("select job_id from job_stop").length === 1);
+    process.kill(holder.pid, "SIGKILL");
+    await holder.exited;
+    // The child is alone in a session nobody leads now: only the row of the stop still names it.
+    expect(await running()).toEqual(["large"]);
+    // Each status is a sweep: the KILL is due a grace after the TERM the wrapper gave.
+    await until(async () => (await running()).length === 0);
+    expect(alive([child])).toEqual([]);
+  });
+
   test("is forced to the last, what a child starts in yet another session after the TERM included, when its wrapper is killed", async () => {
     const holder = run("--cost", "1000", ...sh(`${lateStarter("$ENV{LOG}")} & wait`));
     const [starter = 0] = await until(() => machine.logged().length === 1 && logged());

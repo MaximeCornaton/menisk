@@ -132,7 +132,7 @@ export async function startInSession(
       }
       signalGroups(signalTo, [container.id], signal);
     },
-    stop: (grace, say) => {
+    stop: async (grace, say, record) => {
       let said = false;
       // When the processes cannot be listed, the leader of the command's group is all there is to look at: the
       // same stop goes on with it, so nothing is asked twice and the grace is not given twice.
@@ -141,7 +141,7 @@ export async function startInSession(
         said = true;
         return leaderOnly(container);
       };
-      return climb(sessionSteps(reads, container, signalTo, { roster, unlisted }), grace);
+      await climb(sessionSteps(reads, container, signalTo, { roster, record, unlisted }), grace);
     },
     detach: () => channel.close(),
   };

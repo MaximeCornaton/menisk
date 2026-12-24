@@ -1,4 +1,5 @@
-import { elapsedHere } from "../domain/awake.ts";
+import { elapsedHere, type Reading } from "../domain/awake.ts";
+import type { StopSteps } from "../domain/end-of-place.ts";
 import { type Clock, clock } from "./clock.ts";
 import type { NoAnswer } from "./no-answer.ts";
 
@@ -19,6 +20,8 @@ export interface Steps<Held> {
   ask(held: readonly Held[]): void;
   /** Forces what was looked at to end. */
   force(held: readonly Held[]): void;
+  /** Writes down the stop as it stands, after a look and before the signal made from it (see `StopLog`). */
+  keep(stop: StopSteps): void;
   /** Whether what was looked at is still to wait for; by default, anything held. */
   left?(held: readonly Held[]): boolean;
 }
@@ -26,23 +29,34 @@ export interface Steps<Held> {
 /**
  * The one stop: asks all of it to end once, looks again every `LOOK_EVERY` ms until nothing is left or `grace` ms
  * of awake time are over (`elapsedHere`), then forces what each look finds, until one finds nothing or `FORCE_LANDS_WITHIN`
- * is over. It is the only code that waits for a job to end.
+ * is over. It is the only code that waits for a job to end. Gives whether something was still left then.
  */
 export async function climb<Held>(
   steps: Steps<Held>,
   grace: number,
   at: Clock = clock,
-): Promise<void> {
+): Promise<boolean> {
   const left = steps.left ?? ((held: readonly Held[]) => held.length > 0);
-  steps.ask(steps.look());
+  const first = steps.look();
+  // The grace is what runs after the ask: the time of the first look is no part of it.
   const asked = at.now();
-  while (elapsedHere(asked, at.now()) < grace && left(steps.look())) await Bun.sleep(LOOK_EVERY);
-  const forced = at.now();
-  for (let held = steps.look(); left(held); held = steps.look()) {
+  let forced: Reading | null = null;
+  const kept = (held: readonly Held[]) => {
+    steps.keep({ asked, forced });
+    return held;
+  };
+  const look = () => kept(steps.look());
+  steps.ask(kept(first));
+  while (elapsedHere(asked, at.now()) < grace && left(look())) await Bun.sleep(LOOK_EVERY);
+  const forcing = at.now();
+  for (let held = look(); left(held); held = look()) {
+    forced = forcing;
+    steps.keep({ asked, forced });
     steps.force(held);
-    if (elapsedHere(forced, at.now()) >= FORCE_LANDS_WITHIN) return;
+    if (elapsedHere(forcing, at.now()) >= FORCE_LANDS_WITHIN) return true;
     await Bun.sleep(LOOK_EVERY);
   }
+  return false;
 }
 
 /**

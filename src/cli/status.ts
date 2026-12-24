@@ -97,7 +97,7 @@ async function readQueue(
       blocking(act, (attempt) => store.upgrade(attempt));
       // The line is for a person: an agent reads status through a pipe and would take "menisk update" for an order.
       const latest = await newerThanThis(store, act, person);
-      return { latest, view: sweep ? await settledView(store, act) : undefined };
+      return { latest, view: sweep ? await settledView(store, acts, act) : undefined };
     });
   } finally {
     store.close();

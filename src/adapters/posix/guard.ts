@@ -64,12 +64,14 @@ export async function guard(
   const status = await Promise.race([ended, wrapperGone]);
   if (status === undefined) {
     const own: Container = { kind: "session", id: process.pid, born: born ?? "" };
+    // What is still there then, or cannot be read, is left to the force of the whole group, the guard included.
+    let isLeft = true;
     try {
-      await climb(sessionSteps(reads, own, signalTo, { own: process.pid }), GUARD_GRACE);
+      isLeft = await climb(sessionSteps(reads, own, signalTo, { own: process.pid }), GUARD_GRACE);
     } catch {
-      // The processes cannot be read: the whole group is what is left to end.
-      signalTo(-process.pid, "SIGKILL");
+      // The processes cannot be read.
     }
+    if (isLeft) signalTo(-process.pid, "SIGKILL");
     return "wrapperGone";
   }
   return report(status);

@@ -21,10 +21,12 @@ import { measured, outcomeOf, teaches } from "../domain/history.ts";
 import { type MemoryWatch, memoryWatch } from "../domain/memory-watch.ts";
 import { JOB_VARIABLE } from "../domain/queue.ts";
 import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
+import { NO_RECORD } from "../domain/stop-record.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { type Content, type ContentReader, contentReader } from "./content-reader.ts";
 import { knownCommand } from "./known-command.ts";
 import { rememberIn } from "./remember.ts";
+import { stopRecordOf } from "./stop-record.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
 import {
   type Arrival,
@@ -138,6 +140,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
     stopped,
     say,
     watch,
+    record: placed ? stopRecordOf(queue.store, queue.acts, placed.id) : NO_RECORD,
   });
   if (result === undefined) return "catchAll";
   const ended = clock.now();

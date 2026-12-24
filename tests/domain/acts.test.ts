@@ -20,6 +20,7 @@ const ACT_NAMES = [
   "track",
   "end",
   "pass",
+  "stopRecord",
   "status",
   "live",
   "usage",
@@ -30,12 +31,20 @@ const ACT_NAMES = [
 ];
 
 describe("the table of waits", () => {
-  test("holds exactly the acts of the program, each with an executor and a whole, positive wait", () => {
+  test("holds exactly the acts of the program, each with an executor and a whole wait", () => {
     expect(Object.keys(ACT_WAITS).sort()).toEqual([...ACT_NAMES].sort());
     for (const { executor, wait } of Object.values(ACT_WAITS)) {
       expect(["blocking", "yielding"]).toContain(executor);
-      expect(Number.isInteger(wait) && wait > 0).toBe(true);
+      expect(Number.isInteger(wait) && wait >= 0).toBe(true);
     }
+  });
+
+  // A signal of a stop never waits for the queue; any other act that waited for nothing would give up for nothing.
+  test("only the record of a stop waits for no lock", () => {
+    const unwaiting = Object.entries(ACT_WAITS).flatMap(([name, { wait }]) =>
+      wait === 0 ? [name] : [],
+    );
+    expect(unwaiting).toEqual(["stopRecord"]);
   });
 
   // The hook is on the way of every command, so it waits least; the screen asks again a second later, a person

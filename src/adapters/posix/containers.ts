@@ -11,7 +11,7 @@ export function posixContainers(reads: PosixReads): Containers {
     start: (command, env) => startInSession(reads, command, env),
     members: (container, _wrapper, roster) => membersOf(reads, container, roster),
     memory: (container) => memoryOfMembers(reads, container),
-    stop: (container, _wrapper, force, roster) => endGroups(reads, container, force, roster),
+    stop: (_container, _wrapper, force, claimed) => endGroups(reads, claimed, force),
     guard: (protocol, command) => guard(reads, protocol, command),
   };
 }

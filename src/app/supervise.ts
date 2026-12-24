@@ -5,6 +5,7 @@ import type { End } from "../domain/end.ts";
 import { forwardedBefore, PATIENCE, type Patience } from "../domain/end-of-place.ts";
 import { type MemoryWatch, peakOnly, type Strain } from "../domain/memory-watch.ts";
 import { MINUTE } from "../domain/rule.ts";
+import { NO_RECORD, type StopRecord } from "../domain/stop-record.ts";
 
 /** Milliseconds between two looks at the memory of a command. */
 export const SAMPLE = 250;
@@ -26,6 +27,8 @@ export interface Supervision {
   at?: Clock;
   /** What the memory measures of the command show, and whether it ran away. Without one, only the peak is kept. */
   watch?: MemoryWatch;
+  /** Where its stop is written down, for a job with a place in the queue. */
+  record?: StopRecord;
 }
 
 /**
@@ -42,6 +45,7 @@ export async function supervise(
     say = () => {},
     at = clock,
     watch = peakOnly(),
+    record = NO_RECORD,
   }: Supervision,
 ): Promise<Supervised> {
   const ran = Promise.withResolvers<End>();
@@ -73,7 +77,7 @@ export async function supervise(
     if (end.end !== "exited") {
       const first = asked.signal && forwardedBefore(asked.signal);
       if (first) command.forward(first);
-      await command.stop(grace, say);
+      await command.stop(grace, say, record);
       await within(lastWait, command.exited, at);
     }
     return { ...end, peak: watch.peak, strain: watch.strain() };

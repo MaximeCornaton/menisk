@@ -20,12 +20,12 @@ const slept = (ms: number, awakeMs: number) => ({
   wall: START.wall + ms,
   awake: START.awake + awakeMs,
 });
-const BOTH = { wrapper: true, command: true };
-const WRAPPER = { wrapper: true, command: false };
-const COMMAND = { wrapper: false, command: true };
-const NONE = { wrapper: false, command: false };
+const BOTH = { wrapper: true, command: true, contained: false };
+const WRAPPER = { wrapper: true, command: false, contained: false };
+const COMMAND = { wrapper: false, command: true, contained: false };
+const NONE = { wrapper: false, command: false, contained: false };
 const DAYS = 10 * 24 * 3_600_000;
-const HELD = { wrapper: false, command: false, members: true };
+const HELD = { wrapper: false, command: false, contained: true, members: true };
 
 describe("the end of a place", () => {
   test.each([
@@ -128,7 +128,7 @@ describe("a reader with no awake time reads the calendar, as a job that has no a
 });
 
 describe("the end of a place with a container", () => {
-  const NOBODY = { wrapper: false, command: false };
+  const NOBODY = { wrapper: false, command: false, contained: true };
   const ONE = (members: boolean) => ({ ...NOBODY, members });
 
   test.each([
@@ -149,12 +149,8 @@ describe("the end of a place with a container", () => {
   });
 
   test("a guard that lives holds its place, as a wrapper does", () => {
-    expect(isFree(JOB, { wrapper: false, command: true, members: false }, afterStart(1))).toBe(
-      false,
-    );
-    expect(isFree(JOB, { wrapper: true, command: false, members: false }, afterStart(DAYS))).toBe(
-      false,
-    );
+    expect(isFree(JOB, { ...NOBODY, command: true, members: false }, afterStart(1))).toBe(false);
+    expect(isFree(JOB, { ...NOBODY, wrapper: true, members: false }, afterStart(DAYS))).toBe(false);
   });
 });
 
@@ -166,9 +162,29 @@ describe("a container that nobody watches", () => {
     ["without members", { ...HELD, members: false }, DAYS, false],
     ["with a wrapper", { ...HELD, wrapper: true }, DAYS, false],
     ["with a guard", { ...HELD, command: true }, DAYS, false],
-    ["without a container", { wrapper: false, command: false }, DAYS, false],
+    ["without a container and no stop", NONE, DAYS, false],
+    ["before its limit, once a stop was asked", { ...HELD, ending: true }, 1, true],
+    ["before its limit, once that stop is over", { ...HELD, ending: false }, 1, true],
+    [
+      "with a guard, which watches it, a stop asked or not",
+      { ...HELD, command: true, ending: true },
+      DAYS,
+      false,
+    ],
+    [
+      "without a container, its command alive, once a stop was asked",
+      { ...HELD, contained: false, command: true, ending: true },
+      1,
+      true,
+    ],
   ])("is stopped by the sweep: %s", (_name, alive, now, abandoned) => {
     expect(isAbandoned(JOB, alive, afterStart(now))).toBe(abandoned);
+  });
+
+  test("a command whose stop was asked is not left behind: the steps of the sweep go on with it", () => {
+    expect(isLeftBehind(JOB, { ...COMMAND, ending: true, members: true }, afterStart(DAYS))).toBe(
+      false,
+    );
   });
 });
 
@@ -192,7 +208,9 @@ describe("the stop of a container that nobody watches", () => {
 
   test("is counted awake: a sleep of the machine is no part of the grace nor of the last wait", () => {
     expect(stepDue({ asked, forced: null }, slept(DAYS, GRACE - 1), GRACE)).toBeUndefined();
-    expect(isEnding({ asked, forced: asked }, slept(DAYS, PATIENCE.lastWait - 1))).toBe(true);
+    expect(isEnding({ asked, forced: asked }, slept(DAYS, PATIENCE.lastWait - 1), false)).toBe(
+      true,
+    );
   });
 
   test.each([
@@ -200,8 +218,15 @@ describe("the stop of a container that nobody watches", () => {
     ["for the last wait after the force", asked, PATIENCE.lastWait - 1, true],
     ["and no longer: what a KILL does not end keeps no place", asked, PATIENCE.lastWait, false],
   ])("holds its place %s", (_, forced, now, ending) => {
-    expect(isEnding({ asked, forced }, afterStart(now))).toBe(ending);
+    expect(isEnding({ asked, forced }, afterStart(now), false)).toBe(ending);
     expect(isFree(JOB, { ...HELD, ending }, afterStart(DAYS))).toBe(!ending);
+  });
+
+  test.each([
+    ["for the grace and the last wait from the ask", PATIENCE.grace + PATIENCE.lastWait - 1, true],
+    ["and no longer: it is never forced", PATIENCE.grace + PATIENCE.lastWait, false],
+  ])("that cannot be read holds its place %s", (_, now, ending) => {
+    expect(isEnding({ asked, forced: null }, afterStart(now), true)).toBe(ending);
   });
 
   test("gives its place back at once when a look finds nothing", () => {

@@ -191,7 +191,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Après le lanceur",
-                  text: "Une fois le lanceur parti, le prochain `menisk run` (chaque run balaie à son arrivée), ou `menisk status`, arrête la commande quand sa limite est passée à l’horloge.",
+                  text: "Une fois le lanceur parti, le prochain `menisk run` (chaque run balaie à son arrivée), ou `menisk status`, arrête la commande quand sa limite est passée à l’horloge. Un arrêt que le lanceur avait commencé est repris par eux tout de suite.",
                 },
                 {
                   term: "Un travail dans un travail",

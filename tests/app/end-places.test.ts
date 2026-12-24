@@ -9,8 +9,9 @@ import { QueueStore } from "../../src/adapters/queue-store.ts";
 import {
   freePlaces,
   type Held,
+  settle,
   stopLeftBehind,
-  watchContainers,
+  watchAbandoned,
 } from "../../src/app/end-places.ts";
 import { seenView } from "../../src/app/queue-status.ts";
 import type { Reading } from "../../src/domain/awake.ts";
@@ -55,17 +56,24 @@ afterEach(async () => {
 const lives = () => identityOf(command.pid) !== undefined;
 
 /** The sweep of commands left behind, as the act `status` runs it. */
-const sweepLeft = (into: QueueStore, patience = PATIENCE) =>
-  testActs().run("status", (act) => stopLeftBehind(into, act, patience));
+const sweepLeft = (into: QueueStore, patience = PATIENCE) => {
+  const acts = testActs();
+  return acts.run("status", (act) => stopLeftBehind(into, acts, act, patience));
+};
 /** The sweep of containers, as the act `status` runs it. */
 const watch = (
   into: QueueStore,
-  members?: Parameters<typeof watchContainers>[2],
-  stop?: Parameters<typeof watchContainers>[3],
-  patience?: Parameters<typeof watchContainers>[4],
-) => testActs().run("status", (act) => watchContainers(into, act, members, stop, patience));
+  members?: Parameters<typeof watchAbandoned>[2],
+  stop?: Parameters<typeof watchAbandoned>[3],
+  patience?: Parameters<typeof watchAbandoned>[4],
+) => testActs().run("status", (act) => watchAbandoned(into, act, members, stop, patience));
 const free = (from: QueueStore, held?: Held) => inAct(from, () => freePlaces(from, held));
 const jobsOf = (from: QueueStore) => inAct(from, () => from.jobs());
+/** The whole sweep, then the places it ends, as `status` runs them. */
+async function sweep(into: QueueStore): Promise<void> {
+  const acts = testActs();
+  free(into, await acts.run("status", (act) => settle(into, acts, act)));
+}
 
 /** A job of one minute, started two minutes ago. */
 function pastItsLimit(
@@ -97,9 +105,8 @@ function pastItsLimit(
 
 test("a command left behind by a killed wrapper is forced to stop at its limit", async () => {
   pastItsLimit(KILLED);
-  await sweepLeft(store);
+  await sweep(store);
   await until(() => !lives());
-  free(store);
   expect(jobsOf(store)).toEqual([]);
 });
 
@@ -123,8 +130,7 @@ describe("a job that an older menisk started, with no awake stamp", () => {
       const db = new Database(path);
       db.run("update job set started_awake = null");
       db.close();
-      await sweepLeft(filed);
-      free(filed);
+      await sweep(filed);
       const left = jobsOf(filed);
       filed.close();
       return left;
@@ -141,6 +147,46 @@ describe("a job that an older menisk started, with no awake stamp", () => {
   test("is left alone before: the missing stamp is not an end", async () => {
     expect(await sweptAfter(30_000)).toHaveLength(1);
     expect(lives()).toBe(true);
+  });
+});
+
+test("the sweep that stops a command left behind writes down what it finds and forces", async () => {
+  pastItsLimit(KILLED);
+  await sweepLeft(store);
+  const [stop] = inAct(store, () => [...store.stops().values()]);
+  expect(stop?.forced).not.toBeNull();
+  expect(stop?.found.map(({ pid }) => pid)).toContain(command.pid);
+});
+
+/** A `menisk run` at a terminal killed during its stop: the command has ended, one it had started lives on. */
+describe("the stop of a command at a terminal whose maker died", () => {
+  async function orphaned() {
+    const orphan = Bun.spawn(["/bin/sh", "-c", "trap '' TERM; echo ready; exec sleep 60"]);
+    await orphan.stdout.getReader().read();
+    const identity = identityOf(orphan.pid);
+    if (!identity) throw new Error("the orphan has started");
+    pastItsLimit(KILLED);
+    inAct(store, () => {
+      const [{ id } = { id: 0 }] = store.jobs();
+      store.holdFor(id, KILLED);
+      store.keepStop(id, { asked: readingAgo(60_000), forced: null, found: [identity] });
+    });
+    return orphan;
+  }
+
+  test("is gone on with by the sweep, which holds the place until nothing of it is left", async () => {
+    const orphan = await orphaned();
+    try {
+      const sweep = () => free(store, watch(store, undefined, undefined, PATIENCE));
+      sweep();
+      expect(jobsOf(store)).toHaveLength(1);
+      await orphan.exited;
+      expect(orphan.signalCode).toBe("SIGKILL");
+      sweep();
+      expect(jobsOf(store)).toEqual([]);
+    } finally {
+      orphan.kill("SIGKILL");
+    }
   });
 });
 
@@ -399,12 +445,12 @@ describe("a job with a container", () => {
           ),
         ),
       );
-      expect(claims.filter((claim) => claim === "term")).toHaveLength(1);
+      expect(claims.filter((claim) => claim?.step === "term")).toHaveLength(1);
       expect(claims.filter((claim) => claim === undefined)).toHaveLength(3);
       expect(inAct(a, () => a.claimStop(id, [], readingAt(1005), 10))).toBeUndefined();
-      expect(inAct(b, () => b.claimStop(id, [], readingAt(1010), 10))).toBe("kill");
+      expect(inAct(b, () => b.claimStop(id, [], readingAt(1010), 10)?.step)).toBe("kill");
       // A force is given again to what a later look finds: it ends what it finds once, however often it is given.
-      expect(inAct(a, () => a.claimStop(id, [], readingAt(5000), 10))).toBe("kill");
+      expect(inAct(a, () => a.claimStop(id, [], readingAt(5000), 10)?.step)).toBe("kill");
       a.close();
       b.close();
     } finally {
@@ -424,9 +470,34 @@ describe("a job with a container", () => {
       throw new NoAnswer("not told");
     };
     const stopped: number[] = [];
-    watch(store, unreadable, async (one) => void stopped.push(one.id), PATIENCE);
+    watch(store, unreadable, (_container, job) => void stopped.push(job.pid), PATIENCE);
     expect(stopped).toEqual([]);
     expect(lives()).toBe(true);
+  });
+
+  test("asked to stop and unread since, gives its place back a grace and a last wait after the ask", () => {
+    const asked = (ago: number) => {
+      const id = withContainer(120_000);
+      inAct(store, () => store.keepStop(id, { asked: readingAgo(ago), forced: null, found: [] }));
+      free(store, new Map([[id, "unread" as const]]));
+      const held = jobsOf(store).length;
+      inAct(store, () => store.remove(id));
+      return held;
+    };
+    expect([asked(1_000), asked(60_000)]).toEqual([1, 0]);
+  });
+
+  test("is signalled for what was written down, what another maker wrote during the look included", () => {
+    const id = withContainer(120_000);
+    const theirs = { pid: 1_073_741_825, born: "theirs" };
+    const asked = readingAgo(2 * PATIENCE.grace);
+    const members = () => {
+      inAct(store, () => store.keepStop(id, { asked, forced: null, found: [theirs] }));
+      return [theirs.pid];
+    };
+    const claimed: unknown[] = [];
+    watch(store, members, (_container, _job, _force, found) => claimed.push(found), PATIENCE);
+    expect(claimed).toEqual([[theirs]]);
   });
 
   test("is abandoned when its members were read and its limit and last wait have passed, never when unread", () => {

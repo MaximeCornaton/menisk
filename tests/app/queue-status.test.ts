@@ -250,7 +250,8 @@ test("a status says who holds a lane, and begins no patience", async () => {
       queuedAwake: clock.now().awake,
     }),
   );
-  const view = await testActs().run("status", (act) => settledView(store, act));
+  const acts = testActs();
+  const view = await acts.run("status", (act) => settledView(store, acts, act));
   expect([...view.heads.values()]).toMatchObject([{ kind: "refused" }]);
   expect(inAct(store, () => store.refusals())).toEqual([]);
 });

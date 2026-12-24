@@ -3,6 +3,7 @@ import { PassedThrough } from "../domain/exits.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
+import { StopLog, type StopRecord } from "../domain/stop-record.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
 import { cannotList, climb, type Send, signalTo } from "./stop.ts";
@@ -113,12 +114,13 @@ export function runningTree(child: Command): Running {
     exited: child.exited.then(PassedThrough.exited),
     measure: () => memoryOf(processes(), roots()),
     forward: () => {},
-    stop: (grace, say) =>
+    stop: (grace, say, record) =>
       stopHeld(
         roots,
         (pid, name) => (pid === child.pid ? child.kill(name) : signalTo(pid, name)),
         grace,
         say,
+        record,
       ),
     detach: () => {},
   };
@@ -148,14 +150,43 @@ export function memoryOfMembers(container: Container, wrapper: ProcessIdentity):
   return system.containers.memory(container, wrapper);
 }
 
-/** One step of the end of a container that nobody watches: asks all of it to end, or forces it. */
+/** One look of the stop of a command without a container: what these roots and its `roster` hold now. */
+function lookAtCommand(
+  roster: Roster,
+  roots: readonly number[],
+  listed: () => readonly Process[] = processes,
+): number[] {
+  return roster.look(listed, roots, readableStart);
+}
+
+/**
+ * What a command without a container holds for its stop now: the command while it is the process it was, and what
+ * the `roster` of the stop holds. Throws `NoAnswer` when the processes cannot be listed.
+ */
+export function heldOfCommand(command: ProcessIdentity | null, roster: Roster): number[] {
+  return lookAtCommand(roster, command ? rootOf(command) : []);
+}
+
+/**
+ * One step of the end of a job that nobody watches: asks to end, or forces, the processes `claimed` in the record of
+ * its stop, and no other. A container has its way; a command without one is signalled process by process.
+ */
 export function stopMembers(
-  container: Container,
+  container: Container | null,
   wrapper: ProcessIdentity,
   force: boolean,
-  roster: Roster,
+  claimed: readonly ProcessIdentity[],
 ): void {
-  system.containers.stop(container, wrapper, force, roster);
+  if (container) {
+    system.containers.stop(container, wrapper, force, claimed);
+    return;
+  }
+  signalChildrenFirst(claimed.flatMap(rootOf), force ? "SIGKILL" : "SIGTERM", signalTo);
+}
+
+/** Signals processes in the order opposite to the one they were found in: the children before their parent. */
+function signalChildrenFirst(pids: readonly number[], name: NodeJS.Signals, send: Send): void {
+  for (const pid of pids.toReversed()) send(pid, name);
 }
 
 /** What runs first in `menisk run`, before any process is started: see `Containers.enter`. */
@@ -172,12 +203,17 @@ export function niced(command: readonly string[], nice: string | null): string[]
  * Asks a process and all those below it to stop, then forces what is left after `grace` ms. Does
  * nothing when the process has ended, even if its pid is now the one of another.
  */
-export async function stopTree(root: ProcessIdentity, grace: number): Promise<void> {
+export async function stopTree(
+  root: ProcessIdentity,
+  grace: number,
+  record: StopRecord,
+): Promise<void> {
   await stopHeld(
     () => rootOf(root),
     (pid, name) => signalTo(pid, name),
     grace,
     () => {},
+    record,
   );
 }
 
@@ -191,8 +227,10 @@ export async function stopHeld(
   send: Send,
   grace: number,
   say: (text: string) => void,
+  record: StopRecord,
 ): Promise<void> {
   const roster = new Roster();
+  const log = new StopLog(record, roster);
   let said = false;
   const listed = (): Process[] => {
     try {
@@ -206,14 +244,10 @@ export async function stopHeld(
   };
   await climb(
     {
-      look: () => roster.look(listed, roots(), readableStart),
-      // The children before their parent.
-      ask: (held) => {
-        for (const pid of held.toReversed()) send(pid, "SIGTERM");
-      },
-      force: (held) => {
-        for (const pid of held.toReversed()) send(pid, "SIGKILL");
-      },
+      look: () => lookAtCommand(roster, roots(), listed),
+      keep: (stop) => log.keep(stop),
+      ask: (held) => signalChildrenFirst(held, "SIGTERM", send),
+      force: (held) => signalChildrenFirst(held, "SIGKILL", send),
     },
     grace,
   );

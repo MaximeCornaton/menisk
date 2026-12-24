@@ -945,13 +945,15 @@ describe("a stop that waits on the awake clock", () => {
 
   test("a sleep of the machine between TERM and KILL gives the command no extra time, nor takes it", () => {
     const stopping = id();
-    expect(inAct(store, () => store.claimStop(stopping, [], at(1_000, AWAKE), GRACE))).toBe("term");
+    expect(inAct(store, () => store.claimStop(stopping, [], at(1_000, AWAKE), GRACE)?.step)).toBe(
+      "term",
+    );
     // The calendar says an hour passed, the machine ran 5 ms.
     expect(
       inAct(store, () => store.claimStop(stopping, [], at(3_601_000, AWAKE + 5), GRACE)),
     ).toBeUndefined();
     expect(
-      inAct(store, () => store.claimStop(stopping, [], at(3_601_010, AWAKE + 10), GRACE)),
+      inAct(store, () => store.claimStop(stopping, [], at(3_601_010, AWAKE + 10), GRACE)?.step),
     ).toBe("kill");
   });
 
@@ -966,7 +968,7 @@ describe("a stop that waits on the awake clock", () => {
         inAct(file, () => file.claimStop(stopping, [], at(1_001, AWAKE + 1_000_000), GRACE)),
       ).toBeUndefined();
       expect(
-        inAct(file, () => file.claimStop(stopping, [], at(1_010, AWAKE + 1_000_000), GRACE)),
+        inAct(file, () => file.claimStop(stopping, [], at(1_010, AWAKE + 1_000_000), GRACE)?.step),
       ).toBe("kill");
     });
   });
@@ -984,7 +986,29 @@ describe("a stop that waits on the awake clock", () => {
       expect(
         inAct(file, () => file.claimStop(stopping, [], at(1_009, AWAKE), GRACE)),
       ).toBeUndefined();
-      expect(inAct(file, () => file.claimStop(stopping, [], at(1_010, AWAKE), GRACE))).toBe("kill");
+      expect(inAct(file, () => file.claimStop(stopping, [], at(1_010, AWAKE), GRACE)?.step)).toBe(
+        "kill",
+      );
+    });
+  });
+
+  test("one record holds what every maker of a stop wrote: the first ask and force, and all that was found", () => {
+    const [one, two] = [1, 2].map((pid) => ({ pid, born: `boot:${pid}` }));
+    if (!one || !two) throw new Error("two processes are named above");
+    const stopping = id();
+    const moment = (ms: number) => ({ wall: ORIGIN.wall + ms, awake: AWAKE + ms });
+    inAct(store, () => store.keepStop(stopping, { asked: moment(1), forced: null, found: [one] }));
+    inAct(store, () =>
+      store.keepStop(stopping, { asked: moment(2), forced: moment(3), found: [] }),
+    );
+    const held = inAct(store, () =>
+      store.keepStop(stopping, { asked: moment(4), forced: moment(5), found: [two, one] }),
+    );
+    expect(held).toEqual([one, two]);
+    expect(inAct(store, () => store.stops().get(stopping))).toEqual({
+      asked: moment(1),
+      forced: moment(3),
+      found: [one, two],
     });
   });
 
@@ -1015,7 +1039,9 @@ describe("a stop that waits on the awake clock", () => {
       const stopping = inAct(file, () => file.add(job()));
       inAct(file, () => file.claimStop(stopping, [], at(1_000, AWAKE), GRACE));
       expect(inAct(file, () => file.claimStop(stopping, [], at(1_009, 3), GRACE))).toBeUndefined();
-      expect(inAct(file, () => file.claimStop(stopping, [], at(1_010, 3), GRACE))).toBe("kill");
+      expect(inAct(file, () => file.claimStop(stopping, [], at(1_010, 3), GRACE)?.step)).toBe(
+        "kill",
+      );
     });
   });
 });

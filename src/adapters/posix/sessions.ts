@@ -1,5 +1,6 @@
 import type { Container } from "../../domain/container.ts";
-import { heldBy, Roster } from "../../domain/processes.ts";
+import { heldBy, type ProcessIdentity, Roster } from "../../domain/processes.ts";
+import { NO_RECORD, StopLog, type StopRecord } from "../../domain/stop-record.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { type Send, type Steps, signalTo } from "../stop.ts";
 
@@ -69,6 +70,7 @@ export interface SessionStop {
   /** The process that stops its own session, the guard: it is spared until nothing else is left. */
   own?: number;
   roster?: Roster;
+  record?: StopRecord;
   /** What the stop looks at when the processes cannot be listed; without it, the failure is the caller's. */
   unlisted?: (error: NoAnswer) => readonly Inside[];
 }
@@ -76,14 +78,16 @@ export interface SessionStop {
 /**
  * How a job in a container is looked at and signalled by the stop. The groups are read just before each signal,
  * from members whose pid and start were checked. A process that left on purpose (a double fork, whose parent
- * ended) is not one. The group of `own` is the last one forced, since forcing it ends the guard itself.
+ * ended) is not one. The group of `own` is forced only at a look with nothing outside it: forcing it ends the guard,
+ * which has to see the rest gone first.
  */
 export function sessionSteps(
   reads: SessionReads,
   container: Container,
   send: Send,
-  { own, roster = new Roster(), unlisted }: SessionStop = {},
+  { own, roster = new Roster(), record = NO_RECORD, unlisted }: SessionStop = {},
 ): Steps<Inside> {
+  const log = new StopLog(record, roster);
   const look = () => {
     try {
       return insideOf(reads, container, roster);
@@ -92,19 +96,15 @@ export function sessionSteps(
       return unlisted(error);
     }
   };
-  const left = (held: readonly Inside[]) => held.some(({ pid }) => pid !== own);
   return {
     look,
-    left,
+    keep: (stop) => log.keep(stop),
+    left: (held) => held.some(({ pid }) => pid !== own),
     ask: (held) => signalGroups(send, distinct(held), "SIGTERM"),
     force: (held) => {
       const ownGroup = held.find(({ pid }) => pid === own)?.group;
-      signalGroups(
-        send,
-        distinct(held).filter((group) => group !== ownGroup),
-        "SIGKILL",
-      );
-      if (ownGroup !== undefined && left(look())) signalGroups(send, [ownGroup], "SIGKILL");
+      const others = distinct(held).filter((group) => group !== ownGroup);
+      signalGroups(send, others.length > 0 ? others : distinct(held), "SIGKILL");
     },
   };
 }
@@ -112,7 +112,7 @@ export function sessionSteps(
 /**
  * The leader of the session, which leads the group of the command, while that group lives: all that a stop can
  * find when the processes cannot be listed. A group answers while one of its processes is not reaped, so one that
- * has ended whole may still be found here: the stop waits for it no longer than `FORCE_LANDS_WITHIN`.
+ * has ended whole may still be found here: the stop waits for it no longer than `FORCE_LANDS_WITHIN` after its KILL.
  */
 export function leaderOnly({ id }: Container): Inside[] {
   return signalTo(-id, 0) ? [{ pid: id, group: id }] : [];
@@ -123,13 +123,19 @@ export function signalGroups(send: Send, groups: readonly number[], name: NodeJS
   for (const group of groups) send(-group, name);
 }
 
-/** Asks every group of a job to end now, or forces them: one step of the stop of a job that nobody watches. */
+/**
+ * Asks the groups of these processes to end, or forces them: one step of the stop of a job that nobody watches. The
+ * processes are the ones its record holds, each checked by pid and start just before: no process is looked for here.
+ */
 export function endGroups(
   reads: SessionReads,
-  container: Container,
+  claimed: readonly ProcessIdentity[],
   force: boolean,
-  roster: Roster,
+  send: Send = signalTo,
 ): void {
-  const groups = distinct(insideOf(reads, container, roster));
-  signalGroups(signalTo, groups, force ? "SIGKILL" : "SIGTERM");
+  const inside = claimed.flatMap(({ pid, born }) => {
+    const place = reads.startOf(pid) === born ? reads.placeOf(pid) : undefined;
+    return place ? [{ pid, group: place.group }] : [];
+  });
+  signalGroups(send, distinct(inside), force ? "SIGKILL" : "SIGTERM");
 }

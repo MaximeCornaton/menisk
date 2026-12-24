@@ -9,7 +9,7 @@ import type {
   StoredJob,
   StoredRunningJob,
 } from "../adapters/queue-store.ts";
-import type { Act } from "../domain/acts.ts";
+import type { Act, Acts, RecordedName } from "../domain/acts.ts";
 import { lasted, type Reading, type Stamp } from "../domain/awake.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
 import type { Capacity, Hardware } from "../domain/machine.ts";
@@ -103,14 +103,13 @@ export interface SeenView extends QueueView {
 /** How far back a finished job is still a step of a session, and how many of each session are read. */
 export const STEPS = { within: 60 * MINUTE, most: 30 };
 
-/** What runs and what waits, in the order it will be served. */
-export async function queueStatus(store: QueueStore, act: Act): Promise<QueueStatus> {
-  return (await settledView(store, act)).status;
-}
-
 /** After a sweep: the places that ended are freed and what a `menisk run` left behind is stopped, as `menisk run` does. */
-export async function settledView(store: QueueStore, act: Act): Promise<QueueView> {
-  const held = await settle(store, act);
+export async function settledView(
+  store: QueueStore,
+  acts: Acts<RecordedName>,
+  act: Act,
+): Promise<QueueView> {
+  const held = await settle(store, acts, act);
   const hardware = readHardware();
   const machine = readMachine(hardware);
   const state = blocking(act, (attempt) =>

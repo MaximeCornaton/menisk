@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
+  endGroups,
   insideOf,
   leaderOnly,
   type Place,
@@ -206,7 +207,7 @@ describe("the one look of a stop of a container", () => {
   const OWN_GROUP = 20;
   const OTHER_GROUP = 21;
 
-  test("is the one that falls back when the processes cannot be listed, also before the last force", () => {
+  test("is not made again by a force, which signals what it is given", () => {
     const { reads, put } = machine();
     put(10, 10, 10, 1, 100);
     const failing: SessionReads = {
@@ -235,7 +236,7 @@ describe("the one look of a stop of a container", () => {
       { pid: 10, group: OWN_GROUP },
       { pid: 11, group: OTHER_GROUP },
     ]);
-    expect(fallbacks).toBe(1);
+    expect(fallbacks).toBe(0);
     expect(sent).toEqual([[-OTHER_GROUP, "SIGKILL"]]);
   });
 
@@ -251,5 +252,51 @@ describe("the one look of a stop of a container", () => {
     } finally {
       leader.kill("SIGKILL");
     }
+  });
+});
+
+describe("the force of the group of the one that stops itself", () => {
+  const OWN = { pid: 10, group: 20 };
+  const forced = (held: { pid: number; group: number }[]) => {
+    const sent: number[] = [];
+    const { reads } = machine();
+    sessionSteps(reads, LEADER, (pid) => void sent.push(pid), { own: OWN.pid }).force(held);
+    return sent;
+  };
+
+  test("waits while anything outside it is still there, what was just forced included", () => {
+    expect(forced([OWN, { pid: 11, group: 20 }, { pid: 12, group: 21 }])).toEqual([-21]);
+  });
+
+  test("comes at the look that finds nothing outside it: the command shares it", () => {
+    expect(forced([OWN, { pid: 11, group: 20 }])).toEqual([-20]);
+  });
+});
+
+describe("one step of the stop that nobody watches", () => {
+  const claim = (pid: number, ticks: number) => ({ pid, born: `b:${ticks}` });
+
+  test("signals the groups of the processes it was given, and looks for no other", () => {
+    const { reads, put } = machine();
+    put(11, 10, 30, 1, 110);
+    // In the session too, and not claimed: the look of this step was made before.
+    put(12, 10, 31, 11, 120);
+    put(13, 13, 32, 11, 130);
+    const sent: [number, NodeJS.Signals][] = [];
+    endGroups(reads, [claim(11, 110), claim(13, 130)], false, (pid, name) => {
+      sent.push([pid, name]);
+    });
+    expect(sent).toEqual([
+      [-30, "SIGTERM"],
+      [-32, "SIGTERM"],
+    ]);
+  });
+
+  test("does not signal one that has ended, nor a pid that another process has now", () => {
+    const { reads, put } = machine();
+    put(11, 10, 30, 1, 110);
+    const sent: number[] = [];
+    endGroups(reads, [claim(11, 90), claim(12, 120)], true, (pid) => void sent.push(pid));
+    expect(sent).toEqual([]);
   });
 });

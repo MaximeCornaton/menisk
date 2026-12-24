@@ -50,6 +50,9 @@ else:
     sys.stdout.flush()
     os._exit(0)
 `;
+
+import { NO_RECORD } from "../../src/domain/stop-record.ts";
+
 const TERMINAL = join(import.meta.dir, "terminal.py");
 const SCREEN = join(import.meta.dir, "screen.py");
 /** A terminal for a test is made by python3; where there is none, those tests are skipped. */
@@ -522,7 +525,7 @@ export class TestMachine {
     if (await within(emptied, STOP_BOUND)) return { named: [], survivors: [] };
     const left = inHome();
     const named = left.map(({ pid }) => `${pid} ${basename(this.#ports.system.pathOf(pid))}`);
-    await Promise.all(left.map((one) => stopTree(one, PATIENCE.grace)));
+    await Promise.all(left.map((one) => stopTree(one, PATIENCE.grace, NO_RECORD)));
     const gone = await within(emptied, STOP_BOUND);
     return { named, survivors: gone ? [] : inHome().map(({ pid }) => pid) };
   }
@@ -582,7 +585,7 @@ export async function forceSessions(
 ): Promise<{ forced: number[]; survivors: number[] }> {
   const forces = roots.map((root) => ({ root, roster: new Roster() }));
   const forced = forces.flatMap(leftOf);
-  for (const { root, roster } of forces) stopMembers(sessionOf(root), root, true, roster);
+  for (const { root, roster } of forces) stopMembers(sessionOf(root), root, true, roster.found());
   return { forced, survivors: await leftAfter(forces) };
 }
 
