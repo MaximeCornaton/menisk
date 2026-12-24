@@ -23,6 +23,7 @@ describe("parseVersion", () => {
     "1.2.3-a..b",
     "01.2.3",
     "1.2.3-rc.01",
+    "1.2.3+a..b",
     "<html>",
     "99999999999999999999.0.0",
   ])("does not read %p", (text) => expect(parseVersion(text)).toBeUndefined());

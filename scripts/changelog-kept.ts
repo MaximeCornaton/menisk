@@ -13,8 +13,9 @@ function git(...asked: string[]): string {
 }
 
 await refusing(async () => {
-  // A checkout without its tags is refused here: it would find nothing to compare, and pass.
-  const tags = git("tag", "--list", "v*").trimEnd().split("\n");
+  // Those this commit comes after: a branch made before a release does not hold its notes. A checkout without its
+  // tags is refused here: it would find nothing to compare, and pass.
+  const tags = git("tag", "--merged", "HEAD", "--list", "v*").trimEnd().split("\n");
   // The first version had no changelog yet.
   const telling = tags.filter((tag) =>
     git("ls-tree", "--name-only", tag).split("\n").includes(CHANGELOG),
