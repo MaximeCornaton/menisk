@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- `menisk status --live` no longer reads the whole history at each refresh to list what each session ran lately: it reads the rows of the last hour only.
+
 ## v0.10.0
 
 When the queue cannot be used, commands run one at a time instead of all at once. A stop holds what it stops until it has really ended, and one that is cut short is finished by the next command. Many waiting commands write to the queue five times less, and a place that is freed is taken sooner.
