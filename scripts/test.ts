@@ -4,6 +4,7 @@
 // file in a fresh global object, where Bun 1.3.14 loses the value of a module that waits as it loads
 // (`src/adapters/awake.ts`).
 // Not part of the program.
+import { DOOR_MARK } from "./test-mark.ts";
 
 /** More would gain little: the longest file alone takes about a quarter of the time of the whole suite (92 of 385 s). */
 const SHARDS = 4;
@@ -21,7 +22,9 @@ for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
 }
 
 /** GitHub folds and marks lines by how they start, and these start with their shard. */
-const { GITHUB_ACTIONS: _, ...env } = process.env;
+const { GITHUB_ACTIONS: _, ...inherited } = process.env;
+/** What a run of `bun test` sees: the mark lets it past the guard (`scripts/test-guard.ts`). */
+const env = { ...inherited, [DOOR_MARK]: "1" };
 
 /** Says each line as it comes, after its shard: a run cut short has said all it saw, and two shards never mix a line. */
 async function say(shard: number, output: ReadableStream<Uint8Array>): Promise<void> {
@@ -56,5 +59,3 @@ const passed = await Promise.all(
 const failed = shards.filter((_, index) => !passed[index]);
 console.log(failed.length === 0 ? "every shard passed" : `failed: shard ${failed.join(", ")}`);
 process.exitCode = failed.length === 0 ? 0 : 1;
-
-export {};
