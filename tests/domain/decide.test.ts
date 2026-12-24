@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type Asker, changesNothing, decide, type Snapshot } from "../../src/domain/decide.ts";
+import type { Alive } from "../../src/domain/end-of-place.ts";
 import { refusalId } from "../../src/domain/refusal.ts";
 import { HEAVY, MACHINE } from "../support.ts";
 
@@ -39,13 +40,15 @@ interface Looked {
   running?: Running[];
   /** Ids whose run and command are gone. */
   gone?: number[];
+  /** By id, what is read of a job beyond that. */
+  read?: Record<number, Partial<Alive>>;
 }
 
-function look({ asker, waiting = [], running = [], gone = [] }: Looked): Snapshot {
+function look({ asker, waiting = [], running = [], gone = [], read = {} }: Looked): Snapshot {
   const alive = new Map(
     [...waiting, ...running].map(({ id }) => [
       id,
-      { wrapper: !gone.includes(id), command: false, contained: false },
+      { wrapper: !gone.includes(id), command: false, contained: false, ...read[id] },
     ]),
   );
   return { asker, waiting, running, refusals: new Map(), alive };
@@ -84,6 +87,19 @@ describe("a job that arrives", () => {
     const { changes, told } = verdictOf({ asker: arriving({ content: "a" }), ...queue });
     expect(told).toEqual({ outcome: "follows", pid: 1_001 });
     expect(changesNothing(changes)).toBeTrue();
+  });
+
+  test.each<[string, Partial<Alive>]>([
+    ["died with its command still running", { wrapper: false, command: true }],
+    ["wrote a stop of itself", { stop: { asked: NOW, killDue: null } }],
+  ])("does not follow a run that %s: it enters, and the place stays", (_, read) => {
+    const { changes, told } = verdictOf({
+      asker: arriving({ content: "a" }),
+      running: [started(1, { content: "a" })],
+      read: { 1: read },
+    });
+    expect(told).toEqual({ outcome: "enters" });
+    expect(changes).toMatchObject({ ended: [], enters: true });
   });
 
   test("does not follow a check whose run is gone: it enters, and the place ends", () => {

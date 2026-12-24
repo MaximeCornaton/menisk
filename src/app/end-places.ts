@@ -88,9 +88,8 @@ export function aliveOf(jobs: readonly Followed[], held: Held): Map<number, Aliv
 }
 
 /**
- * What a sweep found of the jobs it was given. `outdated`: a step of a stop was due or its row lacked a find (written
- * here or by another sweeper), so the jobs have changed since they were looked at and who judged from that look has
- * to look again.
+ * What a sweep found of the jobs it was given. `outdated`: the row of a stop says more than the look had (written here
+ * or by another sweeper), or its job is gone, so who judged from that look has to look again.
  */
 export interface Swept {
   jobs: Followed[];
@@ -119,11 +118,11 @@ export function sweep(
   let outdated = false;
   for (const { one } of judged(found, held, now).filter(({ abandoned }) => abandoned)) {
     if (!hasWork(one, at.now())) continue;
-    outdated = true;
-    const send = blocking(act, (attempt) =>
+    const made = blocking(act, (attempt) =>
       store.writeAct(attempt, () => written(store, one, step, at)),
     );
-    send();
+    made.send();
+    outdated ||= made.news;
   }
   return { jobs: found, held, outdated };
 }
@@ -161,15 +160,16 @@ function hasWork({ alive: { stop }, roster }: Followed, now: Reading): boolean {
 /**
  * The one look a sweep signals from, made with the queue held: what starts while the sweep waits for it is seen, and
  * what is due is read from the row, which another sweep may have written meanwhile. The written row is the claim of
- * the step, so the send it gives is for after the commit: nothing is signalled that is not committed first.
+ * the step, so the send it gives is for after the commit: nothing is signalled that is not committed first. `news`:
+ * the look does not have what the row now says.
  */
 function written(
   store: QueueStore,
-  { job, roster }: Followed,
+  { job, alive, roster }: Followed,
   step: Sweeping["step"],
   at: Clock,
-): () => void {
-  if (!store.hasJob(job.id)) return () => {};
+): { send: () => void; news: boolean } {
+  if (!store.hasJob(job.id)) return { send: () => {}, news: true };
   const before = store.stop(job.id);
   const all = new Roster([...(before?.found ?? []), ...roster.found()]);
   const made = step(job.container, job.command, all, {
@@ -178,7 +178,7 @@ function written(
     at,
   });
   store.keepStop(job.id, made.stop);
-  return made.send;
+  return { send: made.send, news: merged(alive.stop, made.stop) !== undefined };
 }
 
 /**

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +6,7 @@ import { clock } from "../../src/adapters/clock.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
 import { poll } from "../../src/app/poll.ts";
 import { settledView } from "../../src/app/queue-status.ts";
+import { settleRun } from "../../src/app/run-job.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
 import { MINUTE } from "../../src/domain/rule.ts";
@@ -16,20 +17,23 @@ import {
   HEAVY,
   inAct,
   MACHINE,
+  NO_STRAIN,
   newJob,
   readingAgo,
   simulatedProcess,
   storedJobs,
+  taskNamed,
   testActs,
 } from "../support.ts";
 
 /** The limit of the jobs here. */
 const LIMIT_MINUTES = 1;
+const LIMIT = LIMIT_MINUTES * MINUTE;
 /**
  * Past the limit and not yet past the last wait after it: what still lives holds its place, so that only its stop
  * frees it.
  */
-const PAST_LIMIT = LIMIT_MINUTES * MINUTE + PATIENCE.lastWait / 6;
+const PAST_LIMIT = LIMIT + PATIENCE.lastWait / 6;
 /** Past the grace of a TERM, so that the step that is due is the KILL. */
 const TERM_AGO = PATIENCE.grace + 1000;
 
@@ -87,11 +91,8 @@ interface Holder {
   expire(): void;
 }
 
-/**
- * One whose container holds a command that ignores TERM, asked `termAgo` before now: long enough ago to be forced
- * now, unless told otherwise. The leader of a session is not a member of it: the member is one child that stays, never one started again and again.
- */
-async function abandoned(termAgo = TERM_AGO): Promise<Holder> {
+/** A job whose container holds a command that ignores TERM, with no stop written. */
+async function contained() {
   const command = await commandOf("trap '' TERM; sleep 300 & echo ready; wait");
   const id = left((id) => {
     store.holdContainer(id, {
@@ -101,16 +102,47 @@ async function abandoned(termAgo = TERM_AGO): Promise<Holder> {
       startedAt: 1,
     });
   });
+  return { id, command };
+}
+
+/**
+ * One whose container holds a command that ignores TERM, asked `termAgo` before now: long enough ago to be forced
+ * now, unless told otherwise. The leader of a session is not a member of it: the member is one child that stays, never one started again and again.
+ */
+async function abandoned(termAgo = TERM_AGO): Promise<Holder> {
+  const { id } = await contained();
   const asked = () => store.keepStop(id, { asked: readingAgo(termAgo), killDue: null, found: [] });
   return { id, expire: () => inAct(store, asked) };
 }
 
-/** One whose command, with no container, outlives it. */
-async function leftBehind(): Promise<Holder> {
+/** A job whose `menisk run` is gone and whose command, with no container, goes on. */
+async function uncontained() {
   const command = await commandOf("echo ready; exec sleep 300");
   const id = left((id) => store.holdFor(id, command));
+  return { id, command };
+}
+
+/** One whose command, with no container, outlives it. */
+async function leftBehind(): Promise<Holder> {
+  const { id } = await uncontained();
   const pastLimit = () => store.start(id, HEAVY, readingAgo(PAST_LIMIT));
   return { id, expire: () => inAct(store, pastLimit) };
+}
+
+/** The clock of the program, which a test moves forward. */
+function movingClock() {
+  const read = clock.now.bind(clock);
+  let ahead = 0;
+  const spy = spyOn(clock, "now").mockImplementation(() => {
+    const { wall, awake, local } = read();
+    return { wall: wall + ahead, awake: awake === null ? null : awake + ahead, local };
+  });
+  return {
+    run: (ms: number) => {
+      ahead += ms;
+    },
+    restore: () => spy.mockRestore(),
+  };
 }
 
 const waiting = () => inAct(store, () => store.add(newJob({ defaultCost: HEAVY })));
@@ -209,4 +241,63 @@ test("a step that is not yet due makes nobody act", async () => {
   store.writes = 0;
   expect(await shown()).toHaveLength(1);
   expect(store.writes).toBe(0);
+});
+
+test.each([
+  ["a container nobody watches", contained],
+  ["a command left behind", uncontained],
+])(
+  "%s keeps its place when its last wait passes between the look and the write: it is stopped first",
+  async (_, leave) => {
+    const machine = movingClock();
+    try {
+      const { id, command } = await leave();
+      // Neither left behind nor abandoned yet, so the sweep of this poll has nothing to do.
+      inAct(store, () => store.start(id, HEAVY, readingAgo(LIMIT - PATIENCE.lastWait / 2)));
+      store.beforeWrite = () => {
+        store.beforeWrite = undefined;
+        machine.run(2 * PATIENCE.lastWait);
+      };
+      const arrival = await arrivalOf();
+      const asking = { store, arrival, id: undefined, key: null, read: () => MACHINE };
+      testActs().run("runPoll", (act) => poll(act, { ...asking, describe: () => "" }));
+      expect(ids()).toContain(id);
+      expect(identityOf(command.pid)).toEqual(command);
+      await view();
+      expect(inAct(store, () => store.stop(id))).toBeDefined();
+    } finally {
+      machine.restore();
+    }
+  },
+);
+
+test.each([
+  [
+    "was settled with something of it left",
+    (id: number, command: ProcessIdentity) => {
+      const now = clock.now();
+      const result = {
+        end: "too long" as const,
+        peak: 1,
+        strain: NO_STRAIN,
+        left: { asked: now, killDue: now, found: [command] },
+      };
+      const settled = { id, task: taskNamed("task"), result, pass: { key: "k", proven: false } };
+      testActs().run("runPoll", (act) => settleRun(store, act.attempt(), settled));
+    },
+  ],
+  ["died with its command still running", () => {}],
+])("the same check does not wait for a run that %s", async (_, end) => {
+  const command = await commandOf("echo ready; exec sleep 300");
+  const id = inAct(store, () => {
+    const id = store.add(newJob({ ...GONE_RUN, content: "k", timeout: LIMIT_MINUTES }));
+    store.start(id, 1, readingAgo(0));
+    store.holdFor(id, command);
+    return id;
+  });
+  end(id, command);
+  const arrival = await arrivalOf({ content: "k" });
+  const asking = { store, arrival, id: undefined, key: "k", read: () => MACHINE };
+  const got = testActs().run("runPoll", (act) => poll(act, { ...asking, describe: () => "" }));
+  expect(got).toMatchObject({ outcome: "started" });
 });

@@ -247,13 +247,13 @@ A command goes through six steps. The rest of this section is the detail of each
   sees it deletes it. So
   a wrapper killed outright does not free the memory its command still uses.
 - A place always ends (`src/domain/end-of-place.ts`). While the wrapper lives, its own timer rules, which
-  counts the time the machine is awake and not the sleep of the Mac: at the limit it stops the command, TERM then KILL, waits 30 seconds at
-  most for the end, and leaves. A command run from a terminal has no container (see below): once its wrapper
+  counts the time the machine is awake and not the sleep of the Mac: at the limit it stops the command, TERM then KILL, waits
+  `FORCE_LANDS_WITHIN` at most after the KILL for the end, and leaves. A command run from a terminal has no container (see below): once its wrapper
   is gone, the sweeps (every `menisk run` on arrival, and `menisk status`) ask the process tree of the command to end once
   the limit has passed on the clock, and force it 10 seconds later. A command in a container has its guard: see "A job
-  container". The place of either is free 30 seconds after the KILL of its stop even if
-  something survives, or 30 seconds after the limit when no stop was written: macOS still
-  counts that memory, and holds new jobs back.
+  container". While something of a job lives, only its stop gives
+  its place back, 30 seconds after the KILL even if something survives: macOS still counts that memory, and holds
+  new jobs back. With no stop written, however long after the limit, the place is held until a sweep has asked.
 - A job inside a job uses the place of its parent. `MENISK_JOB` in its environment names the parent; while
   that one runs, the inner job starts at once, with its own rule, refusals and time limit. It has no place of
   its own, on purpose: see the known limits.
@@ -457,8 +457,9 @@ its own: `heavyCommands` asks the queue's rules and history.
 
 ### What a pass is worth
 
-The same check on the same content of a worktree runs once: a second caller waits for the first, and a pass is kept
-for one day. `--fresh` runs it anyway, and a check that fails takes its pass back. Three conditions, all allow lists:
+The same check on the same content of a worktree runs once: a second caller waits for the first while that run can still
+give a result (`canStillAnswer`: its `menisk run` lives and no stop of it is written), else it runs the check itself. A
+pass is kept for one day. `--fresh` runs it anyway, and a check that fails takes its pass back. Three conditions, all allow lists:
 
 - Its rule says it is a check (`cached`). No general rule does, because the key below cannot prove that a check
   reads nothing else: a stranger's repository never gets a pass it cannot trust. The person's own rules
@@ -535,7 +536,7 @@ of `System`).
   ended. A guard that exits with no report (killed alone) is "unwatched": the wrapper, alive, stops the
   session by its members and says so, and nothing is counted as passed or failed.
 - A job is stopped by one ladder (`adapters/stop.ts`): TERM to what the job holds, a look every
-  `LOOK_EVERY` (100 ms) until nothing is left or `grace` is over, then KILL to what each look finds, until one finds
+  `LOOK_EVERY` (100 ms) until a listed look finds nothing left, which ends the stop with no KILL stamped, or `grace` is over, then KILL to what each look finds, until one finds
   nothing or `FORCE_LANDS_WITHIN` (1 s) is over: a killed process lives on for about 14 ms for each GB it holds, and
   its place is not given back before its memory. One act is all of it, private to that file: a look, what it found
   written down, then the signal made from that very look. `climb` makes it over and over and is the only code that
@@ -665,8 +666,9 @@ of `System`).
   only past the limit plus 30 seconds, and until then holds its place while the session has members. It then reads the
   record of a stop that a newer one left as a TERM already given, and forces the session 10 seconds after that TERM.
 - A `menisk run` that is stopped (SIGSTOP) keeps its place: it still lives, and nothing else ends it.
-- `pkill -9 menisk` kills the wrapper and the guard together: the command lives on, its place is held until its limit
-  plus 30 seconds, then the next sweep stops what is left of the job and frees the place.
+- `pkill -9 menisk` kills the wrapper and the guard together: the command lives on and keeps its place. From its limit
+  plus 30 seconds the sweeps stop what is left of the job, and the place is given back once nothing is left, or 30 seconds
+  after the KILL.
 - The waits and run times of `menisk history` are awake time, which leaves out the sleep of the machine, like the time limit. A row with no awake time (an older version wrote it, or the machine could not read the clock) is in the times by its calendar time, which counts the sleep as before this version, and `menisk history` says how many such rows there are (`older` in `--json`). A row can have one time of each kind.
 - The history of a job that died with its wrapper, or was freed after its time limit by another process, is not
   written: only the process that ended a job knows how it ended.

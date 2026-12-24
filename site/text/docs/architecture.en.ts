@@ -456,7 +456,7 @@ export const architecture: Doc = {
       blocks: [
         {
           kind: "text",
-          text: "A second caller waits for the first. `--fresh` runs the check anyway, and a check that fails takes its pass back. Three conditions, all allow lists:",
+          text: "A second caller waits for the first while that run can still give a result. `--fresh` runs the check anyway, and a check that fails takes its pass back. Three conditions, all allow lists:",
         },
         {
           kind: "cards",

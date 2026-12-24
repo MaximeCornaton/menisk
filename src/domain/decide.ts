@@ -1,5 +1,11 @@
 import type { Stamp } from "./awake.ts";
-import { type Alive, placesEnded, stillPlaced, type TimedJob } from "./end-of-place.ts";
+import {
+  type Alive,
+  canStillAnswer,
+  placesEnded,
+  stillPlaced,
+  type TimedJob,
+} from "./end-of-place.ts";
 import { present } from "./present.ts";
 import {
   type Behind,
@@ -118,7 +124,7 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
   };
 
   if (asker.kind === "arriving") {
-    const told = arrives(asker, waiting, running);
+    const told = arrives(asker, waiting, running, alive);
     return { changes: { ...unchanged, enters: told.outcome === "enters" }, told };
   }
 
@@ -148,18 +154,20 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
 }
 
 /**
- * The same check on the same content runs once: a pass is read, a run in flight is waited for. A job inside a job
- * waits for nothing, since its parent holds its place until it ends.
+ * The same check on the same content runs once: a pass is read, a run that can still give one is waited for. A job
+ * inside a job waits for nothing, since its parent holds its place until it ends.
  */
 function arrives(
   { parent, content, passed }: Extract<Asker, { kind: "arriving" }>,
   waiting: readonly Queued[],
   running: readonly Queued[],
+  alive: Snapshot["alive"],
 ): Told {
   if (passed) return { outcome: "passed" };
   if (running.some((job) => job.id === parent)) return { outcome: "inside" };
-  const same =
-    content === null ? undefined : [...running, ...waiting].find((job) => job.content === content);
+  const answers = (job: Queued) =>
+    job.content === content && canStillAnswer(present(alive.get(job.id), "facts of a job"));
+  const same = content === null ? undefined : [...running, ...waiting].find(answers);
   return same ? { outcome: "follows", pid: same.pid } : { outcome: "enters" };
 }
 

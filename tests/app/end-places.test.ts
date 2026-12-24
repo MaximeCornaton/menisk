@@ -69,16 +69,18 @@ afterEach(async () => {
 
 const lives = () => identityOf(command.pid) !== undefined;
 
-/** A look at the jobs, then the sweep of them, as the act `status` runs it: what each job nobody watches holds. */
-const watch = (into: QueueStore, ports: Partial<Sweeping> = {}) =>
+/** A look at the jobs, then the sweep of them, as the act `status` runs it. */
+const sweepOf = (into: QueueStore, ports: Partial<Sweeping> = {}) =>
   testActs().run("status", (act) => {
     const { jobs, stops } = inReadAct(into, () => ({
       jobs: storedJobs(into),
       stops: into.stops(),
     }));
     const system = { members: membersOf, step: stepJob };
-    return sweep(into, act, jobs, stops, { ...system, ...ports }, machine).held;
+    return sweep(into, act, jobs, stops, { ...system, ...ports }, machine);
   });
+/** What the sweep found each job nobody watches to hold. */
+const watch = (into: QueueStore, ports: Partial<Sweeping> = {}) => sweepOf(into, ports).held;
 /** Frees the places that have ended by the rule, from what the jobs were found to hold. */
 const free = (from: QueueStore, held: Held = new Map()) =>
   inAct(from, () => {
@@ -233,11 +235,11 @@ describe("the stop of a command at a terminal whose maker died", () => {
   });
 });
 
-test("its place ends even when nothing stops it", () => {
+test("its place is not given back before it was asked to stop, however long after its limit", () => {
   pastItsLimit(KILLED);
   free(store);
   expect(lives()).toBe(true);
-  expect(jobsOf(store)).toEqual([]);
+  expect(jobsOf(store)).toHaveLength(1);
 });
 
 test("a wrapper that lives keeps its place and its command, whatever the clock says", async () => {
@@ -318,13 +320,13 @@ describe("a job with a container", () => {
     expect(jobsOf(store).map((one) => one.id)).toEqual([id]);
   });
 
-  test("ends when its members are gone, or when what holds it has waited for long enough", async () => {
+  test("ends when its members are gone, and holds with one, however long, while no stop was asked", () => {
     const id = withContainer(70_000);
     free(store, new Map([[id, "empty" as const]]));
     expect(jobsOf(store)).toEqual([]);
     withContainer(120_000);
     free(store, new Map([[2, "holds" as const]]));
-    expect(jobsOf(store)).toEqual([]);
+    expect(jobsOf(store)).toHaveLength(1);
   });
 
   test("is stopped in two steps by two sweeps, none waiting: TERM, then KILL once the grace has passed", () => {
@@ -352,6 +354,17 @@ describe("a job with a container", () => {
     expect(given).toEqual(["term", "kill", "kill"]);
     free(store, held);
     expect(jobsOf(store).map((one) => one.id)).toEqual([id]);
+  });
+
+  test("leaves the look out of date only when the row of its stop says more than the look had", () => {
+    withContainer(120_000);
+    const ports = { step: noting([]) };
+    const outdated = () => sweepOf(store, ports).outdated;
+    // The TERM writes the row, the first KILL stamps it, then nothing is left to write.
+    expect(outdated()).toBe(true);
+    machine.run(PATIENCE.grace);
+    expect(outdated()).toBe(true);
+    expect(outdated()).toBe(false);
   });
 
   test("whose stop is over gives its place back before its limit, with something left, and is signalled no more", () => {
@@ -599,9 +612,10 @@ describe("a job with a container", () => {
     };
     const seen = (members: typeof holds) =>
       testActs().run("live", (act) => seenView(store, act, members)).running;
-    expect(seen(holds).map((job) => [job.stranded, job.counted])).toEqual([["abandoned", false]]);
+    // Counted until a sweep has asked it to stop.
+    expect(seen(holds).map((job) => [job.stranded, job.counted])).toEqual([["abandoned", true]]);
     expect(seen(unread).map((job) => [job.stranded, job.counted])).toEqual([
-      ["cannot be read", false],
+      ["cannot be read", true],
     ]);
     expect(seen(() => [])).toEqual([]);
     expect(jobsOf(store).map((one) => one.id)).toEqual([id]);

@@ -137,25 +137,32 @@ export function isAlive(alive: Alive): boolean {
 export type Stranded = "left behind" | "abandoned" | "cannot be read";
 
 /**
- * Nothing of the job lives any more, or what is left of it has been waited for long enough: a stop that is over frees
- * the place by itself, and the limit judges only a job with no stop, whose guard holds its place while it lives.
+ * Nothing of the job lives any more, or what is left of it has been waited for long enough: only a stop that is over
+ * frees the place of a job of which something lives. With no stop, it holds its place whatever the clock says, until
+ * the sweeps have asked it to end.
  */
-export function isFree(job: TimedJob, alive: Alive, now: Stamp): boolean {
-  if (alive.wrapper) return false;
-  if (!alive.command && alive.members !== true) return true;
-  if (alive.stop) return !isEnding(alive.stop, now);
-  return !hasGuard(alive) && isOver(job, now, PATIENCE.lastWait);
+export function isFree(alive: Alive, now: Stamp): boolean {
+  if (!isAlive(alive)) return true;
+  return !alive.wrapper && alive.stop !== undefined && !isEnding(alive.stop, now);
+}
+
+/**
+ * Whether its run can still give a result to who waits for the same check: its `menisk run` lives and has written no
+ * stop of it. A run that is stopping, one that ended with something left (`settleRun`) and one that died give none.
+ */
+export function canStillAnswer({ wrapper, stop }: Alive): boolean {
+  return wrapper && stop === undefined;
 }
 
 /** By id, the places that have ended: what admission does not count, and what an act frees. */
 export function placesEnded(
-  jobs: readonly (TimedJob & { id: number })[],
+  jobs: readonly { id: number }[],
   alive: ReadonlyMap<number, Alive>,
   now: Stamp,
 ): Set<number> {
   return new Set(
     jobs
-      .filter((job) => isFree(job, present(alive.get(job.id), "facts of a job"), now))
+      .filter((job) => isFree(present(alive.get(job.id), "facts of a job"), now))
       .map(({ id }) => id),
   );
 }

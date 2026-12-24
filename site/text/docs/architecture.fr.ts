@@ -459,7 +459,7 @@ export const architecture: Doc = {
       blocks: [
         {
           kind: "text",
-          text: "Un deuxième appelant attend le premier. `--fresh` lance la vérification quand même, et une vérification qui échoue reprend sa réussite. Trois conditions, toutes des listes d’autorisation :",
+          text: "Un deuxième appelant attend le premier tant que celui-ci peut encore donner un résultat. `--fresh` lance la vérification quand même, et une vérification qui échoue reprend sa réussite. Trois conditions, toutes des listes d’autorisation :",
         },
         {
           kind: "cards",

@@ -92,7 +92,7 @@ export async function climb<Held>(
   let { stop } = first;
   const { asked } = stop;
   while (elapsedHere(asked, at.now()) < grace) {
-    if (!rung(steps, undefined, stop, at).still) break;
+    if (!rung(steps, undefined, stop, at).still) return undefined;
     await Bun.sleep(LOOK_EVERY);
   }
   const forcing = at.now();

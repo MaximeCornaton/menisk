@@ -83,7 +83,7 @@ export interface QueueView {
 /** A running job as the screen shows it: one that lives, whether admission counts it or not. */
 export interface SeenRunning extends RunningJobStatus {
   lane: Lane;
-  /** False when its place is free (it outlived its limit and the last wait) but something of it lives: it is shown, not counted. */
+  /** False when its place is free (its stop is over) but something of it lives: it is shown, not counted. */
   counted: boolean;
   /** Why nobody watches it; the next sweep stops it, or asks again for what it could not read. */
   stranded: Stranded | null;

@@ -138,6 +138,30 @@ test("a stop keeps what it has done after each look and before the signal made f
   ]);
 });
 
+test("a stop that its TERM ends says no KILL was due: it returns at the look that finds nothing", async () => {
+  const machine = testClock();
+  const acts: (string | StopSteps)[] = [];
+  let held = [1];
+  const left = await climb(
+    {
+      look: () => ({ held, listed: true }),
+      keep: <At extends Stamp>(stop: StopSteps<At>) => {
+        acts.push(stop);
+        return kept(stop);
+      },
+      ask: () => {
+        acts.push("ask");
+        held = [];
+      },
+      force: () => acts.push("force"),
+    },
+    GRACE,
+    machine,
+  );
+  const unforced = { asked: expect.anything(), killDue: null };
+  expect([acts, left]).toEqual([[unforced, "ask", unforced], undefined]);
+});
+
 test("what a stop is not to wait for is not forced, and does not hold it", async () => {
   const machine = testClock();
   let forced = 0;
