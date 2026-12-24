@@ -1,4 +1,4 @@
-import type { Station } from "../app/wait-for-turn.ts";
+import type { Station } from "../domain/decide.ts";
 import type { Big, Pressure, Refused, WaitReason } from "../domain/queue.ts";
 import { HEAD_PATIENCE, pressureReason } from "../domain/queue.ts";
 import { type Inline, type Step, v } from "./terminal/blocks.ts";

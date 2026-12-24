@@ -14,6 +14,7 @@ import {
   shownAs,
   simulatedProcess,
   spanOf,
+  storedJobs,
   taskFor,
   taskNamed,
 } from "../support.ts";
@@ -128,7 +129,7 @@ test("a job queued by the old one is started and finished by the new one, and th
   old.finish(byNew, "by new", 2, true);
   expect(old.runs(taskNamed("by old").text)).toEqual([{ peak: 1, passed: 1 }]);
   expect(inAct(fresh, () => fresh.past("by new").own)).toEqual([{ peak: 2, passed: true }]);
-  expect(inAct(fresh, () => fresh.jobs())).toEqual([]);
+  expect(inAct(fresh, () => storedJobs(fresh))).toEqual([]);
   old.close();
   fresh.close();
 });
@@ -204,7 +205,7 @@ test("a reader reads a missing awake column as unknown, in every list, whatever 
   old.queue("waiting", 12);
   old.close();
   const upgraded = new QueueStore(path, simulatedProcess());
-  inAct(upgraded, () => upgraded.jobs());
+  inAct(upgraded, () => storedJobs(upgraded));
   upgraded.close();
   // What a file has when an older menisk made its tables after the others were upgraded.
   const db = new Database(path);
@@ -224,7 +225,7 @@ test("a reader reads a missing awake column as unknown, in every list, whatever 
   db.close();
   const reader = openReading(path, simulatedProcess(), "none");
   inReadAct(reader, () => {
-    expect(reader.jobs().map((one) => [one.task, one.queuedAwake, one.startedAwake])).toEqual([
+    expect(storedJobs(reader).map((one) => [one.task, one.queuedAwake, one.startedAwake])).toEqual([
       ["running", null, null],
       ["waiting", null, null],
     ]);
@@ -303,7 +304,9 @@ test("the table of the containers is one the old one does not know, and it works
   old.start(byOld, 31);
   expect(old.running().map((one) => one.id)).toEqual([id, byOld]);
   old.finish(byOld, "by old", 1, true);
-  expect(inAct(fresh, () => fresh.jobs().map((one) => one.container !== null))).toEqual([true]);
+  expect(inAct(fresh, () => storedJobs(fresh).map((one) => one.container !== null))).toEqual([
+    true,
+  ]);
   old.close();
   fresh.close();
 });
@@ -318,7 +321,7 @@ test("a job that the old one ended leaves a row that the new one forgets, and st
   // An old menisk frees the place of a job whose wrapper died, as it did, and knows nothing of the row.
   const old = new OldMenisk(path);
   old.finish(id, "by new", 1, false);
-  expect(inAct(fresh, () => fresh.jobs())).toEqual([]);
+  expect(inAct(fresh, () => storedJobs(fresh))).toEqual([]);
   expect(inAct(fresh, () => fresh.containers())).toHaveLength(1);
   inAct(fresh, () => fresh.forgetOrphanContainers());
   expect(inAct(fresh, () => fresh.containers())).toEqual([]);
@@ -331,7 +334,7 @@ test("a job that a new one started before the table existed in this one has no c
   const id = old.queue("old", 10);
   old.start(id, 11);
   const fresh = new QueueStore(path, simulatedProcess());
-  expect(inAct(fresh, () => fresh.jobs().map((one) => one.container))).toEqual([null]);
+  expect(inAct(fresh, () => storedJobs(fresh).map((one) => one.container))).toEqual([null]);
   old.close();
   fresh.close();
 });
@@ -400,7 +403,7 @@ test("a stop that v0.9.0 or an older version began has nothing it found: a look 
   // A screen reads it before anything of this version has written to the file.
   const reading = openReading(path, simulatedProcess(), "none");
   expect(inReadAct(reading, () => reading.stops())).toEqual(
-    new Map([[stopping, { asked, forced: null, found: [] }]]),
+    new Map([[stopping, { asked, killDue: null, found: [] }]]),
   );
   reading.close();
   const fresh = new QueueStore(path, simulatedProcess());
@@ -412,11 +415,11 @@ test("a stop that v0.9.0 or an older version began has nothing it found: a look 
       GRACE,
     ),
   ).toBeUndefined();
-  inAct(fresh, () => fresh.keepStop(stopping, { asked: readingAt(1), forced: null, found }));
+  inAct(fresh, () => fresh.keepStop(stopping, { asked: readingAt(1), killDue: null, found }));
   // The older one forces it: the calendar tells the last wait of a force that has no awake stamp.
   older.db.query(KILL_080).run(wall + GRACE, stopping);
   expect(inAct(fresh, () => fresh.stops())).toEqual(
-    new Map([[stopping, { asked, forced: { wall: wall + GRACE, awake: null }, found }]]),
+    new Map([[stopping, { asked, killDue: { wall: wall + GRACE, awake: null }, found }]]),
   );
   fresh.close();
   older.close();

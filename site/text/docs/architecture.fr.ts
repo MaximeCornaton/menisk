@@ -95,7 +95,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Pas de démon",
-              text: "Chaque `menisk run` décide seul, dans une transaction exclusive sur `~/.menisk/queue.db`, avec une seule fonction pure : `serve(waiting, running, machine).starting` dans `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes. Un fichier de file a une seule connexion par processus (`Connections`, une deuxième est `AlreadyOpen`), parce qu’une deuxième connexion qui rencontre un verrou occupé casse la première sur le SQLite système de macOS, et toute attente de la file est un acte d’une seule table, `ACT_WAITS`, avec son propre budget compté dans le temps passé à prendre les verrous. Le temps que chaque acte met à verrouiller le fichier de la file, ou son abandon, est compté dans `~/.menisk/waits-1/`, des nombres seulement, sur les 7 derniers jours où quelque chose a été compté ; le crochet et `menisk explain` n’en gardent rien.",
+              text: "Chaque `menisk run` décide seul sur `~/.menisk/queue.db`, avec une seule fonction pure : `decide` dans `src/domain/decide.ts`, qui appelle `serve(waiting, running, machine).starting` de `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes : il regarde sous un verrou partagé et ne prend le verrou exclusif que s’il a quelque chose à changer, ou s’il vient d’arrêter une commande. Un fichier de file a une seule connexion par processus (`Connections`, une deuxième est `AlreadyOpen`), parce qu’une deuxième connexion qui rencontre un verrou occupé casse la première sur le SQLite système de macOS, et toute attente de la file est un acte d’une seule table, `ACT_WAITS`, avec son propre budget compté dans le temps passé à prendre les verrous. Le temps que chaque acte met à verrouiller le fichier de la file, ou son abandon, est compté dans `~/.menisk/waits-1/`, des nombres seulement, sur les 7 derniers jours où quelque chose a été compté ; le crochet et `menisk explain` n’en gardent rien.",
             },
             {
               hue: "orange",
@@ -130,7 +130,7 @@ export const architecture: Doc = {
             {
               hue: "green",
               title: "Une place finit toujours",
-              text: "À sa limite de temps, ou quand elle s’emballe, le lanceur arrête l’arbre de processus de sa commande, `TERM` puis `KILL`. Sa place est libre 30 secondes après le `KILL`, même si quelque chose survit.",
+              text: "À sa limite de temps, ou quand elle s’emballe, le lanceur arrête l’arbre de processus de sa commande, `TERM` puis `KILL`. Si quelque chose est encore là après le `KILL`, sa place est gardée jusqu’à sa fin, ou 30 secondes après le `KILL`.",
             },
           ],
         },
@@ -187,7 +187,7 @@ export const architecture: Doc = {
               items: [
                 {
                   term: "À qui est une place",
-                  text: "Une place appartient au lanceur et à la commande qu’il a démarrée : chaque ligne porte le pid et l’heure de démarrage des deux, et une ligne dont les deux processus ont fini est retirée dans la même transaction que la décision.",
+                  text: "Une place appartient au lanceur et à la commande qu’il a démarrée : chaque ligne porte le pid et l’heure de démarrage des deux, et une ligne dont les deux processus ont fini n’est pas comptée par la décision, et le premier tour d’attente ou `menisk status` qui la voit la supprime.",
                 },
                 {
                   term: "Après le lanceur",
@@ -455,7 +455,7 @@ export const architecture: Doc = {
       id: "pass",
       title: "Ce que vaut une réussite.",
       short: "Réussites",
-      lead: "La même vérification sur le même contenu ne tourne qu’une fois : une réussite est gardée un jour.",
+      lead: "La même vérification sur le même contenu d’un worktree ne tourne qu’une fois : une réussite est gardée un jour.",
       blocks: [
         {
           kind: "text",
@@ -477,14 +477,14 @@ export const architecture: Doc = {
             {
               hue: "green",
               title: "Les fichiers sont connus",
-              text: "`contentOf` dans `src/adapters/git.ts` : le commit, puis chaque fichier modifié ou non suivi avec son mode et son texte. On ne peut pas le dire, par exemple, quand plus de 200 fichiers ont changé : la commande tourne alors, et rien n’est gardé.",
+              text: "`contentOf` dans `src/adapters/git.ts` : le worktree, le commit, puis chaque fichier modifié ou non suivi avec son mode et son texte. On ne peut pas le dire, par exemple, quand plus de 200 fichiers ont changé : la commande tourne alors, et rien n’est gardé.",
             },
           ],
         },
         {
           kind: "callout",
           tone: "note",
-          text: "La clé ne contient pas ce que git ignore (dépendances installées, `.env`), ni les variables de l’appelant : c’est pourquoi une réussite ne vit qu’un jour.",
+          text: "La clé ne contient pas ce que git ignore (dépendances installées, fichiers générés, `.env`), ni les variables de l’appelant, les versions d’outils ou les fichiers hors du dépôt. C’est pourquoi une réussite ne vit qu’un jour, reste dans son worktree (reconnu à son chemin), et est donnée avec une ligne qui dit ce qui n’a pas été comparé.",
         },
         {
           kind: "callout",

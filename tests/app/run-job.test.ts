@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
-import { exitOf, remembered, settleRun } from "../../src/app/run-job.ts";
+import { exitOf, PLACE_HELD, remembered, STILL_THERE, settleRun } from "../../src/app/run-job.ts";
 import type { Supervised } from "../../src/app/supervise.ts";
 import { whileBusy } from "../../src/app/while-busy.ts";
 import type { End } from "../../src/domain/end.ts";
@@ -103,21 +103,22 @@ test("a job that ended before its first measure has no peak, not a peak of 0", (
 });
 
 /** One result of every kind of end: a kind that is not listed here does not compile. */
+const GIVEN = { strain: NO_STRAIN, left: undefined };
 const EVERY_RESULT: Record<End["end"], Supervised> = {
-  exited: { end: "exited", status: PassedThrough.exited(3), peak: 1.5, strain: NO_STRAIN },
-  "too long": { end: "too long", peak: 1.5, strain: NO_STRAIN },
-  stopped: { end: "stopped", peak: 1.5, strain: NO_STRAIN },
-  unwatched: { end: "unwatched", peak: 1.5, strain: NO_STRAIN },
-  runaway: { end: "runaway", threshold: 14, span: 60_000, peak: 20, strain: NO_STRAIN },
+  exited: { end: "exited", status: PassedThrough.exited(3), peak: 1.5, ...GIVEN },
+  "too long": { end: "too long", peak: 1.5, ...GIVEN },
+  stopped: { end: "stopped", peak: 1.5, ...GIVEN },
+  unwatched: { end: "unwatched", peak: 1.5, ...GIVEN },
+  runaway: { end: "runaway", threshold: 14, span: 60_000, peak: 20, ...GIVEN },
 };
 
-const said = (result: Supervised) => {
+const said = (result: Supervised, placed = true) => {
   const lines: string[] = [];
   const queue = {
     say: (text: string) => lines.push(text),
     units: { minutes: (n: number) => `${n}min`, size: (gb: number) => `${gb}GB` },
   };
-  const code = Exit.run.exit(exitOf(result, queue, 30, shownAs(["bun", "test"]))).status;
+  const code = Exit.run.exit(exitOf(result, queue, 30, shownAs(["bun", "test"]), placed)).status;
   return { code, lines };
 };
 
@@ -131,6 +132,16 @@ test.each([
   const told = said(EVERY_RESULT[end]);
   expect(told.code).toBe(code);
   expect(told.lines).toHaveLength(lines);
+});
+
+test.each([
+  ["with a place says that it is held for it", true, PLACE_HELD],
+  ["beside the queue says only what is left", false, STILL_THERE],
+])("a stop that left something ends the run as usual, and one %s", (_, placed, line) => {
+  const left = { asked: ORIGIN, killDue: ORIGIN, found: [] };
+  const usual = said(EVERY_RESULT["too long"], placed);
+  const told = said({ ...EVERY_RESULT["too long"], left }, placed);
+  expect(told).toEqual({ code: usual.code, lines: [line, ...usual.lines] });
 });
 
 test("a runaway says the facts, not an advice that was followed", () => {

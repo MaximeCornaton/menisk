@@ -5,34 +5,30 @@ import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import type { Content } from "../../src/adapters/git.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
-import { thisProcess } from "../../src/adapters/processes.ts";
-import { commandIdOf, type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
+import { commandIdOf, QueueStore } from "../../src/adapters/queue-store.ts";
+import { type Arrival, enterQueue, type Identity } from "../../src/app/arrival.ts";
 import type { ContentReader } from "../../src/app/content-reader.ts";
 import { queueState } from "../../src/app/queue-state.ts";
 import { viewOf } from "../../src/app/queue-status.ts";
 import { groupBySession } from "../../src/app/session-view.ts";
-import {
-  type Arrival,
-  CHANGED,
-  enterQueue,
-  type Identity,
-  type Place,
-  POLL,
-  waitForTurn,
-} from "../../src/app/wait-for-turn.ts";
+import { CHANGED, POLL, waitForTurn } from "../../src/app/wait-for-turn.ts";
 import type { Attempt } from "../../src/domain/acts.ts";
 import type { Reading } from "../../src/domain/awake.ts";
+import type { Place } from "../../src/domain/decide.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { HEAD_PATIENCE, type Machine, type Pressure } from "../../src/domain/queue.ts";
 import {
   awakeOf,
+  CountingStore,
+  identity,
   inAct,
+  newJob as job,
   readingAgo,
   refusedSince,
-  shownAs,
   simulatedProcess,
   spanOf,
+  storedJobs,
   taskNamed,
   testActs,
 } from "../support.ts";
@@ -54,28 +50,6 @@ class FailsOnce extends QueueStore {
     return super.writeAct(attempt, work);
   }
 }
-
-const identity = (given: Partial<Identity> = {}): Identity => ({
-  ...thisProcess(),
-  session: 1,
-  class: "other",
-  task: taskNamed("task"),
-  line: shownAs(["true"]),
-  folder: "/",
-  priority: false,
-  defaultCost: 1,
-  timeout: 1,
-  ...given,
-});
-
-const job = (given: Partial<NewJob> = {}): NewJob => ({
-  ...identity(),
-  content: null,
-  queuedAt: Date.now(),
-  queuedAwake: clock.now().awake,
-  weight: given.defaultCost ?? identity().defaultCost,
-  ...given,
-});
 
 const content = (key: string): Content => ({ key, name: `files ${key}` });
 
@@ -157,7 +131,7 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
   const [first] = inAct(other, () => other.waiting());
   if (lost === "its row") {
     inAct(other, () => {
-      for (const { id } of other.jobs()) other.remove(id);
+      for (const { id } of storedJobs(other)) other.remove(id);
     });
   } else {
     rmSync(path);
@@ -388,32 +362,6 @@ describe("the patience of a head", () => {
   });
 });
 
-test("a waiter whose row is not among the waiting ones says so, and is not taken for one that waits", async () => {
-  /** Loses the row of the waiter at its first reading. */
-  class LosesItsRow extends QueueStore {
-    #reads = 0;
-    override waiting(): ReturnType<QueueStore["waiting"]> {
-      this.#reads += 1;
-      return this.#reads === 1 ? [] : super.waiting();
-    }
-  }
-  const store = new LosesItsRow(":memory:", simulatedProcess());
-  const said: string[] = [];
-  const stopped = Promise.withResolvers<NodeJS.Signals>();
-  const turn = await waitForTurn(await arrival({ defaultCost: 1000 }), {
-    store,
-    stopped: stopped.promise,
-    say: (text) => {
-      said.push(text);
-      stopped.resolve("SIGTERM");
-    },
-    describe: words,
-    acts,
-  });
-  expect(turn).toEqual({ outcome: "stopped" });
-  expect(said[0]).toBe("its place in the queue is gone, trying again");
-});
-
 test("a job that starts before an older one of its session leaves it the turn", async () => {
   const store = new QueueStore(":memory:", simulatedProcess());
   inAct(store, () => {
@@ -469,6 +417,20 @@ test("a started turn says its lane, its estimate and when it started", async () 
   store.close();
 });
 
+test("a pass is confirmed by a read: the one write of its turn is its history", async () => {
+  const store = new CountingStore(":memory:", simulatedProcess());
+  inAct(store, () => store.savePass("content", Date.now()));
+  store.writes = 0;
+  const waiting = { store, stopped: new Promise<never>(() => {}), say: () => {}, describe: words };
+  const turn = await waitForTurn(await arrival({}, reads(content("content"))), {
+    ...waiting,
+    acts,
+  });
+  expect(turn.outcome).toBe("passed");
+  expect(store.writes).toBe(1);
+  store.close();
+});
+
 test("a pass that answers leaves a kept entry in the transaction that reads it", async () => {
   const store = new QueueStore(":memory:", simulatedProcess());
   inAct(store, () => store.saveRun(taskNamed("task"), { peak: 3, passed: true }));
@@ -513,7 +475,7 @@ test("a pass that answers leaves a kept entry in the transaction that reads it",
   });
   expect(kept?.waited.wall).toBeGreaterThanOrEqual(250);
   expect(kept?.waited.awake).toBeGreaterThanOrEqual(250);
-  expect(inAct(store, () => store.jobs())).toEqual([]);
+  expect(inAct(store, () => storedJobs(store))).toEqual([]);
   store.close();
 });
 

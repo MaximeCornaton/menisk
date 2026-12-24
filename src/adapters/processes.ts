@@ -4,7 +4,14 @@ import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
 import type { StartFailure } from "../domain/start-failure.ts";
-import { type StepOrder, StopLog, type StopRecord } from "../domain/stop-record.ts";
+import {
+  type MadeStep,
+  NO_RECORD,
+  type StepOrder,
+  StopLog,
+  type StopRecord,
+  type StopState,
+} from "../domain/stop-record.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
 import { startProgram } from "./start-program.ts";
@@ -125,7 +132,7 @@ function notStarted({ ending, said }: StartFailure): Running {
     said: () => said,
     measure: () => 0,
     forward: () => {},
-    stop: async () => false,
+    stop: async () => undefined,
     detach: () => {},
   };
 }
@@ -250,10 +257,10 @@ export function stepJob(
   command: ProcessIdentity | null,
   roster: Roster,
   order: StepOrder,
-): () => void {
+): MadeStep {
   if (container) return system.containers.step(container, roster, order);
   return stepOnce(
-    commandSteps(() => rootsOf(command), signalTo, { roster, record: order.record }),
+    commandSteps(() => rootsOf(command), signalTo, { roster, record: NO_RECORD }),
     order,
   );
 }
@@ -275,7 +282,7 @@ export async function stopHeld(
   grace: number,
   say: (text: string) => void,
   record: StopRecord,
-): Promise<boolean> {
+): Promise<StopState | undefined> {
   const unlisted = unlistedOnce(say, "its command and what was found before");
   return climb(commandSteps(roots, send, { record, unlisted }), grace);
 }

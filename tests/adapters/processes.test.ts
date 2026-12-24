@@ -216,6 +216,14 @@ test("a stop of a command at a terminal writes down what it asks and finds", asy
   await runningTree(root).stop(500, () => {}, { keep: (stop) => written.push(stop) > 0 });
   expect(written[0]?.found.map(({ pid }) => pid).sort()).toEqual([root.pid, kid].sort());
 });
+test("a stop of a command at a terminal writes down its KILL step", async () => {
+  const root = start("trap '' TERM; sleep 30 & wait");
+  await until(() => treeOf(root.pid).length === 1);
+  const written: StopState[] = [];
+  await runningTree(root).stop(300, () => {}, { keep: (stop) => written.push(stop) > 0 });
+  expect(written[0]?.killDue).toBeNull();
+  expect(written.at(-1)?.killDue).not.toBeNull();
+});
 const folder = mkdtempSync(join(tmpdir(), "menisk-tree-"));
 const pidIn = (file: string) => writtenLines(file).map(Number)[0];
 

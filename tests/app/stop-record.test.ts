@@ -14,7 +14,7 @@ test("a record is not taken while the queue is busy or cannot be written, and ne
     const store = new QueueStore(path, simulatedProcess());
     inAct(store, () => store.stops());
     const record = stopRecordOf(store, testActs(), 1);
-    const stop = { asked: ORIGIN, forced: null, found: [] };
+    const stop = { asked: ORIGIN, killDue: null, found: [] };
     const other = new Database(path);
     other.run("begin exclusive");
     const busy = record.keep(stop);

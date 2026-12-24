@@ -185,7 +185,7 @@ describe("what a job held, from one look to the next", () => {
 
 /** One KILL of a stop with no record, made at once: a look and its signal. */
 const forceNow = <Held>(steps: Steps<Held>): void =>
-  stepOnce(steps, { record: NO_RECORD, before: undefined, step: "kill", at: clock })();
+  stepOnce(steps, { before: undefined, step: "kill", at: clock }).send();
 
 describe("the ask of a stop of a container", () => {
   // A job that holds another job is stopped by each `menisk run` in turn: each gives one TERM to each group.
@@ -352,6 +352,20 @@ describe("a stop of a container whose processes cannot be listed", () => {
     expect(sent).toEqual([11]);
   });
 
+  test("knows that the leader leads its group, which it does not ask for", () => {
+    const { reads, put } = machine();
+    put(10, 10, 10, 1, 100);
+    const untold = () => {
+      throw new NoAnswer("injected");
+    };
+    const sent: number[] = [];
+    const silent = { ...reads, pids: untold, placeOf: untold };
+    forceNow(
+      sessionSteps(silent, LEADER, (target) => void sent.push(target), { record: NO_RECORD }),
+    );
+    expect(sent).toEqual([-10]);
+  });
+
   test("takes the leader for a root only while it is the process it was", () => {
     const { reads, put } = machine();
     const unlisted: SessionReads = {
@@ -383,7 +397,7 @@ describe("the stop of the one that stops its own session", () => {
       own: 10,
       record: NO_RECORD,
     });
-    expect(await climb(steps, 10_000)).toBe(false);
+    expect(await climb(steps, 10_000)).toBeUndefined();
     expect(sent).toEqual([]);
   });
 });

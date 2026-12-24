@@ -68,19 +68,18 @@ export async function guard(
   const status = await Promise.race([ended, wrapperGone]);
   if (status === undefined) {
     const own: Container = { kind: "session", id: process.pid, born: born ?? "" };
-    // What is still there then, or cannot be read, is left to the force of the whole group, the guard included.
-    let isLeft = true;
     try {
       const steps = sessionSteps(reads, own, signalTo, {
         own: process.pid,
         record: NO_RECORD,
         leader: leaderOnly,
       });
-      isLeft = await climb(steps, GUARD_GRACE);
+      await climb(steps, GUARD_GRACE);
     } catch {
       // A stop that fails must not leave the job: the force below needs nothing to be read.
     }
-    if (isLeft) signalTo(-process.pid, "SIGKILL");
+    // What is left of its own group, the guard included.
+    signalTo(-process.pid, "SIGKILL");
     return "wrapperGone";
   }
   return report(status);

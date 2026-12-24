@@ -7,21 +7,33 @@ import { clock } from "../../src/adapters/clock.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, membersOf, stepJob, thisProcess } from "../../src/adapters/processes.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
-import { freePlaces, type Held, type Sweeping, settle } from "../../src/app/end-places.ts";
+import {
+  aliveOf,
+  followed,
+  freePlaces,
+  type Held,
+  placesSeen,
+  type Sweeping,
+  sweep,
+} from "../../src/app/end-places.ts";
 import { seenView } from "../../src/app/queue-status.ts";
+import { endRun } from "../../src/app/run-job.ts";
 import type { Reading } from "../../src/domain/awake.ts";
-import { PATIENCE, type StopStep } from "../../src/domain/end-of-place.ts";
+import { PATIENCE, placesEnded, type StopStep } from "../../src/domain/end-of-place.ts";
 import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
 import { MINUTE } from "../../src/domain/rule.ts";
 import {
   forceOnce,
   inAct,
+  inReadAct,
+  NO_STRAIN,
   ORIGIN,
   readingAgo,
   readingSlept,
-  SeenStore,
   shownAs,
   simulatedProcess,
+  spanOf,
+  storedJobs,
   type TestClock,
   taskNamed,
   testActs,
@@ -31,13 +43,13 @@ import { until } from "../until.ts";
 
 const KILLED = { pid: 2 ** 30, born: "before" };
 
-let store: SeenStore;
+let store: QueueStore;
 let command: Bun.Subprocess<"ignore", "pipe">;
 /** The time of the sweeps of a test: it starts now, and runs only when the test says so. */
 let machine: TestClock;
 beforeEach(async () => {
   machine = testClock(clock.now());
-  store = new SeenStore(":memory:", simulatedProcess());
+  store = new QueueStore(":memory:", simulatedProcess());
   // Does not stop when asked.
   command = Bun.spawn(
     ["/bin/sh", "-c", "trap '' TERM; sleep 300 & echo ready; while true; do sleep 0.1; done"],
@@ -57,38 +69,52 @@ afterEach(async () => {
 
 const lives = () => identityOf(command.pid) !== undefined;
 
-/** One sweep, as the act `status` runs it, reading and signalling the system unless a test says otherwise. */
+/** A look at the jobs, then the sweep of them, as the act `status` runs it: what each job nobody watches holds. */
 const watch = (into: QueueStore, ports: Partial<Sweeping> = {}) =>
-  testActs().run("status", (act) =>
-    settle(into, act, { members: membersOf, step: stepJob, ...ports }, machine),
-  );
-const free = (from: QueueStore, held?: Held) => inAct(from, () => freePlaces(from, held, machine));
+  testActs().run("status", (act) => {
+    const { jobs, stops } = inReadAct(into, () => ({
+      jobs: storedJobs(into),
+      stops: into.stops(),
+    }));
+    const system = { members: membersOf, step: stepJob };
+    return sweep(into, act, jobs, stops, { ...system, ...ports }, machine).held;
+  });
+/** Frees the places that have ended by the rule, from what the jobs were found to hold. */
+const free = (from: QueueStore, held: Held = new Map()) =>
+  inAct(from, () => {
+    const jobs = storedJobs(from);
+    const alive = aliveOf(followed(jobs, from.stops()), held);
+    freePlaces(from, placesEnded(jobs, alive, machine.now()));
+  });
 /** A step as the program makes it, written down, whose signal is only noted in `given`. */
 const noting =
   (given: StopStep[]): Sweeping["step"] =>
   (...args) => {
-    stepJob(...args);
+    const { stop } = stepJob(...args);
     const [, , , { step }] = args;
-    return () => {
-      if (step) given.push(step);
+    return {
+      stop,
+      send: () => {
+        if (step) given.push(step);
+      },
     };
   };
-const jobsOf = (from: QueueStore) => inAct(from, () => from.jobs());
+const jobsOf = (from: QueueStore) => inAct(from, () => storedJobs(from));
 /** The whole sweep, then the places it ends, as `status` runs them. */
-const sweep = (into: QueueStore) => free(into, watch(into));
+const swept = (into: QueueStore) => free(into, watch(into));
 
 /** Sweeps a command that ignores TERM to its end: asked, then forced once the grace has passed, then found gone. */
 async function sweptToTheEnd(into: QueueStore): Promise<void> {
-  sweep(into);
+  swept(into);
   machine.run(PATIENCE.grace);
-  sweep(into);
+  swept(into);
   await sweptUntilFreed(into);
 }
 
 /** What a KILL reached ends a moment later, each process by itself: sweeps until one finds nothing of the job. */
 const sweptUntilFreed = (into: QueueStore) =>
   until(() => {
-    sweep(into);
+    swept(into);
     return jobsOf(into).length === 0;
   });
 
@@ -129,7 +155,7 @@ test("a command left behind by a killed wrapper is forced to stop at its limit",
 test("a command is left alone while the machine has not run its limit, whatever the calendar says", async () => {
   // Twenty minutes by the calendar, thirty seconds awake: the machine slept.
   pastItsLimit(KILLED, undefined, readingSlept(20 * MINUTE, 30_000));
-  sweep(store);
+  swept(store);
   expect(lives()).toBe(true);
   expect(inAct(store, () => store.running())).toHaveLength(1);
 });
@@ -146,7 +172,7 @@ describe("a job that an older menisk started, with no awake stamp", () => {
       db.run("update job set started_awake = null");
       db.close();
       if (startedAgo >= MINUTE) await sweptToTheEnd(filed);
-      else sweep(filed);
+      else swept(filed);
       const left = jobsOf(filed);
       filed.close();
       return left;
@@ -167,13 +193,13 @@ describe("a job that an older menisk started, with no awake stamp", () => {
 
 test("a sweep writes down what it finds of a command left behind before it asks, and then what it forces", async () => {
   pastItsLimit(KILLED);
-  sweep(store);
+  swept(store);
   const stopNow = () => inAct(store, () => [...store.stops().values()])[0];
-  expect(stopNow()?.forced).toBeNull();
+  expect(stopNow()?.killDue).toBeNull();
   expect(stopNow()?.found.map(({ pid }) => pid)).toContain(command.pid);
   machine.run(PATIENCE.grace);
-  sweep(store);
-  expect(stopNow()?.forced).not.toBeNull();
+  swept(store);
+  expect(stopNow()?.killDue).not.toBeNull();
 });
 
 /** A `menisk run` at a terminal killed during its stop: the command has ended, one it had started lives on. */
@@ -185,9 +211,9 @@ describe("the stop of a command at a terminal whose maker died", () => {
     if (!identity) throw new Error("the orphan has started");
     pastItsLimit(KILLED);
     inAct(store, () => {
-      const [{ id } = { id: 0 }] = store.jobs();
+      const [{ id } = { id: 0 }] = storedJobs(store);
       store.holdFor(id, KILLED);
-      store.keepStop(id, { asked: readingAgo(60_000), forced: null, found: [identity] });
+      store.keepStop(id, { asked: readingAgo(60_000), killDue: null, found: [identity] });
     });
     return orphan;
   }
@@ -195,11 +221,11 @@ describe("the stop of a command at a terminal whose maker died", () => {
   test("is gone on with by the sweep, which holds the place until nothing of it is left", async () => {
     const orphan = await orphaned();
     try {
-      sweep(store);
+      swept(store);
       expect(jobsOf(store)).toHaveLength(1);
       await orphan.exited;
       expect(orphan.signalCode).toBe("SIGKILL");
-      sweep(store);
+      swept(store);
       expect(jobsOf(store)).toEqual([]);
     } finally {
       orphan.kill("SIGKILL");
@@ -216,14 +242,14 @@ test("its place ends even when nothing stops it", () => {
 
 test("a wrapper that lives keeps its place and its command, whatever the clock says", async () => {
   pastItsLimit(thisProcess());
-  sweep(store);
+  swept(store);
   expect(lives()).toBe(true);
   expect(inAct(store, () => store.running())).toHaveLength(1);
 });
 
 test("another process with the pid of the command is left alone", async () => {
   pastItsLimit(KILLED, "before");
-  sweep(store);
+  swept(store);
   expect(lives()).toBe(true);
   expect(jobsOf(store)).toEqual([]);
 });
@@ -267,7 +293,7 @@ describe("a job with a container", () => {
     withContainer(1, thisProcess());
     expect([...watch(store).entries()]).toEqual([]);
     store.close();
-    store = new SeenStore(":memory:", simulatedProcess());
+    store = new QueueStore(":memory:", simulatedProcess());
     const id = withContainer(1);
     expect([...watch(store).keys()]).toEqual([id]);
   });
@@ -330,7 +356,7 @@ describe("a job with a container", () => {
 
   test("whose stop is over gives its place back before its limit, with something left, and is signalled no more", () => {
     const id = withContainer(1_000);
-    inAct(store, () => store.keepStop(id, { asked: machine.now(), forced: null, found: [] }));
+    inAct(store, () => store.keepStop(id, { asked: machine.now(), killDue: null, found: [] }));
     const given: StopStep[] = [];
     const ports = { step: noting(given) };
     machine.run(PATIENCE.grace);
@@ -374,7 +400,7 @@ describe("a job with a container", () => {
       return { id: withContainer(120_000, KILLED, leader.pid), leader, child: identity };
     }
     /** One sweep, as `menisk status` makes it: whether the job still has its place after it. */
-    const sweep = () => {
+    const swept = () => {
       free(store, watch(store));
       return jobsOf(store).length === 1;
     };
@@ -387,14 +413,14 @@ describe("a job with a container", () => {
       "%s, that ignores it: its place is held, it is forced after the grace, then freed",
       async (_, program) => {
         const { leader, child } = await abandoned(program);
-        expect(sweep()).toBe(true);
+        expect(swept()).toBe(true);
         await leader.exited;
         // Its parent is gone: only the stop knows it.
-        expect([sweep(), isAlive(child)]).toEqual([true, true]);
+        expect([swept(), isAlive(child)]).toEqual([true, true]);
         machine.run(PATIENCE.grace);
-        expect(sweep()).toBe(true);
+        expect(swept()).toBe(true);
         await until(() => !isAlive(child));
-        expect(sweep()).toBe(false);
+        expect(swept()).toBe(false);
       },
     );
 
@@ -405,18 +431,18 @@ describe("a job with a container", () => {
       "%s, that is slow to end: its place is held until then, and nothing is forced",
       async (_, program) => {
         const { id, leader, child } = await abandoned(program);
-        expect(sweep()).toBe(true);
+        expect(swept()).toBe(true);
         await leader.exited;
-        expect([sweep(), isAlive(child)]).toEqual([true, true]);
+        expect([swept(), isAlive(child)]).toEqual([true, true]);
         await until(() => !isAlive(child));
-        expect(stopOf(id)?.forced).toBeNull();
-        expect(sweep()).toBe(false);
+        expect(stopOf(id)?.killDue).toBeNull();
+        expect(swept()).toBe(false);
       },
     );
 
     test("is held against a reading made before the stop was written down", async () => {
       const { id, leader, child } = await abandoned(`${OWN_SESSION} ${STUBBORN}`);
-      expect(sweep()).toBe(true);
+      expect(swept()).toBe(true);
       await leader.exited;
       // Another process listed the members after the TERM, and knew of no stop when it did.
       free(store, new Map([[id, "empty" as const]]));
@@ -432,9 +458,9 @@ describe("a job with a container", () => {
     const id = withContainer(120_000, KILLED, KILLED.pid);
     const reused = { pid: command.pid, born: "before" };
     inAct(store, () =>
-      store.keepStop(id, { asked: readingAgo(60_000), forced: null, found: [reused] }),
+      store.keepStop(id, { asked: readingAgo(60_000), killDue: null, found: [reused] }),
     );
-    sweep(store);
+    swept(store);
     expect(jobsOf(store)).toEqual([]);
     expect(lives()).toBe(true);
   });
@@ -467,6 +493,41 @@ describe("a job with a container", () => {
     await until(() => !aliveNow(late));
   });
 
+  test("what only the judging look found is written: its parent may end before the acting one", async () => {
+    const one = await starter(apart(), "");
+    const late = one.start();
+    withContainer(120_000, KILLED, one.identity.pid);
+    watch(store, {
+      members: judgingThen(() => {
+        process.kill(one.identity.pid, "SIGKILL");
+        while (aliveNow(one.identity)) Bun.sleepSync(2);
+      }),
+    });
+    const [stop] = inAct(store, () => [...store.stops().values()]);
+    expect(stop?.found.map(({ pid }) => pid)).toContain(late.pid);
+  });
+
+  test("who only looks and who sweeps say the same of a place whose processes cannot be read", () => {
+    const id = withContainer(120_000);
+    inAct(store, () =>
+      store.keepStop(id, { asked: readingAgo(45_000, machine.now()), killDue: null, found: [] }),
+    );
+    const unread = () => {
+      throw new NoAnswer("not told");
+    };
+    const seen = () =>
+      inReadAct(store, () =>
+        placesSeen(storedJobs(store), store.stops(), unread, machine.now()).ended.has(id),
+      );
+    const sweptOnce = () => {
+      free(store, watch(store, { members: unread, step: noting([]) }));
+      return jobsOf(store).length === 0;
+    };
+    expect([seen(), sweptOnce()]).toEqual([false, false]);
+    machine.run(PATIENCE.lastWait);
+    expect([seen(), sweptOnce()]).toEqual([true, true]);
+  });
+
   test("is not given again a step that another sweep gave while this one judged", () => {
     withContainer(120_000);
     const given: StopStep[] = [];
@@ -491,7 +552,7 @@ describe("a job with a container", () => {
     watch(store, {
       members: judgingThen(() =>
         inAct(store, () =>
-          store.keepStop(id, { asked: readingAgo(60_000, machine.now()), forced: null, found }),
+          store.keepStop(id, { asked: readingAgo(60_000, machine.now()), killDue: null, found }),
         ),
       ),
     });
@@ -528,18 +589,6 @@ describe("a job with a container", () => {
     free(store, held);
     expect(given).toEqual(["term"]);
     expect(jobsOf(store).map((one) => one.id)).toEqual([id]);
-  });
-
-  test("asked to stop and unread since, gives its place back a grace and a last wait after the ask", () => {
-    const asked = (ago: number) => {
-      const id = withContainer(120_000);
-      inAct(store, () => store.keepStop(id, { asked: readingAgo(ago), forced: null, found: [] }));
-      free(store, new Map([[id, "unread" as const]]));
-      const held = jobsOf(store).length;
-      inAct(store, () => store.remove(id));
-      return held;
-    };
-    expect([asked(1_000), asked(60_000)]).toEqual([1, 0]);
   });
 
   test("is said abandoned when its members were read and its limit and last wait have passed, else unread", () => {
@@ -647,7 +696,7 @@ function onFile(): string {
   folders.push(folder);
   const path = join(folder, "queue.db");
   store.close();
-  store = new SeenStore(path, simulatedProcess());
+  store = new QueueStore(path, simulatedProcess());
   return path;
 }
 
@@ -655,7 +704,7 @@ function onFile(): string {
 function leftWith(command: ProcessIdentity, into: QueueStore = store): number {
   pastItsLimit(KILLED, undefined, undefined, into);
   return inAct(into, () => {
-    const [{ id } = { id: 0 }] = into.jobs();
+    const [{ id } = { id: 0 }] = storedJobs(into);
     into.holdFor(id, command);
     return id;
   });
@@ -673,10 +722,10 @@ test("a child in its own session, born just before the acting look, is written, 
   });
   // Its parent ends at the TERM: only the row knows the child.
   await one.child.exited;
-  sweep(store);
+  swept(store);
   expect(jobsOf(store)).toHaveLength(1);
   machine.run(PATIENCE.grace);
-  sweep(store);
+  swept(store);
   await until(() => late !== undefined && !aliveNow(late));
   await sweptUntilFreed(store);
 });
@@ -713,31 +762,31 @@ test("a TERM is stamped after the wait for the queue and the look", () => {
   expect(inAct(store, () => [...store.stops().values()])[0]?.asked).toEqual({ wall, awake });
 });
 
-test("a sweep with no step due and nothing new does not look under the queue lock", async () => {
+test("a sweep with no step due and nothing new takes no exclusive lock", async () => {
   const one = await starter();
   leftWith(one.identity);
-  sweep(store);
-  let looks = 0;
-  watch(store, {
-    step: (...args) => {
-      looks += 1;
-      return stepJob(...args);
-    },
-  });
-  expect(looks).toBe(0);
+  swept(store);
+  let writes = 0;
+  const write = store.writeAct.bind(store);
+  store.writeAct = (attempt, work) => {
+    writes += 1;
+    return write(attempt, work);
+  };
+  watch(store);
+  expect(writes).toBe(0);
 });
 
 test("what a sweep finds inside the grace is kept, and ended once its parent has", async () => {
   const one = await starter();
   leftWith(one.identity);
-  sweep(store);
+  swept(store);
   const late = one.start();
   // Inside the grace: nothing is due, and what the look found is written.
-  sweep(store);
+  swept(store);
   one.child.kill("SIGKILL");
   await one.child.exited;
   machine.run(PATIENCE.grace);
-  sweep(store);
+  swept(store);
   await until(() => !aliveNow(late));
 });
 
@@ -748,6 +797,98 @@ test("a sweep reaches no process by a number that another one has now, at a term
   command.kill("SIGHUP");
   await command.exited;
   expect(command.signalCode).toBe("SIGHUP");
+});
+
+test("the signal leaves after the act that wrote it has ended", () => {
+  leftWith(identified(command.pid));
+  let sent = 0;
+  watch(store, {
+    step: (...args) => {
+      const { stop, send } = stepJob(...args);
+      return {
+        stop,
+        send: () => {
+          inAct(store, () => 0);
+          sent += 1;
+          send();
+        },
+      };
+    },
+  });
+  expect(sent).toBe(1);
+});
+
+describe("a run whose stop left something", () => {
+  const history = () => inAct(store, () => store.finishedSince(0));
+
+  /** A run that has ended at its limit with `survivor` still there, as the run ends it (`endRun`). */
+  async function endedWithSurvivor() {
+    // In a group of its own, as what a job holds is.
+    const survivor = Bun.spawn(["sleep", "60"], { detached: true });
+    started.push(survivor);
+    const found = [identified(survivor.pid)];
+    const id = leftWith(identified(survivor.pid));
+    // Asked a grace before, and its KILL step due now, as a run ends a stop.
+    const stamped = () => {
+      const { wall, awake } = machine.now();
+      return { wall, awake };
+    };
+    const asked = stamped();
+    machine.run(PATIENCE.grace);
+    const left = { asked, killDue: stamped(), found };
+    await endRun(
+      { store, say: () => {}, acts: testActs() },
+      {
+        id,
+        task: taskNamed("task"),
+        result: { end: "too long", peak: 1.5, strain: NO_STRAIN, left },
+        content: undefined,
+        readContent: () => Promise.resolve(undefined),
+        history: {
+          task: taskNamed("task"),
+          session: 1,
+          class: "other",
+          lane: "small",
+          outcome: "stopped",
+          waited: spanOf(0),
+          ran: spanOf(MINUTE),
+          peak: 1.5,
+          estimate: 1,
+          strain: NO_STRAIN,
+          pressureAtStart: "normal",
+        },
+      },
+    );
+    return { id, survivor, left };
+  }
+
+  /** A sweep whose signals reach nothing: what it forces survives, as a process that no KILL ends. */
+  const unreached = (given: StopStep[]) => free(store, watch(store, { step: noting(given) }));
+
+  test("keeps its place with its stop written, until a sweep finds that nothing is left", async () => {
+    const { id, survivor, left } = await endedWithSurvivor();
+    expect(inAct(store, () => store.stop(id))).toEqual(left);
+    const given: StopStep[] = [];
+    unreached(given);
+    expect([given, jobsOf(store).map((one) => one.id)]).toEqual([["kill"], [id]]);
+    survivor.kill("SIGKILL");
+    await survivor.exited;
+    unreached(given);
+    expect(jobsOf(store)).toEqual([]);
+    expect(history()).toHaveLength(1);
+  });
+
+  test("gives its place back a last wait after the KILL, though what is left still lives", async () => {
+    const { id, survivor } = await endedWithSurvivor();
+    machine.run(PATIENCE.lastWait - 1);
+    unreached([]);
+    expect(jobsOf(store).map((one) => one.id)).toEqual([id]);
+    machine.run(1);
+    unreached([]);
+    expect(jobsOf(store)).toEqual([]);
+    expect(identityOf(survivor.pid)).toBeDefined();
+    expect(history()).toHaveLength(1);
+  });
 });
 
 test("two sweeps of one command left behind give one TERM", () => {
@@ -785,11 +926,11 @@ describe("a guard that has stopped, as by SIGSTOP", () => {
   }
 
   test("keeps neither its place nor its command once a stop was asked a grace and a last wait ago", async () => {
-    const one = await stoppedGuard("sleep 60", 1_000);
+    const one = await stoppedGuard("exec sleep 60", 1_000);
     inAct(store, () =>
-      store.keepStop(one.id, { asked: readingAgo(60_000), forced: null, found: [] }),
+      store.keepStop(one.id, { asked: readingAgo(60_000), killDue: null, found: [] }),
     );
-    sweep(store);
+    swept(store);
     await until(() => one.guard.signalCode !== null);
     await sweptUntilFreed(store);
   });
@@ -803,10 +944,10 @@ describe("a guard that has stopped, as by SIGSTOP", () => {
     "%s, with no stop asked, is asked once late on its limit, then forced, and its place freed",
     async (_, program) => {
       const one = await stoppedGuard(program, 120_000);
-      sweep(store);
+      swept(store);
       expect(jobsOf(store)).toHaveLength(1);
       machine.run(PATIENCE.grace);
-      sweep(store);
+      swept(store);
       await until(() => one.guard.signalCode !== null);
       expect(one.guard.signalCode).toBe("SIGKILL");
       await sweptUntilFreed(store);
@@ -814,7 +955,7 @@ describe("a guard that has stopped, as by SIGSTOP", () => {
   );
 
   test("is not touched while it is not overdue", async () => {
-    await stoppedGuard("sleep 60", 95_000);
+    await stoppedGuard("exec sleep 60", 95_000);
     const given: StopStep[] = [];
     free(store, watch(store, { step: noting(given) }));
     expect([given, jobsOf(store).length]).toEqual([[], 1]);
@@ -857,9 +998,23 @@ test.skipIf(process.platform !== "darwin")(
       }
     };
     await until(() => identityOf(top) === undefined && runs());
-    sweep(store);
+    swept(store);
     await until(() => !runs());
     // It was signalled from the look, and no record ever held it.
-    expect(inAct(store, () => store.stops().get(id))).toMatchObject({ forced: null, found: [] });
+    expect(inAct(store, () => store.stops().get(id))).toMatchObject({ killDue: null, found: [] });
   },
 );
+
+test("freeing places forgets what an older menisk left of the jobs it freed", () => {
+  inAct(store, () => {
+    store.holdContainer(999, {
+      container: { kind: "session", id: command.pid, born: "born" },
+      wrapper: KILLED,
+      command: KILLED,
+      startedAt: 1,
+    });
+    store.keepStop(999, { asked: machine.now(), killDue: null, found: [] });
+  });
+  free(store);
+  expect(inAct(store, () => [store.containers(), [...store.stops()]])).toEqual([[], []]);
+});

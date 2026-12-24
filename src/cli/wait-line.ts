@@ -1,4 +1,4 @@
-import type { Place } from "../app/wait-for-turn.ts";
+import type { Place } from "../domain/decide.ts";
 import { v } from "./terminal/blocks.ts";
 import { forAgent } from "./terminal/terminal.ts";
 import { waitWords } from "./wait-reason-text.ts";

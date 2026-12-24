@@ -26,9 +26,9 @@ const WRAPPER = { wrapper: true, command: false, contained: false };
 const COMMAND = { wrapper: false, command: true, contained: false };
 const NONE = { wrapper: false, command: false, contained: false };
 const DAYS = 10 * 24 * 3_600_000;
-/** A stop asked at the start of the job, and the same forced at once: over after its last wait. */
-const ASKED = { asked: afterStart(0), forced: null };
-const FORCED = { asked: afterStart(0), forced: afterStart(0) };
+/** A stop asked at the start of the job, and the same with its KILL step due at once: over after its last wait. */
+const ASKED = { asked: afterStart(0), killDue: null };
+const FORCED = { asked: afterStart(0), killDue: afterStart(0) };
 const HELD = { wrapper: false, command: false, contained: true, members: true };
 
 describe("the end of a place", () => {
@@ -193,11 +193,11 @@ describe("the stop of a container that nobody watches", () => {
 
   test.each([
     ["TERM when it was not begun", undefined, 0, "term"],
-    ["nothing before the grace has passed", { asked, forced: null }, GRACE - 1, undefined],
-    ["KILL once it has", { asked, forced: null }, GRACE, "kill"],
+    ["nothing before the grace has passed", { asked, killDue: null }, GRACE - 1, undefined],
+    ["KILL once it has", { asked, killDue: null }, GRACE, "kill"],
     [
       "KILL again to what a later look finds",
-      { asked, forced: afterStart(GRACE) },
+      { asked, killDue: afterStart(GRACE) },
       GRACE + 1,
       "kill",
     ],
@@ -208,27 +208,20 @@ describe("the stop of a container that nobody watches", () => {
   /** A job far from its limit of four hours: only its stop can give its place back. */
   const LONG = { ...JOB, timeout: 240 };
   /** Whether such a job, with something held, has its place freed `now` with this stop. */
-  const freed = (stop: StopSteps, now: { wall: number; awake: number }, unread = false) =>
-    isFree(LONG, { ...HELD, stop, unread }, now);
+  const freed = (stop: StopSteps, now: { wall: number; awake: number }) =>
+    isFree(LONG, { ...HELD, stop }, now);
 
   test("is counted awake: a sleep of the machine is no part of the grace nor of the last wait", () => {
-    expect(stepDue({ asked, forced: null }, slept(DAYS, GRACE - 1), GRACE)).toBeUndefined();
-    expect(freed({ asked, forced: asked }, slept(DAYS, PATIENCE.lastWait - 1))).toBe(false);
+    expect(stepDue({ asked, killDue: null }, slept(DAYS, GRACE - 1), GRACE)).toBeUndefined();
+    expect(freed({ asked, killDue: asked }, slept(DAYS, PATIENCE.lastWait - 1))).toBe(false);
   });
 
   test.each([
-    ["until it is forced, however long nobody swept", null, DAYS, false],
-    ["for the last wait after the force", asked, PATIENCE.lastWait - 1, false],
+    ["until the KILL step is due, however long nobody swept", null, DAYS, false],
+    ["for the last wait after that step", asked, PATIENCE.lastWait - 1, false],
     ["and no longer, before its limit too", asked, PATIENCE.lastWait, true],
-  ])("holds its place %s", (_, forced, now, free) => {
-    expect(freed({ asked, forced }, afterStart(now))).toBe(free);
-  });
-
-  test.each([
-    ["for the grace and the last wait from the ask", PATIENCE.grace + PATIENCE.lastWait - 1, false],
-    ["and no longer: it is never forced", PATIENCE.grace + PATIENCE.lastWait, true],
-  ])("that cannot be read holds its place %s", (_, now, free) => {
-    expect(freed({ asked, forced: null }, afterStart(now), true)).toBe(free);
+  ])("holds its place %s", (_, killDue, now, free) => {
+    expect(freed({ asked, killDue }, afterStart(now))).toBe(free);
   });
 
   test("gives its place back at once when a look finds nothing", () => {
@@ -258,7 +251,7 @@ describe("who watches a job", () => {
     ["no guard that is late on a stop, its limit far", { ...GUARDED, stop: ASKED }, LATE, false],
     [
       "no guard late on its limit, though a stop was only just asked",
-      { ...GUARDED, stop: { asked: afterStart(LIMIT + LATE), forced: null } },
+      { ...GUARDED, stop: { asked: afterStart(LIMIT + LATE), killDue: null } },
       LIMIT + LATE + 1,
       false,
     ],

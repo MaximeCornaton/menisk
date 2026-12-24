@@ -1,0 +1,135 @@
+import { describe, expect, test } from "bun:test";
+import { type Asker, changesNothing, decide, type Snapshot } from "../../src/domain/decide.ts";
+import { refusalId } from "../../src/domain/refusal.ts";
+import { HEAVY, MACHINE } from "../support.ts";
+
+const NOW = { wall: 1_800_000_000_000, awake: 100_000_000 };
+
+type Waiting = Snapshot["waiting"][number];
+type Running = Snapshot["running"][number];
+
+const job = (id: number, given: Partial<Waiting> = {}): Waiting => ({
+  id,
+  pid: 1_000 + id,
+  commandId: `command ${id}`,
+  content: null,
+  startedAt: null,
+  startedAwake: null,
+  timeout: 1,
+  cost: HEAVY,
+  lane: "large",
+  session: id,
+  priority: false,
+  queuedAt: NOW.wall,
+  servedAt: null,
+  refusedFor: null,
+  ...given,
+});
+
+const started = (id: number, given: Partial<Running> = {}): Running => ({
+  ...job(id),
+  startedAt: NOW.wall,
+  startedAwake: NOW.awake,
+  ...given,
+});
+
+interface Looked {
+  asker: Asker;
+  waiting?: Waiting[];
+  running?: Running[];
+  /** Ids whose run and command are gone. */
+  gone?: number[];
+}
+
+function look({ asker, waiting = [], running = [], gone = [] }: Looked): Snapshot {
+  const alive = new Map(
+    [...waiting, ...running].map(({ id }) => [id, { wrapper: !gone.includes(id), command: false }]),
+  );
+  return { asker, waiting, running, refusals: new Map(), alive };
+}
+
+const verdictOf = (looked: Looked) => decide(look(looked), MACHINE, NOW);
+const waitingFor = (id: number): Asker => ({ kind: "waiting", id });
+const arriving = (given: Partial<Extract<Asker, { kind: "arriving" }>> = {}): Asker => ({
+  kind: "arriving",
+  parent: undefined,
+  content: null,
+  passed: false,
+  ...given,
+});
+
+describe("a job that arrives", () => {
+  test("whose pass is kept is told so, and changes nothing", () => {
+    const { changes, told } = verdictOf({ asker: arriving({ content: "a", passed: true }) });
+    expect(told).toEqual({ outcome: "passed" });
+    expect(changesNothing(changes)).toBeTrue();
+  });
+
+  test("started by a job that runs goes inside it, and changes nothing", () => {
+    const { changes, told } = verdictOf({
+      asker: arriving({ parent: 1 }),
+      running: [started(1)],
+    });
+    expect(told).toEqual({ outcome: "inside" });
+    expect(changesNothing(changes)).toBeTrue();
+  });
+
+  test.each([
+    ["waits", { waiting: [job(1, { content: "a" })] }],
+    ["runs", { running: [started(1, { content: "a" })] }],
+  ])("behind the same check that %s follows it, and changes nothing", (_, queue) => {
+    const { changes, told } = verdictOf({ asker: arriving({ content: "a" }), ...queue });
+    expect(told).toEqual({ outcome: "follows", pid: 1_001 });
+    expect(changesNothing(changes)).toBeTrue();
+  });
+
+  test("does not follow a check whose run is gone: it enters, and the place ends", () => {
+    const { changes, told } = verdictOf({
+      asker: arriving({ content: "a" }),
+      running: [started(1, { content: "a" })],
+      gone: [1],
+    });
+    expect(told).toEqual({ outcome: "enters" });
+    expect(changes).toMatchObject({ ended: [1], enters: true });
+  });
+});
+
+describe("a job that waits", () => {
+  test("is never one of the places that have ended, whatever is read of it", () => {
+    const { changes, told } = verdictOf({
+      asker: waitingFor(1),
+      waiting: [job(1)],
+      gone: [1],
+    });
+    expect(changes.ended).toEqual([]);
+    expect(told.outcome).toBe("started");
+  });
+
+  test("starts in the place of a job whose run is gone, in one change", () => {
+    const { changes, told } = verdictOf({
+      asker: waitingFor(2),
+      waiting: [job(2)],
+      running: [started(1)],
+      gone: [1],
+    });
+    expect(changes.ended).toEqual([1]);
+    expect(told).toMatchObject({ outcome: "started", start: { id: 2, takesTurn: true } });
+    expect(changes.start).toMatchObject({ id: 2, lane: "large", cost: HEAVY, session: 2 });
+  });
+
+  test("is told its place and writes down the refusal of the head, once", () => {
+    const queue = { waiting: [job(2)], running: [started(1)] };
+    const first = verdictOf({ asker: waitingFor(2), ...queue });
+    expect(first.told).toMatchObject({ outcome: "queued", id: 2, place: { place: 1, of: 1 } });
+    expect(first.changes.refusals.kept).toHaveLength(1);
+    const again = decide(
+      {
+        ...look({ asker: waitingFor(2), ...queue }),
+        refusals: new Map(first.changes.refusals.kept.map((one) => [refusalId(one), one])),
+      },
+      MACHINE,
+      NOW,
+    );
+    expect(changesNothing(again.changes)).toBeTrue();
+  });
+});

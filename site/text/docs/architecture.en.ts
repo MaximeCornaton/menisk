@@ -92,7 +92,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "No daemon",
-              text: "Each `menisk run` decides for itself inside one exclusive transaction on `~/.menisk/queue.db`, with one pure function: `serve(waiting, running, machine).starting` in `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds. A queue file has one connection per process (`Connections`, a second one is `AlreadyOpen`), because a second connection that meets a busy lock breaks the first on the system SQLite of macOS, and every wait for the queue is an act of one table, `ACT_WAITS`, with its own budget counted in the time spent taking locks. The time each act takes to lock the queue's file, or that it gave up, is counted in `~/.menisk/waits-1/`, numbers only, over the last 7 days that counted something; the hook and `menisk explain` keep none.",
+              text: "Each `menisk run` decides for itself on `~/.menisk/queue.db`, with one pure function: `decide` in `src/domain/decide.ts`, which calls `serve(waiting, running, machine).starting` of `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds: it looks under a shared lock and takes the exclusive one only when it has something to change, or has just stopped a command. A queue file has one connection per process (`Connections`, a second one is `AlreadyOpen`), because a second connection that meets a busy lock breaks the first on the system SQLite of macOS, and every wait for the queue is an act of one table, `ACT_WAITS`, with its own budget counted in the time spent taking locks. The time each act takes to lock the queue's file, or that it gave up, is counted in `~/.menisk/waits-1/`, numbers only, over the last 7 days that counted something; the hook and `menisk explain` keep none.",
             },
             {
               hue: "orange",
@@ -127,7 +127,7 @@ export const architecture: Doc = {
             {
               hue: "green",
               title: "A place always ends",
-              text: "At its time limit, or when it runs away, the wrapper stops the process tree of its command, `TERM` then `KILL`. Its place is free 30 seconds after the `KILL` even if something survives.",
+              text: "At its time limit, or when it runs away, the wrapper stops the process tree of its command, `TERM` then `KILL`. If something is still there after the `KILL`, its place is held until that ends, or 30 seconds after the `KILL`.",
             },
           ],
         },
@@ -184,7 +184,7 @@ export const architecture: Doc = {
               items: [
                 {
                   term: "Who owns a place",
-                  text: "A place belongs to the wrapper and to the command it started: each row carries the pid and the start time of both, and a row whose two processes have ended is dropped in the same transaction as the decision.",
+                  text: "A place belongs to the wrapper and to the command it started: each row carries the pid and the start time of both, and a row whose two processes have ended is not counted by the decision, and the first poll or `menisk status` that sees it deletes it.",
                 },
                 {
                   term: "After the wrapper",
@@ -452,7 +452,7 @@ export const architecture: Doc = {
       id: "pass",
       title: "What a pass is worth.",
       short: "Passes",
-      lead: "The same check on the same content runs once: a pass is kept for one day.",
+      lead: "The same check on the same content of a worktree runs once: a pass is kept for one day.",
       blocks: [
         {
           kind: "text",
@@ -474,14 +474,14 @@ export const architecture: Doc = {
             {
               hue: "green",
               title: "The files can be told",
-              text: "`contentOf` in `src/adapters/git.ts`: the commit, then every changed or untracked file with its mode and its text. It cannot be told, for example, when more than 200 files changed: the command then runs, and nothing is kept.",
+              text: "`contentOf` in `src/adapters/git.ts`: the worktree, the commit, then every changed or untracked file with its mode and its text. It cannot be told, for example, when more than 200 files changed: the command then runs, and nothing is kept.",
             },
           ],
         },
         {
           kind: "callout",
           tone: "note",
-          text: "The key does not hold what git ignores (installed dependencies, `.env`), nor the variables of the caller: this is why a pass lives one day only.",
+          text: "The key does not hold what git ignores (installed dependencies, generated files, `.env`), nor the variables of the caller, the versions of the tools, or files outside of the repository. This is why a pass lives one day only, stays in its worktree (known by its path), and is answered with a line that says what was not compared.",
         },
         {
           kind: "callout",

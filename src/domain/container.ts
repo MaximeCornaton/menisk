@@ -1,6 +1,6 @@
 import type { GuardEnding, PassedThrough } from "./exits.ts";
 import type { ProcessIdentity, Roster } from "./processes.ts";
-import type { StepOrder, StopRecord } from "./stop-record.ts";
+import type { MadeStep, StepOrder, StopRecord, StopState } from "./stop-record.ts";
 import type { Environment } from "./workers.ts";
 
 /** What the guard and the wrapper say to each other; a guard that speaks another one does not start. */
@@ -38,10 +38,14 @@ export interface Running {
   forward(signal: NodeJS.Signals): void;
   /**
    * Asks all of it to end, and forces what is left after `grace` ms. Never touches what is not part of it, and
-   * never fails for want of a list of the processes: `say` is told when only part of it could be stopped. Gives
-   * whether something of it was still there at the end.
+   * never fails for want of a list of the processes: `say` is told when only part of it could be stopped. Gives its
+   * stop when something of it was still there at the end, undefined when nothing was.
    */
-  stop(grace: number, say: (text: string) => void, record: StopRecord): Promise<boolean>;
+  stop(
+    grace: number,
+    say: (text: string) => void,
+    record: StopRecord,
+  ): Promise<StopState | undefined>;
   /** Why the command could not be started, once the job has ended. */
   said?(): string | undefined;
   /** The wrapper leaves: nothing of it waits for the command any more. */
@@ -86,10 +90,10 @@ export interface Containers {
   /** GB that its members need now, the guard apart: the one measure, for the peak and for `status`. */
   memory(container: Container, wrapper: ProcessIdentity): number;
   /**
-   * One step of its stop by who does not wait on it, a sweep: a look from what `roster` holds, written to the record
-   * of the order, and the send of the signal made from that look, for after the write is committed.
+   * One step of its stop by who does not wait on it, a sweep: a look from what `roster` holds, and the send of the
+   * signal made from that look, for after the stop it gives is written and committed.
    */
-  step(container: Container, roster: Roster, order: StepOrder): () => void;
+  step(container: Container, roster: Roster, order: StepOrder): MadeStep;
   /**
    * The body of the process that `start` runs behind the command, for a system whose containers need one
    * (a session needs a leader that outlives the wrapper). Gives its exit status.

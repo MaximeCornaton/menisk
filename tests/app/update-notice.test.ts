@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5,7 +6,7 @@ import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { type Release, ReleaseError } from "../../src/adapters/release.ts";
 import { latestVersion } from "../../src/app/latest-release.ts";
-import { newerVersion } from "../../src/app/update-notice.ts";
+import { newerVersion, readUpdateCheck } from "../../src/app/update-notice.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
 import { inAct, simulatedProcess, testActs } from "../support.ts";
 
@@ -28,7 +29,11 @@ const noticeOf = (
   release: Release,
   current: string,
   options: { ask: boolean; now?: number },
-) => testActs().run("status", (act) => newerVersion(target, act, release, current, options));
+) =>
+  testActs().run("status", async (act) => {
+    const notice = readUpdateCheck(target, act, options);
+    return notice && (await newerVersion(target, act, notice, release, current));
+  });
 
 /** A release that says what it is told to, and counts the questions. */
 function releaseSaying(answer: () => string) {
@@ -154,9 +159,40 @@ test("two statuses at the due moment ask once: the day is claimed before the que
   other.close();
 });
 
+test("two statuses that both found the question due ask once: its claim decides again", async () => {
+  const other = new QueueStore(join(folder, "queue.db"), simulatedProcess());
+  const { release, asked } = releaseSaying(() => "0.3.0");
+  await testActs().run("status", async (act) => {
+    const found = [store, other].map((one) => {
+      const notice = readUpdateCheck(one, act, { ask: true, now: NOW });
+      if (!notice) throw new Error("there is a queue");
+      return { one, notice };
+    });
+    expect(found.map(({ notice }) => notice.due)).toEqual([true, true]);
+    for (const { one, notice } of found) await newerVersion(one, act, notice, release, "0.2.0");
+  });
+  expect(asked).toHaveLength(1);
+  other.close();
+});
+
 test("the text of an answer is never in the error of a bad one", async () => {
   const bad = releaseSaying(() => "\u001b[31mred\nmenisk update");
   const error = await latestVersion(bad.release, 1000).catch((one) => one);
   expect(error).toBeInstanceOf(ReleaseError);
   expect(error.message).not.toMatch(/red|menisk update/);
+});
+
+test("a queue that is there is brought to the current schema, whether or not a check is wanted", async () => {
+  const path = join(folder, "queue.db");
+  const older = new Database(path);
+  older.run("create table marker (id)");
+  older.close();
+  await testActs().run("status", async (act) => readUpdateCheck(store, act, undefined));
+  const upgraded = new Database(path);
+  const tables = upgraded
+    .query("select name from sqlite_master where type = 'table'")
+    .values()
+    .flat();
+  upgraded.close();
+  expect(tables).toContain("job_container");
 });

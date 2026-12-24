@@ -29,7 +29,6 @@ import { estimate, type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
 import type { Lane } from "../../src/domain/queue.ts";
 import {
-  attemptOf,
   inAct,
   inReadAct,
   ORIGIN,
@@ -37,6 +36,7 @@ import {
   shownAs,
   simulatedProcess,
   spanOf,
+  storedJobs,
   taskFor,
   taskNamed,
   testActs,
@@ -118,7 +118,7 @@ describe("jobs", () => {
     ]);
 
     inAct(store, () => store.remove(id));
-    expect(inAct(store, () => store.jobs())).toEqual([]);
+    expect(inAct(store, () => storedJobs(store))).toEqual([]);
   });
 
   test("a session is served lane by lane, and stays so when its job has left", () => {
@@ -165,7 +165,7 @@ describe("jobs", () => {
     expect(add).toThrow(NoAnswer);
     const after = add();
     expect(after).toBeGreaterThan(before);
-    expect(inAct(onDisk, () => onDisk.jobs()).map(({ id }) => id)).toEqual([after]);
+    expect(inAct(onDisk, () => storedJobs(onDisk)).map(({ id }) => id)).toEqual([after]);
     onDisk.close();
     rmSync(folder, { recursive: true });
   });
@@ -263,7 +263,7 @@ describe("the runs of commands of one kind", () => {
     const { path, folder } = oldFile();
     expect(columnsOf(path)).not.toContain("shape");
     const onDisk = new QueueStore(path, simulatedProcess());
-    onDisk.upgrade(attemptOf());
+    inAct(onDisk, () => undefined);
     expect(columnsOf(path)).toContain("shape");
     expect(planOf(path)).toContain("USING INDEX run_shape (shape=?)");
     inAct(onDisk, () => onDisk.saveRun(lint("b.ts"), { peak: 1, passed: true }));
@@ -278,7 +278,7 @@ describe("the runs of commands of one kind", () => {
     expect(runsOf(path, lintText("c.ts")).alike).toEqual([{ peak: 1, passed: true }]);
     onDisk.close();
     const again = new QueueStore(path, simulatedProcess());
-    again.upgrade(attemptOf());
+    inAct(again, () => undefined);
     again.close();
     rmSync(folder, { recursive: true });
   });
@@ -287,7 +287,7 @@ describe("the runs of commands of one kind", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const path = join(folder, "queue.db");
     const made = new QueueStore(path, simulatedProcess());
-    made.upgrade(attemptOf());
+    inAct(made, () => undefined);
     made.close();
     expect(columnsOf(path)).toContain("shape");
     expect(planOf(path)).toContain("USING INDEX run_shape (shape=?)");
@@ -480,7 +480,7 @@ describe("history", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");
     const made = new QueueStore(file, simulatedProcess());
-    inAct(made, () => made.jobs());
+    inAct(made, () => storedJobs(made));
     made.close();
     const tables = () =>
       new Database(file, { readonly: true })
@@ -696,7 +696,7 @@ describe("the container of a job", () => {
     const id = inAct(store, () => store.add(job()));
     inAct(store, () => store.start(id, 1, readingAt(20)));
     inAct(store, () => store.holdContainer(id, held()));
-    expect(inAct(store, () => store.jobs())[0]?.container).toEqual({
+    expect(inAct(store, () => storedJobs(store))[0]?.container).toEqual({
       kind: "session",
       id: 7,
       born: "then",
@@ -721,7 +721,7 @@ describe("the container of a job", () => {
     new Database(file).run(
       `insert into job_container values (${id}, 'job-object', 'handle', 1, 'then', 2, 'then', 20)`,
     );
-    expect(inAct(own, () => own.jobs())[0]?.container).toBeNull();
+    expect(inAct(own, () => storedJobs(own))[0]?.container).toBeNull();
     own.close();
     rmSync(folder, { recursive: true });
   });
@@ -798,7 +798,7 @@ describe("a store that only reads", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");
     const unmade = new QueueStore(file, simulatedProcess(), { create: false });
-    unmade.upgrade(attemptOf());
+    inAct(unmade, () => undefined);
     inAct(unmade, () => unmade.saveUpdateCheck(1, "9.9.9"));
     expect(inAct(unmade, () => unmade.updateCheck())).toEqual({ askedAt: 1, latest: "9.9.9" });
     expect(existsSync(file)).toBe(false);
@@ -810,11 +810,11 @@ describe("a store that only reads", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");
     const unmade = new QueueStore(file, simulatedProcess(), { create: false });
-    unmade.upgrade(attemptOf());
+    inAct(unmade, () => undefined);
     const writer = new QueueStore(file, simulatedProcess());
     const id = inAct(writer, () => writer.add(job()));
     writer.close();
-    expect(inAct(unmade, () => unmade.jobs()).map((one) => one.id)).toEqual([id]);
+    expect(inAct(unmade, () => storedJobs(unmade)).map((one) => one.id)).toEqual([id]);
     unmade.close();
     rmSync(folder, { recursive: true });
   });
@@ -823,12 +823,12 @@ describe("a store that only reads", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");
     const made = new QueueStore(file, simulatedProcess());
-    made.upgrade(attemptOf());
+    inAct(made, () => undefined);
     made.close();
     const opened = new QueueStore(file, simulatedProcess(), { create: false });
-    opened.upgrade(attemptOf());
+    inAct(opened, () => undefined);
     rmSync(file);
-    expect(() => inAct(opened, () => opened.jobs())).toThrow(NoAnswer);
+    expect(() => inAct(opened, () => storedJobs(opened))).toThrow(NoAnswer);
     opened.close();
     rmSync(folder, { recursive: true });
   });
@@ -840,7 +840,7 @@ describe("a store that only reads", () => {
     old.run(SCHEMA_V1);
     old.close();
     const upgraded = new QueueStore(file, simulatedProcess(), { create: false });
-    upgraded.upgrade(attemptOf());
+    inAct(upgraded, () => undefined);
     upgraded.close();
     const db = new Database(file, { readonly: true });
     expect(
@@ -971,7 +971,7 @@ describe("a stop that waits on the awake clock", () => {
 
   /** The stop of a job as a sweep that asked at `ms` wrote it. */
   const askedAt = (file: QueueStore, stopping: number, ms: number, awake: number | null) =>
-    inAct(file, () => file.keepStop(stopping, { asked: at(ms, awake), forced: null, found: [] }));
+    inAct(file, () => file.keepStop(stopping, { asked: at(ms, awake), killDue: null, found: [] }));
   const dueAt = (file: QueueStore, stopping: number, ms: number, awake: number | null) =>
     stepDue(
       inAct(file, () => file.stop(stopping)),
@@ -1019,16 +1019,16 @@ describe("a stop that waits on the awake clock", () => {
     if (!one || !two) throw new Error("two processes are named above");
     const stopping = id();
     const moment = (ms: number) => ({ wall: ORIGIN.wall + ms, awake: AWAKE + ms });
-    inAct(store, () => store.keepStop(stopping, { asked: moment(1), forced: null, found: [one] }));
+    inAct(store, () => store.keepStop(stopping, { asked: moment(1), killDue: null, found: [one] }));
     inAct(store, () =>
-      store.keepStop(stopping, { asked: moment(2), forced: moment(3), found: [] }),
+      store.keepStop(stopping, { asked: moment(2), killDue: moment(3), found: [] }),
     );
     inAct(store, () =>
-      store.keepStop(stopping, { asked: moment(4), forced: moment(5), found: [two, one] }),
+      store.keepStop(stopping, { asked: moment(4), killDue: moment(5), found: [two, one] }),
     );
     expect(inAct(store, () => store.stops().get(stopping))).toEqual({
       asked: moment(1),
-      forced: moment(3),
+      killDue: moment(3),
       found: [one, two],
     });
   });
@@ -1042,7 +1042,9 @@ describe("a stop that waits on the awake clock", () => {
       const written = (forced: boolean, found = [one]) => {
         const before = version();
         const asked = at(1_000, AWAKE);
-        inAct(file, () => file.keepStop(stopping, { asked, forced: forced ? asked : null, found }));
+        inAct(file, () =>
+          file.keepStop(stopping, { asked, killDue: forced ? asked : null, found }),
+        );
         return Bun.deepEquals(before, version()) ? "nothing" : "written";
       };
       expect([written(false), written(false), written(true), written(true)]).toEqual([
@@ -1060,7 +1062,7 @@ describe("a stop that waits on the awake clock", () => {
   test("the stop of a job is read alone, and leaves with it", () => {
     const [stopping, other] = [id(), id()];
     const asked = { wall: ORIGIN.wall, awake: AWAKE };
-    const stop = { asked, forced: null, found: [{ pid: 1, born: "boot:1" }] };
+    const stop = { asked, killDue: null, found: [{ pid: 1, born: "boot:1" }] };
     inAct(store, () => store.keepStop(stopping, stop));
     expect(inAct(store, () => [store.stop(stopping), store.stop(other)])).toEqual([
       stop,

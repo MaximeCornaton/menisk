@@ -1,4 +1,5 @@
 import { lasted, type Stamp } from "./awake.ts";
+import { present } from "./present.ts";
 import { MINUTE } from "./rule.ts";
 
 /** Milliseconds given to a command that has to end. */
@@ -9,7 +10,7 @@ export interface Patience {
   lastWait: number;
 }
 export const PATIENCE: Patience = { grace: 10_000, lastWait: 30_000 };
-/** As long as a stop may take from its ask, when nothing says that it ended: its grace, then the last wait. */
+/** As long as a guard may take to end its job from its limit, or from a stop asked: a grace, then the last wait. */
 const STOP_BOUND = PATIENCE.grace + PATIENCE.lastWait;
 
 /**
@@ -34,16 +35,14 @@ export interface Alive {
   contained: boolean;
   /** Its stop, when one was written down. */
   stop?: StopSteps | undefined;
-  /** What it holds could not be read at this look. */
-  unread?: boolean | undefined;
 }
 
 /** A stop, as its steps are written down: each may be made by another process. */
 export interface StopSteps<At extends Stamp = Stamp> {
   /** When its members were asked to end. */
   asked: At;
-  /** When they were first forced, null until then. */
-  forced: At | null;
+  /** When the KILL step was first due, null until then: its last wait runs from there. */
+  killDue: At | null;
 }
 
 /** One step of that stop: TERM to all it holds, or KILL. */
@@ -63,12 +62,11 @@ export function stepDue(
 }
 
 /**
- * A stop goes on until its force has had its last wait: a place is not given back while what it held still ends. What
- * cannot be read is never forced by a sweep, so its stop is then bounded from the ask (`STOP_BOUND`).
+ * A stop goes on until its KILL step has had its last wait, whatever could be read since: a place is not given back
+ * while what it held still ends.
  */
-function isEnding({ asked, forced }: StopSteps, now: Stamp, unread: boolean): boolean {
-  if (forced !== null) return lasted(forced, now) < PATIENCE.lastWait;
-  return !unread || lasted(asked, now) < STOP_BOUND;
+function isEnding({ killDue }: StopSteps, now: Stamp): boolean {
+  return killDue === null || lasted(killDue, now) < PATIENCE.lastWait;
 }
 
 export interface TimedJob {
@@ -87,9 +85,9 @@ function hasGuard(alive: Alive): boolean {
 
 /**
  * Who watches it: its `menisk run` while it lives, or in a container its guard while it lives and is not overdue. A
- * guard is overdue a grace and a last wait (`STOP_BOUND`) after the limit, or after a stop was asked, whichever comes first: one that
- * has not ended then (a stopped process) watches nothing, and no later ask, a sweep's own included, makes it watch
- * again.
+ * guard is overdue a grace and a last wait (`STOP_BOUND`) after the limit, or after a stop was asked, whichever comes
+ * first: one that has not ended then (a stopped process) watches nothing, and no later ask, a sweep's own included,
+ * makes it watch again.
  */
 export function isWatched(job: TimedJob, alive: Alive, now: Stamp): boolean {
   if (alive.wrapper) return true;
@@ -145,8 +143,29 @@ export type Stranded = "left behind" | "abandoned" | "cannot be read";
 export function isFree(job: TimedJob, alive: Alive, now: Stamp): boolean {
   if (alive.wrapper) return false;
   if (!alive.command && alive.members !== true) return true;
-  if (alive.stop) return !isEnding(alive.stop, now, alive.unread === true);
+  if (alive.stop) return !isEnding(alive.stop, now);
   return !hasGuard(alive) && isOver(job, now, PATIENCE.lastWait);
+}
+
+/** By id, the places that have ended: what admission does not count, and what an act frees. */
+export function placesEnded(
+  jobs: readonly (TimedJob & { id: number })[],
+  alive: ReadonlyMap<number, Alive>,
+  now: Stamp,
+): Set<number> {
+  return new Set(
+    jobs
+      .filter((job) => isFree(job, present(alive.get(job.id), "facts of a job"), now))
+      .map(({ id }) => id),
+  );
+}
+
+/** The jobs whose place has not ended. */
+export function stillPlaced<J extends { id: number }>(
+  jobs: readonly J[],
+  ended: ReadonlySet<number>,
+): J[] {
+  return jobs.filter((job) => !ended.has(job.id));
 }
 
 /** Whether its limit, and `extra` more, has passed: its age is read on `lasted`, whichever clock its stamp has. */

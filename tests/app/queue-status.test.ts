@@ -1,9 +1,10 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
+import * as machine from "../../src/adapters/machine.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
 import { openReading, type QueueReading, QueueStore } from "../../src/adapters/queue-store.ts";
 import { memoryShares, seenView, settledView } from "../../src/app/queue-status.ts";
@@ -12,20 +13,21 @@ import {
   awakeOf,
   inAct,
   leftJob,
+  MACHINE,
   OVER_ITS_LIMIT_AGO,
   PLACE_FREED_AGO,
   readingAgo,
   readingSlept,
-  SeenStore,
   shownAs,
   simulatedProcess,
+  storedJobs,
   taskNamed,
   testActs,
 } from "../support.ts";
 
-let store: SeenStore;
+let store: QueueStore;
 beforeEach(() => {
-  store = new SeenStore(":memory:", simulatedProcess());
+  store = new QueueStore(":memory:", simulatedProcess());
 });
 afterEach(() => store.close());
 
@@ -83,7 +85,7 @@ test("a command that outlived its limit and its run is shown as left behind, and
   const view = seen(store);
   expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["left behind", true]]);
   expect(view.status.lanes.flatMap((lane) => lane.running)).toHaveLength(1);
-  expect(inAct(store, () => store.jobs()).map((one) => one.id)).toEqual([id]);
+  expect(inAct(store, () => storedJobs(store)).map((one) => one.id)).toEqual([id]);
 });
 
 test("a command that lives on after its place was freed is shown, not counted, with what it holds", () => {
@@ -91,13 +93,13 @@ test("a command that lives on after its place was freed is shown, not counted, w
   const view = seen(store);
   expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["left behind", false]]);
   expect(view.status.lanes.flatMap((lane) => lane.running)).toEqual([]);
-  expect(inAct(store, () => store.jobs()).map((one) => one.id)).toEqual([id]);
+  expect(inAct(store, () => storedJobs(store)).map((one) => one.id)).toEqual([id]);
 });
 
 test("a job that ended, whose command and run are gone, is not shown", () => {
   const id = left(PLACE_FREED_AGO, false);
   expect(seen(store).running).toEqual([]);
-  expect(inAct(store, () => store.jobs()).map((one) => one.id)).toEqual([id]);
+  expect(inAct(store, () => storedJobs(store)).map((one) => one.id)).toEqual([id]);
 });
 
 test("a job still inside its limit is not left behind", () => {
@@ -179,7 +181,7 @@ test("a job that an older menisk wrote has no awake time: what it waited and ran
 test("a read connection, opened after its writer let go, shows the jobs that the writer queued and started", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
-  const written = new SeenStore(path, simulatedProcess());
+  const written = new QueueStore(path, simulatedProcess());
   queuedAndStarted(written);
   const viaWriter = shownOf(written);
   written.close();
@@ -255,4 +257,15 @@ test("a status says who holds a lane, and begins no patience", async () => {
   const view = await acts.run("status", (act) => settledView(store, act));
   expect([...view.heads.values()]).toMatchObject([{ kind: "refused" }]);
   expect(inAct(store, () => store.refusals())).toEqual([]);
+});
+
+test("the pressure a status shows is the one it judged with", async () => {
+  // The first reading gives the capacity of the look, the second judges: none is made for the screen.
+  const reading = spyOn(machine, "readMachine")
+    .mockReturnValueOnce(MACHINE)
+    .mockReturnValueOnce({ ...MACHINE, pressure: "warning" })
+    .mockReturnValue({ ...MACHINE, pressure: "critical" });
+  const view = await testActs().run("status", (act) => settledView(store, act));
+  reading.mockRestore();
+  expect(view.status.pressure).toBe("warning");
 });
