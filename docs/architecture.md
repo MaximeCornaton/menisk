@@ -236,8 +236,8 @@ A command goes through six steps. The rest of this section is the detail of each
 - A place always ends (`src/domain/end-of-place.ts`). While the wrapper lives, its own timer rules, which
   counts the time the machine is awake and not the sleep of the Mac: at the limit it stops the command, TERM then KILL, waits 30 seconds at
   most for the end, and leaves. A command run from a terminal has no container (see below): once its wrapper
-  is gone, the next `menisk run` (every run sweeps on arrival), or `menisk status`, stops the process tree of the command when
-  the limit has passed on the clock. A command in a container is never stopped by a sweep: see "A job
+  is gone, the sweeps (every `menisk run` on arrival, and `menisk status`) ask the process tree of the command to end once
+  the limit has passed on the clock, and force it 10 seconds later. A command in a container has its guard: see "A job
   container". The place of either is free 30 seconds after the limit even if something survives: macOS still
   counts that memory, and holds new jobs back.
 - A job inside a job uses the place of its parent. `MENISK_JOB` in its environment names the parent; while
@@ -496,8 +496,7 @@ of `System`).
   each look, and holds from the roots of now and from every process found by an earlier look that still lives (same
   pid, same start), because the first TERM may end a shell and orphan its children, which may start others meanwhile.
   It keeps nothing from before the stop, so a child that left before it is never touched. At a terminal the command is a root only while it has not ended (it is
-  reaped, so its pid may be another process's: practically never between its end and Bun noticing it), and the stop needs no list of the processes to end it: when the
-  system cannot list them it signals the command, then looks again. A signal the wrapper received goes to the group of the
+  reaped, so its pid may be another process's: practically never between its end and Bun noticing it), and the stop needs no list of the processes to end it. A signal the wrapper received goes to the group of the
   command only, as without a wrapper; the end that follows reaches every member.
 - Members are read from the system: `getsid`, `getpgid` and the parent through `bun:ffi` on macOS, the fields of
   `/proc/<pid>/stat` on Linux (a process of another user that `hidepid` hides is not one of ours and is skipped;
@@ -515,11 +514,14 @@ of `System`).
   `GUARD_GRACE` (2 s), group by group, its own group last. Only a report from the guard proves that a command
   ended. A guard that exits with no report (killed alone) is "unwatched": the wrapper, alive, stops the
   session by its members and says so, and nothing is counted as passed or failed.
-- A job is stopped by one ladder (`climb`, `adapters/stop.ts`): TERM to what the job holds, a look every
+- A job is stopped by one ladder (`adapters/stop.ts`): TERM to what the job holds, a look every
   `LOOK_EVERY` (100 ms) until nothing is left or `grace` is over, then KILL to what each look finds, until one finds
   nothing or `FORCE_LANDS_WITHIN` (1 s) is over: a killed process lives on for about 14 ms for each GB it holds, and
-  its place is not given back before its memory. It is the only code that waits for a job to end, and the same for a container, a command at a terminal and the sweep;
-  each only says how it is looked at and signalled (`sessionSteps` in groups, `stopHeld` in processes, children
+  its place is not given back before its memory. One act is all of it, private to that file: a look, what it found
+  written down, then the signal made from that very look. `climb` makes it over and over and is the only code that
+  waits for a job to end; `step` makes it once, for a sweep. Nothing else asks or forces (a test keeps it). What is
+  looked at and signalled is a port, `Steps` (`domain/steps.ts`), with one adapter for a container (`sessionSteps`, in
+  groups) and one for a command at a terminal (`commandSteps` in `adapters/processes.ts`, in processes, children
   before their parent).
 - When the wrapper asks to stop (time limit, runaway, signal), it first gives the signal it received to the group of the
   command, except a TERM, which the ladder gives (`forwardedBefore`: in a container the command hears a TERM
@@ -530,33 +532,41 @@ of `System`).
   `menisk run` has its inner command stopped by both. The members seen are kept from one look to the next
   (`Roster`, by pid and start) because the first signal may end the shell that started them; their group is read
   again before each signal. A member that cannot be signalled (its start cannot be read and another user owns it)
-  holds the stop for the grace and `FORCE_LANDS_WITHIN` more. If the processes cannot be listed (`NoAnswer`) the stop says so in one
-  line (`say`), at a terminal and in a container, and goes on with what it can find: the command (its group in a
-  container), with the same TERM and the same deadline.
+  holds the stop for the grace and `FORCE_LANDS_WITHIN` more.
+- A look says whether it listed the processes. One that could not (`NoAnswer`) holds what the `Roster` found and still
+  lives (`Roster.unlisted`), and the command or the leader of the container, and never says that nothing is left: it
+  cuts no grace and ends no stop. The wrapper says it in one line (`say`); it and the guard take the group of the
+  leader while it answers, since it is their child and their own group, and a sweep only while the pid and the start of
+  the leader are still the ones of the container. A process whose group the system does not tell is signalled alone.
 - One stop has one record, its row in `job_stop` (a table of its own that older versions know only in part): when it
   was asked, when it was first forced, and every process that its looks found, a pid and its start on each line. A
   `menisk run` writes it as it stops its own job, a sweep as it stops another's (`StopRecord`, `domain/stop-record.ts`;
-  one adapter, `app/stop-record.ts`; one writer, `QueueStore.keepStop`). `climb` hands it over after each look and
+  one adapter, `app/stop-record.ts`; one writer, `QueueStore.keepStop`). The ladder hands it over after each look and
   before the signal made from it, and only news is written (`StopLog`): a stop that a TERM ends costs one write. The
   act waits for no lock (`stopRecord` in `ACT_WAITS`): a busy queue is asked again at the next look, and no signal
   waits for it. The end of a run deletes the row with the job. The guard has none, nor has a job beside the queue or
   inside another (`NO_RECORD`).
-- What a stop found that still lives holds the place, as the members of a container do, so a stop whose maker was
-  killed is gone on with (`isAbandoned`): at once when its `menisk run` and, in a container, its guard are gone, for
-  a command at a terminal too. A stop that nobody asked waits for the limit plus the last 30 seconds: that is a
-  container whose two watchers died together (`pkill -9 menisk`). A command left behind at a terminal is stopped at
-  its limit by the sweep that finds it, in one act, and recorded like any stop.
+- A job is watched (`isWatched`) while its `menisk run` lives, or in a container while its guard lives and is not
+  overdue: 10 and 30 seconds after a stop was asked, or after the limit when none was. A guard that was stopped
+  (SIGSTOP) is overdue in time, so it keeps neither the place nor the command; until then, and until a stop of its job
+  is over, a guard that lives holds the place.
+- A job that nobody watches and that holds something is ended by the sweeps (`isAbandoned`): a stop already asked goes
+  on at once, a command left behind at a terminal is asked at its limit, and what a container holds with no stop asked
+  waits for the limit plus the last 30 seconds (a container whose two watchers died together, `pkill -9 menisk`). What
+  a stop found that still lives holds the place, as the members of a container do.
 - Such a stop goes in steps that never wait: TERM, then KILL at each later sweep once 10 seconds have passed
-  (`stepDue`). Each sweep looks once, writes what it found with the step it claims, in one transaction, then signals
-  what the row holds, each process checked by pid and start (their groups in a container, the processes at a
-  terminal): nothing is looked for at the signal. The sweep that inserts the row is the one that gives the TERM. The
-  place is given back when a sweep finds nothing, or when the last 30 seconds after the first KILL are over
-  (`isEnding`, `isFree`); what cannot be read is never forced, so it is bounded from the ask, by 10 and 30 seconds.
-  A sweep that listed the processes before another one began the stop finds less than was written since: the
+  (`stepDue`). Each sweep looks once outside any transaction. One transaction then writes the step that is due and what
+  that look found (`QueueStore.claimStop`), on the wait of the sweep, so the sweep that inserts the row is the one that
+  gives the TERM, what is found inside the grace is kept, and a sweep with neither a step nor news writes nothing. The
+  signal is made from a second look, just after (`stepJob`), so what started meanwhile is signalled; what that look
+  alone finds is written by no one, and found again by the next sweep. A process whose start cannot be read (a setuid
+  program on macOS) is in the look, so it is signalled, and never in the record: the next look finds it again through
+  its session or its parent. The place is given back when a sweep finds nothing, or when the last 30 seconds after the
+  first KILL are over (`isEnding`, `isFree`); a stop whose members cannot be read is bounded from the ask, by 10 and 30
+  seconds. A sweep that listed the processes before another one began the stop finds less than was written since: the
   transaction that frees the place reads the row again, and a process of it that lives holds the place. A session
   number is given again by the system only after a pid wrap; the leader and its start name the session, and each
-  process its start, so a stranger is not signalled. Members are read outside the transaction, only for jobs that
-  nobody watches.
+  process its start, so a stranger is not signalled. Members are read only for jobs that nobody watches.
 - The guard forces its own group only at a look with nothing outside it, or when its stop is over with something
   left: the command shares that group, and the group ends the guard, which has to see the rest gone first.
 - One start sequence, with no branch on the system: the guard is ready; the job is recorded (`hold`: the
@@ -611,6 +621,13 @@ of `System`).
 - What a stop found is lost with its maker in two cases: the queue was busy at every look until then, or the stop was
   the guard's, which has no access to the queue (its `menisk run` died first) and the guard is killed during its 2
   seconds. A process that left the session and whose parent the TERM ended then lives on uncounted.
+- A command left behind at a terminal is asked by one sweep and forced by a later one: a lone `menisk status` starts
+  its end and does not finish it, and what it starts in a session of its own between two sweeps may be missed. It is one
+  way for every job that nobody watches.
+- A sweep killed between its claim and its signal gives no TERM: the KILL comes after the grace. A TERM is never given
+  again for an empty record, since a row written by v0.8.0 has none either.
+- A process is found by its session or its parent, never by its process group. A setuid program started in a session of
+  its own, or at a terminal, is lost once its parent ended: no record can name it.
 - While a v0.8.0 or older `menisk` shares the queue, its sweep frees the place of an abandoned job once its session is
   empty, and a child in a session of its own that outlives the TERM lives on uncounted, as before. It reads the record
   of a stop that a newer one left as a TERM already given, and forces the session 10 seconds after it.
@@ -678,7 +695,7 @@ Every command answers with a `Report`: a `Doc` (a list of blocks of typed values
 
 `menisk status` is read in three steps that know nothing of each other, so that any one can change alone.
 
-- **Reading.** `app/queue-status.ts` gives one view of the queue. `settledView` is the one-shot answer: it first stops what a `menisk run` left behind and frees the places that ended, as the queue does. `seenView` is the live one and decides nothing: it opens `openReading` (a `read` connection: a deferred transaction), stops nothing and frees nothing. The queue uses the default rollback journal, not WAL, so that reading holds a shared lock for its few milliseconds and a writer waits for it (a reader waits at most 500 ms for a writer, the act `live`, and the screen keeps its last picture while it does). No queue file is an empty queue for every store, writer or reader, decided in one place (`Connection` in `adapters/connections.ts`); only a store that opened a file can lose it, and a stand-in for no queue reads the queue a run makes meanwhile: a reader of a missing file gets an empty in-memory queue with the same schema, makes nothing, and reads the real one once a `menisk run` makes it; a reader whose file is deleted or replaced while it reads gets no answer (`NoAnswer`, for a transaction and for `readRuns` alike) and asks again at its next reading, so no reading retries itself and the screen keeps its last picture (it waits out five readings in a row that got no answer); a file with nothing in it yet (the schema is made a moment after the file) is no queue yet, and a file that was not there when the open failed and is now is read again. One reading is one transaction and one clock: the jobs, the steps (`QueueStore.finishedSteps`) and `now` come together. What lives is shown (`isAlive`, from what the view already reads) and what admission counts is counted (`!isFree`: the lanes, the wait reasons, `expected`, the bar): a job whose place is free and whose command or container lives is in `SeenView.running` with `counted: false` and its measured memory, and in no lane. Three labels, which cannot overlap, say why nobody watches it (`Stranded` in `domain/end-of-place.ts`, keyed by job id): left behind (a command at its limit, no stop asked), abandoned (processes held that nobody watches, which the steps of the sweep end) and cannot be read (holdings unread: no clock, never due). `judged` in `app/end-places.ts` is the one place that applies the sweep predicates; the sweep (`endedAt`) and the screen (`placesSeen`, which reads who is held in the same transaction) both call it, so they cannot differ. The printed `status` sweeps first and shows the sweep's result. `app/session-view.ts` groups the jobs by session (`groupBySession`, pure) with the steps of the same reading and the facts the agents give. The steps come from an index on the session of each history row (`history_session_session`): one query lists the sessions that have a recent row, then each session reads its last rows through the index. Measured on a temporary home, one live reading holds the database 0.06 ms with 5 waiting jobs and 3 sessions, 0.19 ms with 30 waiting and 5 sessions, and a median 1.6 ms (95th percentile 3.6 ms, 3.6 ms of processor time) with 200 waiting jobs, 50 sessions and 10,000 steps. The screen reads once a second.
+- **Reading.** `app/queue-status.ts` gives one view of the queue. `settledView` is the one-shot answer: it first takes each job that nobody watches one step further in its stop, and frees the places that ended, as the queue does. `seenView` is the live one and decides nothing: it opens `openReading` (a `read` connection: a deferred transaction), stops nothing and frees nothing. The queue uses the default rollback journal, not WAL, so that reading holds a shared lock for its few milliseconds and a writer waits for it (a reader waits at most 500 ms for a writer, the act `live`, and the screen keeps its last picture while it does). No queue file is an empty queue for every store, writer or reader, decided in one place (`Connection` in `adapters/connections.ts`); only a store that opened a file can lose it, and a stand-in for no queue reads the queue a run makes meanwhile: a reader of a missing file gets an empty in-memory queue with the same schema, makes nothing, and reads the real one once a `menisk run` makes it; a reader whose file is deleted or replaced while it reads gets no answer (`NoAnswer`, for a transaction and for `readRuns` alike) and asks again at its next reading, so no reading retries itself and the screen keeps its last picture (it waits out five readings in a row that got no answer); a file with nothing in it yet (the schema is made a moment after the file) is no queue yet, and a file that was not there when the open failed and is now is read again. One reading is one transaction and one clock: the jobs, the steps (`QueueStore.finishedSteps`) and `now` come together. What lives is shown (`isAlive`, from what the view already reads) and what admission counts is counted (`!isFree`: the lanes, the wait reasons, `expected`, the bar): a job whose place is free and whose command or container lives is in `SeenView.running` with `counted: false` and its measured memory, and in no lane. Three labels, which cannot overlap, say why nobody watches it (`Stranded` in `domain/end-of-place.ts`, keyed by job id): left behind (a command at its limit, no stop asked), abandoned (processes held that nobody watches, which the steps of the sweep end) and cannot be read (holdings unread: no clock, never due). `judged` in `app/end-places.ts` is the one place that applies the sweep predicates; the sweep (`endedAt`) and the screen (`placesSeen`, which reads who is held in the same transaction) both call it, so they cannot differ. The printed `status` sweeps first and shows the sweep's result. `app/session-view.ts` groups the jobs by session (`groupBySession`, pure) with the steps of the same reading and the facts the agents give. The steps come from an index on the session of each history row (`history_session_session`): one query lists the sessions that have a recent row, then each session reads its last rows through the index. Measured on a temporary home, one live reading holds the database 0.06 ms with 5 waiting jobs and 3 sessions, 0.19 ms with 30 waiting and 5 sessions, and a median 1.6 ms (95th percentile 3.6 ms, 3.6 ms of processor time) with 200 waiting jobs, 50 sessions and 10,000 steps. The screen reads once a second.
 - **Layout.** `cli/status-threads.ts` is one pure function from a reading (`ScreenData`) to a `Doc`: the answer, the bar of the memory, one `thread` block for each session. Its `Step` values say what to draw, never how. A new layout is a new function of the same data: neither the reading, nor the refresh, nor the terminal handling changes. `person.ts` draws a `thread` side by side from 100 columns and stacked below, and a `bar` (`bar.ts` does the arithmetic in cells, pure). `pipe.ts` writes a `thread` as one line, but the one-shot `status` is `statusDoc`, the lanes, for everybody: the threads are only for `--live`.
 - **Terminal.** `cli/terminal/screen.ts` is the only file that knows the alternate screen and the caret, and `cli/terminal/writer.ts` is its one writer: an asynchronous stream on the output, so that a terminal that stops taking output (a frozen window) leaves text waiting while timers and signals go on (`process.stdout.write` and synchronous writes freeze Bun's whole event loop there). A screen draws a new picture only when the writer is idle. Every cause of an end goes through one function, `finish` (`q`, Ctrl-C, TERM, INT, HUP, the loss of the terminal, a reading that throws, a drawing that throws): the first call wins, the rest do nothing, and the screen never exits the process. Its phases are running, suspending (Ctrl-Z, the terminal is being given back), suspended, ending and over, and `phase.ts` is the one table of what may follow what (a SIGCONT while the terminal is still being given back resumes nothing, and a reading that was in flight across a pause and a resume is dropped by `loop.ts`, whose every `stop` ends a run). The listeners (signals, input, resize, exit) stay until the give-back and the last picture have settled, so a signal during them is one more ending that does nothing. A reading is used only while the loop runs: one that ends after a pause or an ending neither draws nor fails. The modes of the terminal are a port, `TerminalModes` in `domain/terminal-modes.ts` (`take`, `giveBack`), given to the screen by `status.ts`: `adapters/terminal-modes.ts` chooses the C library of the system, and `adapters/posix/terminal-modes.ts` changes the modes at once (`TCSANOW`), and asks again when the call may only have been interrupted (a change made from the background stops the process, and answers as a refusal once it is continued). `setRawMode` first waits until the terminal has read all that was written: on macOS a frozen terminal then held the process for ever, deaf to every signal, for a few bytes. Giving the terminal back waits at most 2 seconds for it to take the bytes that do it, and its modes are always put back. A terminal that did not take it in time is stalled, a fact of the writer (`terminalStalled`, which the writer alone learns): the screen then writes nothing more, and `main.ts` ends the program at once with the code of the command (`forThePerson` for a message meant for the person, `catchAll` for a crash, neither printed: nothing can be written to that terminal; both are decided once in `main.ts`, from the entry of the command that ran, and a status that ends by a signal has the code of a shell, 128 and the signal's number, from `exitCodeOf` in `domain/signals.ts`, which `PassedThrough.signalled` reads for the screen and `domain/exit-codes.ts` for its table), since a write that waits holds the process. `q` and Ctrl-C keep their pass on a stalled terminal, the signals keep their status, and a Ctrl-Z that finds the terminal stalled ends the screen as lost (129), since the write that waits cannot be cancelled and would hold the process after it is continued. The program ends in one module, `cli/end-with.ts`, which `main.ts` and the guard of `menisk run` call and which a test keeps. It gives the terminal back after `q`, Ctrl-C, TERM, HUP, an error, and around a suspend and its resume; a frame is written in one piece and only when it changed; a line is cut to the window (`clip`), the sessions that do not fit are counted (`status.ts` keeps the largest number of sessions that fit), and the footer is always shown. When the screen is left by `q` or Ctrl-C, the last picture is printed once. A window that goes away (a write error `EIO`, `EPIPE` or `EBADF`, or the end of input) ends the screen too: the terminal is restored and the process exits, it never spins. `cli/terminal/loop.ts` is the one refresh loop: one reading in flight and one timer, so a suspend and a resume cannot start a second.
 

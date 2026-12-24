@@ -384,6 +384,13 @@ holds, and forces what is left after 10 seconds, with what it started meanwhile:
   its time limit plus 30 seconds. Then the next `menisk run` (every run sweeps on arrival), or `menisk status`, stops what is left
   of the job (its session, and the processes below it, each checked by pid and start): TERM first, then KILL at a later sweep 10 seconds on, so no command waits for it. The place is given back once
   nothing of the job is left, a child in a session of its own included, or 30 seconds after the KILL.
+- At a terminal there is no guard: a command whose `menisk run` is gone is asked to end at its time limit by one
+  `menisk run` or `menisk status`, and forced by a later one, 10 seconds on at the earliest. One lone `menisk status`
+  starts its end and does not finish it, and what the command starts in a session of its own in between may be missed.
+- A guard that no longer runs (stopped with SIGSTOP) is taken for gone 40 seconds after the time limit of its job, or
+  after a stop was asked: the sweeps then end the job.
+- A setuid program (one that runs as another user) started in a session of its own, or at a terminal, is lost to
+  Menisk once its parent has ended.
 - A `menisk run` that is killed while it stops its job (a time limit, a runaway, a signal) leaves what the stop found
   in the queue: the next sweeps go on with it at once, without waiting for the time limit, at a terminal too.
 - If Menisk cannot make a container, it says so in one line and runs the command as before.

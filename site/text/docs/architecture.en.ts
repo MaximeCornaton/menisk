@@ -188,7 +188,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "After the wrapper",
-                  text: "Once the wrapper is gone, the next `menisk run` (every run sweeps on arrival), or `menisk status`, stops the command when its limit has passed on the clock. A stop that the wrapper had begun is carried on by them at once.",
+                  text: "Once the wrapper is gone, the next `menisk run` (every run sweeps on arrival), or `menisk status`, asks the command to end when its limit has passed on the clock, and a later one forces it 10 seconds on at the earliest. A stop that the wrapper had begun is carried on by them at once.",
                 },
                 {
                   term: "A job in a job",
