@@ -127,7 +127,7 @@ export const architecture: Doc = {
             {
               hue: "green",
               title: "A place always ends",
-              text: "At its time limit, or when it runs away, the wrapper stops the process tree of its command, `TERM` then `KILL`. Its place is free 30 seconds after the limit even if something survives.",
+              text: "At its time limit, or when it runs away, the wrapper stops the process tree of its command, `TERM` then `KILL`. If something is still there after the `KILL`, its place is held until that ends, or 30 seconds after the `KILL`.",
             },
           ],
         },
@@ -188,7 +188,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "After the wrapper",
-                  text: "Once the wrapper is gone, the next `menisk run` (every run sweeps on arrival), or `menisk status`, stops the command when its limit has passed on the clock.",
+                  text: "Once the wrapper is gone, the next `menisk run` (every run sweeps on arrival), or `menisk status`, asks the command to end when its limit has passed on the clock, and a later one forces it 10 seconds on at the earliest. A stop that the wrapper had begun is carried on by them at once.",
                 },
                 {
                   term: "A job in a job",
@@ -460,7 +460,7 @@ export const architecture: Doc = {
       blocks: [
         {
           kind: "text",
-          text: "A second caller waits for the first. `--fresh` runs the check anyway, and a check that fails takes its pass back. Three conditions, all allow lists:",
+          text: "A second caller waits for the first while that run can still give a result. `--fresh` runs the check anyway, and a check that fails takes its pass back. Three conditions, all allow lists:",
         },
         {
           kind: "cards",

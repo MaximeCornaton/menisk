@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
-import { exitOf, remembered, settleRun } from "../../src/app/run-job.ts";
+import { exitOf, PLACE_HELD, remembered, STILL_THERE, settleRun } from "../../src/app/run-job.ts";
 import type { Supervised } from "../../src/app/supervise.ts";
 import { whileBusy } from "../../src/app/while-busy.ts";
 import type { End } from "../../src/domain/end.ts";
@@ -21,6 +21,9 @@ import {
 } from "../support.ts";
 
 afterEach(endRuns);
+
+/** What every result holds beside its end. */
+const GIVEN = { strain: NO_STRAIN, left: undefined };
 
 /** Each clock has its own values: a row that takes one clock's number for another's cannot pass. */
 const job = {
@@ -47,7 +50,7 @@ test("the row of a job that ended: its lane, its waits and its estimate come fro
     end: "exited",
     status: PassedThrough.exited(0),
     peak: 1.5,
-    strain: NO_STRAIN,
+    ...GIVEN,
   } as const;
   expect(remembered(job, turn, result, endedAfter(9000, 900))).toEqual({
     task: job.task,
@@ -69,7 +72,7 @@ test("a row written where the awake clock is not read has no awake time, never t
     end: "exited",
     status: PassedThrough.exited(0),
     peak: 1.5,
-    strain: NO_STRAIN,
+    ...GIVEN,
   } as const;
   const blind = { ...turn, started: { ...turn.started, awake: null } };
   expect(
@@ -81,7 +84,7 @@ test("a row written where the awake clock is not read has no awake time, never t
 });
 
 test("a clock set back gives a wait and a run time of 0 on the calendar, and none on the awake clock, never below", () => {
-  const result = { end: "stopped", peak: 0, strain: NO_STRAIN } as const;
+  const result = { end: "stopped", peak: 0, ...GIVEN } as const;
   expect(
     remembered(
       { ...job, queuedAt: ORIGIN.wall + 9000, queuedAwake: ORIGIN.awake + 9000 },
@@ -102,27 +105,27 @@ test("a job that ended before its first measure has no peak, not a peak of 0", (
     end: "exited",
     status: PassedThrough.exited(0),
     peak: 0,
-    strain: NO_STRAIN,
+    ...GIVEN,
   } as const;
   expect(remembered(job, turn, result, readingAt(9000)).peak).toBeNull();
 });
 
 /** One result of every kind of end: a kind that is not listed here does not compile. */
 const EVERY_RESULT: Record<End["end"], Supervised> = {
-  exited: { end: "exited", status: PassedThrough.exited(3), peak: 1.5, strain: NO_STRAIN },
-  "too long": { end: "too long", peak: 1.5, strain: NO_STRAIN },
-  stopped: { end: "stopped", peak: 1.5, strain: NO_STRAIN },
-  unwatched: { end: "unwatched", peak: 1.5, strain: NO_STRAIN },
-  runaway: { end: "runaway", threshold: 14, span: 60_000, peak: 20, strain: NO_STRAIN },
+  exited: { end: "exited", status: PassedThrough.exited(3), peak: 1.5, ...GIVEN },
+  "too long": { end: "too long", peak: 1.5, ...GIVEN },
+  stopped: { end: "stopped", peak: 1.5, ...GIVEN },
+  unwatched: { end: "unwatched", peak: 1.5, ...GIVEN },
+  runaway: { end: "runaway", threshold: 14, span: 60_000, peak: 20, ...GIVEN },
 };
 
-const said = (result: Supervised) => {
+const said = (result: Supervised, placed = true) => {
   const lines: string[] = [];
   const queue = {
     say: (text: string) => lines.push(text),
     units: { minutes: (n: number) => `${n}min`, size: (gb: number) => `${gb}GB` },
   };
-  const code = Exit.run.exit(exitOf(result, queue, 30, shownAs(["bun", "test"]))).status;
+  const code = Exit.run.exit(exitOf(result, queue, 30, shownAs(["bun", "test"]), placed)).status;
   return { code, lines };
 };
 
@@ -136,6 +139,16 @@ test.each([
   const told = said(EVERY_RESULT[end]);
   expect(told.code).toBe(code);
   expect(told.lines).toHaveLength(lines);
+});
+
+test.each([
+  ["with a place says that it is held for it", true, PLACE_HELD],
+  ["beside the queue says only what is left", false, STILL_THERE],
+])("a stop that left something ends the run as usual, and one %s", (_, placed, line) => {
+  const left = { asked: ORIGIN, killDue: ORIGIN, found: [] };
+  const usual = said(EVERY_RESULT["too long"], placed);
+  const told = said({ ...EVERY_RESULT["too long"], left }, placed);
+  expect(told).toEqual({ code: usual.code, lines: [line, ...usual.lines] });
 });
 
 test("a runaway says the facts, not an advice that was followed", () => {
@@ -171,6 +184,25 @@ describe("what a finished run leaves in the queue", () => {
     );
     expect(inAct(store, () => storedJobs(store).map((row) => row.id))).toEqual([other]);
     store.close();
+  });
+
+  // A queue file put back while its run already runs holds the row it waited with: that run's end takes it.
+  test("a row of the run that was never started leaves at its end as any other, or keeps what its stop left", async () => {
+    const after = async (left: Supervised["left"]) => {
+      const store = new QueueStore(":memory:", simulatedProcess());
+      const mine = newJob();
+      inAct(store, () => store.add(mine));
+      const result = { ...EVERY_RESULT.exited, left };
+      const settled = { run: mine, task: TASK, result, pass: undefined };
+      await testActs().run("end", (act) =>
+        whileBusy(act, (attempt) => settleRun(store, attempt, settled)),
+      );
+      const rows = inAct(store, () => [storedJobs(store).length, store.stops().size]);
+      store.close();
+      return rows;
+    };
+    expect(await after(undefined)).toEqual([0, 0]);
+    expect(await after({ asked: ORIGIN, killDue: ORIGIN, found: [] })).toEqual([1, 1]);
   });
 
   test("a run that ended by itself or at its limit teaches its peak", async () => {

@@ -130,7 +130,7 @@ export const architecture: Doc = {
             {
               hue: "green",
               title: "Une place finit toujours",
-              text: "À sa limite de temps, ou quand elle s’emballe, le lanceur arrête l’arbre de processus de sa commande, `TERM` puis `KILL`. Sa place est libre 30 secondes après la limite, même si quelque chose survit.",
+              text: "À sa limite de temps, ou quand elle s’emballe, le lanceur arrête l’arbre de processus de sa commande, `TERM` puis `KILL`. Si quelque chose est encore là après le `KILL`, sa place est gardée jusqu’à sa fin, ou 30 secondes après le `KILL`.",
             },
           ],
         },
@@ -191,7 +191,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Après le lanceur",
-                  text: "Une fois le lanceur parti, le prochain `menisk run` (chaque run balaie à son arrivée), ou `menisk status`, arrête la commande quand sa limite est passée à l’horloge.",
+                  text: "Une fois le lanceur parti, le prochain `menisk run` (chaque run balaie à son arrivée), ou `menisk status`, demande à la commande de finir quand sa limite est passée à l’horloge, et un suivant la force 10 secondes plus tard au plus tôt. Un arrêt que le lanceur avait commencé est repris par eux tout de suite.",
                 },
                 {
                   term: "Un travail dans un travail",
@@ -463,7 +463,7 @@ export const architecture: Doc = {
       blocks: [
         {
           kind: "text",
-          text: "Un deuxième appelant attend le premier. `--fresh` lance la vérification quand même, et une vérification qui échoue reprend sa réussite. Trois conditions, toutes des listes d’autorisation :",
+          text: "Un deuxième appelant attend le premier tant que celui-ci peut encore donner un résultat. `--fresh` lance la vérification quand même, et une vérification qui échoue reprend sa réussite. Trois conditions, toutes des listes d’autorisation :",
         },
         {
           kind: "cards",

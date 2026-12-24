@@ -2,9 +2,10 @@ import { type Clock, clock } from "../adapters/clock.ts";
 import { within } from "../adapters/within.ts";
 import type { Running } from "../domain/container.ts";
 import type { End } from "../domain/end.ts";
-import { forwardedBefore, PATIENCE, type Patience } from "../domain/end-of-place.ts";
+import { forwardedBefore, PATIENCE } from "../domain/end-of-place.ts";
 import type { MemoryWatch, Strain } from "../domain/memory-watch.ts";
 import { MINUTE } from "../domain/rule.ts";
+import type { StopRecord, StopState } from "../domain/stop-record.ts";
 
 /** Milliseconds between two looks at the memory of a command. */
 export const SAMPLE = 250;
@@ -14,6 +15,8 @@ export type Supervised = End & {
   peak: number;
   /** What its memory did beyond the peak, for the days that remember it. */
   strain: Strain;
+  /** Its stop as it stands, when something of it was still there at the end of it: its place does not end yet. */
+  left: StopState | undefined;
 };
 
 /** What follows a command: `limit` and `stopped` are required, the rest has its usual value. */
@@ -21,11 +24,14 @@ export interface Supervision {
   /** Minutes of awake time. */
   limit: number;
   stopped: Promise<NodeJS.Signals>;
-  patience?: Patience;
+  /** Milliseconds from the ask of a stop until it is forced. */
+  grace?: number;
   say?: (text: string) => void;
   at?: Clock;
   /** What the memory measures of the command show, and whether it ran away. */
   watch: MemoryWatch;
+  /** Where its stop is written down: its row for a job with a place in the queue, `NO_RECORD` for one without. */
+  record: StopRecord;
 }
 
 /**
@@ -38,10 +44,11 @@ export async function supervise(
   {
     limit,
     stopped,
-    patience: { grace, lastWait } = PATIENCE,
+    grace = PATIENCE.grace,
     say = () => {},
     at = clock,
     watch,
+    record,
   }: Supervision,
 ): Promise<Supervised> {
   const ran = Promise.withResolvers<End>();
@@ -70,15 +77,15 @@ export async function supervise(
       ran.promise,
     ]);
     const end = (await within(limit * MINUTE, ends, at)) ?? { end: "too long" };
+    let left: StopState | undefined;
     if (end.end !== "exited") {
       const first = asked.signal && forwardedBefore(asked.signal);
       if (first) command.forward(first);
-      await command.stop(grace, say);
-      await within(lastWait, command.exited, at);
+      left = await command.stop(grace, say, record);
     }
     const why = command.said?.();
     if (why) say(why);
-    return { ...end, peak: watch.peak, strain: watch.strain() };
+    return { ...end, left, peak: watch.peak, strain: watch.strain() };
   } finally {
     clearInterval(sampling);
     command.detach();

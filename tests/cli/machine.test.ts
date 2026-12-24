@@ -1,9 +1,21 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, membersOf, startTimes } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
+import { Roster } from "../../src/domain/processes.ts";
 import { until } from "../until.ts";
 import {
   forceSessions,
@@ -11,6 +23,7 @@ import {
   leftAfter,
   leftInHome,
   sessionOf,
+  TERMINAL_TOOL,
   TestMachine,
 } from "./machine.ts";
 
@@ -23,6 +36,21 @@ const failureOf = (stop: Promise<void>): Promise<unknown> =>
     () => undefined,
     (error: unknown) => error,
   );
+
+/** More than a pipe holds, on every system of the tests. */
+const PIPE_BYTES = 1 << 20;
+
+/** A pipe with a name that takes no more: a program that writes to it is held there until it is read. */
+function fullPipe(path: string): number {
+  if (!Bun.spawnSync(["mkfifo", path]).success) throw new Error("no pipe could be made");
+  const pipe = openSync(path, constants.O_RDWR | constants.O_NONBLOCK);
+  // Byte by byte: a pipe that refuses a larger piece may still take a smaller one.
+  const byte = new Uint8Array(1);
+  expect(() => {
+    while (true) writeSync(pipe, byte);
+  }).toThrow("EAGAIN");
+  return pipe;
+}
 
 let machine: TestMachine;
 beforeEach(() => {
@@ -57,6 +85,30 @@ describe("the test machine", () => {
     },
   );
 
+  test.skipIf(!HAS_TERMINAL_TOOL)(
+    "a stop that reaches a terminal before it could say its program still ends the program",
+    async () => {
+      const ENDED_BY_TERM = 7;
+      const output = join(machine.home, "output");
+      const pipe = fullPipe(output);
+      try {
+        const terminal = machine.startTyped([
+          ...["/bin/sh", "-c", 'exec "$@" > "$0"', output],
+          ...TERMINAL_TOOL,
+          ...["/bin/sh", "-c"],
+          `trap 'exit ${ENDED_BY_TERM}' TERM; trap '' HUP; echo $$ >> $LOG; while :; do sleep 0.1; done`,
+        ]);
+        const program = Number(await until(() => machine.logged()[0]));
+        terminal.kill("SIGTERM");
+        readSync(pipe, new Uint8Array(PIPE_BYTES));
+        expect(await terminal.exited).toBe(ENDED_BY_TERM);
+        expect([...startTimes([program]).keys()]).toEqual([]);
+      } finally {
+        closeSync(pipe);
+      }
+    },
+  );
+
   describe("the wait after a force", () => {
     /** Milliseconds after which a kill ends its process, in place of the moment the system takes. */
     const KILL_LANDS_AFTER = 300;
@@ -70,7 +122,7 @@ describe("the test machine", () => {
     test("lasts until what was forced is gone, not until the kill returns", async () => {
       const { sleep, identity } = lingering();
       const landed = Bun.sleep(KILL_LANDS_AFTER).then(() => sleep.kill("SIGKILL"));
-      expect(await leftAfter([identity], [])).toEqual([]);
+      expect(await leftAfter([{ root: identity, roster: new Roster() }])).toEqual([]);
       expect(startTimes([sleep.pid]).size).toBe(0);
       await landed;
     });
@@ -81,7 +133,8 @@ describe("the test machine", () => {
       parent.sleep.kill("SIGKILL");
       await parent.sleep.exited;
       const landed = Bun.sleep(KILL_LANDS_AFTER).then(() => child.sleep.kill("SIGKILL"));
-      expect(await leftAfter([parent.identity], [parent.identity, child.identity])).toEqual([]);
+      const roster = new Roster([child.identity]);
+      expect(await leftAfter([{ root: parent.identity, roster }])).toEqual([]);
       expect(startTimes([child.sleep.pid]).size).toBe(0);
       await landed;
     });

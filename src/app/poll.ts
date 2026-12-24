@@ -63,7 +63,7 @@ interface Taken {
 type Polling = Judged<Taken, Verdict>;
 
 /** One poll: the job looks, and acts when there is something to change (`lookThenAct`). */
-export function poll(act: Act, asking: Asking): Promise<Polled> {
+export function poll(act: Act, asking: Asking): Polled {
   const { store, read } = asking;
   return lookThenAct(act, store, read, {
     take: (look) => take(asking, look),

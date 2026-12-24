@@ -145,7 +145,7 @@ Press `q` or Ctrl-C to leave. The last picture stays in your terminal, written o
 - The bar is the memory the large jobs may take, counted as the queue counts it: the share each running large job holds, what is free, a gap, then the share of the small jobs. Under it a key in columns gives, for each part, `reserved` (that share) and `in use` (what its processes hold now, a second fact that never decides what is free). The swatch of a line is the glyph of its part in the bar, so the link reads without colour. When the window is short, the key lists the first jobs and says `+N more`.
 - A step is a command Menisk ran for the session, shown by the name of its class. Steps of the same class and outcome that follow each other are one line, with their count and their total time. Passed is `✓` and failed is `✗` (`ok` and `x` without Unicode), never colour alone. At most three lines in each part, the line that says for how long a job may be passed among them, `+N more` for what waits beyond.
 - The jobs of `next` are listed in the order of the queue, priority included. It is not always the order they start in: behind a job that does not fit, those that fit start for up to ten minutes, then the lane waits for it. The ten minutes belong to its command line, for its session: cancelled and queued again within ten minutes, it keeps what was spent of them, and with another command line it starts ten new ones. It may still never start if it is cancelled more often than its lane takes to empty, or if its command line changes each time. A priority job that does not fit is never passed. A line that groups jobs shows every place it covers (`3rd, 4th`). For the first job that does not fit, and for one its lane now waits for, the line says what it waits for: a place in the lane, memory, a job larger than the lane (it waits for the lane to be empty, or for the large job beside it to end), or the machine being short of memory. While the first one may still be passed, a line under it says for how long. The wait line an agent reads says the same for a job that does not fit, with `smaller jobs may pass it for up to 10m00s` for the first; a job behind one the lane waits for is told its place (`behind place 2, which does not fit`), and what that job waits for.
-- What lives is shown, and only what holds a place is counted. A command that its `menisk run` left behind (left behind), a container that nobody watches any more (abandoned) and one whose members could not be read (cannot be read, asked again and never given up) show as such, to be stopped; one whose place was freed (its limit and the last wait passed) is still shown, with its place freed, and counts for nothing in the bar, the lanes and the reasons. The screen stops nothing: the next `menisk run` (every run sweeps on arrival) or `menisk status` does. The headline counts what holds a place and then says what still runs without one (`Nothing holds a place; 1 still runs, its place freed.`), so it never says nothing runs above a row that does.
+- What lives is shown, and only what holds a place is counted. A command that its `menisk run` left behind (left behind), a job whose processes nobody watches any more (abandoned) and one whose members could not be read (cannot be read, asked again and never given up) show as such, to be stopped; one whose place was freed (the last wait passed after the KILL of its stop) is still shown, with its place freed, and counts for nothing in the bar, the lanes and the reasons. The screen stops nothing: the next `menisk run` (every run sweeps on arrival) or `menisk status` does. The headline counts what holds a place and then says what still runs without one (`Nothing holds a place; 1 still runs, its place freed.`), so it never says nothing runs above a row that does.
 - `waits for you` and its time are shown only when the agent says so in its own session file. When it does not say, or says something Menisk does not know, nothing is shown. Menisk sees the commands that were asked for, never what the agent plans to do next.
 - A session with nothing running, nothing waiting and no step in the last hour is left out. Sessions that run or wait come first, then the others, the most recent first.
 
@@ -370,7 +370,9 @@ is freed. A daemon that left the session of its job (a double fork with `setsid`
 holds no place.
 The same holds for a command at a terminal. A command that ends and leaves a child behind leaves it there: the
 terminal gave Ctrl-C to its group already. A stop gives the signal it received to the command, then TERM once to everything the job
-holds, and forces what is left after 10 seconds: a process that cannot be signalled holds the stop for those 10 seconds.
+holds, and forces what is left after 10 seconds, with what it started meanwhile: a process that cannot be signalled holds the stop for those 10 seconds and one more. `menisk run` then says `something
+of it is still there after the stop: its place is held until that ends, or 30 s after the KILL`, and ends with the same
+exit code as usual.
 
 | How the command is run                                                                               | Container                                                                          |
 | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -380,9 +382,20 @@ holds, and forces what is left after 10 seconds: a process that cannot be signal
 | A job started inside a job                                                                           | no: it belongs to its parent's                                                     |
 | No guard can be started                                                                              | no: one line says so, and the command runs as before                               |
 
-- If the wrapper and its guard are both gone (`pkill -9 menisk`), the place is held while the command lives, until
-  its time limit plus 30 seconds. Then the next `menisk run` (every run sweeps on arrival), or `menisk status`, stops what is left
-  of the job (TERM first, KILL at a later sweep 10 seconds on, so no command waits for it) (its session, and the processes below it, each checked by pid and start) and frees the place.
+- If the wrapper and its guard are both gone (`pkill -9 menisk`), the command keeps its place while it lives. From
+  its time limit plus 30 seconds, the next `menisk run` (every run sweeps on arrival), or `menisk status`, stops what is left
+  of the job (its session, and the processes below it, each checked by pid and start): TERM first, then KILL at a later sweep 10 seconds on, so no command waits for it. The place is given back once
+  nothing of the job is left, a child in a session of its own included, or 30 seconds after the KILL.
+- At a terminal there is no guard: a command whose `menisk run` is gone is asked to end at its time limit by one
+  `menisk run` or `menisk status`, and forced by a later one, 10 seconds on at the earliest. One lone `menisk status`
+  starts its end and does not finish it, and what the command starts in a session of its own in between may be missed.
+- A guard that no longer runs (stopped with SIGSTOP) is taken for gone 40 seconds after the time limit of its job, or
+  after a stop was asked, whichever comes first: the sweeps then end the job.
+- A `menisk run` stopped with SIGSTOP still lives, so it keeps its place until it runs again or is killed.
+- A setuid program (one that runs as another user) started in a session of its own, or at a terminal, is lost to
+  Menisk once its parent has ended.
+- A `menisk run` that is killed while it stops its job (a time limit, a runaway, a signal) leaves what the stop found
+  in the queue: the next sweeps go on with it at once, without waiting for the time limit, at a terminal too.
 - If Menisk cannot make a container, it says so in one line and runs the command as before.
 
 ## When the queue cannot be used
@@ -405,6 +418,7 @@ What this does not do:
 - A `menisk run` that is suspended keeps the place past the limit of its command, until it goes on or ends.
 - A command that hides its parent (`env -i`, `env -u`, `sudo`, another process namespace, a sandbox) from a `menisk run` inside it waits, on a lost queue, for its own parent, until the limit of that parent.
 - With a terminal there is no container: a command that outlives its killed `menisk run` no longer holds the place, so the next one starts. Without a terminal, the next one may start while the guard is still ending it.
+- What the stop of a command beside the queue could not end holds the place only until its `menisk run` ends: no sweep knows of it.
 - If a `menisk run` and its guard are both killed, nothing knows of a command beside the queue.
 - An older version of Menisk knows nothing of the place, and one started inside a command of this version does not see that it is inside it.
 

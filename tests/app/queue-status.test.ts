@@ -9,14 +9,16 @@ import { identityOf } from "../../src/adapters/processes.ts";
 import { openReading, type QueueReading, QueueStore } from "../../src/adapters/queue-store.ts";
 import { memoryShares, seenView, settledView } from "../../src/app/queue-status.ts";
 import type { Reading } from "../../src/domain/awake.ts";
+import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import {
   awakeOf,
   endRuns,
+  GONE_RUN,
   inAct,
   leftJob,
   MACHINE,
   OVER_ITS_LIMIT_AGO,
-  PLACE_FREED_AGO,
+  PAST_LAST_WAIT_AGO,
   readingAgo,
   readingSlept,
   runOfItsOwn,
@@ -79,7 +81,7 @@ const left = (startedAgo: number, commandLives = true) => {
   return inAct(store, () => {
     const id = store.add(leftJob(startedAgo, now));
     store.start(id, 1, readingAgo(startedAgo, now));
-    if (own && commandLives) store.holdFor(id, own);
+    if (own && commandLives) store.holdFor(GONE_RUN, own);
     return id;
   });
 };
@@ -92,16 +94,18 @@ test("a command that outlived its limit and its run is shown as left behind, and
   expect(inAct(store, () => storedJobs(store)).map((one) => one.id)).toEqual([id]);
 });
 
-test("a command that lives on after its place was freed is shown, not counted, with what it holds", () => {
-  const id = left(PLACE_FREED_AGO);
+test("a command that lives on after its stop is over is shown, not counted, with what it holds", () => {
+  const id = left(PAST_LAST_WAIT_AGO);
+  const forced = readingAgo(PATIENCE.lastWait);
+  inAct(store, () => store.keepStop(GONE_RUN, { asked: forced, killDue: forced, found: [] }));
   const view = seen(store);
-  expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["left behind", false]]);
+  expect(view.running.map((job) => [job.stranded, job.counted])).toEqual([["abandoned", false]]);
   expect(view.status.lanes.flatMap((lane) => lane.running)).toEqual([]);
   expect(inAct(store, () => storedJobs(store)).map((one) => one.id)).toEqual([id]);
 });
 
 test("a job that ended, whose command and run are gone, is not shown", () => {
-  const id = left(PLACE_FREED_AGO, false);
+  const id = left(PAST_LAST_WAIT_AGO, false);
   expect(seen(store).running).toEqual([]);
   expect(inAct(store, () => storedJobs(store)).map((one) => one.id)).toEqual([id]);
 });
@@ -256,7 +260,8 @@ test("a status says who holds a lane, and begins no patience", async () => {
       queuedAwake: clock.now().awake,
     }),
   );
-  const view = await testActs().run("status", (act) => settledView(store, act));
+  const acts = testActs();
+  const view = await acts.run("status", (act) => settledView(store, act));
   expect([...view.heads.values()]).toMatchObject([{ kind: "refused" }]);
   expect(inAct(store, () => store.refusals())).toEqual([]);
 });

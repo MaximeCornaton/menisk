@@ -1,6 +1,6 @@
-import { clock } from "../adapters/clock.ts";
+import { type Clock, clock } from "../adapters/clock.ts";
 import { NoAnswer } from "../adapters/no-answer.ts";
-import { livingAmong, membersOf, stopMembers, stopTree } from "../adapters/processes.ts";
+import { heldOfCommand, livingAmong, membersOf, stepJob } from "../adapters/processes.ts";
 import type { QueueStore, StoredJob } from "../adapters/queue-store.ts";
 import type { Act } from "../domain/acts.ts";
 import type { Reading } from "../domain/awake.ts";
@@ -9,37 +9,50 @@ import {
   isAbandoned,
   isAlive,
   isLeftBehind,
+  isWatched,
   PATIENCE,
-  type Patience,
   placesEnded,
-  type Stop,
   type Stranded,
   stepDue,
 } from "../domain/end-of-place.ts";
 import { present } from "../domain/present.ts";
+import { Roster, textOf } from "../domain/processes.ts";
+import { merged, type StopState } from "../domain/stop-record.ts";
 import { blocking } from "./while-busy.ts";
 
-/** What a container whose watchers are gone holds: members, none, or it could not be read (which holds as much). */
+/** What a job whose watchers are gone holds: members, none, or it could not be read (which holds as much). */
 export type Holding = "holds" | "empty" | "unread";
 
-/** For each job with a container whose watchers are gone, what it holds. */
-export type Held = ReadonlyMap<number, Holding>;
+/**
+ * For each job that nobody watches and whose processes were read, what it holds, by its run (`textOf`): a reading
+ * outlives the look it was made from, and an id may then be another row's.
+ */
+export type Held = ReadonlyMap<string, Holding>;
 
-/** A job with what the system says of its processes. What a container holds is told apart, by `Held`. */
-export type Followed = { job: StoredJob; alive: Alive };
-
-/** How the system is asked and told about the processes of a job, and how long a stop may take: ports. */
-export interface Sweeping {
-  members: typeof membersOf;
-  stop: typeof stopMembers;
-  patience: Patience;
+/** A job with what the system says of its processes. What it holds is told apart, by `Held`. */
+export interface Followed {
+  job: StoredJob;
+  /** With its stop as its row holds it, when one is written down. */
+  alive: Alive & { stop: StopState | undefined };
+  /** What its stop found and still lives: a look of the job goes on from there. */
+  roster: Roster;
 }
 
-const SYSTEM: Sweeping = { members: membersOf, stop: stopMembers, patience: PATIENCE };
+/** How a sweep reads and signals the system: ports. */
+export interface Sweeping {
+  members: typeof membersOf;
+  step: typeof stepJob;
+}
+
+const SYSTEM: Sweeping = { members: membersOf, step: stepJob };
 
 /** Every job, and what lives of it. A pid may already be another process. */
-export function followed(jobs: readonly StoredJob[], stops: ReadonlyMap<number, Stop>): Followed[] {
-  const lives = livingAmong(jobs.flatMap((job) => [job, job.command]));
+export function followed(
+  jobs: readonly StoredJob[],
+  stops: ReadonlyMap<number, StopState>,
+): Followed[] {
+  const found = [...stops.values()].flatMap((stop) => stop.found);
+  const lives = livingAmong([...jobs, ...jobs.map((job) => job.command), ...found]);
   return jobs.map((job) => {
     const stop = stops.get(job.id);
     return {
@@ -47,26 +60,36 @@ export function followed(jobs: readonly StoredJob[], stops: ReadonlyMap<number, 
       alive: {
         wrapper: lives(job),
         command: lives(job.command),
-        ending: job.container ? stop !== undefined && !stop.forced : undefined,
+        contained: job.container !== null,
+        stop,
       },
+      roster: new Roster(stop?.found.filter(lives)),
     };
   });
 }
 
-/** By id, what lives of each job, from what its container was read to hold. */
+/** Whether more than its command may be held: it has a container, or a stop was written down for it. */
+function isTracked({ job, alive }: Followed): boolean {
+  return job.container !== null || alive.stop !== undefined;
+}
+
+/**
+ * By id, what lives of each job, from what was read to be held. A job that was not read holds, as one that could not
+ * be read does; so does what its stop found and still lives, whatever the reading missed: what was read may be older
+ * than what is stored now, when another sweep began the stop in between.
+ */
 export function aliveOf(jobs: readonly Followed[], held: Held): Map<number, Alive> {
   return new Map(
-    jobs.map(({ job, alive }) => [
-      job.id,
-      { ...alive, members: job.container ? held.get(job.id) !== "empty" : undefined },
-    ]),
+    jobs.map((one) => {
+      const holds = held.get(textOf(one.job)) !== "empty" || one.roster.found().length > 0;
+      return [one.job.id, { ...one.alive, members: isTracked(one) ? holds : undefined }];
+    }),
   );
 }
 
 /**
- * What a sweep found of the jobs it was given. `outdated`: it stopped a command, or a step of a stop was due (taken
- * here or by another sweeper), so the jobs have changed since they were looked at and who judged from that look has
- * to look again.
+ * What a sweep found of the jobs it was given. `outdated`: the row of a stop says more than the look had (written here
+ * or by another sweeper), or its job is gone, so who judged from that look has to look again.
  */
 export interface Swept {
   jobs: Followed[];
@@ -75,107 +98,121 @@ export interface Swept {
 }
 
 /**
- * What a sweep does of the jobs of a look, outside of any transaction that decides, since it takes milliseconds or
- * seconds: it stops the commands left behind, reads what the containers hold and stops the one that is abandoned.
+ * What a sweep does of the jobs of a look, outside of any transaction that decides, since it takes milliseconds: it
+ * reads what the jobs nobody watches hold, and takes the abandoned ones (`isAbandoned`) one step further in their
+ * stop. The only case where a process stops something that is not its own child. Such a stop is made of the looks of
+ * many sweeps, each perhaps another process. No sweeper waits: TERM now, by one of them, then KILL at each later
+ * sweep once the grace passed.
  */
-export async function sweep(
+export function sweep(
   store: QueueStore,
   act: Act,
   jobs: readonly StoredJob[],
-  stops: ReadonlyMap<number, Stop>,
-  sweeping: Sweeping = SYSTEM,
-): Promise<Swept> {
+  stops: ReadonlyMap<number, StopState>,
+  { members, step }: Sweeping = SYSTEM,
+  at: Clock = clock,
+): Swept {
   const found = followed(jobs, stops);
-  const stoppedLeftBehind = await stopLeftBehind(found, sweeping);
-  const { held, stepWasDue } = watchContainers(store, act, found, stops, sweeping);
-  return { jobs: found, held, outdated: stoppedLeftBehind || stepWasDue };
+  const now = at.now();
+  const held = holdingsOf(found, members, now);
+  let outdated = false;
+  for (const { one } of judged(found, held, now).filter(({ abandoned }) => abandoned)) {
+    if (!hasWork(one, at.now())) continue;
+    const made = blocking(act, (attempt) =>
+      store.writeAct(attempt, () => written(store, one, step, at)),
+    );
+    made.send();
+    outdated ||= made.news;
+  }
+  return { jobs: found, held, outdated };
 }
 
-/**
- * Stops the commands that a `menisk run` killed outright left behind, once their limit has passed, and says whether
- * there was one. The only case where a process stops something that is not its own child. A job with a container is
- * not one of them.
- */
-async function stopLeftBehind(jobs: Followed[], { patience }: Sweeping): Promise<boolean> {
-  const left = judged(jobs, new Map(), clock.now()).filter(({ leftBehind }) => leftBehind);
-  await Promise.all(left.map(({ job }) => job.command && stopTree(job.command, patience.grace)));
-  return left.length > 0;
-}
-
-function holdingsOf(jobs: readonly Followed[], members: typeof membersOf): Held {
-  const held = new Map<number, Holding>();
-  for (const { job, alive } of jobs) {
-    if (!job.container || alive.wrapper || alive.command) continue;
+/** The one look of a sweep at each job that nobody watches, kept in its roster. */
+function holdingsOf(jobs: readonly Followed[], members: typeof membersOf, now: Reading): Held {
+  const held = new Map<string, Holding>();
+  for (const one of jobs) {
+    const { job, alive, roster } = one;
+    if (isWatched(job, alive, now)) continue;
+    if (!isTracked(one) && !isLeftBehind(job, alive, now)) continue;
     try {
-      held.set(job.id, members(job.container, job).length > 0 ? "holds" : "empty");
+      const found = job.container
+        ? members(job.container, job, roster)
+        : heldOfCommand(job.command, roster);
+      held.set(textOf(job), found.length > 0 ? "holds" : "empty");
     } catch (error) {
       if (!(error instanceof NoAnswer)) throw error;
       // Not told is not "none": its place is held, and asked again at the next sweep.
-      held.set(job.id, "unread");
+      held.set(textOf(job), "unread");
     }
   }
   return held;
 }
 
 /**
- * Reads what the containers hold and stops the one that is abandoned: past its limit and its last wait, with
- * nobody else to stop it.
+ * Whether a sweep has something to do for an abandoned job: a step that is due, or a find its row lacks (`merged`,
+ * for which a job with no stop written lacks all).
  */
-function watchContainers(
+function hasWork({ alive: { stop }, roster }: Followed, now: Reading): boolean {
+  const news = { asked: now, killDue: null, found: roster.found() };
+  return stepDue(stop, now, PATIENCE.grace) !== undefined || merged(stop, news) !== undefined;
+}
+
+/**
+ * The one look a sweep signals from, made with the queue held: what starts while the sweep waits for it is seen, and
+ * what is due is read from the row, which another sweep may have written meanwhile. The written row is the claim of
+ * the step, so the send it gives is for after the commit: nothing is signalled that is not committed first. `news`:
+ * the look does not have what the row now says.
+ */
+function written(
   store: QueueStore,
-  act: Act,
-  jobs: Followed[],
-  stops: ReadonlyMap<number, Stop>,
-  { members, stop, patience }: Sweeping,
-): { held: Held; stepWasDue: boolean } {
-  const held = holdingsOf(jobs, members);
-  const now = clock.now();
-  let stepWasDue = false;
-  for (const { job } of judged(jobs, held, now).filter(({ abandoned }) => abandoned)) {
-    // No lock for a step that is not due. One sweeper acts on each step, and none waits: TERM now, KILL at a
-    // later sweep once the grace passed.
-    if (!job.container || !stepDue(stops.get(job.id), now, patience.grace)) continue;
-    stepWasDue = true;
-    const step = blocking(act, (attempt) =>
-      store.writeAct(attempt, () => store.claimStop(job.id, now, patience.grace)),
-    );
-    if (!step) continue;
-    stop(job.container, job, step === "kill");
-  }
-  return { held, stepWasDue };
+  { job, alive, roster }: Followed,
+  step: Sweeping["step"],
+  at: Clock,
+): { send: () => void; news: boolean } {
+  const row = store.rowStop(job);
+  if (!row) return { send: () => {}, news: true };
+  const before = row.stop;
+  const all = new Roster([...(before?.found ?? []), ...roster.found()]);
+  const made = step(job.container, job.command, all, {
+    before,
+    step: stepDue(before, at.now(), PATIENCE.grace),
+    at,
+  });
+  store.keepStop(job, made.stop);
+  return { send: made.send, news: merged(alive.stop, made.stop) !== undefined };
 }
 
 /**
  * Each job with what the rules of a sweep say of it at a reading: the one place where `isLeftBehind` and
- * `isAbandoned` are applied, for the sweep and for who only looks. An abandoned container is one whose members
- * were read: one that could not be read is never judged.
+ * `isAbandoned` are applied, for the sweep and for who only looks.
  */
 function judged(jobs: readonly Followed[], held: Held, now: Reading) {
   const alive = aliveOf(jobs, held);
-  return jobs.map(({ job }) => {
-    const seen = present(alive.get(job.id), "facts of a job");
+  return jobs.map((one) => {
+    const seen = present(alive.get(one.job.id), "facts of a job");
     return {
-      job,
+      one,
+      job: one.job,
       alive: isAlive(seen),
-      leftBehind: isLeftBehind(job, seen, now),
-      abandoned: held.get(job.id) === "holds" && isAbandoned(job, seen, now),
-      unread: held.get(job.id) === "unread",
+      leftBehind: isLeftBehind(one.job, seen, now),
+      abandoned: isAbandoned(one.job, seen, now),
+      unread: held.get(textOf(one.job)) === "unread",
     };
   });
 }
 
 /**
- * For who looks and does not sweep: the containers nobody watches are read here, in the same reading as the jobs,
- * since a screen that decides nothing has nobody else to read them.
+ * For who looks and does not sweep: the jobs nobody watches are read here, in the same reading as the jobs, since a
+ * screen that decides nothing has nobody else to read them.
  */
 export function placesSeen(
   jobs: readonly StoredJob[],
-  stops: ReadonlyMap<number, Stop>,
+  stops: ReadonlyMap<number, StopState>,
   members: typeof membersOf = membersOf,
   now = clock.now(),
 ): Places {
   const found = followed(jobs, stops);
-  const held = holdingsOf(found, members);
+  const held = holdingsOf(found, members, now);
   const seen = judged(found, held, now);
   const idsWhere = (test: (one: (typeof seen)[number]) => boolean) =>
     new Set(seen.filter(test).map(({ job }) => job.id));
@@ -186,10 +223,10 @@ export function placesSeen(
       seen.flatMap(({ job, leftBehind, abandoned, unread }): [number, Stranded][] =>
         leftBehind
           ? [[job.id, "left behind"]]
-          : abandoned
-            ? [[job.id, "abandoned"]]
-            : unread
-              ? [[job.id, "cannot be read"]]
+          : unread
+            ? [[job.id, "cannot be read"]]
+            : abandoned
+              ? [[job.id, "abandoned"]]
               : [],
       ),
     ),

@@ -36,13 +36,13 @@ export interface Question<T, V, R> {
  * something to change: the judgement writes, or the sweep left the look out of date. The act looks
  * again and judges again: the first look is never a decision, only a reason to ask.
  */
-export async function lookThenAct<T, V, R>(
+export function lookThenAct<T, V, R>(
   act: Act,
   store: QueueStore,
   read: () => Machine,
   question: Question<T, V, R>,
   sweeping?: Sweeping,
-): Promise<R> {
+): R {
   const { capacity } = read();
   const first = blocking(act, (attempt) =>
     store.readAct(attempt, () => {
@@ -51,7 +51,7 @@ export async function lookThenAct<T, V, R>(
     }),
   );
   const jobs = jobsOf(first.look.state);
-  const swept = await sweep(store, act, jobs, first.look.stops, sweeping);
+  const swept = sweep(store, act, jobs, first.look.stops, sweeping);
   const machine = read();
   const judge = (one: typeof first, found: readonly Followed[], held: Held): Judged<T, V> => {
     const looked = { ...one, alive: aliveOf(found, held), machine };

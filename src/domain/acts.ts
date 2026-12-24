@@ -55,6 +55,8 @@ export const ACT_WAITS = {
   end: { executor: "yielding", wait: 70_000, recorded: true },
   /** The history of a pass that was kept. */
   pass: { executor: "blocking", wait: 10_000, recorded: true },
+  /** What a stop writes down between two of its looks: it is tried again at the next, and no signal waits for it. */
+  stopRecord: { executor: "blocking", wait: 0, recorded: true },
   /** `menisk status`: the upgrade of the queue, the update check, the sweep. */
   status: { executor: "blocking", wait: 10_000, recorded: true },
   /** One look of `menisk status --live`. */

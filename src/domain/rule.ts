@@ -1,7 +1,8 @@
 import type { Location } from "./task.ts";
 
 /** In milliseconds. */
-export const MINUTE = 60_000;
+export const SECOND = 1_000;
+export const MINUTE = 60 * SECOND;
 
 /** Minutes. A timer overflows after 24.8 days, and no job is worth a day of the machine. */
 export const LONGEST_TIMEOUT = 24 * 60;

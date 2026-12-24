@@ -13,9 +13,10 @@ import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
 import { Connections } from "../src/adapters/connections.ts";
-import { identityOf, thisProcess } from "../src/adapters/processes.ts";
+import { identityOf, rootOf, stepJob, stopHeld, thisProcess } from "../src/adapters/processes.ts";
 import type { NewJob, QueueReading, QueueReads } from "../src/adapters/queue-store.ts";
 import { QueueStore } from "../src/adapters/queue-store.ts";
+import { signalTo } from "../src/adapters/stop.ts";
 import type { UsageStore } from "../src/adapters/usage-store.ts";
 import { type Arrival, enterQueue, type Identity } from "../src/app/arrival.ts";
 import { lineOf } from "../src/app/line-of.ts";
@@ -30,6 +31,7 @@ import {
   type Attempt,
 } from "../src/domain/acts.ts";
 import type { Reading, Span } from "../src/domain/awake.ts";
+import type { Container } from "../src/domain/container.ts";
 import type { Digest } from "../src/domain/digest.ts";
 import { PATIENCE } from "../src/domain/end-of-place.ts";
 import { isList, isObject } from "../src/domain/json.ts";
@@ -37,14 +39,12 @@ import { capacityOf } from "../src/domain/machine.ts";
 import { memoryWatch, type Strain } from "../src/domain/memory-watch.ts";
 import type { PlaceBeside } from "../src/domain/place-beside.ts";
 import { present } from "../src/domain/present.ts";
-import type { ProcessIdentity } from "../src/domain/processes.ts";
+import type { ProcessIdentity, Roster } from "../src/domain/processes.ts";
 import type { Machine } from "../src/domain/queue.ts";
-
 import { hideLine } from "../src/domain/redaction.ts";
-
 import type { HeldRefusal, RefusalKey } from "../src/domain/refusal.ts";
-
 import { MINUTE } from "../src/domain/rule.ts";
+import { NO_RECORD as NO_STOP_RECORD, type StopState } from "../src/domain/stop-record.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../src/domain/task.ts";
 import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
 
@@ -209,8 +209,8 @@ export const leftJob = (startedAgo: number, now: Reading = clock.now()) => ({
 export const LEFT_LIMIT_MINUTES = 1;
 /** Past the last wait by more than a clock reading can undo. */
 const MARGIN = 5_000;
-/** How long ago a job of that limit started when its place is free by the sweep's rule, and its command lives. */
-export const PLACE_FREED_AGO = LEFT_LIMIT_MINUTES * MINUTE + PATIENCE.lastWait + MARGIN;
+/** How long ago a job of that limit started when the last wait after it has passed too. */
+export const PAST_LAST_WAIT_AGO = LEFT_LIMIT_MINUTES * MINUTE + PATIENCE.lastWait + MARGIN;
 /** How long ago it started when its limit has passed and its place is not free yet. */
 export const OVER_ITS_LIMIT_AGO = LEFT_LIMIT_MINUTES * MINUTE + MARGIN;
 
@@ -468,6 +468,26 @@ export function refusedSince(ago: number, key: RefusalKey, weight: number): Held
 
 /** The watch of a command whose machine tells no ceiling: it keeps the peak and judges nothing. */
 export const unguarded = () => memoryWatch({ ceiling: () => undefined, pressure: () => undefined });
+
+/** One KILL of the stop of a job, as a sweep gives it (`stepJob`), with no record. */
+export function forceOnce(
+  container: Container | null,
+  command: ProcessIdentity | null,
+  roster: Roster,
+): void {
+  stepJob(container, command, roster, { before: undefined, step: "kill", at: clock }).send();
+}
+
+/** The stop of a command without a container, as the program makes it, for a test that ends what it started. */
+export function stopTree(root: ProcessIdentity, grace: number): Promise<StopState | undefined> {
+  return stopHeld(
+    () => rootOf(root),
+    (pid, name) => signalTo(pid, name),
+    grace,
+    () => {},
+    NO_STOP_RECORD,
+  );
+}
 
 /** A large lane of 10 GB. */
 export const MACHINE: Machine = {

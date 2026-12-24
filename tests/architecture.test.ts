@@ -584,11 +584,14 @@ describe("architecture", () => {
     },
   );
 
-  // What a job holds is one rule, `heldBy`: the members of a container, the memory and the stop of a command at a
-  // terminal and the stop of a command left behind all ask it.
+  // What a job holds is one rule, `heldBy`: a read with no memory (the members of a container, the memory of a
+  // command at a terminal) asks it, and a look of a stop asks the `Roster`, which asks it from all the stop found.
   test("every read of what a job holds goes through heldBy, and no tree is walked on the side", () => {
-    expect(sourceOf("adapters/posix/sessions.ts")).toMatch(/heldBy\(/);
-    expect(sourceOf("adapters/processes.ts").match(/\bheldBy\(/g)).toHaveLength(2);
+    const asks = (name: string, rule: RegExp) => sourceOf(name).match(rule)?.length;
+    for (const name of ["adapters/posix/sessions.ts", "adapters/processes.ts"]) {
+      expect([name, asks(name, /\bheldBy\(/g)]).toEqual([name, 1]);
+      expect([name, asks(name, /\broster\.look\(/g)]).toEqual([name, 1]);
+    }
     expect(files.filter(({ source }) => /\bdescendantsOf\b/.test(source))).toEqual([]);
   });
 
@@ -607,11 +610,9 @@ describe("architecture", () => {
       expect(sourceOf(name)).toMatch(/\bclimb\(/);
     }
     expect(sourceOf("adapters/processes.ts").match(/\bclimb\(/g)).toHaveLength(1);
-    // The sweep's stop and the one of a command at a terminal are the same function.
-    const sweep = sourceOf("adapters/processes.ts").match(
-      /export async function stopTree[\s\S]*?\n}\n/,
-    )?.[0];
-    expect(sweep).toMatch(/\bstopHeld\(/);
+    // A sweep and the stop of a command at a terminal look at it and signal it the same way.
+    expect(sourceOf("adapters/processes.ts")).toMatch(/\bclimb\(commandSteps\(/);
+    expect(sourceOf("adapters/processes.ts")).toMatch(/\bstepOnce\(\s*commandSteps\(/);
   });
 
   // What both systems do alike is written once, in adapters/posix/, and only the two systems load it.
@@ -1104,4 +1105,10 @@ describe("the day", () => {
       files.filter(({ source }) => writesADay(withoutComments(source))).map(({ name }) => name),
     ).toEqual(["domain/day.ts"]);
   });
+});
+
+// A signal of a stop is made from the look made just before it: only the one act of the ladder calls a step's signals.
+test("only the ladder of a stop asks or forces what a look found", () => {
+  const signals = files.filter(({ source }) => /\bsteps\.(?:ask|force)\(/.test(source));
+  expect(signals.map(({ name }) => name)).toEqual(["adapters/stop.ts"]);
 });

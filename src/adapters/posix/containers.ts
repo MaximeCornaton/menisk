@@ -1,6 +1,8 @@
 import type { Containers } from "../../domain/container.ts";
+import { NO_RECORD } from "../../domain/stop-record.ts";
+import { signalTo, stepOnce } from "../stop.ts";
 import { guard } from "./guard.ts";
-import { endGroups, membersOf } from "./sessions.ts";
+import { membersOf, sessionSteps } from "./sessions.ts";
 import { hasTerminal, memoryOfMembers, type PosixReads, startInSession } from "./start.ts";
 
 /** Containers on macOS and Linux: a session led by a guard. Each system reads its own processes. */
@@ -9,9 +11,10 @@ export function posixContainers(reads: PosixReads): Containers {
     enter: () => {},
     hasTerminal,
     start: (command, env) => startInSession(reads, command, env),
-    members: (container) => membersOf(reads, container),
+    members: (container, _wrapper, roster) => membersOf(reads, container, roster),
     memory: (container) => memoryOfMembers(reads, container),
-    stop: (container, _wrapper, force) => endGroups(reads, container, force),
+    step: (container, roster, order) =>
+      stepOnce(sessionSteps(reads, container, signalTo, { roster, record: NO_RECORD }), order),
     guard: (protocol, command) => guard(reads, protocol, command),
   };
 }

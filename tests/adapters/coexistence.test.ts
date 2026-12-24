@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type NewJob, openReading, QueueStore } from "../../src/adapters/queue-store.ts";
+import { stepDue } from "../../src/domain/end-of-place.ts";
 import {
   inAct,
   inReadAct,
@@ -30,6 +31,8 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 
+/** The identity every job of these tests has, the old one's included. */
+const OLD_RUN = { pid: 1, born: "then" };
 const job = (task: string): NewJob => ({
   pid: 1,
   born: "then",
@@ -296,7 +299,7 @@ test("the table of the containers is one the old one does not know, and it works
   const id = inAct(fresh, () => fresh.add(job("by new")));
   inAct(fresh, () => {
     fresh.start(id, 1, readingAt(20));
-    fresh.holdContainer(id, held());
+    fresh.holdContainer(held());
   });
   const old = new OldMenisk(path);
   const byOld = old.queue("by old", 30);
@@ -315,7 +318,7 @@ test("a job that the old one ended leaves a row that the new one forgets, and st
   const id = inAct(fresh, () => fresh.add(job("by new")));
   inAct(fresh, () => {
     fresh.start(id, 1, readingAt(20));
-    fresh.holdContainer(id, held());
+    fresh.holdContainer(held());
   });
   // An old menisk frees the place of a job whose wrapper died, as it did, and knows nothing of the row.
   const old = new OldMenisk(path);
@@ -375,12 +378,53 @@ test("the awake columns are added to the file of an older menisk, which has none
     { id: byOld, queuedAwake: null, startedAwake: null },
   ]);
   expect(columnsOf("job")).toEqual(expect.arrayContaining(["queued_awake", "started_awake"]));
-  expect(columnsOf("job_stop")).toContain("term_awake");
+  expect(columnsOf("job_stop")).toEqual(
+    expect.arrayContaining(["term_awake", "kill_awake", "found"]),
+  );
   // The older one goes on, with the columns it does not know in the table.
   const again = old.queue("again", 30);
   expect(old.waiting().map((one) => one.id)).toEqual([again]);
   old.close();
   fresh.close();
+});
+
+/** What v0.9.0 and older make of the stop of an abandoned job: its table, and the statements of its two steps. */
+const STOP_080 = `create table job_stop (
+  job_id integer primary key, term_at integer not null, kill_at integer, term_awake integer) strict`;
+const TERM_080 = "insert into job_stop (job_id, term_at, term_awake) values (?, ?, ?)";
+const KILL_080 = "update job_stop set kill_at = ? where job_id = ?";
+
+test("a stop that v0.9.0 or an older version began has nothing it found: a look of this version goes on with it and writes down what it finds", () => {
+  const GRACE = 10;
+  const older = new OldMenisk(path);
+  older.db.run(STOP_080);
+  const stopping = older.queue("by old", 10);
+  const { wall, awake } = ORIGIN;
+  older.db.query(TERM_080).run(stopping, wall, awake);
+  const asked = { wall, awake };
+  // A screen reads it before anything of this version has written to the file.
+  const reading = openReading(path, simulatedProcess(), "none");
+  expect(inReadAct(reading, () => reading.stops())).toEqual(
+    new Map([[stopping, { asked, killDue: null, found: [] }]]),
+  );
+  reading.close();
+  const fresh = new QueueStore(path, simulatedProcess());
+  const found = [{ pid: 7, born: "boot:7" }];
+  expect(
+    stepDue(
+      inAct(fresh, () => fresh.stop(stopping)),
+      readingAt(1),
+      GRACE,
+    ),
+  ).toBeUndefined();
+  inAct(fresh, () => fresh.keepStop(OLD_RUN, { asked: readingAt(1), killDue: null, found }));
+  // The older one forces it: the calendar tells the last wait of a force that has no awake stamp.
+  older.db.query(KILL_080).run(wall + GRACE, stopping);
+  expect(inAct(fresh, () => fresh.stops())).toEqual(
+    new Map([[stopping, { asked, killDue: { wall: wall + GRACE, awake: null }, found }]]),
+  );
+  fresh.close();
+  older.close();
 });
 
 test("a history of an older menisk has no awake time: it is read as unknown, and a write completes it", () => {

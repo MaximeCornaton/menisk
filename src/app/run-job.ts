@@ -17,6 +17,7 @@ import { type Reading, spanBetween } from "../domain/awake.ts";
 import type { NormalLine } from "../domain/command-line.ts";
 import { type Contained, NoContainer, type Running } from "../domain/container.ts";
 import { type Digest, unkeyed } from "../domain/digest.ts";
+import { PATIENCE } from "../domain/end-of-place.ts";
 import { succeeded } from "../domain/exit-codes.ts";
 import type { RunEnding } from "../domain/exits.ts";
 import { measured, outcomeOf, teaches } from "../domain/history.ts";
@@ -24,7 +25,8 @@ import { marked, markOf } from "../domain/job-mark.ts";
 import { memoryWatch } from "../domain/memory-watch.ts";
 import { NOT_COMPARED } from "../domain/pass.ts";
 import type { ProcessIdentity } from "../domain/processes.ts";
-import { isRefused, MINUTE, type Rule } from "../domain/rule.ts";
+import { isRefused, MINUTE, type Rule, SECOND } from "../domain/rule.ts";
+import { NO_RECORD } from "../domain/stop-record.ts";
 import type { ShownLine, Task } from "../domain/task.ts";
 import { type Environment, limitedCommand, limitedEnvironment } from "../domain/workers.ts";
 import { type Arrival, enterQueue, type Identity } from "./arrival.ts";
@@ -37,6 +39,7 @@ import { lineOf } from "./line-of.ts";
 import { pausesUntil } from "./next-poll.ts";
 import { notRecorded } from "./not-recorded.ts";
 import { rememberIn } from "./remember.ts";
+import { stopRecordOf } from "./stop-record.ts";
 import { type Supervised, type Supervision, supervise } from "./supervise.ts";
 import { type Turn, type Waiting, waitForTurn } from "./wait-for-turn.ts";
 import { whileBusy } from "./while-busy.ts";
@@ -119,7 +122,13 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
     { argv, env: environment, folder: request.folder, contained: takesPlace },
     placed,
     queue,
-    { limit, stopped, say, watch },
+    {
+      limit,
+      stopped,
+      say,
+      watch,
+      record: placed ? stopRecordOf(queue.store, queue.acts, placed.job) : NO_RECORD,
+    },
   );
   const leaving =
     turn.outcome === "beside" && turn.queuedAs !== undefined
@@ -141,7 +150,7 @@ export async function runJob(request: JobRequest, queue: Queue): Promise<RunEndi
       history: turn.outcome === "started" ? remembered(job, turn, result, ended) : undefined,
     });
   }
-  return exitOf(result, queue, limit, shown);
+  return exitOf(result, queue, limit, shown, placed !== undefined);
 }
 
 /** What a run that reached the queue goes on with. */
@@ -256,6 +265,7 @@ interface Start {
 
 /** A job that has a row: what holds its place is written there. */
 interface Placed {
+  /** What names it to the command started inside it; its row is written by `job`. */
   id: number;
   startedAt: number;
   /** Its identity is the `menisk run` that waits for it. */
@@ -310,7 +320,7 @@ async function begin(
       if (identity) {
         await acts.run("track", (act) =>
           whileBusy(act, (attempt) =>
-            store.writeAct(attempt, () => store.holdFor(placed.id, identity)),
+            store.writeAct(attempt, () => store.holdFor(placed.job, identity)),
           ),
         );
       }
@@ -341,7 +351,7 @@ async function inContainer(
  */
 async function hold(
   { store, say, acts }: Queue,
-  { id, startedAt, job }: Placed,
+  { startedAt, job }: Placed,
   started: Contained,
 ): Promise<boolean> {
   const wrapper = { pid: job.pid, born: job.born };
@@ -349,8 +359,8 @@ async function hold(
     await acts.run("start", (act) =>
       whileBusy(act, (attempt) =>
         store.writeAct(attempt, () => {
-          store.holdFor(id, started.command);
-          store.holdContainer(id, {
+          store.holdFor(wrapper, started.command);
+          store.holdContainer({
             container: started.container,
             wrapper,
             command: started.command,
@@ -366,6 +376,11 @@ async function hold(
   return true;
 }
 
+/** Said when the stop of a command ends with something of it still there. */
+export const STILL_THERE = "something of it is still there after the stop";
+/** The same for a job with a place, which is kept for it (`settleRun`): the sweeps end it (`isFree`). */
+export const PLACE_HELD = `${STILL_THERE}: its place is held until that ends, or ${PATIENCE.lastWait / SECOND} s after the KILL`;
+
 /**
  * What the caller is told of a command that ended, and how it ends. Every end has its line or its silence. The command
  * is said as a store shows it: what reads this stderr (an agent, a log) keeps it.
@@ -375,8 +390,10 @@ export function exitOf(
   queue: Pick<Queue, "say" | "units">,
   minutes: number,
   { text: line }: ShownLine,
+  placed: boolean,
 ): RunEnding {
   const { say, units } = queue;
+  if (result.left) say(placed ? PLACE_HELD : STILL_THERE);
   switch (result.end) {
     case "exited":
       return result.status;
@@ -443,7 +460,8 @@ interface Settled {
 
 /**
  * In one transaction, the place is given back and what the run showed is kept: what it needs (only a run that shows
- * it, `teaches`: a runaway or a stop does not), and the pass of its content.
+ * it, `teaches`: a runaway or a stop does not), and the pass of its content. A run whose stop left something does not
+ * end its place: it keeps it with its stop written, whatever was written during the stop, and the sweeps end it.
  */
 export function settleRun(
   store: QueueStore,
@@ -452,7 +470,10 @@ export function settleRun(
 ): void {
   const peak = measured(result.peak);
   store.writeAct(attempt, () => {
-    if (run) store.leave(run);
+    if (run) {
+      if (result.left) store.keepStop(run, result.left);
+      else store.leave(run);
+    }
     if (teaches(result) && peak !== null) store.saveRun(task, { peak, passed: hasPassed(result) });
     if (pass?.proven) store.savePass(pass.key, clock.now().wall);
     if (pass && hasFailed(result)) store.forgetPass(pass.key);

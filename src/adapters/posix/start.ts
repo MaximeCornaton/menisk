@@ -10,17 +10,10 @@ import { PassedThrough } from "../../domain/exits.ts";
 import { Roster } from "../../domain/processes.ts";
 import type { Environment } from "../../domain/workers.ts";
 import { NoAnswer } from "../no-answer.ts";
-import { cannotList, climb, signalTo } from "../stop.ts";
+import { climb, signalTo, unlistedOnce } from "../stop.ts";
 import { within } from "../within.ts";
 import { Channel } from "./channel.ts";
-import {
-  leaderOnly,
-  lookAt,
-  membersOf,
-  type SessionReads,
-  sessionSteps,
-  signalGroups,
-} from "./sessions.ts";
+import { insideOf, leaderOnly, membersOf, type SessionReads, sessionSteps } from "./sessions.ts";
 
 /** Milliseconds a guard has to say it is ready: a compiled one takes about 25 and a busy machine more. */
 const READY_WAIT = 10_000;
@@ -126,22 +119,20 @@ export async function startInSession(
     // As without a wrapper: the group of the command, and no other. The end that follows reaches all.
     forward: (signal) => {
       try {
-        lookAt(reads, container, roster);
+        insideOf(reads, container, roster);
       } catch (error) {
         if (!(error instanceof NoAnswer)) throw error;
       }
-      signalGroups(signalTo, [container.id], signal);
+      signalTo(-container.id, signal);
     },
-    stop: (grace, say) => {
-      let said = false;
-      // When the processes cannot be listed, the leader of the command's group is all there is to look at: the
-      // same stop goes on with it, so nothing is asked twice and the grace is not given twice.
-      const unlisted = (error: NoAnswer) => {
-        if (!said) say(cannotList(error, "its own group"));
-        said = true;
-        return leaderOnly(container);
-      };
-      return climb(sessionSteps(reads, container, signalTo, { roster, unlisted }), grace);
+    stop: async (grace, say, record) => {
+      const steps = sessionSteps(reads, container, signalTo, {
+        roster,
+        record,
+        leader: leaderOnly,
+        unlisted: unlistedOnce(say, "its own group and what was found before"),
+      });
+      return climb(steps, grace);
     },
     detach: () => channel.close(),
   };

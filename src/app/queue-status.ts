@@ -83,7 +83,7 @@ export interface QueueView {
 /** A running job as the screen shows it: one that lives, whether admission counts it or not. */
 export interface SeenRunning extends RunningJobStatus {
   lane: Lane;
-  /** False when its place is free (it outlived its limit and the last wait) but something of it lives: it is shown, not counted. */
+  /** False when its place is free (its stop is over) but something of it lives: it is shown, not counted. */
   counted: boolean;
   /** Why nobody watches it; the next sweep stops it, or asks again for what it could not read. */
   stranded: Stranded | null;
@@ -104,11 +104,11 @@ export interface SeenView extends QueueView {
 /** How far back a finished job is still a step of a session, and how many of each session are read. */
 export const STEPS = { within: 60 * MINUTE, most: 30 };
 
-/** After a sweep: the places that ended are freed and what a `menisk run` left behind is stopped, as `menisk run` does. */
-export async function settledView(store: QueueStore, act: Act): Promise<QueueView> {
+/** After a sweep: the places that ended are freed and the jobs nobody watches taken one step further, as `menisk run` does. */
+export function settledView(store: QueueStore, act: Act): QueueView {
   const hardware = readHardware();
   const read = () => readMachine(hardware);
-  const { state, machine } = await lookThenAct(act, store, read, {
+  const { state, machine } = lookThenAct(act, store, read, {
     take: () => undefined,
     judge: ({ look, alive }) => placesEnded(jobsOf(look.state), alive, look.now),
     changes: (ended) => ended.size > 0,

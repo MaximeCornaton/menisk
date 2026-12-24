@@ -74,7 +74,7 @@ export async function waitForTurn(
         orUnanswered(async () => {
           const key = content?.key ?? null;
           const asking = { store, arrival, key, read, describe };
-          const arrived = await acts.run("runPoll", (act) => poll(act, asking));
+          const arrived = acts.run("runPoll", (act) => poll(act, asking));
           return arrived.outcome === "passed" ? confirm(arrived.kept) : arrived;
         }),
       {

@@ -4,9 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
-import { thisProcess } from "../../src/adapters/processes.ts";
+import { identityOf, thisProcess } from "../../src/adapters/processes.ts";
 import { type NewJob, QueueStore } from "../../src/adapters/queue-store.ts";
 import { type Polled, poll } from "../../src/app/poll.ts";
+import type { Reading } from "../../src/domain/awake.ts";
+import { PATIENCE } from "../../src/domain/end-of-place.ts";
+import { present } from "../../src/domain/present.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
 import type { Machine } from "../../src/domain/queue.ts";
 import { holdRead } from "../adapters/holder.ts";
@@ -76,17 +79,22 @@ function queued(given: Partial<NewJob>, running = false): Added {
   return { id, pid: job.pid, born: job.born };
 }
 
-/** One poll of the `menisk run` of a row, or of one that has none yet. */
-async function pollOf(
+/** One poll of the `menisk run` of a row, or of one that has none yet, ready to be made at the instant a test picks. */
+async function readyPoll(
   store: QueueStore,
   run: ProcessIdentity | undefined,
   coming: Coming = {},
   read: () => Machine = () => MACHINE,
-): Promise<Polled> {
+): Promise<() => Polled> {
   const arrival = await arrivalOf({ ...coming, run });
   const key = arrival.content?.key ?? null;
   const asking = { store, arrival, key, read, describe: () => "" };
-  return testActs().run("runPoll", (act) => poll(act, asking));
+  return () => testActs().run("runPoll", (act) => poll(act, asking));
+}
+
+/** The same poll, made now. */
+async function pollOf(...asked: Parameters<typeof readyPoll>): Promise<Polled> {
+  return (await readyPoll(...asked))();
 }
 
 /** A queue where a heavy job runs and another waits, the refusal of the waiting one already written. */
@@ -144,19 +152,27 @@ test("two waiters that both ask to act for one place: one starts", async () => {
   const first = queued({ defaultCost: HEAVY, session: 1 });
   const second = queued({ defaultCost: HEAVY, session: 2 });
   const [one, other] = [aProcess(), aProcess()];
-  // Both look before either acts: the first act yields only after the second look.
-  const polled = await Promise.all([pollOf(one, first), pollOf(other, second)]);
+  // Both look before either acts. A poll reads the machine before its look, then between its look and its act: the
+  // whole poll of the first is made there, inside the poll of the second.
+  const firstPolls = await readyPoll(one, first);
+  const between: Polled[] = [];
+  let reads = 0;
+  const later = await pollOf(other, second, {}, () => {
+    reads += 1;
+    if (reads === 2) between.push(firstPolls());
+    return MACHINE;
+  });
   expect([one.writes, other.writes]).toEqual([1, 1]);
-  expect(polled.map(({ outcome }) => outcome)).toEqual(["started", "queued"]);
+  expect([...between, later].map(({ outcome }) => outcome)).toEqual(["started", "queued"]);
   expect(inAct(one, () => one.running()).map(({ id }) => id)).toEqual([first.id]);
 });
 
 test("an empty container frees its place by the poll that reads it empty", async () => {
-  const gone = queued({ ...GONE_RUN, defaultCost: HEAVY }, true);
+  queued({ ...GONE_RUN, defaultCost: HEAVY }, true);
   const holder = aProcess();
   inAct(holder, () =>
     // A session no process is of: nothing is in it, long before the limit.
-    holder.holdContainer(gone.id, {
+    holder.holdContainer({
       container: { kind: "session", id: GONE_RUN.pid, born: GONE_RUN.born },
       wrapper: GONE_RUN,
       command: GONE_RUN,
@@ -165,6 +181,27 @@ test("an empty container frees its place by the poll that reads it empty", async
   );
   const waiting = queued({ defaultCost: HEAVY });
   expect(await pollOf(aProcess(), waiting)).toMatchObject({ outcome: "started" });
+});
+
+test("a job started by what survives a stop is inside the stopped job, until that stop is over", async () => {
+  const survivor = Bun.spawn(["sleep", "60"], { detached: true });
+  try {
+    const found = [present(identityOf(survivor.pid), "identity of the survivor")];
+    // Its run and its command are gone: the stop alone holds the row, and its place.
+    const stopped = queued({ ...GONE_RUN, defaultCost: HEAVY }, true);
+    const writer = aProcess();
+    const stop = (killDue: Reading | null) =>
+      inAct(writer, () => writer.keepStop(GONE_RUN, { asked: readingAt(0), killDue, found }));
+    const started = () => pollOf(aProcess(), undefined, { parent: stopped.id, content: null });
+    stop(null);
+    expect(await started()).toMatchObject({ outcome: "inside" });
+    stop(readingAt(0));
+    elapsed = PATIENCE.lastWait;
+    expect(await started()).toMatchObject({ outcome: "started" });
+  } finally {
+    survivor.kill("SIGKILL");
+    await survivor.exited;
+  }
 });
 
 test("a killed waiter ahead is not waited for", async () => {
