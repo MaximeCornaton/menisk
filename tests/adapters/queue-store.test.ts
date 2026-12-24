@@ -13,13 +13,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runEach, StrayBusy } from "../../src/adapters/connections.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import { ANNEX_TABLES, QUEUE_SCHEMA } from "../../src/adapters/queue-schema.ts";
 import {
   ALIKE_RUNS,
-  ANNEX_TABLES,
   commandIdOf,
   type NewJob,
   openReading,
-  QUEUE_SCHEMA,
   QueueStore,
   type Remembered,
 } from "../../src/adapters/queue-store.ts";
@@ -718,11 +717,13 @@ describe("history", () => {
           a.name.localeCompare(b.name),
         ),
       );
-      const source = readFileSync(
-        join(import.meta.dir, "..", "..", "src", "adapters", "queue-store.ts"),
-        "utf8",
-      );
-      expect(source).not.toMatch(/insert into history_/);
+      for (const name of ["queue-schema.ts", "queue-store.ts"]) {
+        const source = readFileSync(
+          join(import.meta.dir, "..", "..", "src", "adapters", name),
+          "utf8",
+        );
+        expect(source).not.toMatch(/insert into history_/);
+      }
       kept.close();
     });
   });
