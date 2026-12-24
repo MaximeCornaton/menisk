@@ -2,9 +2,10 @@ import { dlopen, FFIType } from "bun:ffi";
 import { NoAnswer } from "../no-answer.ts";
 import type { Place } from "../posix/sessions.ts";
 import { parentOf } from "./libproc.ts";
+import { LIB_SYSTEM } from "./library.ts";
 
 const { i32 } = FFIType;
-const { symbols: libc } = dlopen("/usr/lib/libSystem.B.dylib", {
+const { symbols: libc } = dlopen(LIB_SYSTEM, {
   getsid: { args: [i32], returns: i32 },
   getpgid: { args: [i32], returns: i32 },
 });

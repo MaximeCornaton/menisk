@@ -7,6 +7,7 @@ Each version has its section; the release of a tag takes its notes from here.
 - `menisk tokens` whose index is deleted or replaced while it runs says so in one line and exits with 2, where it ended with a stack. What is said of the index names the index: "the index of token usage cannot be used", no longer "the queue".
 - When `~/.menisk` cannot hold the queue (a link to a disk that is not there, a plain file, links that go round), the queue cannot be used and `menisk run` runs the command beside it, in one line, and `status` and `history` end without a stack. Before, some of these ended with a stack, and the command did not run. A rules file that is there and cannot be read (a link that leads nowhere or round included, which counted as no rules) is said in one line, with its path and its code, and the command does not run until it is put right.
 - `menisk tokens` names a transcript, or a folder of them, that it cannot read, in one line.
+- On a Mac, `menisk status --live` no longer hangs on a terminal that stopped reading (a frozen window, a suspended multiplexer): started there, or left there by `q` or a signal, it could wait for ever and hear no signal, not even TERM. The modes of such a terminal are now given back too.
 
 ## v0.8.0
 
