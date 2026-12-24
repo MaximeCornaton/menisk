@@ -32,22 +32,21 @@ const day = async (...args: string[]) => {
 };
 const queueDb = () => join(machine.home, ".menisk", "queue.db");
 /** The rows of a query as the database gives them: what each holds is for the test to narrow. */
-const table = (query: string, write = false) => {
-  const db = new Database(queueDb(), write ? undefined : { readonly: true });
+const table = (query: string) => machine.rows<Record<string, unknown>>(query);
+/** Changes the queue as no program of Menisk does. */
+const change = (statement: string) => {
+  const db = new Database(queueDb());
   try {
-    return db.query<Record<string, unknown>, []>(query).all();
+    db.run(statement);
   } finally {
     db.close();
   }
 };
 /** Cancels the whole transaction that writes it, as a full disk does. */
-const refuseHistory = () => {
-  const db = new Database(queueDb());
-  db.run(
+const refuseHistory = () =>
+  change(
     "create trigger refuse before insert on history begin select raise(rollback, 'database or disk is full'); end",
   );
-  db.close();
-};
 
 describe("what a finished job leaves", () => {
   test("the whole row of a job: class, lane, wait, run time, peak, estimate, end", async () => {
@@ -164,10 +163,9 @@ describe("menisk history", () => {
 
   test("--days reaches back as far as asked, and no farther", async () => {
     await run(...sh("exit 0"));
-    table(
+    change(
       `insert into history (at, task, class, lane, outcome, waited, ran, peak, estimate)
        values (${Date.now() - 30 * 3_600_000}, 't', 'old', 'small', 'passed', 0, 1, 0.1, 0.1)`,
-      true,
     );
     const classes = async (...args: string[]) =>
       (await day(...args)).classes.map((one) => one.class).sort();
