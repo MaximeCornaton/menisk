@@ -68,17 +68,22 @@ function queued(given: Partial<NewJob>, running = false): number {
   return id;
 }
 
-/** One poll of the job `id`, as `menisk run` makes it. */
-async function pollOf(
+/** One poll of the job `id`, as `menisk run` makes it, ready to be made at the instant a test picks. */
+async function readyPoll(
   store: QueueStore,
   id: number | undefined,
   coming: Coming = {},
   read: () => Machine = () => MACHINE,
-): Promise<Polled> {
+): Promise<() => Polled> {
   const arrival = await arrivalOf(coming);
   const key = arrival.content?.key ?? null;
   const asking = { store, arrival, id, key, read, describe: () => "" };
-  return testActs().run("runPoll", (act) => poll(act, asking));
+  return () => testActs().run("runPoll", (act) => poll(act, asking));
+}
+
+/** One poll of the job `id`, made now. */
+async function pollOf(...asked: Parameters<typeof readyPoll>): Promise<Polled> {
+  return (await readyPoll(...asked))();
 }
 
 /** A queue where a heavy job runs and another waits, the refusal of the waiting one already written. */
@@ -127,10 +132,18 @@ test("two waiters that both ask to act for one place: one starts", async () => {
   const first = queued({ defaultCost: HEAVY, session: 1 });
   const second = queued({ defaultCost: HEAVY, session: 2 });
   const [one, other] = [aProcess(), aProcess()];
-  // Both look before either acts: the first act yields only after the second look.
-  const polled = await Promise.all([pollOf(one, first), pollOf(other, second)]);
+  // Both look before either acts. A poll reads the machine before its look, then between its look and its act: the
+  // whole poll of the first is made there, inside the poll of the second.
+  const firstPolls = await readyPoll(one, first);
+  const between: Polled[] = [];
+  let reads = 0;
+  const later = await pollOf(other, second, {}, () => {
+    reads += 1;
+    if (reads === 2) between.push(firstPolls());
+    return MACHINE;
+  });
   expect([one.writes, other.writes]).toEqual([1, 1]);
-  expect(polled.map(({ outcome }) => outcome)).toEqual(["started", "queued"]);
+  expect([...between, later].map(({ outcome }) => outcome)).toEqual(["started", "queued"]);
   expect(inAct(one, () => one.running()).map(({ id }) => id)).toEqual([first]);
 });
 
