@@ -1,14 +1,14 @@
 import { Database } from "bun:sqlite";
-import { expect, spyOn, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { QueueStore } from "../../src/adapters/queue-store.ts";
-import { UsageStore } from "../../src/adapters/usage-store.ts";
-import { attemptOf, inAct, inUsageAct, simulatedProcess } from "../support.ts";
+import { NotOneStatement, OpenDatabase } from "../../src/adapters/open-database.ts";
+import { attemptOf, simulatedProcess } from "../support.ts";
 
 // Bun's `run` of a script goes on after a statement that fails and says how the last one ended, so a failure in the
-// middle of a schema was swallowed and the act committed. Every statement runs on its own.
+// middle of a schema was swallowed and the act committed; its `query` of one runs the first statement alone. The one
+// door to a statement refuses a script, so every test of the program holds the program to it.
 
 test("a failing statement in the middle of a schema is thrown, and nothing of the schema stays", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
@@ -16,6 +16,7 @@ test("a failing statement in the middle of a schema is thrown, and nothing of th
   const connection = simulatedProcess().open(file, {
     noun: "the queue",
     mode: "write",
+    busy: "none",
     create: true,
     schema: {
       create: [
@@ -34,51 +35,66 @@ test("a failing statement in the middle of a schema is thrown, and nothing of th
   rmSync(folder, { recursive: true });
 });
 
-/** Whether SQLite reads the whole text as one statement: what it prepares of a script stops at the end of its first. */
-function isOneStatement(db: Database, sql: string): boolean {
-  return db.prepare(sql).toString().trimEnd() === sql.trimEnd();
-}
+describe("the door to a statement", () => {
+  const open = () => new OpenDatabase(":memory:", { create: true });
 
-test("no `run` of the stores is given a script", () => {
-  const folder = mkdtempSync(join(tmpdir(), "menisk-"));
-  const scripts: string[] = [];
-  const run = Database.prototype.run;
-  const spy = spyOn(Database.prototype, "run").mockImplementation(function (
-    this: Database,
-    sql,
-    ...bindings
-  ) {
-    if (!isOneStatement(this, sql)) scripts.push(sql);
-    return run.call(this, sql, ...bindings);
+  test.each([
+    ["two statements", "select 1; select 2"],
+    ["a statement and its semicolon", "select 1;"],
+    ["a statement and one more semicolon", "select 1;;"],
+    ["a comment after the semicolon", "select 1; -- one"],
+  ])("refuses %s, by `query` and by `run`, every time", (_, sql) => {
+    const db = open();
+    for (let time = 0; time < 2; time++) {
+      expect(() => db.query(sql)).toThrow(NotOneStatement);
+      expect(() => db.run(sql)).toThrow(NotOneStatement);
+    }
+    db.close();
   });
-  try {
-    const connections = simulatedProcess();
-    const queue = new QueueStore(join(folder, "queue.db"), connections);
-    inAct(queue, () => {
-      queue.remember(
-        {
-          task: "task",
-          class: "class",
-          lane: "small",
-          outcome: "passed",
-          waited: { wall: 1, awake: 1 },
-          ran: { wall: 1, awake: 1 },
-          peak: 1,
-          estimate: 1,
-          session: 1,
-          strain: { above: 0, pressureAtPeak: undefined },
-        },
-        1000,
-      );
-      queue.saveUpdateCheck(1000, null);
-    });
-    queue.close();
-    const usage = new UsageStore(join(folder, "usage.db"), connections);
-    inUsageAct(usage, () => usage.nextRead("a.jsonl"));
-    usage.close();
-  } finally {
-    spy.mockRestore();
+
+  // Bun refuses these itself, before there is a statement to look at.
+  test.each(["-- nothing", "  ", ""])("refuses %j, which has nothing to run", (sql) => {
+    const db = open();
+    expect(() => db.query(sql)).toThrow("Statement has finalized");
+    expect(() => db.run(sql)).toThrow("Statement has finalized");
+    db.close();
+  });
+
+  test.each([
+    "select ?1 as one",
+    "select $first + $second as sum",
+    "select ';' as semicolon",
+    "/* what it reads */ select 1",
+    "select 1 -- why",
+    "select 1\n",
+  ])("takes %j", (sql) => {
+    const db = open();
+    expect(() => db.query(sql)).not.toThrow();
+    db.close();
+  });
+
+  // SQLite writes into the schema the text of an `alter table`: what runs is what was given, and nothing after it.
+  test("leaves the schema that an `alter table` writes readable", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const db = new OpenDatabase(file, { create: true });
+    db.run("create table one (id integer)");
+    db.run("alter table one add column shape text");
+    db.close();
+    const again = new OpenDatabase(file, { create: false });
+    expect(again.query("select sql from sqlite_master").all()).toEqual([
+      { sql: "CREATE TABLE one (id integer, shape text)" },
+    ]);
+    again.close();
     rmSync(folder, { recursive: true });
-  }
-  expect(scripts).toEqual([]);
+  });
+
+  test("prepares a text once and keeps it, however many there are, then lets them all go", () => {
+    const db = open();
+    const texts = Array.from({ length: 30 }, (_, n) => `select ${n}`);
+    const first = texts.map((sql) => db.query(sql));
+    expect(texts.every((sql, n) => db.query(sql) === first[n])).toBe(true);
+    db.close();
+    expect(first.filter((statement) => !statement.isFinalized)).toEqual([]);
+  });
 });

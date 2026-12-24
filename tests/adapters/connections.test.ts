@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from
 import {
   chmodSync,
   existsSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
   renameSync,
@@ -15,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   AlreadyOpen,
+  type BusyAdvice,
   Closed,
   type Connection,
   failureOf,
@@ -26,7 +28,7 @@ import {
   StrayBusy,
 } from "../../src/adapters/connections.ts";
 import { fileIdOf } from "../../src/adapters/database.ts";
-import { FileGone, NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
+import { Busy, FileGone, NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 import { ACT_WAITS, LockBusy } from "../../src/domain/acts.ts";
 import { attemptOf, simulatedProcess, sqliteError, testActs } from "../support.ts";
 import { holdLock } from "./holder.ts";
@@ -59,6 +61,7 @@ const NOUN = "the queue";
 const place = (mode: Place["mode"], create = false): Place => ({
   noun: NOUN,
   mode,
+  busy: "none",
   schema: SCHEMA,
   create,
 });
@@ -87,6 +90,7 @@ describe("one connection to a file, in one process", () => {
         const connection = simulatedProcess().open(${JSON.stringify(`${database}.`)} + n, {
           noun: "the queue",
           mode: "write",
+          busy: "none",
           create: true,
           schema: { create: ["create table if not exists one (id integer)"], steps: [] },
         });
@@ -384,6 +388,7 @@ describe("what a connection makes, and what it does not", () => {
     const connection = simulatedProcess().open(file, {
       noun: NOUN,
       mode: "write",
+      busy: "none",
       create: true,
       schema: counting,
     });
@@ -501,7 +506,6 @@ describe("what an error of the database says, in one place", () => {
     ["SQLITE_READONLY", Unsupported],
     ["SQLITE_CANTOPEN", Unsupported],
     ["SQLITE_NOTADB", Unsupported],
-    ["EACCES", Unsupported],
   ])("%s is told as a fact", (code, kind) => {
     expect(failureOf(sqliteError(code), "other", NOUN)).toBeInstanceOf(kind);
   });
@@ -521,10 +525,13 @@ describe("what an error of the database says, in one place", () => {
   });
 
   test("an error with no code of the database is left as it is", () => {
-    const plain = new Error("no such table");
-    expect(failureOf(plain, "other", NOUN)).toBe(plain);
-    const other = sqliteError("SQLITE_ERROR");
-    expect(failureOf(other, "other", NOUN)).toBe(other);
+    // The last one is what reading a file of someone else raises inside an act: it says nothing of the database.
+    for (const error of [
+      new Error("no such table"),
+      sqliteError("SQLITE_ERROR"),
+      sqliteError("EACCES"),
+    ])
+      expect(failureOf(error, "other", NOUN)).toBe(error);
   });
 
   test.each(["SQLITE_BUSY", "SQLITE_BUSY_RECOVERY"])(
@@ -534,4 +541,127 @@ describe("what an error of the database says, in one place", () => {
       expect(failureOf(sqliteError(code), "other", NOUN)).toBeInstanceOf(StrayBusy);
     },
   );
+});
+
+/** More distinct statements than Bun keeps unasked, and more than the program has. */
+const MANY = 30;
+/** A statement is prepared once per text, so each of these is one more statement. */
+const manyStatements = (handle: Handle) => {
+  for (let n = 0; n < MANY; n++) handle.query(`select ${n}`).get();
+};
+/** Past every descriptor that a test process has open. */
+const MOST_DESCRIPTORS = 256;
+
+/** How many descriptors of this process are open on the file at `path`. */
+function descriptorsOn(path: string): number {
+  const { dev, ino } = statSync(path);
+  let open = 0;
+  for (let descriptor = 0; descriptor < MOST_DESCRIPTORS; descriptor++) {
+    try {
+      const seen = fstatSync(descriptor);
+      if (seen.dev === dev && seen.ino === ino) open++;
+    } catch {
+      // Nothing is open under this number.
+    }
+  }
+  return open;
+}
+
+// Windows gives no descriptor to look at for a file that SQLite holds.
+describe.skipIf(process.platform === "win32")("a file that is let go is not held", () => {
+  test("after many statements, by a close", () => {
+    const connection = writing();
+    act(connection, manyStatements);
+    expect(descriptorsOn(file)).toBeGreaterThan(0);
+    connection.close();
+    expect(descriptorsOn(file)).toBe(0);
+  });
+
+  test.each([
+    ["cannot be used", "SQLITE_CORRUPT", Unsupported],
+    ["is gone", "SQLITE_IOERR_VNODE", FileGone],
+  ])("after many statements, by a failure that says it %s", (_, code, kind) => {
+    const connection = writing();
+    act(connection, manyStatements);
+    expect(() =>
+      act(connection, () => {
+        throw sqliteError(code);
+      }),
+    ).toThrow(kind);
+    expect(descriptorsOn(file)).toBe(0);
+    connection.close();
+  });
+
+  test("a failure that says nothing of the database leaves it open", () => {
+    const connection = writing();
+    expect(() =>
+      act(connection, () => {
+        throw sqliteError("EACCES");
+      }),
+    ).toThrow("failed");
+    expect(descriptorsOn(file)).toBeGreaterThan(0);
+    connection.close();
+  });
+});
+
+describe("every sentence about a database is said from its noun", () => {
+  const LEDGER = "the ledger";
+  const ledger = (over: Partial<Place> = {}, lookFor: typeof fileIdOf = fileIdOf) =>
+    simulatedProcess({ lookFor }).open(over.create === false ? file : join(folder, "queue.db"), {
+      ...place("write", true),
+      noun: LEDGER,
+      ...over,
+    });
+  const saidOf = (failure: Error, busy: BusyAdvice = "none") =>
+    ledger({ busy }).said(() => {
+      throw failure;
+    });
+
+  test("busy, to who is told and to who may ask again", () => {
+    expect(() => saidOf(new LockBusy("held"))).toThrow(new Busy(`${LEDGER} is busy`));
+    expect(() => saidOf(new LockBusy("held"), "try again")).toThrow(
+      new Busy(`${LEDGER} is busy, try again in a moment`),
+    );
+  });
+
+  test("deleted", () => {
+    expect(() => saidOf(new FileGone("gone"))).toThrow(new NoAnswer(`${LEDGER} was deleted`));
+  });
+
+  test("busy where no lock was taken", () => {
+    const told = failureOf(sqliteError("SQLITE_BUSY"), "other", LEDGER);
+    expect(told).toBeInstanceOf(StrayBusy);
+    expect(told).toHaveProperty("message", `${LEDGER} said busy where no lock was taken`);
+  });
+
+  test("cannot be used: said by the folder, by the access and by SQLite", () => {
+    const taken = join(folder, "taken");
+    writeFileSync(taken, "");
+    const beneath = simulatedProcess().open(join(taken, "menisk", "queue.db"), {
+      ...place("write", true),
+      noun: LEDGER,
+    });
+    expect(() => beneath.hasFile()).toThrow(`${LEDGER} cannot be used (`);
+    writeFileSync(file, "this is not a database, and is long enough to be read as a header");
+    expect(() => act(ledger(), () => undefined)).toThrow(
+      new Unsupported(`${LEDGER} cannot be used (SQLITE_NOTADB)`),
+    );
+    if (process.getuid?.() === 0) return;
+    chmodSync(file, 0o444);
+    expect(() => ledger({ mode: "read", create: false }).hasFile()).toThrow(
+      new Unsupported(`${LEDGER} cannot be used (EACCES)`),
+    );
+  });
+
+  test("moved while it was opened, and keeps changing", () => {
+    expect(() => ledger({}, () => undefined).hasFile()).toThrow(
+      new NoAnswer(`${LEDGER} moved while it was opened`),
+    );
+    writeFileSync(file, "not empty, so that a reader opens it");
+    let looks = 0;
+    const another = () => String(looks++);
+    expect(() => ledger({ mode: "read", create: false }, another).hasFile()).toThrow(
+      new NoAnswer(`${LEDGER} keeps changing`),
+    );
+  });
 });

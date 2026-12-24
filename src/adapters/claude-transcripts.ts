@@ -10,6 +10,8 @@ import {
 import { basename, join } from "node:path";
 import type { Call } from "../domain/call.ts";
 import { isObject, parseJson } from "../domain/json.ts";
+import { cannotBeRead, isFileSystemError } from "./file-system-error.ts";
+import { NoAnswer } from "./no-answer.ts";
 
 /** The only file that knows how Claude Code stores its transcripts. */
 
@@ -31,15 +33,26 @@ export interface TranscriptFile {
 
 export type TranscriptRecord = { call: Omit<Call, "conversation"> } | { title: string };
 
+/** One call of the file system on what Claude Code keeps: what it refuses is said in one line, with the path. */
+function fromDisk<T>(path: string, call: () => T): T {
+  try {
+    return call();
+  } catch (error) {
+    if (!isFileSystemError(error)) throw error;
+    throw new NoAnswer(cannotBeRead(path, error), { cause: error });
+  }
+}
+
 /** Every transcript under a Claude Code `projects` folder, in a stable order. */
 export function findTranscripts(root: string): TranscriptFile[] {
   if (!existsSync(root)) return [];
-  return readdirSync(root, { recursive: true, encoding: "utf8" })
+  return fromDisk(root, () => readdirSync(root, { recursive: true, encoding: "utf8" }))
     .filter((name) => name.endsWith(".jsonl"))
     .sort()
     .map((name) => {
       const path = join(root, name);
-      return { path, size: statSync(path).size, conversation: conversationOf(name, path) };
+      const { size } = fromDisk(path, () => statSync(path));
+      return { path, size, conversation: conversationOf(name, path) };
     });
 }
 
@@ -52,7 +65,9 @@ function conversationOf(name: string, path: string): Conversation {
 }
 
 function subagentMeta(path: string): { agentType: string; description: string } {
-  const meta = existsSync(path) ? parse(readFileSync(path, "utf8")) : undefined;
+  const meta = existsSync(path)
+    ? parse(fromDisk(path, () => readFileSync(path, "utf8")))
+    : undefined;
   return { agentType: text(meta?.agentType), description: text(meta?.description) };
 }
 
@@ -68,13 +83,13 @@ export function readTranscript(
   from: number,
   onRecord: (record: TranscriptRecord) => void,
 ): number {
-  const file = openSync(path, "r");
+  const file = fromDisk(path, () => openSync(path, "r"));
   try {
     let next = from;
     let size = CHUNK;
     while (true) {
       const buffer = Buffer.allocUnsafe(size);
-      const read = readSync(file, buffer, 0, size, next);
+      const read = fromDisk(path, () => readSync(file, buffer, 0, size, next));
       const end = buffer.subarray(0, read).lastIndexOf(NEWLINE) + 1;
       if (end === 0) {
         if (read < size) return next;

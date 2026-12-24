@@ -139,3 +139,50 @@ test("a queue folder that is a link to a disk that is not there: the command run
     /^menisk: the queue cannot be used \(\w+\), so the command runs beside the queue\n$/,
   );
 });
+
+/** What stands where `~/.menisk` should be, so that nothing can lie in it: no rules file, and no queue can be made. */
+const NO_FOLDER: Record<string, (folder: string) => void> = {
+  "a plain file": (folder) => writeFileSync(folder, ""),
+  "a link that goes round": (folder) => symlinkSync(folder, folder),
+  "a link through a file": (folder) => {
+    writeFileSync(`${folder}-file`, "");
+    symlinkSync(join(`${folder}-file`, "menisk"), folder);
+  },
+};
+
+describe.each(Object.entries(NO_FOLDER))("the queue folder is %s", (_, spoil) => {
+  beforeEach(() => {
+    rmSync(folder, { recursive: true });
+    spoil(folder);
+  });
+
+  test("the command runs beside the queue, with one line, and its own code", async () => {
+    const { output, errors, code } = await machine.result(
+      machine.menisk("run", "--", "/bin/sh", "-c", "echo ran; exit 3"),
+    );
+    expect([output, code]).toEqual(["ran\n", 3]);
+    expect(errors).toMatch(
+      /^menisk: the queue cannot be used \(\w+\), so the command runs beside the queue\n$/,
+    );
+  });
+
+  test.each([["status"], ["history"]])(
+    "%s answers in one line at most, never a stack",
+    async (command) => {
+      const { errors } = await machine.result(machine.menisk(command));
+      expect(errors).toMatch(/^(menisk: the queue cannot be used \(\w+\)\n)?$/);
+    },
+  );
+});
+
+test("a queue folder that nobody may look into: its rules are said to be unreadable, in one line", async () => {
+  if (process.getuid?.() === 0) return;
+  chmodSync(folder, 0o000);
+  const { errors, code } = await machine.result(machine.menisk("run", "--", "/bin/echo", "ran"));
+  expect(errors).toBe(`menisk: ${join(folder, "rules.json")} cannot be read (EACCES)\n`);
+  expect(code).not.toBe(0);
+  for (const command of ["status", "history"]) {
+    const read = await machine.result(machine.menisk(command));
+    expect(read.errors).toMatch(/^menisk: the queue cannot be used \(EACCES\)\n$/);
+  }
+});

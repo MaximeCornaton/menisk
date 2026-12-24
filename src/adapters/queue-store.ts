@@ -9,6 +9,7 @@ import type { ProcessIdentity } from "../domain/processes.ts";
 import type { Lane, Pressure } from "../domain/queue.ts";
 import { shapeOf } from "../domain/task.ts";
 import {
+  type BusyAdvice,
   type Connection,
   type Connections,
   type Handle,
@@ -16,7 +17,6 @@ import {
   type Schema,
   type Statements,
 } from "./connections.ts";
-import { saying, wordsOf } from "./no-answer.ts";
 
 /**
  * What a run is the kind of (`shapeOf`), null for a run an older menisk wrote, which does not know the column: they
@@ -197,11 +197,11 @@ const HISTORY: Statements = [...HISTORY_ROW, ...ANNEX_TABLES.flatMap(({ create }
  * When the latest version was last asked for, and what was answered: one row, in a table of its own that
  * an older menisk does not know. Created by the first write, in the same transaction.
  */
-const UPDATE_CHECK = `
-  create table if not exists update_check (
+const UPDATE_CHECK: Statements = [
+  `create table if not exists update_check (
     id integer primary key check (id = 1), asked_at integer not null, latest text
-  ) strict;
-`;
+  ) strict`,
+];
 
 /** The last time the latest version was asked for; `latest` is the last answer, null when there was none. */
 export interface UpdateCheck {
@@ -317,11 +317,6 @@ type StepRow = Omit<FinishedStep, "ran"> & { ran: number | null; ranAwake: numbe
 
 /** What the queue is called in what is said of it. */
 const NOUN = "the queue";
-const WORDS = wordsOf(NOUN);
-
-/** What is said when a writer holds the queue for longer than an act waits for it: by a store, and by a reading of the runs. */
-export const BUSY_NOW = WORDS.busyNow;
-export const BUSY_LATER = WORDS.busyLater;
 
 /** What reads the state of the queue: the jobs that live now, and what past ones taught. Inside an act only. */
 export interface QueueReads {
@@ -350,11 +345,9 @@ export interface QueueReading extends QueueReads {
 /** The reads that every connection to the queue has, whatever it does besides: the one home of each read. */
 abstract class Reads implements QueueReads {
   protected readonly connection: Connection;
-  readonly #busy: string;
 
-  constructor(connection: Connection, busy: string) {
+  constructor(connection: Connection) {
     this.connection = connection;
-    this.#busy = busy;
   }
 
   /** What the act in progress reads and writes with. */
@@ -364,12 +357,7 @@ abstract class Reads implements QueueReads {
 
   /** One act on the connection: the one body of `readAct` and `writeAct`, which differ by the mode of the connection. */
   protected actOn<T>(attempt: Attempt, work: () => T): T {
-    return this.said(() => this.connection.act(attempt, work));
-  }
-
-  /** What an act on this connection gets no answer for, said as `saying` says it. */
-  protected said<T>(act: () => T): T {
-    return saying(act, { busy: this.#busy, gone: WORDS.gone });
+    return this.connection.said(() => this.connection.act(attempt, work));
   }
 
   /** Lets the file go, for good: a store is closed once, when its command ends. */
@@ -521,10 +509,19 @@ abstract class Reads implements QueueReads {
 }
 
 /** A reading of the queue: Factory of the one kind of connection that never writes. */
-export function openReading(path: string, connections: Connections, busy: string): QueueReading {
+export function openReading(
+  path: string,
+  connections: Connections,
+  busy: BusyAdvice,
+): QueueReading {
   return new QueueReader(
-    connections.open(path, { noun: NOUN, mode: "read", schema: QUEUE_SCHEMA, create: false }),
-    busy,
+    connections.open(path, {
+      noun: NOUN,
+      mode: "read",
+      busy,
+      schema: QUEUE_SCHEMA,
+      create: false,
+    }),
   );
 }
 
@@ -544,8 +541,13 @@ export class QueueStore extends Reads {
    */
   constructor(path: string, connections: Connections, { create = true } = {}) {
     super(
-      connections.open(path, { noun: NOUN, mode: "write", schema: QUEUE_SCHEMA, create }),
-      BUSY_NOW,
+      connections.open(path, {
+        noun: NOUN,
+        mode: "write",
+        busy: "none",
+        schema: QUEUE_SCHEMA,
+        create,
+      }),
     );
   }
 
@@ -556,7 +558,7 @@ export class QueueStore extends Reads {
 
   /** Whether a queue lies where the store looked: the store is opened to say so, with no lock beyond the open, and none is made. */
   hasQueue(): boolean {
-    return this.said(() => this.connection.hasFile());
+    return this.connection.said(() => this.connection.hasFile());
   }
 
   /** Opens the queue now: one that is there is brought to the current schema, none is made. */
@@ -712,7 +714,7 @@ export class QueueStore extends Reads {
 
   /** Inside a transaction. A question without an answer keeps the last answer. */
   saveUpdateCheck(askedAt: number, latest: string | null): void {
-    this.db.run(UPDATE_CHECK);
+    runEach(this.db, UPDATE_CHECK);
     this.db
       .query(
         `insert into update_check (id, asked_at, latest) values (1, $askedAt, $latest)

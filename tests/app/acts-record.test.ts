@@ -55,6 +55,7 @@ const only = (lines: HistogramLine[]) =>
 const PLACE: Place = {
   noun: "the queue",
   mode: "write",
+  busy: "none",
   create: true,
   schema: { create: ["create table if not exists one (id integer)"], steps: [] },
 };

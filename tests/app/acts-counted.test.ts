@@ -49,7 +49,7 @@ const STORES: { kind: string; open(file: string): Store }[] = [
   {
     kind: "queue reading",
     open(file) {
-      const reading = openReading(file, simulatedProcess(), "busy");
+      const reading = openReading(file, simulatedProcess(), "none");
       return {
         run: (attempt) => reading.readAct(attempt, () => undefined),
         close: () => reading.close(),

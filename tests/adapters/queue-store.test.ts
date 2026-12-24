@@ -16,7 +16,6 @@ import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   ALIKE_RUNS,
   ANNEX_TABLES,
-  BUSY_LATER,
   type NewJob,
   openReading,
   QUEUE_SCHEMA,
@@ -44,7 +43,7 @@ import { OldMenisk, SCHEMA_V1 } from "./queue-store-v1.ts";
 /** The runs of a task as the hook reads them: its own reading of the file, in the act `hook`. */
 const runsOf = (path: string, task: string) =>
   testActs().run("hook", (act) =>
-    readRuns(() => openReading(path, simulatedProcess(), BUSY_LATER), act, task),
+    readRuns(() => openReading(path, simulatedProcess(), "try again"), act, task),
   );
 
 const NOTHING: Past = { own: [], alike: [] };
@@ -445,7 +444,7 @@ describe("history", () => {
         .map((one) => one.name);
     expect(tables()).not.toContain("history_session");
     expect(tables()).not.toContain("history_strain");
-    const reader = openReading(file, simulatedProcess(), BUSY_LATER);
+    const reader = openReading(file, simulatedProcess(), "try again");
     expect(inReadAct(reader, () => reader.finishedSteps(0, 9)).size).toBe(0);
     reader.close();
     expect(tables()).not.toContain("history_session");
@@ -706,7 +705,7 @@ describe("a store that only reads", () => {
     );
     writer.close();
     const before = readFileSync(file);
-    const reader = openReading(file, simulatedProcess(), BUSY_LATER);
+    const reader = openReading(file, simulatedProcess(), "try again");
     expect(inReadAct(reader, () => reader.running())).toMatchObject([{ id, cost: 3 }]);
     expect(inReadAct(reader, () => reader.finishedSteps(0, 5).get(100))).toHaveLength(1);
     reader.close();
@@ -722,7 +721,7 @@ describe("a store that only reads", () => {
   test("no queue file is an empty queue: nothing is made, and the queue is picked up when it appears", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");
-    const reader = openReading(file, simulatedProcess(), BUSY_LATER);
+    const reader = openReading(file, simulatedProcess(), "try again");
     expect(inReadAct(reader, () => reader.running())).toEqual([]);
     expect(inReadAct(reader, () => reader.waiting())).toEqual([]);
     expect(inReadAct(reader, () => reader.finishedSteps(0, 5)).size).toBe(0);
@@ -797,7 +796,7 @@ describe("a store that only reads", () => {
     const writer = new QueueStore(file, simulatedProcess());
     inAct(writer, () => writer.add(job()));
     writer.close();
-    const reader = openReading(file, simulatedProcess(), BUSY_LATER);
+    const reader = openReading(file, simulatedProcess(), "try again");
     expect(inReadAct(reader, () => reader.waiting())).toHaveLength(1);
     rmSync(file);
     expect(inReadAct(reader, () => reader.waiting())).toEqual([]);
@@ -814,7 +813,7 @@ describe("a store that only reads", () => {
     const folder = mkdtempSync(join(tmpdir(), "menisk-"));
     const file = join(folder, "queue.db");
     writeFileSync(file, "");
-    const reader = openReading(file, simulatedProcess(), BUSY_LATER);
+    const reader = openReading(file, simulatedProcess(), "try again");
     expect(inReadAct(reader, () => reader.waiting())).toEqual([]);
     const writer = new QueueStore(file, simulatedProcess());
     const id = inAct(writer, () => writer.add(job()));
@@ -830,7 +829,7 @@ describe("a store that only reads", () => {
     const writer = new QueueStore(file, simulatedProcess());
     inAct(writer, () => writer.add(job()));
     writer.close();
-    const reader = openReading(file, simulatedProcess(), BUSY_LATER);
+    const reader = openReading(file, simulatedProcess(), "try again");
     let reads = 0;
     const deleting = () => {
       reads++;
@@ -870,7 +869,7 @@ describe("a queue that a program died in the middle of writing", () => {
 
   test("a reading of it rolls the journal back and reads, and makes no table", () => {
     leaveHotJournal(file);
-    const reader = openReading(file, simulatedProcess(), BUSY_LATER);
+    const reader = openReading(file, simulatedProcess(), "try again");
     expect(inReadAct(reader, () => reader.past("tests"))).toEqual(NOTHING);
     reader.close();
     expect(existsSync(journal())).toBe(false);

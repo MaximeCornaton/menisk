@@ -1,6 +1,6 @@
 import { accessSync, constants, statSync } from "node:fs";
 import { dirname } from "node:path";
-import { NoAnswer } from "./no-answer.ts";
+import { NoAnswer, Unsupported } from "./no-answer.ts";
 
 /**
  * The one home of the rule for an open of a file that may not be there. A folder that cannot be written is one
@@ -17,19 +17,24 @@ export function opening<T>(
   lookFor: typeof fileIdOf,
   /** One open of the file, told the id of the file that lay there before it, so that it can tell one that moved under it. */
   open: (seen: string) => T | undefined,
-  /** What the database is called, for the one sentence said here. */
+  /** What the database is called, for the sentences said here. */
   noun: string,
 ): T | undefined {
   try {
     accessSync(dirname(path), constants.W_OK);
   } catch (error) {
+    // No folder is no queue: the command that makes the queue makes the folder.
     if (codeOf(error) === "ENOENT") return undefined;
-    throw error;
+    throw unusable(noun, error);
   }
   const first = lookFor(path);
   if (first === undefined) return undefined;
   const attempt = (seen: string) => {
-    accessSync(path, constants.W_OK);
+    try {
+      accessSync(path, constants.W_OK);
+    } catch (error) {
+      throw unusable(noun, error);
+    }
     return open(seen);
   };
   try {
@@ -118,3 +123,7 @@ export function codeOf(error: unknown): string {
     ? error.code
     : "";
 }
+
+/** The one sentence of a database or a folder that cannot be used, with the code of what was met. */
+export const unusable = (noun: string, cause: unknown): Unsupported =>
+  new Unsupported(`${noun} cannot be used (${codeOf(cause)})`, { cause });

@@ -2,7 +2,6 @@ import type { Attempt } from "../domain/acts.ts";
 import type { Call } from "../domain/call.ts";
 import type { Conversation } from "./claude-transcripts.ts";
 import type { Connection, Connections, Handle, Schema, Statements } from "./connections.ts";
-import { saying, wordsOf } from "./no-answer.ts";
 
 const CREATE: Statements = [
   "create table if not exists transcript (path text primary key, next integer not null) strict",
@@ -22,7 +21,6 @@ const SCHEMA: Schema = { create: CREATE, steps: [] };
 
 /** What the index is called in what is said of it. */
 const NOUN = "the index of token usage";
-const WORDS = wordsOf(NOUN);
 
 interface CallRow {
   id: string;
@@ -46,6 +44,7 @@ export class UsageStore {
     this.#connection = connections.open(path, {
       noun: NOUN,
       mode: "write",
+      busy: "try again",
       schema: SCHEMA,
       create: true,
     });
@@ -57,10 +56,7 @@ export class UsageStore {
 
   /** One act: exclusive, the one process at a time. A held or deleted index is said in the words of the index. */
   act<T>(attempt: Attempt, work: () => T): T {
-    return saying(() => this.#connection.act(attempt, work), {
-      busy: WORDS.busyLater,
-      gone: WORDS.gone,
-    });
+    return this.#connection.said(() => this.#connection.act(attempt, work));
   }
 
   /** Where the next read of this transcript starts. */

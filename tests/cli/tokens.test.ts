@@ -1,5 +1,5 @@
 import { expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
@@ -74,4 +74,19 @@ test("a held index is told in one sentence, with the exit code of a message for 
     } finally {
       await holder.release();
     }
+  }));
+
+test("a transcript that cannot be read is named, in one line, and the index is not blamed", () =>
+  inNewRoot(async (root) => {
+    if (process.getuid?.() === 0) return;
+    const project = join(root, "elsewhere", "projects", "p");
+    mkdirSync(project, { recursive: true });
+    const transcript = join(project, "s1.jsonl");
+    writeFileSync(transcript, "{}\n");
+    chmodSync(transcript, 0o000);
+    const { code, errors } = await tokens(root);
+    expect([code, errors]).toEqual([
+      EXIT_CODES.forThePerson,
+      `menisk: ${transcript} cannot be read (EACCES)\n`,
+    ]);
   }));
