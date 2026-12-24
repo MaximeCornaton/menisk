@@ -13,12 +13,19 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 
-test("bun test run by hand is refused at once, with the command to use", () => {
+test.each([
+  ["run by hand", { [DOOR_MARK]: undefined }],
+  ["with an empty mark", { [DOOR_MARK]: "" }],
+  // What this test run holds: the mark of its door, which is not the parent of this one.
+  ["that a test starts", {}],
+])("bun test %s is refused at once, with the command to use", (_, given) => {
   // A file of its own, which passes: without the guard the run would succeed.
   const file = join(folder, "passes.test.ts");
   writeFileSync(file, 'import { test } from "bun:test";\ntest("passes", () => {});\n');
-  const { [DOOR_MARK]: _, ...byHand } = process.env;
-  const run = Bun.spawnSync([process.execPath, "test", file], { cwd: ROOT, env: byHand });
+  const run = Bun.spawnSync([process.execPath, "test", file], {
+    cwd: ROOT,
+    env: { ...process.env, ...given },
+  });
   expect(run.stderr.toString()).toContain("menisk: run the tests with bun scripts/test.ts");
   expect(run.exitCode).toBe(1);
 });

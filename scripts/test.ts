@@ -24,7 +24,7 @@ for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
 /** GitHub folds and marks lines by how they start, and these start with their shard. */
 const { GITHUB_ACTIONS: _, ...inherited } = process.env;
 /** What a run of `bun test` sees: the mark lets it past the guard (`scripts/test-guard.ts`). */
-const env = { ...inherited, [DOOR_MARK]: "1" };
+const env = { ...inherited, [DOOR_MARK]: String(process.pid) };
 
 /** Says each line as it comes, after its shard: a run cut short has said all it saw, and two shards never mix a line. */
 async function say(shard: number, output: ReadableStream<Uint8Array>): Promise<void> {
