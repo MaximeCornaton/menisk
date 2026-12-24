@@ -93,6 +93,11 @@ interface Holder {
   expire(): void;
 }
 
+/** One left in a container, whose command leads its session. */
+interface Abandoned extends Holder {
+  command: ProcessIdentity;
+}
+
 /** A job whose container holds a command that ignores TERM, with no stop written. */
 async function contained() {
   const command = await commandOf("trap '' TERM; sleep 300 & echo ready; wait");
@@ -111,7 +116,7 @@ async function contained() {
  * One whose container holds a command that ignores TERM, asked `termAgo` before now: long enough ago to be forced
  * now, unless told otherwise. The leader of a session is not a member of it: the member is one child that stays, never one started again and again.
  */
-async function abandoned(termAgo = TERM_AGO): Promise<Holder> {
+async function abandoned(termAgo = TERM_AGO): Promise<Abandoned> {
   const { id, command } = await contained();
   const asked = () =>
     store.keepStop(GONE_RUN, { asked: readingAgo(termAgo), killDue: null, found: [] });
