@@ -1,3 +1,4 @@
+import { drawLiquid, flood, levelAlong } from "../draw/liquid.ts";
 import {
   animate,
   arrive,
@@ -6,12 +7,11 @@ import {
   inSequence,
   riseOf,
   startOf,
-} from "../arrival.ts";
-import { find, make } from "../dom.ts";
-import { drawLiquid, flood, levelAlong } from "../draw/liquid.ts";
-import { page, type Rendering } from "../lifetime.ts";
-import { easeOf, timeOf } from "../motion.ts";
-import { fillReel } from "../reel.ts";
+} from "../kit/arrival.ts";
+import { find, make } from "../kit/dom.ts";
+import { page, type Rendering } from "../kit/lifetime.ts";
+import { easeOf, timeOf } from "../kit/motion.ts";
+import { fillReel } from "../kit/reel.ts";
 import { drawScene } from "../scene/scene.ts";
 import { AGENT_NAMES, type Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";

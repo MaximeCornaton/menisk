@@ -1,5 +1,5 @@
+import { pageOf } from "../pages.ts";
 import { lessMotion } from "./motion.ts";
-import { pageOf } from "./pages.ts";
 
 /**
  * Every change of view of the site goes through this file, and nowhere else calls `startViewTransition`. A change has a

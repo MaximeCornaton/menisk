@@ -1,5 +1,5 @@
-import { find } from "./dom.ts";
 import { drawCube } from "./draw/cube.ts";
+import { find } from "./kit/dom.ts";
 import { lightNow, shine } from "./light.ts";
 import { drawGlass, FOOT, levelOf } from "./scene/glass.ts";
 import { firstLanguage, wordsIn } from "./text/words.ts";

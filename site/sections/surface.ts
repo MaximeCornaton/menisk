@@ -1,9 +1,9 @@
-import { find } from "../dom.ts";
 import { type Command, drawCube, poseOf } from "../draw/cube.ts";
 import { drawDepths } from "../draw/depths.ts";
-import { set } from "../draw/svg.ts";
 import { drawWater } from "../draw/water.ts";
-import { page } from "../lifetime.ts";
+import { find } from "../kit/dom.ts";
+import { page } from "../kit/lifetime.ts";
+import { set } from "../kit/svg.ts";
 
 /** Where it floats, as a part of the width, and its side. */
 const FLOATING: [command: Command, at: number, side: number][] = [

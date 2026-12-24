@@ -1,4 +1,4 @@
-import { make } from "../dom.ts";
+import { make } from "../kit/dom.ts";
 import { INSTALL_SCRIPT } from "../repository.ts";
 import type { Words } from "../text/words.ts";
 

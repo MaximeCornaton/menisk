@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
-import { leaving } from "../site/dom.ts";
+import { leaving } from "../site/kit/dom.ts";
+import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/kit/motion.ts";
 import {
   BIG,
   COMMANDS_MEASURED,
@@ -14,7 +15,6 @@ import {
   shareOf,
 } from "../site/measured.ts";
 import { menu } from "../site/menu.ts";
-import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/motion.ts";
 import { DOCS, FOLDERS, homeFrom, PAGES, pageAt, pageOf } from "../site/pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
 import { advanceByFrame, simulate } from "../site/simulation.ts";
@@ -49,7 +49,7 @@ const drawing = files.filter(
   ({ name, source }) =>
     name.endsWith(".ts") &&
     (/^(?:draw|scene)\//.test(name) ||
-      name === "reel.ts" ||
+      name === "kit/reel.ts" ||
       /whileSeen\(|frameLoop\(/.test(source)),
 );
 
@@ -126,13 +126,13 @@ describe("site", () => {
     },
   );
 
-  // Whether the reader asked for less movement has one reader, site/motion.ts, which follows its changes: a second one
+  // Whether the reader asked for less movement has one reader, site/kit/motion.ts, which follows its changes: a second one
   // could disagree, and a list read while it is listened to can lose a change in Chrome.
-  test("only site/motion.ts asks whether the reader wants less movement", () => {
+  test("only site/kit/motion.ts asks whether the reader wants less movement", () => {
     const readers = files.filter(
       ({ name, source }) => name.endsWith(".ts") && /prefers-reduced-motion/.test(source),
     );
-    expect(readers.map(({ name }) => name)).toEqual(["motion.ts"]);
+    expect(readers.map(({ name }) => name)).toEqual(["kit/motion.ts"]);
   });
 
   // "Less motion" has one decider per motion. In CSS a reduce rule is only one of its two homes there: the tokens of
@@ -266,10 +266,10 @@ describe("site", () => {
     expect(reads).toEqual([]);
   });
 
-  // A frame loop writes text through writeText, which leaves the same words alone: site/dom.ts is its one home.
+  // A frame loop writes text through writeText, which leaves the same words alone: site/kit/dom.ts is its one home.
   test("frame loops write text only when it changed", () => {
     const writes = drawing
-      .filter(({ name }) => name !== "dom.ts")
+      .filter(({ name }) => name !== "kit/dom.ts")
       .flatMap(({ name, source }) =>
         [...source.matchAll(/\.textContent\s*=(?!=)/g)].map(([write]) => `${name}: ${write}`),
       );
@@ -277,21 +277,21 @@ describe("site", () => {
   });
 
   // What a drawing starts ends with its life through one helper, which also acts when the life has already ended.
-  test("only site/lifetime.ts listens for the end of a life", () => {
+  test("only site/kit/lifetime.ts listens for the end of a life", () => {
     const listening = files.filter(
       ({ name, source }) => name.endsWith(".ts") && /addEventListener\(\s*"abort"/.test(source),
     );
-    expect(listening.map(({ name }) => name)).toEqual(["lifetime.ts"]);
+    expect(listening.map(({ name }) => name)).toEqual(["kit/lifetime.ts"]);
   });
 
-  // An arrival ends by time, never by frames drawn: frames come from site/dom.ts alone, and nothing there gives a promise
+  // An arrival ends by time, never by frames drawn: frames come from site/kit/dom.ts alone, and nothing there gives a promise
   // that frames would keep.
-  test("frames are asked for in site/dom.ts only, and nothing waits for them", () => {
+  test("frames are asked for in site/kit/dom.ts only, and nothing waits for them", () => {
     const asking = files.filter(
       ({ name, source }) => name.endsWith(".ts") && source.includes("requestAnimationFrame("),
     );
-    expect(asking.map(({ name }) => name)).toEqual(["dom.ts"]);
-    const helpers = sourceOf("dom.ts").split(/\n(?=export )/);
+    expect(asking.map(({ name }) => name)).toEqual(["kit/dom.ts"]);
+    const helpers = sourceOf("kit/dom.ts").split(/\n(?=export )/);
     const waited = helpers.filter(
       (helper) => helper.includes("requestAnimationFrame(") && helper.includes("Promise"),
     );
@@ -451,24 +451,24 @@ describe("site", () => {
     }
   });
 
-  test("every change of view goes through site/transition.ts", () => {
+  test("every change of view goes through site/kit/transition.ts", () => {
     const calling = files.filter(
       ({ name, source }) => name.endsWith(".ts") && source.includes("startViewTransition"),
     );
-    expect(calling.map(({ name }) => name)).toEqual(["transition.ts"]);
+    expect(calling.map(({ name }) => name)).toEqual(["kit/transition.ts"]);
   });
 
   test("a change of language is made at once, with no transition of its own", () => {
-    expect(sourceOf("transition.ts")).toContain('INSTANT: readonly Kind[] = ["language"]');
+    expect(sourceOf("kit/transition.ts")).toContain('INSTANT: readonly Kind[] = ["language"]');
     expect(sourceOf("page.css")).not.toContain('data-change="language"');
   });
 
   test("a link that leaves the site is made in one place, with its arrow and its own tab", () => {
-    // The arrow (`external`) and the tab (`target`) are written in site/dom.ts only.
+    // The arrow (`external`) and the tab (`target`) are written in site/kit/dom.ts only.
     const marking = files.filter(
       ({ name, source }) => name.endsWith(".ts") && /["'.]external\b|_blank|noopener/.test(source),
     );
-    expect(marking.map(({ name }) => name)).toEqual(["dom.ts"]);
+    expect(marking.map(({ name }) => name)).toEqual(["kit/dom.ts"]);
     const attributes = new Map<string, string>();
     const classes = new Set<string>();
     leaving(

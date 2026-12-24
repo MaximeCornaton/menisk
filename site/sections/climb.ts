@@ -1,6 +1,6 @@
 import { levelAlong, type Mark } from "../draw/liquid.ts";
-import { wait } from "../lifetime.ts";
-import type { Reel, Turning } from "../reel.ts";
+import { wait } from "../kit/lifetime.ts";
+import type { Reel, Turning } from "../kit/reel.ts";
 
 /** The amounts the title climbs through as it comes in, each with the level of water it lands with (1 reaches the top
     of the digits): the first one fills as the reel stops on it, the later ones as they turn in; the last one stays. */

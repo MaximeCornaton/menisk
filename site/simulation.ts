@@ -1,7 +1,7 @@
 import { type Capacity, capacityOf, type Hardware } from "../src/domain/machine.ts";
 import { serve } from "../src/domain/queue.ts";
 import { type Command, MEMORY } from "./draw/cube.ts";
-import { MS_PER_SECOND } from "./motion.ts";
+import { MS_PER_SECOND } from "./kit/motion.ts";
 import { type Job, jobOf } from "./queue.ts";
 
 /** Seconds a command takes, once it has started. */

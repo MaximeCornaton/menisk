@@ -1,4 +1,4 @@
-import { find, make, readingLine, whenScrolled } from "../dom.ts";
+import { find, make, readingLine, whenScrolled } from "../kit/dom.ts";
 import { menu } from "../menu.ts";
 import type { Words } from "../text/words.ts";
 

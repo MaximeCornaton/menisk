@@ -6,7 +6,7 @@
 export interface Rendering {
   /** Aborted when the next rendering starts. */
   life: AbortSignal;
-  /** The first rendering of the visit: the only one whose parts may come in (site/arrival.ts). */
+  /** The first rendering of the visit: the only one whose parts may come in (site/kit/arrival.ts). */
   first: boolean;
 }
 

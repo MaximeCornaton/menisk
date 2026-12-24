@@ -1,7 +1,7 @@
-import { make, whileSeen } from "../dom.ts";
-import { onEnd } from "../lifetime.ts";
-import { MS_PER_SECOND } from "../motion.ts";
-import type { Reel } from "../reel.ts";
+import { make, whileSeen } from "../kit/dom.ts";
+import { onEnd } from "../kit/lifetime.ts";
+import { MS_PER_SECOND } from "../kit/motion.ts";
+import type { Reel } from "../kit/reel.ts";
 import { FAR_PHASE, type LevelAt, swellAt, under } from "./water.ts";
 
 /** A swell of the water of a word is this part of the word long, and turns by one radian in this many milliseconds. */

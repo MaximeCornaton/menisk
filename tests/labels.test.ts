@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { blockAlone, COMMANDS, drawCube, SIDE } from "../site/draw/cube.ts";
 import { FACE, LABEL_ATTRIBUTES, LABELS, LETTERS } from "../site/draw/label.ts";
-import { draw } from "../site/draw/svg.ts";
+import { draw } from "../site/kit/svg.ts";
 import { drawGlass, levelOf } from "../site/scene/glass.ts";
 import { drawBlock, drawStep, type Step } from "../site/sections/hood.ts";
 import { rulesOf } from "./support.ts";

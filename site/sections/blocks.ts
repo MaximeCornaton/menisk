@@ -1,4 +1,4 @@
-import { make, outside, terminal } from "../dom.ts";
+import { make, outside, terminal } from "../kit/dom.ts";
 import type { Block, Hue, Section } from "../text/docs/types.ts";
 import type { Words } from "../text/words.ts";
 

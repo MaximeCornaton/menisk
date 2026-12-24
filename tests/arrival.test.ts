@@ -1,11 +1,11 @@
 import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
-import { arrive, comingIn, inSequence, LINE_BEATS, type Part } from "../site/arrival.ts";
-import { frameLoop, writeText } from "../site/dom.ts";
 import { AT_REST, calmIn, type Drawing, flow, levelAlong, waterOf } from "../site/draw/liquid.ts";
-import { set } from "../site/draw/svg.ts";
-import { newRendering, onEnd, type Rendering, wait } from "../site/lifetime.ts";
-import { MS_PER_SECOND, PLACE } from "../site/motion.ts";
-import { fillReel, type Reel, type Roll } from "../site/reel.ts";
+import { arrive, comingIn, inSequence, LINE_BEATS, type Part } from "../site/kit/arrival.ts";
+import { frameLoop, writeText } from "../site/kit/dom.ts";
+import { newRendering, onEnd, type Rendering, wait } from "../site/kit/lifetime.ts";
+import { MS_PER_SECOND, PLACE } from "../site/kit/motion.ts";
+import { fillReel, type Reel, type Roll } from "../site/kit/reel.ts";
+import { set } from "../site/kit/svg.ts";
 import { type Beam, weigh, weighingOf } from "../site/sections/balance.ts";
 import { AMOUNTS, climb, ON_THE_REEL, type Pace } from "../site/sections/climb.ts";
 

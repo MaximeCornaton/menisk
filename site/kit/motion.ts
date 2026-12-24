@@ -1,5 +1,5 @@
 /**
- * The motion of the site, and who decides it. Motion that code starts (every arrival, site/arrival.ts) reads
+ * The motion of the site, and who decides it. Motion that code starts (every arrival, site/kit/arrival.ts) reads
  * `lessMotion()`, here only. Motion that CSS runs alone (transitions of the interface, the changes of page) reads
  * the media query in CSS, where it is its one home. Never both for one motion.
  */
@@ -22,7 +22,7 @@ export type Ease = (typeof EASES)[number];
 export type Distance = (typeof DISTANCES)[number];
 
 /** The position of a reel, which page.css registers (at rest: 0, its first value) and code turns, and the place of
-    each value in it (site/reel.ts). */
+    each value in it (site/kit/reel.ts). */
 export const REEL = "--reel";
 export const PLACE = "--place";
 

@@ -1,3 +1,4 @@
+import { carryGlass, change } from "./kit/transition.ts";
 import { settle } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
 import { DOCS, type DocPage, homeFrom, isDoc, PAGES, type Page, pageAt, pageOf } from "./pages.ts";
@@ -6,7 +7,6 @@ import { drawCrest } from "./sections/crest.ts";
 import { showFooter } from "./sections/footer.ts";
 import { showHeader } from "./sections/header.ts";
 import { firstLanguage, type Language, wordsIn } from "./text/words.ts";
-import { carryGlass, change } from "./transition.ts";
 
 // One shell for every page written in blocks: the docs, and the legal page.
 const body = document.body;

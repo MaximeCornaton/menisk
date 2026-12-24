@@ -1,5 +1,5 @@
-import { writeText } from "../dom.ts";
-import { draw } from "./svg.ts";
+import { writeText } from "../kit/dom.ts";
+import { draw } from "../kit/svg.ts";
 
 /**
  * The texts of a drawing that stand on the line they are written at, however big their letters: page.css drops their

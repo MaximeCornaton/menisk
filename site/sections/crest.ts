@@ -1,5 +1,5 @@
-import { find } from "../dom.ts";
 import { drawCube, MEMORY, sideOf } from "../draw/cube.ts";
+import { find } from "../kit/dom.ts";
 import { CENTRE, drawGlass, levelOf, RIM } from "../scene/glass.ts";
 import { SYSTEM } from "../scene/scene.ts";
 

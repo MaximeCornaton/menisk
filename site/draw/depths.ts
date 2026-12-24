@@ -1,7 +1,7 @@
-import { whileSeen } from "../dom.ts";
-import { onEnd } from "../lifetime.ts";
+import { whileSeen } from "../kit/dom.ts";
+import { onEnd } from "../kit/lifetime.ts";
+import { draw, ink, set } from "../kit/svg.ts";
 import { type Command, drawCube, poseOf } from "./cube.ts";
-import { draw, ink, set } from "./svg.ts";
 
 const BUBBLES = 22;
 /** What sinks slowly beside the text: where, as a part of the width and of the height. */

@@ -1,5 +1,5 @@
+import { draw, ink } from "../kit/svg.ts";
 import { drawLabel, LABELS, type Label } from "./label.ts";
-import { draw, ink } from "./svg.ts";
 
 /** The commands the page draws, in the order of their cubes. */
 export const COMMANDS = ["build", "tsc", "jest", "vitest", "eslint"] as const;

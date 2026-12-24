@@ -1,6 +1,6 @@
-import { writeText } from "../dom.ts";
 import { drawLabel, LABELS } from "../draw/label.ts";
-import { draw, ink, set } from "../draw/svg.ts";
+import { writeText } from "../kit/dom.ts";
+import { draw, ink, set } from "../kit/svg.ts";
 
 /** The glass, seen a little from above. It is 16 GB of memory, and the water is what is taken. */
 export const CENTRE = 190;

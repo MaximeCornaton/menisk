@@ -1,10 +1,10 @@
-import { find, make, offer, outside } from "../dom.ts";
+import { find, make, offer, outside } from "../kit/dom.ts";
+import { change } from "../kit/transition.ts";
 import { LIGHTS, lightNow, shine } from "../light.ts";
 import { menu } from "../menu.ts";
 import { DOCS, pageAt } from "../pages.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
 import { LANGUAGE_CODES, LANGUAGES, type Language, type Words } from "../text/words.ts";
-import { change } from "../transition.ts";
 import { homeOf } from "./header.ts";
 
 /** A link that stays on the site, and one that leaves it (the arrow is drawn by the page). */

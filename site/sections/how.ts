@@ -1,8 +1,8 @@
 import { inOrder } from "../../src/domain/queue.ts";
-import { find, heading, make, terminal, whileSeen } from "../dom.ts";
 import { type Command, cubeAlone, hueOf, sideOf } from "../draw/cube.ts";
 import { drawWater } from "../draw/water.ts";
-import { page, type Rendering } from "../lifetime.ts";
+import { find, heading, make, terminal, whileSeen } from "../kit/dom.ts";
+import { page, type Rendering } from "../kit/lifetime.ts";
 import { type Job, memoryOf } from "../queue.ts";
 import { type Agent, advanceByFrame, simulate } from "../simulation.ts";
 import type { Words } from "../text/words.ts";

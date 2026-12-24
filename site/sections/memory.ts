@@ -1,8 +1,8 @@
 import type { Hardware } from "../../src/domain/machine.ts";
-import { arrive } from "../arrival.ts";
-import { find, heading, make, offer, whileSeen, writeText } from "../dom.ts";
 import { hueOf } from "../draw/cube.ts";
-import type { Rendering } from "../lifetime.ts";
+import { arrive } from "../kit/arrival.ts";
+import { find, heading, make, offer, whileSeen, writeText } from "../kit/dom.ts";
+import type { Rendering } from "../kit/lifetime.ts";
 import type { Job } from "../queue.ts";
 import { advanceByFrame, simulate, type Work } from "../simulation.ts";
 import { memoryTitle, sidesOf } from "../text/measures.ts";

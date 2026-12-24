@@ -1,8 +1,8 @@
-import { animate, arrive, onceSeen, type Part, sightOf } from "../arrival.ts";
-import { find, heading, make, terminal } from "../dom.ts";
 import { blockAlone } from "../draw/cube.ts";
-import type { Rendering } from "../lifetime.ts";
-import { timeOf } from "../motion.ts";
+import { animate, arrive, onceSeen, type Part, sightOf } from "../kit/arrival.ts";
+import { find, heading, make, terminal } from "../kit/dom.ts";
+import type { Rendering } from "../kit/lifetime.ts";
+import { timeOf } from "../kit/motion.ts";
 import { pageAt } from "../pages.ts";
 import type { Words } from "../text/words.ts";
 import { showCommand } from "./command.ts";

@@ -210,7 +210,7 @@ nav a:focus-visible {
   align-items: center;
   padding-top: var(--space-6);
 }
-/* Where a reel stands, in values (site/reel.ts): turning it moves this one number. At rest it shows its first */
+/* Where a reel stands, in values (site/kit/reel.ts): turning it moves this one number. At rest it shows its first */
 @property --reel {
   syntax: "<number>";
   inherits: true;
@@ -1749,7 +1749,7 @@ html[data-change="theme"] #docs-crest {
     }
   }
 
-  /* The changes inside a page (site/transition.ts): each group moves with the time and the easing of the theme */
+  /* The changes inside a page (site/kit/transition.ts): each group moves with the time and the easing of the theme */
   ::view-transition-group(*) {
     animation-duration: var(--page-time);
     animation-timing-function: var(--page-ease);
