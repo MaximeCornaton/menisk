@@ -174,6 +174,26 @@ describe("a container", () => {
     expect(containers.members(stale, { pid: 1, born: "x" })).toEqual([]);
   });
 
+  // A session whose leader has ended: what is left of a job, or a stranger's once the machine has started again.
+  test("is not recognised from a row born before this boot, when only members are left", async () => {
+    const leader = Bun.spawn(["/bin/sh", "-c", "sleep 60 & echo $!; read _"], {
+      detached: true,
+      stdin: "pipe",
+      stdout: "pipe",
+    });
+    const born = system.startOf(leader.pid) ?? "";
+    const reader = leader.stdout.getReader();
+    const member = Number(new TextDecoder().decode((await reader.read()).value));
+    bystanders.push(member);
+    await leader.stdin.end();
+    await leader.exited;
+    const membersBorn = (moment: string) =>
+      containers.members({ kind: "session", id: leader.pid, born: moment }, { pid: 1, born: "x" });
+    expect(membersBorn(born)).toEqual([member]);
+    // The first microsecond of the epoch on macOS, and no boot id of Linux.
+    expect(membersBorn("1")).toEqual([]);
+  });
+
   test("tells its status once its guard reports it, and says nothing for a guard killed alone", async () => {
     const done = await run("exit 7");
     expect((await done.exited)?.status).toBe(7);
@@ -352,6 +372,7 @@ describe("a container whose processes cannot be listed", () => {
         },
         startOf: system.startOf,
         memoryOf: system.memoryOf,
+        ofThisBoot: () => true,
         placeOf: (pid) =>
           pid === leader ? { session: leader, group: leader, parent: 1 } : undefined,
       },

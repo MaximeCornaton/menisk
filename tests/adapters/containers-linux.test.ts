@@ -75,6 +75,19 @@ describe("the members of a session", () => {
     process(51, 50, 50);
     expect(members()).toEqual([51]);
   });
+
+  test("are none when the leader started before the machine did: that session is gone", () => {
+    process(51, 50, 50);
+    expect(members({ ...LEADER, born: "earlier:100" })).toEqual([]);
+  });
+
+  // A container that restarts keeps the boot id of its host, and its pids start again.
+  test("are none when the leader started before the first process: the container restarted", () => {
+    process(1, 1, 1, 900_000);
+    process(51, 50, 50, 900_100);
+    expect(members()).toEqual([]);
+    expect(members({ ...LEADER, born: "boot:900000" })).toEqual([51]);
+  });
 });
 
 describe("the members that left their session", () => {

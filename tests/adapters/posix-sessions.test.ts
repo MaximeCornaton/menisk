@@ -22,6 +22,7 @@ function machine() {
     pids: () => [...table.keys()],
     startOf: (pid) => table.get(pid)?.start,
     placeOf: (pid) => table.get(pid)?.place,
+    ofThisBoot: (born) => born.startsWith("b:"),
   };
   const put = (pid: number, session: number, group: number, parent: number, ticks: number) =>
     table.set(pid, { place: { session, group, parent }, start: `b:${ticks}` });
@@ -180,6 +181,17 @@ describe("what a job held, from one look to the next", () => {
     expect(groups()).toEqual([10, 11]);
     put(11, 10, 12, 10, 110);
     expect(groups()).toEqual([10, 12]);
+  });
+});
+
+describe("a container of another boot of the machine", () => {
+  const BEFORE_THE_REBOOT: Container = { ...LEADER, born: "a:100" };
+
+  test("holds nothing: the number of its session is a stranger's now", () => {
+    const { reads, put } = machine();
+    put(11, 10, 10, 1, 110);
+    expect(insideOf(reads, BEFORE_THE_REBOOT)).toEqual([]);
+    expect(insideOf(reads, LEADER)).toEqual([{ pid: 11, group: 10 }]);
   });
 });
 

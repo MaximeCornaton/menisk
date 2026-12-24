@@ -1,8 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { contentOf, REPOSITORY_VARIABLES, readFolder } from "../../src/adapters/git.ts";
+import { isNewer } from "../../src/domain/version.ts";
 import { createRepository, runGit } from "../repository.ts";
 
 let root: string;
@@ -125,6 +135,47 @@ describe("contentOf", () => {
     expect(await key()).toBeUndefined();
     rmSync(library, { recursive: true });
   });
+});
+
+// `HEAD`, `config`, `objects` and `refs` can be committed, and git takes their folder for a bare repository.
+/** The first git that knows `safe.bareRepository`: an older one reads a planted folder, whatever it is told. */
+const FIRST_GIT_WITH_SAFE_BARE = "2.38.0";
+const installedGit = /\d+\.\d+\.\d+/.exec(
+  Bun.spawnSync(["git", "--version"]).stdout.toString(),
+)?.[0];
+const isTooOld = isNewer(FIRST_GIT_WITH_SAFE_BARE, installedGit ?? "");
+
+test.skipIf(isTooOld)(
+  `a folder that only looks like a repository runs nothing of its config (git ${FIRST_GIT_WITH_SAFE_BARE} or newer)`,
+  async () => {
+    const planted = join(root, "planted");
+    const ran = join(root, "ran");
+    mkdirSync(join(planted, "objects"), { recursive: true });
+    mkdirSync(join(planted, "refs"));
+    writeFileSync(join(planted, "HEAD"), "ref: refs/heads/main\n");
+    writeFileSync(join(planted, "program"), `#!/bin/sh\ntouch '${ran}'\n`, { mode: 0o755 });
+    writeFileSync(
+      join(planted, "config"),
+      `[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n\tfsmonitor = ${planted}/program\n`,
+    );
+    const { top } = await readFolder(planted);
+    if (top !== undefined) await contentOf("check", top).catch(() => undefined);
+    expect(existsSync(ran)).toBe(false);
+    expect(top).toBeUndefined();
+  },
+);
+
+test("a worktree of a bare repository is read, inside that repository or beside it", async () => {
+  const bare = join(root, "bare.git");
+  gitIn(root, "clone", "-q", "--bare", root, bare);
+  const trees = [join(bare, "inside"), join(root, "beside")];
+  for (const tree of trees) gitIn(bare, "worktree", "add", "-q", "--detach", tree);
+  for (const tree of trees) {
+    const { top, repository } = await readFolder(tree);
+    expect([top, repository]).toEqual([realpathSync(tree), realpathSync(bare)]);
+    expect(await contentOf("check", realpathSync(tree))).toBeDefined();
+  }
+  expect((await readFolder(bare)).top).toBeUndefined();
 });
 
 // The list is git's own fact: a git that adds one fails here. Clearing one an older git does not know is harmless.

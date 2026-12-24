@@ -2,6 +2,12 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- A `~/.menisk` made by hand is now closed to other users by the first command that writes there: they could read the command lines and the session titles it holds. A link is left as you set it.
+- Menisk no longer stops processes that are not its own after the machine or its container restarted, when a session number of a job from before had been given again.
+- With git 2.38 or newer, a `cached` check run in a folder that only looks like a bare git repository no longer runs the programs that folder's `config` names.
+
 ## v0.10.0
 
 When the queue cannot be used, commands run one at a time instead of all at once. A stop holds what it stops until it has really ended, and one that is cut short is finished by the next command. Many commands that wait no longer hold back those that end.
