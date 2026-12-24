@@ -77,7 +77,7 @@ export function parseStall(text: string): Stall | undefined {
 /**
  * Warning when a tenth of the time some task waits for memory: below, it is the noise of ordinary
  * reclaim. Critical when a tenth of the time every task waits at once: the machine thrashes. The
- * average over 10 seconds moves within the 2 seconds a waiting job asks again.
+ * average over 10 seconds moves within the pause of a waiting job, `POLL` at most.
  */
 export function pressureOfStall({ some, full }: Stall): Pressure {
   if (full >= 10) return "critical";

@@ -5,8 +5,15 @@ import { MINUTE } from "./units.ts";
 export const JOB_VARIABLE = "MENISK_JOB";
 /** The variable that names, to whatever a job starts, the `menisk run` it runs under: it lives as long as the job. */
 export const RUN_VARIABLE = "MENISK_RUN";
-/** Milliseconds between two asks of a job that waits. */
+/** Milliseconds between two asks of a job that waits, at most. */
 export const POLL = 2000;
+/** Milliseconds a queued job pauses for each place up to its own, so that the head of a lane asks soonest. */
+export const POLL_PER_PLACE = 250;
+
+/** The pause of a job before it asks again: by its place in its lane where it is queued, `POLL` where it is not. */
+export function pauseBeforeAsk(place?: number): number {
+  return place === undefined ? POLL : Math.min(POLL_PER_PLACE * place, POLL);
+}
 
 /** A small job needs so little memory that it may start beside a large one. */
 export const LANES = ["small", "large"] as const;

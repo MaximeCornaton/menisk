@@ -1,10 +1,22 @@
 import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, uptime } from "node:os";
 import { join } from "node:path";
 import { system } from "../../src/adapters/system.ts";
+import { MICROSECONDS_PER_SECOND, SECOND } from "../../src/domain/units.ts";
 
 // The real system, asked of processes this test owns.
+/** `uptime` is told in whole seconds, and both are read a moment apart. */
+const BOOT_TOLERANCE_SECONDS = 5;
+
+test.skipIf(process.platform !== "darwin")("the boot of macOS is its uptime ago", async () => {
+  const { bootTime } = await import("../../src/adapters/macos/sysctl.ts");
+  const bootSeconds = Number(bootTime()) / Number(MICROSECONDS_PER_SECOND);
+  expect(Math.abs(Date.now() / SECOND - uptime() - bootSeconds)).toBeLessThan(
+    BOOT_TOLERANCE_SECONDS,
+  );
+});
+
 test("the folder of this process is its real path", () => {
   expect(system.cwdOf(process.pid)).toBe(realpathSync(process.cwd()));
 });

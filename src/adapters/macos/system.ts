@@ -7,10 +7,12 @@ import { holdAwake, startHolder } from "./holder.ts";
 import { allPids, folderOf, footprintOf, parentOf, pathOf, startOf } from "./libproc.ts";
 import { placeBeside } from "./place-beside.ts";
 import { placeOf } from "./session.ts";
-import { PRESSURE_LEVEL, sysctlNumber } from "./sysctl.ts";
+import { bootTime, PRESSURE_LEVEL, sysctlNumber } from "./sysctl.ts";
 
 const pids = () => Array.from(allPids());
 const born = (pid: number) => startOf(pid)?.toString();
+/** A text that is no start of macOS is of no boot of it. */
+const ofThisBoot = (start: string) => Number(start) >= Number(bootTime());
 
 const ram = () => totalmem() / BYTES_PER_GB;
 
@@ -22,7 +24,13 @@ export const macos: System = {
   cwdOf: folderOf,
   memoryOf: footprintOf,
   keepAwake: (pid) => startHolder(...holdAwake(pid)),
-  containers: posixContainers({ pids, startOf: born, memoryOf: footprintOf, placeOf }),
+  containers: posixContainers({
+    pids,
+    startOf: born,
+    memoryOf: footprintOf,
+    placeOf,
+    ofThisBoot,
+  }),
   placeBeside,
   hardware() {
     const cores = sysctlNumber("hw.physicalcpu");

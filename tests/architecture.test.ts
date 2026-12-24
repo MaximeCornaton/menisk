@@ -317,7 +317,11 @@ describe("architecture", () => {
   test("the wait between two asks has one home", () => {
     const naming = (pattern: RegExp) =>
       files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
-    expect(naming(/\bwithin\(POLL\b/)).toEqual(["app/next-poll.ts"]);
+    // Nobody else times a pause by `POLL`, or by the rule of the place.
+    expect(naming(/\b(?:POLL|pauseBeforeAsk)\b/).sort()).toEqual([
+      "app/next-poll.ts",
+      "domain/queue.ts",
+    ]);
     expect(naming(/\bstopped\.then\(/).sort()).toEqual(["app/next-poll.ts", "app/supervise.ts"]);
   });
 

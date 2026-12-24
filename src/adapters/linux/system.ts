@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { startedAt } from "../../domain/processes.ts";
 import type { System } from "../../domain/system.ts";
 import { BYTES_PER_GB } from "../../domain/units.ts";
 import { isFileSystemError } from "../file-system-error.ts";
@@ -30,6 +31,8 @@ const CPUS = "/sys/devices/system/cpu";
 const NO_LIMIT = Number.POSITIVE_INFINITY;
 /** The codes of a file of /proc whose process has ended. */
 const ENDED: readonly string[] = ["ENOENT", "ESRCH"];
+/** The first process of the machine, or of the container. */
+const FIRST_PID = 1;
 
 /** Linux as seen from `root`: the real one is "", a test makes its own. */
 export function linuxAt(root: string, user: number | undefined = process.getuid?.()): System {
@@ -101,6 +104,14 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     // The ticks count from the boot: the same pid and ticks after a reboot is another process.
     return stat && `${bootId()}:${stat.start}`;
   };
+  /**
+   * A container that restarts keeps the boot id of its host and starts its pids again: nothing of this boot is older
+   * than the first process. Where that one is hidden (`hidepid`), the boot id alone tells.
+   */
+  const ofThisBoot = (born: string) => {
+    const first = Number(alive(FIRST_PID)?.start ?? 0);
+    return born.startsWith(`${bootId()}:`) && Number(startedAt(born)) >= first;
+  };
   const memoryOf = (pid: number) => {
     const rollup = parseRollup(read(`/proc/${pid}/smaps_rollup`) ?? "");
     // Not readable (another user, an old kernel, a sandbox): the resident size and the swap, which
@@ -142,7 +153,7 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     pids,
     parentOf: (pid) => alive(pid)?.parent,
     startOf,
-    containers: posixContainers({ pids, startOf, memoryOf, placeOf }),
+    containers: posixContainers({ pids, startOf, memoryOf, placeOf, ofThisBoot }),
     placeBeside,
     pathOf(pid) {
       try {

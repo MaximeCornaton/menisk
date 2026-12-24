@@ -4,14 +4,18 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
+- A command that is first to seventh in its lane asks for its turn sooner (250 ms times its place, instead of 2 seconds), so a place that is freed is taken a little sooner. The gain is small.
 - On Linux, a process whose memory cannot be read is no longer counted 0: `menisk status` shows no figure for its job, and a measure that was missed is not taken for one.
 - `menisk status` in a pipe cuts a command wider than 200 cells in its middle, where it printed it whole; `status --json` still gives it whole.
 - `menisk status --live` no longer reads the whole history at each refresh to list what each session ran lately: it reads the rows of the last hour only.
 - When the hook refuses a shell call, it now says that nothing of the call ran: an agent no longer counts on the files that the lighter commands of the same line were to create.
+- A `~/.menisk` made by hand is now closed to other users by the first command that writes there: they could read the command lines and the session titles it holds. A link is left as you set it.
+- Menisk no longer stops processes that are not its own after the machine or its container restarted, when a session number of a job from before had been given again.
+- With git 2.38 or newer, a `cached` check run in a folder that only looks like a bare git repository no longer runs the programs that folder's `config` names.
 
 ## v0.10.0
 
-When the queue cannot be used, commands run one at a time instead of all at once. A stop holds what it stops until it has really ended, and one that is cut short is finished by the next command. Many waiting commands write to the queue five times less, and a place that is freed is taken sooner.
+When the queue cannot be used, commands run one at a time instead of all at once. A stop holds what it stops until it has really ended, and one that is cut short is finished by the next command. Many commands that wait no longer hold back those that end.
 
 - When the queue, its folder or its key cannot be used, commands now run one at a time beside it, on macOS and Linux, where they used to start all at once. Killing the `menisk run` of one of them ends its command, as for any job. The limits on workers and the memory watch apply to it too. `docs/usage.md` says what this does not hold.
 - A stop keeps hold of the processes it found until they end, so a browser or a worker started in a session of its own stays counted. One whose parent had already ended when the stop looked is still not found.
@@ -21,7 +25,7 @@ When the queue cannot be used, commands run one at a time instead of all at once
 - A check asked while the run of the same one is being stopped, or has died or ended leaving a process behind, runs on its own instead of waiting for a result that will not come.
 - A command left behind at a terminal is now asked to stop by one `menisk status` or `menisk run`, and forced by a later one, at least 10 seconds on. In 0.9.0 one `menisk status` did both and waited in between.
 - A command run by `menisk run` now has `MENISK_RUN` in its environment, which names that `menisk run`, so that a job started inside it starts at once even when the queue cannot be read. Leave it as it is.
-- A command that waits writes to the queue almost only when something changes, so many waiting commands no longer keep it busy when nothing moves. With 80 waiting, they took its lock alone 100 to 138 times a second, and now 19 to 23, on the four systems it was measured on.
+- A command that waits writes to the queue almost only when something changes, so many waiting commands no longer keep it busy when nothing moves. Measured with 80 waiting on four systems: they take its lock alone about 3 to 5 times less often, and on a Mac with Apple silicon the slowest one in a hundred of the places given back took 25 seconds, and now takes about one.
 - When the first act of a command on a new queue failed, its next one ended with `no such table: job`: the queue is now made by the next act.
 - The line of a lane in `menisk status` now says what its running jobs have reserved, out of its limit, then what they use, and how many run out of how many may: a job that waits for memory no longer stands under a line that shows almost none used.
 - The README and the site show the current version: `bun run release <version>` writes it in every file that shows it, and a test fails when another page holds one.

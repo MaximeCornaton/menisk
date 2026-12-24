@@ -1,3 +1,4 @@
+import { SECOND } from "../../src/domain/units.ts";
 import { kept } from "../kept.ts";
 import { FOLDERS, pageOf } from "../pages.ts";
 import { en } from "./en.ts";
@@ -17,6 +18,8 @@ export interface Words extends Text {
   /** One decimal, unless the amount needs two to say something. */
   gigabytes: (amount: number, decimals?: number) => string;
   percent: (part: number) => string;
+  /** A time given in milliseconds, said in seconds from one second on. */
+  duration: (milliseconds: number) => string;
   /** A count in a sentence: in words while it is small, else in figures (numbers.ts). */
   count: (amount: number) => string;
   /** A number in figures, its thousands kept together on one line. */
@@ -52,14 +55,20 @@ export function wordsIn(language: Language): Words {
   const text = TEXTS[language];
   const percent = new Intl.NumberFormat(language, { style: "percent" });
   const distance = (part: number) => (one: { part: number }) => Math.abs(one.part - part);
+  /** An amount with its unit, kept together on one line. */
+  const inUnit = (amount: number, unit: Intl.NumberFormatOptions) =>
+    amount.toLocaleString(language, { style: "unit", ...unit }).replace(/\s/, "\u00a0");
   return {
     ...text,
     language,
     gigabytes: (amount, maximumFractionDigits = 1) =>
-      amount
-        .toLocaleString(language, { style: "unit", unit: "gigabyte", maximumFractionDigits })
-        .replace(/\s/, "\u00a0"),
+      inUnit(amount, { unit: "gigabyte", maximumFractionDigits }),
     percent: (part) => percent.format(part),
+    duration: (milliseconds) => {
+      const [amount, unit] =
+        milliseconds < SECOND ? [milliseconds, "millisecond"] : [milliseconds / SECOND, "second"];
+      return inUnit(amount, { unit, unitDisplay: "long" });
+    },
     count: countIn(language),
     figure: figureIn(language),
     fraction: (part) => {

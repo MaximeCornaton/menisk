@@ -1,8 +1,9 @@
 import { LIGHT, SMALL_AT_MOST } from "../../../src/domain/machine.ts";
+import { POLL, POLL_PER_PLACE } from "../../../src/domain/queue.ts";
 import { wordsIn } from "../words.ts";
 import type { Doc } from "./types.ts";
 
-const { gigabytes } = wordsIn("fr");
+const { duration, gigabytes } = wordsIn("fr");
 
 export const architecture: Doc = {
   title: "Architecture",
@@ -95,7 +96,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Pas de démon",
-              text: "Chaque `menisk run` décide seul sur `~/.menisk/queue.db`, avec une seule fonction pure : `decide` dans `src/domain/decide.ts`, qui appelle `serve(waiting, running, machine).starting` de `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes : il regarde sous un verrou partagé et ne prend le verrou exclusif que s’il a quelque chose à changer, ou s’il vient d’arrêter une commande. Un fichier de file a une seule connexion par processus (`Connections`, une deuxième est `AlreadyOpen`), parce qu’une deuxième connexion qui rencontre un verrou occupé casse la première sur le SQLite système de macOS, et toute attente de la file est un acte d’une seule table, `ACT_WAITS`, avec son propre budget compté dans le temps passé à prendre les verrous. Le temps que chaque acte met à verrouiller le fichier de la file, ou son abandon, est compté dans `~/.menisk/waits-1/`, des nombres seulement, sur les 7 derniers jours où quelque chose a été compté ; le crochet et `menisk explain` n’en gardent rien.",
+              text: `Chaque \`menisk run\` décide seul sur \`~/.menisk/queue.db\`, avec une seule fonction pure : \`decide\` dans \`src/domain/decide.ts\`, qui appelle \`serve(waiting, running, machine).starting\` de \`src/domain/queue.ts\`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande : dans la file, après ${duration(POLL_PER_PLACE)} fois sa place dans sa voie et ${duration(POLL)} au plus ; sans place, après ${duration(POLL)}. Chaque fois, il regarde sous un verrou partagé et ne prend le verrou exclusif que s’il a quelque chose à changer, ou s’il vient d’arrêter une commande. Un fichier de file a une seule connexion par processus (\`Connections\`, une deuxième est \`AlreadyOpen\`), parce qu’une deuxième connexion qui rencontre un verrou occupé casse la première sur le SQLite système de macOS, et toute attente de la file est un acte d’une seule table, \`ACT_WAITS\`, avec son propre budget compté dans le temps passé à prendre les verrous. Le temps que chaque acte met à verrouiller le fichier de la file, ou son abandon, est compté dans \`~/.menisk/waits-1/\`, des nombres seulement, sur les 7 derniers jours où quelque chose a été compté ; le crochet et \`menisk explain\` n’en gardent rien.`,
             },
             {
               hue: "orange",

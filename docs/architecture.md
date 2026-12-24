@@ -31,7 +31,11 @@ A command goes through six steps. The rest of this section is the detail of each
 
 - No daemon. Each `menisk run` decides for itself on `~/.menisk/queue.db`, with one pure function:
   `decide(snapshot, machine, now)` in `src/domain/decide.ts`, which calls `serve(waiting, running, machine).starting`
-  in `src/domain/queue.ts`. Nothing else starts a job. A process asks again every 2 seconds.
+  in `src/domain/queue.ts`. Nothing else starts a job. A queued process asks again after 250 milliseconds times its
+  place in its lane, 2 seconds at most (`pauseBeforeAsk`); one that has no place (the queue did not answer, it waits
+  for the result of the same check, the files changed, it waits beside the queue) asks again after 2 seconds. So a
+  place that is given back is taken sooner, from place 8 on nothing is gained, and the two lanes together look at most
+  824 times a minute more, about 0.06 core. It is a small gain.
   A poll (`src/app/poll.ts`) and the `status` that answers once (`src/app/queue-status.ts`) go through one function,
   `lookThenAct` (`src/app/look-then-act.ts`). It first looks under the shared lock (it reads the queue in one
   transaction and lets it go), takes each job that nobody watches one step further in its stop (`sweep`), then reads
@@ -233,7 +237,9 @@ A command goes through six steps. The rest of this section is the detail of each
     `ANNEX_TABLES` of `src/adapters/queue-schema.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows older than the oldest row of `history`.
 - Processes, memory and pressure are read from the system itself, never by starting `ps` or `sysctl`: a poll
   costs a few ms on a full machine, and a synchronous subprocess sometimes loses its output. Git is the only
-  subprocess, asynchronous and outside of any transaction. An answer that is missing is an error
+  subprocess, asynchronous and outside of any transaction. It is asked with `safe.bareRepository=explicit`: a folder
+  that holds `HEAD`, `config`, `objects` and `refs` can be committed, git would take it for a repository, and `status`
+  would run the programs its `config` names (a git older than 2.38 does not know the setting). An answer that is missing is an error
   (`NoAnswer`), never "nothing runs" or "nothing changed".
 - A job that waits is not lost for one missing answer or a busy database: it asks again at the next turn.
   When its row is gone, alone or with the whole `queue.db`, it arrives again. Ids start at the time the
@@ -350,7 +356,7 @@ keep the machine awake (`keepAwake`) and the
     the memory is full, and with no swap the kernel often kills before anything waited. So: the PSI of the
     machine and of the cgroup of the process (warning from 10% of the last 10 seconds in which some task
     waited, critical from 10% in which every task waited at once; the average over 10 seconds moves within
-    the 2 seconds a waiting job asks again); and what is left, of the machine (`MemAvailable`) and of every
+    the pause of a waiting job, 2 seconds at most); and what is left, of the machine (`MemAvailable`) and of every
     cgroup with a limit (limit - `memory.current` + `inactive_file`, which the kernel drops first): warning under
     a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
   - `nice -n 10`, found in the path (without one, the command runs at its own priority), and the signals
@@ -575,6 +581,13 @@ of `System`).
   number and its start, stored as `kind` and `value` (`id:born`) in `job_container`, a table of its own that
   older versions do not know (rows added with the job, deleted with it; a row of a job that an older version
   freed is forgotten by the next act that changes something, which is harmless: it holds no place). A system that cannot tell throws `NoAnswer`, never "none".
+  When no process has the leader's number, the start says whether the session can still be there: a row of another
+  boot of the machine holds nothing (`ofThisBoot`, one in each system's adapter: on Linux the boot id and, since a
+  container that restarts keeps that of its host, a start not before that of pid 1; on macOS the boot time). Where
+  `hidepid` hides pid 1, the boot id alone tells. macOS moves its boot time with the clock: set forward, it can make
+  a job whose leader has ended hold nothing, which is then left alone; set back, it can make a row of an earlier boot
+  read as of this one. Within one boot, a number given again to a session whose own leader has ended
+  too needs a whole turn of the pids between two looks, and is not told apart.
 - The guard has no access to the queue. It reads one socket (its fd 3, a socket pair made by `Bun.spawn`): the
   wrapper says `go` once the job is recorded, the guard says `ready` first and `status <n>` at the end, then
   exits with the same status: it never gives itself a signal, so what the caller sees of a command is what it
@@ -647,8 +660,10 @@ of `System`).
 - The place of such a job is given back when a sweep finds nothing, or 30 seconds after its KILL step was due
   (`isEnding`, `isFree`), whatever could be read since and whatever is left of the time limit. The step is written
   when it is due, a look that could list nothing included, so a job whose processes cannot be read ends by the same
-  rule. Until then every sweep that finds something left gives it KILL again, under the write lock: a waiting
-  `menisk run` sweeps every 2 seconds, so a process that no KILL ends costs that lock for 30 seconds at most.
+  rule. Until then every sweep that finds something left gives it KILL again, under the write lock: a waiting `menisk
+  run` sweeps at each ask. So a process that no KILL ends costs that lock for 30 seconds at most. Measured with 10
+  waiters: one TERM as before and the 10 seconds of grace never shortened, but KILL sent about 350 times in those 30
+  seconds instead of 150 when every waiter asked after 2 seconds, and the lock held 1.9% of the time instead of 0.7%.
 - The guard forces its own group at a look with nothing outside it, and once its stop is over: the command shares
   that group, and the group ends the guard, which has to see the rest gone first.
 - One start sequence, with no branch on the system: the guard is ready; the job is recorded (`hold`: the

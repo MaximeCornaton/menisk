@@ -44,6 +44,8 @@ import { writtenLines } from "../written.ts";
 import { CLOCK_RUNS_ONCE } from "./held-clock-mark.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
+/** The end of a command that stays until its test says, by `TestMachine.endJob`. */
+export const UNTIL_ENDED = `until [ -e "$LOG.end" ]; do sleep 0.05; done`;
 /** Milliseconds after a job is ready for its memory to have been looked at several times. */
 export const MEASURED = 4 * SAMPLE;
 const HELD_CLOCK = join(import.meta.dir, "held-clock.ts");
@@ -307,6 +309,11 @@ export class TestMachine {
       { env: { [CLOCK_RUNS_ONCE]: file } },
     );
     return { wrapper, endLimit: () => writeFileSync(file, "") };
+  }
+
+  /** Ends what runs `UNTIL_ENDED`. */
+  endJob(): void {
+    writeFileSync(`${this.log}.end`, "");
   }
 
   /** As `menisk`, run from another folder. */

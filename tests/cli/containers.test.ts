@@ -5,9 +5,10 @@ import { basename, join } from "node:path";
 import { namedProcesses } from "../../src/adapters/processes.ts";
 import { present } from "../../src/domain/present.ts";
 import { lateStarter } from "../late-starter.ts";
+import { readyScript } from "../ready-script.ts";
 import { alive } from "../support.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, MEASURED, sh, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, MEASURED, sh, TestMachine, UNTIL_ENDED } from "./machine.ts";
 
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
 
@@ -35,6 +36,8 @@ async function runsWithoutContainer(): Promise<void> {
   expect(await running()).toHaveLength(1);
   expect(containers()).toEqual([]);
 }
+/** The rows of the queue: an id names one job for ever. */
+const places = () => machine.rows<{ id: number }>("select id from job");
 const guardOf = () => Number(containers()[0]?.value.split(":")[0]);
 const logged = () => machine.logged().map(Number);
 const queue = () => new Database(join(machine.home, ".menisk", "queue.db"));
@@ -49,9 +52,6 @@ async function measured(lines: number): Promise<number[]> {
   await Bun.sleep(MEASURED);
   return pids;
 }
-/** The end of a command that stays until the test says, by `endJob`. */
-const UNTIL_ENDED = `until [ -e "$LOG.end" ]; do sleep 0.05; done`;
-const endJob = () => writeFileSync(`${machine.log}.end`, "");
 /** The one of these pids that lives and runs `perl`: a pid logged by a shell that has ended may be a stranger's by now. */
 const livePerl = (pids: number[]) =>
   namedProcesses().find(({ pid, path }) => pids.includes(pid) && basename(path) === "perl")?.pid;
@@ -249,7 +249,7 @@ describe("a command in a container", () => {
   test("lets a daemon that left by a double fork go, and does not count it", async () => {
     const holder = run("--cost", "1", ...sh(`${LEAVES}; ${UNTIL_ENDED}`));
     const [daemon = 0] = await measured(1);
-    endJob();
+    machine.endJob();
     expect((await machine.result(holder)).code).toBe(0);
     expect(alive([daemon])).toEqual([daemon]);
     process.kill(daemon, "SIGKILL");
@@ -260,11 +260,16 @@ describe("a command in a container", () => {
   test("a job started inside it, when its run, its guard and its command are all killed, is still inside its place", async () => {
     // What is left of the job ignores its end, then starts a job of its own when told.
     const nested = `"$1" run -- /bin/sh -c "echo nested >> $LOG" >/dev/null 2>&1`;
-    const left = `(trap "" TERM HUP INT; while [ ! -e $LOG.go ]; do sleep 0.05; done; ${nested}) & wait`;
-    const script = `echo $$ >> $LOG; echo $PPID >> $LOG; ${left}`;
+    const left = readyScript({
+      setUp: `trap "" TERM HUP INT`,
+      say: "echo left >> $LOG",
+      goesOn: `while [ ! -e $LOG.go ]; do sleep 0.05; done; ${nested}`,
+    });
+    const script = `echo $$ >> $LOG; (${left}) & wait`;
     const holder = run("--cost", "1000", ...sh(script, MAIN));
     await ready(2);
     await until(() => containers().length === 1);
+    const held = places();
     const [command] = logged();
     const guard = guardOf();
     // Stopped first, so that it does not stop the job when its run is gone.
@@ -276,6 +281,9 @@ describe("a command in a container", () => {
     writeFileSync(`${machine.log}.go`, "");
     // Its row holds the whole lane: a job that took it for another's would wait behind it.
     await until(() => machine.logged().includes("nested"));
+    // And it ran inside that place, which is still the only one.
+    expect(places()).toEqual(held);
+    expect(containers()).toHaveLength(1);
   });
 
   test("a job inside it does not make a container of its own", async () => {
@@ -318,7 +326,7 @@ describe("a command in a container", () => {
     try {
       // Held as a writer of the product holds it: exclusive from the start, so the commit never waits for a reader.
       db.run("begin exclusive");
-      endJob();
+      machine.endJob();
       await until(() => alive([command]).length === 0);
       await Bun.sleep(PAST_ONE_ATTEMPT);
       db.run("commit");
@@ -382,7 +390,7 @@ describe("the signals a command is given", () => {
       const holder = machine.inTerminalRunning(["/bin/sh", "-c", line]);
       await ready(1);
       await runsWithoutContainer();
-      endJob();
+      machine.endJob();
       await machine.result(holder);
     },
   );
