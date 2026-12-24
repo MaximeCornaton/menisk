@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, membersOf, startTimes } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
@@ -30,6 +31,13 @@ beforeEach(() => {
 afterEach(() => machine.stop());
 
 describe("the test machine", () => {
+  test("a queue whose file is not there, or lies before its schema, has no row", () => {
+    const rows = () => machine.rows("select id from job");
+    expect(rows()).toEqual([]);
+    writeFileSync(join(machine.home, ".menisk", "queue.db"), "");
+    expect(rows()).toEqual([]);
+  });
+
   test.skipIf(!HAS_TERMINAL_TOOL)(
     "a program at a terminal that ignores TERM and HUP is killed by stop, which says so",
     async () => {
