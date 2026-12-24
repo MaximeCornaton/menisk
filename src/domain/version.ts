@@ -5,8 +5,14 @@ export interface Version {
   pre: string[];
 }
 
-const SEMVER =
-  /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?$/;
+/** A number of a version has no leading zero; what comes before a release has numbers and words, dots between. */
+const COUNT = "0|[1-9]\\d*";
+/** A part of what tells a build. */
+const WORD = "[0-9A-Za-z-]+";
+const PRE = `(?:${COUNT}|\\d*[A-Za-z-][0-9A-Za-z-]*)`;
+const SEMVER = new RegExp(
+  `^v?(${COUNT})\\.(${COUNT})\\.(${COUNT})(?:-(${PRE}(?:\\.${PRE})*))?(?:\\+${WORD}(?:\\.${WORD})*)?$`,
+);
 
 /** A tag ("v0.3.0") or a version ("0.3.0"); undefined for anything else. */
 export function parseVersion(text: string): Version | undefined {

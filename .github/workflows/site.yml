@@ -4,7 +4,8 @@ name: site
 on:
   push:
     branches: [main]
-    paths: ["site/**", "docs/**", "src/domain/**", ".github/workflows/site.yml"]
+    # package.json: the site shows its version.
+    paths: ["site/**", "docs/**", "src/domain/**", "package.json", ".github/workflows/site.yml"]
   workflow_dispatch:
 
 permissions:
