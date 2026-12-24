@@ -419,9 +419,15 @@ put right takes its jobs back. A bare `Unsupported` is a machine that can never 
 - `src/adapters/posix/place-beside.ts` owns the descriptor and the reading of the answer: `held` is `EWOULDBLOCK`,
   read right after the call, and anything else is `impossible`, which starts the command. `macos/` and `linux/` only
   bind `flock` and the address of `errno`.
-- A command beside the queue has `BESIDE_JOB`, the id of no row, as its `MENISK_JOB`. A job inside it starts at once
-  and asks neither the queue nor the place, which its parent holds. A job inside a job of the queue does not ask for
-  the place either: it is in the room of its parent.
+- `MENISK_JOB` names the job a command runs in (`src/domain/job-mark.ts`), and `runsInside`
+  (`src/app/job-mark.ts`) alone says whether that job runs: a job of the queue by its id, among the running ones, a
+  job beside it by the pid and start of its `menisk run`, alive now. A mark of a job that is gone is no mark, so what
+  a command left behind arrives as any job. On a lost queue only the second kind can be told.
+- The process beside the queue owns the fact that its command runs, so it writes it (`src/app/take-in.ts`): at each
+  poll it asks the queue, waiting for nothing, and the first time the queue answers it is taken in as running (the row
+  it waited with, or a new one) with its true start, whatever the room says, since its memory is used. It ends through
+  `endRun` as every run does. So the room, `status`, the follower of the same check and the limit need no rule of
+  their own in `serve`.
 
 ### What runs beside the queue
 

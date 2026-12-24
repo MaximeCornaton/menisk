@@ -6,7 +6,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 A queue that is lost no longer lets every waiting command start at once.
 
-- A queue, a folder or a key that cannot be used no longer starts every waiting job at once: one command at a time runs beside the queue, the others wait and go back into it once it is put right. A job inside another job still starts at once, and so does one on a system that cannot be read. `docs/usage.md` says what this does not hold.
+- A queue, a folder or a key that cannot be used no longer starts every waiting job at once: one command at a time runs beside the queue, the others wait and go back into it once it is put right. A command still running beside it is then counted as running. A job inside a command that runs beside the queue starts at once, and so does one on a system that cannot be read. `MENISK_JOB` now counts only while the job it names runs, so what a command left behind takes its turn like any job. `docs/usage.md` says what this does not hold.
 
 ## v0.9.0
 

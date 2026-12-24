@@ -387,15 +387,20 @@ holds, and forces what is left after 10 seconds: a process that cannot be signal
 
 ## When the queue cannot be used
 
-When the queue, its folder or the key cannot be used (a folder that cannot be written, as in the sandbox of an agent, or a damaged database), `menisk run` runs one command at a time beside the queue, on macOS and on Linux. The others wait, say so once, and keep asking the queue, so they go back into it once it is put right. A job started inside another job starts at once.
+When the queue, its folder or the key cannot be used (a folder that cannot be written, as in the sandbox of an agent, or a damaged database), `menisk run` runs one command at a time beside the queue, on macOS and on Linux. The others wait, say so once, and keep asking the queue, so they go back into it once it is put right. A job started inside a job that runs beside the queue starts at once.
+
+Once the queue is put right, a command still running beside it is written there as running, at its next ask, a few seconds at most: from then on `status`, the room, the same check and the time limit count it.
 
 What this does not do:
 
 - Jobs that already run when the queue is lost keep running, so at most they and one more run together.
-- Beside the queue there is no order, no priority and no small lane.
+- A job inside a job of the queue cannot be told while the queue cannot be read: it takes its turn like any other.
+- Beside the queue there is no order, no priority and no small lane, so a wait has no bound but the time limits of the commands before it.
+- A command that hides its variables (`env -i`, `env -u`, `sudo`) from a `menisk run` inside it waits, on a lost queue, for its own parent, until the limit of that parent.
 - A command that outlives its killed `menisk run` no longer holds the place, so the next one starts.
-- Once the queue is put right, `menisk status` shows the job that still runs beside it as waiting until it ends, and the queue keeps room for it, as for a job about to start.
-- An older version of Menisk knows nothing of the place.
+- A job that arrives after the queue is put right and before the command beside it has asked does not see that command.
+- A command that ends before the queue is put right leaves nothing in it. Where the key itself could not be had at its start, its pass is not kept.
+- An older version of Menisk knows nothing of the place, and one started inside a command of this version does not see that it is inside it.
 - A folder that is missing and cannot be made (a link to a disk that is not there) gives no place: commands start at once.
 
 ## Limits

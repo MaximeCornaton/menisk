@@ -543,7 +543,7 @@ export const usage: Doc = {
             },
             {
               term: "Queue lost",
-              text: "When the queue, its folder or the key cannot be used, one command at a time runs beside it, and the others wait until it is free or the queue is put right. A job inside another starts at once. Jobs that already run keep running, and beside the queue there is no order, no priority and no small lane. A command that outlives its killed `menisk run` no longer holds the place. Once the queue is put right, `menisk status` shows the job still beside it as waiting, and the queue keeps room for it. An older version knows nothing of the place, and a folder that is missing and cannot be made gives none: commands start at once.",
+              text: "When the queue, its folder or the key cannot be used, one command at a time runs beside it, and the others wait until it is free or the queue is put right. A job inside a command that runs beside the queue starts at once. Once the queue is put right, a command still beside it is written there as running. Jobs that already run keep running, and beside the queue there is no order, no priority, no small lane and no bound on a wait but the time limits before it. A command that hides its variables (`env -i`, `env -u`, `sudo`) from a `menisk run` inside it waits for its own parent, until the limit of that parent. A command that outlives its killed `menisk run` no longer holds the place. An older version knows nothing of the place, and a folder that is missing and cannot be made gives none: commands start at once.",
             },
             {
               term: "Not signed",

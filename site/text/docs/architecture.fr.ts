@@ -449,7 +449,7 @@ export const architecture: Doc = {
             },
             {
               kind: "text",
-              text: "Une seule commande à la fois y tourne, pour qu’une file perdue par beaucoup de travaux ne les lance pas tous : elle tient un verrou sur le dossier des données, que le système reprend avec elle. Les autres attendent et redemandent la file (`orBeside` dans `src/app/beside.ts`). Un travail dans un autre démarre tout de suite, comme sur un système qu’on ne peut jamais lire.",
+              text: "Une seule commande à la fois y tourne, pour qu’une file perdue par beaucoup de travaux ne les lance pas tous : elle tient un verrou sur le dossier des données, que le système reprend avec elle. Les autres attendent et redemandent la file (`orBeside` dans `src/app/beside.ts`). Un travail dans une commande qui y tourne démarre tout de suite, comme sur un système qu’on ne peut jamais lire. Dès que la file répond, la commande encore en cours y est inscrite comme telle.",
             },
           ],
         },

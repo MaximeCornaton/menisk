@@ -446,7 +446,7 @@ export const architecture: Doc = {
             },
             {
               kind: "text",
-              text: "One command at a time runs there, so that a queue lost to many jobs does not start them all: it holds a lock on the data folder, which the system takes back with it. The others wait and ask the queue again (`orBeside` in `src/app/beside.ts`). A job inside another starts at once, and so does one on a system that can never be read.",
+              text: "One command at a time runs there, so that a queue lost to many jobs does not start them all: it holds a lock on the data folder, which the system takes back with it. The others wait and ask the queue again (`orBeside` in `src/app/beside.ts`). A job inside a command that runs there starts at once, and so does one on a system that can never be read. Once the queue answers, the command still running is written there as running.",
             },
           ],
         },
