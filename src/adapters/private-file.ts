@@ -1,16 +1,36 @@
 import { randomUUID } from "node:crypto";
-import { linkSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, lstatSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { quietly } from "../domain/quietly.ts";
 import { isFileSystemError } from "./file-system-error.ts";
 
 /** A file that only its owner reads and writes. */
 export const PRIVATE_MODE = 0o600;
 /** A folder that only its owner enters. */
 export const PRIVATE_FOLDER_MODE = 0o700;
+/** What a mode gives to the group and to the others. */
+const OTHERS_ACCESS = 0o077;
+/** The bits of a mode that say who may do what, apart from those that say what the file is. */
+const PERMISSIONS = 0o7777;
 
-/** Makes the folder that holds a private file of Menisk, and the ones above it that are missing: the person's alone. */
+/**
+ * Makes the folder that holds a private file of Menisk, and the ones above it that are missing: the person's alone.
+ * That folder is Menisk's own, so one already there is closed to others too. It is what keeps the files in it private:
+ * nobody who cannot enter it opens one, whatever the mode of the file.
+ */
 export function makePrivateFolderOf(path: string): void {
-  mkdirSync(dirname(path), { recursive: true, mode: PRIVATE_FOLDER_MODE });
+  const folder = dirname(path);
+  mkdirSync(folder, { recursive: true, mode: PRIVATE_FOLDER_MODE });
+  // Another owner, or a file system without modes: the command goes on.
+  quietly(() => closeToOthers(folder));
+}
+
+/** Takes back what others may do, and grants nothing. A link leads to a folder the person chose, left as they set it. */
+function closeToOthers(folder: string): void {
+  const stat = lstatSync(folder);
+  if (stat.isDirectory() && stat.mode & OTHERS_ACCESS) {
+    chmodSync(folder, stat.mode & PERMISSIONS & ~OTHERS_ACCESS);
+  }
 }
 
 /**
