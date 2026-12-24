@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
@@ -12,9 +12,6 @@ import { join } from "node:path";
 import { present } from "../../src/domain/present.ts";
 import { until } from "../until.ts";
 import { MAIN, TestMachine } from "./machine.ts";
-
-// These tests run real processes, on a machine that may be busy.
-setDefaultTimeout(60_000);
 
 /** Root enters every folder. */
 const IS_ROOT = process.getuid?.() === 0;
