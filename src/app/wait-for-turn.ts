@@ -103,7 +103,8 @@ export async function waitForTurn(
     if (step.outcome !== said) say(step.reason);
     said = step.outcome;
     // Its place in the queue needs no care: it leaves with this process.
-    if (await pauses.poll()) return { outcome: "stopped" };
+    const place = step.outcome === "queued" ? step.place : undefined;
+    if (await pauses.poll(place)) return { outcome: "stopped" };
   }
 
   /**

@@ -107,7 +107,7 @@ export const en = {
       ["menisk run -- …", "The agent sends the same command again, through Menisk this time."],
       [
         "how big? my turn?",
-        "Menisk looks at what this command needed the last ten times, and at who came before. It asks again every two seconds.",
+        "Menisk looks at what this command needed the last ten times, and at who came before. It asks again within two seconds, sooner when its turn is near.",
       ],
       [
         "is there room?",

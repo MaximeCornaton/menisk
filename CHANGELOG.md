@@ -4,6 +4,7 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
+- A command that is first to seventh in its lane asks for its turn sooner (250 ms times its place, instead of 2 seconds), so a place that is freed is taken a little sooner. The gain is small: the delay between two asks was 0.3% of all waiting in the real work measured.
 - `menisk status --live` no longer reads the whole history at each refresh to list what each session ran lately: it reads the rows of the last hour only.
 - When the hook refuses a shell call, it now says that nothing of the call ran: an agent no longer counts on the files that the lighter commands of the same line were to create.
 

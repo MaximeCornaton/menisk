@@ -31,7 +31,12 @@ A command goes through six steps. The rest of this section is the detail of each
 
 - No daemon. Each `menisk run` decides for itself on `~/.menisk/queue.db`, with one pure function:
   `decide(snapshot, machine, now)` in `src/domain/decide.ts`, which calls `serve(waiting, running, machine).starting`
-  in `src/domain/queue.ts`. Nothing else starts a job. A process asks again every 2 seconds.
+  in `src/domain/queue.ts`. Nothing else starts a job. A queued process asks again after 250 ms times its place in its lane, 2 seconds at most
+  (`pauseBeforeAsk`); one that has no place (the queue did not answer, it waits for the result of the same check, the
+  files changed, it waits beside the queue) asks every 2 seconds. So a place that is given back is taken sooner, from
+  place 8 on nothing is gained, and the two lanes together look at most 824 times a minute more, about 0.06 core. It
+  is a small gain: in a window of 8 hours of real work the delay of the poll was 0.3% of all waiting (0.41 h), and in
+  no case does it make Menisk faster than three fixed slots.
   A poll (`src/app/poll.ts`) and the `status` that answers once (`src/app/queue-status.ts`) go through one function,
   `lookThenAct` (`src/app/look-then-act.ts`). It first looks under the shared lock (it reads the queue in one
   transaction and lets it go), takes each job that nobody watches one step further in its stop (`sweep`), then reads
@@ -349,7 +354,7 @@ keep the machine awake (`keepAwake`) and the
     the memory is full, and with no swap the kernel often kills before anything waited. So: the PSI of the
     machine and of the cgroup of the process (warning from 10% of the last 10 seconds in which some task
     waited, critical from 10% in which every task waited at once; the average over 10 seconds moves within
-    the 2 seconds a waiting job asks again); and what is left, of the machine (`MemAvailable`) and of every
+    the pause of a waiting job, 2 seconds at most); and what is left, of the machine (`MemAvailable`) and of every
     cgroup with a limit (limit - `memory.current` + `inactive_file`, which the kernel drops first): warning under
     a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
   - `nice -n 10`, found in the path (without one, the command runs at its own priority), and the signals
@@ -647,7 +652,7 @@ of `System`).
   (`isEnding`, `isFree`), whatever could be read since and whatever is left of the time limit. The step is written
   when it is due, a look that could list nothing included, so a job whose processes cannot be read ends by the same
   rule. Until then every sweep that finds something left gives it KILL again, under the write lock: a waiting
-  `menisk run` sweeps every 2 seconds, so a process that no KILL ends costs that lock for 30 seconds at most.
+  `menisk run` sweeps at each ask, so a process that no KILL ends costs that lock for 30 seconds at most.
 - The guard forces its own group at a look with nothing outside it, and once its stop is over: the command shares
   that group, and the group ends the guard, which has to see the rest gone first.
 - One start sequence, with no branch on the system: the guard is ready; the job is recorded (`hold`: the

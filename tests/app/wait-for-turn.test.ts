@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,6 +6,7 @@ import { clock } from "../../src/adapters/clock.ts";
 import type { Content } from "../../src/adapters/git.ts";
 import { NoAnswer, Unusable } from "../../src/adapters/no-answer.ts";
 import { commandIdOf, QueueStore } from "../../src/adapters/queue-store.ts";
+import * as timing from "../../src/adapters/within.ts";
 import { type Arrival, enterQueue, type Identity } from "../../src/app/arrival.ts";
 import type { ContentReader } from "../../src/app/content-reader.ts";
 import { queueState } from "../../src/app/queue-state.ts";
@@ -18,11 +19,13 @@ import type { Place } from "../../src/domain/decide.ts";
 import { markOf } from "../../src/domain/job-mark.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
+import type { PlaceBeside } from "../../src/domain/place-beside.ts";
 import {
   HEAD_PATIENCE,
   JOB_VARIABLE,
   type Machine,
   POLL,
+  POLL_PER_PLACE,
   type Pressure,
 } from "../../src/domain/queue.ts";
 import {
@@ -61,12 +64,14 @@ class FailsOnce extends QueueStore {
   }
 }
 
-/** Cannot be used for its next act once `lose` is called, a look or a write: put right by the one after. */
+/** Fails its next act with `problem` once `lose` is called, a look or a write: put right by the one after. */
 class LostOnce extends QueueStore {
   #lost = false;
+  readonly #problem: Error;
 
-  constructor() {
+  constructor(problem: Error = new Unusable("the queue cannot be used (SQLITE_NOTADB)")) {
     super(":memory:", simulatedProcess());
+    this.#problem = problem;
   }
 
   lose() {
@@ -76,7 +81,7 @@ class LostOnce extends QueueStore {
   #meet() {
     if (!this.#lost) return;
     this.#lost = false;
-    throw new Unusable("the queue cannot be used (SQLITE_NOTADB)");
+    throw this.#problem;
   }
 
   override readAct<T>(attempt: Attempt, work: () => T): T {
@@ -301,6 +306,84 @@ test.each(["its row", "the whole database"])("a waiter arrives again without %s"
   expect(running[0]?.id).toBeGreaterThan(first?.id ?? Number.POSITIVE_INFINITY);
   for (const one of [store, other]) one.close();
   rmSync(folder, { recursive: true });
+});
+
+describe("the pause of a waiting job before it asks again", () => {
+  /** Waits until it has said `lines` lines, then stops: what it said, and the pauses it asked for, in milliseconds. */
+  async function pausesOf(
+    store: QueueStore,
+    {
+      lines = 1,
+      readContent,
+      placeBeside = NO_PLACE_BESIDE,
+      onFirstLine = () => {},
+    }: {
+      lines?: number;
+      readContent?: ContentReader;
+      placeBeside?: PlaceBeside;
+      onFirstLine?: () => void;
+    } = {},
+  ) {
+    const said: string[] = [];
+    const stopped = Promise.withResolvers<NodeJS.Signals>();
+    const say = (text: string) => {
+      said.push(text);
+      if (said.length === 1) onFirstLine();
+      if (said.length === lines) stopped.resolve("SIGTERM");
+    };
+    const arrived = await arrival({ defaultCost: 1000 }, readContent);
+    const within = spyOn(timing, "within");
+    try {
+      const waiting = { store, stopped: stopped.promise, say, describe: words, placeBeside, acts };
+      expect(await waitForTurn(arrived, waiting)).toEqual({ outcome: "stopped" });
+      return { said, pauses: within.mock.calls.map(([milliseconds]) => milliseconds) };
+    } finally {
+      within.mockRestore();
+      store.close();
+    }
+  }
+
+  /** A queue where a job of these files fills the large lane, and `ahead` others wait for it. */
+  function filled<S extends QueueStore>(store: S, ahead = 0, key: string | null = null): S {
+    inAct(store, () => {
+      const holder = store.add({ ...job({ defaultCost: 1000 }), content: key });
+      store.start(holder, 1000, clock.now());
+      for (let at = 0; at < ahead; at++) store.add(job({ defaultCost: 1000, session: 2 + at }));
+    });
+    return store;
+  }
+
+  test.each([
+    [1, POLL_PER_PLACE],
+    [2, 2 * POLL_PER_PLACE],
+    [8, POLL],
+    [100, POLL],
+  ])("at place %i of its lane it is %i ms", async (place, pause) => {
+    const store = filled(new QueueStore(":memory:", simulatedProcess()), place - 1);
+    const { said, pauses } = await pausesOf(store);
+    expect(parseJson(said[0] ?? "")).toMatchObject({ place });
+    expect(pauses).toEqual([pause]);
+  });
+
+  test.each([
+    ["a queue that does not answer", new NoAnswer("the queue is busy"), "impossible"],
+    ["a queue that cannot be used", new Unusable("the queue cannot be used"), "held"],
+  ] as const)("is the whole poll for %s, whatever its place was", async (_, problem, take) => {
+    const store = filled(new LostOnce(problem));
+    const { pauses } = await pausesOf(store, {
+      lines: 2,
+      onFirstLine: () => store.lose(),
+      placeBeside: { take: () => take },
+    });
+    expect(pauses).toEqual([POLL_PER_PLACE, POLL]);
+  });
+
+  test("is the whole poll for a job that waits for the result of the same check", async () => {
+    const store = filled(new QueueStore(":memory:", simulatedProcess()), 0, "A");
+    const { said, pauses } = await pausesOf(store, { readContent: reads(content("A")) });
+    expect(said[0]).toContain("the same check is already in the queue");
+    expect(pauses).toEqual([POLL]);
+  });
 });
 
 describe("a job that arrives behind others that have not asked yet", () => {

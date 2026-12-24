@@ -116,7 +116,7 @@ export const fr: Text = {
       ["menisk run -- …", "L’agent renvoie la même commande, en passant par Menisk cette fois."],
       [
         "quel poids\u00a0? mon tour\u00a0?",
-        "Menisk regarde ce qu’elle a pris les dix dernières fois, et qui est arrivé avant. Il redemande toutes les deux secondes.",
+        "Menisk regarde ce qu’elle a pris les dix dernières fois, et qui est arrivé avant. Il redemande en deux secondes au plus, plus tôt quand son tour approche.",
       ],
       [
         "y a-t-il la place\u00a0?",
