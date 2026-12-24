@@ -23,7 +23,7 @@ import {
   type Refused,
   serve,
 } from "../domain/queue.ts";
-import { MINUTE } from "../domain/rule.ts";
+import { HOUR } from "../domain/units.ts";
 import { freePlaces, placesSeen } from "./end-places.ts";
 import { type Judged, lookThenAct } from "./look-then-act.ts";
 import { jobsOf, lookAtQueue } from "./queue-look.ts";
@@ -102,7 +102,7 @@ export interface SeenView extends QueueView {
 }
 
 /** How far back a finished job is still a step of a session, and how many of each session are read. */
-export const STEPS = { within: 60 * MINUTE, most: 30 };
+export const STEPS = { within: HOUR, most: 30 };
 
 /** After a sweep: the places that ended are freed and the jobs nobody watches taken one step further, as `menisk run` does. */
 export function settledView(store: QueueStore, act: Act): QueueView {

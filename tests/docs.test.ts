@@ -12,7 +12,7 @@ import { HELP_GROUPS, help } from "../src/cli/help.ts";
 import { EXIT_CODES } from "../src/domain/exit-codes.ts";
 import { parseJson } from "../src/domain/json.ts";
 import { RUNAWAY_SHARE, SUSTAINED_FOR } from "../src/domain/memory-watch.ts";
-import { MINUTE } from "../src/domain/rule.ts";
+import { MINUTE } from "../src/domain/units.ts";
 import { CLEAR_FORMS } from "./secret-forms.ts";
 import { atTerminal, piped } from "./terminal.ts";
 

@@ -2,6 +2,8 @@
  * The one home of every unit and every number format. A value is written the same wherever it appears:
  * for a person (spaces, thousands separators) and for a pipe (compact, nothing to split on but the line).
  */
+
+import { SECOND } from "../../domain/units.ts";
 import type { Block, Doc, Inline, Kind, Step, Value } from "./blocks.ts";
 
 export type Mode = "person" | "pipe";
@@ -40,7 +42,7 @@ const UNKNOWN = "-";
 /** 4 s reads 4s, 252 s reads 4m 12s, 3 h 5 min reads 3h 05m. */
 export function duration(ms: number, mode: Mode): string {
   if (!known(ms)) return UNKNOWN;
-  const seconds = Math.round(atLeastZero(ms) / 1000);
+  const seconds = Math.round(atLeastZero(ms) / SECOND);
   const gap = mode === "person" ? " " : "";
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);

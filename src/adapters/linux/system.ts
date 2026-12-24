@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { System } from "../../domain/system.ts";
+import { BYTES_PER_GB } from "../../domain/units.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
 import type { Place } from "../posix/sessions.ts";
@@ -23,7 +24,6 @@ import {
 } from "./parse.ts";
 import { placeBeside } from "./place-beside.ts";
 
-const BYTES_PER_GB = 1024 ** 3;
 const CGROUP = "/sys/fs/cgroup";
 const CPUS = "/sys/devices/system/cpu";
 const NO_LIMIT = Number.POSITIVE_INFINITY;

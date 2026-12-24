@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { rebuildsOf } from "../../src/domain/rebuild.ts";
-import { call, MINUTE } from "./calls.ts";
+import { MINUTE } from "../../src/domain/units.ts";
+import { call } from "./calls.ts";
 
 const first = call({ id: "first", tokens: { cacheWrite5m: 100_000 } });
 

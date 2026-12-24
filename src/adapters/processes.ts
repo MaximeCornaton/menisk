@@ -12,6 +12,7 @@ import {
   type StopRecord,
   type StopState,
 } from "../domain/stop-record.ts";
+import { BYTES_PER_GB } from "../domain/units.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
 import { startProgram } from "./start-program.ts";
@@ -27,8 +28,6 @@ import {
 import { system } from "./system.ts";
 
 export { canEnter } from "./start-program.ts";
-
-const BYTES_PER_GB = 1024 ** 3;
 
 /** The machine does not sleep for being idle while this process lives (see `System.keepAwake`). */
 export function keepAwake(pid: number): void {

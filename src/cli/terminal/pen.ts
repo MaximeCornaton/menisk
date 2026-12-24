@@ -3,12 +3,11 @@
  * its own look, the margins and the other measures its blocks share, and the padding of painted text.
  */
 import type { Inline, Mark, Value } from "./blocks.ts";
+import { CSI, SGR } from "./escapes.ts";
 import { type Context, inline, text } from "./values.ts";
 import { cells } from "./width.ts";
 
-const ESCAPE = String.fromCharCode(27);
-const CSI = `${ESCAPE}[`;
-const ANSI = new RegExp(`${ESCAPE}\\[[0-9;]*m`, "g");
+const ANSI = new RegExp(SGR, "g");
 const BOLD_ON = 1;
 const DIM_ON = 2;
 const WEIGHT_OFF = 22;

@@ -666,7 +666,7 @@ of `System`).
   (decided on the turn outcome "inside") never makes a container.
 - The seams for Windows: the port gives facts (a terminal, a container created, the members, their memory, the
   identity of the command) and the application decides. `Containers.enter` is the first step of `menisk run`,
-  before anything is started (`knownCommand` runs `git`): nothing on macOS and Linux, the join of the job on
+  before anything is started (`judgedCommand` runs `git`): nothing on macOS and Linux, the join of the job on
   Windows. `tests/architecture.test.ts` checks the order in `app/run-job.ts`.
 - The guard does not hold the job's output and errors before it has proved the protocol: it is started through
   `sh -c 'exec ... 4>&1 5>&2 >/dev/null 2>&1'`, so an older menisk that does not know `__guard` prints its help

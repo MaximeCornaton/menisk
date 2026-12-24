@@ -1,6 +1,6 @@
 import { lasted, type Stamp } from "./awake.ts";
 import { present } from "./present.ts";
-import { MINUTE } from "./rule.ts";
+import { MINUTE } from "./units.ts";
 
 /** Milliseconds given to a command that has to end. */
 export interface Patience {

@@ -10,6 +10,7 @@ import { openReading, type QueueReading, QueueStore } from "../../src/adapters/q
 import { memoryShares, seenView, settledView } from "../../src/app/queue-status.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
+import { MINUTE } from "../../src/domain/units.ts";
 import {
   awakeOf,
   endRuns,
@@ -133,7 +134,6 @@ test("one reading is one act and one transaction, and its steps and its clock ar
   ]);
 });
 
-const MINUTE = 60_000;
 /** A machine that slept: the calendar says ten minutes, the machine ran one. */
 const SLEPT = { wall: 10 * MINUTE, awake: MINUTE };
 

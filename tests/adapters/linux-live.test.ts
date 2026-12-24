@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { parseRollup, parseStat } from "../../src/adapters/linux/parse.ts";
 import { system } from "../../src/adapters/system.ts";
+import { BYTES_PER_GB } from "../../src/domain/units.ts";
 
 const linux = process.platform === "linux";
 
@@ -29,7 +30,7 @@ test.if(linux)("the real rollup of a process that holds 2 GB, and its cost", asy
     [
       process.execPath,
       "-e",
-      "globalThis.held = Buffer.alloc(2 * 1024 ** 3, 1); console.log('held'); await Bun.sleep(60_000);",
+      "globalThis.held = Buffer.alloc(2 * BYTES_PER_GB, 1); console.log('held'); await Bun.sleep(60_000);",
     ],
     { stdout: "pipe" },
   );
@@ -40,7 +41,7 @@ test.if(linux)("the real rollup of a process that holds 2 GB, and its cost", asy
     for (let round = 0; round < rounds; round++) system.memoryOf(holder.pid);
     const each = (performance.now() - began) / rounds;
     console.log(`memoryOf(a process of 2 GB): ${each.toFixed(3)} ms`);
-    expect(system.memoryOf(holder.pid)).toBeGreaterThan(1.9 * 1024 ** 3);
+    expect(system.memoryOf(holder.pid)).toBeGreaterThan(1.9 * BYTES_PER_GB);
     expect(each).toBeLessThan(250);
   } finally {
     holder.kill("SIGKILL");

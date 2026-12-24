@@ -1,3 +1,4 @@
+import { SECOND } from "../src/domain/units.ts";
 /**
  * The motion of the site, and who decides it. Motion that code starts (every arrival, site/arrival.ts) reads
  * `lessMotion()`, here only. Motion that CSS runs alone (transitions of the interface, the changes of page) reads
@@ -25,8 +26,6 @@ export type Distance = (typeof DISTANCES)[number];
     each value in it (site/reel.ts). */
 export const REEL = "--reel";
 export const PLACE = "--place";
-
-export const MS_PER_SECOND = 1000;
 
 const theme = (token: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(token).trim();
@@ -69,7 +68,7 @@ export function onLessMotionChange(changed: () => void, life: AbortSignal): void
 export function timeOf(token: Time): number {
   const value = theme(token);
   const amount = Number.parseFloat(value);
-  return value.endsWith("ms") ? amount : amount * MS_PER_SECOND;
+  return value.endsWith("ms") ? amount : amount * SECOND;
 }
 
 /** A distance of the theme, as written there, for what cannot read the theme itself (the margin of an observer). */

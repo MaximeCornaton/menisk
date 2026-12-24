@@ -16,7 +16,7 @@ import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, membersOf, startTimes } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
 import { Roster } from "../../src/domain/processes.ts";
-import { MINUTE, SECOND } from "../../src/domain/rule.ts";
+import { MINUTE, SECOND } from "../../src/domain/units.ts";
 import { until } from "../until.ts";
 import {
   forceSessions,
@@ -183,7 +183,6 @@ describe("the test machine", () => {
     /** A bound of a stop that names a leak is a full `STOP_BOUND` of waiting: more than the default of a test. */
     /** Milliseconds a process of the home lives after the stop begins, in the test of the wait. */
     const ENDS_BY_ITSELF_AFTER_MS = 300;
-    const MS_PER_SECOND = 1000;
 
     test("a command left in its own session when the test ends is found, stopped, and fails the test with its pid", async () => {
       const leaky = new TestMachine();
@@ -220,7 +219,7 @@ describe("the test machine", () => {
 
     test("a process of the home that ends by itself just after stop begins does not fail it", async () => {
       const lagging = new TestMachine();
-      Bun.spawn(["sleep", String(ENDS_BY_ITSELF_AFTER_MS / MS_PER_SECOND)], {
+      Bun.spawn(["sleep", String(ENDS_BY_ITSELF_AFTER_MS / SECOND)], {
         cwd: lagging.repository,
       });
       await lagging.stop();

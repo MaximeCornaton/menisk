@@ -1,6 +1,5 @@
 import type { Pressure } from "../../domain/queue.ts";
-
-const BYTES_PER_KB = 1024;
+import { BYTES_PER_KB } from "../../domain/units.ts";
 
 export interface Stat {
   state: string;

@@ -2,8 +2,8 @@
 // counted in it and of its file names; the adapter writes it and `scripts/wait-record.ts` reads it through here.
 
 import type { ActName, ActTable, Outcome } from "./acts.ts";
-import { DAY } from "./day.ts";
 import { isObject, parseJson } from "./json.ts";
+import { DAY } from "./units.ts";
 
 /** Whether the waits of an act are recorded: `true`, or the reason why they are not. */
 export type Recorded = true | { not: string };

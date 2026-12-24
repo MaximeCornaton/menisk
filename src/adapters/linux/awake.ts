@@ -1,4 +1,5 @@
 import { dlopen, FFIType } from "bun:ffi";
+import { NANOSECONDS_PER_MILLISECOND, SECOND } from "../../domain/units.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { fromLibc } from "./libc.ts";
 
@@ -6,8 +7,6 @@ const { i32, ptr } = FFIType;
 
 /** `CLOCK_MONOTONIC` of <time.h>: on Linux it stops while the machine sleeps (not `/proc/uptime`, which counts it). */
 const CLOCK_MONOTONIC = 1;
-const MILLISECONDS_PER_SECOND = 1000n;
-const NANOSECONDS_PER_MILLISECOND = 1_000_000n;
 
 /** `clock_gettime`, filling a `struct timespec` of two 64-bit integers: seconds, nanoseconds. */
 type ClockGetTime = (clock: number, into: BigInt64Array) => number;
@@ -31,7 +30,7 @@ export function awakeReader(load: LoadLibc = loadLibc): () => number {
       throw new NoAnswer("Linux does not tell how long it has been awake");
     }
     const [seconds = 0n, nanoseconds = 0n] = time;
-    return Number(seconds * MILLISECONDS_PER_SECOND + nanoseconds / NANOSECONDS_PER_MILLISECOND);
+    return Number(seconds * BigInt(SECOND) + nanoseconds / BigInt(NANOSECONDS_PER_MILLISECOND));
   };
 }
 

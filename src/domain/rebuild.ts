@@ -1,7 +1,6 @@
 import { type Call, contextOf } from "./call.ts";
 import { costOf, totalCost } from "./prices.ts";
-
-const MINUTE = 60_000;
+import { HOUR, MINUTE } from "./units.ts";
 
 /**
  * A rebuild: context the previous call had already put in the cache, paid again at the write price.
@@ -18,7 +17,7 @@ export interface Rebuild {
 
 /** How long the cache written or refreshed by this call lives. */
 function cacheLife(call: Call, inherited: number): number {
-  if (call.tokens.cacheWrite1h > 0) return 60 * MINUTE;
+  if (call.tokens.cacheWrite1h > 0) return HOUR;
   if (call.tokens.cacheWrite5m > 0) return 5 * MINUTE;
   return inherited;
 }

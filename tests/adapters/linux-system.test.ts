@@ -5,9 +5,9 @@ import { dirname, join } from "node:path";
 import { linuxAt } from "../../src/adapters/linux/system.ts";
 import { NoAnswer, Unsupported } from "../../src/adapters/no-answer.ts";
 import type { Pressure } from "../../src/domain/queue.ts";
+import { BYTES_PER_GB, BYTES_PER_KB } from "../../src/domain/units.ts";
 
 // A Linux that is a folder: what the system reads, and what it decides of it.
-const GB = 1024 ** 3;
 let root: string;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "menisk-linux-"));
@@ -17,7 +17,7 @@ afterEach(() => rmSync(root, { recursive: true }));
 const psi = (some: number, full: number) =>
   `some avg10=${some.toFixed(2)} avg60=0.00 avg300=0.00 total=1\nfull avg10=${full.toFixed(2)} avg60=0.00 avg300=0.00 total=1\n`;
 const meminfo = (total: number, available: number) =>
-  `MemTotal: ${Math.round((total * GB) / 1024)} kB\nMemFree: 1 kB\nMemAvailable: ${Math.round((available * GB) / 1024)} kB\n`;
+  `MemTotal: ${Math.round((total * BYTES_PER_GB) / BYTES_PER_KB)} kB\nMemFree: 1 kB\nMemAvailable: ${Math.round((available * BYTES_PER_GB) / BYTES_PER_KB)} kB\n`;
 
 function machine(files: Record<string, string>) {
   const all = {
@@ -46,8 +46,8 @@ const CASES: [string, Record<string, string>, Pressure][] = [
     {
       "/proc/meminfo": meminfo(64, 40),
       "/proc/pressure/memory": psi(0, 0),
-      "/sys/fs/cgroup/memory.max": `${16 * GB}\n`,
-      "/sys/fs/cgroup/memory.current": `${Math.round(15.9 * GB)}\n`,
+      "/sys/fs/cgroup/memory.max": `${16 * BYTES_PER_GB}\n`,
+      "/sys/fs/cgroup/memory.current": `${Math.round(15.9 * BYTES_PER_GB)}\n`,
       "/sys/fs/cgroup/memory.pressure": psi(0, 0),
     },
     "critical",
@@ -56,9 +56,9 @@ const CASES: [string, Record<string, string>, Pressure][] = [
     "a container at 15.9 of 16 GB that can drop 4 GB of files",
     {
       "/proc/meminfo": meminfo(64, 40),
-      "/sys/fs/cgroup/memory.max": `${16 * GB}\n`,
-      "/sys/fs/cgroup/memory.current": `${Math.round(15.9 * GB)}\n`,
-      "/sys/fs/cgroup/memory.stat": `inactive_file ${4 * GB}\n`,
+      "/sys/fs/cgroup/memory.max": `${16 * BYTES_PER_GB}\n`,
+      "/sys/fs/cgroup/memory.current": `${Math.round(15.9 * BYTES_PER_GB)}\n`,
+      "/sys/fs/cgroup/memory.stat": `inactive_file ${4 * BYTES_PER_GB}\n`,
     },
     "normal",
   ],
@@ -69,7 +69,7 @@ const CASES: [string, Record<string, string>, Pressure][] = [
       "/proc/meminfo": meminfo(64, 40),
       "/proc/pressure/memory": psi(0, 0),
       "/sys/fs/cgroup/user.slice/run.scope/memory.max": "max\n",
-      "/sys/fs/cgroup/user.slice/run.scope/memory.high": `${8 * GB}\n`,
+      "/sys/fs/cgroup/user.slice/run.scope/memory.high": `${8 * BYTES_PER_GB}\n`,
       "/sys/fs/cgroup/user.slice/run.scope/memory.pressure": psi(80, 60),
     },
     "critical",
@@ -106,9 +106,9 @@ test("the memory is the smallest limit of the cgroup and of every one above it, 
   const system = machine({
     "/proc/self/cgroup": "0::/a/b\n",
     "/proc/meminfo": meminfo(64, 40),
-    "/sys/fs/cgroup/a/memory.max": `${12 * GB}\n`,
+    "/sys/fs/cgroup/a/memory.max": `${12 * BYTES_PER_GB}\n`,
     "/sys/fs/cgroup/a/b/memory.max": "max\n",
-    "/sys/fs/cgroup/a/b/memory.high": `${10 * GB}\n`,
+    "/sys/fs/cgroup/a/b/memory.high": `${10 * BYTES_PER_GB}\n`,
   });
   expect(system.hardware().memory).toBe(10);
 });
@@ -117,14 +117,14 @@ test("the ceiling is what kills, the RAM and memory.max, and never memory.high, 
   const nested = {
     "/proc/self/cgroup": "0::/a/b\n",
     "/proc/meminfo": meminfo(64, 40),
-    "/sys/fs/cgroup/a/memory.max": `${12 * GB}\n`,
+    "/sys/fs/cgroup/a/memory.max": `${12 * BYTES_PER_GB}\n`,
     "/sys/fs/cgroup/a/b/memory.max": "max\n",
-    "/sys/fs/cgroup/a/b/memory.high": `${10 * GB}\n`,
+    "/sys/fs/cgroup/a/b/memory.high": `${10 * BYTES_PER_GB}\n`,
   };
   expect(machine(nested).ceiling()).toBe(12);
-  expect(machine({ ...nested, "/sys/fs/cgroup/a/b/memory.max": `${20 * GB}\n` }).ceiling()).toBe(
-    12,
-  );
+  expect(
+    machine({ ...nested, "/sys/fs/cgroup/a/b/memory.max": `${20 * BYTES_PER_GB}\n` }).ceiling(),
+  ).toBe(12);
   expect(machine({ ...nested, "/sys/fs/cgroup/a/memory.max": "max\n" }).ceiling()).toBe(64);
 });
 

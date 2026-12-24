@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { isObject, parseJson } from "../../domain/json.ts";
 import { system } from "../system.ts";
 import { within } from "../within.ts";
-import { type Agent, rulesLeftBehind, type SessionFacts } from "./agent.ts";
+import { type Agent, offByDisableAllHooks, rulesLeftBehind, type SessionFacts } from "./agent.ts";
 import { answerPreToolUse, askPreToolUse } from "./pre-tool-use.ts";
 import { preToolUseShape } from "./pre-tool-use-shape.ts";
 
@@ -115,7 +115,7 @@ export const CLAUDE_CODE: Agent = {
   folder: claudeFolder,
   file: "settings.json",
   shape: preToolUseShape,
-  hooksOff: (settings) => (settings.disableAllHooks === true ? "disableAllHooks" : undefined),
+  hooksOff: offByDisableAllHooks,
   permissionRules: rulesLeftBehind("Bash permission rules"),
   pidVariable: "CLAUDE_PID",
   sessions: () => openSessionsOf(),

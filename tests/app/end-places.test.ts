@@ -21,7 +21,7 @@ import { endRun } from "../../src/app/run-job.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { PATIENCE, placesEnded, type StopStep } from "../../src/domain/end-of-place.ts";
 import { type ProcessIdentity, Roster, textOf } from "../../src/domain/processes.ts";
-import { MINUTE } from "../../src/domain/rule.ts";
+import { MINUTE } from "../../src/domain/units.ts";
 import {
   forceOnce,
   inAct,

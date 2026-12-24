@@ -1,6 +1,6 @@
 import { isDirect, type NormalLine } from "./command-line.ts";
-import { DAY } from "./day.ts";
 import type { Rule } from "./rule.ts";
+import { DAY } from "./units.ts";
 import { isComputed } from "./words.ts";
 
 /** The main things the key of a pass does not say, as whoever gets the pass is told; `docs/architecture.md` says more. */
