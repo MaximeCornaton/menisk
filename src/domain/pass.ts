@@ -3,7 +3,7 @@ import { DAY } from "./day.ts";
 import type { Rule } from "./rule.ts";
 import { isComputed } from "./words.ts";
 
-/** The main things the key of a pass does not say, as whoever gets the pass is told; the docs list them all. */
+/** The main things the key of a pass does not say, as whoever gets the pass is told; `docs/architecture.md` says more. */
 export const NOT_COMPARED =
   "ignored files, variables, tool versions and files outside of the repository are not compared";
 
