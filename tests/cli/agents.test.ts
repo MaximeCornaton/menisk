@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -21,8 +21,6 @@ import { piped } from "../terminal.ts";
 import { MAIN } from "./machine.ts";
 
 // menisk install on Windows comes with its installer: what it says and where it writes are proved there.
-
-setDefaultTimeout(60_000);
 
 /**
  * The agents added after Claude Code and Codex, one description each: what its documentation says it

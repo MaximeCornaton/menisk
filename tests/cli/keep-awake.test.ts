@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { membersOf } from "../../src/adapters/containers.ts";
@@ -11,8 +11,6 @@ import { inAct, simulatedProcess } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 import { HAS_TERMINAL_TOOL, MENISK, TestMachine } from "./machine.ts";
-
-setDefaultTimeout(60_000);
 
 /** Longer than a run of `true` takes on a busy machine; a run that never ends is a hang, not a slow run. */
 const EXIT_BOUND_MS = 15_000;

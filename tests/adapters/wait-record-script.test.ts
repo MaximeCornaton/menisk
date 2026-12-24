@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -14,8 +15,6 @@ import {
 } from "../../src/domain/wait-record.ts";
 import { homeEnv } from "../children.ts";
 import { unreadable } from "../denied.ts";
-
-setDefaultTimeout(60_000);
 
 const SCRIPT = join(import.meta.dir, "..", "..", "scripts", "wait-record.ts");
 const today = dayOf(Date.now());

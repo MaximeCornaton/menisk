@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
@@ -14,7 +14,6 @@ import { until } from "../until.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 // What the record of waits looks like from outside: written when a process ends, never when the hook runs.
-setDefaultTimeout(60_000);
 
 const RULES = [
   { class: "suite", why: "reason", match: "^bun test$", cost: 1, timeout: 5, cached: false },

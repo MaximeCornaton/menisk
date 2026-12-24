@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -9,8 +9,6 @@ import { jsonAt, keysAt, stringAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
 
 // menisk install on Windows comes with its installer: what it says and where it writes are proved there.
-
-setDefaultTimeout(60_000);
 
 /** A home where only Codex has ever run (or both agents), with the program in ~/.local/bin. */
 let root: string;

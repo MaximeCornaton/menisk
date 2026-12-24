@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
   closeSync,
@@ -14,8 +14,6 @@ import { SH } from "../children.ts";
 import { unwritable } from "../denied.ts";
 import { POSIX_MODES } from "../platform.ts";
 import { MAIN, MENISK, TestMachine } from "./machine.ts";
-
-setDefaultTimeout(60_000);
 
 const RULES = [
   {

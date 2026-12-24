@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   chmodSync,
   mkdirSync,
@@ -15,8 +15,6 @@ import { jsonAt, keysAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 // menisk install on Windows comes with its installer: what it says and where it writes are proved there.
-
-setDefaultTimeout(60_000);
 
 let machine: TestMachine;
 let settings: string;

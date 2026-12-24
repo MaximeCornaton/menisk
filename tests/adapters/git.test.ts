@@ -1,13 +1,10 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { contentOf, REPOSITORY_VARIABLES, readFolder } from "../../src/adapters/git.ts";
 import { onWindows } from "../platform.ts";
 import { createRepository, runGit } from "../repository.ts";
-
-// Each content takes a few git commands, on a machine that may be busy.
-setDefaultTimeout(30_000);
 
 let root: string;
 beforeEach(() => {

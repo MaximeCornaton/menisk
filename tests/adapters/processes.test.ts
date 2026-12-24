@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -24,8 +24,6 @@ import { onMacOs, onWindows } from "../platform.ts";
 import { portOf, portWith } from "../ports.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
-
-setDefaultTimeout(30_000);
 
 // These suites run `sh` and `ps` children and read their trees: POSIX only. The program of a process
 // and the parsing of what Windows tells are proved by their own tests and by the Windows CI job.
@@ -132,13 +130,15 @@ posixDescribe("memoryOf", () => {
     // The shell stays above bun, so the memory is one level below the root.
     const script = `trap 'kill $!' TERM; "$0" -e "$1" & wait`;
     const root = start(script, process.execPath, HOLD_200_MB);
-    const held = await until(() => {
-      const memory = memoryOf(system.look(), [root.pid]);
-      return memory > 0.19 && memory;
+    // Bun alone holds it before the tree is measured: the shell would make up for a part not allocated yet.
+    const bun = await until(() => {
+      const [below = 0] = treeOf(root.pid);
+      return memoryOf(system.look(), [below]) > 0.19 && below;
     });
+    const all = system.look();
+    const held = memoryOf(all, [root.pid]);
+    expect(held).toBeGreaterThan(memoryOf(all, [bun]));
     expect(held).toBeLessThan(0.5);
-    const [bun = 0] = treeOf(root.pid);
-    expect(memoryOf(system.look(), [bun])).toBeGreaterThan(0.19);
     await stopTree(identified(root), 1000);
   });
 

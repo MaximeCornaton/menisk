@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
   fstatSync,
@@ -48,8 +48,6 @@ import {
 } from "../support.ts";
 import { leaveStatementsAlive } from "./alive-statements.ts";
 import { holdLock } from "./holder.ts";
-
-setDefaultTimeout(60_000);
 
 /** The version of SQLite this run uses, asked of a database that lives in memory. */
 const SQLITE_VERSION = (() => {

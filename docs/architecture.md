@@ -643,8 +643,11 @@ The sessions are named, and their state told, by the agent when it can say. For 
 
     bun install
     bun run check    # lint, types, tests; GitHub runs the same on Linux for a pull request, on four systems for a release
+    bun scripts/test.ts ./tests/docs.test.ts   # one test file, or several, with the limit of time every test has
     bun run build --outfile menisk   # the compiled program, the same build as a release
     bun run site     # the page that presents Menisk, live on this machine
+
+`bun test` alone keeps its own limit of 5 s, and ends the tests that start programs: go through `scripts/test.ts`.
 
 The program is TypeScript on Bun, compiled to one file. A
 release is a tag `v<version>` (the version is the one of `package.json`): GitHub builds the four programs, tries each on

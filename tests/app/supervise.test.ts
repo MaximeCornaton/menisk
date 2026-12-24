@@ -1,4 +1,4 @@
-import { describe, expect, setDefaultTimeout, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { supervise } from "../../src/app/supervise.ts";
@@ -9,8 +9,6 @@ import { MINUTE } from "../../src/domain/rule.ts";
 import { bun } from "../children.ts";
 import { onWindows } from "../platform.ts";
 import { jsonAt, testClock } from "../support.ts";
-
-setDefaultTimeout(30_000);
 
 const SRC = join(import.meta.dir, "..", "..", "src");
 

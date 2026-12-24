@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EVERY, PATIENCE } from "../../src/cli/status.ts";
@@ -9,9 +9,6 @@ import { PLACE_FREED_AGO } from "../support.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
 import { writeOldQueue } from "./old-queue.ts";
-
-// These tests run real processes on pseudo-terminals, on a machine that may be busy.
-setDefaultTimeout(60_000);
 
 const RULES = [
   { class: "suite", why: "reason", match: "sleep", cost: 1000, timeout: 5, cached: false },

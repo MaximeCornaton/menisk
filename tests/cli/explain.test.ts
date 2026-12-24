@@ -76,7 +76,7 @@ test("explain says in a sentence when the queue stays held", async () => {
   } finally {
     lock.release();
   }
-}, 20_000);
+});
 
 test.each([
   ["empty", (path: string) => writeFileSync(path, "")],
@@ -97,9 +97,6 @@ test.each([
   expect(told.output).toContain("class: bun test");
 });
 
-/** Three runs of a script that lasts a second each, on a machine that may be busy. */
-const THREE_RUNS = 60_000;
-
 // The command is a script that starts with `#!/bin/sh`.
 test.skipIf(onWindows)(
   "a command no rule describes learns its memory from the same program on other files",
@@ -118,5 +115,4 @@ test.skipIf(onWindows)(
     expect(output).toContain("measured on commands like it");
     expect(output).toContain("lane: small jobs");
   },
-  THREE_RUNS,
 );

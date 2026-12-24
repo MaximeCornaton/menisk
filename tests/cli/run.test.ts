@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readCapacity } from "../../src/adapters/machine.ts";
@@ -12,9 +12,6 @@ import { inAct, simulatedProcess, stringAt } from "../support.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, MAIN, MENISK, SLOW_GIT, TestMachine } from "./machine.ts";
 import { everyClauseShape, shapeOf } from "./reasons.ts";
-
-// These tests run real processes, on a machine that may be busy.
-setDefaultTimeout(60_000);
 
 /** Milliseconds `menisk run` may take to give the result of a command that ends at once: bun starts twice, with a busy machine in mind. */
 const RETURNS_WITHIN = 20_000;
