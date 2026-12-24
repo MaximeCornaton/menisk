@@ -89,7 +89,7 @@ function nowSteps(running: SessionView["running"]): Step[] {
 }
 
 /**
- * What waits, in the order it is served, with its place in its lane: a line that groups jobs says every place it
+ * What waits, in the order of the queue, with its place in its lane: a line that groups jobs says every place it
  * covers. A job that holds a lane says what it waits for, and stands alone on its line: a reason belongs to one place.
  * A run shows with the lines that go with it or not at all, within `MOST_LINES`.
  */
