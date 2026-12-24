@@ -111,7 +111,8 @@ export function sessionSteps(
 
 /**
  * The leader of the session, which leads the group of the command, while that group lives: all that a stop can
- * find when the processes cannot be listed.
+ * find when the processes cannot be listed. A group answers while one of its processes is not reaped, so one that
+ * has ended whole may still be found here: the stop waits for it no longer than `FORCE_LANDS_WITHIN`.
  */
 export function leaderOnly({ id }: Container): Inside[] {
   return signalTo(-id, 0) ? [{ pid: id, group: id }] : [];

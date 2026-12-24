@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { startInSession } from "../../src/adapters/posix/start.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
-import { LOOK_EVERY } from "../../src/adapters/stop.ts";
+import { FORCE_LANDS_WITHIN, LOOK_EVERY } from "../../src/adapters/stop.ts";
 import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
 import { present } from "../../src/domain/present.ts";
@@ -271,10 +271,11 @@ describe("a container stopped after a forwarded signal", () => {
 });
 
 describe("a container whose processes cannot be listed", () => {
-  const GRACE = 1_000;
+  /** Longer than what a stop adds for its KILL, so that a second grace shows. */
+  const GRACE = 2 * FORCE_LANDS_WITHIN;
   const SLACK = 300;
   /** The failure comes late in the first grace, after most of it has gone. */
-  const LATE_LOOK = 9;
+  const LATE_LOOK = GRACE / LOOK_EVERY - 1;
   /** Reads that list the guard alone, and fail from the look number `failFrom` on. */
   async function unlistable(script: string, failFrom: number) {
     let leader = 0;
@@ -321,8 +322,9 @@ describe("a container whose processes cannot be listed", () => {
     await until(() => writtenLines(out).includes("ready"));
     const before = Date.now();
     await one.stop(GRACE, () => {});
-    // The failure comes in the first grace: the KILL is at its end, and a look may follow it.
-    expect(Date.now() - before).toBeLessThan(GRACE + LOOK_EVERY + SLACK);
+    // The failure comes in the first grace, and the KILL at its end. In a container whose first process reaps
+    // nothing, the group then answers for ever: the stop waits for it as long as a KILL may take, never longer.
+    expect(Date.now() - before).toBeLessThan(GRACE + FORCE_LANDS_WITHIN + SLACK);
     expect(writtenLines(out)).toEqual(["ready", "term"]);
   });
 });
