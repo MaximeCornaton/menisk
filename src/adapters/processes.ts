@@ -1,13 +1,17 @@
 import type { Container, Running } from "../domain/container.ts";
-import { PassedThrough } from "../domain/exits.ts";
+import { Exit, PassedThrough } from "../domain/exits.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
+import type { StartFailure } from "../domain/start-failure.ts";
 import { StopLog, type StopRecord } from "../domain/stop-record.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
+import { startProgram } from "./start-program.ts";
 import { cannotList, climb, type Send, signalTo } from "./stop.ts";
 import { system } from "./system.ts";
+
+export { canEnter } from "./start-program.ts";
 
 const BYTES_PER_GB = 1024 ** 3;
 
@@ -87,16 +91,38 @@ export function memoryOf(processes: readonly Process[], roots: readonly number[]
   );
 }
 
-/** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
-export function launch(command: readonly string[], env: Environment): Bun.Subprocess {
-  const child = Bun.spawn(niced(command, Bun.which("nice")), {
-    stdio: ["inherit", "inherit", "inherit"],
-    env,
-  });
-  // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
-  child.unref();
-  return child;
+/** A command beside any container; `pid` is undefined when it could not be started. */
+export interface Launched {
+  running: Running;
+  pid: number | undefined;
 }
+
+/** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
+export function launch(command: readonly string[], env: Environment, folder: string): Launched {
+  const start = startProgram(folder, niced(command, Bun.which("nice")), env, [
+    "inherit",
+    "inherit",
+    "inherit",
+  ]);
+  if ("failure" in start) return { running: notStarted(start.failure), pid: undefined };
+  // One that never ends, even forced, must not keep this process alive: whoever waits for it does.
+  start.child.unref();
+  return { running: runningTree(start.child), pid: start.child.pid };
+}
+
+/** A command that could not be started has ended at once, as a shell tells it: nothing of it runs. */
+function notStarted({ ending, said }: StartFailure): Running {
+  return {
+    exited: passedThrough(Promise.resolve(Exit.run.exit(ending).status)),
+    said: () => said,
+    measure: () => 0,
+    forward: () => {},
+    stop: async () => {},
+    detach: () => {},
+  };
+}
+
+const passedThrough = (status: Promise<number>) => status.then(PassedThrough.exited);
 
 /** What the stop of a command at a terminal needs of it: its pid is a root only while it has not ended. */
 export type Command = Pick<Bun.Subprocess, "pid" | "exitCode" | "signalCode" | "exited" | "kill">;
@@ -111,7 +137,7 @@ export function runningTree(child: Command): Running {
   // possible, practically never.
   const roots = () => (child.exitCode === null && child.signalCode === null ? [child.pid] : []);
   return {
-    exited: child.exited.then(PassedThrough.exited),
+    exited: passedThrough(child.exited),
     measure: () => memoryOf(processes(), roots()),
     forward: () => {},
     stop: (grace, say, record) =>

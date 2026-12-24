@@ -55,8 +55,11 @@ import { NO_RECORD } from "../../src/domain/stop-record.ts";
 
 const TERMINAL = join(import.meta.dir, "terminal.py");
 const SCREEN = join(import.meta.dir, "screen.py");
-/** A terminal for a test is made by python3; where there is none, those tests are skipped. */
-export const HAS_TERMINAL_TOOL = Bun.which("python3") !== null;
+const PYTHON_FOUND = Bun.which("python3");
+/** A terminal for a test is made by python3, by its own path: a test gives its program the path it wants. */
+const PYTHON = PYTHON_FOUND ?? "python3";
+/** Where there is none, the tests at a terminal are skipped. */
+export const HAS_TERMINAL_TOOL = PYTHON_FOUND !== null;
 
 /**
  * A check for the tests, run by `bun check.js`. It fails when its first argument says so or while
@@ -305,7 +308,7 @@ export class TestMachine {
 
   /** As `inTerminalWith`, for any program in place of `menisk`. */
   inTerminalRunning(program: string[], env: NonNullable<Given["env"]> = {}) {
-    return this.startTyped(["python3", TERMINAL, ...program], { env });
+    return this.startTyped([PYTHON, TERMINAL, ...program], { env });
   }
 
   /**
@@ -334,7 +337,7 @@ export class TestMachine {
     const size = [String(rows), String(columns)];
     return this.startTyped(
       [
-        "python3",
+        PYTHON,
         SCREEN,
         join(this.home, `outcome-${crypto.randomUUID()}`),
         ...(hangup
@@ -406,7 +409,7 @@ export class TestMachine {
 
   /** The leader of a session of one `sleep`, in the repository, whose maker has ended. */
   async #sessionOfOneSleep(): Promise<ProcessIdentity> {
-    const made = Bun.spawn(["python3", "-c", SESSION_OF_ONE_SLEEP], {
+    const made = Bun.spawn([PYTHON, "-c", SESSION_OF_ONE_SLEEP], {
       cwd: this.repository,
       stdout: "pipe",
     });

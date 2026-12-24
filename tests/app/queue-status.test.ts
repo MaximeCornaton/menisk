@@ -124,55 +124,54 @@ test("one reading is one act and one transaction, and its steps and its clock ar
 const MINUTE = 60_000;
 /** A machine that slept: the calendar says ten minutes, the machine ran one. */
 const SLEPT = { wall: 10 * MINUTE, awake: MINUTE };
-/** What the clock may move between two reads in a test. */
-const READ_DRIFT = 1_000;
 
-/** A job queued at the start of a sleep and started halfway, and one that still waits. */
-function queuedAndStarted(into: QueueStore) {
+/** A job queued at the start of a sleep and started halfway, and one that still waits: gives when the sleep ended. */
+function queuedAndStarted(into: QueueStore): Reading {
   const now = clock.now();
   const queued = readingSlept(SLEPT.wall, SLEPT.awake, now);
   queueIn(into, queued);
   const id = queueIn(into, queued);
   inAct(into, () => into.start(id, 1, readingSlept(SLEPT.wall / 2, SLEPT.awake / 2, now)));
+  return now;
 }
 
-/** The one running job and the one waiting job of a view, wherever their lane is. */
+/** The one running job and the one waiting job of a view, wherever their lane is, and the instant they are told at. */
 function shownOf(reader: QueueReading) {
-  const lanes = seen(reader).status.lanes;
+  const { now, status } = seen(reader);
+  const { lanes } = status;
   return {
+    now,
     running: lanes.flatMap((lane) => lane.running)[0],
     waiting: lanes.flatMap((lane) => lane.waiting)[0],
   };
 }
 
 test("what a job waited and ran is the awake time: the sleep of the machine is not in it", () => {
-  queuedAndStarted(store);
-  const { running, waiting } = shownOf(store);
-  expect(waiting?.waited).toBeGreaterThanOrEqual(SLEPT.awake);
-  expect(waiting?.waited).toBeLessThan(SLEPT.awake + READ_DRIFT);
+  const woken = queuedAndStarted(store);
+  const { running, waiting, now } = shownOf(store);
+  const since = awakeOf(now) - awakeOf(woken);
+  expect(waiting?.waited).toBe(SLEPT.awake + since);
   expect(running?.waited).toBe(SLEPT.awake / 2);
-  expect(running?.ran).toBeGreaterThanOrEqual(SLEPT.awake / 2);
-  expect(running?.ran).toBeLessThan(SLEPT.awake / 2 + READ_DRIFT);
+  expect(running?.ran).toBe(SLEPT.awake / 2 + since);
 });
 
 test("a job that an older menisk wrote has no awake time: what it waited and ran is the calendar's, as it was", () => {
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
   const written = new QueueStore(path, simulatedProcess());
-  queuedAndStarted(written);
+  const woken = queuedAndStarted(written);
   written.close();
   const db = new Database(path);
   db.run("update job set queued_awake = null, started_awake = null");
   db.close();
   const reader = openReading(path, simulatedProcess(), "none");
-  const { running, waiting } = shownOf(reader);
+  const { running, waiting, now } = shownOf(reader);
   reader.close();
   rmSync(folder, { recursive: true });
+  const since = now.wall - woken.wall;
   expect(running?.waited).toBe(SLEPT.wall / 2);
-  expect(running?.ran).toBeGreaterThanOrEqual(SLEPT.wall / 2);
-  expect(running?.ran).toBeLessThan(SLEPT.wall / 2 + READ_DRIFT);
-  expect(waiting?.waited).toBeGreaterThanOrEqual(SLEPT.wall);
-  expect(waiting?.waited).toBeLessThan(SLEPT.wall + READ_DRIFT);
+  expect(running?.ran).toBe(SLEPT.wall / 2 + since);
+  expect(waiting?.waited).toBe(SLEPT.wall + since);
 });
 
 test("a read connection, opened after its writer let go, shows the jobs that the writer queued and started", () => {

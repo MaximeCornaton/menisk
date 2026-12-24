@@ -41,7 +41,7 @@ export interface Running {
    * never fails for want of a list of the processes: `say` is told when only part of it could be stopped.
    */
   stop(grace: number, say: (text: string) => void, record: StopRecord): Promise<void>;
-  /** What the guard said of a command it could not start, once the job has ended. */
+  /** Why the command could not be started, once the job has ended. */
   said?(): string | undefined;
   /** The wrapper leaves: nothing of it waits for the command any more. */
   detach(): void;
