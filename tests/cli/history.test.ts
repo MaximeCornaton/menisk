@@ -6,7 +6,7 @@ import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { at, inAct, jsonAt, jsonObjects, simulatedProcess, storedJobs } from "../support.ts";
 import { until } from "../until.ts";
-import { TestMachine } from "./machine.ts";
+import { TestMachine, UNTIL_ENDED } from "./machine.ts";
 
 const RULE = { why: "reason", cost: 1, timeout: 5, cached: false };
 const RULES = [
@@ -20,6 +20,8 @@ beforeEach(() => {
 });
 afterEach(() => machine.stop());
 
+/** Milliseconds a job is kept waiting, once it is seen to wait: what its history has to show. */
+const HELD_BEHIND = 2_000;
 const run = (...args: string[]) => machine.result(machine.menisk("run", ...args));
 const sh = (script: string) => ["--", "/bin/sh", "-c", script];
 /** Holds 60 MB for a second: long enough to be measured, whatever the load. */
@@ -76,9 +78,13 @@ describe("what a finished job leaves", () => {
   });
 
   test("how long it waited behind another, which is not how long it ran", async () => {
-    const holder = machine.menisk("run", "--cost", "1000", ...sh("sleep 2"));
+    const holder = machine.menisk("run", "--cost", "1000", ...sh(UNTIL_ENDED));
     await until(async () => (await machine.status()).lanes[1]?.running.length === 1);
-    await run("--cost", "1000", ...sh("sleep 0.5"));
+    const behind = run("--cost", "1000", ...sh("sleep 0.5"));
+    await until(async () => (await machine.status()).lanes[1]?.waiting.length === 1);
+    await Bun.sleep(HELD_BEHIND);
+    machine.endJob();
+    await behind;
     await holder.exited;
     const waiter = at(table("select waited, ran from history order by id desc limit 1"), 0);
     const { waited, ran } = waiter;
