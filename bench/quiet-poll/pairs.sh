@@ -1,5 +1,6 @@
 #!/bin/sh
 # The versions in turn, several times over: sh pairs.sh <rounds> <seconds a side> <waiting jobs> <polling processes>
+# A process holds one row of the queue: for 80 waiting jobs beside the 10 that run, 90 processes.
 # A version is a tag or a branch of origin. One that is gone stops the measure before it starts.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
