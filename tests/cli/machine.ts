@@ -615,17 +615,25 @@ async function forceHolding(root: ProcessIdentity): Promise<void> {
 export async function forceSessions(
   roots: readonly ProcessIdentity[],
 ): Promise<{ forced: number[]; survivors: number[] }> {
-  const forced = roots.flatMap(holdingOf);
+  const held = roots.flatMap(holdingOf).flatMap((pid) => identityOf(pid) ?? []);
   await Promise.all(roots.map(forceHolding));
-  return { forced, survivors: await leftAfter(roots) };
+  return { forced: held.map(({ pid }) => pid), survivors: await leftAfter(roots, held) };
 }
 
 /**
- * What is left of these sessions once all of it has ended or the bound has passed: a SIGKILL ends a process a
- * moment after it is sent, not when `kill` returns.
+ * What is left of these sessions, and of what they held, once all of it has ended or the bound has passed: a SIGKILL
+ * ends a process a moment after it is sent, not when `kill` returns. What was held is followed by name: a process in
+ * a session of its own is a member only while its parent lives, so with the parent gone the session no longer tells it.
  */
-export async function leftAfter(roots: readonly ProcessIdentity[]): Promise<number[]> {
-  const left = () => roots.flatMap(holdingOf);
+export async function leftAfter(
+  roots: readonly ProcessIdentity[],
+  held: readonly ProcessIdentity[],
+): Promise<number[]> {
+  const left = () => {
+    const look = lookAtProcesses();
+    const named = held.flatMap((one) => rootOf(look, one));
+    return [...new Set([...roots.flatMap(holdingOf), ...named])];
+  };
   await within(() => left().length === 0, STOP_BOUND);
   return left();
 }

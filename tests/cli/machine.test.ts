@@ -68,14 +68,34 @@ describe("the test machine", () => {
     },
   );
 
-  test("the wait after a force lasts until what was forced is gone, not until the kill returns", async () => {
-    const lingering = Bun.spawn(["sleep", "99"], { detached: true });
-    const root = identityOf(lingering.pid);
-    if (!root) throw new Error("the sleep ended before it was read");
+  describe("the wait after a force", () => {
+    /** Milliseconds after which a kill ends its process, in place of the moment the system takes. */
     const KILL_LANDS_AFTER = 300;
-    const landed = Bun.sleep(KILL_LANDS_AFTER).then(() => lingering.kill("SIGKILL"));
-    expect(await leftAfter([root])).toEqual([]);
-    await landed;
+    const lingering = () => {
+      const sleep = Bun.spawn(["sleep", "99"], { detached: true });
+      const identity = identityOf(sleep.pid);
+      if (!identity) throw new Error("the sleep ended before it was read");
+      return { sleep, identity };
+    };
+
+    test("lasts until what was forced is gone, not until the kill returns", async () => {
+      const { sleep, identity } = lingering();
+      const landed = Bun.sleep(KILL_LANDS_AFTER).then(() => sleep.kill("SIGKILL"));
+      expect(await leftAfter([identity], [])).toEqual([]);
+      expect(startTimes([sleep.pid]).size).toBe(0);
+      await landed;
+    });
+
+    test("lasts for a process in a session of its own too, once the parent that made it a member is gone", async () => {
+      const parent = lingering();
+      const child = lingering();
+      parent.sleep.kill("SIGKILL");
+      await parent.sleep.exited;
+      const landed = Bun.sleep(KILL_LANDS_AFTER).then(() => child.sleep.kill("SIGKILL"));
+      expect(await leftAfter([parent.identity], [parent.identity, child.identity])).toEqual([]);
+      expect(startTimes([child.sleep.pid]).size).toBe(0);
+      await landed;
+    });
   });
 
   test("forcing the root of a program ends it and all it started, on every system", async () => {
