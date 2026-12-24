@@ -6,6 +6,7 @@ import { readCapacity } from "../../src/adapters/machine.ts";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { NOT_COMPARED } from "../../src/domain/pass.ts";
+import { readyScript } from "../ready-script.ts";
 import { runGit } from "../repository.ts";
 import { alive, inAct, simulatedProcess, storedJobs, stringAt } from "../support.ts";
 import { until } from "../until.ts";
@@ -152,7 +153,7 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("the place of a job run from a terminal", ()
       "--cost",
       "1000",
       // The terminal hangs up when its program dies; this command lives on.
-      ...sh("trap '' HUP; echo $$ >> $LOG; exec sleep 60"),
+      ...sh(readyScript({ setUp: "trap '' HUP", say: "echo $$ >> $LOG", goesOn: "exec sleep 60" })),
     );
     const wrapper = await wrapperOf(holder);
     const [orphan = 0] = await until(() => machine.logged().length === 1 && machine.logged());

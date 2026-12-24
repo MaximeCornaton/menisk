@@ -52,10 +52,12 @@ beforeEach(async () => {
   machine = testClock(clock.now());
   store = new QueueStore(":memory:", simulatedProcess());
   // Does not stop when asked.
-  command = Bun.spawn(
-    ["/bin/sh", "-c", "trap '' TERM; sleep 300 & echo ready; while true; do sleep 0.1; done"],
-    { detached: true },
-  );
+  const script = readyScript({
+    setUp: "trap '' TERM; sleep 300 &",
+    say: "echo ready",
+    goesOn: "while true; do sleep 0.1; done",
+  });
+  command = Bun.spawn(["/bin/sh", "-c", script], { detached: true });
   await command.stdout.getReader().read();
 });
 afterEach(async () => {
@@ -208,7 +210,12 @@ test("a sweep writes down what it finds of a command left behind before it asks,
 /** A `menisk run` at a terminal killed during its stop: the command has ended, one it had started lives on. */
 describe("the stop of a command at a terminal whose maker died", () => {
   async function orphaned() {
-    const orphan = Bun.spawn(["/bin/sh", "-c", "trap '' TERM; echo ready; exec sleep 60"]);
+    const script = readyScript({
+      setUp: "trap '' TERM",
+      say: "echo ready",
+      goesOn: "exec sleep 60",
+    });
+    const orphan = Bun.spawn(["/bin/sh", "-c", script]);
     await orphan.stdout.getReader().read();
     const identity = identityOf(orphan.pid);
     if (!identity) throw new Error("the orphan has started");
@@ -492,7 +499,12 @@ describe("a job with a container", () => {
   test("is held and forced for what starts while the sweep waits for the queue", async () => {
     const path = onFile();
     // The child ignores TERM from its fork on; its parent does not, and leaves it to nothing but the row.
-    const one = await starter(`trap '' TERM; ${apart()} trap - TERM;`, "");
+    const ignoring = readyScript({
+      setUp: "trap '' TERM",
+      say: `exec ${perlApart()}`,
+      goesOn: "",
+    });
+    const one = await starter(`(${ignoring}) &`, { setUp: "" });
     one.start();
     withContainer(120_000, KILLED, one.identity.pid);
     watch(store, {
@@ -509,7 +521,7 @@ describe("a job with a container", () => {
   });
 
   test("what only the judging look found is written: its parent may end before the acting one", async () => {
-    const one = await starter(apart(), "");
+    const one = await starter(apart(), { setUp: "" });
     const late = one.start();
     withContainer(120_000, KILLED, one.identity.pid);
     watch(store, {
@@ -655,28 +667,34 @@ const aliveNow = ({ pid, born }: ProcessIdentity) => identityOf(pid)?.born === b
 
 /** A `sleep` in the session of the command, which says its pid. */
 const BESIDE = 'sleep 60 & echo $! >> "$0";';
-/** A `sleep` started in a session of its own, which says its pid once it is in it. `first` is perl run before. */
-const apart = (first = "") =>
-  `perl -MPOSIX -e 'POSIX::setsid(); ${first} open F, ">>", $ARGV[0]; print F "$$\\n"; close F; exec "sleep", "60"' "$0" &`;
+/** A `sleep` in a session of its own, which says its pid once it is in it. `first` is perl run before. */
+const perlApart = (first = "") =>
+  `perl -MPOSIX -e 'POSIX::setsid(); ${first} open F, ">>", $ARGV[0]; print F "$$\\n"; close F; exec "sleep", "60"' "$0"`;
+/** `perlApart`, started beside what starts it. */
+const apart = (first = "") => `${perlApart(first)} &`;
 
 /**
- * A command that runs `starts` each time it is asked, after `trap`. `ask` asks; `newest` returns the next process it
+ * A command that runs `starts` each time it is asked, after `setUp`. `ask` asks; `newest` returns the next process it
  * started, once that one has said its pid; `start` does both, for a test that calls it in the middle of a sweep,
  * which never waits.
  */
-async function starter(starts = BESIDE, trap = "trap '' TERM;") {
+async function starter(
+  starts = BESIDE,
+  { setUp }: Pick<ReadyScript, "setUp"> = { setUp: "trap '' TERM" },
+) {
   const folder = mkdtempSync(join(tmpdir(), "menisk-starter-"));
   folders.push(folder);
   const said = join(folder, "started");
-  const child = Bun.spawn(
-    [
-      "/bin/sh",
-      "-c",
-      `${trap} echo ready; while read -r line; do sleep 0.1; ${starts} done; sleep 60`,
-      said,
-    ],
-    { detached: true, stdin: "pipe", stdout: "pipe" },
-  );
+  const script = readyScript({
+    setUp,
+    say: "echo ready",
+    goesOn: `while read -r line; do sleep 0.1; ${starts} done; sleep 60`,
+  });
+  const child = Bun.spawn(["/bin/sh", "-c", script, said], {
+    detached: true,
+    stdin: "pipe",
+    stdout: "pipe",
+  });
   started.push(child);
   await child.stdout.getReader().read();
   const ask = () => {
@@ -735,7 +753,7 @@ function leftWith(command: ProcessIdentity, into: QueueStore = store): number {
 }
 
 test("a child in its own session, born just before the acting look, is written, held and then forced", async () => {
-  const one = await starter(apart('$SIG{TERM} = "IGNORE";'), "");
+  const one = await starter(apart('$SIG{TERM} = "IGNORE";'), { setUp: "" });
   leftWith(one.identity);
   let late: ProcessIdentity | undefined;
   watch(store, {
@@ -756,7 +774,7 @@ test("a child in its own session, born just before the acting look, is written, 
 
 test("a write that fails lets no signal leave, and the next sweep asks", async () => {
   const path = onFile();
-  const one = await starter(BESIDE, "");
+  const one = await starter(BESIDE, { setUp: "" });
   leftWith(one.identity);
   const other = new Database(path);
   other.run(
@@ -951,7 +969,7 @@ describe("a guard that has stopped, as by SIGSTOP", () => {
 
   /** A guard with no trap and nothing beside it. */
   const SLEEPS = { setUp: "", goesOn: "exec sleep 60" };
-  const IGNORES_TERM = "trap '' TERM";
+  const IGNORES_TERM = { setUp: "trap '' TERM" };
 
   test("keeps neither its place nor its command once a stop was asked a grace and a last wait ago", async () => {
     const one = await stoppedGuard(SLEEPS, 1_000);
@@ -966,8 +984,8 @@ describe("a guard that has stopped, as by SIGSTOP", () => {
   // Its command ignores TERM, so that only the KILL of a later step ends it: Linux keeps a TERM pending for a stopped
   // process, and macOS ends one with it.
   test.each([
-    ["with a child of its own", { setUp: `${IGNORES_TERM}; sleep 60 &`, goesOn: "wait" }],
-    ["alone in its session", { setUp: IGNORES_TERM, goesOn: "exec sleep 60" }],
+    ["with a child of its own", { setUp: `${IGNORES_TERM.setUp}; sleep 60 &`, goesOn: "wait" }],
+    ["alone in its session", { ...IGNORES_TERM, goesOn: "exec sleep 60" }],
   ])(
     "%s, with no stop asked, is asked once late on its limit, then forced, and its place freed",
     async (_, program) => {

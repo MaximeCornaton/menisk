@@ -21,7 +21,7 @@ import { present } from "../../src/domain/present.ts";
 import { heldBy, type ProcessIdentity } from "../../src/domain/processes.ts";
 import { NO_RECORD, type StopState } from "../../src/domain/stop-record.ts";
 import { lateStarter } from "../late-starter.ts";
-import { readyScript } from "../ready-script.ts";
+import { type ReadyScript, readyScript } from "../ready-script.ts";
 import { alive, stopTree, unguarded } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
@@ -30,6 +30,14 @@ const started: Bun.Subprocess[] = [];
 const start = (script: string, ...args: string[]) => {
   const child = Bun.spawn(["/bin/sh", "-c", script, ...args], { stdout: "ignore" });
   started.push(child);
+  return child;
+};
+/** As `start`, for a script that traps: it returns once the script has said it is ready. */
+const startReady = async (script: Omit<ReadyScript, "say">, ...args: string[]) => {
+  const whole = readyScript({ ...script, say: "echo ready" });
+  const child = Bun.spawn(["/bin/sh", "-c", whole, ...args], { stdout: "pipe" });
+  started.push(child);
+  await child.stdout.getReader().read();
   return child;
 };
 afterEach(() => {
@@ -112,10 +120,10 @@ describe("memoryOf", () => {
   const HELD_AT_MOST = 0.5;
 
   test.each([
-    ["the root itself", 'exec "$0" -e "$1"'],
-    ["a process below the root", `trap 'kill $!' TERM; "$0" -e "$1" & wait`],
+    ["the root itself", { setUp: "", goesOn: 'exec "$0" -e "$1"' }],
+    ["a process below the root", { setUp: `trap 'kill $!' TERM; "$0" -e "$1" &`, goesOn: "wait" }],
   ])("holds what %s allocates", async (_, script) => {
-    const root = start(script, process.execPath, HOLD_200_MB);
+    const root = await startReady(script, process.execPath, HOLD_200_MB);
     // One reading at a time: what a process holds moves from one to the next.
     const held = await until(() => {
       const memory = memoryOf(processes(), [root.pid]);
@@ -144,8 +152,10 @@ describe("stopTree", () => {
   });
 
   test("forces what does not stop when asked", async () => {
-    const root = start("trap '' TERM; while true; do sleep 0.1; done");
-    await until(() => treeOf(root.pid).length > 0);
+    const root = await startReady({
+      setUp: "trap '' TERM",
+      goesOn: "while true; do sleep 0.1; done",
+    });
     await stopTree(identified(root), 300);
     expect(await root.exited).toBe(137);
   });
@@ -218,8 +228,7 @@ test("a stop of a command at a terminal writes down what it asks and finds", asy
   expect(written[0]?.found.map(({ pid }) => pid).sort()).toEqual([root.pid, kid].sort());
 });
 test("a stop of a command at a terminal writes down its KILL step", async () => {
-  const root = start("trap '' TERM; sleep 30 & wait");
-  await until(() => treeOf(root.pid).length === 1);
+  const root = await startReady({ setUp: "trap '' TERM; sleep 30 &", goesOn: "wait" });
   const written: StopState[] = [];
   await runningTree(root).stop(300, () => {}, { keep: (stop) => written.push(stop) > 0 });
   expect(written[0]?.killDue).toBeNull();
@@ -270,11 +279,8 @@ describe("the stop of a command at a terminal", () => {
   });
 
   test("gives the KILL to a member whose start cannot be read, as to every member", async () => {
-    const root = start("trap '' TERM; sleep 30 & wait");
-    const [kid = 0] = await until(() => {
-      const below = treeOf(root.pid);
-      return below.length === 1 && below;
-    });
+    const root = await startReady({ setUp: "trap '' TERM; sleep 30 &", goesOn: "wait" });
+    const [kid = 0] = treeOf(root.pid);
     const startOf = system.startOf;
     await withSystem({ startOf: (pid) => (pid === kid ? undefined : startOf(pid)) }, () =>
       runningTree(root).stop(300, () => {}, NO_RECORD),

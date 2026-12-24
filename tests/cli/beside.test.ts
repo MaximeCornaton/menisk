@@ -15,9 +15,10 @@ import { startTimes } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/queue.ts";
+import { readyScript } from "../ready-script.ts";
 import { until, within } from "../until.ts";
 import { writtenLines } from "../written.ts";
-import { MAIN, MEASURED, TestMachine } from "./machine.ts";
+import { MAIN, MEASURED, TestMachine, untilThere } from "./machine.ts";
 
 /** GB no machine has: such a job runs alone in its lane, and those behind it wait. */
 const ALL = "1000";
@@ -43,7 +44,7 @@ const span = (name: string) => [
 const gated = (name: string, first = "") => [
   "/bin/sh",
   "-c",
-  `${first}echo start ${name} >> $LOG; while [ ! -e $LOG.${name} ]; do sleep 0.05; done; echo end ${name} >> $LOG`,
+  `${first}echo start ${name} >> $LOG; ${untilThere(`$LOG.${name}`)}; echo end ${name} >> $LOG`,
 ];
 const open = (name: string) => writeFileSync(`${machine.log}.${name}`, "");
 const logged = (line: string) => until(() => machine.logged().includes(line));
@@ -59,7 +60,7 @@ const SAYS_NESTED = "/bin/echo nested";
 /** Says `name` started, then starts `inner` as a job inside it once `go` is opened; `options` are for both. */
 const nestsOnGo = (name: string, options: string[] = [], inner = SAYS_NESTED) =>
   nesting(
-    `echo start ${name} >> $LOG; while [ ! -e $LOG.go ]; do sleep 0.05; done; "$0" run ${options.join(" ")} -- ${inner}`,
+    `echo start ${name} >> $LOG; ${untilThere("$LOG.go")}; "$0" run ${options.join(" ")} -- ${inner}`,
     ...options,
   );
 
@@ -180,7 +181,7 @@ describe("a queue that is lost", () => {
     machine.damageQueue();
     const left = await machine.result(
       nesting(
-        `{ while [ ! -e $LOG.go ]; do sleep 0.05; done; for n in ${FOUR.join(" ")}; do "$0" run --cost ${ALL} -- /bin/sh -c "echo start $n >> $LOG; sleep 0.3; echo end $n >> $LOG" & done; wait; } >/dev/null 2>&1 &`,
+        `{ ${untilThere("$LOG.go")}; for n in ${FOUR.join(" ")}; do "$0" run --cost ${ALL} -- /bin/sh -c "echo start $n >> $LOG; sleep 0.3; echo end $n >> $LOG" & done; wait; } >/dev/null 2>&1 &`,
       ),
     );
     expect(left.code).toBe(0);
@@ -312,7 +313,12 @@ describe("a queue that is lost", () => {
   test("the guard of the command beside does not hold its place, and ends it with its `menisk run`", async () => {
     await makeQueue();
     machine.damageQueue();
-    const holder = run(["/bin/sh", "-c", "trap '' TERM; echo $$ > $LOG.pid; exec sleep 60"]);
+    const script = readyScript({
+      setUp: "trap '' TERM",
+      say: "echo $$ > $LOG.pid",
+      goesOn: "exec sleep 60",
+    });
+    const holder = run(["/bin/sh", "-c", script]);
     const pid = Number(await until(() => writtenLines(`${machine.log}.pid`)[0]));
     const place = system.placeBeside(machine.home);
     expect(place.take()).toBe("held");

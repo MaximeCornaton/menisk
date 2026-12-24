@@ -277,23 +277,21 @@ describe("a container that cannot be made", () => {
 describe("a container stopped after a forwarded signal", () => {
   // What ignores the forwarded signal (a job in the background of a shell ignores INT, a program under nohup HUP)
   // is still asked to end with TERM, and ends at once.
-  const CLEANS_ON_TERM = (out: string) => `trap 'echo term >> ${out}; exit 0' TERM`;
+  /** A member that says it was asked to end, and ends. */
+  const cleansOnTerm = (out: string) => ({
+    setUp: `trap 'echo term >> ${out}; exit 0' TERM`,
+    say: `echo ready >> ${out}`,
+    goesOn: "while :; do sleep 0.05; done",
+  });
+  /** `cleansOnTerm`, in a command that ignores `signal` itself. */
+  const ignoring = (signal: "INT" | "HUP", out: string) => {
+    const member = cleansOnTerm(out);
+    return readyScript({ ...member, setUp: `trap '' ${signal}; ${member.setUp}` });
+  };
   test.each([
-    [
-      "SIGINT",
-      (out: string) =>
-        `trap '' INT; ${CLEANS_ON_TERM(out)}; echo ready >> ${out}; while :; do sleep 0.05; done`,
-    ],
-    [
-      "SIGHUP",
-      (out: string) =>
-        `trap '' HUP; ${CLEANS_ON_TERM(out)}; echo ready >> ${out}; while :; do sleep 0.05; done`,
-    ],
-    [
-      "SIGINT",
-      (out: string) =>
-        `(${CLEANS_ON_TERM(out)}; echo ready >> ${out}; while :; do sleep 0.05; done) & wait`,
-    ],
+    ["SIGINT", (out: string) => ignoring("INT", out)],
+    ["SIGHUP", (out: string) => ignoring("HUP", out)],
+    ["SIGINT", (out: string) => `(${readyScript(cleansOnTerm(out))}) & wait`],
   ] as const)(
     "%s: a member that ignores it still gets TERM, within one look",
     async (signal, script) => {
@@ -340,7 +338,11 @@ describe("a guard whose stop fails", () => {
 
   test("still forces its whole group once its wrapper has gone", async () => {
     const out = file("failing-stop");
-    const script = `trap '' TERM; echo $$ >> ${out}; while :; do sleep 0.05; done`;
+    const script = readyScript({
+      setUp: "trap '' TERM",
+      say: `echo $$ >> ${out}`,
+      goesOn: "while :; do sleep 0.05; done",
+    });
     const wrapper = Bun.spawn([process.execPath, "-e", WRAPPER, GUARD, "/bin/sh", "-c", script], {
       stdout: "pipe",
       stderr: "inherit",
@@ -415,10 +417,12 @@ describe("a container whose processes cannot be listed", () => {
   test("goes on with the same stop: TERM once, and the grace is not given twice", async () => {
     const out = file("unlistable-term");
     // The command counts the TERM it gets and goes on: only the KILL ends it.
-    const one = await unlistable(
-      `trap 'echo term >> ${out}' TERM; echo ready >> ${out}; while :; do sleep 0.05; done`,
-      LATE_LOOK,
-    );
+    const script = readyScript({
+      setUp: `trap 'echo term >> ${out}' TERM`,
+      say: `echo ready >> ${out}`,
+      goesOn: "while :; do sleep 0.05; done",
+    });
+    const one = await unlistable(script, LATE_LOOK);
     await until(() => writtenLines(out).includes("ready"));
     const before = Date.now();
     await one.stop(GRACE, () => {}, NO_RECORD);

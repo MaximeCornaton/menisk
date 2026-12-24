@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, normalize } from "node:path";
+import { basename, dirname, join, normalize } from "node:path";
 import { DAY } from "../src/domain/units.ts";
 import { readSourceTree } from "./source-tree.ts";
 
@@ -68,6 +68,23 @@ const loads = (name: string, module: string) =>
   importsOf(name).some(({ specifier }) => specifier === module);
 
 const { files: testFiles } = readSourceTree(TESTS, "tests", (name) => name.endsWith(".ts"));
+
+/** This file, which holds the examples that its guards refuse. */
+const THIS_FILE = basename(import.meta.path);
+/** A trap set by a shell script. */
+const SETS_A_TRAP = /\btrap ['"-]/;
+/** The `setUp` of a ready script written as a string, up to the quote that closes it. */
+const SET_UP = /\bsetUp:\s*(["'`])(?:(?!\1).)*/g;
+
+/**
+ * The lines of a source, comments left out, that set a trap elsewhere than in the `setUp` of a ready script
+ * (`ready-script.ts`): only there is a trap in place before the script says it is ready. Read line by line: a
+ * `setUp` whose string is on the line after its name is refused too.
+ */
+const strayTraps = (source: string) =>
+  withoutComments(source)
+    .split("\n")
+    .filter((line) => SETS_A_TRAP.test(line.replace(SET_UP, "")));
 
 /** Every file a file imports, however deep: by static and dynamic imports alike, or by those `follows` takes. */
 function reached(start: string, follows: (taken: Import) => boolean = () => true): Set<string> {
@@ -1171,4 +1188,33 @@ describe("the units of time and of memory", () => {
 test("only the ladder of a stop asks or forces what a look found", () => {
   const signals = files.filter(({ source }) => /\bsteps\.(?:ask|force)\(/.test(source));
   expect(signals.map(({ name }) => name)).toEqual(["adapters/stop.ts"]);
+});
+
+describe("a trap set by a script of a test", () => {
+  test("is read wherever it is, save in the `setUp` of a ready script", () => {
+    for (const refused of [
+      `start("trap '' TERM; sleep 30 & wait");`,
+      `readyScript({ setUp: "", say: "echo ready", goesOn: "trap '' TERM; wait" });`,
+      `readyScript({ setUp: "sleep 1", goesOn: "trap 'exit 7' TERM" });`,
+      `const IGNORES_TERM = "trap '' TERM";`,
+      `\`\${first} trap - TERM\``,
+    ]) {
+      expect([refused, strayTraps(refused)]).toEqual([refused, [refused]]);
+    }
+    for (const allowed of [
+      `readyScript({ setUp: "trap '' TERM; sleep 30 &", say: "echo ready", goesOn: "wait" });`,
+      `  setUp: \`trap 'exit \${CODE}' TERM; trap '' HUP\`,`,
+      `// trap '' TERM`,
+      `/* trap '' TERM */`,
+    ]) {
+      expect([allowed, strayTraps(allowed)]).toEqual([allowed, []]);
+    }
+  });
+
+  test("is set in the `setUp` of a ready script, in every file of the tests", () => {
+    const stray = testFiles
+      .filter(({ name }) => name !== THIS_FILE)
+      .flatMap(({ name, source }) => strayTraps(source).map((line) => `${name}: ${line.trim()}`));
+    expect(stray).toEqual([]);
+  });
 });
