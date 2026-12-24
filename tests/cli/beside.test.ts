@@ -137,7 +137,7 @@ describe("a queue that is lost", () => {
     expect((await machine.result(holder)).code).toBe(0);
   });
 
-  test("whose holder is killed: the next starts, while the killed one's command lives on", async () => {
+  test("whose holder is killed: the one that waits for it starts", async () => {
     await makeQueue();
     machine.damageQueue();
     const holder = run(gated("holder"));
@@ -146,9 +146,7 @@ describe("a queue that is lost", () => {
     await listen(next).says(WAITS);
     holder.kill("SIGKILL");
     expect(await next.exited).toBe(0);
-    expect(machine.logged()).not.toContain("end holder");
-    open("holder");
-    await until(() => machine.logged().includes("end holder"));
+    expect(machine.logged()).toContain("end a");
   });
 
   test("a stop ends the wait, and its command never starts", async () => {

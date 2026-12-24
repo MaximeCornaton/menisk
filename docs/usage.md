@@ -414,7 +414,7 @@ What this does not do:
 - A job started inside a job uses the place of its parent, and one left in the background outlives it.
 - The hook passes what a running job starts. A hook that cannot read the queue within its 50 ms lets the command pass.
 - Not supported: Windows, and Musl Linux (Alpine).
-- On a Linux without cgroup v2, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue and says so, and the hook lets everything pass.
+- On a Linux without cgroup v2, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue, with no memory guard, says both, and the hook lets everything pass.
 - The program is not signed with a developer certificate. The macOS one is signed ad hoc, which is enough to run it when it comes from the install line.
 
 <details>

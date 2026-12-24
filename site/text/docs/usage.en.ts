@@ -539,7 +539,7 @@ export const usage: Doc = {
             { term: "Not supported", text: "Windows, and Musl Linux (Alpine)." },
             {
               term: "No cgroup v2",
-              text: "On such a Linux, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue and says so, and the hook lets everything pass.",
+              text: "On such a Linux, the limits of a container cannot be known. `menisk run` starts the command at once beside the queue, with no memory guard, says both, and the hook lets everything pass.",
             },
             {
               term: "Queue lost",

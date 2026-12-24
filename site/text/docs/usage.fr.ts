@@ -564,7 +564,7 @@ export const usage: Doc = {
             { term: "Non pris en charge", text: "Windows, et Linux Musl (Alpine)." },
             {
               term: "Sans cgroup v2",
-              text: "Sur un tel Linux, les limites d’un conteneur ne peuvent pas être connues. `menisk run` lance la commande tout de suite à côté de la file et le dit, et le crochet laisse tout passer.",
+              text: "Sur un tel Linux, les limites d’un conteneur ne peuvent pas être connues. `menisk run` lance la commande tout de suite à côté de la file, sans garde de la mémoire, dit les deux, et le crochet laisse tout passer.",
             },
             {
               term: "File perdue",

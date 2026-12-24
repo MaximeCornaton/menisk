@@ -130,7 +130,7 @@ describe("a system that cannot tell what a machine allows (Linux without cgroup 
   const withIt = (args: string[]) =>
     run([process.execPath, "--preload", unsupported, "--no-env-file", MAIN, ...args]);
 
-  test("the command runs at once, beside the queue, with one line that says so", async () => {
+  test("the command runs at once, beside the queue and unguarded, and both are said", async () => {
     const { output, errors, code } = await withIt([
       "run",
       "--",
@@ -139,9 +139,11 @@ describe("a system that cannot tell what a machine allows (Linux without cgroup 
       "echo ran; exit 3",
     ]);
     expect([output, code]).toEqual(["ran\n", 3]);
-    expect(errors).toBe(
-      "menisk: this Linux has no cgroup v2, so the limits of a container are unknown, so the command runs beside the queue\n",
-    );
+    expect(errors.split("\n")).toEqual([
+      "menisk: this Linux has no cgroup v2, so the limits of a container are unknown, so the command runs beside the queue",
+      "menisk: the memory at which the machine kills could not be read: this run is not guarded",
+      "",
+    ]);
   });
 
   test("the hook lets everything pass, without a word", async () => {

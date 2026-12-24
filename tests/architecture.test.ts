@@ -312,12 +312,13 @@ describe("architecture", () => {
     ]);
   });
 
-  // Between two asks there is one wait, `next-poll.ts`, and one place listens for the stop of a job that waits.
+  // Between two asks there is one wait, `next-poll.ts`, the one place that listens for the stop of a job that waits.
+  // `supervise.ts` listens for the stop of a command that runs.
   test("the wait between two asks has one home", () => {
     const naming = (pattern: RegExp) =>
       files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
     expect(naming(/\bwithin\(POLL\b/)).toEqual(["app/next-poll.ts"]);
-    expect(naming(/\bstopped\.then\(/)).toEqual(["app/next-poll.ts"]);
+    expect(naming(/\bstopped\.then\(/).sort()).toEqual(["app/next-poll.ts", "app/supervise.ts"]);
   });
 
   // A job that lives leaves the queue by one act, and every run is started by one code.
