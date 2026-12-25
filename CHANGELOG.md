@@ -2,12 +2,15 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
-## Unreleased
+## v0.11.0
+
+A command whose memory the system does not tell in full is no longer taken for a light one, and Menisk leaves alone what is not its own after a restart. A place that is freed is taken a little sooner, and `menisk status` read by an agent is much shorter when command lines are long.
 
 - On a Linux whose `/proc` hides the processes of others with `hidepid=1`, a process of another user no longer leaves a job in a container with no memory figure and without the guard against a runaway. A process of your own that `/proc` refuses still does.
 - A command that is first to seventh in its lane asks for its turn sooner (250 ms times its place, instead of 2 seconds), so a place that is freed is taken a little sooner. The gain is small.
 - A process whose memory the system does not tell is no longer counted 0 (on macOS `sudo` and `top` among them, on Linux a process of another user that `/proc` hides with `hidepid=1`). `menisk status` shows the figure of the others followed by `+` (`1.2GB+`), or none when no figure is told, `status --json` says it in `usedComplete`, and the guard against a runaway goes on with what is seen.
 - A run of which the system did not tell all the memory no longer counts towards the 3 that let a command be priced below its rule: its figure can raise the estimate and never lowers it. A price learned too low before this version corrects itself after some runs, as new ones take the place of the old among the 10 that are remembered.
+- `menisk history` now says how many runs were seen above their estimate, where it said how many needed more: it cannot know that of a run whose memory was not all told.
 - On a Linux with `hidepid=1`, a command that a job runs with `sudo` is now a member of its job: its place is held while it lives.
 - `menisk status` in a pipe cuts a command wider than 200 cells in its middle, where it printed it whole; `status --json` still gives it whole.
 - `menisk status --live` no longer reads the whole history at each refresh to list what each session ran lately: it reads the rows of the last hour only.
