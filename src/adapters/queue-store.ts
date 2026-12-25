@@ -615,10 +615,10 @@ export class QueueStore extends QueueReader {
     return id === undefined ? undefined : { stop: this.stop(id) };
   }
 
-  saveRun({ text: task }: Task, { peak, passed }: Run): void {
+  saveRun({ text: task }: Task, { peak, showsNeed }: Run): void {
     this.db
       .query("insert into run (task, shape, peak, passed) values (?, ?, ?, ?)")
-      .run(task, shapeOf(task), peak, passed ? 1 : 0);
+      .run(task, shapeOf(task), peak, showsNeed ? 1 : 0);
     this.db
       .query(
         `delete from run where task = $task and id not in
@@ -738,7 +738,8 @@ function pastIn(db: Handle, task: string): Past {
 }
 
 function toRuns(rows: { peak: number; passed: number }[]): Run[] {
-  return rows.map(({ peak, passed }) => ({ peak, passed: passed === 1 }));
+  // The column keeps the name older versions read: they trust a run by it too, so 0 is right for them as well.
+  return rows.map(({ peak, passed }) => ({ peak, showsNeed: passed === 1 }));
 }
 
 function runsIn(db: Handle, task: string): Run[] {

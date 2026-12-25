@@ -47,6 +47,7 @@ export const busy: QueueStatus = {
           startedAt: 0,
           ran: 725_000,
           used: 3.7,
+          usedComplete: true,
         },
       ],
       waiting: placed([
@@ -183,12 +184,10 @@ const reading = (() => {
     [3, 2.5],
     [8, 0.3],
   ]);
-  const view = viewOf(
-    { waiting, running, now: NOW },
-    MACHINE,
-    HARDWARE,
-    (job) => held.get(job.pid) ?? null,
-  );
+  const view = viewOf({ waiting, running, now: NOW }, MACHINE, HARDWARE, (job) => {
+    const used = held.get(job.pid) ?? null;
+    return { used, usedComplete: used !== null };
+  });
   return {
     ...view,
     now: NOW,

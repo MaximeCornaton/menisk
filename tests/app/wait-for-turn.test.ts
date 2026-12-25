@@ -404,7 +404,10 @@ describe("a job that arrives behind others that have not asked yet", () => {
     const here = machine("normal");
     const now = clock.now();
     const state = inAct(store, () => ({ ...queueState(store, here.capacity, now), now }));
-    const view = viewOf(state, here, { memory: 16, cores: 10 }, () => null);
+    const view = viewOf(state, here, { memory: 16, cores: 10 }, () => ({
+      used: null,
+      usedComplete: false,
+    }));
     const sessions = groupBySession(
       { ...view, now: state.now, running: [], finished: new Map() },
       new Map(),
@@ -689,7 +692,7 @@ test("a pass is confirmed by a read: the one write of its turn is its history", 
 
 test("a pass that answers leaves a kept entry in the transaction that reads it", async () => {
   const store = new QueueStore(":memory:", simulatedProcess());
-  inAct(store, () => store.saveRun(taskNamed("task"), { peak: 3, passed: true }));
+  inAct(store, () => store.saveRun(taskNamed("task"), { peak: 3, showsNeed: true }));
   inAct(store, () =>
     store.remember(
       {
@@ -1043,7 +1046,7 @@ describe("the weight of a job", () => {
     const store = new QueueStore(":memory:", simulatedProcess());
     inAct(store, () => {
       for (let run = 0; run < PASSES; run++) {
-        store.saveRun(taskNamed("task"), { peak: MEASURED, passed: true });
+        store.saveRun(taskNamed("task"), { peak: MEASURED, showsNeed: true });
       }
       store.start(store.add(job({ task: taskNamed("big") })), 1000, clock.now());
     });
@@ -1087,7 +1090,7 @@ describe("the weight of a job", () => {
     const store = busy();
     const entered = await enter(store, null);
     expect(entered.weights()).toEqual([MEASURED]);
-    inAct(store, () => store.saveRun(taskNamed("task"), { peak: MEASURED * 4, passed: true }));
+    inAct(store, () => store.saveRun(taskNamed("task"), { peak: MEASURED * 4, showsNeed: true }));
     expect(
       inAct(store, () => queueState(store, SIXTEEN_GB.capacity, clock.now())).waiting,
     ).toMatchObject([{ cost: MEASURED }]);

@@ -31,7 +31,7 @@ const long = (() => {
       { lane: "small" as const, running: [], waiting: [] },
       {
         lane: "large" as const,
-        running: [{ ...mine(1, 1), startedAt: 0, ran: 5000, used: 3.2 }],
+        running: [{ ...mine(1, 1), startedAt: 0, ran: 5000, used: 3.2, usedComplete: true }],
         waiting: placed([mine(2, 2), mine(3, 3, true)]),
       },
     ],
@@ -195,7 +195,7 @@ describe("a job whose memory is not known", () => {
       ...busy,
       lanes: busy.lanes.map((lane) => ({
         ...lane,
-        running: lane.running.map((one) => ({ ...one, used: null })),
+        running: lane.running.map((one) => ({ ...one, used: null, usedComplete: false })),
       })),
     };
     const shown = piped(statusDoc(unknown, names));
@@ -240,4 +240,17 @@ describe("--json is for the commands that have data", () => {
     expect(unknown.code).toBe(2);
     expect(unknown.output).not.toContain("null");
   });
+});
+
+test("what a job holds at least is marked, in its row and in the total of its lane", () => {
+  const partial = {
+    ...busy,
+    lanes: busy.lanes.map((lane) => ({
+      ...lane,
+      running: lane.running.map((one) => ({ ...one, usedComplete: false })),
+    })),
+  };
+  const shown = piped(statusDoc(partial, names));
+  expect(shown).toContain("4.0GB reserved of 10.0GB, 3.7GB+ used");
+  expect(shown).toMatch(/running\t[^\t]*\t3\.7GB\+\t/);
 });

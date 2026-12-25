@@ -100,7 +100,7 @@ describe("a container", () => {
     const [pid = 0] = await until(pidsIn(out));
     expect(members(one)).toContain(pid);
     // The child holds 300 MB and is counted: a browser started by a test runner is what the job needs.
-    expect(containers.memory(one.container, one.command)).toBeGreaterThan(0.25);
+    expect(containers.memory(one.container, one.command).gb).toBeGreaterThan(0.25);
     await one.stop(1000, () => {}, NO_RECORD);
     expect(alive([pid])).toEqual([]);
   });
@@ -114,7 +114,7 @@ describe("a container", () => {
     bystanders.push(pid);
     // Its parent has ended: nothing links it to the job any more.
     expect(members(one)).not.toContain(pid);
-    expect(containers.memory(one.container, one.command)).toBeLessThan(0.25);
+    expect(containers.memory(one.container, one.command).gb).toBeLessThan(0.25);
     await one.stop(500, () => {}, NO_RECORD);
     expect(alive([pid])).toEqual([pid]);
   });

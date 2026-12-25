@@ -4,14 +4,21 @@
  * each kind of value, once.
  */
 
+import type { JobMemory } from "../../domain/memory.ts";
+
+/**
+ * What a size is when it is not a plain measure: `expected` is what a waiting job is expected to need, not measured
+ * yet; `minimum` is what is told of processes that need that much at least.
+ */
+export type SizeMark = "expected" | "minimum";
+
 /** A fact with a unit, or a thing with a look of its own. Each renderer knows how to write each kind. */
 export type Value =
   | { t: "text"; v: string }
   /** Something the person types: a command, a flag. */
   | { t: "name"; v: string }
   | { t: "duration"; ms: number }
-  /** `expected`: what a waiting job is expected to need, not measured yet. */
-  | { t: "size"; gb: number; expected: boolean }
+  | { t: "size"; gb: number; mark: SizeMark | undefined }
   | { t: "money"; usd: number }
   | { t: "count"; n: number }
   /** A number of tokens: 142000 reads 142k. */
@@ -132,8 +139,14 @@ export const v = {
   text: (text: string): Value => ({ t: "text", v: text }),
   name: (text: string): Value => ({ t: "name", v: text }),
   duration: (ms: number): Value => ({ t: "duration", ms }),
-  size: (gb: number): Value => ({ t: "size", gb, expected: false }),
-  expected: (gb: number): Value => ({ t: "size", gb, expected: true }),
+  size: (gb: number): Value => ({ t: "size", gb, mark: undefined }),
+  expected: (gb: number): Value => ({ t: "size", gb, mark: "expected" }),
+  /** What processes hold: a minimum when the system does not tell of all of them. */
+  used: ({ gb, complete }: JobMemory): Value => ({
+    t: "size",
+    gb,
+    mark: complete ? undefined : "minimum",
+  }),
   money: (usd: number): Value => ({ t: "money", usd }),
   count: (n: number): Value => ({ t: "count", n }),
   tokens: (n: number): Value => ({ t: "tokens", n }),

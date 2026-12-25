@@ -94,8 +94,9 @@ A command goes through six steps. The rest of this section is the detail of each
   catches up, at each level of pressure: every job starts after a bounded number of turns. Priority jobs
   are the exception, they pass as long as they come.
 - A job is expected to need the highest peak of the last 10 runs of the same command, word by word, in the
-  same folder of the same repository (its worktrees share their history). Until 3 of them passed, they may
-  raise what its rule says and never lower it: a run that fails early needed little. A job is weighed once, as
+  same folder of the same repository (its worktrees share their history). Until 3 of them showed the need, they
+  may raise what its rule says and never lower it. A run shows it when it passed with every sum of its memory
+  complete (`Run.showsNeed`): one that fails early needed little, and one not told in full needed more than was seen. A job is weighed once, as
   it enters: the cost its caller gives (`--cost`), else what its runs and its rule say. The weight is written on
   its row (`given_cost`, which an older menisk takes over its own estimate): every process reads the same lane,
   and no past is read again while it waits. Taking one pass of a
@@ -110,7 +111,7 @@ A command goes through six steps. The rest of this section is the detail of each
   placeholder. A line whose wrapper decides what the command is given (`xargs`, `find -exec`, `parallel`) is its own
   kind. The place and the
   program stay, so `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an inline script with a space in it (`sh -c "..."`) is
-  never the kind of another. Once 3 runs of its kind passed (the last 10, read with a limit, never pruned), the
+  never the kind of another. Once 3 runs of its kind showed the need (the last 10, read with a limit, never pruned), the
   estimate is the highest of the kind's peaks and of its own, so the kind never prices it below what it needed
   itself; the runs of its own still decide once they are trusted. No other class reads its kind: the cost of its
   rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
@@ -279,7 +280,7 @@ A command goes through six steps. The rest of this section is the detail of each
   before its first measure) and estimate, and one for each command not run because a pass answered it, with the
   time that command usually takes (the median of its last 10 passes) and how long it waited for the run it
   followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
-  the largest peak, the runs that needed more than the estimate, the machine time passes saved.
+  the largest peak, the runs seen above the estimate, the machine time passes saved.
   Rows older than 7 days are deleted by the insert of the next one. The session of each row (the Claude Code
   or Codex process) is in `history_session`, a table of its own, so that the waits
   and costs of sessions can be told apart; no decision reads it. The memory pressure under which each run started is
@@ -330,7 +331,14 @@ its program, its working folder and its memory; for the machine its memory, its 
 keep the machine awake (`keepAwake`) and the
 [place beside the queue](#a-queue-that-cannot-be-used) (`placeBeside`). Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
-- macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. The adapter also starts `caffeinate -i -w <pid>`
+- What a system says of the memory of a process is one of three facts (`domain/memory.ts`): a figure, "ended", or
+  "lives and is not told". One function makes the sum of a job, `{ gb, complete }`: the runaway guard and the peak of the
+  history take `gb`, since what is seen is there whatever is hidden. A sum that is not complete says "at least this
+  much", which may raise an estimate and never lower it, so the watch keeps whether every measure of a run was read and complete,
+  and `status` marks a sum that is not complete with `+`, or shows none when nothing of it is told.
+- macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. It
+  is refused of another user's process and of a setuid program (`top`, `sudo`), told apart from an end by the parent,
+  which is told of any process that lives. The adapter also starts `caffeinate -i -w <pid>`
   for each `menisk run`, once, before it waits for its turn: the Mac does not sleep for being idle until the run ends.
   The holder is not kept alive by the run and ends with it even when it is killed. It holds idle sleep only: the
   lid, a low battery and the heat still put the Mac to sleep. A wrapper suspended with Ctrl-Z keeps its hold while it
@@ -345,7 +353,7 @@ keep the machine awake (`keepAwake`) and the
   - Memory is `Pss` plus `SwapPss` of `smaps_rollup`: a shared page counts once in all, and swapped memory counts.
     When it cannot be read (another user, a sandbox, an old kernel), `VmRSS` plus `VmSwap` of `status` replaces it:
     it counts a shared page for each process that maps it, so it never says less.
-    A `status` that is there and cannot be read is `NoAnswer`, never 0: a missed measure judges no command.
+    A `status` that is there and cannot be read is a process that is not told, never 0.
   - A container's limits count more than its hardware: the smallest `memory.max` or `memory.high` and the
     smallest `cpu.max` of the cgroup of the process and of every one above it. The ceiling that the guard against
     a runaway reads (`ceiling`) counts the RAM and `memory.max` only. Without cgroup v2 they are
@@ -575,9 +583,10 @@ of `System`).
   reaped, so its pid may be another process's: practically never between its end and Bun noticing it), and the stop needs no list of the processes to end it. A signal the wrapper received goes to the group of the
   command only, as without a wrapper; the end that follows reaches every member.
 - Members are read from the system: `getsid`, `getpgid` and the parent through `bun:ffi` on macOS, the fields of
-  `/proc/<pid>/stat` on Linux (a process of another user that `hidepid` hides is skipped, though a command of ours may
-  have started it with `sudo` or a setuid program: it is then neither counted nor waited for; one of ours that cannot
-  be read is `NoAnswer`).
+  `/proc/<pid>/stat` on Linux. Where `hidepid=1` refuses the files of a process of another user, its session and group
+  are asked of `getsid` and `getpgid`, which need no right over it: it may be ours (`sudo`, a setuid program), and in
+  the session of a job it is a member that lives and whose memory is not told. Its parent is not told, and where those
+  two calls are refused as well it is left out. One of ours that cannot be read is `NoAnswer`.
   A number is told again by the system to another process once a session ended, so a container is its leader's
   number and its start, stored as `kind` and `value` (`id:born`) in `job_container`, a table of its own that
   older versions do not know (rows added with the job, deleted with it; a row of a job that an older version

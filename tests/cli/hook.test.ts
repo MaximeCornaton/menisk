@@ -286,7 +286,7 @@ test("so does a command its own runs have measured small, and one inside a job",
   const store = new QueueStore(queue, simulatedProcess());
   const task = await taskIn(["npx", "tsc"]);
   for (let run = 0; run < 3; run++)
-    inAct(store, () => store.saveRun(task, { peak: 0.5, passed: true }));
+    inAct(store, () => store.saveRun(task, { peak: 0.5, showsNeed: true }));
   store.close();
   expect(await hook(call("npx tsc"))).toEqual(PASSED);
 });
@@ -295,7 +295,7 @@ test("a command no rule describes is as large as the commands like it have measu
   const store = new QueueStore(queue, simulatedProcess());
   const teach = async (file: string, peak: number) => {
     const task = await taskIn(["bunx", "cowsay", file]);
-    inAct(store, () => store.saveRun(task, { peak, passed: true }));
+    inAct(store, () => store.saveRun(task, { peak, showsNeed: true }));
   };
   for (const file of ["a.txt", "b.txt", "c.txt"]) await teach(file, 5);
   store.close();

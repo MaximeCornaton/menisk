@@ -1,4 +1,5 @@
 import type { GuardEnding, PassedThrough } from "./exits.ts";
+import type { JobMemory } from "./memory.ts";
 import type { ProcessIdentity, Roster } from "./processes.ts";
 import type { MadeStep, StepOrder, StopRecord, StopState } from "./stop-record.ts";
 import type { Environment } from "./workers.ts";
@@ -29,8 +30,8 @@ export interface Running {
    * went without a report, which is not an end.
    */
   exited: Promise<PassedThrough | undefined>;
-  /** GB that all of it needs now. Throws `NoAnswer` when the system does not tell. */
-  measure(): number;
+  /** What all of it needs now. Throws `NoAnswer` when the system does not tell which processes those are. */
+  measure(): JobMemory;
   /**
    * Gives the command the signal its wrapper received, as it would have reached it without a wrapper: to the
    * process group of the command, and to no other. What the command started in other groups is reached by `stop`.
@@ -87,8 +88,8 @@ export interface Containers {
    * its earlier looks found, and keeps what this one finds.
    */
   members(container: Container, wrapper: ProcessIdentity, roster?: Roster): number[];
-  /** GB that its members need now, the guard apart: the one measure, for the peak and for `status`. */
-  memory(container: Container, wrapper: ProcessIdentity): number;
+  /** What its members need now, the guard apart: the one measure, for the peak and for `status`. */
+  memory(container: Container, wrapper: ProcessIdentity): JobMemory;
   /**
    * One step of its stop by who does not wait on it, a sweep: a look from what `roster` holds, and the send of the
    * signal made from that look, for after the stop it gives is written and committed.

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { supervise } from "../../src/app/supervise.ts";
 import { PassedThrough } from "../../src/domain/exits.ts";
@@ -23,7 +24,7 @@ test.each([
     // Nothing can be told to survive KILL: a command that cannot be stopped leaves it alive.
     const command = {
       exited: running.exited,
-      measure: () => 0,
+      measure: () => ({ gb: 0, complete: true }),
       forward() {},
       stop: async () => undefined,
       detach() {},
@@ -52,7 +53,7 @@ test("the stop is asked once, with the way to say what it could not do", async (
   const said: string[] = [];
   const command = {
     exited: new Promise<PassedThrough | undefined>(() => {}),
-    measure: () => 0,
+    measure: () => ({ gb: 0, complete: true }),
     forward() {},
     stop: async (_grace: number, say: (text: string) => void) => {
       say("partial");
@@ -99,7 +100,7 @@ test.each<[NodeJS.Signals, string[]]>([
   const calls: string[] = [];
   const command = {
     exited: new Promise<PassedThrough | undefined>(() => {}),
-    measure: () => 0,
+    measure: () => ({ gb: 0, complete: true }),
     forward: (signal: string) => void calls.push(signal),
     stop: async () => {
       calls.push("stop");
@@ -120,10 +121,27 @@ test.each<[NodeJS.Signals, string[]]>([
 /** A command that never ends and cannot be told anything: only the clock can end it. */
 const endless = () => ({
   exited: new Promise<PassedThrough | undefined>(() => {}),
-  measure: () => 0,
+  measure: () => ({ gb: 0, complete: true }),
   forward() {},
   stop: async () => undefined,
   detach() {},
+});
+
+test("a command of which a measure was not read is not said complete", async () => {
+  const command = {
+    ...endless(),
+    exited: Promise.resolve(PassedThrough.exited(0)),
+    measure: () => {
+      throw new NoAnswer("the system does not list the processes");
+    },
+  };
+  const result = await supervise(command, {
+    watch: unguarded(),
+    limit: 1,
+    stopped: new Promise(() => {}),
+    record: NO_RECORD,
+  });
+  expect(result).toMatchObject({ end: "exited", peak: 0, complete: false });
 });
 
 test("the time limit counts the time the machine runs: a sleep does not end the job, awake time does", async () => {
@@ -152,11 +170,11 @@ describe("a runaway", () => {
   const SPAN = 100;
   const GRACE = 7;
   /** A command that uses `gb` and never ends, and what its stop was asked. */
-  const using = (gb: number) => {
+  const using = (gb: number, complete = true) => {
     const stops: Array<[number, unknown]> = [];
     const command = {
       ...endless(),
-      measure: () => gb,
+      measure: () => ({ gb, complete }),
       stop: async (grace: number, say: unknown) => {
         stops.push([grace, typeof say]);
         return undefined;
@@ -181,6 +199,18 @@ describe("a runaway", () => {
     if (result.end !== "runaway") throw new Error("not a runaway");
     expect(result.span).toBeGreaterThanOrEqual(SPAN);
     expect(stops).toEqual([[GRACE, "function"]]);
+  });
+
+  test("is one by what is seen, though the system does not tell of all it holds", async () => {
+    const { command } = using(5, false);
+    const result = await supervise(command, {
+      limit: 1,
+      stopped: never,
+      grace: GRACE,
+      record: NO_RECORD,
+      watch: watch(),
+    });
+    expect(result).toMatchObject({ end: "runaway", peak: 5, complete: false });
   });
 
   test("is not one when the command ends before the span", async () => {

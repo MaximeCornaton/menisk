@@ -29,6 +29,7 @@ const running = (pid: number, session: number, ran: number, startedAt = NOW.wall
   startedAt,
   ran,
   used: 1,
+  usedComplete: true,
 });
 const status = (large: QueueStatus["lanes"][number]): QueueStatus => ({
   capacity: {

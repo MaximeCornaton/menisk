@@ -10,6 +10,8 @@ const CEILING = 8;
 const FOOTPRINT = 20;
 const THRESHOLD = CEILING * RUNAWAY_SHARE;
 
+const told = (gb: number, complete = true) => ({ gb, complete });
+
 /** A watch whose ceiling is CEILING GB, and what it was asked: the pressure and the clock. */
 function watched(pressure: () => Pressure | undefined = () => "warning") {
   const asked = { pressure: 0, now: 0 };
@@ -23,13 +25,25 @@ function watched(pressure: () => Pressure | undefined = () => "warning") {
   return {
     watch,
     asked,
-    sample: (seconds: number, footprint: number | undefined) =>
-      watch.sample(footprint, () => {
+    sample: (seconds: number, footprint: number | undefined, complete = true) =>
+      watch.sample(footprint === undefined ? undefined : told(footprint, complete), () => {
         asked.now += 1;
         return readingAt(seconds * SECOND);
       }),
   };
 }
+
+test.each([
+  ["a sum that is not complete", 1, false],
+  ["a measure that was not read", undefined, true],
+])("%s stays said of the run, whatever comes after it, and at any height", (_, gb, complete) => {
+  const { watch, sample } = watched();
+  sample(0, FOOTPRINT);
+  expect(watch.complete).toBe(true);
+  sample(1, gb, complete);
+  sample(2, FOOTPRINT + 1);
+  expect([watch.peak, watch.complete]).toEqual([FOOTPRINT + 1, false]);
+});
 
 describe("a runaway", () => {
   test("is a command above the share of the memory, under pressure, for the whole span, counted in time and not in samples", () => {
@@ -90,7 +104,7 @@ describe("a runaway", () => {
       pressure: () => "warning",
     });
     for (const seconds of [0, 61, 122]) {
-      expect(watch.sample(1000, () => readingAt(seconds * SECOND))).toBeUndefined();
+      expect(watch.sample(told(1000), () => readingAt(seconds * SECOND))).toBeUndefined();
     }
     expect(watch.peak).toBe(1000);
     expect(asked).toBe(1);
@@ -121,9 +135,9 @@ describe("a runaway", () => {
 
   test("a sleep of the machine is not time above the share", () => {
     const { watch } = watched();
-    watch.sample(FOOTPRINT, () => readingAt(0));
+    watch.sample(told(FOOTPRINT), () => readingAt(0));
     const slept: Reading = { ...readingAt(SECOND), wall: readingAt(0).wall + HOUR };
-    expect(watch.sample(FOOTPRINT, () => slept)).toBeUndefined();
+    expect(watch.sample(told(FOOTPRINT), () => slept)).toBeUndefined();
   });
 
   test("takes its share and its span as parameters, the constants being their defaults", () => {
@@ -133,8 +147,8 @@ describe("a runaway", () => {
       share: 2,
       sustained: 500,
     });
-    watch.sample(3, () => readingAt(0));
-    expect(watch.sample(3, () => readingAt(500))).toEqual({ threshold: 2, span: 500 });
+    watch.sample(told(3), () => readingAt(0));
+    expect(watch.sample(told(3), () => readingAt(500))).toEqual({ threshold: 2, span: 500 });
   });
 });
 
@@ -218,7 +232,7 @@ test("where the machine does not tell the memory at which it kills, the watch ke
   const never = () => {
     throw new Error("nothing is read where nothing is judged");
   };
-  expect(watch.sample(500, never)).toBeUndefined();
+  expect(watch.sample(told(500), never)).toBeUndefined();
   expect(watch.peak).toBe(500);
   expect(watch.strain()).toEqual({ above: 0, pressureAtPeak: undefined });
 });

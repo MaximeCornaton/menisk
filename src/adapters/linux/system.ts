@@ -1,11 +1,13 @@
 import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { ProcessMemory } from "../../domain/memory.ts";
 import { startedAt } from "../../domain/processes.ts";
 import type { System } from "../../domain/system.ts";
 import { BYTES_PER_GB } from "../../domain/units.ts";
 import { isFileSystemError } from "../file-system-error.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
+import { askedPlace, type SessionCalls } from "../posix/session-calls.ts";
 import type { Place } from "../posix/sessions.ts";
 import {
   hasEnded,
@@ -25,6 +27,7 @@ import {
   withoutDeleted,
 } from "./parse.ts";
 import { placeBeside } from "./place-beside.ts";
+import { sessionCalls } from "./session.ts";
 
 const CGROUP = "/sys/fs/cgroup";
 const CPUS = "/sys/devices/system/cpu";
@@ -41,7 +44,11 @@ const REFUSED: readonly string[] = ["EACCES", "EPERM"];
 const FIRST_PID = 1;
 
 /** Linux as seen from `root`: the real one is "", a test makes its own. */
-export function linuxAt(root: string, user: number | undefined = process.getuid?.()): System {
+export function linuxAt(
+  root: string,
+  user: number | undefined = process.getuid?.(),
+  calls: SessionCalls = sessionCalls,
+): System {
   const path = (name: string) => join(root, name);
   const read = (name: string) => readText(path(name));
 
@@ -118,21 +125,28 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     const first = Number(alive(FIRST_PID)?.start ?? 0);
     return born.startsWith(`${bootId()}:`) && Number(startedAt(born)) >= first;
   };
-  const memoryOf = (pid: number) => {
+  const memoryOf = (pid: number): ProcessMemory => {
     const rollup = parseRollup(read(`/proc/${pid}/smaps_rollup`) ?? "");
+    if (rollup !== undefined) return { kind: "told", bytes: rollup };
     // Not readable (another user, an old kernel, a sandbox): the resident size and the swap, which
-    // count a shared page once for each process that maps it. These are asked for: a process that
-    // lives and is not told never counts 0.
-    return (
-      rollup ??
-      parseStatus(readTold(path(`/proc/${pid}/status`), `the memory of process ${pid}`) ?? "")
-    );
-  };
-  const ownedByAnother = (pid: number) => {
+    // count a shared page once for each process that maps it.
     try {
-      return user !== undefined && statSync(path(`/proc/${pid}`)).uid !== user;
-    } catch {
-      return false;
+      const status = readTold(path(`/proc/${pid}/status`), `the memory of process ${pid}`);
+      return status === undefined
+        ? { kind: "ended" }
+        : { kind: "told", bytes: parseStatus(status) };
+    } catch (error) {
+      if (!(error instanceof NoAnswer)) throw error;
+      return { kind: "untold" };
+    }
+  };
+  /** Whose process it is, asked of its folder. One that cannot be told is taken for ours, never left out. */
+  const ownerOf = (pid: number): "ours" | "another" | "ended" => {
+    try {
+      const { uid } = statSync(path(`/proc/${pid}`));
+      return user !== undefined && uid !== user ? "another" : "ours";
+    } catch (error) {
+      return saysEnded(error) ? "ended" : "ours";
     }
   };
   /** Not the same as ended: a file that exists and cannot be read is a process that is not told. */
@@ -141,12 +155,16 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     try {
       text = readTold(path(`/proc/${pid}/stat`), `the session of process ${pid}`);
     } catch (error) {
-      // A /proc that hides what belongs to others (hidepid=1) lists their processes and refuses their files. One of
-      // another user is skipped, though a command of ours may have started it (sudo, a setuid program): it is then
-      // neither counted nor waited for.
-      if (error instanceof NoAnswer && refused(error.cause) && ownedByAnother(pid))
-        return undefined;
-      throw error;
+      if (!(error instanceof NoAnswer && refused(error.cause))) throw error;
+      const owner = ownerOf(pid);
+      // It ended between the two questions.
+      if (owner === "ended") return undefined;
+      if (owner === "ours") throw error;
+      // A /proc that hides what belongs to others (hidepid=1) lists their processes and refuses their files, but
+      // getsid(2) asks no right over a process. One of another user may be ours (sudo, a setuid program): in the
+      // session of a job it is a member. One of which even that is not told (it ended, or a security module refuses)
+      // is left out: a process of another user must never leave every job of the machine unwatched.
+      return askedPlace(calls, pid, undefined);
     }
     if (text === undefined) return undefined;
     const stat = parseStat(text);
@@ -221,11 +239,12 @@ function readTold(file: string, what: string): string | undefined {
     return readFileSync(file, "utf8");
   } catch (error) {
     if (!isFileSystemError(error)) throw error;
-    if (ENDED.includes(error.code)) return undefined;
+    if (saysEnded(error)) return undefined;
     throw new NoAnswer(`Linux does not tell ${what} (${error.code})`, { cause: error });
   }
 }
 
+const saysEnded = (error: unknown) => isFileSystemError(error) && ENDED.includes(error.code);
 const refused = (error: unknown) => isFileSystemError(error) && REFUSED.includes(error.code);
 
 /** A file that the reader can do without: undefined whenever it cannot be read. */

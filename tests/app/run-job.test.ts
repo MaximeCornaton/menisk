@@ -16,6 +16,7 @@ import {
 import type { Supervised } from "../../src/app/supervise.ts";
 import { whileBusy } from "../../src/app/while-busy.ts";
 import type { End } from "../../src/domain/end.ts";
+import { estimate, NO_PAST } from "../../src/domain/estimate.ts";
 import { Exit, PassedThrough } from "../../src/domain/exits.ts";
 import {
   endRuns,
@@ -38,7 +39,7 @@ import {
 afterEach(endRuns);
 
 /** What every result holds beside its end. */
-const GIVEN = { strain: NO_STRAIN, left: undefined };
+const GIVEN = { complete: true, strain: NO_STRAIN, left: undefined };
 
 /** Each clock has its own values: a row that takes one clock's number for another's cannot pass. */
 const job = {
@@ -174,13 +175,15 @@ test("a runaway says the facts, not an advice that was followed", () => {
 
 describe("what a finished run leaves in the queue", () => {
   const TASK = taskNamed("bun test");
-  const learned = async (result: Supervised) => {
+  const learned = async (...results: Supervised[]) => {
     const store = new QueueStore(":memory:", simulatedProcess());
-    await testActs().run("end", (act) =>
-      whileBusy(act, (attempt) =>
-        settleRun(store, attempt, { run: undefined, task: TASK, result, pass: undefined }),
-      ),
-    );
+    for (const result of results) {
+      await testActs().run("end", (act) =>
+        whileBusy(act, (attempt) =>
+          settleRun(store, attempt, { run: undefined, task: TASK, result, pass: undefined }),
+        ),
+      );
+    }
     const runs = inAct(store, () => store.past(TASK.text).own);
     store.close();
     return runs;
@@ -221,8 +224,21 @@ describe("what a finished run leaves in the queue", () => {
   });
 
   test("a run that ended by itself or at its limit teaches its peak", async () => {
-    expect(await learned(EVERY_RESULT.exited)).toEqual([{ peak: 1.5, passed: false }]);
-    expect(await learned(EVERY_RESULT["too long"])).toEqual([{ peak: 1.5, passed: false }]);
+    expect(await learned(EVERY_RESULT.exited)).toEqual([{ peak: 1.5, showsNeed: false }]);
+    expect(await learned(EVERY_RESULT["too long"])).toEqual([{ peak: 1.5, showsNeed: false }]);
+  });
+
+  test("passes of which the memory was not told in full raise the price of a rule and never lower it", async () => {
+    const RULE = 4;
+    const priced = async (peak: number, complete: boolean) => {
+      const passed = { ...EVERY_RESULT.exited, status: PassedThrough.exited(0), peak, complete };
+      const own = await learned(passed, passed, passed);
+      const basis = { fallback: RULE, given: null, unknown: false, ofWrapper: false };
+      return estimate({ ...NO_PAST, own }, basis).cost;
+    };
+    expect(await priced(0.1, true)).toBe(0.1);
+    expect(await priced(0.1, false)).toBe(RULE);
+    expect(await priced(RULE + 1, false)).toBe(RULE + 1);
   });
 
   test("a stop, a lost guard and a runaway teach nothing: their peak is not what the command needs", async () => {

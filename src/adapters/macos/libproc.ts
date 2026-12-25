@@ -1,4 +1,5 @@
 import { dlopen, FFIType } from "bun:ffi";
+import type { ProcessMemory } from "../../domain/memory.ts";
 import { MICROSECONDS_PER_SECOND } from "../../domain/units.ts";
 import { NoAnswer } from "../no-answer.ts";
 
@@ -67,11 +68,17 @@ export function folderOf(pid: number): string | undefined {
   return new TextDecoder().decode(path.subarray(0, path.indexOf(END_OF_TEXT)));
 }
 
-/** Bytes: what Activity Monitor shows. 0 for a process that has ended, which needs nothing. */
-export function footprintOf(pid: number): number {
+/**
+ * What Activity Monitor shows. macOS refuses it of another user's process, and of a setuid program of this user
+ * (`top`, `sudo`). A refusal and an end are told apart by what it says of any process that lives: its parent.
+ */
+export function memoryOf(pid: number): ProcessMemory {
   const usage = new Uint8Array(RUSAGE.size);
-  if (libproc.proc_pid_rusage(pid, RUSAGE.flavor, usage) !== 0) return 0;
-  return Number(new DataView(usage.buffer).getBigUint64(RUSAGE.footprint, LITTLE_ENDIAN));
+  if (libproc.proc_pid_rusage(pid, RUSAGE.flavor, usage) !== 0) {
+    return { kind: parentOf(pid) === undefined ? "ended" : "untold" };
+  }
+  const bytes = new DataView(usage.buffer).getBigUint64(RUSAGE.footprint, LITTLE_ENDIAN);
+  return { kind: "told", bytes: Number(bytes) };
 }
 
 function infoOf(pid: number, { flavor, size }: { flavor: number; size: number }) {
