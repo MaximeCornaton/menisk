@@ -32,7 +32,7 @@ async function taughtBehind(peak: number): Promise<void> {
   const { task } = namedCommand(line, location, FAKE_DIGEST);
   const store = new QueueStore(join(machine.home, ".menisk", "queue.db"), simulatedProcess());
   inAct(store, () => {
-    for (let run = 0; run < PASSES; run++) store.saveRun(task, { peak, passed: true });
+    for (let run = 0; run < PASSES; run++) store.saveRun(task, { peak, showsNeed: true });
   });
   store.close();
 }

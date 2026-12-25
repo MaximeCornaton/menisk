@@ -36,7 +36,7 @@ function taught(): QueueStore {
   const store = new QueueStore(":memory:", simulatedProcess());
   inAct(store, () => {
     for (const file of ["a.txt", "b.txt", "c.txt"]) {
-      store.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, passed: true });
+      store.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, showsNeed: true });
     }
   });
   return store;
@@ -86,7 +86,7 @@ describe("a row with no weight, behind a wrapper: what this version keeps of the
     const store = new QueueStore(":memory:", simulatedProcess());
     inAct(store, () => {
       for (let run = 0; run < REMEMBERED_RUNS; run++)
-        store.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, passed: true });
+        store.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, showsNeed: true });
       store.add(jobOf({ class: klass, task: WRAPPED }));
     });
     expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: RULE_COST, lane: "large" });
@@ -97,7 +97,7 @@ describe("a row with no weight, behind a wrapper: what this version keeps of the
     const store = new QueueStore(":memory:", simulatedProcess());
     inAct(store, () => {
       for (let run = 0; run < REMEMBERED_RUNS; run++)
-        store.saveRun(WRAPPED, { peak: LIGHT, passed: true });
+        store.saveRun(WRAPPED, { peak: LIGHT, showsNeed: true });
       store.add(jobOf({ class: "tool", task: WRAPPED }));
     });
     expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: LIGHT, lane: "small" });

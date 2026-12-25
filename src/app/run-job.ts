@@ -460,9 +460,10 @@ interface Settled {
 }
 
 /**
- * In one transaction, the place is given back and what the run showed is kept: what it needs (only a run that shows
- * it, `teaches`: a runaway or a stop does not), and the pass of its content. A run whose stop left something does not
- * end its place: it keeps it with its stop written, whatever was written during the stop, and the sweeps end it.
+ * In one transaction, the place is given back and what the run showed is kept: what it used (only of an end that
+ * `teaches`: a runaway or a stop does not), whether that is what it needs (`Run.showsNeed`), and the pass of its
+ * content. A run whose stop left something does not end its place: it keeps it with its stop written, whatever was
+ * written during the stop, and the sweeps end it.
  */
 export function settleRun(
   store: QueueStore,
@@ -475,7 +476,8 @@ export function settleRun(
       if (result.left) store.keepStop(run, result.left);
       else store.leave(run);
     }
-    if (teaches(result) && peak !== null) store.saveRun(task, { peak, passed: hasPassed(result) });
+    if (teaches(result) && peak !== null)
+      store.saveRun(task, { peak, showsNeed: hasPassed(result) && result.complete });
     if (pass?.proven) store.savePass(pass.key, clock.now().wall);
     if (pass && hasFailed(result)) store.forgetPass(pass.key);
   });

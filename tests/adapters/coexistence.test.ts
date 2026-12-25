@@ -100,8 +100,8 @@ test("an old process writes after the new one changed the file", () => {
   later.finish(later.queue("old task", 30), "old task", 2, true);
 
   expect(inAct(fresh, () => fresh.past("old task").own)).toEqual([
-    { peak: 2, passed: true },
-    { peak: 2, passed: true },
+    { peak: 2, showsNeed: true },
+    { peak: 2, showsNeed: true },
   ]);
   expect(inAct(fresh, () => fresh.hasPassed("content", 6))).toBe(true);
   expect(inAct(fresh, () => fresh.finishedSince(0))).toHaveLength(1);
@@ -125,12 +125,12 @@ test("a job queued by the old one is started and finished by the new one, and th
 
   inAct(fresh, () => {
     fresh.remove(byOld);
-    fresh.saveRun(taskNamed("by old"), { peak: 1, passed: true });
+    fresh.saveRun(taskNamed("by old"), { peak: 1, showsNeed: true });
     fresh.remember(ended("by old"), Date.now());
   });
   old.finish(byNew, "by new", 2, true);
   expect(old.runs(taskNamed("by old").text)).toEqual([{ peak: 1, passed: 1 }]);
-  expect(inAct(fresh, () => fresh.past("by new").own)).toEqual([{ peak: 2, passed: true }]);
+  expect(inAct(fresh, () => fresh.past("by new").own)).toEqual([{ peak: 2, showsNeed: true }]);
   expect(inAct(fresh, () => storedJobs(fresh))).toEqual([]);
   old.close();
   fresh.close();
@@ -345,13 +345,13 @@ test("a run the old one writes has no kind: it stays its own, and teaches no com
   const task = taskFor(["scripts/lint.sh", "a.ts"], NOWHERE);
   const like = taskFor(["scripts/lint.sh", "b.ts"], NOWHERE);
   const fresh = new QueueStore(path, simulatedProcess());
-  inAct(fresh, () => fresh.saveRun(task, { peak: 1, passed: true }));
+  inAct(fresh, () => fresh.saveRun(task, { peak: 1, showsNeed: true }));
   const old = new OldMenisk(path);
   old.finish(old.queue(task.text, 1), task.text, 7, true);
   expect(inAct(fresh, () => fresh.past(like.text))).toEqual({
     own: [],
     behind: [],
-    alike: [{ peak: 1, passed: true }],
+    alike: [{ peak: 1, showsNeed: true }],
   });
   expect(inAct(fresh, () => fresh.past(task.text).own)).toHaveLength(2);
   expect(old.runs(task.text)).toHaveLength(2);

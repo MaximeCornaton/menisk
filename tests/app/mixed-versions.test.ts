@@ -64,7 +64,7 @@ interface Waiter {
 }
 
 const passes = (peak: number): Past => ({
-  own: Array.from({ length: PASSES }, () => ({ peak, passed: true })),
+  own: Array.from({ length: PASSES }, () => ({ peak, showsNeed: true })),
   behind: [],
   alike: [],
 });

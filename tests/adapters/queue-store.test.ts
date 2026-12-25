@@ -221,49 +221,49 @@ describe("jobs", () => {
 });
 
 test("only the last 10 runs of a task are kept", () => {
-  inAct(store, () => store.saveRun(taskNamed("other"), { peak: 99, passed: false }));
+  inAct(store, () => store.saveRun(taskNamed("other"), { peak: 99, showsNeed: false }));
   inAct(store, () => {
     for (let peak = 1; peak <= 12; peak++)
-      store.saveRun(taskNamed("tests"), { peak, passed: true });
+      store.saveRun(taskNamed("tests"), { peak, showsNeed: true });
   });
   expect(
     inAct(store, () => store.past(taskNamed("tests").text).own.map((run) => run.peak)),
   ).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   expect(inAct(store, () => store.past(taskNamed("other").text)).own).toEqual([
-    { peak: 99, passed: false },
+    { peak: 99, showsNeed: false },
   ]);
 });
 
 describe("the runs of commands of one kind", () => {
   test("a run is read with the runs of the commands like it, not with those of another kind", () => {
-    inAct(store, () => store.saveRun(lint("a.ts"), { peak: 1, passed: true }));
-    inAct(store, () => store.saveRun(lint("b.ts"), { peak: 2, passed: true }));
-    inAct(store, () => store.saveRun(lint("a.ts", "b.ts"), { peak: 9, passed: true }));
+    inAct(store, () => store.saveRun(lint("a.ts"), { peak: 1, showsNeed: true }));
+    inAct(store, () => store.saveRun(lint("b.ts"), { peak: 2, showsNeed: true }));
+    inAct(store, () => store.saveRun(lint("a.ts", "b.ts"), { peak: 9, showsNeed: true }));
     inAct(store, () =>
-      store.saveRun(taskFor(["scripts/other.sh", "a.ts"], HERE), { peak: 8, passed: true }),
+      store.saveRun(taskFor(["scripts/other.sh", "a.ts"], HERE), { peak: 8, showsNeed: true }),
     );
     expect(inAct(store, () => store.past(lintText("c.ts")))).toEqual({
       own: [],
       behind: [],
       alike: [
-        { peak: 2, passed: true },
-        { peak: 1, passed: true },
+        { peak: 2, showsNeed: true },
+        { peak: 1, showsNeed: true },
       ],
     });
     expect(inAct(store, () => store.past(lintText("a.ts"))).own).toEqual([
-      { peak: 1, passed: true },
+      { peak: 1, showsNeed: true },
     ]);
   });
 
   test("only the last runs of the kind are read, and none is forgotten for it", () => {
     for (let peak = 1; peak <= 12; peak++)
-      inAct(store, () => store.saveRun(lint(`${peak}.ts`), { peak, passed: true }));
+      inAct(store, () => store.saveRun(lint(`${peak}.ts`), { peak, showsNeed: true }));
     const { alike } = inAct(store, () => store.past(lintText("new.ts")));
     expect(alike.map((run) => run.peak)).toEqual(
       Array.from({ length: REMEMBERED_RUNS }, (_, at) => 12 - at),
     );
     expect(inAct(store, () => store.past(lintText("1.ts"))).own).toEqual([
-      { peak: 1, passed: true },
+      { peak: 1, showsNeed: true },
     ]);
   });
 
@@ -300,7 +300,7 @@ describe("the runs of commands of one kind", () => {
     const { path, folder } = oldFile();
     const before = readFileSync(path);
     expect(runsOf(path, lintText("a.ts"))).toEqual({
-      own: [{ peak: 3, passed: true }],
+      own: [{ peak: 3, showsNeed: true }],
       behind: [],
       alike: [],
     });
@@ -315,16 +315,16 @@ describe("the runs of commands of one kind", () => {
     inAct(onDisk, () => undefined);
     expect(columnsOf(path)).toContain("shape");
     expect(planOf(path)).toContain("USING INDEX run_shape (shape=?)");
-    inAct(onDisk, () => onDisk.saveRun(lint("b.ts"), { peak: 1, passed: true }));
+    inAct(onDisk, () => onDisk.saveRun(lint("b.ts"), { peak: 1, showsNeed: true }));
     expect(inAct(onDisk, () => onDisk.past(lintText("c.ts")))).toEqual({
       own: [],
       behind: [],
-      alike: [{ peak: 1, passed: true }],
+      alike: [{ peak: 1, showsNeed: true }],
     });
     expect(inAct(onDisk, () => onDisk.past(lintText("a.ts"))).own).toEqual([
-      { peak: 3, passed: true },
+      { peak: 3, showsNeed: true },
     ]);
-    expect(runsOf(path, lintText("c.ts")).alike).toEqual([{ peak: 1, passed: true }]);
+    expect(runsOf(path, lintText("c.ts")).alike).toEqual([{ peak: 1, showsNeed: true }]);
     onDisk.close();
     const again = new QueueStore(path, simulatedProcess());
     inAct(again, () => undefined);
@@ -371,9 +371,9 @@ describe("the runs of commands of one kind", () => {
       },
     );
     expect(inAct(empty, () => empty.past(lintText("a.ts")))).toEqual(NOTHING);
-    inAct(empty, () => empty.saveRun(lint("a.ts"), { peak: 1, passed: true }));
+    inAct(empty, () => empty.saveRun(lint("a.ts"), { peak: 1, showsNeed: true }));
     expect(inAct(empty, () => empty.past(lintText("a.ts"))).own).toEqual([
-      { peak: 1, passed: true },
+      { peak: 1, showsNeed: true },
     ]);
     empty.close();
   });
@@ -386,9 +386,9 @@ test("the hook reads the runs of a task without creating the queue", () => {
   expect(existsSync(path)).toBe(false);
 
   const onDisk = new QueueStore(path, simulatedProcess());
-  inAct(onDisk, () => onDisk.saveRun(taskNamed("tests"), { peak: 2, passed: true }));
+  inAct(onDisk, () => onDisk.saveRun(taskNamed("tests"), { peak: 2, showsNeed: true }));
   onDisk.close();
-  expect(runsOf(path, taskNamed("tests").text).own).toEqual([{ peak: 2, passed: true }]);
+  expect(runsOf(path, taskNamed("tests").text).own).toEqual([{ peak: 2, showsNeed: true }]);
   rmSync(folder, { recursive: true });
 });
 
@@ -396,7 +396,7 @@ test("the hook does not wait for a writer past its act: the queue is busy, said 
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
   const onDisk = new QueueStore(path, simulatedProcess());
-  inAct(onDisk, () => onDisk.saveRun(taskNamed("tests"), { peak: 2, passed: true }));
+  inAct(onDisk, () => onDisk.saveRun(taskNamed("tests"), { peak: 2, showsNeed: true }));
   onDisk.close();
   const holder = await holdLock(path);
   try {
@@ -628,8 +628,8 @@ describe("history", () => {
       const { file, kept } = onDisk();
       const watch = memoryWatch({ ceiling: () => 8, pressure: () => "warning" });
       const unread = (ms: number) => ({ ...readingAt(0), awake: null, local: ORIGIN.local + ms });
-      watch.sample(9, () => unread(0.25));
-      watch.sample(9, () => unread(61_234.75));
+      watch.sample({ gb: 9, complete: true }, () => unread(0.25));
+      watch.sample({ gb: 9, complete: true }, () => unread(61_234.75));
       inAct(kept, () => kept.remember(ended({ strain: watch.strain() }), 1000));
       expect(rows(file, "select above from history_strain")).toEqual([{ above: 61_235 }]);
       expect(rows(file, "select count(*) as n from history")).toEqual([{ n: 1 }]);
@@ -778,10 +778,10 @@ describe("history", () => {
   });
 
   test("does not touch the runs that estimate a job", () => {
-    inAct(store, () => store.saveRun(taskNamed("run tests here"), { peak: 1, passed: true }));
+    inAct(store, () => store.saveRun(taskNamed("run tests here"), { peak: 1, showsNeed: true }));
     inAct(store, () => store.remember(ended(), 1));
     expect(inAct(store, () => store.past(taskNamed("run tests here").text)).own).toEqual([
-      { peak: 1, passed: true },
+      { peak: 1, showsNeed: true },
     ]);
   });
 });
@@ -1181,7 +1181,9 @@ describe("a stop that waits on the awake clock", () => {
 
 test("a wrapped line with no run of its own takes the memory of the plain command behind it", () => {
   for (let run = 0; run < 3; run++)
-    inAct(store, () => store.saveRun(taskFor(["npx", "tsc"], HERE), { peak: 0.4, passed: true }));
+    inAct(store, () =>
+      store.saveRun(taskFor(["npx", "tsc"], HERE), { peak: 0.4, showsNeed: true }),
+    );
   const expected = (...command: string[]) =>
     estimate(
       inAct(store, () => store.past(taskFor(command, HERE).text)),

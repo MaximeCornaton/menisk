@@ -4,11 +4,11 @@ import { StopLog, type StopRecord } from "../../domain/stop-record.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { type Send, SIGNAL_OF, type Steps, signalTo } from "../stop.ts";
 
-/** Where a process stands: its session, its process group and its parent. */
+/** Where a process stands: its session, its process group and its parent, when the system tells the parent. */
 export interface Place {
   session: number;
   group: number;
-  parent: number;
+  parent: number | undefined;
 }
 
 /** What a system reads of its processes for the sessions to be told. */
@@ -48,7 +48,10 @@ export function insideOf(reads: SessionReads, { id, born }: Container, roster?: 
   const roots = isGone
     ? []
     : [...places].filter(([, place]) => place.session === id).map(([pid]) => pid);
-  const processes = [...places].map(([pid, place]) => ({ pid, parent: place.parent }));
+  // One whose parent is not told is held by its session alone, and holds what it started.
+  const processes = [...places].flatMap(([pid, { parent }]) =>
+    parent === undefined ? [] : [{ pid, parent }],
+  );
   const held = roster
     ? roster.look(() => processes, roots, reads.startOf)
     : heldBy(processes, roots, reads.startOf);

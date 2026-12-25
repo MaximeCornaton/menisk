@@ -121,10 +121,10 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
         label: "Memory",
         text:
           total.under === 0
-            ? ["no run needed more than the estimate"]
+            ? ["no run was seen above the estimate"]
             : [
                 v.percent(total.under, total.runs),
-                " of runs needed more than the estimate (",
+                " of runs were seen above the estimate (",
                 v.count(total.under),
                 " of ",
                 v.count(total.runs),
@@ -143,7 +143,7 @@ export function historyDoc({ total, lanes, classes }: Day, days: number): Doc {
       classes.map((one) => row(one.class, one)),
     ),
     b.legend([
-      "WAIT, RAN, ESTIMATE and PEAK are medians; the times leave out the sleep of the machine. SLOW WAIT is what 9 in 10 waited under. UNDER is the share of runs that needed more memory than estimated. PASSES did not run; SAVED is their time.",
+      "WAIT, RAN, ESTIMATE and PEAK are medians; the times leave out the sleep of the machine. SLOW WAIT is what 9 in 10 waited under. UNDER is the share of runs seen above their estimate. PASSES did not run; SAVED is their time.",
     ]),
     ...(total.older === 0
       ? []

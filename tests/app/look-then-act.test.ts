@@ -327,6 +327,7 @@ test.each([
       const result = {
         end: "too long" as const,
         peak: 1,
+        complete: true,
         strain: NO_STRAIN,
         left: { asked: now, killDue: now, found: [command] },
       };

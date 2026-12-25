@@ -1,5 +1,6 @@
 import type { Reading } from "./awake.ts";
 import type { Runaway } from "./end.ts";
+import type { JobMemory } from "./memory.ts";
 import type { Pressure } from "./queue.ts";
 import { streak } from "./streak.ts";
 import { MINUTE } from "./units.ts";
@@ -36,21 +37,26 @@ export interface WatchOptions {
 }
 
 /**
- * Owns what the memory measures of one command show: its peak, how long it strained the machine, and whether it ran
- * away. The rule of a runaway is one pure condition per sample: more than `share` times the memory, with the
- * pressure not normal, for `sustained` milliseconds without a break. A measure or a pressure that is not read
- * breaks it: a doubtful reading never stops a command.
+ * Owns what the memory measures of one command show: its peak, whether all of it was told, how long it strained the
+ * machine, and whether it ran away. The rule of a runaway is one pure condition per sample: more than `share` times
+ * the memory, with the pressure not normal, for `sustained` milliseconds without a break. A measure or a pressure
+ * that is not read breaks it: a doubtful reading never stops a command.
  */
 export interface MemoryWatch {
-  /** GB, 0 until a measure was read. */
+  /** The greatest `gb` of the sums read, 0 until one is: what is seen is there, whatever is not told. */
   readonly peak: number;
+  /**
+   * Whether every measure was read and its sum complete, not only that of the peak: what was not told may have
+   * needed more at another moment than the one the peak was seen at.
+   */
+  readonly complete: boolean;
   /** Whether the ceiling was read: without it the watch judges nothing, and the run is not guarded. */
   readonly guarded: boolean;
   /**
-   * One measure in GB, undefined when it could not be read. `now` is called only when the sample strains the machine.
+   * One sum of its memory, undefined when it could not be read. `now` is called only when it strains the machine.
    * The facts of the stop once the command is a runaway.
    */
-  sample(footprint: number | undefined, now: () => Reading): Runaway | undefined;
+  sample(memory: JobMemory | undefined, now: () => Reading): Runaway | undefined;
   strain(): Strain;
 }
 
@@ -79,15 +85,20 @@ export function memoryWatch({
   const strained = streak();
   const sustainedAbove = streak();
   let peak = 0;
+  let complete = true;
   let pressureAtPeak: Pressure | undefined;
   return {
     get peak() {
       return peak;
     },
+    get complete() {
+      return complete;
+    },
     guarded: known !== undefined,
-    sample(footprint, now) {
+    sample(memory, now) {
       // A measure that was not read shows nothing: it is under everything, and ends what it was above.
-      const gb = footprint ?? 0;
+      const gb = memory?.gb ?? 0;
+      if (!memory?.complete) complete = false;
       const felt = gb > ceilingGb ? unreadWhenItFails(pressure) : undefined;
       if (gb > peak) {
         peak = gb;

@@ -5,7 +5,7 @@ import { BYTES_PER_GB } from "../../domain/units.ts";
 import { NoAnswer } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
 import { holdAwake, startHolder } from "./holder.ts";
-import { allPids, folderOf, footprintOf, parentOf, pathOf, startOf } from "./libproc.ts";
+import { allPids, folderOf, memoryOf, parentOf, pathOf, startOf } from "./libproc.ts";
 import { placeBeside } from "./place-beside.ts";
 import { placeOf } from "./session.ts";
 import { bootTime, PRESSURE_LEVEL, sysctlNumber } from "./sysctl.ts";
@@ -23,12 +23,12 @@ export const macos: System = {
   startOf: born,
   pathOf,
   cwdOf: folderOf,
-  memoryOf: footprintOf,
+  memoryOf,
   keepAwake: (pid) => startHolder(...holdAwake(pid)),
   containers: posixContainers({
     pids,
     startOf: born,
-    memoryOf: footprintOf,
+    memoryOf,
     placeOf,
     ofThisBoot,
   }),

@@ -14,6 +14,8 @@ import {
   reservedBy,
   seenView,
   settledView,
+  toldOf,
+  usedTogether,
 } from "../app/queue-status.ts";
 import { groupBySession } from "../app/session-view.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
@@ -209,9 +211,7 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
   if (lane.running.length + lane.waiting.length === 0) {
     return [b.section(title, [`up to ${limit.jobs} at once, `, ...together])];
   }
-  const measured = lane.running.flatMap((job) => (typeof job.used === "number" ? [job.used] : []));
-  const used = measured.reduce((sum, gb) => sum + gb, 0);
-  const unknown = lane.running.length - measured.length;
+  const unknown = lane.running.filter((job) => job.used === null).length;
   const session = (job: JobStatus) => v.session(job.session, names.get(job.session));
   const common = (job: JobStatus): Row => [v.folder(job.folder), session(job), v.command(job.line)];
   return [
@@ -221,16 +221,19 @@ function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, s
       " reserved of ",
       v.size(limit.memory),
       ", ",
-      v.size(used),
+      v.used(usedTogether(lane.running)),
       unknown > 0 ? ` used, ${unknown} unknown` : " used",
     ]),
     b.table(COLUMNS, [
-      ...lane.running.map((job) => [
-        v.state("running"),
-        v.duration(job.ran),
-        typeof job.used === "number" ? v.size(job.used) : v.unknown(),
-        ...common(job),
-      ]),
+      ...lane.running.map((job) => {
+        const told = toldOf(job);
+        return [
+          v.state("running"),
+          v.duration(job.ran),
+          told ? v.used(told) : v.unknown(),
+          ...common(job),
+        ];
+      }),
       ...lane.waiting.map((job) => [
         v.state(job.priority ? "priority" : "waiting", job.place),
         v.duration(job.waited),
