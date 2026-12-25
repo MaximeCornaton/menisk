@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { ProcessMemory } from "../../domain/memory.ts";
 import { startedAt } from "../../domain/processes.ts";
@@ -156,12 +156,9 @@ export function linuxAt(
       if (!(error instanceof NoAnswer && refused(error.cause) && ownedByAnother(pid))) throw error;
       // A /proc that hides what belongs to others (hidepid=1) lists their processes and refuses their files, but
       // getsid(2) asks no right over a process. One of another user may be ours (sudo, a setuid program): in the
-      // session of a job it is a member.
-      const asked = askedPlace(calls, pid, undefined);
-      if (asked) return asked;
-      // It ended since its file was refused, unless it is still there.
-      if (!existsSync(path(`/proc/${pid}`))) return undefined;
-      throw error;
+      // session of a job it is a member. One of which even that is not told (it ended, or a security module refuses)
+      // is left out: a process of another user must never leave every job of the machine unwatched.
+      return askedPlace(calls, pid, undefined);
     }
     if (text === undefined) return undefined;
     const stat = parseStat(text);

@@ -192,12 +192,13 @@ describe("a /proc that hides the processes of others (hidepid)", () => {
     });
   });
 
-  test("a process of another user that its session is not told of, and is still there, is not none", () => {
+  test("a process of another user whose session is not told either blinds no job", () => {
     process(50, 50, 50);
+    process(51, 50, 50);
     process(52, 50, 50);
     refuse(52, "EPERM");
     const reads = linuxAt(root, another(52), calls({}));
-    expect(() => reads.containers.members(LEADER, { pid: 1, born: "x" })).toThrow(NoAnswer);
+    expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([51]);
   });
 
   // ENOENT is left out: it is what a process that has ended answers, and is read as that.

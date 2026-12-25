@@ -583,8 +583,8 @@ of `System`).
 - Members are read from the system: `getsid`, `getpgid` and the parent through `bun:ffi` on macOS, the fields of
   `/proc/<pid>/stat` on Linux. Where `hidepid=1` refuses the files of a process of another user, its session and group
   are asked of `getsid` and `getpgid`, which need no right over it: it may be ours (`sudo`, a setuid program), and in
-  the session of a job it is a member that lives and whose memory is not told. Its parent is not told. One of ours that
-  cannot be read is `NoAnswer`.
+  the session of a job it is a member that lives and whose memory is not told. Its parent is not told, and where those
+  two calls are refused as well it is left out. One of ours that cannot be read is `NoAnswer`.
   A number is told again by the system to another process once a session ended, so a container is its leader's
   number and its start, stored as `kind` and `value` (`id:born`) in `job_container`, a table of its own that
   older versions do not know (rows added with the job, deleted with it; a row of a job that an older version
