@@ -89,6 +89,12 @@ describe("dateSessions", () => {
     ]);
   });
 
+  // Dated from its arrival, the job that waited through a step of seconds would give the session just served the turn again.
+  test("a session served just before a small step back does not go again before one that waits", () => {
+    const waiting = [job(1, { queuedAt: 5, servedAt: NOW + 1 }), job(2, { queuedAt: 10 })];
+    expect(ids(inOrder(dateSessions(waiting, NOW).waiting))).toEqual([2, 1]);
+  });
+
   test("sessions that both hold a date ahead keep the order in which their jobs arrived", () => {
     const ahead = (id: number, by: number) => job(id, { queuedAt: NOW + by, servedAt: NOW + by });
     const { waiting } = dateSessions([ahead(2, 1), ahead(1, 2)], NOW);
