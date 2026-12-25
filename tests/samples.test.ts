@@ -115,7 +115,10 @@ const spent = {
   cost: { input: 0, cacheRead: 0.063_8, cacheWrite: 0.059_4, output: 0.096_8 },
   context: 55_000,
   rebuilt: { expired: 0, changed: 0 },
+  pricedAs: {},
+  rebuiltEstimated: { expired: false, changed: false },
   unpriced: 0,
+  unpricedModels: [],
 };
 const consumed: TokenReport = {
   total: spent,

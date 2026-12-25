@@ -36,9 +36,31 @@ describe("usageBy", () => {
   });
 
   test("a call without a known price is counted apart", () => {
-    const usage = usageBy([call({ model: "unknown", tokens: { output: 5 } })], 0, () => "all")[0]
-      ?.usage;
-    expect(usage?.unpriced).toBe(1);
+    const twice = [
+      call({ model: "unknown", tokens: { output: 5 } }),
+      call({ id: "2", model: "unknown" }),
+    ];
+    const usage = usageBy(twice, 0, () => "all")[0]?.usage;
+    expect(usage?.unpriced).toBe(2);
+    expect(usage?.unpricedModels).toEqual(["unknown"]);
     expect(usage && totalCost(usage.cost)).toBe(0);
+  });
+
+  test("an estimated call says by which model, and marks what it paid again", () => {
+    const model = "claude-opus-999";
+    const calls = [
+      call({ id: "1", model, at: 0, tokens: { cacheWrite5m: 1000 } }),
+      call({ id: "2", model, at: 10 * MINUTE, tokens: { cacheWrite5m: 1000 } }),
+    ];
+    const usage = usageBy(calls, 0, () => "all")[0]?.usage;
+    expect(Object.keys(usage?.pricedAs ?? {})).toEqual([model]);
+    expect(usage?.pricedAs[model]).toStartWith("claude-opus-");
+    expect(usage?.rebuiltEstimated).toEqual({ expired: true, changed: false });
+    expect(usage?.unpriced).toBe(0);
+  });
+
+  test("a call at a price of its own marks nothing", () => {
+    const usage = usageBy([call({ tokens: { output: 5 } })], 0, () => "all")[0]?.usage;
+    expect(usage?.pricedAs).toEqual({});
   });
 });

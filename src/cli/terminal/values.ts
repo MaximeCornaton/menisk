@@ -39,6 +39,8 @@ const two = (n: number) => String(n).padStart(2, "0");
 const known = (n: number) => Number.isFinite(n);
 const atLeastZero = (n: number) => Math.max(0, n);
 const UNKNOWN = "-";
+/** Before a figure that is expected or estimated, not measured. */
+const ESTIMATE = "~";
 /** A value that exists and that is not known. */
 const NOT_READ = "?";
 
@@ -61,7 +63,7 @@ const wholeOrTenths = (n: number) =>
 export function size(gb: number, mode: Mode, mark?: SizeMark): string {
   if (!known(gb)) return UNKNOWN;
   const figure = atLeastZero(gb).toFixed(GB_DECIMALS);
-  return `${mark === "expected" ? "~" : ""}${figure}${mode === "person" ? " " : ""}GB${mark === "minimum" ? "+" : ""}`;
+  return `${mark === "expected" ? ESTIMATE : ""}${figure}${mode === "person" ? " " : ""}GB${mark === "minimum" ? "+" : ""}`;
 }
 
 const thousands = (n: number, mode: Mode) => {
@@ -71,10 +73,11 @@ const thousands = (n: number, mode: Mode) => {
 };
 
 /** Cents under $100, whole dollars above. */
-export const money = (usd: number, mode: Mode) => {
+export const money = (usd: number, mode: Mode, estimated = false) => {
   if (!known(usd)) return UNKNOWN;
   const owed = atLeastZero(usd);
-  return owed < 100 ? `$${owed.toFixed(2)}` : `$${thousands(owed, mode)}`;
+  const figure = owed < 100 ? owed.toFixed(2) : thousands(owed, mode);
+  return `${estimated ? ESTIMATE : ""}$${figure}`;
 };
 
 /** Never 0% for something, never 100% for almost all. */
@@ -102,7 +105,7 @@ export function text(value: Value, mode: Mode, context: Context): string {
     case "size":
       return size(value.gb, mode, value.mark);
     case "money":
-      return money(value.usd, mode);
+      return money(value.usd, mode, value.estimated);
     case "count":
       return thousands(value.n, mode);
     case "tokens":
@@ -199,15 +202,19 @@ function valuesOf(block: Block): Value[] {
   }
 }
 
-/** What each sign of memory means, and the values that are written with it. */
+/** What each sign means, and the values that are written with it. */
 const SIGNS: readonly { means: string; shownBy: (value: Value) => boolean }[] = [
   {
-    means: "~ is the memory a waiting job is expected to need.",
+    means: `${ESTIMATE} is the memory a waiting job is expected to need.`,
     shownBy: (value) => value.t === "size" && value.mark === "expected",
   },
   {
     means: "+ is at least that much: the system does not tell of all of it.",
     shownBy: (value) => value.t === "size" && value.mark === "minimum",
+  },
+  {
+    means: `${ESTIMATE} before an amount: it is estimated from the price of another model.`,
+    shownBy: (value) => value.t === "money" && value.estimated,
   },
   { means: "? is what the system does not tell.", shownBy: (value) => value.t === "unknown" },
 ];

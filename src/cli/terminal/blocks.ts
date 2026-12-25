@@ -19,7 +19,8 @@ export type Value =
   | { t: "name"; v: string }
   | { t: "duration"; ms: number }
   | { t: "size"; gb: number; mark: SizeMark | undefined }
-  | { t: "money"; usd: number }
+  /** `estimated`: it holds a price that is not the one of what was paid for. */
+  | { t: "money"; usd: number; estimated: boolean }
   | { t: "count"; n: number }
   /** A number of tokens: 142000 reads 142k. */
   | { t: "tokens"; n: number }
@@ -149,7 +150,7 @@ export const v = {
     gb,
     mark: complete ? undefined : "minimum",
   }),
-  money: (usd: number): Value => ({ t: "money", usd }),
+  money: (usd: number, estimated = false): Value => ({ t: "money", usd, estimated }),
   count: (n: number): Value => ({ t: "count", n }),
   tokens: (n: number): Value => ({ t: "tokens", n }),
   minutes: (n: number): Value => ({ t: "minutes", n }),

@@ -12,6 +12,7 @@ Each version has its section; the release of a tag takes its notes from here.
 - `menisk status` on a machine short of memory no longer says `up to 5 at once` for large jobs that run one at a time, and `menisk history` no longer says that no run was seen above the estimate when none was measured.
 - A program that is not there, or has no permission to run, is named by Menisk's own sentence, not by `nice`, with the same exit codes.
 - `menisk` followed by a command it does not have says which one before the help, and the help of `status` is one sentence.
+- `menisk tokens` no longer leaves out of its amounts a model that has no price yet: it takes the price of the newest model of its family, its amounts are marked `~` and a line names it (`pricedAs` in `--json`). A model of no known family is named too (`unpricedModels`), and where no call has a price the amount reads `-`, not `$0.00`. It knows the prices of Claude Opus 5.6, Sonnet 5.6, Mythos and the retired Opus 4.1, Opus 4 and Sonnet 4, whose calls it counted apart as unpriced.
 - `menisk -h` prints the help, as `menisk --help` does: it said that `-h` was an unknown command.
 
 ## v0.11.0
