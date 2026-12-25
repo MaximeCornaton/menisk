@@ -1,9 +1,10 @@
 // The words of a page, written into its HTML as the site is built, for whoever reads it without running it: a crawler,
 // a link preview, a reader with no script. The site draws its page as it does for a reader, in a browser in memory, and
 // each box the shell or the frame marks `data-written` is copied into the file, whole: its drawings are part of how
-// its words are laid out, and a reader with no script sees them as they end.
-import { replaceOnce } from "./html.ts";
-import { draw as drawSvg } from "./svg.ts";
+// its words are laid out, and a reader with no script sees them as they end. Each page is written in a process of its
+// own: the modules of a page keep what they made of the browser they were loaded in, so no two pages share one.
+import { replaceOnce } from "../html.ts";
+import { draw as drawSvg } from "../svg.ts";
 
 /** The reader the pages are drawn for: one who asks for calm, so that nothing moves and everything stands as it ends,
     whose browser says nothing of itself, and who loads nothing. */
@@ -85,14 +86,35 @@ export async function inBrowser<Read>(
 }
 
 /**
- * Writes the words of one page: `html` is the page as built, `url` its address, and `draw` draws it as its script does.
+ * Has `artist`, the program of a site that ends in `writeOne`, write the words of one page, in a process of its own:
+ * `html` is the page as built and `url` its address.
  */
-export function writingIn(browser: Browser) {
-  return (html: string, url: string, draw: () => Promise<void>): Promise<string> =>
-    inBrowser(browser, html, url, async (boxes) => {
-      await draw();
-      return boxes.reduce(written, html);
-    });
+export async function writtenApart(artist: string, html: string, url: string): Promise<string> {
+  const run = Bun.spawn([process.execPath, artist, url], {
+    stdin: new Blob([html]),
+    stderr: "pipe",
+  });
+  const [code, words, errors] = await Promise.all([
+    run.exited,
+    new Response(run.stdout).text(),
+    new Response(run.stderr).text(),
+  ]);
+  if (code !== 0) throw new Error(`${url} was not written: ${errors}`);
+  return words;
+}
+
+/**
+ * The whole work of such a process: reads its page, draws it as its script does, which finds out from the address which
+ * page it is, and gives it back with its words.
+ */
+export async function writeOne(browser: Browser, draw: () => Promise<void>): Promise<void> {
+  const [url = ""] = Bun.argv.slice(2);
+  const html = await Bun.stdin.text();
+  const words = await inBrowser(browser, html, url, async (boxes) => {
+    await draw();
+    return boxes.reduce(written, html);
+  });
+  await Bun.write(Bun.stdout, words);
 }
 
 /** `html` with `box`, as drawn, in place of the empty element that marks it. */

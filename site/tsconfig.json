@@ -5,5 +5,5 @@
     "types": []
   },
   "include": ["."],
-  "exclude": ["build.ts", "build", "dist"]
+  "exclude": ["build.ts", "build", "kit/build", "dist"]
 }

@@ -587,7 +587,7 @@ describe("site metadata", () => {
     expect(pages.length).toBe(allPages().length);
   });
 
-  // The words of a page are in its HTML, for whoever reads it without running it (kit/written.ts).
+  // The words of a page are in its HTML, for whoever reads it without running it (kit/build/written.ts).
   test.each(allPages())("the $kind page holds its headings, each once ($language)", (asked) => {
     const { kind, language } = asked;
     const { file, spoken } = placeOf(kind, language);
@@ -620,16 +620,24 @@ describe("site metadata", () => {
 
   // Every box of a written page is drawn again by its script: one drawn onto what it holds would say it twice. And it
   // is drawn where nothing is laid out: a size read there would be nought, written as if it had been measured.
-  test("drawing a written page again changes nothing of what it says, and measures nothing", async () => {
-    const run = Bun.spawn(["bun", join(import.meta.dir, "redraw.ts")], { stderr: "pipe" });
-    const [out, err] = await Promise.all([
-      new Response(run.stdout).text(),
-      new Response(run.stderr).text(),
-    ]);
-    expect([await run.exited, err]).toEqual([0, ""]);
-    const marked = pages.flatMap(({ html }) => html.match(/\sdata-written=""/g) ?? []);
-    expect(parseJson(out)).toEqual({ looked: marked.length, changed: [], answered: [] });
-  });
+  test.each(allPages())(
+    "drawing the written $kind page again changes nothing of it, and measures nothing ($language)",
+    async (page) => {
+      const { file, url } = placeOf(page.kind, page.language);
+      const written = join(DIST, file);
+      const run = Bun.spawn(["bun", join(import.meta.dir, "redraw.ts"), written, url], {
+        stderr: "pipe",
+      });
+      const [out, err] = await Promise.all([
+        new Response(run.stdout).text(),
+        new Response(run.stderr).text(),
+      ]);
+      expect([await run.exited, err]).toEqual([0, ""]);
+      const marked = readFileSync(written, "utf8").match(/\sdata-written=""/g) ?? [];
+      expect(marked.length).toBeGreaterThan(0);
+      expect(parseJson(out)).toEqual({ looked: marked.length, changed: [], answered: [] });
+    },
+  );
 
   // The licence of the fonts asks that it goes with them: served beside them, and linked where the site says what it is.
   test("the licence of each font is served, and the legal page links it in both languages", () => {

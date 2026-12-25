@@ -872,8 +872,9 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   gives it Menisk's brand; the build and the server of the site load it from there (`bunfig.toml`).
 - The words of a page are in its HTML, for whoever reads it without running it: a crawler, a link preview, a reader
   with no script. No word is written twice for that: the build draws each page as its script does (`site/home.ts`,
-  `site/doc.ts`), in a browser in memory that the site hands to the kit (`writingIn`, `site/kit/written.ts`;
-  `site/build/written.ts` gives happy-dom, a tool of the build that the program never imports), and copies into the
+  `site/doc.ts`), in a browser in memory that the site hands to the kit (`site/kit/build/written.ts`;
+  `site/build/written.ts` gives happy-dom, a tool of the build that the program never imports), one process for each
+  page, since the modules of a page keep what they made of the browser they were loaded in, and copies into the
   file the boxes that the shell or the frame marks `data-written`. The reader it is drawn for asks for calm and says
   nothing of itself, so everything stands as it ends and the page speaks of "a computer"; the script then draws it for
   the real one. A box is copied whole, its drawings with it, so that the page without script is laid out as the page

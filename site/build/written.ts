@@ -1,16 +1,20 @@
-// The browser in memory the pages of Menisk's site are drawn in as it is built (kit/written.ts), and how each is drawn
-// there. It is a tool of the build: nothing of the program or of the pages imports it.
+// The browser in memory the pages of Menisk's site are drawn in as it is built (kit/build/written.ts), and how each is drawn
+// there. It is a tool of the build: nothing of the program or of the pages imports it. Run as a program, it writes the
+// one page it is given.
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { writingIn } from "../kit/written.ts";
-import type { Kind } from "../pages.ts";
-import type { Language } from "../text/words.ts";
+import { writeOne, writtenApart } from "../kit/build/written.ts";
+import { SITE_PAGES } from "../pages.ts";
 
 export const browser = GlobalRegistrator;
-export const written = writingIn(browser);
+export const written = (html: string, url: string) => writtenApart(import.meta.path, html, url);
 
-/** Draws the page of a kind as its script does, in the browser opened on it. */
-export async function drawPage(kind: Kind, language: Language): Promise<void> {
-  if (kind === "home") (await import("../home.ts")).speak(language);
+/** Draws the page the open browser is on as its script does. */
+export async function drawPage(): Promise<void> {
+  const { page, language } = SITE_PAGES.read(location.pathname);
+  const spoken = language ?? SITE_PAGES.plainLanguageOf(page);
+  if (page === "home") (await import("../home.ts")).speak(spoken);
   // A page is drawn once here: nobody asks it for another language.
-  else (await import("../doc.ts")).drawDoc(kind, language, () => {});
+  else (await import("../doc.ts")).drawDoc(page, spoken, () => {});
 }
+
+if (import.meta.main) await writeOne(browser, drawPage);

@@ -15,7 +15,7 @@ const SAYS_NOTHING_UP_TO = 8;
 const USUAL: Hardware = { memory: 16, cores: 10 };
 
 function machineOf(userAgent: string): Machine {
-  // On a phone or a tablet, as when the browser says nothing of itself (the build's, kit/written.ts), the page speaks
+  // On a phone or a tablet, as when the browser says nothing of itself (the build's, kit/build/written.ts), the page speaks
   // of the computer where Menisk will be installed.
   if (!userAgent || /iPhone|iPad|Android|Mobile/.test(userAgent)) return "unknown";
   if (/Windows/.test(userAgent)) return "windows";

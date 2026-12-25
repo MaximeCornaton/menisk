@@ -193,7 +193,7 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
    * A page of the site from the HTML it is built from (`shell`): the file to write, from the folder of the site, with
    * its head, its language and its way to the files of the site, as many folders up as the page stands down. Where the
    * shell says `%%HOME%%` it writes the way to the home page, and the name of the page where it says `%%PAGE%%`.
-   * The script of the home page holds back its first paint, so that the words written in it (written.ts) are first
+   * The script of the home page holds back its first paint, so that the words written in it (build/written.ts) are first
    * shown as the script draws them. Returns too where the page stands (placeOf).
    */
   function pageIn(shell: string, kind: Kind, language: Language | "") {

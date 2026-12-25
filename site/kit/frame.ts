@@ -1,7 +1,7 @@
 // What stands around every page of a site: the header with the brand and the menu, and the foot with the switches and
 // the columns of links. It is written into the HTML as the site is built, so that a page holds it before any script
 // runs. A shell keeps its own `<header id="top">` and `<footer id="bottom">` and marks where the inside goes. The
-// boxes marked `data-written` hold words: the build writes them too (written.ts).
+// boxes marked `data-written` hold words: the build writes them too (build/written.ts).
 import { escaped } from "./html.ts";
 import { homeSaidBy } from "./names.ts";
 

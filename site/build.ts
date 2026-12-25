@@ -1,12 +1,12 @@
 // Builds the site into site/dist: the page, the page of a missing address, and the page again under /en/ and /fr/,
 // so that a link is shared in one language. The docs and the
 // legal page (site/pages.ts) are in the same three places. Each is the same shell, with the words of its page written
-// into it (kit/written.ts); its script draws them again.
+// into it (kit/build/written.ts); its script draws them again.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import frame from "./build/frame.ts";
 import { allPages, IMAGE, pageIn, sitemap } from "./build/head.ts";
-import { drawPage, written } from "./build/written.ts";
+import { written } from "./build/written.ts";
 import { licenceFiles } from "./kit/fonts.ts";
 
 const OUT = join(import.meta.dir, "dist");
@@ -26,7 +26,7 @@ const template = await Bun.file(join(OUT, "docs.html")).text();
 rmSync(join(OUT, "docs.html"));
 for (const { kind, language } of allPages()) {
   const page = pageIn(kind === "home" ? home : template, kind, language);
-  const html = await written(page.html, page.url, () => drawPage(kind, page.spoken));
+  const html = await written(page.html, page.url);
   await Bun.write(join(OUT, page.file), html);
 }
 await Bun.write(join(OUT, IMAGE.file), Bun.file(join(import.meta.dir, IMAGE.file)));
