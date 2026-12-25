@@ -1,9 +1,9 @@
 import { isPlainClick, moveTo } from "./kit/dom.ts";
 import { showHeader } from "./kit/header.ts";
 import { carry, changer } from "./kit/transition.ts";
-import { first, spokenAt } from "./language.ts";
+import { first, linkTo, spokenAt } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
-import { DOCS, homeFrom, isDoc, isWritten, PAGES, type Page, pageAt, pageOf } from "./pages.ts";
+import { DOCS, isDoc, isWritten, PAGES, type Page, pageOf } from "./pages.ts";
 import { showDoc } from "./sections/contents.ts";
 import { drawCrest } from "./sections/crest.ts";
 import { showFooter } from "./sections/footer.ts";
@@ -17,8 +17,7 @@ let language: Language = first();
 /** Draws the page asked for, in the language asked for. */
 function draw(): void {
   const words = wordsIn(language);
-  // The way to the home page depends on the page: a doc may be one folder deeper than the other.
-  const home = homeFrom(page);
+  const home = linkTo("home");
   body.dataset.home = home;
   body.dataset.page = page;
   for (const brand of document.querySelectorAll("a.brand")) brand.setAttribute("href", home);
@@ -45,7 +44,9 @@ const turn = changer<"doc">();
 function go(next: Page, spoken: Language): void {
   const turns = next !== page;
   if (!turns && spoken === language) return;
-  const forward = PAGES.indexOf(next) > PAGES.indexOf(page);
+  // Only a doc turns into another: the order is the one of their switch.
+  const order: readonly Page[] = DOCS;
+  const forward = order.indexOf(next) > order.indexOf(page);
   page = next;
   language = spoken;
   const doChange = () => {
@@ -63,8 +64,8 @@ document.addEventListener("click", (event) => {
   if (!isDoc(page) || !next || !isPlainClick(event)) return;
   event.preventDefault();
   if (next === page) return;
-  moveTo("push", pageAt(homeFrom(page), next), "");
-  go(next, language);
+  moveTo("push", linkTo(next), "");
+  go(next, spokenAt(language));
 });
 // The language follows the address on every page of this shell; only from one doc to another is there a turn.
 addEventListener("popstate", () => {

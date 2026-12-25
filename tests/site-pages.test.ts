@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { docIn } from "../site/text/docs/index.ts";
 import { fakeBrowser } from "./fake-page.ts";
 import { wish } from "./wish.ts";
 
@@ -112,13 +113,24 @@ describe("the legal page", () => {
 });
 
 describe("the docs", () => {
+  test("mark in their contents the part being read, as soon as they are drawn", async () => {
+    page.document.body.dataset.page = "usage";
+    const [section] = docIn("en", "usage").sections;
+    const part = Object.assign(new FakeElement("section"), { id: section?.id });
+    const rail = elementOf("docs-rail");
+    elementOf("docs-text").querySelectorAll = () => [part];
+    rail.querySelectorAll = () => rail.children;
+    await open("docs.ts", "/menisk/docs/");
+    expect(rail.children[0]?.getAttribute("aria-current")).toBe("location");
+  });
+
   test("turn the way the reader goes, and follow the language of the address", async () => {
     page.document.body.dataset.page = "usage";
     const docs = await open("docs.ts", "/menisk/docs/");
     const link = new FakeElement("a");
     link.dataset.doc = "architecture";
     tell(docs, "click", clickOn(link));
-    expect(pushed).toEqual(["../docs/architecture/"]);
+    expect(pushed).toEqual(["/menisk/docs/architecture/"]);
     expect(moving.at(-1)).toMatchObject({ change: "doc", direction: "forward" });
     await moved();
 

@@ -2,35 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import frame from "../site/build/frame.ts";
 import { framed, framing } from "../site/kit/frame.ts";
 import { requireHtml } from "../site/kit/names.ts";
-import { pagesOf } from "../site/kit/pages.ts";
 
-// What a site of this family is made of beside its words: where its pages are, and what stands around each.
-
-describe("the pages of a site", () => {
-  const { pages, pageAt, homeFrom, pageOf, homePathOf, isWritten } = pagesOf({
-    guide: "docs",
-    inside: "docs/inside",
-  });
-
-  test("are where their folders say, and an address is known by them", () => {
-    expect(pages).toEqual(["guide", "inside"]);
-    expect([pageAt("/x/", "inside"), homeFrom("guide"), homeFrom("inside")]).toEqual([
-      "/x/docs/inside/",
-      "../",
-      "../../",
-    ]);
-    expect(["/x/docs/", "/x/docs/inside", "/x/"].map(pageOf)).toEqual([
-      "guide",
-      "inside",
-      undefined,
-    ]);
-    expect(homePathOf("/x/docs/inside/")).toBe("/x/");
-    expect(homePathOf("/x/")).toBe("/x/");
-    expect([isWritten("/x/docs/"), isWritten("/x/")]).toEqual([true, false]);
-  });
-});
+// What stands around each page of a site of this family.
 
 describe("the frame of a page", () => {
   const brand = { name: "other", logo: "./mark.svg" };
@@ -47,6 +23,17 @@ describe("the frame of a page", () => {
     const home = framed(shell(""), brand).replace("</body>", '<div id="hero"></div></body>');
     expect(() => requireHtml(home, true)).not.toThrow();
     expect(() => requireHtml(shell(""), true)).toThrow("a.brand");
+  });
+
+  test("writes what the site says of itself so that it stands in HTML as it is", () => {
+    const doc = framed(shell(""), { name: "A & <B>", logo: './a"b.svg' });
+    expect(doc).toContain('<img src="./a&quot;b.svg"');
+    expect(doc).toContain(">A &amp; &lt;B></a>");
+  });
+
+  test("refuses a shell that marks a place twice", () => {
+    for (const mark of ["<frame-top></frame-top>", "<frame-bottom></frame-bottom>"])
+      expect(() => framed(`${shell("")}${mark}`, brand)).toThrow(`holds ${mark} twice`);
   });
 
   test("is written into the HTML a build makes, its drawing carried with the files", async () => {
@@ -68,4 +55,15 @@ describe("the frame of a page", () => {
       rmSync(folder, { recursive: true, force: true });
     }
   });
+});
+
+test("the server of the site frames its pages with the plugin its build uses", async () => {
+  const root = join(import.meta.dir, "..");
+  const { default: config } = await import("../bunfig.toml");
+  const served: string[] = config.serve.static.plugins;
+  const loaded = await Promise.all(
+    served.map(async (one) => (await import(join(root, one))).default),
+  );
+  expect(loaded).toEqual([frame]);
+  expect(await Bun.file(join(root, "site", "build.ts")).text()).toContain("plugins: [frame]");
 });

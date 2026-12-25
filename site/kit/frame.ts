@@ -1,6 +1,7 @@
 // What stands around every page of a site: the header with the brand and the menu, and the foot with the switches and
 // the columns of links. It is written into the HTML as the site is built, so that a page holds it before any script
 // runs. A shell keeps its own `<header id="top">` and `<footer id="bottom">` and marks where the inside goes.
+import { escaped } from "./html.ts";
 import { homeSaidBy } from "./names.ts";
 
 export interface Brand {
@@ -15,14 +16,22 @@ const FOOT_LOGO = 28;
 const TOP = "<frame-top></frame-top>";
 const BOTTOM = "<frame-bottom></frame-bottom>";
 
+/** `shell` with `inside` where `mark` stands, if it does; a shell that marks a place twice is refused. */
+function filled(shell: string, mark: string, inside: string): string {
+  const [before, after, ...more] = shell.split(mark);
+  if (more.length > 0) throw new Error(`the shell holds ${mark} twice`);
+  return after === undefined ? shell : `${before}${inside}${after}`;
+}
+
 /** A shell with the frame where it is marked. The brand leads where `data-home` of the body says, else here. */
 export function framed(shell: string, { name, logo }: Brand): string {
+  // Copied from one attribute of the shell to another: it is already written as HTML writes it.
   const home = homeSaidBy(shell) ?? "./";
   const brand = (side: number) =>
-    `<a class="brand" href="${home}"><img src="${logo}" alt="" width="${side}" height="${side}">${name}</a>`;
+    `<a class="brand" href="${home}"><img src="${escaped(logo)}" alt="" width="${side}" height="${side}">${escaped(name)}</a>`;
   const top = `<div class="page">${brand(TOP_LOGO)}<nav id="nav"></nav></div>`;
   const bottom = `<div class="page"><div id="about">${brand(FOOT_LOGO)}<p id="footer"></p><div id="lights" class="options"></div><div id="languages" class="options"></div></div><div id="footer-links"></div></div>`;
-  return shell.replace(TOP, () => top).replace(BOTTOM, () => bottom);
+  return filled(filled(shell, TOP, top), BOTTOM, bottom);
 }
 
 /** What the frame fills of a plugin of Bun. The kit is the page's too, which knows nothing of Bun: a build holds this

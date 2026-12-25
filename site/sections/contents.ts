@@ -1,6 +1,7 @@
 import { markContents } from "../kit/contents.ts";
-import { find, make, outside } from "../kit/dom.ts";
-import { DOCS, homeFrom, isDoc, type Page, pageAt } from "../pages.ts";
+import { find, make, markCurrent, outside } from "../kit/dom.ts";
+import { linkTo } from "../language.ts";
+import { DOCS, isDoc, type Page } from "../pages.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
 import { docIn } from "../text/docs/index.ts";
 import type { Words } from "../text/words.ts";
@@ -25,9 +26,9 @@ export function showDoc(words: Words, page: Page): void {
   find("docs-switch").replaceChildren(
     ...docs.map((one) => {
       const link = make("a", words.docs.pages[one]);
-      link.setAttribute("href", pageAt(homeFrom(page), one));
+      link.setAttribute("href", linkTo(one));
       link.dataset.doc = one;
-      if (one === page) link.setAttribute("aria-current", "page");
+      markCurrent(link, one === page ? "page" : undefined);
       return link;
     }),
   );

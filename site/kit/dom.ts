@@ -180,6 +180,12 @@ export function heading(title: string, lead: string, ...more: Node[]): HTMLEleme
 /** Where the reader reads: this far down the window. */
 export const readingLine = () => innerHeight * 0.4;
 
+/** Says which of several links is where the reader is: `aria-current` with what it is there, or none at all. */
+export function markCurrent(link: Element, current: "location" | "page" | undefined): void {
+  if (current) link.setAttribute("aria-current", current);
+  else link.removeAttribute("aria-current");
+}
+
 /** Calls `react` at most once per frame while the reader scrolls or the window changes size. */
 export function whenScrolled(react: () => void): void {
   let asked = false;

@@ -26,11 +26,12 @@ export function column(title: string, links: HTMLElement[]): HTMLElement {
  * another one.
  */
 export function offerLanguages<Code extends string>(
-  { codes, settle }: LanguageChoice<Code>,
+  { offered, settle }: LanguageChoice<Code>,
   names: Record<Code, string>,
   current: Code,
   speak: (code: Code) => void,
 ): void {
+  const codes = offered();
   offer(
     find("languages"),
     codes.map((code) => names[code]),

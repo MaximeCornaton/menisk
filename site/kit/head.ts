@@ -1,8 +1,9 @@
 // What a crawler or a link preview reads of a site. They run no JavaScript, so every page carries it in its HTML, in
 // its own language: the build of a site writes it, from the facts the site gives here.
 import { rootOf } from "./css.ts";
-import { languageFolder } from "./language.ts";
+import { escaped } from "./html.ts";
 import { requireHtml, requireNames } from "./names.ts";
+import type { Pages } from "./pages.ts";
 
 /** A colour of the page by day and by night, as a browser reads it outside a stylesheet. */
 export interface Paper {
@@ -24,22 +25,13 @@ export interface Site<Kind extends string, Language extends string> {
   name: string;
   /** The card the links show, served from the folder of the home page. */
   image: { file: string; width: number; height: number };
-  /**
-   * The languages a kind of page is written in. Of several, each has its folder and its alternate, and the page with no
-   * folder is in the default one; one alone is the language of the page, which then has neither.
-   */
-  languagesFor: (kind: Kind) => readonly [Language, ...Language[]];
+  /** Every page of the site, with its folder and its languages; a kind of page is its name there. */
+  pages: Pages<Kind, Language>;
   locales: Record<Language, string>;
-  /** The language of a page that stands in no language folder. */
-  defaultLanguage: Language;
   /** The text of the site's stylesheet, which defines the names the kit asks (names.ts). */
   theme: string;
   /** The name of the theme that gives the colour of the page by day and by night. */
   paper: string;
-  /** Every kind of page. */
-  kinds: readonly Kind[];
-  /** The folder of a page from the home page, ending with a slash; nothing for the home page. */
-  pathOf: (kind: Kind) => string;
   textOf: (kind: Kind, language: Language) => PageText;
   /** What the page is, as JSON-LD, or nothing. */
   about: (kind: Kind, language: Language, text: PageText, url: string) => object | undefined;
@@ -80,13 +72,20 @@ export function paperOf(theme: string, name: string): Paper {
   return { light, dark };
 }
 
-const attribute = (value: string) =>
-  value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
-
 const tag = (name: string, attributes: Record<string, string | number>) =>
   `<${name} ${Object.entries(attributes)
-    .map(([key, value]) => `${key}="${attribute(String(value))}"`)
+    .map(([key, value]) => `${key}="${escaped(String(value))}"`)
     .join(" ")}>`;
+
+/** The way from one folder of a site to another, as a relative link: each file knows where it stands. */
+function stepsBetween(from: string, to: string): string {
+  const here = from.split("/").slice(0, -1);
+  const there = to.split("/").slice(0, -1);
+  const parted = here.findIndex((part, index) => part !== there[index]);
+  const shared = parted < 0 ? here.length : parted;
+  const down = there.slice(shared).map((part) => `${part}/`);
+  return `${"../".repeat(here.length - shared)}${down.join("")}` || "./";
+}
 
 /** What `pattern` matches in `html`, replaced; throws unless it matches exactly once. */
 function replaceOnce(html: string, pattern: RegExp, replacement: string): string {
@@ -97,43 +96,31 @@ function replaceOnce(html: string, pattern: RegExp, replacement: string): string
 
 /** The head, the pages and the sitemap of one site. */
 export function heads<Kind extends string, Language extends string>(site: Site<Kind, Language>) {
-  const { address, name, image, languagesFor, locales, defaultLanguage, kinds, pathOf } = site;
+  const { address, name, image, pages, locales } = site;
   requireNames(site.theme);
   const paper = paperOf(site.theme, site.paper);
   const card = `${address}${image.file}`;
-
-  /** The languages of a kind that have a folder of their own: none when it is written in one. */
-  function foldersFor(kind: Kind): readonly Language[] {
-    const spoken = languagesFor(kind);
-    return spoken.length > 1 ? spoken : [];
-  }
-
-  /** The language of the page of a kind that stands in no language folder. */
-  function plainLanguageOf(kind: Kind): Language {
-    const [only, ...others] = languagesFor(kind);
-    return others.length > 0 ? defaultLanguage : only;
-  }
-
-  /** The folder of a page in a language, from the folder of the site. */
-  const folderOf = (kind: Kind, language: Language | "") =>
-    `${languageFolder(language)}${pathOf(kind)}`;
+  // A page reads the folder of the site from its own address: a folder that reads as a page or a language hides it.
+  const served = pages.read(new URL(address).pathname);
+  if (served.page !== pages.home || served.language)
+    throw new Error(`${address} is in a folder named as a page or a language of the site`);
 
   /**
    * The address of a page. A page with no language folder is the one a link without a language lands on, and it is the
    * `x-default` of those that have one.
    */
   const addressOfPage = (kind: Kind, language: Language | "") =>
-    `${address}${folderOf(kind, language)}`;
+    `${address}${pages.folderOf(kind, language)}`;
 
   /** Every page of the site, in every language folder and without one. */
   const allPages = (): { kind: Kind; language: Language | "" }[] =>
-    kinds.flatMap((kind) =>
-      (["", ...foldersFor(kind)] as const).map((language) => ({ kind, language })),
+    pages.names.flatMap((kind) =>
+      (["", ...pages.foldersFor(kind)] as const).map((language) => ({ kind, language })),
     );
 
   /** The same page in its other languages, for a crawler: nothing to say of a page written in one. */
   function alternatesOf(kind: Kind): { hreflang: string; href: string }[] {
-    const folders = foldersFor(kind);
+    const folders = pages.foldersFor(kind);
     if (folders.length === 0) return [];
     return [
       ...folders.map((one) => ({ hreflang: one, href: addressOfPage(kind, one) })),
@@ -143,12 +130,12 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
 
   /** The tags of the head of one page, to replace its `<title>`. */
   function headOf(kind: Kind, language: Language | ""): string {
-    const spoken = language || plainLanguageOf(kind);
+    const spoken = language || pages.plainLanguageOf(kind);
     const text = site.textOf(kind, spoken);
     const url = addressOfPage(kind, language);
-    const other = languagesFor(kind).filter((one) => one !== spoken);
+    const other = pages.languagesFor(kind).filter((one) => one !== spoken);
     const lines = [
-      `<title>${attribute(text.title)}</title>`,
+      `<title>${escaped(text.title)}</title>`,
       tag("meta", { name: "description", content: text.description }),
       tag("link", { rel: "canonical", href: url }),
       ...alternatesOf(kind).map((one) => tag("link", { rel: "alternate", ...one })),
@@ -192,18 +179,23 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
 
   /**
    * A page of the site from the HTML it is built from (`shell`): the file to write, from the folder of the site, with
-   * its head, its language and its way to the files of the site, as many folders up as the page stands down.
+   * its head, its language and its way to the files of the site, as many folders up as the page stands down. Where the
+   * shell says `%%HOME%%` it writes the way to the home page, and the name of the page where it says `%%PAGE%%`.
    */
   function pageIn(shell: string, kind: Kind, language: Language | "") {
-    const folder = folderOf(kind, language);
-    const up = "../".repeat(folder.split("/").length - 1) || "./";
-    requireHtml(shell, pathOf(kind) === "");
+    const folder = pages.folderOf(kind, language);
+    const up = stepsBetween(folder, "");
+    const home = stepsBetween(folder, pages.folderFor(pages.home, language));
+    requireHtml(shell, kind === pages.home);
     const titled = replaceOnce(shell, /<title>[^<]*<\/title>/g, headOf(kind, language));
     const html = replaceOnce(
       titled,
-      new RegExp(`<html lang="${defaultLanguage}">`, "g"),
-      `<html lang="${language || plainLanguageOf(kind)}">`,
-    ).replaceAll('="./', `="${up}`);
+      new RegExp(`<html lang="${pages.defaultLanguage}">`, "g"),
+      `<html lang="${language || pages.plainLanguageOf(kind)}">`,
+    )
+      .replaceAll('="./', `="${up}`)
+      .replaceAll("%%HOME%%", () => home)
+      .replaceAll("%%PAGE%%", () => kind);
     return { file: `${folder}index.html`, html };
   }
 

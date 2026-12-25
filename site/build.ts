@@ -7,7 +7,6 @@ import { join } from "node:path";
 import { version } from "../package.json";
 import frame from "./build/frame.ts";
 import { allPages, IMAGE, pageIn, sitemap } from "./build/head.ts";
-import { homeFrom } from "./pages.ts";
 
 const OUT = join(import.meta.dir, "dist");
 rmSync(OUT, { recursive: true, force: true });
@@ -30,13 +29,7 @@ const template = await Bun.file(join(OUT, "docs.html")).text();
 rmSync(join(OUT, "docs.html"));
 for (const { kind, language } of allPages()) {
   const { file, html } = pageIn(kind === "home" ? home : template, kind, language);
-  await Bun.write(
-    join(OUT, file),
-    kind === "home"
-      ? html
-      : // The home page of the language is the folder that holds the page's own.
-        html.replace("%%PAGE%%", kind).replaceAll("%%HOME%%", homeFrom(kind)),
-  );
+  await Bun.write(join(OUT, file), html);
 }
 await Bun.write(join(OUT, IMAGE.file), Bun.file(join(import.meta.dir, IMAGE.file)));
 await Bun.write(join(OUT, "sitemap.xml"), sitemap());

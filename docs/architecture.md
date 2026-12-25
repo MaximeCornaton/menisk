@@ -860,11 +860,19 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   so that the build makes one sheet.
 - The frame around every page, the header with its brand and menu and the foot with its switches and links, is in no
   shell: a shell marks where it goes and `framing` (`site/kit/frame.ts`), a plugin of Bun, writes it as the shell is
-  bundled, so a page holds it before any script runs. `site/build/frame.ts` gives it Menisk's brand; the build and the
-  server of the site load it from there (`bunfig.toml`).
+  bundled, so a page holds it before any script runs. A shell that marks a place twice is refused. `site/build/frame.ts`
+  gives it Menisk's brand; the build and the server of the site load it from there (`bunfig.toml`).
+- Each page of a site, the home page with them, has its folder and the languages it is written in, said once
+  (`pagesOf`, `site/kit/pages.ts`; Menisk's in `site/pages.ts`). The build, the sitemap, the switch of language and
+  every link read them there. A page written in one language has no language folder and no switch, and asking for a
+  page in a language it is not written in throws. An HTML file knows where it stands, so what the build writes of a way
+  to another page is relative; a link the program draws (`linkTo`, `site/kit/language.ts`) is whole from the folder of
+  the site, which it reads in the address, so that it still holds once the address has taken another language. A site is
+  therefore not published in a folder named as one of its pages or languages: the build refuses it.
 - A page of reading is a rail beside a column (`site/kit/docs.css`), and `site/kit/contents.ts` marks in the rail the
-  part being read. Text that was not written as blocks, Markdown made into HTML, sits in a part with the class
-  `prose`, which gives its titles, lists, tables, code and quotes their room.
+  part being read, each link found by the part it names. Text that was not written as blocks, Markdown made into HTML,
+  sits in a part with the class `prose`, which gives its titles, lists, links, tables, pictures, code and quotes their
+  room and their look.
 - A change of address inside a page is `moveTo` (`site/kit/dom.ts`) alone, which keeps the query, takes the hash its
   caller gives and makes the way to the icon whole before the address moves. A page opens in the language of its
   address, else the one kept, else the browser's (`first`); going back or forward in it, a link to one of its sections

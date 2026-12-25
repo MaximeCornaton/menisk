@@ -1,4 +1,4 @@
-import { find, isPlainClick, make, moveTo, readingLine, whenScrolled } from "./dom.ts";
+import { find, isPlainClick, make, markCurrent, moveTo, readingLine, whenScrolled } from "./dom.ts";
 import { menu } from "./menu.ts";
 
 /** The way to the folder that holds the home page: the docs pages say it, the home page is there. */
@@ -57,7 +57,7 @@ function follow(): void {
     const inside = line >= top && line < top + height;
     const read = inside ? (line - top) / height : 0;
     link.style.setProperty("--read", read.toFixed(3));
-    link.toggleAttribute("aria-current", read > 0);
+    markCurrent(link, read > 0 ? "location" : undefined);
   }
 }
 

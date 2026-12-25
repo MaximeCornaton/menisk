@@ -12,11 +12,14 @@ import { heroSequence, wordByWord } from "../site/kit/hero.ts";
 import { storeOf } from "../site/kit/kept.ts";
 import { languagesOf } from "../site/kit/language.ts";
 import { type Light, lightsIn } from "../site/kit/light.ts";
-import { BASE_NAMES, HOME_NAMES, requireHtml } from "../site/kit/names.ts";
+import { requireHtml } from "../site/kit/names.ts";
+import { pagesOf } from "../site/kit/pages.ts";
 import { change, changer } from "../site/kit/transition.ts";
 import { typedWindow } from "../site/kit/typed.ts";
-import { addressIn, first, LANGUAGE } from "../site/language.ts";
+import { first, LANGUAGE } from "../site/language.ts";
+import { SITE_PAGES } from "../site/pages.ts";
 import { fakeBrowser } from "./fake-page.ts";
+import { DOC_IDS_HELD, PAGE_IDS_HELD, THEME } from "./kit-site.ts";
 import { wish } from "./wish.ts";
 
 // What the kit does for a site, through its public functions, with a page and a store that stand for the browser's.
@@ -83,10 +86,11 @@ describe("what the reader chose", () => {
 
   test("a page opens in the language of its address, then the one kept, then the browser's", () => {
     const other = languagesOf({
-      codes: ["en", "de"],
-      defaultLanguage: "en",
+      pages: pagesOf<"home", "en" | "de">({
+        defaultLanguage: "en",
+        pages: { home: { folder: "", languages: ["en", "de"] } },
+      }),
       store: STORE,
-      homeOf: (path) => path,
     });
     expect(other.first()).toBe("de");
     STORE.keep("language", "en");
@@ -106,7 +110,7 @@ describe("what the reader chose", () => {
     expect(icon.getAttribute("href")).toBe("https://example.org/menisk/favicon.svg");
     LANGUAGE.settle("fr");
     expect(replaced).toHaveLength(1);
-    expect(addressIn("/menisk/fr/", "en")).toBe("/menisk/en/");
+    expect(SITE_PAGES.addressIn("/menisk/fr/", "en")).toBe("/menisk/en/");
   });
 });
 
@@ -244,15 +248,31 @@ describe("the parts of a page", () => {
       );
   });
 
-  test("a list made from Markdown keeps the markers that the pages take off their own", async () => {
+  // What a page of reading must still say, rule by rule: base.css takes these off, or a browser gives them otherwise.
+  test.each([
+    [".prose ul", "list-style: disc"],
+    [".prose ol", "list-style: decimal"],
+    [".prose a", "text-decoration: underline var(--accent)"],
+    [".prose a:is(:hover, :focus-visible)", "text-decoration-thickness: 3px"],
+    [".prose pre", "overflow-x: auto"],
+    [".prose table", "display: block"],
+    [".prose table", "overflow-x: auto"],
+    [".prose h4", "font: var(--text-button)"],
+    [".prose th:not([align])", "text-align: left"],
+    [".prose img", "max-width: 100%"],
+    ["#docs-text :not(pre) > code", "overflow-wrap: anywhere"],
+    ["#docs-body", "grid-template-columns: var(--rail-width) minmax(0, var(--doc-column))"],
+  ])("a page of reading keeps %s { %s }", async (selector, declaration) => {
     const docs = await Bun.file(join(import.meta.dir, "..", "site", "kit", "docs.css")).text();
-    for (const [selector, marker] of [
-      [".prose ul", "disc"],
-      [".prose ol", "decimal"],
-    ])
-      expect(rulesOf(docs).find((rule) => rule.selector === selector)?.declarations).toContain(
-        `list-style: ${marker}`,
-      );
+    expect(rulesOf(docs).find((rule) => rule.selector === selector)?.declarations).toContain(
+      declaration,
+    );
+  });
+
+  test("a column that Markdown aligns is not set over by the page", async () => {
+    const docs = await Bun.file(join(import.meta.dir, "..", "site", "kit", "docs.css")).text();
+    const cells = rulesOf(docs).find((rule) => rule.selector === ".prose :is(th, td)");
+    expect(cells?.declarations.join(";")).not.toContain("text-align");
   });
 
   test("a typed window holds its lines, then everything they print", () => {
@@ -274,10 +294,11 @@ describe("the parts of a page", () => {
     expect(movesOf(block)?.length).toBe(2);
   });
 
-  test("the contents mark the part being read, and fill its link as far as the reader has gone", () => {
+  /** Two parts of 400 one under the other, and their links: `goTo` moves the reader down them. */
+  function twoParts() {
     let gone = 0;
-    const parts = [0, 400].map((top) => {
-      const part = new FakeElement("section");
+    const parts = [0, 400].map((top, at) => {
+      const part = Object.assign(new FakeElement("section"), { id: `part-${at}` });
       part.getBoundingClientRect = () => ({
         left: 0,
         top: top + 500 - gone,
@@ -286,33 +307,71 @@ describe("the parts of a page", () => {
       });
       return part;
     });
-    const marks = parts.map(() => ({ read: "", current: false }));
-    const links = marks.map((mark) => {
+    const marks: { read: string; current?: string | undefined }[] = parts.map(() => ({ read: "" }));
+    // The links are found by the part they name, in whatever order they stand.
+    const links = marks.map((mark, at) => {
       const link = new FakeElement("a");
+      link.getAttribute = () => `#part-${at}`;
       link.style.setProperty = (_?: string, value?: string) => {
         mark.read = value ?? "";
       };
-      link.toggleAttribute = (_?: string, on?: boolean) => {
-        mark.current = on ?? false;
+      link.setAttribute = (_?: string, value?: string) => {
+        mark.current = value;
+      };
+      link.removeAttribute = () => {
+        mark.current = undefined;
       };
       return link;
     });
     elementOf("docs-text").querySelectorAll = () => parts;
-    elementOf("docs-rail").querySelectorAll = () => links;
-    const shown = () => marks.map(({ read, current }) => [Number(read), current]);
+    elementOf("docs-rail").querySelectorAll = () => links.toReversed();
+    return {
+      goTo: (to: number) => {
+        gone = to;
+      },
+      shown: () => marks.map(({ read, current }) => [Number(read), current]),
+    };
+  }
+
+  test("the contents mark the part being read, and fill its link as far as the reader has gone", () => {
+    const { goTo, shown } = twoParts();
     // Above the first part, the first is the one being read, filled enough to be seen.
     markContents();
     expect(shown()).toEqual([
-      [0.04, true],
-      [0, false],
+      [0.04, "location"],
+      [0, undefined],
     ]);
     // The reader reads at 360 of a window of 900: half of the second part is above that line.
-    gone = 740;
+    goTo(740);
     markContents();
     expect(shown()).toEqual([
-      [0, false],
-      [0.5, true],
+      [0, undefined],
+      [0.5, "location"],
     ]);
+    // Past the end of the last part, its link is full and no more.
+    goTo(2000);
+    markContents();
+    expect(shown()[1]).toEqual([1, "location"]);
+  });
+
+  test("the contents follow the reader as the page is scrolled", async () => {
+    const atNextFrame = globalThis.requestAnimationFrame;
+    const from = browser.listeners.length;
+    // A run of its own, so that the file is loaded in this page and what it listens to is heard.
+    await import(`${join(import.meta.dir, "..", "site", "kit", "contents.ts")}?scrolled`);
+    const { goTo, shown } = twoParts();
+    goTo(740);
+    globalThis.requestAnimationFrame = (react) => {
+      react(0);
+      return 0;
+    };
+    try {
+      for (const one of browser.listeners.slice(from))
+        if (one.type === "scroll") one.listener({ target: null });
+    } finally {
+      globalThis.requestAnimationFrame = atNextFrame;
+    }
+    expect(shown()[1]).toEqual([0.5, "location"]);
   });
 
   test("a choice that is made again keeps the focus among its buttons", () => {
@@ -329,23 +388,23 @@ describe("the parts of a page", () => {
 });
 
 // Another site: other languages, one page more, its colour under another name.
-describe("the pages of a site", () => {
-  const theme = `:root { --hue: 250; --ground: light-dark(#fff, oklch(0.19 0.045 var(--hue)));
-    --ink: light-dark(#111, #222); ${[...BASE_NAMES, ...HOME_NAMES]
-      .filter((name) => name !== "--ink")
-      .map((name) => `${name}: 1px;`)
-      .join(" ")} }`;
+describe("the head of the pages of a site", () => {
+  const sitePages = (guide: readonly ["en", ..."de"[]]) =>
+    pagesOf<"home" | "guide", "de" | "en">({
+      defaultLanguage: "de",
+      pages: {
+        home: { folder: "", languages: ["de", "en"] },
+        guide: { folder: "help/guide", languages: guide },
+      },
+    });
   const facts = {
     address: "https://example.org/x/",
     name: "X & Y",
     image: { file: "card.png", width: 2, height: 1 },
-    languagesFor: (): ["de", "en"] => ["de", "en"],
+    pages: sitePages(["en", "de"]),
     locales: { de: "de_DE", en: "en_GB" },
-    defaultLanguage: "de" as const,
-    theme,
+    theme: THEME,
     paper: "--ground",
-    kinds: ["home", "guide"] as const,
-    pathOf: (kind: "home" | "guide") => (kind === "home" ? "" : "help/guide/"),
     textOf: (kind: "home" | "guide", language: "de" | "en") => ({
       title: `${kind} "${language}" <`,
       description: "d",
@@ -356,11 +415,9 @@ describe("the pages of a site", () => {
   const site = heads<"home" | "guide", "de" | "en">(facts);
   const body = (ids: string[], marks = "") =>
     `<body${marks}><a class="brand">x</a>${ids.map((id) => `<p id="${id}"></p>`).join("")}`;
-  const ids = ["top", "nav", "about", "lights", "languages", "footer-links"];
   const start = '<html lang="de"><title>t</title><link href="./a.css">';
-  const docIds = ["docs", "docs-body", "docs-rail", "docs-text"];
-  const home = start + body([...ids, "hero"]);
-  const guide = start + body([...ids, ...docIds], ' data-home="../"');
+  const home = start + body([...PAGE_IDS_HELD, "hero"]);
+  const guide = start + body([...PAGE_IDS_HELD, ...DOC_IDS_HELD], ' data-home="%%HOME%%"');
 
   test("writes each page in its language folder, with its way back to the files", () => {
     const inFolder = site.pageIn(guide, "guide", "en");
@@ -374,10 +431,7 @@ describe("the pages of a site", () => {
   });
 
   test("gives a kind of page written in one language no folder of another and no alternate", () => {
-    const one = heads<"home" | "guide", "de" | "en">({
-      ...facts,
-      languagesFor: (kind) => (kind === "guide" ? ["en"] : ["de", "en"]),
-    });
+    const one = heads<"home" | "guide", "de" | "en">({ ...facts, pages: sitePages(["en"]) });
     expect(one.allPages()).toEqual([
       { kind: "home", language: "" },
       { kind: "home", language: "de" },
@@ -409,7 +463,7 @@ describe("the pages of a site", () => {
     const { html } = site.pageIn(home, "home", "");
     expect(html).toContain('content="#fff" media="(prefers-color-scheme: light)"');
     expect(html).toContain('content="oklch(0.19 0.045 250)" media="(prefers-color-scheme: dark)"');
-    expect(() => heads({ ...facts, theme: theme.replace("--paper: 1px;", "") })).toThrow("--paper");
+    expect(() => heads({ ...facts, theme: THEME.replace("--paper: 1px;", "") })).toThrow("--paper");
     expect(() => heads({ ...facts, theme: "" })).toThrow("no theme");
   });
 
@@ -438,16 +492,27 @@ describe("the pages of a site", () => {
   });
 
   test("says the language of an address, however the folder is written", () => {
-    const { languageOf, addressIn } = languagesOf<"de" | "en">({
-      codes: ["de", "en"],
-      defaultLanguage: "de",
-      store: storeOf("x"),
-      homeOf: (path) => path.replace(/help\/guide\/$/, ""),
-    });
+    const pages = sitePages(["en", "de"]);
+    const { languageOf } = languagesOf({ pages, store: storeOf("x") });
     for (const path of ["/x/en/help/guide/", "/x/en/help/guide/index.html", "/x/en/help/guide"])
       expect(languageOf(path)).toBe("en");
     expect(languageOf("/x/help/guide/")).toBeUndefined();
-    expect(addressIn("/x/en/help/guide/", "de")).toBe("/x/de/help/guide/");
-    expect(addressIn("/x", "en")).toBe("/x/en/");
+    expect(pages.addressIn("/x/en/help/guide/", "de")).toBe("/x/de/help/guide/");
+    expect(pages.addressIn("/x", "en")).toBe("/x/en/");
+  });
+
+  test("a page written in one language offers no switch, and opens in that language", () => {
+    const { offered, first, settle, languageOf } = languagesOf({
+      pages: sitePages(["en"]),
+      store: STORE,
+    });
+    STORE.keep("language", "de");
+    page.address = "https://example.org/x/help/guide/";
+    expect([first(), offered()]).toEqual(["en", []]);
+    offerLanguages({ offered, settle }, { de: "Deutsch", en: "English" }, "en", () => {});
+    expect(elementOf("languages").children).toHaveLength(0);
+    expect(languageOf("/x/de/help/guide/")).toBeUndefined();
+    page.address = "https://example.org/x/";
+    expect([first(), offered()]).toEqual(["de", ["de", "en"]]);
   });
 });

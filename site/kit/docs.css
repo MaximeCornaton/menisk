@@ -67,6 +67,9 @@
 #docs-text code {
   font: var(--text-code);
   font-variant-ligatures: none;
+}
+/* A long name in a sentence breaks; a line of code in a block is not cut, the block scrolls */
+#docs-text :not(pre) > code {
   overflow-wrap: anywhere;
 }
 
@@ -79,6 +82,14 @@
 }
 .prose > h3 {
   margin-top: var(--space-5);
+}
+/* A title under a title is smaller */
+.prose h4 {
+  font: var(--text-button);
+  line-height: 1.3;
+}
+.prose > h4 {
+  margin-top: var(--space-4);
 }
 .prose > :is(p, ul, ol, blockquote, table) {
   font: var(--text-note);
@@ -102,10 +113,6 @@
   border: 1px solid var(--line);
   border-radius: var(--round-2);
 }
-/* A line of code is not cut: the block scrolls */
-#docs-text .prose pre code {
-  overflow-wrap: normal;
-}
 /* A wide table scrolls in its own box: it never pushes the page wider than a phone */
 .prose table {
   display: block;
@@ -115,8 +122,16 @@
 .prose :is(th, td) {
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
-  text-align: left;
   vertical-align: top;
+}
+/* A column that Markdown aligns says so on each cell (`align`): only a title that says nothing is set on the left */
+.prose th:not([align]) {
+  text-align: left;
+}
+/* A picture stays within the column */
+.prose img {
+  max-width: 100%;
+  height: auto;
 }
 .prose blockquote {
   margin-inline: 0;
@@ -124,9 +139,15 @@
   border-left: 4px solid var(--line);
   color: var(--soft);
 }
-/* The words of a link never push the column wider */
+/* A link in a text says it is one, which base.css leaves to each place: the line under it, thicker when it is aimed
+   at. Its words never push the column wider */
 .prose a {
+  text-decoration: underline var(--accent);
+  text-underline-offset: 3px;
   overflow-wrap: anywhere;
+}
+.prose a:is(:hover, :focus-visible) {
+  text-decoration-thickness: 3px;
 }
 
 #docs ~ footer {
