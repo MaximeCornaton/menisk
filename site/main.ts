@@ -1,5 +1,3 @@
-import { arrive, comingIn, sectionOf } from "./kit/arrival.ts";
-import { find } from "./kit/dom.ts";
 import { showHeader } from "./kit/header.ts";
 import { newRendering } from "./kit/lifetime.ts";
 import { carry } from "./kit/transition.ts";
@@ -23,8 +21,6 @@ function speak(language: Language): void {
   document.title = words.meta.title;
   showHeader(words.nav);
   for (const show of [showHero, showHow, showMemory, showHood, showInstall]) show(words, rendering);
-  for (const id of ["how", "memory", "hood", "install"])
-    arrive(comingIn(sectionOf(find(id))), rendering, true);
   showFooter(words, footerNote(words), speak);
 }
 

@@ -1,6 +1,6 @@
 import { seen } from "./dom.ts";
 import { onEnd, type Rendering, reportUnlessStopped } from "./lifetime.ts";
-import { distanceOf, easeOf, lessMotion, onLessMotionChange, timeOf } from "./motion.ts";
+import { easeOf, lessMotion, onLessMotionChange, timeOf } from "./motion.ts";
 
 /**
  * Every arrival of the site goes through this file: the one place that decides whether a part of the page comes in,
@@ -120,47 +120,3 @@ export const riseOf = (order: number): KeyframeAnimationOptions => ({
   easing: easeOf("--rise-ease"),
   fill: "backwards",
 });
-
-/** From a little lower, by a distance of the theme: the way a block comes in when it has none of its own. */
-export const FROM_BELOW: Keyframe[] = [
-  { opacity: 0, translate: "0 var(--block-rise)" },
-  { opacity: 1, translate: "0 0" },
-];
-
-/** What comes in, and its way. */
-export type Coming = readonly [part: Animatable<Holdable>, way: Keyframe[]];
-
-/** Parts that come in together, one after the other, once `sight` tells that what holds them is on the screen. Shown as
-    they end, they are simply there. */
-export function comingTogether(sight: Sight, parts: () => Iterable<Coming>): Part {
-  return {
-    play(signal) {
-      const moving = [...parts()].map(([part, way], order) =>
-        animate(part, way, riseOf(order), signal),
-      );
-      // When its top passes a line of the window (scale.css), which anything reaches, however tall it is.
-      // A margin of an observer takes pixels or a part of the window, never a calculation: the line is drawn up from the
-      // bottom of the window by the token's part.
-      const line = { rootMargin: `0px 0px -${distanceOf("--comes-in-above")} 0px` };
-      return onceSeen(sight, line, moving, signal);
-    },
-    end() {},
-  };
-}
-
-/** What comes in with a section: its blocks, then the steps of its lists, and how it is told to be on the screen. */
-export interface Section {
-  blocks(): Iterable<Animatable<Holdable>>;
-  sight: Sight;
-}
-
-/** The section of the page that an element holds. */
-export const sectionOf = (element: HTMLElement): Section => ({
-  blocks: () => element.querySelectorAll(":scope > .page > :not(ol), :scope > .page > ol > li"),
-  sight: sightOf(element),
-});
-
-/** A section below the first screen comes in as it enters the screen: its blocks, then the steps of its lists, rise one
-    after the other. */
-export const comingIn = ({ blocks, sight }: Section): Part =>
-  comingTogether(sight, () => Array.from(blocks(), (block) => [block, FROM_BELOW] as const));

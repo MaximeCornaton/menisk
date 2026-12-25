@@ -13,7 +13,7 @@ import { heroSequence, wordByWord } from "../site/kit/hero.ts";
 import { storeOf } from "../site/kit/kept.ts";
 import { languagesOf } from "../site/kit/language.ts";
 import { type Light, lightsIn } from "../site/kit/light.ts";
-import { DOC_IDS, HOME_ID, PAGE_IDS, requireHtml } from "../site/kit/names.ts";
+import { DOC_IDS, HOME_IDS, PAGE_IDS, requireHtml } from "../site/kit/names.ts";
 import { pagesOf } from "../site/kit/pages.ts";
 import { change, changer } from "../site/kit/transition.ts";
 import { typedWindow } from "../site/kit/typed.ts";
@@ -526,7 +526,7 @@ describe("the head of the pages of a site", () => {
   const body = (ids: string[], marks = "") =>
     `<body${marks}><a class="brand">x</a>${ids.map((id) => `<p id="${id}"></p>`).join("")}`;
   const start = '<html lang="de"><title>t</title><link href="./a.css">';
-  const home = start + body([...PAGE_IDS, HOME_ID]);
+  const home = start + body([...PAGE_IDS, ...HOME_IDS]);
   const guide = start + body([...PAGE_IDS, ...DOC_IDS], ' data-home="%%HOME%%"');
 
   test("writes each page in its language folder, with its way back to the files", () => {

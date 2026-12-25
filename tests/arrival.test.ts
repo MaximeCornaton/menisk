@@ -1,15 +1,8 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { AT_REST, calmIn, type Drawing, flow, levelAlong, waterOf } from "../site/draw/liquid.ts";
 
-import {
-  arrive,
-  comingIn,
-  comingTogether,
-  FROM_BELOW,
-  inSequence,
-  LINE_BEATS,
-  type Part,
-} from "../site/kit/arrival.ts";
+import { arrive, inSequence, LINE_BEATS, type Part } from "../site/kit/arrival.ts";
+import { comingTogether, WAYS } from "../site/kit/coming.ts";
 import { frameLoop, writeText } from "../site/kit/dom.ts";
 import { onEnd, type Rendering, renderings, wait } from "../site/kit/lifetime.ts";
 import { PLACE } from "../site/kit/motion.ts";
@@ -171,28 +164,26 @@ describe("what comes in on the screen", () => {
   // It starts on a line of the window, which anything reaches; a part of a tall section might never be on the screen.
   test("is told to be there on a line of the window drawn by the theme, never by a part of itself", async () => {
     const told: IntersectionObserverInit[] = [];
-    const section = {
-      blocks: () => [],
-      sight: (how: IntersectionObserverInit) => {
-        told.push(how);
-        return Promise.resolve();
-      },
+    const sight = (how: IntersectionObserverInit) => {
+      told.push(how);
+      return Promise.resolve();
     };
-    await comingIn(section).play(new AbortController().signal);
+    await comingTogether(sight, []).play(new AbortController().signal);
     expect(told).toEqual([{ rootMargin: `0px 0px -${LINE} 0px` }]);
   });
 
-  test("comes each its own way, and the blocks of a section from below", async () => {
-    const [one, other, block] = [moved(), moved(), moved()];
-    const fromTheLeft: Keyframe[] = [{ translate: "-1px 0" }, { translate: "0 0" }];
-    const seen = () => Promise.resolve();
-    const { signal } = new AbortController();
-    await comingTogether(seen, () => [
-      [one.part, fromTheLeft],
-      [other.part, FROM_BELOW],
-    ]).play(signal);
-    await comingIn({ blocks: () => [block.part], sight: seen }).play(signal);
-    expect([one.ways, other.ways, block.ways]).toEqual([[fromTheLeft], [FROM_BELOW], [FROM_BELOW]]);
+  test("comes each its own way, to where the page puts it", async () => {
+    const [one, other] = [moved(), moved()];
+    await comingTogether(
+      () => Promise.resolve(),
+      [
+        [one.part, "left"],
+        [other.part, "below"],
+      ],
+    ).play(new AbortController().signal);
+    expect([one.ways, other.ways]).toEqual([[WAYS.left], [WAYS.below]]);
+    // An end written here would undo the place a stylesheet gives the part, for as long as it moves.
+    for (const way of Object.values(WAYS)) expect(way.map(({ offset }) => offset)).toEqual([0]);
   });
 });
 
