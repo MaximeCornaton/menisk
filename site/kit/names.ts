@@ -39,16 +39,21 @@ export const HOME_ID = "hero";
 /** What every other page holds: a rail of contents beside its text (docs.css, contents.ts). */
 export const DOC_IDS = ["docs", "docs-body", "docs-rail", "docs-text"] as const;
 
+/** A comment whole, or an opening tag: what stands in a comment is read with it, so it is no tag of the page. */
+const COMMENT_OR_TAG = /<!--[\s\S]*?-->|<[a-z][^>]*>/g;
+export const tagsOf = (html: string) =>
+  (html.match(COMMENT_OR_TAG) ?? []).filter((one) => !one.startsWith("<!--"));
+
 /**
  * Throws unless the HTML of a page holds what the kit reaches for: the ids, the brand (`a.brand`), and on a page that
  * is not the home page the way to it, `data-home` on the body.
  */
 export function requireHtml(html: string, isHome: boolean): void {
-  // What stands in a comment is not on the page.
-  const read = html.replace(/<!--[\s\S]*?-->/g, "");
+  const tags = tagsOf(html);
+  const holds = (mark: RegExp) => tags.some((tag) => mark.test(tag));
   const ids = [...PAGE_IDS, ...(isHome ? [HOME_ID] : DOC_IDS)];
-  const missing: string[] = ids.filter((id) => !new RegExp(`\\sid="${id}"`).test(read));
-  if (!/<a\b[^>]*\sclass="(?:[^"]*\s)?brand(?:\s[^"]*)?"/.test(read)) missing.push("a.brand");
-  if (!isHome && !/<body\b[^>]*\sdata-home=/.test(read)) missing.push("data-home");
+  const missing: string[] = ids.filter((id) => !holds(new RegExp(`\\sid="${id}"`)));
+  if (!holds(/^<a\s(?:.*\s)?class="(?:[^"]*\s)?brand(?:\s[^"]*)?"/s)) missing.push("a.brand");
+  if (!isHome && !holds(/^<body\s(?:.*\s)?data-home=/s)) missing.push("data-home");
   if (missing.length > 0) throw new Error(`the page holds no ${missing.join(", ")}`);
 }

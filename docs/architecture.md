@@ -334,7 +334,7 @@ keep the machine awake (`keepAwake`) and the
 - What a system says of the memory of a process is one of three facts (`domain/memory.ts`): a figure, "ended", or
   "lives and is not told". One function makes the sum of a job, `{ gb, complete }`: the runaway guard and the peak of the
   history take `gb`, since what is seen is there whatever is hidden. A sum that is not complete says "at least this
-  much", which may raise an estimate and never lower it, so the watch keeps whether every measure of a run was read and complete,
+  much": it counts as a run that failed does (`Run.showsNeed`), so the watch keeps whether every measure of a run was read and complete,
   and `status` marks a sum that is not complete with `+`, or shows none when nothing of it is told.
 - macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. It
   is refused of another user's process and of a setuid program (`top`, `sudo`), told apart from an end by the parent,
