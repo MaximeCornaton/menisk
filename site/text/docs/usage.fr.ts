@@ -621,7 +621,7 @@ export const usage: Doc = {
             },
             {
               term: "Horloge reculée",
-              text: "Sur macOS, si l’horloge a été reculée, un travail resté dans la file d’avant un redémarrage de la machine peut être pris pour un travail lancé après, car macOS date son propre démarrage d’après l’horloge. Les processus qui ont reçu son numéro de session depuis, et dont le processus meneur est terminé, sont alors pris pour les siens, et peuvent être arrêtés quand le travail abandonné est retiré de la file.",
+              text: "Sur macOS, si l’horloge a été reculée, un travail d’avant un redémarrage, resté dans la file, peut être pris pour un travail lancé après, car macOS date son propre démarrage d’après l’horloge. Les processus qui ont reçu son numéro de session depuis, et dont le processus meneur est terminé, sont alors pris pour les siens, et peuvent être arrêtés par le balayage du travail abandonné.",
             },
             {
               term: "Commande allégée",
