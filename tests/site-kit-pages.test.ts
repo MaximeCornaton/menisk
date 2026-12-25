@@ -283,6 +283,9 @@ describe("the parts of a page", () => {
     [".prose h4", "font: var(--text-button)"],
     [".prose th:not([align])", "text-align: left"],
     [".prose img", "max-width: 100%"],
+    // The names of the facts of a list share one column, as wide as the longest of them.
+    [".facts", "grid-template-columns: minmax(0, max-content) minmax(0, 1fr)"],
+    [".facts > div", "grid-template-columns: subgrid"],
     [
       "#docs-text code:not(pre *, .prose table *),\n.prose a:not(table *)",
       "overflow-wrap: anywhere",
@@ -617,6 +620,24 @@ describe("the head of the pages of a site", () => {
     expect(languageOf("/x/help/guide/")).toBeUndefined();
     expect(pages.addressIn("/x/en/help/guide/", "de")).toBe("/x/de/help/guide/");
     expect(pages.addressIn("/x", "en")).toBe("/x/en/");
+  });
+
+  // Several sites of one owner are served in folders of one origin: a visitor from another one has not seen this one.
+  test.each([
+    ["", true],
+    ["https://elsewhere.org/x/", true],
+    ["https://example.org/", true],
+    ["https://example.org/other/", true],
+    ["https://example.org/x-other/", true],
+    ["https://example.org/x/", false],
+    ["https://example.org/x/de/help/guide/", false],
+  ])("a visitor led by '%s' is one from outside: %p", (referrer, outside) => {
+    const { cameFromOutside } = languagesOf({ pages: sitePages(["en"]), store: storeOf("x") });
+    Object.assign(document, { referrer });
+    for (const address of ["https://example.org/x/", "https://example.org/x/de/"]) {
+      page.address = address;
+      expect([address, cameFromOutside()]).toEqual([address, outside]);
+    }
   });
 
   test("a page written in one language offers no switch, and opens in that language", () => {
