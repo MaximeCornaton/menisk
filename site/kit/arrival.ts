@@ -1,6 +1,6 @@
 import { seen } from "./dom.ts";
 import { onEnd, type Rendering, reportUnlessStopped } from "./lifetime.ts";
-import { distanceOf, easeOf, lessMotion, onLessMotionChange, timeOf } from "./motion.ts";
+import { easeOf, lessMotion, onLessMotionChange, timeOf } from "./motion.ts";
 
 /**
  * Every arrival of the site goes through this file: the one place that decides whether a part of the page comes in,
@@ -45,12 +45,11 @@ function ended(signal: AbortSignal): Promise<never> {
   return new Promise((_, reject) => onEnd(signal, () => reject(signal.reason)));
 }
 
-/** Who comes from outside the site sees the first screen come in; who comes from another page of it finds the first
-    screen as it lives. */
-export const cameFromOutside = (): boolean => !document.referrer.startsWith(location.origin);
-
 /** An animation that runs: the end of its arrival cancels it, and its end is awaited. */
 export type Running = Pick<Animation, "cancel"> & { finished: Promise<unknown> };
+
+/** An animation that can be held on its first frame until its time comes. */
+export type Holdable = Running & Pick<Animation, "pause" | "play">;
 
 /** What starts an animation: an element, or whatever stands for one. */
 export interface Animatable<Moving extends Running> {
@@ -87,7 +86,7 @@ export const sightOf =
 export async function onceSeen(
   sight: Sight,
   how: IntersectionObserverInit,
-  moving: Animation[],
+  moving: Holdable[],
   signal: AbortSignal,
 ): Promise<void> {
   for (const animation of moving) animation.pause();
@@ -117,39 +116,3 @@ export const riseOf = (order: number): KeyframeAnimationOptions => ({
   easing: easeOf("--rise-ease"),
   fill: "backwards",
 });
-
-/** A block of a section rises from a little lower as it comes in, by a distance of the theme. */
-const COMES_IN: Keyframe[] = [
-  { opacity: 0, translate: "0 var(--block-rise)" },
-  { opacity: 1, translate: "0 0" },
-];
-
-/** What comes in with a section: its blocks, then the steps of its lists, and how it is told to be on the screen. */
-export interface Section {
-  blocks(): Iterable<Animatable<Animation>>;
-  sight: Sight;
-}
-
-/** The section of the page that an element holds. */
-export const sectionOf = (element: HTMLElement): Section => ({
-  blocks: () => element.querySelectorAll(":scope > .page > :not(ol), :scope > .page > ol > li"),
-  sight: sightOf(element),
-});
-
-/** A section below the first screen comes in as it enters the screen: its blocks, then the steps of its lists, rise one
-    after the other. Shown as it ends, it is simply there. */
-export function comingIn(section: Section): Part {
-  return {
-    play(signal) {
-      const rising = [...section.blocks()].map((block, order) =>
-        animate(block, COMES_IN, riseOf(order), signal),
-      );
-      // When its top passes a line of the window (scale.css), which any section reaches, however tall it is.
-      // A margin of an observer takes pixels or a part of the window, never a calculation: the line is drawn up from the
-      // bottom of the window by the token's part.
-      const line = { rootMargin: `0px 0px -${distanceOf("--comes-in-above")} 0px` };
-      return onceSeen(section.sight, line, rising, signal);
-    },
-    end() {},
-  };
-}

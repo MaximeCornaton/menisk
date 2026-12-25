@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { lineOf } from "../../src/app/line-of.ts";
 import { hideLine } from "../../src/domain/redaction.ts";
+import { ADDRESS, USER_PART } from "../../src/domain/secret-reader.ts";
 import { CLEAR_FORMS, HIDDEN_FORMS, MARKER } from "../secret-forms.ts";
 import { FAKE_DIGEST, NOWHERE, taskFor } from "../support.ts";
 
@@ -262,6 +263,8 @@ const words = (piece: string, length: number) => filled(piece, length).split(" "
 describe("a very long line hides what a short one hides", () => {
   /** Past the turns after which the engine of Bun gives up a repeated group. */
   const TURNS = 2_000_000;
+  /** Past the arguments one call takes: about 638,000 on Bun. */
+  const VARIABLES_IN_ONE = 700_000;
   const VERY_LONG: Record<string, string> = {
     "spaces after an option": `--token${" ".repeat(TURNS)}${MARKER}`,
     "spaces around an =": `token${" ".repeat(TURNS)}= ${MARKER}`,
@@ -271,6 +274,7 @@ describe("a very long line hides what a short one hides", () => {
     "broken lines": `--token ${"\\\n".repeat(TURNS)}${MARKER}`,
     "a long variable": `T=${"a".repeat(TURNS)}${MARKER}`,
     "a long user part": `https://${"a".repeat(TURNS)}${MARKER}@h`,
+    "many variables": `${"T=x ".repeat(VARIABLES_IN_ONE)}T=${MARKER}`,
   };
 
   test.each(Object.entries(VERY_LONG))("with %s", (_, text) => {
@@ -293,8 +297,8 @@ describe("the cost of reading a line", () => {
     "values in the next argument": (length) => words("--token x ", length),
     "variables, an argument each": (length) => words("T=x ", length),
     backslashes: (length) => ["tool", `token${"\\".repeat(length)}`],
-    "addresses with no user": (length) => ["tool", filled("://", length)],
     "one address": (length) => ["tool", `://${filled("a@", length)}`],
+    "addresses, one after the other": (length) => ["tool", filled("://a:b", length)],
     "nested env": (length) => [...words("env ", length), "tsc"],
     "nested nice": (length) => [...words("nice ", length), "tsc"],
     "nested env with variables": (length) => [...words("env A=1 ", length), "tsc"],
@@ -313,5 +317,31 @@ describe("the cost of reading a line", () => {
       ...Array.from({ length: count }, (_, at) => `w${at}`),
     ];
     expect(costRatio(line(VARIABLES / FEWER), line(VARIABLES))).toBeLessThan(AT_MOST);
+  });
+});
+
+/** A pattern with each escape and each class reduced to one plain character: what is left is how it is built. */
+const builtAs = ({ source }: RegExp) =>
+  source.replaceAll(/\\./g, "c").replaceAll(/\[[^\]]*\]/g, "c");
+const repetitions = (pattern: RegExp) => builtAs(pattern).match(/[*+]|\{\d+,\d*\}/g)?.length ?? 0;
+const repeatsAGroup = (pattern: RegExp) => /\)[*+{]/.test(builtAs(pattern));
+
+// A line of bare `://` is read in a few milliseconds, too little for the ratio of two such times to say anything. A
+// heavier line of addresses is timed above; how the two patterns of an address are built is held here, with no time.
+describe("the cost of reading a line of addresses grows with its length", () => {
+  test("an address is found as it is written, with nothing repeated", () => {
+    expect(repetitions(ADDRESS)).toBe(0);
+  });
+
+  test("the user part is tried at one place, with one run of one class and no repeated group", () => {
+    expect(USER_PART.sticky).toBe(true);
+    expect(repetitions(USER_PART)).toBe(1);
+    expect(repeatsAGroup(USER_PART)).toBe(false);
+  });
+
+  test("a user part stops at a /, which every address holds, so no two tries read the same", () => {
+    expect("://".match(ADDRESS)?.join("")).toContain("/");
+    USER_PART.lastIndex = 0;
+    expect(USER_PART.test("a/b@")).toBe(false);
   });
 });

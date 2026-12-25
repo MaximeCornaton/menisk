@@ -143,7 +143,9 @@ A command goes through six steps. The rest of this section is the detail of each
   `tests/domain/redaction-property.test.ts` draws lines, seeded, and searches what they leave.
 - The reader reads forward, so a line costs its length, and `tests/domain/redaction.test.ts` bounds the processor time
   from the words to the hidden line: a line four times as long, nested wrappers among them, may not take sixteen times
-  as long. What replaces a value is a `Digest` (a port in `src/domain/digest.ts`): 12 hex digits of an HMAC-SHA-256
+  as long. A line of bare `://` is read too fast for its time to say anything: the same file times a heavier line of
+  addresses, which a slow search written around the patterns makes fail, and holds how the two patterns of an address
+  are built: the user part is tried once after each address, with one run of one class that stops at a `/`. What replaces a value is a `Digest` (a port in `src/domain/digest.ts`): 12 hex digits of an HMAC-SHA-256
   keyed by `~/.menisk/digest.key`, asked for only when there is a value to hide and once for each value, so a line with
   nothing to hide reads no key. `app/` and `domain/` never import the adapter: `src/cli/machine-digest.ts` builds the two
   factories of `src/adapters/hash.ts`. `digestAt`, for `run`, makes the key when there is none (32 bytes, mode 0600 in a
@@ -371,8 +373,10 @@ keep the machine awake (`keepAwake`) and the
     the pause of a waiting job, 2 seconds at most); and what is left, of the machine (`MemAvailable`) and of every
     cgroup with a limit (limit - `memory.current` + `inactive_file`, which the kernel drops first): warning under
     a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
-  - `nice -n 10`, found in the path (without one, the command runs at its own priority), and the signals
-    (`TERM`, then `KILL`) are the same on both: they need no port.
+  - `nice -n 10`, found in the path (without one, the command runs at its own priority; one whose program is seen not
+    to run is started without it too, so that Menisk says why and `nice` does not; a missing interpreter is only found
+    by starting the script, and `nice` says that one), and the signals (`TERM`, then `KILL`) are the same on both: they
+    need no port.
 - The cost of one reading of `smaps_rollup`, measured by `tests/adapters/linux-live.test.ts` on the machines of GitHub:
   0.4 to 1.6 ms for a small process, 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, because the kernel walks its
   page tables. A tree of large processes can then take more than the 250 ms between two readings. Should it show,
@@ -855,8 +859,11 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
 `menisk help` shows, the fields of a rule and the files of the repository they name.
 
 - It runs the rules it shows. The agents of "How it works" and the machine of "Your memory" go through the program's
-  own `serve` and `capacityOf`: the site imports `src/domain` and nothing else of the program, so a rule that changes
+  own `serve` and `capacityOf`: the code of a page imports `src/domain` and nothing else of the program, so a rule that changes
   there changes on the page.
+- It shows what the program prints. The beginning of an install and the column heads of `status` are made from the
+  program's own code by `site/build/shown.ts`, a plugin of Bun that gives the pages the module `program:shown`; the
+  build and the server of the site load it (`bunfig.toml`), as they load the frame.
 - `site/kit/` is what a page of this family is built with, and names nothing of Menisk: another site imports it from
   the package (`menisk/site/kit/...`, pinned to a version) and links its stylesheets, so nothing of it is copied. It
   holds the rendering, arrivals, reel, header and its reading menu, footer switches, lines to copy, the window that
@@ -907,7 +914,9 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   new one and ends the previous one, and every frame loop, observer, listener and arrival it started ends with it,
   through `onEnd`, which also acts when the life has already ended. Every part that comes in goes through `arrive`
   (`site/kit/arrival.ts`): it moves on the first rendering of the visit only, when its own condition holds and the reader
-  accepts movement; otherwise, and whenever its motion stops, it is shown as it ends, once. An arrival ends by time,
+  accepts movement; otherwise, and whenever its motion stops, it is shown as it ends, once. What stands below the first
+  screen goes there through `comeIn` (`site/kit/coming.ts`): the parts of a group come in one after the other once the
+  group is seen, each its own way (from a side, above or below), to where the stylesheet puts it. An arrival ends by time,
   never by frames drawn, so a part off the screen still comes to its end. `animate` in that file is the only call that
   starts an animation, and its times, easings, distances and angles are tokens of the two stylesheets of values, which its keyframes
   name as `var(...)`. Biome reads three rules

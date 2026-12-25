@@ -2,10 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { NO_CACHE_IN_HOME } from "../../scripts/test-env.ts";
+import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
 import { MAIN } from "./machine.ts";
-
-/** The `PATH` of a machine where nothing was added. */
-export const SYSTEM_PATH = "/usr/bin:/bin";
 
 /** The arguments that start the sources of Menisk under the Bun of the tests. */
 const SOURCES = [process.execPath, "--no-env-file", MAIN];

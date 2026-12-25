@@ -2,6 +2,7 @@ import { type Command, drawCube } from "../draw/cube.ts";
 import { drawDepths } from "../draw/depths.ts";
 import { drawWater } from "../draw/water.ts";
 import { poseOf } from "../kit/block.ts";
+import { comeIn } from "../kit/coming.ts";
 import { find } from "../kit/dom.ts";
 import { page } from "../kit/lifetime.ts";
 import { set } from "../kit/svg.ts";
@@ -23,6 +24,12 @@ export function drawSurface(): void {
       const node = drawCube(command, { x: 0, y: 0, side }, svg);
       return { node, at, side };
     });
+    // They fall in the water as the reader comes to it.
+    comeIn(
+      page,
+      svg,
+      cubes.map(({ node }) => [node, "above"]),
+    );
     return (levelAt, width) => {
       for (const { node, at, side } of cubes) {
         const x = at * width;

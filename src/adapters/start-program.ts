@@ -28,7 +28,8 @@ export function startProgram(
   } catch (error) {
     if (!isFileSystemError(error)) throw error;
     const [program = ""] = command;
-    const found = programAt(program, folder, env);
+    // As the runtime looks: an empty entry of the path is none.
+    const found = programAt(program, folder, pathEntries(env.PATH ?? "").filter(Boolean));
     return {
       failure: startFailure({
         folder,
@@ -42,22 +43,44 @@ export function startProgram(
   }
 }
 
+/** The path the system searches for a command that has none. */
+export const SYSTEM_PATH = "/usr/bin:/bin";
+
+/**
+ * Whether a program that starts another as the system does (`nice`) finds one it may run: an empty entry of the path
+ * is then the folder of the command.
+ */
+export function findsProgramToRun(program: string, folder: string, env: Environment): boolean {
+  const found = programAt(program, folder, pathEntries(env.PATH ?? SYSTEM_PATH));
+  // A folder of that name is there, and is no program.
+  return found !== undefined && isFile(found) && refusalOf(found) === undefined;
+}
+
+const pathEntries = (path: string) => path.split(delimiter);
+
 /**
  * Where the name of a program leads, that it can run or not: one with no permission to run, or whose interpreter is
- * not there, is there. In the path, as the runtime looks: only files count, an empty entry is none, and the first
- * that may run comes before one that may not.
+ * not there, is there. In the entries of the path: only files count, and the first that may run comes before one
+ * that may not.
  */
-function programAt(program: string, folder: string, env: Environment): string | undefined {
+function programAt(
+  program: string,
+  folder: string,
+  entries: readonly string[],
+): string | undefined {
   if (program.includes("/")) {
     const path = resolve(folder, program);
     return existsSync(path) ? path : undefined;
   }
-  const files = (env.PATH ?? "")
-    .split(delimiter)
-    .filter((entry) => entry !== "")
-    .map((entry) => resolve(folder, entry, program))
-    .filter(isFile);
-  return files.find((path) => refusalOf(path) === undefined) ?? files[0];
+  // The path is read no further than the first that may run: this is asked before every command.
+  let shut: string | undefined;
+  for (const entry of entries) {
+    const file = resolve(folder, entry, program);
+    if (!isFile(file)) continue;
+    if (refusalOf(file) === undefined) return file;
+    shut ??= file;
+  }
+  return shut;
 }
 
 function isFile(path: string): boolean {

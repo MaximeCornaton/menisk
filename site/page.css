@@ -347,11 +347,6 @@ figcaption b {
   .agents .says {
     min-height: 2lh;
   }
-  .over th:nth-child(3),
-  .over td:nth-child(3),
-  .over span {
-    display: none;
-  }
   .sides {
     position: static;
     column-gap: var(--space-2);
@@ -466,8 +461,7 @@ figcaption b {
   aspect-ratio: 484 / 424;
 }
 
-#docs-text p:not(.lead):not(.chips):not(.callout-title),
-#docs-text dd {
+#docs-text p:not(.lead):not(.chips):not(.callout-title) {
   font: var(--text-note);
 }
 #docs-text .doc-text {
@@ -650,7 +644,8 @@ figcaption b {
 .split > * {
   min-width: 0;
 }
-.split .lead {
+/* What follows the title of a block stands close to it */
+h3 + .lead {
   margin-top: var(--space-1);
 }
 #docs-text .terminal {
@@ -667,45 +662,6 @@ figcaption b {
 #docs-text .terminal .lines {
   display: grid;
   gap: 2px;
-}
-
-/* Short facts: a term, and what it says */
-.facts > .lead {
-  margin-top: var(--space-1);
-}
-/* One column of names for the whole list, as wide as its longest name: every value starts on the same line */
-.facts dl {
-  display: grid;
-  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-}
-.facts dl > div {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: baseline;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
-  border-radius: var(--round-2);
-}
-/* Name and value on one line of text: same size, same line height, one baseline */
-.facts dt {
-  font: var(--text-small);
-  font-weight: 700;
-  color: var(--ink);
-}
-.facts dd {
-  font: var(--text-small);
-  color: var(--soft);
-}
-.facts dd code {
-  color: var(--ink);
-}
-/* A name is never cut in the middle of a setting */
-.facts dt code {
-  white-space: nowrap;
 }
 
 .chips {
@@ -751,7 +707,7 @@ figcaption b {
 #docs-text .more > :not(summary) {
   margin: var(--space-3);
 }
-.more .facts dl > div {
+.more .facts > div {
   border: 0;
   padding: var(--space-1) 0;
 }
@@ -824,17 +780,6 @@ figcaption b {
   }
   .split {
     gap: var(--space-3);
-  }
-  .facts dl,
-  .facts dl > div {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .facts dl > div {
-    gap: var(--space-1);
-  }
-  .facts dt code {
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
   .layers {
     margin-left: var(--space-4);

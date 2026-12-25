@@ -147,9 +147,9 @@ The exit code of `menisk run` is the one of its command. When Menisk ends the co
 | 143  | Menisk was asked to stop (a signal to `menisk run`).                                                                                                                                                                                                      |
 
 A command that cannot be started is said in one line, on stderr, that names the folder or the program, and its place is
-given back. Where the system has `nice`, a program that is not there or cannot be run is said by `nice`, with the same
-codes. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as Menisk: its runtime
-says so, with 1. Run from the sources, Menisk starts there and says it itself, in one line, with 1.
+given back. Where the system has `nice`, a script whose interpreter is missing is said by `nice`, with 127. `menisk run`
+typed in a folder that is already gone or cannot be entered never gets as far as Menisk: its runtime says so, with 1. Run
+from the sources, Menisk starts there and says it itself, in one line, with 1.
 
 ### See what runs
 
@@ -273,7 +273,7 @@ What stays in clear:
 - a variable given by an env written inside the text of a shell, when its name says nothing and is not in capitals (`sh -c "env conn=... tsc"`);
 - an address whose password holds a slash, a question mark, a hash, a quote or a blank, or whose slashes are escaped (`u:a/b@h`, `u:a?b@h`, `u:a#b@h`, `u:a'b@h`, `u:a b@h`, `https:\/\/u:p@h`).
 
-What a command prints is its own, and is not hidden, `nice` naming a program it does not find included.
+What a command prints is its own, and is not hidden.
 
 To keep a secret out of the history, give it to the command in a variable or an option whose name says what it is.
 
@@ -392,7 +392,8 @@ To remove Menisk, run:
 
     $ menisk uninstall
 
-It takes back exactly that hook, after saving a copy of the settings. It tells you how to delete the copies it kept (it lists them, with the `rm` line). It deletes no program and no data by itself, so it tells you to delete the rest:
+It takes back exactly that hook, after saving a copy of the settings. A settings file that `menisk install` had to
+create stays, holding `{}`: Menisk keeps no note that it made it, and removes no file of yours on a guess. The hook of Copilot CLI is in a file of Menisk's own instead, which is deleted. It tells you how to delete the copies it kept (it lists them, with the `rm` line). It deletes no program and no data by itself, so it tells you to delete the rest:
 
     $ rm ~/.local/bin/menisk
     $ rm -r ~/.menisk

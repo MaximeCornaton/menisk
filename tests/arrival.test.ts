@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { AT_REST, calmIn, type Drawing, flow, levelAlong, waterOf } from "../site/draw/liquid.ts";
 
-import { arrive, comingIn, inSequence, LINE_BEATS, type Part } from "../site/kit/arrival.ts";
+import { arrive, inSequence, LINE_BEATS, type Part } from "../site/kit/arrival.ts";
+import { comingTogether, WAYS } from "../site/kit/coming.ts";
 import { frameLoop, writeText } from "../site/kit/dom.ts";
 import { onEnd, type Rendering, renderings, wait } from "../site/kit/lifetime.ts";
 import { PLACE } from "../site/kit/motion.ts";
@@ -132,33 +133,84 @@ describe("an arrival", () => {
   });
 });
 
-describe("a section coming in", () => {
-  // A section starts to come in on a line of the window, which any section reaches; a part of a tall section might
-  // never be on the screen.
-  test("is told to be on the screen on a line of the window drawn by the theme, never by a part of itself", async () => {
-    const LINE = "37%";
-    const browser = {
-      document: globalThis.document,
-      getComputedStyle: globalThis.getComputedStyle,
-    };
+describe("what comes in on the screen", () => {
+  /** A length of the theme that is read as a time too. */
+  const LINE = "37%";
+  const browser = {
+    document: globalThis.document,
+    getComputedStyle: globalThis.getComputedStyle,
+  };
+  beforeEach(() => {
     Object.assign(globalThis, {
       document: { documentElement: {} },
       getComputedStyle: () => ({ getPropertyValue: () => ` ${LINE} ` }),
     });
-    try {
-      const told: IntersectionObserverInit[] = [];
-      const section = {
-        blocks: () => [],
-        sight: (how: IntersectionObserverInit) => {
-          told.push(how);
-          return Promise.resolve();
-        },
-      };
-      await comingIn(section).play(new AbortController().signal);
-      expect(told).toEqual([{ rootMargin: `0px 0px -${LINE} 0px` }]);
-    } finally {
-      Object.assign(globalThis, browser);
-    }
+  });
+  afterEach(() => void Object.assign(globalThis, browser));
+
+  /** A part of a page that keeps how it was moved. */
+  function moved() {
+    const ways: Keyframe[][] = [];
+    const acts: string[] = [];
+    const animation = {
+      pause: () => acts.push("pause"),
+      play: () => acts.push("play"),
+      cancel() {},
+      finished: Promise.resolve(),
+    };
+    const part = {
+      animate(way: Keyframe[]) {
+        ways.push(way);
+        return animation;
+      },
+    };
+    return { part, ways, acts };
+  }
+
+  // It starts on a line of the window, which anything reaches; a part of a tall section might never be on the screen.
+  test("is told to be there on a line of the window drawn by the theme, never by a part of itself", async () => {
+    const told: IntersectionObserverInit[] = [];
+    const sight = (how: IntersectionObserverInit) => {
+      told.push(how);
+      return Promise.resolve();
+    };
+    await comingTogether(sight, []).play(new AbortController().signal);
+    expect(told).toEqual([{ rootMargin: `0px 0px -${LINE} 0px` }]);
+  });
+
+  test("comes each its own way, to where the page puts it", async () => {
+    const [one, other] = [moved(), moved()];
+    await comingTogether(
+      () => Promise.resolve(),
+      [
+        [one.part, "left"],
+        [other.part, "below"],
+      ],
+    ).play(new AbortController().signal);
+    expect([one.ways, other.ways]).toEqual([[WAYS.left], [WAYS.below]]);
+    // An end written here would undo the place a stylesheet gives the part, for as long as it moves.
+    for (const way of Object.values(WAYS)) expect(way.map(({ offset }) => offset)).toEqual([0]);
+  });
+
+  test("comes from the side its way names", () => {
+    const placeOf = (way: keyof typeof WAYS) => WAYS[way].map(({ translate }) => translate);
+    expect(placeOf("left")).toEqual(["calc(-1 * var(--from-side)) 0"]);
+    expect(placeOf("right")).toEqual(["var(--from-side) 0"]);
+    expect(placeOf("above")).toEqual(["0 calc(-1 * var(--from-above))"]);
+    expect(placeOf("below")).toEqual(["0 var(--from-below)"]);
+  });
+
+  test("waits where it comes from until it is seen, then plays", async () => {
+    const { part, acts } = moved();
+    const sight = Promise.withResolvers<void>();
+    const over = comingTogether(() => sight.promise, [[part, "left"]]).play(
+      new AbortController().signal,
+    );
+    await settled();
+    expect(acts).toEqual(["pause"]);
+    sight.resolve();
+    await over;
+    expect(acts).toEqual(["pause", "play"]);
   });
 });
 

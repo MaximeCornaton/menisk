@@ -86,7 +86,7 @@ export function fakeBrowser() {
     replaceChildren(...nodes: FakeElement[]): void {
       this.children.splice(0, this.children.length, ...nodes);
     }
-    querySelector(): FakeElement | null {
+    querySelector(_selector: string): FakeElement | null {
       return null;
     }
     querySelectorAll(): FakeElement[] {
@@ -209,6 +209,9 @@ export function fakeBrowser() {
     getComputedStyle: () => ({ getPropertyValue: () => "" }),
     document: page.document,
     location: {
+      get origin() {
+        return location().origin;
+      },
       get pathname() {
         return location().pathname;
       },
@@ -247,6 +250,7 @@ export function fakeBrowser() {
   });
   beforeEach(() => {
     page.address = HOME;
+    page.document.referrer = "";
     page.base = "";
     page.stored.clear();
     page.document.title = "";

@@ -20,7 +20,7 @@ import {
 import { groupBySession } from "../app/session-view.ts";
 import type { Acts, RecordedName } from "../domain/acts.ts";
 import type { RunEnding } from "../domain/exits.ts";
-import type { Share } from "../domain/machine.ts";
+import { jobsAtOnce, type Machine } from "../domain/queue.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { rulesNotice } from "./machine-rules.ts";
 import { meniskFile } from "./menisk-file.ts";
@@ -34,8 +34,7 @@ import { bannerOf } from "./wait-reason-text.ts";
 
 export const STATUS_HELP: HelpEntry = {
   name: "status",
-  about:
-    "What runs and what waits, in the order it will be served, printed once. --live is for a person at a terminal, not for an agent: it opens a screen by session that stays up until q is pressed. At a terminal, once a day, it also asks which version is the latest and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).",
+  about: "What runs and what waits, in the order it will be served, printed once.",
   options: "--json  --live",
 };
 
@@ -182,7 +181,7 @@ async function live(
 
 const LANE_TITLE = { small: "Small jobs", large: "Large jobs" };
 
-const COLUMNS: readonly Column[] = [
+export const COLUMNS: readonly Column[] = [
   { head: "STATE", key: "state", of: "state" },
   { head: "TIME", key: "time", of: "duration" },
   { head: "MEMORY", key: "memory", of: "size", drop: 1 },
@@ -199,23 +198,33 @@ export function statusDoc(
   return [
     b.summary([summaryLine(lanes)]),
     ...(alert ? [b.warning(alert)] : []),
-    ...lanes.flatMap((lane) => laneBlocks(lane, capacity[lane.lane], names)),
+    ...lanes.flatMap((lane) => laneBlocks(lane, { capacity, pressure }, names)),
     b.signs(),
   ];
 }
 
-function laneBlocks(lane: LaneStatus, limit: Share, names: ReadonlyMap<number, string>): Block[] {
+function laneBlocks(
+  lane: LaneStatus,
+  machine: Machine,
+  names: ReadonlyMap<number, string>,
+): Block[] {
   const title = LANE_TITLE[lane.lane];
-  const together = [v.size(limit.memory), " together"];
+  const limit = machine.capacity[lane.lane];
+  const jobs = jobsAtOnce(lane.lane, machine);
   if (lane.running.length + lane.waiting.length === 0) {
-    return [b.section(title, [`up to ${limit.jobs} at once, `, ...together])];
+    return [b.section(title, [`up to ${jobs} at once, `, v.size(limit.memory), " together"])];
   }
+  // More may run than the machine takes now: they started before it ran short, and are not stopped.
+  const running =
+    lane.running.length > jobs
+      ? `${lane.running.length} running, ${jobs} at once now`
+      : `${lane.running.length} of ${jobs} running`;
   const unknown = lane.running.filter((job) => job.used === null).length;
   const session = (job: JobStatus) => v.session(job.session, names.get(job.session));
   const common = (job: JobStatus): Row => [v.folder(job.folder), session(job), v.command(job.line)];
   return [
     b.section(title, [
-      `${lane.running.length} of ${limit.jobs} running, ${lane.waiting.length} waiting, `,
+      `${running}, ${lane.waiting.length} waiting, `,
       v.size(reservedBy(lane.running)),
       " reserved of ",
       v.size(limit.memory),

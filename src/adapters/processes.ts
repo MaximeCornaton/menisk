@@ -15,7 +15,7 @@ import {
 } from "../domain/stop-record.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
-import { startProgram } from "./start-program.ts";
+import { findsProgramToRun, startProgram } from "./start-program.ts";
 import {
   climb,
   type Send,
@@ -118,7 +118,7 @@ export interface Launched {
 
 /** Starts a command on the caller's own stdin, stdout and stderr, below the screen in priority. */
 export function launch(command: readonly string[], env: Environment, folder: string): Launched {
-  const start = startProgram(folder, niced(command, Bun.which("nice")), env, [
+  const start = startProgram(folder, belowTheScreen(command, folder, env), env, [
     "inherit",
     "inherit",
     "inherit",
@@ -183,7 +183,7 @@ export function membersOf(
 
 /** Starts a command in a container of its own, below the screen in priority. */
 export function startInContainer(command: readonly string[], env: Environment, folder: string) {
-  return system.containers.start(niced(command, Bun.which("nice")), env, folder);
+  return system.containers.start(belowTheScreen(command, folder, env), env, folder);
 }
 
 /** Whether this program has a controlling terminal, which keeps the way v0.2.0 reached its commands. */
@@ -273,6 +273,17 @@ export function stepJob(
 /** What runs first in `menisk run`, before any process is started: see `Containers.enter`. */
 export function enterContainers(): void {
   system.containers.enter();
+}
+
+/**
+ * The command as it is started. One whose program is seen not to run is left as it was asked, so that its start says
+ * why in Menisk's own sentence, and not in one of `nice`. A missing interpreter is only found by starting the script:
+ * `nice` says that one, with 127.
+ */
+function belowTheScreen(command: readonly string[], folder: string, env: Environment): string[] {
+  const [program = ""] = command;
+  const nice = findsProgramToRun(program, folder, env) ? Bun.which("nice") : null;
+  return niced(command, nice);
 }
 
 /** Without a `nice` in the path (a minimal image) the command runs at its own priority: it still runs. */

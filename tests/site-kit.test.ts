@@ -9,7 +9,7 @@ import { DISTANCES, EASES, PLACE, TIMES } from "../site/kit/motion.ts";
 import {
   BASE_NAMES,
   DOC_IDS,
-  HOME_ID,
+  HOME_IDS,
   HOME_NAMES,
   PAGE_IDS,
   requireNames,
@@ -154,7 +154,7 @@ describe("the kit of a site", () => {
   });
 
   test("lists every element it reaches for in the HTML of a page", () => {
-    const listed = new Set<string>([...PAGE_IDS, HOME_ID, ...DOC_IDS]);
+    const listed = new Set<string>([...PAGE_IDS, ...HOME_IDS, ...DOC_IDS]);
     const reached = [
       ...Array.from(code.matchAll(/\b(?:find|getElementById)\("([\w-]+)"\)/g), ([, id = ""]) => id),
       ...Array.from(cssOf(sheets).matchAll(/#([a-z][\w-]*)(?=[\s.:,{[])/g), ([, id = ""]) => id),

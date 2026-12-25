@@ -13,7 +13,7 @@ import { heroSequence, wordByWord } from "../site/kit/hero.ts";
 import { storeOf } from "../site/kit/kept.ts";
 import { languagesOf } from "../site/kit/language.ts";
 import { type Light, lightsIn } from "../site/kit/light.ts";
-import { DOC_IDS, HOME_ID, PAGE_IDS, requireHtml } from "../site/kit/names.ts";
+import { DOC_IDS, HOME_IDS, PAGE_IDS, requireHtml } from "../site/kit/names.ts";
 import { pagesOf } from "../site/kit/pages.ts";
 import { change, changer } from "../site/kit/transition.ts";
 import { typedWindow } from "../site/kit/typed.ts";
@@ -262,6 +262,14 @@ describe("the parts of a page", () => {
       );
   });
 
+  // A part waits beside the page before it comes in. Clipped by the body, whose overflow is the window's, it would still
+  // widen the page of a phone.
+  test("what stands beside the page is cut by the page itself, never by the body", async () => {
+    const base = await Bun.file(join(import.meta.dir, "..", "site", "kit", "base.css")).text();
+    const cutting = rulesOf(base).filter((rule) => rule.declarations.includes("overflow-x: clip"));
+    expect(cutting.map(({ selector }) => selector)).toEqual(["main"]);
+  });
+
   // What a page of reading must still say, rule by rule: base.css takes these off, or a browser gives them otherwise.
   test.each([
     [".prose ul", "list-style: disc"],
@@ -275,6 +283,11 @@ describe("the parts of a page", () => {
     [".prose h4", "font: var(--text-button)"],
     [".prose th:not([align])", "text-align: left"],
     [".prose img", "max-width: 100%"],
+    // The names of the facts of a list share one column, as wide as the longest of them.
+    [".facts", "grid-template-columns: minmax(0, max-content) minmax(0, 1fr)"],
+    [".facts", "font: var(--text-note)"],
+    [".facts dt", "font-weight: 700"],
+    [".facts > div", "grid-template-columns: subgrid"],
     [
       "#docs-text code:not(pre *, .prose table *),\n.prose a:not(table *)",
       "overflow-wrap: anywhere",
@@ -526,7 +539,7 @@ describe("the head of the pages of a site", () => {
   const body = (ids: string[], marks = "") =>
     `<body${marks}><a class="brand">x</a>${ids.map((id) => `<p id="${id}"></p>`).join("")}`;
   const start = '<html lang="de"><title>t</title><link href="./a.css">';
-  const home = start + body([...PAGE_IDS, HOME_ID]);
+  const home = start + body([...PAGE_IDS, ...HOME_IDS]);
   const guide = start + body([...PAGE_IDS, ...DOC_IDS], ' data-home="%%HOME%%"');
 
   test("writes each page in its language folder, with its way back to the files", () => {
@@ -609,6 +622,24 @@ describe("the head of the pages of a site", () => {
     expect(languageOf("/x/help/guide/")).toBeUndefined();
     expect(pages.addressIn("/x/en/help/guide/", "de")).toBe("/x/de/help/guide/");
     expect(pages.addressIn("/x", "en")).toBe("/x/en/");
+  });
+
+  // Several sites of one owner are served in folders of one origin: a visitor from another one has not seen this one.
+  test.each([
+    ["", true],
+    ["https://elsewhere.org/x/", true],
+    ["https://example.org/", true],
+    ["https://example.org/other/", true],
+    ["https://example.org/x-other/", true],
+    ["https://example.org/x/", false],
+    ["https://example.org/x/de/help/guide/", false],
+  ])("a visitor led by '%s' is one from outside: %p", (referrer, outside) => {
+    const { cameFromOutside } = languagesOf({ pages: sitePages(["en"]), store: storeOf("x") });
+    Object.assign(document, { referrer });
+    for (const address of ["https://example.org/x/", "https://example.org/x/de/"]) {
+      page.address = address;
+      expect([address, cameFromOutside()]).toEqual([address, outside]);
+    }
   });
 
   test("a page written in one language offers no switch, and opens in that language", () => {

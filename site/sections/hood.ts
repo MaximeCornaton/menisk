@@ -2,6 +2,7 @@ import { capacityOf } from "../../src/domain/machine.ts";
 import { drawCube, hueOf, MEMORY } from "../draw/cube.ts";
 import { drawLabel, LABELS, type Label } from "../draw/label.ts";
 import { poseOf } from "../kit/block.ts";
+import { comeIn } from "../kit/coming.ts";
 import { find, heading, make, whileSeen, writeText } from "../kit/dom.ts";
 import type { Rendering } from "../kit/lifetime.ts";
 import { draw, ink, set } from "../kit/svg.ts";
@@ -124,13 +125,17 @@ export function showHood(words: Words, rendering: Rendering): void {
     set(fact, { cx: x, cy: y, opacity: command ? 0 : 1 });
   }
 
-  find("hood").replaceChildren(
-    make(
-      "div.page",
-      heading(title, lead),
-      make("figure", svg, make("figcaption", caption)),
-      make("ol", ...list),
-    ),
+  const opening = heading(title, lead);
+  const drawing = make("figure", svg, make("figcaption", caption));
+  const told = make("ol", ...list);
+  find("hood").replaceChildren(make("div.page", opening, drawing, told));
+  comeIn(rendering, opening);
+  // The places first, then the steps between them, in their order.
+  comeIn(rendering, drawing, [[drawing, "below"], ...marks.map((mark) => [mark, "left"] as const)]);
+  comeIn(
+    rendering,
+    told,
+    list.map((step) => [step, "right"]),
   );
   go(0);
   whileSeen(
