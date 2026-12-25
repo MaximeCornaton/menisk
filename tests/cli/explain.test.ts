@@ -37,7 +37,7 @@ test("explain on a home that has no folder of Menisk makes none", async () => {
 function holding(): { release: () => void } {
   const path = join(machine.home, ".menisk", "queue.db");
   const store = new QueueStore(path, simulatedProcess());
-  inAct(store, () => store.saveRun(taskNamed("a task"), { peak: 1, passed: true }));
+  inAct(store, () => store.saveRun(taskNamed("a task"), { peak: 1, showsNeed: true }));
   store.close();
   const db = new Database(path);
   db.run("begin exclusive");

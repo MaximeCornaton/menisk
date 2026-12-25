@@ -50,6 +50,7 @@ const result = {
   end: "exited",
   status: PassedThrough.exited(0),
   peak: 1,
+  complete: true,
   strain: NO_STRAIN,
   left: undefined,
 } as const;

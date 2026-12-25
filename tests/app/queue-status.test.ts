@@ -241,7 +241,7 @@ test("the memory the bar shares is what the jobs are expected to need, not what 
     used,
     usedComplete,
   });
-  const shares = memoryShares({
+  const status: Parameters<typeof memoryShares>[0] = {
     capacity: {
       large: { memory: 10, jobs: 3 },
       small: { memory: 3, jobs: 4, each: 1 },
@@ -253,13 +253,20 @@ test("the memory the bar shares is what the jobs are expected to need, not what 
       { lane: "small", running: [job(0.5, 0.2), job(0.5, null)], waiting: [] },
       { lane: "large", running: [job(4, 9), job(2, 0.1)], waiting: [] },
     ],
-  });
+  };
+  const shares = memoryShares(status);
   expect(shares.free).toBe(4);
   expect(shares.jobs.map((one) => [one.expected, one.used])).toEqual([
     [4, 9],
     [2, 0.1],
   ]);
   expect(shares.small).toEqual({ expected: 1, used: null, usedComplete: false, limit: 3 });
+  // Every small job has a figure, one of them a minimum: their sum is one too.
+  const atLeast = memoryShares({
+    ...status,
+    lanes: [{ lane: "small", running: [job(0.5, 0.2), job(0.5, 0.3, false)], waiting: [] }],
+  });
+  expect(atLeast.small).toEqual({ expected: 1, used: 0.5, usedComplete: false, limit: 3 });
 });
 
 test("a status says who holds a lane, and begins no patience", async () => {

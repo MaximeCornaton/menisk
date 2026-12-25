@@ -94,8 +94,9 @@ A command goes through six steps. The rest of this section is the detail of each
   catches up, at each level of pressure: every job starts after a bounded number of turns. Priority jobs
   are the exception, they pass as long as they come.
 - A job is expected to need the highest peak of the last 10 runs of the same command, word by word, in the
-  same folder of the same repository (its worktrees share their history). Until 3 of them passed, they may
-  raise what its rule says and never lower it: a run that fails early needed little. A job is weighed once, as
+  same folder of the same repository (its worktrees share their history). Until 3 of them showed the need, they
+  may raise what its rule says and never lower it. A run shows it when it passed with every sum of its memory
+  complete (`Run.showsNeed`): one that fails early needed little, and one not told in full needed more than was seen. A job is weighed once, as
   it enters: the cost its caller gives (`--cost`), else what its runs and its rule say. The weight is written on
   its row (`given_cost`, which an older menisk takes over its own estimate): every process reads the same lane,
   and no past is read again while it waits. Taking one pass of a
@@ -110,7 +111,7 @@ A command goes through six steps. The rest of this section is the detail of each
   placeholder. A line whose wrapper decides what the command is given (`xargs`, `find -exec`, `parallel`) is its own
   kind. The place and the
   program stay, so `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an inline script with a space in it (`sh -c "..."`) is
-  never the kind of another. Once 3 runs of its kind passed (the last 10, read with a limit, never pruned), the
+  never the kind of another. Once 3 runs of its kind showed the need (the last 10, read with a limit, never pruned), the
   estimate is the highest of the kind's peaks and of its own, so the kind never prices it below what it needed
   itself; the runs of its own still decide once they are trusted. No other class reads its kind: the cost of its
   rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
@@ -332,7 +333,8 @@ keep the machine awake (`keepAwake`) and the
 
 - What a system says of the memory of a process is one of three facts (`domain/memory.ts`): a figure, "ended", or
   "lives and is not told". One function makes the sum of a job, `{ gb, complete }`: the runaway guard and the peak of the
-  history take `gb`, since what is seen is there whatever is hidden (a peak is a sample: always "at least this much"),
+  history take `gb`, since what is seen is there whatever is hidden. A sum that is not complete says "at least this
+  much", which may raise an estimate and never lower it, so the watch keeps whether every sum of a run was complete,
   and `status` marks a sum that is not complete with `+`, or shows none when nothing of it is told.
 - macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. It
   is refused of another user's process and of a setuid program (`top`, `sudo`), told apart from an end by the parent,

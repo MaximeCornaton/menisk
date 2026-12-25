@@ -13,10 +13,11 @@ export const USUAL_RUNS = 10;
 export type Outcome = "passed" | "failed" | "time limit" | "stopped" | "runaway" | "kept";
 
 /**
- * Whether a run of this outcome shows what its command needs: the estimate learns from it and the peak figures
- * count it. A run that was stopped or ran away shows a peak that is not a need (the guard's own threshold sets it).
+ * Whether the peak of a run of this outcome teaches something of its command: the estimate learns from it and the
+ * peak figures count it. A run that was stopped or ran away shows a peak that is not a need (the guard's own
+ * threshold sets it).
  */
-const SHOWS_NEED: Record<Outcome, boolean> = {
+const TEACHES: Record<Outcome, boolean> = {
   passed: true,
   failed: true,
   "time limit": true,
@@ -25,8 +26,8 @@ const SHOWS_NEED: Record<Outcome, boolean> = {
   kept: false,
 };
 
-/** A job that ended by itself, or at its limit, shows what it needs. */
-export const teaches = (result: End) => SHOWS_NEED[outcomeOf(result)];
+/** The peak of a job that ended by itself, or at its limit, teaches. */
+export const teaches = (result: End) => TEACHES[outcomeOf(result)];
 
 export interface Finished {
   class: string;
@@ -107,7 +108,7 @@ export function summarize(finished: readonly Finished[]): Day {
 function digest(finished: readonly Finished[]): Digest {
   const ended = finished.filter((job) => job.outcome !== "kept");
   const kept = finished.filter((job) => job.outcome === "kept");
-  const measured = ended.filter((job) => SHOWS_NEED[job.outcome] && job.peak !== null);
+  const measured = ended.filter((job) => TEACHES[job.outcome] && job.peak !== null);
   const peaks = measured.map((job) => job.peak ?? 0);
   const waits = (jobs: readonly Finished[]) => jobs.map((job) => duration(job.waited));
   const runs = (jobs: readonly Finished[]) => jobs.map((job) => (job.ran ? duration(job.ran) : 0));

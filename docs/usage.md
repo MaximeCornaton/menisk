@@ -121,7 +121,7 @@ Add `--json` to `status`, `history` and `tokens` when a script reads the answer.
 
 The command waits for its turn. Its input, output and exit code pass through. While it waits or runs, the Mac does not go to sleep for being idle.
 
-A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder, and guessed by a rule until enough of them passed. A command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) that has no measure of its own yet takes that of the command behind it. What the machine can take is computed from its memory and its cores. There is nothing to set.
+A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder, and guessed by a rule until enough of them passed. A command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) that has no measure of its own yet takes that of the command behind it. A run during which the system did not tell all of its memory, even once, is not one that passed for this: on macOS a command sampled while it calls `ps` or another setuid program keeps its earlier price, which such a run may raise and never lower. What the machine can take is computed from its memory and its cores. There is nothing to set.
 
 When you need to, `menisk run` takes these options:
 
@@ -202,7 +202,7 @@ For a program, `status` through a pipe is plain text:
 
 A command wider than 200 cells (a wide letter or an emoji takes two) is cut in its middle there, so that its start and its end still tell which it is. Only `status --json` gives it back whole: `explain` prints the command it is given, and `history` lists none.
 
-In that text, a lane says what its running jobs have reserved, the figure that decides who starts, beside what they use now. A figure followed by `+` (`1.2GB+`) is a minimum: the system does not tell the memory of every process of the job, as of one started with `sudo`, or of `top` on macOS; with none told, it shows `?`. `status --json` gives the fact apart, in `usedComplete`. A command stays in what is reserved until its place is freed, while it is being stopped too. A command that runs beside the queue is not counted as running, nor in what is reserved. Each line is a command with the project it runs in and the session that asked for it, by its pid.
+In that text, a lane says what its running jobs have reserved, the figure that decides who starts, beside what they use now. A figure followed by `+` (`1.2GB+`) is a minimum: the system does not tell the memory of every process of the job, as of one started with `sudo`, or of `top` on macOS; with none told, or with less than what would show as more than 0.0, it shows `?`. `status --json` gives the fact apart, in `usedComplete`. A command stays in what is reserved until its place is freed, while it is being stopped too. A command that runs beside the queue is not counted as running, nor in what is reserved. Each line is a command with the project it runs in and the session that asked for it, by its pid.
 
 One design for every command: at a terminal the output has colour, only where it means something (green running, yellow a warning, dim what is secondary), and fits the width of the window: a line is never wider than the window and a long name or command is shortened with `…`. Through a pipe, as an agent reads it, the same facts come as plain text: one header line in lowercase words, one row per line, cells separated by a tab, the folder in full (`~` for the home) and no padding. What an agent reads on stderr (a waiting job, a refusal) uses the same units, `4.0GB` and `30min`. `NO_COLOR` turns the colour off, `--json` prints the same data for a program.
 
@@ -434,8 +434,10 @@ exit code as usual.
 - A setuid program (one that runs as another user) started in a session of its own, or at a terminal, is lost to
   Menisk once its parent has ended.
 - On a Linux whose `/proc` hides the processes of others, a command of a job that runs as another user (`sudo`) is, with
-  `hidepid=1`, a member of its job whose memory is not told, but is not seen at a terminal; with `hidepid=2` or
-  `ptraceable` it is not listed at all, so it is neither counted nor waited for.
+  `hidepid=1`, a member of its job whose memory is not told. It is not seen at a terminal, nor in a session of its
+  own, even while its parent lives: `/proc` does not tell its parent. One that has ended and that nobody reaps stays
+  a member until it is reaped: a stop finds it still there, and holds the place until 30 seconds after the KILL.
+  With `hidepid=2` or `ptraceable` it is not listed at all, so it is neither counted nor waited for.
 - A `menisk run` that is killed while it stops its job (a time limit, a runaway, a signal) leaves what the stop found
   in the queue: the next sweeps go on with it at once, without waiting for the time limit, at a terminal too.
 - If Menisk cannot make a container, it says so in one line and runs the command as before.

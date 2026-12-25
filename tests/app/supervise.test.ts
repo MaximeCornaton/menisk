@@ -192,7 +192,7 @@ describe("a runaway", () => {
       record: NO_RECORD,
       watch: watch(),
     });
-    expect(result).toMatchObject({ end: "runaway", peak: 5 });
+    expect(result).toMatchObject({ end: "runaway", peak: 5, complete: false });
   });
 
   test("is not one when the command ends before the span", async () => {

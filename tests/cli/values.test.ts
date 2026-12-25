@@ -31,6 +31,10 @@ describe("the one home of every unit", () => {
     expect(size(4, "person", "expected")).toBe("~4.0 GB");
     expect(size(4, "person", "minimum")).toBe("4.0 GB+");
     expect(size(4, "pipe", "minimum")).toBe("4.0GB+");
+    // At least 0.0 says nothing: not known, never a figure.
+    expect(size(0.04, "person", "minimum")).toBe("?");
+    expect(size(0.05, "pipe", "minimum")).toBe("0.1GB+");
+    expect(size(0.04, "pipe")).toBe("0.0GB");
   });
 
   test("money keeps cents under 100 dollars", () => {

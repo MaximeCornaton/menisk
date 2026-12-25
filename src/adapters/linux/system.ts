@@ -140,11 +140,13 @@ export function linuxAt(
       return { kind: "untold" };
     }
   };
-  const ownedByAnother = (pid: number) => {
+  /** Whose process it is, asked of its folder. One that cannot be told is taken for ours, never left out. */
+  const ownerOf = (pid: number): "ours" | "another" | "ended" => {
     try {
-      return user !== undefined && statSync(path(`/proc/${pid}`)).uid !== user;
-    } catch {
-      return false;
+      const { uid } = statSync(path(`/proc/${pid}`));
+      return user !== undefined && uid !== user ? "another" : "ours";
+    } catch (error) {
+      return saysEnded(error) ? "ended" : "ours";
     }
   };
   /** Not the same as ended: a file that exists and cannot be read is a process that is not told. */
@@ -153,7 +155,11 @@ export function linuxAt(
     try {
       text = readTold(path(`/proc/${pid}/stat`), `the session of process ${pid}`);
     } catch (error) {
-      if (!(error instanceof NoAnswer && refused(error.cause) && ownedByAnother(pid))) throw error;
+      if (!(error instanceof NoAnswer && refused(error.cause))) throw error;
+      const owner = ownerOf(pid);
+      // It ended between the two questions.
+      if (owner === "ended") return undefined;
+      if (owner === "ours") throw error;
       // A /proc that hides what belongs to others (hidepid=1) lists their processes and refuses their files, but
       // getsid(2) asks no right over a process. One of another user may be ours (sudo, a setuid program): in the
       // session of a job it is a member. One of which even that is not told (it ended, or a security module refuses)
@@ -233,11 +239,12 @@ function readTold(file: string, what: string): string | undefined {
     return readFileSync(file, "utf8");
   } catch (error) {
     if (!isFileSystemError(error)) throw error;
-    if (ENDED.includes(error.code)) return undefined;
+    if (saysEnded(error)) return undefined;
     throw new NoAnswer(`Linux does not tell ${what} (${error.code})`, { cause: error });
   }
 }
 
+const saysEnded = (error: unknown) => isFileSystemError(error) && ENDED.includes(error.code);
 const refused = (error: unknown) => isFileSystemError(error) && REFUSED.includes(error.code);
 
 /** A file that the reader can do without: undefined whenever it cannot be read. */

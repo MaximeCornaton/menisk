@@ -201,6 +201,32 @@ describe("a /proc that hides the processes of others (hidepid)", () => {
     expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([51]);
   });
 
+  test.each(["ENOENT", "ESRCH"])(
+    "one that ends between its refused stat and the question of its owner (%s) is ended, and loses no sample",
+    (code) => {
+      process(50, 50, 50);
+      process(51, 50, 50);
+      process(60, 60, 60);
+      refuse(60, "EPERM");
+      const { statSync } = fs;
+      const gone = spyOn(fs, "statSync").mockImplementation(
+        new Proxy(statSync, {
+          apply(ask, self, args) {
+            if (String(args[0]) === join(root, "proc/60"))
+              throw Object.assign(new Error(code), { code });
+            return Reflect.apply(ask, self, args);
+          },
+        }),
+      );
+      try {
+        const reads = linuxAt(root, statSync(root).uid, calls({ 60: 50 }));
+        expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([51]);
+      } finally {
+        gone.mockRestore();
+      }
+    },
+  );
+
   // ENOENT is left out: it is what a process that has ended answers, and is read as that.
   test.each(["EACCES", "EPERM"])(
     "does not let one of its own, refused with %s, pass as none",

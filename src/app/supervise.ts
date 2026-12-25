@@ -3,6 +3,7 @@ import { within } from "../adapters/within.ts";
 import type { Running } from "../domain/container.ts";
 import type { End } from "../domain/end.ts";
 import { forwardedBefore, PATIENCE } from "../domain/end-of-place.ts";
+import type { JobMemory } from "../domain/memory.ts";
 import type { MemoryWatch, Strain } from "../domain/memory-watch.ts";
 import type { StopRecord, StopState } from "../domain/stop-record.ts";
 import { MINUTE } from "../domain/units.ts";
@@ -13,6 +14,8 @@ export const SAMPLE = 250;
 export type Supervised = End & {
   /** The most memory all of it used, in GB; 0 when it ended before a measure. */
   peak: number;
+  /** Whether every sum of its memory that was read was complete (`MemoryWatch.complete`). */
+  complete: boolean;
   /** What its memory did beyond the peak, for the days that remember it. */
   strain: Strain;
   /** Its stop as it stands, when something of it was still there at the end of it: its place does not end yet. */
@@ -53,14 +56,13 @@ export async function supervise(
 ): Promise<Supervised> {
   const ran = Promise.withResolvers<End>();
   const measure = () => {
-    let footprint: number | undefined;
+    let memory: JobMemory | undefined;
     try {
-      // What is seen above the limit is above it, whatever is not told: the guard takes what is.
-      footprint = command.measure().gb;
+      memory = command.measure();
     } catch {
       // A missed measure is not a reason to lose the job.
     }
-    const runaway = watch.sample(footprint, () => at.now());
+    const runaway = watch.sample(memory, () => at.now());
     if (runaway) ran.resolve({ end: "runaway", ...runaway });
   };
   measure();
@@ -86,7 +88,8 @@ export async function supervise(
     }
     const why = command.said?.();
     if (why) say(why);
-    return { ...end, left, peak: watch.peak, strain: watch.strain() };
+    const { peak, complete } = watch;
+    return { ...end, left, peak, complete, strain: watch.strain() };
   } finally {
     clearInterval(sampling);
     command.detach();
