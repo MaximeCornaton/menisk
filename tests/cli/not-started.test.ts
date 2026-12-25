@@ -156,11 +156,12 @@ describe("a program that cannot be started is said by Menisk", () => {
     },
   );
 
-  // GNU's `nice` quotes the name, BusyBox's says it cannot execute it: the program and the reason are in each.
+  // Each `nice` writes it its own way (GNU names itself by its path and quotes the program, uutils adds the number of
+  // the error): the program and the reason are in one line of each.
   test("without its interpreter, with a nice in the path, in the words of nice", async () => {
     written("./marker-lost", BAD_INTERPRETER);
     const ended = await runWith(pathWithSystemNice(), "./marker-lost");
-    expect(ended.errors).toMatch(/^nice: .*\.\/marker-lost.*: No such file or directory\n$/);
+    expect(ended.errors).toMatch(/^.*nice: .*\.\/marker-lost.*No such file or directory.*\n$/);
     expect([ended.output, ended.code]).toEqual(["", 127]);
     expect(settled()).toEqual(SETTLED);
   });
