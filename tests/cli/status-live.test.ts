@@ -8,7 +8,7 @@ import { ACT_WAITS } from "../../src/domain/acts.ts";
 import { SECOND } from "../../src/domain/units.ts";
 import { PAST_LAST_WAIT_AGO } from "../support.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, settingsAt, TestMachine } from "./machine.ts";
 import { writeOldQueue } from "./old-queue.ts";
 
 const RULES = [
@@ -56,6 +56,8 @@ function watch(child: ReturnType<TestMachine["startTyped"]>) {
     ended: () => until(() => /exit=\d+/.test(output) && output),
     exit: () => Number(/exit=(\d+)/.exec(output)?.[1]),
     restored: () => output.includes("modes=restored"),
+    /** The settings of the terminal before the program, once it has ended. */
+    found: () => /^settings=(.+?)\r?$/m.exec(output)?.[1],
   };
 }
 
@@ -495,6 +497,23 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal takes its output la
     expect(screen.exit()).toBe(TERMINATE);
     expect(screen.restored()).toBe(true);
     expect(screen.text().split(ALTERNATE_OFF)).toHaveLength(2);
+  });
+
+  test("a stop leaves the terminal as it was found while the process is stopped", async () => {
+    const { screen, program } = await slow(SLOW);
+    const taken = settingsAt(program);
+    screen.type(CTRL_Z);
+    let stoppedWith = "";
+    try {
+      await until(() => stopped(program));
+      stoppedWith = settingsAt(program);
+    } finally {
+      // The end of the process puts them back too: only now does the terminal say what the screen did.
+      if (alive(program)) process.kill(program, "SIGKILL");
+    }
+    await screen.ended();
+    expect(stoppedWith).not.toBe(taken);
+    expect(screen.found()).toBe(stoppedWith);
   });
 
   test("a continue that comes while the terminal is being given back resumes nothing: the next one does", async () => {

@@ -82,6 +82,14 @@ const PYTHON_FOUND = Bun.which("python3");
 const PYTHON = PYTHON_FOUND ?? "python3";
 /** Runs the program that follows it at a terminal of its own (see `terminal.py`). */
 export const TERMINAL_TOOL: readonly string[] = [PYTHON, TERMINAL];
+/** The settings of the terminal a process is at, as they are now, in the words of `screen.py`. */
+export function settingsAt(pid: number): string {
+  const tty = Bun.spawnSync(["ps", "-o", "tty=", "-p", String(pid)])
+    .stdout.toString()
+    .trim();
+  const read = Bun.spawnSync([PYTHON, "-I", SCREEN, "--modes"], { stdin: Bun.file(`/dev/${tty}`) });
+  return read.stdout.toString().trim();
+}
 /** Where there is none, the tests at a terminal are skipped. */
 export const HAS_TERMINAL_TOOL = PYTHON_FOUND !== null;
 
