@@ -153,7 +153,8 @@ describe("menisk history", () => {
     const { output } = await machine.result(machine.menisk("history"));
     expect(output).toStartWith("Last 24 hours: 1 command ran.\n");
     expect(output).toMatch(/^Wait: half waited \d+s or less, 9 in 10 waited \d+s or less$/m);
-    expect(output).toContain("Memory: no run was seen above the estimate\n");
+    // A run this short may end before its memory was read once: either sentence is then the true one.
+    expect(output).toMatch(/^Memory: no run was (measured|seen above the estimate)$/m);
     expect(output).toContain("lane\truns\tpasses\twait\tslow\tran\testimate\tpeak\tunder\tsaved");
     expect(output).toMatch(/^plain\t1\t/m);
   });

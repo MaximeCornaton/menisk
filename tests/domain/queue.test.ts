@@ -7,6 +7,7 @@ import {
   inOrder,
   isTurnOfSession,
   type Job,
+  jobsAtOnce,
   laneOf,
   type Machine,
   type Pressure,
@@ -198,6 +199,15 @@ describe("serve", () => {
     expect(admitted([small(3)], [job(1, { cost: 40 })])).toEqual([3]);
     expect(admitted([job(2, { cost: 17 }), small(3)], [job(1)])).toEqual([3]);
     expect(admitted([job(5), small(4)], [small(1), small(2), small(3)])).toEqual([5]);
+  });
+
+  test.each<[Pressure, number, number]>([
+    ["normal", 3, 4],
+    ["warning", 3, 1],
+    ["critical", 1, 1],
+  ])("with %s pressure, small jobs run %i at once and large ones %i", (pressure, small, large) => {
+    const machine = { ...MACHINE, pressure };
+    expect([jobsAtOnce("small", machine), jobsAtOnce("large", machine)]).toEqual([small, large]);
   });
 
   test("short of memory, large jobs run one at a time and small ones go on", () => {

@@ -8,6 +8,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { getPriority } from "node:os";
 import { delimiter, join } from "node:path";
 import { present } from "../../src/domain/present.ts";
 import { until } from "../until.ts";
@@ -102,7 +103,7 @@ describe("a folder lost during the wait is said in one line", () => {
   });
 });
 
-describe("a program that cannot be started, where no nice says it", () => {
+describe("a program that cannot be started is said by Menisk", () => {
   /** A path with git and nothing else, or with a `nice` of its own. */
   function pathWith(nice?: string): string {
     const bin = join(machine.home, "bin");
@@ -135,6 +136,50 @@ describe("a program that cannot be started, where no nice says it", () => {
     const ended = await runWith(pathWith(), program);
     expect(ended).toEqual({ output: "", errors: notStarted(`${program} ${why}`), code });
     expect(settled()).toEqual(SETTLED);
+  });
+
+  /** The path of `pathWith`, with the `nice` of the system in it too. */
+  function pathWithSystemNice(): string {
+    const bin = pathWith();
+    symlinkSync(present(Bun.which("nice") ?? undefined, "nice"), join(bin, "nice"));
+    return bin;
+  }
+
+  // A script whose interpreter is not there is one `nice` finds and starts: it is left to say it.
+  test.each(CASES.filter(([, , content]) => content !== BAD_INTERPRETER))(
+    "%s, with a nice in the path, in Menisk's words",
+    async (_name, program, content, why, code) => {
+      written(program, content);
+      const ended = await runWith(pathWithSystemNice(), program);
+      expect(ended).toEqual({ output: "", errors: notStarted(`${program} ${why}`), code });
+      expect(settled()).toEqual(SETTLED);
+    },
+  );
+
+  // Each system's `nice` has words of its own: one of the test stands for them, and what it says is not Menisk's.
+  test("without its interpreter, with a nice in the path, is left to nice to say", async () => {
+    written("./marker-lost", BAD_INTERPRETER);
+    const said = "the words of this nice";
+    const ended = await runWith(
+      pathWith(`#!/bin/sh\necho '${said}' >&2\nexit 127\n`),
+      "./marker-lost",
+    );
+    expect(ended).toEqual({ output: "", errors: `${said}\n`, code: 127 });
+    expect(settled()).toEqual(SETTLED);
+  });
+
+  test.each([
+    ["by its name, in an empty entry of the path", "marker", delimiter],
+    ["by a path from its folder", "./marker", ""],
+  ])("a program nice finds runs below the screen: %s", async (_name, program, entry) => {
+    const script = '#!/bin/sh\n/bin/ps -o nice= -p $$ >> "$LOG"\n';
+    writeFileSync(join(machine.repository, "marker"), script, { mode: 0o755 });
+    const PATH = `${pathWithSystemNice()}${entry}`;
+    const ended = await machine.result(
+      machine.start([...RUN, program], { env: { PATH, LOG: machine.log } }),
+    );
+    expect(ended.code).toBe(0);
+    expect(machine.logged().map(Number)).toEqual([getPriority() + 10]);
   });
 
   // With no queue, the run itself starts the command, and no guard does.
@@ -208,7 +253,7 @@ describe("a program that cannot be started, where no nice says it", () => {
 
   test("a nice that cannot start is named", async () => {
     const PATH = pathWith(BAD_INTERPRETER);
-    const ended = await runWith(PATH, "marker");
+    const ended = await runWith(PATH, "/bin/sh");
     const nice = join(PATH, "nice");
     expect(ended.errors).toBe(notStarted(`${nice} cannot be run (ENOENT)`));
     expect(ended.code).toBe(126);

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { startProgram } from "../../src/adapters/start-program.ts";
+import { findsProgramToRun, startProgram } from "../../src/adapters/start-program.ts";
 import type { Environment } from "../../src/domain/workers.ts";
 
 const NAME = "marker";
@@ -49,4 +49,16 @@ test("the system says why, whatever file of that name stands earlier in the path
   expect(start([NAME, tooLong], { PATH })).toMatchObject({
     failure: { ending: "notExecutable", said: expect.stringContaining("(E2BIG)") },
   });
+});
+
+// `nice` is put in front of what these find: a folder, or a program of the system missed with no path, would be said
+// by `nice` or would run at Menisk's own priority.
+test("a path that leads to a folder is no program to run", () => {
+  mkdirSync(join(folder, "a-folder"));
+  expect(findsProgramToRun("./a-folder", folder, {})).toBe(false);
+});
+
+test("with no path at all, the programs of the system are found; an empty one is the folder of the command", () => {
+  for (const name of ["sh", "env"]) expect(findsProgramToRun(name, folder, {})).toBe(true);
+  expect(findsProgramToRun("sh", folder, { PATH: "" })).toBe(false);
 });

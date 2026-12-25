@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import shown, { programShows } from "../site/build/shown.ts";
 import { make } from "../site/kit/dom.ts";
 import { SITE } from "../site/repository.ts";
 import { inline } from "../site/sections/blocks.ts";
@@ -14,10 +15,8 @@ const browser = fakeBrowser();
 const { FakeElement, brand, page, elementOf, listeners, moving, moves, pushed } = browser;
 const { scrolled, clickOn } = browser;
 
-/** The version the build of the site writes into its code (site/build.ts). */
-const VERSION = "MENISK_VERSION";
-beforeAll(() => void Object.assign(globalThis, { [VERSION]: "0.0.0" }));
-afterAll(() => void Reflect.deleteProperty(globalThis, VERSION));
+// The module of what the program shows, made here as the build and the server of the site make it.
+Bun.plugin(shown);
 
 /** The runs of a page so far: each has a name of its own, so that it is run again and not taken from the last one. */
 let runs = 0;
@@ -73,6 +72,32 @@ describe("the home page", () => {
     expect(spoken()).toBe("fr");
     returnTo(home, "/menisk/en/");
     expect(spoken()).toBe("en");
+  });
+
+  test("shows what the program prints at an install and in its table of rows", async () => {
+    wish.turn(true);
+    /** Each place of the section of the queue, as it is asked for. */
+    const places = new Map<string, InstanceType<typeof FakeElement>>();
+    elementOf("how").querySelector = (place: string) => {
+      const box = places.get(place) ?? new FakeElement("div");
+      places.set(place, box);
+      return box;
+    };
+    await open("main.ts", "/menisk/");
+    const { install, statusColumns } = programShows();
+    for (const line of install) expect(elementOf("install").textContent).toContain(line);
+
+    const [table] = places.get(".over")?.children[0]?.having("rows") ?? [];
+    const [head, body] = table?.children ?? [];
+    const rows = [...(head?.children ?? []), ...(body?.children ?? [])];
+    const spared = statusColumns.map(({ spare }) => spare);
+    for (const row of rows)
+      expect(row.children.map((cell) => cell.classes.has("spare"))).toEqual(spared);
+    const waiting = (body?.children ?? []).filter((row) => row.classes.has("waiting"));
+    expect(waiting.length).toBeGreaterThan(0);
+    expect(waiting.map((row) => row.children[0]?.textContent)).toEqual(
+      waiting.map((_, at) => `waiting ${at + 1}`),
+    );
   });
 
   test("changes its language at a press on the footer, and its brand leads to the page as it is", async () => {
