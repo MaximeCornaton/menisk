@@ -18,6 +18,11 @@ export const UPDATE_HELP: HelpEntry = {
 
 const WAIT = 15_000;
 
+/** What is said before the installer of the newer release prints its own lines. */
+export const updatingDoc = (from: string, to: string): Doc => [
+  b.summary([`Updating menisk from ${from} to ${to}.`]),
+];
+
 /** Asks which version is the latest, and only when it is newer hands the installer of that release to the shell. */
 export async function update(args: string[], terminal: Terminal): Promise<RunEnding> {
   const say = (doc: Doc) => console.log(terminal.render(doc));
@@ -42,7 +47,7 @@ export async function update(args: string[], terminal: Terminal): Promise<RunEnd
     );
     return "passed";
   }
-  say([b.summary([`Updating menisk from ${versionNumber} to ${latest}.`])]);
+  say(updatingDoc(versionNumber, latest));
   const ran = await INSTALLER.run(await release.file(INSTALLER.asset, WAIT));
   if (!succeeded(ran.status)) {
     console.error("menisk: the installer stopped: what it printed above says why.");

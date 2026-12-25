@@ -1,11 +1,13 @@
 import { readCapacity } from "../adapters/machine.ts";
 import { type Explanation, explainCommand } from "../app/explain-command.ts";
 import { lineOf } from "../app/line-of.ts";
-import type { Estimate } from "../domain/estimate.ts";
+import type { Digest } from "../domain/digest.ts";
+import type { Estimate, Past } from "../domain/estimate.ts";
+import type { Capacity } from "../domain/machine.ts";
 import { splitCommand } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { machineReadingDigest } from "./machine-digest.ts";
-import { machineRules, rulesNotice } from "./machine-rules.ts";
+import { machineRules, rulesFile, rulesNotice } from "./machine-rules.ts";
 import { pastRuns } from "./past-runs.ts";
 import { processActs } from "./process-acts.ts";
 import { b, type Doc, type Report, v } from "./terminal/blocks.ts";
@@ -21,21 +23,39 @@ export const EXPLAIN_HELP: HelpEntry = {
 export async function explain(args: string[]): Promise<Report> {
   const { options, command } = splitCommand(args);
   if (options.length > 0) throw new UsageError("explain takes no option");
-  const { rules } = machineRules();
   const acts = await processActs("explain");
-  const explanation = await acts.run("explain", (act) =>
-    explainCommand(
-      lineOf(command),
-      process.cwd(),
-      rules,
-      pastRuns(act),
-      readCapacity(),
-      machineReadingDigest((damaged) => {
+  return await acts.run("explain", (act) =>
+    explainReport(command, {
+      path: process.cwd(),
+      pastOf: pastRuns(act),
+      capacity: readCapacity(),
+      digest: machineReadingDigest((damaged) => {
         throw damaged;
       }),
-    ),
+    }),
   );
-  const notice = rulesNotice();
+}
+
+/** The whole of what `explain` says of a command: what the queue would do of it, then what to know of the rules. */
+export async function explainReport(
+  command: string[],
+  {
+    path,
+    pastOf,
+    capacity,
+    digest,
+    file = rulesFile(),
+  }: {
+    path: string;
+    pastOf: (task: string) => Past;
+    capacity: Capacity;
+    digest: Digest;
+    file?: string;
+  },
+): Promise<Report> {
+  const { rules } = machineRules(file);
+  const explanation = await explainCommand(lineOf(command), path, rules, pastOf, capacity, digest);
+  const notice = rulesNotice(file);
   return { doc: [...explainDoc(command.join(" "), explanation), ...(notice ? [notice] : [])] };
 }
 

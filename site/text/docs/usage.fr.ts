@@ -50,6 +50,8 @@ export const usage: Doc = {
             "Small jobs  up to 10 at once, 3.0 GB together",
             "",
             "Large jobs  up to 5 at once, 10.0 GB together",
+            "",
+            "Only the general rules apply: there is no rule in ~/.menisk/rules.json.",
           ],
         },
         {
@@ -267,7 +269,10 @@ export const usage: Doc = {
                 "  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND",
                 "  running     4m 42s   3.7 GB  api      api migration  pnpm type-check",
                 "  waiting 1  30m 08s  ~7.0 GB  web      pid 70112      pnpm build",
-                "...",
+                "",
+                "~ is the memory a waiting job is expected to need.",
+                "",
+                "Only the general rules apply: there is no rule in ~/.menisk/rules.json.",
               ],
             },
             {
@@ -287,6 +292,8 @@ export const usage: Doc = {
                 "  lane    large jobs",
                 "  limit   30 min",
                 "  pass    not kept",
+                "",
+                "Only the general rules apply: there is no rule in ~/.menisk/rules.json.",
               ],
             },
             {
@@ -297,7 +304,7 @@ export const usage: Doc = {
                 "",
                 "  Wait    half waited 0s or less, 9 in 10 waited 0s or less",
                 "  Memory  no run was seen above the estimate",
-                "...",
+                "…",
               ],
             },
             {
@@ -308,7 +315,7 @@ export const usage: Doc = {
                 "",
                 "  Calls       6, reading 55k tokens each",
                 "  Split       cache read 29%, cache write 27%, output 44%, input 0%",
-                "...",
+                "…",
               ],
             },
             {
@@ -522,11 +529,7 @@ export const usage: Doc = {
           kind: "terminal",
           name: "zsh",
           place: "pour mettre à jour",
-          lines: [
-            "$ menisk update",
-            "Updating menisk from <yours> to <latest>.",
-            "menisk <latest> (darwin arm64, checksum verified) is in ~/.local/bin",
-          ],
+          lines: ["$ menisk update", "Updating menisk from <yours> to <latest>.", "…"],
         },
         {
           kind: "facts",

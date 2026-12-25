@@ -9,18 +9,16 @@ import { type Block, b, v } from "./terminal/blocks.ts";
  */
 const defaultCaller = () => `${Bun.which("menisk") ? "menisk" : PROGRAM} run --`;
 
-export const machineRules = (): MachineRules =>
-  readRules(meniskFile("rules.json"), defaultCaller());
+/** Where the rules of this machine are written. */
+export const rulesFile = () => meniskFile("rules.json");
+
+export const machineRules = (file = rulesFile()): MachineRules => readRules(file, defaultCaller());
 
 /** What a person must know of the rules of this machine, undefined when all is well. */
-export function rulesNotice(): Block | undefined {
+export function rulesNotice(file = rulesFile()): Block | undefined {
   try {
-    if (machineRules().rules.length > 0) return undefined;
-    return b.note([
-      "Only the general rules apply: there is no rule in ",
-      v.path(meniskFile("rules.json")),
-      ".",
-    ]);
+    if (machineRules(file).rules.length > 0) return undefined;
+    return b.note(["Only the general rules apply: there is no rule in ", v.path(file), "."]);
   } catch (error) {
     if (!(error instanceof RulesFileError)) throw error;
     return b.warning([`No new job can start: ${error.message}`]);
