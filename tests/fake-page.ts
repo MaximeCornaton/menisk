@@ -146,6 +146,14 @@ export function fakeBrowser() {
     byId.set(id, element);
     return element;
   };
+  /** A change of view of a browser that has them: made at once, its motion over when the test says so. */
+  const startViewTransition = (update: () => void) => {
+    moving.push({ ...page.document.documentElement.dataset });
+    update();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    moves.push(resolve);
+    return { ready: Promise.resolve(), finished: promise };
+  };
   const listen = (to: "window" | "document") => (type: string, listener: Listener) => {
     listeners.push({ to, type, listener });
   };
@@ -167,13 +175,7 @@ export function fakeBrowser() {
       body: new FakeElement("body"),
       getElementById: elementOf,
       addEventListener: listen("document"),
-      startViewTransition: (update: () => void) => {
-        moving.push({ ...page.document.documentElement.dataset });
-        update();
-        const { promise, resolve } = Promise.withResolvers<void>();
-        moves.push(resolve);
-        return { ready: Promise.resolve(), finished: promise };
-      },
+      startViewTransition,
       createElement: (tag: string) => new FakeElement(tag),
       createElementNS: (_: string, tag: string) => new FakeElement(tag),
       createTextNode: (text: string) =>
@@ -254,6 +256,7 @@ export function fakeBrowser() {
     page.base = "";
     page.stored.clear();
     page.document.title = "";
+    page.document.startViewTransition = startViewTransition;
     page.document.documentElement.lang = "";
     brand.attributes.clear();
     for (const list of [replaced, pushed, copied, scrolled, iconAtChange, moving, moves])

@@ -208,7 +208,6 @@ describe("a change of view", () => {
   test("says nothing of a motion that another took the place of, and reports any other refusal", async () => {
     const heard: unknown[] = [];
     const reported = globalThis.reportError;
-    const atOnce = page.document.startViewTransition;
     const refusals = [
       new DOMException("Transition was skipped", "AbortError"),
       new DOMException("two elements have one name", "InvalidStateError"),
@@ -224,7 +223,6 @@ describe("a change of view", () => {
       }
       expect(heard).toEqual(refusals.slice(1));
     } finally {
-      page.document.startViewTransition = atOnce;
       Object.assign(globalThis, { reportError: reported });
     }
   });

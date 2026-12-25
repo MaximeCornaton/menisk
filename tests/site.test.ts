@@ -8,6 +8,7 @@ import { FONT_LICENCES } from "../site/kit/fonts.ts";
 import { paperOf } from "../site/kit/head.ts";
 import { menu } from "../site/kit/menu.ts";
 import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/kit/motion.ts";
+import { homeSaidBy } from "../site/kit/names.ts";
 import {
   BIG,
   COMMANDS_MEASURED,
@@ -385,27 +386,44 @@ describe("site", () => {
     }
   });
 
+  /** What the rules of a stylesheet hide: each selector of theirs, after the at-rules and the rules it stands in. */
+  const hiddenIn = (css: string) =>
+    rulesOf(css)
+      .filter(({ declarations }) =>
+        declarations.some((one) =>
+          /^(?:display: ?none|visibility: ?(?:hidden|collapse))/.test(one),
+        ),
+      )
+      .flatMap(({ within, selector }) =>
+        // A comma inside parentheses parts no selector.
+        selector.split(/,(?![^(]*\))/).map((part) => [...within, part.trim()].join(" ")),
+      );
+
   // Which columns a narrow window does without is the program's to say: each of its cells is marked `.spare`. A rule
   // that counts cells would be a second list of them.
-  test("no stylesheet hides a column of a table of rows by its position", () => {
-    const hidden = (css: string) =>
-      rulesOf(css)
-        .filter(({ declarations }) =>
-          declarations.some((one) =>
-            /^(?:display: ?none|visibility: ?(?:hidden|collapse))/.test(one),
-          ),
-        )
-        .flatMap(({ within, selector }) =>
-          selector.split(",").map((part) => [...within, part.trim()].join(" ")),
-        )
-        .filter(
-          (one) => /\.(?:over|rows)\b/.test(one) && /:(?:nth|first|last|only)-|[+~]/.test(one),
-        );
-    for (const { name, source } of sheets) expect([name, hidden(source)]).toEqual([name, []]);
+  test("no stylesheet hides a column of a table by its position", () => {
+    const TABLE = /\.(?:over|rows)\b|(?<![\w.#-])(?:t[dhr]|thead|tbody|col|colgroup)(?![\w-])/;
+    const counted = (css: string) =>
+      hiddenIn(css).filter((one) => TABLE.test(one) && /:(?:nth|first|last|only)-|[+~]/.test(one));
+    for (const { name, source } of sheets) expect([name, counted(source)]).toEqual([name, []]);
     expect(
-      hidden("@media (max-width: 700px) { .over th:nth-child(3), .over b { display: none; } }"),
+      counted("@media (max-width: 700px) { .over th:nth-child(3), .over b { display: none; } }"),
     ).toEqual(["@media (max-width: 700px) .over th:nth-child(3)"]);
-    expect(hidden(".rows { td + td { visibility: collapse; } }")).toEqual([".rows td + td"]);
+    expect(counted(".rows { td + td { visibility: collapse; } }")).toEqual([".rows td + td"]);
+    for (const one of [
+      ".home #how td:nth-child(3)",
+      ":is(td, .cell):last-child",
+      "tr > :first-child",
+    ])
+      expect(counted(`${one} { display: none; }`)).toEqual([one]);
+    expect(counted(".td:first-child, #col + b, p:last-child { display: none; }")).toEqual([]);
+  });
+
+  test("one rule hides the cells a narrow window does without, and only there", () => {
+    const hiding = sheets.flatMap(({ source }) => hiddenIn(source));
+    expect(hiding.filter((one) => /\.spare\b/.test(one))).toEqual([
+      expect.stringMatching(/^@media \(max-width: \d+px\) .*\.spare$/),
+    ]);
   });
 
   // One stylesheet serves the home and the docs, and a docs section may share the id of a home section
@@ -502,6 +520,22 @@ describe("site", () => {
       ({ name, source }) => name.endsWith(".ts") && source.includes("startViewTransition"),
     );
     expect(calling.map(({ name }) => name)).toEqual(["kit/transition.ts"]);
+  });
+
+  // Each document has its own types of a transition, and a script of the page that comes in may run after its first
+  // drawing: the sheet says the way, by what the HTML of the page holds. `:where` leaves a change of light, on the home
+  // page too, to its own motion.
+  test("the home page comes in the way back, and a page that names the way to it does not", () => {
+    const back = rulesOf(sourceOf("kit/base.css"))
+      .filter(({ declarations }) => declarations.some((one) => /^animation.*-back\b/.test(one)))
+      .map(({ selector, declarations }) => [selector, ...declarations]);
+    const HOME = ":root:where(:has(> body:not([data-home])))";
+    expect(back).toEqual([
+      [`${HOME}::view-transition-old(root)`, "animation-name: page-out-back"],
+      [`${HOME}::view-transition-new(root)`, "animation-name: page-in-back"],
+    ]);
+    expect(homeSaidBy(sourceOf("index.html"))).toBeUndefined();
+    expect(homeSaidBy(sourceOf("docs.html"))).toBeDefined();
   });
 
   test("a change of language is made at once, with no transition of its own", () => {
