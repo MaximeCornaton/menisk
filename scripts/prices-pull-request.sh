@@ -23,11 +23,16 @@ printf '%s\n' "$report"
 [ "$found" -le 1 ] || exit "$found"
 
 # The script writes our table and nothing else.
-proposes=true
 if git diff --quiet; then
   # Nothing written, so nothing may have differed: a script that failed ends with 1 too.
   [ "$found" -eq 0 ]
   proposes=false
+  subject="chore(prices): nothing left to propose"
+  said="The pricing page says what $BASE holds. A pull request still open on this branch changes no price now, and can be closed."
+else
+  proposes=true
+  subject=$TITLE
+  said=$report
 fi
 
 # The branch is out of date when it holds other prices than these, or not the last change of the base to them.
@@ -44,7 +49,7 @@ if [ -n "$branch" ]; then
 fi
 if "$outdated"; then
   git add --update
-  branch=$(git commit-tree "$(git write-tree)" ${branch:+-p "$branch"} -p "origin/$BASE" -m "$TITLE" -m "$report")
+  branch=$(git commit-tree "$(git write-tree)" ${branch:+-p "$branch"} -p "origin/$BASE" -m "$subject" -m "$said")
   git push --quiet origin "$branch:refs/heads/$BRANCH"
 fi
 "$proposes" || exit 0

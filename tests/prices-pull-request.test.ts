@@ -16,25 +16,61 @@ if (differs) await Bun.write(table, process.env.PAGE ?? "");
 console.log("what differs");
 process.exit(Number(process.env.ENDS || (differs ? 1 : 0)));
 `;
-/** `gh`, standing in: each call is written down, and its own filter is applied to the list the test gives. */
+/**
+ * `gh`, standing in: it filters the pull requests of the test by --head and --state, gives the --json fields
+ * alone, applies the --jq, and writes each call down. What it does not know, it refuses.
+ */
 const GH = `#!/bin/sh
-echo "$1 $2" >> "$GH_CALLS"
-if [ "$1 $2" = "pr create" ]; then exit "$CREATE_ENDS"; fi
-while [ $# -gt 1 ]; do
-  if [ "$1" = --jq ]; then printf '%s' "$PRS" | jq -r "$2"; fi
-  shift
+refuse() { echo "gh stand-in: $*" >&2; exit 1; }
+command="$1 $2"
+shift 2
+base= head= state=open limit=30 json= jq=
+while [ $# -gt 0 ]; do
+  [ $# -ge 2 ] || refuse "$1 has no value"
+  case "$command $1" in
+    "pr list --head" | "pr create --head") head=$2 ;;
+    "pr list --state") state=$2 ;;
+    "pr list --limit") limit=$2 ;;
+    "pr list --json") json=$2 ;;
+    "pr list --jq") jq=$2 ;;
+    "pr create --base") base=$2 ;;
+    "pr create --title" | "pr create --body") ;;
+    *) refuse "$command $1" ;;
+  esac
+  shift 2
 done
+case "$command" in
+  "pr list")
+    echo "$command" >> "$GH_CALLS"
+    [ -n "$json" ] || refuse "no --json"
+    given=$(printf '%s' "$PRS" | jq --arg head "$head" --arg state "$state" --argjson limit "$limit" --arg json "$json" '
+      { open: ["OPEN"], closed: ["CLOSED", "MERGED"], merged: ["MERGED"], all: ["OPEN", "CLOSED", "MERGED"] }[$state] as $states
+      | if $states then . else error("unknown state " + $state) end
+      | map(select(($head == "" or .headRefName == $head) and (.state | IN($states[])))) | .[:$limit]
+      | map(. as $pull | reduce ($json / ",")[] as $field ({};
+          if $pull | has($field) then .[$field] = $pull[$field] else error("unknown field " + $field) end))
+    ') || exit 1
+    printf '%s' "$given" | jq -r "$jq" ;;
+  "pr create")
+    # The checkout is detached: gh finds no branch of its own to propose.
+    [ -n "$head" ] || refuse "no --head"
+    echo "$command $head into $base" >> "$GH_CALLS"
+    exit "$CREATE_ENDS" ;;
+  *) refuse "$command" ;;
+esac
 `;
 
 interface Pull {
   state: "OPEN" | "CLOSED" | "MERGED";
   isCrossRepository: boolean;
+  headRefName: string;
   headRefOid: string;
 }
 
 const pull = (state: Pull["state"], more: Partial<Pull> = {}): Pull => ({
   state,
   isCrossRepository: false,
+  headRefName: BRANCH,
   headRefOid: "",
   ...more,
 });
@@ -112,6 +148,7 @@ async function repository() {
     },
     head: () => shown(["rev-parse", BRANCH]),
     table: () => shown(["show", `${BRANCH}:${TABLE}`]),
+    message: () => shown(["log", "-1", "--format=%B", BRANCH]),
     file: (name: string) => shown(["show", `${BRANCH}:${name}`]),
     holds: (ancestor: string) => succeeds(["merge-base", "--is-ancestor", ancestor, BRANCH]),
     exists: () => succeeds(["rev-parse", "--verify", BRANCH]),
@@ -120,7 +157,7 @@ async function repository() {
 }
 
 type Repository = Awaited<ReturnType<typeof repository>>;
-const [LIST, CREATE] = ["pr list", "pr create"];
+const [LIST, CREATE] = ["pr list", `pr create ${BRANCH} into main`];
 const [FIRST, SECOND, THIRD] = ["first\n", "second\n", "third\n"];
 
 async function withRepository(use: (repo: Repository) => Promise<void>) {
@@ -151,11 +188,12 @@ test("a page equal to the table proposes nothing", () =>
     expect(await repo.exists()).toBe(false);
   }));
 
-test("a page that went back takes the proposal back, and opens none", () =>
+test("a page that went back takes the proposal back, says so, and opens none", () =>
   withRepository(async (repo) => {
     await repo.day({ page: SECOND });
     expect(await repo.day({ page: FIRST })).toEqual({ code: 0, gh: [] });
     expect(await repo.table()).toBe(FIRST.trim());
+    expect(await repo.message()).toStartWith("chore(prices): nothing left to propose");
   }));
 
 test("a base that moved is taken only when it changed the table, which the page then writes over", () =>
@@ -187,11 +225,15 @@ test("a pull request that could not be opened is asked again the next day", () =
     expect(await repo.day({ page: SECOND })).toEqual({ code: 0, gh: [LIST, CREATE] });
   }));
 
-test("a pull request of a fork, from a branch of the same name, does not silence ours", () =>
+test.each([
+  { whose: "a fork, from a branch of the same name", more: { isCrossRepository: true } },
+  { whose: "another branch", more: { headRefName: "theirs" } },
+])("a pull request of $whose does not silence ours", ({ more }) =>
   withRepository(async (repo) => {
-    const pulls = [pull("OPEN", { isCrossRepository: true })];
+    const pulls = [pull("OPEN", more)];
     expect(await repo.day({ page: SECOND, pulls })).toEqual({ code: 0, gh: [LIST, CREATE] });
-  }));
+  }),
+);
 
 test("a pull request closed without merging keeps what it held refused, and nothing else", () =>
   withRepository(async (repo) => {

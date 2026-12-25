@@ -57,7 +57,7 @@ of your settings it kept, `~/.local/bin/menisk` and `~/.menisk`.
 - [The docs on the site](https://maximecornaton.github.io/menisk/docs/): the two files below, as pages.
 - [docs/usage.md](docs/usage.md): a two-minute guide: install, everyday commands, your own rules, updating, limits, questions.
 - [docs/architecture.md](docs/architecture.md): how it is built and why.
-- [CLAUDE.md](CLAUDE.md): the rules for changing the code (`bun install`, then `bun run check`).
+- [CLAUDE.md](CLAUDE.md): the rules for changing the code (`bun install`, then `bun run check`, which needs `jq`).
 
 ## Contributing
 

@@ -29,6 +29,8 @@ The following table shows pricing for all Claude models:
 | Claude Haiku 5.5 (for prompts over 100,000 tokens) | $0.50 / MTok | $0.625 / MTok | $1 / MTok | $0.05 / MTok | $2.50 / MTok |
 | Claude Haiku 4.5 | $1 / MTok | $1.25 / MTok | $2 / MTok | $0.10 / MTok | $5 / MTok |
 
+## Feature-specific pricing
+
 ### Fast mode pricing
 
 [Fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode) provides up to 2.5x higher output tokens per second at premium pricing. The following prices apply across the full context window, including requests over 200k input tokens:

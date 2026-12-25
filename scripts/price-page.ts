@@ -18,6 +18,7 @@ const MODELS_COLUMNS = [
 const FAST_HEADING = "### Fast mode pricing";
 const FAST_COLUMNS = ["Model", "Input", "Output"];
 
+const HEADING_MARKS = /^#*/;
 const LINK = /\[([^\]]*)\]\([^)]*\)/g;
 const NAME = /^Claude ([A-Z][a-z]+) (\d+(?:\.\d+)?)(?: \((.+)\))?$/;
 /** What a name may say between brackets that changes nothing of its price. */
@@ -38,12 +39,16 @@ const cellsOf = (line: string) =>
     .slice(1, -1)
     .map((cell) => cell.trim());
 
-/** The rows of the first table under a heading, whose columns must be the ones expected, in their order. */
+/** How deep a heading is, none for a line that is no heading. */
+const levelOf = (line: string) => HEADING_MARKS.exec(line)?.[0].length ?? 0;
+
+/** The rows of the one table of a heading's section, whose columns must be the ones expected, in their order. */
 function tableUnder(lines: readonly string[], heading: string, columns: readonly string[]) {
   const at = lines.indexOf(heading);
   if (at < 0) refuse(`no "${heading}"`);
   const rest = lines.slice(at + 1);
-  const next = rest.findIndex((line) => line.startsWith("#"));
+  // The sub-headings are part of the section: a table under one of them is refused, not passed over.
+  const next = rest.findIndex((line) => levelOf(line) > 0 && levelOf(line) <= levelOf(heading));
   const section = next < 0 ? rest : rest.slice(0, next);
   const first = section.findIndex((line) => line.startsWith("|"));
   if (first < 0) refuse(`no table under "${heading}"`);

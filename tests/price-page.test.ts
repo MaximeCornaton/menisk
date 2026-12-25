@@ -118,7 +118,15 @@ describe("the pricing page", () => {
     ],
     [
       "a second table",
-      page("### Fast mode pricing", "| Model | Batch |\n| --- | --- |\n\n### Fast mode pricing"),
+      page("## Feature-specific", "| Model | Batch |\n| --- | --- |\n\n## Feature-specific"),
+      'more rows after the table under "## Model pricing"',
+    ],
+    [
+      "a table under a sub-heading",
+      page(
+        "## Feature-specific",
+        "### Batch\n\n| Model | Batch |\n| --- | --- |\n\n## Feature-specific",
+      ),
       'more rows after the table under "## Model pricing"',
     ],
     [
