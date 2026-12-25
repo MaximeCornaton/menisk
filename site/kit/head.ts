@@ -100,10 +100,6 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
   requireNames(site.theme);
   const paper = paperOf(site.theme, site.paper);
   const card = `${address}${image.file}`;
-  // A page reads the folder of the site from its own address: a folder that reads as a page or a language hides it.
-  const served = pages.read(new URL(address).pathname);
-  if (served.page !== pages.home || served.language)
-    throw new Error(`${address} is in a folder named as a page or a language of the site`);
 
   /**
    * The address of a page. A page with no language folder is the one a link without a language lands on, and it is the
@@ -117,6 +113,17 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
     pages.names.flatMap((kind) =>
       (["", ...pages.foldersFor(kind)] as const).map((language) => ({ kind, language })),
     );
+
+  // A page reads the folder of the site, itself and its language in its address: published at `address`, each must be
+  // read back as it was written, which a folder named as a page or a language, or no slash at the end, would prevent.
+  const root = new URL(address).pathname;
+  for (const { kind, language } of allPages()) {
+    const url = addressOfPage(kind, language);
+    const read = pages.read(new URL(url).pathname);
+    // A page of one language stands in no language folder, as its plain address does.
+    if (read.page !== kind || (read.language ?? "") !== language || read.root !== root)
+      throw new Error(`the site cannot be published at ${address}: ${url} does not read back`);
+  }
 
   /** The same page in its other languages, for a crawler: nothing to say of a page written in one. */
   function alternatesOf(kind: Kind): { hreflang: string; href: string }[] {

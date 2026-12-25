@@ -124,6 +124,23 @@ describe("the docs", () => {
     expect(rail.children[0]?.getAttribute("aria-current")).toBe("location");
   });
 
+  test("lead their brand to the home page of the language of their address", async () => {
+    page.document.body.dataset.page = "usage";
+    await open("docs.ts", "/menisk/fr/docs/");
+    expect(brand.getAttribute("href")).toBe("/menisk/fr/");
+  });
+
+  test("speak the language of the address a turn leads to", async () => {
+    page.document.body.dataset.page = "usage";
+    const docs = await open("docs.ts", "/menisk/docs/");
+    // The address has taken a language that was not drawn yet: the link and the page it opens agree.
+    page.address = new URL("/menisk/fr/docs/", page.address).href;
+    const link = new FakeElement("a");
+    link.dataset.doc = "architecture";
+    tell(docs, "click", clickOn(link));
+    expect([pushed, spoken()]).toEqual([["/menisk/fr/docs/architecture/"], "fr"]);
+  });
+
   test("turn the way the reader goes, and follow the language of the address", async () => {
     page.document.body.dataset.page = "usage";
     const docs = await open("docs.ts", "/menisk/docs/");

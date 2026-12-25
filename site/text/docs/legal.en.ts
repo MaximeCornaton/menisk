@@ -1,3 +1,5 @@
+import { FONT_LICENCES } from "../../kit/fonts.ts";
+import { SITE } from "../../repository.ts";
 import type { Doc } from "./types.ts";
 
 export const legal: Doc = {
@@ -27,7 +29,7 @@ export const legal: Doc = {
             },
             {
               term: "Licence",
-              text: "The code is under the [Apache License 2.0](https://github.com/MaximeCornaton/menisk/blob/main/LICENSE). The licence covers the code, not the name or the logo. The fonts of the site keep their own licence, the SIL Open Font License.",
+              text: `The code is under the [Apache License 2.0](https://github.com/MaximeCornaton/menisk/blob/main/LICENSE). The licence covers the code, not the name or the logo. The fonts of the site, Gabarito and Nunito, keep their own licence, the SIL Open Font License: [that of Gabarito](${SITE}${FONT_LICENCES.Gabarito}) and [that of Nunito](${SITE}${FONT_LICENCES.Nunito}).`,
             },
             {
               term: "No warranty",
@@ -72,7 +74,7 @@ export const legal: Doc = {
             },
           ],
         },
-        { kind: "text", text: "Last updated on 18 December 2026." },
+        { kind: "text", text: "Last updated on 25 December 2026." },
       ],
     },
   ],

@@ -194,12 +194,20 @@ a.guide::after {
   margin-left: var(--space-1);
   transition: translate var(--quick);
 }
-a.guide:hover,
+@media (hover: hover) {
+  a.guide:hover {
+    border-color: var(--brand);
+  }
+}
 a.guide:focus-visible {
   border-color: var(--brand);
 }
 @media (prefers-reduced-motion: no-preference) {
-  a.guide:hover::after,
+  @media (hover: hover) {
+    a.guide:hover::after {
+      translate: 4px 0;
+    }
+  }
   a.guide:focus-visible::after {
     translate: 4px 0;
   }

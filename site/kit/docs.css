@@ -6,9 +6,10 @@
 /* The rail and the text start on the same line, right under the band */
 #docs-body {
   display: grid;
-  grid-template-columns: var(--rail-width) minmax(0, var(--doc-column));
-  justify-content: center;
-  gap: var(--space-5);
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  max-width: var(--reading-width);
+  margin-inline: auto;
+  gap: var(--rail-gap);
   align-items: start;
   padding-top: var(--space-4);
 }
@@ -30,11 +31,13 @@
     color var(--quick),
     border-color var(--quick);
 }
-#docs-rail a:hover,
+@media (hover: hover) {
+  #docs-rail a:hover {
+    border-left-color: var(--soft);
+  }
+}
 #docs-rail a:focus-visible {
-  background-size: 2px calc(var(--read) * 100%);
   border-left-color: var(--soft);
-  color: var(--ink);
 }
 #docs-rail a[aria-current] {
   color: var(--ink);
@@ -42,12 +45,13 @@
 #docs-text {
   min-width: 0;
 }
+/* A part a link leads to stands a little under the header: the space above it, which the link takes off, is named once */
 #docs-text .part {
-  padding-top: var(--space-6);
-  scroll-margin-top: calc(var(--space-4) - var(--space-6));
+  padding-top: var(--part-space);
+  scroll-margin-top: calc(var(--space-4) - var(--part-space));
 }
 #docs-text .part:first-child {
-  padding-top: 0;
+  --part-space: 0px;
 }
 #docs-text .heading {
   max-width: none;
@@ -68,8 +72,10 @@
   font: var(--text-code);
   font-variant-ligatures: none;
 }
-/* A long name in a sentence breaks; a line of code in a block is not cut, the block scrolls */
-#docs-text :not(pre) > code {
+/* A long name in a sentence breaks. In a line of code of a block and in a cell of a table it keeps whole: a break there
+   would count in the narrowest the cell can be, and the block and the table scroll */
+#docs-text code:not(pre *, .prose table *),
+.prose a:not(table *) {
   overflow-wrap: anywhere;
 }
 
@@ -140,13 +146,17 @@
   color: var(--soft);
 }
 /* A link in a text says it is one, which base.css leaves to each place: the line under it, thicker when it is aimed
-   at. Its words never push the column wider */
+   at */
 .prose a {
   text-decoration: underline var(--accent);
   text-underline-offset: 3px;
-  overflow-wrap: anywhere;
 }
-.prose a:is(:hover, :focus-visible) {
+@media (hover: hover) {
+  .prose a:hover {
+    text-decoration-thickness: 3px;
+  }
+}
+.prose a:focus-visible {
   text-decoration-thickness: 3px;
 }
 
@@ -158,6 +168,7 @@
 @media (max-width: 880px) {
   #docs-body {
     grid-template-columns: minmax(0, var(--doc-column));
+    justify-content: center;
     gap: var(--space-4);
   }
   /* The rail becomes a row of pills above the text */

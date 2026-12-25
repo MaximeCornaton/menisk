@@ -150,10 +150,15 @@ export function fakeBrowser() {
   };
   const page = {
     address: HOME,
+    /** What `<base href>` of the page says; empty on a page that says none. */
+    base: "",
     stored: new Map<string, string>(),
     document: {
       title: "",
       referrer: "",
+      get baseURI() {
+        return new URL(page.base, page.address).href;
+      },
       get activeElement() {
         return focused;
       },
@@ -241,6 +246,7 @@ export function fakeBrowser() {
   });
   beforeEach(() => {
     page.address = HOME;
+    page.base = "";
     page.stored.clear();
     page.document.title = "";
     page.document.documentElement.lang = "";

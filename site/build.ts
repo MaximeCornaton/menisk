@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { version } from "../package.json";
 import frame from "./build/frame.ts";
 import { allPages, IMAGE, pageIn, sitemap } from "./build/head.ts";
+import { licenceFiles } from "./kit/fonts.ts";
 
 const OUT = join(import.meta.dir, "dist");
 rmSync(OUT, { recursive: true, force: true });
@@ -32,5 +33,6 @@ for (const { kind, language } of allPages()) {
   await Bun.write(join(OUT, file), html);
 }
 await Bun.write(join(OUT, IMAGE.file), Bun.file(join(import.meta.dir, IMAGE.file)));
+for (const { name, from } of licenceFiles()) await Bun.write(join(OUT, name), Bun.file(from));
 await Bun.write(join(OUT, "sitemap.xml"), sitemap());
 console.log(built.outputs.map(({ path }) => path.slice(OUT.length + 1)).join("\n"));

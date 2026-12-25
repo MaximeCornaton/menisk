@@ -442,18 +442,20 @@ figcaption b {
     color var(--quick);
 }
 /* A segment never draws the line of the links of the menu: the pointer tints it */
-#docs-switch a,
-#docs-switch a:hover,
-#docs-switch a:focus-visible {
+#docs-switch a {
   background-image: none;
 }
-#docs-switch a:hover,
+@media (hover: hover) {
+  #docs-switch a:hover {
+    background-color: color-mix(in srgb, var(--ink) var(--hover-tint), transparent);
+    color: var(--ink);
+  }
+}
 #docs-switch a:focus-visible {
   background-color: color-mix(in srgb, var(--ink) var(--hover-tint), transparent);
   color: var(--ink);
 }
-#docs-switch a[aria-current],
-#docs-switch a[aria-current]:hover {
+#docs-switch a[aria-current] {
   background: var(--ink);
   color: var(--paper);
 }
@@ -741,8 +743,10 @@ figcaption b {
   border: 1px solid var(--line);
   border-radius: var(--round-2);
 }
-.more summary:hover {
-  background: color-mix(in srgb, var(--ink) var(--hover-tint), transparent);
+@media (hover: hover) {
+  .more summary:hover {
+    background: color-mix(in srgb, var(--ink) var(--hover-tint), transparent);
+  }
 }
 .more summary {
   transition: background-color var(--quick);
@@ -810,8 +814,10 @@ figcaption b {
   color: var(--soft);
   transition: color var(--quick);
 }
-#docs-edit:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  #docs-edit:hover {
+    color: var(--ink);
+  }
 }
 @media (max-width: 880px) {
   .steps,
