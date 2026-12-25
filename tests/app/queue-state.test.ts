@@ -128,3 +128,22 @@ test("a head has been refused for the time the machine was awake, not for what t
   expect(waitingOf(store).refusedFor).toBe(60_000);
   store.close();
 });
+
+test("each job has the date of its session in its lane, and those not written yet are carried beside", () => {
+  const store = new QueueStore(":memory:", simulatedProcess());
+  inAct(store, () => {
+    store.add(jobOf({ session: 1, queuedAt: 10 }));
+    store.add(jobOf({ session: 2, queuedAt: 20 }));
+    store.add(jobOf({ session: 2, queuedAt: 30, weight: LIGHT }));
+    // The one of the small lane was written before the clock was set back.
+    store.serve("large", 2, 5);
+    store.serve("small", 2, NOW.wall + HOUR);
+  });
+  const { waiting, due } = inAct(store, () => queueState(store, CAPACITY, NOW));
+  expect(waiting.map(({ servedAt }) => servedAt)).toEqual([10, 5, NOW.wall - 1]);
+  expect(due).toEqual([
+    { lane: "large", session: 1, at: 10 },
+    { lane: "small", session: 2, at: NOW.wall - 1 },
+  ]);
+  store.close();
+});

@@ -7,6 +7,7 @@ import { indexTranscripts } from "../app/index-transcripts.ts";
 import { SPLITS, type Split, type TokenReport, tokenReport } from "../app/token-report.ts";
 import { totalCost } from "../domain/prices.ts";
 import { DAY } from "../domain/units.ts";
+import type { Usage } from "../domain/usage.ts";
 import { positive } from "./arguments.ts";
 import type { HelpEntry } from "./help-entry.ts";
 import { meniskFile } from "./menisk-file.ts";
@@ -57,6 +58,32 @@ export async function tokens(args: string[]): Promise<Report> {
 
 const isSplit = (value: string): value is Split => Object.hasOwn(SPLITS, value);
 
+/** How many models without a price are named: the line stays one to read. */
+const UNPRICED_NAMED = 3;
+
+/** An amount of some calls. When none of them has a price there is none to show: never $0.00, as if free. */
+const amount = ({ calls, unpriced }: Usage, usd: number, estimated: boolean) =>
+  calls === unpriced ? v.none() : v.money(usd, estimated);
+
+const costValue = (usage: Usage) =>
+  amount(usage, totalCost(usage.cost), Object.keys(usage.pricedAs).length > 0);
+
+const againValue = (usage: Usage) => {
+  const { rebuilt, rebuiltEstimated } = usage;
+  return amount(
+    usage,
+    rebuilt.expired + rebuilt.changed,
+    rebuiltEstimated.expired || rebuiltEstimated.changed,
+  );
+};
+
+function unpricedNames(models: readonly string[]): string {
+  const sorted = [...models].sort((a, z) => a.localeCompare(z));
+  const more = sorted.length - UNPRICED_NAMED;
+  const named = sorted.slice(0, UNPRICED_NAMED).join(", ");
+  return more > 0 ? `${named} and ${more} more` : named;
+}
+
 export function tokensDoc(
   { total, groups }: TokenReport,
   { days, split, top }: { days: number; split: Split; top: number },
@@ -65,11 +92,11 @@ export function tokensDoc(
   const cost = totalCost(total.cost);
   const share = (part: number) => v.percent(part, cost);
   const { cacheRead, cacheWrite, output, input } = total.cost;
-  const again = (usage: { rebuilt: { expired: number; changed: number } }) =>
-    usage.rebuilt.expired + usage.rebuilt.changed;
+  const { expired, changed } = total.rebuiltEstimated;
+  const standIns = Object.entries(total.pricedAs).sort(([a], [z]) => a.localeCompare(z));
   const column = split.toUpperCase();
   return [
-    b.summary([v.money(cost), ` at API prices in the last ${days} days.`]),
+    b.summary([costValue(total), ` at API prices in the last ${days} days.`]),
     b.facts([
       {
         label: "Calls",
@@ -91,20 +118,29 @@ export function tokensDoc(
       {
         label: "Paid again",
         text: [
-          v.money(again(total)),
+          againValue(total),
           ": ",
-          v.money(total.rebuilt.expired),
+          amount(total, total.rebuilt.expired, expired),
           " after an expired cache, ",
-          v.money(total.rebuilt.changed),
+          amount(total, total.rebuilt.changed, changed),
           " after a changed context",
         ],
       },
     ]),
+    ...(standIns.length > 0
+      ? [
+          b.warning([
+            `No price of its own, so the newest of its family: ${standIns
+              .map(([model, as]) => `${model} at the price of ${as}`)
+              .join(", ")}.`,
+          ]),
+        ]
+      : []),
     ...(total.unpriced > 0
       ? [
           b.warning([
             v.count(total.unpriced),
-            " calls have no known price and are not in these amounts.",
+            ` calls have no known price and are not in these amounts: ${unpricedNames(total.unpricedModels)}.`,
           ]),
         ]
       : []),
@@ -120,10 +156,10 @@ export function tokensDoc(
       groups
         .slice(0, top)
         .map(({ key, label, usage }) => [
-          v.money(totalCost(usage.cost)),
+          costValue(usage),
           v.count(usage.calls),
           v.tokens(usage.context),
-          v.money(again(usage)),
+          againValue(usage),
           label === key ? v.id(label) : v.text(label),
         ]),
     ),
@@ -135,5 +171,6 @@ export function tokensDoc(
           ]),
         ]
       : []),
+    b.signs(),
   ];
 }
