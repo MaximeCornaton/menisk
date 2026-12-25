@@ -11,7 +11,7 @@ import { factsLines } from "./facts.ts";
 import { GAP, GAP_TEXT, type Pen, penOf, shownCells } from "./pen.ts";
 import { tableLines } from "./table.ts";
 import { threadDrawer } from "./thread.ts";
-import type { Context } from "./values.ts";
+import { type Context, signsMeant } from "./values.ts";
 import { WORD_MIN, wrap } from "./wrap.ts";
 
 /** A title and its aside, which hangs under it. */
@@ -47,17 +47,23 @@ export function renderPerson(doc: Doc, context: Context): string {
       case "note":
       case "legend":
         return wrap(block.text, 0, 0, pen, pen.dim);
+      case "signs": {
+        const meant = signsMeant(doc);
+        return meant.length === 0 ? [] : wrap([meant.join(" ")], 0, 0, pen, pen.dim);
+      }
       case "warning":
         return wrap(block.text, 0, 0, pen, pen.warn);
     }
   };
   return doc
     .flatMap((block, at) => {
+      const lines = linesOf(block);
+      if (lines.length === 0) return [];
       const before = doc[at - 1];
       const sticks = block.kind === "warning" && before?.kind === "summary";
       const under =
         before?.kind === "section" && (block.kind === "table" || block.kind === "facts");
-      return before && !sticks && !under ? ["", ...linesOf(block)] : linesOf(block);
+      return before && !sticks && !under ? ["", ...lines] : lines;
     })
     .join("\n");
 }

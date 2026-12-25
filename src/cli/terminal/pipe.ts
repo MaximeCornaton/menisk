@@ -60,6 +60,7 @@ export function renderPipe(doc: Doc, context: Context): string {
         break;
       }
       case "legend":
+      case "signs":
         break;
       case "section":
         lines.push(block.aside.length ? `${block.title}: ${write(block.aside)}` : block.title);

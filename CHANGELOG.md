@@ -5,6 +5,7 @@ Each version has its section; the release of a tag takes its notes from here.
 ## Unreleased
 
 - Runs that show nothing (failed, or not told in full) no longer push out the 3 passes that let a command be priced by what it was seen to need: ten of them in a row used to bring it back to its rule, or to the default.
+- At a terminal, `menisk status` says what `+` and `?` mean when they are on the screen, as it did for `~`.
 
 ## v0.11.0
 

@@ -204,6 +204,31 @@ describe("a job whose memory is not known", () => {
   });
 });
 
+const WAITS = "~ is the memory a waiting job is expected to need.";
+const LEAST = "+ is at least that much: the system does not tell of all of it.";
+const UNTOLD = "? is what the system does not tell.";
+
+test.each<[string, number | null, boolean, boolean, string[]]>([
+  ["a job measured in full", 3.7, true, false, []],
+  ["a waiting job", 3.7, true, true, [WAITS]],
+  ["a minimum", 3.7, false, false, [LEAST]],
+  ["a memory not told", null, false, false, [UNTOLD]],
+])(
+  "a person is told what the signs on the screen mean, of %s",
+  (_, used, complete, waits, told) => {
+    const status = {
+      ...busy,
+      lanes: busy.lanes.map((lane) => ({
+        ...lane,
+        running: lane.running.map((one) => ({ ...one, used, usedComplete: complete })),
+        waiting: waits ? lane.waiting : [],
+      })),
+    };
+    const shown = atTerminal(statusDoc(status, names), { columns: 200, plain: true });
+    expect([WAITS, LEAST, UNTOLD].filter((sign) => shown.includes(sign))).toEqual(told);
+  },
+);
+
 test("a lane says what is reserved beside what is used, so that a job can lack memory none uses yet", () => {
   const starting = {
     ...busy,

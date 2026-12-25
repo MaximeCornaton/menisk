@@ -180,6 +180,8 @@ function valuesOf(block: Block): Value[] {
       return only(block.text);
     case "section":
       return only(block.aside);
+    case "signs":
+      return [];
     case "bar":
       return block.parts.flatMap(({ key }) =>
         key ? [key.reserved, ...(key.used ? [key.used] : []), ...(key.of ? [key.of] : [])] : [],
@@ -198,6 +200,25 @@ function valuesOf(block: Block): Value[] {
         ...(fact.detail?.flatMap(only) ?? []),
       ]);
   }
+}
+
+/** What each sign of memory means, and the values that are written with it. */
+const SIGNS: readonly { means: string; shownBy: (value: Value) => boolean }[] = [
+  {
+    means: "~ is the memory a waiting job is expected to need.",
+    shownBy: (value) => value.t === "size" && value.mark === "expected",
+  },
+  {
+    means: "+ is at least that much: the system does not tell of all of it.",
+    shownBy: (value) => value.t === "size" && value.mark === "minimum",
+  },
+  { means: "? is what the system does not tell.", shownBy: (value) => value.t === "unknown" },
+];
+
+/** What the signs that a document holds mean, none that it does not hold. */
+export function signsMeant(doc: Doc): string[] {
+  const values = doc.flatMap(valuesOf);
+  return SIGNS.filter(({ shownBy }) => values.some(shownBy)).map(({ means }) => means);
 }
 
 /** The name of a folder is its last part, and its parent is added only where two folders share a name. */
@@ -254,6 +275,8 @@ function cleanBlock(block: Block): Block {
     case "warning":
     case "legend":
       return { ...block, text: cleanInline(block.text) };
+    case "signs":
+      return block;
     case "bar":
       return {
         ...block,

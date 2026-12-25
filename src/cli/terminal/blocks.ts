@@ -124,7 +124,9 @@ export type Block =
   /** Needs attention; it sticks to the summary above it. */
   | { kind: "warning"; text: Inline }
   /** Explains the look only (a sign, a column) and never carries a fact: a pipe leaves it out. */
-  | { kind: "legend"; text: Inline };
+  | { kind: "legend"; text: Inline }
+  /** A legend of the signs the values of the page are written with (`~`, `+`, `?`), those it holds. */
+  | { kind: "signs" };
 
 export type Doc = readonly Block[];
 
@@ -189,4 +191,5 @@ export const b = {
   note: (text: Inline): Block => ({ kind: "note", text }),
   warning: (text: Inline): Block => ({ kind: "warning", text }),
   legend: (text: Inline): Block => ({ kind: "legend", text }),
+  signs: (): Block => ({ kind: "signs" }),
 };
