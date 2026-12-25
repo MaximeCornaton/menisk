@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { lineOf } from "../../src/app/line-of.ts";
 import { hideLine } from "../../src/domain/redaction.ts";
+import { ADDRESS, USER_PART } from "../../src/domain/secret-reader.ts";
 import { CLEAR_FORMS, HIDDEN_FORMS, MARKER } from "../secret-forms.ts";
 import { FAKE_DIGEST, NOWHERE, taskFor } from "../support.ts";
 
@@ -293,7 +294,6 @@ describe("the cost of reading a line", () => {
     "values in the next argument": (length) => words("--token x ", length),
     "variables, an argument each": (length) => words("T=x ", length),
     backslashes: (length) => ["tool", `token${"\\".repeat(length)}`],
-    "addresses with no user": (length) => ["tool", filled("://", length)],
     "one address": (length) => ["tool", `://${filled("a@", length)}`],
     "nested env": (length) => [...words("env ", length), "tsc"],
     "nested nice": (length) => [...words("nice ", length), "tsc"],
@@ -313,5 +313,31 @@ describe("the cost of reading a line", () => {
       ...Array.from({ length: count }, (_, at) => `w${at}`),
     ];
     expect(costRatio(line(VARIABLES / FEWER), line(VARIABLES))).toBeLessThan(AT_MOST);
+  });
+});
+
+/** A pattern with each escape and each class reduced to one plain character: what is left is how it is built. */
+const builtAs = ({ source }: RegExp) =>
+  source.replaceAll(/\\./g, "c").replaceAll(/\[[^\]]*\]/g, "c");
+const repetitions = (pattern: RegExp) => builtAs(pattern).match(/[*+]|\{\d+,\}/g)?.length ?? 0;
+const repeatsAGroup = (pattern: RegExp) => /\)[*+{]/.test(builtAs(pattern));
+
+// A line of addresses with no user is read in a few milliseconds, which one pause of the machine multiplies: its cost
+// is held by how the two patterns of an address are built, where no time enters.
+describe("the cost of reading a line of addresses grows with its length", () => {
+  test("an address is found as it is written, with nothing repeated", () => {
+    expect(repetitions(ADDRESS)).toBe(0);
+  });
+
+  test("the user part is tried at one place, with one run of one class and no repeated group", () => {
+    expect(USER_PART.sticky).toBe(true);
+    expect(repetitions(USER_PART)).toBe(1);
+    expect(repeatsAGroup(USER_PART)).toBe(false);
+  });
+
+  test("a user part stops at a /, which every address holds, so no two tries read the same", () => {
+    expect("://".match(ADDRESS)?.join("")).toContain("/");
+    USER_PART.lastIndex = 0;
+    expect(USER_PART.test("a/b@")).toBe(false);
   });
 });

@@ -138,7 +138,9 @@ A command goes through six steps. The rest of this section is the detail of each
   `tests/domain/redaction-property.test.ts` draws lines, seeded, and searches what they leave.
 - The reader reads forward, so a line costs its length, and `tests/domain/redaction.test.ts` bounds the processor time
   from the words to the hidden line: a line four times as long, nested wrappers among them, may not take sixteen times
-  as long. What replaces a value is a `Digest` (a port in `src/domain/digest.ts`): 12 hex digits of an HMAC-SHA-256
+  as long. A line of addresses with no user is read too fast for its time to say anything, so the same file holds it by
+  how the two patterns of an address are built: the user part is tried once after each address, with one run of one
+  class that stops at a `/`. What replaces a value is a `Digest` (a port in `src/domain/digest.ts`): 12 hex digits of an HMAC-SHA-256
   keyed by `~/.menisk/digest.key`, asked for only when there is a value to hide and once for each value, so a line with
   nothing to hide reads no key. `app/` and `domain/` never import the adapter: `src/cli/machine-digest.ts` builds the two
   factories of `src/adapters/hash.ts`. `digestAt`, for `run`, makes the key when there is none (32 bytes, mode 0600 in a

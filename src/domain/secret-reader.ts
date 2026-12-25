@@ -21,9 +21,12 @@ const MARK_RUN = /[=:+>!?|]*/y;
 const VARIABLE_GIVES = new RegExp(GIVES, "y");
 /** What a variable is given when nothing but its argument ends it: up to a blank. */
 const UP_TO_A_BLANK = /\S*/y;
-const ADDRESS = /:\/\//g;
-/** The user and password of an address: up to the last `@` before its host ends. */
-const USER_PART = /[^/?#\s"']*@/y;
+export const ADDRESS = /:\/\//g;
+/**
+ * The user and password of an address: up to the last `@` before its host ends. It is tried once after each address
+ * and stops at a `/`, which every address holds: no two tries read the same character.
+ */
+export const USER_PART = /[^/?#\s"']*@/y;
 /** An option of its own, never taken for the value of the one before. */
 const LONG_OPTION = /^--[A-Za-z]/;
 
