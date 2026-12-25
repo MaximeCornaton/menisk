@@ -5,11 +5,11 @@ import { PassedThrough } from "../../src/domain/exits.ts";
 import {
   countsSleep,
   type Finished,
+  medianOf,
   outcomeOf,
   percentile,
   summarize,
   teaches,
-  usual,
 } from "../../src/domain/history.ts";
 
 /** A span measured on the awake clock: its calendar time is far above, as a sleeping machine's is. */
@@ -60,8 +60,8 @@ test("a percentile is a value that was seen, and 0 when nothing was", () => {
   const values = [10, 1, 2, 3, 4, 5, 6, 7, 8, 9];
   expect([50, 90, 100].map((share) => percentile(values, share))).toEqual([5, 9, 10]);
   expect(percentile([], 90)).toBe(0);
-  expect(usual([])).toBeNull();
-  expect(usual([3, 1, 2])).toBe(2);
+  expect(medianOf([])).toBeNull();
+  expect(medianOf([3, 1, 2])).toBe(2);
 });
 
 describe("a day", () => {
@@ -118,7 +118,13 @@ describe("a day", () => {
   });
 
   test("an empty day is empty, not wrong", () => {
-    expect(summarize([]).total).toMatchObject({ runs: 0, kept: 0, peak: { largest: 0 } });
+    expect(summarize([]).total).toMatchObject({ runs: 0, kept: 0, peak: { largest: null } });
+  });
+
+  test("runs with no measure have no memory figure, never 0", () => {
+    const { total } = summarize([job({ peak: null })]);
+    expect(total.peak).toEqual({ median: null, largest: null });
+    expect(total.estimate).toEqual({ median: null });
   });
 });
 

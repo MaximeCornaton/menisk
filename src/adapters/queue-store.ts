@@ -8,7 +8,13 @@ import {
   REMEMBERED_RUNS,
   type Run,
 } from "../domain/estimate.ts";
-import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
+import {
+  type Finished,
+  HISTORY_LIFE,
+  medianOf,
+  type Outcome,
+  USUAL_RUNS,
+} from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
 import { identityIn, type ProcessIdentity, rowOf, textOf } from "../domain/processes.ts";
@@ -697,8 +703,8 @@ export class QueueStore extends QueueReader {
          order by id desc limit ?`,
       )
       .all(task, USUAL_RUNS);
-    const wall = usual(times.map(({ ran }) => ran));
-    const awake = usual(times.flatMap(({ ranAwake }) => (ranAwake === null ? [] : [ranAwake])));
+    const wall = medianOf(times.map(({ ran }) => ran));
+    const awake = medianOf(times.flatMap(({ ranAwake }) => (ranAwake === null ? [] : [ranAwake])));
     return wall === null ? null : { wall, awake };
   }
 

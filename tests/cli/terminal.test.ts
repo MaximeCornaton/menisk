@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { historyDoc } from "../../src/cli/history.ts";
 import { statusDoc } from "../../src/cli/status.ts";
 import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
 import { COMMAND_MAX } from "../../src/cli/terminal/pipe.ts";
@@ -6,6 +7,7 @@ import { forAgent } from "../../src/cli/terminal/terminal.ts";
 import { duration, money, size } from "../../src/cli/terminal/values.ts";
 import { cells, head, tail } from "../../src/cli/terminal/width.ts";
 import { CLUSTER_MAX } from "../../src/cli/terminal/wrap.ts";
+import { summarize } from "../../src/domain/history.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
@@ -228,6 +230,23 @@ test.each<[string, number | null, boolean, boolean, string[]]>([
     expect([WAITS, LEAST, UNTOLD].filter((sign) => shown.includes(sign))).toEqual(told);
   },
 );
+
+test("a run that had no measure reads no memory in the history, never 0", () => {
+  const unmeasured = summarize([
+    {
+      class: "tests",
+      lane: "large",
+      outcome: "stopped",
+      waited: { wall: 10, awake: 10 },
+      ran: { wall: 100, awake: 100 },
+      peak: null,
+      estimate: 4,
+    },
+  ]);
+  const shown = piped(historyDoc(unmeasured, 1));
+  expect(shown).toContain("tests\t1\t-\t0s\t0s\t0s\t-\t-\t-\t-");
+  expect(shown).not.toContain("GB");
+});
 
 test("a lane says what is reserved beside what is used, so that a job can lack memory none uses yet", () => {
   const starting = {
