@@ -700,7 +700,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "It runs the rules it shows",
-              text: "The agents of “How it works” and the machine of “Your memory” go through the program’s own `serve` and `capacityOf`: the site imports `src/domain` and nothing else of the program.",
+              text: "The agents of “How it works” and the machine of “Your memory” go through the program’s own `serve` and `capacityOf`: the code of a page imports `src/domain` and nothing else of the program.",
             },
             {
               hue: "orange",

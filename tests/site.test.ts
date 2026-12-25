@@ -108,6 +108,8 @@ const LITERAL_TIME = /(?<![\w-])\d*\.?\d+m?s\b/;
 /** The changes of page have their one rule of calm (base.css); every other motion of CSS is a transition of the
     interface, on a token that calm zeroes. */
 const OF_A_CHANGE_OF_PAGE = "::view-transition-";
+/** The module build/shown.ts makes. */
+const MADE_OF_THE_PROGRAM = "program:shown";
 
 describe("site", () => {
   test.each(files.filter(({ name }) => !VALUES.includes(name)))(
@@ -117,12 +119,14 @@ describe("site", () => {
     },
   );
 
-  // The page shows what the program does because it runs its rules; it depends on nothing else.
+  // The page shows what the program does because it runs its rules, and what it prints through the one module the
+  // build makes of it (build/shown.ts); it depends on nothing else.
   // The build runs on Bun beside the page, it is not part of it.
   test.each(files.filter(({ name }) => name !== "build.ts" && !name.startsWith("build/")))(
     "$name imports only the site and the domain",
     ({ name, source }) => {
       for (const [, target = ""] of source.matchAll(/\bfrom "([^"]+)"/g)) {
+        if (target === MADE_OF_THE_PROGRAM) continue;
         const path = normalize(join("site", dirname(name), target));
         // The manifest of the program: its version is the one the site shows (repository.ts).
         const owned = /^(site|src\/domain)\//.test(path) || path === "package.json";
@@ -397,6 +401,29 @@ describe("site", () => {
         expect([name, named]).toEqual([name, expect.arrayContaining([width])]);
       }
     }
+  });
+
+  // Which columns a narrow window does without is the program's to say: each of its cells is marked `.spare`. A rule
+  // that counts cells would be a second list of them.
+  test("no stylesheet hides a column of a table of rows by its position", () => {
+    const hidden = (css: string) =>
+      rulesOf(css)
+        .filter(({ declarations }) =>
+          declarations.some((one) =>
+            /^(?:display: ?none|visibility: ?(?:hidden|collapse))/.test(one),
+          ),
+        )
+        .flatMap(({ within, selector }) =>
+          selector.split(",").map((part) => [...within, part.trim()].join(" ")),
+        )
+        .filter(
+          (one) => /\.(?:over|rows)\b/.test(one) && /:(?:nth|first|last|only)-|[+~]/.test(one),
+        );
+    for (const { name, source } of sheets) expect([name, hidden(source)]).toEqual([name, []]);
+    expect(
+      hidden("@media (max-width: 700px) { .over th:nth-child(3), .over b { display: none; } }"),
+    ).toEqual(["@media (max-width: 700px) .over th:nth-child(3)"]);
+    expect(hidden(".rows { td + td { visibility: collapse; } }")).toEqual([".rows td + td"]);
   });
 
   // One stylesheet serves the home and the docs, and a docs section may share the id of a home section

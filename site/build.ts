@@ -6,6 +6,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import frame from "./build/frame.ts";
 import { allPages, IMAGE, pageIn, sitemap } from "./build/head.ts";
+import shown from "./build/shown.ts";
 import { written } from "./build/written.ts";
 import { licenceFiles } from "./kit/fonts.ts";
 
@@ -15,7 +16,7 @@ const built = await Bun.build({
   entrypoints: ["index.html", "404.html", "docs.html"].map((name) => join(import.meta.dir, name)),
   outdir: OUT,
   minify: true,
-  plugins: [frame],
+  plugins: [frame, shown],
 });
 if (!built.success) {
   for (const log of built.logs) console.error(log);

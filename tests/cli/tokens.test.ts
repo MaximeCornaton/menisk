@@ -2,12 +2,12 @@ import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { holdLock } from "../adapters/holder.ts";
 import { jsonAt } from "../support.ts";
 import { MAIN } from "./machine.ts";
-import { SYSTEM_PATH } from "./stranger.ts";
 
 /**
  * `menisk tokens` in a home of its own under `root`, which also holds the transcripts it reads (`elsewhere`): none of

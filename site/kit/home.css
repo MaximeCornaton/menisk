@@ -97,7 +97,7 @@
   padding-block: 3px;
 }
 .rows td:first-child {
-  width: 9ch;
+  width: 11ch;
   color: var(--runs);
 }
 .rows .waiting td:first-child {
@@ -107,9 +107,6 @@
   display: inline-block;
   margin-right: 1ch;
   vertical-align: -4px;
-}
-.over span {
-  color: var(--soft);
 }
 
 /* The steps of a way, one column each side by side, each with its picture, its name and its text */
@@ -282,8 +279,9 @@ a.guide::after {
   .over .lines {
     padding-inline: var(--space-2);
   }
-  .rows td:first-child {
-    width: 6ch;
+  /* What a row can be read without */
+  .rows .spare {
+    display: none;
   }
   ul.counted {
     grid-template-columns: minmax(0, 1fr);

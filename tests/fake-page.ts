@@ -88,7 +88,7 @@ export function fakeBrowser() {
     replaceChildren(...nodes: FakeElement[]): void {
       this.children.splice(0, this.children.length, ...nodes);
     }
-    querySelector(): FakeElement | null {
+    querySelector(_selector: string): FakeElement | null {
       return null;
     }
     querySelectorAll(): FakeElement[] {

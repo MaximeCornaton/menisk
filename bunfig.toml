@@ -2,6 +2,6 @@
 [test]
 preload = ["./scripts/test-guard.ts"]
 
-# `bun run site` serves the pages with the frame the build writes into them.
+# `bun run site` serves the pages with what the build writes into them: the frame, and what the program shows.
 [serve.static]
-plugins = ["./site/build/frame.ts"]
+plugins = ["./site/build/frame.ts", "./site/build/shown.ts"]

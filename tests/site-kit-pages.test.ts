@@ -286,6 +286,8 @@ describe("the parts of a page", () => {
     [".prose img", "max-width: 100%"],
     // The names of the facts of a list share one column, as wide as the longest of them.
     [".facts", "grid-template-columns: minmax(0, max-content) minmax(0, 1fr)"],
+    [".facts", "font: var(--text-note)"],
+    [".facts dt", "font-weight: 700"],
     [".facts > div", "grid-template-columns: subgrid"],
     [
       "#docs-text code:not(pre *, .prose table *),\n.prose a:not(table *)",
