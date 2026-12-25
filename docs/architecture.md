@@ -824,9 +824,10 @@ The sessions are named, and their state told, by the agent when it can say. For 
     bun run build --outfile menisk   # the compiled program, the same build as a release
     bun run site     # the page that presents Menisk, live on this machine
 
-`bun test` alone keeps its own limit of 5 s, and ends the tests that start programs: go through `scripts/test.ts`.
-Run from the root of the repository it is refused (`bunfig.toml` loads `scripts/test-guard.ts`); from a subfolder it is
-not, since Bun reads the `bunfig.toml` of the current folder only.
+`scripts/test.ts` runs the tests in four processes, each file in a fresh global object, with the one limit of time that
+`scripts/test-preload.ts` gives every test. `bun test` alone, from the root of the repository, is refused (`bunfig.toml`
+loads that file); from a subfolder it is not, since Bun reads the `bunfig.toml` of the current folder only, and it keeps
+its own limit of 5 s, which ends the tests that start programs.
 
 The program is TypeScript on Bun, compiled to one file. A
 release is a tag `v<version>`. `bun run release <version>` prepares it: the version in every file that shows it
