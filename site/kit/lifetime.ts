@@ -36,6 +36,11 @@ export function onEnd(life: AbortSignal, act: () => void): void {
   else life.addEventListener("abort", act, { once: true });
 }
 
+/** What was stopped is no mistake; anything else is one, and is reported as an error of the page. */
+export function reportUnlessStopped(reason: unknown): void {
+  if (!(reason instanceof DOMException && reason.name === "AbortError")) reportError(reason);
+}
+
 /** Resolves after `ms` milliseconds; rejects when `life` ends first. */
 export function wait(ms: number, life: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {

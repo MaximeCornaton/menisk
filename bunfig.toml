@@ -1,3 +1,7 @@
 # `bun test` run by hand from this folder is refused: see scripts/test-guard.ts.
 [test]
 preload = ["./scripts/test-guard.ts"]
+
+# `bun run site` serves the pages with the frame the build writes into them.
+[serve.static]
+plugins = ["./site/build/frame.ts"]

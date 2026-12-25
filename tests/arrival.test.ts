@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { AT_REST, calmIn, type Drawing, flow, levelAlong, waterOf } from "../site/draw/liquid.ts";
 
 import { arrive, comingIn, inSequence, LINE_BEATS, type Part } from "../site/kit/arrival.ts";
@@ -243,16 +243,20 @@ describe("a text", () => {
 });
 
 describe("a frame loop", () => {
-  const frames = new Frames();
+  let frames: Frames;
   const browser = {
     requestAnimationFrame: globalThis.requestAnimationFrame,
     cancelAnimationFrame: globalThis.cancelAnimationFrame,
   };
-  Object.assign(globalThis, {
-    requestAnimationFrame: frames.request,
-    cancelAnimationFrame: frames.cancel,
+  // Each test has frames of its own: what one leaves asked or cancelled is not counted in the next.
+  beforeEach(() => {
+    frames = new Frames();
+    Object.assign(globalThis, {
+      requestAnimationFrame: frames.request,
+      cancelAnimationFrame: frames.cancel,
+    });
   });
-  afterAll(() => Object.assign(globalThis, browser));
+  afterEach(() => Object.assign(globalThis, browser));
 
   test("draws while seen, stops when not, and stops for good when its life ends", () => {
     const life = new AbortController();
@@ -547,8 +551,9 @@ describe("the weighing of the balance", () => {
       const weighing = weighingOf(sides, 4);
       const painted: Beam[] = [];
       let frame: ((elapsed: number) => void) | undefined;
-      const start = performance.now();
-      let ended: number | undefined;
+      // Whether it has ended, not what the clock says then: a fake clock does not say when a chain that follows a
+      // timer is run.
+      let ended = false;
       void weigh(
         weighing,
         (beam) => painted.push(beam),
@@ -557,7 +562,7 @@ describe("the weighing of the balance", () => {
         },
         new AbortController().signal,
       ).then(() => {
-        ended = performance.now() - start;
+        ended = true;
       });
       for (let drawn = 0; drawn < framesDrawn; drawn++) frame?.(FRAME);
       // Its frames move the beam as the cubes land; with none drawn, nothing is painted.
@@ -565,10 +570,9 @@ describe("the weighing of the balance", () => {
       expect(painted.some(({ lean }) => lean !== 0)).toBe(framesDrawn > 0);
       jest.advanceTimersByTime(weighing.rest.time - 1);
       await flushed();
-      expect(ended).toBeUndefined();
+      expect(ended).toBe(false);
       jest.advanceTimersByTime(1);
       await flushed();
-      // The clock of the tests keeps microseconds.
-      expect(ended).toBeCloseTo(weighing.rest.time, 5);
+      expect(ended).toBe(true);
     });
 });
