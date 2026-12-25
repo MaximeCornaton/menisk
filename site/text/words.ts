@@ -1,6 +1,5 @@
 import { SECOND } from "../../src/domain/units.ts";
-import { kept } from "../kept.ts";
-import { FOLDERS, pageOf } from "../pages.ts";
+
 import { en } from "./en.ts";
 import { fr } from "./fr.ts";
 import { countIn, figureIn } from "./numbers.ts";
@@ -46,11 +45,6 @@ export const AGENT_NAMES = ["Claude Code", "Codex", "Gemini CLI", "Copilot CLI"]
 /** Each language by its own name. */
 export const LANGUAGES: Record<Language, string> = { en: "English", fr: "Français" };
 
-const isLanguage = (value: unknown): value is Language =>
-  LANGUAGE_CODES.some((code) => code === value);
-/** The language an address ends with: /fr/ or /en/. */
-const ASKED_IN_ADDRESS = new RegExp(`/(${LANGUAGE_CODES.join("|")})/?$`);
-
 export function wordsIn(language: Language): Words {
   const text = TEXTS[language];
   const percent = new Intl.NumberFormat(language, { style: "percent" });
@@ -79,29 +73,4 @@ export function wordsIn(language: Language): Words {
         : text.fractions.percent(percent.format(part));
     },
   };
-}
-
-/**
- * The language the address asks for (/fr/ or /en/, in front of any page, so that a link is shared in one
- * language), else what the reader chose, else what the browser speaks.
- */
-export function firstLanguage(): Language {
-  const asked = homeOfAddress(location.pathname).match(ASKED_IN_ADDRESS)?.[1];
-  if (isLanguage(asked)) return asked;
-  const chosen = kept("language");
-  if (isLanguage(chosen)) return chosen;
-  return LANGUAGE_CODES.find((code) => navigator.language.startsWith(code)) ?? DEFAULT_LANGUAGE;
-}
-
-/** The part of an address that leads to the home page: the folder of the page itself is taken off. */
-function homeOfAddress(path: string): string {
-  const page = pageOf(path);
-  return page ? path.slice(0, path.lastIndexOf(FOLDERS[page])) : path;
-}
-
-/** The same address in another language: /fr/ or /en/ in front of the page, or alone for the home page. */
-export function addressIn(path: string, language: Language): string {
-  const home = homeOfAddress(path);
-  if (!home.endsWith("/")) return path;
-  return `${home.replace(ASKED_IN_ADDRESS, "/")}${language}/${path.slice(home.length)}`;
 }

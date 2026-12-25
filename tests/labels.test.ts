@@ -1,21 +1,25 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { blockAlone, COMMANDS, drawCube, SIDE } from "../site/draw/cube.ts";
-import { FACE, LABEL_ATTRIBUTES, LABELS, LETTERS } from "../site/draw/label.ts";
-import { draw } from "../site/draw/svg.ts";
+import { COMMANDS, drawCube } from "../site/draw/cube.ts";
+import { LABELS } from "../site/draw/label.ts";
+import { blockAlone, SIDE } from "../site/kit/block.ts";
+import { rulesOf } from "../site/kit/css.ts";
+import { FACE, LABEL_ATTRIBUTES, LABEL_CLASS, LETTERS } from "../site/kit/label.ts";
+import { draw } from "../site/kit/svg.ts";
 import { drawGlass, levelOf } from "../site/scene/glass.ts";
 import { drawBlock, drawStep, type Step } from "../site/sections/hood.ts";
-import { rulesOf } from "./support.ts";
 
-// The texts of a drawing that stand on the line they are written at: page.css drops their baseline by a third of
+// The texts of a drawing that stand on the line they are written at: base.css drops their baseline by a third of
 // their letters, the one home of that fact, so code gives them the line and no offset of its own.
 
-const PAGE = rulesOf(readFileSync(join(import.meta.dir, "..", "site", "page.css"), "utf8"));
-const THEME = readFileSync(join(import.meta.dir, "..", "site", "theme.css"), "utf8");
+const cssOf = (...names: string[]) =>
+  names.map((name) => readFileSync(join(import.meta.dir, "..", "site", name), "utf8")).join("\n");
+const RULES = rulesOf(cssOf("kit/base.css", "page.css"));
+const TOKENS = cssOf("kit/scale.css", "theme.css");
 const DROP = "transform: translateY(var(--label-drop))";
 const SIZE = /^font-size:\s*(?:var\(--size-[a-z-]+\)|min\(.*\))$/;
-/** The one rule that sizes a cube's label, as page.css writes it. */
+/** The one rule that sizes a cube's label, as base.css writes it. */
 const FIT = `min(var(--size-cube-label-max), calc(var(${FACE}) * var(--user-unit) * var(--label-fill) / (var(${LETTERS}) * var(--letter-advance))))`;
 const CENTRED = Object.values(LABELS);
 /** What drawLabel writes on a text: the attributes of its closed type, its class, and the custom properties. */
@@ -59,28 +63,27 @@ beforeEach(() => {
 });
 afterAll(() => Object.assign(globalThis, browser));
 
-/** The rules of page.css whose selector names the class. */
+/** The rules of the stylesheets whose selector names the class. */
 const rulesOfClass = (voice: string) =>
-  PAGE.filter(({ selector }) => selector.split(",").some((one) => one.trim() === `.${voice}`));
+  RULES.filter(({ selector }) => selector.split(",").some((one) => one.trim() === `.${voice}`));
 const textsOf = (voice: string) =>
-  drawn.filter((node) => node.tag === "text" && node.getAttribute("class") === voice);
+  drawn.filter(
+    (node) => node.tag === "text" && node.getAttribute("class") === `${LABEL_CLASS} ${voice}`,
+  );
 /** The line (y) of each text drawn with the class: null when it has none. */
 const linesOf = (voice: string) => textsOf(voice).map((node) => node.getAttribute("y"));
 
 describe("the labels of a drawing", () => {
-  test("every class of them has a size and the drop of --label-drop in page.css", () => {
+  test("every voice of them has a size", () => {
     for (const voice of CENTRED) {
       const declarations = rulesOfClass(voice).flatMap((rule) => rule.declarations);
-      expect([voice, declarations.includes(DROP)]).toEqual([voice, true]);
       expect([voice, declarations.some((one) => SIZE.test(one))]).toEqual([voice, true]);
     }
   });
 
-  test("the drop of page.css is for those classes only", () => {
-    const dropped = PAGE.filter(({ declarations }) => declarations.includes(DROP)).flatMap(
-      ({ selector }) => selector.split(",").map((one) => one.trim().replace(/^\./, "")),
-    );
-    expect(dropped.sort()).toEqual([...CENTRED].sort());
+  test("the drop of --label-drop is one rule, of the class every label has", () => {
+    const dropped = RULES.filter(({ declarations }) => declarations.includes(DROP));
+    expect(dropped.map(({ selector }) => selector)).toEqual([`.${LABEL_CLASS}`]);
   });
 
   test("a cube's label size is one rule, from the facts the code writes", () => {
@@ -94,12 +97,12 @@ describe("the labels of a drawing", () => {
       "--letter-advance",
       "--user-unit",
     ])
-      expect([token, THEME.includes(`${token}:`)]).toEqual([token, true]);
+      expect([token, TOKENS.includes(`${token}:`)]).toEqual([token, true]);
   });
 
   test("each command's label fits its face, at the size the rule gives it", () => {
     const token = (name: string) =>
-      Number.parseFloat(THEME.match(new RegExp(`${name}:\\s*([\\d.]+)`))?.[1] ?? "");
+      Number.parseFloat(TOKENS.match(new RegExp(`${name}:\\s*([\\d.]+)`))?.[1] ?? "");
     const [cap, fill, advance] = [
       token("--size-cube-label-max"),
       token("--label-fill"),

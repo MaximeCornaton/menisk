@@ -1,9 +1,10 @@
 import { SECOND } from "../../src/domain/units.ts";
-import type { Part } from "../arrival.ts";
-import { seen, whileSeen } from "../dom.ts";
+
 import { COMMANDS, type Command, drawCube } from "../draw/cube.ts";
-import { draw, ink, set } from "../draw/svg.ts";
-import { wait } from "../lifetime.ts";
+import type { Part } from "../kit/arrival.ts";
+import { seen, whileSeen } from "../kit/dom.ts";
+import { wait } from "../kit/lifetime.ts";
+import { draw, ink, set } from "../kit/svg.ts";
 import { BIG, cubesIn, type Group, MEMORY_MEASURED, SMALL } from "../measured.ts";
 
 /** Units of the drawing. */

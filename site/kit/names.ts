@@ -1,0 +1,52 @@
+// What a site gives the kit, in the one place that lists it: the names of its stylesheet that the kit's stylesheets
+// read, and what its HTML holds. The build of every site checks both (head.ts).
+import { rootOf } from "./css.ts";
+
+/** The names read by base.css: a site defines them in the `:root` of its theme. */
+export const BASE_NAMES = [
+  "--paper", // the ground of a page
+  "--ink", // its text
+  "--soft", // its quieter text
+  "--line", // its hairlines
+  "--accent", // the line under a link
+  "--brand", // what the call to act turns to under the pointer
+  "--night", // what the line to copy turns to under the pointer
+  "--glass", // the ground of a stage
+  "--glass-2", // the ground of a selection
+  "--water", // the outline of focus
+  "--shadow", // under a window
+] as const;
+
+/** The names read by home.css. */
+export const HOME_NAMES = [
+  "--runs", // a row that runs
+  "--waits", // a row that waits
+  "--command-width", // the line to copy of the hero
+] as const;
+
+/** Throws unless `theme`, the text of the site's stylesheet, defines every name for the whole page. */
+export function requireNames(theme: string): void {
+  if (!theme) throw new Error("the site gives no theme: the text of its stylesheet");
+  const defined = rootOf(theme);
+  const missing = [...BASE_NAMES, ...HOME_NAMES].filter((name) => !defined.has(name));
+  if (missing.length > 0) throw new Error(`the theme does not define ${missing.join(", ")}`);
+}
+
+/** The elements every page holds, by id: the header and its menu, and what the footer is made in. */
+export const PAGE_IDS = ["top", "nav", "about", "lights", "languages", "footer-links"] as const;
+/** The first screen of the home page. */
+export const HOME_ID = "hero";
+
+/**
+ * Throws unless the HTML of a page holds what the kit reaches for: the ids, the brand (`a.brand`), and on a page that
+ * is not the home page the way to it, `data-home` on the body.
+ */
+export function requireHtml(html: string, isHome: boolean): void {
+  // What stands in a comment is not on the page.
+  const read = html.replace(/<!--[\s\S]*?-->/g, "");
+  const ids = isHome ? [...PAGE_IDS, HOME_ID] : PAGE_IDS;
+  const missing: string[] = ids.filter((id) => !new RegExp(`\\sid="${id}"`).test(read));
+  if (!/<a\b[^>]*\sclass="(?:[^"]*\s)?brand(?:\s[^"]*)?"/.test(read)) missing.push("a.brand");
+  if (!isHome && !/<body\b[^>]*\sdata-home=/.test(read)) missing.push("data-home");
+  if (missing.length > 0) throw new Error(`the page holds no ${missing.join(", ")}`);
+}

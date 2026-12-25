@@ -1,12 +1,12 @@
-import { find, make, readingLine, whenScrolled } from "../dom.ts";
-import { menu } from "../menu.ts";
-import type { Words } from "../text/words.ts";
+import { find, make, moveTo, readingLine, whenScrolled } from "./dom.ts";
+import { menu } from "./menu.ts";
 
 /** The way to the folder that holds the home page: the docs pages say it, the home page is there. */
 export const homeOf = () => document.body.dataset.home ?? "";
 
-export function showHeader(words: Words): void {
-  const links = menu(words, homeOf()).map(({ name, href }) => {
+/** The reading menu, in `#nav` of the header `#top`: `nav` names each section of the home page by its id. */
+export function showHeader(nav: Record<string, string>): void {
+  const links = menu(nav, homeOf()).map(({ name, href }) => {
     const link = make("a", name);
     link.setAttribute("href", href);
     return link;
@@ -18,19 +18,22 @@ export function showHeader(words: Words): void {
   if (!homeOf()) backToTop();
 }
 
+/** The empty address is the one the page is at, without its hash: it follows the language and keeps the query. */
+const THIS_PAGE = "";
+
 /**
  * On the home page the brand takes the reader back to the top and the address stays the page's own: no #hero.
  * An old link that still carries #hero is cleaned the same way.
  */
 function backToTop(): void {
-  const clean = () => history.replaceState(history.state, "", location.pathname + location.search);
+  const clean = () => moveTo("replace", location.pathname, "");
   if (location.hash === "#hero") clean();
   for (const brand of document.querySelectorAll<HTMLAnchorElement>("a.brand")) {
     // In a new tab too, it is this page, in this language.
-    brand.setAttribute("href", location.pathname);
+    brand.setAttribute("href", THIS_PAGE);
     brand.onclick = (event) => {
       event.preventDefault();
-      // Smoothly or at once, as page.css says for the reader.
+      // Smoothly or at once, as base.css says for the reader.
       scrollTo({ top: 0 });
       clean();
     };

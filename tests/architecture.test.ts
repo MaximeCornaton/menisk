@@ -1172,7 +1172,7 @@ describe("the units of time and of memory", () => {
     }
   });
 
-  test("are declared in domain/units.ts only, in the program, its tests, its scripts and its pages", () => {
+  test("are declared in domain/units.ts only, but for the site kit, which imports nothing", () => {
     const ROOT = join(SRC, "..");
     const declaring = ["src", "tests", "scripts", "site"].flatMap((folder) =>
       readSourceTree(join(ROOT, folder), folder, (name) => name.endsWith(".ts"))
@@ -1182,6 +1182,7 @@ describe("the units of time and of memory", () => {
     // This file writes the samples above.
     expect(declaring.filter((name) => name !== `tests/${THIS_FILE}`)).toEqual([
       "src/domain/units.ts",
+      "site/kit/motion.ts",
     ]);
   });
 });

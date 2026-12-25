@@ -225,7 +225,7 @@ describe("the type checker", () => {
     expect(jsonAt(config, "linter", "rules", "suspicious", "noExplicitAny")).toBe("error");
     expect(jsonAt(config, "plugins")).toEqual(["./biome/no-type-assertion.grit"]);
     // The overrides are the home of `parseJson` and `isList`, which read what a library tells as `any`, and the rules
-    // of the site (tests/site-rules.test.ts): no measure and no font size in code, and no animation but through arrival.ts;
+    // of the site (tests/site-rules.test.ts): no measure and no font size in code, and no animation but through kit/arrival.ts;
     // and the rules of the end of the program (tests/exit-rules.test.ts), over src; and the ones on how a test is
     // written (tests/test-rules.test.ts).
     expect(jsonAt(config, "overrides")).toEqual([
@@ -243,7 +243,7 @@ describe("the type checker", () => {
         includes: ["site/**", "!site/text/docs/**"],
         plugins: ["./biome/no-measure-literal.grit", "./biome/no-font-size.grit"],
       },
-      { includes: ["site/**", "!site/arrival.ts"], plugins: ["./biome/no-animate-call.grit"] },
+      { includes: ["site/**", "!site/kit/arrival.ts"], plugins: ["./biome/no-animate-call.grit"] },
       {
         includes: ["tests/**"],
         plugins: ["./biome/no-own-limit.grit", "./biome/no-raced-limit.grit"],

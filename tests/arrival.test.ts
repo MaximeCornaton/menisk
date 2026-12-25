@@ -1,40 +1,19 @@
 import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
-import { arrive, comingIn, inSequence, LINE_BEATS, type Part } from "../site/arrival.ts";
-import { frameLoop, writeText } from "../site/dom.ts";
 import { AT_REST, calmIn, type Drawing, flow, levelAlong, waterOf } from "../site/draw/liquid.ts";
-import { set } from "../site/draw/svg.ts";
-import { newRendering, onEnd, type Rendering, wait } from "../site/lifetime.ts";
-import { PLACE } from "../site/motion.ts";
-import { fillReel, type Reel, type Roll } from "../site/reel.ts";
+
+import { arrive, comingIn, inSequence, LINE_BEATS, type Part } from "../site/kit/arrival.ts";
+import { frameLoop, writeText } from "../site/kit/dom.ts";
+import { onEnd, type Rendering, renderings, wait } from "../site/kit/lifetime.ts";
+import { PLACE } from "../site/kit/motion.ts";
+import { fillReel, type Reel, type Roll } from "../site/kit/reel.ts";
+import { set } from "../site/kit/svg.ts";
+
 import { type Beam, weigh, weighingOf } from "../site/sections/balance.ts";
 import { AMOUNTS, climb, ON_THE_REEL, type Pace } from "../site/sections/climb.ts";
 import { SECOND } from "../src/domain/units.ts";
+import { installWish, wish } from "./wish.ts";
 
-/** The reader's wish for less movement, as the browser tells it: it can change while the page is open. It counts the
-    reads of `matches` made outside the report of a change, the reads that can take a change from Chrome. */
-class Wish extends EventTarget implements MediaQueryList {
-  #matches = false;
-  #reporting = false;
-  readsBetweenChanges = 0;
-  readonly media = "(prefers-reduced-motion: reduce)";
-  onchange = null;
-  get matches(): boolean {
-    if (!this.#reporting) this.readsBetweenChanges++;
-    return this.#matches;
-  }
-  addListener(): void {}
-  removeListener(): void {}
-  turn(on: boolean): void {
-    this.#matches = on;
-    this.#reporting = true;
-    this.dispatchEvent(new Event("change"));
-    this.#reporting = false;
-  }
-}
-const wish = new Wish();
-const before = globalThis.matchMedia;
-Object.assign(globalThis, { matchMedia: () => wish });
-afterAll(() => Object.assign(globalThis, { matchMedia: before }));
+installWish();
 beforeEach(() => {
   wish.turn(false);
 });
@@ -185,8 +164,9 @@ describe("a section coming in", () => {
 
 describe("a rendering", () => {
   test("ends the one before it, and only the first is the first", () => {
-    const first = newRendering();
-    const second = newRendering();
+    const next = renderings();
+    const first = next();
+    const second = next();
     expect([first.first, second.first]).toEqual([true, false]);
     expect([first.life.aborted, second.life.aborted]).toEqual([true, false]);
   });

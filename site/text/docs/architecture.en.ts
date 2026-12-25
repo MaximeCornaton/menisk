@@ -703,8 +703,8 @@ export const architecture: Doc = {
             },
             {
               hue: "orange",
-              title: "One theme file",
-              text: "`site/theme.css` is the only file that names a colour, a size of text, a distance or a duration. A colour with two values has them side by side, `light-dark(day, night)`.",
+              title: "Two files of tokens",
+              text: "Every colour, size of text and duration is named in `site/kit/scale.css` or `site/theme.css`, with the distances that pages share. A colour with two values has them side by side, `light-dark(day, night)`.",
             },
             {
               hue: "green",

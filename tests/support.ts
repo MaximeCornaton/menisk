@@ -363,30 +363,6 @@ export const namedAs = (fixtures: Fixtures, kind: string) =>
     .map(([name]) => name)
     .sort();
 
-/** The rules of a stylesheet, each with the at-rules it stands in (comments left out). */
-export function rulesOf(
-  css: string,
-): { within: string[]; selector: string; declarations: string[] }[] {
-  const rules: { within: string[]; selector: string; declarations: string[] }[] = [];
-  const open: string[] = [];
-  let text = "";
-  for (const char of css.replace(/\/\*[\s\S]*?\*\//g, "")) {
-    if (char === "{") {
-      open.push(text.trim());
-      text = "";
-    } else if (char === "}") {
-      const selector = open.pop() ?? "";
-      const declarations = text
-        .split(";")
-        .map((one) => one.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")").trim())
-        .filter(Boolean);
-      if (declarations.length) rules.push({ within: [...open], selector, declarations });
-      text = "";
-    } else text += char;
-  }
-  return rules;
-}
-
 /**
  * The `Acts` of a test, built the way the program's are (`src/cli/process-acts.ts`) with the table of the program and
  * the real clock, unless the test gives its own: a short table goes to every store and every executor of the test,

@@ -1,6 +1,6 @@
 language js(typescript)
 
-// A motion of code starts through `animate` of site/arrival.ts, which cancels it when its arrival ends and stops it for
+// A motion of code starts through `animate` of site/kit/arrival.ts, which cancels it when its arrival ends and stops it for
 // who asks for less movement. Its two other doors, `new Animation(` and `new KeyframeEffect(`, are refused too. This is a
 // tripwire against a mistake, not a wall against intent: a call written another way would pass it.
 or {
@@ -9,5 +9,5 @@ or {
   JsNewExpression(callee=`Animation`),
   JsNewExpression(callee=`KeyframeEffect`)
 } as $call where {
-  register_diagnostic(span=$call, message="An animation starts through animate of site/arrival.ts only.", severity="error")
+  register_diagnostic(span=$call, message="An animation starts through animate of site/kit/arrival.ts only.", severity="error")
 }

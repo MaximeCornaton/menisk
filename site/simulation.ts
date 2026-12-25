@@ -2,6 +2,7 @@ import { type Capacity, capacityOf, type Hardware } from "../src/domain/machine.
 import { serve } from "../src/domain/queue.ts";
 import { SECOND } from "../src/domain/units.ts";
 import { type Command, MEMORY } from "./draw/cube.ts";
+
 import { type Job, jobOf } from "./queue.ts";
 
 /** Seconds a command takes, once it has started. */
