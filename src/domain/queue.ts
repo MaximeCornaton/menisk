@@ -1,4 +1,5 @@
 import type { Capacity } from "./machine.ts";
+import { present } from "./present.ts";
 import { MINUTE } from "./units.ts";
 
 /** The variable that names its job to whatever the job starts: the row, a bare number as 0.9.0 reads it. */
@@ -36,10 +37,8 @@ export interface Job {
 export interface WaitingJob extends Job {
   session: number;
   priority: boolean;
-  /** Epoch milliseconds. */
-  queuedAt: number;
-  /** When this job's lane last served its session, null if it never did. */
-  servedAt: number | null;
+  /** The date its lane counts its session from, in epoch milliseconds (`dateSessions`). */
+  servedAt: number;
   /** Milliseconds since the refusal of this job's lane, session and task began (`refusal.ts`), null when none stands. */
   refusedFor: number | null;
 }
@@ -57,10 +56,69 @@ export function laneOf(cost: number, { small }: Capacity): Lane {
   return cost <= small.each ? "small" : "large";
 }
 
+/** What takes turns: a session, in one lane. */
+export interface TurnKey {
+  lane: Lane;
+  session: number;
+}
+
+/** The date a lane counts a session from, as it is written. */
+export interface Served extends TurnKey {
+  /** Epoch milliseconds. */
+  at: number;
+}
+
+/** What names the date of a session in a lane. */
+export const turnId = ({ lane, session }: TurnKey): string => `${lane} ${session}`;
+
+/** The least time between two dates, in milliseconds. */
+const TICK = 1;
+
+/**
+ * The one home of the date a lane counts a session from: its last service, or else its first arrival there. It is
+ * always before now. One that is not is of this very millisecond, or was written before the calendar was set back: it
+ * comes back just before now, and pushes those it meets there, so that all keep their own order and one served now
+ * comes after them. `lastServed` is what is written, asked once for each session. Gives the jobs with their dates, and
+ * the dates that are not written yet: written while a job waits, a date outlives it, so a job cancelled and asked again
+ * keeps the turn of its session.
+ */
+export function dateSessions<J extends TurnKey & { queuedAt: number }>(
+  waiting: readonly J[],
+  lastServed: (turn: TurnKey) => number | null,
+  now: number,
+): { waiting: (J & { servedAt: number })[]; due: Served[] } {
+  const firstArrivals = new Map<string, Served>();
+  for (const { lane, session, queuedAt } of waiting) {
+    const key = turnId({ lane, session });
+    const at = Math.min(firstArrivals.get(key)?.at ?? queuedAt, queuedAt);
+    firstArrivals.set(key, { lane, session, at });
+  }
+  const sessions = [...firstArrivals.values()].map((arrival) => {
+    const written = lastServed(arrival);
+    return { ...arrival, at: written ?? arrival.at, written };
+  });
+  // From the latest: each is before the one after it, until one is so already, and then all the earlier ones are.
+  let next = now;
+  for (const one of sessions.toSorted((a, b) => a.at - b.at).reverse()) {
+    if (one.at < next) break;
+    next -= TICK;
+    one.at = next;
+  }
+  const dates = new Map(sessions.map((one) => [turnId(one), one.at]));
+  return {
+    waiting: waiting.map((job) => ({
+      ...job,
+      servedAt: present(dates.get(turnId(job)), "date of a session that waits"),
+    })),
+    due: sessions
+      .filter(({ at, written }) => at !== written)
+      .map(({ lane, session, at }) => ({ lane, session, at })),
+  };
+}
+
 /**
  * The order in which one lane serves its jobs: priority jobs, then sessions in turns. The first job
- * of every session comes before the second one of any, the session served longest ago first. One
- * never served counts as served when its job arrived: before it, new sessions would pass for ever.
+ * of every session comes before the second one of any, the session served longest ago first (`dateSessions`).
  */
 export function inOrder<J extends WaitingJob>(waiting: readonly J[]): J[] {
   const seen = new Map<number, number>();
@@ -75,7 +133,7 @@ export function inOrder<J extends WaitingJob>(waiting: readonly J[]): J[] {
       (a, b) =>
         Number(b.job.priority) - Number(a.job.priority) ||
         a.turn - b.turn ||
-        lastServed(a.job) - lastServed(b.job) ||
+        a.job.servedAt - b.job.servedAt ||
         a.job.id - b.job.id,
     )
     .map(({ job }) => job);
@@ -83,10 +141,6 @@ export function inOrder<J extends WaitingJob>(waiting: readonly J[]): J[] {
 
 function byPriorityThenAge(a: WaitingJob, b: WaitingJob): number {
   return Number(b.priority) - Number(a.priority) || a.id - b.id;
-}
-
-function lastServed(job: WaitingJob): number {
-  return job.servedAt ?? job.queuedAt;
 }
 
 /**

@@ -123,8 +123,7 @@ test("on the smallest machine, one large job and one light job at a time", () =>
     lane: laneOf(LIGHT, capacity),
     session: id,
     priority: false,
-    queuedAt: id,
-    servedAt: null,
+    servedAt: id,
     refusedFor: null,
   });
   const large = { ...small(9), cost: 4, lane: laneOf(4, capacity) };

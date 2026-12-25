@@ -22,8 +22,8 @@ export function jobOf(
     lane,
     session,
     priority: false,
-    queuedAt: id,
-    servedAt: null,
+    // The demo serves in the order of arrival.
+    servedAt: id,
     refusedFor: null,
   };
 }

@@ -39,6 +39,7 @@ import {
   newJob as job,
   NO_PLACE_BESIDE,
   readingAgo,
+  readingAt,
   refusedSince,
   simulatedProcess,
   spanOf,
@@ -361,12 +362,16 @@ describe("the pause of a waiting job before it asks again", () => {
     [100, POLL],
   ])("at place %i of its lane it is %i ms", async (place, pause) => {
     const store = filled(new QueueStore(":memory:", simulatedProcess()), place - 1);
-    // One more behind, so that its place is not the length of its lane.
-    const later = {
-      ...job({ defaultCost: 1000, session: 1 + place }),
-      queuedAt: Date.now() + MINUTE,
-    };
-    inAct(store, () => store.add(later));
+    // One more behind, so that its place is not the length of its lane: each session is served in its turn, the one
+    // that asks before the last.
+    const behind = 1 + place;
+    inAct(store, () => {
+      store.add(job({ defaultCost: 1000, session: behind }));
+      for (let session = 2; session < behind; session++)
+        store.serve("large", session, Date.now() - 3 * MINUTE);
+      store.serve("large", job().session, Date.now() - 2 * MINUTE);
+      store.serve("large", behind, Date.now() - MINUTE);
+    });
     const { said, pauses } = await pausesOf(store);
     expect(parseJson(said[0] ?? "")).toMatchObject({ place, of: place + 1 });
     expect(pauses).toEqual([pause]);
@@ -594,6 +599,23 @@ describe("the patience of a head", () => {
     const { turn } = await ask(store, 3, 3);
     expect(turn).toMatchObject({ outcome: "started" });
     expect(sinceOf(store, HEAD_SESSION)).toBeDefined();
+    store.close();
+  });
+
+  test("a session never served keeps its turn when its job is cancelled and asked again", async () => {
+    let elapsed = 0;
+    const time = spyOn(clock, "now").mockImplementation(() => readingAt(elapsed));
+    const store = held();
+    await ask(store, 11, HEAD_SESSION);
+    inAct(store, () => {
+      for (const { id } of store.waiting()) store.remove(id);
+    });
+    elapsed += MINUTE;
+    inAct(store, () => store.add(job({ defaultCost: 11, queuedAt: clock.now().wall })));
+    elapsed += MINUTE;
+    const again = await ask(store, 11, HEAD_SESSION);
+    time.mockRestore();
+    expect(again.said).toMatchObject([{ place: 1, of: 2 }]);
     store.close();
   });
 

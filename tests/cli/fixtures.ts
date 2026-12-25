@@ -159,7 +159,7 @@ const waits = (klass: string, session: number, pid: number, cost: number, waited
   startedAwake: null,
   command: null,
   container: null,
-  servedAt: null,
+  servedAt: NOW.wall - waited,
   refusedFor: null,
 });
 
