@@ -365,13 +365,20 @@ describe("a job with a container", () => {
     expect(jobsOf(store).map((one) => one.id)).toEqual([id]);
   });
 
-  test("leaves the look out of date only when the row of its stop says more than the look had", () => {
-    withContainer(120_000);
+  test("leaves the look out of date only when the row of its stop says more than the look had", async () => {
+    // It starts a member only when asked: between two sweeps nothing is new that the test did not start.
+    const one = await starter();
+    one.start();
+    withContainer(120_000, KILLED, one.identity.pid);
     const ports = { step: noting([]) };
     const outdated = () => sweepOf(store, ports).outdated;
     // The TERM writes the row, the first KILL stamps it, then nothing is left to write.
     expect(outdated()).toBe(true);
     machine.run(PATIENCE.grace);
+    expect(outdated()).toBe(true);
+    expect(outdated()).toBe(false);
+    // A member that started since the last sweep is one the row did not have.
+    one.start();
     expect(outdated()).toBe(true);
     expect(outdated()).toBe(false);
   });
@@ -394,7 +401,8 @@ describe("a job with a container", () => {
 
   describe("asked to end by a sweep, with a child that outlives the TERM", () => {
     const STUBBORN = '$SIG{TERM} = "IGNORE";';
-    const SLOW = "$SIG{TERM} = sub { select(undef, undef, undef, 0.3); exit 0 };";
+    /** Says that it was asked, and ends when the test tells it to: how slow it is depends on no clock. */
+    const SLOW = '$SIG{TERM} = sub { print "asked\\n" }; $SIG{USR1} = sub { exit 0 };';
     const OWN_SESSION = "POSIX::setsid();";
     const leaders: Bun.Subprocess[] = [];
     const children: ProcessIdentity[] = [];
@@ -415,11 +423,12 @@ describe("a job with a container", () => {
         stdout: "pipe",
       });
       leaders.push(leader);
-      const said = await leader.stdout.getReader().read();
-      const identity = identityOf(Number(new TextDecoder().decode(said.value)));
+      const output = leader.stdout.getReader();
+      const says = async () => new TextDecoder().decode((await output.read()).value).trim();
+      const identity = identityOf(Number(await says()));
       if (!identity) throw new Error("the child ended before it was read");
       children.push(identity);
-      return { id: withContainer(120_000, KILLED, leader.pid), leader, child: identity };
+      return { id: withContainer(120_000, KILLED, leader.pid), leader, child: identity, says };
     }
     /** One sweep, as `menisk status` makes it: whether the job still has its place after it. */
     const swept = () => {
@@ -452,10 +461,12 @@ describe("a job with a container", () => {
     ])(
       "%s, that is slow to end: its place is held until then, and nothing is forced",
       async (_, program) => {
-        const { id, leader, child } = await abandoned(program);
+        const { id, leader, child, says } = await abandoned(program);
         expect(swept()).toBe(true);
         await leader.exited;
+        expect(await says()).toBe("asked");
         expect([swept(), isAlive(child)]).toEqual([true, true]);
+        process.kill(child.pid, "SIGUSR1");
         await until(() => !isAlive(child));
         expect(stopOf(id)?.killDue).toBeNull();
         expect(swept()).toBe(false);
@@ -509,7 +520,8 @@ describe("a job with a container", () => {
     withContainer(120_000, KILLED, one.identity.pid);
     watch(store, {
       members: judgingThen(() => {
-        holdQueue(path);
+        // Let go once the process asked for has said its pid: the acting look comes after it, however long it took.
+        holdQueue(path, one.said);
         one.ask();
       }),
     });
@@ -711,19 +723,22 @@ async function starter(
     ask();
     return newest();
   };
-  return { child, identity: identified(child.pid), ask, newest, start };
+  return { child, identity: identified(child.pid), said, ask, newest, start };
 }
 
-/** A process of another program holds the queue of `path` for 500 ms; returns once it does. */
-function holdQueue(path: string): void {
+/** A process of another program holds the queue of `path` until the file `said` says more; returns once it does. */
+function holdQueue(path: string, said: string): void {
   const locked = `${path}.locked`;
   const holds = `
     import { Database } from "bun:sqlite";
-    import { writeFileSync } from "node:fs";
+    import { statSync, writeFileSync } from "node:fs";
+    import { until } from ${JSON.stringify(join(import.meta.dir, "../until.ts"))};
     const db = new Database(${JSON.stringify(path)});
+    const length = () => statSync(${JSON.stringify(said)}).size;
+    const before = length();
     db.run("begin exclusive");
     writeFileSync(${JSON.stringify(locked)}, "");
-    await Bun.sleep(500);
+    await until(() => length() > before);
     db.run("commit");
   `;
   started.push(Bun.spawn([process.execPath, "-e", holds]));
