@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { make } from "../site/kit/dom.ts";
+import { SITE } from "../site/repository.ts";
+import { inline } from "../site/sections/blocks.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import { fakeBrowser } from "./fake-page.ts";
 import { wish } from "./wish.ts";
@@ -94,6 +97,23 @@ describe("the home page", () => {
 });
 
 describe("the legal page", () => {
+  test("draws a link to this very site as one of its own, and any other as one that leaves", () => {
+    const text = `[here](${SITE}a.txt) [away](https://example.org/a)`;
+    const links = Array.from(make("p", ...inline(text)).children).filter((one) =>
+      one.getAttribute("href"),
+    );
+    expect(
+      links.map((one) => [
+        one.classList.contains("own"),
+        one.classList.contains("external"),
+        one.getAttribute("target"),
+      ]),
+    ).toEqual([
+      [true, false, null],
+      [false, true, "_blank"],
+    ]);
+  });
+
   test("follows the language of the address it is brought back to, though it is not a doc", async () => {
     page.document.body.dataset.page = "legal";
     const legal = await open("docs.ts", "/menisk/en/legal/?utm=1");
@@ -122,6 +142,23 @@ describe("the docs", () => {
     rail.querySelectorAll = () => rail.children;
     await open("docs.ts", "/menisk/docs/");
     expect(rail.children[0]?.getAttribute("aria-current")).toBe("location");
+  });
+
+  test("lead their brand to the home page of the language of their address", async () => {
+    page.document.body.dataset.page = "usage";
+    await open("docs.ts", "/menisk/fr/docs/");
+    expect(brand.getAttribute("href")).toBe("/menisk/fr/");
+  });
+
+  test("speak the language of the address a turn leads to", async () => {
+    page.document.body.dataset.page = "usage";
+    const docs = await open("docs.ts", "/menisk/docs/");
+    // The address has taken a language that was not drawn yet: the link and the page it opens agree.
+    page.address = new URL("/menisk/fr/docs/", page.address).href;
+    const link = new FakeElement("a");
+    link.dataset.doc = "architecture";
+    tell(docs, "click", clickOn(link));
+    expect([pushed, spoken()]).toEqual([["/menisk/fr/docs/architecture/"], "fr"]);
   });
 
   test("turn the way the reader goes, and follow the language of the address", async () => {

@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { STORE } from "../site/kept.ts";
 import { showCommand } from "../site/kit/command.ts";
 import { markContents } from "../site/kit/contents.ts";
-import { rulesOf } from "../site/kit/css.ts";
-import { make, moveTo, offer } from "../site/kit/dom.ts";
+import { rootOf, rulesOf, stuckHovers } from "../site/kit/css.ts";
+import { make, moveTo, offer, own } from "../site/kit/dom.ts";
+import { FONT_LICENCES, licenceFiles } from "../site/kit/fonts.ts";
 import { offerLanguages, offerLights } from "../site/kit/footer.ts";
 import { heads, paperOf } from "../site/kit/head.ts";
 import { showHeader } from "../site/kit/header.ts";
@@ -12,14 +13,14 @@ import { heroSequence, wordByWord } from "../site/kit/hero.ts";
 import { storeOf } from "../site/kit/kept.ts";
 import { languagesOf } from "../site/kit/language.ts";
 import { type Light, lightsIn } from "../site/kit/light.ts";
-import { requireHtml } from "../site/kit/names.ts";
+import { DOC_IDS, HOME_ID, PAGE_IDS, requireHtml } from "../site/kit/names.ts";
 import { pagesOf } from "../site/kit/pages.ts";
 import { change, changer } from "../site/kit/transition.ts";
 import { typedWindow } from "../site/kit/typed.ts";
 import { first, LANGUAGE } from "../site/language.ts";
 import { SITE_PAGES } from "../site/pages.ts";
 import { fakeBrowser } from "./fake-page.ts";
-import { DOC_IDS_HELD, PAGE_IDS_HELD, THEME } from "./kit-site.ts";
+import { THEME } from "./kit-site.ts";
 import { wish } from "./wish.ts";
 
 // What the kit does for a site, through its public functions, with a page and a store that stand for the browser's.
@@ -265,21 +266,117 @@ describe("the parts of a page", () => {
   test.each([
     [".prose ul", "list-style: disc"],
     [".prose ol", "list-style: decimal"],
-    [".prose a", "text-decoration: underline var(--accent)"],
-    [".prose a:is(:hover, :focus-visible)", "text-decoration-thickness: 3px"],
+    [".prose a,\na.own", "text-decoration: underline var(--accent)"],
+    [".prose a,\na.own", "text-decoration-thickness: var(--aim-thick, auto)"],
+    [".prose a,\na.own", "--aim-thick: var(--aimed) 3px"],
     [".prose pre", "overflow-x: auto"],
     [".prose table", "display: block"],
     [".prose table", "overflow-x: auto"],
     [".prose h4", "font: var(--text-button)"],
     [".prose th:not([align])", "text-align: left"],
     [".prose img", "max-width: 100%"],
-    ["#docs-text :not(pre) > code", "overflow-wrap: anywhere"],
-    ["#docs-body", "grid-template-columns: var(--rail-width) minmax(0, var(--doc-column))"],
+    [
+      "#docs-text code:not(pre *, .prose table *),\n.prose a:not(table *)",
+      "overflow-wrap: anywhere",
+    ],
+    ["#docs-body", "grid-template-columns: var(--rail-width) minmax(0, 1fr)"],
+    ["#docs-body", "max-width: var(--reading-width)"],
+    ["#docs-body", "gap: var(--rail-gap)"],
+    // The space above a part and what a link to it takes off are one name: the first part has none of either.
+    ["#docs-text .part", "padding-top: var(--part-space)"],
+    ["#docs-text .part", "scroll-margin-top: calc(var(--space-4) - var(--part-space))"],
+    ["#docs-text .part:first-child", "--part-space: 0px"],
   ])("a page of reading keeps %s { %s }", async (selector, declaration) => {
     const docs = await Bun.file(join(import.meta.dir, "..", "site", "kit", "docs.css")).text();
     expect(rulesOf(docs).find((rule) => rule.selector === selector)?.declarations).toContain(
       declaration,
     );
+  });
+
+  // Inherited, so no other rule may give it to what holds a line of code: a cell of a table would cut a command in two.
+  test("nothing else of a page of reading breaks a word anywhere", async () => {
+    const docs = await Bun.file(join(import.meta.dir, "..", "site", "kit", "docs.css")).text();
+    const breaking = rulesOf(docs).filter((rule) =>
+      rule.declarations.some((one) => one.startsWith("overflow-wrap")),
+    );
+    expect(breaking).toHaveLength(1);
+  });
+
+  test("no part of a page of reading says its space above twice", async () => {
+    const docs = await Bun.file(join(import.meta.dir, "..", "site", "kit", "docs.css")).text();
+    const first = rulesOf(docs).find((rule) => rule.selector === "#docs-text .part:first-child");
+    expect(first?.declarations.filter(Boolean)).toEqual(["--part-space: 0px"]);
+  });
+
+  test("each font of the stylesheet comes with its licence", async () => {
+    const scale = await Bun.file(join(import.meta.dir, "..", "site", "kit", "scale.css")).text();
+    const families = [...scale.matchAll(/font-family: (\w+);/g)].map(([, family = ""]) => family);
+    expect(Object.keys(FONT_LICENCES).toSorted()).toEqual(families.toSorted());
+    for (const [font, name] of Object.entries(FONT_LICENCES)) {
+      const licence = licenceFiles().find((one) => one.name === name);
+      const text = licence && (await Bun.file(licence.from).text());
+      expect(text).toContain(`The ${font} Project`);
+      // Its last words: the file is there whole.
+      expect(text).toContain("OTHER DEALINGS IN THE FONT SOFTWARE.");
+    }
+  });
+
+  /** The stylesheet of Menisk's pages as they are published: every sheet of the list, bundled and minified. */
+  async function published(): Promise<string> {
+    const { outputs } = await Bun.build({
+      entrypoints: [join(import.meta.dir, "..", "site", "styles.css")],
+      minify: true,
+    });
+    const sheet = outputs.find(({ path }) => path.endsWith(".css"));
+    if (!sheet) throw new Error("the build of the styles wrote no stylesheet");
+    return sheet.text();
+  }
+
+  test("nothing answers the pointer on a screen a finger touches", async () => {
+    const sheet = await published();
+    expect(sheet).toContain(":hover");
+    expect(stuckHovers(sheet)).toEqual([]);
+    expect(
+      stuckHovers("a:hover{x:1}@media (width<9px){b:hover{x:1}}@media (hover:hover){c:hover{x:1}}"),
+    ).toEqual(["a:hover", "b:hover"]);
+  });
+
+  // An empty value a minifier dropped would leave every aimed link as it rests.
+  test("the published sheet keeps the value that says a link is aimed at", async () => {
+    const aimed = rulesOf(await published())
+      .filter(({ declarations }) => declarations.some((one) => /^--aimed:\s*$/.test(one)))
+      .map(({ within, selector }) => [...within, selector]);
+    // The pointer only where there is one, the keyboard everywhere.
+    expect(aimed).toEqual([["@media (hover:hover)", "a:hover"], ["a:focus-visible"]]);
+  });
+
+  test("each look of an aimed link is named and read in the same rule", async () => {
+    const namesIn = (declarations: readonly string[], pattern: RegExp) =>
+      [
+        ...new Set(Array.from(declarations.join(";").matchAll(pattern), ([, name = ""]) => name)),
+      ].toSorted();
+    const rules = rulesOf(await published()).map(({ selector, declarations }) => ({
+      selector,
+      named: namesIn(declarations, /(?:^|;)\s*(--aim-[\w-]+)\s*:/g),
+      read: namesIn(declarations, /var\(\s*(--aim-[\w-]+)/g),
+    }));
+    expect(rules.filter(({ named }) => named.length > 0).length).toBeGreaterThan(5);
+    for (const { selector, named, read } of rules)
+      expect([selector, read]).toEqual([selector, named]);
+  });
+
+  test("a link of a text to its own site is drawn as a link", async () => {
+    const link = own("here", "/a");
+    expect(link.classList.contains("own")).toBe(true);
+    const drawn = rulesOf(await published())
+      .filter(({ selector }) => selector.split(",").includes("a.own"))
+      .flatMap(({ declarations }) => declarations);
+    expect(drawn).toContainEqual(expect.stringMatching(/^text-decoration:underline /));
+  });
+
+  test("the width of a page of reading holds the gap between its rail and its text", async () => {
+    const scale = await Bun.file(join(import.meta.dir, "..", "site", "kit", "scale.css")).text();
+    expect(rootOf(scale).get("--reading-width")).toContain("var(--rail-gap)");
   });
 
   test("a column that Markdown aligns is not set over by the page", async () => {
@@ -429,8 +526,8 @@ describe("the head of the pages of a site", () => {
   const body = (ids: string[], marks = "") =>
     `<body${marks}><a class="brand">x</a>${ids.map((id) => `<p id="${id}"></p>`).join("")}`;
   const start = '<html lang="de"><title>t</title><link href="./a.css">';
-  const home = start + body([...PAGE_IDS_HELD, "hero"]);
-  const guide = start + body([...PAGE_IDS_HELD, ...DOC_IDS_HELD], ' data-home="%%HOME%%"');
+  const home = start + body([...PAGE_IDS, HOME_ID]);
+  const guide = start + body([...PAGE_IDS, ...DOC_IDS], ' data-home="%%HOME%%"');
 
   test("writes each page in its language folder, with its way back to the files", () => {
     const inFolder = site.pageIn(guide, "guide", "en");

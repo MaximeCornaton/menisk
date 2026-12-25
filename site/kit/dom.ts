@@ -47,6 +47,13 @@ export function outside(name: string, href: string): HTMLElement {
   return leaving(make("a", name), href);
 }
 
+/** A link of a text to its own site: it stays in the tab, and `a.own` is drawn as the links of a text are (docs.css). */
+export function own(name: string, href: string): HTMLElement {
+  const link = make("a.own", name);
+  link.setAttribute("href", href);
+  return link;
+}
+
 /** What makes a link one that leaves the site, whatever made it. */
 export function leaving<
   Link extends Pick<Element, "setAttribute"> & { classList: Pick<DOMTokenList, "add"> },

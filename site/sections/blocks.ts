@@ -1,15 +1,20 @@
 import type { Hue } from "../kit/block.ts";
-import { make, outside, terminal } from "../kit/dom.ts";
+import { make, outside, own, terminal } from "../kit/dom.ts";
+import { SITE } from "../repository.ts";
 import type { Block, Section } from "../text/docs/types.ts";
 import type { Words } from "../text/words.ts";
 
 /** Hues for things that follow one another: the cubes of the home page. */
 const HUES: Hue[] = ["orange", "violet", "green", "yellow", "pink"];
 
-/** A link that leaves the site is written `[its words](https://address)`. */
+/** A link in a text is written `[its words](https://address)`. */
 const LINK = /\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g;
 
-/** A word between backticks is code, and `[words](https://address)` is a link to another site. */
+/** A link of a text: one to a file or a page of this very site stays in the tab, with no arrow. */
+const linked = (name: string, href: string): HTMLElement =>
+  href.startsWith(SITE) ? own(name, href) : outside(name, href);
+
+/** A word between backticks is code, and `[words](https://address)` is a link. */
 export function inline(text: string): Node[] {
   return text.split("`").flatMap((part, index) => {
     if (index % 2) return [make("code", part)];
@@ -17,7 +22,7 @@ export function inline(text: string): Node[] {
     let from = 0;
     for (const found of part.matchAll(LINK)) {
       nodes.push(document.createTextNode(part.slice(from, found.index)));
-      nodes.push(outside(found[1] ?? "", found[2] ?? ""));
+      nodes.push(linked(found[1] ?? "", found[2] ?? ""));
       from = found.index + found[0].length;
     }
     nodes.push(document.createTextNode(part.slice(from)));
