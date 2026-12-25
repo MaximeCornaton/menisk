@@ -82,6 +82,14 @@ const PYTHON_FOUND = Bun.which("python3");
 const PYTHON = PYTHON_FOUND ?? "python3";
 /** Runs the program that follows it at a terminal of its own (see `terminal.py`). */
 export const TERMINAL_TOOL: readonly string[] = [PYTHON, TERMINAL];
+/** The settings of the terminal a process is at, as they are now, in the words of `screen.py`. */
+export function settingsAt(pid: number): string {
+  const tty = Bun.spawnSync(["ps", "-o", "tty=", "-p", String(pid)])
+    .stdout.toString()
+    .trim();
+  const read = Bun.spawnSync([PYTHON, "-I", SCREEN, "--modes"], { stdin: Bun.file(`/dev/${tty}`) });
+  return read.stdout.toString().trim();
+}
 /** Where there is none, the tests at a terminal are skipped. */
 export const HAS_TERMINAL_TOOL = PYTHON_FOUND !== null;
 
@@ -373,7 +381,17 @@ export class TestMachine {
 
   /** As `onScreen`, for a shell that reads what is typed and has jobs (`fg`, `bg`); `menisk` is `"$BUN" "$MAIN"`. */
   shellOnScreen() {
-    return this.#onScreen(["bash", "--noprofile", "--norc", "-i"], {
+    return this.#bashOnScreen(["-i"]);
+  }
+
+  /** As `shellOnScreen`, for a shell that runs `script` and ends; `args` are its `$1` and on. */
+  scriptOnScreen(script: string, args: string[], options: Pick<ScreenOptions, "stall">) {
+    return this.#bashOnScreen(["-c", script, "bash", ...args], options);
+  }
+
+  #bashOnScreen(args: string[], options: Pick<ScreenOptions, "stall"> = {}) {
+    return this.#onScreen(["bash", "--noprofile", "--norc", ...args], {
+      ...options,
       env: { BUN: process.execPath, MAIN, PS1: "" },
     });
   }

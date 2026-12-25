@@ -140,9 +140,11 @@ export function showLive(picture: Picture, { every, modes, suspend }: Options): 
     const give = (): Promise<void> => {
       handedBack ??= (async () => {
         ours = false;
+        // Nothing more is asked for from here on: what is typed now is for whoever has the terminal next, the shell
+        // of the person, and a byte read by a screen that is leaving would be lost to it.
+        stdin.pause();
         await writer.flush(SCREEN_OFF, GIVE_BACK_WAIT);
         modes.giveBack();
-        stdin.pause();
       })();
       return handedBack;
     };
