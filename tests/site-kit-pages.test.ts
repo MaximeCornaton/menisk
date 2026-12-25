@@ -72,6 +72,19 @@ describe("what the reader chose", () => {
     expect(drawn).toEqual(["fr"]);
   });
 
+  // Decided: redrawing would start the page's demo again for a press that changes nothing on it.
+  test("at a plain address it moves to the folder of the language, and no link is drawn again", () => {
+    page.address = "https://example.org/menisk/docs/";
+    const drawn: string[] = [];
+    offerLanguages(LANGUAGE, languageNames, "fr", (code) => drawn.push(code));
+    const before = LANGUAGE.linkTo("legal");
+    press("languages", 1);
+    expect([replaced, drawn]).toEqual([["/menisk/fr/docs/"], []]);
+    // The link drawn before the press leads to the same page, where the kept choice speaks; one drawn now says it.
+    expect([before, LANGUAGE.linkTo("legal")]).toEqual(["/menisk/legal/", "/menisk/fr/legal/"]);
+    expect(page.stored.get("menisk-language")).toBe("fr");
+  });
+
   test("a first visit keeps nothing, and a press keeps what was pressed", () => {
     const lights = lightsIn(STORE);
     lights.shine(lights.lightNow());

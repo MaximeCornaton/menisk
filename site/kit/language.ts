@@ -38,6 +38,7 @@ export function languagesOf<Page extends string, Language extends string>({
   /**
    * The way to a page, as every link the program draws writes it: whole, from the folder of the site, so that it holds
    * when the address of the reader changes, and in the language folder of that address when the page has that one.
+   * An address where nothing is does not say where the site stands: the page of a missing address does not call it.
    */
   function linkTo(page: Page): string {
     const { root, language } = pages.read(location.pathname);

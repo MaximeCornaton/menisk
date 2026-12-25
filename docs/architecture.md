@@ -868,7 +868,8 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   page in a language it is not written in throws. An HTML file knows where it stands, so what the build writes of a way
   to another page is relative; a link the program draws (`linkTo`, `site/kit/language.ts`) is whole from the folder of
   the site, which it reads in the address, so that it still holds once the address has taken another language. A site is
-  therefore not published in a folder named as one of its pages or languages: the build refuses it.
+  therefore not published in a folder named as one of its pages or languages: the build refuses it. For the same reason the page
+  of a missing address, which stands at any depth, draws no link with `linkTo`: its links are written in its HTML.
 - A page of reading is a rail beside a column (`site/kit/docs.css`), and `site/kit/contents.ts` marks in the rail the
   part being read, each link found by the part it names. Text that was not written as blocks, Markdown made into HTML,
   sits in a part with the class `prose`, which gives its titles, lists, links, tables, pictures, code and quotes their
