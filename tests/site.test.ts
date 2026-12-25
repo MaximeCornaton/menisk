@@ -572,6 +572,22 @@ describe("site", () => {
   });
 });
 
+/** The text of each element of `html` that `selector` matches, as written, read by a parser. */
+function textsOf(html: string, selector: string): string[] {
+  const texts: string[] = [];
+  new HTMLRewriter()
+    .on(selector, {
+      element() {
+        texts.push("");
+      },
+      text({ text }) {
+        texts.push(texts.pop() + text);
+      },
+    })
+    .transform(html);
+  return texts;
+}
+
 // What crawlers and link previews read: they run no JavaScript, so it is checked in the built HTML.
 describe("site metadata", () => {
   const DIST = join(ROOT, "site", "dist");
@@ -611,10 +627,7 @@ describe("site metadata", () => {
     // A title may mark code between backticks: the page draws it, the words hold the marks.
     const said = (text: string) =>
       text.replaceAll("&nbsp;", " ").replaceAll("`", "").replace(/\s+/g, " ").trim();
-    const headings = (level: 1 | 2) =>
-      [...html.matchAll(new RegExp(`<h${level}[^>]*>(.*?)</h${level}>`, "gs"))].map(
-        ([, inner = ""]) => said(inner.replace(/<[^>]+>/g, "")),
-      );
+    const headings = (level: 1 | 2) => textsOf(html, `h${level}`).map(said);
     const [first, second] =
       kind === "home"
         ? [
