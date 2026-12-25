@@ -300,5 +300,13 @@ describe("the built pages of a site", () => {
     expect(() => heads({ ...site, pages: nested, address: "https://example.org/x/api/" })).toThrow(
       "does not read back",
     );
+    // A single address, which no other page can catch: only the folder of the site says it lacks its final slash.
+    const alone = pagesOf<"home", "en">({
+      defaultLanguage: "en",
+      pages: { home: { folder: "", languages: ["en"] } },
+    });
+    expect(() => heads({ ...site, pages: alone, address: "https://example.org/x" })).toThrow(
+      "does not read back",
+    );
   });
 });
