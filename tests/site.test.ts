@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
-import { rulesOf } from "../site/kit/css.ts";
+import { rootOf, rulesOf } from "../site/kit/css.ts";
 import { leaving } from "../site/kit/dom.ts";
+import { paperOf } from "../site/kit/head.ts";
 import { menu } from "../site/kit/menu.ts";
 import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/kit/motion.ts";
 import { addressIn } from "../site/language.ts";
@@ -75,13 +76,6 @@ function withoutCallbacksOf(source: string, opening: string): string {
   }
   return kept + source.slice(from);
 }
-
-/** The tokens that a stylesheet defines for the whole page: the `:root` rules that no at-rule holds. */
-const tokensOf = (css: string): string[] =>
-  rulesOf(css)
-    .filter(({ selector, within }) => selector === ":root" && within.length === 0)
-    .flatMap(({ declarations }) => declarations)
-    .map((declaration) => declaration.split(":")[0]?.trim() ?? "");
 
 /** What an at-rule asks of the reader's wish for movement, however it is written: `(prefers-reduced-motion)` alone
     asks for less, as `: reduce` does. */
@@ -223,7 +217,7 @@ describe("site", () => {
       .filter(({ name }) => name.endsWith(".ts"))
       .flatMap(({ source }) => [...TS.transformSync(source).matchAll(/var\((--[\w-]+)\)/g)])
       .map(([, token]) => token ?? "");
-    const defined = tokensOf(TOKENS);
+    const defined = [...rootOf(TOKENS).keys()];
     expect(TS.transformSync("// var(--gone)\nexport const a = `var(--kept)`;")).not.toContain(
       "gone",
     );
@@ -233,8 +227,9 @@ describe("site", () => {
   });
 
   test("a token counts as defined only by a `:root` rule that stands in no at-rule", () => {
-    const css = ":root { --kept: 1px; } @media (min-width: 700px) { :root { --media-only: 2px; } }";
-    expect(tokensOf(css)).toEqual(["--kept"]);
+    const css =
+      "@layer a, b; :root { --kept: 1px; } @media (min-width: 700px) { :root { --media-only: 2px; } }";
+    expect([...rootOf(css).keys()]).toEqual(["--kept"]);
   });
 
   test("the wish for movement is read however a rule writes it", () => {
@@ -502,7 +497,9 @@ describe("site", () => {
     expect(addressIn("/fr/", "en")).toBe("/en/");
     expect(addressIn("/menisk/docs/", "fr")).toBe("/menisk/fr/docs/");
     expect(addressIn("/menisk/fr/docs/architecture/", "en")).toBe("/menisk/en/docs/architecture/");
-    expect(addressIn("/en/docs", "fr")).toBe("/fr/docs");
+    expect(addressIn("/en/docs", "fr")).toBe("/fr/docs/");
+    expect(addressIn("/menisk/fr/index.html", "en")).toBe("/menisk/en/");
+    expect(addressIn("/menisk", "fr")).toBe("/menisk/fr/");
     expect(addressIn("/menisk/legal/", "fr")).toBe("/menisk/fr/legal/");
     expect(addressIn("/menisk/fr/legal/", "en")).toBe("/menisk/en/legal/");
   });
@@ -613,13 +610,35 @@ describe("site metadata", () => {
         applicationCategory: "DeveloperApplication",
         offers: { price: 0 },
         downloadUrl: INSTALL_SCRIPT,
-        codeRepository: SOURCE,
+        sameAs: SOURCE,
         url: page.canonical,
       });
     }
   });
 
-  test("the sitemap lists every page and robots.txt points to it", () => {
+  test("the browser's bar takes the colour of the paper of a page", async () => {
+    const theme = await Bun.file(join(ROOT, "site", "theme.css")).text();
+    const { light, dark } = paperOf(theme, "--paper");
+    for (const { html } of pages) {
+      expect(html).toContain(`content="${light}" media="(prefers-color-scheme: light)"`);
+      expect(html).toContain(`content="${dark}" media="(prefers-color-scheme: dark)"`);
+    }
+  });
+
+  test("only the home pages hold structured data", () => {
+    const described = pages.filter(({ html }) => html.includes("application/ld+json"));
+    expect(described.map(({ name }) => name)).toEqual(
+      pages.filter(({ name }) => isHome(name)).map(({ name }) => name),
+    );
+  });
+
+  test("every page loads the one sheet of the site", () => {
+    expect(
+      readdirSync(DIST, { recursive: true, encoding: "utf8" }).filter((n) => n.endsWith(".css")),
+    ).toHaveLength(1);
+  });
+
+  test("the sitemap lists every page", () => {
     const map = readFileSync(join(DIST, "sitemap.xml"), "utf8");
     const listed = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map((one) => one[1]);
     expect(listed.sort()).toEqual(
@@ -628,7 +647,6 @@ describe("site metadata", () => {
         .sort(),
     );
     expect(listed.sort()).toEqual(pages.map((page) => page.canonical).sort());
-    expect(readFileSync(join(DIST, "robots.txt"), "utf8")).toContain(`Sitemap: ${SITE}sitemap.xml`);
   });
 
   test("the page of a missing address is not indexed", () => {

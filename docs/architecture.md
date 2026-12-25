@@ -842,12 +842,14 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   types them, blocks, labels and the arrival of a hero; `scale.css` (fonts, sizes of text, distances, corners,
   breakpoints, durations, curves, hues of the blocks), `base.css` (the shared parts of a page) and `home.css` (the
   layouts of a home page), with its fonts. What it takes from a site comes in as an argument (the prefix of what the
-  browser keeps, the words, the lines to copy) or as a name the site's stylesheet defines, listed once at the top of
-  `base.css`. A test refuses an import or an address of the kit that leaves its folder, a mention of Menisk, and a
-  name that the list and the kit do not agree on or that Menisk does not define (`tests/site-kit.test.ts`).
-- `site/kit/scale.css` and `site/theme.css` are the only files that name a colour, a size of text, a distance or a
-  duration: the kit the sizes and the hues of the blocks, the theme Menisk's colours and the measures of its own
-  drawings. A colour with two
+  browser keeps, the words, the lines to copy) or through what `site/kit/names.ts` lists: the names the site's theme
+  defines and what its HTML holds, both checked by the build of every site. A test refuses an import or an address of
+  the kit that leaves its folder, a mention of Menisk, and a name that the list and the kit do not agree on
+  (`tests/site-kit.test.ts`). Menisk's shells link one stylesheet, `site/styles.css`, the one list of all the others,
+  so that the build makes one sheet.
+- Every colour, size of text and duration is named in `site/kit/scale.css` or `site/theme.css`, with the distances
+  that pages share: the kit the sizes and the hues of the blocks, the theme Menisk's colours and the measures of its
+  own drawings. A colour with two
   values has them side by side, `light-dark(day, night)`: the page follows the system, or the choice made in the footer. The colours of the
   logo are in `logo.svg`, which is also the icon of the tab and cannot read the theme.
 - Motion has one home per act. A drawing of the page is a rendering (`site/kit/lifetime.ts`): a language change starts a
@@ -896,12 +898,13 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   as "5 big commands". A sentence that begins with a count gets its capital from `capitalised`, the only code that
   changes the case of a word.
 - Every page carries its own head, written by the build in the language of its folder: title, description, canonical
-  address, hreflang alternates, Open Graph, Twitter card and structured data, plus `robots.txt` and `sitemap.xml`.
+  address, hreflang alternates, Open Graph, Twitter card and structured data, plus `sitemap.xml`. No `robots.txt`: a crawler reads it at the root of a host
+  only, and the site is served in a folder.
   Crawlers and link previews run no JavaScript, so none of it is drawn by the page. `heads` (`site/kit/head.ts`) writes
   them, and each page in each language folder (`pageIn`), from the facts a site gives it; `site/build/head.ts` gives
   Menisk's and its structured data. The words are in `site/text`, the address of the site in `site/repository.ts`, the
   card in `site/social.png`. The theme colours are read from `--paper`, a `light-dark()` pair in the `:root` of the
-  theme (`paperOf`), where a `var()` is followed and a colour that a browser could not read in a `<meta>` is refused.
+  theme (`paperOf`), where a `var()` is followed; what is not such a pair is refused.
 - The language of an address has one home, `languagesOf` (`site/kit/language.ts`): the folder that names it, the change
   of address on a choice and the language a page opens in. `site/language.ts` gives it Menisk's.
 - `site/pages.ts` holds the address of every page but the home page: the build, the menus, the switch between the docs

@@ -704,7 +704,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "Two files of tokens",
-              text: "`site/kit/scale.css` and `site/theme.css` are the only files that name a colour, a size of text, a distance or a duration. A colour with two values has them side by side, `light-dark(day, night)`.",
+              text: "Every colour, size of text and duration is named in `site/kit/scale.css` or `site/theme.css`, with the distances that pages share. A colour with two values has them side by side, `light-dark(day, night)`.",
             },
             {
               hue: "green",

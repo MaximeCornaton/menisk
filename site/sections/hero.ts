@@ -15,10 +15,10 @@ import { climb, LAST, LEVELS, ON_THE_REEL } from "./climb.ts";
 /** The start of a text, up to the first space a line may break on. */
 const GLUED = /^[^ \t\n]*/;
 
-/** The agents of the title fall in from above and land with a bounce, not as the other words rise. The distances and
-    angles are the theme's. */
 /** Of the time of their fall, the part after which the agents have landed and settle back. */
 const LANDED = 0.6;
+/** The agents of the title fall in from above and land with a bounce, not as the other words rise. The distances and
+    angles are the theme's. */
 const DROP: Keyframe[] = [
   { opacity: 0, translate: "0 var(--drop-from)", rotate: "var(--drop-tilt)" },
   { opacity: 1, translate: "0 var(--drop-past)", rotate: "var(--drop-tilt-back)", offset: LANDED },

@@ -1,7 +1,7 @@
 // What Menisk says of itself to a crawler or a link preview (kit/head.ts writes it). The words are in site/text, the
 // addresses are made from one constant.
 import { join } from "node:path";
-import { heads, type PageText, paperOf } from "../kit/head.ts";
+import { heads, type PageText } from "../kit/head.ts";
 import { PAGES, type Page, pageAt } from "../pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../repository.ts";
 import { docIn } from "../text/docs/index.ts";
@@ -37,18 +37,19 @@ function application(language: Language, text: PageText, url: string) {
     offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
     license: LICENCE,
     downloadUrl: INSTALL_SCRIPT,
-    codeRepository: SOURCE,
+    sameAs: SOURCE,
   };
 }
 
-export const { addressOfPage, allPages, pageIn, robots, sitemap } = heads<Kind, Language>({
+export const { addressOfPage, allPages, pageIn, sitemap } = heads<Kind, Language>({
   address: SITE,
   name: "Menisk",
   image: IMAGE,
   languages: LANGUAGE_CODES,
   locales: { en: "en_US", fr: "fr_FR" },
   defaultLanguage: DEFAULT_LANGUAGE,
-  paper: paperOf(await Bun.file(join(import.meta.dir, "..", "theme.css")).text(), "--paper"),
+  theme: await Bun.file(join(import.meta.dir, "..", "theme.css")).text(),
+  paper: "--paper",
   kinds: ["home", ...PAGES],
   pathOf: (kind) => (kind === "home" ? "" : pageAt("", kind)),
   textOf,

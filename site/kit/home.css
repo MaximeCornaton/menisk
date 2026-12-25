@@ -1,5 +1,5 @@
 /* The layouts of a home page: the hero, the steps of a way, the window that install types in with what counts under it,
-   and the window over a stage. Loaded after base.css, which lists the names a site defines. */
+   and the window over a stage. Loaded after base.css; the names a site defines for it are listed in names.ts. */
 
 /* First screen: two columns, what is promised and its drawing */
 .hero {
@@ -40,7 +40,7 @@
   color: var(--ink);
 }
 .hero .command code {
-  max-width: 49ch;
+  max-width: var(--command-width);
 }
 
 /* A window over the stage, with a table of rows */
@@ -82,7 +82,6 @@
 
 /* The steps of a way, in as many columns as the site says (--steps), each with its picture, its name and its text */
 ol.way {
-  --between: 34px;
   display: grid;
   grid-template-columns: repeat(var(--steps), 1fr);
   gap: var(--between);

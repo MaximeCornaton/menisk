@@ -71,6 +71,8 @@
   --space-5: 44px;
   --space-6: 72px;
   --space-7: 180px;
+  /* Between two steps of a way, where its arrow stands */
+  --between: 34px;
   --header-height: 72px;
   --page: 1180px;
   --margin: clamp(20px, 3.2vw, 28px);
@@ -82,7 +84,6 @@
   --page-time: 0.42s;
   --page-ease: var(--ease-soft);
   --page-shift: 36px;
-  --page-rise: 8px;
 
   /* Breakpoints. A media query cannot read a custom property, so the two widths are written in the queries as well,
      and a test checks that no query uses another. Titles, headings and the margin do not wait for a breakpoint: they

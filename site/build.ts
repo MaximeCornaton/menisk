@@ -5,7 +5,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { version } from "../package.json";
-import { allPages, IMAGE, pageIn, robots, sitemap } from "./build/head.ts";
+import { allPages, IMAGE, pageIn, sitemap } from "./build/head.ts";
 import { homeFrom } from "./pages.ts";
 
 const OUT = join(import.meta.dir, "dist");
@@ -37,6 +37,5 @@ for (const { kind, language } of allPages()) {
   );
 }
 await Bun.write(join(OUT, IMAGE.file), Bun.file(join(import.meta.dir, IMAGE.file)));
-await Bun.write(join(OUT, "robots.txt"), robots());
 await Bun.write(join(OUT, "sitemap.xml"), sitemap());
 console.log(built.outputs.map(({ path }) => path.slice(OUT.length + 1)).join("\n"));

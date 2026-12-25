@@ -2,6 +2,7 @@
 // its own language: the build of a site writes it, from the facts the site gives here.
 import { rootOf } from "./css.ts";
 import { languageFolder } from "./language.ts";
+import { requireHtml, requireNames } from "./names.ts";
 
 /** A colour of the page by day and by night, as a browser reads it outside a stylesheet. */
 export interface Paper {
@@ -27,7 +28,10 @@ export interface Site<Kind extends string, Language extends string> {
   locales: Record<Language, string>;
   /** The language of a page that stands in no language folder. */
   defaultLanguage: Language;
-  paper: Paper;
+  /** The text of the site's stylesheet, which defines the names the kit asks (names.ts). */
+  theme: string;
+  /** The name of the theme that gives the colour of the page by day and by night. */
+  paper: string;
   /** Every kind of page. */
   kinds: readonly Kind[];
   /** The folder of a page from the home page, ending with a slash; nothing for the home page. */
@@ -55,8 +59,8 @@ function pairOf(value: string): string[] {
 
 /**
  * The colour of the page by day and by night, read from the stylesheet that names it: `name` is a `light-dark()` pair
- * of its `:root`, and a `var()` in it is read from the same place. Anything a browser could not read in a `<meta>` is
- * refused.
+ * of its `:root`, and a `var()` in it is read from the same place. It refuses what is not such a pair, or keeps a
+ * `var()` (a fallback); whether each of the two is a colour is not checked.
  */
 export function paperOf(theme: string, name: string): Paper {
   const root = rootOf(theme);
@@ -68,7 +72,7 @@ export function paperOf(theme: string, name: string): Paper {
   };
   const [light, dark, ...more] = pairOf(resolved(name, []));
   if (!light || !dark || more.length > 0 || `${light}${dark}`.includes("var("))
-    throw new Error(`${name} is not a light-dark() pair of colours in the theme`);
+    throw new Error(`${name} is not a light-dark() pair in the theme`);
   return { light, dark };
 }
 
@@ -80,9 +84,18 @@ const tag = (name: string, attributes: Record<string, string | number>) =>
     .map(([key, value]) => `${key}="${attribute(String(value))}"`)
     .join(" ")}>`;
 
-/** The head, the pages and the files for crawlers of one site. */
+/** What `pattern` matches in `html`, replaced; throws unless it matches exactly once. */
+function replaceOnce(html: string, pattern: RegExp, replacement: string): string {
+  const found = html.match(pattern)?.length ?? 0;
+  if (found !== 1) throw new Error(`the page holds ${pattern.source} ${found} times, not once`);
+  return html.replace(new RegExp(pattern.source), () => replacement);
+}
+
+/** The head, the pages and the sitemap of one site. */
 export function heads<Kind extends string, Language extends string>(site: Site<Kind, Language>) {
-  const { address, name, image, languages, locales, defaultLanguage, paper, kinds, pathOf } = site;
+  const { address, name, image, languages, locales, defaultLanguage, kinds, pathOf } = site;
+  requireNames(site.theme);
+  const paper = paperOf(site.theme, site.paper);
   const card = `${address}${image.file}`;
 
   /** The folder of a page in a language, from the folder of the site. */
@@ -161,14 +174,15 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
   function pageIn(shell: string, kind: Kind, language: Language | "") {
     const folder = folderOf(kind, language);
     const up = "../".repeat(folder.split("/").length - 1) || "./";
-    const html = shell
-      .replace(/<title>[^<]*<\/title>/, () => headOf(kind, language))
-      .replace(`<html lang="${defaultLanguage}">`, `<html lang="${language || defaultLanguage}">`)
-      .replaceAll('="./', `="${up}`);
+    requireHtml(shell, pathOf(kind) === "");
+    const titled = replaceOnce(shell, /<title>[^<]*<\/title>/g, headOf(kind, language));
+    const html = replaceOnce(
+      titled,
+      new RegExp(`<html lang="${defaultLanguage}">`, "g"),
+      `<html lang="${language || defaultLanguage}">`,
+    ).replaceAll('="./', `="${up}`);
     return { file: `${folder}index.html`, html };
   }
-
-  const robots = () => `User-agent: *\nAllow: /\n\nSitemap: ${address}sitemap.xml\n`;
 
   /** Every page in every language, each with the same alternates as its head. */
   function sitemap(): string {
@@ -182,5 +196,5 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
     return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${entries.join("\n")}\n</urlset>\n`;
   }
 
-  return { addressOfPage, allPages, headOf, pageIn, robots, sitemap };
+  return { addressOfPage, allPages, pageIn, sitemap };
 }

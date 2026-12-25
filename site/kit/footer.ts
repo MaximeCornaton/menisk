@@ -14,7 +14,9 @@ export function link(name: string, href: string, leaves = false): HTMLElement {
 
 /** A column of the footer: what it is about, then its links. */
 export function column(title: string, links: HTMLElement[]): HTMLElement {
-  return make("nav", make("h3", title), make("ul", ...links.map((one) => make("li", one))));
+  const menu = make("nav", make("h3", title), make("ul", ...links.map((one) => make("li", one))));
+  menu.setAttribute("aria-label", title);
+  return menu;
 }
 
 /** The languages of a site, in the order they are offered, each by its own name; `speak` draws the page in one. */

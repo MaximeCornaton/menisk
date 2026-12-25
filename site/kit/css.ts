@@ -19,6 +19,9 @@ export function rulesOf(
         .filter(Boolean);
       if (declarations.length) rules.push({ within: [...open], selector, declarations });
       text = "";
+    } else if (char === ";" && text.trimStart().startsWith("@")) {
+      // A statement such as `@import` or `@layer a, b;` ends here: it opens no rule.
+      text = "";
     } else text += char;
   }
   return rules;

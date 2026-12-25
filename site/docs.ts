@@ -1,5 +1,5 @@
 import { showHeader } from "./kit/header.ts";
-import { carry, change } from "./kit/transition.ts";
+import { carry, changer } from "./kit/transition.ts";
 import { first, settle } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
 import {
@@ -40,6 +40,9 @@ function speak(chosen: Language): void {
   });
 }
 
+/** The change of one doc for the other (page.css, `data-change="doc"`). */
+const turn = changer<"doc">();
+
 /** From one doc to the other without leaving the page: the band stays, the body slides the way the reader goes. */
 function go(from: DocPage, next: DocPage, push: boolean): void {
   if (next === from) return;
@@ -50,7 +53,7 @@ function go(from: DocPage, next: DocPage, push: boolean): void {
     speak(language);
     scrollTo({ top: 0, behavior: "instant" });
   };
-  void change("doc", doChange, { direction: forward ? "forward" : "back" });
+  void turn("doc", doChange, { direction: forward ? "forward" : "back" });
 }
 
 // Only a doc turns into another in place: from the legal page, a link to a doc is a change of page like any other.

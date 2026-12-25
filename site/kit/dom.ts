@@ -1,5 +1,8 @@
 import { onEnd } from "./lifetime.ts";
 import { lessMotion, onLessMotionChange } from "./motion.ts";
+/** A change of address inside a page keeps its query. */
+export const withQuery = (path: string) => `${path}${location.search}`;
+
 /** An element that the HTML of the page promises. */
 export function find(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -58,8 +61,11 @@ export function offer(
     button.addEventListener("click", () => around(() => choose(index), button));
     return button;
   });
+  // The buttons are made again as the page is drawn again: the one chosen takes the focus that was among them.
+  const focused = box.contains(document.activeElement);
   box.replaceChildren(...buttons);
   choose(chosen);
+  if (focused) buttons[chosen]?.focus({ preventScroll: true });
 }
 
 /** The longest step a frame may take, in milliseconds: a tab that comes back does not play what it missed. */

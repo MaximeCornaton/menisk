@@ -1,23 +1,7 @@
 /* The shared base of a site: reset, type, page width, header and its reading menu, the lines to copy, the terminal
    window, chip, choice, heading, measure, stage, footer, focus, and the changes of page. It takes its sizes from
-   scale.css and its colours from the site.
-
-   Names a site defines:
-     --paper    the ground of a page
-     --ink      its text
-     --soft     its quieter text
-     --line     its hairlines
-     --accent   the line under a link
-     --brand    what the call to act turns to under the pointer
-     --night    what the line to copy turns to under the pointer
-     --glass    the ground of a stage
-     --glass-2  the ground of a selection
-     --water    the outline of focus
-     --shadow   under a window
-     --runs     a row that runs (home.css)
-     --waits    a row that waits (home.css)
-     --steps    the columns of the way (home.css)
-*/
+   scale.css and its colours from the site. The names a site defines are
+   listed in names.ts. */
 /* Common to the page */
 * {
   box-sizing: border-box;
@@ -317,7 +301,7 @@ nav a:focus-visible {
   text-wrap: wrap;
 }
 
-/* How it works: agents at work, and the queue over them */
+/* A stage, on the glass */
 .stage {
   position: relative;
   margin-top: var(--space-6);

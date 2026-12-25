@@ -5,7 +5,6 @@ import { lessMotion } from "./motion.ts";
  * kind, and the kind says how it moves (the motion is in base.css and the site's CSS, under
  * `html[data-change="..."]`, with the durations and the easing of scale.css):
  *   page      one page of the site for another (the browser does it, `carry` tells it what is the same on both)
- *   doc       one doc for the other, on the docs page: the band stays, the body slides the way the reader goes
  *   theme     day, night or the system: the new light grows from the switch that was pressed
  *   language  the same page in the other language: made at once, with no motion (a dip or two texts at once would show)
  * The header and the switches are not part of the moving: each is its own element for the browser. When the browser
@@ -13,10 +12,10 @@ import { lessMotion } from "./motion.ts";
  * `::view-transition` rule of base.css; the check below is its side in code: for a change made here, it decides whether
  * there is a transition at all, which CSS cannot.
  */
-export type Kind = "page" | "doc" | "theme" | "language";
+export type Kind = "page" | "theme" | "language";
 
 interface Options {
-  /** For a doc: the way the reader goes. */
+  /** The way the reader goes, for a change that has one. */
   direction?: "forward" | "back";
   /** For a theme: what was pressed, where the new light starts. */
   from?: Element;
@@ -27,9 +26,9 @@ export const INSTANT: readonly Kind[] = ["language"];
 let current = 0;
 
 /** Makes `update` happen as a change of `kind`. Resolves when it has been made and its motion is over. */
-export async function change(kind: Kind, update: () => void, options: Options = {}): Promise<void> {
+async function changeAs(kind: string, update: () => void, options: Options): Promise<void> {
   const root = document.documentElement;
-  if (!document.startViewTransition || lessMotion() || INSTANT.includes(kind)) {
+  if (!document.startViewTransition || lessMotion() || INSTANT.some((one) => one === kind)) {
     inPlace(update, options.from)();
     return;
   }
@@ -47,6 +46,13 @@ export async function change(kind: Kind, update: () => void, options: Options = 
     }
   }
 }
+
+/** The changes of view of a site: the kit's kinds, and those the site adds (`Own`), which its CSS moves. */
+export const changer =
+  <Own extends string = never>() =>
+  (kind: Kind | Own, update: () => void, options: Options = {}) =>
+    changeAs(kind, update, options);
+export const change = changer();
 
 /**
  * What was pressed stays where it was on the screen: when the change makes the page longer or shorter above it, the

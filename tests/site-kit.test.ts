@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
-import { rulesOf } from "../site/kit/css.ts";
-import { heads, paperOf } from "../site/kit/head.ts";
-import { languagesOf } from "../site/kit/language.ts";
-import { namesAsked, namesMissing } from "../site/kit/names.ts";
+import { HUES } from "../site/kit/block.ts";
+import { rootOf } from "../site/kit/css.ts";
+import { FACE, LETTERS } from "../site/kit/label.ts";
+import { DISTANCES, EASES, PLACE, TIMES } from "../site/kit/motion.ts";
+import { BASE_NAMES, HOME_ID, HOME_NAMES, PAGE_IDS, requireNames } from "../site/kit/names.ts";
 import { readSourceTree } from "./source-tree.ts";
 
 // site/kit is the base that Menisk's site and another are built on: it reaches nothing outside itself and names
@@ -15,30 +16,59 @@ const SITE = join(import.meta.dir, "..", "site");
 const KIT = join(SITE, "kit");
 const { files, sourceOf } = readSourceTree(KIT, "site/kit", (name) => /\.(ts|css)$/.test(name));
 /** What a file of the kit reaches for: an import, a stylesheet's url or import. */
-const REACHED = /(?:\bfrom\s+|\bimport\s*\(?\s*|\burl\(\s*)["']([^"']+)["']/g;
+const REACHED = /(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']|\burl\(\s*["']?([^"')]+)/g;
 const reachedBy = (source: string): string[] =>
-  Array.from(source.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(REACHED), ([, path = ""]) => path);
+  Array.from(
+    source.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(REACHED),
+    ([, imported, url = ""]) => imported ?? url,
+  );
 const leaves = (file: string, path: string) =>
   !path.startsWith(".") || relative(KIT, resolve(KIT, file, "..", path)).startsWith("..");
 
-/** The properties that code of the kit writes on an element, never a value of a site. */
-const writtenByCode = files
+const code = files
   .filter(({ name }) => name.endsWith(".ts"))
-  .flatMap(({ source }) =>
-    Array.from(source.matchAll(/["'`](--[a-z-]+)["'`:]/g), ([, one]) => one),
-  );
+  .map(({ source }) => source.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, ""))
+  .join("\n");
 const sheets = files.filter(({ name }) => name.endsWith(".css"));
-const css = sheets.map(({ source }) => source).join("\n");
-const declared = new Set(
-  rulesOf(css)
-    .flatMap(({ declarations }) => declarations)
-    .flatMap((one) => (one.startsWith("--") ? [one.slice(0, one.indexOf(":"))] : [])),
-);
-/** The names the kit reads with no value of its own to fall back on. */
-const read = Array.from(css.matchAll(/var\((--[a-z0-9-]+)\s*\)/g), ([, name = ""]) => name);
+const cssOf = (names: typeof sheets) => names.map(({ source }) => source).join("\n");
+
+/** The names a stylesheet or code reads with no value of its own to fall back on. */
+const readIn = (text: string): string[] =>
+  Array.from(text.matchAll(/var\((--[\w-]+)\s*\)/g), ([, name = ""]) => name);
+
+/** The colours a call of `ink` in the kit can name; an argument written another way is reported as it stands. */
+function inked(argument: string): string[] {
+  if (argument === "hue") return [...HUES];
+  const suffix = argument.match(/^`\$\{hue\}([\w-]*)`$/)?.[1];
+  if (suffix !== undefined) return HUES.map((hue) => `${hue}${suffix}`);
+  const chosen = argument.match(/^(?:[^?]*\?)?\s*"([\w-]+)"(?:\s*:\s*"([\w-]+)")?$/);
+  return chosen ? chosen.slice(1).filter(Boolean) : [argument];
+}
+
+/** What the code of the kit reads: in its strings, through `ink`, and as the times, easings and distances. */
+const readByCode = [
+  ...readIn(code),
+  ...Array.from(code.matchAll(/\bink\(([^()]*)\)/g), ([, argument = ""]) => inked(argument.trim()))
+    .flat()
+    .map((name) => `--${name}`),
+  ...TIMES,
+  ...EASES,
+  ...DISTANCES,
+];
+
+/** What the kit gives itself: its `:root` rules, what it registers, and what its code writes on an element. */
+const given = new Set([
+  ...rootOf(cssOf(sheets)).keys(),
+  ...Array.from(cssOf(sheets).matchAll(/@property (--[\w-]+)/g), ([, name = ""]) => name),
+  ...Array.from(code.matchAll(/setProperty\(\s*"(--[\w-]+)"/g), ([, name = ""]) => name),
+  PLACE,
+  LETTERS,
+  FACE,
+]);
+const asked = (names: string[]) => [...new Set(names.filter((name) => !given.has(name)))].sort();
+const HOME_SHEET = "home.css";
 
 const theme = await Bun.file(join(SITE, "theme.css")).text();
-const base = sourceOf("base.css");
 
 /**
  * The page of another site: a folder of its own, where the package is installed as `menisk`. Links every stylesheet of
@@ -47,8 +77,10 @@ const base = sourceOf("base.css");
 async function builtElsewhere() {
   const folder = mkdtempSync(join(tmpdir(), "site-kit-"));
   try {
-    mkdirSync(join(folder, "node_modules"));
-    symlinkSync(join(import.meta.dir, ".."), join(folder, "node_modules", "menisk"));
+    // The kit and the manifest only: what the kit would reach outside its folder is not there.
+    const installed = join(folder, "node_modules", "menisk");
+    cpSync(KIT, join(installed, "site", "kit"), { recursive: true });
+    cpSync(join(SITE, "..", "package.json"), join(installed, "package.json"));
     const links = sheets.map(
       ({ name }) => `<link rel="stylesheet" href="./node_modules/menisk/site/kit/${name}">`,
     );
@@ -82,10 +114,11 @@ describe("the kit of a site", () => {
     expect(strays).toEqual([]);
     expect(leaves("dom.ts", "../text/words.ts")).toBe(true);
     expect(leaves("dom.ts", "./motion.ts")).toBe(false);
-    expect(reachedBy('import { a } from "bun"; @font-face { src: url("../x.woff2"); }')).toEqual([
-      "bun",
-      "../x.woff2",
-    ]);
+    expect(
+      reachedBy(
+        'import { a } from "bun"; a { src: url("../x.woff2"); background: url(../logo.svg); }',
+      ),
+    ).toEqual(["bun", "../x.woff2", "../logo.svg"]);
   });
 
   test("builds in a page that stands outside site/, fonts and all", async () => {
@@ -98,81 +131,45 @@ describe("the kit of a site", () => {
     );
   });
 
-  test("asks a site for every name it reads and does not give, and for no other", () => {
-    const given = new Set([...declared, ...writtenByCode]);
-    const wanted = [...new Set(read.filter((name) => !given.has(name)))];
-    expect(namesAsked(base).sort()).toEqual(wanted.sort());
+  test("lists the names base.css and the code ask of a site, and those home.css adds", () => {
+    const shared = sheets.filter(({ name }) => name !== HOME_SHEET);
+    const base = asked([...readIn(cssOf(shared)), ...readByCode]);
+    expect(base).toEqual([...BASE_NAMES].sort());
+    const home = asked(readIn(sourceOf(HOME_SHEET))).filter((name) => !base.includes(name));
+    expect(home).toEqual([...HOME_NAMES].sort());
   });
 
-  test("finds every name it asks in Menisk's theme", () => {
-    expect(namesAsked(base).length).toBeGreaterThan(0);
-    expect(namesMissing(base, theme)).toEqual([]);
+  test("reads every colour its code asks by `ink`", () => {
+    expect(inked(`\`\${hue}-edge\``)).toEqual(HUES.map((hue) => `${hue}-edge`));
+    expect(inked('hue === "yellow" ? "on-yellow" : "on-cube"')).toEqual(["on-yellow", "on-cube"]);
+    expect(inked('"glass-3"')).toEqual(["glass-3"]);
+    expect(inked("chosen")).toEqual(["chosen"]);
+  });
+
+  test("lists every element it reaches for in the HTML of a page", () => {
+    const listed = new Set<string>([...PAGE_IDS, HOME_ID]);
+    const reached = [
+      ...Array.from(code.matchAll(/\b(?:find|getElementById)\("([\w-]+)"\)/g), ([, id = ""]) => id),
+      ...Array.from(cssOf(sheets).matchAll(/#([a-z][\w-]*)(?=[\s.:,{[])/g), ([, id = ""]) => id),
+    ];
+    expect(reached.filter((id) => !listed.has(id))).toEqual([]);
   });
 
   test("a site that does not define a name for the whole page is told", () => {
-    const asked = "/* Names:\n     --ink   the text\n     --paper the ground\n*/";
-    const lacking = ":root { --ink: #000; } .night { --paper: #111; }";
-    expect(namesMissing(asked, lacking)).toEqual(["--paper"]);
-  });
-});
-
-// Another site: other languages, one page more, no store of its own to read.
-describe("what a site gives the kit", () => {
-  const paper = { light: "#fff", dark: "#000" };
-  const site = heads<"home" | "guide", "de" | "en">({
-    address: "https://example.org/x/",
-    name: "X",
-    image: { file: "card.png", width: 2, height: 1 },
-    languages: ["de", "en"],
-    locales: { de: "de_DE", en: "en_GB" },
-    defaultLanguage: "de",
-    paper,
-    kinds: ["home", "guide"],
-    pathOf: (kind) => (kind === "home" ? "" : "help/guide/"),
-    textOf: (kind, language) => ({
-      title: `${kind} "${language}"`,
-      description: "d",
-      imageAlt: "a",
-    }),
-    about: () => undefined,
-  });
-  const shell = '<html lang="de"><title>t</title><link href="./a.css">';
-
-  test("writes each page in its language folder, with its way back to the files", () => {
-    const inFolder = site.pageIn(shell, "guide", "en");
-    expect(inFolder.file).toBe("en/help/guide/index.html");
-    expect(inFolder.html).toStartWith('<html lang="en"><title>guide &quot;en&quot;</title>');
-    expect(inFolder.html).toContain('<link href="../../../a.css">');
-    expect(inFolder.html).not.toContain("ld+json");
-    expect(site.pageIn(shell, "home", "").file).toBe("index.html");
-    expect(site.pageIn(shell, "home", "").html).toContain('<link href="./a.css">');
-    expect(site.allPages()).toHaveLength(6);
-    expect(site.sitemap()).toContain("<loc>https://example.org/x/en/help/guide/</loc>");
-    expect(site.robots()).toContain("Sitemap: https://example.org/x/sitemap.xml");
+    expect(() => requireNames(theme)).not.toThrow();
+    expect(() => requireNames(theme.replace("--paper:", "--ground:"))).toThrow("--paper");
+    expect(() => requireNames(`.night { ${theme.replace(":root {", "")} }`)).toThrow("--paper");
   });
 
-  test("reads the colours of the page as a browser reads them", () => {
-    const sheet = (value: string) => `:root { --hue: 250; --ground: ${value}; }`;
-    expect(paperOf(sheet("light-dark(#fff, oklch(0.19 0.045 var(--hue)))"), "--ground")).toEqual({
-      light: "#fff",
-      dark: "oklch(0.19 0.045 250)",
-    });
-    expect(paperOf(sheet("light-dark(rgb(0, 0, 0), #000)"), "--ground").light).toBe("rgb(0, 0, 0)");
-    for (const wrong of ["#fff", "light-dark(#fff)", "light-dark(#fff, var(--gone))"])
-      expect(() => paperOf(sheet(wrong), "--ground")).toThrow();
-    expect(() => paperOf(sheet("#fff"), "--paper")).toThrow("--paper");
-  });
-
-  test("says the language of an address, and changes it", () => {
-    const { languageOf, addressIn } = languagesOf<"de" | "en">({
-      codes: ["de", "en"],
-      defaultLanguage: "de",
-      store: { kept: () => null, keep: () => {} },
-      homeOf: (path) => path.replace(/help\/guide\/$/, ""),
-    });
-    expect(languageOf("/x/en/help/guide/")).toBe("en");
-    expect(languageOf("/x/help/guide/")).toBeUndefined();
-    expect(addressIn("/x/en/help/guide/", "de")).toBe("/x/de/help/guide/");
-    expect(addressIn("/x/", "en")).toBe("/x/en/");
+  test("Menisk's pages load every stylesheet of the kit, before Menisk's own", async () => {
+    const list = await Bun.file(join(SITE, "styles.css")).text();
+    const imports = Array.from(list.matchAll(/@import "\.\/([^"]+)";/g), ([, path = ""]) => path);
+    const ofKit = imports.filter((path) => path.startsWith("kit/"));
+    expect(ofKit.sort()).toEqual(sheets.map(({ name }) => `kit/${name}`).sort());
+    expect(imports.slice(0, ofKit.length).every((path) => path.startsWith("kit/"))).toBe(true);
+    for (const shell of ["index.html", "docs.html", "404.html"]) {
+      const links = (await Bun.file(join(SITE, shell)).text()).match(/rel="stylesheet"[^>]*/g);
+      expect([shell, links]).toEqual([shell, ['rel="stylesheet" href="./styles.css"']]);
+    }
   });
 });
