@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- Menisk is built with Bun 1.4.2. On the machines of the CI, its commands take from a quarter to 60 % less time than the same program built with Bun 1.3.14, and a run that waits holds about a quarter less memory.
+
 ## v0.11.0
 
 A command whose memory the system does not tell in full is no longer taken for a light one, and Menisk leaves alone what is not its own after a restart. A place that is freed is taken a little sooner, and `menisk status` read by an agent is much shorter when command lines are long.
