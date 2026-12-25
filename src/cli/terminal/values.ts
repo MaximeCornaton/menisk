@@ -212,7 +212,7 @@ const SIGNS: readonly { means: string; shownBy: (value: Value) => boolean }[] = 
   { means: "? is what the system does not tell.", shownBy: (value) => value.t === "unknown" },
 ];
 
-/** What the signs that a document holds mean, none that it does not hold. */
+/** What the signs that blocks hold mean, none that they do not hold. */
 export function signsMeant(doc: Doc): string[] {
   const values = doc.flatMap(valuesOf);
   return SIGNS.filter(({ shownBy }) => values.some(shownBy)).map(({ means }) => means);
