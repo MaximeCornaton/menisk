@@ -4,6 +4,7 @@
 // file in a fresh global object, where Bun 1.3.14 loses the value of a module that waits as it loads
 // (`src/adapters/awake.ts`).
 // Not part of the program.
+import { NO_CACHE_IN_HOME } from "./test-env.ts";
 import { DOOR_MARK } from "./test-mark.ts";
 
 /**
@@ -27,7 +28,7 @@ for (const name of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
 /** GitHub folds and marks lines by how they start, and these start with their shard. */
 const { GITHUB_ACTIONS: _, ...inherited } = process.env;
 /** What a run of `bun test` sees: the mark lets it past the guard (`scripts/test-guard.ts`). */
-const env = { ...inherited, [DOOR_MARK]: String(process.pid) };
+const env = { ...inherited, ...NO_CACHE_IN_HOME, [DOOR_MARK]: String(process.pid) };
 
 /** Says each line as it comes, after its shard: a run cut short has said all it saw, and two shards never mix a line. */
 async function say(shard: number, output: ReadableStream<Uint8Array>): Promise<void> {
