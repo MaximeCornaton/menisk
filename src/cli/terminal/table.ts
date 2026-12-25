@@ -130,16 +130,17 @@ export function tableDrawing(table: Table, doc: Doc, pen: Pen): { lines: string[
     one === last && isText(one) ? text : pad(text, room(one), !isText(one));
   const cell = (value: Value, one: Sized) =>
     fit(pen.look(value, cut(pen.written(value), room(one), middled(value), pen.dots)), one);
-  const drawn: Table = {
-    ...table,
-    columns: shown.map(({ column }) => column),
-    rows: table.rows.map((row) => shown.map(({ at }) => valueAt(row, at))),
-  };
+  /** What the window holds of each row: each value and its column. */
+  const held = table.rows.map((row) => shown.map((one) => ({ one, value: valueAt(row, one.at) })));
   return {
     lines: [
       line(shown.map((one) => fit(pen.dim(cut(one.column.head, room(one), false, pen.dots)), one))),
-      ...table.rows.map((row) => line(shown.map((one) => cell(valueAt(row, one.at), one)))),
+      ...held.map((row) => line(row.map(({ one, value }) => cell(value, one)))),
     ],
-    drawn,
+    drawn: {
+      ...table,
+      columns: shown.map(({ column }) => column),
+      rows: held.map((row) => row.map(({ value }) => value)),
+    },
   };
 }
