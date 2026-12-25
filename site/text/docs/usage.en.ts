@@ -481,7 +481,7 @@ export const usage: Doc = {
             {
               hue: "pink",
               title: "Remove",
-              text: "`menisk uninstall` takes back exactly that hook, after saving a copy of the settings, and lists the copies it kept with the `rm` line. It deletes no program and no data by itself.",
+              text: "`menisk uninstall` takes back exactly that hook, after saving a copy of the settings, and lists the copies it kept with the `rm` line. It deletes no program and no data by itself. A settings file that `menisk install` had to create stays, holding `{}`: Menisk keeps no note that it made it, and removes no file of yours on a guess.",
             },
           ],
         },

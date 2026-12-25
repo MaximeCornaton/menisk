@@ -20,20 +20,13 @@ hook, in Claude Code, Codex, Gemini CLI and GitHub Copilot CLI, tells the agent 
 
 macOS (Apple silicon or Intel) and Linux (x64 or arm64). Nothing else is needed: no Bun, no Homebrew.
 
+The hook it adds puts `menisk run --` before a heavy command, so your agent's permission rules, those that refuse or
+ask included, need a second form for it: read [permission rules](docs/usage.md#permission-rules) first.
+
     curl -fsSL https://github.com/MaximeCornaton/menisk/releases/latest/download/install.sh | sh
 
 It downloads the program for your machine, checks its sha256 against the one published with the release, puts it in
-`~/.local/bin`, adds the hook to each of those agents you have (a copy is kept) and asks for no password. It prints one line for the program, then what it did for each agent it hooks, your PATH when it is missing there, and a first command to try:
-
-    menisk 0.11.0 (darwin arm64, checksum verified) is in ~/.local/bin
-    Added the Menisk hook to 1 coding agent.
-
-      ✓ Claude Code  ~/.claude/settings.json
-
-    ~/.local/bin is not in your PATH. Add this to your shell profile:
-    export PATH="$HOME/.local/bin:$PATH"
-
-        Next         ~/.local/bin/menisk status
+`~/.local/bin`, adds the hook to each of those agents you have (a copy is kept) and asks for no password.
 
 To update, run `menisk update`: it brings the program to the latest release with the same checks as the line above,
 or says that it is there already. Running the line again works too. `menisk status` tells you, once a day at most,

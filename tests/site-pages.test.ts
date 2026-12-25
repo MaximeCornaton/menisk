@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { programShows } from "../site/build/shown.ts";
 import { fakeBrowser } from "./fake-page.ts";
 import { wish } from "./wish.ts";
 
@@ -8,10 +9,10 @@ import { wish } from "./wish.ts";
 
 const { FakeElement, brand, page, elementOf, listeners, moving, moves, pushed } = fakeBrowser();
 
-/** The version the build of the site writes into its code (site/build.ts). */
-const VERSION = "MENISK_VERSION";
-beforeAll(() => void Object.assign(globalThis, { [VERSION]: "0.0.0" }));
-afterAll(() => void Reflect.deleteProperty(globalThis, VERSION));
+/** What the build of the site writes into its code of the program (site/build.ts). */
+const SHOWN = "MENISK_SHOWN";
+beforeAll(() => void Object.assign(globalThis, { [SHOWN]: programShows() }));
+afterAll(() => void Reflect.deleteProperty(globalThis, SHOWN));
 
 /** The runs of a page so far: each has a name of its own, so that it is run again and not taken from the last one. */
 let runs = 0;

@@ -65,7 +65,7 @@
   padding-block: 3px;
 }
 .rows td:first-child {
-  width: 9ch;
+  width: 11ch;
   color: var(--runs);
 }
 .rows .waiting td:first-child {
@@ -147,6 +147,11 @@ ol.way li p {
 /* The install: one column, whose window, counted facts and link to the guide share its edges */
 .install > .terminal {
   margin-top: var(--space-6);
+}
+/* What the installer prints, as it is set out: its indents and its blank lines */
+.install .typed ~ p {
+  min-height: 1lh;
+  white-space: pre-wrap;
 }
 .install > .terminal,
 ul.counted {
@@ -249,8 +254,9 @@ a.guide:focus-visible {
   .over .lines {
     padding-inline: var(--space-2);
   }
-  .rows td:first-child {
-    width: 6ch;
+  /* A narrow window drops the columns `menisk status` drops first: memory, project, session */
+  .rows :is(th, td):nth-child(n + 3):nth-child(-n + 5) {
+    display: none;
   }
   ul.counted {
     grid-template-columns: minmax(0, 1fr);

@@ -13,7 +13,7 @@ export const INSTALL_HELP: HelpEntry = {
 };
 
 type Done = ReturnType<typeof installHook>;
-type Result = { agent: Agent; file: string; done: Exclude<Done, { status: "no-agent" }> };
+export type Result = { agent: Agent; file: string; done: Exclude<Done, { status: "no-agent" }> };
 
 /** The hook in each agent found, whether menisk is in the PATH, one command to try. */
 export function install(args: string[], agents: readonly Agent[] = AGENTS): Report {
@@ -29,7 +29,7 @@ export function install(args: string[], agents: readonly Agent[] = AGENTS): Repo
 
 const agentsOf = (count: number) => `${count} coding agent${count === 1 ? "" : "s"}`;
 
-function installDoc(
+export function installDoc(
   results: Result[],
   agents: readonly Agent[],
   home: string,
