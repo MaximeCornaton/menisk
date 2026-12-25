@@ -373,7 +373,17 @@ export class TestMachine {
 
   /** As `onScreen`, for a shell that reads what is typed and has jobs (`fg`, `bg`); `menisk` is `"$BUN" "$MAIN"`. */
   shellOnScreen() {
-    return this.#onScreen(["bash", "--noprofile", "--norc", "-i"], {
+    return this.#bashOnScreen(["-i"]);
+  }
+
+  /** As `shellOnScreen`, for a shell that runs `script` and ends; `args` are its `$1` and on. */
+  scriptOnScreen(script: string, args: string[], options: Pick<ScreenOptions, "stall">) {
+    return this.#bashOnScreen(["-c", script, "bash", ...args], options);
+  }
+
+  #bashOnScreen(args: string[], options: Pick<ScreenOptions, "stall"> = {}) {
+    return this.#onScreen(["bash", "--noprofile", "--norc", ...args], {
+      ...options,
       env: { BUN: process.execPath, MAIN, PS1: "" },
     });
   }

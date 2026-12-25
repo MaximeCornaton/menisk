@@ -452,6 +452,24 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal takes its output la
     expect(text.slice(text.lastIndexOf(ALTERNATE_OFF))).toContain("1 running");
   });
 
+  test("what is typed while it is being given back is not read by it: the next to have the terminal gets it", async () => {
+    const leaving = join(machine.home, "leaving");
+    const screen = watch(
+      machine.scriptOnScreen(
+        '"$BUN" "$1" leaving "$2"; read -r line; echo "read: $line"',
+        [SCREEN_THROWS, leaving],
+        { stall: SLOW },
+      ),
+    );
+    await programOf(screen);
+    screen.type(QUIT);
+    // The terminal takes nothing yet: the screen is giving it back until it does.
+    await until(() => existsSync(leaving));
+    screen.type("typed\n");
+    expect(await screen.ended()).toContain("read: typed");
+    expect(screen.restored()).toBe(true);
+  });
+
   test("a termination that comes while q is being given back is one more ending that does nothing", async () => {
     const { screen, program } = await slow(SLOW);
     screen.type(QUIT);
