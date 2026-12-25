@@ -290,7 +290,7 @@ export const usage: Doc = {
                 "Last 24 hours: 18 commands ran.",
                 "",
                 "  Wait    half waited 0s or less, 9 in 10 waited 0s or less",
-                "  Memory  no run needed more than the estimate",
+                "  Memory  no run was seen above the estimate",
               ],
             },
             {
@@ -685,7 +685,7 @@ export const usage: Doc = {
             },
             {
               term: "Et si Menisk se trompe ?",
-              text: "Lancez `menisk explain -- <commande>` pour voir ce qu’il pense, et `menisk history` pour voir si les estimations étaient justes. Écrivez ensuite une règle avec le bon `cost` et le bon `timeout`.",
+              text: "Lancez `menisk explain -- <commande>` pour voir ce qu’il pense, et `menisk history` pour voir si des commandes ont été vues au-dessus de leur estimation. Écrivez ensuite une règle avec le bon `cost` et le bon `timeout`.",
             },
             {
               term: "Envoie-t-il quelque chose sur le réseau ?",

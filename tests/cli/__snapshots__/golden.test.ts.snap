@@ -368,7 +368,7 @@ exports[`what each command says, in every way it is shown help, pipe 1`] = `
 Look
 status: What runs and what waits, in the order it will be served, printed once. --live is for a person at a terminal, not for an agent: it opens a screen by session that stays up until q is pressed. At a terminal, once a day, it also asks which version is the latest and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).
   --json  --live
-history: What the queue did: how many commands, how long they waited (awake time), whether the estimates were right.
+history: What the queue did: how many commands, how long they waited (awake time), whether runs were seen above their estimates.
   --days 1  --json
 explain: What the queue knows of a command: its class, the memory it needs, its lane. Runs nothing.
   -- <command...>
@@ -399,7 +399,7 @@ exports[`what each command says, in every way it is shown help, 76 columns 1`] =
              (MENISK_NO_UPDATE_CHECK=1 turns that off).
              \x1B[2m--json  --live\x1B[22m
   \x1B[1mhistory\x1B[22m    What the queue did: how many commands, how long they waited
-             (awake time), whether the estimates were right.
+             (awake time), whether runs were seen above their estimates.
              \x1B[2m--days 1  --json\x1B[22m
   \x1B[1mexplain\x1B[22m    What the queue knows of a command: its class, the memory it
              needs, its lane. Runs nothing.
@@ -443,8 +443,8 @@ exports[`what each command says, in every way it is shown help, 100 columns 1`] 
              until q is pressed. At a terminal, once a day, it also asks which version is the latest
              and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).
              \x1B[2m--json  --live\x1B[22m
-  \x1B[1mhistory\x1B[22m    What the queue did: how many commands, how long they waited (awake time), whether the
-             estimates were right.
+  \x1B[1mhistory\x1B[22m    What the queue did: how many commands, how long they waited (awake time), whether runs
+             were seen above their estimates.
              \x1B[2m--days 1  --json\x1B[22m
   \x1B[1mexplain\x1B[22m    What the queue knows of a command: its class, the memory it needs, its lane. Runs
              nothing.
@@ -483,8 +483,8 @@ Look
              until q is pressed. At a terminal, once a day, it also asks which version is the latest
              and says so when yours is older (MENISK_NO_UPDATE_CHECK=1 turns that off).
              --json  --live
-  history    What the queue did: how many commands, how long they waited (awake time), whether the
-             estimates were right.
+  history    What the queue did: how many commands, how long they waited (awake time), whether runs
+             were seen above their estimates.
              --days 1  --json
   explain    What the queue knows of a command: its class, the memory it needs, its lane. Runs
              nothing.
