@@ -6,9 +6,10 @@ import { framing } from "../site/kit/frame.ts";
 import { heads } from "../site/kit/head.ts";
 import { storeOf } from "../site/kit/kept.ts";
 import { languagesOf } from "../site/kit/language.ts";
+import { DOC_IDS, HOME_ID, PAGE_IDS } from "../site/kit/names.ts";
 import { pagesOf } from "../site/kit/pages.ts";
 import { fakeBrowser } from "./fake-page.ts";
-import { DOC_IDS_HELD, PAGE_IDS_HELD, THEME } from "./kit-site.ts";
+import { THEME } from "./kit-site.ts";
 
 // Where the pages of a site are, what an address says and the way from one page to another, on a site whose pages are
 // not all written in the same languages: the links are held against the files its build writes.
@@ -49,6 +50,31 @@ describe("the pages of a site", () => {
       },
     });
     expect([dotted.pageOf("/x/v1.0/"), dotted.pageOf("/x/v100/")]).toEqual(["notes", undefined]);
+  });
+
+  test("are told apart by whole folders, the deepest first, whatever the order they are given in", () => {
+    type Name = "home" | "docs" | "api" | "mine";
+    const one = { languages: ["en", "fr"] } as const;
+    const near = pagesOf<Name, "en" | "fr">({
+      defaultLanguage: "en",
+      pages: {
+        home: { ...one, folder: "" },
+        docs: { ...one, folder: "docs" },
+        api: { ...one, folder: "api/docs" },
+        mine: { ...one, folder: "mydocs" },
+      },
+    });
+    expect(["/x/docs/", "/x/api/docs/", "/x/mydocs/", "/x/olddocs/"].map(near.pageOf)).toEqual([
+      "docs",
+      "api",
+      "mine",
+      undefined,
+    ]);
+    // A folder that ends like a language is not one.
+    expect(near.read("/x/kitchen/docs/")).toMatchObject({
+      root: "/x/kitchen/",
+      language: undefined,
+    });
   });
 
   test("are refused when two cannot be told apart, or one cannot be read", () => {
@@ -111,16 +137,16 @@ describe("the built pages of a site", () => {
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
   beforeAll(async () => {
-    const shell = (body: string, ids: string[]) =>
+    const shell = (body: string, ids: readonly string[]) =>
       `<!doctype html><html lang="en"><head><title>t</title></head><body${body}><header id="top"><frame-top></frame-top></header>${ids
-        .filter((id) => !PAGE_IDS_HELD.includes(id))
+        .filter((id) => !PAGE_IDS.some((one) => one === id))
         .map((id) => `<p id="${id}"></p>`)
         .join("")}<footer id="bottom"><frame-bottom></frame-bottom></footer></body></html>`;
     await Bun.write(join(folder, "mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg"/>');
-    await Bun.write(join(folder, "index.html"), shell("", ["hero"]));
+    await Bun.write(join(folder, "index.html"), shell("", [HOME_ID]));
     await Bun.write(
       join(folder, "docs.html"),
-      shell(' data-home="%%HOME%%" data-page="%%PAGE%%"', DOC_IDS_HELD),
+      shell(' data-home="%%HOME%%" data-page="%%PAGE%%"', DOC_IDS),
     );
     const { success } = await Bun.build({
       entrypoints: ["index.html", "docs.html"].map((name) => join(folder, name)),
@@ -187,6 +213,31 @@ describe("the built pages of a site", () => {
       }
   });
 
+  test("the page of a missing address, whose base is the folder of the site, draws links that lead there", () => {
+    for (const root of SERVED_AT)
+      for (const missing of ["nothing", "gone/deeper/", "docs-old/at/any/depth"]) {
+        browser.address = `https://example.org${root}${missing}`;
+        browser.base = root;
+        for (const target of pages.names)
+          expect(ledTo(root, `${root}${missing}`, linkTo(target))).toEqual({
+            page: target,
+            language: pages.plainLanguageOf(target),
+          });
+      }
+    // The base says the folder of the site only: the language is the one of the address.
+    browser.address = "https://example.org/x/fr/nothing.png";
+    browser.base = "/x/";
+    expect(ledTo("/x/", "/x/fr/nothing.png", linkTo("home")).language).toBe("fr");
+  });
+
+  test("a step back says a language only when the page has it", () => {
+    const { spokenAt } = languagesOf({ pages, store: storeOf("other") });
+    browser.address = "https://example.org/x/docs/";
+    expect(spokenAt("fr")).toBe("en");
+    browser.address = "https://example.org/x/docs/inside/";
+    expect(spokenAt("fr")).toBe("fr");
+  });
+
   test("the switch of each page leads to that page in each of its languages", () => {
     for (const { root, from, kind } of written)
       for (const language of pages.languagesFor(kind))
@@ -220,8 +271,46 @@ describe("the built pages of a site", () => {
     expect(pages.folderOf("notice", "fr")).toBe("legal/");
   });
 
-  test("a site is not published in a folder that reads as one of its pages or languages", () => {
-    for (const address of ["https://example.org/docs/", "https://example.org/x/fr/"])
-      expect(() => heads({ ...published, address })).toThrow("named as a page or a language");
+  test("a site is not published where one of its addresses would read as another", () => {
+    for (const address of [
+      "https://example.org/docs/",
+      "https://example.org/x/fr/",
+      "https://example.org/x",
+    ])
+      expect(() => heads({ ...published, address })).toThrow("does not read back");
+    // Its home reads right there: only the pages below it say the folder is one of theirs.
+    const under = pagesOf<"home" | "api", "en">({
+      defaultLanguage: "en",
+      pages: {
+        home: { folder: "", languages: ["en"] },
+        api: { folder: "api/docs", languages: ["en"] },
+      },
+    });
+    const site = {
+      ...published,
+      pages: under,
+      locales: { en: "en_GB" },
+      textOf: () => ({ title: "t", description: "d", imageAlt: "a" }),
+    };
+    expect(() => heads({ ...site, address: "https://example.org/x/" })).not.toThrow();
+    const nested = pagesOf<"home" | "api" | "docs", "en">({
+      defaultLanguage: "en",
+      pages: {
+        home: { folder: "", languages: ["en"] },
+        api: { folder: "api/docs", languages: ["en"] },
+        docs: { folder: "docs", languages: ["en"] },
+      },
+    });
+    expect(() => heads({ ...site, pages: nested, address: "https://example.org/x/api/" })).toThrow(
+      "does not read back",
+    );
+    // A single address, which no other page can catch: only the folder of the site says it lacks its final slash.
+    const alone = pagesOf<"home", "en">({
+      defaultLanguage: "en",
+      pages: { home: { folder: "", languages: ["en"] } },
+    });
+    expect(() => heads({ ...site, pages: alone, address: "https://example.org/x" })).toThrow(
+      "does not read back",
+    );
   });
 });

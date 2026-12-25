@@ -4,6 +4,7 @@ import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
 import { rootOf, rulesOf } from "../site/kit/css.ts";
 import { leaving } from "../site/kit/dom.ts";
+import { FONT_LICENCES } from "../site/kit/fonts.ts";
 import { paperOf } from "../site/kit/head.ts";
 import { menu } from "../site/kit/menu.ts";
 import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/kit/motion.ts";
@@ -585,6 +586,15 @@ describe("site metadata", () => {
 
   test("the build made the pages", () => {
     expect(pages.length).toBe(allPages().length);
+  });
+
+  // The licence of the fonts asks that it goes with them: served beside them, and linked where the site says what it is.
+  test("the licence of each font is served, and the legal page links it in both languages", () => {
+    for (const name of Object.values(FONT_LICENCES)) {
+      expect(existsSync(join(DIST, name))).toBe(true);
+      for (const language of LANGUAGE_CODES)
+        expect(JSON.stringify(docIn(language, "legal"))).toContain(`(${SITE}${name})`);
+    }
   });
 
   test.each(pages)("$name has its language, title, description and canonical address", (page) => {

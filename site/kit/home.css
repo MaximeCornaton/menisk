@@ -183,7 +183,8 @@ a.guide {
   width: fit-content;
   margin: var(--space-5) auto 0;
   padding-block: var(--space-2);
-  border-bottom: 2px solid var(--accent);
+  --aim-edge: var(--aimed) var(--brand);
+  border-bottom: 2px solid var(--aim-edge, var(--accent));
   font: var(--text-button);
   color: var(--ink);
   transition: border-color var(--quick);
@@ -194,14 +195,10 @@ a.guide::after {
   margin-left: var(--space-1);
   transition: translate var(--quick);
 }
-a.guide:hover,
-a.guide:focus-visible {
-  border-color: var(--brand);
-}
 @media (prefers-reduced-motion: no-preference) {
-  a.guide:hover::after,
-  a.guide:focus-visible::after {
-    translate: 4px 0;
+  a.guide::after {
+    --aim-step: var(--aimed) 4px 0;
+    translate: var(--aim-step, none);
   }
 }
 
