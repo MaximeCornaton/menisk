@@ -5,14 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import * as machine from "../../src/adapters/machine.ts";
-import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
 import { openReading, type QueueReading, QueueStore } from "../../src/adapters/queue-store.ts";
 import { system } from "../../src/adapters/system.ts";
 import { memoryShares, seenView, settledView } from "../../src/app/queue-status.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
-import { MINUTE } from "../../src/domain/units.ts";
+import { BYTES_PER_GB, MINUTE } from "../../src/domain/units.ts";
 import {
   awakeOf,
   endRuns,
@@ -120,12 +119,23 @@ test("a job still inside its limit is not left behind", () => {
 
 test("a job whose memory the system does not tell is shown with none, never with 0", () => {
   left(10_000);
-  const untold = spyOn(system, "memoryOf").mockImplementation(() => {
-    throw new NoAnswer("not told");
-  });
+  const untold = spyOn(system, "memoryOf").mockReturnValue({ kind: "untold" });
   const view = seen(store);
   untold.mockRestore();
   expect(view.running.map((job) => job.used)).toEqual([null]);
+});
+
+test("a job of which the system tells a part is shown with that, as a minimum", async () => {
+  left(10_000);
+  const child = Bun.spawn(["sleep", "30"]);
+  const partial = spyOn(system, "memoryOf").mockImplementation((pid) =>
+    pid === child.pid ? { kind: "untold" } : { kind: "told", bytes: BYTES_PER_GB },
+  );
+  const view = seen(store);
+  partial.mockRestore();
+  child.kill();
+  await child.exited;
+  expect(view.running.map((job) => [job.used, job.usedComplete])).toEqual([[1, false]]);
 });
 
 test("one reading is one act and one transaction, and its steps and its clock are those of the same moment", () => {
@@ -216,7 +226,7 @@ test("a read connection, opened after its writer let go, shows the jobs that the
 });
 
 test("the memory the bar shares is what the jobs are expected to need, not what they use", () => {
-  const job = (estimate: number, used: number | null) => ({
+  const job = (estimate: number, used: number | null, usedComplete = used !== null) => ({
     pid: 1,
     session: 1,
     class: "tests",
@@ -229,6 +239,7 @@ test("the memory the bar shares is what the jobs are expected to need, not what 
     estimate,
     ran: 1,
     used,
+    usedComplete,
   });
   const shares = memoryShares({
     capacity: {
@@ -248,7 +259,7 @@ test("the memory the bar shares is what the jobs are expected to need, not what 
     [4, 9],
     [2, 0.1],
   ]);
-  expect(shares.small).toEqual({ expected: 1, used: null, limit: 3 });
+  expect(shares.small).toEqual({ expected: 1, used: null, usedComplete: false, limit: 3 });
 });
 
 test("a status says who holds a lane, and begins no patience", async () => {

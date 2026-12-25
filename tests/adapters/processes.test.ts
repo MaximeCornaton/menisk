@@ -6,7 +6,7 @@ import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import {
   type Command,
   identityOf,
-  memoryOf,
+  memoryBelow,
   namedProcesses,
   niced,
   processes,
@@ -111,7 +111,7 @@ describe("what the system tells is what ps tells", () => {
   });
 });
 
-describe("memoryOf", () => {
+describe("memoryBelow", () => {
   const HOLD_200_MB =
     "globalThis.held = Buffer.alloc(200 * 1024 ** 2, 1); await Bun.sleep(60_000);";
 
@@ -127,8 +127,8 @@ describe("memoryOf", () => {
     const root = await startReady(script, process.execPath, HOLD_200_MB);
     // One reading at a time: what a process holds moves from one to the next.
     const held = await until(() => {
-      const memory = memoryOf(processes(), [root.pid]);
-      return memory > HELD && memory;
+      const { gb } = memoryBelow(processes(), [root.pid]);
+      return gb > HELD && gb;
     });
     expect(held).toBeLessThan(HELD_AT_MOST);
     await stopTree(identified(root), 1000);
@@ -137,7 +137,7 @@ describe("memoryOf", () => {
   test("a process that is gone needs nothing", async () => {
     const gone = start("true");
     await gone.exited;
-    expect(memoryOf(processes(), [gone.pid])).toBe(0);
+    expect(memoryBelow(processes(), [gone.pid])).toEqual({ gb: 0, complete: true });
   });
 });
 
@@ -374,7 +374,7 @@ describe("the stop of a command at a terminal, said and measured", () => {
     const stranger = start("sleep 30 & wait");
     await until(() => treeOf(stranger.pid).length === 1);
     const gone: Command = { ...ENDED, pid: stranger.pid };
-    expect(runningTree(gone).measure()).toBe(0);
+    expect(runningTree(gone).measure()).toEqual({ gb: 0, complete: true });
   });
 
   test("lists nothing when it has no root: a stop of a process that ended is not a look at the machine", async () => {

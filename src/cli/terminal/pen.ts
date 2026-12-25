@@ -61,7 +61,7 @@ export function penOf(context: Context) {
   const written = (value: Value) => text(value, "person", context);
   const look = (value: Value, shown: string): string => {
     if (value.t === "name") return bold(shown);
-    if (value.t === "none" || (value.t === "size" && value.expected)) return dim(shown);
+    if (value.t === "none" || (value.t === "size" && value.mark === "expected")) return dim(shown);
     if (unnamed(value)) return dim(shown);
     if (value.t === "state" && value.is === "running") return good(shown);
     return shown;

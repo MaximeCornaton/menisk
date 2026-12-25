@@ -1,5 +1,6 @@
 import type { Container, Running } from "../domain/container.ts";
 import { Exit, PassedThrough } from "../domain/exits.ts";
+import { type JobMemory, memoryOfProcesses, together } from "../domain/memory.ts";
 import type { Process, ProcessIdentity } from "../domain/processes.ts";
 import { heldBy, Roster } from "../domain/processes.ts";
 import type { NamedProcess } from "../domain/session.ts";
@@ -12,7 +13,6 @@ import {
   type StopRecord,
   type StopState,
 } from "../domain/stop-record.ts";
-import { BYTES_PER_GB } from "../domain/units.ts";
 import type { Environment } from "../domain/workers.ts";
 import { NoAnswer } from "./no-answer.ts";
 import { startProgram } from "./start-program.ts";
@@ -103,14 +103,11 @@ export function rootOf({ pid, born }: ProcessIdentity): number[] {
 }
 
 /**
- * The memory all that a job holds below these roots needs, in GB (see `heldBy`). The resident size leaves out
+ * The memory all that a job holds below these roots needs (see `heldBy`). The resident size leaves out
  * what was compressed or swapped, so it falls just when the machine is full; the system's own count does not.
  */
-export function memoryOf(processes: readonly Process[], roots: readonly number[]): number {
-  return (
-    heldBy(processes, roots, readableStart).reduce((sum, pid) => sum + system.memoryOf(pid), 0) /
-    BYTES_PER_GB
-  );
+export function memoryBelow(processes: readonly Process[], roots: readonly number[]): JobMemory {
+  return memoryOfProcesses(heldBy(processes, roots, readableStart), system.memoryOf);
 }
 
 /** A command beside any container; `pid` is undefined when it could not be started. */
@@ -137,7 +134,7 @@ function notStarted({ ending, said }: StartFailure): Running {
   return {
     exited: passedThrough(Promise.resolve(Exit.run.exit(ending).status)),
     said: () => said,
-    measure: () => 0,
+    measure: () => together([]),
     forward: () => {},
     stop: async () => undefined,
     detach: () => {},
@@ -161,7 +158,7 @@ export function runningTree(child: Command): Running {
   const roots = () => (child.exitCode === null && child.signalCode === null ? [child.pid] : []);
   return {
     exited: passedThrough(child.exited),
-    measure: () => memoryOf(processes(), roots()),
+    measure: () => memoryBelow(processes(), roots()),
     forward: () => {},
     stop: (grace, say, record) =>
       stopHeld(
@@ -194,8 +191,8 @@ export function hasTerminal(): boolean {
   return system.containers.hasTerminal();
 }
 
-/** GB that all the members of a container need, the guard apart. Throws `NoAnswer` when it cannot tell. */
-export function memoryOfMembers(container: Container, wrapper: ProcessIdentity): number {
+/** What all the members of a container need, the guard apart. Throws `NoAnswer` when it cannot tell them. */
+export function memoryOfMembers(container: Container, wrapper: ProcessIdentity): JobMemory {
   return system.containers.memory(container, wrapper);
 }
 

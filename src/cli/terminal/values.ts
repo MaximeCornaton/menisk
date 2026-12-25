@@ -4,7 +4,7 @@
  */
 
 import { SECOND } from "../../domain/units.ts";
-import type { Block, Doc, Inline, Kind, Step, Value } from "./blocks.ts";
+import type { Block, Doc, Inline, Kind, SizeMark, Step, Value } from "./blocks.ts";
 
 export type Mode = "person" | "pipe";
 
@@ -54,10 +54,10 @@ export function duration(ms: number, mode: Mode): string {
 const wholeOrTenths = (n: number) =>
   n < 10 ? String(Math.round(n * 10) / 10) : String(Math.round(n));
 
-/** 4 reads 4.0 GB, and ~4.0 GB when the job has not been measured yet. */
-export const size = (gb: number, mode: Mode, expected = false) =>
+/** 4 reads 4.0 GB, ~4.0 GB when the job has not been measured yet, and 4.0 GB+ when it is that at least. */
+export const size = (gb: number, mode: Mode, mark?: SizeMark) =>
   known(gb)
-    ? `${expected ? "~" : ""}${atLeastZero(gb).toFixed(1)}${mode === "person" ? " " : ""}GB`
+    ? `${mark === "expected" ? "~" : ""}${atLeastZero(gb).toFixed(1)}${mode === "person" ? " " : ""}GB${mark === "minimum" ? "+" : ""}`
     : UNKNOWN;
 
 const thousands = (n: number, mode: Mode) => {
@@ -96,7 +96,7 @@ export function text(value: Value, mode: Mode, context: Context): string {
     case "duration":
       return duration(value.ms, mode);
     case "size":
-      return size(value.gb, mode, value.expected);
+      return size(value.gb, mode, value.mark);
     case "money":
       return money(value.usd, mode);
     case "count":

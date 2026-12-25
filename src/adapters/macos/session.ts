@@ -1,14 +1,11 @@
-import { dlopen, FFIType } from "bun:ffi";
+import { dlopen } from "bun:ffi";
 import { NoAnswer } from "../no-answer.ts";
+import { askedPlace, SESSION_CALLS } from "../posix/session-calls.ts";
 import type { Place } from "../posix/sessions.ts";
 import { parentOf } from "./libproc.ts";
 import { LIB_SYSTEM } from "./library.ts";
 
-const { i32 } = FFIType;
-const { symbols: libc } = dlopen(LIB_SYSTEM, {
-  getsid: { args: [i32], returns: i32 },
-  getpgid: { args: [i32], returns: i32 },
-});
+const { symbols: libc } = dlopen(LIB_SYSTEM, SESSION_CALLS);
 
 /**
  * Its session, its group and its parent, through `getsid(2)` and `getpgid(2)`: `ps` has no keyword for the session,
@@ -18,9 +15,8 @@ const { symbols: libc } = dlopen(LIB_SYSTEM, {
 export function placeOf(pid: number): Place | undefined {
   const parent = pid <= 0 ? undefined : parentOf(pid);
   if (parent === undefined) return undefined;
-  const session = libc.getsid(pid);
-  const group = libc.getpgid(pid);
-  if (session > 0 && group > 0) return { session, group, parent };
+  const place = askedPlace(libc, pid, parent);
+  if (place) return place;
   // It lived a moment ago: it ended in between, or macOS refuses to tell. Never read as "not in it".
   if (parentOf(pid) === undefined) return undefined;
   throw new NoAnswer(`macOS does not tell the session of process ${pid}`);

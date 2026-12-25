@@ -107,19 +107,19 @@ const STATUS = "VmRSS: 200 kB\nVmSwap: 0 kB\n";
 /** A file that is there and cannot be read, whoever reads: a folder stands in its place. */
 const unreadable = (name: string) => mkdirSync(join(root, name), { recursive: true });
 
-test("the memory of a process is its rollup, else its status, and 0 once it has ended", () => {
+test("the memory of a process is its rollup, else its status, and it says when it has ended", () => {
   const linux = machine({ "/proc/7/status": STATUS, "/proc/8/smaps_rollup": ROLLUP });
-  expect(linux.memoryOf(8)).toBe(100 * BYTES_PER_KB);
-  expect(linux.memoryOf(7)).toBe(200 * BYTES_PER_KB);
+  expect(linux.memoryOf(8)).toEqual({ kind: "told", bytes: 100 * BYTES_PER_KB });
+  expect(linux.memoryOf(7)).toEqual({ kind: "told", bytes: 200 * BYTES_PER_KB });
   unreadable("/proc/7/smaps_rollup");
-  expect(linux.memoryOf(7)).toBe(200 * BYTES_PER_KB);
-  expect(linux.memoryOf(9)).toBe(0);
+  expect(linux.memoryOf(7)).toEqual({ kind: "told", bytes: 200 * BYTES_PER_KB });
+  expect(linux.memoryOf(9)).toEqual({ kind: "ended" });
 });
 
-test("a process whose status is there and cannot be read is not told, never 0", () => {
+test("a process whose status is there and cannot be read is untold, never ended", () => {
   const linux = machine({});
   unreadable("/proc/7/status");
-  expect(() => linux.memoryOf(7)).toThrow(NoAnswer);
+  expect(linux.memoryOf(7)).toEqual({ kind: "untold" });
 });
 
 test("the memory is the smallest limit of the cgroup and of every one above it, memory.high included", () => {

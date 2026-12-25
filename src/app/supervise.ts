@@ -55,7 +55,8 @@ export async function supervise(
   const measure = () => {
     let footprint: number | undefined;
     try {
-      footprint = command.measure();
+      // What is seen above the limit is above it, whatever is not told: the guard takes what is.
+      footprint = command.measure().gb;
     } catch {
       // A missed measure is not a reason to lose the job.
     }

@@ -51,7 +51,7 @@ export interface Finished {
 export const countsSleep = (job: Finished) =>
   !isMeasured(job.waited) || (job.ran !== null && !isMeasured(job.ran));
 
-/** A peak of 0 is a command that ended before its first measure: it has shown nothing. */
+/** A peak of 0 is a command of which no memory was seen, as one that ended before its first measure: it shows nothing. */
 export const measured = (peak: number) => (peak > 0 ? peak : null);
 
 const ENDED_AS: Record<Exclude<End["end"], "exited">, Outcome> = {

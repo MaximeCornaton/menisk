@@ -25,10 +25,12 @@ describe("the one home of every unit", () => {
     ]);
   });
 
-  test("sizes in GB with one decimal, and ~ for an expected one", () => {
+  test("sizes in GB with one decimal, ~ for an expected one and + for a minimum", () => {
     expect(size(4, "person")).toBe("4.0 GB");
     expect(size(4, "pipe")).toBe("4.0GB");
-    expect(size(4, "person", true)).toBe("~4.0 GB");
+    expect(size(4, "person", "expected")).toBe("~4.0 GB");
+    expect(size(4, "person", "minimum")).toBe("4.0 GB+");
+    expect(size(4, "pipe", "minimum")).toBe("4.0GB+");
   });
 
   test("money keeps cents under 100 dollars", () => {

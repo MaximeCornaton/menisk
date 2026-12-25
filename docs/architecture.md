@@ -330,7 +330,13 @@ its program, its working folder and its memory; for the machine its memory, its 
 keep the machine awake (`keepAwake`) and the
 [place beside the queue](#a-queue-that-cannot-be-used) (`placeBeside`). Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
-- macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. The adapter also starts `caffeinate -i -w <pid>`
+- What a system says of the memory of a process is one of three facts (`domain/memory.ts`): a figure, "ended", or
+  "lives and is not told". One function makes the sum of a job, `{ gb, complete }`: the runaway guard and the peak of the
+  history take `gb`, since what is seen is there whatever is hidden (a peak is a sample: always "at least this much"),
+  and `status` marks a sum that is not complete with `+`, or shows none when nothing of it is told.
+- macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. It
+  is refused of another user's process and of a setuid program (`top`, `sudo`), told apart from an end by the parent,
+  which is told of any process that lives. The adapter also starts `caffeinate -i -w <pid>`
   for each `menisk run`, once, before it waits for its turn: the Mac does not sleep for being idle until the run ends.
   The holder is not kept alive by the run and ends with it even when it is killed. It holds idle sleep only: the
   lid, a low battery and the heat still put the Mac to sleep. A wrapper suspended with Ctrl-Z keeps its hold while it
@@ -345,7 +351,7 @@ keep the machine awake (`keepAwake`) and the
   - Memory is `Pss` plus `SwapPss` of `smaps_rollup`: a shared page counts once in all, and swapped memory counts.
     When it cannot be read (another user, a sandbox, an old kernel), `VmRSS` plus `VmSwap` of `status` replaces it:
     it counts a shared page for each process that maps it, so it never says less.
-    A `status` that is there and cannot be read is `NoAnswer`, never 0: a missed measure judges no command.
+    A `status` that is there and cannot be read is a process that is not told, never 0.
   - A container's limits count more than its hardware: the smallest `memory.max` or `memory.high` and the
     smallest `cpu.max` of the cgroup of the process and of every one above it. The ceiling that the guard against
     a runaway reads (`ceiling`) counts the RAM and `memory.max` only. Without cgroup v2 they are
@@ -575,9 +581,10 @@ of `System`).
   reaped, so its pid may be another process's: practically never between its end and Bun noticing it), and the stop needs no list of the processes to end it. A signal the wrapper received goes to the group of the
   command only, as without a wrapper; the end that follows reaches every member.
 - Members are read from the system: `getsid`, `getpgid` and the parent through `bun:ffi` on macOS, the fields of
-  `/proc/<pid>/stat` on Linux (a process of another user that `hidepid` hides is skipped, though a command of ours may
-  have started it with `sudo` or a setuid program: it is then neither counted nor waited for; one of ours that cannot
-  be read is `NoAnswer`).
+  `/proc/<pid>/stat` on Linux. Where `hidepid=1` refuses the files of a process of another user, its session and group
+  are asked of `getsid` and `getpgid`, which need no right over it: it may be ours (`sudo`, a setuid program), and in
+  the session of a job it is a member that lives and whose memory is not told. Its parent is not told. One of ours that
+  cannot be read is `NoAnswer`.
   A number is told again by the system to another process once a session ended, so a container is its leader's
   number and its start, stored as `kind` and `value` (`id:born`) in `job_container`, a table of its own that
   older versions do not know (rows added with the job, deleted with it; a row of a job that an older version

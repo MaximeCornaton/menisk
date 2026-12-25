@@ -130,31 +130,75 @@ describe("a /proc that hides the processes of others (hidepid)", () => {
   const { readFileSync } = fs;
   let spy: { mockRestore(): void } | undefined;
   afterEach(() => spy?.mockRestore());
-  /** The stat of `pid` refused with `code`, as the kernel refuses it: no file of a folder can be made to say EPERM. */
+  /** The files of `pid` refused with `code`, as the kernel refuses them: no file of a folder can be made to say EPERM. */
   const refuse = (pid: number, code: string) => {
-    const stat = join(root, "proc", String(pid), "stat");
+    const files = join(root, "proc", String(pid), "/");
     const refusing = new Proxy(readFileSync, {
       apply(read, self, args) {
-        if (args[0] === stat) throw Object.assign(new Error(code), { code });
+        if (String(args[0]).startsWith(files)) throw Object.assign(new Error(code), { code });
         return Reflect.apply(read, self, args);
       },
     });
     spy = spyOn(fs, "readFileSync").mockImplementation(refusing);
   };
 
+  /** getsid(2) and getpgid(2) of these processes, which answer of any user. */
+  const calls = (sessions: Record<number, number>) => ({
+    getsid: (pid: number) => sessions[pid] ?? -1,
+    getpgid: (pid: number) => sessions[pid] ?? -1,
+  });
+  /** A user other than the one who owns the folder of `pid`. */
+  const another = (pid: number) => fs.statSync(join(root, `proc/${pid}`)).uid + 1;
+
   // EPERM is what `hidepid=1` answers and ENOENT what `hidepid=2` does; EACCES is the refusal of a security module.
   test.each(["EACCES", "EPERM", "ENOENT"])(
-    "lets a process of another user be, refused with %s: it is not a member",
+    "a process of another user in another session, refused with %s, is no member",
     (code) => {
       process(50, 50, 50);
       process(51, 50, 50);
       process(60, 60, 60);
       refuse(60, code);
-      const here = fs.statSync(join(root, "proc/60")).uid;
-      const reads = linuxAt(root, here + 1);
+      const reads = linuxAt(root, another(60), calls({ 60: 60 }));
       expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([51]);
     },
   );
+
+  test.each(["EACCES", "EPERM"])(
+    "a process of another user in the session, refused with %s, is a member whose memory is not told",
+    (code) => {
+      process(50, 50, 50);
+      process(51, 50, 50);
+      process(52, 50, 50, 120, "S", 51);
+      writeFileSync(join(root, "proc/51/status"), "VmRSS: 1048576 kB\nVmSwap: 0 kB\n");
+      refuse(52, code);
+      const reads = linuxAt(root, another(52), calls({ 52: 50 }));
+      expect(reads.containers.members(LEADER, { pid: 1, born: "x" }).sort()).toEqual([51, 52]);
+      expect(reads.containers.memory(LEADER, { pid: 1, born: "x" })).toEqual({
+        gb: 1,
+        complete: false,
+      });
+    },
+  );
+
+  test("a process of another user alone in the session is a member, and no figure", () => {
+    process(50, 50, 50);
+    process(52, 50, 50);
+    refuse(52, "EPERM");
+    const reads = linuxAt(root, another(52), calls({ 52: 50 }));
+    expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([52]);
+    expect(reads.containers.memory(LEADER, { pid: 1, born: "x" })).toEqual({
+      gb: 0,
+      complete: false,
+    });
+  });
+
+  test("a process of another user that its session is not told of, and is still there, is not none", () => {
+    process(50, 50, 50);
+    process(52, 50, 50);
+    refuse(52, "EPERM");
+    const reads = linuxAt(root, another(52), calls({}));
+    expect(() => reads.containers.members(LEADER, { pid: 1, born: "x" })).toThrow(NoAnswer);
+  });
 
   // ENOENT is left out: it is what a process that has ended answers, and is read as that.
   test.each(["EACCES", "EPERM"])(

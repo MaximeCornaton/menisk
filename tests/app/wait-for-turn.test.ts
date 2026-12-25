@@ -404,7 +404,10 @@ describe("a job that arrives behind others that have not asked yet", () => {
     const here = machine("normal");
     const now = clock.now();
     const state = inAct(store, () => ({ ...queueState(store, here.capacity, now), now }));
-    const view = viewOf(state, here, { memory: 16, cores: 10 }, () => null);
+    const view = viewOf(state, here, { memory: 16, cores: 10 }, () => ({
+      used: null,
+      usedComplete: false,
+    }));
     const sessions = groupBySession(
       { ...view, now: state.now, running: [], finished: new Map() },
       new Map(),

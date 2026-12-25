@@ -42,7 +42,10 @@ export interface WatchOptions {
  * breaks it: a doubtful reading never stops a command.
  */
 export interface MemoryWatch {
-  /** GB, 0 until a measure was read. */
+  /**
+   * GB, 0 until a measure was read. A peak is a sample, so it was always "at least this much": it is the greatest
+   * `gb` seen, complete or not.
+   */
   readonly peak: number;
   /** Whether the ceiling was read: without it the watch judges nothing, and the run is not guarded. */
   readonly guarded: boolean;
