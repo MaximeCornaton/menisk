@@ -16,8 +16,6 @@ export interface Rate extends Price {
 /** The prices of the official page: what `prices.json` holds, written by `scripts/prices.ts`. */
 export interface PriceTable {
   page: string;
-  /** The day of the reading these prices were written from. */
-  readOn: string;
   /** What multiplies a price, the same for every model: a cache write of the input price, fast mode of all. */
   factors: { cacheWrite5m: number; cacheWrite1h: number; fast: number };
   models: Record<string, Rate>;

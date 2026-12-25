@@ -1,6 +1,5 @@
 {
   "page": "https://platform.claude.com/docs/en/about-claude/pricing.md",
-  "readOn": "2026-12-25",
   "factors": {
     "cacheWrite5m": 1.25,
     "cacheWrite1h": 2,

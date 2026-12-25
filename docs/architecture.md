@@ -783,17 +783,24 @@ to put before a heavy command, `menisk run --` by default.
 - The prices are data, `src/domain/prices.json`, built into the program, which asks the network for none.
   One pure rule, `pricing` in `src/domain/prices.ts`, says what a call costs, in one typed answer: `known`;
   `estimated`, a model the table does not hold taking the price of the newest one of its family, every amount
-  that holds it marked `~`; or `unknown`, a model of no known family, counted apart, never as free.
+  that holds it marked `~`; or `unknown`, a model of no known family, counted apart and named, never as free.
+  The shares of the split are not marked: they are no amounts, and the total they are shares of is marked above.
 - The data keeps itself right. `scripts/prices.ts` compares it with the official pricing page, whose address
-  and day of reading it holds, and `--write` rewrites it. It ends with 0 when equal, 1 when different and 2
-  when the page cannot be read or has changed shape: never a silent "equal". A model the page no longer lists
-  keeps its price, for the transcripts that hold its calls. Once a day `.github/workflows/prices.yml` runs it
-  and `scripts/prices-pull-request.sh` puts what changed on one branch, never forced, with its pull request.
-  Nothing merges it. GitHub lets a workflow open a pull request only where the repository settings allow it.
+  it holds, and `--write` rewrites it. It ends with 0 when equal, 1 when different and 2 when the page cannot be
+  read or has changed shape: never a silent "equal". A model the page no longer lists keeps its price, for the
+  transcripts that hold its calls. Once a day `.github/workflows/prices.yml` runs it, and
+  `scripts/prices-pull-request.sh` proposes what changed on one branch: each commit holds the files of `main`
+  and the prices of the page, so the branch is never forced and never in conflict, and a commit added to it by
+  hand is written over by the next one. A pull request closed without merging is not opened again while the
+  branch holds what it held. Nothing merges it. Its checks wait for a person to approve them
+  (**Approve workflows to run**), and to read their result before merging. GitHub lets a workflow open a pull
+  request only where the repository settings allow it, and pauses a schedule after 60 days without activity in
+  the repository.
 - Transcripts stay the source of truth. `~/.menisk/usage.db` is an index of counts and titles, built by
   reading only what was added since the last run. Deleting it loses nothing that the transcripts still hold.
 - A rebuild is context the cache already held and that is paid again at the write price, many times
-  the read price. A subagent's cache lives 5 minutes, a main session's one hour, so an agent that waits longer than its cache pays its whole context again.
+  the read price. A subagent's cache lives 5 minutes, a main session's one hour, so an agent that waits longer
+  than its cache pays its whole context again.
 - Settings of Claude Code answer most of it, so Menisk adds no mechanism of its own. They are in the definition
   of each type of agent, in your own agent files, because the best values depend on the agent and on the workspace:
   - `autoCompactWindow: 250000`. Each call reads the whole context again, and without a ceiling an agent

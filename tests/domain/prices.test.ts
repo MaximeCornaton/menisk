@@ -10,7 +10,6 @@ const priceOfInput = (input: number) => ({ input, output: input * 5, cacheRead: 
 /** Prices of no published page: the rules are read on them, so a price that changes changes no test. */
 const TABLE: PriceTable = {
   page: "",
-  readOn: "",
   factors: { cacheWrite5m: 3, cacheWrite1h: 7, fast: 11 },
   models: {
     "claude-opus-10": priceOfInput(30),

@@ -101,6 +101,7 @@ const usage = (calls: number, dollars: number) => ({
   pricedAs: {},
   rebuiltEstimated: { expired: false, changed: false },
   unpriced: 0,
+  unpricedModels: [],
 });
 const report: TokenReport = {
   total: usage(1200, 48),

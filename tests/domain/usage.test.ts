@@ -36,9 +36,13 @@ describe("usageBy", () => {
   });
 
   test("a call without a known price is counted apart", () => {
-    const usage = usageBy([call({ model: "unknown", tokens: { output: 5 } })], 0, () => "all")[0]
-      ?.usage;
-    expect(usage?.unpriced).toBe(1);
+    const twice = [
+      call({ model: "unknown", tokens: { output: 5 } }),
+      call({ id: "2", model: "unknown" }),
+    ];
+    const usage = usageBy(twice, 0, () => "all")[0]?.usage;
+    expect(usage?.unpriced).toBe(2);
+    expect(usage?.unpricedModels).toEqual(["unknown"]);
     expect(usage && totalCost(usage.cost)).toBe(0);
   });
 

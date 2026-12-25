@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { differences, readPricingPage, updated } from "../scripts/price-page.ts";
-import { checkPrices, ENDS } from "../scripts/prices.ts";
+import { checkPrices, ENDS, pageAt } from "../scripts/prices.ts";
 import type { PriceTable } from "../src/domain/prices.ts";
 
 /** The two tables of the official page, as it was on the day this excerpt was saved. */
 const PAGE = await Bun.file(join(import.meta.dir, "pricing-page.md")).text();
 /** A table that says what the excerpt says: what a price costs today changes no test. */
-const TABLE: PriceTable = { page: "", readOn: "before", ...readPricingPage(PAGE) };
+const TABLE: PriceTable = { page: "", ...readPricingPage(PAGE) };
 
 /** The excerpt with one thing changed. A change that finds nothing to change fails the test. */
 function page(from: string | RegExp, to: string): string {
@@ -28,7 +28,6 @@ async function check(text: string, { table = TABLE, write = true } = {}) {
           written = next;
         }
       : undefined,
-    day: "today",
     say: (line) => said.push(line),
   });
   return { ends, said, written };
@@ -52,13 +51,12 @@ describe("the pricing page", () => {
     expect(await check(PAGE)).toEqual({ ends: ENDS.equal, said: [], written: undefined });
   });
 
-  test("with another price is different, says it, and is written with the day", async () => {
+  test("with another price is different, says it, and is written", async () => {
     const changed = page(/(\| Claude Opus 5 \|.*)\$0\.50 \/ MTok/, "$1$$0.60 / MTok");
     const { ends, said, written } = await check(changed);
     expect(ends).toBe(ENDS.different);
     expect(said).toEqual(["claude-opus-5 cacheRead: 0.5 here, 0.6 on the page"]);
     expect(written?.models["claude-opus-5"]?.cacheRead).toBe(0.6);
-    expect(written?.readOn).toBe("today");
   });
 
   test("is only compared when nothing is to be written", async () => {
@@ -82,7 +80,7 @@ describe("the pricing page", () => {
   test("that no longer lists a model leaves us its price", () => {
     const fewer = readPricingPage(page(/\| Claude Opus 4\.5 \|.*\n/, ""));
     expect(differences(TABLE, fewer)).toEqual([]);
-    expect(updated(TABLE, fewer, "today").models["claude-opus-4-5"]).toBeDefined();
+    expect(updated(TABLE, fewer).models["claude-opus-4-5"]).toBeDefined();
   });
 
   test("whose factor changed for every model says it", async () => {
@@ -109,6 +107,26 @@ describe("the pricing page", () => {
       "a model noted",
     ],
     [
+      "an availability that says more",
+      page("Mythos 5 ([limited availability]", "Mythos 5 ([limited availability, batch]"),
+      "a model noted",
+    ],
+    [
+      "a row cut off from its table",
+      page("| Claude Opus 4.5 |", "\n| Claude Opus 4.5 |"),
+      'more rows after the table under "## Model pricing"',
+    ],
+    [
+      "a second table",
+      page("### Fast mode pricing", "| Model | Batch |\n| --- | --- |\n\n### Fast mode pricing"),
+      'more rows after the table under "## Model pricing"',
+    ],
+    [
+      "a fast row cut off from its table",
+      `${PAGE}\n| Claude Opus 4.8 | $10 USD / MTok | $50 USD / MTok |\n`,
+      'more rows after the table under "### Fast mode pricing"',
+    ],
+    [
       "one side of a prompt length",
       page(/\| Claude Haiku 5\.5 \(for prompts over.*\n/, ""),
       "do not make one price",
@@ -130,12 +148,20 @@ describe("the pricing page", () => {
     expect(written).toBeUndefined();
   });
 
+  test("answered with an error is not read, whatever it holds", async () => {
+    const server = Bun.serve({ port: 0, fetch: () => new Response(PAGE, { status: 503 }) });
+    try {
+      await expect(pageAt(server.url.href)()).rejects.toThrow("answered 503");
+    } finally {
+      server.stop(true);
+    }
+  });
+
   test("that does not answer is not equal either", async () => {
     const ends = await checkPrices({
       table: TABLE,
       page: () => Promise.reject(new Error("no network")),
       write: undefined,
-      day: "today",
       say: () => {},
     });
     expect(ends).toBe(ENDS.unreadable);

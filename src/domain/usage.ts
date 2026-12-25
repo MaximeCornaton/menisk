@@ -15,6 +15,8 @@ export interface Usage {
   rebuiltEstimated: { expired: boolean; changed: boolean };
   /** Calls whose model has no known price: counted, never priced at zero in silence. */
   unpriced: number;
+  /** The models of those calls, each named once. */
+  unpricedModels: string[];
 }
 
 export interface UsageGroup {
@@ -43,8 +45,10 @@ export function usageBy(
       const rebuild = rebuilds.get(call.id);
       usage.calls += 1;
       usage.contextSum += contextOf(call.tokens);
-      if (price.is === "unknown") usage.unpriced += 1;
-      else usage.cost = addCost(usage.cost, price.cost);
+      if (price.is === "unknown") {
+        usage.unpriced += 1;
+        if (!usage.unpricedModels.includes(call.model)) usage.unpricedModels.push(call.model);
+      } else usage.cost = addCost(usage.cost, price.cost);
       if (price.is === "estimated") usage.pricedAs[call.model] = price.as;
       if (rebuild) {
         usage.rebuilt[rebuild.cause] += rebuild.cost;
@@ -70,6 +74,7 @@ function empty(): Usage & { contextSum: number } {
     pricedAs: {},
     rebuiltEstimated: { expired: false, changed: false },
     unpriced: 0,
+    unpricedModels: [],
   };
 }
 

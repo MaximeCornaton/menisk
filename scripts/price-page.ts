@@ -21,7 +21,7 @@ const FAST_COLUMNS = ["Model", "Input", "Output"];
 const LINK = /\[([^\]]*)\]\([^)]*\)/g;
 const NAME = /^Claude ([A-Z][a-z]+) (\d+(?:\.\d+)?)(?: \((.+)\))?$/;
 /** What a name may say between brackets that changes nothing of its price. */
-const AVAILABILITY = /^(limited availability|retired)\b/;
+const AVAILABILITY = /^(limited availability|retired, except on .+)$/;
 const PROMPT_TIER = /^for prompts (up to|over) ([\d,]+) tokens$/;
 const MODEL_PRICE = /^\$(\d+(?:\.\d+)?) \/ MTok(?:<sup>\d+<\/sup>)?$/;
 const FAST_PRICE = /^\$(\d+(?:\.\d+)?) USD \/ MTok$/;
@@ -50,6 +50,9 @@ function tableUnder(lines: readonly string[], heading: string, columns: readonly
   const after = section.slice(first);
   const end = after.findIndex((line) => !line.startsWith("|"));
   const [head = "", , ...rows] = end < 0 ? after : after.slice(0, end);
+  // Rows cut off from their table, or a second table, would be read by nobody.
+  if (end >= 0 && after.slice(end).some((line) => line.startsWith("|")))
+    refuse(`more rows after the table under "${heading}"`);
   const found = cellsOf(head).join(" | ");
   if (found !== columns.join(" | ")) refuse(`the columns under "${heading}" are "${found}"`);
   if (rows.length === 0) refuse(`an empty table under "${heading}"`);
@@ -175,10 +178,9 @@ export function differences(table: PagePrices, page: PagePrices): string[] {
   ];
 }
 
-/** Our table with what the page says, read on `day`. */
-export const updated = (table: PriceTable, page: PagePrices, day: string): PriceTable => ({
+/** Our table with what the page says. */
+export const updated = (table: PriceTable, page: PagePrices): PriceTable => ({
   ...table,
-  readOn: day,
   factors: page.factors,
   models: { ...table.models, ...page.models },
 });

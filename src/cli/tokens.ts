@@ -51,11 +51,31 @@ export async function tokens(args: string[]): Promise<Report> {
 
 const isSplit = (value: string): value is Split => Object.hasOwn(SPLITS, value);
 
-const costValue = ({ cost, pricedAs }: Usage) =>
-  v.money(totalCost(cost), Object.keys(pricedAs).length > 0);
+/** How many models without a price are named: the line stays one to read. */
+const UNPRICED_NAMED = 3;
 
-const againValue = ({ rebuilt, rebuiltEstimated }: Usage) =>
-  v.money(rebuilt.expired + rebuilt.changed, rebuiltEstimated.expired || rebuiltEstimated.changed);
+/** An amount of some calls. When none of them has a price there is none to show: never $0.00, as if free. */
+const amount = ({ calls, unpriced }: Usage, usd: number, estimated: boolean) =>
+  calls === unpriced ? v.none() : v.money(usd, estimated);
+
+const costValue = (usage: Usage) =>
+  amount(usage, totalCost(usage.cost), Object.keys(usage.pricedAs).length > 0);
+
+const againValue = (usage: Usage) => {
+  const { rebuilt, rebuiltEstimated } = usage;
+  return amount(
+    usage,
+    rebuilt.expired + rebuilt.changed,
+    rebuiltEstimated.expired || rebuiltEstimated.changed,
+  );
+};
+
+function unpricedNames(models: readonly string[]): string {
+  const sorted = [...models].sort((a, z) => a.localeCompare(z));
+  const more = sorted.length - UNPRICED_NAMED;
+  const named = sorted.slice(0, UNPRICED_NAMED).join(", ");
+  return more > 0 ? `${named} and ${more} more` : named;
+}
 
 export function tokensDoc(
   { total, groups }: TokenReport,
@@ -93,9 +113,9 @@ export function tokensDoc(
         text: [
           againValue(total),
           ": ",
-          v.money(total.rebuilt.expired, expired),
+          amount(total, total.rebuilt.expired, expired),
           " after an expired cache, ",
-          v.money(total.rebuilt.changed, changed),
+          amount(total, total.rebuilt.changed, changed),
           " after a changed context",
         ],
       },
@@ -113,7 +133,7 @@ export function tokensDoc(
       ? [
           b.warning([
             v.count(total.unpriced),
-            " calls have no known price and are not in these amounts.",
+            ` calls have no known price and are not in these amounts: ${unpricedNames(total.unpricedModels)}.`,
           ]),
         ]
       : []),

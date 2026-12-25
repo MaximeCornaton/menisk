@@ -16,11 +16,10 @@ jobs:
   prices:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Its own branch, its pull request, and the start of the checks on it.
+    # Its own branch and its pull request.
     permissions:
       contents: write
       pull-requests: write
-      actions: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:

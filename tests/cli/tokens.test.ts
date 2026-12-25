@@ -7,6 +7,7 @@ import type { TokenReport } from "../../src/app/token-report.ts";
 import { tokensDoc } from "../../src/cli/tokens.ts";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import type { Usage } from "../../src/domain/usage.ts";
 import { holdLock } from "../adapters/holder.ts";
 import { jsonAt } from "../support.ts";
 import { atTerminal } from "../terminal.ts";
@@ -135,6 +136,7 @@ const ESTIMATED = {
   pricedAs: { "claude-opus-999": "claude-opus-9" },
   rebuiltEstimated: { expired: true, changed: false },
   unpriced: 0,
+  unpricedModels: [],
 };
 
 test("a person reads each estimated amount marked, what the mark means and whose price was taken", () => {
@@ -150,6 +152,24 @@ test("a person reads each estimated amount marked, what the mark means and whose
   expect(shown).toMatch(/~\$4\.00 +2 +1k +~\$2\.00 +one/);
   expect(shown).toContain("claude-opus-999 at the price of claude-opus-9.");
   expect(shown).toContain("~ before an amount");
+});
+
+test("a model without a price is named, a few of them, and its amounts never read as free", () => {
+  const unknown: Usage = {
+    ...ESTIMATED,
+    cost: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
+    rebuilt: { expired: 0, changed: 0 },
+    pricedAs: {},
+    rebuiltEstimated: { expired: false, changed: false },
+    unpriced: 2,
+    unpricedModels: ["m-e", "m-b", "m-a", "m-d", "m-c"],
+  };
+  const groups = [{ key: "s1", label: "one", usage: unknown }];
+  const doc = tokensDoc({ total: unknown, groups }, { days: 7, split: "session", top: 10 });
+  const shown = atTerminal(doc, { plain: true });
+  expect(shown).toContain("not in these amounts: m-a, m-b, m-c and 2 more.");
+  expect(shown).toMatch(/- +2 +1k +- +one/);
+  expect(shown).not.toContain("$0.00");
 });
 
 test("an agent reads the mark in a pipe, and a script in --json", () =>
