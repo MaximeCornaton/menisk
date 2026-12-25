@@ -98,6 +98,8 @@ const usage = (calls: number, dollars: number) => ({
   },
   context: 142_000,
   rebuilt: { expired: dollars / 20, changed: 0 },
+  pricedAs: {},
+  rebuiltEstimated: { expired: false, changed: false },
   unpriced: 0,
 });
 const report: TokenReport = {

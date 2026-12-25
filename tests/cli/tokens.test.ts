@@ -2,10 +2,13 @@ import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { TokenReport } from "../../src/app/token-report.ts";
+import { tokensDoc } from "../../src/cli/tokens.ts";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { holdLock } from "../adapters/holder.ts";
 import { jsonAt } from "../support.ts";
+import { atTerminal } from "../terminal.ts";
 import { MAIN } from "./machine.ts";
 import { SYSTEM_PATH } from "./stranger.ts";
 
@@ -121,4 +124,52 @@ test("a folder of transcripts that is a link is read as one", () =>
     symlinkSync(join(root, "moved"), join(projects, "p"));
     const { output } = await tokens(root, "--json");
     expect(jsonAt(parseJson(output), "total", "calls")).toBe(1);
+  }));
+
+/** A week whose only model has no price of its own, told by both renderers and by `--json`. */
+const ESTIMATED = {
+  calls: 2,
+  cost: { input: 1, cacheRead: 1, cacheWrite: 1, output: 1 },
+  context: 1000,
+  rebuilt: { expired: 2, changed: 0 },
+  pricedAs: { "claude-opus-999": "claude-opus-9" },
+  rebuiltEstimated: { expired: true, changed: false },
+  unpriced: 0,
+};
+
+test("a person reads each estimated amount marked, what the mark means and whose price was taken", () => {
+  const report: TokenReport = {
+    total: ESTIMATED,
+    groups: [{ key: "s1", label: "one", usage: ESTIMATED }],
+  };
+  const shown = atTerminal(tokensDoc(report, { days: 7, split: "session", top: 10 }), {
+    plain: true,
+  });
+  expect(shown).toContain("~$4.00 at API prices");
+  expect(shown).toContain("~$2.00: ~$2.00 after an expired cache, $0.00 after a changed context");
+  expect(shown).toMatch(/~\$4\.00 +2 +1k +~\$2\.00 +one/);
+  expect(shown).toContain("claude-opus-999 at the price of claude-opus-9.");
+  expect(shown).toContain("~ before an amount");
+});
+
+test("an agent reads the mark in a pipe, and a script in --json", () =>
+  inNewRoot(async (root) => {
+    const project = join(root, "elsewhere", "projects", "p");
+    mkdirSync(project, { recursive: true });
+    const call = {
+      type: "assistant",
+      timestamp: new Date().toISOString(),
+      message: {
+        id: "m1",
+        model: "claude-opus-999",
+        usage: { input_tokens: 1_000_000, output_tokens: 1 },
+      },
+    };
+    writeFileSync(join(project, "s1.jsonl"), `${JSON.stringify(call)}\n`);
+    const { output } = await tokens(root);
+    expect(output).toMatch(/^~\$\d+\.\d\d at API prices/);
+    expect(output).toContain("claude-opus-999 at the price of claude-opus-");
+    expect(output).not.toContain("have no known price");
+    const json = parseJson((await tokens(root, "--json")).output);
+    expect(jsonAt(json, "total", "pricedAs", "claude-opus-999")).toStartWith("claude-opus-");
   }));

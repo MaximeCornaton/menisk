@@ -295,7 +295,7 @@ export const usage: Doc = {
             },
             {
               command: "menisk tokens --by agent",
-              text: "Où sont passés les jetons de Claude Code. `--by` répartit par `session`, `agent`, `type` ou `model`, et `--top` limite les lignes. Les chiffres sont des prix d’API, pas votre facture.",
+              text: "Où sont passés les jetons de Claude Code. `--by` répartit par `session`, `agent`, `type` ou `model`, et `--top` limite les lignes. Les chiffres sont des prix d’API, pas votre facture. Un montant marqué `~` est estimé au prix d’un autre modèle de la famille, et une ligne le nomme.",
               lines: [
                 "$0.22 at API prices in the last 7 days.",
                 "",

@@ -282,7 +282,7 @@ export const usage: Doc = {
             },
             {
               command: "menisk tokens --by agent",
-              text: "Where the tokens of Claude Code went. `--by` splits by `session`, `agent`, `type` or `model`, and `--top` limits the lines. The figures are API prices, not your bill.",
+              text: "Where the tokens of Claude Code went. `--by` splits by `session`, `agent`, `type` or `model`, and `--top` limits the lines. The figures are API prices, not your bill. An amount marked `~` is estimated from the price of another model of the family, and a line names it.",
               lines: [
                 "$0.22 at API prices in the last 7 days.",
                 "",

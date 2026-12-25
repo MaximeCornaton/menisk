@@ -559,7 +559,7 @@ export const architecture: Doc = {
             {
               hue: "green",
               title: "A measure, not a bill",
-              text: "Prices are in `src/domain/prices.ts`. On a subscription it measures consumption. A model without a known price is counted apart, never as free.",
+              text: "Prices are data, in `src/domain/prices.json`, checked daily against the official page. On a subscription it measures consumption. A model without a price takes the one of the newest of its family, marked `~`; one of no known family is counted apart, never as free.",
             },
             {
               hue: "violet",
@@ -569,7 +569,7 @@ export const architecture: Doc = {
             {
               hue: "orange",
               title: "A rebuild is paid again",
-              text: "Context the cache already held is paid again at the write price, 25 to 40 times the read price on the current Opus and Sonnet. A subagent’s cache lives 5 minutes, a main session’s one hour.",
+              text: "Context the cache already held is paid again at the write price, many times the read price. A subagent’s cache lives 5 minutes, a main session’s one hour.",
             },
           ],
         },
@@ -590,7 +590,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "`experimental.cacheTtl: 1h`",
-                  text: "Writing the cache then costs 2x the input price instead of 1.25x, which pays only for agents that wait between 5 minutes and an hour.",
+                  text: "Writing the cache then costs more than for 5 minutes, which pays only for agents that wait between 5 minutes and an hour.",
                 },
                 {
                   term: "`disallowedTools`",

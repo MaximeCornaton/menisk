@@ -289,7 +289,7 @@ To keep a secret out of the history, give it to the command in a variable or an 
     By session
       ...one line per session: cost, calls, context, what was paid again.
 
-`--by` splits the total by `session`, `agent`, `type` or `model`. `--top` limits the lines. The figures are API prices, not your bill: on a subscription, they measure consumption.
+`--by` splits the total by `session`, `agent`, `type` or `model`. `--top` limits the lines. The figures are API prices, not your bill: on a subscription, they measure consumption. A model that has no price yet takes the price of the newest of its family: its amounts are marked `~` and a line names it.
 
 ## Your own rules
 
