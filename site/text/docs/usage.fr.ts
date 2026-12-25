@@ -685,7 +685,7 @@ export const usage: Doc = {
             },
             {
               term: "Et si Menisk se trompe ?",
-              text: "Lancez `menisk explain -- <commande>` pour voir ce qu’il pense, et `menisk history` pour voir si des commandes ont été vues au-dessus de leur estimation. Écrivez ensuite une règle avec le bon `cost` et le bon `timeout`.",
+              text: "Lancez `menisk explain -- <commande>` pour voir ce qu’il pense, et `menisk history` pour savoir si des commandes ont été mesurées au-dessus de leur estimation. Écrivez ensuite une règle avec le bon `cost` et le bon `timeout`.",
             },
             {
               term: "Envoie-t-il quelque chose sur le réseau ?",

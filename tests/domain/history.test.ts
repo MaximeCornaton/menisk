@@ -88,7 +88,7 @@ describe("a day", () => {
     expect(day.total.under).toBe(0);
   });
 
-  test("tells the runs that needed more memory than expected, and not the stopped ones", () => {
+  test("tells the runs seen above what was expected, and not the stopped ones", () => {
     const day = summarize([
       job({ peak: 0.6, estimate: 0.5 }),
       job({ peak: 0.5, estimate: 0.5 }),
@@ -100,7 +100,7 @@ describe("a day", () => {
     expect(day.total.estimate.median).toBe(0.5);
   });
 
-  test("leaves the peak of a runaway out of the peaks and of the runs that needed more", () => {
+  test("leaves the peak of a runaway out of the peaks and of the runs seen above what was expected", () => {
     const day = summarize([
       job({ peak: 0.6, estimate: 0.5 }),
       job({ peak: 40, estimate: 0.5, outcome: "runaway" }),
