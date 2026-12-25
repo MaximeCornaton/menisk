@@ -14,6 +14,8 @@ import { writeOldQueue } from "./old-queue.ts";
 const RULES = [
   { class: "suite", why: "reason", match: "sleep", cost: 1000, timeout: 5, cached: false },
 ];
+/** The beginning of the notice of a machine whose person wrote no rule. */
+const NO_RULE = "Only the general rules apply";
 const ESC = String.fromCharCode(27);
 const ALTERNATE_ON = `${ESC}[?1049h`;
 const ALTERNATE_OFF = `${ESC}[?1049l`;
@@ -121,6 +123,15 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
     screen.type("q");
     await screen.ended();
     expect(screen.exit()).toBe(0);
+  });
+
+  test("says under the threads what a person must know, on the screen and in the picture left", async () => {
+    writeFileSync(join(machine.home, ".menisk", "rules.json"), JSON.stringify({ rules: [] }));
+    const screen = watch(machine.onScreen(["status", "--live"]));
+    await until(() => screen.text().includes(NO_RULE));
+    screen.type(QUIT);
+    const text = await screen.ended();
+    expect(text.slice(text.lastIndexOf(ALTERNATE_OFF))).toContain(NO_RULE);
   });
 
   test("a command left behind long ago still holds its place, and is shown and not touched; a status that prints once asks it to end, and a later one gives its place up", async () => {

@@ -1,6 +1,6 @@
 # Using Menisk
 
-Menisk queues the heavy commands of your coding agents and starts each one when there is room. This page takes about two minutes.
+Menisk queues the heavy commands of your coding agents and starts each one when there is room.
 
 ## Install
 
@@ -20,6 +20,8 @@ Check that it works:
     Small jobs  up to 10 at once, 3.0 GB together
 
     Large jobs  up to 5 at once, 10.0 GB together
+
+    Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 Menisk works on macOS (Apple silicon or Intel) and Linux (x64 or arm64).
 
@@ -172,9 +174,12 @@ says so, with 1.
              ✓ tests 14s        ● tests 1s
 
     mobile   ✗ type-check 10s   ● build 58s        ○ type-check 1st, this lane lacks 3.0 GB for this job
+                                                     smaller jobs may pass it for 10m 00s
                                                    ○ tests x2 3rd, 4th
 
     blog     ✓ check 3m 41s                        ! waits for you 4m 00s
+
+    Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 Press `q` or Ctrl-C to leave. The last picture stays in your terminal, written once, and the exit code is 0. A window too short for the sessions says how many are hidden. Under about 100 columns the three parts of a session are stacked, one under the other.
 
@@ -196,8 +201,9 @@ For a program, `status` through a pipe is plain text:
     Small jobs: up to 10 at once, 3.0GB together
     Large jobs: 1 of 5 running, 1 waiting, 4.0GB reserved of 10.0GB, 3.7GB used
     state	time	memory	project	session	command
-    running	4m42s	3.7GB	~/DEV/api	4001	pnpm type-check
-    waiting#1	30m08s	~7.0GB	~/DEV/web	4002	pnpm build
+    running	4m42s	3.7GB	~/DEV/api	48213	pnpm type-check
+    waiting#1	30m08s	~7.0GB	~/DEV/web	70112	pnpm build
+    Only the general rules apply: there is no rule in ~/.menisk/rules.json.
 
 A command wider than 200 cells (a wide letter or an emoji takes two) is cut in its middle there, so that its start and its end still tell which it is. Only `status --json` gives it back whole: `explain` prints the command it is given, and `history` lists none.
 
@@ -218,6 +224,8 @@ One design for every command: at a terminal the output has colour, only where it
       limit   30 min
       pass    not kept
 
+    Only the general rules apply: there is no rule in ~/.menisk/rules.json.
+
 Nothing is run. If the estimate looks wrong, write a rule (next section).
 
 ### Look back
@@ -229,12 +237,12 @@ Nothing is run. If the estimate looks wrong, write a rule (next section).
       Memory  no run was seen above the estimate
 
     By lane
-      LANE   RUNS  WAIT  SLOW WAIT      RAN  ESTIMATE    PEAK  UNDER  SAVED
-      small     8    0s    15m 25s  10m 00s    0.2 GB  0.0 GB      -      -
-      large    10    0s         0s       0s    4.0 GB  0.0 GB      -      -
+      LANE        RUNS  PASSES  WAIT  SLOW WAIT     RAN  ESTIMATE    PEAK  UNDER  SAVED
+      small          8       -    0s         0s     12s    0.4 GB  0.4 GB      -      -
+      large         10       -    0s         0s  1m 30s    4.0 GB  4.0 GB      -      -
 
     By class
-      ...the same columns, one line per class.
+    …
 
 `--days` goes up to 7. The Memory line tells you whether a run was seen above its estimate: a run whose memory was not all told counts by what was seen. The times are awake time: the sleep of the machine is not in them. A row written by an older version, or on a machine that cannot read its awake time, is in the times with its calendar time, and a note under the report says how many such rows there are (`older` in `menisk history --json`). Every unrounded figure, and the largest peaks, are in `menisk history --json`.
 
@@ -283,10 +291,10 @@ To keep a secret out of the history, give it to the command in a variable or an 
 
       Calls       6, reading 55k tokens each
       Split       cache read 29%, cache write 27%, output 44%, input 0%
-      Paid again  $0.00 after an expired cache, $0.00 after a changed context
+      Paid again  $0.00: $0.00 after an expired cache, $0.00 after a changed context
 
     By session
-      ...one line per session: cost, calls, context, what was paid again.
+    …
 
 `--by` splits the total by `session`, `agent`, `type` or `model`. `--top` limits the lines. The figures are API prices, not your bill: on a subscription, they measure consumption.
 
@@ -343,8 +351,7 @@ No general rule does this: Menisk cannot know what else your check reads (genera
 
     $ menisk update
     Updating menisk from <yours> to <latest>.
-    menisk <latest> (darwin arm64, checksum verified) is in ~/.local/bin
-    ...
+    …
 
 `menisk update` asks which release is the latest. When yours is it, it says so and downloads nothing. Otherwise it
 fetches `install.sh` of that release over https and runs it with `/bin/sh`, which is what the install line does: the

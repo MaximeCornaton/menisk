@@ -2,7 +2,7 @@ import type { Doc } from "./types.ts";
 
 export const usage: Doc = {
   title: "Utiliser Menisk",
-  lead: "Menisk met en file les commandes lourdes de vos agents de code et lance chacune quand il y a la place. Cette page prend environ deux minutes.",
+  lead: "Menisk met en file les commandes lourdes de vos agents de code et lance chacune quand il y a la place.",
   sections: [
     {
       id: "install",
@@ -50,6 +50,8 @@ export const usage: Doc = {
             "Small jobs  up to 10 at once, 3.0 GB together",
             "",
             "Large jobs  up to 5 at once, 10.0 GB together",
+            "",
+            "Only the general rules apply: there is no rule in ~/.menisk/rules.json.",
           ],
         },
         {
@@ -259,10 +261,18 @@ export const usage: Doc = {
               command: "menisk status",
               text: "Ce qui tourne et ce qui attend, dans l’ordre de la file. Les petites et les grosses commandes ont chacune leur voie. Derrière une commande qui ne tient pas, celles qui tiennent démarrent pendant dix minutes au plus, puis la voie l’attend. Annulée puis remise dans la file en moins de dix minutes, elle garde ce qui en est déjà passé. Elle peut encore ne jamais démarrer si elle est annulée plus souvent que sa voie ne met à se vider, ou si sa ligne de commande change à chaque fois. Une commande reste dans ce qui est réservé tant que sa place n’est pas libérée, y compris pendant qu’on l’arrête. Une commande qui tourne à côté de la file n’est pas comptée parmi celles qui tournent, ni dans ce qui est réservé.",
               lines: [
+                "1 running, 1 waiting.",
+                "",
+                "Small jobs  up to 10 at once, 3.0 GB together",
+                "",
                 "Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used",
                 "  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND",
                 "  running     4m 42s   3.7 GB  api      api migration  pnpm type-check",
                 "  waiting 1  30m 08s  ~7.0 GB  web      pid 70112      pnpm build",
+                "",
+                "~ is the memory a waiting job is expected to need.",
+                "",
+                "Only the general rules apply: there is no rule in ~/.menisk/rules.json.",
               ],
             },
             {
@@ -276,21 +286,25 @@ export const usage: Doc = {
                 "pnpm type-check goes to the large jobs and needs about 4.0 GB.",
                 "",
                 "  class   type-check",
+                "  why     a type-check loads a whole program in memory",
                 "  folder  the top of the repository",
                 "  memory  about 4.0 GB, from its rule: not measured enough yet",
                 "  lane    large jobs",
                 "  limit   30 min",
                 "  pass    not kept",
+                "",
+                "Only the general rules apply: there is no rule in ~/.menisk/rules.json.",
               ],
             },
             {
               command: "menisk history --days 3",
               text: "Ce qu’a fait la file : attentes, durées, estimations, en temps d’éveil. `--days` va jusqu’à 7. Une ligne écrite par une version plus ancienne compte son temps du calendrier, et une note dit combien (`older` dans `--json`).",
               lines: [
-                "Last 24 hours: 18 commands ran.",
+                "Last 3 days: 18 commands ran.",
                 "",
                 "  Wait    half waited 0s or less, 9 in 10 waited 0s or less",
                 "  Memory  no run was seen above the estimate",
+                "…",
               ],
             },
             {
@@ -299,8 +313,9 @@ export const usage: Doc = {
               lines: [
                 "$0.22 at API prices in the last 7 days.",
                 "",
-                "  Calls  6, reading 55k tokens each",
-                "  Split  cache read 29%, cache write 27%, output 44%",
+                "  Calls       6, reading 55k tokens each",
+                "  Split       cache read 29%, cache write 27%, output 44%, input 0%",
+                "…",
               ],
             },
             {
@@ -514,11 +529,7 @@ export const usage: Doc = {
           kind: "terminal",
           name: "zsh",
           place: "pour mettre à jour",
-          lines: [
-            "$ menisk update",
-            "Updating menisk from <yours> to <latest>.",
-            "menisk <latest> (darwin arm64, checksum verified) is in ~/.local/bin",
-          ],
+          lines: ["$ menisk update", "Updating menisk from <yours> to <latest>.", "…"],
         },
         {
           kind: "facts",
