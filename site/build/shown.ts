@@ -45,5 +45,6 @@ function installed(): string[] {
 
 export const programShows = (): Shown => ({
   install: installed(),
-  statusHeads: COLUMNS.map(({ head }) => head),
+  // What the program lets a narrow window drop, the page drops too.
+  statusColumns: COLUMNS.map(({ head, drop }) => ({ head, spare: drop !== undefined })),
 });

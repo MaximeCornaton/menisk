@@ -172,7 +172,11 @@ function queueWindow(
   words: Words,
 ): HTMLElement {
   const { jobs, memory } = simulation.capacity.large;
-  const head = make("tr", ...shown().statusHeads.map((name) => make("th", name)));
+  const columns = shown().statusColumns;
+  /** A cell of the column at `at`, marked when a narrow window does without it. */
+  const cell = (tag: "th" | "td", at: number, ...content: (Node | string)[]) =>
+    make(columns[at]?.spare ? `${tag}.spare` : tag, ...content);
+  const head = make("tr", ...columns.map(({ head }, at) => cell("th", at, head)));
   const rows = agents.map((agent) => {
     const { state, since, waited, job, folder } = agent;
     const runs = state === "running";
@@ -183,8 +187,12 @@ function queueWindow(
       folder,
       `${words.how.agent} ${everyone.indexOf(agent) + 1}`,
     ];
-    const command = make("td", cubeAlone(job.command, 15, false), TYPED[job.command]);
-    const row = make("tr", ...cells.map((cell) => make("td", cell)), command);
+    const command = [cubeAlone(job.command, 15, false), TYPED[job.command]];
+    const row = make(
+      "tr",
+      ...cells.map((text, at) => cell("td", at, text)),
+      cell("td", cells.length, ...command),
+    );
     row.classList.add(state);
     return row;
   });

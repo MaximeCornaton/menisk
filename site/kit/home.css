@@ -148,10 +148,12 @@ ol.way li p {
 .install > .terminal {
   margin-top: var(--space-6);
 }
-/* What the installer prints, as it is set out: its indents and its blank lines */
+/* What the installer prints, as it is set out: its indents and its blank lines. In a narrow window it wraps as in a
+   terminal, a link included */
 .install .typed ~ p {
   min-height: 1lh;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .install > .terminal,
 ul.counted {
@@ -254,8 +256,8 @@ a.guide:focus-visible {
   .over .lines {
     padding-inline: var(--space-2);
   }
-  /* A narrow window drops the columns `menisk status` drops first: memory, project, session */
-  .rows :is(th, td):nth-child(n + 3):nth-child(-n + 5) {
+  /* What a row can be read without */
+  .rows .spare {
     display: none;
   }
   ul.counted {
