@@ -55,6 +55,8 @@ const columns = (first: string): Column[] => [
   { head: "SAVED", key: "saved", of: "duration" },
 ];
 
+const sizeOf = (gb: number | null) => (gb === null ? v.none() : v.size(gb));
+
 function row(name: string, digest: Digest): Row {
   const { runs, kept, waited, ran, peak, estimate, under, saved } = digest;
   const ran0 = runs === 0;
@@ -65,8 +67,8 @@ function row(name: string, digest: Digest): Row {
     ran0 ? v.none() : v.duration(waited.median),
     ran0 ? v.none() : v.duration(waited.ninetieth),
     ran0 ? v.none() : v.duration(ran.median),
-    ran0 ? v.none() : v.size(estimate.median),
-    ran0 ? v.none() : v.size(peak.median),
+    sizeOf(estimate.median),
+    sizeOf(peak.median),
     under ? v.percent(under, runs) : v.none(),
     saved ? v.duration(saved) : v.none(),
   ];

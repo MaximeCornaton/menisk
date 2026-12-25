@@ -17,6 +17,13 @@ export interface JobMemory {
   complete: boolean;
 }
 
+/** The decimals a figure in GB is shown with. */
+export const GB_DECIMALS = 1;
+
+/** Whether a figure tells anything: a minimum that would read 0 does not, and is never "takes nothing". */
+export const tells = ({ gb, complete }: JobMemory): boolean =>
+  complete || Math.round(gb * 10 ** GB_DECIMALS) > 0;
+
 /** The memory of all of them together. */
 export const together = (memories: readonly JobMemory[]): JobMemory => ({
   gb: memories.reduce((sum, one) => sum + one.gb, 0),

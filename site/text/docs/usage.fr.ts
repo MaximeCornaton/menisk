@@ -619,6 +619,14 @@ export const usage: Doc = {
               term: "Un travail dans un travail",
               text: "Il utilise la place de son parent, et un travail laissé en arrière-plan lui survit.",
             },
+            {
+              term: "Horloge reculée",
+              text: "Sur macOS, si l’horloge a été reculée, un travail d’avant un redémarrage, resté dans la file, peut être pris pour un travail lancé après, car macOS date son propre démarrage d’après l’horloge. Les processus qui ont reçu son numéro de session depuis, et dont le processus meneur est terminé, sont alors pris pour les siens, et peuvent être arrêtés par le balayage du travail abandonné.",
+            },
+            {
+              term: "Commande allégée",
+              text: "Une commande qui demande maintenant moins garde son ancien prix tant qu’il n’y a pas eu assez d’exécutions plus récentes réussies avec toute leur mémoire connue. Celle qui, depuis, ne fait qu’échouer, ou dont la mémoire n’est pas connue en entier, le garde aussi longtemps que cela dure. `--cost` fixe le prix tout de suite.",
+            },
             { term: "Non pris en charge", text: "Windows, et Linux Musl (Alpine)." },
             {
               term: "Sans cgroup v2",

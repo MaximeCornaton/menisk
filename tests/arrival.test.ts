@@ -151,14 +151,20 @@ describe("what comes in on the screen", () => {
   /** A part of a page that keeps how it was moved. */
   function moved() {
     const ways: Keyframe[][] = [];
-    const animation = { pause() {}, play() {}, cancel() {}, finished: Promise.resolve() };
+    const acts: string[] = [];
+    const animation = {
+      pause: () => acts.push("pause"),
+      play: () => acts.push("play"),
+      cancel() {},
+      finished: Promise.resolve(),
+    };
     const part = {
       animate(way: Keyframe[]) {
         ways.push(way);
         return animation;
       },
     };
-    return { part, ways };
+    return { part, ways, acts };
   }
 
   // It starts on a line of the window, which anything reaches; a part of a tall section might never be on the screen.
@@ -184,6 +190,27 @@ describe("what comes in on the screen", () => {
     expect([one.ways, other.ways]).toEqual([[WAYS.left], [WAYS.below]]);
     // An end written here would undo the place a stylesheet gives the part, for as long as it moves.
     for (const way of Object.values(WAYS)) expect(way.map(({ offset }) => offset)).toEqual([0]);
+  });
+
+  test("comes from the side its way names", () => {
+    const placeOf = (way: keyof typeof WAYS) => WAYS[way].map(({ translate }) => translate);
+    expect(placeOf("left")).toEqual(["calc(-1 * var(--from-side)) 0"]);
+    expect(placeOf("right")).toEqual(["var(--from-side) 0"]);
+    expect(placeOf("above")).toEqual(["0 calc(-1 * var(--from-above))"]);
+    expect(placeOf("below")).toEqual(["0 var(--from-below)"]);
+  });
+
+  test("waits where it comes from until it is seen, then plays", async () => {
+    const { part, acts } = moved();
+    const sight = Promise.withResolvers<void>();
+    const over = comingTogether(() => sight.promise, [[part, "left"]]).play(
+      new AbortController().signal,
+    );
+    await settled();
+    expect(acts).toEqual(["pause"]);
+    sight.resolve();
+    await over;
+    expect(acts).toEqual(["pause", "play"]);
   });
 });
 

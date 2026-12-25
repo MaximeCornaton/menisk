@@ -7,9 +7,9 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
   align-items: center;
-  /* It fills the window, whose foot invites the reader down; no more than this on a very tall one */
+  /* It fills the window, whose foot invites the reader down */
   grid-template-rows: 1fr auto;
-  min-height: min(100svh - var(--header-height), 960px);
+  min-height: calc(100svh - var(--header-height));
   padding-top: var(--space-5);
 }
 /* The way on, at the foot of the first screen (onward.ts) */
@@ -255,8 +255,6 @@ a.guide::after {
   .hero {
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
-    grid-template-rows: none;
-    align-content: space-between;
     padding-top: var(--space-3);
     text-align: center;
   }

@@ -20,8 +20,8 @@ describe("the frame of a page", () => {
     // The way home is the body's, not what a comment says of one.
     const noted = `<!-- <body data-home="../old/"> -->${shell(' data-home="../"')}`;
     expect(framed(noted, brand)).not.toContain('href="../old/"');
-    const homeBoxes = HOME_IDS.map((id) => `<div id="${id}"></div>`).join("");
-    const home = framed(shell(""), brand).replace("</body>", `${homeBoxes}</body>`);
+    const places = HOME_IDS.map((id) => `<div id="${id}"></div>`).join("");
+    const home = framed(shell(""), brand).replace("</body>", `${places}</body>`);
     expect(() => requireHtml(home, true)).not.toThrow();
     expect(() => requireHtml(shell(""), true)).toThrow("a.brand");
   });
