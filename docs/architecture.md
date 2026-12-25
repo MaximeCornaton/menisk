@@ -87,7 +87,7 @@ A command goes through six steps. The rest of this section is the detail of each
   of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
   `tests/domain/machine.test.ts` those of real Macs.
 - Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session
-  is one Claude Code or Codex process: its agents share its turns. One never served counts as served when its job
+  is one process of a coding agent, or the parent of `menisk run` when there is none: what it starts shares its turns. One never served counts as served when its job
   arrived, so new sessions do not pass before an old one for ever. A job that starts before an older one of its
   session, named with it or passing it, leaves it the turn (`isTurnOfSession`): else the older would lose its place. When one place is left for both lanes,
   the priority job has it, then the oldest. `tests/domain/queue.test.ts` simulates a machine that never
@@ -288,8 +288,8 @@ A command goes through six steps. The rest of this section is the detail of each
   time that command usually takes (the median of its last 10 passes) and how long it waited for the run it
   followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
   the largest peak, the runs seen above the estimate, the machine time passes saved.
-  Rows older than 7 days are deleted by the insert of the next one. The session of each row (the Claude Code
-  or Codex process) is in `history_session`, a table of its own, so that the waits
+  Rows older than 7 days are deleted by the insert of the next one. The session of each row (the process of
+  the agent) is in `history_session`, a table of its own, so that the waits
   and costs of sessions can be told apart; no decision reads it. The memory pressure under which each run started is
   in `history_start`, another of these tables: under warning pressure large jobs run one at a time and nothing
   passes a refused job in their lane, so without it nobody can tell how often passing could act.
@@ -492,7 +492,7 @@ put right takes its jobs back. A bare `Unsupported` is a machine that can never 
 its own: `heavyCommands` asks the queue's rules and history.
 
 - It refuses a command that is direct (`isDirect`) and that the queue would run as a large job, or refuse. It
-  never allows and never rewrites: without an answer, Claude Code decides as if there were no hook. Small jobs
+  never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs
   stay free. A command no rule describes is refused only once its own runs, or those of commands like it, have
   measured it large.
 - The wrappers in front of a command do not hide it (`src/domain/wrappers.ts`, one table, its options read by `src/domain/options.ts`, the one reader, which the words of the shell use too: `nice`, `timeout`, `gtimeout`,
@@ -516,7 +516,7 @@ its own: `heavyCommands` asks the queue's rules and history.
 - In doubt the command passes. Claude Code ignores every exit code but 2, so
   the setting once turned any failure into 1. GitHub Copilot CLI refuses the tool when a hook fails with any code, and
   other agents read the hooks of Claude Code too, so the line now turns every failure into 0, with nothing on stdout. The
-  database is opened for reading and waited for 50 ms, and Claude Code gives up after 2 seconds.
+  database is opened for reading and waited for 50 ms, and the agent gives up after 2 seconds.
 - A store that cannot be written or read is a system that cannot answer. A folder that is read-only
   (the sandbox of an agent), a file that is not a database or is corrupt, raise `Unusable`, an `Unsupported`
   (`src/adapters/database.ts`): the hook lets everything pass, and `menisk run` runs the command
@@ -847,7 +847,7 @@ as they were: a pull request that changes the section of a tag in the changelog 
 
 ## Site
 
-`site/` is the page that presents Menisk: one page, English and French, no dependency. Bun serves it
+`site/` presents Menisk: a home page, the docs and a legal page, in English and French, with no dependency. Bun serves it
 (`bun run site`) and builds it (`bun run site:build`, into `site/dist`). The docs pages (`/docs/` and `/docs/architecture/`) and `/legal/` are one shell: their text is written as blocks (sections,
 steps, cards, terminals, details) in `site/text/docs/`, in English and French, and drawn by `site/sections/blocks.ts`.
 The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts` keeps both in step with what
@@ -968,3 +968,5 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
 - `tests/site.test.ts` holds the rules: the colours, the imports, one link in the menu for every section, the homes
   of less motion. `tests/arrival.test.ts` holds how an arrival ends. `tests/docs.test.ts`
   holds the docs: the same blocks in both languages, the paths they name, and what they must say.
+  `tests/samples.test.ts` holds the samples of `status`, `explain`, `history` and `tokens`, in `docs/usage.md` and on
+  the site, to what the program draws.

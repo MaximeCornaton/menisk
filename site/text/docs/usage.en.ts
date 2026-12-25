@@ -2,7 +2,7 @@ import type { Doc } from "./types.ts";
 
 export const usage: Doc = {
   title: "Using Menisk",
-  lead: "Menisk queues the heavy commands of your coding agents and starts each one when there is room. This page takes about two minutes.",
+  lead: "Menisk queues the heavy commands of your coding agents and starts each one when there is room.",
   sections: [
     {
       id: "install",
@@ -246,10 +246,15 @@ export const usage: Doc = {
               command: "menisk status",
               text: "What runs and what waits, in the order of the queue. Small and large jobs have their own lane. Behind a job that does not fit, those that fit start for up to ten minutes, then the lane waits for it. Cancelled and queued again within ten minutes, it keeps what was spent of them. It may still never start if it is cancelled more often than its lane takes to empty, or if its command line changes each time. A command stays in what is reserved until its place is freed, while it is being stopped too. A command that runs beside the queue is not counted as running, nor in what is reserved.",
               lines: [
+                "1 running, 1 waiting.",
+                "",
+                "Small jobs  up to 10 at once, 3.0 GB together",
+                "",
                 "Large jobs  1 of 5 running, 1 waiting, 4.0 GB reserved of 10.0 GB, 3.7 GB used",
                 "  STATE         TIME   MEMORY  PROJECT  SESSION        COMMAND",
                 "  running     4m 42s   3.7 GB  api      api migration  pnpm type-check",
                 "  waiting 1  30m 08s  ~7.0 GB  web      pid 70112      pnpm build",
+                "...",
               ],
             },
             {
@@ -263,6 +268,7 @@ export const usage: Doc = {
                 "pnpm type-check goes to the large jobs and needs about 4.0 GB.",
                 "",
                 "  class   type-check",
+                "  why     a type-check loads a whole program in memory",
                 "  folder  the top of the repository",
                 "  memory  about 4.0 GB, from its rule: not measured enough yet",
                 "  lane    large jobs",
@@ -274,10 +280,11 @@ export const usage: Doc = {
               command: "menisk history --days 3",
               text: "What the queue did: waits, run times, estimates, as awake time. `--days` goes up to 7. A row written by an older version counts its calendar time, and a note says how many (`older` in `--json`).",
               lines: [
-                "Last 24 hours: 18 commands ran.",
+                "Last 3 days: 18 commands ran.",
                 "",
                 "  Wait    half waited 0s or less, 9 in 10 waited 0s or less",
                 "  Memory  no run was seen above the estimate",
+                "...",
               ],
             },
             {
@@ -286,8 +293,9 @@ export const usage: Doc = {
               lines: [
                 "$0.22 at API prices in the last 7 days.",
                 "",
-                "  Calls  6, reading 55k tokens each",
-                "  Split  cache read 29%, cache write 27%, output 44%",
+                "  Calls       6, reading 55k tokens each",
+                "  Split       cache read 29%, cache write 27%, output 44%, input 0%",
+                "...",
               ],
             },
             {
