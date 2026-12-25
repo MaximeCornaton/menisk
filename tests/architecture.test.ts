@@ -216,7 +216,8 @@ describe("architecture", () => {
 
   // The current folder can be lost under a running program, and reading it then throws: one reader says it.
   test("only adapters/folder.ts reads the current folder", () => {
-    expect(holding(/\bprocess\.cwd\b/)).toEqual(["adapters/folder.ts"]);
+    // `resolve(".")` reads it too. `resolve()` is left out: it also ends a promise.
+    expect(holding(/\bprocess\.cwd\b|\bresolve\(["'`]\.?["'`]\)/)).toEqual(["adapters/folder.ts"]);
   });
 
   // Three places choose the system: the rest asks `system`, reads the awake clock through `clock` or takes the

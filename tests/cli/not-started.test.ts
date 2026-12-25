@@ -123,7 +123,6 @@ describe("a program that cannot be started is said by Menisk", () => {
   /** One that is there and that nobody may run. */
   const SHUT_INTERPRETER = "#!/dev/null\n";
   const isScript = (content: string | undefined) => content?.startsWith("#!") === true;
-  const held = () => machine.rows("select id from job");
 
   const CASES = [
     ["not there", "marker-absent", undefined, "is not found", 127],
