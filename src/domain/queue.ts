@@ -57,6 +57,42 @@ export function laneOf(cost: number, { small }: Capacity): Lane {
   return cost <= small.each ? "small" : "large";
 }
 
+/** The date a lane counts a session from, as it is written. */
+export interface Served {
+  lane: Lane;
+  session: number;
+  /** Epoch milliseconds. */
+  at: number;
+}
+
+/** What names the date of a session in a lane. */
+export const turnKey = (lane: Lane, session: number): string => `${lane} ${session}`;
+
+/**
+ * The date a lane counts a session from is never ahead of the calendar, and is written as soon as a job of it waits: its
+ * last service, or else the arrival of its first job there. Written, it outlives the jobs, so one cancelled and asked
+ * again keeps the turn of its session. A date ahead was written before the calendar was set back: it reads as now.
+ * Every session is dated in the same act, so that those given `now` keep the order in which their jobs arrived.
+ * Returns the jobs as they are served from here, and the dates to write.
+ */
+export function dateSessions<J extends WaitingJob>(
+  waiting: readonly J[],
+  now: number,
+): { waiting: J[]; served: Served[] } {
+  const due = new Map<string, Served>();
+  for (const { lane, session, servedAt, queuedAt } of waiting) {
+    if (servedAt !== null && servedAt <= now) continue;
+    const key = turnKey(lane, session);
+    const at = Math.min(due.get(key)?.at ?? now, servedAt ?? queuedAt);
+    due.set(key, { lane, session, at });
+  }
+  const dated = waiting.map((job) => {
+    const date = due.get(turnKey(job.lane, job.session));
+    return date ? { ...job, servedAt: date.at } : job;
+  });
+  return { waiting: dated, served: [...due.values()] };
+}
+
 /**
  * The order in which one lane serves its jobs: priority jobs, then sessions in turns. The first job
  * of every session comes before the second one of any, the session served longest ago first. One

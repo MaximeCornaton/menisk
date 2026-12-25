@@ -67,8 +67,9 @@ A command goes through six steps. The rest of this section is the detail of each
   a refusal writes it before it starts its own job, so no job passes one that is not written.
 - The bound, for each refused job that is the first of its lane before a job: ten minutes, then the time what runs
   takes to leave. The ten minutes are not given back while the same command line comes back within ten minutes.
-  The place in the order is not kept: a job cancelled more often than its lane takes to empty may never start, as
-  in v0.8.0, and neither may one whose command line changes each time.
+  The row is not kept, and the lane is open again while the job is away: a job cancelled more often than its lane
+  takes to empty may never start, as in v0.8.0, and neither may one whose command line changes each time. The turn
+  of its session is kept (below).
 - What a machine can take has one home, `capacityOf` in `src/domain/machine.ts`: a pure function of its memory
   and its physical cores, with nothing to set by hand. Large jobs use five eighths of the memory. Each has as many
   threads as the square root of the cores, and there are as many at once as fill the cores about once, a job keeping
@@ -86,13 +87,18 @@ A command goes through six steps. The rest of this section is the detail of each
   on average, 48 s for one in ten, while two thirds of their share stayed unused; replayed on the same 50 minutes
   of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
   `tests/domain/machine.test.ts` those of real Macs.
-- Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session
-  is one Claude Code or Codex process: its agents share its turns. One never served counts as served when its job
-  arrived, so new sessions do not pass before an old one for ever. A job that starts before an older one of its
-  session, named with it or passing it, leaves it the turn (`isTurnOfSession`): else the older would lose its place. When one place is left for both lanes,
-  the priority job has it, then the oldest. `tests/domain/queue.test.ts` simulates a machine that never
-  catches up, at each level of pressure: every job starts after a bounded number of turns. Priority jobs
-  are the exception, they pass as long as they come.
+- Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session is one Claude
+  Code or Codex process: its agents share its turns. One never served counts as served when its first job there
+  arrived, so new sessions do not pass before an old one for ever. That date is written as soon as a job of the session
+  waits (`dateSessions`): a job that is cancelled loses its row, and without it a session not yet served would arrive
+  anew each time, behind every other. It then stays as the date of a served session does: a session back after a long
+  time goes once before those served since. No date is ahead of the calendar: one that is was written before the
+  calendar was set back, and is written again as now, every waiting session in the same act, else all that came since
+  would pass before it for as long as the calendar was set back. An older menisk reads these dates as any other. A job
+  that starts before an older one of its session, named with it or passing it, leaves it the turn (`isTurnOfSession`):
+  else the older would lose its place. When one place is left for both lanes, the priority job has it, then the oldest.
+  `tests/domain/queue.test.ts` simulates a machine that never catches up, at each level of pressure: every job starts
+  after a bounded number of turns. Priority jobs are the exception, they pass as long as they come.
 - A job is expected to need the highest peak of the remembered runs of the same command, word by word, in the
   same folder of the same repository (its worktrees share their history): the last 10, and the last 3 that showed the
   need, however old. A run that shows nothing (failed, or not told in full) so never pushes out what trust rests on,

@@ -2,7 +2,7 @@ import type { QueueReads, StoredJob, StoredRunningJob } from "../adapters/queue-
 import type { Stamp } from "../domain/awake.ts";
 import { type Asked, basisOf, estimate, type Past } from "../domain/estimate.ts";
 import type { Capacity } from "../domain/machine.ts";
-import { type Lane, laneOf, type WaitingJob } from "../domain/queue.ts";
+import { type Lane, laneOf, turnKey, type WaitingJob } from "../domain/queue.ts";
 import { type Refusals, refusalId, refusedFor } from "../domain/refusal.ts";
 import { isWrapped } from "../domain/task.ts";
 
@@ -57,7 +57,7 @@ function weightOf(store: StateReads, job: StoredJob): number {
 function servedOf(store: StateReads): (lane: Lane, session: number) => number | null {
   const read = new Map<string, number | null>();
   return (lane, session) => {
-    const key = `${lane} ${session}`;
+    const key = turnKey(lane, session);
     const at = read.has(key) ? (read.get(key) ?? null) : store.servedAt(lane, session);
     read.set(key, at);
     return at;

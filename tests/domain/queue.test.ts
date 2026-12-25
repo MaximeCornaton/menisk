@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Stamp } from "../../src/domain/awake.ts";
 import { type Capacity, capacityOf, type Hardware } from "../../src/domain/machine.ts";
 import {
+  dateSessions,
   HEAD_PATIENCE,
   inLane,
   inOrder,
@@ -54,6 +55,50 @@ const ids = (jobs: readonly Job[]) => jobs.map((one) => one.id);
 const MACHINE: Machine = { capacity: CAPACITY, pressure: "normal" };
 const admitted = (waiting: WaitingJob[], running: Job[], machine = MACHINE) =>
   ids(serve(waiting, running, machine).starting);
+
+describe("dateSessions", () => {
+  const NOW = 1_000;
+  const dates = (waiting: WaitingJob[]) =>
+    dateSessions(waiting, NOW).served.map(({ lane, session, at }) => [lane, session, at]);
+
+  test("a session never served is dated from the first of its jobs in the lane, and all of them read it", () => {
+    const waiting = [
+      job(1, { session: 7, queuedAt: 30 }),
+      job(2, { session: 7, queuedAt: 20 }),
+      small(3, { session: 7, queuedAt: 10 }),
+    ];
+    expect(dates(waiting)).toEqual([
+      ["large", 7, 20],
+      ["small", 7, 10],
+    ]);
+    expect(dateSessions(waiting, NOW).waiting.map(({ servedAt }) => servedAt)).toEqual([
+      20, 20, 10,
+    ]);
+  });
+
+  test("a date of the calendar stands", () => {
+    expect(dates([job(1, { servedAt: NOW })])).toEqual([]);
+  });
+
+  test("a date ahead of the calendar reads as now, and an arrival ahead of it too", () => {
+    const waiting = [job(1, { queuedAt: 5, servedAt: NOW + 1 }), job(2, { queuedAt: NOW + 1 })];
+    expect(dates(waiting)).toEqual([
+      ["large", 1, NOW],
+      ["large", 2, NOW],
+    ]);
+  });
+
+  test("sessions that both hold a date ahead keep the order in which their jobs arrived", () => {
+    const ahead = (id: number, by: number) => job(id, { queuedAt: NOW + by, servedAt: NOW + by });
+    const { waiting } = dateSessions([ahead(2, 1), ahead(1, 2)], NOW);
+    expect(ids(inOrder(waiting))).toEqual([1, 2]);
+  });
+
+  test("what it wrote is not written again", () => {
+    const { waiting } = dateSessions([job(1, { queuedAt: NOW + 1 })], NOW);
+    expect(dateSessions(waiting, NOW + 1).served).toEqual([]);
+  });
+});
 
 describe("inOrder", () => {
   test("the oldest first", () => {

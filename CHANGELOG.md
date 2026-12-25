@@ -4,6 +4,8 @@ Each version has its section; the release of a tag takes its notes from here.
 
 ## Unreleased
 
+- A session whose command is cancelled and queued again, as when a tool call of an agent times out, keeps its turn even before its first command there has started. It used to go behind every session that had arrived meanwhile, and on a busy Mac it could wait without end.
+- After the clock of the machine was set back, a session served before is no longer behind every session that arrived since, for as long as the clock was set back.
 - What you type while `menisk status --live` is closing, or being put away by Ctrl-Z, is no longer lost: your shell gets it. The screen kept reading the keyboard until the terminal had taken it back, which on a slow connection lasts up to 2 seconds.
 - Runs that show nothing (failed, or not told in full) no longer push out the 3 passes that let a command be priced by what it was seen to need: ten of them in a row used to bring it back to its rule, or to the default.
 - At a terminal, `menisk status` says what `+` and `?` mean when they are on the screen, as it did for `~`, and `--live` says it of `+`. A sign in a column the window is too narrow for is not explained.

@@ -9,12 +9,14 @@ import {
 import { present } from "./present.ts";
 import {
   type Behind,
+  dateSessions,
   isTurnOfSession,
   type Job,
   type Lane,
   type Machine,
   placesIn,
   type Refused,
+  type Served,
   type Standing,
   serve,
   type WaitingJob,
@@ -73,13 +75,12 @@ export interface Place {
   station: Station;
 }
 
-/** A job that starts now: its row is marked, and its session is served if it is its turn. */
+/** A job that starts now: its row is marked. */
 export interface Start {
   id: number;
   lane: Lane;
   cost: number;
   session: number;
-  takesTurn: boolean;
 }
 
 /** Everything the act writes: nothing in here means that the queue is left as it is. */
@@ -88,6 +89,8 @@ export interface Changes {
   ended: number[];
   refusals: { kept: HeldRefusal[]; ended: RefusalKey[] };
   start: Start | undefined;
+  /** The dates the lanes now count sessions from, the last for a session standing: see `dateSessions`, and a start that is its turn. */
+  served: Served[];
   /** The arriving job takes a row, and asks again once it has it. */
   enters: boolean;
 }
@@ -107,8 +110,14 @@ export interface Verdict {
 }
 
 /** No ended refusal is looked at: one ends only in a poll that also starts a job or keeps a refusal (`refusalChanges`). */
-export function changesNothing({ ended, refusals, start, enters }: Changes): boolean {
-  return ended.length === 0 && refusals.kept.length === 0 && start === undefined && !enters;
+export function changesNothing({ ended, refusals, start, served, enters }: Changes): boolean {
+  return (
+    ended.length === 0 &&
+    refusals.kept.length === 0 &&
+    start === undefined &&
+    served.length === 0 &&
+    !enters
+  );
 }
 
 /**
@@ -120,18 +129,21 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
   const { asker, alive } = snapshot;
   const ended = placesEnded([...snapshot.waiting, ...snapshot.running], alive, now);
   if (asker.kind === "waiting") ended.delete(asker.id);
-  const waiting = stillPlaced(snapshot.waiting, ended);
+  const { waiting, served } = dateSessions(stillPlaced(snapshot.waiting, ended), now.wall);
   const running = stillPlaced(snapshot.running, ended);
   const unchanged = {
     ended: [...ended],
     refusals: { kept: [], ended: [] },
     start: undefined,
+    served: [],
     enters: false,
   };
 
   if (asker.kind === "arriving") {
     const told = arrives(asker, waiting, running, alive);
-    return { changes: { ...unchanged, enters: told.outcome === "enters" }, told };
+    // Those that wait are dated before the one that enters takes its row: none that arrives passes a date ahead.
+    const changes = told.outcome === "enters" ? { ...unchanged, served, enters: true } : unchanged;
+    return { changes, told };
   }
 
   const { starting, standings, heads } = serve(waiting, running, machine);
@@ -150,11 +162,15 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
   });
   if (turn) {
     const { id, lane, cost, session } = turn;
-    const start = { id, lane, cost, session, takesTurn: isTurnOfSession(turn, waiting) };
-    return { changes: { ...unchanged, refusals, start }, told: { outcome: "started", start } };
+    const start = { id, lane, cost, session };
+    const turnTaken = isTurnOfSession(turn, waiting) ? [{ lane, session, at: now.wall }] : [];
+    return {
+      changes: { ...unchanged, refusals, start, served: [...served, ...turnTaken] },
+      told: { outcome: "started", start },
+    };
   }
   return {
-    changes: { ...unchanged, refusals },
+    changes: { ...unchanged, refusals, served },
     told: { outcome: "queued", place: placeOf(mine, waiting, standings) },
   };
 }

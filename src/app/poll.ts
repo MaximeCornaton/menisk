@@ -114,10 +114,9 @@ function apply(store: QueueStore, changes: Changes, now: Reading): void {
   freePlaces(store, changes.ended);
   for (const one of changes.refusals.ended) store.endRefusal(one);
   for (const one of changes.refusals.kept) store.keepRefusal(one);
-  const { start } = changes;
-  if (!start) return;
-  store.start(start.id, start.cost, now);
-  if (start.takesTurn) store.serve(start.lane, start.session, now.wall);
+  const { start, served } = changes;
+  if (start) store.start(start.id, start.cost, now);
+  for (const { lane, session, at } of served) store.serve(lane, session, at);
 }
 
 /** Asked at the one time the weight ends up in the books, with what only its owner knows. */
