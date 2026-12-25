@@ -45,7 +45,8 @@ export function languagesOf<Language extends string>(site: Spoken<Language>) {
     if (path !== location.pathname) moveTo("replace", path, location.hash);
   }
 
-  /** The language a page opens in, and only that: the one its address asks for, else the reader's choice, else the browser's. */
+  /** The language a page opens in, and only that: the one its address asks for, else the reader's choice, else the
+      browser's. */
   const first = (): Language =>
     languageOf(location.pathname) ??
     known(store.kept("language")) ??
