@@ -1,6 +1,7 @@
 // What stands around every page of a site: the header with the brand and the menu, and the foot with the switches and
 // the columns of links. It is written into the HTML as the site is built, so that a page holds it before any script
-// runs. A shell keeps its own `<header id="top">` and `<footer id="bottom">` and marks where the inside goes.
+// runs. A shell keeps its own `<header id="top">` and `<footer id="bottom">` and marks where the inside goes. The
+// boxes marked `data-written` hold words: the build writes them too (written.ts).
 import { escaped } from "./html.ts";
 import { homeSaidBy } from "./names.ts";
 
@@ -29,8 +30,8 @@ export function framed(shell: string, { name, logo }: Brand): string {
   const home = homeSaidBy(shell) ?? "./";
   const brand = (side: number) =>
     `<a class="brand" href="${home}"><img src="${escaped(logo)}" alt="" width="${side}" height="${side}">${escaped(name)}</a>`;
-  const top = `<div class="page">${brand(TOP_LOGO)}<nav id="nav"></nav></div>`;
-  const bottom = `<div class="page"><div id="about">${brand(FOOT_LOGO)}<p id="footer"></p><div id="lights" class="options"></div><div id="languages" class="options"></div></div><div id="footer-links"></div></div>`;
+  const top = `<div class="page">${brand(TOP_LOGO)}<nav id="nav" data-written></nav></div>`;
+  const bottom = `<div class="page"><div id="about">${brand(FOOT_LOGO)}<p id="footer" data-written></p><div id="lights" class="options"></div><div id="languages" class="options"></div></div><div id="footer-links" data-written></div></div>`;
   return filled(filled(shell, TOP, top), BOTTOM, bottom);
 }
 

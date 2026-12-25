@@ -1,3 +1,4 @@
+import { AUTHOR } from "../../kit/author.ts";
 import { FONT_LICENCES } from "../../kit/fonts.ts";
 import { SITE } from "../../repository.ts";
 import type { Doc } from "./types.ts";
@@ -17,7 +18,7 @@ export const legal: Doc = {
           items: [
             {
               term: "Publisher",
-              text: "The Menisk maintainers: a free, open-source project, published without commercial purpose. The publisher is a person acting in a non-professional capacity and gives no name here.",
+              text: `${AUTHOR.name}, a person acting in a non-professional capacity. Menisk is a free, open-source project, published without commercial purpose.`,
             },
             {
               term: "Contact",

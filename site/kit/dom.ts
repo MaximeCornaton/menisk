@@ -193,8 +193,9 @@ export function markCurrent(link: Element, current: "location" | "page" | undefi
   else link.removeAttribute("aria-current");
 }
 
-/** Calls `react` at most once per frame while the reader scrolls or the window changes size. */
-export function whenScrolled(react: () => void): void {
+/** Calls `react` at most once per frame while the reader scrolls or the window changes size, and on the frame after
+    whoever calls what it returns. */
+export function whenScrolled(react: () => void): () => void {
   let asked = false;
   const ask = () => {
     if (asked) return;
@@ -206,4 +207,5 @@ export function whenScrolled(react: () => void): void {
   };
   addEventListener("scroll", ask, { passive: true });
   addEventListener("resize", ask);
+  return ask;
 }

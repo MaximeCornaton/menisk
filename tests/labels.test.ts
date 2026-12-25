@@ -120,7 +120,19 @@ describe("the labels of a drawing", () => {
 
   test("a label carries no position but x, y and its anchor", () => {
     const svg = draw("svg");
-    drawStep(svg, { path: "M0 0H10", at: [1, 2], carries: "fact" }, 0, "Asks");
+    drawStep(
+      svg,
+      {
+        way: [
+          [0, 0],
+          [10, 0],
+        ],
+        at: [1, 2],
+        carries: "fact",
+      },
+      0,
+      "Asks",
+    );
     drawBlock(svg, 0, 0, 10, 10, "hook", LABELS.hook);
     blockAlone("orange", "4", 52);
     drawCube("tsc", { x: 0, y: 0, side: 100 }, svg);
@@ -139,7 +151,14 @@ describe("the labels of a drawing", () => {
   test("no label is drawn at an offset of its line", () => {
     const svg = draw("svg");
     // A step's words are on the line of its number, and its number is written at the origin of its own group.
-    const step: Step = { path: "M0 0H10", at: [288, 118], carries: "command" };
+    const step: Step = {
+      way: [
+        [0, 0],
+        [10, 0],
+      ],
+      at: [288, 118],
+      carries: "command",
+    };
     drawStep(svg, step, 0, "Asks");
     expect(linesOf(LABELS.step)).toEqual(["118"]);
     expect(linesOf(LABELS.stepNumber)).toEqual([null]);

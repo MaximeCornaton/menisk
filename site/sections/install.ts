@@ -5,15 +5,12 @@ import { find, heading, make } from "../kit/dom.ts";
 import type { Rendering } from "../kit/lifetime.ts";
 import { typedWindow } from "../kit/typed.ts";
 import { linkTo } from "../language.ts";
-import { INSTALL_LINE } from "../repository.ts";
+import { INSTALL_LINE, VERSION } from "../repository.ts";
 import type { Words } from "../text/words.ts";
-
-/** The version of the program, put in by site/build.ts from package.json. */
-declare const MENISK_VERSION: string;
 
 /** What the installer of this version prints on a Mac with Claude Code. */
 const PRINTED = [
-  `menisk ${MENISK_VERSION} (darwin arm64, checksum verified) is in ~/.local/bin`,
+  `menisk ${VERSION} (darwin arm64, checksum verified) is in ~/.local/bin`,
   "Added the Menisk hook to ~/.claude/settings.json.",
   "Try: ~/.local/bin/menisk status",
 ];

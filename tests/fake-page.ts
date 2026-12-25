@@ -18,6 +18,8 @@ export function fakeBrowser() {
   const pushed: string[] = [];
   const copied: string[] = [];
   const scrolled: ScrollToOptions[] = [];
+  /** What was asked for the next frame. None is dropped: who asked once does not ask again until it has run. */
+  const asked: FrameRequestCallback[] = [];
   /** The way to the icon at each change of address: it is read again then. */
   const iconAtChange: (string | null)[] = [];
   /** The marks of the page while each change of view was made, and the end of each, in the test's hands. */
@@ -120,12 +122,6 @@ export function fakeBrowser() {
     getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
       return { left: 0, top: 0, width: 0, height: 0 };
     }
-    getTotalLength(): number {
-      return 0;
-    }
-    getPointAtLength(): { x: number; y: number } {
-      return { x: 0, y: 0 };
-    }
     getContext(): null {
       return null;
     }
@@ -204,7 +200,7 @@ export function fakeBrowser() {
     Element: FakeElement,
     ResizeObserver: Unseen,
     IntersectionObserver: Unseen,
-    requestAnimationFrame: () => 0,
+    requestAnimationFrame: (react: FrameRequestCallback) => asked.push(react),
     cancelAnimationFrame: () => {},
     getComputedStyle: () => ({ getPropertyValue: () => "" }),
     document: page.document,
@@ -278,5 +274,8 @@ export function fakeBrowser() {
     moves,
     listeners,
     focused: () => focused,
+    nextFrame: () => {
+      for (const react of asked.splice(0)) react(0);
+    },
   };
 }

@@ -1,5 +1,5 @@
 import { find } from "../kit/dom.ts";
-import { column, link, offerLanguages, offerLights } from "../kit/footer.ts";
+import { column, link, offerLanguages, offerLights, showNote } from "../kit/footer.ts";
 import { homeOf } from "../kit/header.ts";
 import { menu } from "../kit/menu.ts";
 import { LANGUAGE, linkTo } from "../language.ts";
@@ -40,5 +40,5 @@ export function showFooter(words: Words, note: string, speak: (language: Languag
   offerLanguages(LANGUAGE, LANGUAGES, words.language, speak);
   offerLights(LIGHT, words.lights);
   find("footer-links").replaceChildren(...columns(words));
-  find("footer").textContent = note;
+  showNote(note, words.madeBy);
 }

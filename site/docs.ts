@@ -1,30 +1,19 @@
+import { drawDoc } from "./doc.ts";
 import { isPlainClick, moveTo } from "./kit/dom.ts";
-import { showHeader } from "./kit/header.ts";
 import { carry, changer } from "./kit/transition.ts";
 import { first, linkTo, spokenAt } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
 import { DOCS, isDoc, isWritten, PAGES, type Page, pageOf } from "./pages.ts";
-import { showDoc } from "./sections/contents.ts";
 import { drawCrest } from "./sections/crest.ts";
-import { showFooter } from "./sections/footer.ts";
-import { type Language, wordsIn } from "./text/words.ts";
+import type { Language } from "./text/words.ts";
 
 // One shell for every page written in blocks: the docs, and the legal page.
 const body = document.body;
 let page: Page = PAGES.find((one) => one === body.dataset.page) ?? "usage";
 let language: Language = first();
 
-/** Draws the page asked for, in the language asked for. */
 function draw(): void {
-  const words = wordsIn(language);
-  const home = linkTo("home");
-  body.dataset.home = home;
-  body.dataset.page = page;
-  for (const brand of document.querySelectorAll("a.brand")) brand.setAttribute("href", home);
-  document.documentElement.lang = language;
-  showHeader(words.nav);
-  showDoc(words, page);
-  showFooter(words, isDoc(page) ? words.docs.note : words.legalNote, speak);
+  drawDoc(page, language, speak);
 }
 
 function speak(chosen: Language): void {

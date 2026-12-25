@@ -1,5 +1,5 @@
 import { SECOND } from "../../src/domain/units.ts";
-import { make, whileSeen } from "../kit/dom.ts";
+import { whileSeen } from "../kit/dom.ts";
 import { onEnd } from "../kit/lifetime.ts";
 import type { Reel } from "../kit/reel.ts";
 import { FAR_PHASE, type LevelAt, swellAt, under } from "./water.ts";
@@ -41,21 +41,14 @@ function digitsOf(font: string, boxHeight: number): { foot: number; top: number 
 }
 
 /**
- * A word full of water, drawn like the water of the page (draw/water.ts). Its own text is the dry part; two copies of
- * it, in the colours of the water and hidden from readers, are cut to the shape of the swells, the far one behind. It
- * is measured on its font when its size changes, never when it is drawn, as long as `life` lasts.
+ * A word full of water, drawn like the water of the page (draw/water.ts). Its own text is the dry part; the stylesheet
+ * writes it twice more over it, in the colours of the water (page.css, `.liquid`), so that the page says it once; the
+ * two are cut here to the shape of the swells, the far one behind. It is measured on its font when its size changes,
+ * never when it is drawn, as long as `life` lasts.
  */
 export function drawLiquid(word: HTMLElement, life: AbortSignal): Drawing {
-  const text = word.textContent;
-  const copyOf = (name: string) => {
-    const copy = make(name, text);
-    copy.setAttribute("aria-hidden", "true");
-    return copy;
-  };
-  const far = copyOf("span.wet");
-  const near = copyOf("span.wet.near");
+  word.dataset.water = word.textContent;
   word.classList.add("liquid");
-  word.append(far, near);
   let box = { width: 0, height: 0, foot: 0, top: 0 };
   // Dry and calm until the first drawing; drawn again as it was when the word changes size.
   let drawn: Parameters<Drawing> = [0, 0, 0];
@@ -63,6 +56,8 @@ export function drawLiquid(word: HTMLElement, life: AbortSignal): Drawing {
     drawn = now;
     const [level, waves, time] = now;
     const { width, height, foot, top } = box;
+    // A word not measured yet has no surface to cut.
+    if (!width) return;
     const depth = foot - top;
     const length = width * SWELL_LENGTH;
     const at = foot - depth * level;
@@ -70,10 +65,10 @@ export function drawLiquid(word: HTMLElement, life: AbortSignal): Drawing {
       (lift: number, way: number, phase: number, high: number): LevelAt =>
       (x) =>
         at - lift + swellAt(x, way * time, { length, pace: SWELL_PACE, phase }) * high;
-    const cut = (copy: HTMLElement, levelAt: LevelAt) =>
-      copy.style.setProperty("clip-path", `path("${under(levelAt, width, height, length)}")`);
-    cut(far, surface(depth * FAR_LIFT, -1, FAR_PHASE, depth * waves * FAR_WAVES));
-    cut(near, surface(0, 1, 0, depth * waves));
+    const cut = (name: string, levelAt: LevelAt) =>
+      word.style.setProperty(name, `path("${under(levelAt, width, height, length)}")`);
+    cut("--far-cut", surface(depth * FAR_LIFT, -1, FAR_PHASE, depth * waves * FAR_WAVES));
+    cut("--near-cut", surface(0, 1, 0, depth * waves));
   };
   // The one place that reads the page: when the word changes size (its font has come, the window has changed).
   const sized = new ResizeObserver(() => {

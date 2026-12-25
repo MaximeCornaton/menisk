@@ -4,8 +4,9 @@ import { menu } from "./menu.ts";
 /** The way to the folder that holds the home page: the docs pages say it, the home page is there. */
 export const homeOf = () => document.body.dataset.home ?? "";
 
-/** The reading menu, in `#nav` of the header `#top`: `nav` names each section of the home page by its id. */
-export function showHeader(nav: Record<string, string>): void {
+/** The reading menu, in `#nav` of the header `#top`: `nav` names each section of the home page by its id, `name` is
+    what the menu is called. */
+export function showHeader(nav: Record<string, string>, name: string): void {
   const links = menu(nav, homeOf()).map(({ name, href }) => {
     const link = make("a", name);
     link.setAttribute("href", href);
@@ -13,8 +14,10 @@ export function showHeader(nav: Record<string, string>): void {
   });
   // What every reader comes for: the last link is a button.
   links.at(-1)?.classList.add("act");
-  find("nav").replaceChildren(...links);
-  follow();
+  const bar = find("nav");
+  bar.setAttribute("aria-label", name);
+  bar.replaceChildren(...links);
+  askFollow();
   if (!homeOf()) backToTop();
 }
 
@@ -61,4 +64,4 @@ function follow(): void {
   }
 }
 
-whenScrolled(follow);
+const askFollow = whenScrolled(follow);

@@ -1,6 +1,7 @@
 import { describe, expect, jest, test } from "bun:test";
 import { join } from "node:path";
 import { STORE } from "../site/kept.ts";
+import { AUTHOR } from "../site/kit/author.ts";
 import { showCommand } from "../site/kit/command.ts";
 import { markContents } from "../site/kit/contents.ts";
 import { rootOf, rulesOf, stuckHovers } from "../site/kit/css.ts";
@@ -141,7 +142,7 @@ describe("a change of address inside a page", () => {
 
   test("the header takes #hero off the address and keeps the query, for the brand too", () => {
     page.address = "https://example.org/menisk/?from=a#hero";
-    showHeader({});
+    showHeader({}, "Sections");
     expect(replaced).toEqual(["/menisk/?from=a"]);
     // The brand leads to the page as it is now, without its hash, whatever its address has become.
     expect(brand.href).toBe("https://example.org/menisk/?from=a");
@@ -155,7 +156,7 @@ describe("a change of address inside a page", () => {
   });
 
   test("a click on the brand with a key held, or another button, is the browser's", () => {
-    showHeader({});
+    showHeader({}, "Sections");
     for (const held of [
       { metaKey: true },
       { ctrlKey: true },
@@ -526,7 +527,8 @@ describe("the head of the pages of a site", () => {
   const body = (ids: string[], marks = "") =>
     `<body${marks}><a class="brand">x</a>${ids.map((id) => `<p id="${id}"></p>`).join("")}`;
   const start = '<html lang="de"><title>t</title><link href="./a.css">';
-  const home = start + body([...PAGE_IDS, ...HOME_IDS]);
+  const script = '<script type="module" src="./m.ts"></script>';
+  const home = start + body([...PAGE_IDS, ...HOME_IDS]) + script;
   const guide = start + body([...PAGE_IDS, ...DOC_IDS], ' data-home="%%HOME%%"');
 
   test("writes each page in its language folder, with its way back to the files", () => {
@@ -565,8 +567,15 @@ describe("the head of the pages of a site", () => {
     const { html } = site.pageIn(home, "home", "en");
     expect(html).toContain("<title>home &quot;en&quot; &lt;</title>");
     expect(html).toContain('content="X &amp; Y"');
-    expect(html).toContain('{"name":"\\u003c/script>"}');
+    const author = JSON.stringify({ "@type": "Person", ...AUTHOR });
+    expect(html).toContain(`{"name":"\\u003c/script>","author":${author}}`);
     expect(site.pageIn(guide, "guide", "en").html).not.toContain("ld+json");
+  });
+
+  test("holds back the first paint of the home page until its script has drawn it, and of no other", () => {
+    expect(site.pageIn(home, "home", "").html).toContain('<script type="module" blocking="render"');
+    expect(site.pageIn(`${guide}${script}`, "guide", "en").html).not.toContain("blocking");
+    expect(() => site.pageIn(home.replace(script, ""), "home", "")).toThrow("0 times");
   });
 
   test("takes the colour of the page from the name the site gives", () => {

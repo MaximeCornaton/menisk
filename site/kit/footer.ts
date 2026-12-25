@@ -1,5 +1,6 @@
 // What the footer of a site is made of: its columns of links (`#footer-links`), and its switches of light
 // (`#lights`) and language (`#languages`).
+import { AUTHOR } from "./author.ts";
 import { find, make, offer, outside } from "./dom.ts";
 import type { LanguageChoice } from "./language.ts";
 import { LIGHTS, type Light, type Lights } from "./light.ts";
@@ -11,6 +12,12 @@ export function link(name: string, href: string, leaves = false): HTMLElement {
   const one = make("a", name);
   one.setAttribute("href", href);
   return one;
+}
+
+/** The line under the brand: what the page says of itself, then who made it (`madeBy`, in its language). */
+export function showNote(note: string, madeBy: string): void {
+  const who = outside(AUTHOR.name, AUTHOR.url);
+  find("footer").replaceChildren(note, make("br"), `${madeBy}\u00a0`, who);
 }
 
 /** A column of the footer: what it is about, then its links. */

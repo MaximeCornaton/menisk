@@ -1089,6 +1089,16 @@ describe("the record of waits", () => {
     ).toEqual([]);
   });
 
+  // Menisk has no runtime dependency: what a tool of the site's build needs is never the program's.
+  test("the program imports only itself, Bun and Node", () => {
+    const strays = files.flatMap(({ name }) =>
+      importsOf(name)
+        .filter(({ specifier }) => !/^(?:\.|node:|bun(?::|$))/.test(specifier))
+        .map(({ specifier }) => `${name}: ${specifier}`),
+    );
+    expect(strays).toEqual([]);
+  });
+
   // One way in: the act sees its own outcome, `Acts` alone counts it and writes, and never at the cost of the work.
   test("an act is counted and written each in one place", () => {
     expect(holding(/\brecord\.add\(/)).toEqual(["domain/acts.ts"]);

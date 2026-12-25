@@ -1,6 +1,6 @@
 import type { Hardware } from "../src/domain/machine.ts";
 
-export type Machine = "mac" | "linux" | "windows" | "phone";
+export type Machine = "mac" | "linux" | "windows" | "unknown";
 
 /** The reader's computer, as far as the browser tells: what the whole page speaks of. */
 export interface Visitor extends Hardware {
@@ -15,8 +15,9 @@ const SAYS_NOTHING_UP_TO = 8;
 const USUAL: Hardware = { memory: 16, cores: 10 };
 
 function machineOf(userAgent: string): Machine {
-  // On a phone or a tablet the page speaks of the computer where Menisk will be installed.
-  if (/iPhone|iPad|Android|Mobile/.test(userAgent)) return "phone";
+  // On a phone or a tablet, as when the browser says nothing of itself (the build's, kit/written.ts), the page speaks
+  // of the computer where Menisk will be installed.
+  if (!userAgent || /iPhone|iPad|Android|Mobile/.test(userAgent)) return "unknown";
   if (/Windows/.test(userAgent)) return "windows";
   if (/Linux|X11/.test(userAgent)) return "linux";
   return "mac";
@@ -24,7 +25,7 @@ function machineOf(userAgent: string): Machine {
 
 function read(): Visitor {
   const machine = machineOf(navigator.userAgent);
-  if (machine === "phone") return { machine, ...USUAL };
+  if (machine === "unknown") return { machine, ...USUAL };
   // Told by Chrome and its kin only.
   const told =
     "deviceMemory" in navigator && typeof navigator.deviceMemory === "number"

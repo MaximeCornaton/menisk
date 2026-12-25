@@ -264,6 +264,10 @@ a.guide::after {
   .hero p {
     margin-inline: auto;
   }
+  /* The drawing goes above the words: the Tab key follows what is seen, where the browser can */
+  .hero {
+    reading-flow: grid-order;
+  }
   .hero > .scene {
     order: -1;
     width: min(400px, 100%);

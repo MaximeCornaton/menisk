@@ -38,7 +38,7 @@ function application(language: Language, text: PageText, url: string) {
   };
 }
 
-export const { addressOfPage, allPages, pageIn, sitemap } = heads<Kind, Language>({
+export const { addressOfPage, allPages, placeOf, pageIn, sitemap } = heads<Kind, Language>({
   address: SITE,
   name: "Menisk",
   image: IMAGE,

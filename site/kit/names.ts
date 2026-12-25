@@ -33,7 +33,15 @@ export function requireNames(theme: string): void {
 }
 
 /** The elements every page holds, by id: the header and its menu, and what the footer is made in. */
-export const PAGE_IDS = ["top", "nav", "about", "lights", "languages", "footer-links"] as const;
+export const PAGE_IDS = [
+  "top",
+  "nav",
+  "about",
+  "footer",
+  "lights",
+  "languages",
+  "footer-links",
+] as const;
 /** What the home page holds: its first screen, and the foot of it (onward.ts). */
 export const HOME_IDS = ["hero", "onward"] as const;
 /** What every other page holds: a rail of contents beside its text (docs.css, contents.ts). */

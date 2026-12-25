@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import frame from "../site/build/frame.ts";
 import { framed, framing } from "../site/kit/frame.ts";
-import { requireHtml } from "../site/kit/names.ts";
+import { HOME_IDS, requireHtml } from "../site/kit/names.ts";
 
 // What stands around each page of a site of this family.
 
@@ -20,7 +20,8 @@ describe("the frame of a page", () => {
     // The way home is the body's, not what a comment says of one.
     const noted = `<!-- <body data-home="../old/"> -->${shell(' data-home="../"')}`;
     expect(framed(noted, brand)).not.toContain('href="../old/"');
-    const home = framed(shell(""), brand).replace("</body>", '<div id="hero"></div></body>');
+    const homeBoxes = HOME_IDS.map((id) => `<div id="${id}"></div>`).join("");
+    const home = framed(shell(""), brand).replace("</body>", `${homeBoxes}</body>`);
     expect(() => requireHtml(home, true)).not.toThrow();
     expect(() => requireHtml(shell(""), true)).toThrow("a.brand");
   });
@@ -49,7 +50,7 @@ describe("the frame of a page", () => {
       expect(success).toBe(true);
       const html = readFileSync(join(folder, "dist", "index.html"), "utf8");
       expect(html).toMatch(/<img src="\.\/mark-\w+\.svg"/);
-      expect(html).toContain('<nav id="nav"></nav>');
+      expect(html).toContain('<nav id="nav" data-written></nav>');
       expect(html).not.toContain("<frame-");
     } finally {
       rmSync(folder, { recursive: true, force: true });

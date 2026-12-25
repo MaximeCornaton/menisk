@@ -20,6 +20,7 @@ export const fr: Text = {
     hood: "Sous le capot",
     install: "Installer",
   },
+  menu: "Rubriques",
   lights: { system: "Auto", day: "Clair", night: "Sombre" },
   fractions: {
     quarter: "un quart",
@@ -33,7 +34,7 @@ export const fr: Text = {
     mac: { name: "Mac", one: "un Mac" },
     linux: { name: "machine", one: "une machine" },
     windows: { name: "PC", one: "un PC" },
-    phone: { name: "ordinateur", one: "un ordinateur" },
+    unknown: { name: "ordinateur", one: "un ordinateur" },
   },
   copy: "Copier",
   copied: "Copié",
@@ -151,6 +152,7 @@ export const fr: Text = {
     remove: "Pour l’enlever\u00a0:",
   },
   /** The columns of the footer: what each leads to. */
+  madeBy: "Fait par",
   links: {
     here: "Sur cette page",
     home: "Page d’accueil",

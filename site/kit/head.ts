@@ -1,7 +1,8 @@
 // What a crawler or a link preview reads of a site. They run no JavaScript, so every page carries it in its HTML, in
 // its own language: the build of a site writes it, from the facts the site gives here.
+import { AUTHOR } from "./author.ts";
 import { rootOf } from "./css.ts";
-import { escaped } from "./html.ts";
+import { escaped, replaceOnce } from "./html.ts";
 import { requireHtml, requireNames } from "./names.ts";
 import type { Pages } from "./pages.ts";
 
@@ -33,7 +34,7 @@ export interface Site<Kind extends string, Language extends string> {
   /** The name of the theme that gives the colour of the page by day and by night. */
   paper: string;
   textOf: (kind: Kind, language: Language) => PageText;
-  /** What the page is, as JSON-LD, or nothing. */
+  /** What the page is, as JSON-LD, or nothing; the kit adds who made it. */
   about: (kind: Kind, language: Language, text: PageText, url: string) => object | undefined;
 }
 
@@ -85,13 +86,6 @@ function stepsBetween(from: string, to: string): string {
   const shared = parted < 0 ? here.length : parted;
   const down = there.slice(shared).map((part) => `${part}/`);
   return `${"../".repeat(here.length - shared)}${down.join("")}` || "./";
-}
-
-/** What `pattern` matches in `html`, replaced; throws unless it matches exactly once. */
-function replaceOnce(html: string, pattern: RegExp, replacement: string): string {
-  const found = html.match(pattern)?.length ?? 0;
-  if (found !== 1) throw new Error(`the page holds ${pattern.source} ${found} times, not once`);
-  return html.replace(new RegExp(pattern.source), () => replacement);
 }
 
 /** The head, the pages and the sitemap of one site. */
@@ -174,34 +168,53 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
       tag("meta", { name: "twitter:image:alt", content: text.imageAlt }),
     ];
     const about = site.about(kind, spoken, text, url);
-    if (about)
+    if (about) {
+      const signed = { ...about, author: { "@type": "Person", ...AUTHOR } };
       // A `<` in the JSON would close the script: it is written as its escape.
       lines.push(
-        `<script type="application/ld+json">${JSON.stringify(about).replaceAll("<", "\\u003c")}</script>`,
+        `<script type="application/ld+json">${JSON.stringify(signed).replaceAll("<", "\\u003c")}</script>`,
       );
+    }
     return lines.join("\n    ");
+  }
+
+  /** Where a page stands: its folder, its file from the folder of the site, its address, and the language it speaks. */
+  function placeOf(kind: Kind, language: Language | "") {
+    const folder = pages.folderOf(kind, language);
+    return {
+      folder,
+      file: `${folder}index.html`,
+      url: addressOfPage(kind, language),
+      spoken: language || pages.plainLanguageOf(kind),
+    };
   }
 
   /**
    * A page of the site from the HTML it is built from (`shell`): the file to write, from the folder of the site, with
    * its head, its language and its way to the files of the site, as many folders up as the page stands down. Where the
    * shell says `%%HOME%%` it writes the way to the home page, and the name of the page where it says `%%PAGE%%`.
+   * The script of the home page holds back its first paint, so that the words written in it (written.ts) are first
+   * shown as the script draws them. Returns too where the page stands (placeOf).
    */
   function pageIn(shell: string, kind: Kind, language: Language | "") {
-    const folder = pages.folderOf(kind, language);
+    const { folder, file, url, spoken } = placeOf(kind, language);
     const up = stepsBetween(folder, "");
     const home = stepsBetween(folder, pages.folderFor(pages.home, language));
     requireHtml(shell, kind === pages.home);
-    const titled = replaceOnce(shell, /<title>[^<]*<\/title>/g, headOf(kind, language));
-    const html = replaceOnce(
+    const titled = replaceOnce(shell, /<title>[^<]*<\/title>/, headOf(kind, language));
+    const spelled = replaceOnce(
       titled,
-      new RegExp(`<html lang="${pages.defaultLanguage}">`, "g"),
-      `<html lang="${language || pages.plainLanguageOf(kind)}">`,
+      new RegExp(`<html lang="${pages.defaultLanguage}">`),
+      `<html lang="${spoken}">`,
     )
       .replaceAll('="./', `="${up}`)
       .replaceAll("%%HOME%%", () => home)
       .replaceAll("%%PAGE%%", () => kind);
-    return { file: `${folder}index.html`, html };
+    const html =
+      kind === pages.home
+        ? replaceOnce(spelled, /<script type="module"/, '<script type="module" blocking="render"')
+        : spelled;
+    return { file, html, url, spoken };
   }
 
   /** Every page in every language, each with the same alternates as its head. */
@@ -217,5 +230,5 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
     return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${entries.join("\n")}\n</urlset>\n`;
   }
 
-  return { addressOfPage, allPages, pageIn, sitemap };
+  return { addressOfPage, allPages, placeOf, pageIn, sitemap };
 }

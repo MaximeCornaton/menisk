@@ -1,12 +1,12 @@
 // Builds the site into site/dist: the page, the page of a missing address, and the page again under /en/ and /fr/,
 // so that a link is shared in one language. The docs and the
-// legal page (site/pages.ts) are in the same three places. Each is the same shell: the page draws its text from
-// site/text/docs/.
+// legal page (site/pages.ts) are in the same three places. Each is the same shell, with the words of its page written
+// into it (kit/written.ts); its script draws them again.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { version } from "../package.json";
 import frame from "./build/frame.ts";
 import { allPages, IMAGE, pageIn, sitemap } from "./build/head.ts";
+import { drawPage, written } from "./build/written.ts";
 import { licenceFiles } from "./kit/fonts.ts";
 
 const OUT = join(import.meta.dir, "dist");
@@ -16,10 +16,6 @@ const built = await Bun.build({
   outdir: OUT,
   minify: true,
   plugins: [frame],
-  // The version the site shows is the one of the program.
-  define: {
-    MENISK_VERSION: JSON.stringify(version),
-  },
 });
 if (!built.success) {
   for (const log of built.logs) console.error(log);
@@ -29,8 +25,9 @@ const home = await Bun.file(join(OUT, "index.html")).text();
 const template = await Bun.file(join(OUT, "docs.html")).text();
 rmSync(join(OUT, "docs.html"));
 for (const { kind, language } of allPages()) {
-  const { file, html } = pageIn(kind === "home" ? home : template, kind, language);
-  await Bun.write(join(OUT, file), html);
+  const page = pageIn(kind === "home" ? home : template, kind, language);
+  const html = await written(page.html, page.url, () => drawPage(kind, page.spoken));
+  await Bun.write(join(OUT, page.file), html);
 }
 await Bun.write(join(OUT, IMAGE.file), Bun.file(join(import.meta.dir, IMAGE.file)));
 for (const { name, from } of licenceFiles()) await Bun.write(join(OUT, name), Bun.file(from));

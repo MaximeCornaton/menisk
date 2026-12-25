@@ -288,6 +288,16 @@ nav a {
   }
 }
 
+/* Controls that do nothing without a script are not shown where none runs */
+@media (scripting: none) {
+  .options,
+  .choice,
+  .command button,
+  .typed button {
+    display: none;
+  }
+}
+
 /* A terminal */
 .terminal {
   position: relative;

@@ -862,12 +862,26 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   shell: a shell marks where it goes and `framing` (`site/kit/frame.ts`), a plugin of Bun, writes it as the shell is
   bundled, so a page holds it before any script runs. A shell that marks a place twice is refused. `site/build/frame.ts`
   gives it Menisk's brand; the build and the server of the site load it from there (`bunfig.toml`).
+- The words of a page are in its HTML, for whoever reads it without running it: a crawler, a link preview, a reader
+  with no script. No word is written twice for that: the build draws each page as its script does (`site/home.ts`,
+  `site/doc.ts`), in a browser in memory that the site hands to the kit (`writingIn`, `site/kit/written.ts`;
+  `site/build/written.ts` gives happy-dom, a tool of the build that the program never imports), and copies into the
+  file the boxes that the shell or the frame marks `data-written`. The reader it is drawn for asks for calm and says
+  nothing of itself, so everything stands as it ends and the page speaks of "a computer"; the script then draws it for
+  the real one. A box is copied whole, its drawings with it, so that the page without script is laid out as the page
+  with it. That browser lays
+  nothing out: reading a size or a place there is an error, so a drawing measures only once the page is on a screen.
+  Nothing already on the screen is taken away
+  to come in again: the script of the home page holds back its first paint (`blocking="render"`, written by `pageIn`),
+  and where a browser ignores that, a page already painted gets no arrival (`site/kit/lifetime.ts`). With no script,
+  the controls that would do nothing are not shown (`base.css`, `scripting: none`). The tests hold that each page says
+  its headings once, and that drawing a written page again changes nothing of it (`tests/redraw.ts`).
 - Each page of a site, the home page with them, has its folder and the languages it is written in, said once
   (`pagesOf`, `site/kit/pages.ts`; Menisk's in `site/pages.ts`). The build, the sitemap, the switch of language and
   every link read them there. A page written in one language has no language folder and no switch, and asking for a
-  page in a language it is not written in throws. An HTML file knows where it stands, so what the build writes of a way
-  to another page is relative; a link the program draws (`linkTo`, `site/kit/language.ts`) is whole from the folder of
-  the site, which it reads in the base of the document, so that it still holds once the address has taken another language. A site is
+  page in a language it is not written in throws. An HTML file knows where it stands, so what `pageIn` writes of a way
+  to another page is relative; a link the program draws (`linkTo`, `site/kit/language.ts`), in the HTML it writes too,
+  is whole from the folder of the site, which it reads in the base of the document, so that it still holds once the address has taken another language. A site is
   therefore not published in a folder named as one of its pages or languages: the build refuses it.
 - What answers the pointer stands in `@media (hover: hover)`, so that nothing stays lit after a touch (`stuckHovers`,
   `site/kit/css.ts`). A link that the pointer and the keyboard light alike says each look once, through `var(--aimed)`
@@ -944,7 +958,8 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   only, and the site is served in a folder.
   Crawlers and link previews run no JavaScript, so none of it is drawn by the page. `heads` (`site/kit/head.ts`) writes
   them, and each page in each language folder (`pageIn`), from the facts a site gives it; `site/build/head.ts` gives
-  Menisk's and its structured data. A kind of page says the languages it is written in: with one, it has no folder of a
+  Menisk's and its structured data, to which the kit adds who made the site (`site/kit/author.ts`, said by the footer
+  and the legal page too). A kind of page says the languages it is written in: with one, it has no folder of a
   language and names no alternate. The words are in `site/text`, the address of the site in `site/repository.ts`, the
   card in `site/social.png`. The theme colours are read from `--paper`, a `light-dark()` pair in the `:root` of the
   theme (`paperOf`), where a `var()` is followed; what is not such a pair is refused.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
-import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
+import { addressOfPage, allPages, IMAGE, placeOf } from "../site/build/head.ts";
 import { rootOf, rulesOf } from "../site/kit/css.ts";
 import { leaving } from "../site/kit/dom.ts";
 import { FONT_LICENCES } from "../site/kit/fonts.ts";
@@ -20,6 +20,7 @@ import {
 } from "../site/measured.ts";
 import { DOCS, PAGES, pageOf, SITE_PAGES } from "../site/pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
+import { LAST } from "../site/sections/climb.ts";
 import { advanceByFrame, simulate } from "../site/simulation.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import { en } from "../site/text/en.ts";
@@ -123,7 +124,9 @@ describe("site", () => {
     ({ name, source }) => {
       for (const [, target = ""] of source.matchAll(/\bfrom "([^"]+)"/g)) {
         const path = normalize(join("site", dirname(name), target));
-        expect(target.startsWith(".") && /^(site|src\/domain)\//.test(path)).toBe(true);
+        // The manifest of the program: its version is the one the site shows (repository.ts).
+        const owned = /^(site|src\/domain)\//.test(path) || path === "package.json";
+        expect(target.startsWith(".") && owned).toBe(true);
       }
     },
   );
@@ -582,6 +585,50 @@ describe("site metadata", () => {
 
   test("the build made the pages", () => {
     expect(pages.length).toBe(allPages().length);
+  });
+
+  // The words of a page are in its HTML, for whoever reads it without running it (kit/written.ts).
+  test.each(allPages())("the $kind page holds its headings, each once ($language)", (asked) => {
+    const { kind, language } = asked;
+    const { file, spoken } = placeOf(kind, language);
+    const words = wordsIn(spoken);
+    const html = readFileSync(join(DIST, file), "utf8");
+    // A title may mark code between backticks: the page draws it, the words hold the marks.
+    const said = (text: string) =>
+      text.replaceAll("&nbsp;", " ").replaceAll("`", "").replace(/\s+/g, " ").trim();
+    const headings = (level: 1 | 2) =>
+      [...html.matchAll(new RegExp(`<h${level}[^>]*>(.*?)</h${level}>`, "gs"))].map(
+        ([, inner = ""]) => said(inner.replace(/<[^>]+>/g, "")),
+      );
+    const [first, second] =
+      kind === "home"
+        ? [
+            words.hero
+              .title(words.machines.unknown.name)
+              .replaceAll("*", "")
+              .replace("#", words.gigabytes(LAST.memory)),
+            [words.how.title, memoryTitle(words), words.hood.title, words.install.title],
+          ]
+        : [
+            docIn(words.language, kind).title,
+            docIn(words.language, kind).sections.map((one) => one.title),
+          ];
+    expect(headings(1)).toEqual([said(first)]);
+    expect(headings(2)).toEqual(second.map(said));
+    expect(html).not.toMatch(/data-written=""><\//);
+  });
+
+  // Every box of a written page is drawn again by its script: one drawn onto what it holds would say it twice. And it
+  // is drawn where nothing is laid out: a size read there would be nought, written as if it had been measured.
+  test("drawing a written page again changes nothing of what it says, and measures nothing", async () => {
+    const run = Bun.spawn(["bun", join(import.meta.dir, "redraw.ts")], { stderr: "pipe" });
+    const [out, err] = await Promise.all([
+      new Response(run.stdout).text(),
+      new Response(run.stderr).text(),
+    ]);
+    expect([await run.exited, err]).toEqual([0, ""]);
+    const marked = pages.flatMap(({ html }) => html.match(/\sdata-written=""/g) ?? []);
+    expect(parseJson(out)).toEqual({ looked: marked.length, changed: [], answered: [] });
   });
 
   // The licence of the fonts asks that it goes with them: served beside them, and linked where the site says what it is.

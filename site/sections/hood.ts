@@ -1,6 +1,7 @@
 import { capacityOf } from "../../src/domain/machine.ts";
 import { drawCube, hueOf, MEMORY } from "../draw/cube.ts";
 import { drawLabel, LABELS, type Label } from "../draw/label.ts";
+import { type Point, pathOf, placeAlong } from "../draw/way.ts";
 import { poseOf } from "../kit/block.ts";
 import { comeIn } from "../kit/coming.ts";
 import { find, heading, make, whileSeen, writeText } from "../kit/dom.ts";
@@ -37,7 +38,9 @@ const MOVES = 0.5;
 
 export interface Step {
   /** From where to where. */
-  path: string;
+  way: readonly Point[];
+  /** It goes there and comes back: a question and its answer. */
+  back?: true;
   /** Where its number is, its words at the right. */
   at: [x: number, y: number];
   /** The command itself moves, or only a fact about it. */
@@ -46,27 +49,94 @@ export interface Step {
 
 /** In the order of `words.hood.steps`. */
 const STEPS: Step[] = [
-  { path: "M246 148H476", at: [288, 118], carries: "command" },
-  { path: "M476 196H246", at: [288, 226], carries: "command" },
-  { path: "M246 360H476", at: [288, 326], carries: "command" },
-  { path: "M562 520V600V520", at: [346, 560], carries: "fact" },
-  { path: "M1040 218V266H650V302", at: [780, 242], carries: "fact" },
-  { path: "M748 372H938", at: [780, 342], carries: "command" },
-  { path: "M938 468H748", at: [780, 498], carries: "fact" },
-  { path: "M476 468H246", at: [288, 434], carries: "fact" },
-  { path: "M666 520V600", at: [692, 566], carries: "fact" },
+  {
+    way: [
+      [246, 148],
+      [476, 148],
+    ],
+    at: [288, 118],
+    carries: "command",
+  },
+  {
+    way: [
+      [476, 196],
+      [246, 196],
+    ],
+    at: [288, 226],
+    carries: "command",
+  },
+  {
+    way: [
+      [246, 360],
+      [476, 360],
+    ],
+    at: [288, 326],
+    carries: "command",
+  },
+  {
+    way: [
+      [562, 520],
+      [562, 600],
+    ],
+    back: true,
+    at: [346, 560],
+    carries: "fact",
+  },
+  {
+    way: [
+      [1040, 218],
+      [1040, 266],
+      [650, 266],
+      [650, 302],
+    ],
+    at: [780, 242],
+    carries: "fact",
+  },
+  {
+    way: [
+      [748, 372],
+      [938, 372],
+    ],
+    at: [780, 342],
+    carries: "command",
+  },
+  {
+    way: [
+      [938, 468],
+      [748, 468],
+    ],
+    at: [780, 498],
+    carries: "fact",
+  },
+  {
+    way: [
+      [476, 468],
+      [246, 468],
+    ],
+    at: [288, 434],
+    carries: "fact",
+  },
+  {
+    way: [
+      [666, 520],
+      [666, 600],
+    ],
+    at: [692, 566],
+    carries: "fact",
+  },
 ];
 
-/** A path that goes down and comes back up. */
-const BACK_AND_FORTH = /^(M\d+ \d+V\d+)V\d+$/;
-
 /** A step of the drawing: its way, its number, and its words at the right of the number, on the line of its middle. */
-export function drawStep(svg: Element, { path, at: [x, y] }: Step, index: number, words: string) {
+export function drawStep(
+  svg: Element,
+  { way, back, at: [x, y] }: Step,
+  index: number,
+  words: string,
+) {
   const group = draw("g", { class: "step" }, svg);
-  // A question and its answer take the same way: one line, a head at each end.
-  const [, oneWay = path] = path.match(BACK_AND_FORTH) ?? [];
-  const line = draw("path", { d: oneWay, class: "arrow", "marker-end": "url(#head)" }, group);
-  if (oneWay !== path) set(line, { "marker-start": "url(#head)" });
+  const line = draw("path", { d: pathOf(way), class: "arrow", "marker-end": "url(#head)" }, group);
+  // One line for the two, a head at each end.
+  if (back) set(line, { "marker-start": "url(#head)" });
   const number = draw("g", { class: "number", transform: `translate(${x} ${y})` }, group);
   draw("circle", { r: 14 }, number);
   drawLabel(number, LABELS.stepNumber, { "text-anchor": "middle" }, String(index + 1));
@@ -88,7 +158,6 @@ export function showHood(words: Words, rendering: Rendering): void {
     return group;
   });
 
-  const lines = STEPS.map(({ path }) => draw("path", { d: path, fill: "none" }, svg));
   const cube = drawCube("build", { x: 0, y: 0, side: 40 }, svg, false);
   const fact = draw("circle", { r: 8, fill: ink("orange"), class: "fact" }, svg);
 
@@ -114,12 +183,12 @@ export function showHood(words: Words, rendering: Rendering): void {
   }
 
   function paint(): void {
-    const line = lines[current];
     const step = STEPS[current];
-    if (!line || !step) return;
+    if (!step) return;
     const part = Math.min(1, spent / (STAYS * MOVES));
     const eased = part < 0.5 ? 2 * part * part : 1 - 2 * (1 - part) ** 2;
-    const { x, y } = line.getPointAtLength(line.getTotalLength() * eased);
+    const there = step.back ? [...step.way, ...step.way.toReversed().slice(1)] : step.way;
+    const { x, y } = placeAlong(there, eased);
     const command = step.carries === "command";
     set(cube, { transform: poseOf({ x, y, side: 40 }), opacity: command ? 1 : 0 });
     set(fact, { cx: x, cy: y, opacity: command ? 0 : 1 });

@@ -17,6 +17,8 @@ export const en = {
       "Menisk. Heavy commands wait their turn. Three blocks: vitest is in the water, tsc and build wait above it.",
   },
   nav: { how: "How it works", memory: "Your memory", hood: "Under the hood", install: "Install" },
+  /** What the menu of the header is called. */
+  menu: "Sections",
   lights: { system: "Auto", day: "Light", night: "Dark" },
   /** A share in words, before what it is a share of (words.ts, FRACTIONS). */
   fractions: {
@@ -31,7 +33,7 @@ export const en = {
     mac: { name: "Mac", one: "one Mac" },
     linux: { name: "machine", one: "one machine" },
     windows: { name: "PC", one: "one PC" },
-    phone: { name: "computer", one: "one computer" },
+    unknown: { name: "computer", one: "one computer" },
   },
   copy: "Copy",
   copied: "Copied",
@@ -139,6 +141,8 @@ export const en = {
     remove: "To remove it:",
   },
   /** The columns of the footer: what each leads to. */
+  /** Before the name of who made the site, in the footer. */
+  madeBy: "Made by",
   links: {
     here: "On this page",
     home: "Home page",

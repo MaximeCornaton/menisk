@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { make } from "../site/kit/dom.ts";
 import { SITE } from "../site/repository.ts";
@@ -12,12 +12,7 @@ import { wish } from "./wish.ts";
 
 const browser = fakeBrowser();
 const { FakeElement, brand, page, elementOf, listeners, moving, moves, pushed } = browser;
-const { scrolled, clickOn } = browser;
-
-/** The version the build of the site writes into its code (site/build.ts). */
-const VERSION = "MENISK_VERSION";
-beforeAll(() => void Object.assign(globalThis, { [VERSION]: "0.0.0" }));
-afterAll(() => void Reflect.deleteProperty(globalThis, VERSION));
+const { scrolled, clickOn, nextFrame } = browser;
 
 /** The runs of a page so far: each has a name of its own, so that it is run again and not taken from the last one. */
 let runs = 0;
@@ -133,7 +128,7 @@ describe("the legal page", () => {
 });
 
 describe("the docs", () => {
-  test("mark in their contents the part being read, as soon as they are drawn", async () => {
+  test("mark in their contents the part being read, as soon as they are laid out", async () => {
     page.document.body.dataset.page = "usage";
     const [section] = docIn("en", "usage").sections;
     const part = Object.assign(new FakeElement("section"), { id: section?.id });
@@ -141,6 +136,7 @@ describe("the docs", () => {
     elementOf("docs-text").querySelectorAll = () => [part];
     rail.querySelectorAll = () => rail.children;
     await open("docs.ts", "/menisk/docs/");
+    nextFrame();
     expect(rail.children[0]?.getAttribute("aria-current")).toBe("location");
   });
 
