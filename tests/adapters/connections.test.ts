@@ -559,7 +559,7 @@ describe("what an error of the database says, in one place", () => {
   );
 });
 
-/** More than the 20 statements that Bun keeps: a close lets the file go past them too. */
+/** More than the 20 statements that Bun keeps unasked: a close lets the file go past them too. */
 const MANY = 30;
 /** A statement is prepared once per text, so each of these is one more statement. */
 const manyStatements = (handle: Handle) => {

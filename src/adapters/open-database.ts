@@ -1,5 +1,8 @@
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 
+/** Bun keeps 20 statements of `query` and prepares again one it let go. No bound: each text is prepared once. */
+Database.MAX_QUERY_CACHE_SIZE = Number.POSITIVE_INFINITY;
+
 /**
  * A comment put after a text to look at it, on its own line. SQLite reads of a text its first statement only: the
  * comment is part of it when nothing ends that statement before, so when the text is one statement with no semicolon.
@@ -11,7 +14,7 @@ const END_OF_TEXT = "--end";
 export class NotOneStatement extends Error {}
 
 /**
- * One open database, and the only way to a statement of it: each distinct text is checked once, and every statement is
+ * One open database, and the only way to a statement of it: each distinct text is checked and prepared once, kept, and
  * finalized when the database is closed. The one holder of a `Database` of Bun.
  */
 export class OpenDatabase {
@@ -70,7 +73,7 @@ export class OpenDatabase {
   }
 
   /**
-   * Lets the file go: Bun finalizes now every statement that `query` made. Never the form of `close` that throws: it is
+   * Lets the file go: every statement made here is kept, so finalized now. Never the form of `close` that throws: it is
    * closed while an error or the end of a command is in progress, and would take its place.
    */
   close(): void {
