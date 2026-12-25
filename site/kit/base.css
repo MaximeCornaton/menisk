@@ -135,7 +135,8 @@ section {
 }
 
 /* What a pointer or the keyboard aims at: `var(--aimed) <look>` is that look on an aimed link, where the empty value
-   leaves it, and no value elsewhere, where the rest look is the fallback. Each look is so said once */
+   leaves it, and no value elsewhere, where the rest look is the fallback. Each look is so said once.
+   A site that writes a colour at rest on such a link hides its aimed look */
 :root {
   --aimed: initial;
 }

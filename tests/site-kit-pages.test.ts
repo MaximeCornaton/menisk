@@ -4,7 +4,7 @@ import { STORE } from "../site/kept.ts";
 import { showCommand } from "../site/kit/command.ts";
 import { markContents } from "../site/kit/contents.ts";
 import { rootOf, rulesOf, stuckHovers } from "../site/kit/css.ts";
-import { make, moveTo, offer } from "../site/kit/dom.ts";
+import { make, moveTo, offer, own } from "../site/kit/dom.ts";
 import { FONT_LICENCES, licenceFiles } from "../site/kit/fonts.ts";
 import { offerLanguages, offerLights } from "../site/kit/footer.ts";
 import { heads, paperOf } from "../site/kit/head.ts";
@@ -266,9 +266,9 @@ describe("the parts of a page", () => {
   test.each([
     [".prose ul", "list-style: disc"],
     [".prose ol", "list-style: decimal"],
-    [".prose a", "text-decoration: underline var(--accent)"],
-    [".prose a", "text-decoration-thickness: var(--aim-thick, auto)"],
-    [".prose a", "--aim-thick: var(--aimed) 3px"],
+    [".prose a,\na.own", "text-decoration: underline var(--accent)"],
+    [".prose a,\na.own", "text-decoration-thickness: var(--aim-thick, auto)"],
+    [".prose a,\na.own", "--aim-thick: var(--aimed) 3px"],
     [".prose pre", "overflow-x: auto"],
     [".prose table", "display: block"],
     [".prose table", "overflow-x: auto"],
@@ -345,8 +345,33 @@ describe("the parts of a page", () => {
   test("the published sheet keeps the value that says a link is aimed at", async () => {
     const aimed = rulesOf(await published())
       .filter(({ declarations }) => declarations.some((one) => /^--aimed:\s*$/.test(one)))
-      .map(({ selector }) => selector);
-    expect(aimed).toEqual(["a:hover", "a:focus-visible"]);
+      .map(({ within, selector }) => [...within, selector]);
+    // The pointer only where there is one, the keyboard everywhere.
+    expect(aimed).toEqual([["@media (hover:hover)", "a:hover"], ["a:focus-visible"]]);
+  });
+
+  test("each look of an aimed link is named and read in the same rule", async () => {
+    const namesIn = (declarations: readonly string[], pattern: RegExp) =>
+      [
+        ...new Set(Array.from(declarations.join(";").matchAll(pattern), ([, name = ""]) => name)),
+      ].toSorted();
+    const rules = rulesOf(await published()).map(({ selector, declarations }) => ({
+      selector,
+      named: namesIn(declarations, /(?:^|;)\s*(--aim-[\w-]+)\s*:/g),
+      read: namesIn(declarations, /var\(\s*(--aim-[\w-]+)/g),
+    }));
+    expect(rules.filter(({ named }) => named.length > 0).length).toBeGreaterThan(5);
+    for (const { selector, named, read } of rules)
+      expect([selector, read]).toEqual([selector, named]);
+  });
+
+  test("a link of a text to its own site is drawn as a link", async () => {
+    const link = own("here", "/a");
+    expect(link.classList.contains("own")).toBe(true);
+    const drawn = rulesOf(await published())
+      .filter(({ selector }) => selector.split(",").includes("a.own"))
+      .flatMap(({ declarations }) => declarations);
+    expect(drawn).toContainEqual(expect.stringMatching(/^text-decoration:underline /));
   });
 
   test("the width of a page of reading holds the gap between its rail and its text", async () => {

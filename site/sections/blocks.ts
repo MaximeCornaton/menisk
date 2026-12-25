@@ -1,5 +1,5 @@
 import type { Hue } from "../kit/block.ts";
-import { make, outside, terminal } from "../kit/dom.ts";
+import { make, outside, own, terminal } from "../kit/dom.ts";
 import { SITE } from "../repository.ts";
 import type { Block, Section } from "../text/docs/types.ts";
 import type { Words } from "../text/words.ts";
@@ -11,12 +11,8 @@ const HUES: Hue[] = ["orange", "violet", "green", "yellow", "pink"];
 const LINK = /\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g;
 
 /** A link of a text: one to a file or a page of this very site stays in the tab, with no arrow. */
-function linked(name: string, href: string): HTMLElement {
-  if (!href.startsWith(SITE)) return outside(name, href);
-  const link = make("a", name);
-  link.setAttribute("href", href);
-  return link;
-}
+const linked = (name: string, href: string): HTMLElement =>
+  href.startsWith(SITE) ? own(name, href) : outside(name, href);
 
 /** A word between backticks is code, and `[words](https://address)` is a link. */
 export function inline(text: string): Node[] {

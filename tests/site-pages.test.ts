@@ -103,10 +103,14 @@ describe("the legal page", () => {
       one.getAttribute("href"),
     );
     expect(
-      links.map((one) => [one.classList.contains("external"), one.getAttribute("target")]),
+      links.map((one) => [
+        one.classList.contains("own"),
+        one.classList.contains("external"),
+        one.getAttribute("target"),
+      ]),
     ).toEqual([
-      [false, null],
-      [true, "_blank"],
+      [true, false, null],
+      [false, true, "_blank"],
     ]);
   });
 
