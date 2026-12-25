@@ -95,9 +95,9 @@ A command goes through six steps. The rest of this section is the detail of each
   written yet for the poll to write. So it is written as soon as a job of the session waits: a job that is cancelled
   loses its row, and without it a session not yet served would arrive anew each time, behind every other. It then
   stays as the date of a served session does: a session back after a long time goes once before those served since.
-  Every date is before now. One that is not was written before the calendar was set back, and all that came since
-  would pass before it for as long as it was set back: those ahead come back just before now, in their own order,
-  every waiting session in the same act, and a turn taken in that act is after them. That order is what keeps a
+  Every date is before now. One that is not is of this very millisecond, or was written before the calendar was set
+  back, and all that came since would pass before it for as long: such dates come back just before now, in their own
+  order, every waiting session in the same act, and a turn taken in that act is after them. That order is what keeps a
   session just served from going again before one that waited already (`tests/app/turns.test.ts` looks for such a turn
   on a calendar that steps). An older menisk reads these dates as any other. A job that starts before an older one of
   its session, named with it or passing it, leaves it the turn (`isTurnOfSession`): else the older would lose its

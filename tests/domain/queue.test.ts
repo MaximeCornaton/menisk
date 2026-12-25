@@ -109,6 +109,10 @@ describe("dateSessions", () => {
     ]);
   });
 
+  test("a date that is now comes back too, so that one served now is after it", () => {
+    expect(dates([arrived(1, 7, 5), arrived(2, 8, NOW)], { 7: NOW })).toEqual([NOW - 2, NOW - 1]);
+  });
+
   test("two of one date come back in the order they are given, as they are served", () => {
     const same = { 7: NOW + 5, 8: NOW + 5 };
     expect(dates([arrived(1, 7, 5), arrived(2, 8, 6)], same)).toEqual([NOW - 2, NOW - 1]);
@@ -380,7 +384,8 @@ describe("nobody waits for ever", () => {
 
   /**
    * The last service of each session and the refusals, kept as the store keeps them and changed by the rules of
-   * the program. Each job that arrives is a command line of its own.
+   * the program. Each job that arrives is a command line of its own. Not `QueueModel`, where one job asks: here nobody
+   * does, and the last that may start does.
    */
   function keptTurns(served: Map<string, number>) {
     const held = new Map<string, HeldRefusal>();

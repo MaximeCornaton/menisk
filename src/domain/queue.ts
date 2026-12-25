@@ -76,10 +76,11 @@ const TICK = 1;
 
 /**
  * The one home of the date a lane counts a session from: its last service, or else its first arrival there. It is
- * always before now. One that is not was written before the calendar was set back: it comes back just before now, and
- * pushes those it meets there, so that all keep their own order and one served now comes after them. `lastServed` is
- * what is written, asked once for each session. Gives the jobs with their dates, and the dates that are not written
- * yet: written while a job waits, a date outlives it, so a job cancelled and asked again keeps the turn of its session.
+ * always before now. One that is not is of this very millisecond, or was written before the calendar was set back: it
+ * comes back just before now, and pushes those it meets there, so that all keep their own order and one served now
+ * comes after them. `lastServed` is what is written, asked once for each session. Gives the jobs with their dates, and
+ * the dates that are not written yet: written while a job waits, a date outlives it, so a job cancelled and asked again
+ * keeps the turn of its session.
  */
 export function dateSessions<J extends TurnKey & { queuedAt: number }>(
   waiting: readonly J[],
