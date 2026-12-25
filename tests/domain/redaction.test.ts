@@ -295,6 +295,7 @@ describe("the cost of reading a line", () => {
     "variables, an argument each": (length) => words("T=x ", length),
     backslashes: (length) => ["tool", `token${"\\".repeat(length)}`],
     "one address": (length) => ["tool", `://${filled("a@", length)}`],
+    "addresses, one after the other": (length) => ["tool", filled("://a:b", length)],
     "nested env": (length) => [...words("env ", length), "tsc"],
     "nested nice": (length) => [...words("nice ", length), "tsc"],
     "nested env with variables": (length) => [...words("env A=1 ", length), "tsc"],
@@ -319,11 +320,11 @@ describe("the cost of reading a line", () => {
 /** A pattern with each escape and each class reduced to one plain character: what is left is how it is built. */
 const builtAs = ({ source }: RegExp) =>
   source.replaceAll(/\\./g, "c").replaceAll(/\[[^\]]*\]/g, "c");
-const repetitions = (pattern: RegExp) => builtAs(pattern).match(/[*+]|\{\d+,\}/g)?.length ?? 0;
+const repetitions = (pattern: RegExp) => builtAs(pattern).match(/[*+]|\{\d+,\d*\}/g)?.length ?? 0;
 const repeatsAGroup = (pattern: RegExp) => /\)[*+{]/.test(builtAs(pattern));
 
-// A line of addresses with no user is read in a few milliseconds, which one pause of the machine multiplies: its cost
-// is held by how the two patterns of an address are built, where no time enters.
+// A line of bare `://` is read in a few milliseconds, too little for the ratio of two such times to say anything. A
+// heavier line of addresses is timed above; how the two patterns of an address are built is held here, with no time.
 describe("the cost of reading a line of addresses grows with its length", () => {
   test("an address is found as it is written, with nothing repeated", () => {
     expect(repetitions(ADDRESS)).toBe(0);
