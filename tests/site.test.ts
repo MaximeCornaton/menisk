@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE, placeOf } from "../site/build/head.ts";
+import { PUBLISHED } from "../site/build/pages.ts";
 import { written } from "../site/build/written.ts";
 import { controlsOf } from "../site/kit/build/controls.ts";
 import { scriptOf } from "../site/kit/build/written.ts";
@@ -23,7 +24,7 @@ import {
   shareOf,
 } from "../site/measured.ts";
 import { DOCS, PAGES, pageOf, SITE_PAGES } from "../site/pages.ts";
-import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
+import { AUTHOR, INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
 import { LAST } from "../site/sections/climb.ts";
 import { advanceByFrame, simulate } from "../site/simulation.ts";
 import { docIn } from "../site/text/docs/index.ts";
@@ -644,6 +645,15 @@ function textsOf(html: string, selector: string): string[] {
   return texts;
 }
 
+/** What `name` says on each element of `html` that `selector` matches: null where it is not written. */
+function attributesOf(html: string, selector: string, name: string): (string | null)[] {
+  const values: (string | null)[] = [];
+  new HTMLRewriter()
+    .on(selector, { element: (one) => void values.push(one.getAttribute(name)) })
+    .transform(html);
+  return values;
+}
+
 // What crawlers and link previews read: they run no JavaScript, so it is checked in the built HTML.
 describe("site metadata", () => {
   const DIST = join(ROOT, "site", "dist");
@@ -668,14 +678,6 @@ describe("site metadata", () => {
     };
   });
 
-  /** Every page the build writes, each with the shell it is made from. */
-  const published = [
-    ...allPages().map(({ kind, language }) => {
-      const { file, url } = placeOf(kind, language);
-      return { file, url, shell: kind === "home" ? "index.html" : "docs.html" };
-    }),
-    { file: "404.html", url: `${SITE}404.html`, shell: "404.html" },
-  ];
   const [sheet = "", ...moreSheets] = readdirSync(DIST).filter((name) => name.endsWith(".css"));
   if (moreSheets.length > 0) throw new Error("the build made more than one stylesheet");
 
@@ -713,9 +715,24 @@ describe("site metadata", () => {
     expect(html).not.toMatch(/data-written=""><\//);
   });
 
+  test.each(allPages())("the $kind page names its menu and its author ($language)", (asked) => {
+    const { file, spoken } = placeOf(asked.kind, asked.language);
+    const html = readFileSync(join(DIST, file), "utf8");
+    expect(attributesOf(html, "#nav", "aria-label")).toEqual([wordsIn(spoken).menu]);
+    expect(textsOf(html, "#footer a")).toEqual([AUTHOR.name]);
+    expect(attributesOf(html, "#footer a", "href")).toEqual([AUTHOR.url]);
+  });
+
+  test("under the hood, the one step that asks and is answered has a head at each end", () => {
+    const html = readFileSync(join(DIST, "index.html"), "utf8");
+    const steps = attributesOf(html, "#hood .step path", "marker-start");
+    expect(steps).toHaveLength(en.hood.steps.length);
+    expect(steps.flatMap((head, index) => (head ? [index + 1] : []))).toEqual([4]);
+  });
+
   // The build refuses a page whose script draws a word its HTML does not hold (kit/build/written.ts). Its script then
   // draws what is written again: a part drawn onto what it holds would be there twice.
-  test.each(published)("drawing $file again changes nothing of it", async (page) => {
+  test.each(PUBLISHED)("drawing $file again changes nothing of it", async (page) => {
     const html = readFileSync(join(DIST, page.file), "utf8");
     const script = await scriptOf(join(ROOT, "site", page.shell));
     expect(await written({ html, url: page.url, script })).toBe(html);
@@ -723,7 +740,7 @@ describe("site metadata", () => {
 
   test("no control is shown until the script of its page ran", () => {
     const css = readFileSync(join(DIST, sheet), "utf8");
-    const all = published.map(({ file }) => readFileSync(join(DIST, file), "utf8"));
+    const all = PUBLISHED.map(({ file }) => readFileSync(join(DIST, file), "utf8"));
     const before = all.map((html) => controlsOf(html, css));
     expect(before.map(({ shown }) => shown)).toEqual(all.map(() => 0));
     expect(before.reduce((held, one) => held + one.held, 0)).toBeGreaterThan(0);

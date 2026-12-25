@@ -213,6 +213,8 @@ describe("docs", () => {
     const [en, fr] = LANGUAGE_CODES.map((language) => docIn(language, page));
     if (!en || !fr) throw new Error("missing language");
     expect(fr.sections.map(({ id }) => id)).toEqual(en.sections.map(({ id }) => id));
+    // The page finds a section by what follows the # of its address, as it is written there (site/docs.ts).
+    for (const { id } of en.sections) expect(encodeURIComponent(id)).toBe(id);
     expect(fr.sections.map(({ blocks }) => blocks.map(shape))).toEqual(
       en.sections.map(({ blocks }) => blocks.map(shape)),
     );

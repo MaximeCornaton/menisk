@@ -18,6 +18,8 @@ export function fakeBrowser() {
   const pushed: string[] = [];
   const copied: string[] = [];
   const scrolled: ScrollToOptions[] = [];
+  /** The elements the page was brought to. */
+  const reached: FakeElement[] = [];
   /** What was asked for the next frame. None is dropped: who asked once does not ask again until it has run. */
   const asked: FrameRequestCallback[] = [];
   /** The way to the icon at each change of address: it is read again then. */
@@ -131,6 +133,9 @@ export function fakeBrowser() {
     focus(): void {
       focused = this;
     }
+    scrollIntoView(): void {
+      reached.push(this);
+    }
   }
 
   const icon = new FakeElement("link");
@@ -169,7 +174,7 @@ export function fakeBrowser() {
       },
       documentElement: new FakeElement("html"),
       body: new FakeElement("body"),
-      getElementById: elementOf,
+      getElementById: (id: string): FakeElement | null => elementOf(id),
       addEventListener: listen("document"),
       startViewTransition,
       createElement: (tag: string) => new FakeElement(tag),
@@ -255,7 +260,7 @@ export function fakeBrowser() {
     page.document.startViewTransition = startViewTransition;
     page.document.documentElement.lang = "";
     brand.attributes.clear();
-    for (const list of [replaced, pushed, copied, scrolled, iconAtChange, moving, moves])
+    for (const list of [replaced, pushed, copied, scrolled, reached, iconAtChange, moving, moves])
       list.length = 0;
     for (const element of [page.document.documentElement, page.document.body])
       for (const name of Object.keys(element.dataset)) delete element.dataset[name];
@@ -275,6 +280,7 @@ export function fakeBrowser() {
     pushed,
     copied,
     scrolled,
+    reached,
     clickOn,
     iconAtChange,
     moving,

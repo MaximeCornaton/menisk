@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { AT_REST, calmIn, type Drawing, flow, levelAlong, waterOf } from "../site/draw/liquid.ts";
 
 import { arrive, inSequence, LINE_BEATS, type Part } from "../site/kit/arrival.ts";
@@ -7,6 +7,7 @@ import { frameLoop, writeText } from "../site/kit/dom.ts";
 import { onEnd, type Rendering, renderings, wait } from "../site/kit/lifetime.ts";
 import { PLACE } from "../site/kit/motion.ts";
 import { fillReel, type Reel, type Roll } from "../site/kit/reel.ts";
+import type { ScriptState } from "../site/kit/script.ts";
 import { set } from "../site/kit/svg.ts";
 
 import { type Beam, weigh, weighingOf } from "../site/sections/balance.ts";
@@ -15,9 +16,14 @@ import { SECOND } from "../src/domain/units.ts";
 import { installWish, wish } from "./wish.ts";
 
 installWish();
+const page = { document: globalThis.document };
+let state: ScriptState;
 beforeEach(() => {
   wish.turn(false);
+  state = "coming";
+  Object.assign(globalThis, { document: { documentElement: { getAttribute: () => state } } });
 });
+afterAll(() => void Object.assign(globalThis, page));
 
 /** What an aborted motion rejects with, as a cancelled animation does. */
 const stopped = () => new DOMException("stopped", "AbortError");
@@ -94,6 +100,13 @@ describe("an arrival", () => {
 
   test("does not move for who asked for less movement: it is shown as it ends", () => {
     wish.turn(true);
+    const { part, seen } = partOf(untilStopped);
+    arrive(part, rendering(), true);
+    expect([seen.plays, seen.ends]).toEqual([0, 1]);
+  });
+
+  test("does not move when the script is late: its reader sees the page already", () => {
+    state = "settled";
     const { part, seen } = partOf(untilStopped);
     arrive(part, rendering(), true);
     expect([seen.plays, seen.ends]).toEqual([0, 1]);

@@ -1,12 +1,14 @@
 import { seen } from "./dom.ts";
 import { onEnd, type Rendering, reportUnlessStopped } from "./lifetime.ts";
 import { easeOf, lessMotion, onLessMotionChange, timeOf } from "./motion.ts";
+import { isLate } from "./script.ts";
 
 /**
  * Every arrival of the site goes through this file: the one place that decides whether a part of the page comes in,
- * and that knows how it ends. A part comes in on the first rendering of the visit only, when its own condition holds
- * and the reader accepts movement; otherwise it is shown as it ends. It stops the moment the reader asks for less
- * movement, and then too it ends as it would have; when its rendering ends, the next rendering draws it again.
+ * and that knows how it ends. A part comes in on the first rendering of the visit only, when its own condition holds,
+ * the reader accepts movement and does not read the page already; otherwise it is shown as it ends. It stops the
+ * moment the reader asks for less movement, and then too it ends as it would have; when its rendering ends, the next
+ * rendering draws it again.
  * An arrival ends by time, never by frames drawn: a part off the screen draws no frame, and still comes to its end.
  */
 export interface Part {
@@ -19,7 +21,7 @@ export interface Part {
 
 /** Draws a part of a rendering: it comes in, or it is shown as it ends. `moves` is the part's own condition. */
 export function arrive(part: Part, rendering: Rendering, moves: boolean): void {
-  if (!rendering.first || !moves || lessMotion()) {
+  if (!rendering.first || !moves || lessMotion() || isLate()) {
     part.end();
     return;
   }

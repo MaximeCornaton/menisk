@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import shown, { programShows } from "../site/build/shown.ts";
 import { make } from "../site/kit/dom.ts";
+import { SCRIPT_STATE, type ScriptState } from "../site/kit/script.ts";
 import { SITE } from "../site/repository.ts";
 import { inline } from "../site/sections/blocks.ts";
 import { docIn } from "../site/text/docs/index.ts";
@@ -13,7 +14,7 @@ import { wish } from "./wish.ts";
 
 const browser = fakeBrowser();
 const { FakeElement, brand, page, elementOf, listeners, moving, moves, pushed } = browser;
-const { scrolled, clickOn, nextFrame } = browser;
+const { scrolled, reached, clickOn, nextFrame } = browser;
 
 // The module of what the program shows, made here as the build and the server of the site make it.
 Bun.plugin(shown);
@@ -171,6 +172,21 @@ describe("the docs", () => {
     await open("docs.ts", "/menisk/docs/");
     nextFrame();
     expect(rail.children[0]?.getAttribute("aria-current")).toBe("location");
+  });
+
+  // An id of a section is written the same in an address: docs.test.ts holds it.
+  test.each<[how: string, ScriptState, hash: string, reached: string[]]>([
+    ["to the section of their address", "coming", "#commands", ["commands"]],
+    ["at their top with an address that names none", "coming", "#100%", []],
+    ["where the reader already is, when their script is late", "settled", "#commands", []],
+  ])("open %s", async (_, state, hash, ids) => {
+    page.document.body.dataset.page = "usage";
+    page.document.getElementById = (id) => (id === "100%" ? null : elementOf(id));
+    const root = page.document.documentElement;
+    root.setAttribute(SCRIPT_STATE, state);
+    await open("docs.ts", `/menisk/docs/${hash}`);
+    expect(reached).toEqual(ids.map(elementOf));
+    expect(root.getAttribute(SCRIPT_STATE)).toBe("ran");
   });
 
   test("lead their brand to the home page of the language of their address", async () => {

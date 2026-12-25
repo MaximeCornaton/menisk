@@ -1,6 +1,6 @@
 import { isPlainClick, moveTo } from "./kit/dom.ts";
 import { showHeader } from "./kit/header.ts";
-import { ran } from "./kit/script.ts";
+import { isLate, ran } from "./kit/script.ts";
 import { carry, changer } from "./kit/transition.ts";
 import { first, linkTo, spokenAt } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
@@ -79,9 +79,7 @@ drawCrest();
 carry("docs-crest");
 draw();
 // What is drawn takes the place of what the HTML held: the section of the address is reached again, before the page is
-// shown.
-if (location.hash)
-  document
-    .getElementById(decodeURIComponent(location.hash.slice(1)))
-    ?.scrollIntoView({ behavior: "instant" });
+// shown. The id of a section is written the same in an address.
+if (location.hash && !isLate())
+  document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" });
 ran();

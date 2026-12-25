@@ -1,7 +1,7 @@
 // What has become of the script of a page: its one state, said on `<html>` as `data-script`, which the stylesheet reads
 // (base.css). A page that says nothing has met nobody who runs scripts: its words, written by the build
-// (build/written.ts), are the page. Else the state is said by the first line that runs, so that the page is hidden only
-// by what can show it again.
+// (build/written.ts), are the page. Else its first line says the state, and says also when the page is shown at the
+// latest: whatever becomes of its script, a page is hidden for LONGEST_HIDDEN and no more.
 import { replaceOnce } from "./html.ts";
 
 export type ScriptState =
@@ -9,42 +9,67 @@ export type ScriptState =
   | "coming"
   /** The page is drawn, and its controls answer. */
   | "ran"
-  /** The script did not come, or stopped on the way: the page is shown as it is, without its controls. */
-  | "failed"
+  /** The page is shown as the build wrote it, without its controls: its script failed, or is late. */
+  | "settled"
   /** The page is not shown: its script sends the reader to another one. */
   | "leaving";
 
 /** The attribute of `<html>` that says the state. */
 export const SCRIPT_STATE = "data-script";
+/** How the tag of the script of a page begins, as a shell writes it. */
+export const SCRIPT_TAG = '<script type="module"';
+
+/**
+ * The longest a page is not shown, in milliseconds from its first line: as long as browsers hide a text whose font is
+ * not there yet (the block period of `font-display`). Past it, words to read are worth more than a page drawn once.
+ */
+export const LONGEST_HIDDEN = 3000;
+
 const COMING: ScriptState = "coming";
-const FAILED: ScriptState = "failed";
-/** A script that has loaded and has not said that it ran has thrown: what follows it, whether it loaded or not. */
-const SETTLED = `const page=document.documentElement;if(page.getAttribute('${SCRIPT_STATE}')==='${COMING}')page.setAttribute('${SCRIPT_STATE}','${FAILED}')`;
-const MODULE = '<script type="module"';
+const RAN: ScriptState = "ran";
+const SETTLED: ScriptState = "settled";
+const LEAVING: ScriptState = "leaving";
 
 /**
  * `html` with the state of its script followed from its first line. The script holds back the first paint too: a
  * browser that knows `blocking` paints nothing until then, the others an empty page.
  */
-export const followed = (html: string): string =>
-  replaceOnce(
-    replaceOnce(
-      html,
-      /<title/,
-      `<script>document.documentElement.setAttribute('${SCRIPT_STATE}','${COMING}')</script><title`,
-    ),
-    new RegExp(MODULE),
-    `${MODULE} blocking="render" onload="${SETTLED}" onerror="${SETTLED}"`,
+export function followed(html: string): string {
+  const root = "document.documentElement";
+  const read = `${root}.getAttribute('${SCRIPT_STATE}')`;
+  const set = (state: ScriptState) => `${root}.setAttribute('${SCRIPT_STATE}','${state}')`;
+  // Shown at the section of its address, which a browser reaches only once the script has come.
+  const inTheEnd = [
+    `if(${read}==='${RAN}')return`,
+    set(SETTLED),
+    "document.querySelector('script[blocking]')?.removeAttribute('blocking')",
+    "document.getElementById(location.hash.slice(1))?.scrollIntoView({behavior:'instant'})",
+  ].join(";");
+  const first = `<script>${set(COMING)};setTimeout(()=>{${inTheEnd}},${LONGEST_HIDDEN})</script>`;
+  // A script that has loaded and has not said that it ran has thrown: what follows it, whether it loaded or not.
+  const after = `if(${read}==='${COMING}')${set(SETTLED)}`;
+  return replaceOnce(
+    replaceOnce(html, /<title/, `${first}<title`),
+    new RegExp(SCRIPT_TAG),
+    `${SCRIPT_TAG} blocking="render" onload="${after}" onerror="${after}"`,
   );
+}
 
-const say = (state: ScriptState): void =>
-  document.documentElement.setAttribute(SCRIPT_STATE, state);
+const state = () => document.documentElement.getAttribute(SCRIPT_STATE);
+const say = (next: ScriptState): void => document.documentElement.setAttribute(SCRIPT_STATE, next);
+
+/** Whether the script is late: its reader is already in the page as the build wrote it. What it draws takes its place
+    there: nothing comes in again, and the script does not move the reader. */
+export const isLate = (): boolean => state() === SETTLED;
 
 /** The last act of the script of a page: everything is drawn, and the page may be shown. */
-export const ran = (): void => say("ran");
+export function ran(): void {
+  if (state() === LEAVING) throw new Error("a page that sends its reader away is not drawn");
+  say(RAN);
+}
 
-/** Sends the reader to `address` in place of this page, which is not shown on the way. */
+/** Sends the reader to `address` in place of this page, which is not shown on the way unless it already is. */
 export function leave(address: string): void {
-  say("leaving");
+  if (state() === COMING) say(LEAVING);
   location.replace(address);
 }

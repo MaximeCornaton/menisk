@@ -885,17 +885,24 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   the frame marks `data-written`. A box is copied whole, its drawings with it, so that the page without script is laid
   out as the page with it. The reader it is drawn for asks for calm and says nothing of itself, so everything stands as
   it ends and the page speaks of "a computer"; the script then draws it for the real one. The build stops when the
-  script draws a word that the file does not hold, when it finds another language than the head was written in, and
-  when it reads a size or a place: that browser lays nothing out, so a drawing measures only once the page is on a
-  screen. The tests hold that each page says its headings once, and that writing a written page again changes nothing.
+  script has drawn, by its end, a word that the file does not hold, when its end must be waited for, when it
+  finds another language than the head was written in, and when it reads a size or a place: that browser lays nothing
+  out, so a drawing measures only once the page is on a screen. For the same reason it plays no frame, and a word drawn
+  after the script has ended (a promise, a timer, a frame) is not seen by the build. The tests hold that each page says
+  its headings once, and that writing a written page again changes nothing.
 - What has become of the script of a page is one state, said on `<html>` (`data-script`, `site/kit/script.ts`), and two
   rules of `base.css` read it. No state: no script runs, and the words written are the page. `coming`, said by a line in
   the head: the page is not shown, so nobody sees it move, change its language or its light, and nothing on the screen
-  is taken away to come in again. `ran`, the last act of every script: the page is shown, with its controls. `failed`, said
-  when the script loads or fails to and has not said that it ran: the words are shown, without the controls. `leaving`:
-  the script sends the reader to another page. Every script also holds back the first paint (`blocking="render"`), so
-  the page before stays on the screen; a browser that ignores it shows an empty page until then. A box that holds only
-  controls has the class `scripted`; a test reads every page with the published stylesheet and counts the buttons shown
+  is taken away to come in again. `ran`, the last act of every script: the page is shown, with its controls. `leaving`:
+  the script sends the reader to another page, and this one is not shown on the way. `settled`: the words are shown as
+  written, without the controls. It is said when the script loads or fails to and has not said that it ran, and in any
+  case `LONGEST_HIDDEN` (3 s) after the first line, since a script that the reader stopped, or that a browser does not
+  run, says nothing at all; the page is then shown at the section of its address. That is as long as browsers hide a
+  text whose font is not there. A late script still ends `ran`: it draws the page where the reader is, in the language and the light they chose, with its controls and its
+  drawings, but nothing comes in again (`arrive`) and the script does not move them. Every script also holds back the first paint
+  (`blocking="render"`), for as long, so the page before stays on the screen; a browser that ignores it shows an empty
+  page until then. A box that holds only controls has the class `scripted`, and the build refuses one that has not: with
+  no script it would stand empty. A test reads every page with the published stylesheet and counts the buttons shown
   before the script ran (`site/kit/build/controls.ts`).
 - Each page of a site, the home page with them, has its folder and the languages it is written in, said once
   (`pagesOf`, `site/kit/pages.ts`; Menisk's in `site/pages.ts`). The build, the sitemap, the switch of language and
@@ -930,14 +937,15 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
 - Motion has one home per act. A drawing of the page is a rendering (`site/kit/lifetime.ts`): a language change starts a
   new one and ends the previous one, and every frame loop, observer, listener and arrival it started ends with it,
   through `onEnd`, which also acts when the life has already ended. Every part that comes in goes through `arrive`
-  (`site/kit/arrival.ts`): it moves on the first rendering of the visit only, when its own condition holds and the reader
-  accepts movement; otherwise, and whenever its motion stops, it is shown as it ends, once. What stands below the first
-  screen goes there through `comeIn` (`site/kit/coming.ts`): the parts of a group come in one after the other once the
-  group is seen, each its own way (from a side, above or below), to where the stylesheet puts it. An arrival ends by time,
-  never by frames drawn, so a part off the screen still comes to its end. `animate` in that file is the only call that
-  starts an animation, and its times, easings, distances and angles are tokens of the two stylesheets of values, which its keyframes
-  name as `var(...)`. Biome reads three rules
-  (`biome/no-animate-call.grit`, `biome/no-measure-literal.grit`, `biome/no-font-size.grit`, in the overrides of
+  (`site/kit/arrival.ts`): it moves on the first rendering of the visit only, when its own condition holds, the reader
+  accepts movement and does not read the page already (its script was late); otherwise, and whenever its motion stops,
+  it is shown as it ends, once. What stands below the first screen goes there through `comeIn`
+  (`site/kit/coming.ts`): the parts of a group come in one after the other once the group is seen, each its own way (from
+  a side, above or below), to where the stylesheet puts it. An arrival ends by time, never by frames drawn, so a part off
+  the screen still comes to its end. `animate` in that file is the only call that starts an animation, and its times,
+  easings, distances and angles are tokens of the two stylesheets of values, which its keyframes name as `var(...)`.
+  Biome reads three rules (`biome/no-animate-call.grit`, `biome/no-measure-literal.grit`, `biome/no-font-size.grit`, in
+  the overrides of
   `biome.json`): no `.animate(` call, `new Animation(` or `new KeyframeEffect(` outside that file; no string or template
   of site code, but the prose of `site/text/docs`, that holds a number with a CSS length, angle or percentage unit; and
   no font size set by code (the key `font-size`, `fontSize` or `font`, `setAttribute`, `setProperty`, `style.fontSize = ...`). What the second
@@ -998,5 +1006,5 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   `tests/samples.test.ts` lists every sample of `docs/usage.md` and of the usage page of the site (each `$ ` line
   of a code block, each block without one, each command of a list): what a command prints is held to what the
   program draws, a command to type has nothing below it and, if it is one of `menisk`, is one the program has, and
-  the example of `rules.json` is read by the program. The permission rules of the agents are listed and not read, and code in
-  running text, tables and labels is not held by it.
+  the example of `rules.json` is read by the program. It lists the permission rules of the agents, which
+  `tests/docs.test.ts` holds; code in running text, tables and labels is not held by it.

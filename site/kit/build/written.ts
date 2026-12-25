@@ -1,10 +1,11 @@
 // The words of a page, written into its HTML as the site is built, for whoever reads it without running it: a crawler,
 // a link preview, a reader with no script. The very script of the page runs, in a browser in memory, and each box the
 // shell or the frame marks `data-written` is copied into the file, whole: its drawings are part of how its words are
-// laid out, and a reader with no script sees them as they end. A page whose script draws a word that the file does not
-// hold is refused. Each page is written in a process of its own: the modules of a page keep what they made of the
-// browser they were loaded in, so no two pages share one.
-import { ran, SCRIPT_STATE, type ScriptState } from "../script.ts";
+// laid out, and a reader with no script sees them as they end. A page whose script, by its end, has drawn a word that the
+// file does not hold is refused; what it draws later (a promise, a timer, a frame, which may measure) is not seen here.
+// Each page is written in a process of its own: the modules of a page keep what they made of the browser they were
+// loaded in, so no two pages share one.
+import { ran, SCRIPT_STATE, SCRIPT_TAG, type ScriptState } from "../script.ts";
 import { draw as drawSvg } from "../svg.ts";
 
 /** The reader the pages are drawn for: one who asks for calm, so that nothing moves and everything stands as it ends,
@@ -24,6 +25,8 @@ export interface Browser {
 }
 
 const MARK = "data-written";
+/** A box that holds nothing but controls, which base.css shows with them. */
+const CONTROLS = ".scripted";
 const DRAWN: ScriptState = "ran";
 
 /** What only a page laid out on a screen can answer. The browser in memory would answer nought, and nought would be
@@ -88,13 +91,13 @@ async function inBrowser<Read>(
   }
 }
 
-const SCRIPT = /<script type="module" src="([^"]+)"/;
+const SCRIPT = new RegExp(`${SCRIPT_TAG} src="([^"]+)"`);
 
 /** The script that the shell at `path` runs, as its tag names it: the one a page made from that shell is drawn by. */
 export async function scriptOf(path: string): Promise<string> {
   const named = (await Bun.file(path).text()).match(SCRIPT)?.[1];
   if (!named) throw new Error(`${path} runs no script`);
-  return new URL(named, Bun.pathToFileURL(path)).href;
+  return Bun.fileURLToPath(new URL(named, Bun.pathToFileURL(path)));
 }
 
 /** A page to write: its HTML as built, its address, and its script (`scriptOf`). */
@@ -132,9 +135,12 @@ export async function writeOne(browser: Browser): Promise<void> {
   const words = await inBrowser(browser, html, url, async () => {
     const root = document.documentElement;
     const { lang } = root;
-    await import(script);
+    // Loaded at one go, as `import` would not: a script whose end must be waited for is refused, since its page would be
+    // drawn in front of the reader.
+    require(script);
     if (root.getAttribute(SCRIPT_STATE) !== DRAWN)
       throw new Error(`its script does not end by ${ran.name}()`);
+    requireMarked();
     // The head was written in the language the build gives the page, the words are in the one its script finds.
     if (root.lang !== lang)
       throw new Error(`its head is in "${lang}", its words in "${root.lang}"`);
@@ -159,6 +165,19 @@ function filled(html: string, box: Element): string {
     .transform(html);
   if (found !== 1) throw new Error(`the page holds #${box.id} ${found} times, not once`);
   return page;
+}
+
+/** Refuses a box of controls alone that is not said to be one: its controls not shown, it would stand empty. The boxes
+    are read as drawn, since the file may hold them before their controls are in them. */
+function requireMarked(): void {
+  for (const { parentElement: box } of document.querySelectorAll("button")) {
+    const alone = [...(box?.childNodes ?? [])].every(
+      ({ nodeName, textContent }) =>
+        nodeName === "BUTTON" || (nodeName === "#text" && !textContent?.trim()),
+    );
+    if (alone && !box?.matches(CONTROLS))
+      throw new Error(`${box?.outerHTML} holds only controls and is not ${CONTROLS}`);
+  }
 }
 
 /** What says nothing to a reader without a script: the drawings hidden from readers, and the controls, not shown then. */
