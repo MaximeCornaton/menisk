@@ -883,7 +883,8 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   Nothing already on the screen is taken away
   to come in again: the script of the home page holds back its first paint (`blocking="render"`, written by `pageIn`),
   and where a browser ignores that, a page already painted gets no arrival (`site/kit/lifetime.ts`). With no script,
-  the controls that would do nothing are not shown (`base.css`, `scripting: none`). The tests hold that each page says
+  the controls that would do nothing are not shown (`base.css`, `scripting: none`; no rule after or beside it lays one
+  out again, `shownAgain` in `css.ts`). The tests hold that each page says
   its headings once, and that drawing a written page again changes nothing of it (`tests/redraw.ts`).
 - Each page of a site, the home page with them, has its folder and the languages it is written in, said once
   (`pagesOf`, `site/kit/pages.ts`; Menisk's in `site/pages.ts`). The build, the sitemap, the switch of language and

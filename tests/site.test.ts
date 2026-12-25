@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE, placeOf } from "../site/build/head.ts";
-import { rootOf, rulesOf } from "../site/kit/css.ts";
+import { rootOf, rulesOf, shownAgain } from "../site/kit/css.ts";
 import { leaving } from "../site/kit/dom.ts";
 import { FONT_LICENCES } from "../site/kit/fonts.ts";
 import { paperOf } from "../site/kit/head.ts";
@@ -153,6 +153,21 @@ describe("site", () => {
     );
     expect(strays).toEqual([]);
     expect(zeroed).toEqual(["--quick", "--line-draws", "--settle"]);
+  });
+
+  test("what is hidden with no script is not shown again by another rule", () => {
+    expect(shownAgain(sheets)).toEqual([]);
+    const hides = "@media (scripting: none) { .a { display: none; } }";
+    const lays = (name: string, source: string) => shownAgain([{ name, source }]);
+    expect(lays("after.css", `${hides} .b { color: red; }`)).toEqual(["after.css: .b"]);
+    expect(lays("closer.css", `.x .a { display: flex; } ${hides}`)).toEqual(["closer.css: .x .a"]);
+    expect(lays("before.css", `.a { display: flex; } ${hides}`)).toEqual([]);
+    expect(
+      shownAgain([
+        { name: "kit.css", source: hides },
+        { name: "site.css", source: ".a { display: grid; }" },
+      ]),
+    ).toEqual(["site.css: .a"]);
   });
 
   // An arrival is decided by code alone: zeroing its rhythm in CSS would make a second decider.

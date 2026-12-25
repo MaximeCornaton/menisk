@@ -292,16 +292,6 @@ nav a {
   }
 }
 
-/* Controls that do nothing without a script are not shown where none runs */
-@media (scripting: none) {
-  .options,
-  .choice,
-  .command button,
-  .typed button {
-    display: none;
-  }
-}
-
 /* A terminal */
 .terminal {
   position: relative;
@@ -616,5 +606,16 @@ html[data-change="theme"] header#top {
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none;
+  }
+}
+
+/* Controls that do nothing without a script are not shown where none runs. Last in the sheet, so that no rule after it
+   lays one out again (`shownAgain`, css.ts). */
+@media (scripting: none) {
+  .options,
+  .choice,
+  .command button,
+  .typed button {
+    display: none;
   }
 }
