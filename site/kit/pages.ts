@@ -111,9 +111,6 @@ export function pagesOf<Page extends string, Language extends string>({
     return page === home ? undefined : page;
   }
 
-  /** Whether a path is one of the other pages: the way forward from the home page, which is the way back to it. */
-  const isWritten = (path: string) => pageOf(path) !== undefined;
-
   return {
     defaultLanguage,
     names,
@@ -126,7 +123,6 @@ export function pagesOf<Page extends string, Language extends string>({
     read,
     addressIn,
     pageOf,
-    isWritten,
   };
 }
 

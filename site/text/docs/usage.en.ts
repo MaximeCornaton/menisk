@@ -374,8 +374,14 @@ export const usage: Doc = {
               text: "Refused by a rule of yours or a general one, an error in its arguments or in `rules.json`, or a machine or a database that did not answer.",
             },
             { term: "`124`", text: "Its time limit passed." },
-            { term: "`126`", text: "Its program is there and cannot be run." },
-            { term: "`127`", text: "Its program is not there." },
+            {
+              term: "`126`",
+              text: "Its program, or the interpreter of its script, is there and cannot be run, or, where the system has no `nice`, the interpreter of its script is missing.",
+            },
+            {
+              term: "`127`",
+              text: "Its program is not there, or, where the system has `nice`, the interpreter of its script is not.",
+            },
             {
               term: "`137`",
               text: "It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr.",
@@ -496,7 +502,7 @@ export const usage: Doc = {
             {
               hue: "pink",
               title: "Remove",
-              text: "`menisk uninstall` takes back exactly that hook, after saving a copy of the settings, and lists the copies it kept with the `rm` line. It deletes no program and no data by itself. A settings file that `menisk install` had to create stays, holding `{}`: Menisk keeps no note that it made it, and removes no file of yours on a guess. The hook of Copilot CLI is in a file of Menisk's own instead, which is deleted.",
+              text: "`menisk uninstall` takes back exactly that hook, after saving a copy of the settings, and lists the copies it kept with the `rm` line. It deletes no program and no data by itself. A settings file that `menisk install` had to create stays, holding `{}`: Menisk keeps no note that it made it, and removes no file of yours on a guess.",
             },
           ],
         },
