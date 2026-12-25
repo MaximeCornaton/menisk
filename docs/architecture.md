@@ -881,7 +881,8 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   therefore not published in a folder named as one of its pages or languages: the build refuses it.
 - What answers the pointer stands in `@media (hover: hover)`, so that nothing stays lit after a touch (`stuckHovers`,
   `site/kit/css.ts`). A link that the pointer and the keyboard light alike says each look once, through `var(--aimed)`
-  (`site/kit/base.css`).
+  (`site/kit/base.css`). A class that a stylesheet names is one that the pages draw (`undrawn`): a rule goes with what
+  it drew.
 - The fonts come with their licences (`site/kit/fonts.ts`): the build copies them beside the pages, and the legal page
   links them.
 - A page of reading is a rail beside a column (`site/kit/docs.css`), and `site/kit/contents.ts` marks in the rail the

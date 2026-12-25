@@ -52,3 +52,15 @@ export const stuckHovers = (css: string): string[] =>
         !within.some((one) => /^@media\s*\(hover:\s*hover\)$/.test(one)),
     )
     .map(({ selector }) => selector);
+
+/**
+ * The classes that a stylesheet names and that no source writes: a rule left behind by what it drew, or a class of the
+ * code that has another name. A site holds its stylesheets against its own sources and those of the kit.
+ */
+export function undrawn(css: string, sources: string): string[] {
+  const written = new Set(sources.match(/[\w-]+/g));
+  const named = rulesOf(css).flatMap(({ selector }) =>
+    Array.from(selector.matchAll(/\.(-?[a-z_][\w-]*)/gi), ([, name = ""]) => name),
+  );
+  return [...new Set(named)].filter((name) => !written.has(name));
+}
