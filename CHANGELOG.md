@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- What you type while `menisk status --live` is closing, or being put away by Ctrl-Z, is no longer lost: your shell gets it. The screen kept reading the keyboard until the terminal had taken it back, which on a slow connection lasts up to 2 seconds.
+
 ## v0.11.0
 
 A command whose memory the system does not tell in full is no longer taken for a light one, and Menisk leaves alone what is not its own after a restart. A place that is freed is taken a little sooner, and `menisk status` read by an agent is much shorter when command lines are long.
