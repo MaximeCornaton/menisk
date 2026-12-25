@@ -1,5 +1,5 @@
 import { seen } from "./dom.ts";
-import { onEnd, type Rendering } from "./lifetime.ts";
+import { onEnd, type Rendering, reportUnlessStopped } from "./lifetime.ts";
 import { distanceOf, easeOf, lessMotion, onLessMotionChange, timeOf } from "./motion.ts";
 
 /**
@@ -36,8 +36,7 @@ export function arrive(part: Part, rendering: Rendering, moves: boolean): void {
   };
   Promise.race([part.play(signal), ended(signal)]).then(settle, (reason) => {
     settle();
-    // A motion that was stopped is no mistake; anything else is one, and is reported as an error of the page.
-    if (!(reason instanceof DOMException && reason.name === "AbortError")) reportError(reason);
+    reportUnlessStopped(reason);
   });
 }
 

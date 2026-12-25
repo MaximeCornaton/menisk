@@ -163,7 +163,7 @@ describe("the docs", () => {
     const atOnce = page.document.startViewTransition;
     page.document.startViewTransition = (update) => {
       drawings.push(update);
-      return { finished: Promise.resolve() };
+      return { ready: Promise.resolve(), finished: Promise.resolve() };
     };
     returnTo(docs, "/menisk/docs/architecture/");
     returnTo(docs, "/menisk/docs/");

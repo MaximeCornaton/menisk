@@ -166,7 +166,7 @@ export function fakeBrowser() {
         update();
         const { promise, resolve } = Promise.withResolvers<void>();
         moves.push(resolve);
-        return { finished: promise };
+        return { ready: Promise.resolve(), finished: promise };
       },
       createElement: (tag: string) => new FakeElement(tag),
       createElementNS: (_: string, tag: string) => new FakeElement(tag),

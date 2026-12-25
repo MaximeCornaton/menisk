@@ -187,6 +187,30 @@ describe("a change of view", () => {
     expect(marks()).toEqual({});
   });
 
+  test("says nothing of a motion that another took the place of, and reports any other refusal", async () => {
+    const heard: unknown[] = [];
+    const reported = globalThis.reportError;
+    const atOnce = page.document.startViewTransition;
+    const refusals = [
+      new DOMException("Transition was skipped", "AbortError"),
+      new DOMException("two elements have one name", "InvalidStateError"),
+    ];
+    Object.assign(globalThis, { reportError: (error: unknown) => heard.push(error) });
+    try {
+      for (const refusal of refusals) {
+        page.document.startViewTransition = (update) => {
+          update();
+          return { ready: Promise.reject(refusal), finished: Promise.resolve() };
+        };
+        await change("theme", () => {});
+      }
+      expect(heard).toEqual(refusals.slice(1));
+    } finally {
+      page.document.startViewTransition = atOnce;
+      Object.assign(globalThis, { reportError: reported });
+    }
+  });
+
   test("is made at once for a language, and for who asks for less movement", async () => {
     let made = 0;
     await change("language", () => void made++);
