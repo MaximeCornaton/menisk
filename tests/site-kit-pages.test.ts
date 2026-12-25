@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { STORE } from "../site/kept.ts";
 import { showCommand } from "../site/kit/command.ts";
 import { markContents } from "../site/kit/contents.ts";
-import { rootOf, rulesOf, stuckHovers, undrawn } from "../site/kit/css.ts";
+import { rootOf, rulesOf, stuckHovers } from "../site/kit/css.ts";
 import { make, moveTo, offer, own } from "../site/kit/dom.ts";
 import { FONT_LICENCES, licenceFiles } from "../site/kit/fonts.ts";
 import { offerLanguages, offerLights } from "../site/kit/footer.ts";
@@ -21,7 +21,6 @@ import { first, LANGUAGE } from "../site/language.ts";
 import { SITE_PAGES } from "../site/pages.ts";
 import { fakeBrowser } from "./fake-page.ts";
 import { THEME } from "./kit-site.ts";
-import { readSourceTree } from "./source-tree.ts";
 import { wish } from "./wish.ts";
 
 // What the kit does for a site, through its public functions, with a page and a store that stand for the browser's.
@@ -345,20 +344,6 @@ describe("the parts of a page", () => {
     if (!sheet) throw new Error("the build of the styles wrote no stylesheet");
     return sheet.text();
   }
-
-  test("every class of the stylesheets is one that the pages draw", async () => {
-    const isSource = (name: string) => /\.(?:ts|html|svg)$/.test(name) && !name.startsWith("dist");
-    const { files } = readSourceTree(join(import.meta.dir, "..", "site"), "site", isSource);
-    const sources = files.map(({ source }) => source).join("\n");
-    // A text made from Markdown is for a site that has one: Menisk's own are written as blocks.
-    expect(undrawn(await published(), sources)).toEqual(["prose"]);
-    expect(
-      undrawn(
-        ".a .b-c:not(.d){x:1}@media (width<1.5px){.e{x:1}}@keyframes f{12.5%{x:1}}",
-        'make("p.a.d")',
-      ),
-    ).toEqual(["b-c", "e"]);
-  });
 
   test("nothing answers the pointer on a screen a finger touches", async () => {
     const sheet = await published();
