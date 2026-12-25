@@ -6,7 +6,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import frame from "./build/frame.ts";
 import { allPages, IMAGE, pageIn, sitemap } from "./build/head.ts";
-import { programShows } from "./build/shown.ts";
+import shown from "./build/shown.ts";
 
 const OUT = join(import.meta.dir, "dist");
 rmSync(OUT, { recursive: true, force: true });
@@ -14,11 +14,7 @@ const built = await Bun.build({
   entrypoints: ["index.html", "404.html", "docs.html"].map((name) => join(import.meta.dir, name)),
   outdir: OUT,
   minify: true,
-  plugins: [frame],
-  // What the page shows of the program is the program's own (shown.ts).
-  define: {
-    MENISK_SHOWN: JSON.stringify(programShows()),
-  },
+  plugins: [frame, shown],
 });
 if (!built.success) {
   for (const log of built.logs) console.error(log);

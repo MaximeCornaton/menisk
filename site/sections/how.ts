@@ -1,10 +1,10 @@
+import shown from "program:shown";
 import { inOrder } from "../../src/domain/queue.ts";
 import { type Command, cubeAlone, hueOf, sideOf } from "../draw/cube.ts";
 import { drawWater } from "../draw/water.ts";
 import { find, heading, make, terminal, whileSeen } from "../kit/dom.ts";
 import { page, type Rendering } from "../kit/lifetime.ts";
 import { type Job, memoryOf } from "../queue.ts";
-import { shown } from "../shown.ts";
 import { type Agent, advanceByFrame, simulate } from "../simulation.ts";
 import type { Words } from "../text/words.ts";
 import { VISITOR } from "../visitor.ts";
@@ -172,7 +172,7 @@ function queueWindow(
   words: Words,
 ): HTMLElement {
   const { jobs, memory } = simulation.capacity.large;
-  const columns = shown().statusColumns;
+  const columns = shown.statusColumns;
   /** A cell of the column at `at`, marked when a narrow window does without it. */
   const cell = (tag: "th" | "td", at: number, ...content: (Node | string)[]) =>
     make(columns[at]?.spare ? `${tag}.spare` : tag, ...content);

@@ -1,6 +1,6 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { programShows } from "../site/build/shown.ts";
+import shown from "../site/build/shown.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import { fakeBrowser } from "./fake-page.ts";
 import { wish } from "./wish.ts";
@@ -12,10 +12,8 @@ const browser = fakeBrowser();
 const { FakeElement, brand, page, elementOf, listeners, moving, moves, pushed } = browser;
 const { scrolled, clickOn } = browser;
 
-/** What the build of the site writes into its code of the program (site/build.ts). */
-const SHOWN = "MENISK_SHOWN";
-beforeAll(() => void Object.assign(globalThis, { [SHOWN]: programShows() }));
-afterAll(() => void Reflect.deleteProperty(globalThis, SHOWN));
+// The module of what the program shows, made here as the build and the server of the site make it.
+Bun.plugin(shown);
 
 /** The runs of a page so far: each has a name of its own, so that it is run again and not taken from the last one. */
 let runs = 0;

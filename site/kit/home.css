@@ -148,13 +148,6 @@ ol.way li p {
 .install > .terminal {
   margin-top: var(--space-6);
 }
-/* What the installer prints, as it is set out: its indents and its blank lines. In a narrow window it wraps as in a
-   terminal, a link included */
-.install .typed ~ p {
-  min-height: 1lh;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .install > .terminal,
 ul.counted {
   max-width: var(--install-width);

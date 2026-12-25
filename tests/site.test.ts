@@ -106,6 +106,8 @@ const LITERAL_TIME = /(?<![\w-])\d*\.?\d+m?s\b/;
 /** The changes of page have their one rule of calm (base.css); every other motion of CSS is a transition of the
     interface, on a token that calm zeroes. */
 const OF_A_CHANGE_OF_PAGE = "::view-transition-";
+/** The module build/shown.ts makes. */
+const MADE_OF_THE_PROGRAM = "program:shown";
 
 describe("site", () => {
   test.each(files.filter(({ name }) => !VALUES.includes(name)))(
@@ -115,12 +117,14 @@ describe("site", () => {
     },
   );
 
-  // The page shows what the program does because it runs its rules; it depends on nothing else.
+  // The page shows what the program does because it runs its rules, and what it prints through the one module the
+  // build makes of it (build/shown.ts); it depends on nothing else.
   // The build runs on Bun beside the page, it is not part of it.
   test.each(files.filter(({ name }) => name !== "build.ts" && !name.startsWith("build/")))(
     "$name imports only the site and the domain",
     ({ name, source }) => {
       for (const [, target = ""] of source.matchAll(/\bfrom "([^"]+)"/g)) {
+        if (target === MADE_OF_THE_PROGRAM) continue;
         const path = normalize(join("site", dirname(name), target));
         expect(target.startsWith(".") && /^(site|src\/domain)\//.test(path)).toBe(true);
       }

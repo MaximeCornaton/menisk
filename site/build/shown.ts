@@ -1,5 +1,8 @@
+// What the page shows of the program, as the plugin that the build and the server of the site load (bunfig.toml):
+// `program:shown` is made from the program's own code.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { BunPlugin } from "bun";
 import { CLAUDE_CODE } from "../../src/adapters/agents/claude.ts";
 import { installDoc } from "../../src/cli/install.ts";
 import { COLUMNS } from "../../src/cli/status.ts";
@@ -9,23 +12,24 @@ import type { Shown } from "../shown.ts";
 
 /** The line of install.sh that says what it placed. */
 const PLACED = /^ *echo "(\$version .*)"$/m;
-/** The person of the sample, so that the page shows nothing of the machine that built it. */
-const HOME = "/Users/you";
-/** The width of the sample: the narrowest at which the link of an agent's permission rules is not cut. */
-const COLUMNS_SHOWN = 104;
+/** What says that the program prints more than the page shows. */
+const MORE = "…";
+/** The path of the module this plugin makes. */
+const SHOWN = /^program:shown$/;
+const NAMESPACE = "program";
 
 const terminal = terminalOf({
   tty: true,
-  columns: COLUMNS_SHOWN,
+  columns: undefined,
   plain: true,
   unicode: true,
   json: false,
-  home: HOME,
+  home: "",
   interactive: false,
 });
 
 /** The installer's own line, for a Mac with Apple silicon. */
-export function placedLine(): string {
+function placedLine(): string {
   const script = readFileSync(join(import.meta.dir, "../../install.sh"), "utf8");
   const line = PLACED.exec(script)?.[1];
   if (line === undefined) throw new Error("install.sh no longer says what it placed as expected");
@@ -35,12 +39,15 @@ export function placedLine(): string {
     .replace("$cpu", "arm64");
 }
 
-/** The first install on a Mac with Claude Code and no settings yet, `~/.local/bin` not yet in the PATH. */
+/**
+ * The beginning of what the first install on a Mac with Claude Code prints: the installer's line, then what
+ * `menisk install` sums up.
+ */
 function installed(): string[] {
   const added = { status: "added", copy: undefined, off: undefined } as const;
-  const file = join(HOME, ".claude", "settings.json");
-  const doc = installDoc([{ agent: CLAUDE_CODE, file, done: added }], [CLAUDE_CODE], HOME, false);
-  return [placedLine(), ...terminal.render(doc).split("\n")];
+  // The summary names no path, so none is given.
+  const doc = installDoc([{ agent: CLAUDE_CODE, file: "", done: added }], [CLAUDE_CODE], "", false);
+  return [placedLine(), terminal.render(doc.slice(0, 1)), MORE];
 }
 
 export const programShows = (): Shown => ({
@@ -48,3 +55,15 @@ export const programShows = (): Shown => ({
   // What the program lets a narrow window drop, the page drops too.
   statusColumns: COLUMNS.map(({ head, drop }) => ({ head, spare: drop !== undefined })),
 });
+
+export default {
+  name: "menisk-shown",
+  setup(build) {
+    build.onResolve({ filter: SHOWN }, ({ path }) => ({ path, namespace: NAMESPACE }));
+    build.onLoad({ filter: /.*/, namespace: NAMESPACE }, () => ({
+      // A module of JavaScript: the runtime of the tests reads no `json` from a plugin.
+      contents: `export default ${JSON.stringify(programShows())};`,
+      loader: "js",
+    }));
+  },
+} satisfies BunPlugin;
