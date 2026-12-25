@@ -283,6 +283,9 @@ describe("the parts of a page", () => {
     [".prose h4", "font: var(--text-button)"],
     [".prose th:not([align])", "text-align: left"],
     [".prose img", "max-width: 100%"],
+    // The names of the facts of a list share one column, as wide as the longest of them.
+    [".facts", "grid-template-columns: minmax(0, max-content) minmax(0, 1fr)"],
+    [".facts > div", "grid-template-columns: subgrid"],
     [
       "#docs-text code:not(pre *, .prose table *),\n.prose a:not(table *)",
       "overflow-wrap: anywhere",

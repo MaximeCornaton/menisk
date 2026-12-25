@@ -151,6 +151,43 @@ a.own {
   text-underline-offset: 3px;
 }
 
+/* Short facts, a `dl.facts`: a term, and what it says. One column of names for the whole list, as wide as its longest
+   name: every value starts on the same line */
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.facts > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--round-2);
+}
+/* Name and value on one line of text: same size, same line height, one baseline */
+.facts :is(dt, dd) {
+  font: var(--text-note);
+}
+.facts dt {
+  font-weight: 700;
+  color: var(--ink);
+}
+.facts dd {
+  color: var(--soft);
+}
+.facts dd code {
+  color: var(--ink);
+}
+/* A name is never cut in the middle of a setting, where there is room beside it */
+.facts dt code {
+  white-space: nowrap;
+}
+
 #docs ~ footer {
   margin-top: var(--space-6);
   border-top: 1px solid var(--line);
@@ -176,5 +213,16 @@ a.own {
   }
   #docs-rail a[aria-current] {
     border-color: var(--accent);
+  }
+  /* A name stands over what it says */
+  .facts,
+  .facts > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .facts > div {
+    gap: var(--space-1);
+  }
+  .facts dt code {
+    white-space: normal;
   }
 }

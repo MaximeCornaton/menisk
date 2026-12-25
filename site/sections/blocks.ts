@@ -102,10 +102,13 @@ const DRAW: { [K in keyof BlockOf]: (block: BlockOf[K], words: Words) => HTMLEle
 
   facts: ({ title, text, items }) =>
     make(
-      "div.facts",
+      "div",
       ...(title ? [line("h3", title)] : []),
       ...(text ? [line("p.lead", text)] : []),
-      make("dl", ...items.map(({ term, text }) => make("div", line("dt", term), line("dd", text)))),
+      make(
+        "dl.facts",
+        ...items.map(({ term, text }) => make("div", line("dt", term), line("dd", text))),
+      ),
     ),
 
   chips: ({ items, quiet = [] }) =>
