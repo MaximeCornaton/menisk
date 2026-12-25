@@ -45,8 +45,12 @@ import { writtenLines } from "../written.ts";
 import { CLOCK_RUNS_ONCE } from "./held-clock-mark.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
-/** The wait of a script for a file that its test, or another script, makes. */
-export const untilThere = (file: string) => `until [ -e "${file}" ]; do sleep 0.05; done`;
+/**
+ * The wait of a script for a file that its test, or another script, makes. `written`: for one that must hold something,
+ * as a file a shell has opened and not yet written to does not.
+ */
+export const untilThere = (file: string, { written = false } = {}) =>
+  `until [ ${written ? "-s" : "-e"} "${file}" ]; do sleep 0.05; done`;
 /** The end of a command that stays until its test says, by `TestMachine.endJob`. */
 export const UNTIL_ENDED = untilThere("$LOG.end");
 /** Milliseconds after a job is ready for its memory to have been looked at several times. */

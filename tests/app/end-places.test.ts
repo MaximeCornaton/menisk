@@ -40,7 +40,7 @@ import {
   testActs,
   testClock,
 } from "../support.ts";
-import { until } from "../until.ts";
+import { until, untilHeld } from "../until.ts";
 
 const KILLED = { pid: 2 ** 30, born: "before" };
 
@@ -500,11 +500,11 @@ describe("a job with a container", () => {
     const path = onFile();
     // The child ignores TERM from its fork on; its parent does not, and leaves it to nothing but the row.
     const ignoring = readyScript({
-      setUp: "trap '' TERM",
-      say: `exec ${perlApart()}`,
+      setUp: `trap '' TERM; ${apart()} trap - TERM`,
+      say: ":",
       goesOn: "",
     });
-    const one = await starter(`(${ignoring}) &`, { setUp: "" });
+    const one = await starter(ignoring, { setUp: "" });
     one.start();
     withContainer(120_000, KILLED, one.identity.pid);
     watch(store, {
@@ -527,7 +527,7 @@ describe("a job with a container", () => {
     watch(store, {
       members: judgingThen(() => {
         process.kill(one.identity.pid, "SIGKILL");
-        while (aliveNow(one.identity)) Bun.sleepSync(2);
+        untilHeld(() => !aliveNow(one.identity));
       }),
     });
     const [stop] = inAct(store, () => [...store.stops().values()]);
@@ -667,11 +667,9 @@ const aliveNow = ({ pid, born }: ProcessIdentity) => identityOf(pid)?.born === b
 
 /** A `sleep` in the session of the command, which says its pid. */
 const BESIDE = 'sleep 60 & echo $! >> "$0";';
-/** A `sleep` in a session of its own, which says its pid once it is in it. `first` is perl run before. */
-const perlApart = (first = "") =>
-  `perl -MPOSIX -e 'POSIX::setsid(); ${first} open F, ">>", $ARGV[0]; print F "$$\\n"; close F; exec "sleep", "60"' "$0"`;
-/** `perlApart`, started beside what starts it. */
-const apart = (first = "") => `${perlApart(first)} &`;
+/** A `sleep` started in a session of its own, which says its pid once it is in it. `first` is perl run before. */
+const apart = (first = "") =>
+  `perl -MPOSIX -e 'POSIX::setsid(); ${first} open F, ">>", $ARGV[0]; print F "$$\\n"; close F; exec "sleep", "60"' "$0" &`;
 
 /**
  * A command that runs `starts` each time it is asked, after `setUp`. `ask` asks; `newest` returns the next process it
@@ -704,7 +702,7 @@ async function starter(
   let taken = 0;
   const pids = () => (existsSync(said) ? readFileSync(said, "utf8").split("\n").slice(0, -1) : []);
   const newest = (): ProcessIdentity => {
-    while (pids().length <= taken) Bun.sleepSync(5);
+    untilHeld(() => pids().length > taken);
     const pid = Number(pids()[taken++]);
     started.push({ pid });
     return identified(pid);
@@ -729,7 +727,7 @@ function holdQueue(path: string): void {
     db.run("commit");
   `;
   started.push(Bun.spawn([process.execPath, "-e", holds]));
-  while (!existsSync(locked)) Bun.sleepSync(5);
+  untilHeld(() => existsSync(locked));
 }
 
 /** The store of the test, on a file that another connection can reach. */

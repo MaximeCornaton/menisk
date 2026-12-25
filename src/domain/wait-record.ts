@@ -16,7 +16,10 @@ export const RECORD_VERSION = 1;
 /** The last bound: a served wait above it is only known to be above it. */
 export const LARGEST_BOUND = 120_000;
 
-/** Upper bounds of the served waits, in milliseconds, inclusive. */
+/**
+ * Upper bounds of the served waits, in milliseconds, inclusive. They are the keys of a file format, not units: written
+ * as the numbers a day file holds.
+ */
 export const WAIT_BOUNDS = [
   1,
   2,

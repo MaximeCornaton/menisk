@@ -141,8 +141,9 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     try {
       text = readTold(path(`/proc/${pid}/stat`), `the session of process ${pid}`);
     } catch (error) {
-      // A /proc that hides what belongs to others (hidepid=1) lists their processes and refuses their files:
-      // a process of another user is never one of ours, which started them all.
+      // A /proc that hides what belongs to others (hidepid=1) lists their processes and refuses their files. One of
+      // another user is skipped, though a command of ours may have started it (sudo, a setuid program): it is then
+      // neither counted nor waited for.
       if (error instanceof NoAnswer && refused(error.cause) && ownedByAnother(pid))
         return undefined;
       throw error;

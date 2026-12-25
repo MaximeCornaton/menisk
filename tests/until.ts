@@ -20,9 +20,21 @@ export async function within<T>(read: Reading<T>, bound: number): Promise<T | un
   return undefined;
 }
 
+const tooLate = () => new Error(`it did not happen within ${UNTIL_BOUND / SECOND} s`);
+
 /** Waits for something to become true, and gives it; the test fails when it does not happen in time. */
 export async function until<T>(read: Reading<T>): Promise<T> {
   const value = await within(read, UNTIL_BOUND);
-  if (value === undefined) throw new Error(`it did not happen within ${UNTIL_BOUND / SECOND} s`);
+  if (value === undefined) throw tooLate();
   return value;
+}
+
+/**
+ * `until` for a wait that must not give the loop up, as one in the middle of a sweep. The time limit of a test cannot
+ * end such a wait: its bound is the only one.
+ */
+export function untilHeld(read: () => boolean): void {
+  for (const deadline = Date.now() + UNTIL_BOUND; !read(); Bun.sleepSync(LOOK_INTERVAL)) {
+    if (Date.now() >= deadline) throw tooLate();
+  }
 }

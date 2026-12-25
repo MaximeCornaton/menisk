@@ -72,19 +72,21 @@ const { files: testFiles } = readSourceTree(TESTS, "tests", (name) => name.endsW
 /** This file, which holds the examples that its guards refuse. */
 const THIS_FILE = basename(import.meta.path);
 /** A trap set by a shell script. */
-const SETS_A_TRAP = /\btrap ['"-]/;
+const SETS_A_TRAP = /\btrap\s+(?:\S.*\s)?(?:SIG)?(?:TERM|HUP|INT|QUIT|EXIT|\$\{?\w+)\b/;
 /** The `setUp` of a ready script written as a string, up to the quote that closes it. */
 const SET_UP = /\bsetUp:\s*(["'`])(?:(?!\1).)*/g;
 
 /**
  * The lines of a source, comments left out, that set a trap elsewhere than in the `setUp` of a ready script
- * (`ready-script.ts`): only there is a trap in place before the script says it is ready. Read line by line: a
- * `setUp` whose string is on the line after its name is refused too.
+ * (`ready-script.ts`): only there is a trap in place before the script says it is ready. A `setUp` may have its string
+ * on the line after its name. Perl's `$SIG{TERM}` is the same act, and is not guarded.
  */
-const strayTraps = (source: string) =>
-  withoutComments(source)
-    .split("\n")
-    .filter((line) => SETS_A_TRAP.test(line.replace(SET_UP, "")));
+const strayTraps = (source: string) => {
+  const code = withoutComments(source);
+  // Each `setUp` is taken out, its line ends kept: a line of what is left has the number of the line it was.
+  const outside = code.replace(SET_UP, (setUp) => setUp.replace(/[^\n]/g, "")).split("\n");
+  return code.split("\n").filter((_, at) => SETS_A_TRAP.test(outside[at] ?? ""));
+};
 
 /** Every file a file imports, however deep: by static and dynamic imports alike, or by those `follows` takes. */
 function reached(start: string, follows: (taken: Import) => boolean = () => true): Set<string> {
@@ -1198,12 +1200,19 @@ describe("a trap set by a script of a test", () => {
       `readyScript({ setUp: "sleep 1", goesOn: "trap 'exit 7' TERM" });`,
       `const IGNORES_TERM = "trap '' TERM";`,
       `\`\${first} trap - TERM\``,
+      `start("echo ready; trap : INT; wait");`,
+      `start("echo ready; trap cleanup TERM; wait");`,
+      `start("echo ready; trap  '' TERM");`,
+      `start('echo ready; trap "" TERM');`,
+      `start(\`echo ready; trap \${body} TERM\`);`,
+      `start("echo ready; trap $body TERM");`,
     ]) {
       expect([refused, strayTraps(refused)]).toEqual([refused, [refused]]);
     }
     for (const allowed of [
       `readyScript({ setUp: "trap '' TERM; sleep 30 &", say: "echo ready", goesOn: "wait" });`,
       `  setUp: \`trap 'exit \${CODE}' TERM; trap '' HUP\`,`,
+      `readyScript({\n  setUp:\n    "trap '' TERM; sleep 60 &",\n});`,
       `// trap '' TERM`,
       `/* trap '' TERM */`,
     ]) {
