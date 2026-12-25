@@ -87,18 +87,23 @@ A command goes through six steps. The rest of this section is the detail of each
   on average, 48 s for one in ten, while two thirds of their share stayed unused; replayed on the same 50 minutes
   of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
   `tests/domain/machine.test.ts` those of real Macs.
-- Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session is one Claude
-  Code or Codex process: its agents share its turns. One never served counts as served when its first job there
-  arrived, so new sessions do not pass before an old one for ever. That date is written as soon as a job of the session
-  waits (`dateSessions`): a job that is cancelled loses its row, and without it a session not yet served would arrive
-  anew each time, behind every other. It then stays as the date of a served session does: a session back after a long
-  time goes once before those served since. No date is ahead of the calendar: one that is was written before the
-  calendar was set back, and is written again as now, every waiting session in the same act, else all that came since
-  would pass before it for as long as the calendar was set back. An older menisk reads these dates as any other. A job
-  that starts before an older one of its session, named with it or passing it, leaves it the turn (`isTurnOfSession`):
-  else the older would lose its place. When one place is left for both lanes, the priority job has it, then the oldest.
-  `tests/domain/queue.test.ts` simulates a machine that never catches up, at each level of pressure: every job starts
-  after a bounded number of turns. Priority jobs are the exception, they pass as long as they come.
+- Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session is one
+  Claude Code or Codex process: its agents share its turns. One never served counts as served when its first job there
+  arrived, so new sessions do not pass before an old one for ever. That date, the last service or else the first
+  arrival, has one home, `dateSessions`: `queueState` gives it to every waiting job as it reads the queue, so a
+  decision and a screen order by the same dates, and carries those not written yet for the poll to write. So it is
+  written as soon as a job of the session waits: a job that is cancelled loses its row, and without it a session not
+  yet served would arrive anew each time, behind every other. It then stays as the date of a served session does: a
+  session back after a long time goes once before those served since. Every date is before now. One that is not was
+  written before the calendar was set back, and all that came since would pass before it for as long as it was set
+  back: those ahead come back just before now, in their own order, every waiting session in the same act, and a turn
+  taken in that act is after them. That order is what keeps a session just served from going again before one that
+  waited already (`tests/app/turns.test.ts` looks for such a turn on a calendar that steps). An older menisk reads
+  these dates as any other. A job that starts before an older one of its session, named with it or passing it, leaves
+  it the turn (`isTurnOfSession`): else the older would lose its place. When one place is left for both lanes, the
+  priority job has it, then the oldest. `tests/domain/queue.test.ts` simulates a machine that never catches up, at
+  each level of pressure: every job starts after a bounded number of turns. Priority jobs are the exception, they pass
+  as long as they come.
 - A job is expected to need the highest peak of the remembered runs of the same command, word by word, in the
   same folder of the same repository (its worktrees share their history): the last 10, and the last 3 that showed the
   need, however old. A run that shows nothing (failed, or not told in full) so never pushes out what trust rests on,

@@ -9,11 +9,14 @@ import {
   isTurnOfSession,
   type Job,
   jobsAtOnce,
+  type Lane,
   laneOf,
   type Machine,
   type Pressure,
   placesIn,
   serve,
+  type TurnKey,
+  turnId,
   type WaitingJob,
 } from "../../src/domain/queue.ts";
 import {
@@ -43,8 +46,7 @@ const jobOn =
       lane: laneOf(cost, capacity),
       session: id,
       priority: false,
-      queuedAt: id,
-      servedAt: null,
+      servedAt: id,
       refusedFor: null,
       ...given,
     };
@@ -59,51 +61,80 @@ const admitted = (waiting: WaitingJob[], running: Job[], machine = MACHINE) =>
 
 describe("dateSessions", () => {
   const NOW = 1_000;
-  const dates = (waiting: WaitingJob[]) =>
-    dateSessions(waiting, NOW).served.map(({ lane, session, at }) => [lane, session, at]);
+  /** A job of a session that arrived at a date, as the store gives them: by id. */
+  const arrived = (id: number, session: number, queuedAt: number, lane: Lane = "large") => ({
+    id,
+    lane,
+    session,
+    queuedAt,
+  });
+  /** Those that wait, dated at `now`, the lanes having last served the sessions of `written` (in both) at these dates. */
+  const dated = (
+    waiting: ReturnType<typeof arrived>[],
+    written: Record<number, number> = {},
+    now = NOW,
+  ) => dateSessions(waiting, ({ session }) => written[session] ?? null, now);
+  const dates = (...given: Parameters<typeof dated>) =>
+    dated(...given).waiting.map(({ servedAt }) => servedAt);
 
-  test("a session never served is dated from the first of its jobs in the lane, and all of them read it", () => {
+  test("a session never served counts from the first arrival of its jobs in the lane, in whatever order they come", () => {
     const waiting = [
-      job(1, { session: 7, queuedAt: 30 }),
-      job(2, { session: 7, queuedAt: 20 }),
-      small(3, { session: 7, queuedAt: 10 }),
+      arrived(1, 7, 20),
+      arrived(2, 7, 30),
+      arrived(3, 7, 25, "small"),
+      arrived(4, 8, 50),
+      arrived(5, 8, 40),
     ];
-    expect(dates(waiting)).toEqual([
-      ["large", 7, 20],
-      ["small", 7, 10],
-    ]);
-    expect(dateSessions(waiting, NOW).waiting.map(({ servedAt }) => servedAt)).toEqual([
-      20, 20, 10,
-    ]);
-  });
-
-  test("a date of the calendar stands", () => {
-    expect(dates([job(1, { servedAt: NOW })])).toEqual([]);
-  });
-
-  test("a date ahead of the calendar reads as now, and an arrival ahead of it too", () => {
-    const waiting = [job(1, { queuedAt: 5, servedAt: NOW + 1 }), job(2, { queuedAt: NOW + 1 })];
-    expect(dates(waiting)).toEqual([
-      ["large", 1, NOW],
-      ["large", 2, NOW],
+    expect(dates(waiting)).toEqual([20, 20, 25, 40, 40]);
+    expect(dated(waiting).due).toEqual([
+      { lane: "large", session: 7, at: 20 },
+      { lane: "small", session: 7, at: 25 },
+      { lane: "large", session: 8, at: 40 },
     ]);
   });
 
-  // Dated from its arrival, the job that waited through a step of seconds would give the session just served the turn again.
-  test("a session served just before a small step back does not go again before one that waits", () => {
-    const waiting = [job(1, { queuedAt: 5, servedAt: NOW + 1 }), job(2, { queuedAt: 10 })];
-    expect(ids(inOrder(dateSessions(waiting, NOW).waiting))).toEqual([2, 1]);
+  test("a session served counts from its last service, which is not written again", () => {
+    const { waiting, due } = dated([arrived(1, 7, 20)], { 7: NOW - 1 });
+    expect(waiting).toMatchObject([{ servedAt: NOW - 1 }]);
+    expect(due).toEqual([]);
   });
 
-  test("sessions that both hold a date ahead keep the order in which their jobs arrived", () => {
-    const ahead = (id: number, by: number) => job(id, { queuedAt: NOW + by, servedAt: NOW + by });
-    const { waiting } = dateSessions([ahead(2, 1), ahead(1, 2)], NOW);
-    expect(ids(inOrder(waiting))).toEqual([1, 2]);
+  test("those ahead of the calendar, served or not, come back just before now in their own order", () => {
+    const waiting = [arrived(1, 7, 5), arrived(2, 8, NOW + 20), arrived(3, 9, 6)];
+    const { due } = dated(waiting, { 7: NOW + 30, 9: NOW + 10 });
+    expect(due).toEqual([
+      { lane: "large", session: 7, at: NOW - 1 },
+      { lane: "large", session: 8, at: NOW - 2 },
+      { lane: "large", session: 9, at: NOW - 3 },
+    ]);
+  });
+
+  test("two of one date come back in the order they are given, as they are served", () => {
+    const same = { 7: NOW + 5, 8: NOW + 5 };
+    expect(dates([arrived(1, 7, 5), arrived(2, 8, 6)], same)).toEqual([NOW - 2, NOW - 1]);
+  });
+
+  // Left where it is, the last of them would be passed by those served since it began to wait.
+  test("those that come back stay after a date that was just before now", () => {
+    const waiting = [arrived(1, 7, 5), arrived(2, 8, 6), arrived(3, 9, 7), arrived(4, 10, 8)];
+    const written = { 7: NOW + 3, 8: NOW + 5, 9: NOW - 1, 10: NOW - 50 };
+    expect(dates(waiting, written)).toEqual([NOW - 2, NOW - 1, NOW - 3, NOW - 50]);
   });
 
   test("what it wrote is not written again", () => {
-    const { waiting } = dateSessions([job(1, { queuedAt: NOW + 1 })], NOW);
-    expect(dateSessions(waiting, NOW + 1).served).toEqual([]);
+    const waiting = [arrived(1, 7, NOW + 1), arrived(2, 8, 5)];
+    const written = Object.fromEntries(dated(waiting).due.map(({ session, at }) => [session, at]));
+    expect(dated(waiting, written).due).toEqual([]);
+  });
+
+  test("the last service is asked once for each session of a lane", () => {
+    const asked: string[] = [];
+    const lastServed = ({ lane, session }: TurnKey) => {
+      asked.push(`${lane} ${session}`);
+      return null;
+    };
+    dateSessions([arrived(1, 7, 1), arrived(2, 7, 2), arrived(3, 7, 3, "small")], lastServed, NOW);
+    expect(asked).toEqual(["large 7", "small 7"]);
   });
 });
 
@@ -124,14 +155,13 @@ describe("inOrder", () => {
     expect(ids(inOrder(waiting))).toEqual([1, 4, 6, 2, 5, 3]);
   });
 
-  test("the session served longest ago first, one never served since its job arrived", () => {
+  test("the session served longest ago first", () => {
     const waiting = [
       job(1, { session: 100, servedAt: 50 }),
       job(2, { session: 200, servedAt: 10 }),
-      job(3, { session: 300, queuedAt: 60 }),
-      job(4, { session: 400, queuedAt: 30 }),
+      job(3, { session: 300, servedAt: 30 }),
     ];
-    expect(ids(inOrder(waiting))).toEqual([2, 4, 1, 3]);
+    expect(ids(inOrder(waiting))).toEqual([2, 3, 1]);
   });
 
   test("the turn counts before the last service", () => {
@@ -303,34 +333,30 @@ describe("the turn of a session", () => {
       return seed % below;
     };
     const NOW = 1000;
+    const AFTER_ALL = NOW + 2;
     let kept = 0;
     for (let round = 0; round < 20_000; round++) {
       const served = new Map(
         [1, 2, 3, 4].map((session) => [session, pick(3) ? pick(NOW) : null] as const),
       );
-      const some = (id: number, queuedAt: number) =>
-        job(id, {
-          cost: 1.5 + pick(8),
-          session: 1 + pick(4),
-          priority: pick(6) === 0,
-          queuedAt,
-        });
+      const some = (id: number, queuedAt: number) => ({
+        ...job(id, { cost: 1.5 + pick(8), session: 1 + pick(4), priority: pick(6) === 0 }),
+        queuedAt,
+      });
       const jobs = Array.from({ length: 2 + pick(6) }, (_, n) => some(n, n));
       const arrival = some(jobs.length, NOW + 1);
-      const waiting = jobs.map((one) => ({ ...one, servedAt: served.get(one.session) ?? null }));
+      const dated = (all: typeof jobs, dates: typeof served) =>
+        dateSessions(all, ({ session }) => dates.get(session) ?? null, AFTER_ALL);
+      const { waiting, due } = dated(jobs, served);
       const others = serve(waiting, [], MACHINE).starting.slice(1);
       const starts = others[pick(others.length || 1)];
       if (!starts) continue;
-      const after = isTurnOfSession(starts, waiting)
-        ? new Map(served).set(starts.session, NOW)
-        : served;
-      const firstOf = (all: WaitingJob[], dates: Map<number, number | null>) =>
-        inOrder(
-          inLane(
-            all.map((one) => ({ ...one, servedAt: dates.get(one.session) ?? null })),
-            "large",
-          ),
-        )[0]?.id;
+      // The start writes the dates that are due with its turn.
+      const after = new Map(served);
+      for (const { session, at } of due) after.set(session, at);
+      if (isTurnOfSession(starts, waiting)) after.set(starts.session, NOW);
+      const firstOf = (...given: Parameters<typeof dated>) =>
+        inOrder(inLane(dated(...given).waiting, "large"))[0]?.id;
       const left = jobs.filter((one) => one.id !== starts.id);
       const first = firstOf(jobs, served);
       // An arrival may pass by its own right, a start never makes it pass.
@@ -350,7 +376,7 @@ describe("nobody waits for ever", () => {
   /** One turn of the simulation is a minute. */
   const PATIENCE_TURNS = HEAD_PATIENCE / MINUTE;
 
-  type Arrived = Omit<WaitingJob, "servedAt" | "refusedFor">;
+  type Arrived = Omit<WaitingJob, "servedAt" | "refusedFor"> & { queuedAt: number };
 
   /**
    * The last service of each session and the refusals, kept as the store keeps them and changed by the rules of
@@ -358,25 +384,26 @@ describe("nobody waits for ever", () => {
    */
   function keptTurns(served: Map<string, number>) {
     const held = new Map<string, HeldRefusal>();
-    const keyOf = (one: Arrived) => `${one.lane} ${one.session}`;
-    const known = (one: Arrived, now: Stamp) => {
+    const lastServed = (turn: TurnKey) => served.get(turnId(turn)) ?? null;
+    const refused = (one: Arrived, now: Stamp) => {
       const asked = { ...one, commandId: `job ${one.id}` };
       return {
         ...asked,
-        servedAt: served.get(keyOf(one)) ?? null,
         refusedFor: refusedFor(held.get(refusalId(asked)), now),
       };
     };
     /** One poll: the refusals are recorded, and the last job that may start does. */
     const poll = (waiting: Arrived[], running: Job[], machine: Machine, at: number) => {
       const now = { wall: at, awake: at };
-      const seen = waiting.map((one) => known(one, now));
+      const known = waiting.map((one) => refused(one, now));
+      const { waiting: seen, due } = dateSessions(known, lastServed, at);
       const { starting, heads } = serve(seen, running, machine);
       const next = starting.at(-1);
       const { kept, ended } = refusalChanges({ held, waiting: seen, heads, started: next, now });
       for (const one of ended) held.delete(refusalId(one));
       for (const one of kept) held.set(refusalId(one), one);
-      if (next && isTurnOfSession(next, seen)) served.set(keyOf(next), at);
+      for (const one of due) served.set(turnId(one), one.at);
+      if (next && isTurnOfSession(next, seen)) served.set(turnId(next), at);
       return next;
     };
     return { poll };
@@ -400,7 +427,7 @@ describe("nobody waits for ever", () => {
     let id = 0;
     const arrive = (turn: number, given: Partial<WaitingJob>) => {
       id += 1;
-      waiting.push(job(id, { session: 1000 + id, queuedAt: turn * MINUTE, ...given }));
+      waiting.push({ ...job(id, { session: 1000 + id, ...given }), queuedAt: turn * MINUTE });
       return id;
     };
     for (let n = 0; n < OTHERS; n++) {
@@ -431,14 +458,14 @@ describe("nobody waits for ever", () => {
     };
     const job = jobOn(ten.capacity);
     const turns = keptTurns(new Map());
-    const head = job(2, { cost: 9 });
+    const head = { ...job(2, { cost: 9 }), queuedAt: 0 };
     let waiting: Arrived[] = [head];
     let running: (Job & { ends: number })[] = [{ ...job(1, { cost: 2 }), ends: 1 + LIMIT }];
     let started = END;
     for (let turn = 1; turn < END && started === END; turn++) {
       running = running.filter((one) => one.ends > turn);
       // A job that fits beside the first arrives at each turn, and runs to its whole limit.
-      waiting.push(job(turn + 2, { cost: 2, queuedAt: turn }));
+      waiting.push({ ...job(turn + 2, { cost: 2 }), queuedAt: turn });
       for (;;) {
         const next = turns.poll(waiting, running, ten, turn * MINUTE);
         if (!next) break;

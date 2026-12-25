@@ -105,8 +105,7 @@ function take(asking: Asking, look: QueueLook): Taken {
 }
 
 function judge({ look, taken: { asker }, alive, machine }: Looked<Taken>): Verdict {
-  const { waiting, running, refusals } = look.state;
-  return decide({ asker, waiting, running, refusals, alive }, machine, look.now);
+  return decide({ ...look.state, asker, alive }, machine, look.now);
 }
 
 /** Writes what was decided, and nothing else. */

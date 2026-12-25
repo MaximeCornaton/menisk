@@ -9,7 +9,6 @@ import {
 import { present } from "./present.ts";
 import {
   type Behind,
-  dateSessions,
   isTurnOfSession,
   type Job,
   type Lane,
@@ -19,6 +18,7 @@ import {
   type Served,
   type Standing,
   serve,
+  turnId,
   type WaitingJob,
 } from "./queue.ts";
 import { type HeldRefusal, type RefusalKey, type Refusals, refusalChanges } from "./refusal.ts";
@@ -51,6 +51,8 @@ export interface Snapshot {
   asker: Asker;
   waiting: readonly (Queued & WaitingJob)[];
   running: readonly (Queued & Job)[];
+  /** The dates of the sessions that wait which are not written yet (`dateSessions`). */
+  due: readonly Served[];
   refusals: Refusals;
   /** By id, what lives of each job. */
   alive: ReadonlyMap<number, Alive>;
@@ -89,7 +91,7 @@ export interface Changes {
   ended: number[];
   refusals: { kept: HeldRefusal[]; ended: RefusalKey[] };
   start: Start | undefined;
-  /** The dates the lanes now count sessions from, the last for a session standing: see `dateSessions`, and a start that is its turn. */
+  /** The dates the lanes now count sessions from, one for each session of a lane (`datesToWrite`). */
   served: Served[];
   /** The arriving job takes a row, and asks again once it has it. */
   enters: boolean;
@@ -129,7 +131,7 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
   const { asker, alive } = snapshot;
   const ended = placesEnded([...snapshot.waiting, ...snapshot.running], alive, now);
   if (asker.kind === "waiting") ended.delete(asker.id);
-  const { waiting, served } = dateSessions(stillPlaced(snapshot.waiting, ended), now.wall);
+  const waiting = stillPlaced(snapshot.waiting, ended);
   const running = stillPlaced(snapshot.running, ended);
   const unchanged = {
     ended: [...ended],
@@ -141,9 +143,7 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
 
   if (asker.kind === "arriving") {
     const told = arrives(asker, waiting, running, alive);
-    // Those that wait are dated before the one that enters takes its row: none that arrives passes a date ahead.
-    const changes = told.outcome === "enters" ? { ...unchanged, served, enters: true } : unchanged;
-    return { changes, told };
+    return { changes: { ...unchanged, enters: told.outcome === "enters" }, told };
   }
 
   const { starting, standings, heads } = serve(waiting, running, machine);
@@ -163,16 +163,38 @@ export function decide(snapshot: Snapshot, machine: Machine, now: Stamp): Verdic
   if (turn) {
     const { id, lane, cost, session } = turn;
     const start = { id, lane, cost, session };
-    const turnTaken = isTurnOfSession(turn, waiting) ? [{ lane, session, at: now.wall }] : [];
+    const taken = isTurnOfSession(turn, waiting) ? { lane, session, at: now.wall } : undefined;
     return {
-      changes: { ...unchanged, refusals, start, served: [...served, ...turnTaken] },
+      changes: {
+        ...unchanged,
+        refusals,
+        start,
+        served: datesToWrite(snapshot.due, waiting, taken),
+      },
       told: { outcome: "started", start },
     };
   }
   return {
-    changes: { ...unchanged, refusals, served },
+    changes: { ...unchanged, refusals, served: datesToWrite(snapshot.due, waiting) },
     told: { outcome: "queued", place: placeOf(mine, waiting, standings) },
   };
+}
+
+/**
+ * The dates a poll writes, one for each session of a lane: those due of every session that waits, not of the asker
+ * alone, and `taken`, the turn that a start takes, in place of the one its session was due.
+ */
+function datesToWrite(
+  due: readonly Served[],
+  waiting: readonly WaitingJob[],
+  taken?: Served,
+): Served[] {
+  const waits = new Set(waiting.map(turnId));
+  const dates = new Map(
+    due.filter((one) => waits.has(turnId(one))).map((one) => [turnId(one), one]),
+  );
+  if (taken) dates.set(turnId(taken), taken);
+  return [...dates.values()];
 }
 
 /**

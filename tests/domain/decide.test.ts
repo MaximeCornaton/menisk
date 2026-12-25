@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { type Asker, changesNothing, decide, type Snapshot } from "../../src/domain/decide.ts";
 import type { Alive } from "../../src/domain/end-of-place.ts";
+import type { Served } from "../../src/domain/queue.ts";
 import { refusalId } from "../../src/domain/refusal.ts";
 import { HEAVY, MACHINE } from "../support.ts";
 
 const NOW = { wall: 1_800_000_000_000, awake: 100_000_000 };
+/** The date of a session that waits, unless said: a while ago, so that it is never taken for now. */
+const ARRIVED = NOW.wall - 5_000;
 
 type Waiting = Snapshot["waiting"][number];
 type Running = Snapshot["running"][number];
@@ -21,8 +24,7 @@ const job = (id: number, given: Partial<Waiting> = {}): Waiting => ({
   lane: "large",
   session: id,
   priority: false,
-  queuedAt: NOW.wall,
-  servedAt: null,
+  servedAt: ARRIVED,
   refusedFor: null,
   ...given,
 });
@@ -42,16 +44,28 @@ interface Looked {
   gone?: number[];
   /** By id, what is read of a job beyond that. */
   read?: Record<number, Partial<Alive>>;
+  /** The sessions whose date in the large lane is not written yet. */
+  undated?: number[];
 }
 
-function look({ asker, waiting = [], running = [], gone = [], read = {} }: Looked): Snapshot {
+const large = (session: number, at: number): Served => ({ lane: "large", session, at });
+
+function look({
+  asker,
+  waiting = [],
+  running = [],
+  gone = [],
+  read = {},
+  undated = [],
+}: Looked): Snapshot {
   const alive = new Map(
     [...waiting, ...running].map(({ id }) => [
       id,
       { wrapper: !gone.includes(id), command: false, contained: false, ...read[id] },
     ]),
   );
-  return { asker, waiting, running, refusals: new Map(), alive };
+  const due = undated.map((session) => large(session, ARRIVED));
+  return { asker, waiting, running, due, refusals: new Map(), alive };
 }
 
 const verdictOf = (looked: Looked) => decide(look(looked), MACHINE, NOW);
@@ -152,38 +166,51 @@ describe("a job that waits", () => {
     expect(changes.ended).toEqual([1]);
     expect(told).toMatchObject({ outcome: "started", start: { id: 2 } });
     expect(changes.start).toMatchObject({ id: 2, lane: "large", cost: HEAVY, session: 2 });
-    // Its first date, then its turn: the last one stands.
-    expect(changes.served.at(-1)).toEqual({ lane: "large", session: 2, at: NOW.wall });
   });
 
-  test("that arrives has those that wait dated before it takes its row", () => {
-    const ahead = job(1, { queuedAt: NOW.wall + 1, servedAt: NOW.wall + 1 });
-    const { changes, told } = verdictOf({ asker: arriving(), waiting: [ahead] });
-    expect(told).toEqual({ outcome: "enters" });
-    expect(changes.served).toEqual([{ lane: "large", session: 1, at: NOW.wall }]);
-  });
-
-  test("that starts past an older job of its session leaves the date of its session as it was", () => {
-    const dated = { session: 7, servedAt: NOW.wall - 1 };
-    const waiting = [job(2, { ...dated, cost: HEAVY }), job(3, { ...dated, cost: 0.5 })];
+  test("that starts writes its turn in place of its first date, and the dates of the others that wait", () => {
     const { changes, told } = verdictOf({
-      asker: waitingFor(3),
-      waiting,
-      running: [started(1, { cost: 1 })],
+      asker: waitingFor(1),
+      waiting: [job(1), job(2), job(3)],
+      undated: [1, 3],
     });
     expect(told.outcome).toBe("started");
+    expect(changes.served).toEqual([large(1, NOW.wall), large(3, ARRIVED)]);
+  });
+
+  test("dates every session that waits and none whose place has ended, which is a change by itself", () => {
+    const { changes, told } = verdictOf({
+      asker: waitingFor(3),
+      waiting: [job(2), job(3), job(4), job(5)],
+      running: [started(1)],
+      gone: [2, 5],
+      undated: [2, 3, 4, 5],
+    });
+    expect(told.outcome).toBe("queued");
+    expect(changes.served).toEqual([large(3, ARRIVED), large(4, ARRIVED)]);
+    const datesOnly = { ...changes, ended: [], refusals: { kept: [], ended: [] } };
+    expect(changesNothing(datesOnly)).toBeFalse();
+    expect(changesNothing({ ...datesOnly, served: [] })).toBeTrue();
+  });
+
+  test("that starts past an older job of its session leaves the date of its session as it is", () => {
+    const waiting = [job(2, { session: 7 }), job(3, { session: 7, cost: 0.5 })];
+    const queue = { asker: waitingFor(3), waiting, running: [started(1, { cost: 1 })] };
+    const { changes, told } = verdictOf(queue);
+    expect(told.outcome).toBe("started");
     expect(changes.served).toEqual([]);
+    expect(verdictOf({ ...queue, undated: [7] }).changes.served).toEqual([large(7, ARRIVED)]);
   });
 
   test("is told its place and writes down the refusal of the head and its date, once", () => {
-    const queue = { waiting: [job(2)], running: [started(1)] };
-    const first = verdictOf({ asker: waitingFor(2), ...queue });
+    const queue = { asker: waitingFor(2), waiting: [job(2)], running: [started(1)] };
+    const first = verdictOf({ ...queue, undated: [2] });
     expect(first.told).toMatchObject({ outcome: "queued", place: { place: 1, of: 1 } });
     expect(first.changes.refusals.kept).toHaveLength(1);
-    expect(first.changes.served).toEqual([{ lane: "large", session: 2, at: NOW.wall }]);
+    expect(first.changes.served).toEqual([large(2, ARRIVED)]);
     const again = decide(
       {
-        ...look({ asker: waitingFor(2), ...queue, waiting: [job(2, { servedAt: NOW.wall })] }),
+        ...look(queue),
         refusals: new Map(first.changes.refusals.kept.map((one) => [refusalId(one), one])),
       },
       MACHINE,
