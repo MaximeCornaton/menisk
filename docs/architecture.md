@@ -866,11 +866,16 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   every link read them there. A page written in one language has no language folder and no switch, and asking for a
   page in a language it is not written in throws. An HTML file knows where it stands, so what the build writes of a way
   to another page is relative; a link the program draws (`linkTo`, `site/kit/language.ts`) is whole from the folder of
-  the site, which it reads in the address, so that it still holds once the address has taken another language. A site is
-  therefore not published in a folder named as one of its pages or languages: the build refuses it. For the same reason the page
-  of a missing address, which stands at any depth, draws no link with `linkTo`: its links are written in its HTML.
+  the site, which it reads in the base of the document, so that it still holds once the address has taken another language. A site is
+  therefore not published in a folder named as one of its pages or languages: the build refuses it.
+- What answers the pointer stands in `@media (hover: hover)`, so that nothing stays lit after a touch (`stuckHovers`,
+  `site/kit/css.ts`). A link that the pointer and the keyboard light alike says each look once, through `var(--aimed)`
+  (`site/kit/base.css`).
+- The fonts come with their licences (`site/kit/fonts.ts`): the build copies them beside the pages, and the legal page
+  links them.
 - A page of reading is a rail beside a column (`site/kit/docs.css`), and `site/kit/contents.ts` marks in the rail the
-  part being read, each link found by the part it names. Text that was not written as blocks, Markdown made into HTML,
+  part being read, each link found by the part it names. What a site puts above the
+  body of such a page lines up with it on `--reading-width` (`scale.css`). Text that was not written as blocks, Markdown made into HTML,
   sits in a part with the class `prose`, which gives its titles, lists, links, tables, pictures, code and quotes their
   room and their look.
 - A change of address inside a page is `moveTo` (`site/kit/dom.ts`) alone, which keeps the query, takes the hash its
