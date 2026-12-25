@@ -6,7 +6,14 @@ import { HUES } from "../site/kit/block.ts";
 import { rootOf } from "../site/kit/css.ts";
 import { FACE, LETTERS } from "../site/kit/label.ts";
 import { DISTANCES, EASES, PLACE, TIMES } from "../site/kit/motion.ts";
-import { BASE_NAMES, HOME_ID, HOME_NAMES, PAGE_IDS, requireNames } from "../site/kit/names.ts";
+import {
+  BASE_NAMES,
+  DOC_IDS,
+  HOME_ID,
+  HOME_NAMES,
+  PAGE_IDS,
+  requireNames,
+} from "../site/kit/names.ts";
 import { readSourceTree } from "./source-tree.ts";
 
 // site/kit is the base that Menisk's site and another are built on: it reaches nothing outside itself and names
@@ -147,7 +154,7 @@ describe("the kit of a site", () => {
   });
 
   test("lists every element it reaches for in the HTML of a page", () => {
-    const listed = new Set<string>([...PAGE_IDS, HOME_ID]);
+    const listed = new Set<string>([...PAGE_IDS, HOME_ID, ...DOC_IDS]);
     const reached = [
       ...Array.from(code.matchAll(/\b(?:find|getElementById)\("([\w-]+)"\)/g), ([, id = ""]) => id),
       ...Array.from(cssOf(sheets).matchAll(/#([a-z][\w-]*)(?=[\s.:,{[])/g), ([, id = ""]) => id),

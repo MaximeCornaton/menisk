@@ -36,6 +36,8 @@ export function requireNames(theme: string): void {
 export const PAGE_IDS = ["top", "nav", "about", "lights", "languages", "footer-links"] as const;
 /** The first screen of the home page. */
 export const HOME_ID = "hero";
+/** What every other page holds: a rail of contents beside its text (docs.css, contents.ts). */
+export const DOC_IDS = ["docs", "docs-body", "docs-rail", "docs-text"] as const;
 
 /**
  * Throws unless the HTML of a page holds what the kit reaches for: the ids, the brand (`a.brand`), and on a page that
@@ -44,7 +46,7 @@ export const HOME_ID = "hero";
 export function requireHtml(html: string, isHome: boolean): void {
   // What stands in a comment is not on the page.
   const read = html.replace(/<!--[\s\S]*?-->/g, "");
-  const ids = isHome ? [...PAGE_IDS, HOME_ID] : PAGE_IDS;
+  const ids = [...PAGE_IDS, ...(isHome ? [HOME_ID] : DOC_IDS)];
   const missing: string[] = ids.filter((id) => !new RegExp(`\\sid="${id}"`).test(read));
   if (!/<a\b[^>]*\sclass="(?:[^"]*\s)?brand(?:\s[^"]*)?"/.test(read)) missing.push("a.brand");
   if (!isHome && !/<body\b[^>]*\sdata-home=/.test(read)) missing.push("data-home");

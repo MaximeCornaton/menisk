@@ -45,7 +45,7 @@ export const { addressOfPage, allPages, pageIn, sitemap } = heads<Kind, Language
   address: SITE,
   name: "Menisk",
   image: IMAGE,
-  languages: LANGUAGE_CODES,
+  languagesFor: () => LANGUAGE_CODES,
   locales: { en: "en_US", fr: "fr_FR" },
   defaultLanguage: DEFAULT_LANGUAGE,
   theme: await Bun.file(join(import.meta.dir, "..", "theme.css")).text(),

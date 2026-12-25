@@ -849,14 +849,22 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
 - `site/kit/` is what a page of this family is built with, and names nothing of Menisk: another site imports it from
   the package (`menisk/site/kit/...`, pinned to a version) and links its stylesheets, so nothing of it is copied. It
   holds the rendering, arrivals, reel, header and its reading menu, footer switches, lines to copy, the window that
-  types them, blocks, labels and the arrival of a hero; `scale.css` (fonts, sizes of text, distances, corners,
-  breakpoints, durations, curves, hues of the blocks), `base.css` (the shared parts of a page) and `home.css` (the
-  layouts of a home page), with its fonts. What it takes from a site comes in as an argument (the prefix of what the
+  types them, blocks, labels and the arrival of a hero; the frame of a page, the addresses of its pages, their heads and
+  the contents of a long one; `scale.css` (fonts, sizes of text, distances, widths, corners, breakpoints, durations,
+  curves, hues of the blocks), `base.css` (the shared parts of a page), `home.css` (the layouts of a home page) and
+  `docs.css` (those of a page of reading), with its fonts. What it takes from a site comes in as an argument (the prefix of what the
   browser keeps, the words, the lines to copy) or through what `site/kit/names.ts` lists: the names the site's theme
   defines and what its HTML holds, both checked by the build of every site. A test refuses an import or an address of
   the kit that leaves its folder, a mention of Menisk, and a name that the list and the kit do not agree on
   (`tests/site-kit.test.ts`). Menisk's shells link one stylesheet, `site/styles.css`, the one list of all the others,
   so that the build makes one sheet.
+- The frame around every page, the header with its brand and menu and the foot with its switches and links, is in no
+  shell: a shell marks where it goes and `framing` (`site/kit/frame.ts`), a plugin of Bun, writes it as the shell is
+  bundled, so a page holds it before any script runs. `site/build/frame.ts` gives it Menisk's brand; the build and the
+  server of the site load it from there (`bunfig.toml`).
+- A page of reading is a rail beside a column (`site/kit/docs.css`), and `site/kit/contents.ts` marks in the rail the
+  part being read. Text that was not written as blocks, Markdown made into HTML, sits in a part with the class
+  `prose`, which gives its titles, lists, tables, code and quotes their room.
 - A change of address inside a page is `moveTo` (`site/kit/dom.ts`) alone, which keeps the query, takes the hash its
   caller gives and makes the way to the icon whole before the address moves. A page opens in the language of its
   address, else the one kept, else the browser's (`first`); going back or forward in it, a link to one of its sections
@@ -920,13 +928,14 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   only, and the site is served in a folder.
   Crawlers and link previews run no JavaScript, so none of it is drawn by the page. `heads` (`site/kit/head.ts`) writes
   them, and each page in each language folder (`pageIn`), from the facts a site gives it; `site/build/head.ts` gives
-  Menisk's and its structured data. The words are in `site/text`, the address of the site in `site/repository.ts`, the
+  Menisk's and its structured data. A kind of page says the languages it is written in: with one, it has no folder of a
+  language and names no alternate. The words are in `site/text`, the address of the site in `site/repository.ts`, the
   card in `site/social.png`. The theme colours are read from `--paper`, a `light-dark()` pair in the `:root` of the
   theme (`paperOf`), where a `var()` is followed; what is not such a pair is refused.
 - The language of an address has one home, `languagesOf` (`site/kit/language.ts`): the folder that names it, the change
   of address on a choice and the language a page opens in. `site/language.ts` gives it Menisk's.
-- `site/pages.ts` holds the address of every page but the home page: the build, the menus, the switch between the docs
-  and the language of an address read it there.
+- `site/pages.ts` holds the folder of every page but the home page, and `pagesOf` (`site/kit/pages.ts`) reads the
+  addresses from them: the build, the menus, the switch between the docs and the language of an address ask there.
 - `/legal/` is not one of the docs, and only the footer leads to it. It is the legal notice and the privacy note, written at the legal minimum for a non-professional
   publisher; it has no plain version on GitHub. It says the site sets no cookie and loads nothing from a third party:
   a change that breaks one of the two changes that page.

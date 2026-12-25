@@ -24,7 +24,11 @@ export interface Site<Kind extends string, Language extends string> {
   name: string;
   /** The card the links show, served from the folder of the home page. */
   image: { file: string; width: number; height: number };
-  languages: readonly Language[];
+  /**
+   * The languages a kind of page is written in. Of several, each has its folder and its alternate, and the page with no
+   * folder is in the default one; one alone is the language of the page, which then has neither.
+   */
+  languagesFor: (kind: Kind) => readonly [Language, ...Language[]];
   locales: Record<Language, string>;
   /** The language of a page that stands in no language folder. */
   defaultLanguage: Language;
@@ -93,37 +97,56 @@ function replaceOnce(html: string, pattern: RegExp, replacement: string): string
 
 /** The head, the pages and the sitemap of one site. */
 export function heads<Kind extends string, Language extends string>(site: Site<Kind, Language>) {
-  const { address, name, image, languages, locales, defaultLanguage, kinds, pathOf } = site;
+  const { address, name, image, languagesFor, locales, defaultLanguage, kinds, pathOf } = site;
   requireNames(site.theme);
   const paper = paperOf(site.theme, site.paper);
   const card = `${address}${image.file}`;
+
+  /** The languages of a kind that have a folder of their own: none when it is written in one. */
+  function foldersFor(kind: Kind): readonly Language[] {
+    const spoken = languagesFor(kind);
+    return spoken.length > 1 ? spoken : [];
+  }
+
+  /** The language of the page of a kind that stands in no language folder. */
+  function plainLanguageOf(kind: Kind): Language {
+    const [only, ...others] = languagesFor(kind);
+    return others.length > 0 ? defaultLanguage : only;
+  }
 
   /** The folder of a page in a language, from the folder of the site. */
   const folderOf = (kind: Kind, language: Language | "") =>
     `${languageFolder(language)}${pathOf(kind)}`;
 
   /**
-   * The address of a page. A page with no language folder is the one a link without a language lands on: in the
-   * default language, and it is the `x-default` of the others.
+   * The address of a page. A page with no language folder is the one a link without a language lands on, and it is the
+   * `x-default` of those that have one.
    */
   const addressOfPage = (kind: Kind, language: Language | "") =>
     `${address}${folderOf(kind, language)}`;
 
   /** Every page of the site, in every language folder and without one. */
   const allPages = (): { kind: Kind; language: Language | "" }[] =>
-    kinds.flatMap((kind) => (["", ...languages] as const).map((language) => ({ kind, language })));
+    kinds.flatMap((kind) =>
+      (["", ...foldersFor(kind)] as const).map((language) => ({ kind, language })),
+    );
 
-  const alternatesOf = (kind: Kind): { hreflang: string; href: string }[] => [
-    ...languages.map((one) => ({ hreflang: one, href: addressOfPage(kind, one) })),
-    { hreflang: "x-default", href: addressOfPage(kind, "") },
-  ];
+  /** The same page in its other languages, for a crawler: nothing to say of a page written in one. */
+  function alternatesOf(kind: Kind): { hreflang: string; href: string }[] {
+    const folders = foldersFor(kind);
+    if (folders.length === 0) return [];
+    return [
+      ...folders.map((one) => ({ hreflang: one, href: addressOfPage(kind, one) })),
+      { hreflang: "x-default", href: addressOfPage(kind, "") },
+    ];
+  }
 
   /** The tags of the head of one page, to replace its `<title>`. */
   function headOf(kind: Kind, language: Language | ""): string {
-    const spoken = language || defaultLanguage;
+    const spoken = language || plainLanguageOf(kind);
     const text = site.textOf(kind, spoken);
     const url = addressOfPage(kind, language);
-    const other = languages.filter((one) => one !== spoken);
+    const other = languagesFor(kind).filter((one) => one !== spoken);
     const lines = [
       `<title>${attribute(text.title)}</title>`,
       tag("meta", { name: "description", content: text.description }),
@@ -179,7 +202,7 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
     const html = replaceOnce(
       titled,
       new RegExp(`<html lang="${defaultLanguage}">`, "g"),
-      `<html lang="${language || defaultLanguage}">`,
+      `<html lang="${language || plainLanguageOf(kind)}">`,
     ).replaceAll('="./', `="${up}`);
     return { file: `${folder}index.html`, html };
   }
@@ -191,7 +214,8 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
         ({ hreflang, href }) =>
           `    <xhtml:link rel="alternate" hreflang="${hreflang}" href="${href}"/>`,
       );
-      return `  <url>\n    <loc>${addressOfPage(kind, language)}</loc>\n${alternates.join("\n")}\n  </url>`;
+      const loc = `    <loc>${addressOfPage(kind, language)}</loc>`;
+      return ["  <url>", loc, ...alternates, "  </url>"].join("\n");
     });
     return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${entries.join("\n")}\n</urlset>\n`;
   }

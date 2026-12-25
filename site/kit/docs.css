@@ -1,0 +1,150 @@
+/* The layout of a page of text: the rail of its contents beside a reading column, and the type both are set in. A part
+   is a `section.part`; one that holds plain HTML, as made from Markdown, is also `.prose`. */
+#docs {
+  padding-top: var(--space-5);
+}
+/* The rail and the text start on the same line, right under the band */
+#docs-body {
+  display: grid;
+  grid-template-columns: var(--rail-width) minmax(0, var(--doc-column));
+  justify-content: center;
+  gap: var(--space-5);
+  align-items: start;
+  padding-top: var(--space-4);
+}
+/* The rail is the nav of the home page, standing: the link of the part being read fills as the reader goes down */
+#docs-rail {
+  position: sticky;
+  top: calc(var(--header-height) + var(--space-4));
+  display: grid;
+  font: var(--text-small);
+  color: var(--soft);
+}
+#docs-rail a {
+  --read: 0;
+  padding: var(--space-1) var(--space-3);
+  border-left: 2px solid var(--line);
+  background:
+    linear-gradient(var(--accent), var(--accent)) 0 0 / 2px calc(var(--read) * 100%) no-repeat;
+  transition:
+    color var(--quick),
+    border-color var(--quick);
+}
+#docs-rail a:hover,
+#docs-rail a:focus-visible {
+  background-size: 2px calc(var(--read) * 100%);
+  border-left-color: var(--soft);
+  color: var(--ink);
+}
+#docs-rail a[aria-current] {
+  color: var(--ink);
+}
+#docs-text {
+  min-width: 0;
+}
+#docs-text .part {
+  padding-top: var(--space-6);
+  scroll-margin-top: calc(var(--space-4) - var(--space-6));
+}
+#docs-text .part:first-child {
+  padding-top: 0;
+}
+#docs-text .heading {
+  max-width: none;
+  margin-inline: 0;
+  text-align: left;
+}
+#docs-text h2 {
+  font: var(--text-heading);
+  white-space: normal;
+}
+#docs-text h3 {
+  font: var(--text-button);
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+#docs-text code {
+  font: var(--text-code);
+  font-variant-ligatures: none;
+  overflow-wrap: anywhere;
+}
+
+/* Plain HTML: each thing a little apart from the one before it, more before a smaller title */
+.prose > * {
+  margin-block: 0;
+}
+.prose > * + * {
+  margin-top: var(--space-3);
+}
+.prose > h3 {
+  margin-top: var(--space-5);
+}
+.prose > :is(p, ul, ol, blockquote, table) {
+  font: var(--text-note);
+}
+.prose :is(ul, ol) {
+  padding-left: var(--space-4);
+}
+.prose li + li {
+  margin-top: var(--space-1);
+}
+.prose pre {
+  overflow-x: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--round-2);
+}
+/* A line of code is not cut: the block scrolls */
+#docs-text .prose pre code {
+  overflow-wrap: normal;
+}
+/* A wide table scrolls in its own box: it never pushes the page wider than a phone */
+.prose table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+.prose :is(th, td) {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.prose blockquote {
+  margin-inline: 0;
+  padding-left: var(--space-3);
+  border-left: 4px solid var(--line);
+  color: var(--soft);
+}
+/* The words of a link never push the column wider */
+.prose a {
+  overflow-wrap: anywhere;
+}
+
+#docs ~ footer {
+  margin-top: var(--space-6);
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 880px) {
+  #docs-body {
+    grid-template-columns: minmax(0, var(--doc-column));
+    gap: var(--space-4);
+  }
+  /* The rail becomes a row of pills above the text */
+  #docs-rail {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+  #docs-rail a {
+    border: 1px solid var(--line);
+    border-radius: var(--round-3);
+    background: none;
+  }
+  #docs-rail a[aria-current] {
+    border-color: var(--accent);
+  }
+}

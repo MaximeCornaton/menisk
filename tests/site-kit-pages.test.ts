@@ -2,6 +2,7 @@ import { describe, expect, jest, test } from "bun:test";
 import { join } from "node:path";
 import { STORE } from "../site/kept.ts";
 import { showCommand } from "../site/kit/command.ts";
+import { markContents } from "../site/kit/contents.ts";
 import { rulesOf } from "../site/kit/css.ts";
 import { make, moveTo, offer } from "../site/kit/dom.ts";
 import { offerLanguages, offerLights } from "../site/kit/footer.ts";
@@ -220,6 +221,47 @@ describe("the parts of a page", () => {
     expect(movesOf(block)?.length).toBe(2);
   });
 
+  test("the contents mark the part being read, and fill its link as far as the reader has gone", () => {
+    let gone = 0;
+    const parts = [0, 400].map((top) => {
+      const part = new FakeElement("section");
+      part.getBoundingClientRect = () => ({
+        left: 0,
+        top: top + 500 - gone,
+        width: 0,
+        height: 400,
+      });
+      return part;
+    });
+    const marks = parts.map(() => ({ read: "", current: false }));
+    const links = marks.map((mark) => {
+      const link = new FakeElement("a");
+      link.style.setProperty = (_?: string, value?: string) => {
+        mark.read = value ?? "";
+      };
+      link.toggleAttribute = (_?: string, on?: boolean) => {
+        mark.current = on ?? false;
+      };
+      return link;
+    });
+    elementOf("docs-text").querySelectorAll = () => parts;
+    elementOf("docs-rail").querySelectorAll = () => links;
+    const shown = () => marks.map(({ read, current }) => [Number(read), current]);
+    // Above the first part, the first is the one being read, filled enough to be seen.
+    markContents();
+    expect(shown()).toEqual([
+      [0.04, true],
+      [0, false],
+    ]);
+    // The reader reads at 360 of a window of 900: half of the second part is above that line.
+    gone = 740;
+    markContents();
+    expect(shown()).toEqual([
+      [0, false],
+      [0.5, true],
+    ]);
+  });
+
   test("a choice that is made again keeps the focus among its buttons", () => {
     const box = make("div");
     offer(box, ["a", "b"], 0, () => {});
@@ -244,7 +286,7 @@ describe("the pages of a site", () => {
     address: "https://example.org/x/",
     name: "X & Y",
     image: { file: "card.png", width: 2, height: 1 },
-    languages: ["de", "en"] as const,
+    languagesFor: (): ["de", "en"] => ["de", "en"],
     locales: { de: "de_DE", en: "en_GB" },
     defaultLanguage: "de" as const,
     theme,
@@ -263,8 +305,9 @@ describe("the pages of a site", () => {
     `<body${marks}><a class="brand">x</a>${ids.map((id) => `<p id="${id}"></p>`).join("")}`;
   const ids = ["top", "nav", "about", "lights", "languages", "footer-links"];
   const start = '<html lang="de"><title>t</title><link href="./a.css">';
+  const docIds = ["docs", "docs-body", "docs-rail", "docs-text"];
   const home = start + body([...ids, "hero"]);
-  const guide = start + body(ids, ' data-home="../"');
+  const guide = start + body([...ids, ...docIds], ' data-home="../"');
 
   test("writes each page in its language folder, with its way back to the files", () => {
     const inFolder = site.pageIn(guide, "guide", "en");
@@ -275,6 +318,30 @@ describe("the pages of a site", () => {
     expect(site.pageIn(home, "home", "").html).toContain('<link href="./a.css">');
     expect(site.allPages()).toHaveLength(6);
     expect(site.sitemap()).toContain("<loc>https://example.org/x/en/help/guide/</loc>");
+  });
+
+  test("gives a kind of page written in one language no folder of another and no alternate", () => {
+    const one = heads<"home" | "guide", "de" | "en">({
+      ...facts,
+      languagesFor: (kind) => (kind === "guide" ? ["en"] : ["de", "en"]),
+    });
+    expect(one.allPages()).toEqual([
+      { kind: "home", language: "" },
+      { kind: "home", language: "de" },
+      { kind: "home", language: "en" },
+      { kind: "guide", language: "" },
+    ]);
+    const { file, html } = one.pageIn(guide, "guide", "");
+    expect(file).toBe("help/guide/index.html");
+    // It is in its one language, not in the default one of the site.
+    expect(html).toStartWith('<html lang="en"><title>');
+    expect(html).toContain("<title>guide &quot;en&quot; &lt;</title>");
+    expect(html).toContain('<meta property="og:locale" content="en_GB">');
+    expect(html).not.toContain("alternate");
+    expect(one.pageIn(home, "home", "").html).toContain('hreflang="x-default"');
+    expect(one.sitemap()).toContain(
+      "  <url>\n    <loc>https://example.org/x/help/guide/</loc>\n  </url>\n",
+    );
   });
 
   test("escapes what it writes, and describes the home page only", () => {
@@ -299,6 +366,9 @@ describe("the pages of a site", () => {
     expect(() => site.pageIn(home.replace('lang="de"', "lang=de"), "home", "")).toThrow("0 times");
     expect(() => site.pageIn(guide, "home", "")).toThrow("hero");
     expect(() => site.pageIn(home, "guide", "")).toThrow("data-home");
+    expect(() => site.pageIn(guide.replace('<p id="docs-rail"></p>', ""), "guide", "")).toThrow(
+      "docs-rail",
+    );
     expect(() => requireHtml(home.replace('class="brand"', 'class="brandy"'), true)).toThrow(
       "a.brand",
     );
