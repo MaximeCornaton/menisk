@@ -1,5 +1,5 @@
 import { drawLiquid, flood, levelAlong } from "../draw/liquid.ts";
-import { arrive, cameFromOutside, finished, startOf } from "../kit/arrival.ts";
+import { arrive, finished, startOf } from "../kit/arrival.ts";
 import { showCommand } from "../kit/command.ts";
 import { find, make } from "../kit/dom.ts";
 import { heroSequence, type Riser, riseHero, wordByWord } from "../kit/hero.ts";
@@ -7,6 +7,7 @@ import { page, type Rendering } from "../kit/lifetime.ts";
 import { easeOf, timeOf } from "../kit/motion.ts";
 import { inviteTo } from "../kit/onward.ts";
 import { fillReel } from "../kit/reel.ts";
+import { cameFromOutside } from "../language.ts";
 import { INSTALL_LINE } from "../repository.ts";
 import { drawScene } from "../scene/scene.ts";
 import { AGENT_NAMES, type Words } from "../text/words.ts";
