@@ -335,7 +335,7 @@ async function inContainer(
   say: Queue["say"],
 ): Promise<Contained | undefined> {
   try {
-    return await startInContainer(argv, env);
+    return await startInContainer(argv, env, folder);
   } catch (error) {
     if (!(error instanceof NoContainer)) throw error;
     // A folder that cannot be entered is the command's own reason: the start that follows says it, and no more.

@@ -9,10 +9,10 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { version } from "../../package.json";
+import { SYSTEM_PATH } from "../../src/adapters/start-program.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { jsonAt, keysAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
-import { SYSTEM_PATH } from "./stranger.ts";
 
 let machine: TestMachine;
 let settings: string;

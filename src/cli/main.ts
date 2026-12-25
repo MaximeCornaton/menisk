@@ -13,12 +13,19 @@ import { endWith, setExitStatus } from "./end-with.ts";
 const [name = "help", ...args] = process.argv.slice(2);
 const known = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
 const { load, escapes } = known ?? help;
+/** A line of the program's own, on the channel that is not the answer. */
+const tell = async (message: string) => {
+  const { forAgent } = await import("./terminal/terminal.ts");
+  console.error(`menisk: ${forAgent(message)}`);
+};
 /**
  * What the command gave, or what it threw: the program ends in one place, from either. An error ends as its command's
  * own protocol says (`escapes`): a message for the person is its `told`, anything else is a bug and is its `crashed`.
  */
 const outcome = await (async () => {
   try {
+    // Before the help that follows: the help alone does not say what was wrong.
+    if (!known) await tell(`unknown command ${name}`);
     const command = await load();
     const exit = await command(args);
     return { exit: known ? exit : escapes.told };
@@ -38,8 +45,5 @@ if (terminalStalled()) endWith(outcome.exit);
 
 // A bug is said with its stack, as an uncaught error is, and ends with the one code of a crash.
 if ("bug" in outcome) console.error(outcome.bug);
-if ("said" in outcome) {
-  const { forAgent } = await import("./terminal/terminal.ts");
-  console.error(`menisk: ${forAgent(outcome.said.message)}`);
-}
+if ("said" in outcome) await tell(outcome.said.message);
 setExitStatus(outcome.exit);

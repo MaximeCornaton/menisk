@@ -706,7 +706,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Il fait tourner les règles qu’il montre",
-              text: "Les agents de « How it works » et la machine de « Your memory » passent par les vrais `serve` et `capacityOf` du programme : le site importe `src/domain` et rien d’autre du programme.",
+              text: "Les agents de « How it works » et la machine de « Your memory » passent par les vrais `serve` et `capacityOf` du programme : le code d’une page importe `src/domain` et rien d’autre du programme.",
             },
             {
               hue: "orange",
