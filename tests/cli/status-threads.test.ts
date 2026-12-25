@@ -34,9 +34,12 @@ describe("the threads of the live screen", () => {
       running: screen.view.running.map((one) => ({ ...one, usedComplete: false })),
     };
     const sessions = groupBySession(partial, new Map());
-    const text = atTerminal(threadsDoc({ view: partial, sessions }), { columns: 120, plain: true });
+    const doc = threadsDoc({ view: partial, sessions });
+    const text = atTerminal(doc, { columns: 120, plain: true });
     expect(text).toContain("4.5 GB+");
     expect(text).not.toMatch(/4\.5 GB(?!\+)/);
+    // Only the key of the bar holds the sign here, and it is what gets it explained.
+    expect(text).toContain("+ is at least that much");
   });
 
   test("groups neighbours of one class and outcome, with their count and total time", () => {

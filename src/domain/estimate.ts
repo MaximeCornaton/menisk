@@ -1,13 +1,17 @@
 import { describesNothing } from "./default-rules.ts";
 import type { Rule } from "./rule.ts";
 
-/** Recent enough to follow a command that grows, long enough to remember its worst case. */
+/**
+ * The runs of a command that are remembered whatever they show: recent enough to follow a command that grows, long
+ * enough to remember its worst case. The last `PASSES_TO_TRUST` that showed the need are remembered beside them,
+ * however old: a run that shows nothing never pushes out what trust rests on.
+ */
 export const REMEMBERED_RUNS = 10;
 /**
  * A run that fails early needed little, and one of which the system did not tell all the memory needed more than
  * was seen: only the passes that were told in full show what a command really needs (`Run.showsNeed`).
  */
-const PASSES_TO_TRUST = 3;
+export const PASSES_TO_TRUST = 3;
 
 export interface Run {
   /** The most memory it used, in GB. */
@@ -18,11 +22,11 @@ export interface Run {
 
 /** What past runs teach of a command. */
 export interface Past {
-  /** The last runs of this command in this place. */
+  /** The remembered runs of this command in this place. */
   own: readonly Run[];
-  /** The last runs of the plain command behind its wrappers (`plainOf`). */
+  /** The remembered runs of the plain command behind its wrappers (`plainOf`). */
   behind: readonly Run[];
-  /** The last runs of commands of its kind: the same program on other files (`shapeOf`). */
+  /** The remembered runs of commands of its kind: the same program on other files (`shapeOf`). */
   alike: readonly Run[];
 }
 
@@ -73,7 +77,7 @@ function measured({ own }: Past, cost: number): Estimate {
 }
 
 /**
- * The memory a job will need: the highest peak of the last runs of the same command in the same place.
+ * The memory a job will need: the highest peak of the remembered runs of the same command in the same place.
  * Until enough of them show the need, they may raise what its rule says and never lower it, and the runs of the
  * command behind its wrappers stand with them. Those stand for them once trusted, unless the rule speaks of the
  * wrappers. A command no rule describes (`unknown`) has no rule to lean on: its kind decides, never below the runs
