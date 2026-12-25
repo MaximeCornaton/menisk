@@ -244,6 +244,17 @@ describe("the parts of a page", () => {
       );
   });
 
+  test("a list made from Markdown keeps the markers that the pages take off their own", async () => {
+    const docs = await Bun.file(join(import.meta.dir, "..", "site", "kit", "docs.css")).text();
+    for (const [selector, marker] of [
+      [".prose ul", "disc"],
+      [".prose ol", "decimal"],
+    ])
+      expect(rulesOf(docs).find((rule) => rule.selector === selector)?.declarations).toContain(
+        `list-style: ${marker}`,
+      );
+  });
+
   test("a typed window holds its lines, then everything they print", () => {
     const { window } = typedWindow("zsh", ["run"], ["first", "second"], words);
     const [, lines] = window.children;

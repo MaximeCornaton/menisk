@@ -86,6 +86,13 @@
 .prose :is(ul, ol) {
   padding-left: var(--space-4);
 }
+/* The markers that base.css takes off every list: here a list is read as one */
+.prose ul {
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
 .prose li + li {
   margin-top: var(--space-1);
 }
