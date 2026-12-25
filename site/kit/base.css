@@ -21,6 +21,10 @@ body {
   font: var(--text-body);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+}
+/* What waits beside the page to come in widens nothing. On the body, the rule would be the window's, and a phone would
+   still let a finger slide the page sideways */
+main {
   overflow-x: clip;
 }
 h1,

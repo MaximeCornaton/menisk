@@ -262,6 +262,14 @@ describe("the parts of a page", () => {
       );
   });
 
+  // A part waits beside the page before it comes in. Clipped by the body, whose overflow is the window's, it would still
+  // widen the page of a phone.
+  test("what stands beside the page is cut by the page itself, never by the body", async () => {
+    const base = await Bun.file(join(import.meta.dir, "..", "site", "kit", "base.css")).text();
+    const cutting = rulesOf(base).filter((rule) => rule.declarations.includes("overflow-x: clip"));
+    expect(cutting.map(({ selector }) => selector)).toEqual(["main"]);
+  });
+
   // What a page of reading must still say, rule by rule: base.css takes these off, or a browser gives them otherwise.
   test.each([
     [".prose ul", "list-style: disc"],
