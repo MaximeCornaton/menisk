@@ -24,7 +24,12 @@ import {
 } from "../../src/adapters/queue-store.ts";
 import { readRuns } from "../../src/app/read-runs.ts";
 import { stepDue } from "../../src/domain/end-of-place.ts";
-import { estimate, type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
+import {
+  estimate,
+  PASSES_TO_TRUST,
+  type Past,
+  REMEMBERED_RUNS,
+} from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
 import type { Lane } from "../../src/domain/queue.ts";
 import { DAY, HOUR } from "../../src/domain/units.ts";
@@ -234,6 +239,53 @@ test("only the last 10 runs of a task are kept", () => {
   ]);
 });
 
+describe("what is remembered of the runs", () => {
+  const task = taskNamed("tests");
+  const saved = (runs: number, peak: number, showsNeed: boolean, of = () => task) => {
+    for (let run = 0; run < runs; run++)
+      inAct(store, () => store.saveRun(of(), { peak, showsNeed }));
+  };
+  const priced = (text: string, fallback: number, unknown = false) =>
+    estimate(
+      inAct(store, () => store.past(text)),
+      { fallback, given: null, unknown, ofWrapper: false },
+    ).cost;
+
+  test.each([
+    ["a rule below the need", 0.7, 0.2],
+    ["a rule above the need", 0.3, 4],
+  ])("runs that show nothing never push out the ones trust rests on, under %s", (_, need, rule) => {
+    saved(PASSES_TO_TRUST, need, true);
+    saved(REMEMBERED_RUNS, 0.1, false);
+    expect(priced(task.text, rule)).toBe(need);
+    expect(inAct(store, () => store.past(task.text)).own).toHaveLength(
+      REMEMBERED_RUNS + PASSES_TO_TRUST,
+    );
+  });
+
+  test("a command that grew and now fails raises its price", () => {
+    saved(PASSES_TO_TRUST, 1, true);
+    saved(REMEMBERED_RUNS, 6, false);
+    expect(priced(task.text, 0.2)).toBe(6);
+  });
+
+  test("a command that shrank comes down after as many passes as are remembered", () => {
+    saved(PASSES_TO_TRUST, 8, true);
+    saved(REMEMBERED_RUNS - 1, 1, true);
+    expect(priced(task.text, 0.2)).toBe(8);
+    saved(1, 1, true);
+    expect(priced(task.text, 0.2)).toBe(1);
+  });
+
+  test("a kind keeps its trust the same way", () => {
+    let file = 0;
+    const next = () => lint(`${++file}.ts`);
+    saved(PASSES_TO_TRUST, 0.7, true, next);
+    saved(REMEMBERED_RUNS, 0.1, false, next);
+    expect(priced(lintText("new.ts"), 0.2, true)).toBe(0.7);
+  });
+});
+
 describe("the runs of commands of one kind", () => {
   test("a run is read with the runs of the commands like it, not with those of another kind", () => {
     inAct(store, () => store.saveRun(lint("a.ts"), { peak: 1, showsNeed: true }));
@@ -280,8 +332,8 @@ describe("the runs of commands of one kind", () => {
   const planOf = (path: string) => {
     const db = new Database(path, { readonly: true });
     const plan = db
-      .query<{ detail: string }, [string, number]>(`explain query plan ${ALIKE_RUNS}`)
-      .all("kind", REMEMBERED_RUNS)
+      .query<{ detail: string }, []>(`explain query plan ${ALIKE_RUNS}`)
+      .all()
       .map(({ detail }) => detail);
     db.close();
     return plan.join("\n");

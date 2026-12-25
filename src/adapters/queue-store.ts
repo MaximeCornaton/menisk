@@ -1,7 +1,13 @@
 import type { Attempt } from "../domain/acts.ts";
 import type { Reading, Span } from "../domain/awake.ts";
 import type { Container } from "../domain/container.ts";
-import { NO_PAST, type Past, REMEMBERED_RUNS, type Run } from "../domain/estimate.ts";
+import {
+  NO_PAST,
+  PASSES_TO_TRUST,
+  type Past,
+  REMEMBERED_RUNS,
+  type Run,
+} from "../domain/estimate.ts";
 import { type Finished, HISTORY_LIFE, type Outcome, USUAL_RUNS, usual } from "../domain/history.ts";
 import type { Strain } from "../domain/memory-watch.ts";
 import { PASS_LIFE } from "../domain/pass.ts";
@@ -620,11 +626,8 @@ export class QueueStore extends QueueReader {
       .query("insert into run (task, shape, peak, passed) values (?, ?, ?, ?)")
       .run(task, shapeOf(task), peak, showsNeed ? 1 : 0);
     this.db
-      .query(
-        `delete from run where task = $task and id not in
-           (select id from run where task = $task order by id desc limit $kept)`,
-      )
-      .run({ task, kept: REMEMBERED_RUNS });
+      .query(`delete from run where task = $task and id not in (${rememberedIds("task")})`)
+      .run({ task, ...REMEMBERED });
   }
 
   /**
@@ -723,6 +726,17 @@ function isMade(db: Handle, table: string): boolean {
   );
 }
 
+/**
+ * The ids of the runs remembered of those that `by` names: the last `$recent`, and the last `$proofs` that showed the
+ * need (`Run.showsNeed`, kept in `passed`).
+ */
+function rememberedIds(by: "task" | "shape"): string {
+  return `select id from (select id from run where ${by} = $${by} order by id desc limit $recent)
+    union select id from (select id from run where ${by} = $${by} and passed = 1 order by id desc limit $proofs)`;
+}
+
+const REMEMBERED = { recent: REMEMBERED_RUNS, proofs: PASSES_TO_TRUST };
+
 /** What the runs of a task taught: nothing from a file with no `run` table (empty, or made by something else). */
 function storedPastOf(db: Handle, task: string): Past {
   return isMade(db, "run") ? pastIn(db, task) : NO_PAST;
@@ -752,13 +766,13 @@ function runsIn(db: Handle, task: string): Run[] {
   );
 }
 
-/** Read with a limit, never pruned: the pruning of each task already keeps the last runs of every kind. */
-export const ALIKE_RUNS = "select peak, passed from run where shape = ? order by id desc limit ?";
+/** Read as remembered, never pruned: the pruning of each task keeps what every kind remembers. */
+export const ALIKE_RUNS = `select peak, passed from run where id in (${rememberedIds("shape")}) order by id desc`;
 
 function alikeIn(db: Handle, task: string): Run[] {
   return toRuns(
     db
-      .query<{ peak: number; passed: number }, [string, number]>(ALIKE_RUNS)
-      .all(shapeOf(task), REMEMBERED_RUNS),
+      .query<{ peak: number; passed: number }, [{ shape: string } & typeof REMEMBERED]>(ALIKE_RUNS)
+      .all({ shape: shapeOf(task), ...REMEMBERED }),
   );
 }

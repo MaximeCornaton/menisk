@@ -2,6 +2,10 @@
 
 Each version has its section; the release of a tag takes its notes from here.
 
+## Unreleased
+
+- Runs that show nothing (failed, or not told in full) no longer push out the 3 passes that let a command be priced by what it was seen to need: ten of them in a row used to bring it back to its rule, or to the default.
+
 ## v0.11.0
 
 A command whose memory the system does not tell in full is no longer taken for a light one, and Menisk leaves alone what is not its own after a restart. A place that is freed is taken a little sooner, and `menisk status` read by an agent is much shorter when command lines are long.

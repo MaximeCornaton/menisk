@@ -1,3 +1,4 @@
+import { PASSES_TO_TRUST, REMEMBERED_RUNS } from "../../../src/domain/estimate.ts";
 import { LIGHT, SMALL_AT_MOST } from "../../../src/domain/machine.ts";
 import { POLL, POLL_PER_PLACE } from "../../../src/domain/queue.ts";
 import { wordsIn } from "../words.ts";
@@ -113,7 +114,7 @@ export const architecture: Doc = {
             {
               hue: "pink",
               title: "Estimates from the past",
-              text: "A job is expected to need the highest peak of the last 10 runs of the same command, in the same folder of the same repository.",
+              text: `A job is expected to need the highest peak of the last ${REMEMBERED_RUNS} runs of the same command, in the same folder of the same repository, and of its last ${PASSES_TO_TRUST} full passes, however old.`,
             },
             {
               hue: "violet",
@@ -162,7 +163,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Until it is known",
-                  text: "Until 3 of the last 10 runs passed with all their memory told, they may raise what the rule says and never lower it: a run that fails early needed little. A job is weighed once, as it enters the queue: what `--cost` gives, else what its runs and its rule say. A job stopped on request is not counted.",
+                  text: `Until ${PASSES_TO_TRUST} runs passed with all their memory told (the last ${PASSES_TO_TRUST} such are remembered however old), they may raise what the rule says and never lower it: a run that fails early needed little. A job is weighed once, as it enters the queue: what \`--cost\` gives, else what its runs and its rule say. A job stopped on request is not counted.`,
                 },
                 {
                   term: "Commands like it",

@@ -93,8 +93,11 @@ A command goes through six steps. The rest of this section is the detail of each
   the priority job has it, then the oldest. `tests/domain/queue.test.ts` simulates a machine that never
   catches up, at each level of pressure: every job starts after a bounded number of turns. Priority jobs
   are the exception, they pass as long as they come.
-- A job is expected to need the highest peak of the last 10 runs of the same command, word by word, in the
-  same folder of the same repository (its worktrees share their history). Until 3 of them showed the need, they
+- A job is expected to need the highest peak of the remembered runs of the same command, word by word, in the
+  same folder of the same repository (its worktrees share their history): the last 10, and the last 3 that showed the
+  need, however old. A run that shows nothing (failed, or not told in full) so never pushes out what trust rests on,
+  while its own high peak still raises the price, and a command that shrank comes down once 10 newer passes are in.
+  An older menisk that writes the command keeps its last 10 only. Until 3 of them showed the need, they
   may raise what its rule says and never lower it. A run shows it when it passed with every sum of its memory
   complete (`Run.showsNeed`): one that fails early needed little, and one not told in full needed more than was seen. A job is weighed once, as
   it enters: the cost its caller gives (`--cost`), else what its runs and its rule say. The weight is written on
@@ -111,7 +114,7 @@ A command goes through six steps. The rest of this section is the detail of each
   placeholder. A line whose wrapper decides what the command is given (`xargs`, `find -exec`, `parallel`) is its own
   kind. The place and the
   program stay, so `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an inline script with a space in it (`sh -c "..."`) is
-  never the kind of another. Once 3 runs of its kind showed the need (the last 10, read with a limit, never pruned), the
+  never the kind of another. Once 3 runs of its kind showed the need (remembered the same way, read with a limit, never pruned), the
   estimate is the highest of the kind's peaks and of its own, so the kind never prices it below what it needed
   itself; the runs of its own still decide once they are trusted. No other class reads its kind: the cost of its
   rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
@@ -714,7 +717,7 @@ of `System`).
 - A priority job that asks for a check already in the queue waits for that run, at the place it has.
 - The hook does not see a heavy command behind `bash -c`, a script, a variable or a wrapper it does not know (`sudo`, `setsid`). It is there
   for habit, not against a wish to go around it: memory pressure still holds the queue back.
-- The `run` table keeps 10 runs of every command ever run, and never forgets a command: it grows slowly (2,916
+- The `run` table keeps 10 to 13 runs of every command ever run, and never forgets a command: it grows slowly (2,916
   rows for 1,600 commands on 17 Dec 2026). It has no date, and the binary installed before `history` still writes
   to it, so only the next change of schema, once that one is gone, can give it an age and let it forget.
 - A job container adds one process (the guard) to each command of an agent, and a `sh` that becomes it. The cost is a second start of the program. Medians of `menisk run -- true`, v0.3.0 against this branch, on a Mac under load (load average 11 to 21, which is all that was available): +50 to +110 ms from the sources, and between 0 and +140 ms compiled over three rounds of 30 runs, too noisy to give one figure. It was never measured on an idle machine. The memory of the guard is not counted in what the job uses.
