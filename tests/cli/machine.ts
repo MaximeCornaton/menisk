@@ -25,6 +25,7 @@ import { parseJson } from "../../src/domain/json.ts";
 import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
 import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/queue.ts";
 import type { System } from "../../src/domain/system.ts";
+import { SECOND } from "../../src/domain/units.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 import {
@@ -44,8 +45,14 @@ import { writtenLines } from "../written.ts";
 import { CLOCK_RUNS_ONCE } from "./held-clock-mark.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
+/**
+ * The wait of a script for a file that its test, or another script, makes. `written`: for one that must hold something,
+ * as a file a shell has opened and not yet written to does not.
+ */
+export const untilThere = (file: string, { written = false } = {}) =>
+  `until [ ${written ? "-s" : "-e"} "${file}" ]; do sleep 0.05; done`;
 /** The end of a command that stays until its test says, by `TestMachine.endJob`. */
-export const UNTIL_ENDED = `until [ -e "$LOG.end" ]; do sleep 0.05; done`;
+export const UNTIL_ENDED = untilThere("$LOG.end");
 /** Milliseconds after a job is ready for its memory to have been looked at several times. */
 export const MEASURED = 4 * SAMPLE;
 const HELD_CLOCK = join(import.meta.dir, "held-clock.ts");
@@ -331,7 +338,7 @@ export class TestMachine {
     const git = join(bin, "git");
     writeFileSync(
       git,
-      `#!/bin/sh\ncase " $* " in *" status "*) [ -e "$LOG.slow" ] && sleep ${SLOW_GIT / 1000}; [ -e "$LOG.blind" ] && exit 0;; esac\nexec ${Bun.which("git")} "$@"\n`,
+      `#!/bin/sh\ncase " $* " in *" status "*) [ -e "$LOG.slow" ] && sleep ${SLOW_GIT / SECOND}; [ -e "$LOG.blind" ] && exit 0;; esac\nexec ${Bun.which("git")} "$@"\n`,
       { mode: 0o755 },
     );
     return { PATH: `${bin}:${process.env.PATH}` };

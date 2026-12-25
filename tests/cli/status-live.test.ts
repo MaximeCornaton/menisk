@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { EVERY, PATIENCE } from "../../src/cli/status.ts";
 import { GIVE_BACK_WAIT } from "../../src/cli/terminal/screen.ts";
 import { ACT_WAITS } from "../../src/domain/acts.ts";
+import { SECOND } from "../../src/domain/units.ts";
 import { PAST_LAST_WAIT_AGO } from "../support.ts";
 import { until } from "../until.ts";
 import { HAS_TERMINAL_TOOL, TestMachine } from "./machine.ts";
@@ -290,7 +291,7 @@ const MOMENT = 300;
  * Seconds before a terminal that is slow takes output again: half of what the screen waits for it, so later than a
  * MOMENT and with as much margin before the wait ends.
  */
-const SLOW = GIVE_BACK_WAIT / 2 / 1000;
+const SLOW = GIVE_BACK_WAIT / 2 / SECOND;
 /** Longer than the screen waits out readings that get no answer: what is shown is not one, so it stays up. */
 const PAST_PATIENCE = PATIENCE * EVERY + ACT_WAITS.live.wait;
 /**

@@ -575,8 +575,9 @@ of `System`).
   reaped, so its pid may be another process's: practically never between its end and Bun noticing it), and the stop needs no list of the processes to end it. A signal the wrapper received goes to the group of the
   command only, as without a wrapper; the end that follows reaches every member.
 - Members are read from the system: `getsid`, `getpgid` and the parent through `bun:ffi` on macOS, the fields of
-  `/proc/<pid>/stat` on Linux (a process of another user that `hidepid` hides is not one of ours and is skipped;
-  one of ours that cannot be read is `NoAnswer`).
+  `/proc/<pid>/stat` on Linux (a process of another user that `hidepid` hides is skipped, though a command of ours may
+  have started it with `sudo` or a setuid program: it is then neither counted nor waited for; one of ours that cannot
+  be read is `NoAnswer`).
   A number is told again by the system to another process once a session ended, so a container is its leader's
   number and its start, stored as `kind` and `value` (`id:born`) in `job_container`, a table of its own that
   older versions do not know (rows added with the job, deleted with it; a row of a job that an older version

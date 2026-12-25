@@ -8,7 +8,15 @@ import { lateStarter } from "../late-starter.ts";
 import { readyScript } from "../ready-script.ts";
 import { alive } from "../support.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, MEASURED, sh, TestMachine, UNTIL_ENDED } from "./machine.ts";
+import {
+  HAS_TERMINAL_TOOL,
+  MAIN,
+  MEASURED,
+  sh,
+  TestMachine,
+  UNTIL_ENDED,
+  untilThere,
+} from "./machine.ts";
 
 // A command run the way an agent's shell tool runs it: no controlling terminal, so in a container.
 
@@ -76,7 +84,8 @@ describe("a command in a container", () => {
   const STUBBORN = `perl -MPOSIX -e 'POSIX::setsid(); $SIG{TERM}="IGNORE"; open F, ">>$ENV{LOG}"; print F "$$\\n"; close F; sleep 60' >/dev/null 2>&1 </dev/null &`;
 
   test("is forced to the last, a child in a session of its own that ignores TERM included, when its wrapper is killed", async () => {
-    const holder = run("--cost", "1000", ...sh(`trap '' TERM; ${STUBBORN} wait`));
+    const script = readyScript({ setUp: "trap '' TERM", say: STUBBORN, goesOn: "wait" });
+    const holder = run("--cost", "1000", ...sh(script));
     const [child = 0] = await ready(1);
     await until(() => containers().length === 1);
     process.kill(holder.pid, "SIGKILL");
@@ -139,7 +148,12 @@ describe("a command in a container", () => {
   });
 
   test("that ignores TERM is forced by its guard after the time to end, when its wrapper is killed", async () => {
-    const holder = run(...sh("trap '' TERM; echo $$ >> $LOG; while :; do sleep 1; done"));
+    const script = readyScript({
+      setUp: "trap '' TERM",
+      say: "echo $$ >> $LOG",
+      goesOn: "while :; do sleep 1; done",
+    });
+    const holder = run(...sh(script));
     const [command = 0] = await ready(1);
     const before = Date.now();
     process.kill(holder.pid, "SIGKILL");
@@ -149,11 +163,12 @@ describe("a command in a container", () => {
   });
 
   test("is stopped by the sweep, once its limit and the last wait have passed, when its wrapper and its guard are both killed", async () => {
-    const holder = run(
-      "--cost",
-      "1000",
-      ...sh("trap '' TERM; echo $$ >> $LOG; sleep 120 & echo $! >> $LOG; wait"),
-    );
+    const script = readyScript({
+      setUp: "trap '' TERM; sleep 120 &",
+      say: "echo $$ >> $LOG; echo $! >> $LOG",
+      goesOn: "wait",
+    });
+    const holder = run("--cost", "1000", ...sh(script));
     const pids = await ready(2);
     await until(() => containers().length === 1);
     const guard = guardOf();
@@ -263,7 +278,7 @@ describe("a command in a container", () => {
     const left = readyScript({
       setUp: `trap "" TERM HUP INT`,
       say: "echo left >> $LOG",
-      goesOn: `while [ ! -e $LOG.go ]; do sleep 0.05; done; ${nested}`,
+      goesOn: `${untilThere("$LOG.go")}; ${nested}`,
     });
     const script = `echo $$ >> $LOG; (${left}) & wait`;
     const holder = run("--cost", "1000", ...sh(script, MAIN));
