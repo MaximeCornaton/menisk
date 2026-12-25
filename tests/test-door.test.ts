@@ -23,3 +23,8 @@ test("bun test run by hand is refused at once, with the command to use", () => {
   expect(run.stderr.toString()).toContain("menisk: run the tests with bun scripts/test.ts");
   expect(run.exitCode).toBe(1);
 });
+
+/** Past the 5 s that `bun test` gives a test: only the limit of the preload lets it end. */
+const PAST_THE_LIMIT_OF_BUN = 5_500;
+
+test("a test has longer than the limit of bun", () => Bun.sleep(PAST_THE_LIMIT_OF_BUN));
