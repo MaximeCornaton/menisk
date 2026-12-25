@@ -1,6 +1,8 @@
 // What stands around every page of a site: the header with the brand and the menu, and the foot with the switches and
 // the columns of links. It is written into the HTML as the site is built, so that a page holds it before any script
 // runs. A shell keeps its own `<header id="top">` and `<footer id="bottom">` and marks where the inside goes.
+import { tagsOf } from "./names.ts";
+
 export interface Brand {
   name: string;
   /** The way to its drawing from a shell of the site. */
@@ -10,12 +12,13 @@ export interface Brand {
 /** The side of the drawing of the brand, in the header and in the foot. */
 const TOP_LOGO = 34;
 const FOOT_LOGO = 28;
-const TOP = "<!-- frame:top -->";
-const BOTTOM = "<!-- frame:bottom -->";
+const TOP = "<frame-top></frame-top>";
+const BOTTOM = "<frame-bottom></frame-bottom>";
 
 /** A shell with the frame where it is marked. The brand leads where `data-home` of the body says, else here. */
 export function framed(shell: string, { name, logo }: Brand): string {
-  const home = shell.match(/<body\b[^>]*\sdata-home="([^"]*)"/)?.[1] ?? "./";
+  const body = tagsOf(shell).find((tag) => /^<body\s/.test(tag));
+  const home = body?.match(/\sdata-home="([^"]*)"/)?.[1] ?? "./";
   const brand = (side: number) =>
     `<a class="brand" href="${home}"><img src="${logo}" alt="" width="${side}" height="${side}">${name}</a>`;
   const top = `<div class="page">${brand(TOP_LOGO)}<nav id="nav"></nav></div>`;
