@@ -121,7 +121,7 @@ Add `--json` to `status`, `history` and `tokens` when a script reads the answer.
 
 The command waits for its turn. Its input, output and exit code pass through. While it waits or runs, the Mac does not go to sleep for being idle.
 
-A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder, and guessed by a rule until enough of them passed. A command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) that has no measure of its own yet takes that of the command behind it. A run during which the system did not tell all of its memory, even once, is not one that passed for this: on macOS a command sampled while it calls `ps` or another setuid program keeps its earlier price, which such a run may raise and never lower. What the machine can take is computed from its memory and its cores. There is nothing to set.
+A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder, and guessed by a rule until enough of them passed. A command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) that has no measure of its own yet takes that of the command behind it. A run during which the system did not tell all of its memory, or could not be asked, even once, is not one that passed for this: on macOS a command sampled while it calls `ps` or another setuid program keeps its earlier price, which such a run may raise and never lower. What the machine can take is computed from its memory and its cores. There is nothing to set.
 
 When you need to, `menisk run` takes these options:
 
@@ -227,7 +227,7 @@ Nothing is run. If the estimate looks wrong, write a rule (next section).
     Last 24 hours: 18 commands ran.
 
       Wait    half waited 0s or less, 9 in 10 waited 0s or less
-      Memory  no run needed more than the estimate
+      Memory  no run was seen above the estimate
 
     By lane
       LANE   RUNS  WAIT  SLOW WAIT      RAN  ESTIMATE    PEAK  UNDER  SAVED
@@ -237,7 +237,7 @@ Nothing is run. If the estimate looks wrong, write a rule (next section).
     By class
       ...the same columns, one line per class.
 
-`--days` goes up to 7. The Memory line tells you whether the estimates were right. The times are awake time: the sleep of the machine is not in them. A row written by an older version, or on a machine that cannot read its awake time, is in the times with its calendar time, and a note under the report says how many such rows there are (`older` in `menisk history --json`). Every unrounded figure, and the largest peaks, are in `menisk history --json`.
+`--days` goes up to 7. The Memory line tells you whether a run was seen above its estimate: a run whose memory was not all told counts by what was seen. The times are awake time: the sleep of the machine is not in them. A row written by an older version, or on a machine that cannot read its awake time, is in the times with its calendar time, and a note under the report says how many such rows there are (`older` in `menisk history --json`). Every unrounded figure, and the largest peaks, are in `menisk history --json`.
 
 What the queue keeps of a command, and shows (`menisk status`, `menisk history`), hides what looks like a secret. The line is read argument by argument and no quote is read: a secret ends with its argument.
 
@@ -437,7 +437,9 @@ exit code as usual.
   `hidepid=1`, a member of its job whose memory is not told. It is not seen at a terminal, nor in a session of its
   own, even while its parent lives: `/proc` does not tell its parent. One that has ended and that nobody reaps stays
   a member until it is reaped: a stop finds it still there, and holds the place until 30 seconds after the KILL.
-  With `hidepid=2` or `ptraceable` it is not listed at all, so it is neither counted nor waited for.
+  With `hidepid=2` or `ptraceable` it is not listed at all, so it is neither counted nor waited for. A process that
+  is not seen (those, and at a terminal with `hidepid=1`) leaves the sum of its run looking complete: passes of such
+  a run can lower the price of the command.
 - A `menisk run` that is killed while it stops its job (a time limit, a runaway, a signal) leaves what the stop found
   in the queue: the next sweeps go on with it at once, without waiting for the time limit, at a terminal too.
 - If Menisk cannot make a container, it says so in one line and runs the command as before.

@@ -46,8 +46,8 @@ export interface MemoryWatch {
   /** The greatest `gb` of the sums read, 0 until one is: what is seen is there, whatever is not told. */
   readonly peak: number;
   /**
-   * Whether every sum read was complete, not only that of the peak: what was not told may have needed more at
-   * another moment than the one the peak was seen at.
+   * Whether every measure was read and its sum complete, not only that of the peak: what was not told may have
+   * needed more at another moment than the one the peak was seen at.
    */
   readonly complete: boolean;
   /** Whether the ceiling was read: without it the watch judges nothing, and the run is not guarded. */
@@ -98,7 +98,7 @@ export function memoryWatch({
     sample(memory, now) {
       // A measure that was not read shows nothing: it is under everything, and ends what it was above.
       const gb = memory?.gb ?? 0;
-      if (memory?.complete === false) complete = false;
+      if (!memory?.complete) complete = false;
       const felt = gb > ceilingGb ? unreadWhenItFails(pressure) : undefined;
       if (gb > peak) {
         peak = gb;

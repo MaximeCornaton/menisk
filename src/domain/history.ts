@@ -84,7 +84,7 @@ export interface Digest {
   /** GB. */
   peak: { median: number; largest: number };
   estimate: { median: number };
-  /** Runs that needed more than the queue expected. */
+  /** Runs seen above what the queue expected. */
   under: number;
 }
 

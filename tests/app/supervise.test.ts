@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { startTimes } from "../../src/adapters/processes.ts";
 import { supervise } from "../../src/app/supervise.ts";
 import { PassedThrough } from "../../src/domain/exits.ts";
@@ -124,6 +125,23 @@ const endless = () => ({
   forward() {},
   stop: async () => undefined,
   detach() {},
+});
+
+test("a command of which a measure was not read is not said complete", async () => {
+  const command = {
+    ...endless(),
+    exited: Promise.resolve(PassedThrough.exited(0)),
+    measure: () => {
+      throw new NoAnswer("the system does not list the processes");
+    },
+  };
+  const result = await supervise(command, {
+    watch: unguarded(),
+    limit: 1,
+    stopped: new Promise(() => {}),
+    record: NO_RECORD,
+  });
+  expect(result).toMatchObject({ end: "exited", peak: 0, complete: false });
 });
 
 test("the time limit counts the time the machine runs: a sleep does not end the job, awake time does", async () => {

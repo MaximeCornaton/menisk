@@ -33,13 +33,15 @@ function watched(pressure: () => Pressure | undefined = () => "warning") {
   };
 }
 
-test("a sum that is not complete stays said of the run, whatever comes after it, and at any height", () => {
+test.each([
+  ["a sum that is not complete", 1, false],
+  ["a measure that was not read", undefined, true],
+])("%s stays said of the run, whatever comes after it, and at any height", (_, gb, complete) => {
   const { watch, sample } = watched();
   sample(0, FOOTPRINT);
-  sample(1, undefined);
   expect(watch.complete).toBe(true);
-  sample(2, 1, false);
-  sample(3, FOOTPRINT + 1);
+  sample(1, gb, complete);
+  sample(2, FOOTPRINT + 1);
   expect([watch.peak, watch.complete]).toEqual([FOOTPRINT + 1, false]);
 });
 

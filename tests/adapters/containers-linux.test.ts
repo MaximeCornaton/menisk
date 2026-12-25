@@ -201,6 +201,18 @@ describe("a /proc that hides the processes of others (hidepid)", () => {
     expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([51]);
   });
 
+  /** The question of the owner of `pid` refused with `code`, asked of its folder. */
+  const refuseOwner = (pid: number, code: string) => {
+    const folder = join(root, "proc", String(pid));
+    const refusing = new Proxy(fs.statSync, {
+      apply(ask, self, args) {
+        if (String(args[0]) === folder) throw Object.assign(new Error(code), { code });
+        return Reflect.apply(ask, self, args);
+      },
+    });
+    return spyOn(fs, "statSync").mockImplementation(refusing);
+  };
+
   test.each(["ENOENT", "ESRCH"])(
     "one that ends between its refused stat and the question of its owner (%s) is ended, and loses no sample",
     (code) => {
@@ -208,21 +220,30 @@ describe("a /proc that hides the processes of others (hidepid)", () => {
       process(51, 50, 50);
       process(60, 60, 60);
       refuse(60, "EPERM");
-      const { statSync } = fs;
-      const gone = spyOn(fs, "statSync").mockImplementation(
-        new Proxy(statSync, {
-          apply(ask, self, args) {
-            if (String(args[0]) === join(root, "proc/60"))
-              throw Object.assign(new Error(code), { code });
-            return Reflect.apply(ask, self, args);
-          },
-        }),
-      );
+      const here = fs.statSync(root).uid;
+      const gone = refuseOwner(60, code);
       try {
-        const reads = linuxAt(root, statSync(root).uid, calls({ 60: 50 }));
+        const reads = linuxAt(root, here, calls({ 60: 50 }));
         expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([51]);
       } finally {
         gone.mockRestore();
+      }
+    },
+  );
+
+  test.each(["EACCES", "EPERM", "EIO"])(
+    "one whose owner is refused too (%s) is not taken for another's, nor for ended",
+    (code) => {
+      process(50, 50, 50);
+      process(60, 60, 60);
+      refuse(60, "EPERM");
+      const other = another(60);
+      const kept = refuseOwner(60, code);
+      try {
+        const reads = linuxAt(root, other, calls({ 60: 50 }));
+        expect(() => reads.containers.members(LEADER, { pid: 1, born: "x" })).toThrow(NoAnswer);
+      } finally {
+        kept.mockRestore();
       }
     },
   );

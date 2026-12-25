@@ -14,7 +14,7 @@ export const SAMPLE = 250;
 export type Supervised = End & {
   /** The most memory all of it used, in GB; 0 when it ended before a measure. */
   peak: number;
-  /** Whether every sum of its memory that was read was complete (`MemoryWatch.complete`). */
+  /** Whether every measure of its memory was read, and complete (`MemoryWatch.complete`). */
   complete: boolean;
   /** What its memory did beyond the peak, for the days that remember it. */
   strain: Strain;

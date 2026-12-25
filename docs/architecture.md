@@ -280,7 +280,7 @@ A command goes through six steps. The rest of this section is the detail of each
   before its first measure) and estimate, and one for each command not run because a pass answered it, with the
   time that command usually takes (the median of its last 10 passes) and how long it waited for the run it
   followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
-  the largest peak, the runs that needed more than the estimate, the machine time passes saved.
+  the largest peak, the runs seen above the estimate, the machine time passes saved.
   Rows older than 7 days are deleted by the insert of the next one. The session of each row (the Claude Code
   or Codex process) is in `history_session`, a table of its own, so that the waits
   and costs of sessions can be told apart; no decision reads it. The memory pressure under which each run started is
@@ -334,7 +334,7 @@ keep the machine awake (`keepAwake`) and the
 - What a system says of the memory of a process is one of three facts (`domain/memory.ts`): a figure, "ended", or
   "lives and is not told". One function makes the sum of a job, `{ gb, complete }`: the runaway guard and the peak of the
   history take `gb`, since what is seen is there whatever is hidden. A sum that is not complete says "at least this
-  much", which may raise an estimate and never lower it, so the watch keeps whether every sum of a run was complete,
+  much", which may raise an estimate and never lower it, so the watch keeps whether every measure of a run was read and complete,
   and `status` marks a sum that is not complete with `+`, or shows none when nothing of it is told.
 - macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. It
   is refused of another user's process and of a setuid program (`top`, `sudo`), told apart from an end by the parent,
