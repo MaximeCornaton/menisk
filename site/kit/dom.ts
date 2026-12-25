@@ -52,8 +52,9 @@ export function leaving<
 }
 
 /**
- * Buttons of which one is pressed. `then` hears the choice, the first one included. A click goes through `around` (the
- * choice is `apply`, `button` the one pressed), which lets it be made as a change of view; by default it is made at once.
+ * Buttons of which one is pressed, `chosen` at first. `choose` hears a press, and only a press. A click goes through
+ * `around` (the press is `apply`, `button` the one pressed), which lets it be made as a change of view; by default it
+ * is made at once.
  */
 export function offer(
   box: HTMLElement,

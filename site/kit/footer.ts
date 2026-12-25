@@ -19,11 +19,15 @@ export function column(title: string, links: HTMLElement[]): HTMLElement {
   return menu;
 }
 
-/** The languages of a site, in the order they are offered, each by its own name; `speak` draws the page in one. */
+/**
+ * The languages of a site, in the order they are offered, each by its own name. A press is a choice, the one on the
+ * language shown too: `settle` keeps it (language.ts), and `speak` draws the page when the language is another one.
+ */
 export function offerLanguages<Code extends string>(
   codes: readonly Code[],
   names: Record<Code, string>,
   current: Code,
+  settle: (code: Code) => void,
   speak: (code: Code) => void,
 ): void {
   offer(
@@ -32,7 +36,9 @@ export function offerLanguages<Code extends string>(
     codes.indexOf(current),
     (index) => {
       const code = codes[index];
-      if (code && code !== current) speak(code);
+      if (!code) return;
+      settle(code);
+      if (code !== current) speak(code);
     },
     (apply, button) => void change("language", apply, { from: button }),
   );

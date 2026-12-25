@@ -1,7 +1,7 @@
 import { moveTo } from "./kit/dom.ts";
 import { showHeader } from "./kit/header.ts";
 import { carry, changer } from "./kit/transition.ts";
-import { first, settle } from "./language.ts";
+import { first, spokenAt } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
 import {
   DOCS,
@@ -35,10 +35,7 @@ function speak(chosen: Language): void {
   document.documentElement.lang = chosen;
   showHeader(words.nav);
   showDoc(words, page);
-  showFooter(words, isDoc(page) ? words.docs.note : words.legalNote, (next) => {
-    settle(next);
-    speak(next);
-  });
+  showFooter(words, isDoc(page) ? words.docs.note : words.legalNote, speak);
 }
 
 /** The change of one doc for the other (page.css, `data-change="doc"`). */
@@ -82,7 +79,7 @@ document.addEventListener("click", (event) => {
 });
 addEventListener("popstate", () => {
   const next = pageOf(location.pathname);
-  if (next && isDoc(next) && isDoc(page)) go(page, next, first());
+  if (next && isDoc(next) && isDoc(page)) go(page, next, spokenAt(language));
 });
 
 shine(lightNow());

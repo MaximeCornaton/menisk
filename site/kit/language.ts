@@ -45,12 +45,30 @@ export function languagesOf<Language extends string>(site: Spoken<Language>) {
     if (path !== location.pathname) moveTo("replace", path, location.hash);
   }
 
-  /** The language a page opens in: the one its address asks for, else the reader's choice, else the browser's. */
+  /** The language a page opens in, and only that: the one its address asks for, else the reader's choice, else the browser's. */
   const first = (): Language =>
     languageOf(location.pathname) ??
     known(store.kept("language")) ??
     codes.find((code) => navigator.language.startsWith(code)) ??
     defaultLanguage;
 
-  return { languageOf, addressIn, settle, first };
+  /**
+   * The language of the address the reader goes back or forward to in the page: the one it asks for, else the one on
+   * the screen. The store is not read: what it holds may have been chosen since, in another tab.
+   */
+  const spokenAt = (shown: Language): Language => languageOf(location.pathname) ?? shown;
+
+  /**
+   * For a page of one view: `speak` draws it again when going back or forward brings an address in another language
+   * than the one `<html lang>` says. A link to a section of the page comes this way too.
+   */
+  function onReturn(speak: (language: Language) => void): void {
+    addEventListener("popstate", () => {
+      const shown = known(document.documentElement.lang) ?? defaultLanguage;
+      const spoken = spokenAt(shown);
+      if (spoken !== shown) speak(spoken);
+    });
+  }
+
+  return { languageOf, addressIn, settle, first, spokenAt, onReturn };
 }

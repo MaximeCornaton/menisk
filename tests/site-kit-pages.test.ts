@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, jest, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import { join } from "node:path";
 import { STORE } from "../site/kept.ts";
 import { showCommand } from "../site/kit/command.ts";
@@ -15,169 +15,14 @@ import { BASE_NAMES, HOME_NAMES, requireHtml } from "../site/kit/names.ts";
 import { change, changer } from "../site/kit/transition.ts";
 import { typedWindow } from "../site/kit/typed.ts";
 import { addressIn, first, settle } from "../site/language.ts";
-import { installWish, wish } from "./wish.ts";
+import { fakeBrowser } from "./fake-page.ts";
+import { wish } from "./wish.ts";
 
 // What the kit does for a site, through its public functions, with a page and a store that stand for the browser's.
 
-/** As much of an element as the kit touches. */
-class FakeElement {
-  readonly children: FakeElement[] = [];
-  readonly attributes = new Map<string, string>();
-  readonly dataset: Record<string, string> = {};
-  readonly style = { setProperty: () => {} };
-  readonly classList = { add: () => {}, toggle: () => {} };
-  private readonly heard: ((event: { target: FakeElement }) => void)[] = [];
-  onclick: ((event: { preventDefault: () => void }) => void) | undefined;
-  private text = "";
-  constructor(readonly tag: string) {}
-  get textContent(): string {
-    return this.text + this.children.map((one) => one.textContent).join("");
-  }
-  set textContent(text: string) {
-    this.text = text;
-    this.children.length = 0;
-  }
-  get href(): string {
-    return new URL(this.attributes.get("href") ?? "", page.address).href;
-  }
-  append(...nodes: (FakeElement | string)[]): void {
-    for (const node of nodes) {
-      if (typeof node !== "string") this.children.push(node);
-      else this.text += node;
-    }
-  }
-  querySelectorAll(): FakeElement[] {
-    return [];
-  }
-  replaceChildren(...nodes: FakeElement[]): void {
-    this.children.splice(0, this.children.length, ...nodes);
-  }
-  setAttribute(name: string, value: string): void {
-    this.attributes.set(name, value);
-  }
-  getAttribute(name: string): string | null {
-    return this.attributes.get(name) ?? null;
-  }
-  addEventListener(_: string, listener: (event: { target: FakeElement }) => void): void {
-    this.heard.push(listener);
-  }
-  click(): void {
-    for (const listener of this.heard) listener({ target: this });
-  }
-  getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
-    return { left: 0, top: 0, width: 0, height: 0 };
-  }
-  contains(other: unknown): boolean {
-    return this === other || this.children.some((one) => one.contains(other));
-  }
-  focus(): void {
-    focused = this;
-  }
-}
-
-const icon = new FakeElement("link");
-const brand = new FakeElement("a");
-/** The elements of the page that have an id, made as they are asked for. */
-const byId = new Map<string, FakeElement>();
-const elementOf = (id: string): FakeElement => {
-  const element = byId.get(id) ?? new FakeElement("div");
-  byId.set(id, element);
-  return element;
-};
-/** What the fake browser was asked to do, and what holds the focus. */
-const replaced: string[] = [];
-const pushed: string[] = [];
-/** The way to the icon at each change of address: it is read again then. */
-const iconAtChange: (string | null)[] = [];
-/** The marks of the page while each change of view was made, and the end of each, in the test's hands. */
-const moving: Record<string, string>[] = [];
-const moves: (() => void)[] = [];
-const copied: string[] = [];
-let focused: FakeElement | undefined;
-const page = {
-  address: "https://example.org/menisk/",
-  stored: new Map<string, string>(),
-  document: {
-    get activeElement() {
-      return focused;
-    },
-    documentElement: new FakeElement("html"),
-    body: new FakeElement("body"),
-    getElementById: elementOf,
-    startViewTransition: (update: () => void) => {
-      moving.push({ ...page.document.documentElement.dataset });
-      update();
-      const { promise, resolve } = Promise.withResolvers<void>();
-      moves.push(resolve);
-      return { finished: promise };
-    },
-    createElement: (tag: string) => new FakeElement(tag),
-    createTextNode: (text: string) =>
-      Object.assign(new FakeElement("#text"), { textContent: text }),
-    querySelectorAll: (selector: string) =>
-      selector === "a.brand" ? [brand] : selector === 'link[rel="icon"]' ? [icon] : [],
-  },
-};
-const location = () => new URL(page.address);
-const moved = (to: string[], address: string) => {
-  iconAtChange.push(icon.getAttribute("href"));
-  to.push(address);
-  page.address = new URL(address, page.address).href;
-};
-const browser: Record<string, unknown> = {
-  scrollY: 0,
-  innerWidth: 1440,
-  innerHeight: 900,
-  scrollTo: () => {},
-  document: page.document,
-  location: {
-    get pathname() {
-      return location().pathname;
-    },
-    get search() {
-      return location().search;
-    },
-    get hash() {
-      return location().hash;
-    },
-  },
-  history: {
-    state: null,
-    replaceState: (_: unknown, __: string, address: string) => moved(replaced, address),
-    pushState: (_: unknown, __: string, address: string) => moved(pushed, address),
-  },
-  localStorage: {
-    getItem: (key: string) => page.stored.get(key) ?? null,
-    setItem: (key: string, value: string) => page.stored.set(key, value),
-  },
-  navigator: {
-    language: "de-DE",
-    clipboard: { writeText: async (text: string) => void copied.push(text) },
-  },
-};
-const before = new Map(
-  Object.keys(browser).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]),
-);
-installWish();
-for (const [name, value] of Object.entries(browser))
-  Object.defineProperty(globalThis, name, { value, configurable: true });
-afterAll(() => {
-  for (const [name, was] of before)
-    if (was) Object.defineProperty(globalThis, name, was);
-    else Reflect.deleteProperty(globalThis, name);
-});
-beforeEach(() => {
-  page.address = "https://example.org/menisk/";
-  page.stored.clear();
-  for (const list of [replaced, pushed, iconAtChange, moving, moves]) list.length = 0;
-  for (const element of [page.document.documentElement, page.document.body])
-    for (const name of Object.keys(element.dataset)) delete element.dataset[name];
-  byId.clear();
-  icon.setAttribute("href", "./favicon.svg");
-  wish.turn(false);
-  copied.length = 0;
-  focused = undefined;
-});
+const browser = fakeBrowser();
+const { FakeElement, page, icon, brand, elementOf, replaced, pushed, iconAtChange } = browser;
+const { moving, moves, copied } = browser;
 
 const textsOf = (element: Element) => Array.from(element.children, (one) => one.textContent ?? "");
 
@@ -208,11 +53,26 @@ describe("what the reader chose", () => {
   const press = (id: string, at: number) => elementOf(id).children[at]?.click();
   const lightNames: Record<Light, string> = { system: "s", day: "d", night: "n" };
 
+  const languageNames = { en: "English", fr: "Français" };
+
+  test("a press on the language shown is kept too, and draws and moves nothing", () => {
+    const drawn: string[] = [];
+    offerLanguages(["en", "fr"], languageNames, "en", settle, (code) => drawn.push(code));
+    const shown = () =>
+      elementOf("languages").children.map((one) => one.getAttribute("aria-pressed"));
+    expect(shown()).toEqual(["true", "false"]);
+    press("languages", 0);
+    expect([...page.stored]).toEqual([["menisk-language", "en"]]);
+    expect([drawn, pushed, moving]).toEqual([[], [], []]);
+    press("languages", 1);
+    expect(drawn).toEqual(["fr"]);
+  });
+
   test("a first visit keeps nothing, and a press keeps what was pressed", () => {
     const lights = lightsIn(STORE);
     lights.shine(lights.lightNow());
     offerLights(lights, lightNames);
-    offerLanguages(["en", "fr"], { en: "English", fr: "Français" }, first(), settle);
+    offerLanguages(["en", "fr"], languageNames, first(), settle, () => {});
     expect([...page.stored]).toEqual([]);
     press("lights", 1);
     expect([...page.stored]).toEqual([["menisk-light", "day"]]);
@@ -359,13 +219,13 @@ describe("the parts of a page", () => {
   test("a choice that is made again keeps the focus among its buttons", () => {
     const box = make("div");
     offer(box, ["a", "b"], 0, () => {});
-    expect(focused).toBeUndefined();
+    expect(browser.focused()).toBeUndefined();
     const [button] = box.children;
     if (!(button instanceof FakeElement)) throw new Error("no button");
     button.focus();
     offer(box, ["a", "b"], 1, () => {});
     const [, chosen] = box.children;
-    expect<unknown>(focused).toBe(chosen);
+    expect<unknown>(browser.focused()).toBe(chosen);
   });
 });
 

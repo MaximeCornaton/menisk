@@ -849,9 +849,11 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   (`tests/site-kit.test.ts`). Menisk's shells link one stylesheet, `site/styles.css`, the one list of all the others,
   so that the build makes one sheet.
 - A change of address inside a page is `moveTo` (`site/kit/dom.ts`) alone, which keeps the query, takes the hash its
-  caller gives and makes the way to the icon whole before the address moves; going back or forward draws the page in the
-  language of the address. Showing a light and choosing one are two acts, and only a choice is kept: a first visit
-  stores nothing.
+  caller gives and makes the way to the icon whole before the address moves. A page opens in the language of its
+  address, else the one kept, else the browser's (`first`); going back or forward in it, a link to one of its sections
+  included, takes the language the address asks for, else keeps the one on the screen (`spokenAt`, `site/kit/language.ts`;
+  `onReturn` for a page of one view). Showing a light and choosing one are two acts. A press on a light or a language is
+  a choice and is kept, the one already shown too; a first visit stores nothing.
 - Every colour, size of text and duration is named in `site/kit/scale.css` or `site/theme.css`, with the distances
   that pages share: the kit the sizes and the hues of the blocks, the theme Menisk's colours and the measures of its
   own drawings. A colour with two

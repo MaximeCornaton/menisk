@@ -3,7 +3,7 @@ import { find } from "./kit/dom.ts";
 import { showHeader } from "./kit/header.ts";
 import { newRendering } from "./kit/lifetime.ts";
 import { carry } from "./kit/transition.ts";
-import { first, settle } from "./language.ts";
+import { first, onReturn } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
 import { isWritten } from "./pages.ts";
 import { showFooter } from "./sections/footer.ts";
@@ -25,18 +25,11 @@ function speak(language: Language): void {
   for (const show of [showHero, showHow, showMemory, showHood, showInstall]) show(words, rendering);
   for (const id of ["how", "memory", "hood", "install"])
     arrive(comingIn(sectionOf(find(id))), rendering, true);
-  showFooter(words, footerNote(words), (chosen) => {
-    settle(chosen);
-    speak(chosen);
-  });
+  showFooter(words, footerNote(words), speak);
 }
 
 shine(lightNow());
 drawSurface();
 carry("scene", isWritten);
 speak(first());
-// Going back or forward may bring an address in another language than the one the page is written in.
-addEventListener("popstate", () => {
-  const spoken = first();
-  if (spoken !== document.documentElement.lang) speak(spoken);
-});
+onReturn(speak);
