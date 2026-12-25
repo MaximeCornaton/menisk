@@ -968,4 +968,5 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
 - `tests/site.test.ts` holds the rules: the colours, the imports, one link in the menu for every section, the homes
   of less motion. `tests/arrival.test.ts` holds how an arrival ends. `tests/docs.test.ts`
   holds the docs: the same blocks in both languages, the paths they name, and what they must say.
-  `tests/samples.test.ts` accounts for every code block of `docs/usage.md` and of the usage page of the site: what a command prints is held to what the program draws, and any other block says why it is not.
+  `tests/samples.test.ts` accounts for every code block of `docs/usage.md` and of the usage page of the
+  site: what a command prints is held to what the program draws, and any other block says why it is not.
