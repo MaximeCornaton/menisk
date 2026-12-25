@@ -17,7 +17,7 @@ export const legal: Doc = {
           items: [
             {
               term: "Publisher",
-              text: "The Menisk maintainers: a free, open-source project, published without commercial purpose. The publisher is a person acting in a non-professional capacity and stays anonymous, as article 1-1 II of the French law no. 2004-575 of 21 June 2004 allows. The publisher has given their identification details to the host.",
+              text: "The Menisk maintainers: a free, open-source project, published without commercial purpose. The publisher is a person acting in a non-professional capacity and gives no name here.",
             },
             {
               term: "Contact",

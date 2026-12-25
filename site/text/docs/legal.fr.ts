@@ -17,7 +17,7 @@ export const legal: Doc = {
           items: [
             {
               term: "Éditeur",
-              text: "Les mainteneurs de Menisk : un projet libre et gratuit, publié sans but commercial. L’éditeur est une personne qui agit à titre non professionnel et reste anonyme, comme l’article 1-1 II de la loi n° 2004-575 du 21 juin 2004 le permet. L’éditeur a communiqué ses éléments d’identification à l’hébergeur.",
+              text: "Les mainteneurs de Menisk : un projet libre et gratuit, publié sans but commercial. L’éditeur est une personne qui agit à titre non professionnel et ne donne pas son nom ici.",
             },
             {
               term: "Contact",
