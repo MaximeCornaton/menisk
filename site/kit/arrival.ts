@@ -52,6 +52,9 @@ export const cameFromOutside = (): boolean => !document.referrer.startsWith(loca
 /** An animation that runs: the end of its arrival cancels it, and its end is awaited. */
 export type Running = Pick<Animation, "cancel"> & { finished: Promise<unknown> };
 
+/** An animation that can be held on its first frame until its time comes. */
+export type Holdable = Running & Pick<Animation, "pause" | "play">;
+
 /** What starts an animation: an element, or whatever stands for one. */
 export interface Animatable<Moving extends Running> {
   animate(keyframes: Keyframe[], timing: KeyframeAnimationOptions): Moving;
@@ -87,7 +90,7 @@ export const sightOf =
 export async function onceSeen(
   sight: Sight,
   how: IntersectionObserverInit,
-  moving: Animation[],
+  moving: Holdable[],
   signal: AbortSignal,
 ): Promise<void> {
   for (const animation of moving) animation.pause();
@@ -118,15 +121,36 @@ export const riseOf = (order: number): KeyframeAnimationOptions => ({
   fill: "backwards",
 });
 
-/** A block of a section rises from a little lower as it comes in, by a distance of the theme. */
-const COMES_IN: Keyframe[] = [
+/** From a little lower, by a distance of the theme: the way a block comes in when it has none of its own. */
+export const FROM_BELOW: Keyframe[] = [
   { opacity: 0, translate: "0 var(--block-rise)" },
   { opacity: 1, translate: "0 0" },
 ];
 
+/** What comes in, and its way. */
+export type Coming = readonly [part: Animatable<Holdable>, way: Keyframe[]];
+
+/** Parts that come in together, one after the other, once `sight` tells that what holds them is on the screen. Shown as
+    they end, they are simply there. */
+export function comingTogether(sight: Sight, parts: () => Iterable<Coming>): Part {
+  return {
+    play(signal) {
+      const moving = [...parts()].map(([part, way], order) =>
+        animate(part, way, riseOf(order), signal),
+      );
+      // When its top passes a line of the window (scale.css), which anything reaches, however tall it is.
+      // A margin of an observer takes pixels or a part of the window, never a calculation: the line is drawn up from the
+      // bottom of the window by the token's part.
+      const line = { rootMargin: `0px 0px -${distanceOf("--comes-in-above")} 0px` };
+      return onceSeen(sight, line, moving, signal);
+    },
+    end() {},
+  };
+}
+
 /** What comes in with a section: its blocks, then the steps of its lists, and how it is told to be on the screen. */
 export interface Section {
-  blocks(): Iterable<Animatable<Animation>>;
+  blocks(): Iterable<Animatable<Holdable>>;
   sight: Sight;
 }
 
@@ -137,19 +161,6 @@ export const sectionOf = (element: HTMLElement): Section => ({
 });
 
 /** A section below the first screen comes in as it enters the screen: its blocks, then the steps of its lists, rise one
-    after the other. Shown as it ends, it is simply there. */
-export function comingIn(section: Section): Part {
-  return {
-    play(signal) {
-      const rising = [...section.blocks()].map((block, order) =>
-        animate(block, COMES_IN, riseOf(order), signal),
-      );
-      // When its top passes a line of the window (scale.css), which any section reaches, however tall it is.
-      // A margin of an observer takes pixels or a part of the window, never a calculation: the line is drawn up from the
-      // bottom of the window by the token's part.
-      const line = { rootMargin: `0px 0px -${distanceOf("--comes-in-above")} 0px` };
-      return onceSeen(section.sight, line, rising, signal);
-    },
-    end() {},
-  };
-}
+    after the other. */
+export const comingIn = ({ blocks, sight }: Section): Part =>
+  comingTogether(sight, () => Array.from(blocks(), (block) => [block, FROM_BELOW] as const));
