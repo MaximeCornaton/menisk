@@ -12,7 +12,7 @@ export const fr: Text = {
     description:
       "Menisk pèse les commandes lourdes de vos agents de code IA et lance chacune quand il y a la place. Gratuit et open source.",
     imageAlt:
-      "Carte Menisk : « Heavy commands wait their turn. » Des cubes nommés eslint, jest, vitest, tsc et build flottent sur la ligne d’eau.",
+      "Carte Menisk : « Heavy commands wait their turn. » Trois blocs : vitest est dans l’eau, tsc et build attendent au-dessus.",
   },
   nav: {
     how: "Comment ça marche",

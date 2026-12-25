@@ -14,7 +14,7 @@ export const en = {
     description:
       "Menisk weighs the heavy commands your AI coding agents run and starts each one when there is room. Free and open source.",
     imageAlt:
-      "Menisk. Heavy commands wait their turn. Cubes named eslint, jest, vitest, tsc and build float on the water line.",
+      "Menisk. Heavy commands wait their turn. Three blocks: vitest is in the water, tsc and build wait above it.",
   },
   nav: { how: "How it works", memory: "Your memory", hood: "Under the hood", install: "Install" },
   lights: { system: "Auto", day: "Light", night: "Dark" },
