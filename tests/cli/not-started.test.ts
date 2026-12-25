@@ -156,13 +156,15 @@ describe("a program that cannot be started is said by Menisk", () => {
     },
   );
 
-  // Each `nice` writes it its own way (GNU names itself by its path and quotes the program, uutils adds the number of
-  // the error): the program and the reason are in one line of each.
-  test("without its interpreter, with a nice in the path, in the words of nice", async () => {
+  // Each system's `nice` has words of its own: one of the test stands for them, and what it says is not Menisk's.
+  test("without its interpreter, with a nice in the path, is left to nice to say", async () => {
     written("./marker-lost", BAD_INTERPRETER);
-    const ended = await runWith(pathWithSystemNice(), "./marker-lost");
-    expect(ended.errors).toMatch(/^.*nice: .*\.\/marker-lost.*No such file or directory.*\n$/);
-    expect([ended.output, ended.code]).toEqual(["", 127]);
+    const said = "the words of this nice";
+    const ended = await runWith(
+      pathWith(`#!/bin/sh\necho '${said}' >&2\nexit 127\n`),
+      "./marker-lost",
+    );
+    expect(ended).toEqual({ output: "", errors: `${said}\n`, code: 127 });
     expect(settled()).toEqual(SETTLED);
   });
 
