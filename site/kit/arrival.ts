@@ -45,10 +45,6 @@ function ended(signal: AbortSignal): Promise<never> {
   return new Promise((_, reject) => onEnd(signal, () => reject(signal.reason)));
 }
 
-/** Who comes from outside the site sees the first screen come in; who comes from another page of it finds the first
-    screen as it lives. */
-export const cameFromOutside = (): boolean => !document.referrer.startsWith(location.origin);
-
 /** An animation that runs: the end of its arrival cancels it, and its end is awaited. */
 export type Running = Pick<Animation, "cancel"> & { finished: Promise<unknown> };
 

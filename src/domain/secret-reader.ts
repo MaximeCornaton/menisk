@@ -21,9 +21,12 @@ const MARK_RUN = /[=:+>!?|]*/y;
 const VARIABLE_GIVES = new RegExp(GIVES, "y");
 /** What a variable is given when nothing but its argument ends it: up to a blank. */
 const UP_TO_A_BLANK = /\S*/y;
-const ADDRESS = /:\/\//g;
-/** The user and password of an address: up to the last `@` before its host ends. */
-const USER_PART = /[^/?#\s"']*@/y;
+export const ADDRESS = /:\/\//g;
+/**
+ * The user and password of an address: up to the last `@` before its host ends. It is tried once after each address
+ * and stops at a `/`, which every address holds: no two tries read the same character.
+ */
+export const USER_PART = /[^/?#\s"']*@/y;
 /** An option of its own, never taken for the value of the one before. */
 const LONG_OPTION = /^--[A-Za-z]/;
 
@@ -128,7 +131,7 @@ function read(argument: string, assigns: boolean, given: ReadonlySet<string>): R
   /** Where the value of an assignment starts: a wrapper gives one only by an argument that holds a `=`. */
   const value = argument.indexOf("=") + 1;
   if (assigns) spans.push({ from: value, to: argument.length });
-  else spans.push(...variableValues(argument, given));
+  else for (const span of variableValues(argument, given)) spans.push(span);
   if (named !== undefined) spans.push({ from: named, to: argument.length });
   // A variable a wrapper gives empty is given: what follows is not its value.
   const givenEmpty = assigns && value === argument.length;

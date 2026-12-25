@@ -47,6 +47,15 @@ export function languagesOf<Page extends string, Language extends string>({
     return `${root}${pages.folderFor(page, language)}`;
   }
 
+  /**
+   * Who comes from outside the site sees its first screen come in; who comes from another page of it finds the first
+   * screen as it lives. A site ends at its own folder: another one may be served beside it, at the same origin.
+   */
+  function cameFromOutside(): boolean {
+    const { root } = pages.read(location.pathname);
+    return !document.referrer.startsWith(location.origin + root);
+  }
+
   /** The reader's choice of language: kept for the next visit, and said by the address, which can be shared. */
   function settle(language: Language): void {
     store.keep("language", language);
@@ -87,5 +96,5 @@ export function languagesOf<Page extends string, Language extends string>({
     });
   }
 
-  return { offered, linkTo, languageOf, settle, first, spokenAt, onReturn };
+  return { offered, linkTo, cameFromOutside, languageOf, settle, first, spokenAt, onReturn };
 }
