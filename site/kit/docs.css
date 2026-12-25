@@ -24,20 +24,13 @@
 #docs-rail a {
   --read: 0;
   padding: var(--space-1) var(--space-3);
-  border-left: 2px solid var(--line);
+  --aim-edge: var(--aimed) var(--soft);
+  border-left: 2px solid var(--aim-edge, var(--line));
   background:
     linear-gradient(var(--accent), var(--accent)) 0 0 / 2px calc(var(--read) * 100%) no-repeat;
   transition:
     color var(--quick),
     border-color var(--quick);
-}
-@media (hover: hover) {
-  #docs-rail a:hover {
-    border-left-color: var(--soft);
-  }
-}
-#docs-rail a:focus-visible {
-  border-left-color: var(--soft);
 }
 #docs-rail a[aria-current] {
   color: var(--ink);
@@ -149,15 +142,9 @@
    at */
 .prose a {
   text-decoration: underline var(--accent);
+  --aim-thick: var(--aimed) 3px;
+  text-decoration-thickness: var(--aim-thick, auto);
   text-underline-offset: 3px;
-}
-@media (hover: hover) {
-  .prose a:hover {
-    text-decoration-thickness: 3px;
-  }
-}
-.prose a:focus-visible {
-  text-decoration-thickness: 3px;
 }
 
 #docs ~ footer {
@@ -179,7 +166,9 @@
     gap: var(--space-1);
   }
   #docs-rail a {
-    border: 1px solid var(--line);
+    border-block: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+    border-left-width: 1px;
     border-radius: var(--round-3);
     background: none;
   }

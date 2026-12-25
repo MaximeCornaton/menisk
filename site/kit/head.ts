@@ -114,14 +114,12 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
       (["", ...pages.foldersFor(kind)] as const).map((language) => ({ kind, language })),
     );
 
-  // A page reads the folder of the site, itself and its language in its address: published at `address`, each must be
-  // read back as it was written, which a folder named as a page or a language, or no slash at the end, would prevent.
+  // A page reads the folder of the site in its address: published at `address`, every address must give it back, which
+  // a folder of `address` named as a page or a language, or no slash at its end, would prevent.
   const root = new URL(address).pathname;
   for (const { kind, language } of allPages()) {
     const url = addressOfPage(kind, language);
-    const read = pages.read(new URL(url).pathname);
-    // A page of one language stands in no language folder, as its plain address does.
-    if (read.page !== kind || (read.language ?? "") !== language || read.root !== root)
+    if (pages.read(new URL(url).pathname).root !== root)
       throw new Error(`the site cannot be published at ${address}: ${url} does not read back`);
   }
 

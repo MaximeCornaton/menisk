@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { make } from "../site/kit/dom.ts";
+import { SITE } from "../site/repository.ts";
+import { inline } from "../site/sections/blocks.ts";
 import { docIn } from "../site/text/docs/index.ts";
 import { fakeBrowser } from "./fake-page.ts";
 import { wish } from "./wish.ts";
@@ -94,6 +97,19 @@ describe("the home page", () => {
 });
 
 describe("the legal page", () => {
+  test("draws a link to this very site as one of its own, and any other as one that leaves", () => {
+    const text = `[here](${SITE}a.txt) [away](https://example.org/a)`;
+    const links = Array.from(make("p", ...inline(text)).children).filter((one) =>
+      one.getAttribute("href"),
+    );
+    expect(
+      links.map((one) => [one.classList.contains("external"), one.getAttribute("target")]),
+    ).toEqual([
+      [false, null],
+      [true, "_blank"],
+    ]);
+  });
+
   test("follows the language of the address it is brought back to, though it is not a doc", async () => {
     page.document.body.dataset.page = "legal";
     const legal = await open("docs.ts", "/menisk/en/legal/?utm=1");

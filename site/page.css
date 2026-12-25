@@ -440,20 +440,10 @@ figcaption b {
   transition:
     background-color var(--quick),
     color var(--quick);
-}
-/* A segment never draws the line of the links of the menu: the pointer tints it */
-#docs-switch a {
+  /* A segment never draws the line of the links of the menu: aimed at, it is tinted */
+  --aim-face: var(--aimed) color-mix(in srgb, var(--ink) var(--hover-tint), transparent);
   background-image: none;
-}
-@media (hover: hover) {
-  #docs-switch a:hover {
-    background-color: color-mix(in srgb, var(--ink) var(--hover-tint), transparent);
-    color: var(--ink);
-  }
-}
-#docs-switch a:focus-visible {
-  background-color: color-mix(in srgb, var(--ink) var(--hover-tint), transparent);
-  color: var(--ink);
+  background-color: var(--aim-face, transparent);
 }
 #docs-switch a[aria-current] {
   background: var(--ink);

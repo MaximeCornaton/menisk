@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { STORE } from "../site/kept.ts";
 import { showCommand } from "../site/kit/command.ts";
 import { markContents } from "../site/kit/contents.ts";
-import { rulesOf, stuckHovers } from "../site/kit/css.ts";
+import { rootOf, rulesOf, stuckHovers } from "../site/kit/css.ts";
 import { make, moveTo, offer } from "../site/kit/dom.ts";
 import { FONT_LICENCES, licenceFiles } from "../site/kit/fonts.ts";
 import { offerLanguages, offerLights } from "../site/kit/footer.ts";
@@ -267,8 +267,8 @@ describe("the parts of a page", () => {
     [".prose ul", "list-style: disc"],
     [".prose ol", "list-style: decimal"],
     [".prose a", "text-decoration: underline var(--accent)"],
-    [".prose a:hover", "text-decoration-thickness: 3px"],
-    [".prose a:focus-visible", "text-decoration-thickness: 3px"],
+    [".prose a", "text-decoration-thickness: var(--aim-thick, auto)"],
+    [".prose a", "--aim-thick: var(--aimed) 3px"],
     [".prose pre", "overflow-x: auto"],
     [".prose table", "display: block"],
     [".prose table", "overflow-x: auto"],
@@ -314,7 +314,10 @@ describe("the parts of a page", () => {
     expect(Object.keys(FONT_LICENCES).toSorted()).toEqual(families.toSorted());
     for (const [font, name] of Object.entries(FONT_LICENCES)) {
       const licence = licenceFiles().find((one) => one.name === name);
-      expect(licence && (await Bun.file(licence.from).text())).toContain(`The ${font} Project`);
+      const text = licence && (await Bun.file(licence.from).text());
+      expect(text).toContain(`The ${font} Project`);
+      // Its last words: the file is there whole.
+      expect(text).toContain("OTHER DEALINGS IN THE FONT SOFTWARE.");
     }
   });
 
@@ -338,20 +341,17 @@ describe("the parts of a page", () => {
     ).toEqual(["a:hover", "b:hover"]);
   });
 
-  // A rule of the pointer and the one of the keyboard beside it are two rules of one look: they cannot part.
-  test("what the pointer shows, the keyboard shows too, in the same words", async () => {
-    const rules = rulesOf(await published());
-    const said = (selector: string) =>
-      rules
-        .filter((rule) => rule.selector.split(",").includes(selector))
-        .map((rule) => rule.declarations);
-    const paired = rules
-      .flatMap((rule) => rule.selector.split(","))
-      .filter((one) => said(one.replace(":hover", ":focus-visible")).length > 0)
-      .filter((one) => one.includes(":hover"));
-    expect(paired.length).toBeGreaterThan(5);
-    for (const one of paired)
-      expect([one, said(one)]).toEqual([one, said(one.replace(":hover", ":focus-visible"))]);
+  // An empty value a minifier dropped would leave every aimed link as it rests.
+  test("the published sheet keeps the value that says a link is aimed at", async () => {
+    const aimed = rulesOf(await published())
+      .filter(({ declarations }) => declarations.some((one) => /^--aimed:\s*$/.test(one)))
+      .map(({ selector }) => selector);
+    expect(aimed).toEqual(["a:hover", "a:focus-visible"]);
+  });
+
+  test("the width of a page of reading holds the gap between its rail and its text", async () => {
+    const scale = await Bun.file(join(import.meta.dir, "..", "site", "kit", "scale.css")).text();
+    expect(rootOf(scale).get("--reading-width")).toContain("var(--rail-gap)");
   });
 
   test("a column that Markdown aligns is not set over by the page", async () => {

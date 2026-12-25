@@ -869,8 +869,9 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   to another page is relative; a link the program draws (`linkTo`, `site/kit/language.ts`) is whole from the folder of
   the site, which it reads in the base of the document, so that it still holds once the address has taken another language. A site is
   therefore not published in a folder named as one of its pages or languages: the build refuses it.
-- What answers the pointer stands in `@media (hover: hover)`, so that nothing stays lit after a touch; the look the
-  keyboard shares is said again beside it, and a test holds the two to the same words (`stuckHovers`, `site/kit/css.ts`).
+- What answers the pointer stands in `@media (hover: hover)`, so that nothing stays lit after a touch (`stuckHovers`,
+  `site/kit/css.ts`). A link that the pointer and the keyboard light alike says each look once, through `var(--aimed)`
+  (`site/kit/base.css`).
 - The fonts come with their licences (`site/kit/fonts.ts`): the build copies them beside the pages, and the legal page
   links them.
 - A page of reading is a rail beside a column (`site/kit/docs.css`), and `site/kit/contents.ts` marks in the rail the

@@ -134,6 +134,20 @@ section {
   border-width: 0 1.5px 1.5px;
 }
 
+/* What a pointer or the keyboard aims at: `var(--aimed) <look>` is that look on an aimed link, where the empty value
+   leaves it, and no value elsewhere, where the rest look is the fallback. Each look is so said once */
+:root {
+  --aimed: initial;
+}
+@media (hover: hover) {
+  a:hover {
+    --aimed: ;
+  }
+}
+a:focus-visible {
+  --aimed: ;
+}
+
 /* Top */
 header {
   position: sticky;
@@ -167,10 +181,15 @@ nav {
   font: var(--text-small);
   color: var(--soft);
 }
-/* Under the pointer, a line draws itself under the word */
+/* Aimed at, a line draws itself under the word; in the header the line belongs to the reading */
 nav a {
   padding-block: var(--space-2);
-  background: linear-gradient(var(--accent), var(--accent)) 0 calc(100% - 6px) / 0 2px no-repeat;
+  --aim-line: var(--aimed) 100%;
+  --aim-word: var(--aimed) var(--ink);
+  background:
+    linear-gradient(var(--accent), var(--accent)) 0 calc(100% - 6px) / var(--aim-line, 0) 2px
+    no-repeat;
+  color: var(--aim-word, inherit);
   white-space: nowrap;
 }
 /* The section being read: its link fills as the reader goes down */
@@ -187,31 +206,12 @@ nav a {
   margin-left: var(--space-2);
   padding: 8px var(--space-3);
   border-radius: var(--round-1);
-  background: var(--ink);
-  color: var(--paper);
+  --aim-face: var(--aimed) var(--brand);
+  --aim-word: var(--aimed) var(--on-cube);
+  background: var(--aim-face, var(--ink));
+  color: var(--aim-word, var(--paper));
   font-weight: 700;
   transition: background-color var(--quick);
-}
-@media (hover: hover) {
-  #nav .act:hover {
-    background: var(--brand);
-    color: var(--on-cube);
-  }
-}
-#nav .act:focus-visible {
-  background: var(--brand);
-  color: var(--on-cube);
-}
-/* In the footer, the pointer draws the line; in the header the line belongs to the reading */
-@media (hover: hover) {
-  nav a:hover {
-    background-size: 100% 2px;
-    color: var(--ink);
-  }
-}
-nav a:focus-visible {
-  background-size: 100% 2px;
-  color: var(--ink);
 }
 /* Where a reel stands, in values (reel.ts): turning it moves this one number. At rest it shows its first */
 @property --reel {

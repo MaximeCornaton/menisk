@@ -224,6 +224,10 @@ describe("the built pages of a site", () => {
             language: pages.plainLanguageOf(target),
           });
       }
+    // The base says the folder of the site only: the language is the one of the address.
+    browser.address = "https://example.org/x/fr/nothing.png";
+    browser.base = "/x/";
+    expect(ledTo("/x/", "/x/fr/nothing.png", linkTo("home")).language).toBe("fr");
   });
 
   test("a step back says a language only when the page has it", () => {

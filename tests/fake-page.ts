@@ -56,6 +56,7 @@ export function fakeBrowser() {
       add: (...names: string[]) => {
         for (const name of names) this.classes.add(name);
       },
+      contains: (name: string) => this.classes.has(name),
       toggle: () => {},
       remove: () => {},
     };
