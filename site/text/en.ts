@@ -140,9 +140,9 @@ export const en = {
     guide: "Full guide",
     remove: "To remove it:",
   },
-  /** The columns of the footer: what each leads to. */
   /** Before the name of who made the site, in the footer. */
   madeBy: "Made by",
+  /** The columns of the footer: what each leads to. */
   links: {
     here: "On this page",
     home: "Home page",

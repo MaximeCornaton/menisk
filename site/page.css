@@ -371,11 +371,11 @@ figcaption b {
     gap: var(--space-3);
     margin-top: var(--space-5);
   }
-  .home #hood li button {
+  .home #hood .step-name {
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    padding: 0;
+    font: var(--text-button);
   }
   .home #hood li b {
     display: grid;

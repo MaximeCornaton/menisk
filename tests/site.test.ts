@@ -2,7 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE, placeOf } from "../site/build/head.ts";
-import { rootOf, rulesOf, shownAgain } from "../site/kit/css.ts";
+import { written } from "../site/build/written.ts";
+import { controlsOf } from "../site/kit/build/controls.ts";
+import { scriptOf } from "../site/kit/build/written.ts";
+import { rootOf, rulesOf } from "../site/kit/css.ts";
 import { leaving } from "../site/kit/dom.ts";
 import { FONT_LICENCES } from "../site/kit/fonts.ts";
 import { paperOf } from "../site/kit/head.ts";
@@ -157,21 +160,6 @@ describe("site", () => {
     );
     expect(strays).toEqual([]);
     expect(zeroed).toEqual(["--quick", "--line-draws", "--settle"]);
-  });
-
-  test("what is hidden with no script is not shown again by another rule", () => {
-    expect(shownAgain(sheets)).toEqual([]);
-    const hides = "@media (scripting: none) { .a { display: none; } }";
-    const lays = (name: string, source: string) => shownAgain([{ name, source }]);
-    expect(lays("after.css", `${hides} .b { color: red; }`)).toEqual(["after.css: .b"]);
-    expect(lays("closer.css", `.x .a { display: flex; } ${hides}`)).toEqual(["closer.css: .x .a"]);
-    expect(lays("before.css", `.a { display: flex; } ${hides}`)).toEqual([]);
-    expect(
-      shownAgain([
-        { name: "kit.css", source: hides },
-        { name: "site.css", source: ".a { display: grid; }" },
-      ]),
-    ).toEqual(["site.css: .a"]);
   });
 
   // An arrival is decided by code alone: zeroing its rhythm in CSS would make a second decider.
@@ -639,6 +627,17 @@ describe("site metadata", () => {
     };
   });
 
+  /** Every page the build writes, each with the shell it is made from. */
+  const published = [
+    ...allPages().map(({ kind, language }) => {
+      const { file, url } = placeOf(kind, language);
+      return { file, url, shell: kind === "home" ? "index.html" : "docs.html" };
+    }),
+    { file: "404.html", url: `${SITE}404.html`, shell: "404.html" },
+  ];
+  const [sheet = "", ...moreSheets] = readdirSync(DIST).filter((name) => name.endsWith(".css"));
+  if (moreSheets.length > 0) throw new Error("the build made more than one stylesheet");
+
   const isHome = (name: string) => /^(?:(?:en|fr)\/)?index\.html$/.test(name);
 
   test("the build made the pages", () => {
@@ -673,26 +672,23 @@ describe("site metadata", () => {
     expect(html).not.toMatch(/data-written=""><\//);
   });
 
-  // Every box of a written page is drawn again by its script: one drawn onto what it holds would say it twice. And it
-  // is drawn where nothing is laid out: a size read there would be nought, written as if it had been measured.
-  test.each(allPages())(
-    "drawing the written $kind page again changes nothing of it, and measures nothing ($language)",
-    async (page) => {
-      const { file, url } = placeOf(page.kind, page.language);
-      const written = join(DIST, file);
-      const run = Bun.spawn(["bun", join(import.meta.dir, "redraw.ts"), written, url], {
-        stderr: "pipe",
-      });
-      const [out, err] = await Promise.all([
-        new Response(run.stdout).text(),
-        new Response(run.stderr).text(),
-      ]);
-      expect([await run.exited, err]).toEqual([0, ""]);
-      const marked = readFileSync(written, "utf8").match(/\sdata-written=""/g) ?? [];
-      expect(marked.length).toBeGreaterThan(0);
-      expect(parseJson(out)).toEqual({ looked: marked.length, changed: [], answered: [] });
-    },
-  );
+  // The build refuses a page whose script draws a word its HTML does not hold (kit/build/written.ts). Its script then
+  // draws what is written again: a part drawn onto what it holds would be there twice.
+  test.each(published)("drawing $file again changes nothing of it", async (page) => {
+    const html = readFileSync(join(DIST, page.file), "utf8");
+    const script = await scriptOf(join(ROOT, "site", page.shell));
+    expect(await written({ html, url: page.url, script })).toBe(html);
+  });
+
+  test("no control is shown until the script of its page ran", () => {
+    const css = readFileSync(join(DIST, sheet), "utf8");
+    const all = published.map(({ file }) => readFileSync(join(DIST, file), "utf8"));
+    const before = all.map((html) => controlsOf(html, css));
+    expect(before.map(({ shown }) => shown)).toEqual(all.map(() => 0));
+    expect(before.reduce((held, one) => held + one.held, 0)).toBeGreaterThan(0);
+    const after = all.map((html) => controlsOf(html, css, "ran"));
+    expect(after.map(({ shown }) => shown)).toEqual(before.map(({ held }) => held));
+  });
 
   // The licence of the fonts asks that it goes with them: served beside them, and linked where the site says what it is.
   test("the licence of each font is served, and the legal page links it in both languages", () => {
@@ -787,10 +783,16 @@ describe("site metadata", () => {
     expect(listed.sort()).toEqual(pages.map((page) => page.canonical).sort());
   });
 
-  test("the page of a missing address is not indexed", () => {
-    expect(readFileSync(join(DIST, "404.html"), "utf8")).toContain(
-      '<meta name="robots" content="noindex">',
-    );
+  test("the page of a missing address says its words, and is not indexed", () => {
+    const html = readFileSync(join(DIST, "404.html"), "utf8");
+    expect(html).toContain('<meta name="robots" content="noindex">');
+    const { title, lead, back } = en.lost;
+    expect(textsOf(html, "title, main h1, main p, main a")).toEqual([
+      `Menisk: ${title}`,
+      title,
+      lead,
+      back,
+    ]);
   });
 });
 

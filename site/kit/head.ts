@@ -1,10 +1,10 @@
 // What a crawler or a link preview reads of a site. They run no JavaScript, so every page carries it in its HTML, in
 // its own language: the build of a site writes it, from the facts the site gives here.
-import { AUTHOR } from "./author.ts";
 import { rootOf } from "./css.ts";
 import { escaped, replaceOnce } from "./html.ts";
 import { requireHtml, requireNames } from "./names.ts";
 import type { Pages } from "./pages.ts";
+import { followed } from "./script.ts";
 
 /** A colour of the page by day and by night, as a browser reads it outside a stylesheet. */
 export interface Paper {
@@ -20,10 +20,17 @@ export interface PageText {
   imageAlt: string;
 }
 
+/** Who made a site: said by its footer (footer.ts) and by what a crawler reads of it. */
+export interface Author {
+  name: string;
+  url: string;
+}
+
 export interface Site<Kind extends string, Language extends string> {
   /** Where the site is served, ending with a slash. */
   address: string;
   name: string;
+  author: Author;
   /** The card the links show, served from the folder of the home page. */
   image: { file: string; width: number; height: number };
   /** Every page of the site, with its folder and its languages; a kind of page is its name there. */
@@ -34,7 +41,7 @@ export interface Site<Kind extends string, Language extends string> {
   /** The name of the theme that gives the colour of the page by day and by night. */
   paper: string;
   textOf: (kind: Kind, language: Language) => PageText;
-  /** What the page is, as JSON-LD, or nothing; the kit adds who made it. */
+  /** What the page is, as JSON-LD, or nothing; the kit adds the author. */
   about: (kind: Kind, language: Language, text: PageText, url: string) => object | undefined;
 }
 
@@ -129,9 +136,8 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
 
   /** The tags of the head of one page, to replace its `<title>`. */
   function headOf(kind: Kind, language: Language | ""): string {
-    const spoken = language || pages.plainLanguageOf(kind);
+    const { url, spoken } = placeOf(kind, language);
     const text = site.textOf(kind, spoken);
-    const url = addressOfPage(kind, language);
     const other = pages.languagesFor(kind).filter((one) => one !== spoken);
     const lines = [
       `<title>${escaped(text.title)}</title>`,
@@ -169,7 +175,7 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
     ];
     const about = site.about(kind, spoken, text, url);
     if (about) {
-      const signed = { ...about, author: { "@type": "Person", ...AUTHOR } };
+      const signed = { ...about, author: { "@type": "Person", ...site.author } };
       // A `<` in the JSON would close the script: it is written as its escape.
       lines.push(
         `<script type="application/ld+json">${JSON.stringify(signed).replaceAll("<", "\\u003c")}</script>`,
@@ -193,8 +199,7 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
    * A page of the site from the HTML it is built from (`shell`): the file to write, from the folder of the site, with
    * its head, its language and its way to the files of the site, as many folders up as the page stands down. Where the
    * shell says `%%HOME%%` it writes the way to the home page, and the name of the page where it says `%%PAGE%%`.
-   * The script of the home page holds back its first paint, so that the words written in it (build/written.ts) are first
-   * shown as the script draws them. Returns too where the page stands (placeOf).
+   * What becomes of its script is followed (script.ts).
    */
   function pageIn(shell: string, kind: Kind, language: Language | "") {
     const { folder, file, url, spoken } = placeOf(kind, language);
@@ -210,11 +215,7 @@ export function heads<Kind extends string, Language extends string>(site: Site<K
       .replaceAll('="./', `="${up}`)
       .replaceAll("%%HOME%%", () => home)
       .replaceAll("%%PAGE%%", () => kind);
-    const html =
-      kind === pages.home
-        ? replaceOnce(spelled, /<script type="module"/, '<script type="module" blocking="render"')
-        : spelled;
-    return { file, html, url, spoken };
+    return { file, html: followed(spelled), url };
   }
 
   /** Every page in every language, each with the same alternates as its head. */

@@ -878,21 +878,25 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   bundled, so a page holds it before any script runs. A shell that marks a place twice is refused. `site/build/frame.ts`
   gives it Menisk's brand; the build and the server of the site load it from there (`bunfig.toml`).
 - The words of a page are in its HTML, for whoever reads it without running it: a crawler, a link preview, a reader
-  with no script. No word is written twice for that: the build draws each page as its script does (`site/home.ts`,
-  `site/doc.ts`), in a browser in memory that the site hands to the kit (`site/kit/build/written.ts`;
-  `site/build/written.ts` gives happy-dom, a tool of the build that the program never imports), one process for each
-  page, since the modules of a page keep what they made of the browser they were loaded in, and copies into the
-  file the boxes that the shell or the frame marks `data-written`. The reader it is drawn for asks for calm and says
-  nothing of itself, so everything stands as it ends and the page speaks of "a computer"; the script then draws it for
-  the real one. A box is copied whole, its drawings with it, so that the page without script is laid out as the page
-  with it. That browser lays
-  nothing out: reading a size or a place there is an error, so a drawing measures only once the page is on a screen.
-  Nothing already on the screen is taken away
-  to come in again: the script of the home page holds back its first paint (`blocking="render"`, written by `pageIn`),
-  and where a browser ignores that, a page already painted gets no arrival (`site/kit/lifetime.ts`). With no script,
-  the controls that would do nothing are not shown (`base.css`, `scripting: none`; no rule after or beside it lays one
-  out again, `shownAgain` in `css.ts`). The tests hold that each page says
-  its headings once, and that drawing a written page again changes nothing of it (`tests/redraw.ts`).
+  with no script. No word is written twice for that: the build runs the very script of each page, the one its shell
+  names, in a browser in memory that the site hands to the kit (`site/kit/build/written.ts`; `site/build/written.ts`
+  gives happy-dom, a tool of the build that the program never imports), one process for each page, since the modules of
+  a page keep what they made of the browser they were loaded in, and copies into the file the boxes that the shell or
+  the frame marks `data-written`. A box is copied whole, its drawings with it, so that the page without script is laid
+  out as the page with it. The reader it is drawn for asks for calm and says nothing of itself, so everything stands as
+  it ends and the page speaks of "a computer"; the script then draws it for the real one. The build stops when the
+  script draws a word that the file does not hold, when it finds another language than the head was written in, and
+  when it reads a size or a place: that browser lays nothing out, so a drawing measures only once the page is on a
+  screen. The tests hold that each page says its headings once, and that writing a written page again changes nothing.
+- What has become of the script of a page is one state, said on `<html>` (`data-script`, `site/kit/script.ts`), and two
+  rules of `base.css` read it. No state: no script runs, and the words written are the page. `coming`, said by a line in
+  the head: the page is not shown, so nobody sees it move, change its language or its light, and nothing on the screen
+  is taken away to come in again. `ran`, the last act of every script: the page is shown, with its controls. `failed`, said
+  when the script loads or fails to and has not said that it ran: the words are shown, without the controls. `leaving`:
+  the script sends the reader to another page. Every script also holds back the first paint (`blocking="render"`), so
+  the page before stays on the screen; a browser that ignores it shows an empty page until then. A box that holds only
+  controls has the class `scripted`; a test reads every page with the published stylesheet and counts the buttons shown
+  before the script ran (`site/kit/build/controls.ts`).
 - Each page of a site, the home page with them, has its folder and the languages it is written in, said once
   (`pagesOf`, `site/kit/pages.ts`; Menisk's in `site/pages.ts`). The build, the sitemap, the switch of language and
   every link read them there. A page written in one language has no language folder and no switch, and asking for a
@@ -975,8 +979,7 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   only, and the site is served in a folder.
   Crawlers and link previews run no JavaScript, so none of it is drawn by the page. `heads` (`site/kit/head.ts`) writes
   them, and each page in each language folder (`pageIn`), from the facts a site gives it; `site/build/head.ts` gives
-  Menisk's and its structured data, to which the kit adds who made the site (`site/kit/author.ts`, said by the footer
-  and the legal page too). A kind of page says the languages it is written in: with one, it has no folder of a
+  Menisk's, its author (`site/repository.ts`, said by the footer and the legal page too) and its structured data. A kind of page says the languages it is written in: with one, it has no folder of a
   language and names no alternate. The words are in `site/text`, the address of the site in `site/repository.ts`, the
   card in `site/social.png`. The theme colours are read from `--paper`, a `light-dark()` pair in the `:root` of the
   theme (`paperOf`), where a `var()` is followed; what is not such a pair is refused.

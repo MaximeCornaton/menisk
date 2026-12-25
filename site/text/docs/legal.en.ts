@@ -1,6 +1,5 @@
-import { AUTHOR } from "../../kit/author.ts";
 import { FONT_LICENCES } from "../../kit/fonts.ts";
-import { SITE } from "../../repository.ts";
+import { AUTHOR, SITE } from "../../repository.ts";
 import type { Doc } from "./types.ts";
 
 export const legal: Doc = {

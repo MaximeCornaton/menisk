@@ -154,8 +154,9 @@ export const fr: Text = {
     guide: "Guide complet",
     remove: "Pour l’enlever\u00a0:",
   },
-  /** The columns of the footer: what each leads to. */
+  /** Before the name of who made the site, in the footer. */
   madeBy: "Fait par",
+  /** The columns of the footer: what each leads to. */
   links: {
     here: "Sur cette page",
     home: "Page d’accueil",

@@ -609,13 +609,16 @@ html[data-change="theme"] header#top {
   }
 }
 
-/* Controls that do nothing without a script are not shown where none runs. Last in the sheet, so that no rule after it
-   lays one out again (`shownAgain`, css.ts). */
-@media (scripting: none) {
-  .options,
-  .choice,
-  .command button,
-  .typed button {
-    display: none;
-  }
+/* What has become of the script of the page (script.ts). Until it has drawn the page for this reader, or while it sends
+   the reader elsewhere, the page keeps its place and is not shown */
+html[data-script="coming"],
+html[data-script="leaving"] {
+  visibility: hidden;
+}
+/* A control answers only once the script ran, and is shown only then: a button, or a box that holds nothing but
+   controls (`scripted`) */
+html:not([data-script="ran"]) button,
+html:not([data-script="ran"]) .scripted {
+  /* biome-ignore lint/complexity/noImportantStyles: whatever lays a control out, of a site too, must lose to this */
+  display: none !important;
 }

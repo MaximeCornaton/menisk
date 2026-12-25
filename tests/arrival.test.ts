@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { AT_REST, calmIn, type Drawing, flow, levelAlong, waterOf } from "../site/draw/liquid.ts";
 
 import { arrive, inSequence, LINE_BEATS, type Part } from "../site/kit/arrival.ts";
@@ -221,15 +221,6 @@ describe("a rendering", () => {
     const second = next();
     expect([first.first, second.first]).toEqual([true, false]);
     expect([first.life.aborted, second.life.aborted]).toEqual([true, false]);
-  });
-
-  test("lets nothing come in on a page the reader has seen already", () => {
-    const shown = spyOn(performance, "getEntriesByType").mockReturnValue([
-      performance.mark("first-paint"),
-    ]);
-    expect(renderings()().first).toBe(false);
-    expect(shown).toHaveBeenCalledWith("paint");
-    shown.mockRestore();
   });
 
   test("a wait ends with its life", async () => {

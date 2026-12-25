@@ -1,7 +1,6 @@
 import { describe, expect, jest, test } from "bun:test";
 import { join } from "node:path";
 import { STORE } from "../site/kept.ts";
-import { AUTHOR } from "../site/kit/author.ts";
 import { showCommand } from "../site/kit/command.ts";
 import { markContents } from "../site/kit/contents.ts";
 import { rootOf, rulesOf, stuckHovers } from "../site/kit/css.ts";
@@ -21,7 +20,7 @@ import { typedWindow } from "../site/kit/typed.ts";
 import { first, LANGUAGE } from "../site/language.ts";
 import { SITE_PAGES } from "../site/pages.ts";
 import { fakeBrowser } from "./fake-page.ts";
-import { THEME } from "./kit-site.ts";
+import { AUTHOR, THEME } from "./kit-site.ts";
 import { wish } from "./wish.ts";
 
 // What the kit does for a site, through its public functions, with a page and a store that stand for the browser's.
@@ -524,6 +523,7 @@ describe("the head of the pages of a site", () => {
   const facts = {
     address: "https://example.org/x/",
     name: "X & Y",
+    author: AUTHOR,
     image: { file: "card.png", width: 2, height: 1 },
     pages: sitePages(["en", "de"]),
     locales: { de: "de_DE", en: "en_GB" },
@@ -542,12 +542,12 @@ describe("the head of the pages of a site", () => {
   const start = '<html lang="de"><title>t</title><link href="./a.css">';
   const script = '<script type="module" src="./m.ts"></script>';
   const home = start + body([...PAGE_IDS, ...HOME_IDS]) + script;
-  const guide = start + body([...PAGE_IDS, ...DOC_IDS], ' data-home="%%HOME%%"');
+  const guide = start + body([...PAGE_IDS, ...DOC_IDS], ' data-home="%%HOME%%"') + script;
 
   test("writes each page in its language folder, with its way back to the files", () => {
     const inFolder = site.pageIn(guide, "guide", "en");
     expect(inFolder.file).toBe("en/help/guide/index.html");
-    expect(inFolder.html).toStartWith('<html lang="en"><title>');
+    expect(inFolder.html).toStartWith('<html lang="en">');
     expect(inFolder.html).toContain('<link href="../../../a.css">');
     expect(site.pageIn(home, "home", "").file).toBe("index.html");
     expect(site.pageIn(home, "home", "").html).toContain('<link href="./a.css">');
@@ -566,7 +566,7 @@ describe("the head of the pages of a site", () => {
     const { file, html } = one.pageIn(guide, "guide", "");
     expect(file).toBe("help/guide/index.html");
     // It is in its one language, not in the default one of the site.
-    expect(html).toStartWith('<html lang="en"><title>');
+    expect(html).toStartWith('<html lang="en">');
     expect(html).toContain("<title>guide &quot;en&quot; &lt;</title>");
     expect(html).toContain('<meta property="og:locale" content="en_GB">');
     expect(html).not.toContain("alternate");
@@ -580,14 +580,14 @@ describe("the head of the pages of a site", () => {
     const { html } = site.pageIn(home, "home", "en");
     expect(html).toContain("<title>home &quot;en&quot; &lt;</title>");
     expect(html).toContain('content="X &amp; Y"');
-    const author = JSON.stringify({ "@type": "Person", ...AUTHOR });
+    const author = JSON.stringify({ "@type": "Person", ...facts.author });
     expect(html).toContain(`{"name":"\\u003c/script>","author":${author}}`);
     expect(site.pageIn(guide, "guide", "en").html).not.toContain("ld+json");
   });
 
-  test("holds back the first paint of the home page until its script has drawn it, and of no other", () => {
-    expect(site.pageIn(home, "home", "").html).toContain('<script type="module" blocking="render"');
-    expect(site.pageIn(`${guide}${script}`, "guide", "en").html).not.toContain("blocking");
+  test("follows the script of every page, which holds back its first paint", () => {
+    for (const { html } of [site.pageIn(home, "home", ""), site.pageIn(guide, "guide", "en")])
+      expect(html.match(/<script type="module" blocking="render" onload=/g)?.length).toBe(1);
     expect(() => site.pageIn(home.replace(script, ""), "home", "")).toThrow("0 times");
   });
 

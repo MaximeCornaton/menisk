@@ -41,7 +41,7 @@ let chosen = MACHINES.findIndex(({ memory }) => memory === VISITOR.memory);
 
 export function showMemory(words: Words, rendering: Rendering): void {
   const { lead, part, choose } = words.memory;
-  const picker = make("div.choice");
+  const picker = make("div.choice.scripted");
   picker.setAttribute("role", "group");
   picker.setAttribute("aria-label", choose);
   const machine = make("div.machine");

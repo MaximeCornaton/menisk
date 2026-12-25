@@ -161,21 +161,15 @@ export function showHood(words: Words, rendering: Rendering): void {
   const cube = drawCube("build", { x: 0, y: 0, side: 40 }, svg, false);
   const fact = draw("circle", { r: 8, fill: ink("orange"), class: "fact" }, svg);
 
-  const list = steps.map(([name = "", what = ""], index) => {
-    const button = make("button", make("b", String(index + 1)), make("span", name));
-    button.setAttribute("type", "button");
-    button.addEventListener("click", () => go(index));
-    return make("li", button, make("p", what));
-  });
+  const list = steps.map(([name = "", what = ""], index) =>
+    make("li", make("div.step-name", make("b", String(index + 1)), name), make("p", what)),
+  );
 
   function go(index: number): void {
     current = index;
     spent = 0;
     marks.forEach((mark, each) => {
       mark.classList.toggle("now", each === index);
-    });
-    list.forEach((item, each) => {
-      item.classList.toggle("now", each === index);
     });
     const [name = "", what = ""] = steps[index] ?? [];
     caption.replaceChildren(make("b", `${index + 1}. ${name}`), ` ${what}`);

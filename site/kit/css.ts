@@ -52,39 +52,3 @@ export const stuckHovers = (css: string): string[] =>
         !within.some((one) => /^@media\s*\(hover:\s*hover\)$/.test(one)),
     )
     .map(({ selector }) => selector);
-
-/**
- * The rules that could show again what a sheet hides where no script runs, each as `sheet: selector`. A rule that comes
- * later and is as precise wins, whatever at-rule the earlier one stands in: the rules of `scripting: none` end their
- * sheet, and no other rule lays out what they hide, save the plain one of the same sheet that they come after.
- */
-export function shownAgain(sheets: readonly { name: string; source: string }[]): string[] {
-  const read = sheets.map(({ name, source }) => ({
-    name,
-    rules: rulesOf(source).map((rule) => ({
-      ...rule,
-      parts: rule.selector.split(",").map((part) => part.trim()),
-      unscripted: rule.within.some((one) => /^@media\s*\(scripting:\s*none\)$/.test(one)),
-    })),
-  }));
-  const hidden = read.flatMap(({ name, rules }) =>
-    rules
-      .filter((rule) => rule.unscripted && rule.declarations.includes("display: none"))
-      .flatMap(({ parts }) => parts.map((part) => ({ name, part }))),
-  );
-  return read.flatMap(({ name, rules }) => {
-    const from = rules.findIndex((rule) => rule.unscripted);
-    const after = from < 0 ? [] : rules.slice(from).filter((rule) => !rule.unscripted);
-    const laidOut = rules.filter(
-      (rule) =>
-        !rule.unscripted &&
-        rule.declarations.some((one) => one.startsWith("display:") && one !== "display: none") &&
-        rule.parts.some((part) =>
-          hidden.some(
-            (one) => part.endsWith(one.part) && !(one.name === name && part === one.part),
-          ),
-        ),
-    );
-    return [...new Set([...after, ...laidOut])].map(({ selector }) => `${name}: ${selector}`);
-  });
-}
