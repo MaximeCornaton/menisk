@@ -896,7 +896,9 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   new one and ends the previous one, and every frame loop, observer, listener and arrival it started ends with it,
   through `onEnd`, which also acts when the life has already ended. Every part that comes in goes through `arrive`
   (`site/kit/arrival.ts`): it moves on the first rendering of the visit only, when its own condition holds and the reader
-  accepts movement; otherwise, and whenever its motion stops, it is shown as it ends, once. An arrival ends by time,
+  accepts movement; otherwise, and whenever its motion stops, it is shown as it ends, once. What stands below the first
+  screen goes there through `comeIn` (`site/kit/coming.ts`): the parts of a group come in one after the other once the
+  group is seen, each its own way (from a side, above or below), to where the stylesheet puts it. An arrival ends by time,
   never by frames drawn, so a part off the screen still comes to its end. `animate` in that file is the only call that
   starts an animation, and its times, easings, distances and angles are tokens of the two stylesheets of values, which its keyframes
   name as `var(...)`. Biome reads three rules
