@@ -141,13 +141,13 @@ The exit code of `menisk run` is the one of its command. When Menisk ends the co
 | 1    | Nobody saw it end, it was not started because the queue stayed busy (it was stopped) or because its folder is gone or cannot be entered, or Menisk crashed.                                                                                               |
 | 2    | Refused by a rule of yours or a general one, an error in its arguments or in `rules.json`, or a machine or a database that did not answer.                                                                                                                |
 | 124  | Its time limit passed.                                                                                                                                                                                                                                    |
-| 126  | Its program is there and cannot be run.                                                                                                                                                                                                                   |
-| 127  | Its program is not there.                                                                                                                                                                                                                                 |
+| 126  | Its program, or the interpreter of its script, is there and cannot be run.                                                                                                                                                                                |
+| 127  | Its program is not there, or, where the system has `nice`, the interpreter of its script is not.                                                                                                                                                          |
 | 137  | It ran away: above 1.75 times the memory at which the machine kills for 1 minute, with the memory under pressure. Where the machine does not tell that memory, the run is not guarded, and says so on stderr. |
 | 143  | Menisk was asked to stop (a signal to `menisk run`).                                                                                                                                                                                                      |
 
 A command that cannot be started is said in one line, on stderr, that names the folder or the program, and its place is
-given back. Where the system has `nice`, a script whose interpreter is missing is said by `nice`, with 127. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as Menisk: its runtime
+given back. Where the system has `nice`, an interpreter that is missing or cannot be run is said by `nice`; without it, by Menisk, with 126. `menisk run` typed in a folder that is already gone or cannot be entered never gets as far as Menisk: its runtime
 says so, with 1.
 
 ### See what runs
@@ -272,7 +272,7 @@ What stays in clear:
 - a variable given by an env written inside the text of a shell, when its name says nothing and is not in capitals (`sh -c "env conn=... tsc"`);
 - an address whose password holds a slash, a question mark, a hash, a quote or a blank, or whose slashes are escaped (`u:a/b@h`, `u:a?b@h`, `u:a#b@h`, `u:a'b@h`, `u:a b@h`, `https:\/\/u:p@h`).
 
-What a command prints is its own, and is not hidden.
+What a command prints is its own, and is not hidden, nor is what `nice` says of a script whose interpreter it cannot run: it names the script, with its path.
 
 To keep a secret out of the history, give it to the command in a variable or an option whose name says what it is.
 
@@ -392,12 +392,10 @@ To remove Menisk, run:
     $ menisk uninstall
 
 It takes back exactly that hook, after saving a copy of the settings. A settings file that `menisk install` had to
-create stays, holding `{}`: Menisk keeps no note that it made it, and removes no file of yours on a guess. The hook of Copilot CLI is in a file of Menisk's own instead, which is deleted. It tells you how to delete the copies it kept (it lists them, with the `rm` line). It deletes no program and no data by itself, so it tells you to delete the rest:
+create stays, holding `{}`: Menisk keeps no note that it made it, and removes no file of yours on a guess. The hook of Copilot CLI is in a file that only Menisk writes instead, `~/.copilot/hooks/menisk.json`, which is deleted once it holds nothing else: no copy is kept of it, and an empty `hooks/` folder is removed too. It tells you how to delete the copies it kept (it lists them, with the `rm` line). It deletes no program and no data by itself, so it tells you to delete the rest:
 
     $ rm ~/.local/bin/menisk
     $ rm -r ~/.menisk
-
-The file `~/.copilot/hooks/menisk.json`, which only Menisk writes, is deleted once it holds nothing else. No copy is kept of it, and an empty `hooks/` folder is removed too.
 
 ## What happens to a command when its wrapper dies
 

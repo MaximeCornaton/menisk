@@ -267,6 +267,22 @@ describe("docs", () => {
     }
   });
 
+  test("the site writes its apostrophes curly, but in code", () => {
+    const STRAIGHT = /\p{L}'\p{L}/u;
+    const prose = (value: unknown) =>
+      strings(value).map((text) => text.replace(/`[^`]*`/g, "code"));
+    for (const language of LANGUAGE_CODES)
+      for (const [name, value] of [
+        ["words", wordsIn(language)],
+        ...PAGES.map((page) => [page, docIn(language, page)] as const),
+      ] as const)
+        expect([language, name, prose(value).filter((text) => STRAIGHT.test(text))]).toEqual([
+          language,
+          name,
+          [],
+        ]);
+  });
+
   test("the link that install gives for permission rules leads to a section of the guide", () => {
     const slug = (title: string) => title.toLowerCase().replaceAll(" ", "-");
     const anchors = [...read("docs/usage.md").matchAll(/^#+ (.+)$/gm)].map(([, title = ""]) =>

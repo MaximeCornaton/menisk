@@ -375,8 +375,14 @@ export const usage: Doc = {
               text: "Refusée par une de vos règles ou une règle générale, erreur dans ses arguments ou dans `rules.json`, ou machine ou base qui n’a pas répondu.",
             },
             { term: "`124`", text: "Sa limite de temps est passée." },
-            { term: "`126`", text: "Son programme existe et ne peut pas être exécuté." },
-            { term: "`127`", text: "Son programme n’existe pas." },
+            {
+              term: "`126`",
+              text: "Son programme, ou l’interpréteur de son script, existe et ne peut pas être exécuté.",
+            },
+            {
+              term: "`127`",
+              text: "Son programme n’existe pas, ou, là où le système a `nice`, l’interpréteur de son script n’existe pas.",
+            },
             {
               term: "`137`",
               text: "Elle s’est emballée : au-dessus de 1,75 fois la mémoire à laquelle la machine tue pendant 1 minute, sous pression mémoire. Là où la machine ne dit pas cette mémoire, l’exécution n’est pas gardée, et le dit sur stderr.",
@@ -506,7 +512,7 @@ export const usage: Doc = {
             {
               hue: "pink",
               title: "Retirer",
-              text: "`menisk uninstall` reprend exactement ce crochet, après avoir enregistré une copie des réglages, et liste les copies gardées avec la ligne `rm`. Il ne supprime ni programme ni données de lui-même. Un fichier de réglages que `menisk install` a dû créer reste, avec `{}` : Menisk ne garde pas trace qu’il l’a créé, et ne supprime aucun de vos fichiers sur une supposition. Le crochet de Copilot CLI est au contraire dans un fichier propre à Menisk, qui est supprimé.",
+              text: "`menisk uninstall` reprend exactement ce crochet, après avoir enregistré une copie des réglages, et liste les copies gardées avec la ligne `rm`. Il ne supprime ni programme ni données de lui-même. Un fichier de réglages que `menisk install` a dû créer reste, avec `{}` : Menisk ne garde pas trace qu’il l’a créé, et ne supprime aucun de vos fichiers sur une supposition.",
             },
           ],
         },

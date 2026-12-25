@@ -375,9 +375,9 @@ keep the machine awake (`keepAwake`) and the
     cgroup with a limit (limit - `memory.current` + `inactive_file`, which the kernel drops first): warning under
     a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
   - `nice -n 10`, found in the path (without one, the command runs at its own priority; one whose program is seen not
-    to run is started without it too, so that Menisk says why and `nice` does not; a missing interpreter is only found
-    by starting the script, and `nice` says that one), and the signals (`TERM`, then `KILL`) are the same on both: they
-    need no port.
+    to run is started without it too, so that Menisk says why and `nice` does not; an interpreter that is
+    missing or cannot be run is only found by starting the script, and `nice` says that one), and the signals (`TERM`,
+    then `KILL`) are the same on both: they need no port.
 - The cost of one reading of `smaps_rollup`, measured by `tests/adapters/linux-live.test.ts` on the machines of GitHub:
   0.4 to 1.6 ms for a small process, 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, because the kernel walks its
   page tables. A tree of large processes can then take more than the 250 ms between two readings. Should it show,
@@ -929,7 +929,9 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   is legitimate and the rule cannot tell them apart. `tests/site-rules.test.ts` holds the fixtures of the three rules. Code decides less motion through `lessMotion()` (`site/kit/motion.ts`), the one place
   that asks the browser: it asks once, then follows the changes, since a list that is read while it is listened to can
   lose a change in Chrome. CSS decides it only for what CSS runs alone: the interface tokens it zeroes, and the changes
-  of page, whose motions are written for who accepts movement.
+  of page, whose motions are written for who accepts movement. CSS also decides which way a change of page moves, by the
+  page that comes in: the home page, whose body names no way home (`data-home`), is the way back. The types of a view
+  transition are not shared between two documents, and a module may run after the first drawing, too late to set one.
 - A frame loop draws; it never reads the page. Frames come from `site/kit/dom.ts` alone (`whileSeen`), only while the
   drawing is seen and the reader accepts movement. A drawing measures its box in its ResizeObserver, when the size
   changes, and writes only what changed (attributes through `set` in `site/kit/svg.ts`, text through `writeText` in
