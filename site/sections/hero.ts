@@ -5,6 +5,7 @@ import { find, make } from "../kit/dom.ts";
 import { heroSequence, type Riser, riseHero, wordByWord } from "../kit/hero.ts";
 import { page, type Rendering } from "../kit/lifetime.ts";
 import { easeOf, timeOf } from "../kit/motion.ts";
+import { inviteTo } from "../kit/onward.ts";
 import { fillReel } from "../kit/reel.ts";
 import { INSTALL_LINE } from "../repository.ts";
 import { drawScene } from "../scene/scene.ts";
@@ -61,9 +62,10 @@ export function showHero(words: Words, rendering: Rendering): void {
     run: (part) => make("b.run", part),
     wait: (part) => make("b.wait", part),
   });
-  const blocks = [make("p", ...marked), command, supports(words)];
-  find("promise").replaceChildren(make("h1", ...heading.nodes), ...blocks);
-  const sequence = heroSequence(heading, blocks, new Map([[agents, DROP]]));
+  const said = [make("p", ...marked), command, supports(words)];
+  const onward = inviteTo("how", words.nav.how);
+  find("promise").replaceChildren(make("h1", ...heading.nodes), ...said);
+  const sequence = heroSequence(heading, [...said, onward], new Map([[agents, DROP]]));
   const amountRises = sequence.find(({ element }) => element === amount);
   if (!amountRises) throw new Error("the title of the hero has no amount");
   const parts = { sequence, amountOrder: amountRises.order, roll, shown };

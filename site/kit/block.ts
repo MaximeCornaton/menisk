@@ -6,6 +6,9 @@ import { draw, ink } from "./svg.ts";
 export const HUES = ["violet", "orange", "yellow", "pink", "green"] as const;
 export type Hue = (typeof HUES)[number];
 
+/** What is written on a hue: dark on the light one. */
+export const onHue = (hue: Hue): string => ink(hue === "yellow" ? "on-yellow" : "on-cube");
+
 /** The voices of the word of a block: the one of a block among others, whose letters fit its face, and of a badge. */
 export const BLOCK_LABELS = { cube: "cube-label", badge: "badge-label" } as const;
 export type BlockLabel = (typeof BLOCK_LABELS)[keyof typeof BLOCK_LABELS];
@@ -44,12 +47,11 @@ export function drawBlock(
   const shine = { fill: "none", stroke: ink(`${hue}-shine`), "stroke-linecap": "round" };
   draw("path", { d: "M-38-12V-20Q-38-38-20-38H-8", "stroke-width": 6.5, ...shine }, block);
   if (label) {
-    const fill = ink(hue === "yellow" ? "on-yellow" : "on-cube");
     const [words, voice] = label;
     drawWord(
       block,
       voice,
-      { "text-anchor": "middle", fill, letters: words.length, face: SIDE },
+      { "text-anchor": "middle", fill: onHue(hue), letters: words.length, face: SIDE },
       words,
     );
   }

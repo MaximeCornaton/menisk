@@ -1,6 +1,7 @@
 import type { Hardware } from "../../src/domain/machine.ts";
 import { hueOf } from "../draw/cube.ts";
 import { arrive } from "../kit/arrival.ts";
+import { comeIn } from "../kit/coming.ts";
 import { find, heading, make, offer, whileSeen, writeText } from "../kit/dom.ts";
 import type { Rendering } from "../kit/lifetime.ts";
 import type { Job } from "../queue.ts";
@@ -45,24 +46,19 @@ export function showMemory(words: Words, rendering: Rendering): void {
   picker.setAttribute("aria-label", choose);
   const machine = make("div.machine");
   const balance = drawBalance();
-  find("memory").replaceChildren(
-    make(
-      "div.page",
-      heading(memoryTitle(words), lead),
-      make(
-        "div.balance",
-        balance.svg,
-        make(
-          "div.sides",
-          ...sidesOf(words).map(({ cubes, share }) =>
-            make("p", make("b", cubes), `${share} ${part}`),
-          ),
-        ),
-      ),
-      picker,
-      machine,
-    ),
+  const opening = heading(memoryTitle(words), lead);
+  const [one, other] = sidesOf(words).map(({ cubes, share }) =>
+    make("p", make("b", cubes), `${share} ${part}`),
   );
+  if (!one || !other) throw new Error("a balance has two sides");
+  const weighed = make("div.balance", balance.svg, make("div.sides", one, other));
+  find("memory").replaceChildren(make("div.page", opening, weighed, picker, machine));
+  for (const block of [opening, picker, machine]) comeIn(rendering, block);
+  comeIn(rendering, weighed, [
+    [balance.svg, "below"],
+    [one, "left"],
+    [other, "right"],
+  ]);
   arrive(balance.arrival, rendering, true);
   let live: (elapsed: number) => void = () => {};
   const labels = MACHINES.map(({ memory }) => words.gigabytes(memory));
