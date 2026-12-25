@@ -14,6 +14,7 @@ Each version has its section; the release of a tag takes its notes from here.
 - `menisk status` on a machine short of memory no longer says `up to 5 at once` for large jobs that run one at a time, and `menisk history` no longer says that no run was seen above the estimate when none was measured.
 - A program that is not there, or has no permission to run, is named by Menisk's own sentence, not by `nice`, with the same exit codes.
 - `menisk` followed by a command it does not have says which one before the help, and the help of `status` is one sentence.
+- `menisk -h` prints the help, as `menisk --help` does: it said that `-h` was an unknown command.
 
 ## v0.11.0
 

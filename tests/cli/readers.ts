@@ -21,6 +21,7 @@ export const READERS: Record<string, { args: string[]; input?: string; person?: 
   "--version": { args: ["--version"] },
   help: { args: ["help"] },
   "--help": { args: ["--help"] },
+  "-h": { args: ["-h"] },
 };
 
 /** One way of asking, started on `machine` with the variables of `env` set over those of a test. */

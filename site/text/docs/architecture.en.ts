@@ -94,7 +94,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "No daemon",
-              text: `Each \`menisk run\` decides for itself on \`~/.menisk/queue.db\`, with one pure function: \`decide\` in \`src/domain/decide.ts\`, which calls \`serve(waiting, running, machine).starting\` of \`src/domain/queue.ts\`. It names every job that may start now, and each process starts its own. A waiting process asks again: queued, after ${duration(POLL_PER_PLACE)} times its place in its lane and ${duration(POLL)} at most; with no place, after ${duration(POLL)}. Each time it looks under a shared lock and takes the exclusive one only when it has something to change, or has just stopped a command. A queue file has one connection per process (\`Connections\`, a second one is \`AlreadyOpen\`), because a second connection that meets a busy lock breaks the first on the system SQLite of macOS, and every wait for the queue is an act of one table, \`ACT_WAITS\`, with its own budget counted in the time spent taking locks. The time each act takes to lock the queue's file, or that it gave up, is counted in \`~/.menisk/waits-1/\`, numbers only, over the last 7 days that counted something; the hook and \`menisk explain\` keep none.`,
+              text: `Each \`menisk run\` decides for itself on \`~/.menisk/queue.db\`, with one pure function: \`decide\` in \`src/domain/decide.ts\`, which calls \`serve(waiting, running, machine).starting\` of \`src/domain/queue.ts\`. It names every job that may start now, and each process starts its own. A waiting process asks again: queued, after ${duration(POLL_PER_PLACE)} times its place in its lane and ${duration(POLL)} at most; with no place, after ${duration(POLL)}. Each time it looks under a shared lock and takes the exclusive one only when it has something to change, or has just stopped a command. A queue file has one connection per process (\`Connections\`, a second one is \`AlreadyOpen\`), because a second connection that meets a busy lock breaks the first on the system SQLite of macOS, and every wait for the queue is an act of one table, \`ACT_WAITS\`, with its own budget counted in the time spent taking locks. The time each act takes to lock the queue’s file, or that it gave up, is counted in \`~/.menisk/waits-1/\`, numbers only, over the last 7 days that counted something; the hook and \`menisk explain\` keep none.`,
             },
             {
               hue: "orange",
@@ -109,7 +109,7 @@ export const architecture: Doc = {
             {
               hue: "yellow",
               title: "Fair turns",
-              text: "Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session is one Claude Code or Codex process: its agents share its turns.",
+              text: "Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session is one process of a coding agent, or the parent of `menisk run` when there is none: what it starts shares its turns.",
             },
             {
               hue: "pink",
@@ -414,12 +414,12 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "It only refuses",
-              text: "It refuses a direct command that the queue would run as a large job. It never allows and never rewrites: without an answer, Claude Code decides as if there were no hook. Small jobs stay free.",
+              text: "It refuses a direct command that the queue would run as a large job. It never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs stay free.",
             },
             {
               hue: "green",
               title: "In doubt, it passes",
-              text: "The line turns every failure into exit 0, with nothing on stdout. The database is opened for reading and waited for 50 ms, and Claude Code gives up after 2 seconds.",
+              text: "The line turns every failure into exit 0, with nothing on stdout. The database is opened for reading and waited for 50 ms, and the agent gives up after 2 seconds.",
             },
             {
               hue: "orange",
@@ -692,7 +692,7 @@ export const architecture: Doc = {
       id: "site",
       title: "This site.",
       short: "The site",
-      lead: "`site/` is one page, English and French, with no dependency.",
+      lead: "`site/` presents Menisk: a home page, the docs and a legal page, in English and French, with no dependency.",
       blocks: [
         {
           kind: "cards",
