@@ -105,7 +105,8 @@ const family = ({ columns }: Table) =>
     .map((one) => one.head)
     .join("|");
 
-export function tableLines(table: Table, doc: Doc, pen: Pen): string[] {
+/** The lines of a table, and the table as the window holds it: the columns that are drawn, and their values. */
+export function tableDrawing(table: Table, doc: Doc, pen: Pen): { lines: string[]; drawn: Table } {
   // Tables of the same columns share their widths, so the lanes of a page line up.
   const rows = doc.flatMap((block) =>
     block.kind === "table" && family(block) === family(table) ? block.rows : [],
@@ -129,8 +130,17 @@ export function tableLines(table: Table, doc: Doc, pen: Pen): string[] {
     one === last && isText(one) ? text : pad(text, room(one), !isText(one));
   const cell = (value: Value, one: Sized) =>
     fit(pen.look(value, cut(pen.written(value), room(one), middled(value), pen.dots)), one);
-  return [
-    line(shown.map((one) => fit(pen.dim(cut(one.column.head, room(one), false, pen.dots)), one))),
-    ...table.rows.map((row) => line(shown.map((one) => cell(valueAt(row, one.at), one)))),
-  ];
+  /** What the window holds of each row: each value and its column. */
+  const held = table.rows.map((row) => shown.map((one) => ({ one, value: valueAt(row, one.at) })));
+  return {
+    lines: [
+      line(shown.map((one) => fit(pen.dim(cut(one.column.head, room(one), false, pen.dots)), one))),
+      ...held.map((row) => line(row.map(({ one, value }) => cell(value, one)))),
+    ],
+    drawn: {
+      ...table,
+      columns: shown.map(({ column }) => column),
+      rows: held.map((row) => row.map(({ value }) => value)),
+    },
+  };
 }

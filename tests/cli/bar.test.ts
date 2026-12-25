@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { cellsOf } from "../../src/cli/terminal/bar.ts";
+import { barDrawing, cellsOf } from "../../src/cli/terminal/bar.ts";
+import { b, type Value, v } from "../../src/cli/terminal/blocks.ts";
+import { penOf } from "../../src/cli/terminal/pen.ts";
 
 const total = (cells: number[]) => cells.reduce((sum, one) => sum + one, 0);
 
@@ -23,5 +25,27 @@ describe("the cells of a bar", () => {
   test("draw nothing when there is no memory or no room", () => {
     expect(cellsOf([0, 0], 10)).toEqual([0, 0]);
     expect(cellsOf([1, 2], 0)).toEqual([0, 0]);
+  });
+});
+
+describe("the key of a bar", () => {
+  test("has each of its figures written once, for the columns and for the lines", () => {
+    const pen = penOf({ columns: 80, color: false, unicode: true, home: "", project: (to) => to });
+    const figures = [v.size(4), v.size(3), v.size(8), v.size(2)] as const;
+    const [reserved, used, of, alone] = figures;
+    const block = b.bar([
+      { gb: 4, look: "job", key: { name: "tsc", reserved, used, of } },
+      { gb: 2, look: "job", key: { name: "vite", reserved: alone } },
+    ]);
+    if (block.kind !== "bar") throw new Error("not a bar");
+    const asked: Value[] = [];
+    barDrawing(block, {
+      ...pen,
+      written: (value) => {
+        asked.push(value);
+        return pen.written(value);
+      },
+    });
+    expect(asked).toEqual([...figures]);
   });
 });

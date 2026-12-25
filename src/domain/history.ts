@@ -81,9 +81,9 @@ export interface Digest {
   keptWaited: { median: number; ninetieth: number };
   waited: { median: number; ninetieth: number };
   ran: { median: number };
-  /** GB. */
-  peak: { median: number; largest: number };
-  estimate: { median: number };
+  /** GB of the runs that were measured, null when none was. */
+  peak: { median: number | null; largest: number | null };
+  estimate: { median: number | null };
   /** Runs seen above what the queue expected. */
   under: number;
 }
@@ -120,19 +120,14 @@ function digest(finished: readonly Finished[]): Digest {
     keptWaited: { median: percentile(waits(kept), 50), ninetieth: percentile(waits(kept), 90) },
     waited: { median: percentile(waits(ended), 50), ninetieth: percentile(waits(ended), 90) },
     ran: { median: percentile(runs(ended), 50) },
-    peak: { median: percentile(peaks, 50), largest: Math.max(0, ...peaks) },
-    estimate: {
-      median: percentile(
-        measured.map((job) => job.estimate),
-        50,
-      ),
-    },
+    peak: { median: medianOf(peaks), largest: peaks.length === 0 ? null : Math.max(...peaks) },
+    estimate: { median: medianOf(measured.map((job) => job.estimate)) },
     under: measured.filter((job) => (job.peak ?? 0) > job.estimate).length,
   };
 }
 
-/** The usual value of a command: the median of its last passes. */
-export function usual(values: readonly number[]): number | null {
+/** The median of some values, null when there is none. */
+export function medianOf(values: readonly number[]): number | null {
   return values.length === 0 ? null : percentile(values, 50);
 }
 

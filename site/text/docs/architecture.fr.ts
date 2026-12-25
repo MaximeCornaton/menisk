@@ -1,3 +1,4 @@
+import { PASSES_TO_TRUST, REMEMBERED_RUNS } from "../../../src/domain/estimate.ts";
 import { LIGHT, SMALL_AT_MOST } from "../../../src/domain/machine.ts";
 import { POLL, POLL_PER_PLACE } from "../../../src/domain/queue.ts";
 import { wordsIn } from "../words.ts";
@@ -116,7 +117,7 @@ export const architecture: Doc = {
             {
               hue: "pink",
               title: "Des estimations tirées du passé",
-              text: "On attend d’un travail le plus haut pic de ses 10 dernières exécutions de la même commande, dans le même dossier du même dépôt.",
+              text: `On attend d’un travail le plus haut pic de ses ${REMEMBERED_RUNS} dernières exécutions de la même commande, dans le même dossier du même dépôt, et de ses ${PASSES_TO_TRUST} dernières réussites complètes, même anciennes.`,
             },
             {
               hue: "violet",
@@ -165,11 +166,11 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Tant qu’on ne sait pas",
-                  text: "Tant que moins de 3 des 10 dernières exécutions ont réussi avec toute leur mémoire connue, elles peuvent relever ce que dit la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Un travail est pesé une fois, quand il entre dans la file : ce que donne `--cost`, sinon ce que disent ses exécutions et sa règle. Un travail arrêté sur demande n’est pas compté.",
+                  text: `Tant que moins de ${PASSES_TO_TRUST} exécutions ont réussi avec toute leur mémoire connue (les ${PASSES_TO_TRUST} dernières de ce genre sont gardées, même anciennes), elles peuvent relever ce que dit la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Un travail est pesé une fois, quand il entre dans la file : ce que donne \`--cost\`, sinon ce que disent ses exécutions et sa règle. Un travail arrêté sur demande n’est pas compté.`,
                 },
                 {
                   term: "Les commandes du même genre",
-                  text: "Une commande qu’aucune règle ne décrit apprend du même programme sur d’autres fichiers : quand 3 exécutions de ce genre ont réussi, elle demande le plus haut pic d’entre elles et des siennes. Aucune autre classe n’apprend de son genre : sa règle en est déjà le prix mesuré. Quelle que soit la classe, une commande derrière une enveloppe sans mesure à elle prend celle de la commande qui est derrière, jamais sa réussite, et jamais pour abaisser une règle qui parle de l’enveloppe.",
+                  text: `Une commande qu’aucune règle ne décrit apprend du même programme sur d’autres fichiers : quand ${PASSES_TO_TRUST} exécutions de ce genre ont réussi, elle demande le plus haut pic d’entre elles et des siennes. Aucune autre classe n’apprend de son genre : sa règle en est déjà le prix mesuré. Quelle que soit la classe, une commande derrière une enveloppe sans mesure à elle prend celle de la commande qui est derrière, jamais sa réussite, et jamais pour abaisser une règle qui parle de l’enveloppe.`,
                 },
                 {
                   term: "Ses propres commandes",

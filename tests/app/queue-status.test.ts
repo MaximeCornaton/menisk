@@ -138,6 +138,19 @@ test("a job of which the system tells a part is shown with that, as a minimum", 
   expect(view.running.map((job) => [job.used, job.usedComplete])).toEqual([[1, false]]);
 });
 
+test("a job of which the system tells too little to show is one of which it tells nothing", async () => {
+  left(10_000);
+  const child = Bun.spawn(["sleep", "30"]);
+  const little = spyOn(system, "memoryOf").mockImplementation((pid) =>
+    pid === child.pid ? { kind: "untold" } : { kind: "told", bytes: BYTES_PER_GB / 100 },
+  );
+  const view = seen(store);
+  little.mockRestore();
+  child.kill();
+  await child.exited;
+  expect(view.running.map((job) => job.used)).toEqual([null]);
+});
+
 test("one reading is one act and one transaction, and its steps and its clock are those of the same moment", () => {
   let transactions = 0;
   const original = store.readAct.bind(store);

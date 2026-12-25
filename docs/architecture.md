@@ -93,8 +93,13 @@ A command goes through six steps. The rest of this section is the detail of each
   the priority job has it, then the oldest. `tests/domain/queue.test.ts` simulates a machine that never
   catches up, at each level of pressure: every job starts after a bounded number of turns. Priority jobs
   are the exception, they pass as long as they come.
-- A job is expected to need the highest peak of the last 10 runs of the same command, word by word, in the
-  same folder of the same repository (its worktrees share their history). Until 3 of them showed the need, they
+- A job is expected to need the highest peak of the remembered runs of the same command, word by word, in the
+  same folder of the same repository (its worktrees share their history): the last 10, and the last 3 that showed the
+  need, however old. A run that shows nothing (failed, or not told in full) so never pushes out what trust rests on,
+  while its own high peak still raises the price. A command that shrank comes down once 10 newer runs are in, 3 of
+  which passed and were told in full. One that since then only fails, or is not told in full, keeps its old price:
+  accepted, it errs on the side of memory, and `--cost` brings it down.
+  An older menisk that writes the command keeps its last 10 only. Until 3 of them showed the need, they
   may raise what its rule says and never lower it. A run shows it when it passed with every sum of its memory
   complete (`Run.showsNeed`): one that fails early needed little, and one not told in full needed more than was seen. A job is weighed once, as
   it enters: the cost its caller gives (`--cost`), else what its runs and its rule say. The weight is written on
@@ -111,7 +116,7 @@ A command goes through six steps. The rest of this section is the detail of each
   placeholder. A line whose wrapper decides what the command is given (`xargs`, `find -exec`, `parallel`) is its own
   kind. The place and the
   program stay, so `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an inline script with a space in it (`sh -c "..."`) is
-  never the kind of another. Once 3 runs of its kind showed the need (the last 10, read with a limit, never pruned), the
+  never the kind of another. Once 3 runs of its kind showed the need (remembered the same way, read with a limit, never pruned), the
   estimate is the highest of the kind's peaks and of its own, so the kind never prices it below what it needed
   itself; the runs of its own still decide once they are trusted. No other class reads its kind: the cost of its
   rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
@@ -714,7 +719,7 @@ of `System`).
 - A priority job that asks for a check already in the queue waits for that run, at the place it has.
 - The hook does not see a heavy command behind `bash -c`, a script, a variable or a wrapper it does not know (`sudo`, `setsid`). It is there
   for habit, not against a wish to go around it: memory pressure still holds the queue back.
-- The `run` table keeps 10 runs of every command ever run, and never forgets a command: it grows slowly (2,916
+- The `run` table keeps 10 to 13 runs of every command ever run, and never forgets a command: it grows slowly (2,916
   rows for 1,600 commands on 17 Dec 2026). It has no date, and the binary installed before `history` still writes
   to it, so only the next change of schema, once that one is gone, can give it an age and let it forget.
 - A job container adds one process (the guard) to each command of an agent, and a `sh` that becomes it. The cost is a second start of the program. Medians of `menisk run -- true`, v0.3.0 against this branch, on a Mac under load (load average 11 to 21, which is all that was available): +50 to +110 ms from the sources, and between 0 and +140 ms compiled over three rounds of 30 runs, too noisy to give one figure. It was never measured on an idle machine. The memory of the guard is not counted in what the job uses.
@@ -795,9 +800,12 @@ to put before a heavy command, `menisk run --` by default.
 
 Every command answers with a `Report`: a `Doc` (a list of blocks of typed values) and, for `--json`, the data it came from. A command never pads, colours, shortens or chooses a unit. `src/cli/terminal/` does, and is the only place that may (`tests/architecture.test.ts` forbids `padStart`, `padEnd`, ANSI escapes, `toFixed` and `toLocale*` anywhere else in `src`). From outside the folder only `blocks.ts`, `terminal.ts`, `screen.ts` and `writer.ts` are imported (same test).
 
-- `blocks.ts` is the vocabulary: summary, section, facts, table with typed columns, note, warning, legend. A value has a kind (duration, size, money, count, percent, command, folder, path, session, state, name, none), never a string already formatted.
+- `blocks.ts` is the vocabulary: summary, section, facts, table with typed columns, note, warning, legend, signs. A value has a kind (duration, size, money, count, percent, command, folder, path, session, state, name, none), never a string already formatted.
 - `values.ts` is the one home of every unit and number format, in two modes: for a person (`4m 12s`, `4.0 GB`) and for a pipe (`4m12s`, `4.0GB`).
 - `person.ts` draws for a terminal: colour only as meaning, the width of the window, columns dropped in a declared order, a command shortened in its middle, `~` for the home, the name of a project with its parent folder only when two share a name. It only puts the blocks of a page together. What it draws with is one object made from the context, the pen (`pen.ts`: colours, signs, a value in its own look, margins); `wrap.ts` cuts and wraps text to a width; a block with a layout of its own has its module (`table.ts`, `facts.ts`, `bar.ts`, `thread.ts`): a table and facts are drawn from their block, the page and the pen, a bar from its block and the pen, and the threads of a page are laid out together once, then drawn one by one.
+- A `signs` block says what `~`, `+` and `?` mean, each only when the window draws a value written with it (a table
+  and a bar give back with their lines what they drew, the columns that left not among it): the sentences have one home
+  (`SIGNS` in `values.ts`) and no command works out which to say.
 - `pipe.ts` draws for a program: plain text, no padding, no legend, one header line of lowercase words, a table row per line with its cells separated by a tab (the values hold spaces), the folder in full, as few tokens as possible: a command in a table longer than `COMMAND_MAX` is cut in its middle by the `cut` of a terminal, prose keeps it whole. A legend only explains the look and never carries a fact, because a pipe drops it.
 - `width.ts` measures in cells (graphemes, East Asian wide letters and emoji take two) and cuts without ever splitting a grapheme. `cleaned` (in `values.ts`) takes every control character out of every value before either renderer sees it, so a session name taken from a conversation cannot write an escape sequence.
 - `forAgent` (in `terminal.ts`) draws one line the way the pipe does: every line an agent reads on stderr, the wait line and the refusal of the hook go through it, so their units are the ones of the pipe (`4.0GB`, `30min`).
