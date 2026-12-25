@@ -34,8 +34,8 @@ export function requireNames(theme: string): void {
 
 /** The elements every page holds, by id: the header and its menu, and what the footer is made in. */
 export const PAGE_IDS = ["top", "nav", "about", "lights", "languages", "footer-links"] as const;
-/** The first screen of the home page. */
-export const HOME_ID = "hero";
+/** What the home page holds: its first screen, and the foot of it (onward.ts). */
+export const HOME_IDS = ["hero", "onward"] as const;
 /** What every other page holds: a rail of contents beside its text (docs.css, contents.ts). */
 export const DOC_IDS = ["docs", "docs-body", "docs-rail", "docs-text"] as const;
 
@@ -57,7 +57,7 @@ export function homeSaidBy(html: string): string | undefined {
 export function requireHtml(html: string, isHome: boolean): void {
   const tags = tagsOf(html);
   const holds = (mark: RegExp) => tags.some((tag) => mark.test(tag));
-  const ids = [...PAGE_IDS, ...(isHome ? [HOME_ID] : DOC_IDS)];
+  const ids = [...PAGE_IDS, ...(isHome ? HOME_IDS : DOC_IDS)];
   const missing: string[] = ids.filter((id) => !holds(new RegExp(`\\sid="${id}"`)));
   if (!holds(/^<a\s(?:.*\s)?class="(?:[^"]*\s)?brand(?:\s[^"]*)?"/s)) missing.push("a.brand");
   if (!isHome && homeSaidBy(html) === undefined) missing.push("data-home");

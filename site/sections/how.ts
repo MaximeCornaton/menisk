@@ -2,6 +2,7 @@ import shown from "program:shown";
 import { inOrder } from "../../src/domain/queue.ts";
 import { type Command, cubeAlone, hueOf, sideOf } from "../draw/cube.ts";
 import { drawWater } from "../draw/water.ts";
+import { comeIn } from "../kit/coming.ts";
 import { find, heading, make, terminal, whileSeen } from "../kit/dom.ts";
 import { page, type Rendering } from "../kit/lifetime.ts";
 import { type Job, memoryOf } from "../queue.ts";
@@ -36,20 +37,30 @@ let drawn: { words: Words; moment: string } | undefined;
 export function showHow(words: Words, rendering: Rendering): void {
   const { title, lead, steps, note, path } = words.how;
   const sea = make("div.sea");
-  find("how").replaceChildren(
-    make(
-      "div.page",
-      heading(title, lead(words.machines[VISITOR.machine].one, words.gigabytes(VISITOR.memory))),
-      make("div.stage", sea, make("div.agents"), make("div.over")),
-      make("p.small.note", note(words.count(SPEED))),
-      make("h3.path", path),
-      make(
-        "ol.way",
-        ...steps.map(([name = "", what = ""], index) =>
-          make("li", make(`div.picture.${PICTURES[index]}`), make("h3", name), make("p", what)),
-        ),
-      ),
-    ),
+  const opening = heading(
+    title,
+    lead(words.machines[VISITOR.machine].one, words.gigabytes(VISITOR.memory)),
+  );
+  const [agents, queue] = [make("div.agents"), make("div.over")];
+  const stage = make("div.stage", sea, agents, queue);
+  const speed = make("p.small.note", note(words.count(SPEED)));
+  const way = make("h3.path", path);
+  const told = steps.map(([name = "", what = ""], index) =>
+    make("li", make(`div.picture.${PICTURES[index]}`), make("h3", name), make("p", what)),
+  );
+  const list = make("ol.way", ...told);
+  find("how").replaceChildren(make("div.page", opening, stage, speed, way, list));
+  for (const part of [opening, speed, way]) comeIn(rendering, part);
+  // The agents come down on the stage, and their queue rises to them.
+  comeIn(rendering, stage, [
+    [stage, "below"],
+    [agents, "above"],
+    [queue, "below"],
+  ]);
+  comeIn(
+    rendering,
+    list,
+    told.map((step) => [step, "right"]),
   );
   drawWater(sea, rendering.life);
   // A new drawing has shown no moment yet.

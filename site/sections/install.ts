@@ -1,6 +1,7 @@
 import shown from "program:shown";
 import { arrive } from "../kit/arrival.ts";
 import { blockAlone } from "../kit/block.ts";
+import { comeIn } from "../kit/coming.ts";
 import { find, heading, make } from "../kit/dom.ts";
 import type { Rendering } from "../kit/lifetime.ts";
 import { typedWindow } from "../kit/typed.ts";
@@ -30,8 +31,17 @@ export function showInstall(words: Words, rendering: Rendering): void {
   // For the reader who wants more than the page says.
   const guide = make("a.guide", words.install.guide);
   guide.setAttribute("href", linkTo("usage"));
-  find("install").replaceChildren(
-    make("div.page.install", heading(title, lead), window, make("ul.counted", ...list), guide),
+  const opening = heading(title, lead);
+  const section = find("install");
+  section.replaceChildren(
+    make("div.page.install", opening, window, make("ul.counted", ...list), guide),
   );
+  // All with the section: what stands at the end of the page may never be higher in the window.
+  comeIn(rendering, section, [
+    [opening, "below"],
+    [window, "left"],
+    ...list.map((fact) => [fact, "right"] as const),
+    [guide, "below"],
+  ]);
   arrive(typing, rendering, true);
 }

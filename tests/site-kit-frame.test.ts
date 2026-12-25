@@ -5,7 +5,7 @@ import { join } from "node:path";
 import frame from "../site/build/frame.ts";
 import shown from "../site/build/shown.ts";
 import { framed, framing } from "../site/kit/frame.ts";
-import { requireHtml } from "../site/kit/names.ts";
+import { HOME_IDS, requireHtml } from "../site/kit/names.ts";
 
 // What stands around each page of a site of this family.
 
@@ -21,7 +21,8 @@ describe("the frame of a page", () => {
     // The way home is the body's, not what a comment says of one.
     const noted = `<!-- <body data-home="../old/"> -->${shell(' data-home="../"')}`;
     expect(framed(noted, brand)).not.toContain('href="../old/"');
-    const home = framed(shell(""), brand).replace("</body>", '<div id="hero"></div></body>');
+    const places = HOME_IDS.map((id) => `<div id="${id}"></div>`).join("");
+    const home = framed(shell(""), brand).replace("</body>", `${places}</body>`);
     expect(() => requireHtml(home, true)).not.toThrow();
     expect(() => requireHtml(shell(""), true)).toThrow("a.brand");
   });
