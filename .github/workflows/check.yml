@@ -54,7 +54,7 @@ jobs:
       image: oven/bun:1.3.14
       options: --memory 6g --cpus 1
     steps:
-      - run: apt-get update && apt-get install -y git procps curl perl python3
+      - run: apt-get update && apt-get install -y git procps curl perl python3 jq
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: chown -R bun .
       - run: su bun -s /bin/sh -c "bun install --frozen-lockfile && bun src/cli/main.ts status && bun run check"

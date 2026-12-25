@@ -1,47 +1,24 @@
 import { contextOf, type Tokens } from "./call.ts";
+import table from "./prices.json";
 
-/** Dollars per million tokens, from https://platform.claude.com/docs/en/about-claude/pricing (read 17 Dec 2026). */
-interface Rate {
+/** Dollars per million tokens. */
+export interface Price {
   input: number;
   output: number;
-  /** Price of a cache read, as a share of the input price. */
   cacheRead: number;
 }
 
-const CACHE_WRITE_5M = 1.25;
-const CACHE_WRITE_1H = 2;
-const FAST = 2;
+/** The price of a model, and the one it takes once a whole prompt passes `over` tokens, when it has one. */
+export interface Rate extends Price {
+  longPrompt?: Price & { over: number };
+}
 
-const RATES: Record<string, Rate> = {
-  "claude-fable-5-2": { input: 8, output: 40, cacheRead: 0.025 },
-  "claude-fable-5-1": { input: 10, output: 50, cacheRead: 0.025 },
-  "claude-fable-5": { input: 10, output: 50, cacheRead: 0.1 },
-  "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.05 },
-  "claude-opus-5": { input: 5, output: 25, cacheRead: 0.1 },
-  "claude-opus-4-8": { input: 5, output: 25, cacheRead: 0.1 },
-  "claude-opus-4-7": { input: 5, output: 25, cacheRead: 0.1 },
-  "claude-opus-4-6": { input: 5, output: 25, cacheRead: 0.1 },
-  "claude-opus-4-5": { input: 5, output: 25, cacheRead: 0.1 },
-  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.05 },
-  "claude-sonnet-5": { input: 2, output: 10, cacheRead: 0.1 },
-  "claude-sonnet-4-6": { input: 3, output: 15, cacheRead: 0.1 },
-  "claude-sonnet-4-5": { input: 3, output: 15, cacheRead: 0.1 },
-  "claude-haiku-4-5": { input: 1, output: 5, cacheRead: 0.1 },
-};
-
-/** The one model priced by prompt length. */
-const HAIKU_5_5 = {
-  longPrompt: 100_000,
-  short: { input: 0.1, output: 0.5, cacheRead: 0.1 },
-  long: { input: 0.5, output: 2.5, cacheRead: 0.1 },
-};
-
-function rateOf(model: string, context: number): Rate | undefined {
-  const name = model.replace(/-\d{8}$/, "");
-  if (name === "claude-haiku-5-5") {
-    return context > HAIKU_5_5.longPrompt ? HAIKU_5_5.long : HAIKU_5_5.short;
-  }
-  return RATES[name];
+/** The prices of the official page: what `prices.json` holds, written by `scripts/prices.ts`. */
+export interface PriceTable {
+  page: string;
+  /** What multiplies a price, the same for every model: a cache write of the input price, fast mode of all. */
+  factors: { cacheWrite5m: number; cacheWrite1h: number; fast: number };
+  models: Record<string, Rate>;
 }
 
 /** Dollars at API prices, per kind of token. */
@@ -53,22 +30,6 @@ export interface Cost {
 }
 
 export const NO_COST: Cost = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
-
-/** What a call costs at API prices: one unit to compare models. Undefined when the model has no known price. */
-export function costOf(call: { model: string; fast: boolean; tokens: Tokens }): Cost | undefined {
-  const { tokens } = call;
-  const rate = rateOf(call.model, contextOf(tokens));
-  if (!rate) return undefined;
-  const speed = call.fast ? FAST : 1;
-  const input = (rate.input * speed) / 1e6;
-  return {
-    input: tokens.input * input,
-    cacheRead: tokens.cacheRead * input * rate.cacheRead,
-    cacheWrite:
-      (tokens.cacheWrite5m * CACHE_WRITE_5M + tokens.cacheWrite1h * CACHE_WRITE_1H) * input,
-    output: (tokens.output * rate.output * speed) / 1e6,
-  };
-}
 
 export function totalCost(cost: Cost): number {
   return cost.input + cost.cacheRead + cost.cacheWrite + cost.output;
@@ -82,3 +43,61 @@ export function addCost(a: Cost, b: Cost): Cost {
     output: a.output + b.output,
   };
 }
+
+/**
+ * What a call costs at API prices, one unit to compare models. `known`: the table holds its model.
+ * `estimated`: it does not, and the call takes the price of `as`, the newest of its family. `unknown`: no
+ * model of its family is known, so it has no cost, rather than a free one.
+ */
+export type Priced =
+  { is: "known"; cost: Cost } | { is: "estimated"; cost: Cost; as: string } | { is: "unknown" };
+
+const DATE_OF_ID = /-\d{8}$/;
+const VERSIONED_ID = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/;
+
+function versionOf(id: string) {
+  const [, family, major, minor = "0"] = VERSIONED_ID.exec(id) ?? [];
+  return family === undefined ? undefined : { family, major: Number(major), minor: Number(minor) };
+}
+
+/** The newest model of a table that is of the family of `id`, with its rate. */
+function newestOfFamily(models: PriceTable["models"], id: string): [string, Rate] | undefined {
+  const family = versionOf(id)?.family;
+  return Object.entries(models)
+    .flatMap(([known, rate]) => {
+      const version = versionOf(known);
+      return version && version.family === family ? [{ known, rate, ...version }] : [];
+    })
+    .sort((a, b) => b.major - a.major || b.minor - a.minor)
+    .map(({ known, rate }): [string, Rate] => [known, rate])[0];
+}
+
+/** The rule of what a call costs, on the prices of one table. */
+export function pricing({ factors, models }: PriceTable) {
+  function cost(rate: Rate, { fast, tokens }: { fast: boolean; tokens: Tokens }): Cost {
+    const long = rate.longPrompt;
+    const price = long && contextOf(tokens) > long.over ? long : rate;
+    const speed = (fast ? factors.fast : 1) / 1e6;
+    const input = price.input * speed;
+    return {
+      input: tokens.input * input,
+      cacheRead: tokens.cacheRead * price.cacheRead * speed,
+      cacheWrite:
+        (tokens.cacheWrite5m * factors.cacheWrite5m + tokens.cacheWrite1h * factors.cacheWrite1h) *
+        input,
+      output: tokens.output * price.output * speed,
+    };
+  }
+
+  return (call: { model: string; fast: boolean; tokens: Tokens }): Priced => {
+    const id = call.model.replace(DATE_OF_ID, "");
+    const own = Object.hasOwn(models, id) ? models[id] : undefined;
+    if (own) return { is: "known", cost: cost(own, call) };
+    const [as, rate] = newestOfFamily(models, id) ?? [];
+    return as !== undefined && rate
+      ? { is: "estimated", cost: cost(rate, call), as }
+      : { is: "unknown" };
+  };
+}
+
+export const priceOf = pricing(table);

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import table from "../../src/domain/prices.json";
 import { rebuildsOf } from "../../src/domain/rebuild.ts";
 import { MINUTE } from "../../src/domain/units.ts";
 import { call } from "./calls.ts";
@@ -19,8 +20,10 @@ describe("rebuildsOf", () => {
     const late = call({ id: "late", at: 6 * MINUTE, tokens: { cacheWrite5m: 100_500 } });
     const rebuild = rebuildsOf([first, late]).get("late");
     expect(rebuild).toMatchObject({ cause: "expired", tokens: 100_000, idleMs: 6 * MINUTE });
-    // 100k tokens written at $5 instead of read at $0.20 per million.
-    expect(rebuild?.cost).toBeCloseTo(0.48);
+    // The 100k tokens at the price of a write instead of the price of a read.
+    const { input, cacheRead } = table.models["claude-opus-5-5"];
+    const above = input * table.factors.cacheWrite5m - cacheRead;
+    expect(rebuild?.cost).toBeCloseTo((100_000 * above) / 1_000_000);
   });
 
   test("a one hour cache survives a ten minute wait and not a longer one than an hour", () => {

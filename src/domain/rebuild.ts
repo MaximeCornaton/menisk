@@ -1,5 +1,5 @@
 import { type Call, contextOf } from "./call.ts";
-import { costOf, totalCost } from "./prices.ts";
+import { priceOf, totalCost } from "./prices.ts";
 import { HOUR, MINUTE } from "./units.ts";
 
 /**
@@ -57,8 +57,8 @@ function rebuildBetween(previous: Call, call: Call, life: number): Rebuild | und
 function extraCost(call: Call, rebuilt: number, written: number): number {
   const share = rebuilt / written;
   const { cacheWrite5m, cacheWrite1h } = call.tokens;
-  const paid = costOf(call);
-  const read = costOf({
+  const paid = priceOf(call);
+  const read = priceOf({
     ...call,
     tokens: {
       ...call.tokens,
@@ -67,5 +67,7 @@ function extraCost(call: Call, rebuilt: number, written: number): number {
       cacheWrite1h: cacheWrite1h * (1 - share),
     },
   });
-  return paid && read ? totalCost(paid) - totalCost(read) : 0;
+  return paid.is === "unknown" || read.is === "unknown"
+    ? 0
+    : totalCost(paid.cost) - totalCost(read.cost);
 }

@@ -1,5 +1,5 @@
 import { type Call, contextOf } from "./call.ts";
-import { addCost, type Cost, costOf, NO_COST, totalCost } from "./prices.ts";
+import { addCost, type Cost, NO_COST, priceOf, totalCost } from "./prices.ts";
 import { rebuildsOf } from "./rebuild.ts";
 
 export interface Usage {
@@ -9,8 +9,14 @@ export interface Usage {
   context: number;
   /** Dollars paid again for context the cache had already held, by cause. */
   rebuilt: { expired: number; changed: number };
+  /** The models that have no price of their own, each with the one whose price it took: `cost` then estimates. */
+  pricedAs: Record<string, string>;
+  /** Which of the amounts paid again hold such a price. */
+  rebuiltEstimated: { expired: boolean; changed: boolean };
   /** Calls whose model has no known price: counted, never priced at zero in silence. */
   unpriced: number;
+  /** The models of those calls, each named once. */
+  unpricedModels: string[];
 }
 
 export interface UsageGroup {
@@ -35,13 +41,19 @@ export function usageBy(
       const key = keyOf(call);
       const usage = groups.get(key) ?? empty();
       groups.set(key, usage);
-      const cost = costOf(call);
+      const price = priceOf(call);
       const rebuild = rebuilds.get(call.id);
       usage.calls += 1;
       usage.contextSum += contextOf(call.tokens);
-      if (cost) usage.cost = addCost(usage.cost, cost);
-      else usage.unpriced += 1;
-      if (rebuild) usage.rebuilt[rebuild.cause] += rebuild.cost;
+      if (price.is === "unknown") {
+        usage.unpriced += 1;
+        if (!usage.unpricedModels.includes(call.model)) usage.unpricedModels.push(call.model);
+      } else usage.cost = addCost(usage.cost, price.cost);
+      if (price.is === "estimated") usage.pricedAs[call.model] = price.as;
+      if (rebuild) {
+        usage.rebuilt[rebuild.cause] += rebuild.cost;
+        if (price.is === "estimated") usage.rebuiltEstimated[rebuild.cause] = true;
+      }
     }
   }
   return [...groups]
@@ -59,7 +71,10 @@ function empty(): Usage & { contextSum: number } {
     context: 0,
     contextSum: 0,
     rebuilt: { expired: 0, changed: 0 },
+    pricedAs: {},
+    rebuiltEstimated: { expired: false, changed: false },
     unpriced: 0,
+    unpricedModels: [],
   };
 }
 
