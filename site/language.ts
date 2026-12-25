@@ -4,4 +4,4 @@ import { languagesOf } from "./kit/language.ts";
 import { SITE_PAGES } from "./pages.ts";
 
 export const LANGUAGE = languagesOf({ pages: SITE_PAGES, store: STORE });
-export const { linkTo, first, spokenAt, onReturn } = LANGUAGE;
+export const { linkTo, cameFromOutside, first, spokenAt, onReturn } = LANGUAGE;

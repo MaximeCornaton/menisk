@@ -369,11 +369,10 @@ export class TestMachine {
 
   /**
    * `menisk` in a terminal of its own size that no coding agent is above, as a person's is (see `screen.py`): the
-   * first line of output is the pid of its shell, the last two say whether it put the terminal settings back and
-   * how it ended, said through a file so that a terminal that takes no output does not hide them. With `stall`, the
-   * terminal takes no output for that many seconds, for ever if it is 0. `program` is the file that runs, `menisk` by
-   * default. `CLAUDE_PID` is cleared: the tests may run
-   * under that agent.
+   * first line of output is the pid of its shell, the last three say whether it put the terminal settings back, what
+   * they were before it (`settings=`) and how it ended, said through a file so that a terminal that takes no output
+   * does not hide them. With `stall`, the terminal takes no output for that many seconds, for ever if it is 0.
+   * `program` is the file that runs, `menisk` by default. `CLAUDE_PID` is cleared: the tests may run under that agent.
    */
   onScreen(args: string[], { program = MAIN, ...options }: ScreenOptions = {}) {
     return this.#onScreen(["bun", program, ...args], options);

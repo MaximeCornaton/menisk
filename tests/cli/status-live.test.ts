@@ -82,6 +82,9 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("status at a terminal, started by a person",
     const after = text.slice(text.lastIndexOf(ALTERNATE_OFF));
     expect(after).toContain("1 running");
     expect(after).toContain("suite");
+    // In its own mode again the terminal ends each line of the picture with a \r. The runtime puts the mode back at
+    // exit, so what the terminal says once the program is gone does not tell whether the screen did.
+    expect(after.slice(0, after.indexOf("modes="))).not.toMatch(/(?<!\r)\n/);
   });
 
   test("Ctrl-C leaves the same way", async () => {
@@ -506,9 +509,9 @@ describe.skipIf(!HAS_TERMINAL_TOOL)("a screen whose terminal takes its output la
     let stoppedWith = "";
     try {
       await until(() => stopped(program));
+      // The end of the process puts them back too: only now does the terminal say what the screen did.
       stoppedWith = settingsAt(program);
     } finally {
-      // The end of the process puts them back too: only now does the terminal say what the screen did.
       if (alive(program)) process.kill(program, "SIGKILL");
     }
     await screen.ended();

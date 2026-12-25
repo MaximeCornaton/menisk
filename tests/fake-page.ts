@@ -205,6 +205,9 @@ export function fakeBrowser() {
     getComputedStyle: () => ({ getPropertyValue: () => "" }),
     document: page.document,
     location: {
+      get origin() {
+        return location().origin;
+      },
       get pathname() {
         return location().pathname;
       },
@@ -243,6 +246,7 @@ export function fakeBrowser() {
   });
   beforeEach(() => {
     page.address = HOME;
+    page.document.referrer = "";
     page.base = "";
     page.stored.clear();
     page.document.title = "";
