@@ -65,6 +65,7 @@ export async function startInSession(
   reads: PosixReads,
   command: readonly string[],
   env: Environment,
+  folder: string,
 ): Promise<Contained> {
   let guard: Bun.Subprocess<"inherit", "inherit", "inherit">;
   try {
@@ -81,6 +82,8 @@ export async function startInSession(
         ...command,
       ],
       {
+        // Named: a folder lost since this process entered it must refuse the start, and Bun 1.4 lets an inherited one pass.
+        cwd: folder,
         env,
         detached: true,
         // The fourth is a socket pair, whose other end the guard reads and writes as its fd 3.

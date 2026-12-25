@@ -182,8 +182,8 @@ export function membersOf(
 }
 
 /** Starts a command in a container of its own, below the screen in priority. */
-export function startInContainer(command: readonly string[], env: Environment) {
-  return system.containers.start(niced(command, Bun.which("nice")), env);
+export function startInContainer(command: readonly string[], env: Environment, folder: string) {
+  return system.containers.start(niced(command, Bun.which("nice")), env, folder);
 }
 
 /** Whether this program has a controlling terminal, which keeps the way v0.2.0 reached its commands. */
