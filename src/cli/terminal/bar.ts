@@ -52,7 +52,17 @@ export function cellsOf(sizes: readonly number[], width: number): number[] {
   return cells;
 }
 
-export function barLines({ parts, hidden }: Bar, pen: Pen): string[] {
+/** The lines of a bar, and the bar as the window holds it: the columns of its key that are drawn. */
+export function barDrawing(bar: Bar, pen: Pen): { lines: string[]; drawn: Bar } {
+  const columns = keyColumns(
+    bar.parts.flatMap(({ key }) => (key ? [key] : [])),
+    pen,
+  );
+  const drawn: Bar = {
+    ...bar,
+    parts: bar.parts.map(({ key, ...part }) => (key ? { ...part, key: columns.held(key) } : part)),
+  };
+  const { parts, hidden } = drawn;
   const glyphs = pen.unicode ? GLYPHS.unicode : GLYPHS.ascii;
   const cellsOfParts = cellsOf(
     parts.map((part) => part.gb),
@@ -75,14 +85,16 @@ export function barLines({ parts, hidden }: Bar, pen: Pen): string[] {
     length: cellsOfParts[at] ?? 0,
     key: part.key,
   }));
-  return [
+  const lines = [
     INDENT_TEXT + segments.map((one) => one.paint(one.glyph.repeat(one.length))).join(""),
     ...keyLines(
       segments.flatMap(({ key, ...look }) => (key ? [{ ...look, key }] : [])),
+      columns,
       pen,
     ),
     ...(hidden > 0 ? [`${INDENT_TEXT}${pen.dim(`+${hidden} more`)}`] : []),
   ];
+  return { lines, drawn };
 }
 
 /** A named part: its swatch is the glyph of its segment. */
@@ -93,19 +105,23 @@ interface Named {
   tone: Painter;
 }
 
-/** The key: a blank line, the heads, and one line for each named part, in the columns reserved and in use. */
-function keyLines(named: readonly Named[], pen: Pen): string[] {
-  if (named.length === 0) return [];
-  const reserved = named.map(({ key }) => pen.written(key.reserved));
-  const used = named.map(({ key }) => (key.used ? pen.written(key.used) : ""));
-  const ofs = named.map(({ key }) => (key.of ? `of ${pen.written(key.of)}` : ""));
+type Key = Named["key"];
+
+/** What the key of a part is a share of, as it is written. */
+const ofWritten = ({ of }: Key, pen: Pen) => (of ? `of ${pen.written(of)}` : "");
+
+/** Which columns of the key the window holds, how wide each is, and a key with those columns only. */
+function keyColumns(keys: readonly Key[], pen: Pen) {
+  const reserved = keys.map((key) => pen.written(key.reserved));
+  const used = keys.map((key) => (key.used ? pen.written(key.used) : ""));
+  const ofs = keys.map((key) => ofWritten(key, pen));
   const reservedWidth = Math.max(shownCells(KEY_HEADS.reserved), ...reserved.map(shownCells));
   const usedWidth = Math.max(shownCells(KEY_HEADS.used), ...used.map(shownCells));
   const ofWidth = Math.max(0, ...ofs.map(shownCells));
   // A narrow window drops what explains least, in turn: the share a part belongs to, then the use, and only
   // then cuts the names.
   const swatch = INDENT + SWATCH;
-  const longest = Math.max(0, ...named.map(({ key }) => shownCells(key.name)));
+  const longest = Math.max(0, ...keys.map((key) => shownCells(key.name)));
   const after = (used: boolean, of: boolean) =>
     KEY_GAP.length +
     reservedWidth +
@@ -118,6 +134,22 @@ function keyLines(named: readonly Named[], pen: Pen): string[] {
     longest,
     Math.max(NAME_MIN, pen.columns - swatch - after(showUsed, showOf)),
   );
+  const held = ({ name, reserved, used, of }: Key): Key => ({
+    name,
+    reserved,
+    ...(showUsed && used ? { used } : {}),
+    ...(showOf && of ? { of } : {}),
+  });
+  return { held, names, reservedWidth, usedWidth, showUsed };
+}
+
+/** The key: a blank line, the heads, and one line for each named part, in the columns reserved and in use. */
+function keyLines(
+  named: readonly Named[],
+  { names, reservedWidth, usedWidth, showUsed }: ReturnType<typeof keyColumns>,
+  pen: Pen,
+): string[] {
+  if (named.length === 0) return [];
   const heads =
     " ".repeat(SWATCH + names) +
     KEY_GAP +
@@ -127,18 +159,18 @@ function keyLines(named: readonly Named[], pen: Pen): string[] {
     "",
     INDENT_TEXT + pen.dim(heads),
     ...named.map(
-      ({ key, glyph, paint, tone }, at) =>
+      ({ key, glyph, paint, tone }) =>
         INDENT_TEXT +
         paint(glyph) +
         SWATCH_GAP +
         paint(pad(cut(key.name, names, false, pen.dots), names, false)) +
         KEY_GAP +
-        tone(pad(reserved[at] ?? "", reservedWidth, true)) +
-        (showUsed && key.used ? KEY_GAP + pad(used[at] ?? "", usedWidth, true) : "") +
-        (showOf && key.of
+        tone(pad(pen.written(key.reserved), reservedWidth, true)) +
+        (key.used ? KEY_GAP + pad(pen.written(key.used), usedWidth, true) : "") +
+        (key.of
           ? KEY_GAP +
             (key.used ? "" : " ".repeat(usedWidth + KEY_GAP.length)) +
-            pen.dim(ofs[at] ?? "")
+            pen.dim(ofWritten(key, pen))
           : ""),
     ),
   ];

@@ -210,14 +210,15 @@ const WAITS = "~ is the memory a waiting job is expected to need.";
 const LEAST = "+ is at least that much: the system does not tell of all of it.";
 const UNTOLD = "? is what the system does not tell.";
 
-test.each<[string, number | null, boolean, boolean, string[]]>([
-  ["a job measured in full", 3.7, true, false, []],
-  ["a waiting job", 3.7, true, true, [WAITS]],
-  ["a minimum", 3.7, false, false, [LEAST]],
-  ["a memory not told", null, false, false, [UNTOLD]],
+test.each<[string, number | null, boolean, boolean, number, string[]]>([
+  ["a job measured in full", 3.7, true, false, 200, []],
+  ["a waiting job", 3.7, true, true, 200, [WAITS]],
+  ["a minimum", 3.7, false, false, 200, [LEAST]],
+  ["a memory not told", null, false, false, 200, [UNTOLD]],
+  ["a memory column the window does not hold", null, false, true, 50, []],
 ])(
   "a person is told what the signs on the screen mean, of %s",
-  (_, used, complete, waits, told) => {
+  (_, used, complete, waits, columns, told) => {
     const status = {
       ...busy,
       lanes: busy.lanes.map((lane) => ({
@@ -226,10 +227,38 @@ test.each<[string, number | null, boolean, boolean, string[]]>([
         waiting: waits ? lane.waiting : [],
       })),
     };
-    const shown = atTerminal(statusDoc(status, names), { columns: 200, plain: true });
+    // A narrow window wraps the legend: its words are read across the lines.
+    const shown = atTerminal(statusDoc(status, names), { columns, plain: true }).replace(
+      /\s+/g,
+      " ",
+    );
     expect([WAITS, LEAST, UNTOLD].filter((sign) => shown.includes(sign))).toEqual(told);
   },
 );
+
+test("a key that leaves out what is in use leaves out the meaning of its sign", () => {
+  const doc = [
+    b.bar(
+      [
+        {
+          gb: 4,
+          look: "job",
+          key: {
+            name: "a-rule-name-that-crowds-the-key",
+            reserved: v.size(4),
+            used: v.used({ gb: 3, complete: false }),
+          },
+        },
+      ],
+      0,
+    ),
+    b.signs(),
+  ];
+  const shown = (columns: number) => atTerminal(doc, { columns, plain: true });
+  expect(shown(100)).toContain("+ is at least");
+  expect(shown(40)).not.toContain("GB+");
+  expect(shown(40)).not.toContain("+ is at least");
+});
 
 test("a run that had no measure reads no memory in the history, never 0", () => {
   const unmeasured = summarize([

@@ -96,7 +96,9 @@ A command goes through six steps. The rest of this section is the detail of each
 - A job is expected to need the highest peak of the remembered runs of the same command, word by word, in the
   same folder of the same repository (its worktrees share their history): the last 10, and the last 3 that showed the
   need, however old. A run that shows nothing (failed, or not told in full) so never pushes out what trust rests on,
-  while its own high peak still raises the price, and a command that shrank comes down once 10 newer passes are in.
+  while its own high peak still raises the price. A command that shrank comes down once 10 newer runs are in, 3 of
+  which passed and were told in full. One that since then only fails, or is not told in full, keeps its old price:
+  accepted, it errs on the side of memory, and three such passes or `--cost` bring it down.
   An older menisk that writes the command keeps its last 10 only. Until 3 of them showed the need, they
   may raise what its rule says and never lower it. A run shows it when it passed with every sum of its memory
   complete (`Run.showsNeed`): one that fails early needed little, and one not told in full needed more than was seen. A job is weighed once, as
