@@ -17,7 +17,7 @@ const KEPT_DAYS = HISTORY_LIFE / DAY;
 export const HISTORY_HELP: HelpEntry = {
   name: "history",
   about:
-    "What the queue did: how many commands, how long they waited (awake time), whether the estimates were right.",
+    "What the queue did: how many commands, how long they waited (awake time), whether runs were seen above their estimates.",
   options: "--days 1  --json",
 };
 

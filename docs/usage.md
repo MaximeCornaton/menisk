@@ -438,8 +438,8 @@ exit code as usual.
   own, even while its parent lives: `/proc` does not tell its parent. One that has ended and that nobody reaps stays
   a member until it is reaped: a stop finds it still there, and holds the place until 30 seconds after the KILL.
   With `hidepid=2` or `ptraceable` it is not listed at all, so it is neither counted nor waited for. A process that
-  is not seen (those, and at a terminal with `hidepid=1`) leaves the sum of its run looking complete: passes of such
-  a run can lower the price of the command.
+  is not seen, in any of these cases, leaves the sum of its run looking complete: passes of such a run can lower the
+  price of the command.
 - A `menisk run` that is killed while it stops its job (a time limit, a runaway, a signal) leaves what the stop found
   in the queue: the next sweeps go on with it at once, without waiting for the time limit, at a terminal too.
 - If Menisk cannot make a container, it says so in one line and runs the command as before.
@@ -519,7 +519,7 @@ The processes `codex`, `gemini` and `copilot` are recognised by their names, whi
 The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one is first refused and sent again behind `menisk run`: it then waits only when the machine has no room for it.
 
 **What if Menisk guesses wrong?**
-Run `menisk explain -- <command>` to see what it thinks, and `menisk history` to see whether the estimates were right. Then write a rule with the right `cost` and `timeout`.
+Run `menisk explain -- <command>` to see what it thinks, and `menisk history` to see whether runs were seen above their estimates. Then write a rule with the right `cost` and `timeout`.
 
 **Does it send anything over the network?**
 Only to update. `menisk update` downloads a release, and `menisk status` asks GitHub which version is the latest, at most once a day and only at a terminal: one request with no identifier (see [Updating](#updating-and-removing)). `MENISK_NO_UPDATE_CHECK` turns it off. The hook and `menisk run` never touch the network.
