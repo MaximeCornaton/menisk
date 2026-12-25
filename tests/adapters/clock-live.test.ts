@@ -2,10 +2,11 @@ import { expect, test } from "bun:test";
 import { join } from "node:path";
 import { clock } from "../../src/adapters/clock.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { DAY } from "../../src/domain/units.ts";
 import { awakeOf } from "../support.ts";
 
 const CLOCK = join(import.meta.dir, "..", "..", "src", "adapters", "clock.ts");
-const BOOT_SPAN = 100 * 365 * 24 * 3_600_000;
+const BOOT_SPAN = 100 * 365 * DAY;
 
 test("the real clock reads the awake time, which never goes back and is less than the calendar since the boot", () => {
   const first = clock.now();

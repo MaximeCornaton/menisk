@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { FINE, type Fixtures, FLAGGED, flaggedBy, namedAs } from "./support.ts";
 
-// The rule on how the tests are written (biome/no-own-limit.grit), read by Biome over tests/ (biome.json).
+// The rules on how the tests are written (biome/no-own-limit.grit, biome/no-raced-limit.grit), read by Biome over
+// tests/ (biome.json).
 
 const LIMIT_FIXTURES: Fixtures = {
   "tests/number.ts": [FLAGGED, 'test("x", () => {\n  run();\n}, 20_000);'],
@@ -33,4 +34,49 @@ const LIMIT_FIXTURES: Fixtures = {
 
 test("no test, group or hook has a limit of time of its own", () => {
   expect(flaggedBy("no-own-limit.grit", LIMIT_FIXTURES)).toEqual(namedAs(LIMIT_FIXTURES, FLAGGED));
+});
+
+const RACED_FIXTURES: Fixtures = {
+  "tests/waits.ts": [
+    FLAGGED,
+    'test("x", async () => {\n  start("--timeout", "0.05");\n  await until(() => machine.logged().length === 2);\n});',
+  ],
+  "tests/waits-in-a-block.ts": [
+    FLAGGED,
+    'test.skipIf(MAC)("x", async () => {\n  start("--timeout", "1");\n  await until(() => {\n    return m.logged()[0];\n  });\n});',
+  ],
+  "tests/value-after-equals.ts": [
+    FLAGGED,
+    'test("x", async () => {\n  start("--timeout=0.05");\n  await until(() => machine.logged()[0]);\n});',
+  ],
+  "tests/within.ts": [
+    FLAGGED,
+    'test("x", async () => {\n  start("--timeout", "1");\n  await within(() => machine.logged()[0], 100);\n});',
+  ],
+  "tests/reading-passed.ts": [
+    FLAGGED,
+    'test("x", async () => {\n  start("--timeout", "1");\n  await until(machine.logged);\n});',
+  ],
+  "tests/words-of-a-refusal.ts": [
+    FINE,
+    'test("x", async () => {\n  expect(said).toContain("--timeout takes a number");\n  await until(() => machine.logged()[0]);\n});',
+  ],
+  "tests/reads-after.ts": [
+    FINE,
+    'test("x", async () => {\n  await run("--timeout", "0.5");\n  expect(machine.logged()).toEqual([]);\n});',
+  ],
+  "tests/no-limit.ts": [
+    FINE,
+    'test("x", async () => {\n  await until(() => machine.logged()[0]);\n});',
+  ],
+  "tests/other-wait.ts": [
+    FINE,
+    'test("x", async () => {\n  start("--timeout", "1");\n  await until(() => ended());\n});',
+  ],
+};
+
+test("no test waits for what a command logs while a time limit of its own runs on that command", () => {
+  expect(flaggedBy("no-raced-limit.grit", RACED_FIXTURES)).toEqual(
+    namedAs(RACED_FIXTURES, FLAGGED),
+  );
 });

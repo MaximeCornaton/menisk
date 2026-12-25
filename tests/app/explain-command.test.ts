@@ -42,7 +42,7 @@ test.each([
 const LIGHT = {
   own: [],
   behind: [],
-  alike: [0.1, 0.1, 0.1].map((peak) => ({ peak, passed: true })),
+  alike: [0.1, 0.1, 0.1].map((peak) => ({ peak, showsNeed: true })),
 };
 const MACHINE = capacityOf({ memory: 16, cores: 10 });
 const SAYS_BIG = { class: "big", why: "w", match: /^big/, cost: 4, timeout: 30, cached: false };
@@ -75,7 +75,7 @@ test.each([
   [/^env -i big/, ["env", "-i", "big", "a.txt"]],
   [/^timeout [0-9]+ big/, ["timeout", "60", "big", "a.txt"]],
 ])("the command behind never lowers %p, a rule that speaks of the wrapper", async (match, line) => {
-  const light = [0.4, 0.4, 0.4].map((peak) => ({ peak, passed: true }));
+  const light = [0.4, 0.4, 0.4].map((peak) => ({ peak, showsNeed: true }));
   const explained = await explainCommand(
     lineOf(line),
     "/",

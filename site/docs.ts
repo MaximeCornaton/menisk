@@ -1,46 +1,58 @@
-import { settle } from "./language.ts";
+import { moveTo } from "./kit/dom.ts";
+import { showHeader } from "./kit/header.ts";
+import { carry, changer } from "./kit/transition.ts";
+import { first, spokenAt } from "./language.ts";
 import { lightNow, shine } from "./light.ts";
-import { DOCS, type DocPage, homeFrom, isDoc, PAGES, type Page, pageAt, pageOf } from "./pages.ts";
+import { DOCS, homeFrom, isDoc, isWritten, PAGES, type Page, pageAt, pageOf } from "./pages.ts";
 import { showDoc } from "./sections/contents.ts";
 import { drawCrest } from "./sections/crest.ts";
 import { showFooter } from "./sections/footer.ts";
-import { showHeader } from "./sections/header.ts";
-import { firstLanguage, type Language, wordsIn } from "./text/words.ts";
-import { carryGlass, change } from "./transition.ts";
+import { type Language, wordsIn } from "./text/words.ts";
 
 // One shell for every page written in blocks: the docs, and the legal page.
 const body = document.body;
 let page: Page = PAGES.find((one) => one === body.dataset.page) ?? "usage";
-let language: Language = firstLanguage();
+let language: Language = first();
 
-function speak(chosen: Language): void {
-  language = chosen;
-  const words = wordsIn(chosen);
+/** Draws the page asked for, in the language asked for. */
+function draw(): void {
+  const words = wordsIn(language);
   // The way to the home page depends on the page: a doc may be one folder deeper than the other.
   const home = homeFrom(page);
   body.dataset.home = home;
   body.dataset.page = page;
   for (const brand of document.querySelectorAll("a.brand")) brand.setAttribute("href", home);
-  document.documentElement.lang = chosen;
-  showHeader(words);
+  document.documentElement.lang = language;
+  showHeader(words.nav);
   showDoc(words, page);
-  showFooter(words, isDoc(page) ? words.docs.note : words.legalNote, (next) => {
-    settle(next);
-    speak(next);
-  });
+  showFooter(words, isDoc(page) ? words.docs.note : words.legalNote, speak);
 }
 
-/** From one doc to the other without leaving the page: the band stays, the body slides the way the reader goes. */
-function go(from: DocPage, next: DocPage, push: boolean): void {
-  if (next === from) return;
-  const forward = DOCS.indexOf(next) > DOCS.indexOf(from);
-  if (push) history.pushState(null, "", pageAt(homeFrom(from), next));
+function speak(chosen: Language): void {
+  language = chosen;
+  draw();
+}
+
+/** The change of one doc for the other (page.css, `data-change="doc"`). */
+const turn = changer<"doc">();
+
+/**
+ * To a page and a language without leaving the page. From one doc to the other the band stays and the body slides the
+ * way the reader goes; the same page in another language is drawn in place, where the reader is. What is asked is noted
+ * at once and drawn when the change is made: a second step taken meanwhile is compared with the first, not with what is
+ * still on the screen.
+ */
+function go(next: Page, spoken: Language): void {
+  const turns = next !== page;
+  if (!turns && spoken === language) return;
+  const forward = PAGES.indexOf(next) > PAGES.indexOf(page);
+  page = next;
+  language = spoken;
   const doChange = () => {
-    page = next;
-    speak(language);
-    scrollTo({ top: 0, behavior: "instant" });
+    draw();
+    if (turns) scrollTo({ top: 0, behavior: "instant" });
   };
-  void change("doc", doChange, { direction: forward ? "forward" : "back" });
+  void turn(turns ? "doc" : "language", doChange, { direction: forward ? "forward" : "back" });
 }
 
 // Only a doc turns into another in place: from the legal page, a link to a doc is a change of page like any other.
@@ -59,17 +71,20 @@ document.addEventListener("click", (event) => {
   )
     return;
   event.preventDefault();
-  go(page, next, true);
+  if (next === page) return;
+  moveTo("push", pageAt(homeFrom(page), next), "");
+  go(next, language);
 });
+// The language follows the address on every page of this shell; only from one doc to another is there a turn.
 addEventListener("popstate", () => {
   const next = pageOf(location.pathname);
-  if (next && isDoc(next) && isDoc(page)) go(page, next, false);
+  go(isDoc(page) && next && isDoc(next) ? next : page, spokenAt(language));
 });
 
 shine(lightNow());
 drawCrest();
-carryGlass("docs-crest");
-speak(language);
+carry("docs-crest", isWritten);
+draw();
 // The text is drawn by this page, so the address of a section is followed once it is there.
 if (location.hash)
   document

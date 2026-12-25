@@ -6,22 +6,26 @@
 export interface Rendering {
   /** Aborted when the next rendering starts. */
   life: AbortSignal;
-  /** The first rendering of the visit: the only one whose parts may come in (site/arrival.ts). */
+  /** The first rendering of the visit: the only one whose parts may come in (arrival.ts). */
   first: boolean;
 }
 
-/** What is drawn once for the whole visit (the glass, the surface, the agents at work): its rendering never ends. */
+/** What is drawn once for the whole visit (what stays across a change of language): its rendering never ends. */
 export const page: Rendering = { life: new AbortController().signal, first: true };
 
-let current: AbortController | undefined;
+/** The renderings of one page, one after the other: each new one ends the one before it. */
+export function renderings(): () => Rendering {
+  let current: AbortController | undefined;
+  return () => {
+    const first = !current;
+    current?.abort();
+    current = new AbortController();
+    return { life: current.signal, first };
+  };
+}
 
 /** A new rendering of the page: the previous one, if any, ends now. */
-export function newRendering(): Rendering {
-  const first = !current;
-  current?.abort();
-  current = new AbortController();
-  return { life: current.signal, first };
-}
+export const newRendering = renderings();
 
 /**
  * Does `act` when `life` ends, or at once if it has ended: what a drawing starts is undone either way, even when it was

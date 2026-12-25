@@ -7,9 +7,11 @@ import { clock } from "../../src/adapters/clock.ts";
 import * as machine from "../../src/adapters/machine.ts";
 import { identityOf } from "../../src/adapters/processes.ts";
 import { openReading, type QueueReading, QueueStore } from "../../src/adapters/queue-store.ts";
+import { system } from "../../src/adapters/system.ts";
 import { memoryShares, seenView, settledView } from "../../src/app/queue-status.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
+import { BYTES_PER_GB, MINUTE } from "../../src/domain/units.ts";
 import {
   awakeOf,
   endRuns,
@@ -115,6 +117,27 @@ test("a job still inside its limit is not left behind", () => {
   expect(seen(store).running.map((job) => job.stranded)).toEqual([null]);
 });
 
+test("a job whose memory the system does not tell is shown with none, never with 0", () => {
+  left(10_000);
+  const untold = spyOn(system, "memoryOf").mockReturnValue({ kind: "untold" });
+  const view = seen(store);
+  untold.mockRestore();
+  expect(view.running.map((job) => job.used)).toEqual([null]);
+});
+
+test("a job of which the system tells a part is shown with that, as a minimum", async () => {
+  left(10_000);
+  const child = Bun.spawn(["sleep", "30"]);
+  const partial = spyOn(system, "memoryOf").mockImplementation((pid) =>
+    pid === child.pid ? { kind: "untold" } : { kind: "told", bytes: BYTES_PER_GB },
+  );
+  const view = seen(store);
+  partial.mockRestore();
+  child.kill();
+  await child.exited;
+  expect(view.running.map((job) => [job.used, job.usedComplete])).toEqual([[1, false]]);
+});
+
 test("one reading is one act and one transaction, and its steps and its clock are those of the same moment", () => {
   let transactions = 0;
   const original = store.readAct.bind(store);
@@ -133,7 +156,6 @@ test("one reading is one act and one transaction, and its steps and its clock ar
   ]);
 });
 
-const MINUTE = 60_000;
 /** A machine that slept: the calendar says ten minutes, the machine ran one. */
 const SLEPT = { wall: 10 * MINUTE, awake: MINUTE };
 
@@ -204,7 +226,7 @@ test("a read connection, opened after its writer let go, shows the jobs that the
 });
 
 test("the memory the bar shares is what the jobs are expected to need, not what they use", () => {
-  const job = (estimate: number, used: number | null) => ({
+  const job = (estimate: number, used: number | null, usedComplete = used !== null) => ({
     pid: 1,
     session: 1,
     class: "tests",
@@ -217,8 +239,9 @@ test("the memory the bar shares is what the jobs are expected to need, not what 
     estimate,
     ran: 1,
     used,
+    usedComplete,
   });
-  const shares = memoryShares({
+  const status: Parameters<typeof memoryShares>[0] = {
     capacity: {
       large: { memory: 10, jobs: 3 },
       small: { memory: 3, jobs: 4, each: 1 },
@@ -230,13 +253,20 @@ test("the memory the bar shares is what the jobs are expected to need, not what 
       { lane: "small", running: [job(0.5, 0.2), job(0.5, null)], waiting: [] },
       { lane: "large", running: [job(4, 9), job(2, 0.1)], waiting: [] },
     ],
-  });
+  };
+  const shares = memoryShares(status);
   expect(shares.free).toBe(4);
   expect(shares.jobs.map((one) => [one.expected, one.used])).toEqual([
     [4, 9],
     [2, 0.1],
   ]);
-  expect(shares.small).toEqual({ expected: 1, used: null, limit: 3 });
+  expect(shares.small).toEqual({ expected: 1, used: null, usedComplete: false, limit: 3 });
+  // Every small job has a figure, one of them a minimum: their sum is one too.
+  const atLeast = memoryShares({
+    ...status,
+    lanes: [{ lane: "small", running: [job(0.5, 0.2), job(0.5, 0.3, false)], waiting: [] }],
+  });
+  expect(atLeast.small).toEqual({ expected: 1, used: 0.5, usedComplete: false, limit: 3 });
 });
 
 test("a status says who holds a lane, and begins no patience", async () => {

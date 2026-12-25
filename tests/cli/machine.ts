@@ -25,6 +25,7 @@ import { parseJson } from "../../src/domain/json.ts";
 import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
 import { JOB_VARIABLE, RUN_VARIABLE } from "../../src/domain/queue.ts";
 import type { System } from "../../src/domain/system.ts";
+import { SECOND } from "../../src/domain/units.ts";
 import { limitedEnvironment } from "../../src/domain/workers.ts";
 import { createRepository } from "../repository.ts";
 import {
@@ -41,10 +42,22 @@ import {
 } from "../support.ts";
 import { within } from "../until.ts";
 import { writtenLines } from "../written.ts";
+import { CLOCK_RUNS_ONCE } from "./held-clock-mark.ts";
 
 export const MAIN = join(import.meta.dir, "..", "..", "src", "cli", "main.ts");
+/**
+ * The wait of a script for a file that its test, or another script, makes. `written`: for one that must hold something,
+ * as a file a shell has opened and not yet written to does not.
+ */
+export const untilThere = (file: string, { written = false } = {}) =>
+  `until [ ${written ? "-s" : "-e"} "${file}" ]; do sleep 0.05; done`;
+/** The end of a command that stays until its test says, by `TestMachine.endJob`. */
+export const UNTIL_ENDED = untilThere("$LOG.end");
 /** Milliseconds after a job is ready for its memory to have been looked at several times. */
 export const MEASURED = 4 * SAMPLE;
+const HELD_CLOCK = join(import.meta.dir, "held-clock.ts");
+/** Minutes, short: a program looks at its clock again each time a limit of this length is over. */
+export const HELD_LIMIT_MINUTES = 0.01;
 /** A session of its own, led by a process that sleeps, with one `sleep` in it: its first line of output is the leader's pid. */
 const SESSION_OF_ONE_SLEEP = `
 import os, subprocess, sys, time
@@ -203,6 +216,12 @@ const REAL_PORTS: Ports = {
   removeHome: (home) => rmSync(home, { recursive: true, force: true }),
 };
 
+/** The arguments of `menisk run` for a shell script, whose `$@` are `args`. */
+export const sh = (script: string, ...args: string[]) => {
+  const named = args.length ? ["sh", ...args] : [];
+  return ["--", "/bin/sh", "-c", script, ...named];
+};
+
 /**
  * A temporary home with its own queue and rules, and a repository to work in. It owns what it starts: every
  * process it starts, and everything those start, works in the repository, so that the home tells what is left of
@@ -285,6 +304,25 @@ export class TestMachine {
     return this.start([MAIN, ...args]);
   }
 
+  /**
+   * `menisk run` with a time limit that passes only once the test says, by `endLimit`: the job says first that it is
+   * ready, however long the machine takes to set it up.
+   */
+  underHeldLimit(...args: string[]) {
+    const file = `${this.log}.limit`;
+    const limit = ["--timeout", String(HELD_LIMIT_MINUTES)];
+    const wrapper = this.start(
+      [process.execPath, "--preload", HELD_CLOCK, MAIN, "run", ...limit, ...args],
+      { env: { [CLOCK_RUNS_ONCE]: file } },
+    );
+    return { wrapper, endLimit: () => writeFileSync(file, "") };
+  }
+
+  /** Ends what runs `UNTIL_ENDED`. */
+  endJob(): void {
+    writeFileSync(`${this.log}.end`, "");
+  }
+
   /** As `menisk`, run from another folder. */
   meniskIn(cwd: string, ...args: string[]) {
     return this.start([MAIN, ...args], { cwd });
@@ -300,7 +338,7 @@ export class TestMachine {
     const git = join(bin, "git");
     writeFileSync(
       git,
-      `#!/bin/sh\ncase " $* " in *" status "*) [ -e "$LOG.slow" ] && sleep ${SLOW_GIT / 1000}; [ -e "$LOG.blind" ] && exit 0;; esac\nexec ${Bun.which("git")} "$@"\n`,
+      `#!/bin/sh\ncase " $* " in *" status "*) [ -e "$LOG.slow" ] && sleep ${SLOW_GIT / SECOND}; [ -e "$LOG.blind" ] && exit 0;; esac\nexec ${Bun.which("git")} "$@"\n`,
       { mode: 0o755 },
     );
     return { PATH: `${bin}:${process.env.PATH}` };
@@ -479,6 +517,11 @@ export class TestMachine {
     return { output, errors, code };
   }
 
+  /** `menisk run` to its end. */
+  run(...args: string[]) {
+    return this.result(this.menisk("run", ...args));
+  }
+
   async status(): Promise<StatusRead> {
     const { output, errors, code } = await this.result(this.menisk("status", "--json"));
     // A diagnostic, not a fix: a `status --json` that is not JSON says why, where a parse error says nothing.
@@ -605,6 +648,11 @@ export interface Force {
   roster: Roster;
 }
 
+/** The force of each of these roots, with nothing found yet. */
+export function forcesOf(roots: readonly ProcessIdentity[]): Force[] {
+  return roots.map((root) => ({ root, roster: new Roster() }));
+}
+
 /**
  * What is left of a session that is forced: the root while it is the process it was, and the members of its session.
  * The root stands as the wrapper the port asks for (see `Containers.members`): a session of the machine has no other
@@ -623,7 +671,7 @@ function leftOf({ root, roster }: Force): number[] {
 export async function forceSessions(
   roots: readonly ProcessIdentity[],
 ): Promise<{ forced: number[]; survivors: number[] }> {
-  const forces = roots.map((root) => ({ root, roster: new Roster() }));
+  const forces = forcesOf(roots);
   const forced = forces.flatMap(leftOf);
   for (const { root, roster } of forces) forceOnce(sessionOf(root), root, roster);
   return { forced, survivors: await leftAfter(forces) };

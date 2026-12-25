@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { startInSession } from "../../src/adapters/posix/start.ts";
-import { startTimes } from "../../src/adapters/processes.ts";
+
 import { FORCE_LANDS_WITHIN, LOOK_EVERY } from "../../src/adapters/stop.ts";
 import { system } from "../../src/adapters/system.ts";
 import { type Contained, NoContainer } from "../../src/domain/container.ts";
@@ -13,6 +13,8 @@ import { present } from "../../src/domain/present.ts";
 import { NO_RECORD } from "../../src/domain/stop-record.ts";
 import { MAIN } from "../cli/machine.ts";
 import { lateStarter } from "../late-starter.ts";
+import { readyScript } from "../ready-script.ts";
+import { alive } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
 
@@ -47,7 +49,6 @@ async function run(script: string): Promise<Contained> {
   one.release();
   return one;
 }
-const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid));
 /** The pids a command wrote in a file, once there are `count` of them. */
 const pidsIn =
   (file: string, count = 1) =>
@@ -99,7 +100,7 @@ describe("a container", () => {
     const [pid = 0] = await until(pidsIn(out));
     expect(members(one)).toContain(pid);
     // The child holds 300 MB and is counted: a browser started by a test runner is what the job needs.
-    expect(containers.memory(one.container, one.command)).toBeGreaterThan(0.25);
+    expect(containers.memory(one.container, one.command).gb).toBeGreaterThan(0.25);
     await one.stop(1000, () => {}, NO_RECORD);
     expect(alive([pid])).toEqual([]);
   });
@@ -113,7 +114,7 @@ describe("a container", () => {
     bystanders.push(pid);
     // Its parent has ended: nothing links it to the job any more.
     expect(members(one)).not.toContain(pid);
-    expect(containers.memory(one.container, one.command)).toBeLessThan(0.25);
+    expect(containers.memory(one.container, one.command).gb).toBeLessThan(0.25);
     await one.stop(500, () => {}, NO_RECORD);
     expect(alive([pid])).toEqual([pid]);
   });
@@ -276,23 +277,21 @@ describe("a container that cannot be made", () => {
 describe("a container stopped after a forwarded signal", () => {
   // What ignores the forwarded signal (a job in the background of a shell ignores INT, a program under nohup HUP)
   // is still asked to end with TERM, and ends at once.
-  const CLEANS_ON_TERM = (out: string) => `trap 'echo term >> ${out}; exit 0' TERM`;
+  /** A member that says it was asked to end, and ends. */
+  const cleansOnTerm = (out: string) => ({
+    setUp: `trap 'echo term >> ${out}; exit 0' TERM`,
+    say: `echo ready >> ${out}`,
+    goesOn: "while :; do sleep 0.05; done",
+  });
+  /** `cleansOnTerm`, in a command that ignores `signal` itself. */
+  const ignoring = (signal: "INT" | "HUP", out: string) => {
+    const member = cleansOnTerm(out);
+    return readyScript({ ...member, setUp: `trap '' ${signal}; ${member.setUp}` });
+  };
   test.each([
-    [
-      "SIGINT",
-      (out: string) =>
-        `trap '' INT; ${CLEANS_ON_TERM(out)}; echo ready >> ${out}; while :; do sleep 0.05; done`,
-    ],
-    [
-      "SIGHUP",
-      (out: string) =>
-        `trap '' HUP; ${CLEANS_ON_TERM(out)}; echo ready >> ${out}; while :; do sleep 0.05; done`,
-    ],
-    [
-      "SIGINT",
-      (out: string) =>
-        `(${CLEANS_ON_TERM(out)}; echo ready >> ${out}; while :; do sleep 0.05; done) & wait`,
-    ],
+    ["SIGINT", (out: string) => ignoring("INT", out)],
+    ["SIGHUP", (out: string) => ignoring("HUP", out)],
+    ["SIGINT", (out: string) => `(${readyScript(cleansOnTerm(out))}) & wait`],
   ] as const)(
     "%s: a member that ignores it still gets TERM, within one look",
     async (signal, script) => {
@@ -339,7 +338,11 @@ describe("a guard whose stop fails", () => {
 
   test("still forces its whole group once its wrapper has gone", async () => {
     const out = file("failing-stop");
-    const script = `trap '' TERM; echo $$ >> ${out}; while :; do sleep 0.05; done`;
+    const script = readyScript({
+      setUp: "trap '' TERM",
+      say: `echo $$ >> ${out}`,
+      goesOn: "while :; do sleep 0.05; done",
+    });
     const wrapper = Bun.spawn([process.execPath, "-e", WRAPPER, GUARD, "/bin/sh", "-c", script], {
       stdout: "pipe",
       stderr: "inherit",
@@ -387,11 +390,16 @@ describe("a container whose processes cannot be listed", () => {
 
   test("ends the group of its command and says so once", async () => {
     const out = file("unlistable-group");
-    const one = await unlistable(`echo $$ >> ${out}; sleep 60 & wait`, 1);
-    const [pid = 0] = await until(pidsIn(out));
+    const script = readyScript({
+      setUp: "sleep 60 &",
+      say: `echo $$ >> ${out}; echo $! >> ${out}`,
+      goesOn: "wait",
+    });
+    const one = await unlistable(script, 1);
+    const pids = await until(pidsIn(out, 2));
     const said: string[] = [];
     await one.stop(300, (text) => said.push(text), NO_RECORD);
-    await until(() => alive([pid]).length === 0);
+    await until(() => alive(pids).length === 0);
     expect(said).toHaveLength(1);
     expect(said[0]).toContain("cannot be listed");
   });
@@ -409,10 +417,12 @@ describe("a container whose processes cannot be listed", () => {
   test("goes on with the same stop: TERM once, and the grace is not given twice", async () => {
     const out = file("unlistable-term");
     // The command counts the TERM it gets and goes on: only the KILL ends it.
-    const one = await unlistable(
-      `trap 'echo term >> ${out}' TERM; echo ready >> ${out}; while :; do sleep 0.05; done`,
-      LATE_LOOK,
-    );
+    const script = readyScript({
+      setUp: `trap 'echo term >> ${out}' TERM`,
+      say: `echo ready >> ${out}`,
+      goesOn: "while :; do sleep 0.05; done",
+    });
+    const one = await unlistable(script, LATE_LOOK);
     await until(() => writtenLines(out).includes("ready"));
     const before = Date.now();
     await one.stop(GRACE, () => {}, NO_RECORD);

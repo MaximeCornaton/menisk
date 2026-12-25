@@ -2,7 +2,7 @@ import { type Animatable, animate, finished, type Running } from "./arrival.ts";
 import { PLACE, REEL } from "./motion.ts";
 
 /**
- * A reel: every value stands in one window (page.css, `.roll`), stacked at its place, and turning the reel moves one
+ * A reel: every value stands in one window (base.css, `.roll`), stacked at its place, and turning the reel moves one
  * number, its position (`--reel`): 6.5 is halfway from the seventh value to the eighth. At rest it shows its first.
  * It knows where it stands from the turn it started, never from the page: a frame that asks costs no style. A reader of
  * the page hears the value it stands on, never the ones it passes.

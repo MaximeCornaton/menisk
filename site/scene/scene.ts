@@ -1,8 +1,9 @@
-import type { Part } from "../arrival.ts";
-import { whileSeen } from "../dom.ts";
-import { type Command, drawCube, MEMORY, type Pose, sideOf } from "../draw/cube.ts";
-import { draw, ink, set } from "../draw/svg.ts";
-import { page } from "../lifetime.ts";
+import { type Command, drawCube, MEMORY, sideOf } from "../draw/cube.ts";
+import type { Part } from "../kit/arrival.ts";
+import type { Pose } from "../kit/block.ts";
+import { whileSeen } from "../kit/dom.ts";
+import { page } from "../kit/lifetime.ts";
+import { draw, ink, set } from "../kit/svg.ts";
 import { CENTRE, drawGlass, FOOT, halfAt, levelOf, RIM, RIM_HALF, SHADOW_DROP } from "./glass.ts";
 
 const ARRIVING: Command[] = ["build", "jest", "tsc", "vitest"];

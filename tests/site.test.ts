@@ -2,7 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize } from "node:path";
 import { addressOfPage, allPages, IMAGE } from "../site/build/head.ts";
-import { leaving } from "../site/dom.ts";
+import { rootOf, rulesOf } from "../site/kit/css.ts";
+import { leaving } from "../site/kit/dom.ts";
+import { paperOf } from "../site/kit/head.ts";
+import { menu } from "../site/kit/menu.ts";
+import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/kit/motion.ts";
+import { addressIn } from "../site/language.ts";
 import {
   BIG,
   COMMANDS_MEASURED,
@@ -13,8 +18,6 @@ import {
   SMALL,
   shareOf,
 } from "../site/measured.ts";
-import { menu } from "../site/menu.ts";
-import { DISTANCES, EASES, PLACE, REEL, TIMES } from "../site/motion.ts";
 import { DOCS, FOLDERS, homeFrom, PAGES, pageAt, pageOf } from "../site/pages.ts";
 import { INSTALL_SCRIPT, SITE, SOURCE } from "../site/repository.ts";
 import { advanceByFrame, simulate } from "../site/simulation.ts";
@@ -23,7 +26,6 @@ import { en } from "../site/text/en.ts";
 import { footerNote, memoryTitle, sidesOf } from "../site/text/measures.ts";
 import { capitalised, IN_WORDS_UP_TO } from "../site/text/numbers.ts";
 import {
-  addressIn,
   FRACTION_TOLERANCE,
   FRACTIONS,
   LANGUAGE_CODES,
@@ -32,7 +34,6 @@ import {
 } from "../site/text/words.ts";
 import { parseJson } from "../src/domain/json.ts";
 import { readSourceTree } from "./source-tree.ts";
-import { rulesOf } from "./support.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const { files, sourceOf } = readSourceTree(
@@ -49,7 +50,7 @@ const drawing = files.filter(
   ({ name, source }) =>
     name.endsWith(".ts") &&
     (/^(?:draw|scene)\//.test(name) ||
-      name === "reel.ts" ||
+      /^kit\/(?:block|label|reel|svg)\.ts$/.test(name) ||
       /whileSeen\(|frameLoop\(/.test(source)),
 );
 
@@ -76,13 +77,6 @@ function withoutCallbacksOf(source: string, opening: string): string {
   return kept + source.slice(from);
 }
 
-/** The tokens that a stylesheet defines for the whole page: the `:root` rules that no at-rule holds. */
-const tokensOf = (css: string): string[] =>
-  rulesOf(css)
-    .filter(({ selector, within }) => selector === ":root" && within.length === 0)
-    .flatMap(({ declarations }) => declarations)
-    .map((declaration) => declaration.split(":")[0]?.trim() ?? "");
-
 /** What an at-rule asks of the reader's wish for movement, however it is written: `(prefers-reduced-motion)` alone
     asks for less, as `: reduce` does. */
 function wishOf(atRule: string): "reduce" | "no-preference" | undefined {
@@ -94,20 +88,28 @@ function wishOf(atRule: string): "reduce" | "no-preference" | undefined {
 }
 const forLess = (within: string[]) => within.some((rule) => wishOf(rule) === "reduce");
 const forMovement = (within: string[]) => within.some((rule) => wishOf(rule) === "no-preference");
-/** The tokens of theme.css that its reduce rule sets to 0s: what moves with them stops by itself. */
-const zeroed = rulesOf(sourceOf("theme.css"))
+/** The stylesheets that name the values, the kit's sizes then the site's colours; and the ones that use them. */
+const VALUES = ["kit/scale.css", "theme.css"];
+const sheets = files.filter(({ name }) => name.endsWith(".css"));
+const TOKENS = VALUES.map(sourceOf).join("\n");
+const RULES = sheets
+  .filter(({ name }) => !VALUES.includes(name))
+  .map(({ source }) => source)
+  .join("\n");
+/** The tokens of scale.css that its reduce rule sets to 0s: what moves with them stops by itself. */
+const zeroed = rulesOf(sourceOf("kit/scale.css"))
   .filter(({ within }) => forLess(within))
   .flatMap(({ declarations }) => declarations)
   .filter((one) => /^--[\w-]+:\s*0s$/.test(one))
   .map((one) => one.split(":")[0] ?? "");
 const MOTION = /^(?:animation|transition)(?:-[a-z-]+)?\s*:\s*(.*)$/s;
 const LITERAL_TIME = /(?<![\w-])\d*\.?\d+m?s\b/;
-/** The changes of page have their one rule of calm (page.css); every other motion of CSS is a transition of the
+/** The changes of page have their one rule of calm (base.css); every other motion of CSS is a transition of the
     interface, on a token that calm zeroes. */
 const OF_A_CHANGE_OF_PAGE = "::view-transition-";
 
 describe("site", () => {
-  test.each(files.filter(({ name }) => name !== "theme.css"))(
+  test.each(files.filter(({ name }) => !VALUES.includes(name)))(
     "$name takes its colours from the theme",
     ({ source }) => {
       expect(source.match(/#[0-9a-f]{3,8}\b(?!-)|\b(rgb|hsl|oklch)a?\(/gi) ?? []).toEqual([]);
@@ -126,28 +128,26 @@ describe("site", () => {
     },
   );
 
-  // Whether the reader asked for less movement has one reader, site/motion.ts, which follows its changes: a second one
+  // Whether the reader asked for less movement has one reader, site/kit/motion.ts, which follows its changes: a second one
   // could disagree, and a list read while it is listened to can lose a change in Chrome.
-  test("only site/motion.ts asks whether the reader wants less movement", () => {
+  test("only site/kit/motion.ts asks whether the reader wants less movement", () => {
     const readers = files.filter(
       ({ name, source }) => name.endsWith(".ts") && /prefers-reduced-motion/.test(source),
     );
-    expect(readers.map(({ name }) => name)).toEqual(["motion.ts"]);
+    expect(readers.map(({ name }) => name)).toEqual(["kit/motion.ts"]);
   });
 
   // "Less motion" has one decider per motion. In CSS a reduce rule is only one of its two homes there: the tokens of
-  // the interface (theme.css) and the changes of page.
+  // the interface (scale.css) and the changes of page.
   test("in CSS, a reduce rule is one of the homes of less motion", () => {
-    const strays = files
-      .filter(({ name }) => name.endsWith(".css"))
-      .flatMap(({ name, source }) =>
-        rulesOf(source)
-          .filter(({ within }) => forLess(within))
-          .filter(({ selector }) =>
-            name === "theme.css" ? selector !== ":root" : !selector.includes(OF_A_CHANGE_OF_PAGE),
-          )
-          .map(({ selector }) => `${name}: ${selector}`),
-      );
+    const strays = sheets.flatMap(({ name, source }) =>
+      rulesOf(source)
+        .filter(({ within }) => forLess(within))
+        .filter(({ selector }) =>
+          name === "kit/scale.css" ? selector !== ":root" : !selector.includes(OF_A_CHANGE_OF_PAGE),
+        )
+        .map(({ selector }) => `${name}: ${selector}`),
+    );
     expect(strays).toEqual([]);
     expect(zeroed).toEqual(["--quick", "--line-draws", "--settle"]);
   });
@@ -156,7 +156,7 @@ describe("site", () => {
   // The motions of a change of page are written for who accepts movement (the test above); for the others, this rule
   // stops even the browser's own cross-fade.
   test("the calm of the changes of page stops every part of them", () => {
-    const calm = rulesOf(sourceOf("page.css")).filter(
+    const calm = rulesOf(RULES).filter(
       ({ within, selector }) => forLess(within) && selector.includes(OF_A_CHANGE_OF_PAGE),
     );
     const parts = calm.flatMap(({ selector }) => selector.split(",").map((one) => one.trim()));
@@ -170,8 +170,8 @@ describe("site", () => {
     for (const token of [...TIMES, ...EASES]) expect(zeroed).not.toContain(token);
   });
 
-  test("every animation and transition of page.css stops for who asks for less movement", () => {
-    const moving = rulesOf(sourceOf("page.css"))
+  test("every animation and transition of a stylesheet stops for who asks for less movement", () => {
+    const moving = rulesOf(RULES)
       .filter(({ within }) => !within.some((rule) => rule.startsWith("@keyframes")))
       .flatMap(({ within, selector, declarations }) =>
         declarations.flatMap((declaration) => {
@@ -206,18 +206,18 @@ describe("site", () => {
 
   // The names code moves and CSS defines are checked on both sides: a rename on one side fails here.
   test("what code moves with is defined by CSS, at rest where code expects it", () => {
-    const css = sourceOf("page.css");
+    const css = sourceOf("kit/base.css");
     expect(css.match(new RegExp(`@property ${REEL} \\{[^}]*initial-value: ([^;]+);`))?.[1]).toBe(
       "0",
     );
     expect(css).toContain(`translate: 0 calc((var(${PLACE}) - var(${REEL})) * 100%);`);
-    // Tokens that code names are read in its literals (a comment is no code to the transpiler), and the tokens that the
-    // theme defines in its `:root` rules.
+    // Tokens that code names are read in its literals (a comment is no code to the transpiler), and the tokens that
+    // scale.css and the theme define in their `:root` rules.
     const named = files
       .filter(({ name }) => name.endsWith(".ts"))
       .flatMap(({ source }) => [...TS.transformSync(source).matchAll(/var\((--[\w-]+)\)/g)])
       .map(([, token]) => token ?? "");
-    const defined = tokensOf(sourceOf("theme.css"));
+    const defined = [...rootOf(TOKENS).keys()];
     expect(TS.transformSync("// var(--gone)\nexport const a = `var(--kept)`;")).not.toContain(
       "gone",
     );
@@ -227,8 +227,9 @@ describe("site", () => {
   });
 
   test("a token counts as defined only by a `:root` rule that stands in no at-rule", () => {
-    const css = ":root { --kept: 1px; } @media (min-width: 700px) { :root { --media-only: 2px; } }";
-    expect(tokensOf(css)).toEqual(["--kept"]);
+    const css =
+      "@layer a, b; :root { --kept: 1px; } @media (min-width: 700px) { :root { --media-only: 2px; } }";
+    expect([...rootOf(css).keys()]).toEqual(["--kept"]);
   });
 
   test("the wish for movement is read however a rule writes it", () => {
@@ -266,10 +267,10 @@ describe("site", () => {
     expect(reads).toEqual([]);
   });
 
-  // A frame loop writes text through writeText, which leaves the same words alone: site/dom.ts is its one home.
+  // A frame loop writes text through writeText, which leaves the same words alone: site/kit/dom.ts is its one home.
   test("frame loops write text only when it changed", () => {
     const writes = drawing
-      .filter(({ name }) => name !== "dom.ts")
+      .filter(({ name }) => name !== "kit/dom.ts")
       .flatMap(({ name, source }) =>
         [...source.matchAll(/\.textContent\s*=(?!=)/g)].map(([write]) => `${name}: ${write}`),
       );
@@ -277,31 +278,31 @@ describe("site", () => {
   });
 
   // What a drawing starts ends with its life through one helper, which also acts when the life has already ended.
-  test("only site/lifetime.ts listens for the end of a life", () => {
+  test("only site/kit/lifetime.ts listens for the end of a life", () => {
     const listening = files.filter(
       ({ name, source }) => name.endsWith(".ts") && /addEventListener\(\s*"abort"/.test(source),
     );
-    expect(listening.map(({ name }) => name)).toEqual(["lifetime.ts"]);
+    expect(listening.map(({ name }) => name)).toEqual(["kit/lifetime.ts"]);
   });
 
-  // An arrival ends by time, never by frames drawn: frames come from site/dom.ts alone, and nothing there gives a promise
+  // An arrival ends by time, never by frames drawn: frames come from site/kit/dom.ts alone, and nothing there gives a promise
   // that frames would keep.
-  test("frames are asked for in site/dom.ts only, and nothing waits for them", () => {
+  test("frames are asked for in site/kit/dom.ts only, and nothing waits for them", () => {
     const asking = files.filter(
       ({ name, source }) => name.endsWith(".ts") && source.includes("requestAnimationFrame("),
     );
-    expect(asking.map(({ name }) => name)).toEqual(["dom.ts"]);
-    const helpers = sourceOf("dom.ts").split(/\n(?=export )/);
+    expect(asking.map(({ name }) => name)).toEqual(["kit/dom.ts"]);
+    const helpers = sourceOf("kit/dom.ts").split(/\n(?=export )/);
     const waited = helpers.filter(
       (helper) => helper.includes("requestAnimationFrame(") && helper.includes("Promise"),
     );
     expect(waited).toEqual([]);
   });
 
-  // A measure of the theme that page.css writes again, for the job its token does, is a copy that nothing keeps in step:
+  // A measure of the theme that a stylesheet writes again, for the job its token does, is a copy that nothing keeps in step:
   // it is written as the token. A scale is told by its jobs: spaces are left to padding, margins and gaps, corners to
   // radius, widths to widths.
-  describe("a scale of the theme is written as its token in page.css", () => {
+  describe("a scale of the theme is written as its token", () => {
     const SPACES = /^--space-\d$/;
     const SCALES = [
       {
@@ -312,7 +313,7 @@ describe("site", () => {
       { tokens: /^--(?:[a-z]+-)?(?:width|column)$|^--page$/, jobs: /^(?:min-|max-)?width$/ },
     ];
     const MEASURE = /(?<![\w.-])-?(?:\d*\.\d+|[1-9]\d*)(?:px|r?em)(?![\w])/g;
-    const themed = rulesOf(sourceOf("theme.css"))
+    const themed = rulesOf(TOKENS)
       .filter(({ selector }) => selector === ":root")
       .flatMap(({ within, declarations }) =>
         declarations
@@ -339,7 +340,7 @@ describe("site", () => {
         expect(rootValues.filter(({ token }) => tokens.test(token)).length).toBeGreaterThan(1);
     });
 
-    /** The declarations of page.css that write a measure which a token of the theme has, in force where they stand. */
+    /** The declarations of a stylesheet that write a measure which a token of the theme has, in force where they stand. */
     const copiesIn = (css: string) =>
       rulesOf(css).flatMap(({ within, selector, declarations }) =>
         declarations.flatMap((declaration) => {
@@ -357,7 +358,7 @@ describe("site", () => {
       );
 
     test("is not written again, where the phone changes a token too", () => {
-      expect(copiesIn(sourceOf("page.css"))).toEqual([]);
+      expect(copiesIn(RULES)).toEqual([]);
       const phone = themed.find(({ within, token }) => within.length > 0 && SPACES.test(token));
       expect(phone).toBeDefined();
       const copy = `@media (max-width: 700px) { .a { padding-top: ${phone?.value}; } }`;
@@ -369,10 +370,11 @@ describe("site", () => {
   // A media query cannot read a custom property: the widths are named once in the theme, and every
   // query of the site must be one of them.
   test("the width of every media query is a breakpoint named in the theme", () => {
-    const theme = sourceOf("theme.css");
-    const named = [...theme.matchAll(/--bp-[a-z]+:\s*(\d+)px/g)].map((one) => one[1]);
+    const named = [...sourceOf("kit/scale.css").matchAll(/--bp-[a-z]+:\s*(\d+)px/g)].map(
+      (one) => one[1],
+    );
     expect(named.length).toBe(2);
-    for (const { name, source } of files.filter(({ name }) => name.endsWith(".css"))) {
+    for (const { name, source } of sheets) {
       for (const [, width] of source.matchAll(/@media \((?:max|min)-width:\s*(\d+)px\)/g)) {
         expect([name, named]).toEqual([name, expect.arrayContaining([width])]);
       }
@@ -383,7 +385,7 @@ describe("site", () => {
   // (the docs have an "install" too). The rules of a home section therefore live under the home's own
   // root, and the docs page is not under it.
   test("no selector of a home section can match an element of a docs page", () => {
-    const css = sourceOf("page.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const css = RULES.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(sourceOf("index.html")).toMatch(/<body class="home">/);
     expect(sourceOf("docs.html")).not.toMatch(/<body[^>]*\bclass=/);
     const leaks: string[] = [];
@@ -407,7 +409,7 @@ describe("site", () => {
   test("the menu holds only sections; the footer and the install name the docs in both languages", () => {
     for (const language of ["en", "fr"] as const) {
       const words = wordsIn(language);
-      expect(menu(words, "").map(({ href }) => href)).toEqual(
+      expect(menu(words.nav, "").map(({ href }) => href)).toEqual(
         Object.keys(words.nav).map((id) => `#${id}`),
       );
       for (const name of Object.values(words.links)) expect(name).not.toBe("");
@@ -451,24 +453,41 @@ describe("site", () => {
     }
   });
 
-  test("every change of view goes through site/transition.ts", () => {
+  test("a change of address inside a page goes through moveTo alone", () => {
+    const strays = files.filter(
+      ({ name, source }) => name !== "kit/dom.ts" && /\b(?:pushState|replaceState)\b/.test(source),
+    );
+    expect(strays.map(({ name }) => name)).toEqual([]);
+  });
+
+  test("each kind of change a page adds has its rule in the CSS of the site", () => {
+    const kinds = files.flatMap(({ source }) =>
+      Array.from(source.matchAll(/\bchanger<([^>()]+)>\(\)/g), ([, union = ""]) =>
+        Array.from(union.matchAll(/"([\w-]+)"/g), ([, kind = ""]) => kind),
+      ).flat(),
+    );
+    expect(kinds).toContain("doc");
+    expect(kinds.filter((kind) => !RULES.includes(`html[data-change="${kind}"]`))).toEqual([]);
+  });
+
+  test("every change of view goes through site/kit/transition.ts", () => {
     const calling = files.filter(
       ({ name, source }) => name.endsWith(".ts") && source.includes("startViewTransition"),
     );
-    expect(calling.map(({ name }) => name)).toEqual(["transition.ts"]);
+    expect(calling.map(({ name }) => name)).toEqual(["kit/transition.ts"]);
   });
 
   test("a change of language is made at once, with no transition of its own", () => {
-    expect(sourceOf("transition.ts")).toContain('INSTANT: readonly Kind[] = ["language"]');
-    expect(sourceOf("page.css")).not.toContain('data-change="language"');
+    expect(sourceOf("kit/transition.ts")).toContain('INSTANT: readonly Kind[] = ["language"]');
+    expect(RULES).not.toContain('data-change="language"');
   });
 
   test("a link that leaves the site is made in one place, with its arrow and its own tab", () => {
-    // The arrow (`external`) and the tab (`target`) are written in site/dom.ts only.
+    // The arrow (`external`) and the tab (`target`) are written in site/kit/dom.ts only.
     const marking = files.filter(
       ({ name, source }) => name.endsWith(".ts") && /["'.]external\b|_blank|noopener/.test(source),
     );
-    expect(marking.map(({ name }) => name)).toEqual(["dom.ts"]);
+    expect(marking.map(({ name }) => name)).toEqual(["kit/dom.ts"]);
     const attributes = new Map<string, string>();
     const classes = new Set<string>();
     leaving(
@@ -495,7 +514,9 @@ describe("site", () => {
     expect(addressIn("/fr/", "en")).toBe("/en/");
     expect(addressIn("/menisk/docs/", "fr")).toBe("/menisk/fr/docs/");
     expect(addressIn("/menisk/fr/docs/architecture/", "en")).toBe("/menisk/en/docs/architecture/");
-    expect(addressIn("/en/docs", "fr")).toBe("/fr/docs");
+    expect(addressIn("/en/docs", "fr")).toBe("/fr/docs/");
+    expect(addressIn("/menisk/fr/index.html", "en")).toBe("/menisk/en/");
+    expect(addressIn("/menisk", "fr")).toBe("/menisk/fr/");
     expect(addressIn("/menisk/legal/", "fr")).toBe("/menisk/fr/legal/");
     expect(addressIn("/menisk/fr/legal/", "en")).toBe("/menisk/en/legal/");
   });
@@ -606,13 +627,35 @@ describe("site metadata", () => {
         applicationCategory: "DeveloperApplication",
         offers: { price: 0 },
         downloadUrl: INSTALL_SCRIPT,
-        codeRepository: SOURCE,
+        sameAs: SOURCE,
         url: page.canonical,
       });
     }
   });
 
-  test("the sitemap lists every page and robots.txt points to it", () => {
+  test("the browser's bar takes the colour of the paper of a page", async () => {
+    const theme = await Bun.file(join(ROOT, "site", "theme.css")).text();
+    const { light, dark } = paperOf(theme, "--paper");
+    for (const { html } of pages) {
+      expect(html).toContain(`content="${light}" media="(prefers-color-scheme: light)"`);
+      expect(html).toContain(`content="${dark}" media="(prefers-color-scheme: dark)"`);
+    }
+  });
+
+  test("only the home pages hold structured data", () => {
+    const described = pages.filter(({ html }) => html.includes("application/ld+json"));
+    expect(described.map(({ name }) => name)).toEqual(
+      pages.filter(({ name }) => isHome(name)).map(({ name }) => name),
+    );
+  });
+
+  test("every page loads the one sheet of the site", () => {
+    expect(
+      readdirSync(DIST, { recursive: true, encoding: "utf8" }).filter((n) => n.endsWith(".css")),
+    ).toHaveLength(1);
+  });
+
+  test("the sitemap lists every page", () => {
     const map = readFileSync(join(DIST, "sitemap.xml"), "utf8");
     const listed = [...map.matchAll(/<loc>([^<]+)<\/loc>/g)].map((one) => one[1]);
     expect(listed.sort()).toEqual(
@@ -621,7 +664,6 @@ describe("site metadata", () => {
         .sort(),
     );
     expect(listed.sort()).toEqual(pages.map((page) => page.canonical).sort());
-    expect(readFileSync(join(DIST, "robots.txt"), "utf8")).toContain(`Sitemap: ${SITE}sitemap.xml`);
   });
 
   test("the page of a missing address is not indexed", () => {

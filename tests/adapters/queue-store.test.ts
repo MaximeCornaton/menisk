@@ -13,13 +13,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runEach, StrayBusy } from "../../src/adapters/connections.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
+import { ANNEX_TABLES, QUEUE_SCHEMA } from "../../src/adapters/queue-schema.ts";
 import {
   ALIKE_RUNS,
-  ANNEX_TABLES,
   commandIdOf,
   type NewJob,
   openReading,
-  QUEUE_SCHEMA,
   QueueStore,
   type Remembered,
 } from "../../src/adapters/queue-store.ts";
@@ -28,6 +27,7 @@ import { stepDue } from "../../src/domain/end-of-place.ts";
 import { estimate, type Past, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { memoryWatch } from "../../src/domain/memory-watch.ts";
 import type { Lane } from "../../src/domain/queue.ts";
+import { DAY, HOUR } from "../../src/domain/units.ts";
 import {
   inAct,
   inReadAct,
@@ -43,6 +43,7 @@ import {
 } from "../support.ts";
 import { holdLock } from "./holder.ts";
 import { leaveHotJournal } from "./hot-journal.ts";
+import { onEachQuery } from "./queries.ts";
 import { OldMenisk, SCHEMA_V1 } from "./queue-store-v1.ts";
 
 /** The runs of a task as the hook reads them: its own reading of the file, in the act `hook`. */
@@ -50,6 +51,14 @@ const runsOf = (path: string, task: string) =>
   testActs().run("hook", (act) =>
     readRuns(() => openReading(path, simulatedProcess(), "try again"), act, task),
   );
+
+/**
+ * A line of a query plan that reads one row by its id, or starts where a bound on the id or the time says. An equality
+ * on another column is no bound: it reads all the rows that hold the value, however old.
+ */
+const BOUNDED_SEARCH = /^SEARCH .*\((rowid=\?|.*\b(id|rowid|at)>\?.*)\)$/;
+/** A line of a plan on the schema itself, which is as small as the program that made it. */
+const SCHEMA_READ = /sqlite_(master|schema)|pragma_/;
 
 const NOTHING: Past = { own: [], behind: [], alike: [] };
 const HERE = { repository: "/r/.git", folder: "" };
@@ -212,49 +221,49 @@ describe("jobs", () => {
 });
 
 test("only the last 10 runs of a task are kept", () => {
-  inAct(store, () => store.saveRun(taskNamed("other"), { peak: 99, passed: false }));
+  inAct(store, () => store.saveRun(taskNamed("other"), { peak: 99, showsNeed: false }));
   inAct(store, () => {
     for (let peak = 1; peak <= 12; peak++)
-      store.saveRun(taskNamed("tests"), { peak, passed: true });
+      store.saveRun(taskNamed("tests"), { peak, showsNeed: true });
   });
   expect(
     inAct(store, () => store.past(taskNamed("tests").text).own.map((run) => run.peak)),
   ).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   expect(inAct(store, () => store.past(taskNamed("other").text)).own).toEqual([
-    { peak: 99, passed: false },
+    { peak: 99, showsNeed: false },
   ]);
 });
 
 describe("the runs of commands of one kind", () => {
   test("a run is read with the runs of the commands like it, not with those of another kind", () => {
-    inAct(store, () => store.saveRun(lint("a.ts"), { peak: 1, passed: true }));
-    inAct(store, () => store.saveRun(lint("b.ts"), { peak: 2, passed: true }));
-    inAct(store, () => store.saveRun(lint("a.ts", "b.ts"), { peak: 9, passed: true }));
+    inAct(store, () => store.saveRun(lint("a.ts"), { peak: 1, showsNeed: true }));
+    inAct(store, () => store.saveRun(lint("b.ts"), { peak: 2, showsNeed: true }));
+    inAct(store, () => store.saveRun(lint("a.ts", "b.ts"), { peak: 9, showsNeed: true }));
     inAct(store, () =>
-      store.saveRun(taskFor(["scripts/other.sh", "a.ts"], HERE), { peak: 8, passed: true }),
+      store.saveRun(taskFor(["scripts/other.sh", "a.ts"], HERE), { peak: 8, showsNeed: true }),
     );
     expect(inAct(store, () => store.past(lintText("c.ts")))).toEqual({
       own: [],
       behind: [],
       alike: [
-        { peak: 2, passed: true },
-        { peak: 1, passed: true },
+        { peak: 2, showsNeed: true },
+        { peak: 1, showsNeed: true },
       ],
     });
     expect(inAct(store, () => store.past(lintText("a.ts"))).own).toEqual([
-      { peak: 1, passed: true },
+      { peak: 1, showsNeed: true },
     ]);
   });
 
   test("only the last runs of the kind are read, and none is forgotten for it", () => {
     for (let peak = 1; peak <= 12; peak++)
-      inAct(store, () => store.saveRun(lint(`${peak}.ts`), { peak, passed: true }));
+      inAct(store, () => store.saveRun(lint(`${peak}.ts`), { peak, showsNeed: true }));
     const { alike } = inAct(store, () => store.past(lintText("new.ts")));
     expect(alike.map((run) => run.peak)).toEqual(
       Array.from({ length: REMEMBERED_RUNS }, (_, at) => 12 - at),
     );
     expect(inAct(store, () => store.past(lintText("1.ts"))).own).toEqual([
-      { peak: 1, passed: true },
+      { peak: 1, showsNeed: true },
     ]);
   });
 
@@ -291,7 +300,7 @@ describe("the runs of commands of one kind", () => {
     const { path, folder } = oldFile();
     const before = readFileSync(path);
     expect(runsOf(path, lintText("a.ts"))).toEqual({
-      own: [{ peak: 3, passed: true }],
+      own: [{ peak: 3, showsNeed: true }],
       behind: [],
       alike: [],
     });
@@ -306,16 +315,16 @@ describe("the runs of commands of one kind", () => {
     inAct(onDisk, () => undefined);
     expect(columnsOf(path)).toContain("shape");
     expect(planOf(path)).toContain("USING INDEX run_shape (shape=?)");
-    inAct(onDisk, () => onDisk.saveRun(lint("b.ts"), { peak: 1, passed: true }));
+    inAct(onDisk, () => onDisk.saveRun(lint("b.ts"), { peak: 1, showsNeed: true }));
     expect(inAct(onDisk, () => onDisk.past(lintText("c.ts")))).toEqual({
       own: [],
       behind: [],
-      alike: [{ peak: 1, passed: true }],
+      alike: [{ peak: 1, showsNeed: true }],
     });
     expect(inAct(onDisk, () => onDisk.past(lintText("a.ts"))).own).toEqual([
-      { peak: 3, passed: true },
+      { peak: 3, showsNeed: true },
     ]);
-    expect(runsOf(path, lintText("c.ts")).alike).toEqual([{ peak: 1, passed: true }]);
+    expect(runsOf(path, lintText("c.ts")).alike).toEqual([{ peak: 1, showsNeed: true }]);
     onDisk.close();
     const again = new QueueStore(path, simulatedProcess());
     inAct(again, () => undefined);
@@ -362,9 +371,9 @@ describe("the runs of commands of one kind", () => {
       },
     );
     expect(inAct(empty, () => empty.past(lintText("a.ts")))).toEqual(NOTHING);
-    inAct(empty, () => empty.saveRun(lint("a.ts"), { peak: 1, passed: true }));
+    inAct(empty, () => empty.saveRun(lint("a.ts"), { peak: 1, showsNeed: true }));
     expect(inAct(empty, () => empty.past(lintText("a.ts"))).own).toEqual([
-      { peak: 1, passed: true },
+      { peak: 1, showsNeed: true },
     ]);
     empty.close();
   });
@@ -377,9 +386,9 @@ test("the hook reads the runs of a task without creating the queue", () => {
   expect(existsSync(path)).toBe(false);
 
   const onDisk = new QueueStore(path, simulatedProcess());
-  inAct(onDisk, () => onDisk.saveRun(taskNamed("tests"), { peak: 2, passed: true }));
+  inAct(onDisk, () => onDisk.saveRun(taskNamed("tests"), { peak: 2, showsNeed: true }));
   onDisk.close();
-  expect(runsOf(path, taskNamed("tests").text).own).toEqual([{ peak: 2, passed: true }]);
+  expect(runsOf(path, taskNamed("tests").text).own).toEqual([{ peak: 2, showsNeed: true }]);
   rmSync(folder, { recursive: true });
 });
 
@@ -387,7 +396,7 @@ test("the hook does not wait for a writer past its act: the queue is busy, said 
   const folder = mkdtempSync(join(tmpdir(), "menisk-"));
   const path = join(folder, "queue.db");
   const onDisk = new QueueStore(path, simulatedProcess());
-  inAct(onDisk, () => onDisk.saveRun(taskNamed("tests"), { peak: 2, passed: true }));
+  inAct(onDisk, () => onDisk.saveRun(taskNamed("tests"), { peak: 2, showsNeed: true }));
   onDisk.close();
   const holder = await holdLock(path);
   try {
@@ -418,8 +427,6 @@ test("a file with no table of runs is no history: read, nothing is made or writt
 });
 
 describe("a pass", () => {
-  const HOUR = 3_600_000;
-
   test("lives one day from the last time it was proven", () => {
     expect(inAct(store, () => store.hasPassed("content", 0))).toBe(false);
     inAct(store, () => store.savePass("content", 0));
@@ -465,7 +472,6 @@ describe("history", () => {
     pressureAtStart: null,
     ...given,
   });
-  const DAY = 86_400_000;
 
   test("keeps what a job lived, in one insert", () => {
     inAct(store, () => store.remember(ended({ outcome: "failed" }), 1000));
@@ -514,6 +520,60 @@ describe("history", () => {
         .get(100)
         ?.map((one) => one.class),
     ).toEqual(["e", "c"]);
+  });
+
+  test("counts a step by its end, on either side of the edge of the window and after a clock set back", () => {
+    const EDGE = 5000;
+    const rows = [
+      { class: "old", session: 7, at: EDGE - 2 },
+      { class: "before", session: 100, at: EDGE - 1 },
+      { class: "at", session: 100, at: EDGE },
+      { class: "set back", session: 100, at: EDGE - 1 },
+      { class: "after", session: 100, at: EDGE + 1 },
+    ];
+    for (const { at, ...row } of rows) inAct(store, () => store.remember(ended(row), at));
+    const steps = inAct(store, () => store.finishedSteps(EDGE, 9));
+    expect([...steps.keys()]).toEqual([100]);
+    expect(steps.get(100)?.map((one) => one.class)).toEqual(["after", "at"]);
+    expect(inAct(store, () => store.finishedSteps(EDGE + 2, 9)).size).toBe(0);
+  });
+
+  test("reads the steps of a window without walking the history", () => {
+    const folder = mkdtempSync(join(tmpdir(), "menisk-"));
+    const file = join(folder, "queue.db");
+    const made = new QueueStore(file, simulatedProcess());
+    inAct(made, () => made.remember(ended(), 1000));
+    made.close();
+    const reader = openReading(file, simulatedProcess(), "try again");
+    const readSince = (since: number) =>
+      inReadAct(reader, () => {
+        const asked: string[] = [];
+        const restore = onEachQuery((_, sql) => asked.push(sql));
+        try {
+          return { steps: reader.finishedSteps(since, 9), asked };
+        } finally {
+          restore();
+        }
+      });
+    const { steps, asked } = readSince(0);
+    const past = readSince(1001);
+    reader.close();
+    expect(steps.size).toBe(1);
+    const planner = new Database(file, { readonly: true });
+    const reads = asked.flatMap((sql) =>
+      planner
+        .query<{ detail: string }, []>(`explain query plan ${sql}`)
+        .all()
+        .map((line) => line.detail)
+        .filter((detail) => /^(SCAN|SEARCH) /.test(detail) && !SCHEMA_READ.test(detail)),
+    );
+    planner.close();
+    rmSync(folder, { recursive: true });
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.filter((detail) => !BOUNDED_SEARCH.test(detail))).toEqual([]);
+    // A window with no row lists no session: the list would be every session that ever ran.
+    expect(past.steps.size).toBe(0);
+    expect(past.asked.filter((sql) => sql.includes("history_session"))).toEqual([]);
   });
 
   test("a queue where no job ever ended has no steps, and a reader makes no table to say so", () => {
@@ -568,8 +628,8 @@ describe("history", () => {
       const { file, kept } = onDisk();
       const watch = memoryWatch({ ceiling: () => 8, pressure: () => "warning" });
       const unread = (ms: number) => ({ ...readingAt(0), awake: null, local: ORIGIN.local + ms });
-      watch.sample(9, () => unread(0.25));
-      watch.sample(9, () => unread(61_234.75));
+      watch.sample({ gb: 9, complete: true }, () => unread(0.25));
+      watch.sample({ gb: 9, complete: true }, () => unread(61_234.75));
       inAct(kept, () => kept.remember(ended({ strain: watch.strain() }), 1000));
       expect(rows(file, "select above from history_strain")).toEqual([{ above: 61_235 }]);
       expect(rows(file, "select count(*) as n from history")).toEqual([{ n: 1 }]);
@@ -655,11 +715,13 @@ describe("history", () => {
           a.name.localeCompare(b.name),
         ),
       );
-      const source = readFileSync(
-        join(import.meta.dir, "..", "..", "src", "adapters", "queue-store.ts"),
-        "utf8",
-      );
-      expect(source).not.toMatch(/insert into history_/);
+      for (const name of ["queue-schema.ts", "queue-store.ts"]) {
+        const source = readFileSync(
+          join(import.meta.dir, "..", "..", "src", "adapters", name),
+          "utf8",
+        );
+        expect(source).not.toMatch(/insert into history_/);
+      }
       kept.close();
     });
   });
@@ -716,10 +778,10 @@ describe("history", () => {
   });
 
   test("does not touch the runs that estimate a job", () => {
-    inAct(store, () => store.saveRun(taskNamed("run tests here"), { peak: 1, passed: true }));
+    inAct(store, () => store.saveRun(taskNamed("run tests here"), { peak: 1, showsNeed: true }));
     inAct(store, () => store.remember(ended(), 1));
     expect(inAct(store, () => store.past(taskNamed("run tests here").text)).own).toEqual([
-      { peak: 1, passed: true },
+      { peak: 1, showsNeed: true },
     ]);
   });
 });
@@ -1119,7 +1181,9 @@ describe("a stop that waits on the awake clock", () => {
 
 test("a wrapped line with no run of its own takes the memory of the plain command behind it", () => {
   for (let run = 0; run < 3; run++)
-    inAct(store, () => store.saveRun(taskFor(["npx", "tsc"], HERE), { peak: 0.4, passed: true }));
+    inAct(store, () =>
+      store.saveRun(taskFor(["npx", "tsc"], HERE), { peak: 0.4, showsNeed: true }),
+    );
   const expected = (...command: string[]) =>
     estimate(
       inAct(store, () => store.past(taskFor(command, HERE).text)),

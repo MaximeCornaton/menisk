@@ -13,7 +13,14 @@ import { dirname, join, relative } from "node:path";
 import { version } from "../package.json";
 import { type Clock, clock } from "../src/adapters/clock.ts";
 import { Connections } from "../src/adapters/connections.ts";
-import { identityOf, rootOf, stepJob, stopHeld, thisProcess } from "../src/adapters/processes.ts";
+import {
+  identityOf,
+  rootOf,
+  startTimes,
+  stepJob,
+  stopHeld,
+  thisProcess,
+} from "../src/adapters/processes.ts";
 import type { NewJob, QueueReading, QueueReads } from "../src/adapters/queue-store.ts";
 import { QueueStore } from "../src/adapters/queue-store.ts";
 import { signalTo } from "../src/adapters/stop.ts";
@@ -43,9 +50,9 @@ import type { ProcessIdentity, Roster } from "../src/domain/processes.ts";
 import type { Machine } from "../src/domain/queue.ts";
 import { hideLine } from "../src/domain/redaction.ts";
 import type { HeldRefusal, RefusalKey } from "../src/domain/refusal.ts";
-import { MINUTE } from "../src/domain/rule.ts";
 import { NO_RECORD as NO_STOP_RECORD, type StopState } from "../src/domain/stop-record.ts";
 import { displayOf, type Location, type ShownLine, type Task, taskOf } from "../src/domain/task.ts";
+import { MINUTE } from "../src/domain/units.ts";
 import { NO_RECORD, type WaitRecord } from "../src/domain/wait-record.ts";
 
 /** Milliseconds after which a wait that a test should have ended is stopped. */
@@ -356,30 +363,6 @@ export const namedAs = (fixtures: Fixtures, kind: string) =>
     .map(([name]) => name)
     .sort();
 
-/** The rules of a stylesheet, each with the at-rules it stands in (comments left out). */
-export function rulesOf(
-  css: string,
-): { within: string[]; selector: string; declarations: string[] }[] {
-  const rules: { within: string[]; selector: string; declarations: string[] }[] = [];
-  const open: string[] = [];
-  let text = "";
-  for (const char of css.replace(/\/\*[\s\S]*?\*\//g, "")) {
-    if (char === "{") {
-      open.push(text.trim());
-      text = "";
-    } else if (char === "}") {
-      const selector = open.pop() ?? "";
-      const declarations = text
-        .split(";")
-        .map((one) => one.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/ \)/g, ")").trim())
-        .filter(Boolean);
-      if (declarations.length) rules.push({ within: [...open], selector, declarations });
-      text = "";
-    } else text += char;
-  }
-  return rules;
-}
-
 /**
  * The `Acts` of a test, built the way the program's are (`src/cli/process-acts.ts`) with the table of the program and
  * the real clock, unless the test gives its own: a short table goes to every store and every executor of the test,
@@ -527,3 +510,10 @@ export const arrivalOf = ({ run, parent, content }: Coming = {}): Promise<Arriva
     fresh: false,
     readContent: async () => (content ? { key: content, name: content } : undefined),
   });
+
+/** Those of `pids` that are still processes. */
+export const alive = (pids: number[]) => pids.filter((pid) => startTimes(pids).has(pid));
+
+/** What a hook is sent before a shell command, the fields Menisk reads. */
+export const bashCall = (cwd: string, command: string) =>
+  JSON.stringify({ cwd, tool_name: "Bash", tool_input: { command } });

@@ -6,8 +6,8 @@
  */
 
 import type { FinishedStep } from "../adapters/queue-store.ts";
-import type { MemoryShares, QueueView, SeenView } from "../app/queue-status.ts";
-import { memoryShares } from "../app/queue-status.ts";
+import type { MemoryShares, QueueView, SeenView, Used } from "../app/queue-status.ts";
+import { memoryShares, toldOf } from "../app/queue-status.ts";
 import type { SessionView } from "../app/session-view.ts";
 import { duration } from "../domain/awake.ts";
 import type { Stranded } from "../domain/end-of-place.ts";
@@ -132,6 +132,12 @@ function threadOf(session: SessionView, heads: ReadonlyMap<number, Refused>, now
   });
 }
 
+/** What the key of a part says it holds now, nothing when no figure is told. */
+const usedKey = (one: Used) => {
+  const told = toldOf(one);
+  return told ? { used: v.used(told) } : {};
+};
+
 /**
  * The bar of the memory that jobs may take, and its key: for each part, what is reserved (the shares `serve`
  * counts) and what the processes use now, a second fact. `keys` is how many running large jobs the key lists.
@@ -147,7 +153,7 @@ function memoryBar({ jobs, free, small }: MemoryShares, keys: number): Block {
               key: {
                 name: job.label,
                 reserved: v.size(job.expected),
-                ...(job.used === null ? {} : { used: v.size(job.used) }),
+                ...usedKey(job),
               },
             }
           : {}),
@@ -159,7 +165,7 @@ function memoryBar({ jobs, free, small }: MemoryShares, keys: number): Block {
         key: {
           name: "small",
           reserved: v.size(small.expected),
-          ...(small.used === null ? {} : { used: v.size(small.used) }),
+          ...usedKey(small),
           of: v.size(small.limit),
         },
       },

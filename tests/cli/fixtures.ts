@@ -14,7 +14,8 @@ import type { Reading } from "../../src/domain/awake.ts";
 import { summarize } from "../../src/domain/history.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { laneOf, type Machine } from "../../src/domain/queue.ts";
-import { MINUTE, type Rule } from "../../src/domain/rule.ts";
+import type { Rule } from "../../src/domain/rule.ts";
+import { MINUTE } from "../../src/domain/units.ts";
 import { placed, spanOf } from "../support.ts";
 
 /** A span the awake clock measured: the calendar saw a sleep more, so a number taken from the calendar shows. */
@@ -46,6 +47,7 @@ export const busy: QueueStatus = {
           startedAt: 0,
           ran: 725_000,
           used: 3.7,
+          usedComplete: true,
         },
       ],
       waiting: placed([
@@ -182,12 +184,10 @@ const reading = (() => {
     [3, 2.5],
     [8, 0.3],
   ]);
-  const view = viewOf(
-    { waiting, running, now: NOW },
-    MACHINE,
-    HARDWARE,
-    (job) => held.get(job.pid) ?? null,
-  );
+  const view = viewOf({ waiting, running, now: NOW }, MACHINE, HARDWARE, (job) => {
+    const used = held.get(job.pid) ?? null;
+    return { used, usedComplete: used !== null };
+  });
   return {
     ...view,
     now: NOW,

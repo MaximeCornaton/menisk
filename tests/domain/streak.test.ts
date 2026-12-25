@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { streak } from "../../src/domain/streak.ts";
+import { HOUR } from "../../src/domain/units.ts";
 import { readingAt } from "../support.ts";
 
 test("tells how long a condition has held since its first reading", () => {
@@ -21,7 +22,6 @@ test("a reading where it does not hold ends the streak, and the longest is kept"
 
 test("a sleep of the machine adds nothing: the awake clock counts, not the calendar", () => {
   const held = streak();
-  const HOUR = 3_600_000;
   held.observe(readingAt(0));
   const after = readingAt(2_000);
   expect(held.observe({ ...after, wall: after.wall + HOUR, local: after.local + HOUR })).toBe(

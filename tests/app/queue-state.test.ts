@@ -5,13 +5,13 @@ import { queueState, type StateReads } from "../../src/app/queue-state.ts";
 import { ANY_COMMAND } from "../../src/domain/default-rules.ts";
 import { REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
+import { HOUR } from "../../src/domain/units.ts";
 import { at, inAct, shownAs, simulatedProcess, taskFor } from "../support.ts";
 
 const HERE = { repository: undefined, folder: "/" };
 const CAPACITY = capacityOf({ memory: 16, cores: 10 });
 const LIGHT = 0.1;
 const RULE_COST = 4;
-const HOUR = 3_600_000;
 
 const TASK = taskFor(["tool", "new.txt"], HERE);
 
@@ -36,7 +36,7 @@ function taught(): QueueStore {
   const store = new QueueStore(":memory:", simulatedProcess());
   inAct(store, () => {
     for (const file of ["a.txt", "b.txt", "c.txt"]) {
-      store.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, passed: true });
+      store.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, showsNeed: true });
     }
   });
   return store;
@@ -86,7 +86,7 @@ describe("a row with no weight, behind a wrapper: what this version keeps of the
     const store = new QueueStore(":memory:", simulatedProcess());
     inAct(store, () => {
       for (let run = 0; run < REMEMBERED_RUNS; run++)
-        store.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, passed: true });
+        store.saveRun(taskFor(["tool", file], HERE), { peak: LIGHT, showsNeed: true });
       store.add(jobOf({ class: klass, task: WRAPPED }));
     });
     expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: RULE_COST, lane: "large" });
@@ -97,7 +97,7 @@ describe("a row with no weight, behind a wrapper: what this version keeps of the
     const store = new QueueStore(":memory:", simulatedProcess());
     inAct(store, () => {
       for (let run = 0; run < REMEMBERED_RUNS; run++)
-        store.saveRun(WRAPPED, { peak: LIGHT, passed: true });
+        store.saveRun(WRAPPED, { peak: LIGHT, showsNeed: true });
       store.add(jobOf({ class: "tool", task: WRAPPED }));
     });
     expect(waitingOf(store, unweighed(store))).toMatchObject({ cost: LIGHT, lane: "small" });

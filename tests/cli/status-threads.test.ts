@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { SessionView } from "../../src/app/session-view.ts";
+import { groupBySession, type SessionView } from "../../src/app/session-view.ts";
 import { summaryLine, threadsDoc } from "../../src/cli/status-threads.ts";
 import type { Refused } from "../../src/domain/queue.ts";
-import { MINUTE } from "../../src/domain/rule.ts";
+import { MINUTE, SECOND } from "../../src/domain/units.ts";
 import { at, spanOf } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { screen } from "./fixtures.ts";
@@ -21,6 +21,24 @@ const mobile = at(screen.sessions, 1);
 const blog = at(screen.sessions, 2);
 
 describe("the threads of the live screen", () => {
+  test("marks what a job holds at least, under its thread and in the bar of its lane", () => {
+    const partial = {
+      ...screen.view,
+      status: {
+        ...screen.view.status,
+        lanes: screen.view.status.lanes.map((lane) => ({
+          ...lane,
+          running: lane.running.map((one) => ({ ...one, usedComplete: false })),
+        })),
+      },
+      running: screen.view.running.map((one) => ({ ...one, usedComplete: false })),
+    };
+    const sessions = groupBySession(partial, new Map());
+    const text = atTerminal(threadsDoc({ view: partial, sessions }), { columns: 120, plain: true });
+    expect(text).toContain("4.5 GB+");
+    expect(text).not.toMatch(/4\.5 GB(?!\+)/);
+  });
+
   test("groups neighbours of one class and outcome, with their count and total time", () => {
     expect(shown([shop])).toContain("✓ tests x2 41s");
   });
@@ -54,7 +72,7 @@ describe("the threads of the live screen", () => {
         class: klass,
         outcome: "passed" as const,
         ran: spanOf(1000),
-        at: screen.view.now.wall - at * 1000,
+        at: screen.view.now.wall - at * SECOND,
       })),
     };
     const lines = shown([many]).split("\n");

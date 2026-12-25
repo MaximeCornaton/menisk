@@ -121,7 +121,7 @@ Add `--json` to `status`, `history` and `tokens` when a script reads the answer.
 
 The command waits for its turn. Its input, output and exit code pass through. While it waits or runs, the Mac does not go to sleep for being idle.
 
-A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder, and guessed by a rule until enough of them passed. A command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) that has no measure of its own yet takes that of the command behind it. What the machine can take is computed from its memory and its cores. There is nothing to set.
+A command starts when the memory it needs is free. What it needs is measured on the past runs of the same command in the same folder, and guessed by a rule until enough of them passed. A command no rule describes also learns from the same program on other files, and a command behind a wrapper (`timeout 60 npx tsc`) that has no measure of its own yet takes that of the command behind it. A run during which the system did not tell all of its memory, or could not be asked, even once, does not count as one that passed, and can only raise what is expected: on macOS this is the case of a command sampled while it calls `ps` or another setuid program. The last 10 runs are remembered: when fewer than 3 of them count, what the rule says is the least that is expected again. What the machine can take is computed from its memory and its cores. There is nothing to set.
 
 When you need to, `menisk run` takes these options:
 
@@ -200,7 +200,9 @@ For a program, `status` through a pipe is plain text:
     running	4m42s	3.7GB	~/DEV/api	4001	pnpm type-check
     waiting#1	30m08s	~7.0GB	~/DEV/web	4002	pnpm build
 
-In that text, a lane says what its running jobs have reserved, the figure that decides who starts, beside what they use now. A command stays in what is reserved until its place is freed, while it is being stopped too. A command that runs beside the queue is not counted as running, nor in what is reserved. Each line is a command with the project it runs in and the session that asked for it, by its pid.
+A command wider than 200 cells (a wide letter or an emoji takes two) is cut in its middle there, so that its start and its end still tell which it is. Only `status --json` gives it back whole: `explain` prints the command it is given, and `history` lists none.
+
+In that text, a lane says what its running jobs have reserved, the figure that decides who starts, beside what they use now. A figure followed by `+` (`1.2GB+`) is a minimum: the system does not tell the memory of every process of the job, as of one started with `sudo`, or of `top` on macOS; with none told, or with less than what would show as more than 0.0, it shows `?`. `status --json` gives the fact apart, in `usedComplete`. A command stays in what is reserved until its place is freed, while it is being stopped too. A command that runs beside the queue is not counted as running, nor in what is reserved. Each line is a command with the project it runs in and the session that asked for it, by its pid.
 
 One design for every command: at a terminal the output has colour, only where it means something (green running, yellow a warning, dim what is secondary), and fits the width of the window: a line is never wider than the window and a long name or command is shortened with `…`. Through a pipe, as an agent reads it, the same facts come as plain text: one header line in lowercase words, one row per line, cells separated by a tab, the folder in full (`~` for the home) and no padding. What an agent reads on stderr (a waiting job, a refusal) uses the same units, `4.0GB` and `30min`. `NO_COLOR` turns the colour off, `--json` prints the same data for a program.
 
@@ -225,7 +227,7 @@ Nothing is run. If the estimate looks wrong, write a rule (next section).
     Last 24 hours: 18 commands ran.
 
       Wait    half waited 0s or less, 9 in 10 waited 0s or less
-      Memory  no run needed more than the estimate
+      Memory  no run was seen above the estimate
 
     By lane
       LANE   RUNS  WAIT  SLOW WAIT      RAN  ESTIMATE    PEAK  UNDER  SAVED
@@ -235,7 +237,7 @@ Nothing is run. If the estimate looks wrong, write a rule (next section).
     By class
       ...the same columns, one line per class.
 
-`--days` goes up to 7. The Memory line tells you whether the estimates were right. The times are awake time: the sleep of the machine is not in them. A row written by an older version, or on a machine that cannot read its awake time, is in the times with its calendar time, and a note under the report says how many such rows there are (`older` in `menisk history --json`). Every unrounded figure, and the largest peaks, are in `menisk history --json`.
+`--days` goes up to 7. The Memory line tells you whether a run was seen above its estimate: a run whose memory was not all told counts by what was seen. The times are awake time: the sleep of the machine is not in them. A row written by an older version, or on a machine that cannot read its awake time, is in the times with its calendar time, and a note under the report says how many such rows there are (`older` in `menisk history --json`). Every unrounded figure, and the largest peaks, are in `menisk history --json`.
 
 What the queue keeps of a command, and shows (`menisk status`, `menisk history`), hides what looks like a secret. The line is read argument by argument and no quote is read: a secret ends with its argument.
 
@@ -431,6 +433,13 @@ exit code as usual.
 - A `menisk run` stopped with SIGSTOP still lives, so it keeps its place until it runs again or is killed.
 - A setuid program (one that runs as another user) started in a session of its own, or at a terminal, is lost to
   Menisk once its parent has ended.
+- On a Linux whose `/proc` hides the processes of others, a command of a job that runs as another user (`sudo`) is, with
+  `hidepid=1`, a member of its job whose memory is not told. It is not seen at a terminal, nor in a session of its
+  own, even while its parent lives: `/proc` does not tell its parent. One that has ended and that nobody reaps stays
+  a member until it is reaped: a stop finds it still there, and holds the place until 30 seconds after the KILL.
+  With `hidepid=2` or `ptraceable` it is not listed at all, so it is neither counted nor waited for. A process that
+  is not seen, in any of these cases, leaves the sum of its run looking complete: passes of such a run can lower the
+  price of the command.
 - A `menisk run` that is killed while it stops its job (a time limit, a runaway, a signal) leaves what the stop found
   in the queue: the next sweeps go on with it at once, without waiting for the time limit, at a terminal too.
 - If Menisk cannot make a container, it says so in one line and runs the command as before.
@@ -510,7 +519,7 @@ The processes `codex`, `gemini` and `copilot` are recognised by their names, whi
 The hook takes about 15 ms for most commands and 40 ms for one that holds a direct command. A small command goes straight through. A heavy one is first refused and sent again behind `menisk run`: it then waits only when the machine has no room for it.
 
 **What if Menisk guesses wrong?**
-Run `menisk explain -- <command>` to see what it thinks, and `menisk history` to see whether the estimates were right. Then write a rule with the right `cost` and `timeout`.
+Run `menisk explain -- <command>` to see what it thinks, and `menisk history` to see whether runs were seen above their estimates. Then write a rule with the right `cost` and `timeout`.
 
 **Does it send anything over the network?**
 Only to update. `menisk update` downloads a release, and `menisk status` asks GitHub which version is the latest, at most once a day and only at a terminal: one request with no identifier (see [Updating](#updating-and-removing)). `MENISK_NO_UPDATE_CHECK` turns it off. The hook and `menisk run` never touch the network.

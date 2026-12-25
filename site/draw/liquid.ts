@@ -1,7 +1,7 @@
-import { make, whileSeen } from "../dom.ts";
-import { onEnd } from "../lifetime.ts";
-import { MS_PER_SECOND } from "../motion.ts";
-import type { Reel } from "../reel.ts";
+import { SECOND } from "../../src/domain/units.ts";
+import { make, whileSeen } from "../kit/dom.ts";
+import { onEnd } from "../kit/lifetime.ts";
+import type { Reel } from "../kit/reel.ts";
 import { FAR_PHASE, type LevelAt, swellAt, under } from "./water.ts";
 
 /** A swell of the water of a word is this part of the word long, and turns by one radian in this many milliseconds. */
@@ -132,7 +132,7 @@ export function flow({ level, energy }: Water, next: number, seconds: number): W
 
 /** Milliseconds until waves of this energy are back at rest, if the level stays. */
 export function calmIn(energy: number): number {
-  return Math.max(0, WAVES_CALM_IN * Math.log(energy / AT_REST)) * MS_PER_SECOND;
+  return Math.max(0, WAVES_CALM_IN * Math.log(energy / AT_REST)) * SECOND;
 }
 
 /** The values of a reel drawn on a frame: those that can show in its window, within one place of where it stands. */
@@ -166,7 +166,7 @@ export function waterOf(
   return {
     frame: (elapsed) => {
       const position = reel.position();
-      water = flow(water, levelAt(position), elapsed / MS_PER_SECOND);
+      water = flow(water, levelAt(position), elapsed / SECOND);
       // The time of the page, not of this water: another water drawn in its place goes on with the same swells.
       drawnAt = performance.now();
       draw(position);

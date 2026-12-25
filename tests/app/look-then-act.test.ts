@@ -10,7 +10,9 @@ import { settledView } from "../../src/app/queue-status.ts";
 import { settleRun } from "../../src/app/run-job.ts";
 import { PATIENCE } from "../../src/domain/end-of-place.ts";
 import { type ProcessIdentity, Roster } from "../../src/domain/processes.ts";
-import { MINUTE } from "../../src/domain/rule.ts";
+import { MINUTE } from "../../src/domain/units.ts";
+import { forcesOf, leftAfter } from "../cli/machine.ts";
+import { readyScript } from "../ready-script.ts";
 import {
   arrivalOf,
   CountingStore,
@@ -43,7 +45,8 @@ let folder: string;
 let path: string;
 let store: CountingStore;
 let others: CountingStore[] = [];
-let commands: Bun.Subprocess<"ignore", "pipe">[] = [];
+/** What `commandOf` started: each with the process that leads its session, once it has said it is ready. */
+let commands: { child: Bun.Subprocess<"ignore", "pipe">; leader?: ProcessIdentity }[] = [];
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "menisk-"));
   path = join(folder, "queue.db");
@@ -53,27 +56,33 @@ afterEach(async () => {
   endRuns();
   for (const one of [store, ...others]) one.close();
   others = [];
-  for (const command of commands) {
+  for (const { child } of commands) {
     try {
-      process.kill(-command.pid, "SIGKILL");
+      process.kill(-child.pid, "SIGKILL");
     } catch {
       // Gone already.
     }
-    await command.exited;
+    await child.exited;
   }
   commands = [];
   rmSync(folder, { recursive: true });
 });
 
-const allEnded = () => Promise.all(commands.map((command) => command.exited));
+/** Once nothing is left of the session of any command: a member can outlive its leader for a moment. */
+const allEnded = async () => {
+  const leaders = commands.flatMap(({ leader }) => leader ?? []);
+  expect(await leftAfter(forcesOf(leaders))).toEqual([]);
+};
 
 /** A command in a session of its own that says when it is ready. */
 async function commandOf(script: string): Promise<ProcessIdentity> {
-  const command = Bun.spawn(["/bin/sh", "-c", script], { detached: true });
+  const child = Bun.spawn(["/bin/sh", "-c", script], { detached: true });
+  const command: (typeof commands)[number] = { child };
   commands.push(command);
-  await command.stdout.getReader().read();
-  const identity = identityOf(command.pid);
+  await child.stdout.getReader().read();
+  const identity = identityOf(child.pid);
   if (!identity) throw new Error("the command is gone before it was read");
+  command.leader = identity;
   return identity;
 }
 
@@ -100,7 +109,9 @@ interface Abandoned extends Holder {
 
 /** A job whose container holds a command that ignores TERM, with no stop written. */
 async function contained() {
-  const command = await commandOf("trap '' TERM; sleep 300 & echo ready; wait");
+  const command = await commandOf(
+    readyScript({ setUp: "trap '' TERM; sleep 300 &", say: "echo ready", goesOn: "wait" }),
+  );
   const id = left(() => {
     store.holdContainer({
       container: { kind: "session", id: command.pid, born: command.born },
@@ -316,6 +327,7 @@ test.each([
       const result = {
         end: "too long" as const,
         peak: 1,
+        complete: true,
         strain: NO_STRAIN,
         left: { asked: now, killDue: now, found: [command] },
       };

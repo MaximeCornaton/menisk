@@ -2,7 +2,9 @@
  * The one home of every unit and every number format. A value is written the same wherever it appears:
  * for a person (spaces, thousands separators) and for a pipe (compact, nothing to split on but the line).
  */
-import type { Block, Doc, Inline, Kind, Step, Value } from "./blocks.ts";
+
+import { SECOND } from "../../domain/units.ts";
+import type { Block, Doc, Inline, Kind, SizeMark, Step, Value } from "./blocks.ts";
 
 export type Mode = "person" | "pipe";
 
@@ -36,11 +38,13 @@ const two = (n: number) => String(n).padStart(2, "0");
 const known = (n: number) => Number.isFinite(n);
 const atLeastZero = (n: number) => Math.max(0, n);
 const UNKNOWN = "-";
+/** A value that exists and that is not known. */
+const NOT_READ = "?";
 
 /** 4 s reads 4s, 252 s reads 4m 12s, 3 h 5 min reads 3h 05m. */
 export function duration(ms: number, mode: Mode): string {
   if (!known(ms)) return UNKNOWN;
-  const seconds = Math.round(atLeastZero(ms) / 1000);
+  const seconds = Math.round(atLeastZero(ms) / SECOND);
   const gap = mode === "person" ? " " : "";
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
@@ -52,11 +56,16 @@ export function duration(ms: number, mode: Mode): string {
 const wholeOrTenths = (n: number) =>
   n < 10 ? String(Math.round(n * 10) / 10) : String(Math.round(n));
 
-/** 4 reads 4.0 GB, and ~4.0 GB when the job has not been measured yet. */
-export const size = (gb: number, mode: Mode, expected = false) =>
-  known(gb)
-    ? `${expected ? "~" : ""}${atLeastZero(gb).toFixed(1)}${mode === "person" ? " " : ""}GB`
-    : UNKNOWN;
+/**
+ * 4 reads 4.0 GB, ~4.0 GB when the job has not been measured yet, and 4.0 GB+ when it is that at least. A minimum
+ * that reads 0.0 tells nothing, so it reads as not known.
+ */
+export function size(gb: number, mode: Mode, mark?: SizeMark): string {
+  if (!known(gb)) return UNKNOWN;
+  const figure = atLeastZero(gb).toFixed(1);
+  if (mark === "minimum" && Number(figure) === 0) return NOT_READ;
+  return `${mark === "expected" ? "~" : ""}${figure}${mode === "person" ? " " : ""}GB${mark === "minimum" ? "+" : ""}`;
+}
 
 const thousands = (n: number, mode: Mode) => {
   if (!known(n)) return UNKNOWN;
@@ -82,6 +91,9 @@ export function percent(n: number, of: number): string {
 
 const ID_SHOWN = 8;
 
+/** What marks where a text was cut, as the language of the reader can draw it. */
+export const dotsOf = (unicode: boolean) => (unicode ? "…" : "...");
+
 /** One value as text, for a person or for a pipe. */
 export function text(value: Value, mode: Mode, context: Context): string {
   switch (value.t) {
@@ -91,7 +103,7 @@ export function text(value: Value, mode: Mode, context: Context): string {
     case "duration":
       return duration(value.ms, mode);
     case "size":
-      return size(value.gb, mode, value.expected);
+      return size(value.gb, mode, value.mark);
     case "money":
       return money(value.usd, mode);
     case "count":
@@ -123,7 +135,7 @@ export function text(value: Value, mode: Mode, context: Context): string {
     case "none":
       return UNKNOWN;
     case "unknown":
-      return "?";
+      return NOT_READ;
   }
 }
 

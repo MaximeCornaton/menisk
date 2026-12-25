@@ -51,7 +51,7 @@ export type Polled =
   | Started
   | Inside
   | { outcome: "passed"; kept: Remembered }
-  | { outcome: "queued"; reason: string }
+  | { outcome: "queued"; reason: string; place: number }
   | { outcome: "follows"; reason: string };
 
 /** What a poll reads with its look: who asks, and what a kept pass weighs. */
@@ -144,7 +144,7 @@ function told(asking: Asking, { look, taken, verdict, machine }: Polling): Polle
     case "passed":
       return { outcome: "passed", kept: keptPass(asking, look, taken, capacity) };
     case "queued":
-      return { outcome: "queued", reason: asking.describe(told.place) };
+      return { outcome: "queued", reason: asking.describe(told.place), place: told.place.place };
     case "follows": {
       const reason = `the same check is already in the queue for this content (pid ${told.pid}), waiting for its result`;
       return { outcome: "follows", reason };

@@ -8,8 +8,9 @@ import { judgedCommand, namedCommand } from "../../src/app/known-command.ts";
 import { lineOf } from "../../src/app/line-of.ts";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { parseJson } from "../../src/domain/json.ts";
-import { FAKE_DIGEST, jsonAt, stringAt } from "../support.ts";
+import { bashCall, FAKE_DIGEST, jsonAt, stringAt } from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
+import { reasonLines } from "./reason-lines.ts";
 
 /**
  * One command, three readers: `menisk run` names it when it stores it, the hook and `menisk explain` when they look for
@@ -65,8 +66,7 @@ async function runAndRead(command: readonly string[] = COMMAND) {
 }
 
 const shellLine = (command: readonly string[]) => command.map((word) => `'${word}'`).join(" ");
-const hooked = (command: string) =>
-  JSON.stringify({ cwd: machine.repository, tool_name: "Bash", tool_input: { command } });
+const hooked = (command: string) => bashCall(machine.repository, command);
 const call = (command: readonly string[]) => hooked(shellLine(command));
 const compound = (...commands: (readonly string[])[]) => hooked(commands.map(shellLine).join("; "));
 
@@ -179,10 +179,12 @@ test("a damaged key is a failure, never a new key: run says what to do, and the 
     jsonAt(parseJson(both.output), "hookSpecificOutput"),
     "permissionDecisionReason",
   );
-  expect(reason.split("\n")).toEqual([
-    expect.stringContaining("API_TOKEN="),
-    expect.stringContaining("judged without history"),
-  ]);
+  expect(reason.split("\n")).toEqual(
+    reasonLines(
+      expect.stringContaining("API_TOKEN="),
+      expect.stringContaining("judged without history"),
+    ),
+  );
   const explained = await machine.result(
     machine.meniskIn(machine.repository, "explain", "--", ...COMMAND),
   );

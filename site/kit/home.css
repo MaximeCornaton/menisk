@@ -1,0 +1,259 @@
+/* The layouts of a home page: the hero, the steps of a way, the window that install types in with what counts under it,
+   and the window over a stage. Loaded after base.css; the names a site defines for it are listed in names.ts. */
+
+/* First screen: two columns, what is promised and its drawing */
+.hero {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  align-items: center;
+  padding-top: var(--space-6);
+}
+/* A word of the title moves in a box of its own as it comes in (hero.ts) */
+.word {
+  display: inline-block;
+}
+.hero p {
+  max-width: 34ch;
+  margin-top: var(--space-4);
+  font: var(--text-lead);
+  color: var(--soft);
+}
+/* The words of the lead that matter; the site gives them their colours */
+.hero p b {
+  font-weight: 700;
+}
+.hero .command {
+  margin-top: var(--space-5);
+}
+.hero p.small {
+  max-width: 34em;
+  text-wrap: pretty;
+  margin-top: var(--space-3);
+  /* Under the first letter of the line, not under the edge of its box */
+  padding-left: var(--space-3);
+  font: var(--text-small);
+}
+/* What stands out from the words around it */
+.hero p.small b {
+  font-weight: 700;
+  color: var(--ink);
+}
+.hero .command code {
+  max-width: var(--command-width);
+}
+
+/* A window over the stage, with a table of rows */
+.over {
+  position: relative;
+  width: min(760px, 100%);
+  margin: var(--space-4) auto 0;
+  translate: 0 var(--space-5);
+}
+.rows {
+  width: 100%;
+  margin-top: var(--space-2);
+  border-spacing: 0;
+  text-align: left;
+}
+.rows th {
+  font-weight: 500;
+  color: var(--soft);
+}
+.rows td {
+  white-space: nowrap;
+  padding-block: 3px;
+}
+.rows td:first-child {
+  width: 9ch;
+  color: var(--runs);
+}
+.rows .waiting td:first-child {
+  color: var(--waits);
+}
+.rows td svg {
+  display: inline-block;
+  margin-right: 1ch;
+  vertical-align: -4px;
+}
+.over span {
+  color: var(--soft);
+}
+
+/* The steps of a way, one column each side by side, each with its picture, its name and its text */
+ol.way {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: var(--between);
+  text-align: center;
+}
+ol.way > li {
+  position: relative;
+}
+/* The arrow from one step to the next, at the height of the pictures */
+ol.way > li + li::before {
+  content: "";
+  position: absolute;
+  top: 112px;
+  left: calc(-1 * var(--between) / 2 - 5px);
+  width: 8px;
+  height: 8px;
+  border: solid var(--soft);
+  border-width: 2px 2px 0 0;
+  rotate: 45deg;
+}
+ol.way h3 {
+  font: var(--text-step);
+}
+ol.way li p {
+  margin-top: var(--space-1);
+  color: var(--soft);
+  font: var(--text-note);
+}
+/* The picture of a step: what it shows lands as it comes */
+.picture {
+  display: grid;
+  place-items: end center;
+  height: 150px;
+  margin-bottom: var(--space-4);
+}
+.picture > div {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+}
+.picture .measure {
+  width: 100%;
+  padding-top: 14px;
+  white-space: nowrap;
+}
+.picture .chip {
+  justify-items: start;
+  gap: 0;
+  margin-bottom: 12px;
+}
+@keyframes land {
+  from {
+    opacity: 0;
+    translate: 0 -14px;
+  }
+}
+.picture svg,
+.picture .chip {
+  animation: land var(--settle);
+}
+
+/* The install: one column, whose window, counted facts and link to the guide share its edges */
+.install > .terminal {
+  margin-top: var(--space-6);
+}
+.install > .terminal,
+ul.counted {
+  max-width: var(--install-width);
+  margin-inline: auto;
+}
+/* What counts, each on a block: a bold line and a text */
+ul.counted {
+  display: grid;
+  /* Each column as wide as its words, the first on the left edge, the last ending on the right one:
+     text set to the left would otherwise leave the right side empty and look off centre */
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+}
+ul.counted li {
+  max-width: 24ch;
+  font: var(--text-small);
+  color: var(--soft);
+  text-wrap: pretty;
+}
+ul.counted li svg {
+  margin-bottom: var(--space-3);
+}
+ul.counted li b {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--ink);
+}
+/* From the install, to the guide */
+a.guide {
+  display: block;
+  width: fit-content;
+  margin: var(--space-5) auto 0;
+  padding-block: var(--space-2);
+  border-bottom: 2px solid var(--accent);
+  font: var(--text-button);
+  color: var(--ink);
+  transition: border-color var(--quick);
+}
+a.guide::after {
+  content: "\2192";
+  display: inline-block;
+  margin-left: var(--space-1);
+  transition: translate var(--quick);
+}
+a.guide:hover,
+a.guide:focus-visible {
+  border-color: var(--brand);
+}
+@media (prefers-reduced-motion: no-preference) {
+  a.guide:hover::after,
+  a.guide:focus-visible::after {
+    translate: 4px 0;
+  }
+}
+
+/* Tablet: the hero stacks, its drawing first; the steps stand in one column; what counts makes two */
+@media (max-width: 880px) {
+  ol.way {
+    margin-top: var(--space-4);
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 400px);
+    justify-content: center;
+    gap: var(--space-5);
+  }
+  ol.way > li + li::before {
+    top: calc(-1 * var(--space-5) / 2 - 8px);
+    left: calc(50% - 4px);
+    rotate: 135deg;
+  }
+  .picture {
+    height: auto;
+    margin-bottom: var(--space-3);
+  }
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    padding-top: var(--space-3);
+    text-align: center;
+  }
+  .hero .command,
+  .hero p {
+    margin-inline: auto;
+  }
+  .hero > .scene {
+    order: -1;
+    width: min(400px, 100%);
+    margin-inline: auto;
+  }
+  ul.counted {
+    grid-template-columns: repeat(2, minmax(0, 24ch));
+    justify-content: space-evenly;
+    row-gap: var(--space-5);
+  }
+}
+/* Phone */
+@media (max-width: 700px) {
+  .over .lines {
+    padding-inline: var(--space-2);
+  }
+  .rows td:first-child {
+    width: 6ch;
+  }
+  ul.counted {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}

@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { estimate, type Past, type Run } from "../../src/domain/estimate.ts";
 
-const passed = (peak: number) => ({ peak, passed: true });
-const failed = (peak: number) => ({ peak, passed: false });
+const passed = (peak: number) => ({ peak, showsNeed: true });
+const failed = (peak: number) => ({ peak, showsNeed: false });
 
 const DESCRIBED = { fallback: 4, given: null, unknown: false, ofWrapper: false };
 const UNKNOWN = { ...DESCRIBED, unknown: true };

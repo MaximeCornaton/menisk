@@ -6,7 +6,14 @@ import { version } from "../../package.json";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
 import { CHECK_EVERY } from "../../src/domain/update-check.ts";
-import { inAct, jsonAt, minorsAfterThisOne, simulatedProcess, storedJobs } from "../support.ts";
+import {
+  bashCall,
+  inAct,
+  jsonAt,
+  minorsAfterThisOne,
+  simulatedProcess,
+  storedJobs,
+} from "../support.ts";
 import { MAIN, TestMachine } from "./machine.ts";
 
 /** A version above the one of this program, whatever it is: the next minor. */
@@ -188,11 +195,7 @@ describe("what an agent gets: it reads status through a pipe", () => {
     expect(ran.output + ran.errors).not.toContain("is out");
     const hook = machine.start([process.execPath, "--no-env-file", MAIN, "hook"], {
       env,
-      input: JSON.stringify({
-        cwd: machine.repository,
-        tool_name: "Bash",
-        tool_input: { command: "true" },
-      }),
+      input: bashCall(machine.repository, "true"),
     });
     expect((await machine.result(hook)).output).not.toContain("is out");
     expect(questions()).toBeUndefined();

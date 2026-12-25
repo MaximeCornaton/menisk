@@ -16,13 +16,18 @@ import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { identityOf, membersOf, startTimes } from "../../src/adapters/processes.ts";
 import { system } from "../../src/adapters/system.ts";
 import { Roster } from "../../src/domain/processes.ts";
+import { MINUTE, SECOND } from "../../src/domain/units.ts";
+import { readyScript } from "../ready-script.ts";
 import { until } from "../until.ts";
 import {
   forceSessions,
+  forcesOf,
   HAS_TERMINAL_TOOL,
+  HELD_LIMIT_MINUTES,
   leftAfter,
   leftInHome,
   sessionOf,
+  sh,
   TERMINAL_TOOL,
   TestMachine,
 } from "./machine.ts";
@@ -59,6 +64,14 @@ beforeEach(() => {
 afterEach(() => machine.stop());
 
 describe("the test machine", () => {
+  test("a held limit does not pass until the test says, however long the job runs", async () => {
+    // Twice the limit: a program whose clock ran would stop the job, and end it by 124.
+    const seconds = (2 * HELD_LIMIT_MINUTES * MINUTE) / SECOND;
+    const script = `sleep ${seconds}; exit 7`;
+    const { wrapper } = machine.underHeldLimit(...sh(script));
+    expect((await machine.result(wrapper)).code).toBe(7);
+  });
+
   test("a queue whose file is not there, or lies before its schema, has no row", () => {
     const rows = () => machine.rows("select id from job");
     expect(rows()).toEqual([]);
@@ -69,11 +82,12 @@ describe("the test machine", () => {
   test.skipIf(!HAS_TERMINAL_TOOL)(
     "a program at a terminal that ignores TERM and HUP is killed by stop, which says so",
     async () => {
-      const hung = machine.inTerminalRunning([
-        "/bin/sh",
-        "-c",
-        "trap '' TERM HUP; echo ready >> $LOG; while :; do sleep 1; done",
-      ]);
+      const script = readyScript({
+        setUp: "trap '' TERM HUP",
+        say: "echo ready >> $LOG",
+        goesOn: "while :; do sleep 1; done",
+      });
+      const hung = machine.inTerminalRunning(["/bin/sh", "-c", script]);
       const program = Number(
         new TextDecoder().decode((await hung.stdout.getReader().read()).value).split("\n")[0],
       );
@@ -92,11 +106,16 @@ describe("the test machine", () => {
       const output = join(machine.home, "output");
       const pipe = fullPipe(output);
       try {
+        const script = readyScript({
+          setUp: `trap 'exit ${ENDED_BY_TERM}' TERM; trap '' HUP`,
+          say: "echo $$ >> $LOG",
+          goesOn: "while :; do sleep 0.1; done",
+        });
         const terminal = machine.startTyped([
           ...["/bin/sh", "-c", 'exec "$@" > "$0"', output],
           ...TERMINAL_TOOL,
           ...["/bin/sh", "-c"],
-          `trap 'exit ${ENDED_BY_TERM}' TERM; trap '' HUP; echo $$ >> $LOG; while :; do sleep 0.1; done`,
+          script,
         ]);
         const program = Number(await until(() => machine.logged()[0]));
         terminal.kill("SIGTERM");
@@ -122,7 +141,7 @@ describe("the test machine", () => {
     test("lasts until what was forced is gone, not until the kill returns", async () => {
       const { sleep, identity } = lingering();
       const landed = Bun.sleep(KILL_LANDS_AFTER).then(() => sleep.kill("SIGKILL"));
-      expect(await leftAfter([{ root: identity, roster: new Roster() }])).toEqual([]);
+      expect(await leftAfter(forcesOf([identity]))).toEqual([]);
       expect(startTimes([sleep.pid]).size).toBe(0);
       await landed;
     });
@@ -172,7 +191,6 @@ describe("the test machine", () => {
     /** A bound of a stop that names a leak is a full `STOP_BOUND` of waiting: more than the default of a test. */
     /** Milliseconds a process of the home lives after the stop begins, in the test of the wait. */
     const ENDS_BY_ITSELF_AFTER_MS = 300;
-    const MS_PER_SECOND = 1000;
 
     test("a command left in its own session when the test ends is found, stopped, and fails the test with its pid", async () => {
       const leaky = new TestMachine();
@@ -209,7 +227,7 @@ describe("the test machine", () => {
 
     test("a process of the home that ends by itself just after stop begins does not fail it", async () => {
       const lagging = new TestMachine();
-      Bun.spawn(["sleep", String(ENDS_BY_ITSELF_AFTER_MS / MS_PER_SECOND)], {
+      Bun.spawn(["sleep", String(ENDS_BY_ITSELF_AFTER_MS / SECOND)], {
         cwd: lagging.repository,
       });
       await lagging.stop();

@@ -21,7 +21,8 @@ import { endRun } from "../../src/app/run-job.ts";
 import type { Reading } from "../../src/domain/awake.ts";
 import { PATIENCE, placesEnded, type StopStep } from "../../src/domain/end-of-place.ts";
 import { type ProcessIdentity, Roster, textOf } from "../../src/domain/processes.ts";
-import { MINUTE } from "../../src/domain/rule.ts";
+import { MINUTE } from "../../src/domain/units.ts";
+import { type ReadyScript, readyScript } from "../ready-script.ts";
 import {
   forceOnce,
   inAct,
@@ -39,7 +40,7 @@ import {
   testActs,
   testClock,
 } from "../support.ts";
-import { until } from "../until.ts";
+import { until, untilHeld } from "../until.ts";
 
 const KILLED = { pid: 2 ** 30, born: "before" };
 
@@ -51,10 +52,12 @@ beforeEach(async () => {
   machine = testClock(clock.now());
   store = new QueueStore(":memory:", simulatedProcess());
   // Does not stop when asked.
-  command = Bun.spawn(
-    ["/bin/sh", "-c", "trap '' TERM; sleep 300 & echo ready; while true; do sleep 0.1; done"],
-    { detached: true },
-  );
+  const script = readyScript({
+    setUp: "trap '' TERM; sleep 300 &",
+    say: "echo ready",
+    goesOn: "while true; do sleep 0.1; done",
+  });
+  command = Bun.spawn(["/bin/sh", "-c", script], { detached: true });
   await command.stdout.getReader().read();
 });
 afterEach(async () => {
@@ -207,7 +210,12 @@ test("a sweep writes down what it finds of a command left behind before it asks,
 /** A `menisk run` at a terminal killed during its stop: the command has ended, one it had started lives on. */
 describe("the stop of a command at a terminal whose maker died", () => {
   async function orphaned() {
-    const orphan = Bun.spawn(["/bin/sh", "-c", "trap '' TERM; echo ready; exec sleep 60"]);
+    const script = readyScript({
+      setUp: "trap '' TERM",
+      say: "echo ready",
+      goesOn: "exec sleep 60",
+    });
+    const orphan = Bun.spawn(["/bin/sh", "-c", script]);
     await orphan.stdout.getReader().read();
     const identity = identityOf(orphan.pid);
     if (!identity) throw new Error("the orphan has started");
@@ -491,7 +499,12 @@ describe("a job with a container", () => {
   test("is held and forced for what starts while the sweep waits for the queue", async () => {
     const path = onFile();
     // The child ignores TERM from its fork on; its parent does not, and leaves it to nothing but the row.
-    const one = await starter(`trap '' TERM; ${apart()} trap - TERM;`, "");
+    const ignoring = readyScript({
+      setUp: `trap '' TERM; ${apart()} trap - TERM`,
+      say: ":",
+      goesOn: "",
+    });
+    const one = await starter(ignoring, { setUp: "" });
     one.start();
     withContainer(120_000, KILLED, one.identity.pid);
     watch(store, {
@@ -508,13 +521,13 @@ describe("a job with a container", () => {
   });
 
   test("what only the judging look found is written: its parent may end before the acting one", async () => {
-    const one = await starter(apart(), "");
+    const one = await starter(apart(), { setUp: "" });
     const late = one.start();
     withContainer(120_000, KILLED, one.identity.pid);
     watch(store, {
       members: judgingThen(() => {
         process.kill(one.identity.pid, "SIGKILL");
-        while (aliveNow(one.identity)) Bun.sleepSync(2);
+        untilHeld(() => !aliveNow(one.identity));
       }),
     });
     const [stop] = inAct(store, () => [...store.stops().values()]);
@@ -659,23 +672,27 @@ const apart = (first = "") =>
   `perl -MPOSIX -e 'POSIX::setsid(); ${first} open F, ">>", $ARGV[0]; print F "$$\\n"; close F; exec "sleep", "60"' "$0" &`;
 
 /**
- * A command that runs `starts` each time it is asked, after `trap`. `ask` asks; `newest` returns the next process it
+ * A command that runs `starts` each time it is asked, after `setUp`. `ask` asks; `newest` returns the next process it
  * started, once that one has said its pid; `start` does both, for a test that calls it in the middle of a sweep,
  * which never waits.
  */
-async function starter(starts = BESIDE, trap = "trap '' TERM;") {
+async function starter(
+  starts = BESIDE,
+  { setUp }: Pick<ReadyScript, "setUp"> = { setUp: "trap '' TERM" },
+) {
   const folder = mkdtempSync(join(tmpdir(), "menisk-starter-"));
   folders.push(folder);
   const said = join(folder, "started");
-  const child = Bun.spawn(
-    [
-      "/bin/sh",
-      "-c",
-      `${trap} echo ready; while read -r line; do sleep 0.1; ${starts} done; sleep 60`,
-      said,
-    ],
-    { detached: true, stdin: "pipe", stdout: "pipe" },
-  );
+  const script = readyScript({
+    setUp,
+    say: "echo ready",
+    goesOn: `while read -r line; do sleep 0.1; ${starts} done; sleep 60`,
+  });
+  const child = Bun.spawn(["/bin/sh", "-c", script, said], {
+    detached: true,
+    stdin: "pipe",
+    stdout: "pipe",
+  });
   started.push(child);
   await child.stdout.getReader().read();
   const ask = () => {
@@ -685,7 +702,7 @@ async function starter(starts = BESIDE, trap = "trap '' TERM;") {
   let taken = 0;
   const pids = () => (existsSync(said) ? readFileSync(said, "utf8").split("\n").slice(0, -1) : []);
   const newest = (): ProcessIdentity => {
-    while (pids().length <= taken) Bun.sleepSync(5);
+    untilHeld(() => pids().length > taken);
     const pid = Number(pids()[taken++]);
     started.push({ pid });
     return identified(pid);
@@ -710,7 +727,7 @@ function holdQueue(path: string): void {
     db.run("commit");
   `;
   started.push(Bun.spawn([process.execPath, "-e", holds]));
-  while (!existsSync(locked)) Bun.sleepSync(5);
+  untilHeld(() => existsSync(locked));
 }
 
 /** The store of the test, on a file that another connection can reach. */
@@ -734,7 +751,7 @@ function leftWith(command: ProcessIdentity, into: QueueStore = store): number {
 }
 
 test("a child in its own session, born just before the acting look, is written, held and then forced", async () => {
-  const one = await starter(apart('$SIG{TERM} = "IGNORE";'), "");
+  const one = await starter(apart('$SIG{TERM} = "IGNORE";'), { setUp: "" });
   leftWith(one.identity);
   let late: ProcessIdentity | undefined;
   watch(store, {
@@ -755,7 +772,7 @@ test("a child in its own session, born just before the acting look, is written, 
 
 test("a write that fails lets no signal leave, and the next sweep asks", async () => {
   const path = onFile();
-  const one = await starter(BESIDE, "");
+  const one = await starter(BESIDE, { setUp: "" });
   leftWith(one.identity);
   const other = new Database(path);
   other.run(
@@ -864,7 +881,7 @@ describe("a run whose stop left something", () => {
       {
         run: KILLED,
         task: taskNamed("task"),
-        result: { end: "too long", peak: 1.5, strain: NO_STRAIN, left },
+        result: { end: "too long", peak: 1.5, complete: true, strain: NO_STRAIN, left },
         content: undefined,
         readContent: () => Promise.resolve(undefined),
         history: {
@@ -925,9 +942,9 @@ test("two sweeps of one command left behind give one TERM", () => {
 describe("a guard that has stopped, as by SIGSTOP", () => {
   const container = { kind: "session" as const, id: 0, born: "" };
 
-  /** A guard that runs `program` and is stopped, and a job it holds, `ageMs` into its limit of one minute. */
-  async function stoppedGuard(program: string, ageMs: number) {
-    const guard = Bun.spawn(["/bin/sh", "-c", `echo ready; ${program}`], {
+  /** A guard that is stopped once it has set up, and a job it holds, `ageMs` into its limit of one minute. */
+  async function stoppedGuard({ setUp, goesOn }: Omit<ReadyScript, "say">, ageMs: number) {
+    const guard = Bun.spawn(["/bin/sh", "-c", readyScript({ setUp, say: "echo ready", goesOn })], {
       detached: true,
       stdout: "pipe",
     });
@@ -948,8 +965,12 @@ describe("a guard that has stopped, as by SIGSTOP", () => {
     return { guard, identity, id };
   }
 
+  /** A guard with no trap and nothing beside it. */
+  const SLEEPS = { setUp: "", goesOn: "exec sleep 60" };
+  const IGNORES_TERM = { setUp: "trap '' TERM" };
+
   test("keeps neither its place nor its command once a stop was asked a grace and a last wait ago", async () => {
-    const one = await stoppedGuard("exec sleep 60", 1_000);
+    const one = await stoppedGuard(SLEEPS, 1_000);
     inAct(store, () =>
       store.keepStop(KILLED, { asked: readingAgo(60_000), killDue: null, found: [] }),
     );
@@ -961,8 +982,8 @@ describe("a guard that has stopped, as by SIGSTOP", () => {
   // Its command ignores TERM, so that only the KILL of a later step ends it: Linux keeps a TERM pending for a stopped
   // process, and macOS ends one with it.
   test.each([
-    ["with a child of its own", "trap '' TERM; sleep 60"],
-    ["alone in its session", "trap '' TERM; exec sleep 60"],
+    ["with a child of its own", { setUp: `${IGNORES_TERM.setUp}; sleep 60 &`, goesOn: "wait" }],
+    ["alone in its session", { ...IGNORES_TERM, goesOn: "exec sleep 60" }],
   ])(
     "%s, with no stop asked, is asked once late on its limit, then forced, and its place freed",
     async (_, program) => {
@@ -978,7 +999,7 @@ describe("a guard that has stopped, as by SIGSTOP", () => {
   );
 
   test("is not touched while it is not overdue", async () => {
-    await stoppedGuard("exec sleep 60", 95_000);
+    await stoppedGuard(SLEEPS, 95_000);
     const given: StopStep[] = [];
     free(store, watch(store, { step: noting(given) }));
     expect([given, jobsOf(store).length]).toEqual([[], 1]);

@@ -13,6 +13,12 @@ import { forAgent } from "./terminal/terminal.ts";
 const SHOWN = 60;
 
 /**
+ * Each agent refuses a shell call whole: the light commands beside the refused one did not run either, and an agent
+ * that counts on them finds their files missing at its next call.
+ */
+const NOTHING_RAN = "Nothing of this call ran.";
+
+/**
  * What an agent must do of the commands the queue must run, undefined when there is none. With a damaged key, a command
  * that holds a hidden value cannot be told in the history: it is judged as if it had never run, and the reason says so. It is
  * never let through unjudged because of the key, and the other commands of the line keep their history.
@@ -27,10 +33,13 @@ export async function refusalOf(commands: readonly Started[]): Promise<string | 
     heavyCommands(commands, rules, pastRuns(act), capacity, digest),
   );
   if (heavy.length === 0) return undefined;
-  const reason = heavy.map((command) => render(command, caller)).join("\n");
+  const reason = heavy.map((command) => render(command, caller));
   const [damaged] = damage;
-  if (!damaged) return reason;
-  return `${reason}\n${forAgent(`a command with a hidden value is judged without history: ${damaged.message}`)}`;
+  if (damaged)
+    reason.push(
+      forAgent(`a command with a hidden value is judged without history: ${damaged.message}`),
+    );
+  return [...reason, forAgent(NOTHING_RAN)].join("\n");
 }
 
 /** Paid in tokens each time an agent reads it. */

@@ -11,7 +11,7 @@ import {
 import { delimiter, join } from "node:path";
 import { present } from "../../src/domain/present.ts";
 import { until } from "../until.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, TestMachine, untilThere } from "./machine.ts";
 
 /** Root enters every folder. */
 const IS_ROOT = process.getuid?.() === 0;
@@ -40,7 +40,7 @@ async function waitsThenLoses(lose: (folder: string) => void) {
     "--",
     "/bin/sh",
     "-c",
-    `echo held >> $LOG; while [ ! -e ${gate} ]; do sleep 0.05; done`,
+    `echo held >> $LOG; ${untilThere(gate)}`,
   );
   await until(() => machine.logged().length === 1);
   const folder = join(machine.repository, "leaves");

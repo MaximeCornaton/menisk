@@ -1,8 +1,8 @@
 import type { Hardware } from "../../src/domain/machine.ts";
-import { arrive } from "../arrival.ts";
-import { find, heading, make, offer, whileSeen, writeText } from "../dom.ts";
 import { hueOf } from "../draw/cube.ts";
-import type { Rendering } from "../lifetime.ts";
+import { arrive } from "../kit/arrival.ts";
+import { find, heading, make, offer, whileSeen, writeText } from "../kit/dom.ts";
+import type { Rendering } from "../kit/lifetime.ts";
 import type { Job } from "../queue.ts";
 import { advanceByFrame, simulate, type Work } from "../simulation.ts";
 import { memoryTitle, sidesOf } from "../text/measures.ts";
@@ -66,11 +66,13 @@ export function showMemory(words: Words, rendering: Rendering): void {
   arrive(balance.arrival, rendering, true);
   let live: (elapsed: number) => void = () => {};
   const labels = MACHINES.map(({ memory }) => words.gigabytes(memory));
-  offer(picker, labels, chosen, (index) => {
+  const putToWork = (index: number) => {
     chosen = index;
     const hardware = MACHINES[index];
     if (hardware) live = run(hardware, words, machine);
-  });
+  };
+  offer(picker, labels, chosen, putToWork);
+  putToWork(chosen);
   whileSeen(machine, (elapsed) => live(elapsed), rendering.life);
 }
 

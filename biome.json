@@ -26,7 +26,13 @@
       "includes": ["site/**", "!site/text/docs/**"],
       "plugins": ["./biome/no-measure-literal.grit", "./biome/no-font-size.grit"]
     },
-    { "includes": ["site/**", "!site/arrival.ts"], "plugins": ["./biome/no-animate-call.grit"] },
-    { "includes": ["tests/**"], "plugins": ["./biome/no-own-limit.grit"] }
+    {
+      "includes": ["site/**", "!site/kit/arrival.ts"],
+      "plugins": ["./biome/no-animate-call.grit"]
+    },
+    {
+      "includes": ["tests/**"],
+      "plugins": ["./biome/no-own-limit.grit", "./biome/no-raced-limit.grit"]
+    }
   ]
 }

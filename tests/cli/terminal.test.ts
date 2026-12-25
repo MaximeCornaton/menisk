@@ -1,14 +1,17 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { statusDoc } from "../../src/cli/status.ts";
 import { b, type Doc, v } from "../../src/cli/terminal/blocks.ts";
+import { COMMAND_MAX } from "../../src/cli/terminal/pipe.ts";
 import { forAgent } from "../../src/cli/terminal/terminal.ts";
 import { duration, money, size } from "../../src/cli/terminal/values.ts";
 import { cells, head, tail } from "../../src/cli/terminal/width.ts";
+import { CLUSTER_MAX } from "../../src/cli/terminal/wrap.ts";
 import { capacityOf } from "../../src/domain/machine.ts";
 import { placed } from "../support.ts";
 import { atTerminal, piped } from "../terminal.ts";
 import { BUSY_STATUS, busy, DOCS, job, names } from "./fixtures.ts";
 import { MAIN } from "./machine.ts";
+import { SYSTEM_PATH } from "./stranger.ts";
 
 const ESC = String.fromCharCode(27);
 const BEL = String.fromCharCode(7);
@@ -28,7 +31,7 @@ const long = (() => {
       { lane: "small" as const, running: [], waiting: [] },
       {
         lane: "large" as const,
-        running: [{ ...mine(1, 1), startedAt: 0, ran: 5000, used: 3.2 }],
+        running: [{ ...mine(1, 1), startedAt: 0, ran: 5000, used: 3.2, usedComplete: true }],
         waiting: placed([mine(2, 2), mine(3, 3, true)]),
       },
     ],
@@ -122,6 +125,33 @@ describe("a pipe table", () => {
     for (const row of rows) expect(row.split("\t")).toHaveLength(6);
     expect(rows.join("\n")).toContain("/Users/ana/DEV/shop");
   });
+
+  test("cuts a long command in its middle, and only there", () => {
+    const line = `bun test ${"first.test.ts ".repeat(40)}last.test.ts`;
+    const table = b.table(
+      [{ head: "Command", key: "command", of: "command" }],
+      [[v.command(line)]],
+    );
+    const cell = piped([table]).split("\n")[1] ?? "";
+    expect(cells(cell)).toBe(COMMAND_MAX);
+    expect(cell).toStartWith("bun test first.test.ts");
+    expect(cell).toContain("...");
+    expect(cell).toEndWith("last.test.ts");
+    expect(forAgent([v.command(line)])).toBe(line);
+  });
+
+  test("segments no more of a long command than a cut can show", () => {
+    const line = "x".repeat(100 * COMMAND_MAX * CLUSTER_MAX);
+    const table = b.table(
+      [{ head: "Command", key: "command", of: "command" }],
+      [[v.command(line)]],
+    );
+    const segmented = spyOn(Intl.Segmenter.prototype, "segment");
+    piped([table]);
+    const longest = Math.max(...segmented.mock.calls.map(([text]) => text.length));
+    segmented.mockRestore();
+    expect(longest).toBeLessThanOrEqual((COMMAND_MAX + 1) * CLUSTER_MAX);
+  });
 });
 
 describe("a table", () => {
@@ -165,7 +195,7 @@ describe("a job whose memory is not known", () => {
       ...busy,
       lanes: busy.lanes.map((lane) => ({
         ...lane,
-        running: lane.running.map((one) => ({ ...one, used: null })),
+        running: lane.running.map((one) => ({ ...one, used: null, usedComplete: false })),
       })),
     };
     const shown = piped(statusDoc(unknown, names));
@@ -196,7 +226,7 @@ test("an idle small lane says the count and the memory the machine gives it", ()
 describe("--json is for the commands that have data", () => {
   const run = async (...args: string[]) => {
     const child = Bun.spawn([process.execPath, "--no-env-file", MAIN, ...args], {
-      env: { PATH: "/usr/bin:/bin", HOME: "/nonexistent-menisk-home" },
+      env: { PATH: SYSTEM_PATH, HOME: "/nonexistent-menisk-home" },
       stdout: "pipe",
       stderr: "pipe",
     });
@@ -210,4 +240,17 @@ describe("--json is for the commands that have data", () => {
     expect(unknown.code).toBe(2);
     expect(unknown.output).not.toContain("null");
   });
+});
+
+test("what a job holds at least is marked, in its row and in the total of its lane", () => {
+  const partial = {
+    ...busy,
+    lanes: busy.lanes.map((lane) => ({
+      ...lane,
+      running: lane.running.map((one) => ({ ...one, usedComplete: false })),
+    })),
+  };
+  const shown = piped(statusDoc(partial, names));
+  expect(shown).toContain("4.0GB reserved of 10.0GB, 3.7GB+ used");
+  expect(shown).toMatch(/running\t[^\t]*\t3\.7GB\+\t/);
 });

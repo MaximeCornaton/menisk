@@ -31,7 +31,11 @@ A command goes through six steps. The rest of this section is the detail of each
 
 - No daemon. Each `menisk run` decides for itself on `~/.menisk/queue.db`, with one pure function:
   `decide(snapshot, machine, now)` in `src/domain/decide.ts`, which calls `serve(waiting, running, machine).starting`
-  in `src/domain/queue.ts`. Nothing else starts a job. A process asks again every 2 seconds.
+  in `src/domain/queue.ts`. Nothing else starts a job. A queued process asks again after 250 milliseconds times its
+  place in its lane, 2 seconds at most (`pauseBeforeAsk`); one that has no place (the queue did not answer, it waits
+  for the result of the same check, the files changed, it waits beside the queue) asks again after 2 seconds. So a
+  place that is given back is taken sooner, from place 8 on nothing is gained, and the two lanes together look at most
+  824 times a minute more, about 0.06 core. It is a small gain.
   A poll (`src/app/poll.ts`) and the `status` that answers once (`src/app/queue-status.ts`) go through one function,
   `lookThenAct` (`src/app/look-then-act.ts`). It first looks under the shared lock (it reads the queue in one
   transaction and lets it go), takes each job that nobody watches one step further in its stop (`sweep`), then reads
@@ -90,8 +94,9 @@ A command goes through six steps. The rest of this section is the detail of each
   catches up, at each level of pressure: every job starts after a bounded number of turns. Priority jobs
   are the exception, they pass as long as they come.
 - A job is expected to need the highest peak of the last 10 runs of the same command, word by word, in the
-  same folder of the same repository (its worktrees share their history). Until 3 of them passed, they may
-  raise what its rule says and never lower it: a run that fails early needed little. A job is weighed once, as
+  same folder of the same repository (its worktrees share their history). Until 3 of them showed the need, they
+  may raise what its rule says and never lower it. A run shows it when it passed with every sum of its memory
+  complete (`Run.showsNeed`): one that fails early needed little, and one not told in full needed more than was seen. A job is weighed once, as
   it enters: the cost its caller gives (`--cost`), else what its runs and its rule say. The weight is written on
   its row (`given_cost`, which an older menisk takes over its own estimate): every process reads the same lane,
   and no past is read again while it waits. Taking one pass of a
@@ -106,7 +111,7 @@ A command goes through six steps. The rest of this section is the detail of each
   placeholder. A line whose wrapper decides what the command is given (`xargs`, `find -exec`, `parallel`) is its own
   kind. The place and the
   program stay, so `eslint a.ts` is not the kind of `eslint a.ts b.ts`, and an inline script with a space in it (`sh -c "..."`) is
-  never the kind of another. Once 3 runs of its kind passed (the last 10, read with a limit, never pruned), the
+  never the kind of another. Once 3 runs of its kind showed the need (the last 10, read with a limit, never pruned), the
   estimate is the highest of the kind's peaks and of its own, so the kind never prices it below what it needed
   itself; the runs of its own still decide once they are trusted. No other class reads its kind: the cost of its
   rule is already the measured price of the kind, and a kind mixes light and heavy commands, so its highest peak
@@ -230,7 +235,7 @@ A command goes through six steps. The rest of this section is the detail of each
     too.
   - For each run, `history_strain` keeps the longest awake span above the memory at which the machine kills with the pressure
     not normal, and the pressure at the peak, for the next decision on where the line is. It is one of the
-    `ANNEX_TABLES` of `src/adapters/queue-store.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows older than the oldest row of `history`.
+    `ANNEX_TABLES` of `src/adapters/queue-schema.ts`, the tables beside `history`, all pruned by the one rule of `annex`: rows older than the oldest row of `history`.
 - Processes, memory and pressure are read from the system itself, never by starting `ps` or `sysctl`: a poll
   costs a few ms on a full machine, and a synchronous subprocess sometimes loses its output. Git is the only
   subprocess, asynchronous and outside of any transaction. It is asked with `safe.bareRepository=explicit`: a folder
@@ -275,7 +280,7 @@ A command goes through six steps. The rest of this section is the detail of each
   before its first measure) and estimate, and one for each command not run because a pass answered it, with the
   time that command usually takes (the median of its last 10 passes) and how long it waited for the run it
   followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
-  the largest peak, the runs that needed more than the estimate, the machine time passes saved.
+  the largest peak, the runs seen above the estimate, the machine time passes saved.
   Rows older than 7 days are deleted by the insert of the next one. The session of each row (the Claude Code
   or Codex process) is in `history_session`, a table of its own, so that the waits
   and costs of sessions can be told apart; no decision reads it. The memory pressure under which each run started is
@@ -326,7 +331,14 @@ its program, its working folder and its memory; for the machine its memory, its 
 keep the machine awake (`keepAwake`) and the
 [place beside the queue](#a-queue-that-cannot-be-used) (`placeBeside`). Nothing else differs: the rules of `src/domain` are the same, and `adapters/system.ts` is the one place that chooses.
 
-- macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. The adapter also starts `caffeinate -i -w <pid>`
+- What a system says of the memory of a process is one of three facts (`domain/memory.ts`): a figure, "ended", or
+  "lives and is not told". One function makes the sum of a job, `{ gb, complete }`: the runaway guard and the peak of the
+  history take `gb`, since what is seen is there whatever is hidden. A sum that is not complete says "at least this
+  much": it counts as a run that failed does (`Run.showsNeed`), so the watch keeps whether every measure of a run was read and complete,
+  and `status` marks a sum that is not complete with `+`, or shows none when nothing of it is told.
+- macOS (`adapters/macos`): calls of `libproc` and `sysctl`, unchanged. The footprint is what Activity Monitor shows. It
+  is refused of another user's process and of a setuid program (`top`, `sudo`), told apart from an end by the parent,
+  which is told of any process that lives. The adapter also starts `caffeinate -i -w <pid>`
   for each `menisk run`, once, before it waits for its turn: the Mac does not sleep for being idle until the run ends.
   The holder is not kept alive by the run and ends with it even when it is killed. It holds idle sleep only: the
   lid, a low battery and the heat still put the Mac to sleep. A wrapper suspended with Ctrl-Z keeps its hold while it
@@ -341,6 +353,7 @@ keep the machine awake (`keepAwake`) and the
   - Memory is `Pss` plus `SwapPss` of `smaps_rollup`: a shared page counts once in all, and swapped memory counts.
     When it cannot be read (another user, a sandbox, an old kernel), `VmRSS` plus `VmSwap` of `status` replaces it:
     it counts a shared page for each process that maps it, so it never says less.
+    A `status` that is there and cannot be read is a process that is not told, never 0.
   - A container's limits count more than its hardware: the smallest `memory.max` or `memory.high` and the
     smallest `cpu.max` of the cgroup of the process and of every one above it. The ceiling that the guard against
     a runaway reads (`ceiling`) counts the RAM and `memory.max` only. Without cgroup v2 they are
@@ -351,7 +364,7 @@ keep the machine awake (`keepAwake`) and the
     the memory is full, and with no swap the kernel often kills before anything waited. So: the PSI of the
     machine and of the cgroup of the process (warning from 10% of the last 10 seconds in which some task
     waited, critical from 10% in which every task waited at once; the average over 10 seconds moves within
-    the 2 seconds a waiting job asks again); and what is left, of the machine (`MemAvailable`) and of every
+    the pause of a waiting job, 2 seconds at most); and what is left, of the machine (`MemAvailable`) and of every
     cgroup with a limit (limit - `memory.current` + `inactive_file`, which the kernel drops first): warning under
     a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
   - `nice -n 10`, found in the path (without one, the command runs at its own priority), and the signals
@@ -486,7 +499,9 @@ its own: `heavyCommands` asks the queue's rules and history.
   place that chooses: a personal rule that applies to the line as written and not to the command speaks of the wrapper and
   comes before the first rule, personal then built in, that applies to the command, unless that one refuses more (`refusesMore`): neither lifts a refusal of the other. A rule applies as a whole (`match`,
   `onlyFiles`, `folder`, `repositoryHas`) to one reading. Its answer says whether the line as written chose it.
-- The reason is all an agent needs to go on: what the command needs, and what to put before it (`caller`).
+- The reason is all an agent needs to go on: what each command needs and what to put before it (`caller`), or why it
+  is refused; that a command with a hidden value was judged without history, when the key is damaged; and that nothing
+  of the call ran, since every agent refuses a shell call whole.
 - A shell line is cut into its commands by one pure function (`src/domain/shell-line.ts`), which follows `cd`,
   quotes, substitutions and here-documents, and takes the words of the shell `exec`, `command` and `time` with their own options before
   it looks for `cd` (`command -v` stays whole; after `command cd` the folder is unknown). A line it cannot read holds no command. After a `cd` to a folder
@@ -568,8 +583,10 @@ of `System`).
   reaped, so its pid may be another process's: practically never between its end and Bun noticing it), and the stop needs no list of the processes to end it. A signal the wrapper received goes to the group of the
   command only, as without a wrapper; the end that follows reaches every member.
 - Members are read from the system: `getsid`, `getpgid` and the parent through `bun:ffi` on macOS, the fields of
-  `/proc/<pid>/stat` on Linux (a process of another user that `hidepid` hides is not one of ours and is skipped;
-  one of ours that cannot be read is `NoAnswer`).
+  `/proc/<pid>/stat` on Linux. Where `hidepid=1` refuses the files of a process of another user, its session and group
+  are asked of `getsid` and `getpgid`, which need no right over it: it may be ours (`sudo`, a setuid program), and in
+  the session of a job it is a member that lives and whose memory is not told. Its parent is not told, and where those
+  two calls are refused as well it is left out. One of ours that cannot be read is `NoAnswer`.
   A number is told again by the system to another process once a session ended, so a container is its leader's
   number and its start, stored as `kind` and `value` (`id:born`) in `job_container`, a table of its own that
   older versions do not know (rows added with the job, deleted with it; a row of a job that an older version
@@ -653,8 +670,10 @@ of `System`).
 - The place of such a job is given back when a sweep finds nothing, or 30 seconds after its KILL step was due
   (`isEnding`, `isFree`), whatever could be read since and whatever is left of the time limit. The step is written
   when it is due, a look that could list nothing included, so a job whose processes cannot be read ends by the same
-  rule. Until then every sweep that finds something left gives it KILL again, under the write lock: a waiting
-  `menisk run` sweeps every 2 seconds, so a process that no KILL ends costs that lock for 30 seconds at most.
+  rule. Until then every sweep that finds something left gives it KILL again, under the write lock: a waiting `menisk
+  run` sweeps at each ask. So a process that no KILL ends costs that lock for 30 seconds at most. Measured with 10
+  waiters: one TERM as before and the 10 seconds of grace never shortened, but KILL sent about 350 times in those 30
+  seconds instead of 150 when every waiter asked after 2 seconds, and the lock held 1.9% of the time instead of 0.7%.
 - The guard forces its own group at a look with nothing outside it, and once its stop is over: the command shares
   that group, and the group ends the guard, which has to see the rest gone first.
 - One start sequence, with no branch on the system: the guard is ready; the job is recorded (`hold`: the
@@ -673,7 +692,7 @@ of `System`).
   (decided on the turn outcome "inside") never makes a container.
 - The seams for Windows: the port gives facts (a terminal, a container created, the members, their memory, the
   identity of the command) and the application decides. `Containers.enter` is the first step of `menisk run`,
-  before anything is started (`knownCommand` runs `git`): nothing on macOS and Linux, the join of the job on
+  before anything is started (`judgedCommand` runs `git`): nothing on macOS and Linux, the join of the job on
   Windows. `tests/architecture.test.ts` checks the order in `app/run-job.ts`.
 - The guard does not hold the job's output and errors before it has proved the protocol: it is started through
   `sh -c 'exec ... 4>&1 5>&2 >/dev/null 2>&1'`, so an older menisk that does not know `__guard` prints its help
@@ -774,12 +793,12 @@ to put before a heavy command, `menisk run --` by default.
 
 ## Terminal
 
-Every command answers with a `Report`: a `Doc` (a list of blocks of typed values) and, for `--json`, the data it came from. A command never pads, colours, shortens or chooses a unit. `src/cli/terminal/` does, and is the only place that may (`tests/architecture.test.ts` forbids `padStart`, `padEnd`, ANSI escapes, `toFixed` and `toLocale*` anywhere else in `src`).
+Every command answers with a `Report`: a `Doc` (a list of blocks of typed values) and, for `--json`, the data it came from. A command never pads, colours, shortens or chooses a unit. `src/cli/terminal/` does, and is the only place that may (`tests/architecture.test.ts` forbids `padStart`, `padEnd`, ANSI escapes, `toFixed` and `toLocale*` anywhere else in `src`). From outside the folder only `blocks.ts`, `terminal.ts`, `screen.ts` and `writer.ts` are imported (same test).
 
 - `blocks.ts` is the vocabulary: summary, section, facts, table with typed columns, note, warning, legend. A value has a kind (duration, size, money, count, percent, command, folder, path, session, state, name, none), never a string already formatted.
 - `values.ts` is the one home of every unit and number format, in two modes: for a person (`4m 12s`, `4.0 GB`) and for a pipe (`4m12s`, `4.0GB`).
-- `person.ts` draws for a terminal: colour only as meaning, the width of the window, columns dropped in a declared order, a command shortened in its middle, `~` for the home, the name of a project with its parent folder only when two share a name.
-- `pipe.ts` draws for a program: plain text, no padding, no legend, one header line of lowercase words, a table row per line with its cells separated by a tab (the values hold spaces), the folder in full, as few tokens as possible. A legend only explains the look and never carries a fact, because a pipe drops it.
+- `person.ts` draws for a terminal: colour only as meaning, the width of the window, columns dropped in a declared order, a command shortened in its middle, `~` for the home, the name of a project with its parent folder only when two share a name. It only puts the blocks of a page together. What it draws with is one object made from the context, the pen (`pen.ts`: colours, signs, a value in its own look, margins); `wrap.ts` cuts and wraps text to a width; a block with a layout of its own has its module (`table.ts`, `facts.ts`, `bar.ts`, `thread.ts`): a table and facts are drawn from their block, the page and the pen, a bar from its block and the pen, and the threads of a page are laid out together once, then drawn one by one.
+- `pipe.ts` draws for a program: plain text, no padding, no legend, one header line of lowercase words, a table row per line with its cells separated by a tab (the values hold spaces), the folder in full, as few tokens as possible: a command in a table longer than `COMMAND_MAX` is cut in its middle by the `cut` of a terminal, prose keeps it whole. A legend only explains the look and never carries a fact, because a pipe drops it.
 - `width.ts` measures in cells (graphemes, East Asian wide letters and emoji take two) and cuts without ever splitting a grapheme. `cleaned` (in `values.ts`) takes every control character out of every value before either renderer sees it, so a session name taken from a conversation cannot write an escape sequence.
 - `forAgent` (in `terminal.ts`) draws one line the way the pipe does: every line an agent reads on stderr, the wait line and the refusal of the hook go through it, so their units are the ones of the pipe (`4.0GB`, `30min`).
 - `terminal.ts` reads the surroundings once (a terminal or not, its width, `NO_COLOR`, `--json`) and picks the renderer; `main.ts` calls it, nothing else does.
@@ -788,8 +807,8 @@ Every command answers with a `Report`: a `Doc` (a list of blocks of typed values
 
 `menisk status` is read in three steps that know nothing of each other, so that any one can change alone.
 
-- **Reading.** `app/queue-status.ts` gives one view of the queue. `settledView` is the one-shot answer: it first takes each job that nobody watches one step further in its stop, and frees the places that ended, as the queue does. `seenView` is the live one and decides nothing: it opens `openReading` (a `read` connection: a deferred transaction), stops nothing and frees nothing. The queue uses the default rollback journal, not WAL, so that reading holds a shared lock for its few milliseconds and a writer waits for it (a reader waits at most 500 ms for a writer, the act `live`, and the screen keeps its last picture while it does). No queue file is an empty queue for every store, writer or reader, decided in one place (`Connection` in `adapters/connections.ts`); only a store that opened a file can lose it, and a stand-in for no queue reads the queue a run makes meanwhile: a reader of a missing file gets an empty in-memory queue with the same schema, makes nothing, and reads the real one once a `menisk run` makes it; a reader whose file is deleted or replaced while it reads gets no answer (`NoAnswer`, for a transaction and for `readRuns` alike) and asks again at its next reading, so no reading retries itself and the screen keeps its last picture (it waits out five readings in a row that got no answer); a file with nothing in it yet (the schema is made a moment after the file) is no queue yet, and a file that was not there when the open failed and is now is read again. One reading is one transaction and one clock: the jobs, the steps (`QueueStore.finishedSteps`) and `now` come together. What lives is shown (`isAlive`, from what the view already reads) and what admission counts is counted (`!isFree`: the lanes, the wait reasons, `expected`, the bar): a job whose place is free and whose command or container lives is in `SeenView.running` with `counted: false` and its measured memory, and in no lane. Three labels, which cannot overlap, say why nobody watches it (`Stranded` in `domain/end-of-place.ts`, keyed by job id): left behind (a command at its limit, no stop asked), abandoned (processes held that nobody watches, which the steps of the sweep end) and cannot be read (holdings unread: no clock, never due). `judged` in `app/end-places.ts` is the one place that applies the sweep predicates; the sweep (`sweep`) and the screen (`placesSeen`, which reads who is held in the same transaction) both call it, so they cannot differ. The printed `status` sweeps first and shows the sweep's result. `app/session-view.ts` groups the jobs by session (`groupBySession`, pure) with the steps of the same reading and the facts the agents give. The steps come from an index on the session of each history row (`history_session_session`): one query lists the sessions that have a recent row, then each session reads its last rows through the index. Measured on a temporary home, one live reading holds the database 0.06 ms with 5 waiting jobs and 3 sessions, 0.19 ms with 30 waiting and 5 sessions, and a median 1.6 ms (95th percentile 3.6 ms, 3.6 ms of processor time) with 200 waiting jobs, 50 sessions and 10,000 steps. The screen reads once a second.
-- **Layout.** `cli/status-threads.ts` is one pure function from a reading (`ScreenData`) to a `Doc`: the answer, the bar of the memory, one `thread` block for each session. Its `Step` values say what to draw, never how. A new layout is a new function of the same data: neither the reading, nor the refresh, nor the terminal handling changes. `person.ts` draws a `thread` side by side from 100 columns and stacked below, and a `bar` (`bar.ts` does the arithmetic in cells, pure). `pipe.ts` writes a `thread` as one line, but the one-shot `status` is `statusDoc`, the lanes, for everybody: the threads are only for `--live`.
+- **Reading.** `app/queue-status.ts` gives one view of the queue. `settledView` is the one-shot answer: it first takes each job that nobody watches one step further in its stop, and frees the places that ended, as the queue does. `seenView` is the live one and decides nothing: it opens `openReading` (a `read` connection: a deferred transaction), stops nothing and frees nothing. The queue uses the default rollback journal, not WAL, so that reading holds a shared lock for its few milliseconds and a writer waits for it (a reader waits at most 500 ms for a writer, the act `live`, and the screen keeps its last picture while it does). No queue file is an empty queue for every store, writer or reader, decided in one place (`Connection` in `adapters/connections.ts`); only a store that opened a file can lose it, and a stand-in for no queue reads the queue a run makes meanwhile: a reader of a missing file gets an empty in-memory queue with the same schema, makes nothing, and reads the real one once a `menisk run` makes it; a reader whose file is deleted or replaced while it reads gets no answer (`NoAnswer`, for a transaction and for `readRuns` alike) and asks again at its next reading, so no reading retries itself and the screen keeps its last picture (it waits out five readings in a row that got no answer); a file with nothing in it yet (the schema is made a moment after the file) is no queue yet, and a file that was not there when the open failed and is now is read again. One reading is one transaction and one clock: the jobs, the steps (`QueueStore.finishedSteps`) and `now` come together. What lives is shown (`isAlive`, from what the view already reads) and what admission counts is counted (`!isFree`: the lanes, the wait reasons, `expected`, the bar): a job whose place is free and whose command or container lives is in `SeenView.running` with `counted: false` and its measured memory, and in no lane. Three labels, which cannot overlap, say why nobody watches it (`Stranded` in `domain/end-of-place.ts`, keyed by job id): left behind (a command at its limit, no stop asked), abandoned (processes held that nobody watches, which the steps of the sweep end) and cannot be read (holdings unread: no clock, never due). `judged` in `app/end-places.ts` is the one place that applies the sweep predicates; the sweep (`sweep`) and the screen (`placesSeen`, which reads who is held in the same transaction) both call it, so they cannot differ. The printed `status` sweeps first and shows the sweep's result. `app/session-view.ts` groups the jobs by session (`groupBySession`, pure) with the steps of the same reading and the facts the agents give. The steps come from an index on the session of each history row (`history_session_session`): one query lists the sessions that have a recent row, then each session reads its last rows through the index. The first id of the window, read once, bounds both, so neither walks what is older; `tests/adapters/queue-store.test.ts` holds this on the query plans. Measured on a temporary home, on a Mac under load (load average 18 to 21): one live reading of 200 waiting jobs, 50 sessions and 10,000 steps, all of the last hour, holds the database a median 3.3 to 5.0 ms over three rounds of 200 readings. The screen reads once a second.
+- **Layout.** `cli/status-threads.ts` is one pure function from a reading (`ScreenData`) to a `Doc`: the answer, the bar of the memory, one `thread` block for each session. Its `Step` values say what to draw, never how. A new layout is a new function of the same data: neither the reading, nor the refresh, nor the terminal handling changes. For a person, `thread.ts` draws a `thread` side by side from 100 columns and stacked below, and `bar.ts` draws a `bar`, its arithmetic in cells apart and pure. `pipe.ts` writes a `thread` as one line, but the one-shot `status` is `statusDoc`, the lanes, for everybody: the threads are only for `--live`.
 - **Terminal.** `cli/terminal/screen.ts` is the only file that knows the alternate screen and the caret, and `cli/terminal/writer.ts` is its one writer: an asynchronous stream on the output, so that a terminal that stops taking output (a frozen window) leaves text waiting while timers and signals go on (`process.stdout.write` and synchronous writes freeze Bun's whole event loop there). A screen draws a new picture only when the writer is idle. Every cause of an end goes through one function, `finish` (`q`, Ctrl-C, TERM, INT, HUP, the loss of the terminal, a reading that throws, a drawing that throws): the first call wins, the rest do nothing, and the screen never exits the process. Its phases are running, suspending (Ctrl-Z, the terminal is being given back), suspended, ending and over, and `phase.ts` is the one table of what may follow what (a SIGCONT while the terminal is still being given back resumes nothing, and a reading that was in flight across a pause and a resume is dropped by `loop.ts`, whose every `stop` ends a run). The listeners (signals, input, resize, exit) stay until the give-back and the last picture have settled, so a signal during them is one more ending that does nothing. A reading is used only while the loop runs: one that ends after a pause or an ending neither draws nor fails. The modes of the terminal are a port, `TerminalModes` in `domain/terminal-modes.ts` (`take`, `giveBack`), given to the screen by `status.ts`: `adapters/terminal-modes.ts` chooses the C library of the system, and `adapters/posix/terminal-modes.ts` changes the modes at once (`TCSANOW`), and asks again when the call may only have been interrupted (a change made from the background stops the process, and answers as a refusal once it is continued). `setRawMode` first waits until the terminal has read all that was written: on macOS a frozen terminal then held the process for ever, deaf to every signal, for a few bytes. Giving the terminal back waits at most 2 seconds for it to take the bytes that do it, and its modes are always put back. A terminal that did not take it in time is stalled, a fact of the writer (`terminalStalled`, which the writer alone learns): the screen then writes nothing more, and `main.ts` ends the program at once with the code of the command (`forThePerson` for a message meant for the person, `catchAll` for a crash, neither printed: nothing can be written to that terminal; both are decided once in `main.ts`, from the entry of the command that ran, and a status that ends by a signal has the code of a shell, 128 and the signal's number, from `exitCodeOf` in `domain/signals.ts`, which `PassedThrough.signalled` reads for the screen and `domain/exit-codes.ts` for its table), since a write that waits holds the process. `q` and Ctrl-C keep their pass on a stalled terminal, the signals keep their status, and a Ctrl-Z that finds the terminal stalled ends the screen as lost (129), since the write that waits cannot be cancelled and would hold the process after it is continued. The program ends in one module, `cli/end-with.ts`, which `main.ts` and the guard of `menisk run` call and which a test keeps. It gives the terminal back after `q`, Ctrl-C, TERM, HUP, an error, and around a suspend and its resume; a frame is written in one piece and only when it changed; a line is cut to the window (`clip`), the sessions that do not fit are counted (`status.ts` keeps the largest number of sessions that fit), and the footer is always shown. When the screen is left by `q` or Ctrl-C, the last picture is printed once. A window that goes away (a write error `EIO`, `EPIPE` or `EBADF`, or the end of input) ends the screen too: the terminal is restored and the process exits, it never spins. `cli/terminal/loop.ts` is the one refresh loop: one reading in flight and one timer, so a suspend and a resume cannot start a second.
 
 The screen is asked for, never guessed: `menisk status --live`, with a terminal for both input and output, `TERM` not `dumb` and no `--json` (`interactive` in `terminal.ts`, decided once). Otherwise it prints once and says why on stderr. `menisk status` alone never opens it, so an agent always gets one answer.
@@ -807,6 +826,8 @@ The sessions are named, and their state told, by the agent when it can say. For 
     bun run site     # the page that presents Menisk, live on this machine
 
 `bun test` alone keeps its own limit of 5 s, and ends the tests that start programs: go through `scripts/test.ts`.
+Run from the root of the repository it is refused (`bunfig.toml` loads `scripts/test-guard.ts`); from a subfolder it is
+not, since Bun reads the `bunfig.toml` of the current folder only.
 
 The program is TypeScript on Bun, compiled to one file. A
 release is a tag `v<version>`. `bun run release <version>` prepares it: the version in every file that shows it
@@ -825,39 +846,60 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
 - It runs the rules it shows. The agents of "How it works" and the machine of "Your memory" go through the program's
   own `serve` and `capacityOf`: the site imports `src/domain` and nothing else of the program, so a rule that changes
   there changes on the page.
-- `site/theme.css` is the only file that names a colour, a size of text, a distance or a duration. A colour with two
+- `site/kit/` is what a page of this family is built with, and names nothing of Menisk: another site imports it from
+  the package (`menisk/site/kit/...`, pinned to a version) and links its stylesheets, so nothing of it is copied. It
+  holds the rendering, arrivals, reel, header and its reading menu, footer switches, lines to copy, the window that
+  types them, blocks, labels and the arrival of a hero; `scale.css` (fonts, sizes of text, distances, corners,
+  breakpoints, durations, curves, hues of the blocks), `base.css` (the shared parts of a page) and `home.css` (the
+  layouts of a home page), with its fonts. What it takes from a site comes in as an argument (the prefix of what the
+  browser keeps, the words, the lines to copy) or through what `site/kit/names.ts` lists: the names the site's theme
+  defines and what its HTML holds, both checked by the build of every site. A test refuses an import or an address of
+  the kit that leaves its folder, a mention of Menisk, and a name that the list and the kit do not agree on
+  (`tests/site-kit.test.ts`). Menisk's shells link one stylesheet, `site/styles.css`, the one list of all the others,
+  so that the build makes one sheet.
+- A change of address inside a page is `moveTo` (`site/kit/dom.ts`) alone, which keeps the query, takes the hash its
+  caller gives and makes the way to the icon whole before the address moves. A page opens in the language of its
+  address, else the one kept, else the browser's (`first`); going back or forward in it, a link to one of its sections
+  included, takes the language the address asks for, else keeps the one on the screen (`spokenAt`, `site/kit/language.ts`;
+  `onReturn` for a page of one view). That holds on every page of the shell of the docs, the legal page too; only from
+  one doc to another is there a turn (`site/docs.ts`). The brand of a home page has the empty address, so it leads to
+  the page as it is now. Showing a light and choosing one are two acts. A press on a light or a language is a choice and
+  is kept, the one already shown too; a first visit stores nothing.
+- Every colour, size of text and duration is named in `site/kit/scale.css` or `site/theme.css`, with the distances
+  that pages share: the kit the sizes and the hues of the blocks, the theme Menisk's colours and the measures of its
+  own drawings. A colour with two
   values has them side by side, `light-dark(day, night)`: the page follows the system, or the choice made in the footer. The colours of the
   logo are in `logo.svg`, which is also the icon of the tab and cannot read the theme.
-- Motion has one home per act. A drawing of the page is a rendering (`site/lifetime.ts`): a language change starts a
+- Motion has one home per act. A drawing of the page is a rendering (`site/kit/lifetime.ts`): a language change starts a
   new one and ends the previous one, and every frame loop, observer, listener and arrival it started ends with it,
   through `onEnd`, which also acts when the life has already ended. Every part that comes in goes through `arrive`
-  (`site/arrival.ts`): it moves on the first rendering of the visit only, when its own condition holds and the reader
+  (`site/kit/arrival.ts`): it moves on the first rendering of the visit only, when its own condition holds and the reader
   accepts movement; otherwise, and whenever its motion stops, it is shown as it ends, once. An arrival ends by time,
   never by frames drawn, so a part off the screen still comes to its end. `animate` in that file is the only call that
-  starts an animation, and its times, easings, distances and angles are tokens of `site/theme.css`, which its keyframes
+  starts an animation, and its times, easings, distances and angles are tokens of the two stylesheets of values, which its keyframes
   name as `var(...)`. Biome reads three rules
   (`biome/no-animate-call.grit`, `biome/no-measure-literal.grit`, `biome/no-font-size.grit`, in the overrides of
   `biome.json`): no `.animate(` call, `new Animation(` or `new KeyframeEffect(` outside that file; no string or template
   of site code, but the prose of `site/text/docs`, that holds a number with a CSS length, angle or percentage unit; and
   no font size set by code (the key `font-size`, `fontSize` or `font`, `setAttribute`, `setProperty`, `style.fontSize = ...`). What the second
-  one guards: site code names no measure, CSS is the home of measures, and a value that is a token of `site/theme.css` is
-  written as the token (`tests/site.test.ts` refuses a measure of `site/page.css` that is a scale of the theme, for the
+  one guards: site code names no measure, CSS is the home of measures, and a value that is a token is
+  written as the token (`tests/site.test.ts` refuses a measure of a stylesheet that is a scale of the tokens, for the
   job of that scale). The size of a letter is CSS too: a text of a drawing takes a class, `site/page.css` gives the class a
-  size, and the size is a token of `site/theme.css` named by what the text writes (`--size-glass-number`, `--size-hook`), shared with a text of the page only when it is the same role, never because the value is equal. A label that stands on the line it is written at takes its baseline from `--label-drop` alone, and code gives it no offset (`tests/labels.test.ts`); the letters of a cube's label fit its face by one rule, from two facts that code writes (`--letters`, the length of its word, and `--face`, the `SIDE` of the cube) and two tokens (`--letter-advance`, the measured em advance of a Gabarito bold letter, and `--label-fill`, the share of the face a word fills), up to `--size-cube-label-max`, and a test checks that each command fits; a label is drawn by `drawLabel`, whose attributes are the closed type `LabelAttributes` (no caller passes `style`) and whose class is one of `LABELS`; an offset in an SVG attribute is a named
+  size, and the size is a token of `site/theme.css` (of `site/kit/scale.css` for a block's) named by what the text writes (`--size-glass-number`, `--size-hook`), shared with a text of the page only when it is the same role, never because the value is equal. A label that stands on the line it is written at takes its baseline from `--label-drop` alone, and code gives it no offset (`tests/labels.test.ts`); the letters of a cube's label fit its face by one rule, from two facts that code writes (`--letters`, the length of its word, and `--face`, the `SIDE` of the block) and two tokens (`--letter-advance`, the measured em advance of a Gabarito bold letter, and `--label-fill`, the share of the face a word fills), up to `--size-cube-label-max`, and a test checks that each command fits; a label is drawn by the `drawLabel` of `labeller` (`site/kit/label.ts`), whose attributes are the closed type `LabelAttributes` (no caller passes `style`) and whose voice is one of a closed list (`LABELS` for Menisk's drawings); an offset in an SVG attribute is a named
   constant. The bound: a constant joined to a unit in a template (`${LIFT}px`) is for review, since a computed `${x}px`
-  is legitimate and the rule cannot tell them apart. `tests/site-rules.test.ts` holds the fixtures of the three rules. Code decides less motion through `lessMotion()` (`site/motion.ts`), the one place
+  is legitimate and the rule cannot tell them apart. `tests/site-rules.test.ts` holds the fixtures of the three rules. Code decides less motion through `lessMotion()` (`site/kit/motion.ts`), the one place
   that asks the browser: it asks once, then follows the changes, since a list that is read while it is listened to can
   lose a change in Chrome. CSS decides it only for what CSS runs alone: the interface tokens it zeroes, and the changes
   of page, whose motions are written for who accepts movement.
-- A frame loop draws; it never reads the page. Frames come from `site/dom.ts` alone (`whileSeen`), only while the
+- A frame loop draws; it never reads the page. Frames come from `site/kit/dom.ts` alone (`whileSeen`), only while the
   drawing is seen and the reader accepts movement. A drawing measures its box in its ResizeObserver, when the size
-  changes, and writes only what changed (attributes through `set` in `site/draw/svg.ts`, text through `writeText` in
-  `site/dom.ts`), so a page at rest is not laid out again on every frame.
+  changes, and writes only what changed (attributes through `set` in `site/kit/svg.ts`, text through `writeText` in
+  `site/kit/dom.ts`), so a page at rest is not laid out again on every frame.
 - What moves by time is apart from the page, so the tests run it with a fake clock: the water of a reel
   (`waterOf`), the climb of the hero's amount (`site/sections/climb.ts`) and the weighing of the balance
   (`weighingOf`, `weigh`) take the reel, the frames and the paint they are given, and end at a time they know. A
   helper that touches an element asks only for what it uses (`Pick<Element, ...>`), so a test hands it a typed fake.
-- The amount of the title turns on a reel (`site/reel.ts`): every value stands in one window at its place, and
+- The amount of the title turns on a reel (`site/kit/reel.ts`): every value stands in one window at its place, and
   turning the reel moves one registered number, `--reel`; the reel knows where it stands from the turn it started, and
   a reader of the page hears the value it stands on, never the ones it passes.
   Its water (`site/draw/liquid.ts`) is drawn with the swells of the page's water (`site/draw/water.ts`), and its level
@@ -873,10 +915,16 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   une"), since what the site counts is commands. `figure` always writes figures, for labels such
   as "5 big commands". A sentence that begins with a count gets its capital from `capitalised`, the only code that
   changes the case of a word.
-- Every page carries its own head, written by the build (`site/build/head.ts`) in the language of its folder: title,
-  description, canonical address, hreflang alternates, Open Graph, Twitter card and structured data, plus
-  `robots.txt` and `sitemap.xml`. Crawlers and link previews run no JavaScript, so none of it is drawn by the page.
-  The words are in `site/text`, the address of the site in `site/repository.ts`, the card in `site/social.png`.
+- Every page carries its own head, written by the build in the language of its folder: title, description, canonical
+  address, hreflang alternates, Open Graph, Twitter card and structured data, plus `sitemap.xml`. No `robots.txt`: a crawler reads it at the root of a host
+  only, and the site is served in a folder.
+  Crawlers and link previews run no JavaScript, so none of it is drawn by the page. `heads` (`site/kit/head.ts`) writes
+  them, and each page in each language folder (`pageIn`), from the facts a site gives it; `site/build/head.ts` gives
+  Menisk's and its structured data. The words are in `site/text`, the address of the site in `site/repository.ts`, the
+  card in `site/social.png`. The theme colours are read from `--paper`, a `light-dark()` pair in the `:root` of the
+  theme (`paperOf`), where a `var()` is followed; what is not such a pair is refused.
+- The language of an address has one home, `languagesOf` (`site/kit/language.ts`): the folder that names it, the change
+  of address on a choice and the language a page opens in. `site/language.ts` gives it Menisk's.
 - `site/pages.ts` holds the address of every page but the home page: the build, the menus, the switch between the docs
   and the language of an address read it there.
 - `/legal/` is not one of the docs, and only the footer leads to it. It is the legal notice and the privacy note, written at the legal minimum for a non-professional

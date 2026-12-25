@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { linuxAt } from "../../src/adapters/linux/system.ts";
@@ -126,30 +127,138 @@ describe("the members that left their session", () => {
 });
 
 describe("a /proc that hides the processes of others (hidepid)", () => {
-  const unreadable = (pid: number) => {
-    // A stat that cannot be opened, as the kernel does for another user's process.
-    chmodSync(join(root, "proc", String(pid), "stat"), 0);
+  const { readFileSync } = fs;
+  let spy: { mockRestore(): void } | undefined;
+  afterEach(() => spy?.mockRestore());
+  /** The files of `pid` refused with `code`, as the kernel refuses them: no file of a folder can be made to say EPERM. */
+  const refuse = (pid: number, code: string) => {
+    const files = join(root, "proc", String(pid), "/");
+    const refusing = new Proxy(readFileSync, {
+      apply(read, self, args) {
+        if (String(args[0]).startsWith(files)) throw Object.assign(new Error(code), { code });
+        return Reflect.apply(read, self, args);
+      },
+    });
+    spy = spyOn(fs, "readFileSync").mockImplementation(refusing);
   };
-  // Root reads everything: the refusal cannot be made.
-  const asRoot = globalThis.process.getuid?.() === 0;
 
-  test.skipIf(asRoot)("lets a process of another user be: it is not a member", () => {
+  /** getsid(2) and getpgid(2) of these processes, which answer of any user. */
+  const calls = (sessions: Record<number, number>) => ({
+    getsid: (pid: number) => sessions[pid] ?? -1,
+    getpgid: (pid: number) => sessions[pid] ?? -1,
+  });
+  /** A user other than the one who owns the folder of `pid`. */
+  const another = (pid: number) => fs.statSync(join(root, `proc/${pid}`)).uid + 1;
+
+  // EPERM is what `hidepid=1` answers and ENOENT what `hidepid=2` does; EACCES is the refusal of a security module.
+  test.each(["EACCES", "EPERM", "ENOENT"])(
+    "a process of another user in another session, refused with %s, is no member",
+    (code) => {
+      process(50, 50, 50);
+      process(51, 50, 50);
+      process(60, 60, 60);
+      refuse(60, code);
+      const reads = linuxAt(root, another(60), calls({ 60: 60 }));
+      expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([51]);
+    },
+  );
+
+  test.each(["EACCES", "EPERM"])(
+    "a process of another user in the session, refused with %s, is a member whose memory is not told",
+    (code) => {
+      process(50, 50, 50);
+      process(51, 50, 50);
+      process(52, 50, 50, 120, "S", 51);
+      writeFileSync(join(root, "proc/51/status"), "VmRSS: 1048576 kB\nVmSwap: 0 kB\n");
+      refuse(52, code);
+      const reads = linuxAt(root, another(52), calls({ 52: 50 }));
+      expect(reads.containers.members(LEADER, { pid: 1, born: "x" }).sort()).toEqual([51, 52]);
+      expect(reads.containers.memory(LEADER, { pid: 1, born: "x" })).toEqual({
+        gb: 1,
+        complete: false,
+      });
+    },
+  );
+
+  test("a process of another user alone in the session is a member, and no figure", () => {
+    process(50, 50, 50);
+    process(52, 50, 50);
+    refuse(52, "EPERM");
+    const reads = linuxAt(root, another(52), calls({ 52: 50 }));
+    expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([52]);
+    expect(reads.containers.memory(LEADER, { pid: 1, born: "x" })).toEqual({
+      gb: 0,
+      complete: false,
+    });
+  });
+
+  test("a process of another user whose session is not told either blinds no job", () => {
     process(50, 50, 50);
     process(51, 50, 50);
-    process(60, 60, 60);
-    unreadable(60);
-    const here = statSync(join(root, "proc/60")).uid;
-    const reads = linuxAt(root, here + 1);
+    process(52, 50, 50);
+    refuse(52, "EPERM");
+    const reads = linuxAt(root, another(52), calls({}));
     expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([51]);
   });
 
-  test.skipIf(asRoot)("does not let one of its own that cannot be read pass as none", () => {
-    process(50, 50, 50);
-    process(60, 60, 60);
-    unreadable(60);
-    const here = statSync(join(root, "proc/60")).uid;
-    expect(() => linuxAt(root, here).containers.members(LEADER, { pid: 1, born: "x" })).toThrow(
-      NoAnswer,
-    );
-  });
+  /** The question of the owner of `pid` refused with `code`, asked of its folder. */
+  const refuseOwner = (pid: number, code: string) => {
+    const folder = join(root, "proc", String(pid));
+    const refusing = new Proxy(fs.statSync, {
+      apply(ask, self, args) {
+        if (String(args[0]) === folder) throw Object.assign(new Error(code), { code });
+        return Reflect.apply(ask, self, args);
+      },
+    });
+    return spyOn(fs, "statSync").mockImplementation(refusing);
+  };
+
+  test.each(["ENOENT", "ESRCH"])(
+    "one that ends between its refused stat and the question of its owner (%s) is ended, and loses no sample",
+    (code) => {
+      process(50, 50, 50);
+      process(51, 50, 50);
+      process(60, 60, 60);
+      refuse(60, "EPERM");
+      const here = fs.statSync(root).uid;
+      const gone = refuseOwner(60, code);
+      try {
+        const reads = linuxAt(root, here, calls({ 60: 50 }));
+        expect(reads.containers.members(LEADER, { pid: 1, born: "x" })).toEqual([51]);
+      } finally {
+        gone.mockRestore();
+      }
+    },
+  );
+
+  test.each(["EACCES", "EPERM", "EIO"])(
+    "one whose owner is refused too (%s) is not taken for another's, nor for ended",
+    (code) => {
+      process(50, 50, 50);
+      process(60, 60, 60);
+      refuse(60, "EPERM");
+      const other = another(60);
+      const kept = refuseOwner(60, code);
+      try {
+        const reads = linuxAt(root, other, calls({ 60: 50 }));
+        expect(() => reads.containers.members(LEADER, { pid: 1, born: "x" })).toThrow(NoAnswer);
+      } finally {
+        kept.mockRestore();
+      }
+    },
+  );
+
+  // ENOENT is left out: it is what a process that has ended answers, and is read as that.
+  test.each(["EACCES", "EPERM"])(
+    "does not let one of its own, refused with %s, pass as none",
+    (code) => {
+      process(50, 50, 50);
+      process(60, 60, 60);
+      refuse(60, code);
+      const here = fs.statSync(join(root, "proc/60")).uid;
+      expect(() => linuxAt(root, here).containers.members(LEADER, { pid: 1, born: "x" })).toThrow(
+        NoAnswer,
+      );
+    },
+  );
 });

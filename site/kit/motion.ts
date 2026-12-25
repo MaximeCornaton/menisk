@@ -1,10 +1,10 @@
 /**
- * The motion of the site, and who decides it. Motion that code starts (every arrival, site/arrival.ts) reads
+ * The motion of the site, and who decides it. Motion that code starts (every arrival, arrival.ts) reads
  * `lessMotion()`, here only. Motion that CSS runs alone (transitions of the interface, the changes of page) reads
  * the media query in CSS, where it is its one home. Never both for one motion.
  */
 
-/** The times and easings of the theme (theme.css) that code moves with: one rhythm for CSS and code. */
+/** The times and easings of scale.css that code moves with: one rhythm for CSS and code. */
 export const TIMES = [
   "--stagger",
   "--rise-time",
@@ -21,12 +21,10 @@ export type Time = (typeof TIMES)[number];
 export type Ease = (typeof EASES)[number];
 export type Distance = (typeof DISTANCES)[number];
 
-/** The position of a reel, which page.css registers (at rest: 0, its first value) and code turns, and the place of
-    each value in it (site/reel.ts). */
+/** The position of a reel, which base.css registers (at rest: 0, its first value) and code turns, and the place of
+    each value in it (reel.ts). */
 export const REEL = "--reel";
 export const PLACE = "--place";
-
-export const MS_PER_SECOND = 1000;
 
 const theme = (token: string) =>
   getComputedStyle(document.documentElement).getPropertyValue(token).trim();
@@ -67,6 +65,8 @@ export function onLessMotionChange(changed: () => void, life: AbortSignal): void
 
 /** A time of the theme in milliseconds. */
 export function timeOf(token: Time): number {
+  // The kit reaches nothing outside its folder, so it cannot take the second of the program.
+  const MS_PER_SECOND = 1_000;
   const value = theme(token);
   const amount = Number.parseFloat(value);
   return value.endsWith("ms") ? amount : amount * MS_PER_SECOND;

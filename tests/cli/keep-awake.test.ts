@@ -8,7 +8,7 @@ import { heldBy } from "../../src/domain/processes.ts";
 import { inAct, simulatedProcess } from "../support.ts";
 import { until } from "../until.ts";
 import { writtenLines } from "../written.ts";
-import { HAS_TERMINAL_TOOL, MAIN, TestMachine } from "./machine.ts";
+import { HAS_TERMINAL_TOOL, MAIN, sh, TestMachine, untilThere } from "./machine.ts";
 
 /** Only macOS holds the machine awake: the other systems do nothing, and have nothing to see. */
 const ON_MACOS = process.platform === "darwin";
@@ -36,8 +36,6 @@ beforeEach(() => {
 });
 afterEach(() => machine.stop());
 
-const sh = (script: string) => ["--", "/bin/sh", "-c", script];
-
 async function output(...command: string[]): Promise<string> {
   return new Response(Bun.spawn(command, { stdout: "pipe" }).stdout).text();
 }
@@ -53,7 +51,7 @@ async function held(): Promise<number[]> {
 /** The parent and the group of the shell that runs it, as `ps` tells them. */
 const PLACE_OF_SELF = "ps -o ppid=,pgid= -p $$ | tr -s ' '";
 /** A job that writes its place once the holder has written its own: the wrapper is then alive to be its parent. */
-const AFTER_THE_HOLDER = 'while [ ! -s "$LOG.hold" ]; do sleep 0.1; done';
+const AFTER_THE_HOLDER = untilThere("$LOG.hold", { written: true });
 
 /**
  * A `caffeinate` that comes first in the PATH of the programs a test starts: it writes its pid, its parent and its

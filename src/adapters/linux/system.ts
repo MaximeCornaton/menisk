@@ -1,9 +1,13 @@
 import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
+import type { ProcessMemory } from "../../domain/memory.ts";
 import { startedAt } from "../../domain/processes.ts";
 import type { System } from "../../domain/system.ts";
+import { BYTES_PER_GB } from "../../domain/units.ts";
+import { isFileSystemError } from "../file-system-error.ts";
 import { NoAnswer, Unsupported } from "../no-answer.ts";
 import { posixContainers } from "../posix/containers.ts";
+import { askedPlace, type SessionCalls } from "../posix/session-calls.ts";
 import type { Place } from "../posix/sessions.ts";
 import {
   hasEnded,
@@ -23,16 +27,28 @@ import {
   withoutDeleted,
 } from "./parse.ts";
 import { placeBeside } from "./place-beside.ts";
+import { sessionCalls } from "./session.ts";
 
-const BYTES_PER_GB = 1024 ** 3;
 const CGROUP = "/sys/fs/cgroup";
 const CPUS = "/sys/devices/system/cpu";
 const NO_LIMIT = Number.POSITIVE_INFINITY;
+/** The codes of a file of /proc whose process has ended. */
+const ENDED: readonly string[] = ["ENOENT", "ESRCH"];
+/**
+ * The codes of a file of /proc that a process lives behind and this one may not read. `hidepid=1` answers EPERM
+ * (`proc_pid_permission` of the kernel, fs/proc/base.c). `hidepid=2` leaves the process out of the list, and answers
+ * ENOENT by its number: it reads as ended.
+ */
+const REFUSED: readonly string[] = ["EACCES", "EPERM"];
 /** The first process of the machine, or of the container. */
 const FIRST_PID = 1;
 
 /** Linux as seen from `root`: the real one is "", a test makes its own. */
-export function linuxAt(root: string, user: number | undefined = process.getuid?.()): System {
+export function linuxAt(
+  root: string,
+  user: number | undefined = process.getuid?.(),
+  calls: SessionCalls = sessionCalls,
+): System {
   const path = (name: string) => join(root, name);
   const read = (name: string) => readText(path(name));
 
@@ -109,32 +125,48 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
     const first = Number(alive(FIRST_PID)?.start ?? 0);
     return born.startsWith(`${bootId()}:`) && Number(startedAt(born)) >= first;
   };
-  const memoryOf = (pid: number) => {
+  const memoryOf = (pid: number): ProcessMemory => {
     const rollup = parseRollup(read(`/proc/${pid}/smaps_rollup`) ?? "");
+    if (rollup !== undefined) return { kind: "told", bytes: rollup };
     // Not readable (another user, an old kernel, a sandbox): the resident size and the swap, which
     // count a shared page once for each process that maps it.
-    return rollup ?? parseStatus(read(`/proc/${pid}/status`) ?? "");
-  };
-  const ownedByAnother = (pid: number) => {
     try {
-      return user !== undefined && statSync(path(`/proc/${pid}`)).uid !== user;
-    } catch {
-      return false;
+      const status = readTold(path(`/proc/${pid}/status`), `the memory of process ${pid}`);
+      return status === undefined
+        ? { kind: "ended" }
+        : { kind: "told", bytes: parseStatus(status) };
+    } catch (error) {
+      if (!(error instanceof NoAnswer)) throw error;
+      return { kind: "untold" };
+    }
+  };
+  /** Whose process it is, asked of its folder. One that cannot be told is taken for ours, never left out. */
+  const ownerOf = (pid: number): "ours" | "another" | "ended" => {
+    try {
+      const { uid } = statSync(path(`/proc/${pid}`));
+      return user !== undefined && uid !== user ? "another" : "ours";
+    } catch (error) {
+      return saysEnded(error) ? "ended" : "ours";
     }
   };
   /** Not the same as ended: a file that exists and cannot be read is a process that is not told. */
   const placeOf = (pid: number): Place | undefined => {
-    let text: string;
+    let text: string | undefined;
     try {
-      text = readFileSync(path(`/proc/${pid}/stat`), "utf8");
+      text = readTold(path(`/proc/${pid}/stat`), `the session of process ${pid}`);
     } catch (error) {
-      const code = error instanceof Error && "code" in error ? error.code : undefined;
-      if (code === "ENOENT" || code === "ESRCH") return undefined;
-      // A /proc that hides what belongs to others (hidepid) lists their processes and refuses their files:
-      // a process of another user is never one of ours, which started them all.
-      if (code === "EACCES" && ownedByAnother(pid)) return undefined;
-      throw new NoAnswer(`Linux does not tell the session of process ${pid} (${code})`);
+      if (!(error instanceof NoAnswer && refused(error.cause))) throw error;
+      const owner = ownerOf(pid);
+      // It ended between the two questions.
+      if (owner === "ended") return undefined;
+      if (owner === "ours") throw error;
+      // A /proc that hides what belongs to others (hidepid=1) lists their processes and refuses their files, but
+      // getsid(2) asks no right over a process. One of another user may be ours (sudo, a setuid program): in the
+      // session of a job it is a member. One of which even that is not told (it ended, or a security module refuses)
+      // is left out: a process of another user must never leave every job of the machine unwatched.
+      return askedPlace(calls, pid, undefined);
     }
+    if (text === undefined) return undefined;
     const stat = parseStat(text);
     if (!stat) throw new NoAnswer(`Linux does not tell the session of process ${pid}`);
     return hasEnded(stat)
@@ -198,12 +230,30 @@ export function linuxAt(root: string, user: number | undefined = process.getuid?
 
 export const linux = linuxAt("");
 
-/** Undefined when the file is not there, as for a process that has ended. */
-function readText(file: string): string | undefined {
+/**
+ * A file of /proc that is asked for: undefined when its process has ended, `NoAnswer` when it is there and
+ * cannot be read. `what` names the fact in the message.
+ */
+function readTold(file: string, what: string): string | undefined {
   try {
     return readFileSync(file, "utf8");
-  } catch {
-    return undefined;
+  } catch (error) {
+    if (!isFileSystemError(error)) throw error;
+    if (saysEnded(error)) return undefined;
+    throw new NoAnswer(`Linux does not tell ${what} (${error.code})`, { cause: error });
+  }
+}
+
+const saysEnded = (error: unknown) => isFileSystemError(error) && ENDED.includes(error.code);
+const refused = (error: unknown) => isFileSystemError(error) && REFUSED.includes(error.code);
+
+/** A file that the reader can do without: undefined whenever it cannot be read. */
+function readText(file: string): string | undefined {
+  try {
+    return readTold(file, file);
+  } catch (error) {
+    if (error instanceof NoAnswer) return undefined;
+    throw error;
   }
 }
 

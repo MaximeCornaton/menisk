@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, normalize } from "node:path";
-import { DAY } from "../src/domain/day.ts";
+import { basename, dirname, join, normalize } from "node:path";
+import { DAY } from "../src/domain/units.ts";
 import { readSourceTree } from "./source-tree.ts";
 
 const SRC = join(import.meta.dir, "..", "src");
@@ -68,6 +68,25 @@ const loads = (name: string, module: string) =>
   importsOf(name).some(({ specifier }) => specifier === module);
 
 const { files: testFiles } = readSourceTree(TESTS, "tests", (name) => name.endsWith(".ts"));
+
+/** This file, which holds the examples that its guards refuse. */
+const THIS_FILE = basename(import.meta.path);
+/** A trap set by a shell script. */
+const SETS_A_TRAP = /\btrap\s+(?:\S.*\s)?(?:SIG)?(?:TERM|HUP|INT|QUIT|EXIT|\$\{?\w+)\b/;
+/** The `setUp` of a ready script written as a string, up to the quote that closes it. */
+const SET_UP = /\bsetUp:\s*(["'`])(?:(?!\1).)*/g;
+
+/**
+ * The lines of a source, comments left out, that set a trap elsewhere than in the `setUp` of a ready script
+ * (`ready-script.ts`): only there is a trap in place before the script says it is ready. A `setUp` may have its string
+ * on the line after its name. Perl's `$SIG{TERM}` is the same act, and is not guarded.
+ */
+const strayTraps = (source: string) => {
+  const code = withoutComments(source);
+  // Each `setUp` is taken out, its line ends kept: a line of what is left has the number of the line it was.
+  const outside = code.replace(SET_UP, (setUp) => setUp.replace(/[^\n]/g, "")).split("\n");
+  return code.split("\n").filter((_, at) => SETS_A_TRAP.test(outside[at] ?? ""));
+};
 
 /** Every file a file imports, however deep: by static and dynamic imports alike, or by those `follows` takes. */
 function reached(start: string, follows: (taken: Import) => boolean = () => true): Set<string> {
@@ -317,7 +336,11 @@ describe("architecture", () => {
   test("the wait between two asks has one home", () => {
     const naming = (pattern: RegExp) =>
       files.filter(({ source }) => pattern.test(withoutComments(source))).map(({ name }) => name);
-    expect(naming(/\bwithin\(POLL\b/)).toEqual(["app/next-poll.ts"]);
+    // Nobody else times a pause by `POLL`, or by the rule of the place.
+    expect(naming(/\b(?:POLL|pauseBeforeAsk)\b/).sort()).toEqual([
+      "app/next-poll.ts",
+      "domain/queue.ts",
+    ]);
     expect(naming(/\bstopped\.then\(/).sort()).toEqual(["app/next-poll.ts", "app/supervise.ts"]);
   });
 
@@ -717,11 +740,19 @@ describe("architecture", () => {
   // colour and the unit of everything. Nothing else pads, writes an escape sequence or rounds a number to
   // show it, measures it or cuts it. What an agent reads on stderr or in a hook answer goes through forAgent,
   // and so uses the units of the same home.
-  const OF_THE_TERMINAL =
-    /\.pad(?:Start|End)\(|\\x1b|\\u001b|\\u\{1b\}|\\e\[|fromCharCode\(\s*27|\.toFixed\(|\.toLocale\w*\(|Intl\.|" "\.repeat\(/;
+  const ESCAPE_BYTE = /\\x1b|\\u001b|\\u\{1b\}|\\e\[|fromCharCode\(\s*27/;
+  const OF_THE_TERMINAL = new RegExp(
+    `${ESCAPE_BYTE.source}|${/\.pad(?:Start|End)\(|\.toFixed\(|\.toLocale\w*\(|Intl\.|" "\.repeat\(/.source}`,
+  );
   test.each(files)("$name draws nothing itself, unless it is the terminal", ({ name, source }) => {
     if (name.startsWith("cli/terminal/")) return;
     expect(source.match(OF_THE_TERMINAL)?.[0]).toBeUndefined();
+  });
+
+  test("the escape byte is written in one file", () => {
+    expect(files.filter(({ source }) => ESCAPE_BYTE.test(source)).map(({ name }) => name)).toEqual([
+      "cli/terminal/escapes.ts",
+    ]);
   });
 
   // The renderers are the only code that knows how a Doc is drawn, and a command never loads them: it builds.
@@ -732,6 +763,21 @@ describe("architecture", () => {
       .map(({ name }) => name)
       .sort();
     expect(users).toEqual(["cli/terminal/terminal.ts"]);
+  });
+
+  // The folder of the terminal has four doors. Every other module of it is its own, a new one without a word here.
+  test("from outside the terminal, only its doors are imported", () => {
+    const folder = "cli/terminal/";
+    const taken = files
+      .filter(({ name }) => !name.startsWith(folder))
+      .flatMap(({ name }) => importsOf(name).map(({ path }) => path ?? ""))
+      .filter((path) => path.startsWith(folder));
+    expect([...new Set(taken)].sort()).toEqual([
+      "cli/terminal/blocks.ts", // what a command builds
+      "cli/terminal/screen.ts", // the live screen
+      "cli/terminal/terminal.ts", // what draws
+      "cli/terminal/writer.ts", // whether the terminal still takes output
+    ]);
   });
 
   // A secret is hidden before a store sees it, by one rule and one digest. Only the adapters that name content or a
@@ -1008,6 +1054,7 @@ describe("the record of waits", () => {
     const queue = [
       "adapters/database.ts",
       "adapters/connections.ts",
+      "adapters/queue-schema.ts",
       "adapters/queue-store.ts",
       "adapters/usage-store.ts",
     ];
@@ -1100,10 +1147,43 @@ describe("the day", () => {
     }
   });
 
-  test("is written in domain/day.ts only", () => {
+  test("is written in numbers nowhere: DAY of domain/units.ts is made of its hour", () => {
     expect(
       files.filter(({ source }) => writesADay(withoutComments(source))).map(({ name }) => name),
-    ).toEqual(["domain/day.ts"]);
+    ).toEqual([]);
+  });
+});
+
+describe("the units of time and of memory", () => {
+  const DECLARED =
+    /\b(?:const|let)\s+(?:SECOND|MINUTE|HOUR|DAY|(?:BYTES|MS|SECONDS|MINUTES|HOURS|MILLISECONDS|NANOSECONDS)_PER_[A-Z]+)\b|\b1024\s*\*\*\s*3\b/;
+
+  test("a second declaration is seen", () => {
+    for (const code of [
+      "const MINUTE = 60_000;",
+      "const BYTES_PER_GB = 2 ** 30;",
+      "const MS_PER_SECOND = 1000;",
+      "const bytes = 1024 ** 3;",
+    ]) {
+      expect([code, DECLARED.test(code)]).toEqual([code, true]);
+    }
+    for (const code of ["const BEAM_STEPS_A_SECOND = 60;", "const SESSION_FILE_MAX = 64 * 1024;"]) {
+      expect([code, DECLARED.test(code)]).toEqual([code, false]);
+    }
+  });
+
+  test("are declared in domain/units.ts only, but for the site kit, which imports nothing", () => {
+    const ROOT = join(SRC, "..");
+    const declaring = ["src", "tests", "scripts", "site"].flatMap((folder) =>
+      readSourceTree(join(ROOT, folder), folder, (name) => name.endsWith(".ts"))
+        .files.filter(({ source }) => DECLARED.test(withoutComments(source)))
+        .map(({ name }) => `${folder}/${name}`),
+    );
+    // This file writes the samples above.
+    expect(declaring.filter((name) => name !== `tests/${THIS_FILE}`)).toEqual([
+      "src/domain/units.ts",
+      "site/kit/motion.ts",
+    ]);
   });
 });
 
@@ -1111,4 +1191,40 @@ describe("the day", () => {
 test("only the ladder of a stop asks or forces what a look found", () => {
   const signals = files.filter(({ source }) => /\bsteps\.(?:ask|force)\(/.test(source));
   expect(signals.map(({ name }) => name)).toEqual(["adapters/stop.ts"]);
+});
+
+describe("a trap set by a script of a test", () => {
+  test("is read wherever it is, save in the `setUp` of a ready script", () => {
+    for (const refused of [
+      `start("trap '' TERM; sleep 30 & wait");`,
+      `readyScript({ setUp: "", say: "echo ready", goesOn: "trap '' TERM; wait" });`,
+      `readyScript({ setUp: "sleep 1", goesOn: "trap 'exit 7' TERM" });`,
+      `const IGNORES_TERM = "trap '' TERM";`,
+      `\`\${first} trap - TERM\``,
+      `start("echo ready; trap : INT; wait");`,
+      `start("echo ready; trap cleanup TERM; wait");`,
+      `start("echo ready; trap  '' TERM");`,
+      `start('echo ready; trap "" TERM');`,
+      `start(\`echo ready; trap \${body} TERM\`);`,
+      `start("echo ready; trap $body TERM");`,
+    ]) {
+      expect([refused, strayTraps(refused)]).toEqual([refused, [refused]]);
+    }
+    for (const allowed of [
+      `readyScript({ setUp: "trap '' TERM; sleep 30 &", say: "echo ready", goesOn: "wait" });`,
+      `  setUp: \`trap 'exit \${CODE}' TERM; trap '' HUP\`,`,
+      `readyScript({\n  setUp:\n    "trap '' TERM; sleep 60 &",\n});`,
+      `// trap '' TERM`,
+      `/* trap '' TERM */`,
+    ]) {
+      expect([allowed, strayTraps(allowed)]).toEqual([allowed, []]);
+    }
+  });
+
+  test("is set in the `setUp` of a ready script, in every file of the tests", () => {
+    const stray = testFiles
+      .filter(({ name }) => name !== THIS_FILE)
+      .flatMap(({ name, source }) => strayTraps(source).map((line) => `${name}: ${line.trim()}`));
+    expect(stray).toEqual([]);
+  });
 });

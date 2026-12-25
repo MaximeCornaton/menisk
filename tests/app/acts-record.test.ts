@@ -11,7 +11,7 @@ import {
   LockBusy,
   TRY_WAIT,
 } from "../../src/domain/acts.ts";
-import { DAY } from "../../src/domain/day.ts";
+import { DAY } from "../../src/domain/units.ts";
 import {
   dayOf,
   FLUSH_EVERY,

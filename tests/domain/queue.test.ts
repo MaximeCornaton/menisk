@@ -20,7 +20,7 @@ import {
   refusalId,
   refusedFor,
 } from "../../src/domain/refusal.ts";
-import { MINUTE } from "../../src/domain/rule.ts";
+import { MINUTE } from "../../src/domain/units.ts";
 
 /** The one of no Mac: a limit written in the code instead of asked to the machine fails here. */
 const CAPACITY: Capacity = {

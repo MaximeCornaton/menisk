@@ -1,24 +1,12 @@
-import { find, make, offer, outside } from "../dom.ts";
-import { LIGHTS, lightNow, shine } from "../light.ts";
-import { menu } from "../menu.ts";
+import { find } from "../kit/dom.ts";
+import { column, link, offerLanguages, offerLights } from "../kit/footer.ts";
+import { homeOf } from "../kit/header.ts";
+import { menu } from "../kit/menu.ts";
+import { LANGUAGE } from "../language.ts";
+import { LIGHT } from "../light.ts";
 import { DOCS, pageAt } from "../pages.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
-import { LANGUAGE_CODES, LANGUAGES, type Language, type Words } from "../text/words.ts";
-import { change } from "../transition.ts";
-import { homeOf } from "./header.ts";
-
-/** A link that stays on the site, and one that leaves it (the arrow is drawn by the page). */
-function link(name: string, href: string, leaves = false): HTMLElement {
-  if (leaves) return outside(name, href);
-  const one = make("a", name);
-  one.setAttribute("href", href);
-  return one;
-}
-
-/** A column of the footer: what it is about, then its links. */
-function column(title: string, links: HTMLElement[]): HTMLElement {
-  return make("nav", make("h3", title), make("ul", ...links.map((one) => make("li", one))));
-}
+import { LANGUAGES, type Language, type Words } from "../text/words.ts";
 
 /** Three kinds of link, each in its own column: the home page, the docs, and what is elsewhere. */
 function columns(words: Words): HTMLElement[] {
@@ -34,7 +22,7 @@ function columns(words: Words): HTMLElement[] {
     // On the home page these are anchors of the page itself; on a docs page they lead back to it.
     column(
       path ? home : here,
-      menu(words, path).map(({ name, href }) => link(name, href)),
+      menu(words.nav, path).map(({ name, href }) => link(name, href)),
     ),
     column(docs, pages),
     column(project, [
@@ -49,25 +37,8 @@ function columns(words: Words): HTMLElement[] {
 
 /** `note` is the line under the brand: what the page says of itself. */
 export function showFooter(words: Words, note: string, speak: (language: Language) => void): void {
-  const names = LANGUAGE_CODES.map((language) => LANGUAGES[language]);
-  offer(
-    find("languages"),
-    names,
-    LANGUAGE_CODES.indexOf(words.language),
-    (index) => {
-      const language = LANGUAGE_CODES[index];
-      if (language && language !== words.language) speak(language);
-    },
-    (apply, button) => void change("language", apply, { from: button }),
-  );
-  const lights = LIGHTS.map((light) => words.lights[light]);
-  offer(
-    find("lights"),
-    lights,
-    LIGHTS.indexOf(lightNow()),
-    (index) => shine(LIGHTS[index] ?? "system"),
-    (apply, button) => void change("theme", apply, { from: button }),
-  );
+  offerLanguages(LANGUAGE, LANGUAGES, words.language, speak);
+  offerLights(LIGHT, words.lights);
   find("footer-links").replaceChildren(...columns(words));
   find("footer").textContent = note;
 }

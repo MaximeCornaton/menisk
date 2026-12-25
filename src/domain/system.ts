@@ -1,5 +1,6 @@
 import type { Containers } from "./container.ts";
 import type { Hardware } from "./machine.ts";
+import type { ProcessMemory } from "./memory.ts";
 import type { PlaceBeside } from "./place-beside.ts";
 import type { Pressure } from "./queue.ts";
 
@@ -19,8 +20,8 @@ export interface System {
    * answer when it lands: another process's folder is only in its PEB there.
    */
   cwdOf(pid: number): string | undefined;
-  /** Bytes it needs, swapped or compressed memory included. 0 for a process that has ended. */
-  memoryOf(pid: number): number;
+  /** What it needs. Says what it does not know, and throws for none of it. */
+  memoryOf(pid: number): ProcessMemory;
   /** Throws `NoAnswer` when the system does not tell. */
   hardware(): Hardware;
   /**

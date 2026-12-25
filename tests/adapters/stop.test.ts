@@ -3,9 +3,9 @@ import { climb, FORCE_LANDS_WITHIN, stepOnce } from "../../src/adapters/stop.ts"
 import type { Stamp } from "../../src/domain/awake.ts";
 import type { StopStep, StopSteps } from "../../src/domain/end-of-place.ts";
 import type { StopState } from "../../src/domain/stop-record.ts";
+import { HOUR } from "../../src/domain/units.ts";
 import { type TestClock, testClock } from "../support.ts";
 
-const HOUR = 3_600_000;
 const GRACE = 1_000;
 /** What one look of a test lets the machine run. */
 const PER_LOOK = 250;

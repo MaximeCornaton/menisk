@@ -28,3 +28,12 @@ export const homeFrom = (page: Page) => "../".repeat(FOLDERS[page].split("/").le
 /** The page an address is of, or nothing for the home page. */
 export const pageOf = (path: string): Page | undefined =>
   PAGES.find((page) => new RegExp(`/${FOLDERS[page]}/?$`).test(path));
+
+/** The part of an address that leads to the home page: the folder of the page itself is taken off. */
+export function homePathOf(path: string): string {
+  const page = pageOf(path);
+  return page ? path.slice(0, path.lastIndexOf(FOLDERS[page])) : path;
+}
+
+/** Whether a path is a page written in blocks: the way forward from the home page, which is the way back to it. */
+export const isWritten = (path: string) => pageOf(path) !== undefined;

@@ -7,6 +7,7 @@ import {
   type Running,
 } from "../../domain/container.ts";
 import { PassedThrough } from "../../domain/exits.ts";
+import { type JobMemory, memoryOfProcesses, type ProcessMemory } from "../../domain/memory.ts";
 import { Roster } from "../../domain/processes.ts";
 import type { Environment } from "../../domain/workers.ts";
 import { NoAnswer } from "../no-answer.ts";
@@ -24,17 +25,14 @@ const READY_WAIT = 10_000;
  * the guard by `exec`, so the process is the same.
  */
 const WITHOUT_THE_JOB_STREAMS = 'exec "$@" 4>&1 5>&2 >/dev/null 2>&1';
-const BYTES_PER_GB = 1024 ** 3;
 
 export interface PosixReads extends SessionReads {
-  memoryOf(pid: number): number;
+  memoryOf(pid: number): ProcessMemory;
 }
 
-/** GB that the members of a job need, the guard apart. */
-export function memoryOfMembers(reads: PosixReads, container: Container): number {
-  return (
-    membersOf(reads, container).reduce((sum, pid) => sum + reads.memoryOf(pid), 0) / BYTES_PER_GB
-  );
+/** What the members of a job need, the guard apart. */
+export function memoryOfMembers(reads: PosixReads, container: Container): JobMemory {
+  return memoryOfProcesses(membersOf(reads, container), reads.memoryOf);
 }
 
 /** True when this program has a controlling terminal: opening it fails where there is none. */

@@ -1,8 +1,9 @@
 import { LIGHT, SMALL_AT_MOST } from "../../../src/domain/machine.ts";
+import { POLL, POLL_PER_PLACE } from "../../../src/domain/queue.ts";
 import { wordsIn } from "../words.ts";
 import type { Doc } from "./types.ts";
 
-const { gigabytes } = wordsIn("fr");
+const { duration, gigabytes } = wordsIn("fr");
 
 export const architecture: Doc = {
   title: "Architecture",
@@ -95,7 +96,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "Pas de démon",
-              text: "Chaque `menisk run` décide seul sur `~/.menisk/queue.db`, avec une seule fonction pure : `decide` dans `src/domain/decide.ts`, qui appelle `serve(waiting, running, machine).starting` de `src/domain/queue.ts`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande toutes les 2 secondes : il regarde sous un verrou partagé et ne prend le verrou exclusif que s’il a quelque chose à changer, ou s’il vient d’arrêter une commande. Un fichier de file a une seule connexion par processus (`Connections`, une deuxième est `AlreadyOpen`), parce qu’une deuxième connexion qui rencontre un verrou occupé casse la première sur le SQLite système de macOS, et toute attente de la file est un acte d’une seule table, `ACT_WAITS`, avec son propre budget compté dans le temps passé à prendre les verrous. Le temps que chaque acte met à verrouiller le fichier de la file, ou son abandon, est compté dans `~/.menisk/waits-1/`, des nombres seulement, sur les 7 derniers jours où quelque chose a été compté ; le crochet et `menisk explain` n’en gardent rien.",
+              text: `Chaque \`menisk run\` décide seul sur \`~/.menisk/queue.db\`, avec une seule fonction pure : \`decide\` dans \`src/domain/decide.ts\`, qui appelle \`serve(waiting, running, machine).starting\` de \`src/domain/queue.ts\`. Elle nomme tous les travaux qui peuvent démarrer maintenant, et chaque processus démarre le sien. Un processus qui attend redemande : dans la file, après ${duration(POLL_PER_PLACE)} fois sa place dans sa voie et ${duration(POLL)} au plus ; sans place, après ${duration(POLL)}. Chaque fois, il regarde sous un verrou partagé et ne prend le verrou exclusif que s’il a quelque chose à changer, ou s’il vient d’arrêter une commande. Un fichier de file a une seule connexion par processus (\`Connections\`, une deuxième est \`AlreadyOpen\`), parce qu’une deuxième connexion qui rencontre un verrou occupé casse la première sur le SQLite système de macOS, et toute attente de la file est un acte d’une seule table, \`ACT_WAITS\`, avec son propre budget compté dans le temps passé à prendre les verrous. Le temps que chaque acte met à verrouiller le fichier de la file, ou son abandon, est compté dans \`~/.menisk/waits-1/\`, des nombres seulement, sur les 7 derniers jours où quelque chose a été compté ; le crochet et \`menisk explain\` n’en gardent rien.`,
             },
             {
               hue: "orange",
@@ -164,7 +165,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Tant qu’on ne sait pas",
-                  text: "Tant que 3 exécutions n’ont pas réussi, elles peuvent relever ce que dit la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Un travail est pesé une fois, quand il entre dans la file : ce que donne `--cost`, sinon ce que disent ses exécutions et sa règle. Un travail arrêté sur demande n’est pas compté.",
+                  text: "Tant que moins de 3 des 10 dernières exécutions ont réussi avec toute leur mémoire connue, elles peuvent relever ce que dit la règle, jamais l’abaisser : une exécution qui échoue tôt a peu demandé. Un travail est pesé une fois, quand il entre dans la file : ce que donne `--cost`, sinon ce que disent ses exécutions et sa règle. Un travail arrêté sur demande n’est pas compté.",
                 },
                 {
                   term: "Les commandes du même genre",
@@ -708,8 +709,8 @@ export const architecture: Doc = {
             },
             {
               hue: "orange",
-              title: "Un seul fichier de thème",
-              text: "`site/theme.css` est le seul fichier qui nomme une couleur, une taille de texte, une distance ou une durée. Une couleur à deux valeurs les a côte à côte, `light-dark(day, night)`.",
+              title: "Deux fichiers de jetons",
+              text: "Chaque couleur, taille de texte et durée est nommée dans `site/kit/scale.css` ou `site/theme.css`, avec les distances que les pages partagent. Une couleur à deux valeurs les a côte à côte, `light-dark(day, night)`.",
             },
             {
               hue: "green",

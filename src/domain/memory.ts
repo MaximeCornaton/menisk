@@ -1,0 +1,37 @@
+import { BYTES_PER_GB } from "./units.ts";
+
+/** What a system says of the memory of one process: three facts, told apart in its adapter and nowhere else. */
+export type ProcessMemory =
+  /** Bytes it needs, swapped or compressed memory included. */
+  | { kind: "told"; bytes: number }
+  /** It has ended, a zombie included: it needs nothing. */
+  | { kind: "ended" }
+  /** It lives and the system does not tell: it needs something, never 0. */
+  | { kind: "untold" };
+
+/** The memory of some processes. */
+export interface JobMemory {
+  /** GB of those that are told. */
+  gb: number;
+  /** Whether all of them are: else they need `gb` at least, how much more is not known. */
+  complete: boolean;
+}
+
+/** The memory of all of them together. */
+export const together = (memories: readonly JobMemory[]): JobMemory => ({
+  gb: memories.reduce((sum, one) => sum + one.gb, 0),
+  complete: memories.every((one) => one.complete),
+});
+
+/** The one sum of the memory of processes, those of a container as those of a tree. */
+export const memoryOfProcesses = (
+  pids: readonly number[],
+  memoryOf: (pid: number) => ProcessMemory,
+): JobMemory =>
+  together(
+    pids.map((pid) => {
+      const memory = memoryOf(pid);
+      const gb = memory.kind === "told" ? memory.bytes / BYTES_PER_GB : 0;
+      return { gb, complete: memory.kind !== "untold" };
+    }),
+  );

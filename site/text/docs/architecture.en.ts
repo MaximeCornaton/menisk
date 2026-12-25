@@ -1,8 +1,9 @@
 import { LIGHT, SMALL_AT_MOST } from "../../../src/domain/machine.ts";
+import { POLL, POLL_PER_PLACE } from "../../../src/domain/queue.ts";
 import { wordsIn } from "../words.ts";
 import type { Doc } from "./types.ts";
 
-const { gigabytes } = wordsIn("en");
+const { duration, gigabytes } = wordsIn("en");
 
 export const architecture: Doc = {
   title: "Architecture",
@@ -92,7 +93,7 @@ export const architecture: Doc = {
             {
               hue: "violet",
               title: "No daemon",
-              text: "Each `menisk run` decides for itself on `~/.menisk/queue.db`, with one pure function: `decide` in `src/domain/decide.ts`, which calls `serve(waiting, running, machine).starting` of `src/domain/queue.ts`. It names every job that may start now, and each process starts its own. A waiting process asks again every 2 seconds: it looks under a shared lock and takes the exclusive one only when it has something to change, or has just stopped a command. A queue file has one connection per process (`Connections`, a second one is `AlreadyOpen`), because a second connection that meets a busy lock breaks the first on the system SQLite of macOS, and every wait for the queue is an act of one table, `ACT_WAITS`, with its own budget counted in the time spent taking locks. The time each act takes to lock the queue's file, or that it gave up, is counted in `~/.menisk/waits-1/`, numbers only, over the last 7 days that counted something; the hook and `menisk explain` keep none.",
+              text: `Each \`menisk run\` decides for itself on \`~/.menisk/queue.db\`, with one pure function: \`decide\` in \`src/domain/decide.ts\`, which calls \`serve(waiting, running, machine).starting\` of \`src/domain/queue.ts\`. It names every job that may start now, and each process starts its own. A waiting process asks again: queued, after ${duration(POLL_PER_PLACE)} times its place in its lane and ${duration(POLL)} at most; with no place, after ${duration(POLL)}. Each time it looks under a shared lock and takes the exclusive one only when it has something to change, or has just stopped a command. A queue file has one connection per process (\`Connections\`, a second one is \`AlreadyOpen\`), because a second connection that meets a busy lock breaks the first on the system SQLite of macOS, and every wait for the queue is an act of one table, \`ACT_WAITS\`, with its own budget counted in the time spent taking locks. The time each act takes to lock the queue's file, or that it gave up, is counted in \`~/.menisk/waits-1/\`, numbers only, over the last 7 days that counted something; the hook and \`menisk explain\` keep none.`,
             },
             {
               hue: "orange",
@@ -161,7 +162,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "Until it is known",
-                  text: "Until 3 runs passed, they may raise what the rule says and never lower it: a run that fails early needed little. A job is weighed once, as it enters the queue: what `--cost` gives, else what its runs and its rule say. A job stopped on request is not counted.",
+                  text: "Until 3 of the last 10 runs passed with all their memory told, they may raise what the rule says and never lower it: a run that fails early needed little. A job is weighed once, as it enters the queue: what `--cost` gives, else what its runs and its rule say. A job stopped on request is not counted.",
                 },
                 {
                   term: "Commands like it",
@@ -702,8 +703,8 @@ export const architecture: Doc = {
             },
             {
               hue: "orange",
-              title: "One theme file",
-              text: "`site/theme.css` is the only file that names a colour, a size of text, a distance or a duration. A colour with two values has them side by side, `light-dark(day, night)`.",
+              title: "Two files of tokens",
+              text: "Every colour, size of text and duration is named in `site/kit/scale.css` or `site/theme.css`, with the distances that pages share. A colour with two values has them side by side, `light-dark(day, night)`.",
             },
             {
               hue: "green",

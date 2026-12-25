@@ -4,9 +4,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { QueueStore } from "../../src/adapters/queue-store.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { HOUR, SECOND } from "../../src/domain/units.ts";
 import { at, inAct, jsonAt, jsonObjects, simulatedProcess, storedJobs } from "../support.ts";
 import { until } from "../until.ts";
-import { TestMachine } from "./machine.ts";
+import { sh, TestMachine, UNTIL_ENDED } from "./machine.ts";
 
 const RULE = { why: "reason", cost: 1, timeout: 5, cached: false };
 const RULES = [
@@ -20,8 +21,8 @@ beforeEach(() => {
 });
 afterEach(() => machine.stop());
 
-const run = (...args: string[]) => machine.result(machine.menisk("run", ...args));
-const sh = (script: string) => ["--", "/bin/sh", "-c", script];
+/** Milliseconds a job is kept waiting, once it is seen to wait: what its history has to show. */
+const HELD_BEHIND = 2 * SECOND;
 /** Holds 60 MB for a second: long enough to be measured, whatever the load. */
 const HOLDS = `${process.execPath} -e 'globalThis.h = Buffer.alloc(60 * 1024 ** 2, 1); await Bun.sleep(1000)'`;
 const day = async (...args: string[]) => {
@@ -50,7 +51,7 @@ const refuseHistory = () =>
 
 describe("what a finished job leaves", () => {
   test("the whole row of a job: class, lane, wait, run time, peak, estimate, end", async () => {
-    await run("--cost", "0.2", ...sh(HOLDS));
+    await machine.run("--cost", "0.2", ...sh(HOLDS));
     const row = at(table("select * from history"), 0);
     expect(row).toMatchObject({ class: "plain", lane: "small", outcome: "passed", estimate: 0.2 });
     expect(jsonAt(row, "ran")).toBeGreaterThanOrEqual(1000);
@@ -63,9 +64,9 @@ describe("what a finished job leaves", () => {
 
   test("how it ended, whatever its exit code or its end", async () => {
     // 0.1 GB is a small job on any machine.
-    await run("--cost", "0.1", ...sh("exit 0"));
-    await run("--cost", "0.1", ...sh("exit 3"));
-    await run("--cost", "0.1", "--timeout", "0.01", ...sh("sleep 60"));
+    await machine.run("--cost", "0.1", ...sh("exit 0"));
+    await machine.run("--cost", "0.1", ...sh("exit 3"));
+    await machine.run("--cost", "0.1", "--timeout", "0.01", ...sh("sleep 60"));
     expect(table("select outcome, lane, estimate from history order by id")).toMatchObject([
       { outcome: "passed", lane: "small", estimate: 0.1 },
       { outcome: "failed", lane: "small" },
@@ -76,9 +77,13 @@ describe("what a finished job leaves", () => {
   });
 
   test("how long it waited behind another, which is not how long it ran", async () => {
-    const holder = machine.menisk("run", "--cost", "1000", ...sh("sleep 2"));
+    const holder = machine.menisk("run", "--cost", "1000", ...sh(UNTIL_ENDED));
     await until(async () => (await machine.status()).lanes[1]?.running.length === 1);
-    await run("--cost", "1000", ...sh("sleep 0.5"));
+    const behind = machine.run("--cost", "1000", ...sh("sleep 0.5"));
+    await until(async () => (await machine.status()).lanes[1]?.waiting.length === 1);
+    await Bun.sleep(HELD_BEHIND);
+    machine.endJob();
+    await behind;
     await holder.exited;
     const waiter = at(table("select waited, ran from history order by id desc limit 1"), 0);
     const { waited, ran } = waiter;
@@ -100,8 +105,8 @@ describe("what a finished job leaves", () => {
 
   test("a pass that answered is counted, with the time the check usually takes", async () => {
     const check = ["--", "bun", "check.js", "pass"];
-    await run(...check);
-    await run(...check);
+    await machine.run(...check);
+    await machine.run(...check);
     const { total, classes } = await day();
     expect(total).toMatchObject({ runs: 1, kept: 1 });
     expect(jsonAt(total, "saved")).toBeGreaterThan(0);
@@ -111,14 +116,14 @@ describe("what a finished job leaves", () => {
 
 describe("a history that cannot be written, as on a full disk", () => {
   beforeEach(async () => {
-    await run(...sh("exit 0"));
+    await machine.run(...sh("exit 0"));
     refuseHistory();
   });
 
   test("a check answered by a pass still exits 0, and says so", async () => {
     const check = ["--", "bun", "check.js", "pass"];
-    const first = await run(...check);
-    const again = await run(...check);
+    const first = await machine.run(...check);
+    const again = await machine.run(...check);
     expect([first.code, again.code]).toEqual([0, 0]);
     expect(first.errors).toContain("not recorded this job in its history");
     expect(again.errors).toContain("already passed on this content");
@@ -127,7 +132,7 @@ describe("a history that cannot be written, as on a full disk", () => {
   });
 
   test("the end of a job still frees its place and teaches its estimate", async () => {
-    const { code, errors } = await run(...sh(`${HOLDS}; exit 4`));
+    const { code, errors } = await machine.run(...sh(`${HOLDS}; exit 4`));
     expect(code).toBe(4);
     expect(errors).toContain("not recorded this job in its history");
     const { lanes } = await machine.status();
@@ -144,28 +149,29 @@ describe("menisk history", () => {
   });
 
   test("answers in text a person reads", async () => {
-    await run(...sh("exit 0"));
+    await machine.run(...sh("exit 0"));
     const { output } = await machine.result(machine.menisk("history"));
     expect(output).toStartWith("Last 24 hours: 1 command ran.\n");
     expect(output).toMatch(/^Wait: half waited \d+s or less, 9 in 10 waited \d+s or less$/m);
+    expect(output).toContain("Memory: no run was seen above the estimate\n");
     expect(output).toContain("lane\truns\tpasses\twait\tslow\tran\testimate\tpeak\tunder\tsaved");
     expect(output).toMatch(/^plain\t1\t/m);
   });
 
   test("tells what the passes saved and how long they waited, in machine time", async () => {
     const check = ["--", "bun", "check.js", "pass"];
-    await run(...check);
-    await run(...check);
+    await machine.run(...check);
+    await machine.run(...check);
     const { output } = await machine.result(machine.menisk("history"));
     expect(output).toMatch(/1 more passed without running \(about \d+[sm][^)]* saved\)/);
     expect(output).toMatch(/^Passes: answered in \d+s for half, \d+s for 9 in 10$/m);
   });
 
   test("--days reaches back as far as asked, and no farther", async () => {
-    await run(...sh("exit 0"));
+    await machine.run(...sh("exit 0"));
     change(
       `insert into history (at, task, class, lane, outcome, waited, ran, peak, estimate)
-       values (${Date.now() - 30 * 3_600_000}, 't', 'old', 'small', 'passed', 0, 1, 0.1, 0.1)`,
+       values (${Date.now() - 30 * HOUR}, 't', 'old', 'small', 'passed', 0, 1, 0.1, 0.1)`,
     );
     const classes = async (...args: string[]) =>
       (await day(...args)).classes.map((one) => one.class).sort();

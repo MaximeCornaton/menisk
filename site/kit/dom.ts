@@ -1,9 +1,22 @@
 import { onEnd } from "./lifetime.ts";
 import { lessMotion, onLessMotionChange } from "./motion.ts";
-/** An element of the page that index.html promises. */
+/**
+ * The one change of address inside a page, as a new entry of the history ("push") or in place of the current one
+ * ("replace"). The query stays, and the caller says which hash the new address has.
+ */
+export function moveTo(how: "push" | "replace", path: string, hash: string): void {
+  // The icon is read again after a change of address: its relative way is made whole while it still leads there.
+  for (const icon of document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]'))
+    icon.setAttribute("href", icon.href);
+  const address = `${path}${location.search}${hash}`;
+  if (how === "push") history.pushState(null, "", address);
+  else history.replaceState(history.state, "", address);
+}
+
+/** An element that the HTML of the page promises. */
 export function find(id: string): HTMLElement {
   const element = document.getElementById(id);
-  if (!element) throw new Error(`index.html has no #${id}`);
+  if (!element) throw new Error(`the page has no #${id}`);
   return element;
 }
 
@@ -17,7 +30,7 @@ export function make(name: string, ...content: (Node | string)[]): HTMLElement {
 }
 
 /**
- * A link that leaves the site: the one place that makes one. It wears the arrow (page.css, `.external`) and opens in
+ * A link that leaves the site: the one place that makes one. It wears the arrow (base.css, `.external`) and opens in
  * a tab of its own, without giving that tab a hold on this one.
  */
 export function outside(name: string, href: string): HTMLElement {
@@ -36,30 +49,37 @@ export function leaving<
 }
 
 /**
- * Buttons of which one is pressed. `then` hears the choice, the first one included. A click goes through `around` (the
- * choice is `apply`, `button` the one pressed), which lets it be made as a change of view; by default it is made at once.
+ * Buttons of which one is pressed, `chosen` at first. `choose` hears a press, and only a press. A click goes through
+ * `around` (the press is `apply`, `button` the one pressed), which lets it be made as a change of view; by default it
+ * is made at once.
  */
 export function offer(
   box: HTMLElement,
   labels: readonly string[],
   chosen: number,
-  then: (index: number) => void,
+  choose: (index: number) => void,
   around: (apply: () => void, button: HTMLElement) => void = (apply) => apply(),
 ): void {
-  const choose = (index: number) => {
+  const mark = (index: number) => {
     buttons.forEach((button, each) => {
       button.setAttribute("aria-pressed", String(each === index));
     });
-    then(index);
   };
   const buttons = labels.map((label, index) => {
     const button = make("button", label);
     button.setAttribute("type", "button");
-    button.addEventListener("click", () => around(() => choose(index), button));
+    const press = () => {
+      mark(index);
+      choose(index);
+    };
+    button.addEventListener("click", () => around(press, button));
     return button;
   });
+  // The buttons are made again as the page is drawn again: the one chosen takes the focus that was among them.
+  const focused = box.contains(document.activeElement);
   box.replaceChildren(...buttons);
-  choose(chosen);
+  mark(chosen);
+  if (focused) buttons[chosen]?.focus({ preventScroll: true });
 }
 
 /** The longest step a frame may take, in milliseconds: a tab that comes back does not play what it missed. */

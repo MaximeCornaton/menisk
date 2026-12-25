@@ -1,4 +1,4 @@
-import { find, make, outside, readingLine, whenScrolled } from "../dom.ts";
+import { find, make, outside, readingLine, whenScrolled } from "../kit/dom.ts";
 import { DOCS, homeFrom, isDoc, type Page, pageAt } from "../pages.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
 import { docIn } from "../text/docs/index.ts";

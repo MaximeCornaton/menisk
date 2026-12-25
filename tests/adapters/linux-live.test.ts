@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { parseRollup, parseStat } from "../../src/adapters/linux/parse.ts";
+import { sessionCalls } from "../../src/adapters/linux/session.ts";
+import { askedPlace } from "../../src/adapters/posix/session-calls.ts";
 import { system } from "../../src/adapters/system.ts";
+import { BYTES_PER_GB } from "../../src/domain/units.ts";
 
 const linux = process.platform === "linux";
 
@@ -23,13 +26,23 @@ test.if(linux)("the real rollup of this process, and its cost", () => {
   expect(rollup).toBeGreaterThan(10 * 1024 ** 2);
 });
 
+test.if(linux)("the calls of the C library place this process as its stat does", () => {
+  const stat = parseStat(readFileSync("/proc/self/stat", "utf8"));
+  if (!stat) throw new Error("this process has a stat");
+  expect(askedPlace(sessionCalls, process.pid, process.ppid)).toEqual({
+    session: stat.session,
+    group: stat.group,
+    parent: process.ppid,
+  });
+});
+
 // smaps_rollup walks the page tables of the process: its cost grows with the memory it maps.
 test.if(linux)("the real rollup of a process that holds 2 GB, and its cost", async () => {
   const holder = Bun.spawn(
     [
       process.execPath,
       "-e",
-      "globalThis.held = Buffer.alloc(2 * 1024 ** 3, 1); console.log('held'); await Bun.sleep(60_000);",
+      `globalThis.held = Buffer.alloc(${2 * BYTES_PER_GB}, 1); console.log('held'); await Bun.sleep(60_000);`,
     ],
     { stdout: "pipe" },
   );
@@ -40,7 +53,9 @@ test.if(linux)("the real rollup of a process that holds 2 GB, and its cost", asy
     for (let round = 0; round < rounds; round++) system.memoryOf(holder.pid);
     const each = (performance.now() - began) / rounds;
     console.log(`memoryOf(a process of 2 GB): ${each.toFixed(3)} ms`);
-    expect(system.memoryOf(holder.pid)).toBeGreaterThan(1.9 * 1024 ** 3);
+    const memory = system.memoryOf(holder.pid);
+    if (memory.kind !== "told") throw new Error("the system does not tell of the holder");
+    expect(memory.bytes).toBeGreaterThan(1.9 * BYTES_PER_GB);
     expect(each).toBeLessThan(250);
   } finally {
     holder.kill("SIGKILL");

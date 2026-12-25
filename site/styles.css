@@ -1,0 +1,7 @@
+/* The stylesheets of every page, in the order they apply: the kit's, then Menisk's. One list, so that the build makes
+   one sheet and a change of page loads nothing again. */
+@import "./kit/scale.css";
+@import "./kit/base.css";
+@import "./kit/home.css";
+@import "./theme.css";
+@import "./page.css";

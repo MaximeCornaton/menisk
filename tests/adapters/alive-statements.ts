@@ -1,20 +1,18 @@
-import { Database, type Statement } from "bun:sqlite";
+import type { Database, Statement } from "bun:sqlite";
+import { onEachQuery } from "./queries.ts";
 
 /**
  * Makes every database that is queried keep one statement that nothing finalizes, as one made beside the door to the
  * statements would be. `held` counts them, `restore` puts Bun's `query` back.
  */
 export function leaveStatementsAlive() {
-  const { query } = Database.prototype;
   const alive = new Map<Database, Statement>();
-  const replace = (value: unknown) => Object.defineProperty(Database.prototype, "query", { value });
-  replace(function (this: Database, sql: string) {
-    if (!alive.has(this)) {
-      const statement = this.prepare("select 1");
+  const restore = onEachQuery((db) => {
+    if (!alive.has(db)) {
+      const statement = db.prepare("select 1");
       statement.get();
-      alive.set(this, statement);
+      alive.set(db, statement);
     }
-    return query.call(this, sql);
   });
-  return { held: () => alive.size, restore: () => replace(query) };
+  return { held: () => alive.size, restore };
 }

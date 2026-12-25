@@ -1,0 +1,18 @@
+language js(typescript)
+
+// A time limit given to a command runs while the machine sets its job up, so it races with a wait for what that job
+// logs: on a busy machine the job is stopped before it has said all of it. Such a test ends the limit itself
+// (`TestMachine.underHeldLimit`).
+// Matched, in the body of one test: the option `--timeout`, its value apart or after `=`, and a wait (`until`,
+// `within`) whose reading names `logged`. Not seen: a wait or an option that a helper or a constant outside of the test
+// holds, `logged` taken out of its object, a wait written as a loop, and a log read by another name.
+// The spellings it is tried on: tests/test-rules.test.ts.
+`$call($name, $body)` as $raced where {
+  $call <: r"^(?:test|it)\b[\s\S]*",
+  $body <: contains $option where { $option <: r"^[\"'`]--timeout(?:=[\s\S]*|[\"'`])$" },
+  $body <: contains or {
+    `until($reading)`,
+    `within($reading, $bound)`
+  } where { $reading <: contains `$machine.logged` },
+  register_diagnostic(span=$call, message="A time limit races with a wait for what the command logs: end it from the test (underHeldLimit).", severity="error")
+}

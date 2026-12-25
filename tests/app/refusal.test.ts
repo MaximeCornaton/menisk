@@ -6,7 +6,7 @@ import type { Reading } from "../../src/domain/awake.ts";
 import type { ProcessIdentity } from "../../src/domain/processes.ts";
 import { HEAD_PATIENCE, POLL } from "../../src/domain/queue.ts";
 import { FORGOTTEN_AFTER, RENEWED_EVERY } from "../../src/domain/refusal.ts";
-import { MINUTE } from "../../src/domain/rule.ts";
+import { MINUTE } from "../../src/domain/units.ts";
 import {
   arrivalOf,
   endRuns,

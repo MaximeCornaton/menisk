@@ -1,5 +1,6 @@
 import { elapsedHere, type Reading } from "./awake.ts";
 import { quietly } from "./quietly.ts";
+import { MINUTE } from "./units.ts";
 import {
   dayOf,
   FLUSH_EVERY,
@@ -48,7 +49,7 @@ export const ACT_WAITS = {
   /** A job that waited with a row takes it out as it goes beside the queue: asked again at each poll. */
   leave: { executor: "blocking", wait: ASKED_AGAIN, recorded: true },
   /** What holds the place of a started command, and where its processes are kept: the command must not start without. */
-  start: { executor: "yielding", wait: 60_000, recorded: true },
+  start: { executor: "yielding", wait: MINUTE, recorded: true },
   /** The same for a command that a terminal reaches, already launched. */
   track: { executor: "yielding", wait: 10_000, recorded: true },
   /** The end of a run: the place given back and what it showed (a `record` of 60 s), then its history (a `remember` of 10 s). */

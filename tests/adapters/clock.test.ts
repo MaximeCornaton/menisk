@@ -2,14 +2,13 @@ import { expect, test } from "bun:test";
 import { clockOf } from "../../src/adapters/clock.ts";
 import { NoAnswer } from "../../src/adapters/no-answer.ts";
 import { within } from "../../src/adapters/within.ts";
+import { HOUR } from "../../src/domain/units.ts";
 import { testClock } from "../support.ts";
 
 /** Long enough for the timer of a `within` of `TICK` to fire several times. */
 const SEVERAL_TICKS = 150;
 const TICK = 30;
 const NEVER = new Promise<never>(() => {});
-
-const HOUR = 3_600_000;
 
 test("a reading says the calendar, the awake time and the time of this process, each from its own clock", () => {
   const clock = clockOf(

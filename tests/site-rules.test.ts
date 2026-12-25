@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { FINE, type Fixtures, FLAGGED, flaggedBy, namedAs } from "./support.ts";
 
 // Three rules of the site are read by Biome, which parses the code: site code names no measure (the distances and the
-// angles are CSS's, and a value that is a token of theme.css is written as the token), it sets no font size (the size of
-// a letter is a class of page.css and a token of theme.css), and no animation starts but through site/arrival.ts. The overrides of biome.json reach files by their path, so the fixtures are linted in a copy of
+// angles are CSS's, and a value that is a token of the stylesheets is written as the token), it sets no font size (the size of
+// a letter is a class of a stylesheet and a token of it), and no animation starts but through site/kit/arrival.ts. The overrides of biome.json reach files by their path, so the fixtures are linted in a copy of
 // the configuration (tests/support.ts). A fixture counts as flagged only by the message of the rule it tests.
 
 /**
@@ -47,7 +47,7 @@ const ANIMATE_FIXTURES: Fixtures = {
   "site/start-by-brackets.ts": [FLAGGED, 'export const a = (e: Element) => e["animate"]([], 1);'],
   "site/new-animation.ts": [FLAGGED, "export const a = (e: KeyframeEffect) => new Animation(e);"],
   "site/new-effect.ts": [FLAGGED, "export const a = () => new KeyframeEffect(null, []);"],
-  "site/arrival.ts": [
+  "site/kit/arrival.ts": [
     FINE,
     "export const a = (e: Element) => e.animate([], 1);\nexport const b = () => new Animation();",
   ],
@@ -163,7 +163,7 @@ describe("the rules of the site, read by Biome", () => {
     expect(flaggedBy("no-animate-call.grit", fixtures)).toEqual([]);
   });
 
-  test("an animation starts through site/arrival.ts only", () => {
+  test("an animation starts through site/kit/arrival.ts only", () => {
     expect(flaggedBy("no-animate-call.grit", ANIMATE_FIXTURES)).toEqual(
       namedAs(ANIMATE_FIXTURES, FLAGGED),
     );

@@ -1,0 +1,148 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { fakeBrowser } from "./fake-page.ts";
+import { wish } from "./wish.ts";
+
+// The pages of the site as they run, against a browser in memory: what each does when it opens, when the reader goes
+// back or forward in it, and when they turn from one doc to the other.
+
+const { FakeElement, brand, page, elementOf, listeners, moving, moves, pushed } = fakeBrowser();
+
+/** The version the build of the site writes into its code (site/build.ts). */
+const VERSION = "MENISK_VERSION";
+beforeAll(() => void Object.assign(globalThis, { [VERSION]: "0.0.0" }));
+afterAll(() => void Reflect.deleteProperty(globalThis, VERSION));
+
+/** The runs of a page so far: each has a name of its own, so that it is run again and not taken from the last one. */
+let runs = 0;
+/** Opens a page at `address` as the browser does: its path is not written out, a page is run and nothing is taken from
+    it. Returns what it listens to. */
+async function open(name: string, address: string): Promise<(typeof listeners)[number][]> {
+  page.address = new URL(address, page.address).href;
+  const from = listeners.length;
+  runs += 1;
+  await import(`${join(import.meta.dir, "..", "site", name)}?run=${runs}`);
+  return listeners.slice(from);
+}
+/** Tells every listener of a page for `type` that it happened. */
+const tell = (of: typeof listeners, type: string, target: unknown = null) => {
+  const event = { target, preventDefault: () => {}, button: 0 };
+  for (const one of of) if (one.type === type) one.listener(event);
+};
+/** Goes back or forward to `path`, as the browser does: the address first, then it says so. */
+const returnTo = (of: typeof listeners, path: string) => {
+  page.address = new URL(path, page.address).href;
+  tell(of, "popstate");
+};
+const spoken = () => page.document.documentElement.lang;
+/** The switch of language of the footer: which of its buttons is pressed, and a press on one by its place. */
+const switches = () => elementOf("languages").children;
+const pressed = () => switches().map((one) => one.getAttribute("aria-pressed"));
+const press = (at: number) => switches()[at]?.click();
+const ENGLISH = ["true", "false"];
+const FRENCH = ["false", "true"];
+/** Lets the change of view that is moving end. */
+async function moved(): Promise<void> {
+  moves.at(-1)?.();
+  await Promise.resolve();
+}
+
+describe("the home page", () => {
+  test("opens with a machine at work, and follows the language of the address it is brought back to", async () => {
+    // The page opens calm: nothing of it moves on its own.
+    wish.turn(true);
+    const home = await open("main.ts", "/menisk/");
+    const memory = elementOf("memory");
+    expect(memory.having("memory-bar")).toHaveLength(1);
+    const [picker] = memory.having("choice");
+    expect(picker?.children.map((one) => one.getAttribute("aria-pressed"))).toContain("true");
+
+    // Another tab has chosen French since: an address that asks for none keeps the language on the screen.
+    page.stored.set("menisk-language", "fr");
+    returnTo(home, "#memory");
+    expect(spoken()).toBe("en");
+    returnTo(home, "/menisk/fr/#how");
+    expect(spoken()).toBe("fr");
+    returnTo(home, "/menisk/#how");
+    expect(spoken()).toBe("fr");
+    returnTo(home, "/menisk/en/");
+    expect(spoken()).toBe("en");
+  });
+
+  test("changes its language at a press on the footer, and its brand leads to the page as it is", async () => {
+    wish.turn(true);
+    await open("main.ts", "/menisk/?utm=1");
+    expect(pressed()).toEqual(ENGLISH);
+    // A press on the language shown writes it in the address, and the brand follows.
+    press(0);
+    expect(brand.href).toBe("https://example.org/menisk/en/?utm=1");
+    press(1);
+    expect([spoken(), ...pressed()]).toEqual(["fr", ...FRENCH]);
+    expect(brand.href).toBe("https://example.org/menisk/fr/?utm=1");
+    press(0);
+    expect([spoken(), ...pressed()]).toEqual(["en", ...ENGLISH]);
+  });
+
+  test("opens with the language of its address pressed", async () => {
+    wish.turn(true);
+    await open("main.ts", "/menisk/fr/");
+    expect([spoken(), ...pressed()]).toEqual(["fr", ...FRENCH]);
+  });
+});
+
+describe("the legal page", () => {
+  test("follows the language of the address it is brought back to, though it is not a doc", async () => {
+    page.document.body.dataset.page = "legal";
+    const legal = await open("docs.ts", "/menisk/en/legal/?utm=1");
+    const english = page.document.title;
+    // A link to a section of the page, then French: the entry behind still says English.
+    returnTo(legal, "#privacy");
+    press(1);
+    await moved();
+    const french = page.document.title;
+    expect(french).not.toBe(english);
+    returnTo(legal, "/menisk/en/legal/?utm=1");
+    expect([spoken(), page.document.title]).toEqual(["en", english]);
+    await moved();
+    returnTo(legal, "/menisk/fr/legal/?utm=1#privacy");
+    expect([spoken(), page.document.title]).toEqual(["fr", french]);
+  });
+});
+
+describe("the docs", () => {
+  test("turn the way the reader goes, and follow the language of the address", async () => {
+    page.document.body.dataset.page = "usage";
+    const docs = await open("docs.ts", "/menisk/docs/");
+    const link = new FakeElement("a");
+    link.dataset.doc = "architecture";
+    tell(docs, "click", link);
+    expect(pushed).toEqual(["../docs/architecture/"]);
+    expect(moving.at(-1)).toMatchObject({ change: "doc", direction: "forward" });
+    await moved();
+
+    page.stored.set("menisk-language", "fr");
+    returnTo(docs, "/menisk/docs/");
+    expect(moving.at(-1)).toMatchObject({ change: "doc", direction: "back" });
+    expect(spoken()).toBe("en");
+    await moved();
+    returnTo(docs, "/menisk/fr/docs/");
+    expect(spoken()).toBe("fr");
+  });
+
+  test("end on the page of the last step when another is taken before the first is drawn", async () => {
+    page.document.body.dataset.page = "usage";
+    const docs = await open("docs.ts", "/menisk/docs/");
+    // As a browser does: the change of view is drawn later, not as it is asked.
+    const drawings: (() => void)[] = [];
+    const atOnce = page.document.startViewTransition;
+    page.document.startViewTransition = (update) => {
+      drawings.push(update);
+      return { finished: Promise.resolve() };
+    };
+    returnTo(docs, "/menisk/docs/architecture/");
+    returnTo(docs, "/menisk/docs/");
+    for (const draw of drawings) draw();
+    page.document.startViewTransition = atOnce;
+    expect(page.document.body.dataset.page).toBe("usage");
+  });
+});

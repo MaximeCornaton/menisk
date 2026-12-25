@@ -8,9 +8,9 @@ import {
   LockBusy,
   TRY_WAIT,
 } from "../../src/domain/acts.ts";
+import { HOUR } from "../../src/domain/units.ts";
 import { testActs, testClock } from "../support.ts";
 
-const HOUR = 3_600_000;
 /** What the lock of a test costs when it fails: less than the wait it was granted, which is what is charged. */
 const PER_TRY = 1_000;
 /** A budget for the end of a run in a test: three tries, each charged the `TRY_WAIT` it was granted. */

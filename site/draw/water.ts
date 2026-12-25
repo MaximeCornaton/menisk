@@ -1,6 +1,6 @@
-import { whileSeen } from "../dom.ts";
-import { onEnd } from "../lifetime.ts";
-import { draw, ink, set } from "./svg.ts";
+import { whileSeen } from "../kit/dom.ts";
+import { onEnd } from "../kit/lifetime.ts";
+import { draw, ink, set } from "../kit/svg.ts";
 
 /** The drawing of a surface, above the box it fills. */
 const HEIGHT = 120;

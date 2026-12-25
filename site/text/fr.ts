@@ -1,3 +1,5 @@
+import { POLL } from "../../src/domain/queue.ts";
+import { SECOND } from "../../src/domain/units.ts";
 import type { Marks } from "./marks.ts";
 import { capitalised, countIn } from "./numbers.ts";
 import type { Text } from "./words.ts";
@@ -116,7 +118,7 @@ export const fr: Text = {
       ["menisk run -- …", "L’agent renvoie la même commande, en passant par Menisk cette fois."],
       [
         "quel poids\u00a0? mon tour\u00a0?",
-        "Menisk regarde ce qu’elle a pris les dix dernières fois, et qui est arrivé avant. Il redemande toutes les deux secondes.",
+        `Menisk regarde ce qu’elle a pris les dix dernières fois, et qui est arrivé avant. Il redemande en ${count(POLL / SECOND)} secondes au plus, plus tôt quand son tour approche.`,
       ],
       [
         "y a-t-il la place\u00a0?",
