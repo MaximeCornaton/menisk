@@ -30,6 +30,16 @@ export function make(name: string, ...content: (Node | string)[]): HTMLElement {
 }
 
 /**
+ * A click that the page may answer itself: with the first button and no key held. Any other is the browser's, which
+ * opens the link in a tab or a window, or saves it.
+ */
+export function isPlainClick(
+  event: Pick<MouseEvent, "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">,
+): boolean {
+  return !(event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+}
+
+/**
  * A link that leaves the site: the one place that makes one. It wears the arrow (base.css, `.external`) and opens in
  * a tab of its own, without giving that tab a hold on this one.
  */

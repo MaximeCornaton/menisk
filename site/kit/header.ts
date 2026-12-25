@@ -1,4 +1,4 @@
-import { find, make, moveTo, readingLine, whenScrolled } from "./dom.ts";
+import { find, isPlainClick, make, moveTo, readingLine, whenScrolled } from "./dom.ts";
 import { menu } from "./menu.ts";
 
 /** The way to the folder that holds the home page: the docs pages say it, the home page is there. */
@@ -32,6 +32,7 @@ function backToTop(): void {
     // In a new tab too, it is this page, in this language.
     brand.setAttribute("href", THIS_PAGE);
     brand.onclick = (event) => {
+      if (!isPlainClick(event)) return;
       event.preventDefault();
       // Smoothly or at once, as base.css says for the reader.
       scrollTo({ top: 0 });

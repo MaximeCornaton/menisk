@@ -17,6 +17,7 @@ export function fakeBrowser() {
   const replaced: string[] = [];
   const pushed: string[] = [];
   const copied: string[] = [];
+  const scrolled: ScrollToOptions[] = [];
   /** The way to the icon at each change of address: it is read again then. */
   const iconAtChange: (string | null)[] = [];
   /** The marks of the page while each change of view was made, and the end of each, in the test's hands. */
@@ -24,6 +25,24 @@ export function fakeBrowser() {
   const moves: (() => void)[] = [];
   /** What listens to the window and to the document, in the order it was added. */
   const listeners: { to: "window" | "document"; type: string; listener: Listener }[] = [];
+
+  /** A click on `target`, with the keys held that are said: it remembers whether the page answered it itself. */
+  const clickOn = (target: unknown = null, held: Partial<MouseEvent> = {}) => {
+    const event = {
+      button: 0,
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+      ...held,
+      target,
+      answered: false,
+      preventDefault: () => {
+        event.answered = true;
+      },
+    };
+    return event;
+  };
 
   /** As much of an element as the site touches. */
   class FakeElement {
@@ -41,7 +60,7 @@ export function fakeBrowser() {
       remove: () => {},
     };
     private readonly heard: Listener[] = [];
-    onclick: ((event: { preventDefault: () => void }) => void) | undefined;
+    onclick: ((event: ReturnType<typeof clickOn>) => void) | undefined;
     private text = "";
     constructor(readonly tag: string) {}
     get textContent(): string {
@@ -173,7 +192,7 @@ export function fakeBrowser() {
     scrollY: 0,
     innerWidth: 1440,
     innerHeight: 900,
-    scrollTo: () => {},
+    scrollTo: (to: ScrollToOptions) => scrolled.push(to),
     addEventListener: listen("window"),
     window: { addEventListener: listen("window") },
     Element: FakeElement,
@@ -226,7 +245,8 @@ export function fakeBrowser() {
     page.document.title = "";
     page.document.documentElement.lang = "";
     brand.attributes.clear();
-    for (const list of [replaced, pushed, copied, iconAtChange, moving, moves]) list.length = 0;
+    for (const list of [replaced, pushed, copied, scrolled, iconAtChange, moving, moves])
+      list.length = 0;
     for (const element of [page.document.documentElement, page.document.body])
       for (const name of Object.keys(element.dataset)) delete element.dataset[name];
     byId.clear();
@@ -244,6 +264,8 @@ export function fakeBrowser() {
     replaced,
     pushed,
     copied,
+    scrolled,
+    clickOn,
     iconAtChange,
     moving,
     moves,

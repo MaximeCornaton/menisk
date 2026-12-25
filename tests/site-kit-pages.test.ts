@@ -23,7 +23,7 @@ import { wish } from "./wish.ts";
 
 const browser = fakeBrowser();
 const { FakeElement, page, icon, brand, elementOf, replaced, pushed, iconAtChange } = browser;
-const { moving, moves, copied } = browser;
+const { moving, moves, copied, scrolled, clickOn } = browser;
 
 const textsOf = (element: Element) => Array.from(element.children, (one) => one.textContent ?? "");
 
@@ -130,8 +130,26 @@ describe("a change of address inside a page", () => {
     page.address = "https://example.org/menisk/fr/?from=a#how";
     expect(brand.href).toBe("https://example.org/menisk/fr/?from=a");
     page.address = "https://example.org/menisk/?from=a";
-    brand.onclick?.({ preventDefault: () => {} });
+    const plain = clickOn(brand);
+    brand.onclick?.(plain);
+    expect([plain.answered, scrolled]).toEqual([true, [{ top: 0 }]]);
     expect(replaced).toEqual(["/menisk/?from=a", "/menisk/?from=a"]);
+  });
+
+  test("a click on the brand with a key held, or another button, is the browser's", () => {
+    showHeader({});
+    for (const held of [
+      { metaKey: true },
+      { ctrlKey: true },
+      { shiftKey: true },
+      { altKey: true },
+      { button: 1 },
+    ]) {
+      const click = clickOn(brand, held);
+      brand.onclick?.(click);
+      expect([held, click.answered]).toEqual([held, false]);
+    }
+    expect([scrolled, replaced]).toEqual([[], []]);
   });
 });
 

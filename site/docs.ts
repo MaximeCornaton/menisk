@@ -1,4 +1,4 @@
-import { moveTo } from "./kit/dom.ts";
+import { isPlainClick, moveTo } from "./kit/dom.ts";
 import { showHeader } from "./kit/header.ts";
 import { carry, changer } from "./kit/transition.ts";
 import { first, spokenAt } from "./language.ts";
@@ -60,16 +60,7 @@ document.addEventListener("click", (event) => {
   const link =
     event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-doc]") : null;
   const next = DOCS.find((one) => one === link?.dataset.doc);
-  if (
-    !isDoc(page) ||
-    !next ||
-    event.button ||
-    event.metaKey ||
-    event.ctrlKey ||
-    event.shiftKey ||
-    event.altKey
-  )
-    return;
+  if (!isDoc(page) || !next || !isPlainClick(event)) return;
   event.preventDefault();
   if (next === page) return;
   moveTo("push", pageAt(homeFrom(page), next), "");

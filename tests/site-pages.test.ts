@@ -6,7 +6,9 @@ import { wish } from "./wish.ts";
 // The pages of the site as they run, against a browser in memory: what each does when it opens, when the reader goes
 // back or forward in it, and when they turn from one doc to the other.
 
-const { FakeElement, brand, page, elementOf, listeners, moving, moves, pushed } = fakeBrowser();
+const browser = fakeBrowser();
+const { FakeElement, brand, page, elementOf, listeners, moving, moves, pushed } = browser;
+const { scrolled, clickOn } = browser;
 
 /** The version the build of the site writes into its code (site/build.ts). */
 const VERSION = "MENISK_VERSION";
@@ -25,9 +27,9 @@ async function open(name: string, address: string): Promise<(typeof listeners)[n
   return listeners.slice(from);
 }
 /** Tells every listener of a page for `type` that it happened. */
-const tell = (of: typeof listeners, type: string, target: unknown = null) => {
-  const event = { target, preventDefault: () => {}, button: 0 };
+const tell = (of: typeof listeners, type: string, event = clickOn()) => {
   for (const one of of) if (one.type === type) one.listener(event);
+  return event;
 };
 /** Goes back or forward to `path`, as the browser does: the address first, then it says so. */
 const returnTo = (of: typeof listeners, path: string) => {
@@ -115,7 +117,7 @@ describe("the docs", () => {
     const docs = await open("docs.ts", "/menisk/docs/");
     const link = new FakeElement("a");
     link.dataset.doc = "architecture";
-    tell(docs, "click", link);
+    tell(docs, "click", clickOn(link));
     expect(pushed).toEqual(["../docs/architecture/"]);
     expect(moving.at(-1)).toMatchObject({ change: "doc", direction: "forward" });
     await moved();
@@ -127,6 +129,30 @@ describe("the docs", () => {
     await moved();
     returnTo(docs, "/menisk/fr/docs/");
     expect(spoken()).toBe("fr");
+  });
+
+  test("open a doc from its top, and leave where the reader is what only changes of language", async () => {
+    page.document.body.dataset.page = "usage";
+    const docs = await open("docs.ts", "/menisk/docs/");
+    returnTo(docs, "/menisk/docs/architecture/");
+    await moved();
+    expect(scrolled).toEqual([{ top: 0, behavior: "instant" }]);
+    returnTo(docs, "/menisk/fr/docs/architecture/");
+    await moved();
+    expect(scrolled).toHaveLength(1);
+  });
+
+  test("answer a click on the doc already shown, and stay as they are", async () => {
+    page.document.body.dataset.page = "usage";
+    const docs = await open("docs.ts", "/menisk/docs/");
+    const link = new FakeElement("a");
+    link.dataset.doc = "usage";
+    expect(tell(docs, "click", clickOn(link)).answered).toBe(true);
+    expect([pushed, moving, scrolled]).toEqual([[], [], []]);
+    // With a key held, the link is the browser's: another tab.
+    link.dataset.doc = "architecture";
+    expect(tell(docs, "click", clickOn(link, { metaKey: true })).answered).toBe(false);
+    expect([pushed, moving]).toEqual([[], []]);
   });
 
   test("end on the page of the last step when another is taken before the first is drawn", async () => {
