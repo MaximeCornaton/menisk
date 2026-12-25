@@ -20,6 +20,17 @@ describe("costOf", () => {
     expect(cost?.output).toBeCloseTo(20);
   });
 
+  test.each([
+    { model: "claude-opus-5-6", input: 4, cacheRead: 0.2, output: 20 },
+    { model: "claude-sonnet-5-6", input: 2, cacheRead: 0.1, output: 10 },
+  ])("$model has its published price", ({ model, ...published }) => {
+    const tokens = { input: MILLION, cacheRead: MILLION, output: MILLION };
+    const cost = costOf(call({ model, tokens }));
+    expect(cost?.input).toBeCloseTo(published.input);
+    expect(cost?.cacheRead).toBeCloseTo(published.cacheRead);
+    expect(cost?.output).toBeCloseTo(published.output);
+  });
+
   test("fast mode doubles the price", () => {
     expect(costOf(call({ fast: true, tokens: { output: MILLION } }))?.output).toBeCloseTo(40);
   });

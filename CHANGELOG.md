@@ -9,6 +9,7 @@ Each version has its section; the release of a tag takes its notes from here.
 - At a terminal, `menisk status` says what `+` and `?` mean when they are on the screen, as it did for `~`, and `--live` says it of `+`. A sign in a column the window is too narrow for is not explained.
 - A job of which only part of the memory is told, less than would show as more than 0.0 GB, now counts as one with no figure: `menisk status` no longer reads `? used` with no `unknown` beside it, and `status --json` gives `null` for its `used`.
 - `menisk history` shows `-` where no run had a memory measure, not `0.0GB`, and `--json` gives `null` there.
+- `menisk tokens` knows the prices of Claude Opus 5.6 and Sonnet 5.6, whose calls it counted apart as unpriced.
 
 ## v0.11.0
 
