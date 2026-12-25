@@ -5,7 +5,8 @@ import { lessMotion } from "./motion.ts";
  * Every change of view of the site goes through this file, and nowhere else calls `startViewTransition`. A change has a
  * kind, and the kind says how it moves (the motion is in base.css and the site's CSS, under
  * `html[data-change="..."]`, with the durations and the easing of scale.css):
- *   page      one page of the site for another (the browser does it, `carry` tells it what is the same on both)
+ *   page      one page of the site for another (the browser does it, `carry` tells it what is the same on both, and
+ *             base.css which way it moves)
  *   theme     day, night or the system: the new light grows from the switch that was pressed
  *   language  the same page in the other language: made at once, with no motion (a dip or two texts at once would show)
  * The header and the switches are not part of the moving: each is its own element for the browser. When the browser
@@ -89,25 +90,19 @@ function reveal(root: HTMLElement, from: Element): void {
 
 /**
  * The element of `id` is one in two pages. The browser may morph one into the other, but only when it is on the screen:
- * from nowhere it would fly in. `forward` says whether a path is a step forward from where the reader is.
+ * from nowhere it would fly in.
  */
-export function carry(id: string, forward: (path: string) => boolean): void {
-  window.addEventListener("pageswap", ({ viewTransition, activation }) => {
+export function carry(id: string): void {
+  window.addEventListener("pageswap", () => {
     const carried = document.getElementById(id);
-    if (carried) {
-      const box = carried.getBoundingClientRect();
-      // Off the screen it is not carried. Only "none" is written on the element, the name every rule of the page gives
-      // it when it is not carried: a page the browser keeps and brings back keeps it, and a change of light still finds
-      // the element in its light. On the screen the name is the one of the page's CSS.
-      carried.style.setProperty(
-        "view-transition-name",
-        box.bottom > 0 && box.top < innerHeight ? "" : "none",
-      );
-    }
-    // Forward, the new page comes from the right, back from the left.
-    // An address the browser does not give (no activation, or an entry without one) counts as going forward.
-    const to = activation?.entry.url;
-    const going = to ? forward(new URL(to).pathname) : true;
-    viewTransition?.types.add(going ? "forward" : "back");
+    if (!carried) return;
+    const box = carried.getBoundingClientRect();
+    // Off the screen it is not carried. Only "none" is written on the element, the name every rule of the page gives
+    // it when it is not carried: a page the browser keeps and brings back keeps it, and a change of light still finds
+    // the element in its light. On the screen the name is the one of the page's CSS.
+    carried.style.setProperty(
+      "view-transition-name",
+      box.bottom > 0 && box.top < innerHeight ? "" : "none",
+    );
   });
 }

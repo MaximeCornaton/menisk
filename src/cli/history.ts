@@ -14,17 +14,23 @@ import { UsageError } from "./usage-error.ts";
 
 const KEPT_DAYS = HISTORY_LIFE / DAY;
 
+/** What each option is worth when it is not given. */
+export const HISTORY_DEFAULTS = { days: 1 } as const;
+
 export const HISTORY_HELP: HelpEntry = {
   name: "history",
   about:
     "What the queue did: how many commands, how long they waited (awake time), whether runs were seen above their estimates.",
-  options: "--days 1  --json",
+  options: `--days ${HISTORY_DEFAULTS.days}  --json`,
 };
 
 export async function history(args: string[]): Promise<Report> {
   const { values } = parseArgs({
     args,
-    options: { days: { type: "string", default: "1" }, json: { type: "boolean", default: false } },
+    options: {
+      days: { type: "string", default: String(HISTORY_DEFAULTS.days) },
+      json: { type: "boolean", default: false },
+    },
   });
   const days = positive("--days", values.days);
   if (days > KEPT_DAYS) throw new UsageError(`--days takes at most ${KEPT_DAYS}, what is kept`);

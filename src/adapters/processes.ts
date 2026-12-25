@@ -277,8 +277,8 @@ export function enterContainers(): void {
 
 /**
  * The command as it is started. One whose program is seen not to run is left as it was asked, so that its start says
- * why in Menisk's own sentence, and not in one of `nice`. A missing interpreter is only found by starting the script:
- * `nice` says that one, with 127.
+ * why in Menisk's own sentence, and not in one of `nice`. An interpreter that is missing or cannot be run is only found
+ * by starting the script: `nice` says that one, with 127 or 126.
  */
 function belowTheScreen(command: readonly string[], folder: string, env: Environment): string[] {
   const [program = ""] = command;

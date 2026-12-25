@@ -119,17 +119,22 @@ describe("a program that cannot be started is said by Menisk", () => {
   const RUN = [...FROM_SOURCES, "run", "--"];
   const runWith = (PATH: string, ...command: string[]) =>
     machine.result(machine.start([...RUN, ...command], { env: { PATH } }));
-  const BAD_INTERPRETER = "#!/nonexistent/interpreter\n";
+  const LOST_INTERPRETER = "#!/nonexistent/interpreter\n";
+  /** One that is there and that nobody may run. */
+  const SHUT_INTERPRETER = "#!/dev/null\n";
+  const isScript = (content: string | undefined) => content?.startsWith("#!") === true;
+  const held = () => machine.rows("select id from job");
 
   const CASES = [
     ["not there", "marker-absent", undefined, "is not found", 127],
     ["a path that is not there", "./marker-absent", undefined, "is not found", 127],
     ["not executable", "./marker-shut", "x\n", "cannot be run (EACCES)", 126],
-    ["without its interpreter", "./marker-lost", BAD_INTERPRETER, "cannot be run (ENOENT)", 126],
+    ["without its interpreter", "./marker-lost", LOST_INTERPRETER, "cannot be run (ENOENT)", 126],
+    ["its interpreter shut", "./marker-barred", SHUT_INTERPRETER, "cannot be run (EACCES)", 126],
   ] as const;
   function written(program: string, content: string | undefined): void {
     if (content === undefined) return;
-    const mode = content === BAD_INTERPRETER ? 0o755 : 0o644;
+    const mode = isScript(content) ? 0o755 : 0o644;
     writeFileSync(join(machine.repository, program), content, { mode });
   }
 
@@ -147,8 +152,8 @@ describe("a program that cannot be started is said by Menisk", () => {
     return bin;
   }
 
-  // A script whose interpreter is not there is one `nice` finds and starts: it is left to say it.
-  test.each(CASES.filter(([, , content]) => content !== BAD_INTERPRETER))(
+  // A script whose interpreter is the fault is one `nice` finds and starts: it is left to say it.
+  test.each(CASES.filter(([, , content]) => !isScript(content)))(
     "%s, with a nice in the path, in Menisk's words",
     async (_name, program, content, why, code) => {
       written(program, content);
@@ -160,7 +165,7 @@ describe("a program that cannot be started is said by Menisk", () => {
 
   // Each system's `nice` has words of its own: one of the test stands for them, and what it says is not Menisk's.
   test("without its interpreter, with a nice in the path, is left to nice to say", async () => {
-    written("./marker-lost", BAD_INTERPRETER);
+    written("./marker-lost", LOST_INTERPRETER);
     const said = "the words of this nice";
     const ended = await runWith(
       pathWith(`#!/bin/sh\necho '${said}' >&2\nexit 127\n`),
@@ -169,6 +174,21 @@ describe("a program that cannot be started is said by Menisk", () => {
     expect(ended).toEqual({ output: "", errors: `${said}\n`, code: 127 });
     expect(settled()).toEqual(SETTLED);
   });
+
+  test.each([
+    ["missing", LOST_INTERPRETER, 127],
+    ["shut", SHUT_INTERPRETER, 126],
+  ])(
+    "an interpreter that is %s: the nice of the system names the script",
+    async (_name, content, code) => {
+      written("./marker-script", content);
+      const ended = await runWith(pathWithSystemNice(), "./marker-script");
+      expect(ended.errors).toContain("./marker-script");
+      expect(ended.errors).not.toContain("menisk:");
+      expect([ended.output, ended.code]).toEqual(["", code]);
+      expect(settled()).toEqual(SETTLED);
+    },
+  );
 
   test.each([
     ["by its name, in an empty entry of the path", "marker", delimiter],
@@ -197,7 +217,7 @@ describe("a program that cannot be started is said by Menisk", () => {
 
   describe("by its name in the path", () => {
     const SHUT = { content: "x\n", mode: 0o644 };
-    const LOST = { content: BAD_INTERPRETER, mode: 0o755 };
+    const LOST = { content: LOST_INTERPRETER, mode: 0o755 };
     /** Folders for the path, each with a file of the name `marker`. */
     function folders(...files: { content: string; mode: number }[]): string[] {
       return files.map(({ content, mode }, index) => {
@@ -254,7 +274,7 @@ describe("a program that cannot be started is said by Menisk", () => {
   });
 
   test("a nice that cannot start is named", async () => {
-    const PATH = pathWith(BAD_INTERPRETER);
+    const PATH = pathWith(LOST_INTERPRETER);
     const ended = await runWith(PATH, "/bin/sh");
     const nice = join(PATH, "nice");
     expect(ended.errors).toBe(notStarted(`${nice} cannot be run (ENOENT)`));

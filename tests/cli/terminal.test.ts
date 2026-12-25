@@ -338,7 +338,9 @@ describe("--json is for the commands that have data", () => {
   };
   test("--version, help and an unknown command print their text", async () => {
     expect((await run("--version", "--json")).output.trim()).not.toBe("null");
-    expect((await run("help", "--json")).output).toContain("status");
+    const helped = await run("help", "--json");
+    expect(helped.output).toContain("status");
+    for (const asked of ["--help", "-h"]) expect(await run(asked)).toEqual(helped);
     const unknown = await run("nope", "--json");
     expect(unknown.code).toBe(2);
     expect(unknown.output).not.toContain("null");

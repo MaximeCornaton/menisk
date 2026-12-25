@@ -87,7 +87,7 @@ A command goes through six steps. The rest of this section is the detail of each
   of work (17 Dec 2026), weighing them brings the wait under 1 s. `menisk status` shows the limits,
   `tests/domain/machine.test.ts` those of real Macs.
 - Inside a lane, priority jobs first, then sessions in turns, the one served longest ago first. A session
-  is one Claude Code or Codex process: its agents share its turns. One never served counts as served when its job
+  is one process of a coding agent, or the parent of `menisk run` when there is none: what it starts shares its turns. One never served counts as served when its job
   arrived, so new sessions do not pass before an old one for ever. A job that starts before an older one of its
   session, named with it or passing it, leaves it the turn (`isTurnOfSession`): else the older would lose its place. When one place is left for both lanes,
   the priority job has it, then the oldest. `tests/domain/queue.test.ts` simulates a machine that never
@@ -287,8 +287,8 @@ A command goes through six steps. The rest of this section is the detail of each
   time that command usually takes (the median of its last 10 passes) and how long it waited for the run it
   followed. `menisk history` reads it: by lane and by class, how long jobs waited (median and 90th percentile),
   the largest peak, the runs seen above the estimate, the machine time passes saved.
-  Rows older than 7 days are deleted by the insert of the next one. The session of each row (the Claude Code
-  or Codex process) is in `history_session`, a table of its own, so that the waits
+  Rows older than 7 days are deleted by the insert of the next one. The session of each row (the process of
+  the agent) is in `history_session`, a table of its own, so that the waits
   and costs of sessions can be told apart; no decision reads it. The memory pressure under which each run started is
   in `history_start`, another of these tables: under warning pressure large jobs run one at a time and nothing
   passes a refused job in their lane, so without it nobody can tell how often passing could act.
@@ -374,9 +374,9 @@ keep the machine awake (`keepAwake`) and the
     cgroup with a limit (limit - `memory.current` + `inactive_file`, which the kernel drops first): warning under
     a tenth of it, critical under a twentieth. These thresholds are judged, not measured.
   - `nice -n 10`, found in the path (without one, the command runs at its own priority; one whose program is seen not
-    to run is started without it too, so that Menisk says why and `nice` does not; a missing interpreter is only found
-    by starting the script, and `nice` says that one), and the signals (`TERM`, then `KILL`) are the same on both: they
-    need no port.
+    to run is started without it too, so that Menisk says why and `nice` does not; an interpreter that is
+    missing or cannot be run is only found by starting the script, and `nice` says that one), and the signals (`TERM`,
+    then `KILL`) are the same on both: they need no port.
 - The cost of one reading of `smaps_rollup`, measured by `tests/adapters/linux-live.test.ts` on the machines of GitHub:
   0.4 to 1.6 ms for a small process, 7 ms (arm64) to 30 ms (x64) for one that holds 2 GB, because the kernel walks its
   page tables. A tree of large processes can then take more than the 250 ms between two readings. Should it show,
@@ -493,7 +493,7 @@ put right takes its jobs back. A bare `Unsupported` is a machine that can never 
 its own: `heavyCommands` asks the queue's rules and history.
 
 - It refuses a command that is direct (`isDirect`) and that the queue would run as a large job, or refuse. It
-  never allows and never rewrites: without an answer, Claude Code decides as if there were no hook. Small jobs
+  never allows and never rewrites: without an answer, the agent decides as if there were no hook. Small jobs
   stay free. A command no rule describes is refused only once its own runs, or those of commands like it, have
   measured it large.
 - The wrappers in front of a command do not hide it (`src/domain/wrappers.ts`, one table, its options read by `src/domain/options.ts`, the one reader, which the words of the shell use too: `nice`, `timeout`, `gtimeout`,
@@ -517,7 +517,7 @@ its own: `heavyCommands` asks the queue's rules and history.
 - In doubt the command passes. Claude Code ignores every exit code but 2, so
   the setting once turned any failure into 1. GitHub Copilot CLI refuses the tool when a hook fails with any code, and
   other agents read the hooks of Claude Code too, so the line now turns every failure into 0, with nothing on stdout. The
-  database is opened for reading and waited for 50 ms, and Claude Code gives up after 2 seconds.
+  database is opened for reading and waited for 50 ms, and the agent gives up after 2 seconds.
 - A store that cannot be written or read is a system that cannot answer. A folder that is read-only
   (the sandbox of an agent), a file that is not a database or is corrupt, raise `Unusable`, an `Unsupported`
   (`src/adapters/database.ts`): the hook lets everything pass, and `menisk run` runs the command
@@ -852,7 +852,7 @@ as they were: a pull request that changes the section of a tag in the changelog 
 
 ## Site
 
-`site/` is the page that presents Menisk: one page, English and French, no dependency. Bun serves it
+`site/` presents Menisk: a home page, the docs and a legal page, in English and French, with no dependency. Bun serves it
 (`bun run site`) and builds it (`bun run site:build`, into `site/dist`). The docs pages (`/docs/` and `/docs/architecture/`) and `/legal/` are one shell: their text is written as blocks (sections,
 steps, cards, terminals, details) in `site/text/docs/`, in English and French, and drawn by `site/sections/blocks.ts`.
 The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts` keeps both in step with what
@@ -932,7 +932,9 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   is legitimate and the rule cannot tell them apart. `tests/site-rules.test.ts` holds the fixtures of the three rules. Code decides less motion through `lessMotion()` (`site/kit/motion.ts`), the one place
   that asks the browser: it asks once, then follows the changes, since a list that is read while it is listened to can
   lose a change in Chrome. CSS decides it only for what CSS runs alone: the interface tokens it zeroes, and the changes
-  of page, whose motions are written for who accepts movement.
+  of page, whose motions are written for who accepts movement. CSS also decides which way a change of page moves, by the
+  page that comes in: the home page, whose body names no way home (`data-home`), is the way back. The types of a view
+  transition are not shared between two documents, and a module may run after the first drawing, too late to set one.
 - A frame loop draws; it never reads the page. Frames come from `site/kit/dom.ts` alone (`whileSeen`), only while the
   drawing is seen and the reader accepts movement. A drawing measures its box in its ResizeObserver, when the size
   changes, and writes only what changed (attributes through `set` in `site/kit/svg.ts`, text through `writeText` in
@@ -976,3 +978,8 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
 - `tests/site.test.ts` holds the rules: the colours, the imports, one link in the menu for every section, the homes
   of less motion. `tests/arrival.test.ts` holds how an arrival ends. `tests/docs.test.ts`
   holds the docs: the same blocks in both languages, the paths they name, and what they must say.
+  `tests/samples.test.ts` lists every sample of `docs/usage.md` and of the usage page of the site (each `$ ` line
+  of a code block, each block without one, each command of a list): what a command prints is held to what the
+  program draws, a command to type has nothing below it and, if it is one of `menisk`, is one the program has, and
+  the example of `rules.json` is read by the program. The permission rules of the agents are listed and not read, and code in
+  running text, tables and labels is not held by it.
