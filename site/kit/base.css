@@ -89,7 +89,6 @@ svg text {
 }
 section {
   /* A link of the menu shows the section, not the space before it. */
-  --section-space: var(--space-7);
   scroll-margin-top: calc(var(--space-5) - var(--section-space));
   padding-top: var(--section-space);
 }

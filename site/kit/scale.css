@@ -71,6 +71,8 @@
   --space-5: 44px;
   --space-6: 72px;
   --space-7: 180px;
+  /* Above each section of a home page */
+  --section-space: var(--space-7);
   /* Between two steps of a way, where its arrow stands */
   --between: 34px;
   --header-height: 72px;
