@@ -263,6 +263,8 @@ const words = (piece: string, length: number) => filled(piece, length).split(" "
 describe("a very long line hides what a short one hides", () => {
   /** Past the turns after which the engine of Bun gives up a repeated group. */
   const TURNS = 2_000_000;
+  /** Past the arguments one call takes: about 638,000 on Bun. */
+  const VARIABLES_IN_ONE = 700_000;
   const VERY_LONG: Record<string, string> = {
     "spaces after an option": `--token${" ".repeat(TURNS)}${MARKER}`,
     "spaces around an =": `token${" ".repeat(TURNS)}= ${MARKER}`,
@@ -272,6 +274,7 @@ describe("a very long line hides what a short one hides", () => {
     "broken lines": `--token ${"\\\n".repeat(TURNS)}${MARKER}`,
     "a long variable": `T=${"a".repeat(TURNS)}${MARKER}`,
     "a long user part": `https://${"a".repeat(TURNS)}${MARKER}@h`,
+    "many variables": `${"T=x ".repeat(VARIABLES_IN_ONE)}T=${MARKER}`,
   };
 
   test.each(Object.entries(VERY_LONG))("with %s", (_, text) => {

@@ -131,7 +131,7 @@ function read(argument: string, assigns: boolean, given: ReadonlySet<string>): R
   /** Where the value of an assignment starts: a wrapper gives one only by an argument that holds a `=`. */
   const value = argument.indexOf("=") + 1;
   if (assigns) spans.push({ from: value, to: argument.length });
-  else spans.push(...variableValues(argument, given));
+  else for (const span of variableValues(argument, given)) spans.push(span);
   if (named !== undefined) spans.push({ from: named, to: argument.length });
   // A variable a wrapper gives empty is given: what follows is not its value.
   const givenEmpty = assigns && value === argument.length;
