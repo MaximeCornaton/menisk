@@ -317,6 +317,61 @@ export const usage: Doc = {
         },
         {
           kind: "details",
+          title: "When a cache of one hour would have cost less",
+          blocks: [
+            {
+              kind: "text",
+              text: "On seven days or more, `menisk tokens` also says which types of agent, and whether your main conversations, would have cost less with a cache that lives one hour instead of 5 minutes.",
+            },
+            {
+              kind: "terminal",
+              name: "zsh",
+              place: "menisk tokens",
+              lines: [
+                "Advice",
+                "  1h cache  builder would have cost $52.40 less (17%) at API prices in the last 7 days, with",
+                "            cacheTtl: 1h under experimental in its definition.",
+                "  1h cache  main session would have cost $14.20 less (15%) at API prices in the last 7 days, with",
+                '            "promptCacheTtl": "1h" in the settings of Claude Code.',
+                "",
+                "A built-in type has no file: a definition of its name replaces its prompt",
+                "(https://code.claude.com/docs/en/sub-agents). A setting, a variable or usage credits may win over",
+                "one already there.",
+              ],
+            },
+            {
+              kind: "facts",
+              items: [
+                {
+                  term: "The rule",
+                  text: "The calls of these days are priced again: what was paid again after a pause of an hour at most is read from the cache, and every other write is paid at the price of an hour, which is higher. A type is named when it would have cost at least $1 and a tenth less, unless the last cache it wrote is one of an hour already. It tells of the days that passed: the next ones may have fewer pauses, and what the change does to the work is not counted.",
+                },
+                {
+                  term: "An agent",
+                  text: "`cacheTtl: 1h` inside the `experimental` map of its definition, from Claude Code 2.1.248.",
+                },
+                {
+                  term: "Main conversations",
+                  text: '`"promptCacheTtl": "1h"` in the settings, from 2.1.242. On a subscription, within its limits, they have the hour already. With it comes idle compaction: a conversation above 200,000 tokens that is left for about an hour is compacted, unless `idleCompaction` is `false`.',
+                },
+                {
+                  term: "The advice stays though the setting is there",
+                  text: "Something wins over it. For an agent these are, in this order, `FORCE_PROMPT_CACHING_5M`, `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` and `subagentPromptCacheTtl`, and Claude Code ignores the `1h` of a definition while a subscription draws on usage credits. For main conversations, `FORCE_PROMPT_CACHING_5M`, then `CLAUDE_CODE_PROMPT_CACHE_TTL`.",
+                },
+                {
+                  term: "It can be wrong",
+                  text: "When one type is defined in two projects, since their calls are counted together: the project that has the setting can hide the advice from the other, or be given it. And when the days start in the middle of a pause, the saving is overstated by what an hour adds to the price of the write before it.",
+                },
+                {
+                  term: "Fewer than seven days",
+                  text: "No advice (`--days 1`), since these limits were chosen on seven. With `--json` it is the list `oneHourCache` (`type`, `paid`, `saving`, `estimated`), empty when there is nothing to advise and left out when the days are too few.",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          kind: "details",
           title: "Secrets in a command line",
           blocks: [
             {

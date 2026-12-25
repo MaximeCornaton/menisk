@@ -16,6 +16,7 @@ Each version has its section; the release of a tag takes its notes from here.
 - `menisk` followed by a command it does not have says which one before the help, and the help of `status` is one sentence.
 - `menisk tokens` no longer leaves out of its amounts a model that has no price yet: it takes the price of the newest model of its family, its amounts are marked `~` and a line names it (`pricedAs` in `--json`). A model of no known family is named too (`unpricedModels`), and where no call has a price the amount reads `-`, not `$0.00`. It knows the prices of Claude Opus 5.6, Sonnet 5.6, Mythos and the retired Opus 4.1, Opus 4 and Sonnet 4, whose calls it counted apart as unpriced.
 - `menisk tokens` no longer counts as "after an expired cache" what is paid again because the conversation went on with another model, or with fast mode turned on or off, after a pause: a cache of its own never held it, so it is "after a changed context". The total paid again does not change.
+- On seven days or more, `menisk tokens` says which types of agent, and whether your main conversations, would have cost less with a cache of one hour, how much at API prices, and where to ask for it (`oneHourCache` in `--json`). `docs/usage.md` says how it is judged and when it can be wrong.
 - `menisk -h` prints the help, as `menisk --help` does: it said that `-h` was an unknown command.
 
 ## v0.11.0

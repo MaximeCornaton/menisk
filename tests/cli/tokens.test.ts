@@ -7,6 +7,7 @@ import type { TokenReport } from "../../src/app/token-report.ts";
 import { tokensDoc } from "../../src/cli/tokens.ts";
 import { EXIT_CODES } from "../../src/domain/exit-codes.ts";
 import { parseJson } from "../../src/domain/json.ts";
+import { MINUTE } from "../../src/domain/units.ts";
 import type { Usage } from "../../src/domain/usage.ts";
 import { holdLock } from "../adapters/holder.ts";
 import { jsonAt } from "../support.ts";
@@ -143,6 +144,7 @@ test("a person reads each estimated amount marked, what the mark means and whose
   const report: TokenReport = {
     total: ESTIMATED,
     groups: [{ key: "s1", label: "one", usage: ESTIMATED }],
+    oneHourCache: undefined,
   };
   const shown = atTerminal(tokensDoc(report, { days: 7, split: "session", top: 10 }), {
     plain: true,
@@ -165,7 +167,10 @@ test("a model without a price is named, a few of them, and its amounts never rea
     unpricedModels: ["m-e", "m-b", "m-a", "m-d", "m-c"],
   };
   const groups = [{ key: "s1", label: "one", usage: unknown }];
-  const doc = tokensDoc({ total: unknown, groups }, { days: 7, split: "session", top: 10 });
+  const doc = tokensDoc(
+    { total: unknown, groups, oneHourCache: undefined },
+    { days: 7, split: "session", top: 10 },
+  );
   const shown = atTerminal(doc, { plain: true });
   expect(shown).toContain("not in these amounts: m-a, m-b, m-c and 2 more.");
   expect(shown).toMatch(/- +2 +1k +- +one/);
@@ -193,3 +198,83 @@ test("an agent reads the mark in a pipe, and a script in --json", () =>
     const json = parseJson((await tokens(root, "--json")).output);
     expect(jsonAt(json, "total", "pricedAs", "claude-opus-999")).toStartWith("claude-opus-");
   }));
+
+/** The transcript of an agent of the type `builder` that paid a million tokens again after a pause of 6 minutes. */
+function writePausedAgent(root: string): void {
+  const agents = join(root, "elsewhere", "projects", "p", "s1", "subagents");
+  mkdirSync(agents, { recursive: true });
+  const call = (id: string, ago: number) => ({
+    type: "assistant",
+    timestamp: new Date(Date.now() - ago).toISOString(),
+    message: {
+      id,
+      model: "claude-opus-5-5",
+      usage: { cache_creation_input_tokens: 1_000_000, output_tokens: 1 },
+    },
+  });
+  const calls = [call("m1", 7 * MINUTE), call("m2", MINUTE)];
+  writeFileSync(
+    join(agents, "agent-a1.jsonl"),
+    calls.map((c) => `${JSON.stringify(c)}\n`).join(""),
+  );
+  writeFileSync(join(agents, "agent-a1.meta.json"), JSON.stringify({ agentType: "builder" }));
+}
+
+const WOULD_HAVE_COST = "would have cost $1.80 less (18%) at API prices in the last 7 days";
+
+test("the advice is read in a pipe, whatever the split, and by a script in --json", () =>
+  inNewRoot(async (root) => {
+    writePausedAgent(root);
+    for (const split of ["type", "model"]) {
+      const { output } = await tokens(root, "--by", split);
+      expect(output).toContain(
+        `1h cache: builder ${WOULD_HAVE_COST}, with cacheTtl: 1h under experimental in its definition.`,
+      );
+      expect(output).toContain("(https://code.claude.com/docs/en/sub-agents)");
+    }
+    const json = parseJson((await tokens(root, "--json")).output);
+    expect(jsonAt(json, "oneHourCache")).toEqual([
+      {
+        type: "builder",
+        paid: expect.closeTo(10),
+        saving: expect.closeTo(1.8),
+        estimated: false,
+      },
+    ]);
+  }));
+
+test("fewer days than the advice is judged on give none, and do not say that there is none", () =>
+  inNewRoot(async (root) => {
+    writePausedAgent(root);
+    const { output } = await tokens(root, "--days", "1");
+    expect(output).toContain("$10.00 at API prices in the last 1 days.");
+    expect(output).not.toMatch(/advi[cs]e/i);
+    const json = (await tokens(root, "--days", "1", "--json")).output;
+    expect(json).toContain('"groups"');
+    expect(json).not.toContain("oneHourCache");
+  }));
+
+const adviceShown = (oneHourCache: TokenReport["oneHourCache"]) =>
+  atTerminal(
+    tokensDoc(
+      { total: ESTIMATED, groups: [], oneHourCache },
+      { days: 7, split: "session", top: 10 },
+    ),
+    { plain: true },
+  );
+
+test("main conversations are sent to their setting, and hear nothing of definitions", () => {
+  const main = { type: "main session", paid: 10, saving: 2, estimated: true };
+  const shown = adviceShown([main]);
+  expect(shown).toContain("main session would have cost ~$2.00 less (20%)");
+  expect(shown).toContain('"promptCacheTtl": "1h" in the settings of Claude Code.');
+  expect(shown).not.toContain("definition");
+  expect(adviceShown([main, { ...main, type: "builder" }])).toContain(
+    "A built-in type has no file",
+  );
+});
+
+test("days with nothing to advise say so in one line", () => {
+  expect(adviceShown([])).toContain("Nothing to advise on these days.");
+  expect(adviceShown([])).not.toContain("1h cache");
+});

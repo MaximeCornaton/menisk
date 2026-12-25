@@ -593,7 +593,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "`experimental.cacheTtl: 1h`",
-                  text: "Écrire le cache coûte alors plus cher que pour 5 minutes, ce qui ne paie que pour les agents qui attendent entre 5 minutes et une heure.",
+                  text: "Écrire le cache coûte alors plus cher que pour 5 minutes, ce qui ne paie que pour les agents qui attendent entre 5 minutes et une heure : `menisk tokens` dit lesquels des vôtres. C’est le seul conseil que donne Menisk, car son économie est un nouveau prix d’appels qui ont eu lieu, jugé par `src/domain/one-hour-cache.ts` sur sept jours ou plus.",
                 },
                 {
                   term: "`disallowedTools`",

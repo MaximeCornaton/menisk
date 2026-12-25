@@ -25,6 +25,16 @@ export interface Conversation {
   title: string;
 }
 
+/** The type Claude Code gives to a conversation that goes on apart from the main one, with its prompt. */
+const FORK = "fork";
+
+/**
+ * Whether a person can write the definition of what holds this conversation: the file of a type of subagent. A main
+ * conversation has none, nor a fork, nor a subagent whose type is not told.
+ */
+export const canBeDefined = ({ kind, agentType }: Conversation): boolean =>
+  kind === "subagent" && agentType !== "" && agentType !== FORK;
+
 export interface TranscriptFile {
   path: string;
   size: number;

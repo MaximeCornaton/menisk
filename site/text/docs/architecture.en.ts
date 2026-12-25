@@ -590,7 +590,7 @@ export const architecture: Doc = {
                 },
                 {
                   term: "`experimental.cacheTtl: 1h`",
-                  text: "Writing the cache then costs more than for 5 minutes, which pays only for agents that wait between 5 minutes and an hour.",
+                  text: "Writing the cache then costs more than for 5 minutes, which pays only for agents that wait between 5 minutes and an hour: `menisk tokens` says which of yours. It is the only advice Menisk gives, because its saving is a new price of calls that took place, judged by `src/domain/one-hour-cache.ts` on seven days or more.",
                 },
                 {
                   term: "`disallowedTools`",

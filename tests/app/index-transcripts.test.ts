@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { UsageStore } from "../../src/adapters/usage-store.ts";
 import { indexTranscripts } from "../../src/app/index-transcripts.ts";
 import { tokenReport } from "../../src/app/token-report.ts";
+import { DAY } from "../../src/domain/units.ts";
 import { inUsageAct, simulatedProcess, testActs } from "../support.ts";
 
 let root: string;
@@ -101,7 +102,7 @@ describe("indexTranscripts", () => {
     );
     indexTranscripts(root, store, acts);
     const labels = (split: "session" | "agent" | "type") =>
-      tokenReport(store, acts, 0, split).groups.map((group) => group.label);
+      tokenReport(store, acts, { since: 0, until: DAY }, split).groups.map((group) => group.label);
     expect(labels("session")).toEqual(["Night work"]);
     expect(labels("agent")).toEqual(["Break the plan", "Night work"]);
     expect(labels("type")).toEqual(["red-team", "main session"]);

@@ -24,6 +24,15 @@ export interface UsageGroup {
   usage: Usage;
 }
 
+/** The days that are looked at, from one moment of the calendar to another. */
+export interface Window {
+  since: number;
+  until: number;
+}
+
+/** Whether an amount of these calls holds the price of another model. */
+export const isEstimated = ({ pricedAs }: Usage): boolean => Object.keys(pricedAs).length > 0;
+
 /**
  * Usage per group, the most expensive first. Calls made before `since` are not counted: they only
  * tell whether the first call of the window had to rebuild its cache.
@@ -78,7 +87,8 @@ function empty(): Usage & { contextSum: number } {
   };
 }
 
-function byConversation(calls: readonly Call[]): Call[][] {
+/** The calls of each conversation, in time order. */
+export function byConversation(calls: readonly Call[]): Call[][] {
   const conversations = Map.groupBy(calls, (call) => call.conversation);
   return [...conversations.values()].map((list) => list.sort((a, b) => a.at - b.at));
 }

@@ -298,6 +298,25 @@ To keep a secret out of the history, give it to the command in a variable or an 
 
 `--by` splits the total by `session`, `agent`, `type` or `model`. `--top` limits the lines. `Paid again` is context the cache had held already: `after an expired cache` when the pause was longer than its life, `after a changed context` otherwise, another model or fast mode turned on or off included. The figures are API prices, not your bill: on a subscription, they measure consumption. A model that has no price yet takes the price of the newest of its family: its amounts are marked `~` and a line names it. A model with no known price is named by a line too, and left out of the amounts: an amount of its calls alone reads `-`.
 
+On seven days or more, it also says which types of agent, and whether your main conversations, would have cost less with a cache that lives one hour instead of 5 minutes:
+
+    Advice
+      1h cache  builder would have cost $52.40 less (17%) at API prices in the last 7 days, with
+                cacheTtl: 1h under experimental in its definition.
+      1h cache  main session would have cost $14.20 less (15%) at API prices in the last 7 days, with
+                "promptCacheTtl": "1h" in the settings of Claude Code.
+
+    A built-in type has no file: a definition of its name replaces its prompt
+    (https://code.claude.com/docs/en/sub-agents). A setting, a variable or usage credits may win over
+    one already there.
+
+- **The rule.** The calls of these days are priced again: what was paid again after a pause of an hour at most is read from the cache, and every other write is paid at the price of an hour, which is higher. A type is named when it would have cost at least $1 and a tenth less, unless the last cache it wrote is one of an hour already. It tells of the days that passed: the next ones may have fewer pauses, and what the change does to the work is not counted.
+- **An agent** takes `cacheTtl: 1h` inside the `experimental` map of its [definition](https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields), from Claude Code 2.1.248.
+- **Main conversations** take `"promptCacheTtl": "1h"` in the [settings](https://code.claude.com/docs/en/settings-reference#promptcachettl), from 2.1.242. On a subscription, within its limits, they have the hour already. With it comes [idle compaction](https://code.claude.com/docs/en/settings-reference#idlecompaction): a conversation above 200,000 tokens that is left for about an hour is compacted, unless `idleCompaction` is `false`.
+- **The advice stays though the setting is there:** something wins over it. For an agent these are, in this order, `FORCE_PROMPT_CACHING_5M`, `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL` and `subagentPromptCacheTtl`, and Claude Code ignores the `1h` of a definition while a subscription draws on usage credits. For main conversations, `FORCE_PROMPT_CACHING_5M`, then `CLAUDE_CODE_PROMPT_CACHE_TTL` ([order](https://code.claude.com/docs/en/prompt-caching#choose-the-ttl-yourself)).
+- **It can be wrong** when one type is defined in two projects, since their calls are counted together: the project that has the setting can hide the advice from the other, or be given it. And when the days start in the middle of a pause, the saving is overstated by what an hour adds to the price of the write before it.
+- **Fewer than seven days** (`--days 1`) get no advice, since these limits were chosen on seven. With `--json` it is the list `oneHourCache` (`type`, `paid`, `saving`, `estimated`), empty when there is nothing to advise and left out when the days are too few.
+
 ## Your own rules
 
 Without rules, general ones apply, and `menisk status` says so. Write a rule when you know better, for example for a test suite that starts a whole app.
