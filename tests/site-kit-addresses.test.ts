@@ -36,6 +36,7 @@ describe("the pages of a site", () => {
     expect([pages.isWritten("/x/docs/"), pages.isWritten("/x/fr/")]).toEqual([true, false]);
     // A folder that bears the name of a page stands above the site: the way to the site keeps it.
     expect(pages.addressIn("/docs/site/docs/inside/", "fr")).toBe("/docs/site/fr/docs/inside/");
+    expect(pages.read("/docs/site/docs/").root).toBe("/docs/site/");
     expect(pages.addressIn("/x/nothing.png", "fr")).toBe("/x/nothing.png");
   });
 
