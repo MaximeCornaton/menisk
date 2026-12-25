@@ -223,6 +223,9 @@ export function fakeBrowser() {
   beforeEach(() => {
     page.address = HOME;
     page.stored.clear();
+    page.document.title = "";
+    page.document.documentElement.lang = "";
+    brand.attributes.clear();
     for (const list of [replaced, pushed, copied, iconAtChange, moving, moves]) list.length = 0;
     for (const element of [page.document.documentElement, page.document.body])
       for (const name of Object.keys(element.dataset)) delete element.dataset[name];

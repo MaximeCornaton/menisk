@@ -14,7 +14,7 @@ import { type Light, lightsIn } from "../site/kit/light.ts";
 import { BASE_NAMES, HOME_NAMES, requireHtml } from "../site/kit/names.ts";
 import { change, changer } from "../site/kit/transition.ts";
 import { typedWindow } from "../site/kit/typed.ts";
-import { addressIn, first, settle } from "../site/language.ts";
+import { addressIn, first, LANGUAGE } from "../site/language.ts";
 import { fakeBrowser } from "./fake-page.ts";
 import { wish } from "./wish.ts";
 
@@ -30,7 +30,7 @@ describe("what the reader chose", () => {
   // A change of these names loses every reader's choice.
   test("is kept under the names Menisk's readers already have", () => {
     lightsIn(STORE).choose("night");
-    settle("fr");
+    LANGUAGE.settle("fr");
     expect([...page.stored]).toEqual([
       ["menisk-light", "night"],
       ["menisk-language", "fr"],
@@ -57,7 +57,7 @@ describe("what the reader chose", () => {
 
   test("a press on the language shown is kept too, and draws and moves nothing", () => {
     const drawn: string[] = [];
-    offerLanguages(["en", "fr"], languageNames, "en", settle, (code) => drawn.push(code));
+    offerLanguages(LANGUAGE, languageNames, "en", (code) => drawn.push(code));
     const shown = () =>
       elementOf("languages").children.map((one) => one.getAttribute("aria-pressed"));
     expect(shown()).toEqual(["true", "false"]);
@@ -72,7 +72,7 @@ describe("what the reader chose", () => {
     const lights = lightsIn(STORE);
     lights.shine(lights.lightNow());
     offerLights(lights, lightNames);
-    offerLanguages(["en", "fr"], languageNames, first(), settle, () => {});
+    offerLanguages(LANGUAGE, languageNames, first(), () => {});
     expect([...page.stored]).toEqual([]);
     press("lights", 1);
     expect([...page.stored]).toEqual([["menisk-light", "day"]]);
@@ -100,10 +100,10 @@ describe("what the reader chose", () => {
 
   test("a change of language keeps the query and the hash, and the way to the icon", () => {
     page.address = "https://example.org/menisk/?from=a#install";
-    settle("fr");
+    LANGUAGE.settle("fr");
     expect(replaced).toEqual(["/menisk/fr/?from=a#install"]);
     expect(icon.getAttribute("href")).toBe("https://example.org/menisk/favicon.svg");
-    settle("fr");
+    LANGUAGE.settle("fr");
     expect(replaced).toHaveLength(1);
     expect(addressIn("/menisk/fr/", "en")).toBe("/menisk/en/");
   });
@@ -124,7 +124,11 @@ describe("a change of address inside a page", () => {
     page.address = "https://example.org/menisk/?from=a#hero";
     showHeader({});
     expect(replaced).toEqual(["/menisk/?from=a"]);
-    expect(brand.getAttribute("href")).toBe("/menisk/?from=a");
+    // The brand leads to the page as it is now, without its hash, whatever its address has become.
+    expect(brand.href).toBe("https://example.org/menisk/?from=a");
+    page.address = "https://example.org/menisk/fr/?from=a#how";
+    expect(brand.href).toBe("https://example.org/menisk/fr/?from=a");
+    page.address = "https://example.org/menisk/?from=a";
     brand.onclick?.({ preventDefault: () => {} });
     expect(replaced).toEqual(["/menisk/?from=a", "/menisk/?from=a"]);
   });

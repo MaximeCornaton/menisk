@@ -861,8 +861,10 @@ The files of `docs/` stay the plain version read on GitHub; `tests/docs.test.ts`
   caller gives and makes the way to the icon whole before the address moves. A page opens in the language of its
   address, else the one kept, else the browser's (`first`); going back or forward in it, a link to one of its sections
   included, takes the language the address asks for, else keeps the one on the screen (`spokenAt`, `site/kit/language.ts`;
-  `onReturn` for a page of one view). Showing a light and choosing one are two acts. A press on a light or a language is
-  a choice and is kept, the one already shown too; a first visit stores nothing.
+  `onReturn` for a page of one view). That holds on every page of the shell of the docs, the legal page too; only from
+  one doc to another is there a turn (`site/docs.ts`). The brand of a home page has the empty address, so it leads to
+  the page as it is now. Showing a light and choosing one are two acts. A press on a light or a language is a choice and
+  is kept, the one already shown too; a first visit stores nothing.
 - Every colour, size of text and duration is named in `site/kit/scale.css` or `site/theme.css`, with the distances
   that pages share: the kit the sizes and the hues of the blocks, the theme Menisk's colours and the measures of its
   own drawings. A colour with two

@@ -1,6 +1,7 @@
 // What the footer of a site is made of: its columns of links (`#footer-links`), and its switches of light
 // (`#lights`) and language (`#languages`).
 import { find, make, offer, outside } from "./dom.ts";
+import type { LanguageChoice } from "./language.ts";
 import { LIGHTS, type Light, type Lights } from "./light.ts";
 import { change } from "./transition.ts";
 
@@ -21,13 +22,12 @@ export function column(title: string, links: HTMLElement[]): HTMLElement {
 
 /**
  * The languages of a site, in the order they are offered, each by its own name. A press is a choice, the one on the
- * language shown too: `settle` keeps it (language.ts), and `speak` draws the page when the language is another one.
+ * language shown too: the site's languages keep it (language.ts), and `speak` draws the page when the language is another one.
  */
 export function offerLanguages<Code extends string>(
-  codes: readonly Code[],
+  { codes, settle }: LanguageChoice<Code>,
   names: Record<Code, string>,
   current: Code,
-  settle: (code: Code) => void,
   speak: (code: Code) => void,
 ): void {
   offer(

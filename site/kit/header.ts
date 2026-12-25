@@ -1,4 +1,4 @@
-import { addressHere, find, make, moveTo, readingLine, whenScrolled } from "./dom.ts";
+import { find, make, moveTo, readingLine, whenScrolled } from "./dom.ts";
 import { menu } from "./menu.ts";
 
 /** The way to the folder that holds the home page: the docs pages say it, the home page is there. */
@@ -18,6 +18,9 @@ export function showHeader(nav: Record<string, string>): void {
   if (!homeOf()) backToTop();
 }
 
+/** The empty address is the one the page is at, without its hash: it follows the language and keeps the query. */
+const THIS_PAGE = "";
+
 /**
  * On the home page the brand takes the reader back to the top and the address stays the page's own: no #hero.
  * An old link that still carries #hero is cleaned the same way.
@@ -27,7 +30,7 @@ function backToTop(): void {
   if (location.hash === "#hero") clean();
   for (const brand of document.querySelectorAll<HTMLAnchorElement>("a.brand")) {
     // In a new tab too, it is this page, in this language.
-    brand.setAttribute("href", addressHere(location.pathname));
+    brand.setAttribute("href", THIS_PAGE);
     brand.onclick = (event) => {
       event.preventDefault();
       // Smoothly or at once, as base.css says for the reader.

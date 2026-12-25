@@ -3,7 +3,7 @@ import { AT_REST, calmIn, type Drawing, flow, levelAlong, waterOf } from "../sit
 
 import { arrive, comingIn, inSequence, LINE_BEATS, type Part } from "../site/kit/arrival.ts";
 import { frameLoop, writeText } from "../site/kit/dom.ts";
-import { newRendering, onEnd, type Rendering, wait } from "../site/kit/lifetime.ts";
+import { onEnd, type Rendering, renderings, wait } from "../site/kit/lifetime.ts";
 import { PLACE } from "../site/kit/motion.ts";
 import { fillReel, type Reel, type Roll } from "../site/kit/reel.ts";
 import { set } from "../site/kit/svg.ts";
@@ -164,8 +164,9 @@ describe("a section coming in", () => {
 
 describe("a rendering", () => {
   test("ends the one before it, and only the first is the first", () => {
-    const first = newRendering();
-    const second = newRendering();
+    const next = renderings();
+    const first = next();
+    const second = next();
     expect([first.first, second.first]).toEqual([true, false]);
     expect([first.life.aborted, second.life.aborted]).toEqual([true, false]);
   });

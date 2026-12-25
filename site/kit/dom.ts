@@ -1,8 +1,5 @@
 import { onEnd } from "./lifetime.ts";
 import { lessMotion, onLessMotionChange } from "./motion.ts";
-/** The address of `path` as this page was asked: with its query, which a change of address inside the page keeps. */
-export const addressHere = (path: string) => `${path}${location.search}`;
-
 /**
  * The one change of address inside a page, as a new entry of the history ("push") or in place of the current one
  * ("replace"). The query stays, and the caller says which hash the new address has.
@@ -11,7 +8,7 @@ export function moveTo(how: "push" | "replace", path: string, hash: string): voi
   // The icon is read again after a change of address: its relative way is made whole while it still leads there.
   for (const icon of document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]'))
     icon.setAttribute("href", icon.href);
-  const address = `${addressHere(path)}${hash}`;
+  const address = `${path}${location.search}${hash}`;
   if (how === "push") history.pushState(null, "", address);
   else history.replaceState(history.state, "", address);
 }

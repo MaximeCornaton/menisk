@@ -16,6 +16,13 @@ export interface Spoken<Language extends string> {
   homeOf: (path: string) => string;
 }
 
+/** What a switch of language asks of the languages of a site. */
+export interface LanguageChoice<Language extends string> {
+  codes: readonly Language[];
+  /** The reader's choice of a language, kept. */
+  settle: (language: Language) => void;
+}
+
 /** An address as the folder it serves: no `index.html`, and the slash a folder ends with. */
 const asFolder = (path: string) =>
   path.replace(/\/index\.html$/, "/").replace(/\/([^/.]+)$/, "/$1/");
@@ -71,5 +78,5 @@ export function languagesOf<Language extends string>(site: Spoken<Language>) {
     });
   }
 
-  return { languageOf, addressIn, settle, first, spokenAt, onReturn };
+  return { codes, languageOf, addressIn, settle, first, spokenAt, onReturn };
 }

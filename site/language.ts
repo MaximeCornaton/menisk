@@ -4,9 +4,10 @@ import { languagesOf } from "./kit/language.ts";
 import { homePathOf } from "./pages.ts";
 import { DEFAULT_LANGUAGE, LANGUAGE_CODES } from "./text/words.ts";
 
-export const { addressIn, settle, first, spokenAt, onReturn } = languagesOf({
+export const LANGUAGE = languagesOf({
   codes: LANGUAGE_CODES,
   defaultLanguage: DEFAULT_LANGUAGE,
   store: STORE,
   homeOf: homePathOf,
 });
+export const { addressIn, first, spokenAt, onReturn } = LANGUAGE;

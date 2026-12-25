@@ -2,11 +2,11 @@ import { find } from "../kit/dom.ts";
 import { column, link, offerLanguages, offerLights } from "../kit/footer.ts";
 import { homeOf } from "../kit/header.ts";
 import { menu } from "../kit/menu.ts";
-import { settle } from "../language.ts";
+import { LANGUAGE } from "../language.ts";
 import { LIGHT } from "../light.ts";
 import { DOCS, pageAt } from "../pages.ts";
 import { BRANCH, SOURCE } from "../repository.ts";
-import { LANGUAGE_CODES, LANGUAGES, type Language, type Words } from "../text/words.ts";
+import { LANGUAGES, type Language, type Words } from "../text/words.ts";
 
 /** Three kinds of link, each in its own column: the home page, the docs, and what is elsewhere. */
 function columns(words: Words): HTMLElement[] {
@@ -37,7 +37,7 @@ function columns(words: Words): HTMLElement[] {
 
 /** `note` is the line under the brand: what the page says of itself. */
 export function showFooter(words: Words, note: string, speak: (language: Language) => void): void {
-  offerLanguages(LANGUAGE_CODES, LANGUAGES, words.language, settle, speak);
+  offerLanguages(LANGUAGE, LANGUAGES, words.language, speak);
   offerLights(LIGHT, words.lights);
   find("footer-links").replaceChildren(...columns(words));
   find("footer").textContent = note;
