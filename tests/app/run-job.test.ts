@@ -16,7 +16,7 @@ import {
 import type { Supervised } from "../../src/app/supervise.ts";
 import { whileBusy } from "../../src/app/while-busy.ts";
 import type { End } from "../../src/domain/end.ts";
-import { estimate, NO_PAST } from "../../src/domain/estimate.ts";
+import { estimate, NO_PAST, REMEMBERED_RUNS } from "../../src/domain/estimate.ts";
 import { Exit, PassedThrough } from "../../src/domain/exits.ts";
 import {
   endRuns,
@@ -222,6 +222,27 @@ describe("what a finished run leaves in the queue", () => {
     expect(await after(undefined)).toEqual([0, 0]);
     expect(await after({ asked: ORIGIN, killDue: ORIGIN, found: [] })).toEqual([1, 1]);
   });
+
+  const passed = { ...EVERY_RESULT.exited, status: PassedThrough.exited(0) };
+  // The store keeps a run past the last ones by its column, the estimate trusts it by `showsNeed`: one fact.
+  test.each<[string, Supervised, boolean]>([
+    ["that passed", passed, true],
+    ["that passed, not told in full", { ...passed, complete: false }, false],
+    ["that failed", EVERY_RESULT.exited, false],
+    ["stopped at its limit", EVERY_RESULT["too long"], false],
+    ["stopped on request", EVERY_RESULT.stopped, false],
+    ["that nobody watched", EVERY_RESULT.unwatched, false],
+    ["that ran away", EVERY_RESULT.runaway, false],
+    ["with no measure", { ...passed, peak: 0 }, false],
+  ])(
+    "a run %s is kept past the last ones only when it showed the need",
+    async (_, result, kept) => {
+      const marked = { ...result, peak: result.peak && 5 };
+      const later = Array.from({ length: REMEMBERED_RUNS }, () => EVERY_RESULT.exited);
+      expect((await learned(marked)).some((run) => run.showsNeed)).toBe(kept);
+      expect((await learned(marked, ...later)).some((run) => run.peak === 5)).toBe(kept);
+    },
+  );
 
   test("a run that ended by itself or at its limit teaches its peak", async () => {
     expect(await learned(EVERY_RESULT.exited)).toEqual([{ peak: 1.5, showsNeed: false }]);

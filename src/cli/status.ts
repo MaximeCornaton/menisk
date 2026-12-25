@@ -195,13 +195,12 @@ export function statusDoc(
   { capacity, pressure, lanes }: QueueStatus,
   names: ReadonlyMap<number, string>,
 ): Doc {
-  const waiting = lanes.reduce((sum, lane) => sum + lane.waiting.length, 0);
   const alert = bannerOf(pressure);
   return [
     b.summary([summaryLine(lanes)]),
     ...(alert ? [b.warning(alert)] : []),
     ...lanes.flatMap((lane) => laneBlocks(lane, capacity[lane.lane], names)),
-    ...(waiting > 0 ? [b.legend(["~ is the memory a waiting job is expected to need."])] : []),
+    b.signs(),
   ];
 }
 
